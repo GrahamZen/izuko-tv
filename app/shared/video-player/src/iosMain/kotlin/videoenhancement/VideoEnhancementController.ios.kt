@@ -9,9 +9,7 @@
 
 package me.him188.ani.app.videoplayer.videoenhancement
 
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import me.him188.ani.app.data.models.preference.PlayerKernelConfig
 import me.him188.ani.app.videoplayer.ui.IosVideoLayerRegistry
 import org.openani.mediamp.MediampPlayer
 import org.openani.mediamp.avkit.AVKitMediampPlayer
@@ -19,7 +17,6 @@ import kotlin.coroutines.CoroutineContext
 
 actual fun createVideoEnhancementController(
     player: MediampPlayer,
-    playerKernelConfig: Flow<PlayerKernelConfig>,
     parentCoroutineContext: CoroutineContext,
 ): VideoEnhancementController? = if (player is AVKitMediampPlayer) {
     IosVideoEnhancementController(player, parentCoroutineContext)
