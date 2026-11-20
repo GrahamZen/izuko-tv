@@ -37,6 +37,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TV_NATIVE_FAST_OUT_SLOW_IN
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeSpringScroll
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTextStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTextView
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTouchScroll
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvNativeIsInside
 import me.him188.ani.app.ui.foundation.lan.QrCodeMatrix
 import me.him188.ani.app.ui.foundation.lan.encodeQrCode
@@ -963,6 +964,7 @@ class TvSettingsView(
         windowAlignmentOffsetPercent = 33f
         itemAlignmentOffsetPercent = 50f
         setSmoothScrollByBehavior(TvNativeSpringScroll())
+        TvNativeTouchScroll.install(this)
     }
 
     private companion object {
