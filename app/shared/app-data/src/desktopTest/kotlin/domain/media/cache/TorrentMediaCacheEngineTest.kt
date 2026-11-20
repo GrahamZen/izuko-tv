@@ -10,7 +10,6 @@
 package me.him188.ani.app.domain.media.cache
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import me.him188.ani.app.torrent.api.TorrentSession
 import me.him188.ani.app.torrent.api.files.FilePriority
@@ -88,9 +87,9 @@ class TorrentMediaCacheEngineTest : AbstractTorrentMediaCacheEngineTest() {
 
         // 少一个字节就不行了. 这里只钉"不能再当成已完成的本地文件" —— 之后回落到种子那条路
         // (由引擎重新校验分片、把缺的补上), 那条路在这个测试环境里成不成功不是本用例关心的,
-        // 所以抛异常也算通过.
+        // 所以抛异常也算通过. 种子那条路在后台等种子信息, 挂在 backgroundScope 下, 测试结束时收掉
         file.writeBytes(ByteArray((FILE_SIZE - 1).toInt()))
-        val restored = runCatching { cacheEngine.restore(testMedia, metadata(), coroutineContext) }.getOrNull()
+        val restored = runCatching { cacheEngine.restore(testMedia, metadata(), backgroundScope.coroutineContext) }.getOrNull()
         assertFalse(restored is LocalFileMediaCache)
 
         // 不可信的完成标记要清掉, 否则它是粘性的: subscribeStats 会以"早就完成了"跳过订阅,
@@ -160,7 +159,7 @@ class TorrentMediaCacheEngineTest : AbstractTorrentMediaCacheEngineTest() {
         val cache = cacheEngine.TorrentMediaCache(
             origin = testMedia,
             initialMetadata = metadata(),
-            fileHandle = TorrentMediaCacheEngine.FileHandle(flowOf(null)),
+            fileHandle = TorrentMediaCacheEngine.FileHandle.settled(null),
             relativeDir = RELATIVE_DIR,
         )
         cache.closeAndDeleteFiles()
@@ -215,9 +214,7 @@ class TorrentMediaCacheEngineTest : AbstractTorrentMediaCacheEngineTest() {
         val cache = cacheEngine.TorrentMediaCache(
             origin = testMedia,
             initialMetadata = metadata(),
-            fileHandle = TorrentMediaCacheEngine.FileHandle(
-                flowOf(TorrentMediaCacheEngine.FileHandle.State(FakeTorrentSession, entry, handle)),
-            ),
+            fileHandle = TorrentMediaCacheEngine.FileHandle.settled(TorrentMediaCacheEngine.FileHandle.State(FakeTorrentSession, entry, handle)),
             relativeDir = RELATIVE_DIR,
         )
         cache.closeAndDeleteFiles()
@@ -265,9 +262,7 @@ class TorrentMediaCacheEngineTest : AbstractTorrentMediaCacheEngineTest() {
         cacheEngine.TorrentMediaCache(
             origin = testMedia,
             initialMetadata = metadata(),
-            fileHandle = TorrentMediaCacheEngine.FileHandle(
-                flowOf(TorrentMediaCacheEngine.FileHandle.State(FakeTorrentSession, entry, handle)),
-            ),
+            fileHandle = TorrentMediaCacheEngine.FileHandle.settled(TorrentMediaCacheEngine.FileHandle.State(FakeTorrentSession, entry, handle)),
             relativeDir = RELATIVE_DIR,
         ).closeAndDeleteFiles()
         return handle
