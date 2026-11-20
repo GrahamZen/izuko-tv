@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
 import me.him188.ani.app.ui.foundation.TvKeyLongPressHost
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.TvNativeMenuLook
 import me.him188.ani.app.ui.foundation.widgets.TvNativeMenuPresenter
 import me.him188.ani.app.ui.foundation.widgets.TvNativeMenuRequest
@@ -190,9 +191,11 @@ fun rememberTvNativeMenuHost(): TvNativeMenuHost {
 fun TvNativeMenuLayer(host: TvNativeMenuHost) {
     val check = rememberTvNativeIcon(Icons.Rounded.Check, TV_NATIVE_MENU_CHECK_SIZE)
     val view = LocalView.current
-    DisposableEffect(host, view) {
+    val touchInput = LocalTvTouchInputEnabled.current
+    DisposableEffect(host, view, touchInput) {
         val content = view.rootView.findViewById<ViewGroup>(android.R.id.content)
         val layer = TvNativeMenuLayerView(view.context)
+        layer.touchInput = touchInput
         content?.addView(layer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         if (content != null) host.attach(layer)
         onDispose {

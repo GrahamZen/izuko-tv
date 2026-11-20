@@ -73,11 +73,11 @@ class TvNativeRowView(
 
     /**
      * 换一行的数据 ([leftIndex] = 回收前 / 跨导航记下的行首, [columns] = 屏上完整放得下几张, [focusIndex] = 选中哪张, 落在屏上那几张里;
-     * -1 = 行首那张), 见 [placeAfterSubmit].
+     * -1 = 行首那张; [leftOffsetPx] = 手指拖完停在两张之间时行首那张往右露出多少), 见 [placeAfterSubmit].
      */
-    fun bind(cards: List<TvNativeCard?>, keyOf: (Int) -> Long, leftIndex: Int, columns: Int, focusIndex: Int = -1) {
+    fun bind(cards: List<TvNativeCard?>, keyOf: (Int) -> Long, leftIndex: Int, columns: Int, focusIndex: Int = -1, leftOffsetPx: Int = 0) {
         this.cards.submit(cards, keyOf)
-        placeAfterSubmit(cards.size, leftIndex, columns, focusIndex)
+        placeAfterSubmit(cards.size, leftIndex, columns, focusIndex, leftOffsetPx)
     }
 
     private fun pastStartDim(view: View): Float {

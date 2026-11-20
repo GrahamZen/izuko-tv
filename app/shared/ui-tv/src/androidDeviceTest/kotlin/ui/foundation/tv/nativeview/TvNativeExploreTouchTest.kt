@@ -17,12 +17,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * 探索页在触屏设备上的轮播 (见 [TvNativeExploreView.touchInput]): hero 按钮第一下点就是点击, 轮播区左右滑翻轮播;
@@ -66,6 +68,11 @@ class TvNativeExploreTouchTest {
     @BeforeTest
     fun setUp() {
         host.launch()
+        buildView()
+    }
+
+    /** 探索页: 轮播 + 推荐一行; [moreRows] 行再往下排 (要能往下滚时用). */
+    private fun buildView(moreRows: Int = 0) {
         host.onMain {
             val style = testWallStyle()
             view = TvNativeExploreView(
@@ -84,7 +91,9 @@ class TvNativeExploreTouchTest {
                     TvNativeExploreItem.Spacer("spacer"),
                     TvNativeExploreItem.Header("rec-header", "推荐"),
                     TvNativeExploreItem.Row(REC, testCards(12, "推荐")),
-                ),
+                ) + (1..moreRows).flatMap {
+                    listOf(TvNativeExploreItem.Header("more-header-$it", "更多 $it"), TvNativeExploreItem.Row("more-$it", testCards(12, "更多 $it")))
+                },
             )
             host.root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
@@ -178,6 +187,268 @@ class TvNativeExploreTouchTest {
         val density = host.onMain { view.resources.displayMetrics.density }
         swipe(x + 300f, x + 300f - 30f * density, y, steps = 10, stepMillis = 60)
         assertEquals(emptyList(), listener.switchCarousel)
+    }
+
+    /** 页面里第一个 [type] 的视图. */
+    private fun <T : View> find(type: Class<T>): T = host.onMain {
+        fun walk(v: View): T? {
+            if (type.isInstance(v)) return type.cast(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        walk(view)!!
+    }
+
+    private fun screenY(target: View): Int = host.onMain {
+        val location = IntArray(2)
+        target.getLocationOnScreen(location)
+        location[1]
+    }
+
+    @Test
+    fun `in tablet mode pulling down at the top zooms the carousel picture and fades the lines under the title`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            // 建列表时才装上拉过头: 换一份新的页面
+            host.onMain { host.root.removeView(view) }
+            buildView()
+            host.onMain { view.touchInput = true }
+            val text = find(TvNativeHeroTextView::class.java)
+            val backdrop = find(TvNativeBackdropView::class.java)
+            val list = find(TvNativeExploreList::class.java)
+            val textY = screenY(text)
+            val x = width() * 0.6f
+            val y0 = host.onMain { view.height * 0.7f }
+            val down = SystemClock.uptimeMillis()
+            fun send(action: Int, at: Long, y: Float) {
+                val event = MotionEvent.obtain(down, at, action, x, y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                host.instrumentation.sendPointerSync(event)
+                event.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, down, y0)
+            for (i in 1..12) send(MotionEvent.ACTION_MOVE, down + i * 40L, y0 + i * 30f)
+            host.instrumentation.waitForIdleSync()
+            val pulled = host.onMain { list.touchPullPx }
+            assertTrue(pulled > 0f, "顶上拉开: $pulled")
+            // 文字跟着卡片下来 (同一段), 图以右上角为轴放大到底边跟着拉下来
+            assertEquals(textY + pulled, screenY(text).toFloat(), 2f)
+            val scale = host.onMain { backdrop.scaleX }
+            assertEquals(1f + pulled / host.onMain { backdrop.height }, scale, 0.01f)
+            // 拉到图高的四分之一就算到底: 标题以外几行淡没
+            val reveal = host.onMain { pulled / (backdrop.height * 0.25f) }
+            if (reveal >= 1f) assertEquals(0f, host.onMain { text.detailAlpha }, 0.01f)
+            assertTrue(host.onMain { text.detailAlpha } < 1f, "标题以外几行在淡")
+            send(MotionEvent.ACTION_UP, down + 13 * 40L, y0 + 12 * 30f)
+            host.waitUntil("弹回", timeoutMillis = 3000) { list.touchPullPx == 0f }
+            assertEquals(textY, screenY(text))
+            assertEquals(1f, host.onMain { backdrop.scaleX })
+            assertEquals(1f, host.onMain { text.detailAlpha })
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    /** 竖着拖一笔: 从 [fromY] 每 40ms 挪 [stepPx], 共 [steps] 步, 停 300ms 再松手 (松手时不带速度). */
+    private fun drag(fromY: Float, stepPx: Float, steps: Int) {
+        val x = width() * 0.6f
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, at: Long, y: Float) {
+            val event = MotionEvent.obtain(down, at, action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            host.instrumentation.sendPointerSync(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, down, fromY)
+        for (i in 1..steps) send(MotionEvent.ACTION_MOVE, down + i * 40L, fromY + i * stepPx)
+        val end = fromY + steps * stepPx
+        send(MotionEvent.ACTION_MOVE, down + steps * 40L + 300L, end)
+        send(MotionEvent.ACTION_UP, down + steps * 40L + 300L, end)
+        host.instrumentation.waitForIdleSync()
+    }
+
+    @Test
+    fun `in tablet mode a pull past half the detent holds the big picture and dragging up collapses it`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            host.onMain { host.root.removeView(view) }
+            buildView()
+            host.onMain {
+                view.touchInput = true
+                view.padHero = true
+            }
+            host.waitUntil("平板版画法排好") { view.isLaidOut && !view.isLayoutRequested }
+            val text = find(TvNativeHeroTextView::class.java)
+            val backdrop = find(TvNativeBackdropView::class.java)
+            val list = find(TvNativeExploreList::class.java)
+            val card = host.onMain { list.findViewHolderForAdapterPosition(2)!!.itemView }
+            val cardY = screenY(card)
+            val y0 = host.onMain { view.height * 0.6f }
+            // 一直往下拉 (过了停靠位还拉得动, 照橡皮筋) 再松手: 落回停靠位停在那里, 标题以下几行淡没, 卡片真的挪下去 (点击的位置跟着走)
+            drag(y0, 40f, 16)
+            host.waitUntil("停在大图状态", timeoutMillis = 3000) { list.touchRestingOnDetent }
+            val detent = host.onMain { list.touchDetentPx }
+            assertTrue(detent > 0f)
+            assertEquals(detent, host.onMain { list.touchPullPx }, 1f)
+            assertEquals(0f, host.onMain { text.detailAlpha }, 0.01f)
+            assertEquals(cardY + detent, screenY(card).toFloat(), 2f)
+            // 图放大到左缘不越过文字的左缘 (不伸进侧边栏那边)
+            val imageLeft = host.onMain { IntArray(2).also(backdrop::getLocationOnScreen)[0] }
+            val textLeft = host.onMain { IntArray(2).also(text::getLocationOnScreen)[0] }
+            assertTrue(imageLeft >= textLeft - 2, "图的左缘 $imageLeft, 文字的左缘 $textLeft")
+            // 往上拖过停靠位那么长: 先收回大图状态
+            val fromY = host.onMain { view.height * 0.95f }
+            val steps = ((detent + 120f) / 30f).toInt() + 1
+            assertTrue(steps * 30f < fromY, "停靠位 $detent 拖得下")
+            drag(fromY, -30f, steps)
+            host.waitUntil("收回轮播", timeoutMillis = 3000) { list.touchPullPx == 0f }
+            assertEquals(1f, host.onMain { text.detailAlpha })
+            // 只拉一点 (不到停靠位的一半): 弹回去
+            host.onMain { list.scrollToPosition(0) }
+            host.instrumentation.waitForIdleSync()
+            drag(y0, 6f, 6)
+            host.waitUntil("弹回", timeoutMillis = 3000) { list.touchPullPx == 0f }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode a slow pull moves the cards with the finger every step`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            host.onMain { host.root.removeView(view) }
+            buildView()
+            host.onMain {
+                view.touchInput = true
+                view.padHero = true
+            }
+            host.waitUntil("平板版画法排好") { view.isLaidOut && !view.isLayoutRequested }
+            val list = find(TvNativeExploreList::class.java)
+            val x = width() * 0.6f
+            val y0 = host.onMain { view.height * 0.4f }
+            val down = SystemClock.uptimeMillis()
+            fun send(action: Int, at: Long, y: Float) {
+                val event = MotionEvent.obtain(down, at, action, x, y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                host.instrumentation.sendPointerSync(event)
+                event.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, down, y0)
+            // 先过起拖的门槛
+            for (i in 1..5) send(MotionEvent.ACTION_MOVE, down + i * 50L, y0 + i * 10f)
+            // 停靠位以内跟手: 手指每挪一步, 列表跟着挪同样一步 (列表自己往下挪不能把手指的这一步抵消掉)
+            val step = 10f
+            var last = host.onMain { list.touchPullPx }
+            for (i in 6..20) {
+                send(MotionEvent.ACTION_MOVE, down + i * 50L, y0 + i * step)
+                val now = host.onMain { list.touchPullPx }
+                if (now >= host.onMain { list.touchDetentPx }) break
+                assertEquals(step, now - last, 1f, "第 $i 步")
+                last = now
+            }
+            send(MotionEvent.ACTION_UP, down + 21 * 50L, y0 + 20 * step)
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    /**
+     * 从行里 ([fromX], [fromY]) 起每 40ms 挪 ([stepX], [stepY]), 共 [steps] 步, 停住时 ([check]) 再松手. 手指还按着时量: 松手后的回弹不算.
+     */
+    private fun dragOnRow(fromX: Float, fromY: Float, stepX: Float, stepY: Float, steps: Int, check: () -> Unit) {
+        val down = SystemClock.uptimeMillis() - steps * 40L
+        fun send(action: Int, at: Long, i: Int) {
+            val event = MotionEvent.obtain(down, at, action, fromX + i * stepX, fromY + i * stepY, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            host.instrumentation.sendPointerSync(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, down, 0)
+        for (i in 1..steps) send(MotionEvent.ACTION_MOVE, down + i * 40L, i)
+        host.instrumentation.waitForIdleSync()
+        check()
+        send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis(), steps)
+        host.instrumentation.waitForIdleSync()
+    }
+
+    /** 平板模式的探索页, 卡片行与行在屏幕上的中线. */
+    private fun tabletRow(): Triple<TvNativeExploreList, TvNativeRowView, Pair<Float, Float>> {
+        host.onMain { host.root.removeView(view) }
+        buildView()
+        host.onMain {
+            view.touchInput = true
+            view.padHero = true
+        }
+        host.waitUntil("平板版画法排好") { view.isLaidOut && !view.isLayoutRequested }
+        val row = find(TvNativeRowView::class.java)
+        val (x, y) = centerOf(row)
+        return Triple(find(TvNativeExploreList::class.java), row, x - width() * 0.2f to y)
+    }
+
+    @Test
+    fun `in tablet mode catching the bounce of a fling into the top and pulling past half the detent holds the big picture`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            host.onMain { host.root.removeView(view) }
+            buildView(moreRows = 20)
+            host.onMain {
+                view.touchInput = true
+                view.padHero = true
+            }
+            host.waitUntil("平板版画法排好") { view.isLaidOut && !view.isLayoutRequested }
+            val list = find(TvNativeExploreList::class.java)
+            host.onMain { list.scrollBy(0, view.height / 2) }
+            host.instrumentation.waitForIdleSync()
+            assertTrue(host.onMain { list.scrolledPx() } > 0, "先往下滚了一截")
+            // 往下甩回顶上: 到头冲出去 (这一下没有停靠位, 照橡皮筋)
+            val x = width() * 0.6f
+            val h = host.onMain { view.height.toFloat() }
+            stroke((0..6).map { x to h * 0.3f + h * 0.08f * it }, stepMillis = 10)
+            host.waitUntil("甩到头冲出去", timeoutMillis = 3000) { list.touchPullPx > 0f }
+            // 弹的途中手指接住, 慢慢往下拉过停靠位的一半, 停住松手: 照拉开算, 停在大图上 (不是弹回轮播)
+            val detent = host.onMain { list.touchDetentPx }
+            assertTrue(detent > 0f)
+            val steps = (detent / 30f).toInt() + 2
+            drag(h * 0.3f, 30f, steps)
+            host.waitUntil("停在大图状态", timeoutMillis = 3000) { list.touchRestingOnDetent }
+            assertEquals(detent, host.onMain { list.touchPullPx }, 1f)
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode a sideways drag at the row start with a little vertical drift stays in the row`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (list, row, start) = tabletRow()
+            val offset = host.onMain { list.computeVerticalScrollOffset() }
+            // 行首往右拉 (行滚不动, 只是橡皮筋), 手指每步往下偏一点: 整页不能被拉动
+            dragOnRow(start.first, start.second, stepX = 30f, stepY = 6f, steps = 10) {
+                assertEquals(RecyclerView.SCROLL_STATE_DRAGGING, host.onMain { row.scrollState }, "手势归这一行")
+                assertEquals(0f, host.onMain { list.touchPullPx }, "整页没被往下拉")
+                assertEquals(offset, host.onMain { list.computeVerticalScrollOffset() })
+            }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode a mostly vertical drag starting on a row moves the page`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (list, row, start) = tabletRow()
+            dragOnRow(start.first, start.second, stepX = 6f, stepY = 30f, steps = 10) {
+                assertTrue(host.onMain { list.touchPullPx } > 0f, "竖着的多: 交给整页 (顶上往下拉开)")
+                assertTrue(host.onMain { row.scrollState } != RecyclerView.SCROLL_STATE_DRAGGING, "这一行没在拖")
+            }
+            // 拉过停靠位一半的停在大图上, 不到的弹回
+            host.waitUntil("松手停稳", timeoutMillis = 3000) { list.touchPullPx == 0f || list.touchRestingOnDetent }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
     }
 
     @Test
