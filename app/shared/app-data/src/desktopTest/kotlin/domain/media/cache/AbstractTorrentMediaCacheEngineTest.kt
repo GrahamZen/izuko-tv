@@ -30,6 +30,7 @@ import me.him188.ani.app.domain.torrent.engines.AnitorrentEngine
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSettings
 import me.him188.ani.app.torrent.anitorrent.session.AnitorrentDownloadSession
 import me.him188.ani.app.torrent.anitorrent.test.TestAnitorrentTorrentDownloader
+import me.him188.ani.app.torrent.api.TorrentDownloaderFactory
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceLocation
@@ -85,14 +86,17 @@ abstract class AbstractTorrentMediaCacheEngineTest {
 
     private val client = createDefaultHttpClient()
 
-    protected fun createTestAnitorrentEngine(coroutineContext: CoroutineContext): AnitorrentEngine {
+    protected fun createTestAnitorrentEngine(
+        coroutineContext: CoroutineContext,
+        anitorrentFactory: TorrentDownloaderFactory = TestAnitorrentTorrentDownloader.Factory,
+    ): AnitorrentEngine {
         return AnitorrentEngine(
             config = flowOf(AnitorrentConfig()),
             client = client.asScopedHttpClient(),
             peerFilterSettings = flowOf(PeerFilterSettings.Empty),
             saveDir = dir.toKtPath().inSystem,
             parentCoroutineContext = coroutineContext,
-            anitorrentFactory = TestAnitorrentTorrentDownloader.Factory,
+            anitorrentFactory = anitorrentFactory,
         )
     }
 
