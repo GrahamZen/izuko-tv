@@ -35,7 +35,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -73,6 +72,7 @@ import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.icons.EditSquare
 import me.him188.ani.app.ui.foundation.theme.adjustHsv
 import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
@@ -172,8 +172,8 @@ fun RatingEditorDialog(
     val focusManager = LocalFocusManager.current
 
     // 遥控器形态: 换成居中大弹窗 (可用方向键调分/写评价), 而不是手机那套 AlertDialog ——
-    // 星星只能点、按钮挤在角上, 遥控器上既选不动分也看不清焦点
-    if (LocalAniUiBehavior.current.panelsAsCenteredDialogs) {
+    // 星星只能点、按钮挤在角上, 遥控器上既选不动分也看不清焦点. 平板模式照手机那套
+    if (LocalAniUiBehavior.current.panelsAsCenteredDialogs && !LocalTvTouchInputEnabled.current) {
         TvRatingEditorDialog(
             state = state,
             title = editRatingText,
@@ -647,7 +647,7 @@ private fun TenRatingStars(
     enabled: Boolean = true,
 ) {
     Row(
-        modifier,
+        modifier.ratingStarsDrag(10, enabled, onScoreChange),
         horizontalArrangement = Arrangement.spacedBy((-8).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -657,11 +657,11 @@ private fun TenRatingStars(
                     if (score >= index) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                     contentDescription = renderScoreClass(index.toFloat(), scoreLabels),
                     Modifier
-                        .clip(CircleShape)
+                        // 不画按下 / 聚焦态: 星星与分数跟着变就是反馈
                         .clickable(
                             remember { MutableInteractionSource() },
                             enabled = enabled,
-                            indication = ripple(),
+                            indication = null,
                         ) { onScoreChange(index) }
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
