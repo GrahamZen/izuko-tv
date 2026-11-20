@@ -135,6 +135,22 @@ class TvNativeMenuTest {
     }
 
     @Test
+    fun `in touch mode the highlight shows only after a key and that key neither moves nor selects`() {
+        // 平板模式: 手指点开的菜单不画高亮; 接了遥控器时第一下只把高亮亮出来
+        host.onMain { layer.touchInput = true }
+        open(request(options("A", "B", "C"), initialIndex = 1))
+        assertFalse(host.onMain { layer.highlightShown })
+        press(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(host.onMain { layer.highlightShown })
+        assertEquals(1, host.onMain { layer.highlight })
+        assertEquals(emptyList(), selected)
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(2, host.onMain { layer.highlight })
+        press(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(2), selected)
+    }
+
+    @Test
     fun `confirm selects the highlighted option and closes the menu`() {
         open(request(options("A", "B", "C")))
         press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)

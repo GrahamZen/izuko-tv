@@ -147,6 +147,19 @@ internal class TvNativeMenuLayerView(context: Context) : FrameLayout(context) {
     var highlight = -1
         private set
 
+    /**
+     * 平板模式 (触屏): 打开时不画高亮 —— 手指点开的菜单没人按方向键, 一打开就亮着一行, 看着像选中了它 (当前值只打勾).
+     * 接了遥控器 / 键盘时, 第一下方向键或确定只把高亮亮出来 (这一下不挪、不选), 之后同电视.
+     */
+    var touchInput = false
+
+    /** 高亮那一行画不画 (见 [touchInput]). */
+    var highlightShown = true
+        private set
+
+    /** 亮出高亮的那一下按的键: 它的抬起不算 (确定键不当场选中). */
+    private var revealKey = -1
+
     /** 收起过渡中 (视图还在, 已经不算开着). */
     private var hiding = false
     private var enterPending = false
@@ -171,6 +184,7 @@ internal class TvNativeMenuLayerView(context: Context) : FrameLayout(context) {
         // 滚出去的行直接进回收池 (下次用时重新绑定): 高亮换了只重绑看得见的行, 留在缓存里不重绑的行会带着旧高亮滚回来
         list.setItemViewCacheSize(0)
         list.overScrollMode = OVER_SCROLL_NEVER
+        TvNativeTouchScroll.install(list)
         list.isVerticalFadingEdgeEnabled = true
         list.isFocusable = false
         list.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
@@ -184,6 +198,8 @@ internal class TvNativeMenuLayerView(context: Context) : FrameLayout(context) {
         hiding = false
         applyRequest(request, style)
         highlight = enabledFrom(request.initialIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)), 1)
+        highlightShown = !touchInput
+        revealKey = -1
         adapter.notifyDataSetChanged()
         if (highlight > 0) layoutManager.scrollToPositionWithOffset(highlight, style.fadePx) else layoutManager.scrollToPosition(0)
         card.alpha = if (animate) 0f else 1f
@@ -235,8 +251,15 @@ internal class TvNativeMenuLayerView(context: Context) : FrameLayout(context) {
         }
     }
 
-    /** 按下 (含连发): 上下挪高亮; 别的键不做事. */
+    /** 按下 (含连发): 上下挪高亮; 别的键不做事. 高亮还没画出来时 (见 [touchInput]) 方向键与确定只把它亮出来. */
     fun onKeyDown(keyCode: Int) {
+        val navigates = keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        if (!highlightShown && (navigates || tvNativeIsConfirmKey(keyCode))) {
+            highlightShown = true
+            revealKey = keyCode
+            rebindVisible(highlight)
+            return
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> moveHighlight(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> moveHighlight(1)
@@ -245,6 +268,10 @@ internal class TvNativeMenuLayerView(context: Context) : FrameLayout(context) {
 
     /** 抬起 (只给菜单开着时见过按下的键): 确定选中高亮项, 返回收起. */
     fun onKeyUp(keyCode: Int) {
+        if (keyCode == revealKey) {
+            revealKey = -1
+            return
+        }
         when {
             tvNativeIsConfirmKey(keyCode) -> if (highlight in options.indices && options[highlight].enabled) listener?.onSelect(highlight)
             keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE -> listener?.onDismiss()
@@ -429,7 +456,7 @@ internal class TvNativeMenuLayerView(context: Context) : FrameLayout(context) {
         fun bind(index: Int) {
             val style = style ?: return
             val option = options[index]
-            val highlighted = index == highlight
+            val highlighted = highlightShown && index == highlight
             val params = row.layoutParams as? RecyclerView.LayoutParams
                 ?: RecyclerView.LayoutParams(LayoutParams.MATCH_PARENT, style.itemHeightPx)
             params.height = style.itemHeightPx
