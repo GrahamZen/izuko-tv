@@ -10,7 +10,6 @@
 package me.him188.ani.app.ui.foundation.widgets
 
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
@@ -24,6 +23,8 @@ import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
  *
  * 用法: `AlertDialog(dismissButton = dismissDialogButton(cancelText, onDismissRequest), ...)`.
  *
+ * 按钮是 [AniTextButton]: 在弹窗里 (见 [ProvidePopupControlStyle]) 与旁边的确认键同一套胶囊, 触屏上也不画聚焦色.
+ *
  * **只用于"关闭界面"这一种语义**. 表示真实动作的"取消"照常渲染 (取消下载、取消收藏、退出多选),
  * 那些返回键替代不了.
  */
@@ -34,7 +35,7 @@ fun dismissDialogButton(
     modifier: Modifier = Modifier,
 ): (@Composable () -> Unit)? =
     if (LocalAniUiBehavior.current.showDismissButtons) {
-        { TextButton(onClick, modifier) { Text(text) } }
+        { AniTextButton(onClick, modifier) { Text(text) } }
     } else {
         null
     }
@@ -48,6 +49,6 @@ fun dismissDialogButton(
 @Composable
 fun DismissDialogButton(text: String, onClick: () -> Unit) {
     if (LocalAniUiBehavior.current.showDismissButtons) {
-        TextButton(onClick) { Text(text) }
+        AniTextButton(onClick) { Text(text) }
     }
 }

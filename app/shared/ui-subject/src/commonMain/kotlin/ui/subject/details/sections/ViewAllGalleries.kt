@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,8 +65,11 @@ import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.focus.TV_SCROLL_STIFFNESS
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.TV_FOCUS_LIFT_SCALE
 import me.him188.ani.app.ui.foundation.tv.TvImageZoomState
 import me.him188.ani.app.ui.foundation.tv.tvCardTextInset
+import me.him188.ani.app.ui.foundation.tv.tvFocusLift
+import me.him188.ani.app.ui.foundation.tv.tvFocusLiftShadowColor
 import me.him188.ani.app.ui.foundation.tv.tvFocusableCard
 import me.him188.ani.app.ui.foundation.tvLongPressKey
 import me.him188.ani.app.ui.foundation.widgets.ANI_SCROLL_FADE
@@ -245,6 +249,16 @@ fun viewAllGalleryCellWidth(width: Dp, columns: Int = VIEW_ALL_GALLERY_COLUMNS, 
 fun viewAllGalleryCircleSize(cellWidth: Dp, compact: Boolean): Dp =
     if (compact) cellWidth * VIEW_ALL_GALLERY_COMPACT_CIRCLE_FRACTION else cellWidth
 
+/**
+ * 触屏 (平板模式) 上人物画廊照稿缩小圆: 直径是相邻两格间距 (格宽 + 格间距) 的这么多 (稿里一排 6 个时圆 118、间距 212),
+ * 名字与副标题仍按格宽排, 圆在格里居中. 遥控器上圆 = 格宽: 聚焦放大的那一圈要这么大才看得清. 两套实现共用 (见 [viewAllGalleryTouchCircle]).
+ */
+const val VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP = 118f / 212f
+
+/** 触屏上人物画廊圆的直径: 格宽 [cellWidth] 时 (见 [VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP]), 不超过格宽. */
+fun viewAllGalleryTouchCircle(cellWidth: Dp): Dp =
+    ((cellWidth + VIEW_ALL_GALLERY_COLUMN_SPACING) * VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP).coerceAtMost(cellWidth)
+
 /** 圆下缘标签的字与配色 (两套实现共用). */
 @Immutable
 data class ViewAllGalleryBadgeStyle(val text: TextStyle, val container: Color, val content: Color)
@@ -363,7 +377,11 @@ private fun GalleryMonogramCell(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val showFocus = focused && !LocalTvTouchInputEnabled.current
+    val touch = LocalTvTouchInputEnabled.current
+    val showFocus = focused && !touch
+    // 触屏照稿缩小圆, 字仍按格宽排
+    // 触屏上照稿缩小 (见 viewAllGalleryTouchCircle), 不超过传进来的 (紧凑档本来就窄一圈)
+    val circle = if (touch) minOf(viewAllGalleryTouchCircle(size), circleSize) else circleSize
     val progress by animateFloatAsState(
         targetValue = if (showFocus) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = TV_SCROLL_STIFFNESS),
@@ -389,7 +407,7 @@ private fun GalleryMonogramCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val scale = 1f + (TV_MONOGRAM_FOCUS_SCALE - 1f) * progress
-        Box(Modifier.size(circleSize)) {
+        Box(Modifier.size(circle)) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -420,14 +438,14 @@ private fun GalleryMonogramCell(
                     badge,
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .graphicsLayer { translationY = (circleSize / 2 * (scale - 1f) + VIEW_ALL_GALLERY_BADGE_OVERHANG).toPx() },
+                        .graphicsLayer { translationY = (circle / 2 * (scale - 1f) + VIEW_ALL_GALLERY_BADGE_OVERHANG).toPx() },
                 )
             }
         }
         Column(
             Modifier
                 .padding(top = VIEW_ALL_GALLERY_TEXT_GAP)
-                .graphicsLayer { translationY = (circleSize / 2 * (scale - 1f)).toPx() },
+                .graphicsLayer { translationY = (circle / 2 * (scale - 1f)).toPx() },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(TV_MONOGRAM_LINE_GAP),
         ) {
@@ -467,7 +485,10 @@ private fun GalleryBadge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 作品画廊的一张: 2:3 海报 + 番名 + 一行小字 (遥控器上聚焦描边, 同人物页的作品卡). [item] 为 null = 分页还没到的占位. */
+/**
+ * 作品画廊的一张: 2:3 海报 + 番名 + 一行小字. [item] 为 null = 分页还没到的占位.
+ * 遥控器上聚焦描边 (同人物页的作品卡, 见 [tvFocusableCard]); 平板 (触屏) 上聚焦时海报整张抬起、字往下让开 (同海报墙卡, 见 [tvFocusLift]).
+ */
 @Composable
 private fun GalleryPosterCell(
     item: PosterRowItem?,
@@ -476,36 +497,53 @@ private fun GalleryPosterCell(
     modifier: Modifier = Modifier,
 ) {
     val textInset = tvCardTextInset()
+    val touch = LocalTvTouchInputEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val lift by animateFloatAsState(
+        targetValue = if (touch && focused) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = TV_SCROLL_STIFFNESS),
+        label = "galleryPosterLift",
+    )
+    val coverShape = RoundedCornerShape(8.dp)
+    val shadowColor = tvFocusLiftShadowColor()
+    val coverHeight = width / COVER_WIDTH_TO_HEIGHT_RATIO
     Column(
-        modifier.width(width).tvFocusableCard(onClick, enabled = item != null),
+        modifier.width(width).tvFocusableCard(onClick, interactionSource = interactionSource, enabled = item != null),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
-                .clip(RoundedCornerShape(8.dp))
+                .tvFocusLift({ lift }, coverShape, shadowColor)
                 .background(tvPeoplePlaceholderColor()),
         ) {
             item?.imageUrl?.let { AvatarImage(it, Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO), contentScale = ContentScale.Crop) }
         }
-        Text(
-            item?.title.orEmpty(),
-            Modifier.padding(horizontal = textInset),
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = if (item?.subtitle == null) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        item?.subtitle?.let {
+        // 海报绕中心放大, 下缘多伸出 封面高 × (倍数 − 1) / 2: 字跟着往下让, 字号不变
+        Column(
+            Modifier.graphicsLayer { translationY = coverHeight.toPx() * (TV_FOCUS_LIFT_SCALE - 1f) / 2f * lift },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
-                it,
+                item?.title.orEmpty(),
                 Modifier.padding(horizontal = textInset),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = if (item?.subtitle == null) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            item?.subtitle?.let {
+                Text(
+                    it,
+                    Modifier.padding(horizontal = textInset),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

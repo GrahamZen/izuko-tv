@@ -45,7 +45,7 @@ class TvNativeMonogramRowTest {
     @AfterTest
     fun tearDown() = host.close()
 
-    private fun newRow(): TvNativeMonogramRowView =
+    private fun newRow(style: TvNativeMonogramStyle = this.style): TvNativeMonogramRowView =
         TvNativeMonogramRowView(host.activity, style, host.sketch, startPx = 80, endPx = 80, topPx = 0, bottomPx = 0).also {
             it.animatedScroll = false
             it.repeatMillis = 40
@@ -165,6 +165,35 @@ class TvNativeMonogramRowTest {
         assertEquals(listOf(1), listener.longPressed)
         assertEquals(listOf(1), listener.clicked, "长按那一下抬起不再算点击")
     }
+
+    @Test
+    fun `the tv style rings the focused circle and the tablet style lifts it instead`() {
+        showPeople(6)
+        focusFirst()
+        host.onMain {
+            val circle = cardAt(0).getChildAt(0)
+            assertEquals(0f, circle.elevation, "电视上圆不抬")
+            assertTrue(hasRing(cardAt(0)), "电视上聚焦描细环")
+        }
+
+        // 平板 (触屏画廊的样式): 不画环, 聚焦的圆抬起投影, 没聚焦的不抬
+        host.onMain {
+            host.root.removeView(row)
+            row = newRow(style.copy(ringWidthPx = 0f, focusedElevationPx = 40f))
+        }
+        showPeople(6)
+        focusFirst()
+        host.onMain {
+            assertEquals(40f, cardAt(0).getChildAt(0).elevation, "聚焦的圆抬起")
+            assertEquals(0f, cardAt(1).getChildAt(0).elevation, "没聚焦的圆不抬")
+            assertFalse(hasRing(cardAt(0)), "平板上不画环")
+        }
+    }
+
+    private fun cardAt(index: Int): ViewGroup = row.findViewHolderForAdapterPosition(index)!!.itemView as ViewGroup
+
+    private fun hasRing(card: ViewGroup): Boolean =
+        (0 until card.childCount).any { card.getChildAt(it).javaClass.simpleName == "TvNativeMonogramRingView" }
 
     @Test
     fun `the view all cell has no long press and placeholders do not click`() {
