@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!--
-      应用的窗口主题, 只定窗口底色: 冷启动时系统先按它画启动窗口, 应用画出第一帧之前、界面留空的地方露出来的也是它.
+      应用的窗口主题: 窗口底色与系统的默认聚焦高亮.
+      窗口底色: 冷启动时系统先按它画启动窗口, 应用画出第一帧之前、界面留空的地方露出来的也是它.
       系统 DayNight 在电视上恒为浅色 (notnight 且锁死), 而应用默认主题是深色纯黑, 所以铺黑;
       启动后 MainActivity 换成用户主题的外壳底色 (见 WindowBackgroundMirror).
+      默认聚焦高亮 (安卓 8 起): 不在触摸模式时, 拿着焦点又没有聚焦态背景的原生视图整块罩一层半透明灰, 窗口失去焦点时撤掉.
+      应用的焦点都自己画; 原生海报墙把焦点停放在铺满整页的视图上 (平板模式还一直留在键盘态), 不关的话整页蒙一层灰,
+      弹出菜单拿走窗口焦点时又整页亮一下.
     -->
     <style name="Theme.Izuko" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="o">false</item>
     </style>
 
     <!--

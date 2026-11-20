@@ -154,6 +154,7 @@ class TvNativeGalleryGridView(
     init {
         clipChildren = false
         clipToPadding = false
+        TvNativeTouchScroll.install(this)
         // 网格本身不可聚焦 (RecyclerView 默认连触摸模式都可聚焦): 焦点不会停在没有聚焦效果的网格上
         isFocusable = false
         setNumColumns(columns)
