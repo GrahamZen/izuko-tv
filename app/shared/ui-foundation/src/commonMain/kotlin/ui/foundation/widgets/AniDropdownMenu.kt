@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 
 /**
@@ -300,8 +301,10 @@ fun AniDropdownMenuItem(
         return
     }
     var focused by remember { mutableStateOf(false) }
-    val container = if (focused) aniFocusContainerColor() else Color.Transparent
-    val contentColor = (if (focused) aniFocusContentColor() else colorScheme.onSurface)
+    // 触屏 (平板模式) 不画聚焦底, 同 AniFocusActionButton: 菜单一打开初始焦点就落在一项上, 铺着底看着像选中了它 (当前值只打勾)
+    val showFocus = focused && !LocalTvTouchInputEnabled.current
+    val container = if (showFocus) aniFocusContainerColor() else Color.Transparent
+    val contentColor = (if (showFocus) aniFocusContentColor() else colorScheme.onSurface)
         .let { if (enabled) it else it.copy(alpha = DISABLED_CONTENT_ALPHA) }
     Row(
         modifier

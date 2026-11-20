@@ -38,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.AniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
 import kotlin.math.abs
 import kotlin.test.Test
@@ -125,6 +126,30 @@ class AniFocusControlsTest {
     }
 
     @Test
+    fun `menu item focused on open in touch mode is not filled`() = runAniComposeUiTest {
+        // 平板模式: 菜单打开时初始焦点落在一项上, 不铺聚焦实底 (铺着看着像选中了它)
+        setTvContent(touchInput = true) {
+            AniDropdownMenu(expanded = true, onDismissRequest = {}) {
+                FocusOnFirstLayout { focus ->
+                    AniDropdownMenuItem(
+                        text = { Spacer(Modifier.width(96.dp)) },
+                        onClick = {},
+                        modifier = focus.testTag(TAG),
+                    )
+                }
+                AniDropdownMenuItem(
+                    text = { Spacer(Modifier.width(96.dp)) },
+                    onClick = {},
+                    modifier = Modifier.testTag(TAG_SECOND),
+                )
+            }
+        }
+        mainClock.advanceTimeBy(MENU_ANIMATION_MILLIS)
+        waitForIdle()
+        assertTrue(!centerColor(TAG).isCloseTo(colors.inversePrimary, FOCUS_TOLERANCE))
+    }
+
+    @Test
     fun `dialog text button inside a popup renders as an action button`() = runAniComposeUiTest {
         setTvContent {
             ProvidePopupControlStyle {
@@ -185,11 +210,14 @@ class AniFocusControlsTest {
         assertCenterColor(TAG, colors.error)
     }
 
-    private fun ComposeUiTest.setTvContent(content: @Composable () -> Unit) {
+    private fun ComposeUiTest.setTvContent(touchInput: Boolean = false, content: @Composable () -> Unit) {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 colors = MaterialTheme.colorScheme
-                CompositionLocalProvider(LocalAniUiBehavior provides AniUiBehavior(focusDrivenNavigation = true)) {
+                CompositionLocalProvider(
+                    LocalAniUiBehavior provides AniUiBehavior(focusDrivenNavigation = true),
+                    LocalTvTouchInputEnabled provides touchInput,
+                ) {
                     Column { content() }
                 }
             }
