@@ -102,10 +102,12 @@ internal fun TvNativeExploreMetrics.itemTop(items: List<TvNativeExploreItem>, in
 internal fun TvNativeExploreMetrics.centeredScroll(items: List<TvNativeExploreItem>, index: Int): Int {
     val rowHeight = rowPx - rowGapPx
     val centered = itemTop(items, index) + rowHeight / 2 - viewportPx / 2
-    val contentEnd = itemTop(items, items.size) - rowGapPx
-    val max = contentEnd + endMarginPx - viewportPx
-    return centered.coerceAtMost(max).coerceAtLeast(0)
+    return centered.coerceAtMost(wallEndScroll(items)).coerceAtLeast(0)
 }
+
+/** 卡片墙最远滚到哪: 末行番名底边离视口底 [TvNativeExploreMetrics.endMarginPx]. 列表末尾补的空白只给 hero 态的停位用. */
+internal fun TvNativeExploreMetrics.wallEndScroll(items: List<TvNativeExploreItem>): Int =
+    (itemTop(items, items.size) - rowGapPx + endMarginPx - viewportPx).coerceAtLeast(0)
 
 /**
  * hero 态聚焦第 [index] 行时列表该滚到哪: 这一行的组标题位置落在 hero 线 [TvNativeExploreMetrics.heroHeaderTopPx] 上 (hero 简介块下沿),
@@ -163,6 +165,35 @@ class TvNativeExploreList(
     /** 各行记住的行首 (回收重绑时恢复横向位置), 按行键. */
     val rowLeftIndex = HashMap<String, Int>()
 
+    /**
+     * 手指拖完停在两张卡之间的行 (见 TvNativeStripView.restingOffsetPx): 记下时的行首与那张往右露出多少. 回收重绑时行首还是那一张才按它摆回
+     * 原处; 焦点挪动换了行首 ([rowLeftIndex] 被改成别的) 就不算了, 那时行贴齐卡片列.
+     */
+    private val rowRestingOffset = HashMap<String, TvNativeRowRestingOffset>()
+
+    /** 记下 [row] 此刻的行首 (连同手指拖完时露出的那截). */
+    private fun rememberRowPlace(key: String, row: TvNativeRowView) {
+        val left = row.leftIndex()
+        rowLeftIndex[key] = left
+        val offset = row.restingOffsetPx()
+        if (offset > 0) rowRestingOffset[key] = TvNativeRowRestingOffset(left, offset) else rowRestingOffset.remove(key)
+    }
+
+    /** 行首是第 [left] 张时 [key] 那一行往右露出多少 (见 [rowRestingOffset]). */
+    private fun restingOffsetOf(key: String, left: Int): Int = rowRestingOffset[key]?.takeIf { it.leftIndex == left }?.offsetPx ?: 0
+
+    /**
+     * 屏上各行此刻的行首写进 [rowLeftIndex]: 手指拖过的行不经焦点挪动, 平时只在回收 / 换绑时记. 按触屏的规矩走时 ([freeTouchScroll])
+     * 才做 —— 遥控器下各行的行首由焦点挪动记账, 那里记的是挪到位之后的.
+     */
+    fun syncBoundRowLeftIndex() {
+        if (!freeTouchScroll) return
+        for (i in 0 until childCount) {
+            val row = getChildAt(i) as? TvNativeRowView ?: continue
+            (row.tag as? String)?.let { rememberRowPlace(it, row) }
+        }
+    }
+
     /** 横滑行钉死锚点 (见 [TvNativeStripView] 的 anchored). 建行时定, 在有行之前设 (宿主改了就整块重建). */
     var fixedAnchor: Boolean = false
 
@@ -186,20 +217,114 @@ class TvNativeExploreList(
         return super.dispatchTouchEvent(ev)
     }
 
+    private val scrollSpeed = TvNativeScrollSpeed().also { addOnScrollListener(it) }
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) pullAtDown = touchPullPx
+        val caught = freeTouchScroll && stopScrollOnTouchDown(e, scrollSpeed)
+        return inDragFrame(e) { super.onInterceptTouchEvent(it) } || caught
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) pullAtDown = touchPullPx
+        return inDragFrame(e) { super.onTouchEvent(it) }
+    }
+
+    /** 这一下按下时拉过头的量 (见 [inDragFrame]). */
+    private var pullAtDown = 0f
+
+    /**
+     * 拉过头时本列表整片真挪 (见 [touchPullPx]), 拖动的手势照它算会自己抵消: 手指往下拖一截, 列表跟着往下挪一截, 下一个事件里手指在列表里看着没动,
+     * 慢慢拖就成了「挪一截、停一下」交替地抖. 算拖动时把这一下手势里列表自己挪的量加回去 (按下那一刻的位置为准); 子视图的点按照常用列表里的坐标.
+     */
+    private inline fun inDragFrame(e: MotionEvent, block: (MotionEvent) -> Boolean): Boolean {
+        val shift = touchPullPx - pullAtDown
+        if (shift == 0f) return block(e)
+        e.offsetLocation(0f, shift)
+        try {
+            return block(e)
+        } finally {
+            e.offsetLocation(0f, -shift)
+        }
+    }
+
     /** 手指拖完松手时的竖向速度 (见 [fling]); 页面停稳就近停时取走 ([takeTouchFlingVelocity]). */
     private var touchFlingVelocity = 0
 
     /**
-     * 手指拖完甩出去 (只有触摸会进 SCROLL_STATE_DRAGGING) 不照惯性滚 —— 停在哪是哪, 常停在两行之间: 记下速度、当场停住, 由页面按它预判的
-     * 落点就近停到一行 (见 TvNativeExploreView.settleAfterTouch).
+     * 平板模式拉过头时内容此刻挪了多少 (px, 橡皮筋之后; 顶上那头拉开为正, 见 TvNativeTouchScroll). 本列表整片真挪这么多 (叠在 [heroShiftY] 上,
+     * 停在停靠位上时点击与框的位置跟着走); 变了就调 [onTouchPull].
+     */
+    var touchPullPx: Float = 0f
+        private set
+
+    /** 拉过头的量变了 (每帧): 页面据此让顶部区域跟着动 (见 TvNativeExploreView). */
+    var onTouchPull: (() -> Unit)? = null
+
+    /** 顶上那头的停靠位 (px, 0 = 没有): 页面按此刻能不能拉出大图给 (见 TvNativeExploreView 与 TvPadHeroGeometry 的「往下拉出大图」). */
+    var touchDetentPx: Float = 0f
+
+    /** 整片往下推的量 (hero 态开头几行补位, 见 TvNativeRowWallView.shiftToStop); 拉过头的位移叠在它上面. */
+    var heroShiftY: Float = 0f
+        set(value) {
+            field = value
+            translationY = value + touchPullPx
+        }
+
+    private val touchScroll: TvNativeTouchScrollHandle
+
+    /** 停在顶上的停靠位上 (大图状态). */
+    val touchRestingOnDetent: Boolean get() = touchScroll.restingOnStartDetent
+
+    /** 顶上拉开着 (停靠位或半路) 就弹回去. */
+    fun collapseTouchDetent() = touchScroll.collapseStart()
+
+    /**
+     * 按触屏的规矩走 (平板, 见 TvNativeRowWallView.touchMode): 手指拖完照惯性甩, 停在哪是哪; 手指拖 / 甩最远到卡片墙的末端 ([wallEndScroll]),
+     * 末尾为 hero 停位补的空白进不去 (已经在那以下时只能往回拉). 程序滚动 (停位) 不受限. false 时见 [fling].
+     */
+    var freeTouchScroll: Boolean = false
+
+    /** 这一段滚动是手指甩出去的惯性 (见 [freeTouchScroll]); 停下或程序接手滚动时清掉. */
+    private var touchFling = false
+
+    /** 这一下的滚动是手指带的 (拖着, 或拖完甩出去的惯性). */
+    private val touchDriven: Boolean get() = freeTouchScroll && (scrollState == SCROLL_STATE_DRAGGING || touchFling)
+
+    /**
+     * 手指拖完甩出去 (只有触摸会进 SCROLL_STATE_DRAGGING): 按触屏的规矩走时照惯性滚 (见 [freeTouchScroll]; 拉过头松手、弹回时越过边界接着甩的
+     * 那一下也算, 见 TvNativeTouchScroll); 否则不照惯性滚 —— 停在哪是哪, 常停在两行之间: 记下速度、当场停住, 由页面按它预判的落点就近停到一行
+     * (见 TvNativeRowWallView.settleAfterTouch).
      */
     override fun fling(velocityX: Int, velocityY: Int): Boolean {
+        if (freeTouchScroll) {
+            touchFling = true
+            // 没甩起来 (太慢) 就不算
+            return super.fling(velocityX, velocityY).also { if (scrollState == SCROLL_STATE_IDLE) touchFling = false }
+        }
         if (scrollState == SCROLL_STATE_DRAGGING) {
             touchFlingVelocity = velocityY
             return false
         }
         return super.fling(velocityX, velocityY)
     }
+
+    /**
+     * 按触屏的规矩走时手指拖到卡片墙的末端 ([wallEndScroll]) 就算到底 (同 [ListLayoutManager.scrollVerticallyBy] 里的限制): RecyclerView 据此
+     * 让往回拖先收拉过头的那截 (见 TvNativeTouchScroll).
+     */
+    override fun canScrollVertically(direction: Int): Boolean {
+        if (direction > 0 && freeTouchScroll && scrolledPx() >= metrics.wallEndScroll(items)) return false
+        return super.canScrollVertically(direction)
+    }
+
+    override fun onScrollStateChanged(state: Int) {
+        super.onScrollStateChanged(state)
+        if (state == SCROLL_STATE_IDLE) touchFling = false
+    }
+
+    /** 横滑行被手指横着拖起来了 (页面据此按触屏的规矩把焦点停放, 见 TvNativeRowWallView.touchPark). */
+    var onRowDragStart: (() -> Unit)? = null
 
     fun takeTouchFlingVelocity(): Int = touchFlingVelocity.also { touchFlingVelocity = 0 }
 
@@ -212,6 +337,14 @@ class TvNativeExploreList(
             if (field == value) return
             field = value
             for (i in 0 until childCount) (getChildAt(i) as? TvNativeRowView)?.let { it.cards.setFocusEffectSuppressed(it, value) }
+        }
+
+    /** 按触屏的规矩走时卡片墙上不画聚焦效果 (见 [TvNativeCardView.touchLookHidden]). 屏上的行当场改, 之后排出来 / 重新上屏的行补上. */
+    var touchLookHidden: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            for (i in 0 until childCount) (getChildAt(i) as? TvNativeRowView)?.let { it.cards.setTouchLookHidden(it, value) }
         }
 
     /**
@@ -269,6 +402,11 @@ class TvNativeExploreList(
         clipToPadding = false
         itemAnimator = null
         overScrollMode = OVER_SCROLL_NEVER
+        touchScroll = TvNativeTouchScroll.install(this, startDetent = { touchDetentPx }) { px ->
+            touchPullPx = px
+            translationY = heroShiftY + px
+            onTouchPull?.invoke()
+        }
         isFocusable = false
         descendantFocusability = FOCUS_AFTER_DESCENDANTS
         layoutManager = lm
@@ -344,6 +482,7 @@ class TvNativeExploreList(
             post { scrollToStop(targetPx, pace, animated) }
             return
         }
+        touchFling = false
         val dy = targetPx - scrolledPx()
         if (dy == 0) return
         if (!animated || !scroll.animated) {
@@ -359,6 +498,7 @@ class TvNativeExploreList(
 
     /** 当场跳到 [targetPx] (进页恢复). */
     fun jumpTo(targetPx: Int) {
+        touchFling = false
         stopScroll()
         scroll.reset()
         val m = metrics
@@ -397,6 +537,12 @@ class TvNativeExploreList(
 
         override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect, immediate: Boolean): Boolean = false
 
+        // 手指拖 / 甩不进卡片墙末端以下 (见 freeTouchScroll)
+        override fun scrollVerticallyBy(dy: Int, recycler: Recycler, state: State): Int {
+            val limited = if (dy > 0 && touchDriven) dy.coerceAtMost((metrics.wallEndScroll(items) - scrolledPx()).coerceAtLeast(0)) else dy
+            return super.scrollVerticallyBy(limited, recycler, state)
+        }
+
         override fun supportsPredictiveItemAnimations(): Boolean = false
     }
 
@@ -431,7 +577,16 @@ class TvNativeExploreList(
                     startPx = m.rowStartPx, endPx = m.endPadPx, bottomPx = m.rowGapPx,
                     fadeDistancePx = m.fadeDistancePx,
                     anchored = fixedAnchor,
-                )
+                ).also { row ->
+                    row.tapStopsScroll = { freeTouchScroll }
+                    row.addOnScrollListener(
+                        object : OnScrollListener() {
+                            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                                if (newState == SCROLL_STATE_DRAGGING) onRowDragStart?.invoke()
+                            }
+                        },
+                    )
+                }
             }
             return object : ViewHolder(view) {}
         }
@@ -461,15 +616,17 @@ class TvNativeExploreList(
                 is TvNativeExploreItem.Row -> {
                     val row = view as TvNativeRowView
                     val previousKey = row.tag as? String
-                    if (previousKey != null && previousKey != item.key) rowLeftIndex[previousKey] = row.leftIndex()
+                    if (previousKey != null && previousKey != item.key) rememberRowPlace(previousKey, row)
                     row.tag = item.key
                     row.animatedScroll = scroll.animated
                     row.cards.setFocusEffectSuppressed(row, focusEffectSuppressed)
+                    row.cards.setTouchLookHidden(row, touchLookHidden)
                     applyHeldFocus(row)
                     row.cards.listener = cardListener?.invoke(item.key)
                     row.cards.onBind = { index -> onBindCard?.invoke(item.key, index) }
                     if (previousKey != item.key) {
-                        row.bind(item.cards, { it.toLong() }, rowLeftIndex[item.key] ?: 0, m.columns)
+                        val left = rowLeftIndex[item.key] ?: 0
+                        row.bind(item.cards, { it.toLong() }, left, m.columns, leftOffsetPx = restingOffsetOf(item.key, left))
                     } else if (row.cards.items != item.cards) {
                         if (item.cards.size >= row.cards.items.size - TV_NATIVE_CARDS_TAIL_SLACK) {
                             // 末尾接上新卡顶掉占位、个别几张换了一部 (续作换成最早一季): 行的位置与持焦的卡不动,
@@ -478,7 +635,10 @@ class TvNativeExploreList(
                         } else {
                             // 同一行换内容 (推荐重算落库): 适配器整体刷新后 leanback 从第 0 张重新排起, 行首与选中的
                             // 那张照原样放回 —— 不然走到行后面时换内容, 行滚回开头, 持焦的卡被甩出屏, 要再按一下方向键才回来
-                            row.bind(item.cards, { it.toLong() }, row.leftIndex(), m.columns, focusIndex = row.selectedPosition)
+                            row.bind(
+                                item.cards, { it.toLong() }, row.leftIndex(), m.columns,
+                                focusIndex = row.selectedPosition, leftOffsetPx = row.restingOffsetPx(),
+                            )
                         }
                     }
                 }
@@ -488,7 +648,7 @@ class TvNativeExploreList(
 
         override fun onViewRecycled(holder: ViewHolder) {
             val row = holder.itemView as? TvNativeRowView ?: return
-            (row.tag as? String)?.let { rowLeftIndex[it] = row.leftIndex() }
+            (row.tag as? String)?.let { rememberRowPlace(it, row) }
         }
 
         override fun onViewAttachedToWindow(holder: ViewHolder) {
@@ -496,6 +656,7 @@ class TvNativeExploreList(
             when (val view = holder.itemView) {
                 is TvNativeRowView -> {
                     view.cards.setFocusEffectSuppressed(view, focusEffectSuppressed)
+                    view.cards.setTouchLookHidden(view, touchLookHidden)
                     applyHeldFocus(view)
                 }
 
@@ -567,3 +728,6 @@ internal class TvNativeExploreHeaderView(context: Context) : TvNativeTextView(co
 
 /** 探索页各行共用的卡片回收池容量: 屏上约三行、每行放得下的张数加露一截的那张, 外加预取的一行. */
 private const val TV_NATIVE_EXPLORE_CARD_POOL = 40
+
+/** 手指拖完停在两张卡之间的那一行: 行首是第 [leftIndex] 张、往右露出 [offsetPx] (见 TvNativeExploreList.rowRestingOffset). */
+private class TvNativeRowRestingOffset(val leftIndex: Int, val offsetPx: Int)
