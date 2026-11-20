@@ -36,9 +36,14 @@ import me.him188.ani.app.torrent.anitorrent.session.AnitorrentDownloadSession
 import me.him188.ani.app.torrent.anitorrent.test.TestAnitorrentTorrentDownloader
 import me.him188.ani.app.torrent.anitorrent.test.TestTorrentDescriptor
 import me.him188.ani.app.torrent.anitorrent.test.TestTorrentFileInfo
+import me.him188.ani.app.torrent.api.HttpFileDownloader
+import me.him188.ani.app.torrent.api.TorrentDownloader
 import me.him188.ani.app.torrent.api.TorrentDownloaderConfig
+import me.him188.ani.app.torrent.api.TorrentDownloaderFactory
 import me.him188.ani.app.torrent.api.TorrentHandleState
+import me.him188.ani.app.torrent.api.TorrentLibraryLoader
 import me.him188.ani.app.torrent.api.files.AbstractTorrentFileEntry
+import me.him188.ani.app.torrent.api.files.EncodedTorrentInfo
 import me.him188.ani.app.torrent.api.files.FilePriority
 import me.him188.ani.datasources.api.DefaultMedia
 import me.him188.ani.datasources.api.CachedMedia
@@ -50,6 +55,7 @@ import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.datasources.api.topic.ResourceLocation
 import me.him188.ani.datasources.api.unwrapCached
+import me.him188.ani.utils.io.SystemPath
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import java.io.File
@@ -444,13 +450,12 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
     )
 
     /**
-     * 存好 [media] 的下载再关掉存储, 之后新建的存储带着 [checks] 启动恢复, 等到 [checking] 条下载停在校验上
-     * (恢复同时只做几条, 多出来的排着)
+     * 存好 [media] 的下载再关掉存储, 之后新建的存储带着 [checks] 启动恢复, 等到每条下载都停在校验上
+     * (恢复不等种子信息: 条数比恢复同时做的多也一样)
      */
     private suspend fun TestScope.restartWithHeldChecks(
         checks: HeldChecks,
         vararg media: Pair<DefaultMedia, String>,
-        checking: Int = media.size,
     ): TorrentMediaCacheStorage {
         val first = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
         for ((m, episodeId) in media) first.cache(m, mediaCacheMetadata(episodeId = episodeId), resume = true)
@@ -461,10 +466,15 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
         // 先收下服务的连接状态: 启动恢复之后才收到的话算作重连, 会再刷新一遍
         advanceUntilIdle()
         restarted.restorePersistedCaches()
-        awaitReal { checks.waiting.size == checking }
-        assertEquals(checking, checks.waiting.size, "the restored downloads are checking their files")
+        awaitReal { checks.waiting.size == media.size }
+        assertEquals(media.size, checks.waiting.size, "the restored downloads are checking their files")
         checks.holding = false
         return restarted
+    }
+
+    /** 种子的文件认出来了 (校验放行之后) */
+    private suspend fun MediaCache.awaitFileKnown() {
+        (this as TorrentMediaCacheEngine.TorrentMediaCache).fileHandle.entry.first { it != null }
     }
 
     private fun mediaOfTorrent(n: Int) = createTestDefaultMedia(
@@ -481,43 +491,54 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
     )
 
     @Test
-    fun `caching an episode whose restore is still waiting for its turn reuses the restored download`() = runTest(timeout = 30.seconds) {
+    fun `restored downloads are listed while their files are still being checked`() = runTest(timeout = 30.seconds) {
         val checks = HeldChecks()
-        // 恢复同时只做 8 条: 第 9 条排着, 还没开始恢复
+        // 比恢复同时做的条数 (8) 多: 恢复不等种子信息, 不排队
         val media = (1..9).map { mediaOfTorrent(it) to it.toString() }
-        val restarted = restartWithHeldChecks(checks, *media.toTypedArray(), checking = 8)
-        val (queued, episodeId) = media.last()
+        val restarted = restartWithHeldChecks(checks, *media.toTypedArray())
+        val listed = restarted.listFlow.first { it.size == media.size }
+        for (cache in listed) {
+            assertNull((cache as TorrentMediaCacheEngine.TorrentMediaCache).fileHandle.entry.first(), "the file of $cache is known before the check")
+        }
+        // 没认完文件的取播放地址不等: 选源时列缓存要取它
+        val (m, episodeId) = media.last()
+        val restored = listed.single { it.origin.mediaId == m.mediaId }
+        assertEquals(m.download, restored.getCachedMedia().download)
 
-        val again = async { restarted.cache(queued, mediaCacheMetadata(episodeId = episodeId), resume = true) }
-        awaitReal(500.milliseconds) { again.isCompleted }
-        assertFalse(again.isCompleted, "a second download of the episode was opened")
+        // 同一集再建一次: 直接复用列出来的那份, 不另开下载
+        assertSame(restored, restarted.cache(m, mediaCacheMetadata(episodeId = episodeId), resume = true))
 
         checks.waiting.forEach { it.complete(Unit) }
-        val cache = again.await()
-        val listed = restarted.listFlow.first { it.size == media.size }
-        assertSame(listed.single { it.origin.mediaId == queued.mediaId }, cache)
+        for (cache in listed) {
+            cache.awaitFileKnown()
+            assertEquals(FilePriority.NORMAL, (cache as TorrentMediaCacheEngine.TorrentMediaCache).requestingPriority())
+        }
+        assertEquals(media.size, restarted.listFlow.value.size)
         assertEquals(media.size, metadataStore.data.first().size)
     }
 
     @Test
-    fun `a restored download is listed only after it has resumed`() = runTest {
+    fun `a restored download the user resumes as soon as it is listed keeps downloading`() = runTest {
         val first = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
-        first.cache(testMedia, mediaCacheMetadata(), resume = true)
+        val cache = first.cache(testMedia, mediaCacheMetadata(), resume = true)
+        advanceUntilIdle()
+        cache.pause()
         advanceUntilIdle()
         first.close()
 
         val restarted = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
         advanceUntilIdle()
-        // 列出来的那一刻就看: 同一集的新建这时会直接复用它, 之后才接着下载的话, 用户刚点的继续会被恢复的暂停状态盖掉
-        val atListing = CopyOnWriteArrayList<FilePriority>()
+        // 列出来的那一刻用户就点了继续 (同一集的新建这时也直接复用它): 恢复要在列出来之前把暂停办完, 之后再办会盖掉用户的继续
         backgroundScope.launch(Dispatchers.Unconfined) {
-            restarted.listFlow.collect { list ->
-                list.forEach { atListing += (it as TorrentMediaCacheEngine.TorrentMediaCache).requestingPriority() }
-            }
+            restarted.listFlow.first { it.isNotEmpty() }.single().resume()
         }
         restarted.restorePersistedCaches()
-        restarted.listFlow.first { it.isNotEmpty() }
-        assertEquals(FilePriority.NORMAL, atListing.first(), "the download was listed before it resumed")
+        val restored = restarted.listFlow.first { it.isNotEmpty() }.single()
+        restored.awaitFileKnown()
+        awaitReal { !restored.metadata.paused }
+        advanceUntilIdle()
+        assertEquals(FilePriority.NORMAL, (restored as TorrentMediaCacheEngine.TorrentMediaCache).requestingPriority())
+        assertEquals(false, metadataStore.data.first().single().metadata.paused)
     }
 
     @Test
@@ -528,56 +549,100 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
         val created = async { restarted.cache(testMedia2, mediaCacheMetadata(episodeId = "2"), resume = true) }
         awaitReal { created.isCompleted }
         assertTrue(created.isCompleted, "creating a download waited for the restore")
-        // 恢复出来的要等认完文件才出现: 选源时列缓存会取播放地址, 没认完的会卡住
-        assertEquals(listOf(testMedia2.mediaId), restarted.listFlow.value.map { it.origin.mediaId })
+        val both = restarted.listFlow.first { it.size == 2 }
+        assertEquals(setOf(testMedia.mediaId, testMedia2.mediaId), both.mapTo(HashSet()) { it.origin.mediaId })
 
         val shown = CopyOnWriteArrayList<List<String>>()
         backgroundScope.launch { restarted.listFlow.collect { list -> shown += list.map { it.origin.mediaId } } }
         checks.waiting.forEach { it.complete(Unit) }
-        val all = restarted.listFlow.first { it.size == 2 }
-        assertEquals(setOf(testMedia.mediaId, testMedia2.mediaId), all.mapTo(HashSet()) { it.origin.mediaId })
+        both.forEach { it.awaitFileKnown() }
         assertEquals(2, metadataStore.data.first().size)
         // 刷新要等启动恢复做完 (含清扫) 才开始: 恢复完合并列表时没把恢复期间新建的那份去掉
         restarted.refreshCache()
-        assertTrue(shown.dropWhile { it.size < 2 }.all { it.size == 2 }, "the list after the restore: $shown")
+        assertTrue(shown.all { it.size == 2 }, "the list after the restore: $shown")
     }
 
     @Test
-    fun `caching an episode that is still being restored reuses the restored download`() = runTest {
-        val checks = HeldChecks()
-        val restarted = restartWithHeldChecks(checks, testMedia to "1")
-
-        val again = async { restarted.cache(testMedia, mediaCacheMetadata(episodeId = "1"), resume = true) }
-        awaitReal(500.milliseconds) { again.isCompleted }
-        assertFalse(again.isCompleted, "a second download of the episode was opened")
-
-        checks.waiting.forEach { it.complete(Unit) }
-        val cache = again.await()
-        assertSame(restarted.listFlow.first { it.isNotEmpty() }.single(), cache)
-        assertEquals(1, metadataStore.data.first().size)
-    }
-
-    @Test
-    fun `a download deleted while another one is still restoring is not put back`() = runTest {
+    fun `a download deleted while its files are still being checked is not put back`() = runTest {
         val checks = HeldChecks()
         val restarted = restartWithHeldChecks(checks, testMedia to "1", testMedia2 to "2")
+        val listed = restarted.listFlow.first { it.size == 2 }
+        val deleted = listed.single { it.origin.mediaId == testMedia.mediaId }
+        val left = listed.single { it.origin.mediaId == testMedia2.mediaId }
 
-        checks.waiting[0].complete(Unit)
-        val shown = restarted.listFlow.first { it.isNotEmpty() }.single()
-        val deleted = async { restarted.delete(shown) }
-        awaitReal { deleted.isCompleted }
-        assertTrue(deleted.isCompleted, "deleting waited for the other restore")
-        assertTrue(deleted.await())
-
+        // 删除不等认文件
+        assertTrue(restarted.delete(deleted))
         val lists = CopyOnWriteArrayList<List<String>>()
         backgroundScope.launch { restarted.listFlow.collect { list -> lists += list.map { it.origin.mediaId } } }
-        checks.waiting[1].complete(Unit)
-        val left = restarted.listFlow.first { it.isNotEmpty() }.single()
-        assertNotEquals(shown.origin.mediaId, left.origin.mediaId)
-        // 刷新要等启动恢复做完才开始: 恢复完合并列表时没把删掉的那份放回去
+        checks.waiting.forEach { it.complete(Unit) }
+        left.awaitFileKnown()
+        // 刷新照记录恢复: 删掉的那份不放回去
         restarted.refreshCache()
-        assertTrue(lists.none { shown.origin.mediaId in it }, "the list after the delete: $lists")
-        assertEquals(listOf(left.origin.mediaId), metadataStore.data.first().map { it.origin.mediaId })
+        assertTrue(lists.none { testMedia.mediaId in it }, "the list after the delete: $lists")
+        assertEquals(listOf(testMedia2.mediaId), metadataStore.data.first().map { it.origin.mediaId })
+    }
+
+    @Test
+    fun `a download deleted before its torrent info arrives leaves no files`() = runTest {
+        val never = CompletableDeferred<Unit>()
+        val storage = createStorage(createEngine(onDownloadStarted = { never.await(); it.onTorrentChecked() }))
+        val cache = storage.cache(testMedia, mediaCacheMetadata(), resume = true)
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        awaitReal { downloader.openSessions.value.isNotEmpty() }
+        assertNull(cache.fileHandle.entry.first(), "the torrent info has arrived")
+        val torrentDir = File(dir, assertNotNull(torrentInfoDatabase.get(testMedia.mediaId)).relativeDir)
+
+        assertTrue(storage.delete(cache))
+        assertTrue(storage.listFlow.value.isEmpty())
+        awaitReal { downloader.openSessions.value.isEmpty() }
+        assertTrue(downloader.openSessions.value.isEmpty(), "the session of the deleted download is still open")
+        assertNull(torrentInfoDatabase.get(testMedia.mediaId))
+        assertTrue(metadataStore.data.first().isEmpty())
+        storage.close()
+
+        // 会话留在盘上的目录没有记录再用, 由启动时的清扫回收
+        val restarted = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        advanceUntilIdle()
+        restarted.restorePersistedCaches()
+        awaitReal { !torrentDir.exists() }
+        assertFalse(torrentDir.exists(), "the directory of the deleted download is left: $torrentDir")
+    }
+
+    @Test
+    fun `episodes of one pack fetch the torrent once`() = runTest {
+        val fetched = CopyOnWriteArrayList<String>()
+        val storage = createStorage(
+            createEngine(
+                createTestAnitorrentEngine(coroutineContext, FetchRecordingFactory(fetched)),
+                onDownloadStarted = { it.onTorrentChecked() },
+            ),
+        )
+        val ep1 = storage.cache(testMedia, mediaCacheMetadata(episodeId = "1"), resume = true)
+        val ep2 = storage.cache(testMedia, mediaCacheMetadata(episodeId = "2"), resume = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(testMedia.download.uri), fetched)
+        assertNotSame(ep1, ep2)
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        assertEquals(1, downloader.openSessions.value.size)
+    }
+
+    /** 记下每次取种子数据的下载器 */
+    private class FetchRecordingFactory(private val fetched: MutableList<String>) : TorrentDownloaderFactory {
+        override val name: String get() = "Test"
+        override val libraryLoader: TorrentLibraryLoader get() = TorrentLibraryLoader.Noop
+
+        override fun createDownloader(
+            rootDataDirectory: SystemPath,
+            httpFileDownloader: HttpFileDownloader,
+            torrentDownloaderConfig: TorrentDownloaderConfig,
+            parentCoroutineContext: CoroutineContext,
+        ): TorrentDownloader = object : TestAnitorrentTorrentDownloader(rootDataDirectory, httpFileDownloader, parentCoroutineContext) {
+            override suspend fun fetchTorrent(uri: String, timeoutSeconds: Int): EncodedTorrentInfo {
+                fetched += uri
+                return super.fetchTorrent(uri, timeoutSeconds)
+            }
+        }
     }
 
     @Test
@@ -799,21 +864,99 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
     }
 
     @Test
-    fun `downloader status reports startup timeout when torrent info never arrives`() = runTest {
-        // 引擎从不报告种子信息, 启动阶段在虚拟时间中超时.
+    fun `a download whose torrent info has not arrived is waiting for it, not failed`() = runTest {
+        // 引擎一直不报告种子信息: 建缓存等一阵 (虚拟时间) 先返回, 记录照样算在下
         val storage = createStorage(createEngine())
         val cache = storage.cache(testMedia, mediaCacheMetadata(), resume = false)
         assertEquals(
             DownloaderStatus.Torrent(
                 serviceConnected = true,
-                startup = DownloaderStatus.TorrentStartup.TIMED_OUT,
+                startup = DownloaderStatus.TorrentStartup.AWAITING_METADATA,
                 state = null,
                 connectedPeers = 0,
                 seeds = 0,
             ),
             cache.downloaderStatus.first(),
         )
-        assertEquals(MediaCacheState.FAILED, cache.state.first())
+        assertEquals(MediaCacheState.IN_PROGRESS, cache.state.first())
+    }
+
+    @Test
+    fun `torrent info that arrives late starts the download`() = runTest {
+        val sessions = CopyOnWriteArrayList<AnitorrentDownloadSession>()
+        val storage = createStorage(createEngine(onDownloadStarted = { sessions += it }))
+        val cache = storage.cache(testMedia, mediaCacheMetadata(), resume = true)
+        assertNull(cache.fileHandle.entry.first(), "the torrent info has not arrived yet")
+
+        sessions.single().onTorrentChecked()
+        advanceUntilIdle()
+        assertEquals(FilePriority.NORMAL, cache.requestingPriority(), "the resume asked before the torrent info arrived")
+        assertEquals(DownloaderStatus.TorrentStartup.STARTED, (cache.downloaderStatus.first() as DownloaderStatus.Torrent).startup)
+        assertEquals(MediaCacheState.IN_PROGRESS, cache.state.first())
+    }
+
+    @Test
+    fun `a download paused while waiting for torrent info stays paused when it arrives`() = runTest {
+        val sessions = CopyOnWriteArrayList<AnitorrentDownloadSession>()
+        val storage = createStorage(createEngine(onDownloadStarted = { sessions += it }))
+        val cache = storage.cache(testMedia, mediaCacheMetadata(), resume = true)
+        cache.pause()
+        assertEquals(MediaCacheState.PAUSED, cache.state.first())
+
+        sessions.single().onTorrentChecked()
+        advanceUntilIdle()
+        assertEquals(FilePriority.IGNORE, cache.requestingPriority(), "the paused download started when the torrent info arrived")
+        assertEquals(MediaCacheState.PAUSED, cache.state.first())
+    }
+
+    @Test
+    fun `a download deleted while waiting for torrent info does not open the file when it arrives`() = runTest {
+        val sessions = CopyOnWriteArrayList<AnitorrentDownloadSession>()
+        val storage = createStorage(createEngine(onDownloadStarted = { sessions += it }))
+        val cache = storage.cache(testMedia, mediaCacheMetadata(), resume = true) as TorrentMediaCacheEngine.TorrentMediaCache
+        // 存储的删除把这一步放在后台做; 这里等它做完再让种子信息到
+        cache.closeAndDeleteFiles()
+        advanceUntilIdle()
+
+        val session = sessions.single()
+        session.onTorrentChecked()
+        advanceUntilIdle()
+        assertNull(cache.fileHandle.entry.first())
+        val files = session.getFiles()
+        assertTrue(files.isNotEmpty())
+        assertTrue(
+            files.all { (it as AbstractTorrentFileEntry).requestingPriority == FilePriority.IGNORE },
+            "the deleted download requested its file",
+        )
+    }
+
+    @Test
+    fun `a download deleted while waiting for torrent info closes its session`() = runTest {
+        val sessions = CopyOnWriteArrayList<AnitorrentDownloadSession>()
+        val storage = createStorage(createEngine(onDownloadStarted = { sessions += it }))
+        val cache = storage.cache(testMedia, mediaCacheMetadata(), resume = true)
+
+        assertEquals(true, storage.delete(cache))
+        advanceUntilIdle()
+        // 不关的话它一直挂在 BT 服务里找节点, 直到应用重启
+        assertTrue(sessions.single().isClosing, "the session nobody waits for is still open")
+    }
+
+    @Test
+    fun `a pack session stays open while another episode still waits for its torrent info`() = runTest {
+        val sessions = CopyOnWriteArrayList<AnitorrentDownloadSession>()
+        val storage = createStorage(createEngine(onDownloadStarted = { sessions += it }))
+        val ep1 = storage.cache(testMedia, mediaCacheMetadata(episodeId = "1"), resume = true)
+        val ep2 = storage.cache(testMedia, mediaCacheMetadata(episodeId = "2"), resume = true)
+        val session = sessions.distinct().single()
+
+        assertEquals(true, storage.delete(ep1))
+        advanceUntilIdle()
+        assertFalse(session.isClosing, "the other episode still waits for this torrent")
+
+        assertEquals(true, storage.delete(ep2))
+        advanceUntilIdle()
+        assertTrue(session.isClosing)
     }
 
     ///////////////////////////////////////////////////////////////////////////
