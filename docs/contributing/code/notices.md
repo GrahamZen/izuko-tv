@@ -372,11 +372,13 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/notice/TvSystemNotices.kt` | 系统通知（见 7.1）：发哪些种类（`TvSystemNoticePolicy`）、哪些算新来的、发与撤（`planSystemNotices`）、点开打开通知弹窗停在那一条；后台刷新里登记取反馈回复与发通知两件活；头一次到前台要权限 |
 | app-platform `platform/SystemNotifier.kt`、`platform/BackgroundRefresh.kt` | 系统通知的平台接口（Koin 里有才发）；后台刷新的活的登记表、跑一次的先后与限时、记录 |
 | app-platform `platform/AndroidSystemNotifier.kt`、`platform/AndroidBackgroundRefresh.kt` | 安卓的本地通知（渠道、点开带回的 Intent、Activity 重建不重复打开）、按 Activity 数前后台、要权限；后台刷新的闹钟 |
+| app-platform `platform/IosSystemNotifier.kt`、`platform/IosBackgroundRefresh.kt` | iOS 的本地通知（UNUserNotificationCenter）与前后台；后台刷新（BGAppRefreshTask，Info.plist 里登记标识 `izuko.background-refresh` 与 fetch） |
 | ui-tv `ui/notice/AndroidSystemNotices.kt` | 平板模式接上系统通知（电视模式不接）、启动页收到的点开通知的 Intent |
 | ui-tv `ui/remote/TabletBackgroundRunning.kt` | 平板模式的「后台运行」：登记设置里的开关（`TvRemoteSettingsBridge.backgroundRunning`），系统通知打开时问要不要开 |
 | ui-settings-catalog `ui/settings/tv/TouchBackgroundRunningItem.kt` | 设置「后台运行」 |
 | ui-settings-catalog `ui/settings/tv/TouchSystemNotificationsItem.kt` | 设置「系统通知」：打开时要权限 |
 | ui-tv `ui/remote/RemoteDebugSystemNotices.kt` | 安卓平板的系统通知调试接口 |
+| ui-tv `ui/debugconsole/DebugConsoleSystemNotices.kt` | iPad debug 包调试接口里系统通知与后台刷新的几条 |
 | ui-settings `ui/update/UpdatePromptState.kt` | 应用更新与外面的约定：检查到的新版本（`newVersion`）、按的「自动更新」（`requestDownload`，通知里与电视设置的「检查更新」第二下都交这个；按此刻的状态开始下载、看进度或安装，见 `updateRequestStep`）；界面最外层那一份更新状态（`LocalAppUpdateViewModel`，首页、设置页与动作面板读它） |
 | ui-settings `ui/update/UpdateNotifierHost.kt` | 应用更新本身（`UpdateNotifier`）：定时查新版本、接「自动更新」开始下载、下完自动安装、安装授权与安装失败的弹窗，右下角的下载卡（电视上不画）；新版本的更新内容弹窗（`NewVersionDetails`） |
 | ui-settings `ui/update/UpdatePackages.kt` | 下载器停下来之后算什么状态（`settledUpdateState`）：取消了还是「有新版本」；下好的不是这一版的安装包（只看文件名）不算「已下载」 |
