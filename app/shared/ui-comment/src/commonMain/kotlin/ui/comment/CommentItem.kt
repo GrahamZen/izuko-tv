@@ -10,7 +10,6 @@
 package me.him188.ani.app.ui.comment
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -497,7 +496,7 @@ object CommentItemDefaults {
     /**
      * 贴纸 chip, 对应 Figma "StickerChip".
      *
-     * 未贴: 透明底 + outlineVariant 描边; 已贴: secondaryContainer 实底无描边.
+     * 未贴: 透明底 + outlineVariant 描边; 已贴: secondaryContainer 实底无描边 (另一套画法见 [LocalCommentItemStyle]).
      */
     @Composable
     fun StickerChip(
@@ -506,15 +505,11 @@ object CommentItemDefaults {
         modifier: Modifier = Modifier,
         onClick: (() -> Unit)? = null,
     ) {
-        val selected = reaction.selected
-        val backgroundColor by animateColorAsState(
-            if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        )
-        val contentColor =
-            if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant
-        val border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        val shape = RoundedCornerShape(8.dp)
+        val look = stickerChipLook(reaction.selected)
+        val backgroundColor by animateColorAsState(look.container)
+        val contentColor = look.content
+        val border = look.border
+        val shape = look.shape
 
         val chipContent: @Composable () -> Unit = {
             Row(
@@ -712,7 +707,7 @@ object CommentItemDefaults {
     }
 
     /**
-     * 简要回复块, 对应 Figma "reply": surfaceContainerHigh 圆角 10, 每条回复一行
+     * 简要回复块, 对应 Figma "reply": surfaceContainerHigh 圆角 10 (另一套底色见 [LocalCommentItemStyle]), 每条回复一行
      * "作者名 内容", 底部为 "展开 N 条回复".
      */
     @Composable
@@ -756,14 +751,14 @@ object CommentItemDefaults {
             Surface(
                 onClick = onClickExpand,
                 modifier = modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = commentRepliesContainerColor(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(10.dp),
             ) { content() }
         } else {
             Surface(
                 modifier = modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = commentRepliesContainerColor(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(10.dp),
             ) { content() }
