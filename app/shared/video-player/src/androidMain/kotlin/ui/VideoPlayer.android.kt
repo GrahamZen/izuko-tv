@@ -84,6 +84,7 @@ actual fun VideoPlayer(
             }
             // PlayerView 用精简布局: 不建用不上的控制栏与缓冲圈 (见 SlimExoPlayerSurface)
             SlimExoPlayerSurface(exoPlayer, modifier, configure)
+            VideoSurfaceFixedSizeEffect(player, exoPlayer.impl)
         }
     }
 }
