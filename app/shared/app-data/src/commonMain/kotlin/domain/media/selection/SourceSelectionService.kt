@@ -206,7 +206,7 @@ class SourceSelectionService(
             val lineage = lineageOf(entry.original) ?: continue
             val key = lineage.encodedKey()
             byKey.getOrPut(key) { mutableListOf() }.add(entry)
-            lineageByKey.putIfAbsent(key, lineage)
+            lineageByKey.getOrPut(key) { lineage }
         }
 
         return byKey.map { (key, entries) ->
@@ -294,10 +294,10 @@ internal fun mergeSameReleases(versions: List<Version>): List<Version> {
         }
         for ((hash, title) in releases) {
             if (hash != null) {
-                byHash.putIfAbsent(hash, index)
-                byTitleOfHashed.putIfAbsent(title, index)
+                byHash.getOrPut(hash) { index }
+                byTitleOfHashed.getOrPut(title) { index }
             } else {
-                byTitleOfUnhashed.putIfAbsent(title, index)
+                byTitleOfUnhashed.getOrPut(title) { index }
             }
         }
     }
