@@ -108,6 +108,7 @@ internal fun SettingsScope.SettingsBackupFileItems(state: CacheDirectoryGroupSta
         title = { Text(stringResource(Lang.settings_storage_backup_op_import_file)) },
         description = { Text(stringResource(Lang.settings_storage_backup_op_import_file_description)) },
     )
+    SettingsBackupScanItem(state)
 
     if (confirmImport) {
         AniAlertDialog(
