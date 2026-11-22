@@ -169,6 +169,10 @@ object GitHubFileSources {
         JSDELIVR_HOSTS.map { "https://$it/gh/$repository@$branch/$path" } +
             "https://raw.githubusercontent.com/$repository/$branch/$path"
 
+    /** release [tag] 的信息 (附件列表、各附件的编号与上传时刻) 的接口地址. 只读信息不算附件的下载. */
+    fun releaseInfo(repository: String, tag: String): String =
+        "https://api.github.com/repos/$repository/releases/tags/$tag"
+
     /** release [tag] 的附件 [name] 的原地址 (镜像地址由 `GitHubDownloadMirrors.sourcesOf` 接在后面). */
     fun releaseAsset(repository: String, tag: String, name: String): String =
         "https://github.com/$repository/releases/download/$tag/$name"
