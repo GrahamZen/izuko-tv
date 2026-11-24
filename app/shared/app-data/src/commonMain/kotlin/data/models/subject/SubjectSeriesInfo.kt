@@ -47,6 +47,8 @@ data class SubjectSeriesInfo(
     val seasonAliases: List<String> = emptyList(),
     /** 本条目接在后面编号的本篇 (见 `findHostWork`); 不是这种 OVA、特别篇时为 `null`. */
     val hostWork: MediaFetchHostWork? = null,
+    /** 与本条目同时播出、名字是本条目名字开头那段的本篇的名字 (见 `ParallelMainWorks`): 只写着它的 BT 标题是它的. */
+    val parallelMainWorkNames: List<String> = emptyList(),
 ) {
     companion object {
         fun compute(

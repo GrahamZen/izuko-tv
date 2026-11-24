@@ -36,7 +36,8 @@ import kotlin.math.abs
  * 名字取自搜索计划 ([SubjectSearchPlan]), 与网页类数据源认部是同一组: [SubjectSearchPlan.ownNames] 是这一部的;
  * 别的作品是 [SubjectSearchPlan.otherWorkNames], 以及系列关系图里以本条目的主标题开头的 ([SeriesGraphTable.nodesContaining]:
  * 「机动战士高达」→「机动战士高达SEED」「机动战士高达 水星的魔女」) 与顺着前传续集走得到的 (含支线上的剧场版、总集篇);
- * 本条目名字里含着的是系列名 (「死神 千年血战篇」之于它的各部), 谁也不点名. 一段名字里同时有几部的名字时最长的那个说了算:
+ * 本条目名字里含着的是系列名 (「死神 千年血战篇」之于它的各部), 谁也不点名; 同时播出的本篇 ([ParallelMainWorks]) 除外, 只写着它的名字的是它.
+ * 一段名字里同时有几部的名字时最长的那个说了算:
  * 「机动战士高达SEED」是 SEED; 「XX 第三季 (附第二季)」里有本条目同样长的名字, 不算别的作品.
  * 「系列名 + 副标题」的条目再按副标题认 ([DriveSeriesParts]): 只有这一部的副标题是这一部, 只有别的部的副标题是别的部, 都有的是几部合在一起.
  * 别的部的副标题出现在本条目自己的名字里的不算: 后几季常拿第一季的副标题当系列名 (「ツルネ ―風舞高校弓道部― 第2期」).
@@ -85,6 +86,8 @@ internal class TitleIdentity(
     private val firstWorkNames: List<String> = emptyList(),
     /** Bangumi 记的这一部的类型对应的作品类别 ([WorkKinds.ofCategory]); 表里没有这一部时为空 */
     val ownCategoryKinds: Set<WorkKind> = emptySet(),
+    /** 与本条目同时播出、名字是本条目名字开头那段的本篇的名字 ([ParallelMainWorks]): 只写着它的是它 */
+    private val parallelMainWorkNames: List<String> = emptyList(),
 ) {
     /** 一段名字点名了哪一部. */
     enum class Naming {
@@ -109,6 +112,7 @@ internal class TitleIdentity(
         val other = continued || otherHits.any { hit -> ownHits.none { it.length >= hit.length } } ||
                 parts?.otherParts?.any { it in normalized } == true
         if (!other) namingByKnownWorks(name, normalized, ownHits)?.let { return it }
+        if (!own && !other && ParallelMainWorks.claims(name, parallelMainWorkNames, ownNames + weakNames)) return Naming.OTHER
         return when {
             own && other -> Naming.SEVERAL
             own && byYear && (datesOtherVersion(listOf(name)) || isOtherYear(name)) -> Naming.OTHER
@@ -422,6 +426,7 @@ internal class TitleIdentity(
                         .filterTo(HashSet()) { year -> airYear != null && abs(year - airYear) > 1 }
                 }.orEmpty(),
                 ownCategoryKinds = WorkKinds.ofCategory(ownNode?.metaTags.orEmpty()),
+                parallelMainWorkNames = if (subjectId == null || index == null) emptyList() else ParallelMainWorks.namesOf(subjectId, table, index),
                 firstWorkNames = seriesNodes
                     .filter { node -> node.id != subjectId && table.edgesOf(node.id)?.prequels.isNullOrEmpty() }
                     .flatMap { listOf(it.name, it.nameCn) }
