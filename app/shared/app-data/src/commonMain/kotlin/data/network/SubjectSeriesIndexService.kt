@@ -29,6 +29,8 @@ import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
 import me.him188.ani.app.data.network.mapper.orBangumiPlaceholder
 import me.him188.ani.app.data.persistent.database.dao.SubjectRelations
 import me.him188.ani.app.data.repository.RepositoryException
+import me.him188.ani.app.domain.mediasource.search.AnimeNameIndex
+import me.him188.ani.app.domain.mediasource.search.ParallelMainWorks
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.source.MediaFetchHostWork
 import me.him188.ani.datasources.bangumi.next.apis.SubjectBangumiNextApi
@@ -76,6 +78,8 @@ data class SubjectRelationIndex(
     val seriesMainNodes: List<SeriesNode> = emptyList(),
     /** 本条目接在后面编号的本篇, 见 [findHostWork] */
     val hostWork: MediaFetchHostWork? = null,
+    /** 与本条目同时播出的本篇的名字, 见 [ParallelMainWorks] */
+    val parallelMainWorkNames: List<String> = emptyList(),
 ) {
     companion object {
         val Empty = SubjectRelationIndex(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
@@ -353,6 +357,7 @@ class SubjectSeriesIndexService(
                 requestCount.incrementAndGet()
                 fetchMainStories(subjectId)
             },
+            parallelMainWorkNames = graph?.invoke()?.let { ParallelMainWorks.namesOf(subjectId, it, AnimeNameIndex.of(it)) }.orEmpty(),
         )
     }
 
