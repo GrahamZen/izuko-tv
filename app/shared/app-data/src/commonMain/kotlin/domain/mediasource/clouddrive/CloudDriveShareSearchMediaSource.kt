@@ -189,6 +189,8 @@ internal class DriveShareSearchEngine(
     private val now: () -> Long = { currentTimeMillis() },
     /** 在后台重列过期的固定分享索引 (见 [refreshIndexLater]): 不随某一次搜索被暂停、取消. */
     private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** 结果页链出去的站挂了时的退避 (见 [DriveShareHostBackoff]) */
+    private val hostBackoff: DriveShareHostBackoff = DriveShareHostBackoff.Default,
     /** 请求站点搜索接口; 失败返回 null, 站点本身出错 (5xx、连不上) 时抛 [ShareSiteUnavailableException]. */
     private val fetch: suspend (url: String) -> ByteArray?,
 ) {
@@ -207,6 +209,7 @@ internal class DriveShareSearchEngine(
     /**
      * 先查固定的分享, 当前这一集在里面找到了就不再搜站点. 每查完一个分享 (固定分享里的一个文件夹) 就交出它认出的剧集,
      * 选源面板不用等最慢的那个分享. 不同分享里的同一个文件不去重.
+     * 搜索站整次都没回过 (见 [searchSites]) 而固定的分享也一集都没给时, 抛 [ShareSiteUnavailableException]: 这个源查不成, 不是没有.
      */
     fun searchInBatches(request: MediaFetchRequest): Flow<List<DriveShareMatch>> = channelFlow {
         if (fixedShares.isNotEmpty()) PlayTimeline.mark("fixed_start")
@@ -214,7 +217,12 @@ internal class DriveShareSearchEngine(
         if (fixedShares.isNotEmpty()) PlayTimeline.mark("fixed_identity", "${fixedShares.size} shares")
         val fixed = if (fixedShares.isEmpty()) emptyList() else searchFixedShares(request, identity) { send(it) }
         if (fixed.any { it.isEpisodeOf(request) } || config.searchUrl.isBlank()) return@channelFlow
-        searchSites(request, identity) { send(it) }
+        try {
+            searchSites(request, identity) { send(it) }
+        } catch (e: ShareSiteUnavailableException) {
+            if (fixed.isEmpty()) throw e
+            logger.info { "Share search: the site did not answer, keeping ${fixed.size} episodes from the fixed shares" }
+        }
     }
 
     // region 固定的分享
@@ -436,7 +444,8 @@ internal class DriveShareSearchEngine(
      *    这样搜到的多是整个系列的合集, 里面的文件照样按路径认部 ([DrivePathAttribution]), 认不出是这一部的不要.
      * 每个词搜到的分享按站点剧名写的季排先后 ([bySeason]), 打开前 [DriveShareSearchConfig.maxShares] 个; 打开过的分享不再打开.
      * 站点本身连着 [MAX_SITE_FAILURES] 次出错 ([ShareSiteUnavailableException]: 5xx、连不上、连接被重置) 就不再换词搜: 换了词也连不上,
-     * 每次还要白等搜索间隔与超时. 中间回过一次 (哪怕什么都没搜到) 就重新数.
+     * 每次还要白等搜索间隔与超时. 中间回过一次 (哪怕什么都没搜到) 就重新数. 整次一次都没回过时把最后那个错抛出来 (查不成, 不是没有:
+     * 选源显示查不成).
      */
     private suspend fun searchSites(
         request: MediaFetchRequest,
@@ -455,6 +464,9 @@ internal class DriveShareSearchEngine(
         val matches = ArrayList<DriveShareMatch>()
         var searches = 0
         var siteFailures = 0
+        // 搜索站回过没有 (哪怕没搜到), 与最后一次站点出错
+        var answered = false
+        var lastFailure: ShareSiteUnavailableException? = null
 
         fun siteDown(): Boolean = (siteFailures >= MAX_SITE_FAILURES).also { down ->
             if (down) logger.info { "Share search: site failed $siteFailures times in a row, not trying the other keywords" }
@@ -468,9 +480,11 @@ internal class DriveShareSearchEngine(
                 searchSite(keyword, identity)
             } catch (e: ShareSiteUnavailableException) {
                 siteFailures++
+                lastFailure = e
                 return null
             }.filter { it.shareId !in opened }
             siteFailures = 0
+            answered = true
             if (found.isEmpty()) return null
             val selected = bySeason(found, season).take(config.maxShares.coerceAtLeast(1))
             opened += selected.map { it.shareId }
@@ -487,7 +501,7 @@ internal class DriveShareSearchEngine(
 
         names@ for (name in keywords.primary) {
             for (keyword in listOf(name) + keywords.writingsOf(name)) {
-                if (siteDown()) return
+                if (siteDown()) break@names
                 searchAndRead(keyword) ?: continue
                 // 认出的还没覆盖每一集时换下一个名字; 这个名字的别的写法多半搜到同一批分享, 不再试
                 if (matches.isNotEmpty() && coversAllEpisodes(matches, request)) break@names else continue@names
@@ -497,6 +511,7 @@ internal class DriveShareSearchEngine(
             if (coversAllEpisodes(matches, request) || siteDown()) break
             searchAndRead(keyword)
         }
+        if (!answered) lastFailure?.let { throw it }
     }
 
     private fun coversAllEpisodes(matches: List<DriveShareMatch>, request: MediaFetchRequest): Boolean =
@@ -587,11 +602,19 @@ internal class DriveShareSearchEngine(
             val title = TITLE_TAG.find(html)?.groupValues?.get(1)?.trim()?.take(40)
             "Share search page 「$title」: ${pageLinks.size} links ${pageLinks.take(3)}, opening ${pages.size}"
         }
+        val searchHost = DriveShareHostBackoff.hostOf(url)
         return pages.flatMap { (href, title) ->
-            // 详情页出错只跳过这一页 (搜索页回了, 站点在)
+            // 详情页出错只跳过这一页 (搜索页回了, 站点在). 详情页在别的站上、那个站挂了的退避 (见 [DriveShareHostBackoff]): 冷着的不打;
+            // 打不通的记一次 (搜索页回了 = 网没断); 回了清零. 同一个站上的详情页偶尔出错不记
+            val host = DriveShareHostBackoff.hostOf(href)?.takeIf { it != searchHost }
+            if (host != null && hostBackoff.cooling(host)) {
+                logger.info { "Share search: skipping $href, its site is cooling down" }
+                return@flatMap emptyList()
+            }
             val page = try {
-                fetch(href)
+                fetch(href).also { if (host != null) hostBackoff.answered(host) }
             } catch (e: ShareSiteUnavailableException) {
+                if (host != null) hostBackoff.failed(host)
                 null
             } ?: return@flatMap emptyList()
             links.extract(page.decodeToString()).map { link -> FoundShare(link.shareId, link.passcode, title) }
@@ -806,7 +829,13 @@ class CloudDriveShareSearchMediaSource(
                 if (onLineage.any { it.isEpisodeOf(query) }) {
                     logger.info { "${arguments.name}: episode ${query.episodeSort} of subject ${query.subjectId} is in the lineage share, skipping search" }
                 } else {
-                    engine.searchInBatches(query).collect { deliver(it) }
+                    try {
+                        engine.searchInBatches(query).collect { deliver(it) }
+                    } catch (e: ShareSiteUnavailableException) {
+                        // 搜索站整次都没回过: 什么都没交出时这个源查不成 (选源显示查不成, 不是没有); 播放线索里的分享给了的照用
+                        if (seen.isEmpty()) throw e
+                        logger.info { "${arguments.name}: the site did not answer, keeping ${seen.size} episodes from the lineage share" }
+                    }
                 }
                 totalSizeState.value = seen.size
                 finishedState.value = true
