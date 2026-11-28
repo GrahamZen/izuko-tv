@@ -51,7 +51,7 @@ class Network(
         client.use {
             val resp = get {
                 url {
-                    protocol = URLProtocol.HTTP
+                    protocol = URLProtocol.HTTPS
                     host = Paths.host
                     appendPathSegments("topics", "list")
                     if (page != null && page != 1) {
