@@ -14,8 +14,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -24,7 +27,12 @@ import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import me.him188.ani.utils.io.SystemPath
+import me.him188.ani.utils.io.delete
+import me.him188.ani.utils.io.exists
+import me.him188.ani.utils.io.readText
 import me.him188.ani.utils.io.usableSpace
+import me.him188.ani.utils.io.writeText
+import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import kotlin.time.Duration
@@ -36,7 +44,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * 下载不会因为空间不够自己停下, 会一直写到分区只剩几百 KB. 那时系统和别的应用写不进数据库, 会被判定损坏而删掉
  * (电视的节目数据库就这样没过), 删缓存的记录也写不进去, 重启后被删的缓存又回来. 所以剩余空间低于 [lowSpaceBytes]
- * 就先全部停下 (正在合并分段的除外, 见 [isMerging]), 由用户腾出空间后再继续; 空间仍不够时继续, 会再停下并提示.
+ * 就先全部停下 (正在合并分段的除外, 见 [isMerging]). 停下的记在 [pausedForSpace] (存进 [pausedFile], 进程重启后接得上),
+ * 那个盘剩余空间回到 [resumeBytes] 以上时自己接着下, 不用用户一个个去点; 用户在这之间自己继续过的不再算 (之后用户暂停的不替他继续).
  * 正在播放的 BT 视频本身也在写盘, 它不是下载记录, 这里不管.
  *
  * torrent 服务断开重连时, 有的下载读状态会一直等到服务回来 (或报错); 每个下载的读取与暂停都限时, 一次检查出错只记日志,
@@ -50,9 +59,19 @@ class DownloadSpaceGuard(
     private val freeBytes: (SystemPath) -> Long? = { it.usableSpace() },
     private val lowSpaceBytes: Long = LOW_SPACE_BYTES,
     private val checkInterval: Duration = CHECK_INTERVAL,
+    /** 因空间不足停下的下载 (id 一行一个) 存在这里; 为 null 时只记在内存里 */
+    private val pausedFile: SystemPath? = null,
+    /** 剩余空间回到它以上时接着下停下的 (比 [lowSpaceBytes] 高出一截: 刚腾出一点就继续, 很快又满) */
+    private val resumeBytes: Long = lowSpaceBytes * 2,
 ) {
+    private val _pausedForSpace = MutableStateFlow<Set<String>>(emptySet())
+
+    /** 因空间不足停下、还没接着下的下载 ([MediaDownload.id]) */
+    val pausedForSpace: StateFlow<Set<String>> = _pausedForSpace.asStateFlow()
+
     fun start() {
         scope.launch {
+            _pausedForSpace.value = readPaused()
             while (isActive) {
                 delay(checkInterval)
                 try {
@@ -66,22 +85,49 @@ class DownloadSpaceGuard(
         }
     }
 
-    /** 空间不足的盘上有下载在进行时暂停它们, 返回一共暂停了几个. */
+    /** 空间不足的盘上有下载在进行时暂停它们, 返回一共暂停了几个; 空间回来了的盘上接着下它停下的. */
     internal suspend fun check(): Int {
         val downloads = downloadManager.downloads.value
-        // 先只看剩余空间 (便宜), 空间都够时不去读各下载的状态
-        val lowFree = downloads.mapTo(LinkedHashSet()) { it.cache.locationId }
-            .mapNotNull { location ->
-                val free = rootOf(location)?.let(freeBytes) ?: return@mapNotNull null
-                if (free < lowSpaceBytes) location to free else null
-            }
+        // 先只看剩余空间 (便宜), 空间都够、也没有停下的时不去读各下载的状态
+        val free = downloads.mapTo(LinkedHashSet()) { it.cache.locationId }
+            .mapNotNull { location -> rootOf(location)?.let(freeBytes)?.let { location to it } }
             .toMap()
-        if (lowFree.isEmpty()) return 0
         var paused = 0
-        for ((location, free) in lowFree) {
-            paused += pauseRunning(downloads.filter { it.cache.locationId == location }, location, free)
+        for ((location, bytes) in free) {
+            if (bytes < lowSpaceBytes) paused += pauseRunning(downloads.filter { it.cache.locationId == location }, location, bytes)
+        }
+        if (_pausedForSpace.value.isNotEmpty()) {
+            resumePaused(downloads.filter { it.id in _pausedForSpace.value }) { location -> free[location]?.let { it >= resumeBytes } == true }
         }
         return paused
+    }
+
+    /**
+     * 停下的 [paused] 里: 已经没了的、用户自己继续过的 (不在暂停) 不再记; 盘的空间回来了的 ([roomy]) 接着下.
+     * 读不出状态的这次不动, 下次再看.
+     */
+    private suspend fun resumePaused(paused: List<MediaDownload>, roomy: (location: String?) -> Boolean) {
+        val known = paused.mapTo(HashSet()) { it.id }
+        val done = _pausedForSpace.value.filterTo(HashSet()) { it !in known }
+        for (download in paused) {
+            when (stateOf(download)) {
+                null -> continue
+                MediaCacheState.PAUSED -> if (roomy(download.cache.locationId)) {
+                    try {
+                        withTimeoutOrNull(STATE_TIMEOUT) { download.resume() }
+                        logger.info { "Space is back on location ${download.cache.locationId ?: "internal"}, resuming download ${download.id}" }
+                        done += download.id
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.warn(e) { "Failed to resume download ${download.id} after the space came back" }
+                    }
+                }
+
+                else -> done += download.id
+            }
+        }
+        if (done.isNotEmpty()) updatePaused(_pausedForSpace.value - done)
     }
 
     private suspend fun pauseRunning(downloads: List<MediaDownload>, location: String?, free: Long): Int {
@@ -99,8 +145,27 @@ class DownloadSpaceGuard(
                 logger.warn(e) { "Failed to pause download ${download.id} for low storage" }
             }
         }
+        updatePaused(_pausedForSpace.value + running.map { it.id })
         _lowSpacePauses.tryEmit(LowSpacePause(freeBytes = free, paused = running.size, location = location))
         return running.size
+    }
+
+    private fun readPaused(): Set<String> = try {
+        pausedFile?.takeIf { it.exists() }?.readText()?.lines()?.filterTo(LinkedHashSet()) { it.isNotBlank() }.orEmpty()
+    } catch (e: Exception) {
+        logger.warn { "Failed to read the downloads paused for space: $e" }
+        emptySet()
+    }
+
+    private fun updatePaused(next: Set<String>) {
+        if (next == _pausedForSpace.value) return
+        _pausedForSpace.value = next
+        val file = pausedFile ?: return
+        try {
+            if (next.isEmpty()) file.delete() else file.writeText(next.joinToString("\n"))
+        } catch (e: Exception) {
+            logger.warn { "Failed to save the downloads paused for space: $e" }
+        }
     }
 
     /** 读不出来 (超时 / 出错) 时为 null, 这次不管它, 下次检查再看. */
