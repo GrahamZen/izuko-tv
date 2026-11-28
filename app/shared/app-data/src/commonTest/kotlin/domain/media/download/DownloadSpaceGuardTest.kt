@@ -61,6 +61,33 @@ class DownloadSpaceGuardTest {
     }
 
     @Test
+    fun `downloads paused for space go on by themselves once the space is back`() = runTest {
+        val running = testDownload(1)
+        val other = testDownload(2)
+        val storage = DownloadTestStorage().apply { listFlow.value = listOf(running, other) }
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        runCurrent()
+        var free = 512L shl 20
+        val guard = DownloadSpaceGuard(manager, { dir }, backgroundScope, freeBytes = { free })
+        assertEquals(2, guard.check())
+        runCurrent()
+        assertEquals(setOf(running.cacheId, other.cacheId), guard.pausedForSpace.value)
+        // 用户自己继续了一个: 之后不再替他管
+        other.state.value = MediaCacheState.IN_PROGRESS
+        // 腾出一点 (还不到两倍): 不接着下
+        free = (1L shl 30) + 1
+        guard.check()
+        assertEquals(0, running.resumeCalls)
+        // 空间回来了: 停下的接着下, 不再记
+        free = 3L shl 30
+        guard.check()
+        runCurrent()
+        assertEquals(1, running.resumeCalls)
+        assertEquals(0, other.resumeCalls)
+        assertEquals(emptySet(), guard.pausedForSpace.value)
+    }
+
+    @Test
     fun `nothing is paused when the free space is unknown`() = runTest {
         val running = testDownload(1)
         val storage = DownloadTestStorage().apply { listFlow.value = listOf(running) }
