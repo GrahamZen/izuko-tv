@@ -25,6 +25,7 @@ import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -153,15 +154,84 @@ class CloudDriveShareSearchTest {
     }
 
     @Test
-    fun `a site that keeps failing is not searched with every keyword`() = runTest {
-        // 站点一直重置连接: 换了词也一样, 连着两次就不再搜
+    fun `a site that keeps failing is not searched with every keyword and the search fails`() = runTest {
+        // 站点一直重置连接: 换了词也一样, 连着两次就不再搜; 整次一次都没回过: 查不成 (不是没有), 报出来
         val urls = mutableListOf<String>()
         val engine = DriveShareSearchEngine(config, shares(mapOf("share1" to share1)), links) { url ->
             urls += url
             throw ShareSiteUnavailableException(url, Exception("Connection reset"))
         }
-        assertEquals(emptyList(), engine.search(request("名字一", "名字二", "葬送的芙莉莲")))
+        assertFailsWith<ShareSiteUnavailableException> { engine.search(request("名字一", "名字二", "葬送的芙莉莲")) }
         assertEquals(2, urls.size)
+    }
+
+    /** 搜索页在 site.test, 剧名对得上的详情页在 [detailHost] 上 */
+    private fun detailPageSearch(detailHost: String, backoff: DriveShareHostBackoff, fetch: suspend (String) -> ByteArray?) = DriveShareSearchEngine(
+        DriveShareSearchConfig(searchUrl = "https://site.test/search?wd={keyword}", detailLinkSelector = ".item h3 a"),
+        shares(mapOf("share1" to share1)), links, hostBackoff = backoff,
+    ) { url ->
+        if (url.startsWith("https://site.test/search")) {
+            """<div class="item"><h3><a href="https://$detailHost/detail/1.html" title="葬送的芙莉莲第二季">葬送的芙莉莲第二季</a></h3></div>""".encodeToByteArray()
+        } else {
+            fetch(url)
+        }
+    }
+
+    @Test
+    fun `a dead site linked from the results cools down while the search site answers`() = runTest {
+        var now = 0L
+        val backoff = DriveShareHostBackoff { now }
+        val detailUrls = mutableListOf<String>()
+        var dead = true
+        val engine = detailPageSearch("blog.test", backoff) { url ->
+            detailUrls += url
+            if (dead) throw ShareSiteUnavailableException(url, IOException("Unable to resolve host blog.test"))
+            """<p>https://share.drive.test/s/share1</p>""".encodeToByteArray()
+        }
+        // 搜索页回了 (网没断), 详情页所在的站解析不了: 记一次, 冷 30 分钟
+        assertEquals(emptyList(), engine.search(request("葬送的芙莉莲 第二季")))
+        assertEquals(1, detailUrls.size)
+        assertTrue(backoff.cooling("blog.test"))
+        // 冷着的时候不打它
+        engine.search(request("葬送的芙莉莲 第二季"))
+        assertEquals(1, detailUrls.size)
+        // 冷却过了再打; 又不通, 加倍到一小时
+        now += 31.minutes.inWholeMilliseconds
+        engine.search(request("葬送的芙莉莲 第二季"))
+        assertEquals(2, detailUrls.size)
+        now += 31.minutes.inWholeMilliseconds
+        assertTrue(backoff.cooling("blog.test"))
+        // 一小时后通了: 照常找到, 清零
+        now += 30.minutes.inWholeMilliseconds
+        dead = false
+        assertEquals(listOf("e08", "e09"), engine.search(request("葬送的芙莉莲 第二季")).map { it.file.fid })
+        assertFalse(backoff.cooling("blog.test"))
+    }
+
+    @Test
+    fun `the search site and its own detail pages are not cooled down`() = runTest {
+        val backoff = DriveShareHostBackoff { 0L }
+        // 详情页就在搜索站上, 偶尔出错: 不记
+        val engine = detailPageSearch("site.test", backoff) { url -> throw ShareSiteUnavailableException(url, Exception("HTTP 520")) }
+        engine.search(request("葬送的芙莉莲 第二季"))
+        assertFalse(backoff.cooling("site.test"))
+        // 网断了: 搜索页本身回不来, 详情页的站不记
+        val offline = DriveShareSearchEngine(
+            DriveShareSearchConfig(searchUrl = "https://site.test/search?wd={keyword}", detailLinkSelector = ".item h3 a"),
+            shares(mapOf("share1" to share1)), links, hostBackoff = backoff,
+        ) { url -> throw ShareSiteUnavailableException(url, IOException("Unable to resolve host site.test")) }
+        assertFailsWith<ShareSiteUnavailableException> { offline.search(request("葬送的芙莉莲 第二季")) }
+        assertFalse(backoff.cooling("site.test"))
+        assertFalse(backoff.cooling("blog.test"))
+    }
+
+    @Test
+    fun `a dead linked site cools down longer each time up to six hours`() {
+        assertEquals(30.minutes, DriveShareHostBackoff.cooldownFor(1))
+        assertEquals(1.hours, DriveShareHostBackoff.cooldownFor(2))
+        assertEquals(4.hours, DriveShareHostBackoff.cooldownFor(4))
+        assertEquals(6.hours, DriveShareHostBackoff.cooldownFor(5))
+        assertEquals(6.hours, DriveShareHostBackoff.cooldownFor(20))
     }
 
     @Test
