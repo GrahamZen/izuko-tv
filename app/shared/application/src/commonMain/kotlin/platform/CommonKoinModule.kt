@@ -843,7 +843,10 @@ private fun KoinApplication.otherModules(
         // 缓存目录快满时暂停全部下载, 见 DownloadSpaceGuard
         single(createdAtStart = true) {
             val locations = mediaCacheLocations()
-            DownloadSpaceGuard(get(), rootOf = { locations.rootOf(it) }, scope = coroutineScope).also { it.start() }
+            DownloadSpaceGuard(
+                get(), rootOf = { locations.rootOf(it) }, scope = coroutineScope,
+                pausedFile = getContext().files.cacheDir.resolve("space-paused-downloads.txt"),
+            ).also { it.start() }
         }
         mediaCacheLocationRefresher(coroutineScope) { getContext().files.dataDir.resolve("cache-move-waiting.json") }
     } else {
