@@ -10,6 +10,7 @@
 package me.him188.ani.app.data.network
 
 import androidx.datastore.core.DataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ import me.him188.ani.utils.io.writeBytes
 import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -81,9 +83,18 @@ class SeriesGraphTableRepository(
 
     init {
         scope.launch {
-            val loaded = loadLocal()
-            table.value = loaded
-            localLoaded.complete(Unit)
+            val loaded = try {
+                loadLocal().also { table.value = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 本地的表读不了 (文件坏了): 当没有, 同刚安装一样下一份
+                logger.warn(e) { "series graph table: local file unreadable, downloading it again" }
+                null
+            } finally {
+                // 出了错也放行: 等着它的 (取表、定时更新) 不一直卡着
+                localLoaded.complete(Unit)
+            }
             if (loaded != null) {
                 logger.info { "series graph table loaded: ${loaded.size} entries (${loaded.dump})" }
                 AnimeNames.prewarm(loaded)
