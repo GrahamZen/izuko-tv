@@ -29,7 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.NavRoutes
-import me.him188.ani.app.ui.foundation.dialogs.LocalStackedDialog
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
@@ -52,8 +51,8 @@ import kotlin.time.Duration.Companion.seconds
  *   上面没有别的层 (引导、选人、本版新功能、控制台二维码、通知弹窗) 时在右上角弹 ([TvNoticeBubbles.show], 由 [TvNoticeBubbleHost] 画);
  *   短按确定做第一条能一按就做的那个操作 ([TvShownNotice.quick], 这一条算读过; 没有的打开通知弹窗), 长按打开通知弹窗 (开到哪见 [openBubbleItems]),
  *   横幅都收起; 按返回、10 秒没动作收起. 收起都记下这一批弹过了 (不算看过);
- * - 一条的操作 (只有一个时在列表里按确定键, 几个时在右栏挑): 弹窗的叠在通知弹窗上 (通知弹窗不收起; 小窗不再压暗一层、实底, 关掉回到下面, 焦点还在打开它的那一行或那颗按钮上); 页面的跳过去,
- *   回到打开通知时的那一页 (一般是首页) 时还有通知就重新打开列表; 当场做完的在这里跑, 留在列表;
+ * - 一条的操作 (只有一个时在列表里按确定键, 几个时在右栏挑): 弹窗的开着时通知弹窗收起 (同一时刻只有一层面板), 关掉它重新打开通知弹窗、停在那一条、
+ *   焦点回到那颗操作上 (见 TvNoticeReopen.kt); 页面的跳过去, 回到打开通知时的那一页 (一般是首页) 时还有通知就重新打开列表; 当场做完的在这里跑, 留在列表;
  */
 @Composable
 fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPage: () -> Boolean = onMainPage) {
@@ -214,9 +213,9 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
 
     val state by TvNotices.dialog.collectAsState()
     val items by TvNotices.shown.collectAsState()
-    // 叠在通知弹窗上的弹窗 (一条的操作开的) 与开它的那一条 (列表里第几条、键)
+    // 一条的操作开的弹窗 (开着时通知弹窗收起) 与开它的那一条、那颗操作
     var overlay by remember { mutableStateOf<TvNoticeDestination.Dialog?>(null) }
-    var overlayFrom by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var overlayFrom by remember { mutableStateOf<TvNoticeOverlayFrom?>(null) }
 
     val shownDirect = direct
     if (shownDirect != null) {
@@ -245,6 +244,30 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         TvNotices.returnTo.value = TvNoticeDialogState(current.fresh, key, index, tab = current.tab)
         destination.navigate(navigator)
     }
+    // 一条的操作开的弹窗: 通知弹窗先收起, 关掉它照 tvNoticeReopenAt 重新打开 (那一条刚处理掉了的落回原来的位置; 刚处理掉的是最后一条通知时不再打开空列表).
+    // 里面再跳页面同操作本身是页面的: 回来时通知弹窗重新打开、停在打开这个弹窗的那一条
+    val shownOverlay = overlay
+    if (shownOverlay != null) {
+        val from = overlayFrom
+        val overlayHost = remember(shownOverlay, from, current) {
+            TvNoticeOverlayHost(scope) { page ->
+                overlay = null
+                if (from != null) {
+                    openPageFromDialog(page, from.key, from.index)
+                } else {
+                    TvNotices.close()
+                    page.navigate(navigator)
+                }
+            }
+        }
+        CompositionLocalProvider(LocalTvNoticeOverlayHost provides overlayHost) {
+            shownOverlay.content {
+                overlay = null
+                tvNoticeReopenAt(from, current)
+            }
+        }
+        return
+    }
     TvNoticeDialog(
         items.orEmpty(),
         current,
@@ -255,7 +278,7 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
             when (val destination = action.destination) {
                 is TvNoticeDestination.Dialog -> {
                     overlay = destination
-                    overlayFrom = index to item.key
+                    overlayFrom = TvNoticeOverlayFrom(index, item.key, item.actions.indexOf(action))
                 }
 
                 is TvNoticeDestination.Page -> openPageFromDialog(destination, item.key, index)
@@ -268,26 +291,6 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         onSelectTab = { id, intoList, focusKey -> TvNotices.selectTab(id, intoList, focusKey) },
         onDismiss = { TvNotices.close() },
     )
-    // 叠在通知弹窗上面 (另一个窗口, 后建的在上): 通知弹窗不收起, 焦点留在打开它的那一行或那颗按钮上, 关掉就回到下面接着用.
-    // 下面那层已经压暗过, 这一层不再压暗; 实底, 下面的字不透上来
-    // 里面再跳页面同操作本身是页面的: 回来时通知弹窗重新打开、停在打开这个弹窗的那一条
-    overlay?.let { shown ->
-        val from = overlayFrom
-        val overlayHost = remember(shown, from, current) {
-            TvNoticeOverlayHost(scope) { page ->
-                overlay = null
-                if (from != null) {
-                    openPageFromDialog(page, from.second, from.first)
-                } else {
-                    TvNotices.close()
-                    page.navigate(navigator)
-                }
-            }
-        }
-        CompositionLocalProvider(LocalStackedDialog provides true, LocalTvNoticeOverlayHost provides overlayHost) {
-            shown.content { overlay = null }
-        }
-    }
 }
 
 /**

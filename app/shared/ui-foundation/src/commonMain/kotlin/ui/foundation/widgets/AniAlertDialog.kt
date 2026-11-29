@@ -31,7 +31,7 @@ import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
  *
  * 焦点导航 (TV 与平板触屏) 上与 [AniCenteredPanelDialog] 同一套「轻透玻璃」(见 `AniGlass.kt`), 底色与形状固定, 不看
  * [shape] / [containerColor]:
- * - 玻璃底色 [aniGlassPanelColor] + 细描边 [aniGlassEdge] + [ANI_GLASS_PANEL_SHAPE];
+ * - 玻璃底色 [aniPanelDialogColor] (在另一个面板里开的实底) + 细描边 [aniGlassEdge] + [ANI_GLASS_PANEL_SHAPE];
  * - 窗外压暗 [CENTERED_PANEL_WINDOW_DIM] —— 系统默认 0.6, 盖在播放画面上会把四周压成一片黑;
  * - 标题 [aniPanelTitleStyle];
  * - 内容标为在玻璃面板里 ([ProvideAniGlassPanelContent]): 里面的项目换玻璃底, 对话框按钮 ([AniTextButton] 那一组) 画成弹窗动作按钮.
@@ -73,7 +73,7 @@ fun AniAlertDialog(
         )
         return
     }
-    val panelColor = aniGlassPanelColor()
+    val panelColor = aniPanelDialogColor()
     ProvideAniGlassPanelContent {
         AlertDialog(
             onDismissRequest = onDismissRequest,

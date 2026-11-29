@@ -66,7 +66,7 @@ import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.tv.LocalTvReadableBlocks
 import me.him188.ani.app.ui.foundation.widgets.ANI_GLASS_PANEL_SHAPE
 import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
-import me.him188.ani.app.ui.foundation.widgets.aniGlassPanelColor
+import me.him188.ani.app.ui.foundation.widgets.aniPanelDialogColor
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.foundation.focus.tvContainDirectionalKeys
@@ -223,7 +223,7 @@ private fun PeoplePreviewSideSheet(
                     .fillMaxHeight(TV_PEOPLE_PREVIEW_HEIGHT_FRACTION)
                     .width(TV_PEOPLE_PREVIEW_WIDTH),
                 shape = ANI_GLASS_PANEL_SHAPE,
-                color = aniGlassPanelColor(),
+                color = aniPanelDialogColor(),
                 border = aniGlassEdge(),
                 // 半透明底色查不到 "on" 色, 不显式给会退回 LocalContentColor 的默认纯黑
                 contentColor = MaterialTheme.colorScheme.onSurface,

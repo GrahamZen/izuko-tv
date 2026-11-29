@@ -311,12 +311,13 @@ internal class TvNoticeView(context: Context, private var style: TvNoticeStyle) 
     private var pageTarget = 0
     private var pageUntil = 0L
 
-    /** 窗口拿到过焦点; 之后又没了 = 叠在上面的小窗拿走了焦点 ([covered]). */
+    /** 窗口拿到过焦点; 之后又没了 = 盖在上面的别的窗口拿走了焦点 ([covered]). */
     private var hadWindowFocus = false
 
     /**
-     * 窗口被叠在上面的小窗拿走了焦点 (通知弹窗里一条的操作开的小窗): 焦点还在这里 (小窗关掉接着用), 但聚焦的样子不画 —— 不然小窗里的按钮与
-     * 下面这颗都画着焦点, 看着两颗都聚焦. 聚焦的那一行画成「右栏说的是它」的浅底. 刚打开、窗口还没拿到焦点的那一两帧不算.
+     * 窗口被盖在上面的别的窗口拿走了焦点 (挂在根上、随时会弹的那几种, 如应用自己改设置前的询问 TvSettingAdjustmentHost; 一条的操作开的弹窗不算:
+     * 那时通知弹窗收起, 见 TvNoticeHost): 焦点还在这里 (那个窗口关掉接着用), 但聚焦的样子不画 —— 不然上面窗口里的按钮与下面这颗都画着焦点,
+     * 看着两颗都聚焦. 聚焦的那一行画成「右栏说的是它」的浅底. 刚打开、窗口还没拿到焦点的那一两帧不算.
      */
     private var covered = false
         set(value) {
@@ -1184,7 +1185,7 @@ internal class TvNoticeView(context: Context, private var style: TvNoticeStyle) 
     /** 签 [tab] 的行取到了没有. */
     internal fun rowsLoaded(tab: String): Boolean = lists[tab]?.tab?.rows != null
 
-    /** 窗口被叠在上面的小窗拿走了焦点、聚焦的样子不画 (见 [covered]). */
+    /** 窗口被盖在上面的别的窗口拿走了焦点、聚焦的样子不画 (见 [covered]). */
     internal val coveredForTest: Boolean get() = covered
 
     /** 焦点在右栏正文上 (没有操作的行进来翻正文). */
