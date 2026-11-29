@@ -171,6 +171,9 @@ open class KtorHttpDownloader(
      */
     private val segmentFailures = MutableStateFlow(persistentMapOf<DownloadId, SegmentFailure>())
 
+    /** 下载地址被跳到别处时记下跳到的地址, 后面的各段直接请求那里 */
+    private val segmentRedirects = SegmentRedirects()
+
     /**
      * 各任务正在下的分段里已经收到、但还没算进 [DownloadState.downloadedBytes] (只在整段下完时才加) 的字节. 只在内存里, 只给进度与速度用:
      * 网盘按连接限速时一段要下一两分钟, 不算这部分的话界面上的速度大半时间是 0.
@@ -1005,6 +1008,7 @@ open class KtorHttpDownloader(
         return run {
             httpGet(url, rangeOptions, requestTimeoutMillis = RANGE_PROBE_TIMEOUT_MILLIS) { statement ->
                 statement.execute { response ->
+                    segmentRedirects.learn(url, url, response)
                     when (response.status.value) {
                         206 -> {
                             val contentRange =
@@ -1050,11 +1054,14 @@ open class KtorHttpDownloader(
         } else {
             options
         }
-        return httpGet(segmentInfo.url, finalOptions, requestTimeoutMillis = segmentRequestTimeoutMillis(segmentInfo)) { statement ->
+        // 被跳到别处的地址直接请求跳到的那里, 见 SegmentRedirects
+        return segmentRedirects.request(segmentInfo.url, finalOptions) { requestUrl, requestOptions ->
+        httpGet(requestUrl, requestOptions, requestTimeoutMillis = segmentRequestTimeoutMillis(segmentInfo)) { statement ->
             // 必须使用流式的 execute { }: 无参数的 execute() 会把整个 response body 读进一个
             // ByteArray. 当服务器不支持 range 请求时 segment 没有大小上限, 一个几百 MB 的视频
             // 会直接撑爆堆内存.
             statement.execute { response ->
+                segmentRedirects.learn(segmentInfo.url, requestUrl, response)
                 val segmentPath = root.resolve(segmentInfo.relativeTempFilePath)
                 withContext(ioDispatcher) {
                     fileSystem.createDirectories(
@@ -1076,7 +1083,7 @@ open class KtorHttpDownloader(
                     logger.info { "Segment index=${segmentInfo.index} downloaded, size=$it" }
                 }
             }
-        }
+        } }
     }
 
     /**
