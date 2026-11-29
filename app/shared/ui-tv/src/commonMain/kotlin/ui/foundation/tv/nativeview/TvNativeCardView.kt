@@ -54,7 +54,8 @@ import kotlin.math.ceil
 /**
  * 原生海报墙的一张卡的数据.
  *
- * @param subtitle 给了就番名只占一行、下面一行小字 (详情页关联条目的「续集」「前传」), 块高不变. 小字没聚焦时淡一档, 聚焦时全亮.
+ * @param subtitle 给了就番名只占一行、下面一行小字 (详情页关联条目的「续集」「前传」、人物行的角色、时间表的时刻、追番进度), 块高不变.
+ *   小字没聚焦时淡一档, 聚焦时全亮; 同番名只排一行, 放不下截断加省略号, 聚焦时跑马灯.
  * @param progress 继续观看的集数进度 (0..1), 贴封面底缘一条细进度条; null 不画.
  * @param obscure NSFW 打码: 封面只解一张很小的图, 放大成糊图.
  * @param subjectId 这张卡是哪个条目: 网格页进 hero 态时拿它核对页面给的 hero 内容是不是这一张的 (见 TvNativeGridPageView); null = 不核对.
@@ -252,6 +253,8 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         )
         style.title.applyTo(title)
         style.subtitle.applyTo(subtitle)
+        // 小字只一行: 折行的话第二行落在番名块外面被裁掉, 截在字中间又没有省略号
+        subtitle.maxLines = 1
         if (style.labelVibrancy) {
             // 字色加在底下的背景上 (见 TvNativeWallStyle.labelVibrancy): 番名块与两行字都不开离屏层, 透明度直接乘在画笔上
             title.setTvVibrancy(true)
@@ -493,11 +496,17 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         if (gainFocus) TvNativeFocusCues.onCardFocused(this)
     }
 
-    /** 带副标题的卡番名只有一行, 聚焦时放不下就跑马灯 (同 tvOS 聚焦单元里截断的标签); 流畅档不滚. */
+    /**
+     * 带副标题的卡番名与小字各只有一行, 聚焦时放不下的那行跑马灯 (同 tvOS 聚焦单元里截断的标签); 流畅档不滚.
+     * 跑马灯要整行横着排开 (不折行) 才滚得起来; 不跑时照宽折行, 只留一行、末尾省略号.
+     */
     private fun updateMarquee() {
         val run = marquee && isFocused
-        title.ellipsize = if (run) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
-        title.isSelected = run
+        for (line in arrayOf(title, subtitle)) {
+            line.setHorizontallyScrolling(run)
+            line.ellipsize = if (run) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
+            line.isSelected = run
+        }
     }
 
     private fun applyFocus() {
