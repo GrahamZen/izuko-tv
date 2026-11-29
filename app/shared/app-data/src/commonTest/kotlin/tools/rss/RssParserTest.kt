@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.tools.rss
 
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import me.him188.ani.app.domain.rss.RssChannel
 import me.him188.ani.app.domain.rss.RssParser
@@ -76,7 +77,7 @@ class RssParserTest {
                         {
                             "title": "[Up to 21°C] 曾經、魔法少女和邪惡相互為敵。 / Katsute Mahou Shoujo to Aku wa Tekitai shiteita. - 04 (CR 1920x1080 AVC AAC MKV)",
                             "description": "[h3]Katsute Mahou Shoujo to Aku wa Tekitai shitei...",
-                            "pubDate": "2024-07-30T07:47:41",
+                            "pubDate": "2024-07-30T14:47:41",
                             "link": "https://acg.rip/t/309582",
                             "guid": "https://acg.rip/t/309582",
                             "enclosure": {
@@ -87,7 +88,7 @@ class RssParserTest {
                         {
                             "title": "[Up to 21°C] 魔法少女与邪恶曾经敌对 / Katsute Mahou Shoujo to Aku wa Tekitai shiteita. - 04 (B-Global 1920x1080 HEVC AAC MKV)",
                             "description": "[h3]Katsute Mahou Shoujo to Aku wa ...",
-                            "pubDate": "2024-07-30T07:46:29",
+                            "pubDate": "2024-07-30T14:46:29",
                             "link": "https://acg.rip/t/309581",
                             "guid": "https://acg.rip/t/309581",
                             "enclosure": {
@@ -98,7 +99,7 @@ class RssParserTest {
                         {
                             "title": "[Up to 21°C] 曾經、魔法少女和邪惡相互為敵。 / Katsute Mahou Shoujo to Aku wa Tekitai shiteita. - 03 (ABEMA 1920x1080 AVC AAC MP4)",
                             "description": "[h3]Katsute Mahou Shoujo to Aku wa Tekitai shiteita....",
-                            "pubDate": "2024-07-25T11:01:13",
+                            "pubDate": "2024-07-25T18:01:13",
                             "link": "https://acg.rip/t/309197",
                             "guid": "https://acg.rip/t/309197",
                             "enclosure": {
@@ -156,7 +157,7 @@ class RssParserTest {
                         {
                             "title": "[北宇治字幕组] 曾經、魔法少女和邪惡相互為敵。 / Katsute Mahou Shoujo to Aku wa Tekitai shiteita. [07v2][WebRip][HEVC_AAC][繁日內嵌]",
                             "description": "<p><img src=\"https://p.inari.site/kitauji/pigeon/maho.webp\" style=\"width:1400px;height:1988px\" /></p><br /><p> <strong>为了您的播放能正确显示字幕效果，我们推荐您观看内封源使用 <a href=\"https://github.com/hooke007/MPV_lazy/releases\" target=\"_blank\" rel=\"external nofollow\">MPV 播放器</a>，或者挂载 <a href=\"https://github.com/Masaiki/xy-VSFilter/releases\" target=\"_blank\" rel=\"external nofollow\">XySubFilter with libass字幕滤镜</a>。</strong><br /> </p><p> <strong>本组字幕作品基于 <a href=\"https://creativecommons.org/licenses/by-nc-nd/4.0/\" rel=\"external nofollow\">CC BY-NC-ND 4.0 协议</a> 进行共享。如有需求，可前往北宇治字幕组的<a href=\"https://github.com/Kitauji-Sub\" rel=\"external nofollow\">字幕仓库</a>下载往期制作的外挂字幕。</strong><br /> </p><hr /><h3><strong>当前招募</strong></h3><p> <strong> <strong>翻译</strong> | 日语参考等级n2以上或能够听懂生肉内容并保证正确率，有经验者优先<br /> <strong>校对</strong> | 日语参考等级n1，善于发现翻译的错误<br /> <strong>美工</strong> | 熟练使用PS/AI等软件，能进行图片设计<br /> <strong>时轴</strong> | 熟练使用Aeg打轴/校轴并设置合适的样式、字体或屏幕字<br /> <strong>分流</strong> | 电脑/NAS能长时间开机，有足够的空间和上行带宽且至少具备ipv6公网，为组内资源分流<br /> <strong>有意者加群：招募群（<a href=\"https://jq.qq.com/?k=NWmvNiOQ\" rel=\"external nofollow\">232487445</a>）交流群（<a href=\"https://jq.qq.com/?k=dGxiOqRR\" rel=\"external nofollow\">713548082</a>）TG群（<a href=\"https://t.me/KitaUji\" rel=\"external nofollow\">@KitaUji</a>）</strong><br /> <img src=\"https://p.inari.site/guest/23-02/06/63e0ffef840de.webp\" alt=\"img\" /> </strong> </p>",
-                            "pubDate": "2024-08-22T21:15:43",
+                            "pubDate": "2024-08-22T13:15:43",
                             "link": "http://share.dmhy.org/topics/view/677458_Katsute_Mahou_Shoujo_to_Aku_wa_Tekitai_shiteita_07v2_WebRip_HEVC_AAC.html",
                             "guid": "http://share.dmhy.org/topics/view/677458_Katsute_Mahou_Shoujo_to_Aku_wa_Tekitai_shiteita_07v2_WebRip_HEVC_AAC.html",
                             "enclosure": {
@@ -168,7 +169,7 @@ class RssParserTest {
                         {
                             "title": "[北宇治字幕组] 魔法少女与恶曾是敌人。 / Katsute Mahou Shoujo to Aku wa Tekitai shiteita. [07v2][WebRip][HEVC_AAC][简日内嵌]",
                             "description": "<p><img src=\"https://p.inari.site/kitauji/pigeon/maho.webp\" style=\"width:1400px;height:1988px\" /></p><br /><p> <strong>为了您的播放能正确显示字幕效果，我们推荐您观看内封源使用 <a href=\"https://github.com/hooke007/MPV_lazy/releases\" target=\"_blank\" rel=\"external nofollow\">MPV 播放器</a>，或者挂载 <a href=\"https://github.com/Masaiki/xy-VSFilter/releases\" target=\"_blank\" rel=\"external nofollow\">XySubFilter with libass字幕滤镜</a>。</strong><br /> </p><p> <strong>本组字幕作品基于 <a href=\"https://creativecommons.org/licenses/by-nc-nd/4.0/\" rel=\"external nofollow\">CC BY-NC-ND 4.0 协议</a> 进行共享。如有需求，可前往北宇治字幕组的<a href=\"https://github.com/Kitauji-Sub\" rel=\"external nofollow\">字幕仓库</a>下载往期制作的外挂字幕。</strong><br /> </p><hr /><h3><strong>当前招募</strong></h3><p> <strong> <strong>翻译</strong> | 日语参考等级n2以上或能够听懂生肉内容并保证正确率，有经验者优先<br /> <strong>校对</strong> | 日语参考等级n1，善于发现翻译的错误<br /> <strong>美工</strong> | 熟练使用PS/AI等软件，能进行图片设计<br /> <strong>时轴</strong> | 熟练使用Aeg打轴/校轴并设置合适的样式、字体或屏幕字<br /> <strong>分流</strong> | 电脑/NAS能长时间开机，有足够的空间和上行带宽且至少具备ipv6公网，为组内资源分流<br /> <strong>有意者加群：招募群（<a href=\"https://jq.qq.com/?k=NWmvNiOQ\" rel=\"external nofollow\">232487445</a>）交流群（<a href=\"https://jq.qq.com/?k=dGxiOqRR\" rel=\"external nofollow\">713548082</a>）TG群（<a href=\"https://t.me/KitaUji\" rel=\"external nofollow\">@KitaUji</a>）</strong><br /> <img src=\"https://p.inari.site/guest/23-02/06/63e0ffef840de.webp\" alt=\"img\" /> </strong> </p>",
-                            "pubDate": "2024-08-22T21:15:30",
+                            "pubDate": "2024-08-22T13:15:30",
                             "link": "http://share.dmhy.org/topics/view/677457_Katsute_Mahou_Shoujo_to_Aku_wa_Tekitai_shiteita_07v2_WebRip_HEVC_AAC.html",
                             "guid": "http://share.dmhy.org/topics/view/677457_Katsute_Mahou_Shoujo_to_Aku_wa_Tekitai_shiteita_07v2_WebRip_HEVC_AAC.html",
                             "enclosure": {
@@ -180,7 +181,7 @@ class RssParserTest {
                         {
                             "title": "[LoliHouse] 魔法少女与邪恶曾经敌对。 / 曾经、魔法少女和邪恶相互为敌。 / Katsute Mahou Shoujo to Aku wa Tekitai shiteita - 07 [WebRip 1080p HEVC-10bit AAC][简繁内封字幕]",
                             "description": "<p> <img src=\"https://s2.loli.net/2024/07/14/CigHFA6BUOe1lxf.webp\" /><br /> </p> <p> <br /> </p> <p> <strong> 魔法少女与邪恶曾经敌对。 / 曾经、魔法少女和邪恶相互为敌。<br /> Katsute Mahou Shoujo to Aku wa Tekitai shiteita<br /> かつて魔法少女と悪は敵対していた。<br /> </strong> </p> <p> <br /> </p> <p> <strong> 字幕：Bilibili Global<br /> 脚本：S01T004721<br /> 压制：Анастасия<br /> 本片简繁字幕均经过繁化姬处理后生成，请自行判断下载；如有措辞不当，概不负责。<br /> </strong> </p> <p> <br /> </p> <hr /> <p> <br /> </p> <p> <strong> 本组作品首发于： <a href=\"https://acg.rip/?term=LoliHouse\" target=\"_blank\" rel=\"external nofollow\">acg.rip</a> | <a href=\"https://share.dmhy.org/topics/list?keyword=lolihouse\" target=\"_blank\" rel=\"external nofollow\">dmhy.org</a> | <a href=\"https://bangumi.moe/search/581be821ee98e9ca20730eae\" target=\"_blank\" rel=\"external nofollow\">bangumi.moe</a> | <a href=\"https://nyaa.si/?f=0&c=0_0&q=lolihouse\" target=\"_blank\" rel=\"external nofollow\">nyaa.si</a> </strong> </p> <p> <strong>各站发布情况取决于站点可用性，如有缺失烦请移步其他站点下载。</strong><br /> </p> <p> <br /> </p> <hr /> <p> <br /> </p> <p> <strong>为了顺利地观看我们的作品，推荐大家使用以下播放器：</strong> </p> <p> <strong>Windows：<a href=\"https://mpv.io/\" target=\"_blank\" rel=\"external nofollow\">mpv</a>（<a href=\"https://vcb-s.com/archives/7594\" target=\"_blank\" rel=\"external nofollow\">教程</a>）</strong> </p> <p> <strong>macOS：<a href=\"https://iina.io/\" target=\"_blank\" rel=\"external nofollow\">IINA</a></strong> </p> <p> <strong>iOS/Android：<a href=\"https://www.videolan.org/vlc/\" target=\"_blank\" rel=\"external nofollow\">VLC media player</a></strong> </p> <p> <br /> </p> <hr /> <p> <br /> </p> ...",
-                            "pubDate": "2024-08-21T10:53:28",
+                            "pubDate": "2024-08-21T02:53:28",
                             "link": "http://share.dmhy.org/topics/view/677370_LoliHouse_Katsute_Mahou_Shoujo_to_Aku_wa_Tekitai_shiteita_-_07_WebRip_1080p_HEVC-10bit_AAC.html",
                             "guid": "http://share.dmhy.org/topics/view/677370_LoliHouse_Katsute_Mahou_Shoujo_to_Aku_wa_Tekitai_shiteita_-_07_WebRip_1080p_HEVC-10bit_AAC.html",
                             "enclosure": {
@@ -262,6 +263,7 @@ class RssParserTest {
         )
     }
 
+    /** 发布时刻换算到 UTC (pubDate 写的时区各不相同) */
     private fun test(
         @Language("json")
         expected: String,
@@ -275,6 +277,7 @@ class RssParserTest {
                 parser.parse(
                     Xml.parse(xml),
                     includeOrigin = true,
+                    timeZone = TimeZone.UTC,
                 )!!,
             ),
         )
