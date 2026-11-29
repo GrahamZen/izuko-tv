@@ -460,11 +460,6 @@ internal fun tvCollectionProgressLayout(): TvCollectionProgressLayout {
             cardSummaryWidthPx = wall.summaryWidthPx,
             buttonsTopGapPx = 0,
             buttonGapPx = 0,
-            dotsCenterYPx = 0,
-            dotPx = 0f,
-            dotSelectedWidthPx = 0f,
-            dotGapPx = 0f,
-            dotInactiveAlpha = 0f,
         )
     }
     return TvCollectionProgressLayout(metrics, grid.cardWidth, listTop)
