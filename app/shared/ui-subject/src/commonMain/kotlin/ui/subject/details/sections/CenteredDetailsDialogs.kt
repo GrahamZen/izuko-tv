@@ -88,7 +88,7 @@ import me.him188.ani.app.ui.foundation.widgets.ProvidePopupControlStyle
 import me.him188.ani.app.ui.foundation.widgets.ProvideScrollFadeFocusMargin
 import me.him188.ani.app.ui.foundation.widgets.aniGlassButtonColor
 import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
-import me.him188.ani.app.ui.foundation.widgets.aniGlassPanelColor
+import me.him188.ani.app.ui.foundation.widgets.aniPanelDialogColor
 import me.him188.ani.app.ui.foundation.widgets.aniPanelItemColor
 import me.him188.ani.app.ui.foundation.widgets.aniPanelSubtitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
@@ -184,7 +184,7 @@ private fun ViewAllPanelSurface(
             .fillMaxWidth(TV_DETAILS_DIALOG_WIDTH_FRACTION)
             .fillMaxHeightAtMost(TV_DETAILS_DIALOG_HEIGHT_FRACTION),
         shape = ANI_GLASS_PANEL_SHAPE,
-        color = aniGlassPanelColor(),
+        color = aniPanelDialogColor(),
         border = aniGlassEdge(),
         // 半透明底色查不到 "on" 色, 不显式给会退回 LocalContentColor 的默认纯黑
         contentColor = MaterialTheme.colorScheme.onSurface,

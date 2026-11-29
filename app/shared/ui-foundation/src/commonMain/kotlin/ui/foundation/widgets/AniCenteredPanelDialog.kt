@@ -139,7 +139,7 @@ private fun CenteredPanel(
                 },
             ),
         shape = ANI_GLASS_PANEL_SHAPE,
-        color = if (background != null) Color.Transparent else aniGlassPanelColor(),
+        color = if (background != null) Color.Transparent else aniPanelDialogColor(),
         border = aniGlassEdge(),
         // 必须显式给: Surface 默认用 contentColorFor(color) 推内容色, 而这里的底色带了 alpha,
         // 在配色表里查不到对应的 "on" 色 -> 退回 LocalContentColor, 而它的**默认值是纯黑**
