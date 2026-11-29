@@ -67,11 +67,6 @@ class TvNativeExploreListTest {
         cardSummaryWidthPx = 0,
         buttonsTopGapPx = 0,
         buttonGapPx = 0,
-        dotsCenterYPx = 0,
-        dotPx = 0f,
-        dotSelectedWidthPx = 0f,
-        dotGapPx = 0f,
-        dotInactiveAlpha = 0.4f,
     )
 
     @Test

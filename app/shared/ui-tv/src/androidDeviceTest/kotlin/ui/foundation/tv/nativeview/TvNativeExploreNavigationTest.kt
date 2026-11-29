@@ -770,11 +770,7 @@ internal fun testExploreMetrics(style: TvNativeWallStyle): TvNativeExploreMetric
     cardSummaryWidthPx = 900,
     buttonsTopGapPx = 12,
     buttonGapPx = 8,
-    dotsCenterYPx = 900,
-    dotPx = 12f,
-    dotSelectedWidthPx = 40f,
-    dotGapPx = 16f,
-    dotInactiveAlpha = 0.4f,
+    carouselDots = TvNativeCarouselDots(centerYPx = 900, geometry = TvPagerDotsGeometry(dot = 12f, selected = 40f, gap = 16f)),
 )
 
 internal fun testHeroTextStyle(): TvNativeHeroTextStyle = TvNativeHeroTextStyle(

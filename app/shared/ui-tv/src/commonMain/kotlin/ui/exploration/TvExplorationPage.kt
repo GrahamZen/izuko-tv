@@ -170,8 +170,10 @@ import me.him188.ani.app.ui.foundation.tv.tvPosterWallLabelHeight
 import android.graphics.Rect as AndroidRect
 import me.him188.ani.app.ui.foundation.tv.TV_BACKDROP_ASPECT_RATIO
 import me.him188.ani.app.ui.foundation.tv.rememberTvScrollActivityReporter
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCarouselDots
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeExploreListener
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeExploreMetrics
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvPagerDotsGeometry
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvHeroWallBlurEnabled
 import com.github.panpf.sketch.LocalPlatformContext
 import me.him188.ani.app.data.network.TrendsRepository
@@ -1603,14 +1605,6 @@ internal val TV_WALL_BACKDROP_GEOMETRY = tvHeroBackdropGeometry(hero = TV_CAROUS
 /** 轮播圆点的中心在背景图分界线 ([TV_CAROUSEL_HERO_TUNING] 的 clearLine) 下方多远: 压在下缘羽化带里, 挨着首行预览. */
 private val TV_CAROUSEL_INDICATOR_OFFSET = 60.dp
 
-/** 轮播指示器的圆点边长、当前项胶囊的宽度、间距. */
-private val TV_CAROUSEL_DOT_SIZE = 6.dp
-private val TV_CAROUSEL_DOT_SELECTED_WIDTH = 20.dp
-private val TV_CAROUSEL_DOT_GAP = 8.dp
-
-/** 轮播指示器非当前项的不透明度 (乘在当前项的颜色上). */
-private const val TV_CAROUSEL_DOT_INACTIVE_ALPHA = 0.4f
-
 /** hero 文字块下缘 = hero 顶边 + [TV_HERO_BLOCK_HEIGHT] (即 [TV_HERO_TEXT_BOTTOM]). */
 private val TV_EXPLORATION_LABEL_TOP = TV_EXPLORATION_HERO_TOP + TV_HERO_BLOCK_HEIGHT
 
@@ -1766,12 +1760,11 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
             cardSummaryWidthPx = (heroContentWidth * TV_CARD_HERO_TUNING.summaryWidth).roundToPx(),
             buttonsTopGapPx = TV_HERO_INFO_TO_BUTTONS_GAP.roundToPx(),
             buttonGapPx = TV_HERO_BUTTON_GAP.roundToPx(),
-            dotsCenterYPx = (dotsLineHeight * TV_CAROUSEL_HERO_TUNING.clearLine).roundToPx() +
-                TV_CAROUSEL_INDICATOR_OFFSET.roundToPx() + carouselShiftPx,
-            dotPx = TV_CAROUSEL_DOT_SIZE.toPx(),
-            dotSelectedWidthPx = TV_CAROUSEL_DOT_SELECTED_WIDTH.toPx(),
-            dotGapPx = TV_CAROUSEL_DOT_GAP.toPx(),
-            dotInactiveAlpha = TV_CAROUSEL_DOT_INACTIVE_ALPHA,
+            carouselDots = TvNativeCarouselDots(
+                centerYPx = (dotsLineHeight * TV_CAROUSEL_HERO_TUNING.clearLine).roundToPx() +
+                    TV_CAROUSEL_INDICATOR_OFFSET.roundToPx() + carouselShiftPx,
+                geometry = TvPagerDotsGeometry.of(this),
+            ),
         )
     }
     return TvExplorationWallLayout(wallColumns, wallCardWidth, metrics)
