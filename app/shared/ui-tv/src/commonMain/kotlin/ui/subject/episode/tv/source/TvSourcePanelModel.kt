@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
+import me.him188.ani.app.domain.media.fetch.SiteCoolingException
 import me.him188.ani.app.domain.media.selector.MatchMetadata
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
@@ -28,7 +29,6 @@ import me.him188.ani.app.domain.mediasource.directapi.DirectApiMediaSource
 import me.him188.ani.app.domain.mediasource.jsonapi.JsonApiMediaSource
 import me.him188.ani.app.domain.mediasource.rss.RssMediaSource
 import me.him188.ani.app.domain.mediasource.rule.RuleMediaSource
-import me.him188.ani.app.domain.mediasource.rule.SiteIpBlockedException
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSource
 import me.him188.ani.app.ui.media.MediaDetailsRenderer
 import me.him188.ani.app.ui.media.MediaDetailsStrings
@@ -607,8 +607,8 @@ data class TvSourceStrings(
     val driveNotLoggedIn: String,
     val driveLoginAction: String,
     val driveLoginHint: String,
-    /** 站点拉黑了这个网络 (查询失败那一组), 参数是解封前不再查的时刻. */
-    val siteIpBlocked: String,
+    /** 站点在拦请求、冷却中 (查询失败那一组, 见 SiteCoolingException), 参数是冷却到的时刻: 「网站在拦请求，%1$s 前先不查；按确定照查」 */
+    val siteCooling: String,
     /** 在线源各组的名字 (见 [tvSourceGroupKey]; 其余类型用类型名). */
     val groupLocal: String,
     val groupDrive: String,
@@ -1876,14 +1876,14 @@ private val MediaSourceResultListPresentation.pausedSourceCount: Int
 private fun failedPane(failed: List<MediaSourceResultPresentation>, strings: TvSourceStrings): TvSourceRight = TvSourceRight(
     key = TvSourceRailKeys.FAILED,
     rows = failed.map { source ->
-        // 站点拉黑了这个网络: 写明几点前不再查 (重试也只是直接失败), 不写「按确定重试」
-        val ipBlocked = ((source.state as? MediaSourceFetchState.Failed)?.cause as? SiteIpBlockedException)
-            ?.let { strings.siteIpBlocked.format(formatClock(it.untilMillis, strings.timeZone)) }
+        // 站点在拦请求: 写明几点前先不查 (按确定照查), 不只写「按确定重试」
+        val cooling = ((source.state as? MediaSourceFetchState.Failed)?.cause as? SiteCoolingException)
+            ?.let { strings.siteCooling.format(formatClock(it.untilMillis, strings.timeZone)) }
         TvSourceRow(
             id = "failed:" + source.instanceId,
             style = TvSourceRowStyle.Line,
             title = source.info.displayName,
-            meta = ipBlocked ?: strings.retryHint,
+            meta = cooling ?: strings.retryHint,
             icon = TvSourceRowIcon.Source,
             iconUrl = source.info.iconUrl,
             loading = source.isWorking,
@@ -1894,7 +1894,7 @@ private fun failedPane(failed: List<MediaSourceResultPresentation>, strings: TvS
                 fields = buildList {
                     add(TvSourceDetailField(strings.labelStatus, strings.failedState, short = true))
                     (source.state as? MediaSourceFetchState.Failed)?.cause?.let { cause ->
-                        add(TvSourceDetailField(strings.labelError, ipBlocked ?: cause.message?.takeIf { it.isNotBlank() } ?: cause::class.simpleName.orEmpty()))
+                        add(TvSourceDetailField(strings.labelError, cooling ?: cause.message?.takeIf { it.isNotBlank() } ?: cause::class.simpleName.orEmpty()))
                     }
                     source.info.websiteUrl?.takeIf { it.isNotBlank() }?.let { add(TvSourceDetailField(strings.labelLink, it, maxLines = 1)) }
                 },

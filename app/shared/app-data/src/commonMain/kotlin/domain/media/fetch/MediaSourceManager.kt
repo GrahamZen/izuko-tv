@@ -246,6 +246,8 @@ class MediaSourceManagerImpl(
     private val cloudDriveRegistry: CloudDriveRegistry by inject()
     private val webSourceCookieJar: WebSourceCookieJar by inject()
     private val webSourceIdentityRegistry: WebSourceIdentityRegistry by inject()
+    /** 站点在拦人时的冷却 (见 [SiteCooling]); 没注册时 (单测) 不冷却 */
+    private val siteCooling: SiteCooling? by lazy { getKoin().getOrNull() }
     private val clientProvider: HttpClientProvider by inject()
     private val codecManager: MediaSourceCodecManager by inject()
 
@@ -332,6 +334,7 @@ class MediaSourceManagerImpl(
             searchLimiter = MediaSourceSearchLimiter.Default,
             sourceTiers = { sourceTiers.replayCache.firstOrNull() },
             rememberedSourceOf = rememberedSourceLookup(),
+            siteCooling = siteCooling,
         )
     }
     override val webVideoMatcherLoader: MediaSourceWebVideoMatcherLoader = MediaSourceWebVideoMatcherLoader(

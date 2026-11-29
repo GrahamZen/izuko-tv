@@ -71,6 +71,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.him188.ani.app.domain.media.continuation.SubjectSourceRow
 import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
+import me.him188.ani.app.domain.media.fetch.SiteCooling
 import me.him188.ani.app.domain.media.continuation.SubjectSourcesState
 
 /**
@@ -380,6 +381,17 @@ class DeviceMigrationTest {
         assertFalse(File(new.files, "feature-cache.json").exists())
         assertEquals("state-own+state-old", File(new.files, "feature-state.json").readText())
         assertEquals("broken-own", File(new.files, "feature-broken.json").readText())
+    }
+
+    @Test
+    fun `the site cooling file stays on the old tv`() = realTimeTest {
+        val old = Tv("old", listOf(UserProfile(1)), extraRules = { SiteCooling.deviceMigrationRules.rules })
+        File(old.files, SiteCooling.FILE_NAME).writeText("""{"sites":{}}""")
+        val new = Tv("new", listOf(UserProfile(1)), extraRules = { SiteCooling.deviceMigrationRules.rules })
+
+        migrate(old, new)
+
+        assertFalse(File(new.files, SiteCooling.FILE_NAME).exists())
     }
 
     @Test

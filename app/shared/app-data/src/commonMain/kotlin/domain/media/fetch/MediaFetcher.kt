@@ -200,6 +200,8 @@ class MediaSourceMediaFetcher(
     private val rememberedSourceOf: (suspend (subjectId: String) -> String?)? = null,
     /** [rememberedSourceOf] 跑在这上面. 不用查询的线程池: 冷启动时那里排满了各源的活, 读一次库要等一两秒 */
     private val lookupContext: CoroutineContext = Dispatchers.Default,
+    /** 站点在拦人时的冷却 (见 [CoolingFetch]); 为 null 时不冷却 */
+    private val siteCooling: SiteCooling? = null,
 ) : MediaFetcher {
     private inner class MediaSourceResultImpl(
         override val instanceId: String,
@@ -558,10 +560,9 @@ class MediaSourceMediaFetcher(
                     kind = instance.source.kind,
                     config = config,
                     disabled = !instance.isEnabled,
-                    pagedSources = this.request
-                        .map {
-                            instance.source.fetchWithSeriesName(it)
-                        },
+                    pagedSources = CoolingFetch(siteCooling, instance).let { cooling ->
+                        this.request.map { cooling.fetch(it) { r -> instance.source.fetchWithSeriesName(r) } }
+                    },
                     flowContext = flowContext,
                     searchLimiter = searchLimiter.takeUnless { instance.source is SelfLimitedMediaSource },
                     searchLane = { SearchDispatchers.forSource(searchRanks.await().getValue(instance.instanceId)) },

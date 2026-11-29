@@ -34,7 +34,6 @@ import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaSourceConfig
 import me.him188.ani.datasources.api.source.serializeArguments
 import me.him188.ani.utils.ktor.asScopedHttpClient
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -43,12 +42,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
- * 站点拉黑了这个网络时规则源停手: 收到封禁页就不再接着搜, 冷却期内一个请求都不发; 没搜到的名字换集不重搜.
+ * 站点拉黑了这个网络时规则源停手: 收到封禁页就不再接着搜 (之后的冷却见 SiteCoolingTest); 没搜到的名字换集不重搜.
  */
 class RuleSiteBlocksTest {
-    @AfterTest
-    fun reset() = RuleSiteBlocks.clear()
-
     private fun createSource(engine: MockEngine, sessionScope: CoroutineScope): RuleMediaSource {
         val client = HttpClient(engine).asScopedHttpClient()
         val arguments = RuleMediaSourceArguments(
@@ -90,7 +86,7 @@ class RuleSiteBlocksTest {
     )
 
     @Test
-    fun `a 456 block page stops the search and nothing is sent while the site cools down`() = runTest {
+    fun `a 456 block page stops the search`() = runTest {
         var requests = 0
         val engine = MockEngine {
             requests++
@@ -106,10 +102,6 @@ class RuleSiteBlocksTest {
             val first = assertFailsWith<SiteIpBlockedException> { source.fetch(request(1)).results.toList() }
             assertEquals("blocked.example.com", first.host)
             // 剩下的名字不再试
-            assertEquals(1, requests)
-
-            // 换下一集: 冷却期内直接失败, 不发请求
-            assertFailsWith<SiteIpBlockedException> { source.fetch(request(2)).results.toList() }
             assertEquals(1, requests)
         } finally {
             sessionScope.cancel()
