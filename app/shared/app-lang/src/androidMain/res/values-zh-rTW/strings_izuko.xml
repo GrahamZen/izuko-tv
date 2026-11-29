@@ -778,6 +778,7 @@
     <string name="subject_details_relation_collaboration">聯動</string>
     <string name="media_selector_item_cache_not_ready">緩存未完成</string>
     <string name="media_selector_item_excluded_alliance">字幕組已排除</string>
+    <string name="media_selector_item_excluded_title">標題關鍵字已排除</string>
     <string name="tv_player_sources_hint">按 ▲ 選擇資料來源</string>
     <string name="tv_source_downloads_open">打開下載頁</string>
     <string name="tv_source_download_caching">快取中 %1$s</string>
@@ -895,6 +896,10 @@
     <string name="settings_media_excluded_alliance">排除的字幕組</string>
     <string name="settings_media_excluded_alliance_description">支持使用正則表達式，使用逗號分隔。匹配到的字幕組的資源不會被自動選中，在選源列表裡歸到被排除的資源中，仍可手動選擇；已經快取的不受影響\n\n示例: 字幕組A, 字幕組B</string>
     <string name="settings_media_excluded_alliance_none">不排除</string>
+    <string name="settings_media_excluded_title">排除的標題關鍵字</string>
+    <string name="settings_media_excluded_title_description">支援使用正規表示式，使用逗號分隔。標題或線路名匹配到任意一條的資源不會被自動選中，在選源列表裡歸到被排除的資源中，仍可手動選擇；已經快取的不受影響\n\n示例: 720P, Baha</string>
+    <string name="settings_media_required_title">標題須包含</string>
+    <string name="settings_media_required_title_description">支援使用正規表示式，使用逗號分隔。寫了以後，標題或線路名一條都沒匹配到的資源不會被自動選中，在選源列表裡歸到被排除的資源中，仍可手動選擇；已經快取的不受影響\n\n示例: 1080P, 繁</string>
     <string name="media_selector_full_search">完整搜尋</string>
     <string name="settings_media_full_search_mode">完整搜尋</string>
     <string name="settings_media_full_search_mode_description">開始播放後還沒查完的資料來源怎麼處理（開播前所有資料來源都同時查）。開啟選源面板時：開播後暫停，開啟選源面板時繼續查完；僅手動：開播後暫停，只在選源面板裡按「完整搜尋」才繼續，記憶體小的裝置預設這一檔；始終：一直查完全部資料來源</string>

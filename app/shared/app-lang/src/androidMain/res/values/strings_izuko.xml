@@ -966,6 +966,7 @@
     <string name="subject_details_relation_collaboration">Collaboration</string>
     <string name="media_selector_item_cache_not_ready">Cache incomplete</string>
     <string name="media_selector_item_excluded_alliance">Subtitle group excluded</string>
+    <string name="media_selector_item_excluded_title">Excluded by title keywords</string>
     <string name="tv_player_sources_hint">Press ▲ to choose a source</string>
     <string name="tv_source_downloads_open">Open downloads page</string>
     <string name="tv_source_download_caching">Downloading %1$s</string>
@@ -1083,6 +1084,10 @@
     <string name="settings_media_excluded_alliance">Excluded subtitle groups</string>
     <string name="settings_media_excluded_alliance_description">Regular expressions are supported, separated by commas. Media from matching subtitle groups are never selected automatically: they are listed under excluded media and can still be picked manually. Cached episodes are not affected\n\nExample: Group A, Group B</string>
     <string name="settings_media_excluded_alliance_none">None</string>
+    <string name="settings_media_excluded_title">Excluded title keywords</string>
+    <string name="settings_media_excluded_title_description">Regular expressions are supported, separated by commas. Media whose title or line name matches any of them are never selected automatically: they are listed under excluded media and can still be picked manually. Cached episodes are not affected\n\nExample: 720P, Baha</string>
+    <string name="settings_media_required_title">Title must contain</string>
+    <string name="settings_media_required_title_description">Regular expressions are supported, separated by commas. When set, media whose title or line name matches none of them are never selected automatically: they are listed under excluded media and can still be picked manually. Cached episodes are not affected\n\nExample: 1080P, 简</string>
     <string name="media_selector_full_search">Full search</string>
     <string name="settings_media_full_search_mode">Full search</string>
     <string name="settings_media_full_search_mode_description">What happens to sources still searching once the video starts playing (before that, all sources search together). When the source panel opens: paused after playback starts, and searched to the end when you open the source panel. Manual only: paused after playback starts, and only continued when you press Full search in the source panel; devices with little memory use this by default. Always: every source is always searched to the end</string>

@@ -52,6 +52,10 @@ import me.him188.ani.app.ui.lang.settings_media_any
 import me.him188.ani.app.ui.lang.settings_media_excluded_alliance
 import me.him188.ani.app.ui.lang.settings_media_excluded_alliance_description
 import me.him188.ani.app.ui.lang.settings_media_excluded_alliance_none
+import me.him188.ani.app.ui.lang.settings_media_excluded_title
+import me.him188.ani.app.ui.lang.settings_media_excluded_title_description
+import me.him188.ani.app.ui.lang.settings_media_required_title
+import me.him188.ani.app.ui.lang.settings_media_required_title_description
 import me.him188.ani.app.ui.lang.settings_media_search_concurrency
 import me.him188.ani.app.ui.lang.settings_media_search_concurrency_description
 import me.him188.ani.app.ui.lang.settings_media_torrent_extra_trackers
@@ -112,6 +116,26 @@ internal object RemoteSettingsCatalog {
             title = Lang.settings_media_excluded_alliance,
             description = Lang.settings_media_excluded_alliance_description,
             placeholder = Lang.settings_media_excluded_alliance_none,
+            editor = RemoteSettingEditor.Lines(splitCommas = true),
+        ),
+        RemoteSettingSpec(
+            key = "excludedTitles",
+            settings = { defaultMediaPreference },
+            serializer = MediaPreference.serializer(),
+            fieldName = "excludedTitlePatterns",
+            title = Lang.settings_media_excluded_title,
+            description = Lang.settings_media_excluded_title_description,
+            placeholder = Lang.settings_media_excluded_alliance_none,
+            editor = RemoteSettingEditor.Lines(splitCommas = true),
+        ),
+        RemoteSettingSpec(
+            key = "requiredTitles",
+            settings = { defaultMediaPreference },
+            serializer = MediaPreference.serializer(),
+            fieldName = "requiredTitlePatterns",
+            title = Lang.settings_media_required_title,
+            description = Lang.settings_media_required_title_description,
+            placeholder = Lang.settings_media_any,
             editor = RemoteSettingEditor.Lines(splitCommas = true),
         ),
         // BT 的 Peer 过滤 (同设置页「Peer 过滤和屏蔽设置」): 规则文字在这里改, 各项开关留在电视上.
