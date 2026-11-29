@@ -57,6 +57,9 @@ import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.inSystem
 import me.him188.ani.utils.io.toKtPath
 import me.him188.ani.utils.io.writeBytes
+import org.koin.core.qualifier.named
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -85,8 +88,16 @@ class DeviceMigrationTest {
         dir.deleteRecursively()
     }
 
-    /** 一台电视: 库文件、按人配置与整机的 DataStore 都在自己的目录下. */
-    private inner class Tv(name: String, profiles: List<UserProfile>, private val currentId: Int = UserProfile.PRIMARY_ID) {
+    /**
+     * 一台电视: 库文件、按人配置与整机的 DataStore 都在自己的目录下. 数据目录里的文件照应用自带的规则搬, 再加上 [extraRules]
+     * (当作另一个功能登记的那一份).
+     */
+    private inner class Tv(
+        name: String,
+        profiles: List<UserProfile>,
+        private val currentId: Int = UserProfile.PRIMARY_ID,
+        extraRules: (Tv) -> List<DataFileRule> = { emptyList() },
+    ) {
         val root = File(dir, name).apply { mkdirs() }
         val registry: UserProfileRegistry = run {
             val file = File(root, "user-profiles.json")
@@ -147,6 +158,10 @@ class DeviceMigrationTest {
             scopedFile = ::scopedFile,
         )
 
+        val fileRules = DeviceMigrationFileRules.of(
+            listOf(builtInDataFileRules(subjectSources = { table() }), DeviceMigrationFileRules(extraRules(this))),
+        )
+
         val exporter = DeviceMigrationExporter(
             registry = registry,
             currentProfileId = { currentId },
@@ -155,6 +170,7 @@ class DeviceMigrationTest {
             openDatabase = ::open,
             stores = stores,
             appVersion = "1.0.6",
+            fileRules = fileRules,
             dataDir = dataDir,
         )
         val importer = DeviceMigrationImporter(
@@ -164,8 +180,8 @@ class DeviceMigrationTest {
             openDatabase = ::open,
             databaseFile = ::dbFile,
             stores = stores,
+            fileRules = fileRules,
             dataDir = dataDir,
-            subjectSources = { table() },
         )
 
         fun close() {
@@ -249,10 +265,12 @@ class DeviceMigrationTest {
         return moved.map { it.second }
     }
 
-    /** 旧电视数据目录里: 两个用户的待处理收藏、片库索引 (跟着盘, 不搬)、番 × 源的表、下载来的表、以后新加的文件 */
+    /** 旧电视数据目录里: 两个用户的待处理收藏与通知记录、片库索引 (跟着盘, 不搬)、番 × 源的表、下载来的表、以后新加的文件 */
     private fun Tv.writeOldDataFiles() {
         File(files, "pending-local-collections.json").writeText("pending-1")
         File(files, "pending-local-collections_user2.json").writeText("pending-2")
+        File(files, "notices.json").writeText("notices-1")
+        File(files, "notices_user2.json").writeText("notices-2")
         File(files, "media-library-index.json").writeText("index-old")
         File(files, "bgm-series-graph.tsv").writeText("graph")
         File(files, "some-new-feature.json").writeText("new-feature")
@@ -276,6 +294,8 @@ class DeviceMigrationTest {
 
         assertEquals("pending-1", File(new.files, "pending-local-collections.json").readText())
         assertEquals("pending-2", File(new.files, "pending-local-collections_user2.json").readText())
+        assertEquals("notices-1", File(new.files, "notices.json").readText())
+        assertEquals("notices-2", File(new.files, "notices_user2.json").readText())
         assertEquals("new-feature", File(new.files, "some-new-feature.json").readText())
         assertFalse(File(new.files, "media-library-index.json").exists())
         assertFalse(File(new.files, "bgm-series-graph.tsv").exists())
@@ -290,6 +310,7 @@ class DeviceMigrationTest {
         val new = Tv("new", listOf(UserProfile(1, name = "丙")))
         new.current.subjectCollection().upsert(testSubjectCollectionEntity(301, WISH))
         File(new.files, "pending-local-collections.json").writeText("pending-own")
+        File(new.files, "notices.json").writeText("notices-own")
         File(new.files, "some-new-feature.json").writeText("new-feature-own")
         // 101 两边都播过, 这台播得晚; 103 只有这台有
         new.writeTable(
@@ -306,6 +327,9 @@ class DeviceMigrationTest {
         assertEquals("pending-own", File(new.files, "pending-local-collections.json").readText())
         assertEquals("pending-1", File(new.files, "pending-local-collections_user2.json").readText())
         assertEquals("pending-2", File(new.files, "pending-local-collections_user3.json").readText())
+        assertEquals("notices-own", File(new.files, "notices.json").readText())
+        assertEquals("notices-1", File(new.files, "notices_user2.json").readText())
+        assertEquals("notices-2", File(new.files, "notices_user3.json").readText())
         assertEquals("new-feature", File(new.files, "some-new-feature.json").readText())
         assertEquals("{\"own\":1}", new.table().rows.getValue(101).played)
         assertEquals("{}", new.table().rows.getValue(102).played)
@@ -314,8 +338,9 @@ class DeviceMigrationTest {
 
     @Test
     fun `which data files belong to whom`() {
+        val rules = builtInDataFileRules(subjectSources = { SubjectSourcesState() })
         val names = setOf("pending-local-collections.json", "pending-local-collections_user2.json", "authSession", "authSession_user3", "x.json", "x.json.tmp")
-        fun owner(name: String) = DeviceMigrationDataFiles.ownerOf(name, names)
+        fun owner(name: String) = DeviceMigrationDataFiles.ownerOf(name, names, rules)
         assertEquals(DataFileOwner.Profile(1, "pending-local-collections.json"), owner("pending-local-collections.json"))
         assertEquals(DataFileOwner.Profile(2, "pending-local-collections.json"), owner("pending-local-collections_user2.json"))
         assertEquals(DataFileOwner.Profile(1, "authSession"), owner("authSession"))
@@ -324,11 +349,64 @@ class DeviceMigrationTest {
         assertEquals(DataFileOwner.Excluded, owner("x.json.tmp"))
         assertEquals(DataFileOwner.Excluded, owner("subject-rewatch_user2.json"))
         assertEquals(DataFileOwner.Excluded, owner("media-library-index.json"))
-        // 只有 1 号用户时也认得出它的待处理收藏
+        // 只有 1 号用户时也认得出它的待处理收藏与通知记录
         assertEquals(
             DataFileOwner.Profile(1, "pending-local-collections.json"),
-            DeviceMigrationDataFiles.ownerOf("pending-local-collections.json", setOf("pending-local-collections.json")),
+            DeviceMigrationDataFiles.ownerOf("pending-local-collections.json", setOf("pending-local-collections.json"), rules),
         )
+        assertEquals(DataFileOwner.Profile(1, "notices.json"), DeviceMigrationDataFiles.ownerOf("notices.json", setOf("notices.json"), rules))
+    }
+
+    @Test
+    fun `files registered by another feature are left behind or merged as it says`() = realTimeTest {
+        // 另一个功能登记的: 一个缓存不搬, 一个状态并进这台的那份, 一个读不懂的那份不动这台的
+        fun featureRules(tv: Tv) = listOf(
+            DataFileRule.Excluded("feature-cache.json"),
+            DataFileRule.Merged("feature-state.json") { incoming ->
+                (File(tv.files, "feature-state.json").readText() + "+" + incoming.decodeToString()).encodeToByteArray()
+            },
+            DataFileRule.Merged("feature-broken.json") { null },
+        )
+        val old = Tv("old", listOf(UserProfile(1)), extraRules = ::featureRules)
+        File(old.files, "feature-cache.json").writeText("cache-old")
+        File(old.files, "feature-state.json").writeText("state-old")
+        File(old.files, "feature-broken.json").writeText("broken-old")
+        val new = Tv("new", listOf(UserProfile(1)), extraRules = ::featureRules)
+        File(new.files, "feature-state.json").writeText("state-own")
+        File(new.files, "feature-broken.json").writeText("broken-own")
+
+        migrate(old, new)
+
+        assertFalse(File(new.files, "feature-cache.json").exists())
+        assertEquals("state-own+state-old", File(new.files, "feature-state.json").readText())
+        assertEquals("broken-own", File(new.files, "feature-broken.json").readText())
+    }
+
+    @Test
+    fun `rules registered under different names are all collected`() {
+        val koin = koinApplication {
+            modules(
+                module {
+                    single(named("builtIn")) { DeviceMigrationFileRules(listOf(DataFileRule.Excluded("a.json"))) }
+                    single(named("feature")) { DeviceMigrationFileRules(listOf(DataFileRule.PerProfile("b.json"))) }
+                },
+            )
+        }.koin
+        val rules = DeviceMigrationFileRules.of(koin.getAll<DeviceMigrationFileRules>())
+        assertEquals(setOf("a.json"), rules.excluded)
+        assertEquals(setOf("b.json"), rules.perProfile)
+    }
+
+    @Test
+    fun `a file registered twice is rejected`() {
+        assertFailsWith<IllegalArgumentException> {
+            DeviceMigrationFileRules.of(
+                listOf(
+                    DeviceMigrationFileRules(listOf(DataFileRule.Excluded("a.json"))),
+                    DeviceMigrationFileRules(listOf(DataFileRule.PerProfile("a.json"))),
+                ),
+            )
+        }
     }
 
     @Test

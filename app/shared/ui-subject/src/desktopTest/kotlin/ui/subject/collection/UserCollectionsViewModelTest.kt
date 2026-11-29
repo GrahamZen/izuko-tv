@@ -34,7 +34,6 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import me.him188.ani.app.data.models.danmaku.DanmakuFilterConfig
 import me.him188.ani.app.data.models.feedback.FeedbackRecords
-import me.him188.ani.app.data.models.notice.NoticeLog
 import me.him188.ani.app.data.models.preference.AnalyticsSettings
 import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.app.data.models.preference.BangumiEndpointSettings
@@ -199,7 +198,6 @@ class UserCollectionsViewModelTest {
         override val feedbackEndpointCache: Settings<RepoHostedListCache> by lazy { error("not implemented") }
         override val ticketEndpointCache: Settings<RepoHostedListCache> by lazy { error("not implemented") }
         override val feedbackRecords: Settings<FeedbackRecords> by lazy { error("not implemented") }
-        override val notices: Settings<NoticeLog> by lazy { error("not implemented") }
         override val danmakuConfig: Settings<DanmakuConfig> by lazy { error("not implemented") }
         override val danmakuFilterConfig: Settings<DanmakuFilterConfig> by lazy { error("not implemented") }
         override val mediaSelectorSettings: Settings<MediaSelectorSettings> by lazy { error("not implemented") }
