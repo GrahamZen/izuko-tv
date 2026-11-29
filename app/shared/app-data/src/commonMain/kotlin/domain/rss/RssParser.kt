@@ -10,9 +10,14 @@
 package me.him188.ani.app.domain.rss
 
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.format.DateTimeComponents
 import kotlinx.datetime.format.FormatStringsInDatetimeFormats
 import kotlinx.datetime.format.byUnicodePattern
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.utils.xml.Element
+import kotlin.time.Instant
 
 class RssParser(
     private val includeOrigin: Boolean,
@@ -21,57 +26,59 @@ class RssParser(
         private val parserWithOrigin = RssParser(true)
         private val parserWithoutOrigin = RssParser(true)
 
-        fun parse(document: Element, includeOrigin: Boolean): RssChannel? {
+        /** @param timeZone [RssItem.pubDate] 是这个时区的时间 */
+        fun parse(document: Element, includeOrigin: Boolean, timeZone: TimeZone = TimeZone.currentSystemDefault()): RssChannel? {
             val parser = if (includeOrigin) {
                 parserWithOrigin
             } else {
                 parserWithoutOrigin
             }
-            return parser.parse(document)
+            return parser.parse(document, timeZone)
         }
     }
 
-    fun parse(document: Element): RssChannel? {
+    /** @param timeZone [RssItem.pubDate] 是这个时区的时间: 发布时刻照 pubDate 自己写的时区 (`GMT`、`+0800`) 换算过来 */
+    fun parse(document: Element, timeZone: TimeZone = TimeZone.currentSystemDefault()): RssChannel? {
         if (document.childNodeSize() == 0) {
             return null
         }
         if (document.tagName() == "#root") {
             document.getElementsByTag("channel").firstOrNull()?.let {
-                return parseImpl(it)
+                return parseImpl(it, timeZone)
             }
         }
         if (document.tagName() == "channel") {
-            return parseImpl(document)
+            return parseImpl(document, timeZone)
         }
         document.childNodes()
             .find { it is Element && it.tagName() == "channel" }
             ?.let {
-                return parseImpl(it as Element)
+                return parseImpl(it as Element, timeZone)
             }
 
         return null
     }
 
-    private fun parseImpl(element: Element): RssChannel {
+    private fun parseImpl(element: Element, timeZone: TimeZone): RssChannel {
         val children = element.childNodes().asSequence().filterIsInstance<Element>()
         return RssChannel(
             title = children.findTagText("title").orEmpty(),
             description = children.findTagText("description").orEmpty(),
             link = children.findTagText("link").orEmpty(),
             ttl = children.findTagText("ttl")?.toIntOrNull() ?: 0,
-            items = children.filter { it.tagName() == "item" }.map { parseItem(it) }.toList(),
+            items = children.filter { it.tagName() == "item" }.map { parseItem(it, timeZone) }.toList(),
             origin = if (includeOrigin) element else null,
         )
     }
 
-    private fun parseItem(element: Element): RssItem {
+    private fun parseItem(element: Element, timeZone: TimeZone): RssItem {
         val children = element.childNodes().asSequence().filterIsInstance<Element>()
         return RssItem(
             title = children.findTagText("title").orEmpty(),
             description = children.findTagText("description").orEmpty(),
             pubDate = children.findTagText("pubDate").orEmpty().let {
                 // java.time.format.DateTimeParseException: Text 'Sun, 25 Feb 2024 08:32:16 -0800' could not be parsed at index 0
-                RssParser_parseTime(it)
+                RssParser_parseTime(it)?.toLocalDateTime(timeZone)
             },
             link = children.findTagText("link").orEmpty(),
             guid = children.findTagText("guid").orEmpty(),
@@ -93,15 +100,20 @@ class RssParser(
     }
 }
 
+/** RFC 1123 的时刻 (`Sat, 18 Nov 2023 04:54:02 GMT`、`Sun, 25 Feb 2024 08:32:16 -0800`), 带着它写的时区; 认不出为 null */
 @Suppress("FunctionName")
-internal expect fun RssParser_parseTime(text: String): LocalDateTime?
+internal expect fun RssParser_parseTime(text: String): Instant?
 
 
 @OptIn(FormatStringsInDatetimeFormats::class)
 private val FORMATTER = LocalDateTime.Format { byUnicodePattern("dd MM yyyy HH:mm:ss") }
 
 @Suppress("FunctionName")
-internal fun RssParser_parseTimeUsingKtx(text: String): LocalDateTime? {
+internal fun RssParser_parseTimeUsingKtx(text: String): Instant? {
+    DateTimeComponents.Formats.RFC_1123.parseOrNull(text)?.let { components ->
+        runCatching { components.toInstantUsingOffset() }.getOrNull()?.let { return it }
+    }
+    // 不合格式的 (月份写法、少了星期): 去掉时区按 GMT 算 (RFC 1123 的时区多是 GMT)
     val text2 = text.substringAfter(", ").let {
         when {
             "Jan" in it -> it.replace("Jan", "01")
@@ -120,6 +132,6 @@ internal fun RssParser_parseTimeUsingKtx(text: String): LocalDateTime? {
         }
     }.substringBeforeLast(" ")
 
-    FORMATTER.parseOrNull(text2)?.let { return it }
+    FORMATTER.parseOrNull(text2)?.let { return it.toInstant(TimeZone.UTC) }
     return null // not supported
 }
