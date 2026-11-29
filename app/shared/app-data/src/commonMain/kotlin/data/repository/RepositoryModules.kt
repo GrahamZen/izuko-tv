@@ -62,7 +62,9 @@ import me.him188.ani.app.domain.danmaku.DanmakuRepository
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.get
+import me.him188.ani.app.domain.devicemigration.DeviceMigrationFileRules
 import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
+import me.him188.ani.app.domain.media.fetch.SiteCooling
 import me.him188.ani.app.domain.media.continuation.subjectSourceTable
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfiles
@@ -72,6 +74,7 @@ import me.him188.ani.app.platform.files
 import me.him188.ani.utils.io.resolve
 import me.him188.ani.datasources.bangumi.BangumiApiProvider
 import org.koin.core.KoinApplication
+import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 import me.him188.ani.app.domain.danmaku.danmakuExtraDefinitions
@@ -110,6 +113,8 @@ fun KoinApplication.repositoryModules(
         subjectSourceTable(getContext().files.dataDir.resolve(SubjectSourceTable.FILE_NAME), getContext().dataStores.preferredAllianceStore)
     }
     single<PlaybackLineageRepository> { PlaybackLineageRepository(get()) }
+    single<SiteCooling> { SiteCooling.inFile(getContext().files.dataDir.resolve(SiteCooling.FILE_NAME)) }
+    single<DeviceMigrationFileRules>(named("siteCooling")) { SiteCooling.deviceMigrationRules }
 
     single<SubjectRewatch> { SubjectRewatch(database, subjectRewatchFile(getContext(), UserProfiles.current)) }
 
