@@ -1656,7 +1656,7 @@ private val SCRIPT = """
         noticeSeq = n.seq;
         // 新通知 (见 RemoteNotices 的 NOTICE_SCRIPT)
         if (window.onNoticePoll) window.onNoticePoll(n);
-        // BT 服务没在运行、又有没下完的缓存时补一句: 服务只在 Ani 前台时才起, 这会儿下载是停着的 (见 TvRemoteControl.noticeState);
+        // BT 服务没在运行、后台也起不来, 又有没下完的缓存时补一句: 这会儿下载是停着的 (见 TvRemoteControl.noticeState);
         // 系统限制了 Ani 后台运行的话, 服务连着也只能再下 1 分钟左右, 把原因说出来
         var cacheHalted = !n.cachePending ? '' : n.bgRestricted
           ? T('电视系统限制了 Izuko 在后台运行，缓存离开 Izuko 约 1 分钟后就会停下，要等电视上打开 Izuko 才会继续。')

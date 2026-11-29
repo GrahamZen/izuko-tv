@@ -102,6 +102,13 @@ interface MediaCache {
     val isAwaitingTorrentService: Flow<Boolean>
         get() = flowOf(false)
 
+    /**
+     * BT 还在获取种子信息 (文件列表), 还不知道下哪个文件; 没人做种时一直这样. 其余恒为 false.
+     * **纯展示用**, 同 [isAwaitingTorrentService].
+     */
+    val isAwaitingTorrentInfo: Flow<Boolean>
+        get() = flowOf(false)
+
     /** 缓存所在的盘没接上 (见 [me.him188.ani.app.domain.media.cache.location.UnavailableMediaCache]) */
     val isLocationUnavailable: Boolean
         get() = false

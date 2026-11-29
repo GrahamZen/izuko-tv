@@ -127,6 +127,8 @@ internal object RemoteCacheList {
         val merging: Boolean,
         /** 非 null = 这条的状态压根没去读, 网页上显示这句 (原因见 [torrentSkipReason]). */
         val offlineText: String? = null,
+        /** BT 还在获取种子信息 (见 [MediaCache.isAwaitingTorrentInfo]) */
+        val awaitingTorrentInfo: Boolean = false,
     ) {
         val metadata: MediaCacheMetadata get() = cache.metadata
         val subjectId = metadata.subjectId.toIntOrNull() ?: 0
@@ -188,10 +190,14 @@ internal object RemoteCacheList {
                 val state = async { withTimeoutOrNull(FLOW_TIMEOUT) { cache.state.first() } }
                 val stats = async { withTimeoutOrNull(FLOW_TIMEOUT) { cache.fileStats.first() } }
                 val merging = async { withTimeoutOrNull(FLOW_TIMEOUT) { cache.isMerging.first() } }
+                val awaitingInfo = async { withTimeoutOrNull(FLOW_TIMEOUT) { cache.isAwaitingTorrentInfo.first() } }
                 val stateValue = state.await()
                 val statsValue = stats.await()
                 if (cache.needsTorrentService && (stateValue == null || statsValue == null)) torrentTimedOut.set(true)
-                Row(cache, stateValue, statsValue ?: MediaCache.FileStats.Unspecified, merging.await() ?: false)
+                Row(
+                    cache, stateValue, statsValue ?: MediaCache.FileStats.Unspecified, merging.await() ?: false,
+                    awaitingTorrentInfo = awaitingInfo.await() == true,
+                )
             }
         }.awaitAll()
         if (skipReason == null) noteTorrentRead(torrentTimedOut.get())
@@ -225,10 +231,11 @@ internal object RemoteCacheList {
      * 之后连跟 BT 无关的请求 (读条目信息也在这个池子上) 都跑不动, 整个控制台卡死。
      */
     private fun torrentSkipReason(): String? = when {
-        // BT 服务只有 Ani 在电视前台时才会起 (上游的省电策略): 在前台就是正在冷启动 (十几秒), 不在前台则是
-        // 根本没开始 —— 这两种说法不能混, 后者说"正在启动"是骗人的 (2026-09-15 用户报"后台点下载没反应")
+        // 电视不在前台时, 有没下完的缓存或控制台要建缓存才起服务 (见 TorrentServiceKeepAlive), 起不来 (安卓 12 起没开「退出后保留」)、
+        // 用户在通知里停了时不起 —— 这时说"正在启动"是骗人的 (2026-09-15 用户报"后台点下载没反应")
         !engineAccess.isServiceConnected.value ->
-            if (TvRemoteControl.isTvForeground()) tr("正在启动 BT 服务…") else tr("电视上没打开 Izuko，暂时不会下载")
+            if (TvRemoteControl.isTvForeground() || engineAccess.connectsInBackground.value) tr("正在启动 BT 服务…")
+            else tr("电视上没打开 Izuko，暂时不会下载")
         System.nanoTime() < torrentStuckUntil.get() -> tr("读取超时，正在重试")
         else -> null
     }
@@ -239,13 +246,14 @@ internal object RemoteCacheList {
     internal fun torrentStarting(): Boolean = !engineAccess.isServiceConnected.value
 
     /**
-     * 有没下完的 BT 缓存, 而 BT 服务没连上 (服务只在 Ani 前台时才会起, 没连上就是停着的) 或者 [backgroundRestricted]
+     * 有没下完的 BT 缓存, 而 BT 服务没连上、后台也不会去连 (起不来、用户在通知里停了, 见 TorrentServiceKeepAlive) 或者 [backgroundRestricted]
      * (连着也只能再下 1 分钟左右, 见 [isBackgroundRestricted]). 网页顶上「电视没显示 Ani」那条据此加一句「缓存要等打开 Ani
-     * 才会继续」(见 TvRemoteControl.noticeState). 服务连着又没被限制的话, Ani 退到后台 (屏保、切到别的应用) 也照常下载, 不加.
+     * 才会继续」(见 TvRemoteControl.noticeState). 服务连着或正在后台连、又没被限制的话, Ani 退到后台 (屏保、切到别的应用) 也照常下载, 不加.
      * 只看列表的当前值, 不读各条的状态流 (那些要跨进程问服务), 所以每 2 秒问一次也不贵.
      */
     internal fun hasHaltedTorrentCache(backgroundRestricted: Boolean): Boolean {
-        if (engineAccess.isServiceConnected.value && !backgroundRestricted) return false
+        val connecting = engineAccess.isServiceConnected.value || engineAccess.connectsInBackground.value
+        if (connecting && !backgroundRestricted) return false
         return runBlocking {
             withTimeoutOrNull(FLOW_TIMEOUT) {
                 cacheManager.downloads.first()
@@ -399,6 +407,8 @@ internal object RemoteCacheList {
         }
         MediaCacheState.IN_PROGRESS -> when {
             r.merging -> "merging" to tr("合并中")
+            // 拿到种子信息之前不知道下哪个文件, 进度一直是 0; 没人做种时一直停在这
+            r.awaitingTorrentInfo -> "run" to tr("正在获取种子信息")
             // 连着几次一个字节都没进: 同一个合集里别的集在下就是在排队, 否则多半是种子没人做种; 说一句, 免得以为是卡住了
             r.isStalled() -> if (r.isPack && r.cache.origin.mediaId in movingPacks) {
                 "run" to tr("排队中 {0}%", r.percentText)

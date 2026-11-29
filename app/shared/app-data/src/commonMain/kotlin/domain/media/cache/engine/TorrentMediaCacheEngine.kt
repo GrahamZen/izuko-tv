@@ -349,6 +349,9 @@ class TorrentMediaCacheEngine(
         // 服务没连上时引擎给不出新的统计, 进度停在原处
         override val isAwaitingTorrentService: Flow<Boolean> = isServiceConnected.map { !it }
 
+        override val isAwaitingTorrentInfo: Flow<Boolean> =
+            fileHandle.startup.phase.map { it is TorrentFileStartup.Phase.AwaitingMetadata }.distinctUntilChanged()
+
         override val state: Flow<MediaCacheState> =
             combine(desiredState, fileHandle.startup.phase, fileStats) { currentState, phase, stats ->
                 when {
