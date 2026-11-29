@@ -53,11 +53,10 @@ internal val TV_PAD_CAROUSEL_DOTS_BOTTOM = 18.dp
 internal val TV_PAD_CAROUSEL_BUTTONS_BOTTOM = 18.dp
 internal val TV_PAD_CAROUSEL_TEXT_BOTTOM = 74.dp
 
-/** 轮播的圆点: 其余项见方, 当前项拉长的胶囊, 间距. */
+/** 轮播的圆点 (比 TV 版小一号; 排法、画法、淡的程度同翻页圆点 TvPagerDots.kt): 其余项见方, 当前项拉长的胶囊, 间距. */
 internal val TV_PAD_CAROUSEL_DOT = 6.dp
 internal val TV_PAD_CAROUSEL_DOT_SELECTED = 16.dp
 internal val TV_PAD_CAROUSEL_DOT_GAP = 6.dp
-internal const val TV_PAD_CAROUSEL_DOT_INACTIVE_ALPHA = 0.4f
 
 /** 轮播的第二颗按钮 (新番时间表) 的底色: 前景色的这么多透明度. */
 internal const val TV_PAD_CAROUSEL_SECONDARY_BUTTON_ALPHA = 0.16f

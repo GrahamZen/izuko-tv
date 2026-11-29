@@ -151,25 +151,17 @@ class TvNativeHeroButton(
 private const val TV_NATIVE_FOCUS_STATE_LAYER_ALPHA = 0.1f
 
 /**
- * 轮播指示器: 横排小圆点, 当前项为 [selectedWidthPx] 宽的胶囊, 其余 [dotPx] 见方的圆点, 间距 [gapPx];
- * 当前项 [color], 其余 [color] 乘 [inactiveAlpha]. 在自身宽度内水平居中, 竖直居中. 不可聚焦, 少于 2 项不画.
- * 尺寸可换 ([setGeometry], 平板版的小圆点).
+ * 轮播指示器: 横排一排圆点, 当前项是胶囊; 尺寸 [geometry] (平板版换成小一号的), 排法、画法同翻页圆点 ([tvPagerDotsLayout]、[drawTvPagerDots]);
+ * 当前项 [color], 其余 [color] 乘 [TvPagerDotsDefaults.INACTIVE_ALPHA]. 在自身宽度内水平居中, 竖直居中. 不可聚焦, 少于 2 项不画.
  */
 @SuppressLint("ViewConstructor")
-class TvNativeCarouselDotsView(
-    context: Context,
-    private var dotPx: Float,
-    private var selectedWidthPx: Float,
-    private var gapPx: Float,
-    private var inactiveAlpha: Float,
-) : View(context) {
-    fun setGeometry(dotPx: Float, selectedWidthPx: Float, gapPx: Float, inactiveAlpha: Float) {
-        this.dotPx = dotPx
-        this.selectedWidthPx = selectedWidthPx
-        this.gapPx = gapPx
-        this.inactiveAlpha = inactiveAlpha
-        invalidate()
-    }
+class TvNativeCarouselDotsView(context: Context, geometry: TvPagerDotsGeometry) : View(context) {
+    var geometry: TvPagerDotsGeometry = geometry
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -201,19 +193,10 @@ class TvNativeCarouselDotsView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val n = count
-        if (n <= 1) return
-        val total = selectedWidthPx + (n - 1) * dotPx + (n - 1) * gapPx
-        var x = (width - total) / 2f
-        val top = (height - dotPx) / 2f
-        val radius = dotPx / 2f
-        for (i in 0 until n) {
-            val active = i == selectedIndex
-            val w = if (active) selectedWidthPx else dotPx
-            paint.color = if (active) color else tvNativeWithAlpha(color, inactiveAlpha)
-            rect.set(x, top, x + w, top + dotPx)
-            canvas.drawRoundRect(rect, radius, radius, paint)
-            x += w + gapPx
-        }
+        val g = geometry
+        val dots = tvPagerDotsLayout(count, selectedIndex, g)
+        if (dots.isEmpty()) return
+        val inactive = tvNativeWithAlpha(color, TvPagerDotsDefaults.INACTIVE_ALPHA)
+        canvas.drawTvPagerDots(dots, (width - g.width(count)) / 2f, height / 2f, paint, rect) { dot -> if (dot.current) color else inactive }
     }
 }

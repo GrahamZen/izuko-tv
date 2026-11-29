@@ -92,14 +92,13 @@ data class TvNativeExploreMetrics(
     val cardSummaryWidthPx: Int,
     val buttonsTopGapPx: Int,
     val buttonGapPx: Int,
-    /** 轮播指示器中心离页面顶 (分界线下方 TV_CAROUSEL_INDICATOR_OFFSET). */
-    val dotsCenterYPx: Int,
-    val dotPx: Float,
-    val dotSelectedWidthPx: Float,
-    val dotGapPx: Float,
-    /** 非当前项的不透明度 (乘在当前项的颜色上). */
-    val dotInactiveAlpha: Float,
+    /** 轮播指示器; 没有轮播的页 (如追番进度) 不给 */
+    val carouselDots: TvNativeCarouselDots? = null,
 )
+
+/** 轮播指示器 (TV 版; 平板版的小圆点见 TvPadHeroGeometry): 中心离页面顶 [centerYPx] (分界线下方 TV_CAROUSEL_INDICATOR_OFFSET), 尺寸 [geometry] */
+@Immutable
+data class TvNativeCarouselDots(val centerYPx: Int, val geometry: TvPagerDotsGeometry)
 
 /** 行式海报墙的事件 (页面实现). 行键就是页面焦点簿记用的那套. */
 interface TvNativeRowWallListener {
