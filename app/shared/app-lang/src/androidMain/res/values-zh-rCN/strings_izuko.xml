@@ -966,6 +966,7 @@
     <string name="subject_details_relation_collaboration">联动</string>
     <string name="media_selector_item_cache_not_ready">缓存未完成</string>
     <string name="media_selector_item_excluded_alliance">字幕组已排除</string>
+    <string name="media_selector_item_excluded_title">标题关键词已排除</string>
     <string name="tv_player_sources_hint">按 ▲ 选择数据源</string>
     <string name="tv_source_downloads_open">打开下载页</string>
     <string name="tv_source_download_caching">缓存中 %1$s</string>
@@ -1083,6 +1084,10 @@
     <string name="settings_media_excluded_alliance">排除的字幕组</string>
     <string name="settings_media_excluded_alliance_description">支持使用正则表达式，使用逗号分隔。匹配到的字幕组的资源不会被自动选中，在选源列表里归到被排除的资源中，仍可手动选择；已经缓存的不受影响\n\n示例: 字幕组A, 字幕组B</string>
     <string name="settings_media_excluded_alliance_none">不排除</string>
+    <string name="settings_media_excluded_title">排除的标题关键词</string>
+    <string name="settings_media_excluded_title_description">支持使用正则表达式，使用逗号分隔。标题或线路名匹配到任意一条的资源不会被自动选中，在选源列表里归到被排除的资源中，仍可手动选择；已经缓存的不受影响\n\n示例: 720P, Baha</string>
+    <string name="settings_media_required_title">标题须包含</string>
+    <string name="settings_media_required_title_description">支持使用正则表达式，使用逗号分隔。写了以后，标题或线路名一条都没匹配到的资源不会被自动选中，在选源列表里归到被排除的资源中，仍可手动选择；已经缓存的不受影响\n\n示例: 1080P, 简</string>
     <string name="media_selector_full_search">完整搜索</string>
     <string name="settings_media_full_search_mode">完整搜索</string>
     <string name="settings_media_full_search_mode_description">开始播放后还没查完的数据源怎么处理（开播前所有数据源都同时查）。打开选源面板时：开播后暂停，打开选源面板时继续查完；只手动：开播后暂停，只在选源面板里按「完整搜索」才继续，内存小的设备默认这一档；始终：一直查完全部数据源</string>

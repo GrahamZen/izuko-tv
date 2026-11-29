@@ -117,6 +117,7 @@ import me.him188.ani.app.ui.lang.media_selector_filter_subtitle
 import me.him188.ani.app.ui.lang.media_selector_full_search
 import me.him188.ani.app.ui.lang.media_selector_item_cache_not_ready
 import me.him188.ani.app.ui.lang.media_selector_item_excluded_alliance
+import me.him188.ani.app.ui.lang.media_selector_item_excluded_title
 import me.him188.ani.app.ui.lang.media_selector_item_no_subtitle
 import me.him188.ani.app.ui.lang.media_selector_item_published_before_airing
 import me.him188.ani.app.ui.lang.media_selector_item_season_mismatch
@@ -1380,6 +1381,7 @@ private fun TabletSourceItemMenu(vm: EpisodeViewModel, media: Media, expanded: B
 @Composable
 private fun exclusionText(reason: MediaExclusionReason): String = when (reason) {
     is MediaExclusionReason.ExcludedAlliance -> stringResource(Lang.media_selector_item_excluded_alliance)
+    is MediaExclusionReason.ExcludedTitle -> stringResource(Lang.media_selector_item_excluded_title)
     is MediaExclusionReason.MediaWithoutSubtitle -> stringResource(Lang.media_selector_item_no_subtitle)
     is MediaExclusionReason.SingleEpisodeForCompleteSubject -> stringResource(Lang.media_selector_item_single_episode_resource)
     is MediaExclusionReason.UnsupportedByPlatformPlayer -> stringResource(Lang.media_selector_item_unsupported_playback)

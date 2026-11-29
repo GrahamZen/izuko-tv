@@ -19,6 +19,9 @@ import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
 import me.him188.ani.app.domain.media.selector.MediaSelectorContext
 import me.him188.ani.app.domain.media.selector.SubtitleKindPreference
+import me.him188.ani.app.domain.media.selector.TitlePatterns
+import me.him188.ani.app.domain.media.selector.compileUserPatterns
+import me.him188.ani.app.domain.media.selector.isDiscImageTitle
 import me.him188.ani.app.domain.media.selector.UnsafeOriginalMediaAccess
 import me.him188.ani.app.domain.mediasource.MediaListFilter
 import me.him188.ani.app.domain.mediasource.MediaListFilterContext
@@ -104,7 +107,8 @@ class MediaSelectorFilterSortAlgorithm {
             ?.mapNotNullTo(HashSet()) { MediaListFilters.removeSeasonMarkerOrNull(it) }
             .orEmpty()
 
-        val excludedAlliances = compileAlliancePatterns(preference.excludedAlliancePatterns)
+        val excludedAlliances = compileUserPatterns(preference.excludedAlliancePatterns)
+        val titlePatterns = TitlePatterns(preference)
 
         val episodeMatch = if (matchEpisode && episodeInfo != null) {
             EpisodeMatch(
@@ -146,7 +150,7 @@ class MediaSelectorFilterSortAlgorithm {
             val page = splitSeasonMatcher?.memoPageOf(media)
             memo?.get(media, page) ?: filterMedia(
                 media, preference, settings, context, mediaListFilterContext, seasonFilterContext, episodeMatch, splitSeasonMatcher,
-                subjectNames, seriesSubjectNames, seasonlessSubjectNames, excludedAlliances,
+                subjectNames, seriesSubjectNames, seasonlessSubjectNames, excludedAlliances, titlePatterns,
             ).also { memo?.put(media, page, it) }
         }
         return if (episodeMatch != null && splitSeasonMatcher == null) EpisodeNumberingPages.resolve(context, list, filtered) else filtered
@@ -211,16 +215,6 @@ class MediaSelectorFilterSortAlgorithm {
         }
     }
 
-    /**
-     * 用户填的字幕组正则 ([MediaPreference.excludedAlliancePatterns]). 空白的忽略 (空串会匹配所有字幕组),
-     * 不是合法正则的按字面匹配 (设置里随手写的括号之类不该让选源出错). 每条再加上它的简体写法, 与字幕组名的简体写法比 (繁简都认).
-     */
-    private fun compileAlliancePatterns(patterns: List<String>?): List<Regex> =
-        patterns.orEmpty().flatMap { pattern ->
-            val trimmed = pattern.trim().takeIf { it.isNotEmpty() } ?: return@flatMap emptyList()
-            setOf(trimmed, trimmed.toSimplifiedChinese()).map { p -> runCatching { Regex(p) }.getOrElse { Regex.fromLiteral(p) } }
-        }
-
     private val SEASON_TAILING = Regex("""第\s*(?<season>.+)\s*[部季]""")
 
     @Suppress("PrivatePropertyName")
@@ -242,6 +236,7 @@ class MediaSelectorFilterSortAlgorithm {
         seriesSubjectNames: NormalizedNames,
         seasonlessSubjectNames: Set<String>,
         excludedAlliances: List<Regex>,
+        titlePatterns: TitlePatterns,
     ): MaybeExcludedMedia {
         val mediaSubjectName = media.properties.subjectName
         val mediaSubjectNameOrOriginalTitle = mediaSubjectName ?: media.originalTitle
@@ -324,6 +319,10 @@ class MediaSelectorFilterSortAlgorithm {
                 return exclude(MediaExclusionReason.ExcludedAlliance)
             }
         }
+        // 用户写的标题排除 / 包含, 同上
+        if (titlePatterns.excludes(media)) return exclude(MediaExclusionReason.ExcludedTitle)
+        // 光盘原盘: 整张盘认不出哪个文件是哪一集, 播放器不能按集放
+        if (isDiscImageTitle(media.originalTitle)) return exclude(MediaExclusionReason.UnsupportedByPlatformPlayer)
 
         if (settings.hideSingleEpisodeForCompleted
             && context.subjectFinished == true // 还未加载到剧集信息时, 先显示
