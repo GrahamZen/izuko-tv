@@ -35,6 +35,7 @@ import me.him188.ani.app.domain.media.fetch.withRegionalSeriesNames
 import me.him188.ani.app.domain.media.fetch.withSeasonAliases
 import me.him188.ani.app.domain.media.selector.DefaultMediaSelector
 import me.him188.ani.app.domain.media.selector.MediaSelectorContextFlowProducer
+import me.him188.ani.app.domain.media.selector.sourceCategoriesFlow
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
 import me.him188.ani.app.domain.player.extension.holdSearchingForFinishedCache
 import me.him188.ani.app.domain.usecase.UseCase
@@ -182,6 +183,7 @@ class CreateMediaFetchSelectBundleFlowUseCaseImpl(
                     mediaSourceManager.mediaSourceTiersFlow(), // only access local settings
                     // 缓存没下完时在选源菜单里标成"不可用"而不是藏掉, 见 MediaExclusionReason.CacheNotReady
                     unplayableCacheMediaIds = mediaCacheManager.unplayableCacheMediaIds(bundle.subjectId, bundle.episodeId),
+                    sourceCategories = mediaSourceManager.sourceCategoriesFlow(),
                 ).flow,
                 fetchSession.cumulativeResults,
                 savedUserPreference = episodePreferencesRepository.mediaPreferenceFlow(bundle.subjectId), // only access local settings

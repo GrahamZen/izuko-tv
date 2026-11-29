@@ -140,6 +140,8 @@ import me.him188.ani.app.ui.settings.tabs.network.toDataSettings
 import me.him188.ani.app.ui.settings.tabs.network.toUIConfig
 import me.him188.ani.app.videoplayer.cache.PlaybackDiskCacheStorage
 import me.him188.ani.app.videoplayer.cache.PlaybackDiskCacheUsage
+import me.him188.ani.app.domain.media.selector.KindOrder
+import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.datasources.api.topic.FileSize.Companion.Unspecified
@@ -543,7 +545,7 @@ internal fun TvSettingsItemsBuilder.btItems() {
                         text = tvText(Lang.settings_pikpak_recommend_message),
                         confirmLabel = tvText(Lang.settings_pikpak_recommend_apply),
                     ),
-                ) { selector.update { copy(preferKind = MediaSourceKind.BitTorrent) } }
+                ) { selector.update { withKindOrder(KindOrder.movedFirst(effectiveKindOrder, SourceCategory.BT)) } }
             }
         },
         read = { it.enabled },

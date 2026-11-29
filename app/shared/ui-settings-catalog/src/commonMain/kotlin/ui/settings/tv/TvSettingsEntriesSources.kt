@@ -30,6 +30,8 @@ import me.him188.ani.app.data.models.preference.VideoResolverSettings
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.SearchConcurrency
+import me.him188.ani.app.domain.media.selector.KindOrder
+import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveQrLoginState
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveService
@@ -73,8 +75,6 @@ import me.him188.ani.app.ui.lang.settings_media_max_wait_time_description
 import me.him188.ani.app.ui.lang.settings_media_none
 import me.him188.ani.app.ui.lang.settings_media_prefer_seasons
 import me.him188.ani.app.ui.lang.settings_media_prefer_seasons_description
-import me.him188.ani.app.ui.lang.settings_media_prefer_source_type
-import me.him188.ani.app.ui.lang.settings_media_prefer_source_type_description
 import me.him188.ani.app.ui.lang.settings_media_preference_override_notice
 import me.him188.ani.app.ui.lang.settings_media_preference_title
 import me.him188.ani.app.ui.lang.settings_media_resolution
@@ -85,12 +85,10 @@ import me.him188.ani.app.ui.lang.settings_media_search_concurrency_description
 import me.him188.ani.app.ui.lang.settings_media_search_concurrency_unlimited
 import me.him188.ani.app.ui.lang.settings_media_show_disabled
 import me.him188.ani.app.ui.lang.settings_media_show_disabled_description
-import me.him188.ani.app.ui.lang.settings_media_source_bt
 import me.him188.ani.app.ui.lang.settings_media_source_no_preference
 import me.him188.ani.app.ui.lang.settings_media_source_subscription
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_refresh_all
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_updating
-import me.him188.ani.app.ui.lang.settings_media_source_web
 import me.him188.ani.app.ui.lang.settings_media_subtitle_language
 import me.him188.ani.app.ui.lang.settings_media_video_link_resolve_timeout
 import me.him188.ani.app.ui.lang.settings_media_video_link_resolve_timeout_description
@@ -128,6 +126,8 @@ import me.him188.ani.app.ui.lang.tv_settings_paragraphs
 import me.him188.ani.app.ui.lang.tv_settings_qr_preparing
 import me.him188.ani.app.ui.lang.tv_settings_source_failed
 import me.him188.ani.app.ui.lang.tv_settings_source_hint
+import me.him188.ani.app.ui.lang.tv_settings_source_kind_order
+import me.him188.ani.app.ui.lang.tv_settings_source_kind_order_description
 import me.him188.ani.app.ui.lang.tv_settings_source_ok
 import me.him188.ani.app.ui.lang.tv_settings_source_testing
 import me.him188.ani.app.ui.lang.tv_settings_source_timeout
@@ -147,6 +147,9 @@ import me.him188.ani.app.ui.lang.tv_settings_subscription_status_failed
 import me.him188.ani.app.ui.lang.tv_settings_subscription_status_never
 import me.him188.ani.app.ui.lang.tv_settings_subscription_updated_at
 import me.him188.ani.app.ui.lang.tv_settings_value_pair
+import me.him188.ani.app.ui.lang.tv_source_group_drive
+import me.him188.ani.app.ui.lang.tv_source_kind_bt
+import me.him188.ani.app.ui.lang.tv_source_kind_web
 import me.him188.ani.app.ui.settings.tabs.media.CloudDrivePasswordLoginDialog
 import me.him188.ani.app.ui.settings.tabs.media.MediaSourceImportDialog
 import me.him188.ani.app.ui.settings.tabs.media.WebDavServerAddDialog
@@ -468,8 +471,12 @@ fun subscriptionLabel(url: String): String {
 
 // ---- 观看偏好 ----
 
-/** 偏好哪类数据源: 在线 / BT / 不偏好 (设置里存的是可空的 [MediaSourceKind], 单选的值不能是 null). */
-private enum class TvPreferKind(val kind: MediaSourceKind?) { Web(MediaSourceKind.WEB), Bt(MediaSourceKind.BitTorrent), None(null) }
+/** 「数据源类型的先后」里一类的名字 ([SourceCategory] 的名字) */
+private fun sourceCategoryLabel(name: String): TvText = when (SourceCategory.entries.firstOrNull { it.name == name }) {
+    SourceCategory.BT -> tvText(Lang.tv_source_kind_bt)
+    SourceCategory.DRIVE -> tvText(Lang.tv_source_group_drive)
+    SourceCategory.WEB, null -> tvText(Lang.tv_source_kind_web)
+}
 
 /**
  * 观看偏好: 字幕语言与分辨率的优先顺序 (排序), 选源时的各项开关与等待时长. 偏好的字幕组 / 排除的字幕组要打字, 在手机控制台里.
@@ -495,20 +502,17 @@ internal fun TvSettingsItemsBuilder.mediaSelectorItems() {
     )
 
     header(Lang.settings_media_advanced_settings)
-    choice(
-        selector, Lang.settings_media_prefer_source_type, Lang.settings_media_prefer_source_type_description,
-        options = { TvPreferKind.entries },
-        label = {
-            tvText(
-                when (it) {
-                    TvPreferKind.Web -> Lang.settings_media_source_web
-                    TvPreferKind.Bt -> Lang.settings_media_source_bt
-                    TvPreferKind.None -> Lang.settings_media_source_no_preference
-                },
-            )
+    // 勾着的照先后, 都不勾为不限 (MediaSelectorSettings.kindOrder)
+    sorter(
+        selector, Lang.tv_settings_source_kind_order, Lang.tv_settings_source_kind_order_description,
+        read = { s -> s.effectiveKindOrder.map { it.name }.extendTo(KindOrder.DEFAULT.map { it.name }) },
+        label = { sourceCategoryLabel(it) },
+        summary = { list ->
+            val checked = list.filter { it.second }.map { sourceCategoryLabel(it.first) }
+            if (checked.isEmpty()) tvText(Lang.settings_media_source_no_preference)
+            else checked.reduce { acc, text -> tvText(Lang.tv_settings_list_join, acc, text) }
         },
-        read = { s -> TvPreferKind.entries.first { it.kind == s.preferKind } },
-        write = { copy(preferKind = it.kind) },
+        write = { list -> withKindOrder(list.filter { it.second }.mapNotNull { (name, _) -> SourceCategory.entries.firstOrNull { it.name == name } }) },
     )
     // 下面四项只在偏好在线源时有意义 (讲的都是在线源的搜 / 选 / 解析)
     toggle(

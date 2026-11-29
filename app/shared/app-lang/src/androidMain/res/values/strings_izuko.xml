@@ -1360,6 +1360,8 @@
     <string name="tv_settings_source_ok">OK</string>
     <string name="tv_settings_source_failed">Failed</string>
     <string name="tv_settings_source_timeout">Timed out</string>
+    <string name="tv_settings_source_kind_order">Source type order</string>
+    <string name="tv_settings_source_kind_order_description">Automatic selection tries these types in this order and skips unchecked ones (you can still pick them yourself). Leave all unchecked for no preference.</string>
     <string name="tv_settings_source_testing">Testing</string>
     <string name="tv_settings_source_hint">Press OK to enable or disable. Long-press OK, then use up/down to reorder. Add or edit sources in the Web Console on your phone.</string>
     <string name="tv_settings_subscription_status_never">Never updated</string>

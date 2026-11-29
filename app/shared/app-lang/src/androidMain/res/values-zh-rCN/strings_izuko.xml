@@ -1360,6 +1360,8 @@
     <string name="tv_settings_source_ok">正常</string>
     <string name="tv_settings_source_failed">连接失败</string>
     <string name="tv_settings_source_timeout">超时</string>
+    <string name="tv_settings_source_kind_order">数据源类型的先后</string>
+    <string name="tv_settings_source_kind_order_description">自动选源照这个先后一类一类挑，不勾的类型不自动选（手动照样能选）；都不勾为不限</string>
     <string name="tv_settings_source_testing">测试中</string>
     <string name="tv_settings_source_hint">按确定启用或停用；长按确定后用上下键调整顺序。添加、编辑数据源在手机上的 Web 控制台里。</string>
     <string name="tv_settings_subscription_status_never">还没有更新过</string>

@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.media.continuation
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -66,7 +67,7 @@ class PlaybackLineageSelectionTest {
         initSubject("Example Series")
         preferenceApi.savedUserPreference.value = MediaPreference.Any
         preferenceApi.mediaSelectorSettings.value = MediaSelectorSettings.AllVisible.copy(
-            preferKind = WEB, preferSeasons = false, hideSingleEpisodeForCompleted = false,
+            kindOrder = KindOrder.fromLegacy(WEB), preferSeasons = false, hideSingleEpisodeForCompleted = false,
         )
     }
 

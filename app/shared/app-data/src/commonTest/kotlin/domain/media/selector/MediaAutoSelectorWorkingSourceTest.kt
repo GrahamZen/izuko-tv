@@ -126,7 +126,7 @@ class MediaAutoSelectorWorkingSourceTest {
         initSubject("Example Series")
         preferenceApi.savedUserPreference.value = MediaPreference.Any
         preferenceApi.mediaSelectorSettings.value = MediaSelectorSettings.AllVisible.copy(
-            preferKind = WEB, preferSeasons = false, hideSingleEpisodeForCompleted = false,
+            kindOrder = KindOrder.fromLegacy(WEB), preferSeasons = false, hideSingleEpisodeForCompleted = false,
         )
     }
 
