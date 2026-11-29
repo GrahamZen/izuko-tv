@@ -70,6 +70,8 @@ class DownloadRowTest {
             assertEquals(Progress.Unspecified, mergeProgress)
         }
         assertTrue(snapshot.copy(awaitingTorrentService = true).toDownloadItem(null, null).awaitingTorrentService)
+        assertFalse(snapshot.toDownloadItem(null, null).awaitingTorrentInfo)
+        assertTrue(snapshot.copy(awaitingTorrentInfo = true).toDownloadItem(null, null).awaitingTorrentInfo)
     }
 
     @Test

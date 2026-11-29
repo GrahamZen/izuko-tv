@@ -41,6 +41,7 @@ internal class DownloadTestCache(
     override val canPlay = MutableStateFlow(true)
     override val mergeProgress = MutableStateFlow<Progress?>(null)
     override val isAwaitingTorrentService = MutableStateFlow(false)
+    override val isAwaitingTorrentInfo = MutableStateFlow(false)
 
     var pauseCalls = 0
         private set

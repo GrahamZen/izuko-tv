@@ -67,6 +67,8 @@ data class DownloadItem(
      * 传输停着在等 BT 服务连上 (见 [me.him188.ani.app.domain.media.cache.MediaCache.isAwaitingTorrentService]).
      */
     val awaitingTorrentService: Boolean = false,
+    /** BT 还在获取种子信息 (见 [me.him188.ani.app.domain.media.cache.MediaCache.isAwaitingTorrentInfo]) */
+    val awaitingTorrentInfo: Boolean = false,
     /**
      * 正在播放同一集, 停着等播放结束 (见 [me.him188.ani.app.domain.media.download.MediaDownloadManager.waitingForPlayback]).
      */

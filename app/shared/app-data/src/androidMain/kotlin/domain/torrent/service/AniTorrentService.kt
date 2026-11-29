@@ -165,6 +165,7 @@ sealed class AniTorrentService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.getBooleanExtra(INTENT_STOP_EXTRA, false) == true) {
+            if (intent.getBooleanExtra(INTENT_STOP_BY_USER_EXTRA, false)) TorrentServiceUserStop(this).mark()
             stopSelf()
             return super.onStartCommand(intent, flags, startId)
         }
@@ -272,6 +273,9 @@ sealed class AniTorrentService : LifecycleService() {
         const val INTENT_STARTUP_EXTRA = "success"
 
         const val INTENT_STOP_EXTRA = "stopService"
+
+        /** 同 [INTENT_STOP_EXTRA], 是用户在通知里按的停止 (见 [TorrentServiceUserStop]) */
+        const val INTENT_STOP_BY_USER_EXTRA = "stopServiceByUser"
 
         const val INTENT_BACKGROUND_TIMEOUT = "me.him188.ani.android.ANI_TORRENT_SERVICE_BACKGROUND_TIMEOUT"
 

@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.media.cache.engine
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import me.him188.ani.app.data.persistent.PlatformDataStoreManager
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheStorage
 import me.him188.ani.app.domain.torrent.TorrentEngine
@@ -54,7 +55,19 @@ interface TorrentEngineAccess {
      */
     @UnsafeTorrentEngineAccessApi
     fun requestService(token: Any, use: Boolean): Boolean
+
+    /**
+     * 同 [requestService], 应用不在前台时也起服务、连上 (控制台在电视不在前台时建缓存用); 见 `TorrentServiceKeepAlive`.
+     * 安卓 12 起后台起前台服务要应用正有别的前台服务在跑 (控制台「退出后保留」), 起不来时 [isServiceConnected] 一直是 `false`.
+     */
+    @UnsafeTorrentEngineAccessApi
+    fun requestServiceInBackground(token: Any, use: Boolean): Boolean = requestService(token, use)
+
+    /** 应用不在前台时也在连服务 (有没下完的 BT 任务或 [requestServiceInBackground] 的请求, 没被停下). 不分前后台的平台恒为 `false` */
+    val connectsInBackground: StateFlow<Boolean> get() = NeverInBackground
 }
+
+private val NeverInBackground: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
 /**
  * 保证 [block] 调用中 torrent service 是启用的. See [TorrentEngineAccess].

@@ -55,6 +55,7 @@ import me.him188.ani.app.ui.download.DeleteActionDialog
 import me.him188.ani.app.ui.foundation.animation.AniAnimatedVisibility
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.cache_details_torrent_state_downloading_metadata
 import me.him188.ani.app.ui.lang.cache_episode_download_failed
 import me.him188.ani.app.ui.lang.cache_episode_pause_download
 import me.him188.ani.app.ui.lang.cache_episode_resume_download
@@ -354,6 +355,8 @@ fun DownloadRow(
                             episode.isMerging -> stringResource(Lang.cache_episode_status_merging)
                             // BT 服务冷启动的十几秒里速度与进度都不动, 说清楚在等什么
                             episode.awaitingTorrentService -> stringResource(Lang.cache_episode_status_awaiting_bt_service)
+                            // 拿到种子信息之前不知道下哪个文件, 速度一直是 0; 没人做种时一直停在这
+                            episode.awaitingTorrentInfo -> stringResource(Lang.cache_details_torrent_state_downloading_metadata)
                             else -> episode.speedText
                         }
                         statusText?.let {

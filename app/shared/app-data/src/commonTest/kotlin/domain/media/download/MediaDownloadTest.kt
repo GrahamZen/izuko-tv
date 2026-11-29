@@ -208,6 +208,24 @@ class MediaDownloadTest {
     }
 
     @Test
+    fun `snapshot shows a torrent still fetching its info without sampling`() = runTest {
+        val cache = testDownload(1)
+        val download = download(cache)
+        val received = mutableListOf<DownloadSnapshot>()
+        backgroundScope.launch { download.snapshot.collect { received += it } }
+        runCurrent()
+        assertFalse(received.last().awaitingTorrentInfo)
+
+        cache.isAwaitingTorrentInfo.value = true
+        runCurrent()
+        assertTrue(received.last().awaitingTorrentInfo)
+
+        cache.isAwaitingTorrentInfo.value = false
+        runCurrent()
+        assertFalse(received.last().awaitingTorrentInfo)
+    }
+
+    @Test
     fun `default merge progress follows isMerging without an estimate`() = runTest {
         val merging = MutableStateFlow(false)
         val base = testDownload(1)

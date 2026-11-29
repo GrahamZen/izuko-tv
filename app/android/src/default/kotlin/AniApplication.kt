@@ -43,6 +43,7 @@ import me.him188.ani.app.domain.media.fetch.AndroidSearchConcurrency
 import me.him188.ani.app.domain.media.fetch.AndroidSearchDispatcher
 import me.him188.ani.app.domain.torrent.service.AniTorrentService
 import me.him188.ani.app.domain.torrent.service.PikPakCacheServiceController
+import me.him188.ani.app.domain.torrent.service.TorrentSaveState
 import me.him188.ani.app.domain.torrent.service.TorrentServiceConnectionManager
 import me.him188.ani.app.platform.AndroidLoggingConfigurator
 import me.him188.ani.app.platform.DevSwitches
@@ -160,11 +161,13 @@ class AniApplication : Application() {
 
         val anitorrentTorrents: MutableStateFlow<Flow<List<TorrentCacheInfoEntity>>?> = MutableStateFlow(null)
         val anitorrentEpisodes: MutableStateFlow<Flow<List<TorrentCacheEpisodeEntity>>?> = MutableStateFlow(null)
+        val anitorrentSaves: MutableStateFlow<Flow<List<TorrentSaveState>>?> = MutableStateFlow(null)
         val mediaCacheLocations: MutableStateFlow<MediaCacheLocations?> = MutableStateFlow(null)
         val connectionManager = TorrentServiceConnectionManager(
             this,
             serviceTorrentsFlow = anitorrentTorrents,
             serviceEpisodesFlow = anitorrentEpisodes,
+            serviceSavesFlow = anitorrentSaves,
             mediaCacheLocationsFlow = mediaCacheLocations,
             startServiceImpl = ::startAniTorrentService,
             stopServiceImpl = ::stopService,
@@ -223,6 +226,9 @@ class AniApplication : Application() {
             torrentCacheInfoDao.getAllEpisodes(),
             anitorrentMediaIds,
         ) { entities, ids -> entities.filter { it.mediaId in ids } }
+        anitorrentSaves.value = dataStores.mediaCacheMetadataStore.data.map { saves ->
+            saves.filter { it.engine == MediaCacheEngineKey.Anitorrent }.map { TorrentSaveState(it.origin.mediaId, it.metadata.episodeId, it.metadata.paused) }
+        }
         mediaCacheLocations.value = koin.get<MediaCacheLocations>()
         // 27 以下 BT 引擎跑在应用进程内, 没有独立进程服务可连, 不启动这个循环 (否则它会去起服务).
         if (supportsTorrentServiceProcess) {
