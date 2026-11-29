@@ -121,6 +121,8 @@ import me.him188.ani.app.domain.foundation.ServerListFeature
 import me.him188.ani.app.domain.foundation.ServerListFeatureConfig
 import me.him188.ani.app.domain.foundation.SseFeatureHandler
 import me.him188.ani.app.domain.notice.Notices
+import me.him188.ani.app.domain.notice.profileNoticeLog
+import me.him188.ani.app.domain.notice.profileNoticesFile
 import me.him188.ani.app.domain.together.TogetherWebSocketsFeatureHandler
 import me.him188.ani.app.domain.foundation.UseBangumiTokenFeatureHandler
 import me.him188.ani.app.domain.foundation.UserAgentFeature
@@ -326,7 +328,7 @@ private fun KoinApplication.otherModules(
         )
     }
     single<FeedbackRecordRepository> { FeedbackRecordRepository(get<SettingsRepository>().feedbackRecords) }
-    single<Notices> { Notices(get<SettingsRepository>().notices, coroutineScope) }
+    single<Notices> { Notices(profileNoticeLog(getContext(), UserProfiles.current), coroutineScope) }
     single<FeedbackDevice> { FeedbackDevice(getContext().feedbackDeviceId(), getContext().feedbackEnvironment()) }
     single<LowRamDevice> { LowRamDevice(getContext().isLowRamDevice()) }
     single<NetworkStatus>(createdAtStart = true) {
@@ -1029,7 +1031,7 @@ private fun buildAniDatabase(context: Context, fileName: String): AniDatabase =
         .setQueryCoroutineContext(Dispatchers.IO_)
         .build()
 
-/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏. */
+/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录. */
 private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfile) = withContext(Dispatchers.IO_) {
     for (suffix in listOf("", "-wal", "-shm", "-journal", ".lck")) {
         context.databaseFile(profile.databaseFileName + suffix).delete()
@@ -1040,6 +1042,7 @@ private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfil
     context.files.cacheDir.resolve(profile.scopedFileName(UserProfile.RECOMMENDATION_COLLECTIONS_FILE_NAME)).delete()
     pendingLocalCollectionsFile(context, profile).delete()
     subjectRewatchFile(context, profile).delete()
+    profileNoticesFile(context, profile).delete()
 }
 
 /**
