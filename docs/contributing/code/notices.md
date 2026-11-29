@@ -317,7 +317,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
   1. 在 ui-tv 写一个 `TvNoticeKind`；
   2. 在 `TvNotices` 的种类表里登记一行；
   3. 消息在事件发生处 `Notices.post`；跟着状态的由种类的 `source()` 给出（来源不知道时间时给 `Notices.UNKNOWN_TIME`）。
-- **存储**：消息、看过与读过的记录、不知道时间的那几条第一次出现的时刻，按用户档存在设置里（`SettingsRepository.notices`，换用户是重启进程）。
+- **存储**：消息、看过与读过的记录、不知道时间的那几条第一次出现的时刻，存在每个用户档自己的文件里（`ProfileNoticeLog`，`notices.json`，别的档带用户后缀；换用户是重启进程）。换电视跟着用户档走，删用户档时一起删。
 - **认不出的种类**（降级后读到新版本存的）不列，留到过期清掉。参数都是字符串，以后加取值不影响旧版本读。
 - **控制台**：`GET api/notices` 列表（标题、摘要、封面、时间、读没读过、跟不跟状态、控制台去处、有没有电视去处）；`POST api/notices/seen`（`key` 可多个）标读过（网页上整条字都写着）；`POST api/notices/open`（`key`）让电视打开通知弹窗、停在这一条（`TvNotices.open`，在别的签里看的开到那个签），先把 Izuko 叫回前台。实时提示搭在网页每 2 秒一次的 `api/notice` 上：回包的 `notices` 里有新的几条（标题与摘要）与条数。
 - **调试**（debug 包）：`GET api/debug/notices` 看列表（类别、标题、摘要、封面、看没看过与读没读过、右栏正文与操作、横幅上短按做的那个）与弹窗开没开；`POST api/debug/notices/post`（`kind`、`key`、`arg.<名>`）发一条消息；`POST api/debug/notices/release`（`title` 可多个）换掉当前版本的「## 通知」；`POST api/debug/notices/clear` 撤回全部消息；`POST api/debug/notices/open` 打开通知弹窗；`POST api/debug/notices/foreground` 当作刚从后台回到前台。
@@ -326,7 +326,8 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 
 | 文件 | 管什么 |
 |---|---|
-| app-data `data/models/notice/Notice.kt` | `Notice`、存在设置里的 `NoticeLog` |
+| app-data `data/models/notice/Notice.kt` | `Notice`、存下来的 `NoticeLog` |
+| app-data `domain/notice/ProfileNoticeLog.kt` | `NoticeLog` 按用户档存成文件 |
 | app-data `domain/notice/Notices.kt` | 发消息、接来源、合并排序、看过与读过、不知道时间的记第一次出现 |
 | ui-tv `ui/notice/TvNoticeKind.kt` | 种类、右栏正文与去处的接口；操作能不能在横幅上一按就做（`TvNoticeAction.quick`，第一个操作才算：`tvNoticeQuickAction`） |
 | ui-tv `ui/notice/TvNoticeCategory.kt` | 类别：名字与图标 |
