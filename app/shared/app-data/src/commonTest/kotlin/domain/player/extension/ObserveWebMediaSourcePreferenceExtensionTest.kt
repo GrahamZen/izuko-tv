@@ -11,6 +11,7 @@
 
 package me.him188.ani.app.domain.player.extension
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlin.time.TimeMark
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -312,7 +313,7 @@ class ObserveWebMediaSourcePreferenceExtensionTest : AbstractPlayerExtensionTest
         val (testScope, suite, state) = createCase { _, suite ->
             web1 = suite.mediaSelectorTestBuilder.delayedMediaSource("web1", kind = MediaSourceKind.WEB)
         }
-        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(preferKind = MediaSourceKind.BitTorrent)
+        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
 
         startMediaFetcher(state, testScope)
 

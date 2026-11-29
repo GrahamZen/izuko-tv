@@ -95,6 +95,7 @@ interface MediaSelectorFactory {
                         flowOf(subtitlePreferences),
                         // 缓存没下完时标成"不可用"而不是藏掉, 见 MediaExclusionReason.CacheNotReady
                         unplayableCacheMediaIds = mediaCacheManager.unplayableCacheMediaIds(subjectId, episodeId),
+                        sourceCategories = mediaSourceManager.sourceCategoriesFlow(),
                     ).flow,
                     mediaList,
                     savedUserPreference = episodePreferencesRepository.mediaPreferenceFlow(subjectId),

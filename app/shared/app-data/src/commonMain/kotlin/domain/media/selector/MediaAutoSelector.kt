@@ -233,8 +233,9 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
         val preferredSource = snapshot.sources.firstOrNull {
             it.kind == MediaSourceKind.WEB && it.mediaSourceId == config.preferredSourceId
         }
-        val candidates = snapshot.candidates.filter { it.result.mediaId !in config.blacklist }
-        val preferred = snapshot.preferred.filter { it.result.mediaId !in config.blacklist }
+        // 类别不在「数据源类型的先后」里的不选 (见 KindOrder)
+        val candidates = snapshot.candidates.filter { it.result.mediaId !in config.blacklist && KindOrder.allows(it.result, snapshot.settings, snapshot.context) }
+        val preferred = snapshot.preferred.filter { it.result.mediaId !in config.blacklist && KindOrder.allows(it.result, snapshot.settings, snapshot.context) }
 
         // A ready cache wins immediately, even over a completed remembered WEB source.
         if (config.selectCache) {

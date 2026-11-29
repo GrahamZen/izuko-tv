@@ -56,6 +56,11 @@ data class MediaSelectorContext(
      * "缓存未完成"警告当场消失. 见 MediaDownloadManager.unplayableCacheMediaIds.
      */
     val unplayableCacheMediaIds: Set<String>? = emptySet(),
+    /**
+     * 各数据源的类别 (按 mediaSourceId, 见 [SourceCategory.of]), 「数据源类型的先后」照它分 (见 [KindOrder]); 不在里面的源不归类、不受限制.
+     * `null` = 不知道 (测试、预览), 按 [me.him188.ani.datasources.api.Media.kind] 认. 不算进 [allFieldsLoaded].
+     */
+    val sourceCategories: Map<String, SourceCategory>? = null,
 ) {
     /**
      * 当前剧集已知. 未知时按剧集筛选的规则不生效, 整个条目的缓存都在候选中, 不能自动选缓存.
@@ -111,6 +116,8 @@ class MediaSelectorContextFlowProducer(
     subtitleKindFilters: Flow<MediaSelectorSubtitlePreferences> = flowOf(MediaSelectorSubtitlePreferences.CurrentPlatform),
     /** 见 [MediaSelectorContext.unplayableCacheMediaIds]; 默认为空 (测试与预览不关心缓存). */
     unplayableCacheMediaIds: Flow<Set<String>> = flowOf(emptySet()),
+    /** 见 [MediaSelectorContext.sourceCategories]; 默认不知道 (测试与预览按资源的类型认) */
+    sourceCategories: Flow<Map<String, SourceCategory>?> = flowOf(null),
 ) {
     val flow = me.him188.ani.utils.coroutines.flows.combine(
         // 都 emit null, debug 时能知道是谁没 emit
@@ -145,6 +152,9 @@ class MediaSelectorContextFlowProducer(
         // 频率都不同 (缓存下载进度), 而且这样每次下载状态变化只重算这一步
         .combine(unplayableCacheMediaIds.onStart<Set<String>?> { emit(null) }) { context, ids ->
             context.copy(unplayableCacheMediaIds = ids)
+        }
+        .combine(sourceCategories.onStart { emit(null) }) { context, categories ->
+            context.copy(sourceCategories = categories)
         }
         .onStart {
             emit(Initial) // 否则如果一直没获取到剧集信息, 就无法选集, #385

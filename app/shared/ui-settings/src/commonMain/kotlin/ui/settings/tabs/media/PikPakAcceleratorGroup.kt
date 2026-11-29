@@ -54,6 +54,8 @@ import me.him188.ani.app.ui.settings.framework.components.SettingsScope
 import me.him188.ani.app.ui.settings.framework.components.SwitchItem
 import me.him188.ani.app.ui.settings.framework.components.TextFieldItem
 import me.him188.ani.app.ui.settings.framework.components.TextItem
+import me.him188.ani.app.domain.media.selector.KindOrder
+import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import org.jetbrains.compose.resources.stringResource
 
@@ -175,7 +177,9 @@ internal fun SettingsScope.PikPakAcceleratorGroup(
                 AniTextButton(
                     onClick = {
                         mediaSelectorSettings.update(
-                            mediaSelectorSettings.value.copy(preferKind = MediaSourceKind.BitTorrent),
+                            mediaSelectorSettings.value.let {
+                                it.withKindOrder(KindOrder.movedFirst(it.effectiveKindOrder, SourceCategory.BT))
+                            },
                         )
                         showRecommendDialog = false
                     },

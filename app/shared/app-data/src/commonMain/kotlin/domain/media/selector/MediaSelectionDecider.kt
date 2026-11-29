@@ -14,7 +14,6 @@ import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.preference.MediaPreference.Companion.ANY_FILTER
 import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.datasources.api.Media
-import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.hasSeason
 
 /** Pure preference matching shared by [MediaSelector] operations and [MediaAutoSelector]. */
@@ -26,6 +25,8 @@ internal object MediaSelectionDecider {
         mediaSelectorContext: MediaSelectorContext,
         mediaSelectorSettings: MediaSelectorSettings,
     ): Media? {
+        // 类别不在「数据源类型的先后」里的不选 (见 KindOrder)
+        val candidates = candidates.filter { KindOrder.allows(it.result, mediaSelectorSettings, mediaSelectorContext) }
         val selectedSubtitleLanguageId = mergedPreference.subtitleLanguageId
         val selectedResolution = mergedPreference.resolution
         val selectedAlliance = mergedPreference.alliance
@@ -33,8 +34,6 @@ internal object MediaSelectionDecider {
         val allianceRegexes = mergedPreference.alliancePatterns.orEmpty().map { it.toRegex() }
         val shouldPreferSeasons = mediaSelectorContext.subjectFinished == true
                 && mediaSelectorSettings.preferSeasons
-
-        val preferKind = mediaSelectorSettings.preferKind
 
         val languageIds = sequence {
             selectedSubtitleLanguageId?.let {
@@ -161,18 +160,11 @@ internal object MediaSelectionDecider {
         fun selectImpl(maybeExcludedMedia: List<MaybeExcludedMedia.Included>) =
             selectImpl(maybeExcludedMedia.map { it.result })
 
-        if (preferKind != null) {
-            val preferred = candidates.filter { it.result.kind == preferKind }
-            if (preferKind == MediaSourceKind.WEB) {
-                // 如果用户倾向于 WEB, 优先从相似度足够高的项目中选择.
-                //  否则会导致快速选择数据源时选择了高优先数据源中的错误资源, 而放弃了低优先数据源中的正确资源. #1521
-                selectImpl(preferred.filter { it.similarity > 80 })?.let {
-                    return it
-                }
-            }
-            selectImpl(preferred)?.let {
-                return it
-            }
+        // 「数据源类型的先后」(KindOrder): 先在第一类里挑, 不看季度全集; 再挑季度全集; 再按先后挑其余几类.
+        // 在线一类先在条目名相似度高的里挑 (#1521)
+        val order = mediaSelectorSettings.effectiveKindOrder
+        order.firstOrNull()?.let { first ->
+            KindOrder.selectFrom(first, candidates, mediaSelectorContext) { selectImpl(it) }?.let { return it }
         }
 
         if (shouldPreferSeasons) {
@@ -180,6 +172,9 @@ internal object MediaSelectionDecider {
             selectImpl(seasons)?.let {
                 return it
             }
+        }
+        for (category in order.drop(1)) {
+            KindOrder.selectFrom(category, candidates, mediaSelectorContext) { selectImpl(it) }?.let { return it }
         }
         selectImpl(candidates)?.let { return it }
         return selectAny(candidates)
