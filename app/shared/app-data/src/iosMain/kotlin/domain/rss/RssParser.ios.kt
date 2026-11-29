@@ -9,10 +9,10 @@
 
 package me.him188.ani.app.domain.rss
 
-import kotlinx.datetime.LocalDateTime
 import me.him188.ani.app.domain.rss.RssParser_parseTimeUsingKtx
+import kotlin.time.Instant
 
 @Suppress("FunctionName")
-internal actual fun RssParser_parseTime(text: String): LocalDateTime? {
+internal actual fun RssParser_parseTime(text: String): Instant? {
     return RssParser_parseTimeUsingKtx(text)
 }
