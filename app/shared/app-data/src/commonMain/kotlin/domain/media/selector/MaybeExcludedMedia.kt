@@ -105,6 +105,12 @@ sealed class MediaExclusionReason {
     data object ExcludedAlliance : MediaExclusionReason()
 
     /**
+     * 标题合了用户排除的关键词, 或者没合要包含的 (按偏好过滤掉, 仍可手动选), 见 [TitlePatterns]
+     * @see me.him188.ani.app.data.models.preference.MediaPreference.excludedTitlePatterns
+     */
+    data object ExcludedTitle : MediaExclusionReason()
+
+    /**
      * 隐藏生肉资源
      * @see me.him188.ani.app.data.models.preference.MediaPreference.showWithoutSubtitle
      */

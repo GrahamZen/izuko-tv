@@ -54,6 +54,19 @@ class RemoteSettingsCatalogTest {
     }
 
     @Test
+    fun `title keywords are written to the default preference`() {
+        @Suppress("UNCHECKED_CAST")
+        val excluded = RemoteSettingsCatalog.items.single { it.key == "excludedTitles" } as RemoteSettingSpec<MediaPreference>
+        @Suppress("UNCHECKED_CAST")
+        val required = RemoteSettingsCatalog.items.single { it.key == "requiredTitles" } as RemoteSettingSpec<MediaPreference>
+        val before = MediaPreference.PlatformDefault.copy(excludedAlliancePatterns = listOf("喵萌"))
+
+        val after = required.write(excluded.write(before, JsonArray(listOf(JsonPrimitive("720P")))), JsonArray(listOf(JsonPrimitive("简"))))
+
+        assertEquals(before.copy(excludedTitlePatterns = listOf("720P"), requiredTitlePatterns = listOf("简")), after)
+    }
+
+    @Test
     fun `trackers are stored one per line and checked`() {
         val spec = RemoteSettingsCatalog.items.single { it.key == "extraTrackers" }
 
