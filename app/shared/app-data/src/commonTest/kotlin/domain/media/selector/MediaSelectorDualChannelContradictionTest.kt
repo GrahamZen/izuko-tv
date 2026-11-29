@@ -232,7 +232,7 @@ class MediaSelectorDualChannelContradictionTest {
     ): MediaSelectorSettings = MediaSelectorSettings.AllVisible.copy(
         autoEnableLastSelected = false,
         fastSelectWebKind = fastSelectWebKind,
-        preferKind = preferKind,
+        kindOrder = KindOrder.fromLegacy(preferKind),
         fastSelectWebLowTierToleranceDuration = lowTierToleranceDuration,
         hideSingleEpisodeForCompleted = false,
         preferSeasons = false,

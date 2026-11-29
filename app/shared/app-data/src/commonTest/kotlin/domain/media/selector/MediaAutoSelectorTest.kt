@@ -352,7 +352,7 @@ class MediaAutoSelectorTest {
         }
         val selection = launchSelection(session)
         testScope().runCurrent()
-        preferenceApi.mediaSelectorSettings.value = preferenceApi.mediaSelectorSettings.value.copy(preferKind = WEB)
+        preferenceApi.mediaSelectorSettings.value = preferenceApi.mediaSelectorSettings.value.copy(kindOrder = KindOrder.fromLegacy(WEB))
         sources.bt1.complete(media(kind = BitTorrent, subjectName = "Example Series"))
         testScope().runCurrent()
         assertFalse(selection.isCompleted)
@@ -365,7 +365,7 @@ class MediaAutoSelectorTest {
         initSubject("Example Series")
         preferenceApi.savedUserPreference.value = MediaPreference.Any
         preferenceApi.mediaSelectorSettings.value = MediaSelectorSettings.AllVisible.copy(
-            preferKind = preferKind, preferSeasons = false, hideSingleEpisodeForCompleted = false,
+            kindOrder = KindOrder.fromLegacy(preferKind), preferSeasons = false, hideSingleEpisodeForCompleted = false,
         )
     }
 
