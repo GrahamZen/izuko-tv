@@ -28,6 +28,7 @@ import me.him188.ani.app.ui.download.DownloadManagementTestTags
 import me.him188.ani.app.tools.toProgress
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
+import me.him188.ani.app.ui.lang.cache_details_torrent_state_downloading_metadata
 import me.him188.ani.app.ui.lang.cache_episode_pause_download
 import me.him188.ani.app.ui.lang.cache_episode_status_awaiting_bt_service
 import me.him188.ani.app.ui.lang.cache_episode_status_location_access_lost
@@ -118,7 +119,7 @@ class DownloadRowUiTest {
     }
 
     @Test
-    fun `status slot shows merge progress while merging and the torrent service state while waiting`() = runAniComposeUiTest {
+    fun `status slot shows merge progress while merging and what the torrent is waiting for`() = runAniComposeUiTest {
         var episode by mutableStateOf(
             createTestDownloadItem(1, initialState = DownloadStatus.IN_PROGRESS, progress = 1f.toProgress())
                 .copy(isMerging = true, mergeProgress = 0.634f.toProgress()),
@@ -154,6 +155,14 @@ class DownloadRowUiTest {
         }
         onNodeWithText(awaiting, useUnmergedTree = true).assertExists()
         onNodeWithText(merging, useUnmergedTree = true).assertDoesNotExist()
+
+        val fetchingInfo = runBlocking { getString(Lang.cache_details_torrent_state_downloading_metadata) }
+        runOnIdle {
+            episode = createTestDownloadItem(3, initialState = DownloadStatus.IN_PROGRESS)
+                .copy(awaitingTorrentInfo = true)
+        }
+        onNodeWithText(fetchingInfo, useUnmergedTree = true).assertExists()
+        onNodeWithText(awaiting, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
