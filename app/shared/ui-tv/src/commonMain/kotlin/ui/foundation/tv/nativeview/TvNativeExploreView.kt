@@ -29,7 +29,6 @@ import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_BUTTONS_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_DOT
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_DOTS_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_DOT_GAP
-import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_DOT_INACTIVE_ALPHA
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_DOT_SELECTED
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_TEXT_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_FLOOR_START
@@ -82,7 +81,7 @@ class TvNativeExploreView(
     private val buttons = LinearLayout(context)
     private val primaryButton = TvNativeHeroButton(context, buttonStyle, filled = true)
     private val scheduleButton = TvNativeHeroButton(context, buttonStyle, filled = false)
-    private val dots = TvNativeCarouselDotsView(context, metrics.dotPx, metrics.dotSelectedWidthPx, metrics.dotGapPx, metrics.dotInactiveAlpha)
+    private val dots = metrics.carouselDots?.let { TvNativeCarouselDotsView(context, it.geometry) }
     private var carouselSwipe: TvNativeHorizontalSwipe? = null
 
     /** 上次停的那颗 hero 按钮 (0 立即观看 / 1 新番时间表). */
@@ -120,7 +119,7 @@ class TvNativeExploreView(
         buttons.addView(scheduleButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         (scheduleButton.layoutParams as LinearLayout.LayoutParams).topMargin = metrics.buttonGapPx
         heroBox.extra = buttons
-        addView(dots)
+        dots?.let(::addView)
         primaryButton.onFocused = { onHeroButtonFocused(0) }
         scheduleButton.onFocused = { onHeroButtonFocused(1) }
         primaryButton.setOnClickListener { if (!openCarouselWithWallFocus()) listener?.onHeroButtonClick(0) }
@@ -141,6 +140,7 @@ class TvNativeExploreView(
         scheduleButton.style = buttonStyle
         (scheduleButton.layoutParams as LinearLayout.LayoutParams).topMargin = metrics.buttonGapPx
         update(style, metrics, heroTextStyle)
+        applyDotsGeometry(padHero)
     }
 
     override fun showsCardSummaryOverridden(): Boolean = true
@@ -171,10 +171,6 @@ class TvNativeExploreView(
                 topMargin = 0
                 marginStart = m.buttonGapPx
             }
-            dots.setGeometry(
-                dpPx(TV_PAD_CAROUSEL_DOT).toFloat(), dpPx(TV_PAD_CAROUSEL_DOT_SELECTED).toFloat(), dpPx(TV_PAD_CAROUSEL_DOT_GAP).toFloat(),
-                TV_PAD_CAROUSEL_DOT_INACTIVE_ALPHA,
-            )
         } else {
             if (buttons.parent === this) removeView(buttons)
             buttons.orientation = LinearLayout.VERTICAL
@@ -183,8 +179,8 @@ class TvNativeExploreView(
                 marginStart = 0
             }
             heroBox.extra = buttons
-            dots.setGeometry(m.dotPx, m.dotSelectedWidthPx, m.dotGapPx, m.dotInactiveAlpha)
         }
+        applyDotsGeometry(enabled)
         carouselTap = if (enabled && touchInput) newCarouselTap() else null
         applyPadButtons()
         applyPadText(card = showsCard)
@@ -242,9 +238,20 @@ class TvNativeExploreView(
     }
 
     fun setCarousel(count: Int, selected: Int, color: Int) {
-        dots.count = count
-        dots.selectedIndex = selected
-        dots.color = color
+        val view = dots ?: return
+        view.count = count
+        view.selectedIndex = selected
+        view.color = color
+    }
+
+    /** 圆点的尺寸: 平板版 ([pad]) 小一号 (TvPadHeroGeometry), TV 版照 metrics */
+    private fun applyDotsGeometry(pad: Boolean) {
+        val view = dots ?: return
+        view.geometry = if (pad) {
+            TvPagerDotsGeometry(dpPx(TV_PAD_CAROUSEL_DOT).toFloat(), dpPx(TV_PAD_CAROUSEL_DOT_SELECTED).toFloat(), dpPx(TV_PAD_CAROUSEL_DOT_GAP).toFloat())
+        } else {
+            metrics.carouselDots?.geometry ?: return
+        }
     }
 
     /** 两路 hero 内容 (轮播 / 聚焦卡). */
@@ -421,8 +428,9 @@ class TvNativeExploreView(
 
     /** 轮播区: 正显示轮播 (不是聚焦卡、没滚出屏), 指示圆点那条线以上 (卡片行都在它下面). */
     private fun inCarouselSwipeArea(x: Float, y: Float): Boolean {
+        val line = metrics.carouselDots ?: return false
         val pull = list.touchPullPx.coerceAtLeast(0f)
-        return !showsCard && !carouselGone && carouselAlpha() >= 0.5f && y < metrics.dotsCenterYPx - carouselShift() + metrics.dotPx + pull
+        return !showsCard && !carouselGone && carouselAlpha() >= 0.5f && y < line.centerYPx - carouselShift() + line.geometry.dot + pull
     }
 
     // ------------------------------------------------------------------
@@ -574,13 +582,13 @@ class TvNativeExploreView(
             val drop = heroText.detailHeightPx * tvPadPullTitleDrop(reveal)
             heroBox.translationY = toBottom - scrolled * (1f - md) + pull + drop
             buttons.translationY = -scrolled * (1f - md) + pull
-            dots.translationY = -scrolled * (1f - md) + pull
+            dots?.translationY = -scrolled * (1f - md) + pull
         } else {
             heroBox.translationY = -scrolled * (1f - md) + pull
-            dots.translationY = -shift * (1f - md) + pull
+            dots?.translationY = -shift * (1f - md) + pull
         }
         heroBox.alpha = if (showsCard) timeline.text else carouselA
-        dots.alpha = dotsFade * carouselA * (1f - wallFade)
+        dots?.alpha = dotsFade * carouselA * (1f - wallFade)
         buttons.alpha = buttonsAlpha * (1f - wallFade)
         // 轮播标题随文字块移出屏幕上缘就停跑马灯 (看不见的跑马灯照样每帧重画)
         titleHeightPx = heroText.titleHeight.takeIf { it > 0 } ?: titleHeightPx
@@ -679,7 +687,7 @@ class TvNativeExploreView(
             interpolator = TV_NATIVE_FAST_OUT_SLOW_IN
             addUpdateListener {
                 dotsFade = it.animatedValue as Float
-                dots.alpha = dotsFade * carouselAlpha() * (1f - stage.openFade)
+                dots?.alpha = dotsFade * carouselAlpha() * (1f - stage.openFade)
             }
             start()
         }
@@ -691,10 +699,12 @@ class TvNativeExploreView(
 
     override fun measureTopArea() {
         if (padHero) buttons.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        dots.measure(
-            MeasureSpec.makeMeasureSpec(metrics.pageWidthPx.coerceAtLeast(0), MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec((metrics.dotPx.toInt() * 3).coerceAtLeast(0), MeasureSpec.EXACTLY),
-        )
+        dots?.let { view ->
+            view.measure(
+                MeasureSpec.makeMeasureSpec(metrics.pageWidthPx.coerceAtLeast(0), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec((view.geometry.dot.toInt() * 3).coerceAtLeast(0), MeasureSpec.EXACTLY),
+            )
+        }
     }
 
     override fun layoutTopArea() {
@@ -704,13 +714,15 @@ class TvNativeExploreView(
             val x = m.bleedLeftPx + m.heroStartPx
             val by = padCarouselRegionPx - dpPx(TV_PAD_CAROUSEL_BUTTONS_BOTTOM) - buttons.measuredHeight
             buttons.layout(x, by, x + buttons.measuredWidth, by + buttons.measuredHeight)
-            val dotCenter = padCarouselRegionPx - dpPx(TV_PAD_CAROUSEL_DOTS_BOTTOM) - dpPx(TV_PAD_CAROUSEL_DOT) / 2
-            val dy = dotCenter - dots.measuredHeight / 2
-            dots.layout(m.bleedLeftPx, dy, m.bleedLeftPx + dots.measuredWidth, dy + dots.measuredHeight)
-            return
         }
-        val dy = m.dotsCenterYPx - dots.measuredHeight / 2
-        dots.layout(m.bleedLeftPx, dy, m.bleedLeftPx + dots.measuredWidth, dy + dots.measuredHeight)
+        val view = dots ?: return
+        val center = if (padHero) {
+            padCarouselRegionPx - dpPx(TV_PAD_CAROUSEL_DOTS_BOTTOM) - dpPx(TV_PAD_CAROUSEL_DOT) / 2
+        } else {
+            m.carouselDots?.centerYPx ?: return
+        }
+        val dy = center - view.measuredHeight / 2
+        view.layout(m.bleedLeftPx, dy, m.bleedLeftPx + view.measuredWidth, dy + view.measuredHeight)
     }
 }
 
