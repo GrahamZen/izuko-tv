@@ -25,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.him188.ani.app.data.models.preference.SubjectSearchKeywords
 import me.him188.ani.app.domain.media.TestMediaList
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.PackedDate
@@ -47,6 +48,15 @@ class DownloadRequestSessionTest {
         assertEquals(1, subjectLoads)
         assertEquals(listOf(1), queried)
         assertEquals(1, assertIs<DownloadRequestState.AwaitingSelection>(session.state.value).episodeId)
+    }
+
+    @Test
+    fun `episodes are searched by the names the user edited for the subject`() = withFixture {
+        searchKeywords = SubjectSearchKeywords(listOf("短名", "别名"))
+        create(listOf(1)).start()
+        testScope.runCurrent()
+        // 同开播: 用户改过的搜索名换进请求
+        assertEquals(listOf("短名", "别名"), queriedRequests.single().subjectNames)
     }
 
     @Test

@@ -419,7 +419,8 @@ internal class FakeEpisodePreferencesRepository : EpisodePreferencesRepository {
     override suspend fun setPreferredWebMediaSource(subjectId: Int, webSourceId: String) = error("Not used")
     override fun getPreferredWebMediaSource(subjectId: Int): Flow<String?> = error("Not used")
     override suspend fun removePreferredWebMediaSource(subjectId: Int) = error("Not used")
-    override fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?> = error("Not used")
+    // 下载选资源建请求时读 (同开播): 没改过
+    override fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?> = flowOf(null)
     override suspend fun setSearchKeywords(subjectId: Int, keywords: SubjectSearchKeywords?) = error("Not used")
 }
 
