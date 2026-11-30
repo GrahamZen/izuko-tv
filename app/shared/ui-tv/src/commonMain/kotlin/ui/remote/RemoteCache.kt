@@ -41,6 +41,7 @@ import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.nameCnOrName
+import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.repository.media.EpisodePreferencesRepository
 import me.him188.ani.app.data.repository.media.SelectorMediaSourceEpisodeCacheRepository
 import me.him188.ani.app.data.repository.media.rememberSearchNames
@@ -64,6 +65,8 @@ import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.awaitCompletion
 import me.him188.ani.app.domain.media.fetch.create
 import me.him188.ani.app.domain.media.fetch.createFetchFetchSession
+import me.him188.ani.app.domain.media.fetch.defaultEpisodeFetchRequest
+import me.him188.ani.app.domain.media.fetch.episodeFetchRequest
 import me.him188.ani.app.domain.media.resolver.toEpisodeMetadata
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
@@ -421,12 +424,14 @@ internal object RemoteCache {
         // 自己开 fetch session 与 selector, 用户点选之后才由 [start] 调 AddDownloadUseCase 落库。
         // 系列信息同开播: 回退搜索关键词与拆分季的整季序号
         val seriesInfo = runBlocking { relationsRepository.seriesInfoForFetchOrNull(subjectId) }
-        val request = MediaFetchRequest.create(info.subjectInfo, ep.episodeInfo, info.episodes.map { it.episodeInfo }, seriesInfo)
-        val fetchSession = runBlocking {
+        val episodes = info.episodes.map { it.episodeInfo }
+        // 同开播: 港台译名、用户为这部改过的搜索名都带上; 不带搜索名的那份用来认改没改、「恢复默认」
+        val regionalNames = KoinPlatform.getKoin().getOrNull<TmdbSubjectMapRepository>()
+        val (request, fetchSession) = runBlocking {
             withTimeoutOrNull(REQUEST_TIMEOUT) {
-                // 搜索名同缓存页: 用户为这部番改过的条目搜索名, 缓存也照用
-                val applied = episodePreferences.searchKeywordsFlow(subjectId).first()?.applyTo(request) ?: request
-                sourceManager.createFetchFetchSession(flowOf(applied))
+                val default = defaultEpisodeFetchRequest(info.subjectInfo, ep.episodeInfo, episodes, seriesInfo, regionalNames)
+                val applied = episodeFetchRequest(info.subjectInfo, ep.episodeInfo, episodes, seriesInfo, regionalNames, episodePreferences)
+                default to sourceManager.createFetchFetchSession(flowOf(applied))
             }
         } ?: return null
         val selector = MediaSelectorFactory.withKoin()
