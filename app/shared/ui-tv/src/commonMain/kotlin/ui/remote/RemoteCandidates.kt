@@ -27,6 +27,7 @@ import me.him188.ani.app.ui.lang.media_selector_item_cache_not_ready
 import me.him188.ani.app.ui.lang.media_selector_item_excluded_alliance
 import me.him188.ani.app.ui.lang.media_selector_item_excluded_title
 import me.him188.ani.app.ui.lang.media_selector_item_published_before_airing
+import me.him188.ani.app.ui.lang.media_selector_item_volume_episodes_unknown
 import me.him188.ani.app.ui.lang.media_selector_item_no_subtitle
 import me.him188.ani.app.ui.lang.media_selector_item_season_mismatch
 import me.him188.ani.app.ui.lang.media_selector_item_single_episode_resource
@@ -207,6 +208,7 @@ internal object RemoteCandidates {
             MediaExclusionReason.SubjectNameMismatch::class to getStringOffMain(Lang.media_selector_item_subject_title_mismatch),
             MediaExclusionReason.CacheNotReady::class to getStringOffMain(Lang.media_selector_item_cache_not_ready),
             MediaExclusionReason.PublishedBeforeAiring::class to getStringOffMain(Lang.media_selector_item_published_before_airing),
+            MediaExclusionReason.UnknownVolumeEpisodes::class to getStringOffMain(Lang.media_selector_item_volume_episodes_unknown),
         )
     }
 

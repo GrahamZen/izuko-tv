@@ -194,6 +194,9 @@ Sealed class [`MaybeExcludedMedia`][MaybeExcludedMedia] 表示一个可能被排
 
 第 0 条规则是**当前剧集匹配**：`episodeRange` 包含当前剧集的 `sort` 或 `ep` 才保留，
 否则以 `MediaExclusionReason.EpisodeMismatch` 排除；`episodeRange` 为 `null`（无法解析集数）也视为不匹配。
+标题只写了卷号的 BD 分卷（`Vol.7`、`Vol 7`、`Volume 7`，见 `isVolumeTitle`）不同：标题解析不把卷号当集数，也不把它当季度全集，
+`episodeRange` 为 `null`（或只认出 OAD / SP 这类、一集正片都没有，如「VOL.01-06+OAD」），看不出含哪几集，以 `MediaExclusionReason.UnknownVolumeEpisodes` 排除 ——
+自动选源不挑，选源面板列在已被排除的资源里（「分卷未标明集数」），可以手动选；标题另写了集数范围的（「Vol.7 [25-28]」）照范围匹配。
 条目名以 OVA 结尾的条目额外接受 `OVA` 类型的特别篇。
 正在观看拆分季的后半时，数据源页面上的集改按[季内序号](#拆分季的季内序号)匹配。它先于本地缓存豁免，
 否则看第 2 话时会自动选中第 1 话的缓存。自动匹配页不展示这类排除；

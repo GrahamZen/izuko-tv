@@ -293,7 +293,7 @@ class MediaSelectorFilterSortAlgorithm {
                 return exclude(if (episodeMatch.matches(media)) MediaExclusionReason.FromSeriesSeason else MediaExclusionReason.EpisodeMismatch(media.episodeRange))
             }
             val matches = splitSeasonMatch?.matched ?: episodeMatch.matches(media)
-            if (!matches) return exclude(MediaExclusionReason.EpisodeMismatch(media.episodeRange))
+            if (!matches) return exclude(episodeExclusionOf(media))
         }
 
                 if (media.isLocalCache()) {

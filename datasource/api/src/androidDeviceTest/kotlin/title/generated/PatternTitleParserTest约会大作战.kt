@@ -2470,7 +2470,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     }
     kotlin.run {
     val r = parse("[澄空学园&华盟字幕社] Date A Live II 约会大作战II BDRip Vol.3-5 简繁外挂")
-    assertEquals("03..05", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("null", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -2593,7 +2593,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     }
     kotlin.run {
     val r = parse("[澄空学园&华盟字幕社] Date A Live II 约会大作战II BDRip Vol.1-2 简繁外挂")
-    assertEquals("01..02", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("null", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -2614,7 +2614,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     }
     kotlin.run {
     val r = parse("[澄空学园&华盟字幕社] Date A Live 约会大作战 BDRip Vol.6 简繁外挂")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("null", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -3777,7 +3777,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     kotlin.run {
     val r =
         parse("【千夏字幕＆ANK-Raws】【約會大作戰_DATE_A_LIVE】[VOL.06][BDRIP_1080P][x264-Hi10P_FLAC][繁體外掛]（內詳")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -3785,7 +3785,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     kotlin.run {
     val r =
         parse("【千夏字幕＆ANK-Raws】【約會大作戰_DATE_A_LIVE】[VOL.05][BDRIP_1080P][x264-Hi10P_FLAC][繁體外掛]（內詳")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -3793,7 +3793,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     kotlin.run {
     val r =
         parse("【千夏字幕＆ANK-Raws】【約會大作戰_DATE_A_LIVE】[VOL.04][BDRIP_1080P][x264-Hi10P_FLAC][繁體外掛]（內詳")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -3801,7 +3801,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     kotlin.run {
     val r =
         parse("【千夏字幕＆ANK-Raws】【約會大作戰_DATE_A_LIVE】[VOL.01～06+OAD][BDRIP_1080P][x264-Hi10P_FLAC][繁體外掛]（內詳")
-    assertEquals("01..06+OAD", r.episodeRange.toString())
+    assertEquals("OAD..OAD", r.episodeRange.toString())
     assertEquals("CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -3917,7 +3917,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     kotlin.run {
     val r =
         parse("【千夏字幕＆ANK-Raws】【約會大作戰_DATE_A_LIVE】[VOL.02～03][BDRIP_1080P][x264-Hi10P_FLAC][繁體外掛]（內詳")
-    assertEquals("02..03", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -3952,28 +3952,28 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     }
     kotlin.run {
     val r = parse("【千夏字幕＆ANK-Raws】【約會大作戰_DATE_A_LIVE】[VOL.02][BDRIP_1080P][x264-Hi10P_FLAC][繁體外掛]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
     }
     kotlin.run {
     val r = parse("[澄空学园&华盟字幕社] Date A Live 约会大作战 BDRip Vol.5 简繁外挂")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("null", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
     }
     kotlin.run {
     val r = parse("[澄空学园&华盟字幕社] Date A Live 约会大作战 BDRip Vol.4 简繁外挂")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("null", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
     }
     kotlin.run {
     val r = parse("[澄空学园&华盟字幕社] Date A Live 约会大作战 BDRip Vol.3 简繁外挂")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("null", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -3984,7 +3984,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
   public fun `323220-316264-315091-315092-315090-313005-312310-309228-309227-309215`() {
     kotlin.run {
     val r = parse("[澄空学园&华盟字幕社] Date A Live 约会大作战 BDRip Vol.1-2 简繁外挂")
-    assertEquals("01..02", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("null", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)
@@ -4087,7 +4087,7 @@ public class PatternTitleParserTest约会大作战 : PatternBasedTitleParserTest
     }
     kotlin.run {
     val r = parse("【千夏字幕＆ANK-Raws】【約會大作戰_DATE_A_LIVE】[VOL.01][BDRIP_1080P][x264-Hi10P_FLAC][繁體外掛]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHT", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)

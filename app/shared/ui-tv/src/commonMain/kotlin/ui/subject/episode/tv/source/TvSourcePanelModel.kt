@@ -589,6 +589,7 @@ data class TvSourceStrings(
     val reasonExcludedAlliance: String,
     val reasonExcludedTitle: String,
     val reasonPublishedBeforeAiring: String,
+    val reasonVolumeEpisodesUnknown: String,
     val downloads: String,
     val downloadsOpen: String,
     val downloadCaching: String,
@@ -646,6 +647,7 @@ data class TvSourceStrings(
             MediaExclusionReason.ExcludedAlliance -> reasonExcludedAlliance
             MediaExclusionReason.ExcludedTitle -> reasonExcludedTitle
             MediaExclusionReason.PublishedBeforeAiring -> reasonPublishedBeforeAiring
+            MediaExclusionReason.UnknownVolumeEpisodes -> reasonVolumeEpisodesUnknown
         }
     }
 }
