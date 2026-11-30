@@ -7,7 +7,7 @@
  * https://github.com/open-ani/ani/blob/main/LICENSE
  */
 
-package me.him188.ani.app.ui.subject.episode.tv.source
+package me.him188.ani.app.domain.media.selection
 
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.topic.ResourceLocation
@@ -15,8 +15,9 @@ import me.him188.ani.datasources.api.topic.ResourceLocation
 /**
  * BT 资源是哪个种子 (infohash, 小写十六进制): 磁力链接里的 `btih` (十六进制或 Base32 两种写法统一成十六进制),
  * 或种子文件地址里的 40 位十六进制 (蜜柑的 `/Download/<日期>/<infohash>.torrent`). 认不出时为 null.
+ * 选源面板合并几个站上的同一个种子照它认.
  */
-internal fun torrentHashOf(media: Media): String? {
+fun torrentHashOf(media: Media): String? {
     val uri = media.download.uri
     BTIH.find(uri)?.let { return normalizeHash(it.groupValues[1]) }
     if (media.download is ResourceLocation.HttpTorrentFile) HEX_HASH.find(uri)?.let { return it.value.lowercase() }
