@@ -27,10 +27,10 @@ import me.him188.ani.app.ui.subject.details.layout.rememberTvMonogramStyle
 import me.him188.ani.app.ui.subject.details.sections.monogramInitials
 
 /**
- * 人物 / 角色预览弹窗与整页 (中栏) 的原生横滑行 (见 [PeoplePreviewRows]): 圆头像行同详情页的角色行 ([TvNativeMonogramStrip]), 海报行同
- * 关联条目 ([TvNativePosterStrip]), 格子按弹窗的宽度缩小 (见 [TV_PEOPLE_PREVIEW_CELL]). 行往两侧出血 contentPadding (弹窗: 到弹窗边上;
+ * 电视播放器的人物页叠层与整页 (中栏) 的原生横滑行 (见 [PeoplePreviewRows]): 圆头像行同详情页的角色行 ([TvNativeMonogramStrip]), 海报行同
+ * 关联条目 ([TvNativePosterStrip]), 格子比详情页的小 (见 [TV_PEOPLE_PREVIEW_CELL]). 行往两侧出血 contentPadding (叠层: 到叠层边上;
  * 整页: 一个栏距), 往左不超过格间距 (见 [startBleed]); 滑过行首的格从出血的边上出屏, 不在内容留白线上被硬裁, 也不画进整页的侧栏
- * (见 [horizontalBleed]). 左右两头吞掉, 上下键交给弹窗 / 整页. 没有放大看图, 按住确定键只算点击.
+ * (见 [horizontalBleed]). 左右两头吞掉, 上下键交给叠层 / 整页. 没有放大看图, 按住确定键只算点击.
  */
 object TvPeoplePreviewRows : PeoplePreviewRows {
     @Composable
@@ -109,9 +109,8 @@ private fun Modifier.horizontalBleed(start: Dp, end: Dp): Modifier = layout { me
 }
 
 /**
- * 预览弹窗里一格的宽 (圆的直径 / 海报卡宽) 与格间距. 弹窗 560dp 宽, 行从 16dp 的留白线排起: 16 + 4 × (106 + 20) = 520,
- * 一屏完整放得下 4 格, 第 5 格露出 40dp (后面还有). 圆头像行与海报行同一格宽同一间距 (海报行的间距是海报墙的),
- * 上下两行的列对得齐. 详情页的圆是 130dp, 弹窗窄, 放 130 只装得下三格半.
+ * 叠层与整页里一格的宽 (圆的直径 / 海报卡宽) 与格间距, 比详情页的圆 (130dp) 小. 圆头像行与海报行同一格宽同一间距
+ * (海报行的间距是海报墙的), 上下两行的列对得齐.
  */
 internal val TV_PEOPLE_PREVIEW_CELL = 106.dp
 internal val TV_PEOPLE_PREVIEW_CELL_SPACING = TV_POSTER_WALL_COLUMN_SPACING
