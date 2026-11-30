@@ -40,6 +40,7 @@ import me.him188.ani.datasources.api.source.MediaSourceFactory
 import me.him188.ani.datasources.api.source.MediaSourceInfo
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceLocation
+import me.him188.ani.datasources.api.source.SiteWideFeedMediaSource
 import me.him188.ani.datasources.api.source.deserializeArgumentsOrNull
 import me.him188.ani.utils.ktor.ScopedHttpClient
 
@@ -85,10 +86,14 @@ class RssMediaSource(
     config: MediaSourceConfig,
     override val kind: MediaSourceKind = MediaSourceKind.BitTorrent,
     private val client: ScopedHttpClient,
-) : HttpMediaSource() {
+) : HttpMediaSource(), SiteWideFeedMediaSource {
     companion object {
         val FactoryId = FactoryId("rss")
     }
+
+    override val siteWideFeedUrl: String?
+        get() = searchConfig.searchUrl.takeIf { kind == MediaSourceKind.BitTorrent && "{keyword}" in it }
+            ?.replace("{keyword}", "")?.replace("{page}", "1")
 
     private val arguments =
         config.deserializeArgumentsOrNull(RssMediaSourceArguments.serializer()) ?: RssMediaSourceArguments.Default

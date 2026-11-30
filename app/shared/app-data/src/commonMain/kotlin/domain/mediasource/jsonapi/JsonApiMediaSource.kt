@@ -437,7 +437,7 @@ class JsonApiMediaSource(
             requestInterval = searchConfig.requestInterval,
             matches = plan::foundOwn,
         ) { name ->
-            searchFromCacheOrNull(subjectId, name, freshnessProbe, filterContext, plan)
+            searchFromCacheOrNull(subjectId, name, freshnessProbe, filterContext, plan, query.fetchedAfter)
                 ?: searchOnline(subjectId, name, keywords.keywordOf(name), plan, freshnessProbe, filterContext, scope = this)
         }.mapKeepingBatches { MediaMatch(it, MatchKind.FUZZY) }
     }
@@ -481,31 +481,13 @@ class JsonApiMediaSource(
         var allSubjectsLoaded = true
         val media = buildList {
             for (subject in subjects) {
-                val channels = try {
-                    repository.siteMemory.page(
-                        mediaSourceId, subject.url, ttl,
-                        isFresh = { channels ->
-                            channels.flatMap { it.episodes }.map { it.toWebSearchEpisodeInfo() }
-                                .findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) != null
-                        },
-                    ) { loadChannels(subject) }.orEmpty()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: RepositoryException) {
-                    // 单个条目的网络错误不终止整个搜索
-                    logger.warn(e) { "JsonApiMediaSource '$mediaSourceId': failed to load subject ${subject.url}" }
+                // 单个条目的网络错误不终止整个搜索
+                val loaded = loadSubject(subject, subjectId, subjectName, probe, filterContext)
+                if (loaded == null) {
                     allSubjectsLoaded = false
                     continue
                 }
-                val episodes = channels.flatMap { it.episodes }
-                if (episodes.isEmpty()) continue
-                repository.addCache(
-                    subjectId, mediaSourceId, subjectName,
-                    subject.toWebSearchSubjectInfo(),
-                    episodes.map { it.toWebSearchEpisodeInfo() },
-                    sourceCacheTtl = searchConfig.searchCacheTtl,
-                )
-                addAll(selectMedia(subject, episodes, filterContext))
+                addAll(loaded)
             }
         }
         // 这一轮要取的条目都取成了, 之后读到的缓存才算完整 (见 searchFromCacheOrNull)
@@ -514,10 +496,49 @@ class JsonApiMediaSource(
     }
 
     /**
+     * 取条目 [subject] 的剧集 (站点回应先查记忆, 早于 [notBefore] 记下的不用), 写进搜索缓存, 给出按当前剧集筛过的资源;
+     * 网络出错为 null.
+     */
+    private suspend fun loadSubject(
+        subject: JsonApiSubjectInfo,
+        subjectId: Int?,
+        subjectName: String,
+        probe: Probe,
+        filterContext: JsonApiFilterContext,
+        notBefore: Long? = null,
+    ): List<DefaultMedia>? {
+        val channels = try {
+            repository.siteMemory.page(
+                mediaSourceId, subject.url, searchConfig.searchCacheTtl,
+                isFresh = { channels ->
+                    channels.flatMap { it.episodes }.map { it.toWebSearchEpisodeInfo() }
+                        .findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) != null
+                },
+                notBefore = notBefore,
+            ) { loadChannels(subject) }.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RepositoryException) {
+            logger.warn(e) { "JsonApiMediaSource '$mediaSourceId': failed to load subject ${subject.url}" }
+            return null
+        }
+        val episodes = channels.flatMap { it.episodes }
+        if (episodes.isEmpty()) return emptyList()
+        repository.addCache(
+            subjectId, mediaSourceId, subjectName,
+            subject.toWebSearchSubjectInfo(),
+            episodes.map { it.toWebSearchEpisodeInfo() },
+            sourceCacheTtl = searchConfig.searchCacheTtl,
+        )
+        return selectMedia(subject, episodes, filterContext)
+    }
+
+    /**
      * 从搜索缓存构建结果, 规则同网页抓取数据源: 缓存的每一页都要用得上才命中 (剧集列表里有 [probe], 即已上映的最新一集,
      * 或者有当前这一集), 有一页用不上就返回 `null` 走完整搜索, 不跳过它只用别的页: 同一个词第二次查不能比第一次少.
      * 写这些页的那一轮搜索有页没开完 (被暂停、出错, 见 `WebSearchCache.roundComplete`) 时也重搜.
      * 缓存行的剧集地址与当前模板对不上 (模板改过) 的页面当作没有缓存.
+     * 要的是 [fetchedAfter] 之后取的 (查询中心「要新的」) 而这个条目记下得更早时, 重新取它的剧集, 不重新搜索.
      */
     private suspend fun searchFromCacheOrNull(
         subjectId: Int?,
@@ -525,6 +546,7 @@ class JsonApiMediaSource(
         probe: Probe,
         filterContext: JsonApiFilterContext,
         plan: SubjectSearchPlan,
+        fetchedAfter: Long?,
     ): List<DefaultMedia>? {
         val caches = try {
             repository.getCache(subjectId, mediaSourceId, subjectName)
@@ -541,17 +563,21 @@ class JsonApiMediaSource(
             for (cache in caches) {
                 // 写缓存时名字表可能还没读进来, 那时认不出的别的作品的页也开了: 按现在的认部再判一次, 在线搜也不会开它
                 if (plan.identify(cache.webSubjectInfo.name) == SubjectMatch.OTHER) continue
+                val subject = JsonApiSubjectInfo(
+                    id = cache.webSubjectInfo.internalId,
+                    name = cache.webSubjectInfo.name,
+                    url = cache.webSubjectInfo.fullUrl,
+                )
+                if (fetchedAfter != null && cache.cachedAt < fetchedAfter) {
+                    addAll(loadSubject(subject, subjectId, subjectName, probe, filterContext, notBefore = fetchedAfter) ?: return null)
+                    continue
+                }
                 val rows = cache.webEpisodeInfos
                 if (rows.findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) == null &&
                     rows.findMatchingEpisodeOrNull(filterContext.episodeSort, filterContext.episodeEp, filterContext.episodeName) == null
                 ) {
                     return null
                 }
-                val subject = JsonApiSubjectInfo(
-                    id = cache.webSubjectInfo.internalId,
-                    name = cache.webSubjectInfo.name,
-                    url = cache.webSubjectInfo.fullUrl,
-                )
                 val episodes = rows.map { row ->
                     val id = JsonApiTemplate.extract(episodeUrlTemplate, row.playUrl)?.get("id") ?: run {
                         // 缓存行是旧模板写入的, 整个关键词按没有缓存处理, 重新搜索

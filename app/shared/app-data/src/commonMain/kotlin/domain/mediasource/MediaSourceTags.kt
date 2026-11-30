@@ -20,4 +20,7 @@ object MediaSourceTags {
      * 广告过滤为 [me.him188.ani.app.data.models.preference.HlsAdFilteringMode.SMART] 时只对有这个标签的数据源生效.
      */
     const val HLS_ADS = "hls-ads"
+
+    /** 查询中心只照用户按的 (Interactive) 查这个数据源, 定期的、选版本的等后台查询都不查: 站点不想被后台查询时, 不用发版就能关. 开播时的搜索不受影响. */
+    const val NO_BACKGROUND_QUERY = "no-background-query"
 }
