@@ -9,10 +9,8 @@
 
 package me.him188.ani.app.ui.subject.person
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -25,11 +23,9 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,8 +47,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.launch
@@ -62,22 +56,13 @@ import me.him188.ani.app.ui.foundation.ImageViewerBackHandler
 import me.him188.ani.app.ui.foundation.ImageViewerHandler
 import me.him188.ani.app.ui.foundation.rememberImageViewerHandler
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
-import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.tv.LocalTvReadableBlocks
-import me.him188.ani.app.ui.foundation.widgets.ANI_GLASS_PANEL_SHAPE
-import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
-import me.him188.ani.app.ui.foundation.widgets.aniGlassPanelColor
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
-import me.him188.ani.app.ui.foundation.focus.tvContainDirectionalKeys
 import me.him188.ani.app.ui.foundation.ifThen
-import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.widgets.AniFocusIconButton
-import me.him188.ani.app.ui.foundation.widgets.CENTERED_PANEL_WINDOW_DIM
 import me.him188.ani.app.ui.foundation.widgets.ModalSideSheet
-import me.him188.ani.app.ui.foundation.widgets.ProvideAniGlassPanelContent
 import me.him188.ani.app.ui.foundation.widgets.rememberModalSideSheetState
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.person_details_open_full_page
 import org.jetbrains.compose.resources.stringResource
@@ -147,42 +132,20 @@ fun rememberPeopleClickHandler(): (PeoplePreviewTarget) -> Unit {
  * 在 [content] 范围内启用人物/角色侧边预览: 提供 [LocalPeoplePreviewHandler],
  * 并在有目标时渲染右侧 modal side sheet. 仅应在中大屏布局使用.
  *
- * 电视与平板 (居中弹窗形态) 的页面上不开预览, 原样交给外层: 点人物直接进整页. 播放器里传 [previewInCenteredDialogs] 照旧开预览 (进整页就离开了播放器).
+ * 电视与平板 (居中弹窗形态) 上不开预览, 原样交给外层: 点人物直接进整页. 电视播放器里的人物页是它自己的叠层 (ui-tv 的 TvPlayerDetailLayers), 不经过这里.
  */
 @Composable
-fun PeoplePreviewHost(
-    /**
-     * 预览开合上报 (TV 播放器用于抑制控制层自动隐藏: 预览是独立窗口,
-     * 按键不经过播放器根路由, 不上报会在预览开着时被 5 秒计时收掉).
-     */
-    onPreviewOpenChanged: ((Boolean) -> Unit)? = null,
-    /** 居中弹窗形态 (电视 / 平板) 下也开预览; 默认不开, 点人物直接进整页. */
-    previewInCenteredDialogs: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    if (LocalAniUiBehavior.current.panelsAsCenteredDialogs && !previewInCenteredDialogs) return content()
+fun PeoplePreviewHost(content: @Composable () -> Unit) {
+    if (LocalAniUiBehavior.current.panelsAsCenteredDialogs) return content()
     // 跨导航保留: 见 [PeoplePreviewTargetSaver]
     var target by rememberSaveable(stateSaver = PeoplePreviewTargetSaver) {
         mutableStateOf<PeoplePreviewTarget?>(null)
     }
-    if (target != null && onPreviewOpenChanged != null) {
-        DisposableEffect(Unit) {
-            onPreviewOpenChanged(true)
-            onDispose { onPreviewOpenChanged(false) }
-        }
-    }
     CompositionLocalProvider(LocalPeoplePreviewHandler provides { target = it }) {
         content()
-        // **预览弹窗自己也要在 provider 之内**: 否则弹窗里那些人物/角色的圆头像拿不到
-        // [LocalPeoplePreviewHandler], [rememberPeopleClickHandler] 当场退化成"导航去人物详情页" ——
-        // 于是"在弹窗里点会进全屏、在页面上点只开预览", 同一个圆头像两种行为. 在播放器上代价尤其大:
-        // 进全屏就离开了播放器, 播放**被暂停** (用户 2026-09-18).
-        //
-        // 进全屏的入口只留 [PeoplePreviewBody] 头部那颗「打开完整页面」—— 点头像一律换成看那个人的预览.
-        // 换的是同一个 target (预览不叠栈): 返回键仍是一步关掉整个预览, 不逐层回退.
-        //
-        // 同一个坑播放器那边打过一次局部补丁 (TvPlayerPeopleViewAllDialog 必须放在 host 之内),
-        // 那条注释可以留着当例证: 根上修好之后它只是"本来就该在里面".
+        // 预览自己也在 provider 之内: 预览里的人物 / 角色圆头像拿得到 [LocalPeoplePreviewHandler], 点了换成看那个人的预览
+        // (同一个 target, 不叠栈: 返回键一步关掉整个预览); 拿不到时 [rememberPeopleClickHandler] 会导航去整页,
+        // 同一个圆头像在页面上与预览里两种行为. 进整页的入口只有 [PeoplePreviewBody] 头部的「打开完整页面」.
         target?.let { current ->
             PeoplePreviewSideSheet(current, onDismissRequest = { target = null })
         }
@@ -191,74 +154,27 @@ fun PeoplePreviewHost(
 
 /**
  * 右侧 modal side sheet, 内容复用单栏详情列; 头部提供「打开完整页面」与关闭.
- *
- * TV 上改为居中大弹窗 (侧贴形态在遥控器上像是页面的一部分, 且关闭按钮多余):
- * 保留「打开完整页面」按钮 (兼作初始焦点), 不显示关闭按钮, 返回键关闭.
  */
 @Composable
 private fun PeoplePreviewSideSheet(
     target: PeoplePreviewTarget,
     onDismissRequest: () -> Unit,
 ) {
-    // 上游的点击放大查看器. TV 形态只传不渲染 —— 遥控器上放大走 fork 自己的长按 (tvImageZoom),
-    // 再叠一层点击查看器会多占一个焦点位.
+    val state = rememberModalSideSheetState()
     val imageViewer = rememberImageViewerHandler()
-    if (LocalAniUiBehavior.current.panelsAsCenteredDialogs) {
-        // TV: 居中大弹窗, 不走上游的 ModalSideSheet —— 侧贴形态在遥控器上像是页面的一部分,
-        // 滑入/退场动画对没有手势的遥控器也没有意义, 所以这里保留自绘的居中 Dialog.
-        Dialog(
-            onDismissRequest = onDismissRequest,
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            // 底色与窗外压暗与 AniCenteredPanelDialog 同一套: 盖在播放器上时画面要透得出来.
-            // 四周只靠这层系统压暗, 不再自己多画一层黑 (两层叠起来会把画面压到近乎全黑)
-            DialogWindowDimAmount(CENTERED_PANEL_WINDOW_DIM)
-            // 面板就是弹窗内容的根; 点面板外面由 Dialog 自己关
-            Surface(
-                // Dialog 是独立窗口, 按键到不了播放页的根按键路由 —— 从播放器的角色/制作人员面板
-                // 点开时画面还在后面放着, 遥控器播放暂停键仍该管用. 播放页之外为空操作
-                Modifier.tvOverlayWindowKeys(onDismissRequest)
-                    // 不超过窗口: iOS 转屏时弹窗拿到不限的约束, 按比例定的宽高不起作用, 里面可滚的会抛异常 (见 windowSizeCap)
-                    .windowSizeCap()
-                    .fillMaxHeight(TV_PEOPLE_PREVIEW_HEIGHT_FRACTION)
-                    .width(TV_PEOPLE_PREVIEW_WIDTH),
-                shape = ANI_GLASS_PANEL_SHAPE,
-                color = aniGlassPanelColor(),
-                border = aniGlassEdge(),
-                // 半透明底色查不到 "on" 色, 不显式给会退回 LocalContentColor 的默认纯黑
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-                // 玻璃面板里的控件约定 (项目换成玻璃底、按钮画成动作按钮), 见 ProvideAniGlassPanelContent
-                ProvideAniGlassPanelContent {
-                    // 方向键在弹窗里走完: 里面有原生横滑行, 没接住的方向键交给系统会按屏幕位置挑中行里的卡
-                    Box(Modifier.tvContainDirectionalKeys()) {
-                        // 居中形态没有退场动画, 关闭就是直接清空目标. 横滑行用电视入口提供的原生实现
-                        PeoplePreviewBody(
-                            target, imageViewer,
-                            onClose = onDismissRequest,
-                            onDismissImmediately = onDismissRequest,
-                            rows = LocalPeoplePreviewRows.current,
-                        )
-                    }
-                }
-            }
-        }
-    } else {
-        val state = rememberModalSideSheetState()
-        ModalSideSheet(
-            onDismiss = onDismissRequest,
-            modifier = Modifier.width(412.dp),
-            state = state,
-            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            // 必须放在 sheet (Dialog) 内, 否则覆盖层会被 Dialog 挡住; 用 overlay 让移动端的查看器覆盖整个窗口而不只是 sheet
-            overlay = {
-                ImageViewer(imageViewer) { imageViewer.clear() }
-                ImageViewerBackHandler(imageViewer)
-            },
-        ) {
-            PeoplePreviewBody(target, imageViewer, onClose = { state.close() }, onDismissImmediately = onDismissRequest)
-        }
+    ModalSideSheet(
+        onDismiss = onDismissRequest,
+        modifier = Modifier.width(412.dp),
+        state = state,
+        shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        // 必须放在 sheet (Dialog) 内, 否则覆盖层会被 Dialog 挡住; 用 overlay 让移动端的查看器覆盖整个窗口而不只是 sheet
+        overlay = {
+            ImageViewer(imageViewer) { imageViewer.clear() }
+            ImageViewerBackHandler(imageViewer)
+        },
+    ) {
+        PeoplePreviewBody(target, imageViewer, onClose = { state.close() }, onDismissImmediately = onDismissRequest)
     }
 }
 
@@ -269,7 +185,7 @@ private fun PeoplePreviewSideSheet(
 fun PeoplePreviewBody(
     target: PeoplePreviewTarget,
     imageViewer: ImageViewerHandler,
-    /** 头部关闭按钮: 侧边形态传 `state.close()` 以播退场动画, TV 居中形态不显示该按钮. */
+    /** 头部关闭按钮: 侧边形态传 `state.close()` 以播退场动画; 焦点驱动的界面 (电视播放器的叠层) 不显示该按钮. */
     onClose: () -> Unit,
     /** 「打开完整页面」前立即关掉预览, 两种形态都不播退场动画 (下一帧就换页了). */
     onDismissImmediately: () -> Unit,
@@ -396,7 +312,7 @@ private fun PreviewSheetHeader(
     /** 头部 (按钮) 获得焦点时回调: TV 用它把内容滚回顶部 (头图完整露出). */
     onHeaderFocused: () -> Unit = {},
 ) {
-    // 焦点驱动的界面: Dialog 打开时焦点不会自动进入, 会卡在弹窗外; 初始聚焦到
+    // 焦点驱动的界面: 预览打开时焦点不会自己进来; 初始聚焦到
     // 「打开完整页面」 (此时不显示关闭按钮 —— 返回键即关闭, 右上角 ✕ 是指针设备的产物)
     val initialFocus = remember { FocusRequester() }
     val focusDriven = LocalAniUiBehavior.current.focusDrivenNavigation
@@ -432,9 +348,5 @@ private fun PreviewSheetHeader(
     }
 }
 
-/** TV 人物预览弹窗的宽度与高度占屏比例. */
-private val TV_PEOPLE_PREVIEW_WIDTH = 560.dp
-private const val TV_PEOPLE_PREVIEW_HEIGHT_FRACTION = 0.85f
-
-/** 预览内容列两侧的留白 (原生横滑行往两侧出血这么多, 到弹窗边上). */
+/** 预览内容列两侧的留白 (原生横滑行往两侧出血这么多, 到预览边上). */
 private val PEOPLE_PREVIEW_CONTENT_PADDING: Dp = 16.dp
