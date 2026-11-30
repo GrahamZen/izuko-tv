@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -27,9 +26,8 @@ import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaFetchSessionRefresh
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
-import me.him188.ani.app.domain.media.fetch.create
 import me.him188.ani.app.domain.media.fetch.createFetchFetchSession
-import me.him188.ani.app.domain.media.fetch.withRegionalNames
+import me.him188.ani.app.domain.media.fetch.episodeFetchRequest
 import me.him188.ani.app.domain.media.selection.SelectorContexts
 import me.him188.ani.app.domain.media.selector.DefaultMediaSelector
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
@@ -135,16 +133,11 @@ class CreateMediaFetchSelectBundleFlowUseCaseImpl(
             .filterNotNull()
             .map { bundle ->
                 PlayTimeline.mark("t_bundle_in")
-                val request = MediaFetchRequest.create(
-                    bundle.subjectCollectionInfo.subjectInfo,
-                    bundle.episodeCollectionInfo.episodeInfo,
-                    episodes = bundle.subjectCollectionInfo.episodes.map { it.episodeInfo },
-                    seriesInfo = bundle.seriesInfo,
-                ).let { withRegionalNames(it, bundle.seriesInfo) }
                 // 用户为本条目改过的搜索关键词只在建会话时读一次: 会话内改动走 MediaFetchSession.setFetchRequest,
                 // 不必因此重建整个会话 (选中项与播放都挂在会话上)
+                val request = episodeFetchRequest(bundle, getKoin().getOrNull(), episodePreferencesRepository)
                 PlayTimeline.mark("t_request_built")
-                bundle to (episodePreferencesRepository.searchKeywordsFlow(bundle.subjectId).first()?.applyTo(request) ?: request)
+                bundle to request
             }
             // 「重新搜索(含新数据源)」按一下就 +1: 会话创建时对数据源列表取快照, 改完数据源 / 更新订阅要让新源
             // 参与就只能重建会话 (见 MediaFetchSessionRefresh)。请求本身没变时, 它是唯一能放行的东西。
