@@ -295,6 +295,11 @@
     - `domain/player/extension/PlaybackLineageExtension.kt`：开播时记下或保留线索。
     - `domain/mediasource/clouddrive/DriveEpisodeContinuation.kt`：网盘的实现（分享文件夹、自己网盘的文件夹）；
       `domain/media/continuation/SourceContinuations.kt`：BT 与其余在线类的实现。
+- 选源服务（`app/shared/app-data/src/commonMain/kotlin/domain/media/selection/`，见 [MediaSelector · 选源服务](media-selector.md#选源服务)）：
+    - `SourceSelectionService.kt`：不联网，对一批结果分版本、只按偏好挑、兜底挑、顺着线索找；`SelectionPreferences` / `SelectionInput`。
+    - `Versions.kt`：版本与它的名字、类别、每集大小；`SelectorContexts.kt`：选源器的上下文（播放会话共用这一份）；
+      `TorrentHash.kt`：BT 资源是哪个种子（选源面板与版本合并共用）。
+    - 控制台调试接口：`ui-tv/.../ui/remote/RemoteDebugSelection.kt`。
 
 ## 播放时使用的 Resolver
 

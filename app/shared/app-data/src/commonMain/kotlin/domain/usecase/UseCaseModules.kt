@@ -64,6 +64,8 @@ import me.him188.ani.app.domain.media.continuation.PreferencesRememberedSourceFo
 import me.him188.ani.app.domain.media.continuation.TorrentContinuation
 import me.him188.ani.app.domain.media.continuation.WebSourceContinuation
 import me.him188.ani.app.domain.media.continuation.finishedCacheMediaIds
+import me.him188.ani.app.domain.media.selection.SourceSelectionService
+import me.him188.ani.app.domain.media.selection.sourceSelectionServiceOf
 import me.him188.ani.app.domain.media.selector.GetPreferredMediaSourceSortingUseCase
 import me.him188.ani.app.domain.media.selector.GetPreferredMediaSourceSortingUseCaseImpl
 import me.him188.ani.app.domain.media.selector.MediaSelectorAutoSelectUseCase
@@ -159,6 +161,7 @@ fun KoinApplication.useCaseModules() = module {
         )
     }
     single<PlaybackLineageSelection> { PlaybackLineageSelection(get(), get(), PreferencesRememberedSourceForgetter(get())) }
+    single<SourceSelectionService> { sourceSelectionServiceOf(getKoin()) }
     single<EpisodeCacheSelection> {
         val koin = getKoin()
         EpisodeCacheSelection(

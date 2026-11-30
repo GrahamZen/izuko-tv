@@ -483,3 +483,29 @@ BT 播放时在种子里找视频旁边的字幕一起下载，这类改为低�
 
 下载缓存请求只需 `session.awaitCompletion()` 后调用 `mediaSelector.trySelectDefault()`，
 不进入播放自动选择的计时流程。
+
+## 选源服务
+
+`SourceSelectionService`（`domain/media/selection/`）不联网，也不开查询会话。它拿到一批结果、这一集
+（`SubjectEpisodeInfoBundle`）和一套偏好（`SelectionPreferences`），给出四样：
+
+- `versions`：这一集按播放线索分的版本（`Version`）。每个版本标偏好内 / 偏好外 / 已排除（`VersionStanding`），
+  带名字、类别、每集大小、出到第几集、搜到几次。整个版本都被排除时，原因写这一集里最接近能用的那条
+  （先后见 `Versions.kt` 里的表：看不出几集的分卷在最前）。同一个 BT 发布在几个站上的合成一个（按种子 `torrentHashOf`，
+  认不出种子的按规范化后的标题），在线源、网盘不合。
+- `preferred`：只按偏好挑一个版本（`MediaSelectionDecider.findPreferred`），没有偏好内的就是 null；
+  可以排除几个版本、几条资源。
+- `best`：按偏好挑一条，挑不出就兜底（`findByPreference`），同播放的自动选源查完以后那一步。
+- `onLineage` / `onLineageUnfiltered`：结果里一条线索上的这一集；后者不管选源器的排除规则，只认是这一集、在这条线索上。
+
+每次调用都用 `SelectorContexts` 的上下文、这批结果和这套偏好建一个 `DefaultMediaSelector`，取一份自动选源快照，
+再在快照上分组或挑。过滤、排序、偏好合并都照播放的选源器，不另写一套。
+
+- 选源器的上下文：`SelectorContexts` 与播放会话（`CreateMediaFetchSelectBundleFlowUseCase`）共用一份，两边认部、认集一样。
+- 偏好：两套都是参数。播放的那套用 `SelectionPreferences.playbackOf`，即这部作品记的偏好叠在默认偏好上；
+  别的（订阅已完结的那一套）由调用方给，`subject` 为空。
+- 调用顺序：先顺着版本找还是先挑，由调用方的规则决定，服务不带开关。
+- 播放：播放的选源顺序（缓存 → 线索 → 浏览记忆 → 自动选源）照旧在 `SourceSelectionExtension` 里，不经选源服务。
+
+控制台调试接口 `GET api/debug/selection/versions[?prefs=default]`（debug 包）用播放器当前这一集的结果跑一遍，
+对照选源面板看。

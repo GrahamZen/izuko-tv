@@ -18,7 +18,21 @@ import me.him188.ani.datasources.api.topic.hasSeason
 
 /** Pure preference matching shared by [MediaSelector] operations and [MediaAutoSelector]. */
 internal object MediaSelectionDecider {
+    /** 按偏好挑 ([findPreferred]); 挑不出时在类别允许的里随便挑一个 ([anyOf]) */
     fun findByPreference(
+        candidates: List<MaybeExcludedMedia.Included>,
+        mergedPreference: MediaPreference,
+        availableAlliances: List<String>,
+        mediaSelectorContext: MediaSelectorContext,
+        mediaSelectorSettings: MediaSelectorSettings,
+    ): Media? = findPreferred(candidates, mergedPreference, availableAlliances, mediaSelectorContext, mediaSelectorSettings)
+        ?: anyOf(
+            candidates.filter { KindOrder.allows(it.result, mediaSelectorSettings, mediaSelectorContext) }.map { it.result },
+            preferSeasons = mediaSelectorContext.subjectFinished == true && mediaSelectorSettings.preferSeasons,
+        )
+
+    /** 只按偏好挑: 分辨率、字幕语言都对不上, 或类别都不在「数据源类型的先后」里时为 null */
+    fun findPreferred(
         candidates: List<MaybeExcludedMedia.Included>,
         mergedPreference: MediaPreference,
         availableAlliances: List<String>,
@@ -92,19 +106,7 @@ internal object MediaSelectionDecider {
         // 实际上这些 loop 都只需要跑一次, 除了分辨率. 而这也只需要多遍历两次 list 而已.
         // 例如: 4K (无匹配) -> 2K (无匹配) -> 1080P -> 简中 -> 桜都 -> Mikan
 
-        fun selectAny(list: List<Media>): Media? {
-            if (list.isEmpty()) {
-                return null
-            }
-            if (shouldPreferSeasons) {
-                return list.fastFirstOrNull { it.episodeRange?.hasSeason() == null }
-                    ?: list.first()
-            }
-            return list.first()
-        }
-
-        fun selectAny(candidates: List<MaybeExcludedMedia.Included>) =
-            selectAny(candidates.map { it.result })
+        fun selectAny(list: List<Media>): Media? = anyOf(list, shouldPreferSeasons)
 
         // TODO: too complex, should refactor
 
@@ -176,7 +178,17 @@ internal object MediaSelectionDecider {
         for (category in order.drop(1)) {
             KindOrder.selectFrom(category, candidates, mediaSelectorContext) { selectImpl(it) }?.let { return it }
         }
-        selectImpl(candidates)?.let { return it }
-        return selectAny(candidates)
+        return selectImpl(candidates)
+    }
+
+    private fun anyOf(list: List<Media>, preferSeasons: Boolean): Media? {
+        if (list.isEmpty()) {
+            return null
+        }
+        if (preferSeasons) {
+            return list.fastFirstOrNull { it.episodeRange?.hasSeason() == null }
+                ?: list.first()
+        }
+        return list.first()
     }
 }

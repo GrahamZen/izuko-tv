@@ -596,6 +596,9 @@ open class EpisodeViewModel(
     /** 打开 BT 资源时等种子信息的进展 (连上几个节点), 见 PlayerSession.torrentOpenProgress. */
     val torrentOpenProgress: StateFlow<TorrentOpenProgress?> get() = fetchPlayState.playerSession.torrentOpenProgress
 
+    /** 当前这一集的会话 (查询结果与条目信息), 控制台的选源调试接口读它. */
+    val episodeSession: StateFlow<EpisodeSession> get() = fetchPlayState.episodeSessionFlow
+
     private val torrentEngineAccess: TorrentEngineAccess by inject()
 
     /** BT 服务是否已经起来. 没起来时解析 BT 资源其实是在等它 (第一次要十几秒). */
