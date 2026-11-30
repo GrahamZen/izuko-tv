@@ -67,6 +67,7 @@ import kotlin.time.Duration.Companion.seconds
  * - `api/debug/ui...`: 读屏上的界面与焦点、按遥控器的键、按文字点、等文字出现, 哪一页都能用, 见 [RemoteDebugUi].
  * - `api/debug/notices...`: 造通知、看通知、打开通知弹窗, 见 [RemoteDebugNotices].
  * - `api/debug/queries...`: 对查询中心提交查询、看排队与额度、模拟全局挡, 见 [RemoteDebugQueries].
+ * - `GET api/debug/downloads`: 下载监督眼里的各份下载 (归属、在不在、问题) 与整机的挡, 见 [RemoteDebugDownloads].
  * - `GET api/debug/selection/versions`: 播放器当前这一集的结果分成哪些版本 (选源服务), 要读播放器, 由 TvRemoteControl 直接转给 [RemoteDebugSelection].
  */
 internal object RemoteDebugActions {
@@ -112,6 +113,7 @@ internal object RemoteDebugActions {
                 request.path.startsWith("api/debug/together/") -> RemoteDebugTogether.handle(request, scope)
                 request.path == "api/debug/notices" || request.path.startsWith("api/debug/notices/") -> RemoteDebugNotices.handle(request, scope)
                 RemoteDebugQueries.handles(request.path) -> RemoteDebugQueries.handle(request)
+                request.path == RemoteDebugDownloads.PATH -> RemoteDebugDownloads.handle(request)
                 else -> null
             }
         }.getOrElse {

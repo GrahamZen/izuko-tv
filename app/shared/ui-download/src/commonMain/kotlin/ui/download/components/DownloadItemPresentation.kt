@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.download.components
 import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.download.DownloadSnapshot
+import me.him188.ani.app.domain.media.download.supervisor.DownloadProblem
 import me.him188.ani.app.tools.Progress
 import me.him188.ani.app.tools.toProgress
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -22,6 +23,7 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 internal fun DownloadSnapshot.toDownloadItem(
     collectionType: UnifiedCollectionType?,
     history: EpisodeHistory?,
+    problem: DownloadItem.Problem? = null,
 ): DownloadItem {
     val subjectId = metadata.subjectId.toIntOrNull() ?: 0
     val episodeId = metadata.episodeId.toIntOrNull() ?: 0
@@ -54,7 +56,15 @@ internal fun DownloadSnapshot.toDownloadItem(
         locationReconnected = locationReconnected,
         locationMoving = locationMoving,
         locationAccessLost = locationAccessLost,
+        problem = problem,
     )
+}
+
+/** 下载行要写的问题: 等不到种子信息、卡住; 下载失败由状态写, 不在这里 */
+internal fun DownloadProblem.toItemProblem(): DownloadItem.Problem? = when (this) {
+    is DownloadProblem.NoTorrentInfo -> DownloadItem.Problem(DownloadItem.Problem.Kind.NO_TORRENT_INFO, sinceMillis)
+    is DownloadProblem.Stalled -> DownloadItem.Problem(DownloadItem.Problem.Kind.STALLED, sinceMillis)
+    is DownloadProblem.Failed -> null
 }
 
 internal fun EpisodeHistory?.toPlaybackProgress(): Progress {

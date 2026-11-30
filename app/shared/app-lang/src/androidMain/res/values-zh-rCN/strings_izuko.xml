@@ -815,6 +815,10 @@
     <string name="cache_episode_status_awaiting_bt_service">等待 BT 服务启动</string>
     <string name="cache_episode_status_location_unavailable">所在的盘没接上</string>
     <string name="cache_episode_status_location_access_lost">「所有文件访问」被关掉了</string>
+    <string name="cache_episode_status_no_torrent_info">无法获取种子信息，已等待 %1$s</string>
+    <string name="cache_episode_status_stalled">下载停滞，%1$s没有进度</string>
+    <string name="cache_episode_problem_minutes">%1$d 分钟</string>
+    <string name="cache_episode_problem_hours">%1$d 小时</string>
     <string name="cache_episode_status_location_reconnected">盘已接上，正在恢复</string>
     <string name="cache_episode_status_location_moving">正在移动到其他盘</string>
     <!-- 正在播放同一集, 缓存停着等播放结束 -->

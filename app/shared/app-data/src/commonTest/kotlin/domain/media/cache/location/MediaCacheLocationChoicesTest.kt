@@ -43,6 +43,16 @@ class MediaCacheLocationChoicesTest {
     }
 
     @Test
+    fun `the selected location is ready not connected or unusable`() {
+        // 选的是内部存储: 总是能用
+        assertEquals(SelectedCacheLocationState.READY, selectedCacheLocationState(null, listOf(internal)))
+        assertEquals(SelectedCacheLocationState.READY, selectedCacheLocationState("usb", listOf(internal, usb)))
+        // 选的盘没接上; 接着但放不了新缓存
+        assertEquals(SelectedCacheLocationState.NOT_CONNECTED, selectedCacheLocationState("usb", listOf(internal)))
+        assertEquals(SelectedCacheLocationState.UNUSABLE, selectedCacheLocationState("fat", listOf(internal, fat32)))
+    }
+
+    @Test
     fun `choices are equal by id so the selection survives a rescan`() {
         val before = mediaCacheLocationChoices(listOf(internal, usb), selected = "usb")
         val after = mediaCacheLocationChoices(listOf(internal, usb.copy(freeBytes = 1)), selected = "usb")
