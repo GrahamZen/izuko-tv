@@ -80,7 +80,7 @@ annotation class UnsafeOriginalMediaAccess
 sealed class MediaExclusionReason {
     /**
      * 资源的剧集范围 [Media.episodeRange] 不包含当前剧集: 既不含 [EpisodeInfo.sort], 也不含 [EpisodeInfo.ep].
-     * 剧集范围未知 (`null`) 的资源同样排除.
+     * 剧集范围未知 (`null`) 的资源同样排除 (看不出含哪几集的 BD 分卷另是 [UnknownVolumeEpisodes]).
      *
      * 数据源返回条目下的全部资源, 属于其他集的资源在这里排除. 这是第 0 条规则, 先于本地缓存的豁免:
      * 缓存数据源返回本条目的全部缓存记录, 其他集的记录不能被自动选中.
@@ -90,6 +90,12 @@ sealed class MediaExclusionReason {
      * @see MediaSelector.subjectCandidates
      */
     data class EpisodeMismatch(val episodeRange: EpisodeRange?) : MediaExclusionReason()
+
+    /**
+     * 看不出含哪几集的 BD 分卷 (标题只写了卷号, 或另外只认出 OAD / SP 这类, 见 isVolumeTitle): 可能就有这一集, 但不能自动选.
+     * 第 0 条规则按集没对上时给它这个原因而不是 [EpisodeMismatch], 选源面板列在已排除里, 仍可手动选, 见 filter.episodeExclusionOf.
+     */
+    data object UnknownVolumeEpisodes : MediaExclusionReason()
 
     /**
      * 完结番隐藏单集资源

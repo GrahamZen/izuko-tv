@@ -967,6 +967,7 @@
     <string name="media_selector_item_cache_not_ready">缓存未完成</string>
     <string name="media_selector_item_excluded_alliance">字幕组已排除</string>
     <string name="media_selector_item_excluded_title">标题关键词已排除</string>
+    <string name="media_selector_item_volume_episodes_unknown">分卷未标明集数</string>
     <string name="tv_player_sources_hint">按 ▲ 选择数据源</string>
     <string name="tv_source_downloads_open">打开下载页</string>
     <string name="tv_source_download_caching">缓存中 %1$s</string>

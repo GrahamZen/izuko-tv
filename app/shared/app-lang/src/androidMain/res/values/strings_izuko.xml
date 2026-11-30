@@ -967,6 +967,7 @@
     <string name="media_selector_item_cache_not_ready">Cache incomplete</string>
     <string name="media_selector_item_excluded_alliance">Subtitle group excluded</string>
     <string name="media_selector_item_excluded_title">Excluded by title keywords</string>
+    <string name="media_selector_item_volume_episodes_unknown">Volume without episode numbers</string>
     <string name="tv_player_sources_hint">Press ▲ to choose a source</string>
     <string name="tv_source_downloads_open">Open downloads page</string>
     <string name="tv_source_download_caching">Downloading %1$s</string>

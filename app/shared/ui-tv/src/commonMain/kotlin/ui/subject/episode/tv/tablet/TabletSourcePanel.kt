@@ -123,6 +123,7 @@ import me.him188.ani.app.ui.lang.media_selector_item_published_before_airing
 import me.him188.ani.app.ui.lang.media_selector_item_season_mismatch
 import me.him188.ani.app.ui.lang.media_selector_item_single_episode_resource
 import me.him188.ani.app.ui.lang.media_selector_item_subject_title_mismatch
+import me.him188.ani.app.ui.lang.media_selector_item_volume_episodes_unknown
 import me.him188.ani.app.ui.lang.media_selector_item_unsupported_playback
 import me.him188.ani.app.ui.lang.media_selector_sources
 import me.him188.ani.app.ui.lang.media_selector_view_detailed_mode
@@ -1391,5 +1392,6 @@ private fun exclusionText(reason: MediaExclusionReason): String = when (reason) 
     is MediaExclusionReason.SubjectNameMismatch -> stringResource(Lang.media_selector_item_subject_title_mismatch)
     is MediaExclusionReason.CacheNotReady -> stringResource(Lang.media_selector_item_cache_not_ready)
     is MediaExclusionReason.PublishedBeforeAiring -> stringResource(Lang.media_selector_item_published_before_airing)
+    is MediaExclusionReason.UnknownVolumeEpisodes -> stringResource(Lang.media_selector_item_volume_episodes_unknown)
     else -> reason.toString()
 }

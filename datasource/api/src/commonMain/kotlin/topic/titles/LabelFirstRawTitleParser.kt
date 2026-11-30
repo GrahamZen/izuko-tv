@@ -34,7 +34,7 @@ class LabelFirstRawTitleParser : RawTitleParser() {
     ) {
         Session(builder).run {
             val words = mutableListOf<String>()
-            for (s in text.splitWords()) {
+            for (s in text.withoutVolumeNumbers().splitWords()) {
                 if (s.isBlank()) continue
                 if (newAnime.matches(s)) {
                     builder.tags.add(s)
@@ -58,8 +58,8 @@ class LabelFirstRawTitleParser : RawTitleParser() {
                     ) {
                         // #1193
                         builder.episodeRange = EpisodeRange.unknownSeason()
-                    } else if (word.contains("BD", ignoreCase = true)
-                        || word.contains("Blu-Ray", ignoreCase = true)
+                    } else if ((word.contains("BD", ignoreCase = true)
+                                || word.contains("Blu-Ray", ignoreCase = true)) && !isVolumeTitle(text) // BD 分卷不是季度全集
                     ) {
                         builder.episodeRange = EpisodeRange.unknownSeason()
                     }

@@ -641,6 +641,17 @@ class TvSourcePanelModelTest {
     }
 
     @Test
+    fun `a volume without episode numbers is listed as excluded and can be picked`() {
+        val volume = BtRow(btOther, BtRowExclusion.Reason(MediaExclusionReason.UnknownVolumeEpisodes), false)
+        val input = input(bt = bt(listOf(BtRow(btDmhy, null, false)), listOf(volume)))
+        val shown = buildTvSourcePanel(input, TvSourceNav(railKey = TvSourceRailKeys.BT, showExcluded = true), strings)
+        assertEquals(listOf("bt:" + btGroupKey(btDmhy), "bt:excluded-toggle", "bt:" + btGroupKey(btOther)), shown.right.rows.map { it.id })
+        val row = shown.right.rows.last()
+        assertTrue(row.meta.startsWith("reasonVolumeEpisodesUnknown"), row.meta)
+        assertEquals(TvSourceAction.Play(btOther), row.action)
+    }
+
+    @Test
     fun `rows hidden by the filter get their own count row that opens the filter`() {
         val belowFilter = BtRow(btMikan, BtRowExclusion.BelowPreference, false)
         val excluded = BtRow(btOther, BtRowExclusion.Reason(MediaExclusionReason.MediaWithoutSubtitle), false)
@@ -1233,6 +1244,7 @@ class TvSourcePanelModelTest {
         reasonExcludedAlliance = "reasonExcludedAlliance",
         reasonExcludedTitle = "reasonExcludedTitle",
         reasonPublishedBeforeAiring = "reasonPublishedBeforeAiring",
+        reasonVolumeEpisodesUnknown = "reasonVolumeEpisodesUnknown",
         details = MediaDetailsStrings("e", "c", "ep", "ed", "ced", "unknown", "yue", "chs", "cht", "jp", "en"),
         timeZone = TimeZone.UTC,
     )
