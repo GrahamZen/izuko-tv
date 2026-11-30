@@ -27,6 +27,7 @@ import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.create
 import me.him188.ani.app.domain.media.selector.DefaultMediaSelector
+import me.him188.ani.app.domain.media.selector.KindOrder
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaAutoSelectSnapshot
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
@@ -234,6 +235,8 @@ class SourceSelectionService(
                 best = best,
                 standing = standing,
                 excludedBy = if (standing == VersionStanding.EXCLUDED) closestExcluded.exclusionReason else null,
+                // 同 findPreferred 判类别的那一处: 一条线索上的资源同一个源, 照 best 的类别
+                kindListed = KindOrder.allows(best, snapshot.settings, snapshot.context),
                 episodeSizeBytes = episodeSizeOf(best, batch),
                 batch = batch,
                 latestEpisode = latestByKey[key],

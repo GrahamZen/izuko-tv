@@ -1560,7 +1560,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### GET api/debug/selection/versions
 用选源服务 (`SourceSelectionService`) 把播放器当前这一集的结果分成版本, 对照选源面板。
 - 参数: `prefs`, 可选, `default` = 只用默认偏好 (不带这部作品手选记下的); 不给 = 播放的那套。
-- 返回: `{ok, subjectId, episodeId, prefs, results, preferred?, best?{id, source, title, resolution, languages[]}, versions[]}`。`versions` 每项 `{name, category (BT/WEB/DRIVE), standing (PREFERRED/NOT_PREFERRED/EXCLUDED), excludedBy?, source, tier?, episodeSize?, batch, latest?, count, best{…}}`, 按偏好内、偏好外、已排除排; `preferred` 是只按偏好挑中的版本名, 没有时不给; `best` 是挑不出就兜底的那一条。
+- 返回: `{ok, subjectId, episodeId, prefs, results, preferred?, best?{id, source, title, resolution, languages[]}, versions[]}`。`versions` 每项 `{name, category (BT/WEB/DRIVE), standing (PREFERRED/NOT_PREFERRED/EXCLUDED), excludedBy?, kindListed, source, tier?, episodeSize?, batch, latest?, count, best{…}}`, 按偏好内、偏好外、已排除排; `kindListed` = 类别在这套偏好的「数据源类型的先后」里 (先后不限时都是 true; `NOT_PREFERRED` 且为 false 的是偏好以外的类别); `preferred` 是只按偏好挑中的版本名, 没有时不给; `best` 是挑不出就兜底的那一条。
 - 注意: 没在播放回 ok=false「没有在播放」; 这一集还没读出来或还没开始查也回 ok=false。查到的源被暂停着时只用暂停前拿到的结果。
 
 ### POST api/debug/queries/submit
