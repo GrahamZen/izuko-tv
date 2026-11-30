@@ -29,13 +29,9 @@ import me.him188.ani.app.domain.media.fetch.MediaFetchSessionRefresh
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.create
 import me.him188.ani.app.domain.media.fetch.createFetchFetchSession
-import me.him188.ani.app.domain.media.fetch.withRegionalAliases
 import me.him188.ani.app.domain.media.fetch.withRegionalNames
-import me.him188.ani.app.domain.media.fetch.withRegionalSeriesNames
-import me.him188.ani.app.domain.media.fetch.withSeasonAliases
+import me.him188.ani.app.domain.media.selection.SelectorContexts
 import me.him188.ani.app.domain.media.selector.DefaultMediaSelector
-import me.him188.ani.app.domain.media.selector.MediaSelectorContextFlowProducer
-import me.him188.ani.app.domain.media.selector.sourceCategoriesFlow
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
 import me.him188.ani.app.domain.player.extension.holdSearchingForFinishedCache
 import me.him188.ani.app.domain.usecase.UseCase
@@ -44,7 +40,6 @@ import me.him188.ani.utils.platform.collections.tupleOf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.coroutines.CoroutineContext
-import me.him188.ani.app.domain.media.fetch.withRequestedNumbers
 
 /**
  * A use case that constructs [MediaFetchSelectBundle]s according to [MediaFetchRequest] or [SubjectEpisodeInfoBundle].
@@ -167,24 +162,9 @@ class CreateMediaFetchSelectBundleFlowUseCaseImpl(
             if (sessionForBundle.bundle != bundle) return@transformLatest
             val fetchSession = sessionForBundle.session
             PlayTimeline.mark("t_selector_build")
-            // 与查询请求认部用的名字 (MediaFetchRequest.nameHints) 是同一组
-            val subjectInfo = bundle.subjectInfo.withSeasonAliases(bundle.seriesInfo)
 
             val selector = DefaultMediaSelector(
-                MediaSelectorContextFlowProducer(
-                    // TODO: 2025/4/22 Collect all these information from the ani server
-                    flowOf(bundle.subjectCompleted ?: false), // accesses network
-                    mediaSourceManager.allInstances.map { list ->
-                        list.map { it.mediaSourceId }
-                    },
-                    flowOf(withRegionalSeriesNames(bundle.seriesInfo, subjectInfo)),
-                    flowOf(withRegionalAliases(subjectInfo, bundle.seriesInfo)),
-                    fetchSession.latestRequest.map { bundle.episodeInfo.withRequestedNumbers(it) },
-                    mediaSourceManager.mediaSourceTiersFlow(), // only access local settings
-                    // 缓存没下完时在选源菜单里标成"不可用"而不是藏掉, 见 MediaExclusionReason.CacheNotReady
-                    unplayableCacheMediaIds = mediaCacheManager.unplayableCacheMediaIds(bundle.subjectId, bundle.episodeId),
-                    sourceCategories = mediaSourceManager.sourceCategoriesFlow(),
-                ).flow,
+                SelectorContexts.of(mediaSourceManager, mediaCacheManager, getKoin().getOrNull()).contextOf(bundle, fetchSession.latestRequest),
                 fetchSession.cumulativeResults,
                 savedUserPreference = episodePreferencesRepository.mediaPreferenceFlow(bundle.subjectId), // only access local settings
                 savedDefaultPreference = settingsRepository.defaultMediaPreference.flow,

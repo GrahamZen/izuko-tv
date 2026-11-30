@@ -1557,6 +1557,12 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 返回 ok/message, 成功时 message 为 `ok`。
 - 注意: 不给 `subject` 时清掉全部网页类数据源的搜索缓存和跨条目共用的站点回应记忆; 给了 `subject` 只清这一部的缓存。`memory=1` 而没给 `subject` 时回 ok=false「memory=1 needs subject」。
 
+### GET api/debug/selection/versions
+用选源服务 (`SourceSelectionService`) 把播放器当前这一集的结果分成版本, 对照选源面板。
+- 参数: `prefs`, 可选, `default` = 只用默认偏好 (不带这部作品手选记下的); 不给 = 播放的那套。
+- 返回: `{ok, subjectId, episodeId, prefs, results, preferred?, best?{id, source, title, resolution, languages[]}, versions[]}`。`versions` 每项 `{name, category (BT/WEB/DRIVE), standing (PREFERRED/NOT_PREFERRED/EXCLUDED), excludedBy?, source, tier?, episodeSize?, batch, latest?, count, best{…}}`, 按偏好内、偏好外、已排除排; `preferred` 是只按偏好挑中的版本名, 没有时不给; `best` 是挑不出就兜底的那一条。
+- 注意: 没在播放回 ok=false「没有在播放」; 这一集还没读出来或还没开始查也回 ok=false。查到的源被暂停着时只用暂停前拿到的结果。
+
 ### POST api/debug/settings/open
 打开电视的设置页并落在某一类; 设置页已经开着就切到这一类。
 - 参数: `tab`, 必填, 分类名: `PROFILE`、`APPEARANCE`、`THEME`、`UPDATE`、`PLAYER`、`MEDIA_SOURCE`、`MEDIA_SELECTOR`、`PROXY`、`BT`、`STORAGE`、`SETTINGS_BACKUP`、`ABOUT`、`LOG`、`DEBUG`。

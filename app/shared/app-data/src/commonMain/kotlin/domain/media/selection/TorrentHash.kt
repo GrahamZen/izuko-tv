@@ -15,7 +15,7 @@ import me.him188.ani.datasources.api.topic.ResourceLocation
 /**
  * BT 资源是哪个种子 (infohash, 小写十六进制): 磁力链接里的 `btih` (十六进制或 Base32 两种写法统一成十六进制),
  * 或种子文件地址里的 40 位十六进制 (蜜柑的 `/Download/<日期>/<infohash>.torrent`). 认不出时为 null.
- * 选源面板合并几个站上的同一个种子照它认.
+ * 选源面板合并几个站上的同一个种子、选源服务合并同一个 BT 发布 ([SourceSelectionService.versions]) 都照它认.
  */
 fun torrentHashOf(media: Media): String? {
     val uri = media.download.uri

@@ -1020,6 +1020,7 @@ object TvRemoteControl {
             // 一起看: 进房间 / 离开 / 看状态, 见 RemoteTogether
             path == "api/together" || path.startsWith("api/together/") ->
                 RemoteTogether.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            path == RemoteDebugSelection.PATH -> RemoteDebugSelection.handle(player, request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 测试用的调试操作 (查改库、刷新收藏、切主页面), 有调试区的包才收, 见 RemoteDebugActions
             path.startsWith("api/debug/") ->
                 RemoteDebugActions.handle(request, navigator, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
