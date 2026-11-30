@@ -300,6 +300,12 @@
     - `Versions.kt`：版本与它的名字、类别、每集大小；`SelectorContexts.kt`：选源器的上下文（播放会话共用这一份）；
       `TorrentHash.kt`：BT 资源是哪个种子（选源面板与版本合并共用）。
     - 控制台调试接口：`ui-tv/.../ui/remote/RemoteDebugSelection.kt`。
+- 查询中心（`app/shared/app-data/src/commonMain/kotlin/domain/media/query/`，见 [查询中心](query-center.md)）：
+    - `QueryCenter.kt`：提交、合并、照存着的答、按站排队、位置失效当场重搜；`Query.kt`：查询、合并键、档。
+    - `QueryHolds.kt` / `SiteQueue.kt` / `SiteBudget.kt`：全局挡 / 按站排队 / 每站每小时的额度（播放的 `CoolingFetch` 也记账）。
+    - `QueryResultStore.kt`：存在缓存目录的结果；`LatestFeeds.kt`：全站最新列表；`QueryExecution.kt`：真发一次。
+    - `domain/media/fetch/FetchRequests.kt`：这一集的查询请求（播放会话与查询中心共用）。
+    - 控制台调试接口：`ui-tv/.../ui/remote/RemoteDebugQueries.kt`。
 
 ## 播放时使用的 Resolver
 

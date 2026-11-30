@@ -11,6 +11,8 @@ package me.him188.ani.app.domain.media.fetch
 
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveAddedShareMediaSource
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveMediaSource
+import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveShareSearchArguments
+import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveShareSearchMediaSource
 import me.him188.ani.app.domain.mediasource.directapi.DirectApiMediaSource
 import me.him188.ani.app.domain.mediasource.directapi.DirectApiMediaSourceArguments
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
@@ -22,18 +24,27 @@ import me.him188.ani.app.domain.mediasource.rule.RuleMediaSource
 import me.him188.ani.app.domain.mediasource.rule.RuleMediaSourceArguments
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSource
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSourceArguments
+import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.deserializeArgumentsOrNull
+import me.him188.ani.datasources.ikaros.IkarosMediaSource
+import me.him188.ani.datasources.jellyfin.BaseJellyfinMediaSource
 
 /**
  * [instance] 查的是哪个站 (冷却按站记, 见 [SiteCooling]): 两个源配的是同一个站时是同一个. 照源的配置里请求的地址认 host:
- * RSS / 网页抓取的搜索地址, 规则源 / JSON 接口 / 直链接口的根地址; 内置的源 (蜜柑、动漫花园…) 照它的站点地址
- * ([me.him188.ani.datasources.api.source.MediaSourceInfo.websiteUrl]). 认不出 host 的就是这个源自己 ([MediaSourceInstance.mediaSourceId]).
+ * RSS / 网页抓取 / 网盘分享搜索的搜索地址, 规则源 / JSON 接口 / 直链接口的根地址; 内置的源 (蜜柑、动漫花园) 照它的站点地址
+ * ([me.him188.ani.datasources.api.source.MediaSourceInfo.websiteUrl]). 认不出 host 的 (配置不全的第三方源) 就是这个源自己
+ * ([MediaSourceInstance.mediaSourceId]).
  *
- * 用用户账号查的源 (自己的网盘、加进网盘的分享) 为 null: 拒绝访问是账号的事, 不是站点在拦人, 不冷却.
+ * 没有站的为 null: 不冷却、不记每站的额度, 查询中心里一个源排一队.
+ * - 用用户账号查的源 (自己的网盘、加进网盘的分享、自己的媒体服务器 Jellyfin / Emby / Ikaros): 拒绝访问是账号的事, 不是站点在拦人;
+ * - 只查固定分享、不搜站点的网盘分享搜索源 (搜索地址空): 查的是网盘;
+ * - 本地缓存 ([MediaSourceKind.LocalCache]): 不联网.
  */
 fun siteOf(instance: MediaSourceInstance): String? {
     val source = instance.source
     if (source is CloudDriveMediaSource || source is CloudDriveAddedShareMediaSource) return null
+    if (source is BaseJellyfinMediaSource || source is IkarosMediaSource) return null
+    if (source.kind == MediaSourceKind.LocalCache) return null
     val config = instance.config
     val urls = when (instance.factoryId) {
         RssMediaSource.FactoryId -> listOfNotNull(config.deserializeArgumentsOrNull(RssMediaSourceArguments.serializer())?.searchConfig?.searchUrl)
@@ -43,6 +54,12 @@ fun siteOf(instance: MediaSourceInstance): String? {
         RuleMediaSource.FactoryId -> listOfNotNull(config.deserializeArgumentsOrNull(RuleMediaSourceArguments.serializer())?.rule?.baseUrl)
         JsonApiMediaSource.FactoryId -> listOfNotNull(config.deserializeArgumentsOrNull(JsonApiMediaSourceArguments.serializer())?.searchConfig?.baseUrl)
         DirectApiMediaSource.FactoryId -> listOfNotNull(config.deserializeArgumentsOrNull(DirectApiMediaSourceArguments.serializer())?.config?.baseUrl)
+        CloudDriveShareSearchMediaSource.FactoryId -> {
+            val searchUrl = config.deserializeArgumentsOrNull(CloudDriveShareSearchArguments.serializer())?.config?.searchUrl
+            if (searchUrl?.isBlank() == true) return null
+            listOfNotNull(searchUrl)
+        }
+
         else -> listOfNotNull(source.info.websiteUrl)
     }
     return urls.firstNotNullOfOrNull(::hostOf) ?: instance.mediaSourceId

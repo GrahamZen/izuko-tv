@@ -58,6 +58,7 @@ import me.him188.ani.app.data.repository.RepositoryRequestError
 import me.him188.ani.app.data.repository.RepositoryServiceUnavailableException
 import me.him188.ani.app.data.repository.RepositorySubjectNotAccessibleException
 import me.him188.ani.app.data.repository.RepositoryUnknownException
+import me.him188.ani.app.domain.media.query.SiteBudget
 import me.him188.ani.app.domain.media.selector.MediaSelectorSourceTiers
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveAuthException
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
@@ -202,6 +203,8 @@ class MediaSourceMediaFetcher(
     private val lookupContext: CoroutineContext = Dispatchers.Default,
     /** 站点在拦人时的冷却 (见 [CoolingFetch]); 为 null 时不冷却 */
     private val siteCooling: SiteCooling? = null,
+    /** 各站每小时的账 (见 [CoolingFetch]); 为 null 时不记 */
+    private val siteBudget: SiteBudget? = null,
 ) : MediaFetcher {
     private inner class MediaSourceResultImpl(
         override val instanceId: String,
@@ -560,7 +563,7 @@ class MediaSourceMediaFetcher(
                     kind = instance.source.kind,
                     config = config,
                     disabled = !instance.isEnabled,
-                    pagedSources = CoolingFetch(siteCooling, instance).let { cooling ->
+                    pagedSources = CoolingFetch(siteCooling, instance, siteBudget).let { cooling ->
                         this.request.map { cooling.fetch(it) { r -> instance.source.fetchWithSeriesName(r) } }
                     },
                     flowContext = flowContext,

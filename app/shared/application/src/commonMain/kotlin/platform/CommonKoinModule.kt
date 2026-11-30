@@ -149,6 +149,7 @@ import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.MediaSourceManagerImpl
 import me.him188.ani.app.domain.media.player.PlaybackActivity
+import me.him188.ani.app.domain.media.query.queryCenterModule
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceCodecManager
 import me.him188.ani.app.data.repository.media.MediaSourceInstanceRepository
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
@@ -238,6 +239,7 @@ fun KoinApplication.getCommonKoinModule(
 ) = listOf(
     useCaseModules(),
     repositoryModules(getContext, coroutineScope),
+    queryCenterModule(getContext, coroutineScope),
     otherModules(getContext, coroutineScope, enableMediaCache),
 )
 

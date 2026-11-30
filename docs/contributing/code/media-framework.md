@@ -97,6 +97,7 @@ APP 可能会有 50 个左右的 `MediaSource` 实例。
 > 更多 Media 相关文档：
 > - [播放失败与重试](media/playback-recovery.md)：数据源断了接着读、播放器重试、报错后换不换源
 > - [缓存](media/media-cache.md)
+> - [查询中心](media/query-center.md)：按站排队、合并、照存着的结果答、全局挡与每站额度，控制台与订阅向数据源要结果都经它
 > - [代码地图](media/media-code-map.md)：概念到具体类/函数/调用链的映射，改代码前建议阅读
 
 
