@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.media.cache.location
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -41,6 +42,25 @@ enum class MediaCacheLocationProblem {
     READ_ONLY,
 }
 
+/** 设置里选的缓存位置现在能不能放新缓存 (订阅的自动下载要等它能用) */
+enum class SelectedCacheLocationState {
+    /** 能用 (选的是内部存储时总是) */
+    READY,
+
+    /** 选的盘没接上 */
+    NOT_CONNECTED,
+
+    /** 选的盘接着, 但放不了新缓存 ([MediaCacheLocation.unusable]: 只读、FAT32) */
+    UNUSABLE,
+}
+
+/** 选了 [selected] (null = 内部存储)、现在接着 [locations] 时选的位置怎样 */
+fun selectedCacheLocationState(selected: String?, locations: List<MediaCacheLocation>): SelectedCacheLocationState {
+    if (selected == null) return SelectedCacheLocationState.READY
+    val location = locations.firstOrNull { it.id == selected } ?: return SelectedCacheLocationState.NOT_CONNECTED
+    return if (location.unusable == null) SelectedCacheLocationState.READY else SelectedCacheLocationState.UNUSABLE
+}
+
 /**
  * 缓存可以放在哪些位置. 外接盘插拔时 [locations] 跟着变: 盘不在时它上面的缓存不能播也不能下, 但记录照留,
  * 插回来接着用 —— 绝不能把「盘不在」当成「文件丢了」去删记录.
@@ -51,6 +71,12 @@ interface MediaCacheLocations {
 
     /** 新缓存放在哪个位置: 设置里选的盘接着且能用时是它, 否则是内部存储 */
     suspend fun locationForNewCache(): String?
+
+    /** 设置里选的位置现在能用 (选的是内部存储时总是能用): 自动下载要等它, 不落到内部存储 */
+    suspend fun selectedLocationReady(): Boolean = true
+
+    /** 设置里选的位置现在怎样 (见 [SelectedCacheLocationState]): 换了选的位置、盘接上或拔掉时跟着变 */
+    val selectedLocationState: Flow<SelectedCacheLocationState> get() = flowOf(SelectedCacheLocationState.READY)
 
     /** [id] 位置的缓存根目录; 那个盘没接上时为 `null` (内部存储总有) */
     fun rootOf(id: String?): SystemPath? = locations.value.firstOrNull { it.id == id }?.root

@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +59,8 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_details_torrent_state_downloading_metadata
 import me.him188.ani.app.ui.lang.cache_episode_download_failed
 import me.him188.ani.app.ui.lang.cache_episode_pause_download
+import me.him188.ani.app.ui.lang.cache_episode_problem_hours
+import me.him188.ani.app.ui.lang.cache_episode_problem_minutes
 import me.him188.ani.app.ui.lang.cache_episode_resume_download
 import me.him188.ani.app.ui.lang.cache_episode_status_awaiting_bt_service
 import me.him188.ani.app.ui.lang.cache_episode_status_location_moving
@@ -65,7 +68,9 @@ import me.him188.ani.app.ui.lang.cache_episode_status_location_reconnected
 import me.him188.ani.app.ui.lang.cache_episode_status_location_access_lost
 import me.him188.ani.app.ui.lang.cache_episode_status_location_unavailable
 import me.him188.ani.app.ui.lang.cache_episode_status_merging
+import me.him188.ani.app.ui.lang.cache_episode_status_no_torrent_info
 import me.him188.ani.app.ui.lang.cache_episode_status_paused
+import me.him188.ani.app.ui.lang.cache_episode_status_stalled
 import me.him188.ani.app.ui.lang.cache_episode_status_waiting_for_playback
 import me.him188.ani.app.ui.lang.cache_episode_watched_progress
 import me.him188.ani.app.ui.lang.cache_filter_status_finished
@@ -82,6 +87,9 @@ import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.delay
+import me.him188.ani.utils.platform.currentTimeMillis
+import kotlin.time.Duration.Companion.minutes
 
 /*
  * [CacheEpisodeRowFocusNote]
@@ -355,6 +363,8 @@ fun DownloadRow(
                             episode.isMerging -> stringResource(Lang.cache_episode_status_merging)
                             // BT 服务冷启动的十几秒里速度与进度都不动, 说清楚在等什么
                             episode.awaitingTorrentService -> stringResource(Lang.cache_episode_status_awaiting_bt_service)
+                            // 下载监督判出的问题: 等了多久、多久没进度
+                            episode.problem != null -> downloadProblemText(episode.problem)
                             // 拿到种子信息之前不知道下哪个文件, 速度一直是 0; 没人做种时一直停在这
                             episode.awaitingTorrentInfo -> stringResource(Lang.cache_details_torrent_state_downloading_metadata)
                             else -> episode.speedText
@@ -363,7 +373,11 @@ fun DownloadRow(
                             Text(
                                 it,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (episode.isFailed && !episode.locationUnavailable) MaterialTheme.colorScheme.error else Color.Unspecified,
+                                color = if ((episode.isFailed && !episode.locationUnavailable) || episode.problem != null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    Color.Unspecified
+                                },
                             )
                         }
                         // 合并中显示合并进度的估计; 估不出来时不显示百分比 (下载进度那时恒为 100%, 显示它是误导)
@@ -443,4 +457,26 @@ private fun cacheEpisodeMetaText(
     }
     return listOfNotNull(episode.detailedSizeText, sourceName, statusText, watchedText)
         .joinToString(" · ")
+}
+
+/** 下载行上那个问题的说法: 「无法获取种子信息，已等待 35 分钟」「下载停滞，2 小时没有进度」; 显示着时每分钟重算持续了多久 */
+@Composable
+private fun downloadProblemText(problem: DownloadItem.Problem): String {
+    val now by produceState(currentTimeMillis(), problem.sinceMillis) {
+        while (true) {
+            delay(1.minutes)
+            value = currentTimeMillis()
+        }
+    }
+    val minutes = ((now - problem.sinceMillis) / 60_000).coerceAtLeast(1).toInt()
+    val lasting = if (minutes < 60) {
+        stringResource(Lang.cache_episode_problem_minutes, minutes)
+    } else {
+        stringResource(Lang.cache_episode_problem_hours, minutes / 60)
+    }
+    val text = when (problem.kind) {
+        DownloadItem.Problem.Kind.NO_TORRENT_INFO -> Lang.cache_episode_status_no_torrent_info
+        DownloadItem.Problem.Kind.STALLED -> Lang.cache_episode_status_stalled
+    }
+    return stringResource(text, lasting)
 }

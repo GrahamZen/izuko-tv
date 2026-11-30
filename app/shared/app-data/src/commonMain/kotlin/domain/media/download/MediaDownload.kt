@@ -96,6 +96,9 @@ data class DownloadSnapshot(
     /** 没有权限读那里了 (见 [UnavailableMediaCache.accessLost]) */
     val locationAccessLost: Boolean = false,
 ) {
+    /** 所在的盘没接上、在搬、没权限、刚接回来正在恢复: 这一份下到哪了看不到 (状态报失败也不是下坏了) */
+    val locationUnreadable: Boolean get() = locationUnavailable || locationMoving || locationAccessLost || locationReconnected
+
     val isBusy: Boolean get() = operation != null
     val isMerging: Boolean get() = mergeProgress != null
 }

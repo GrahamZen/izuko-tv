@@ -146,6 +146,7 @@ import me.him188.ani.app.domain.media.cache.storage.TorrentMediaCacheStorage
 import me.him188.ani.app.domain.media.download.DownloadOperations
 import me.him188.ani.app.domain.media.download.DownloadSpaceGuard
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.download.supervisor.downloadSupervisorModule
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.MediaSourceManagerImpl
 import me.him188.ani.app.domain.media.player.PlaybackActivity
@@ -240,6 +241,7 @@ fun KoinApplication.getCommonKoinModule(
     useCaseModules(),
     repositoryModules(getContext, coroutineScope),
     queryCenterModule(getContext, coroutineScope),
+    downloadSupervisorModule(getContext, coroutineScope) { mediaCacheLocations() },
     otherModules(getContext, coroutineScope, enableMediaCache),
 )
 

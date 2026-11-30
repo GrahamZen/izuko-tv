@@ -81,7 +81,20 @@ data class DownloadItem(
     val locationMoving: Boolean = false,
     /** [locationUnavailable] 时其实是没有权限读那里了 (片库的「所有文件访问」被关掉) */
     val locationAccessLost: Boolean = false,
+    /** 下载监督判出的问题与它从几点开始 (见 DownloadSupervisor); 没有为 null */
+    val problem: Problem? = null,
 ) {
+    /** 从 [sinceMillis] 起出了 [kind] 的问题 */
+    data class Problem(val kind: Kind, val sinceMillis: Long) {
+        enum class Kind {
+            /** BT 等了很久还拿不到种子信息 */
+            NO_TORRENT_INFO,
+
+            /** 进度很久没动 */
+            STALLED,
+        }
+    }
+
     enum class Playability {
         PLAYABLE,
         INVALID_SUBJECT_EPISODE_ID,

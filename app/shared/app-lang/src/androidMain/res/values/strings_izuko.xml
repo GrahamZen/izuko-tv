@@ -815,6 +815,10 @@
     <string name="cache_episode_status_awaiting_bt_service">Waiting for BT service to start</string>
     <string name="cache_episode_status_location_unavailable">Drive not connected</string>
     <string name="cache_episode_status_location_access_lost">All files access is off</string>
+    <string name="cache_episode_status_no_torrent_info">No torrent info after %1$s</string>
+    <string name="cache_episode_status_stalled">Stalled: no progress for %1$s</string>
+    <string name="cache_episode_problem_minutes">%1$d min</string>
+    <string name="cache_episode_problem_hours">%1$d h</string>
     <string name="cache_episode_status_location_reconnected">Drive connected, restoring</string>
     <string name="cache_episode_status_location_moving">Moving to another drive</string>
     <!-- 正在播放同一集, 缓存停着等播放结束 -->

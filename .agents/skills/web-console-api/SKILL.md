@@ -1602,6 +1602,15 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 参数: `key`, 可选, 只看这个键的。
 - 返回: `{ok, entries[{at, key, urgency, event, detail}]}`。`event` 是 `Submitted` / `Merged` / `FromStore` / `NotAllowed` / `Held` / `Queued` / `Sent` / `Done` / `Failed` / `Cooling` / `Captcha` / `Relocated` / `Withdrawn`。
 
+### GET api/debug/downloads
+下载监督 (`DownloadSupervisor`, 见 docs/contributing/code/media/media-downloads.md「下载监督」) 眼里的各份下载。
+- 参数: `owner`, 可选, `subscription` = 只列订阅建的。
+- 返回: `{ok, deviceHold?, downloads[{cacheId, owner{kind, subjectId?, subscribedAt?}, subjectId?, episodeId?, mediaId, slot, presence, progress, totalBytes, finished, awaitingTorrentInfo, pausedForSpace, createdAt?, problem?{kind, since, minutes}}]}`。
+  `presence` 是 `PRESENT` / `UNREADABLE` (盘读不到或记录还在而列表里一时没有) / `PENDING` (刚建不到 2 分钟) / `GONE` (下载与记录都没了);
+  `problem.kind` 是 `NO_TORRENT_INFO` (BT 30 分钟拿不到种子信息) / `STALLED` (BT 2 小时、其余 30 分钟没进度) / `FAILED`, `since` 是起点 (这个进程里算), `minutes` 是到此刻多久;
+  `deviceHold` 是整机挡着新下载的原因 `STORAGE` / `LOW_SPACE`; `slot` 相同的是同一个种子。
+- 注意: 下载列表 15 秒内没读出来回 ok=false。`owner.kind` 是 `other` 的是用户自己建的或播放自动缓存的。
+
 ### POST api/debug/settings/open
 打开电视的设置页并落在某一类; 设置页已经开着就切到这一类。
 - 参数: `tab`, 必填, 分类名: `PROFILE`、`APPEARANCE`、`THEME`、`UPDATE`、`PLAYER`、`MEDIA_SOURCE`、`MEDIA_SELECTOR`、`PROXY`、`BT`、`STORAGE`、`SETTINGS_BACKUP`、`ABOUT`、`LOG`、`DEBUG`。

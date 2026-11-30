@@ -96,6 +96,40 @@ PikPak 恢复可用时，存储补回尚未恢复的记录，已有下载保留�
 页面通过 `DownloadOperationRunner` 提交操作并累计失败数，失败提示由页面单独收集这个计数显示，
 用户关闭提示后归零；它独立于页面状态流，页面关闭后不再统计。
 
+## 下载监督
+
+`DownloadSupervisor`（`domain/media/download/supervisor/`）替要下载的人（订阅）建、取消、删下载，给出每一份的归属、在不在、问题。
+它不判该不该下、同时下几集，那是要的人的事；播放时的让路照旧在缓存层（`PlaybackYieldingGate`、`TorrentPlaybackYield`）。
+
+- **命令**：都可以重复调，已经不在的当成功。
+  - `ensure(owner, subject, episode, media)`：这一集这一条资源已经有一份（谁建的都算）就给 `Exists(cacheId, owner)`，
+    没有就建；同一集同一条资源同时要两次只建一次。建不成按原因分：设备挡着给 `Held`（不算资源下不成），
+    别的给 `Failed(reason, attempts)`，`attempts` 是同一个人同一条资源连着建不成的次数（`DownloadProblems.CREATE_ATTEMPTS` 次该换一条）。
+  - `cancel(cacheId)`：停掉、删掉还没下完的；已经下完的不删，也当成功。
+  - `delete(cacheId)`：删掉，下完的也删。
+- **归属** `DownloadOwner`：`Subscription(subjectId, subscribedAtMillis)` 或 `Other`（用户自己建的、播放自动缓存的，没记归属的都是它）。
+  - 归属单存一份 `download_owners.json`（`DownloadOwners`），不写进缓存元数据：下载与它的持久记录都没了以后，还要认得出那一份是谁的。
+  - 清理不等用的人回话：`GONE` 的留 30 天自动清；`cancel` / `delete` 当场清；同一个人同一集新建了一份，那一集已经没了的几条一起清。
+  - 换设备时这个文件不搬（缓存不跟着搬）。
+- **在不在** `Presence`：
+  - `PRESENT`：在下载列表里。
+  - `UNREADABLE`：所在的盘没接上、在搬、没权限、刚接回来在恢复（`DownloadSnapshot.locationUnreadable`）；
+    或下载列表里一时没有而持久记录还在（BT 还没恢复）。不算删了。
+  - `PENDING`：刚建不到 2 分钟，记录还在异步写。
+  - `GONE`：下载列表里没有，持久记录也没了（在下载管理里删的、看过后删缓存的）。
+  - 各存储都读出首个列表以前（`MediaDownloadManager.loaded`）不出结果，不会把还在读的当成没了。
+- **问题** `DownloadProblem`，起点只在这个进程里算（重启后从这次看到它起算）：
+  - `NoTorrentInfo`：BT 30 分钟拿不到种子信息，从这次进程里第一次看到它在等种子信息的那一刻算。
+  - `Stalled`：BT 2 小时、其余 30 分钟进度没动；下完的、读不到的、暂停着的、因空间停着的不判。
+  - `Failed`：缓存层报失败（读不到的盘上报失败不算）。
+- **整机的挡** `deviceHold`：设置里选的缓存位置用不了（`MediaCacheLocations.selectedLocationState`）、
+  新缓存要放的位置空间不够（`DownloadSpaceGuard.LOW_SPACE_BYTES`）。建 BT 下载时 BT 服务连不上、建网盘下载时网盘要登录或空间满，由 `ensure` 当场报。
+- **名额键** `slotKey`：同一个种子（`torrentHashOf`）的几集是同一个，别的是这一份自己；同时下几集按它数。
+- 缓存管理页的下载行写问题与持续多久（「无法获取种子信息，已等待 35 分钟」「下载停滞，2 小时没有进度」），
+  经 `DownloadManagementViewModel` / `SubjectDownloadsPresenter` 的 `problems` 读 `DownloadSupervisor.problems`；
+  行里只带问题从几点开始（`DownloadItem.Problem.sinceMillis`），持续多久由下载行显示着时每分钟重算。
+- debug 包的控制台 `GET api/debug/downloads` 列各份的归属、在不在、问题与整机的挡（`ui-tv/.../ui/remote/RemoteDebugDownloads.kt`）。
+
 ## 页面接入
 
 一个条目的下载页状态与操作封装在 [SubjectDownloadsPresenter][presenter] 中，它不是 ViewModel：

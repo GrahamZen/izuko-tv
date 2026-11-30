@@ -98,6 +98,9 @@ class MediaDownloadManager(
     val downloads: StateFlow<List<MediaDownload>> =
         loadedDownloads.stateIn(backgroundScope, SharingStarted.Eagerly, emptyList())
 
+    /** 各存储都给出首个列表以后的下载列表 (同 [snapshots] 的时机): 还在读的时候不出, 不会被当成「一份都没有」 */
+    val loaded: Flow<List<MediaDownload>> get() = loadedDownloads
+
     init {
         if (playbackActivity != null) yieldToPlayback(playbackActivity)
         // 播放跟不上时别的 BT 下载停下让路

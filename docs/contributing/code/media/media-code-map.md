@@ -24,6 +24,9 @@
   聚合各存储的持久化视频下载，为每条记录维持稳定的 `MediaDownload` 实例（共享的进度快照与互斥的操作槽），
   提供快照观察、剧集下载状态、默认存储选择、创建与删除入口。添加下载的选源会话 `DownloadRequestSession`
   与批量操作 `DownloadOperations` 建立在它之上，详见 [下载管理](media-downloads.md)。
+- `DownloadSupervisor`（`app/shared/app-data/.../domain/media/download/supervisor/`）替要下载的人（订阅）建、取消、删下载，
+  给出每一份的归属（`DownloadOwners`，存 `download_owners.json`）、在不在、问题（`DownloadProblems`）与整机的挡，
+  详见 [下载管理 · 下载监督](media-downloads.md#下载监督)。
 - `MediaSourceManagerImpl`（`app/shared/app-data/.../domain/media/fetch/MediaSourceManager.kt`）
   加载所有 factory，从 `MediaSourceInstanceRepository` 恢复持久化的实例，注入本地缓存数据源，
   创建真正的 `MediaSourceInstance`。

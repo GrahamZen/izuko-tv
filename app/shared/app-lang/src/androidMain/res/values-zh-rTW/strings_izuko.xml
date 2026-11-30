@@ -627,6 +627,10 @@
     <string name="cache_episode_status_awaiting_bt_service">等待 BT 服務啟動</string>
     <string name="cache_episode_status_location_unavailable">所在的磁碟未連接</string>
     <string name="cache_episode_status_location_access_lost">「所有檔案存取權」被關閉了</string>
+    <string name="cache_episode_status_no_torrent_info">無法取得種子資訊，已等待 %1$s</string>
+    <string name="cache_episode_status_stalled">下載停滯，%1$s沒有進度</string>
+    <string name="cache_episode_problem_minutes">%1$d 分鐘</string>
+    <string name="cache_episode_problem_hours">%1$d 小時</string>
     <string name="cache_episode_status_location_reconnected">磁碟已連接，正在恢復</string>
     <string name="cache_episode_status_location_moving">正在移到其他磁碟</string>
     <!-- 正在播放同一集, 缓存停着等播放结束 -->
