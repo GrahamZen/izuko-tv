@@ -79,6 +79,7 @@ internal object RemoteDebugSelection {
         put("category", version.category.name)
         put("standing", version.standing.name)
         version.excludedBy?.let { put("excludedBy", it::class.simpleName) }
+        put("kindListed", version.kindListed)
         put("source", version.mediaSourceId)
         version.tier?.let { put("tier", it.value.toLong()) }
         version.episodeSizeBytes?.let { put("episodeSize", it) }

@@ -28,10 +28,10 @@ import kotlin.reflect.KClass
 
 /** 一个版本对这套偏好的结果 */
 enum class VersionStanding {
-    /** 满足偏好: 只按偏好挑也挑得出它里面的一条 (类别在「数据源类型的先后」里, 分辨率、字幕语言对得上) */
+    /** 满足偏好: 只按偏好挑也挑得出它里面的一条 (类别在「数据源类型的先后」里 ([Version.kindListed]), 分辨率、字幕语言对得上) */
     PREFERRED,
 
-    /** 没被排除, 但不满足偏好 */
+    /** 没被排除, 但不满足偏好: 类别不在「数据源类型的先后」里 ([Version.kindListed] 为 false), 或类别在而别的对不上 */
     NOT_PREFERRED,
 
     /** 这一集在这条线索上的资源都被选源器排除了 */
@@ -46,6 +46,8 @@ enum class VersionStanding {
  * @property media 这一集在这条线索上的资源, 选源器排好的先后 (被排除的在后)
  * @property best 这个版本里最想要的那条: 偏好内挑出来的; 没有就是没被排除的里排最前的; 全被排除时是最接近能用的那条 ([closestToUsable])
  * @property excludedBy 整个版本被排除时 [best] 的原因
+ * @property kindListed 这个版本的类别在这套偏好的「数据源类型的先后」里 (同 [VersionStanding.PREFERRED] 判类别的那一处, 见 KindOrder.allows);
+ *   先后不限、不归类的源都算在里面
  * @property episodeSizeBytes 一集多大: 合集按集数摊; 不知道大小为 null
  * @property batch [best] 是合集 (一个种子里几集)
  * @property latestEpisode 结果里这条线索上出到的最大一集 (含别的集的资源); 认不出集号为 null
@@ -62,6 +64,7 @@ data class Version(
     val best: Media,
     val standing: VersionStanding,
     val excludedBy: MediaExclusionReason?,
+    val kindListed: Boolean,
     val episodeSizeBytes: Long?,
     val batch: Boolean,
     val latestEpisode: EpisodeSort?,
