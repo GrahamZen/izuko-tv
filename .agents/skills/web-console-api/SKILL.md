@@ -1563,6 +1563,45 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 返回: `{ok, subjectId, episodeId, prefs, results, preferred?, best?{id, source, title, resolution, languages[]}, versions[]}`。`versions` 每项 `{name, category (BT/WEB/DRIVE), standing (PREFERRED/NOT_PREFERRED/EXCLUDED), excludedBy?, source, tier?, episodeSize?, batch, latest?, count, best{…}}`, 按偏好内、偏好外、已排除排; `preferred` 是只按偏好挑中的版本名, 没有时不给; `best` 是挑不出就兜底的那一条。
 - 注意: 没在播放回 ok=false「没有在播放」; 这一集还没读出来或还没开始查也回 ok=false。查到的源被暂停着时只用暂停前拿到的结果。
 
+### POST api/debug/queries/submit
+对查询中心 (`QueryCenter`, 见 docs/contributing/code/media/query-center.md) 提交一个查询。
+- 参数 (表单): `what`, 必填, `search` / `location` / `latest`; `source`, 数据源 id (`latest`、`search` 必填; `location` 不给时用这部记住的播放线索的源);
+  `subject`、`episode`, `search` / `location` 必填, 条目与剧集 id (请求同播放的建法: 港台名、用户改过的搜索名都带上);
+  `urgency`, 可选, `Interactive` (默认) / `Event` / `Periodic` / `Bulk`; `fresh=1`, 可选, 要此刻之后取的 (不给时存着的结果都算够新);
+  `wait`, 可选, 秒数, 等到这一次查完 (至多 120 秒) 再答 (`QueryCenter.answer`); 并进了早于要的时刻发出的那一次时, 等它查完再查的那一次, 前一次的失败不算。
+- 返回: `{ok, key, fetchedAfter, lineage?, state{…}}`。`state.state` 是 `Idle` / `Submitted` (提交了还没进队) / `Queued` (`position`) / `Running` (`media`, `sample[]`) /
+  `Done` (`fetchedAt`, `sent`; 搜索与位置有 `relocated`, `media`, `sample[{title, episodes?}]` 至多 20 条; `latest` 有 `newTitles`, `coverageMinutes?`, `titles[]`) /
+  `Failed` (`kind` = `Unreachable` / `Error`, `reason`) / `Cooling` (`until`) / `NeedsCaptcha` / `NotAllowed` (`reason`; 源标了不让后台查询而这次不是 `Interactive`) / `Held` (`hold`)。`sent=false` 是照存着的结果答的, 没发请求。
+- 注意: 同键在查的会并进去 (日志里记 `Merged`, 档取急的); `location` 要这部有记住的播放线索, 线索不在给的 `source` 上回 ok=false; 源打不开那个位置 (比如 JSON 接口源) 时当场改成同档的搜索 (`relocated:true`, 位置那一次不记次数)。数据源没启用时状态是 `Failed`。
+
+### GET api/debug/queries
+各查询此刻的状态。
+- 返回: `{ok, store{keys, bytes}, queries[{key, state, …}]}`, 从早到晚; 每项的状态字段同 submit 的 `state`。`store` 是存着的结果 (缓存目录的 `query-results/`) 占了几个键、多少字节。
+
+### GET api/debug/queries/sites
+启用着的源所在的各站。
+- 返回: `{ok, sites[{site, sources[], running, waiting, sentLastHour, coolingUntil?}]}`。`site` 是站 (没有站的是 `source:<id>`: 用账号查的源、自己的媒体服务器、只查固定分享的网盘分享搜索、本地缓存; 一个源一队, 不记次数);
+  `sentLastHour` 是这一小时真发的查询次数 (播放的查询也算, 上限 30, 最后 2 次留给 `Event` / `Interactive`)。
+
+### GET api/debug/queries/holds
+全局挡。
+- 返回: `{ok, networkAvailable, playingOnScreen, lowMemory, simulating[], drivesNeedingLogin[]}`。前三项是实际的输入 (不算模拟的)。
+
+### POST api/debug/queries/hold / POST api/debug/queries/release
+模拟一种全局挡 / 放开。
+- 参数: `kind`, 必填, `Offline` (全停) / `Playing` (停 `Bulk`) / `LowMemory` (停 `Bulk`)。
+- 返回: 同 `GET api/debug/queries/holds`。放开后等着的查询当场接着查。
+
+### POST api/debug/queries/forget
+丢掉存着的结果, 下次真查。
+- 参数: `key`, 可选, 查询的键 (submit 返回的 `key`); 不给时全丢。
+- 返回: ok/message。
+
+### GET api/debug/queries/log
+查询日志 (内存里最近 500 条)。
+- 参数: `key`, 可选, 只看这个键的。
+- 返回: `{ok, entries[{at, key, urgency, event, detail}]}`。`event` 是 `Submitted` / `Merged` / `FromStore` / `NotAllowed` / `Held` / `Queued` / `Sent` / `Done` / `Failed` / `Cooling` / `Captcha` / `Relocated` / `Withdrawn`。
+
 ### POST api/debug/settings/open
 打开电视的设置页并落在某一类; 设置页已经开着就切到这一类。
 - 参数: `tab`, 必填, 分类名: `PROFILE`、`APPEARANCE`、`THEME`、`UPDATE`、`PLAYER`、`MEDIA_SOURCE`、`MEDIA_SELECTOR`、`PROXY`、`BT`、`STORAGE`、`SETTINGS_BACKUP`、`ABOUT`、`LOG`、`DEBUG`。

@@ -173,6 +173,19 @@ class SourceContinuationsTest {
     }
 
     @Test
+    fun `only a source that opens subject pages can open the place of a web lineage`() = runTest {
+        val lineage = WebSourceLineage("site", "赛博朋克：边缘行者 第二季", "线路2", subjectUrl = pageUrl)
+        val source = PageSource(page = emptyList(), searched = emptyList())
+        assertTrue(pageContinuation(source).canOpen(lineage))
+        assertFalse(pageContinuation(source).canOpen(lineage.copy(subjectUrl = null)))
+        // 认不得条目页的源 (JSON 接口一类) 与停用了的源都打不开; 只看类型, 不发请求
+        val plain = TestMediaSource("site", mediaSourceId = "site", kind = MediaSourceKind.WEB)
+        assertFalse(WebSourceContinuation(flowOf(listOf(createTestMediaSourceInstance(plain)))).canOpen(lineage))
+        assertFalse(WebSourceContinuation(flowOf(listOf(createTestMediaSourceInstance(source, isEnabled = false)))).canOpen(lineage))
+        assertEquals(emptyList(), source.fetches)
+    }
+
+    @Test
     fun `web lineage without a subject page is not quick`() = runTest {
         val continuation = pageContinuation(PageSource(page = emptyList(), searched = emptyList()))
         assertFalse(continuation.isQuickToResolve(WebSourceLineage("site", "赛博朋克：边缘行者 第二季", "线路2")))

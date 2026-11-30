@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.data.repository.RepositoryRateLimitedException
+import me.him188.ani.app.domain.media.query.SiteBudget
+import me.him188.ani.app.domain.media.query.SiteBudgetTest
 import me.him188.ani.app.domain.mediasource.instance.createTestMediaSourceInstance
 import me.him188.ani.app.domain.mediasource.rule.SiteIpBlockedException
 import me.him188.ani.app.domain.mediasource.web.BlockReason
@@ -118,6 +120,18 @@ class CoolingFetchTest {
         assertNull(case.cooling.coolingUntil("test-source"))
         assertFailsWith<CancellationException> { case.fetch.fetch(request) { throw CancellationException("stop") } }
         assertNull(case.cooling.coolingUntil("test-source"))
+    }
+
+    @Test
+    fun `playback sends are recorded in the site budget but a cooling start sends nothing`() = runTest {
+        val budget = SiteBudget(SiteBudgetTest.MemoryStore(), clock = { 0 })
+        val cooled = Case(cooledUntil = 1.hours.inWholeMilliseconds)
+        val gated = CoolingFetch(cooled.cooling, cooled.instance, budget)
+        assertFailsWith<SiteCoolingException> { gated.fetch(request) { empty() } }
+        assertEquals(0, budget.usedOf("test-source"))
+        // 重查是真查: 记一次
+        gated.fetch(request) { empty() }.results.toList()
+        assertEquals(1, budget.usedOf("test-source"))
     }
 
     @Test

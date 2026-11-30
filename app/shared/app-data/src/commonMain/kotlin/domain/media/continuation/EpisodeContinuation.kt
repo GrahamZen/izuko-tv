@@ -45,6 +45,19 @@ interface EpisodeContinuation {
      * 只更新同一条线索的位置, 不换线索.
      */
     suspend fun updated(current: PlaybackLineage, playing: Media): PlaybackLineage? = null
+
+    /**
+     * [lineage] 记着的位置 (在线源记着的条目页、网盘的文件夹或分享) 上照 [request] 认出的线索上的资源: 只打开那一个位置, 不搜索
+     * (查询中心「照位置取」用; [request] 是整部时给出各集的). 不记位置的线索、那个数据源停用了为 null;
+     * 位置没了 (分享取消、文件夹删了) 为空; 打不开时抛出.
+     */
+    suspend fun mediaAt(lineage: PlaybackLineage, request: MediaFetchRequest): List<Media>? = null
+
+    /**
+     * [mediaAt] 打不打得开 [lineage] 记着的位置: 只看线索记没记位置、记下它的数据源 (启用着的) 是哪一类, 不联网.
+     * 为 false 时 [mediaAt] 给 null.
+     */
+    suspend fun canOpen(lineage: PlaybackLineage): Boolean = false
 }
 
 sealed interface LineageResolution {
@@ -98,4 +111,9 @@ class EpisodeContinuations(private val continuations: List<EpisodeContinuation>)
         val target = playing.continuationTarget
         return continuations.firstOrNull { it.owns(target) }?.updated(current, target)
     }
+
+    override suspend fun mediaAt(lineage: PlaybackLineage, request: MediaFetchRequest): List<Media>? =
+        continuations.firstNotNullOfOrNull { it.mediaAt(lineage, request) }
+
+    override suspend fun canOpen(lineage: PlaybackLineage): Boolean = continuations.any { it.canOpen(lineage) }
 }
