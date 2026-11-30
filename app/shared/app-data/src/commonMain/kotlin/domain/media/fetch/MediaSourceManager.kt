@@ -34,6 +34,7 @@ import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.media.download.MediaDownloadManager.Companion.LOCAL_FS_MEDIA_SOURCE_ID
+import me.him188.ani.app.domain.media.query.SiteBudget
 import me.him188.ani.app.domain.media.selector.MediaSelectorSourceTiers
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceCodecManager
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceDecodeException
@@ -248,6 +249,7 @@ class MediaSourceManagerImpl(
     private val webSourceIdentityRegistry: WebSourceIdentityRegistry by inject()
     /** 站点在拦人时的冷却 (见 [SiteCooling]); 没注册时 (单测) 不冷却 */
     private val siteCooling: SiteCooling? by lazy { getKoin().getOrNull() }
+    private val siteBudget: SiteBudget? by lazy { getKoin().getOrNull() }
     private val clientProvider: HttpClientProvider by inject()
     private val codecManager: MediaSourceCodecManager by inject()
 
@@ -335,6 +337,7 @@ class MediaSourceManagerImpl(
             sourceTiers = { sourceTiers.replayCache.firstOrNull() },
             rememberedSourceOf = rememberedSourceLookup(),
             siteCooling = siteCooling,
+            siteBudget = siteBudget,
         )
     }
     override val webVideoMatcherLoader: MediaSourceWebVideoMatcherLoader = MediaSourceWebVideoMatcherLoader(
