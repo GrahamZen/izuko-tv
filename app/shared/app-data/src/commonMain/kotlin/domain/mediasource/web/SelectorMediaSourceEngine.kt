@@ -116,6 +116,8 @@ data class SelectorSearchQuery(
     val ovaSubject: Boolean = false,
     /** 条目所依附的本篇: 本篇的页上只留本条目的集 (见 [asEpisodesOf]) */
     val hostWork: MediaFetchHostWork? = null,
+    /** 见 [MediaFetchRequest.fetchedAfter]: 搜索缓存里记着的条目页早于它时重开这一页, 不从缓存出, 也不重新搜索 */
+    val fetchedAfter: Long? = null,
 )
 
 /**
