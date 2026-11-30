@@ -394,6 +394,12 @@ class RuleMediaSource(
             for (cache in caches) {
                 // 写缓存时名字表可能还没读进来, 那时认不出的别的作品的页也开了: 按现在的认部再判一次, 在线搜也不会开它
                 if (plan.identify(cache.webSubjectInfo.name) == SubjectMatch.OTHER) continue
+                // 同网页抓取数据源: 要新的而这一页记下得更早, 重开记住的这一页, 不从缓存出, 也不重新搜索
+                val refreshAfter = query.fetchedAfter
+                if (refreshAfter != null && cache.cachedAt < refreshAfter) {
+                    addAll(reopenedPage(cache.webSubjectInfo, query, subjectId, probe, notBefore = refreshAfter) ?: return null)
+                    continue
+                }
                 val episodes = cache.webEpisodeInfos.asEpisodesOf(query)
                 // 同网页抓取数据源: 页面没有已上映的最新一集时, 有当前这一集、又只查这一集才照用, 否则整个重搜 (不跳过它只用别的页)
                 if (episodes.findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) == null &&
@@ -411,6 +417,36 @@ class RuleMediaSource(
             return null
         }
         return media
+    }
+
+    /**
+     * 重开搜索缓存里记着的条目页 [subject] (站点回应记忆里早于 [notBefore] 的不用), 写回缓存, 给出这一页的资源; 打不开为 null.
+     */
+    private suspend fun reopenedPage(
+        subject: WebSearchSubjectInfo,
+        query: SelectorSearchQuery,
+        subjectId: Int?,
+        probe: SelectorEpisodeProbe,
+        notBefore: Long,
+    ): List<DefaultMedia>? {
+        val episodes = try {
+            repository.siteMemory.page(
+                mediaSourceId, subject.fullUrl, rule.searchCacheTtlMillis.milliseconds,
+                isFresh = { it.findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) != null },
+                notBefore = notBefore,
+            ) { episodesOf(subject.fullUrl) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BlockedException) {
+            throw e
+        } catch (e: SiteIpBlockedException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn(e) { "RuleMediaSource '$mediaSourceId': failed to reopen subject page ${subject.fullUrl}" }
+            null
+        } ?: return null
+        repository.addCache(subjectId, mediaSourceId, query.subjectName, subject, episodes, sourceCacheTtl = rule.searchCacheTtlMillis.milliseconds)
+        return selectorEngine.selectFilteredMedia(episodes, matchConfig, query, mediaSourceId, subject.name)
     }
 
     /**
