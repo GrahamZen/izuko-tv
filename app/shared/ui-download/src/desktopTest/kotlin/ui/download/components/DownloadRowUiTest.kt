@@ -30,10 +30,14 @@ import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
 import me.him188.ani.app.ui.lang.cache_details_torrent_state_downloading_metadata
 import me.him188.ani.app.ui.lang.cache_episode_pause_download
+import me.him188.ani.app.ui.lang.cache_episode_problem_hours
+import me.him188.ani.app.ui.lang.cache_episode_problem_minutes
 import me.him188.ani.app.ui.lang.cache_episode_status_awaiting_bt_service
 import me.him188.ani.app.ui.lang.cache_episode_status_location_access_lost
 import me.him188.ani.app.ui.lang.cache_episode_status_location_unavailable
 import me.him188.ani.app.ui.lang.cache_episode_status_merging
+import me.him188.ani.app.ui.lang.cache_episode_status_no_torrent_info
+import me.him188.ani.app.ui.lang.cache_episode_status_stalled
 import me.him188.ani.app.ui.lang.cache_management_more_actions
 import me.him188.ani.app.ui.lang.cache_subject_delete
 import me.him188.ani.app.ui.lang.Lang
@@ -41,6 +45,7 @@ import me.him188.ani.app.ui.lang.cache_episode_watched_progress
 import me.him188.ani.app.ui.lang.cache_filter_status_finished
 import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.utils.platform.annotations.TestOnly
+import me.him188.ani.utils.platform.currentTimeMillis
 import org.jetbrains.compose.resources.getString
 
 @OptIn(TestOnly::class)
@@ -163,6 +168,49 @@ class DownloadRowUiTest {
         }
         onNodeWithText(fetchingInfo, useUnmergedTree = true).assertExists()
         onNodeWithText(awaiting, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `status slot says how long a torrent waited for its info and how long a download stalled`() = runAniComposeUiTest {
+        // 起点在 35 分 30 秒前: 跑测试的这一会儿还算 35 分钟
+        val now = currentTimeMillis()
+        var episode by mutableStateOf(
+            createTestDownloadItem(1, initialState = DownloadStatus.IN_PROGRESS).copy(
+                awaitingTorrentInfo = true,
+                problem = DownloadItem.Problem(DownloadItem.Problem.Kind.NO_TORRENT_INFO, sinceMillis = now - 35 * 60_000L - 30_000L),
+            ),
+        )
+        val noInfo = runBlocking {
+            getString(Lang.cache_episode_status_no_torrent_info, getString(Lang.cache_episode_problem_minutes, 35))
+        }
+        val stalled = runBlocking {
+            getString(Lang.cache_episode_status_stalled, getString(Lang.cache_episode_problem_hours, 2))
+        }
+        setContent {
+            ProvideCompositionLocalsForPreview {
+                DownloadRow(
+                    episode = episode,
+                    mediaSourceInfoProvider = null,
+                    selectionMode = false,
+                    selected = false,
+                    onToggleSelected = {},
+                    onEnterSelection = {},
+                    onPlay = {},
+                    onResume = {},
+                    onPause = {},
+                    onDelete = {},
+                    onViewDetail = null,
+                )
+            }
+        }
+        // 等了 30 分钟以上: 不再只写「正在获取种子信息」
+        onNodeWithText(noInfo, useUnmergedTree = true).assertExists()
+
+        runOnIdle {
+            episode = createTestDownloadItem(2, initialState = DownloadStatus.IN_PROGRESS)
+                .copy(problem = DownloadItem.Problem(DownloadItem.Problem.Kind.STALLED, sinceMillis = now - 2 * 60 * 60_000L - 5 * 60_000L))
+        }
+        onNodeWithText(stalled, useUnmergedTree = true).assertExists()
     }
 
     @Test

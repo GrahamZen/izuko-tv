@@ -17,6 +17,7 @@ import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.download.DownloadSnapshot
+import me.him188.ani.app.domain.media.download.supervisor.DownloadProblem
 import me.him188.ani.app.tools.Progress
 import me.him188.ani.app.tools.toProgress
 import me.him188.ani.datasources.api.EpisodeSort
@@ -72,6 +73,20 @@ class DownloadRowTest {
         assertTrue(snapshot.copy(awaitingTorrentService = true).toDownloadItem(null, null).awaitingTorrentService)
         assertFalse(snapshot.toDownloadItem(null, null).awaitingTorrentInfo)
         assertTrue(snapshot.copy(awaitingTorrentInfo = true).toDownloadItem(null, null).awaitingTorrentInfo)
+    }
+
+    @Test
+    fun `supervisor problems become row problems with when they started`() {
+        assertEquals(
+            DownloadItem.Problem(DownloadItem.Problem.Kind.NO_TORRENT_INFO, sinceMillis = 60),
+            DownloadProblem.NoTorrentInfo(sinceMillis = 60).toItemProblem(),
+        )
+        assertEquals(
+            DownloadItem.Problem(DownloadItem.Problem.Kind.STALLED, sinceMillis = 10),
+            DownloadProblem.Stalled(sinceMillis = 10).toItemProblem(),
+        )
+        // 下载失败由状态写
+        assertEquals(null, DownloadProblem.Failed(sinceMillis = 10).toItemProblem())
     }
 
     @Test
