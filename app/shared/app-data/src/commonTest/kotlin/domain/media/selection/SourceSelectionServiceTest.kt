@@ -178,6 +178,33 @@ class SourceSelectionServiceTest {
     }
 
     @Test
+    fun `a version outside the category order is told apart from one missing only on resolution`() = runTest {
+        val good = media("喵萌")
+        val low = media("低清组", resolution = "480P")
+        val web = media("线路1", sourceId = "web", kind = MediaSourceKind.WEB, title = "孤独摇滚 02")
+        val result = versions(good, low, web, preferences = preferences(order = listOf(SourceCategory.BT))).associateBy { it.name }
+
+        val preferred = assertNotNull(result["喵萌 1080P 简中繁中"])
+        assertEquals(VersionStanding.PREFERRED, preferred.standing)
+        assertEquals(true, preferred.kindListed)
+        // 类别在先后里, 只是分辨率对不上
+        val missing = assertNotNull(result["低清组 480P 简中繁中"])
+        assertEquals(VersionStanding.NOT_PREFERRED, missing.standing)
+        assertEquals(true, missing.kindListed)
+        // 类别不在先后里
+        val outside = assertNotNull(result["在线站 · 线路1"])
+        assertEquals(VersionStanding.NOT_PREFERRED, outside.standing)
+        assertEquals(false, outside.kindListed)
+    }
+
+    @Test
+    fun `with no category order every version is listed`() = runTest {
+        val web = media("线路1", sourceId = "web", kind = MediaSourceKind.WEB, title = "孤独摇滚 02")
+        val result = versions(media("喵萌"), web, preferences = preferences(order = emptyList()))
+        assertEquals(listOf(true, true), result.map { it.kindListed })
+    }
+
+    @Test
     fun `other episodes only tell how far a lineage has got`() = runTest {
         val ep2 = media("喵萌")
         val ep3 = media("喵萌", episodes = EpisodeRange.single(EpisodeSort(3)))
