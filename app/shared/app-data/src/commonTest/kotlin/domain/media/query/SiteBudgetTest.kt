@@ -71,4 +71,27 @@ class SiteBudgetTest {
         restarted.recordSent("dmhy.org")
         assertEquals(29, case.store.state?.sent?.get("dmhy.org")?.size)
     }
+
+    @Test
+    fun `clearing a site lets it send again and counting goes on`() = runTest {
+        val case = Case()
+        suspend fun send(site: String, times: Int) = repeat(times) {
+            case.budget.recordSent(site)
+            case.now += 1.minutes.inWholeMilliseconds
+        }
+        send("site-a", 30)
+        send("site-b", 1)
+        assertNotNull(case.budget.blockedUntil("site-a", Urgency.Interactive))
+        // 只清一个站: 别的站照旧
+        assertEquals(1, case.budget.clear("site-a"))
+        assertNull(case.budget.blockedUntil("site-a", Urgency.Bulk))
+        assertEquals(1, case.budget.usedOf("site-b"))
+        // 清了以后照常记数, 记进文件
+        send("site-a", 2)
+        assertEquals(2, case.budget.usedOf("site-a"))
+        assertEquals(2, case.store.state?.sent?.get("site-a")?.size)
+        // 不给站时全清
+        assertEquals(2, case.budget.clear())
+        assertEquals(emptyMap(), case.budget.usage())
+    }
 }
