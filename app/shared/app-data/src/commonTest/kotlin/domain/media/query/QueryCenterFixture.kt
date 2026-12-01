@@ -38,10 +38,14 @@ import me.him188.ani.datasources.api.source.TestHttpMediaSource
 import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.datasources.api.topic.ResourceLocation
 
-/** 存在内存里的「文件」, 重启 ([QueryCenterFixture.restarted]) 时照旧在 */
+/** 存在内存里的「文件」, 重启 ([QueryCenterFixture.restarted]) 时照旧在; [readGate] 不为 null 时读文件等它 (读盘慢) */
 internal class MemoryFiles : QueryResultStore.Files {
     val files = LinkedHashMap<String, String>()
-    override suspend fun read(name: String): String? = files[name]
+    var readGate: CompletableDeferred<Unit>? = null
+    override suspend fun read(name: String): String? {
+        readGate?.await()
+        return files[name]
+    }
     override suspend fun write(name: String, text: String) {
         files[name] = text
     }

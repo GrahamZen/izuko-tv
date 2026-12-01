@@ -66,6 +66,46 @@ class QueryCenterTest {
     }
 
     @Test
+    fun `a stricter query merged while the store is read is not answered with the older result`() = runTest {
+        val fixture = QueryCenterFixture(this)
+        fixture.center.submit(search(fetchedAfter = 0))
+        advanceUntilIdle()
+        advanceTimeBy(1.minutes)
+        // 后台的那一次还在读存着的结果 (存着的够它用), 用户这时按了刷新: 要晚于此刻
+        val readGate = CompletableDeferred<Unit>()
+        fixture.files.readGate = readGate
+        fixture.center.submit(search(fetchedAfter = 0, urgency = Urgency.Periodic))
+        runCurrent()
+        val refreshedAt = fixture.clock()
+        val refresh = async { fixture.center.answer(search(fetchedAfter = refreshedAt, urgency = Urgency.Interactive)) }
+        runCurrent()
+        fixture.files.readGate = null
+        readGate.complete(Unit)
+        advanceUntilIdle()
+        // 照并进来的里最严的判: 存着的那份不够新, 真查
+        val done = refresh.await().done()
+        assertEquals(true, done.sent)
+        assertTrue(done.fetchedAt >= refreshedAt)
+        assertEquals(2, fixture.fetches)
+    }
+
+    @Test
+    fun `a stricter query merged into one held is carried into the source request`() = runTest {
+        val fixture = QueryCenterFixture(this)
+        advanceTimeBy(1.minutes)
+        fixture.playing.value = true
+        val state = fixture.center.submit(search(fetchedAfter = 0, urgency = Urgency.Bulk))
+        runCurrent()
+        assertEquals(QueryState.Held(QueryHold.Playing), state.value)
+        // 用户按的并进来: 一起发, 源拿到的是更晚的那个时刻 (内容缓存早于它就重开)
+        val refreshedAt = fixture.clock()
+        fixture.center.submit(search(fetchedAfter = refreshedAt, urgency = Urgency.Interactive))
+        runCurrent()
+        assertEquals(1, fixture.fetches)
+        assertEquals(refreshedAt, fixture.lastRequest?.fetchedAfter)
+    }
+
+    @Test
     fun `a user query merged into one waiting for the budget is sent at once`() = runTest {
         val fixture = QueryCenterFixture(this)
         // 这一小时只剩留给急的那两次
