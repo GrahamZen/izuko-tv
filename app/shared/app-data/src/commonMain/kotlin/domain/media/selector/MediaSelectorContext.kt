@@ -58,7 +58,8 @@ data class MediaSelectorContext(
     val unplayableCacheMediaIds: Set<String>? = emptySet(),
     /**
      * 各数据源的类别 (按 mediaSourceId, 见 [SourceCategory.of]), 「数据源类型的先后」照它分 (见 [KindOrder]); 不在里面的源不归类、不受限制.
-     * `null` = 不知道 (测试、预览), 按 [me.him188.ani.datasources.api.Media.kind] 认. 不算进 [allFieldsLoaded].
+     * `null` = 不知道 (测试、预览), 按 [me.him188.ani.datasources.api.Media.kind] 认. [MediaSelectorContextFlowProducer] 等它读出来才发,
+     * 它发的 (除了 [Initial]) 都带着类别; 所以不用算进 [allFieldsLoaded].
      */
     val sourceCategories: Map<String, SourceCategory>? = null,
 ) {
@@ -153,7 +154,9 @@ class MediaSelectorContextFlowProducer(
         .combine(unplayableCacheMediaIds.onStart<Set<String>?> { emit(null) }) { context, ids ->
             context.copy(unplayableCacheMediaIds = ids)
         }
-        .combine(sourceCategories.onStart { emit(null) }) { context, categories ->
+        // 类别不先垫 null: 读出来之前除了 Initial 不发. 否则数据源列表到了、「数据源先后」先进来的那一刻
+        // allFieldsLoaded 已经成立而类别还不知道, 选源照资源的 kind 认 (网盘当在线), 「数据源类型的先后」判错
+        .combine(sourceCategories) { context, categories ->
             context.copy(sourceCategories = categories)
         }
         .onStart {

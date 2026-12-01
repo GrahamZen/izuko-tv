@@ -9,6 +9,9 @@
 
 package me.him188.ani.app.domain.media.selection
 
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -19,6 +22,7 @@ import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
 import me.him188.ani.app.data.models.subject.TestSubjectCollections
 import me.him188.ani.app.domain.episode.SubjectEpisodeInfoBundle
+import me.him188.ani.app.domain.media.continuation.DriveShareLineage
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
 import me.him188.ani.app.domain.media.continuation.LineageResolution
 import me.him188.ani.app.domain.media.continuation.PlaybackLineage
@@ -29,7 +33,10 @@ import me.him188.ani.app.domain.media.createTestMediaProperties
 import me.him188.ani.app.domain.media.selector.DefaultMediaSelector
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
 import me.him188.ani.app.domain.media.selector.MediaSelectorContext
+import me.him188.ani.app.domain.media.selector.MediaSelectorContextFlowProducer
+import me.him188.ani.app.domain.media.selector.MediaSelectorSourceTiers
 import me.him188.ani.app.domain.media.selector.SourceCategory
+import me.him188.ani.app.domain.mediasource.clouddrive.DriveShareLocation
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.Media
@@ -195,6 +202,36 @@ class SourceSelectionServiceTest {
         val outside = assertNotNull(result["在线站 · 线路1"])
         assertEquals(VersionStanding.NOT_PREFERRED, outside.standing)
         assertEquals(false, outside.kindListed)
+    }
+
+    @Test
+    fun `the categories of the sources are waited for before versions are graded`() = runTest {
+        // 刚起来: 上下文里别的都有了, 各源的类别晚一会儿才读出来. 网盘的源照资源的 kind 是在线, 先拿没有类别的上下文判就成了「不在先后里」
+        val drive = media("分享", sourceId = "drive", kind = MediaSourceKind.WEB, title = "孤独摇滚 02")
+        val lateCategories = flow {
+            delay(1.seconds)
+            emit(mapOf("dmhy" to SourceCategory.BT, "drive" to SourceCategory.DRIVE))
+        }
+        val service = SourceSelectionService(
+            contexts = { _, _ ->
+                MediaSelectorContextFlowProducer(
+                    subjectCompleted = flowOf(false),
+                    mediaSourcePrecedence = flowOf(listOf("dmhy", "drive")),
+                    subjectSeriesInfo = flowOf(SubjectSeriesInfo.Fallback),
+                    subjectInfoFlow = flowOf(context.subjectInfo!!),
+                    episodeInfoFlow = flowOf(context.episodeInfo!!),
+                    mediaSourceTiersFlow = flowOf(MediaSelectorSourceTiers.Empty),
+                    sourceCategories = lateCategories,
+                ).flow
+            },
+            continuation = Continuation { DriveShareLineage(it.mediaSourceId, "孤独摇滚", DriveShareLocation("s", "", "分享", "孤独摇滚", listOf("孤独摇滚"))) },
+            sourceNames = { mapOf("drive" to "网盘分享") },
+            computeContext = coroutineContext[ContinuationInterceptor]!!,
+        )
+        val version = assertNotNull(service.versions(input(drive), preferences(order = listOf(SourceCategory.DRIVE)))).single()
+        assertEquals(SourceCategory.DRIVE, version.category)
+        assertEquals(true, version.kindListed)
+        assertEquals(VersionStanding.PREFERRED, version.standing)
     }
 
     @Test
