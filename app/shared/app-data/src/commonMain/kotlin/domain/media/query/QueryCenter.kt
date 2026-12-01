@@ -69,11 +69,18 @@ class QueryCenter internal constructor(
         var submitted = false
     }
 
-    /** 在查的一次; 并进来的查询都等它的 [waiting] */
-    private class Running(urgency: Urgency, val waiting: Waiting) {
+    /**
+     * 在查的一次; 并进来的查询都等它的 [waiting].
+     *
+     * @property fetchedAfter 等它的里面最严的「要晚于」: 还没定下照什么答 ([answersAt] 为 null) 时并进来更晚的就推后, 判存着的够不够新、
+     *   给源的请求都照它
+     * @property answersAt 这一次答的结果是几点的: 照存着的答时是那一份查的时刻, 真发时是发的时刻; 还没定下为 null. 在锁里定,
+     *   定下以后要求比它晚的不再并进来, 排到查完再查的那一次
+     */
+    private class Running(urgency: Urgency, var fetchedAfter: Long, val waiting: Waiting) {
         /** 档: 并进来更急的就提高 */
         val urgency = MutableStateFlow(urgency)
-        var sentAt: Long? = null
+        var answersAt: Long? = null
         lateinit var job: Job
     }
 
@@ -94,7 +101,8 @@ class QueryCenter internal constructor(
 
     /**
      * 提交 [query] 并等这一次到头, 给出到头的状态 ([QueryState.isSettled]); 被撤回 ([withdraw]) 时为 [QueryState.Idle].
-     * 并进在查的那一次时等它; 那一次发得早于 [Query.fetchedAfter] 时等它查完再查的那一次, 不拿前一次的结果.
+     * 并进在查的那一次时等它 (还没定下照什么答的, 带上这一次的 [Query.fetchedAfter]); 那一次答的结果早于它时等查完再查的那一次,
+     * 不拿前一次的结果.
      *
      * 等的协程被取消时, 这一次再没人经 [answer] 等着、也没有经 [submit] 交来的, 就撤掉 (还没发的不发); 别人还在等时只是自己不等了.
      */
@@ -118,13 +126,15 @@ class QueryCenter internal constructor(
         val key = query.key
         val state = stateLocked(key)
         val current = running[key] ?: return state.asStateFlow() to startLocked(query, state, Waiting())
-        val sentAt = current.sentAt
-        val waiting = if (sentAt == null || sentAt >= query.fetchedAfter) {
+        val answersAt = current.answersAt
+        val waiting = if (answersAt == null || answersAt >= query.fetchedAfter) {
             if (query.urgency < current.urgency.value) current.urgency.value = query.urgency
+            // 还没定下照什么答: 带上这一次的「要晚于」, 不拿早于它的结果答
+            if (answersAt == null && query.fetchedAfter > current.fetchedAfter) current.fetchedAfter = query.fetchedAfter
             log.add(key, query.urgency, QueryLog.Event.Merged, "into the running one")
             current.waiting
         } else {
-            // 在查的那一次发得早于这次要的时刻: 查完再查一次
+            // 在查的那一次答的结果早于这次要的时刻: 查完再查一次
             val followUp = followUps[key]?.let { FollowUp(it.query.merged(query), it.waiting) } ?: FollowUp(query, Waiting())
             followUps[key] = followUp
             log.add(key, query.urgency, QueryLog.Event.Merged, "will run again after the running one")
@@ -152,7 +162,7 @@ class QueryCenter internal constructor(
         log.add(key, query.urgency, QueryLog.Event.Submitted, "fetchedAfter=${query.fetchedAfter}")
         // 等着的人别把上一次的结果当成这一次的
         state.value = QueryState.Submitted
-        val entry = Running(query.urgency, waiting)
+        val entry = Running(query.urgency, query.fetchedAfter, waiting)
         running[key] = entry
         entry.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -235,7 +245,11 @@ class QueryCenter internal constructor(
     private suspend fun process(query: Query, state: MutableStateFlow<QueryState>, entry: Running) {
         val key = query.key
         val stored = if (query.what is QueryWhat.Latest) null else store.get(key)
-        if (stored != null && stored.fetchedAt >= query.fetchedAfter) {
+        // 读存着的那一会儿里可能并进来要求更晚的: 照此刻最严的判, 判定了就在锁里定下照它答
+        val fromStore = stored != null && synchronized(lock) {
+            (stored.fetchedAt >= entry.fetchedAfter).also { fresh -> if (fresh) entry.answersAt = stored.fetchedAt }
+        }
+        if (stored != null && fromStore) {
             state.value = QueryState.Done(stored.toResult(), stored.fetchedAt, sent = false)
             log.add(key, entry.urgency.value, QueryLog.Event.FromStore, "fetchedAt=${stored.fetchedAt}, ${stored.media.size} media")
             return
@@ -291,10 +305,14 @@ class QueryCenter internal constructor(
                 if (held || cooled) return@run null
                 if (site != null) budget.recordSent(site)
                 val sentAt = clock()
-                synchronized(lock) { entry.sentAt = sentAt }
+                // 发的这一刻定下: 带上此刻最严的「要晚于」(源里的内容缓存早于它时重开位置)
+                val sending = synchronized(lock) {
+                    entry.answersAt = sentAt
+                    query.copy(fetchedAfter = entry.fetchedAfter)
+                }
                 state.value = QueryState.Running(emptyList())
                 log.add(key, now, QueryLog.Event.Sent)
-                sentAt to execution.run(query, instance, site) { partial -> state.value = QueryState.Running(partial) }
+                sentAt to execution.run(sending, instance, site) { partial -> state.value = QueryState.Running(partial) }
             } ?: continue
             val (sentAt, outcome) = attempt
             if (outcome is QueryExecution.Outcome.DriveLogin) driveId = outcome.driveId
@@ -364,7 +382,7 @@ class QueryCenter internal constructor(
         val request = query.requestOrNull() ?: return true
         val urgency = entry.urgency.value
         log.add(key, urgency, QueryLog.Event.Relocated, reason)
-        val search = Query(query.sourceId, QueryWhat.Search(request), query.fetchedAfter, urgency)
+        val search = Query(query.sourceId, QueryWhat.Search(request), synchronized(lock) { entry.fetchedAfter }, urgency)
         log.add(key, urgency, QueryLog.Event.Merged, "searching ${search.key} instead")
         val settled = answer(search)
         state.value = when (settled) {
