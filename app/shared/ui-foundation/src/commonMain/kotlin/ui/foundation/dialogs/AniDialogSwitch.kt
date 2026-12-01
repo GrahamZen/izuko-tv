@@ -88,10 +88,12 @@ internal expect fun DialogWindowSwitchTransition(role: DialogSwitchRole)
  * 弹窗换弹窗的宿主: 此刻开着 [current] 那一个 ([content] 画它, 里面是一个弹窗窗口; null = 都不开). [current] 从一个换成另一个时两个窗口都留着:
  * 新的不播进场动画、画出第一帧后撤掉旧的, 旧的撤的时候不播退场动画; 从没有到有、从有到没有照常. 返回 (换回原来那一个) 同样是一次换.
  * 新的迟迟画不出来 (内容没开窗口、外壳没套 [DialogWindowSwitchScope]) 时等 [DIALOG_SWITCH_TIMEOUT] 也撤掉旧的.
- * [current] 按相等认是不是同一个 (同一个不算换).
+ * [current] 按相等认是不是同一个 (同一个不算换). 放在外面一层 [AniDialogSwitch] 的一个里面时 (如通知中心换成的确认弹窗, 它自己又在几页之间换),
+ * 这一层没在换的时候开着的那个照外面那一层给的角色 (外面换进来、换走的是它).
  */
 @Composable
 fun <K : Any> AniDialogSwitch(current: K?, content: @Composable (K) -> Unit) {
+    val outer = LocalDialogSwitchRole.current
     val state = remember { DialogSwitchState<K>() }
     val leaving = state.update(current)
     if (leaving != null && current != null) {
@@ -107,7 +109,7 @@ fun <K : Any> AniDialogSwitch(current: K?, content: @Composable (K) -> Unit) {
             val role = when {
                 item == leaving -> state.leavingRole()
                 leaving != null -> state.entering()
-                else -> DialogSwitchRole.Normal
+                else -> outer
             }
             CompositionLocalProvider(LocalDialogSwitchRole provides role) {
                 content(item)
