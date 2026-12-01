@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.ui.foundation.dialogs.AniDialogSwitch
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
@@ -244,54 +245,59 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         TvNotices.returnTo.value = TvNoticeDialogState(current.fresh, key, index, tab = current.tab)
         destination.navigate(navigator)
     }
-    // 一条的操作开的弹窗: 通知弹窗先收起, 关掉它照 tvNoticeReopenAt 重新打开 (那一条刚处理掉了的落回原来的位置; 刚处理掉的是最后一条通知时不再打开空列表).
+    // 一条的操作开的弹窗换掉通知弹窗 (去做另一件事: 换窗口时两边都不播动画、不空一下, 见 AniDialogSwitch), 关掉它照 tvNoticeReopenAt 换回通知弹窗
+    // (那一条刚处理掉了的落回原来的位置; 刚处理掉的是最后一条通知时不再打开空列表, 照常关掉).
     // 里面再跳页面同操作本身是页面的: 回来时通知弹窗重新打开、停在打开这个弹窗的那一条
-    val shownOverlay = overlay
-    if (shownOverlay != null) {
-        val from = overlayFrom
-        val overlayHost = remember(shownOverlay, from, current) {
-            TvNoticeOverlayHost(scope) { page ->
-                overlay = null
-                if (from != null) {
-                    openPageFromDialog(page, from.key, from.index)
-                } else {
-                    TvNotices.close()
-                    page.navigate(navigator)
+    AniDialogSwitch(overlay ?: TvNoticeListWindow) { shown ->
+        if (shown is TvNoticeDestination.Dialog) {
+            val from = overlayFrom
+            val overlayHost = remember(shown, from, current) {
+                TvNoticeOverlayHost(scope) { page ->
+                    overlay = null
+                    if (from != null) {
+                        openPageFromDialog(page, from.key, from.index)
+                    } else {
+                        TvNotices.close()
+                        page.navigate(navigator)
+                    }
                 }
             }
-        }
-        CompositionLocalProvider(LocalTvNoticeOverlayHost provides overlayHost) {
-            shownOverlay.content {
-                overlay = null
-                tvNoticeReopenAt(from, current)
+            CompositionLocalProvider(LocalTvNoticeOverlayHost provides overlayHost) {
+                shown.content {
+                    overlay = null
+                    tvNoticeReopenAt(from, current)
+                }
             }
+        } else {
+            TvNoticeDialog(
+                items.orEmpty(),
+                current,
+                tabs = TvNotices.tabs,
+                onAction = { index, item, action ->
+                    // 在这一条上做了操作: 算读过
+                    TvNotices.markReadKeys(listOf(item.key))
+                    when (val destination = action.destination) {
+                        is TvNoticeDestination.Dialog -> {
+                            overlay = destination
+                            overlayFrom = TvNoticeOverlayFrom(index, item.key, item.actions.indexOf(action))
+                        }
+
+                        is TvNoticeDestination.Page -> openPageFromDialog(destination, item.key, index)
+
+                        // 当场做完, 留在列表 (做完弹的提示由它自己给)
+                        is TvNoticeDestination.Run -> scope.launch { destination.run(toaster) }
+                    }
+                },
+                onRead = { key -> TvNotices.markReadKeys(listOf(key)) },
+                onSelectTab = { id, intoList, focusKey -> TvNotices.selectTab(id, intoList, focusKey) },
+                onDismiss = { TvNotices.close() },
+            )
         }
-        return
     }
-    TvNoticeDialog(
-        items.orEmpty(),
-        current,
-        tabs = TvNotices.tabs,
-        onAction = { index, item, action ->
-            // 在这一条上做了操作: 算读过
-            TvNotices.markReadKeys(listOf(item.key))
-            when (val destination = action.destination) {
-                is TvNoticeDestination.Dialog -> {
-                    overlay = destination
-                    overlayFrom = TvNoticeOverlayFrom(index, item.key, item.actions.indexOf(action))
-                }
-
-                is TvNoticeDestination.Page -> openPageFromDialog(destination, item.key, index)
-
-                // 当场做完, 留在列表 (做完弹的提示由它自己给)
-                is TvNoticeDestination.Run -> scope.launch { destination.run(toaster) }
-            }
-        },
-        onRead = { key -> TvNotices.markReadKeys(listOf(key)) },
-        onSelectTab = { id, intoList, focusKey -> TvNotices.selectTab(id, intoList, focusKey) },
-        onDismiss = { TvNotices.close() },
-    )
 }
+
+/** [AniDialogSwitch] 里通知弹窗本身那一个 (另一个是一条的操作开的弹窗) */
+private object TvNoticeListWindow
 
 /**
  * 横幅上按确定: 这一批都在同一个签里看 (只有一条, 或都是反馈回复这种在别的签里看的, 见 [TvNoticeKind.tab]) 时开到那个签、焦点在第一条那一行;

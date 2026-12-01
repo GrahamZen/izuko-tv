@@ -139,7 +139,7 @@ sealed interface TvNoticeDestination {
     /** 跳到一个页面; 在那页按返回回到首页时通知弹窗重新打开. */
     class Page(val navigate: (AniNavigator) -> Unit) : TvNoticeDestination
 
-    /** 在通知弹窗上叠一个弹窗, 关掉回到列表. */
+    /** 换成一个弹窗 (通知弹窗收起, 换窗口不播动画), 关掉回到列表. */
     class Dialog(val content: @Composable (onDismiss: () -> Unit) -> Unit) : TvNoticeDestination
 
     /** 当场做完的一件事 (如重新搜索): 做完弹一条提示, 留在列表. */
