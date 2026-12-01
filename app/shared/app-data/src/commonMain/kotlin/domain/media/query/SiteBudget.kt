@@ -81,6 +81,23 @@ class SiteBudget internal constructor(
     /** [site] 最近一小时真发了几次 */
     suspend fun usedOf(site: String): Int = usage()[site] ?: 0
 
+    /**
+     * 清掉记的次数, 只给调试用 (控制台 `api/debug/queries/budget/reset`: 走查一条接一条重订同几部, 一小时就会把额度用完): [site] 给了只清这一个站,
+     * 不给全清. 冷却不在这里. 清了以后照常记数. 返回清了几个站 (这一小时真发过的).
+     */
+    suspend fun clear(site: String? = null): Int {
+        load()
+        val now = clock()
+        return lock.withLock {
+            val recent = mutableSent.value.mapValues { (_, times) -> times.filter { it > now - HOUR } }.filterValues { it.isNotEmpty() }
+            val cleared = if (site == null) recent.keys else recent.keys.filter { it == site }.toSet()
+            val next = recent - cleared
+            mutableSent.value = next
+            store.write(SiteBudgetState(next))
+            cleared.size
+        }
+    }
+
     private suspend fun load() {
         if (loaded) return
         lock.withLock {

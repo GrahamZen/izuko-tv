@@ -32,6 +32,7 @@ import me.him188.ani.app.domain.media.query.QueryKey
 import me.him188.ani.app.domain.media.query.QueryResult
 import me.him188.ani.app.domain.media.query.QueryState
 import me.him188.ani.app.domain.media.query.QueryWhat
+import me.him188.ani.app.domain.media.query.SiteBudget
 import me.him188.ani.app.domain.media.query.Urgency
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.datasources.api.Media
@@ -53,6 +54,8 @@ import kotlin.time.Duration.Companion.seconds
  * - `GET api/debug/queries/holds`: 全局挡的输入 (网络、播放页、内存)、模拟着的挡、要登录的网盘.
  * - `POST api/debug/queries/hold` / `…/release` `kind=Offline|Playing|LowMemory`: 模拟这种挡 / 放开.
  * - `POST api/debug/queries/forget` `[key=<键>]`: 不要这个键存着的结果 (不给时全不要), 下次真查.
+ * - `POST api/debug/queries/budget/reset` `[site=<站>]`: 清掉站点额度记的次数 ([SiteBudget.clear]; 不给时全清), 走查一条接一条重订同几部时用;
+ *   冷却不在这里清. 答清了几个站.
  * - `GET api/debug/queries/log[?key=<键>]`: 查询日志 (给了键只看这个键的).
  */
 internal object RemoteDebugQueries {
@@ -82,6 +85,7 @@ internal object RemoteDebugQueries {
                 "/hold" -> if (post) simulate(request.formFields()["kind"], on = true) else null
                 "/release" -> if (post) simulate(request.formFields()["kind"], on = false) else null
                 "/forget" -> if (post) forget(request.formFields()["key"]) else null
+                "/budget/reset" -> if (post) resetBudget(request.formFields()["site"]) else null
                 "/log" -> if (post) null else log(request.queryParam("key"))
                 else -> null
             }
@@ -188,6 +192,11 @@ internal object RemoteDebugQueries {
     private suspend fun forget(key: String?): JsonObject {
         center.forget(key?.let(::keyOf))
         return result(true, if (key == null) "forgot all" else "forgot $key")
+    }
+
+    private suspend fun resetBudget(site: String?): JsonObject = buildJsonObject {
+        put("ok", true)
+        put("cleared", KoinPlatform.getKoin().get<SiteBudget>().clear(site))
     }
 
     private fun log(key: String?): JsonObject = buildJsonObject {

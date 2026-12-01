@@ -1597,6 +1597,11 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 参数: `key`, 可选, 查询的键 (submit 返回的 `key`); 不给时全丢。
 - 返回: ok/message。
 
+### POST api/debug/queries/budget/reset
+清掉站点额度 (`SiteBudget`, 每站每小时 30 次) 记的次数, 走查一条接一条重订同几部时用 (不清的话十来条就把额度用完, 之后的选版本都答不了)。
+- 参数: `site`, 可选, 只清这一个站 (同 `GET api/debug/queries/sites` 的 `site`); 不给时全清。冷却不在这里清。
+- 返回: `{ok, cleared}`, `cleared` 是清了几个站 (这一小时真发过的)。
+
 ### GET api/debug/queries/log
 查询日志 (内存里最近 500 条)。
 - 参数: `key`, 可选, 只看这个键的。
