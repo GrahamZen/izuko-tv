@@ -10,7 +10,7 @@
 package me.him188.ani.app.ui.notice
 
 /*
- * 一条的操作开的弹窗 (TvNoticeDestination.Dialog) 开着时通知弹窗收起 (同一时刻只有一层面板, 见 TvNoticeHost); 关掉它以后通知弹窗照这里重新打开.
+ * 一条的操作开的弹窗 (TvNoticeDestination.Dialog) 换掉通知弹窗 (同一时刻只有一层面板, 换窗口不播动画, 见 TvNoticeHost); 关掉它以后照这里换回通知弹窗.
  */
 
 /** 一条的操作开的弹窗是从哪开的: 列表里第 [index] 条、键 [key]、它的第 [action] 颗操作 (-1 = 不知道) */

@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -71,6 +70,7 @@ import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.navigation.ChatGroups
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.app_icon
+import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
@@ -151,7 +151,7 @@ fun TvWhatsNewSettingsPage(onDismiss: () -> Unit) {
 
 @Composable
 private fun WhatsNewWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(
+    AniDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {

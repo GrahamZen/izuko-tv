@@ -24,6 +24,7 @@ import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
+import me.him188.ani.app.ui.foundation.dialogs.DialogWindowSwitchScope
 
 /**
  * M3 [AlertDialog] 的统一入口, 参数与它一一对应. 焦点导航之外就是 [AlertDialog] 本身 (容器色 [aniDialogContainerColor]
@@ -78,9 +79,9 @@ fun AniAlertDialog(
         AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = {
-                // 压暗只能在对话框自己的窗口里调 (见 DialogWindowDimAmount); confirmButton 是唯一必有的插槽
+                // 压暗只能在对话框自己的窗口里调 (见 DialogWindowDimAmount); confirmButton 是唯一必有的插槽. 弹窗换弹窗时不播窗口动画 (见 AniDialogSwitch)
                 DialogWindowDimAmount(CENTERED_PANEL_WINDOW_DIM)
-                confirmButton()
+                DialogWindowSwitchScope(confirmButton)
             },
             // modifier 落在包住对话框面板、与它一样大的那层上: 底色画在面板后面, 描边叠在上面.
             // 对话框是独立窗口: 遥控器的播放/暂停与全局长按接回主窗口 (见 tvOverlayWindowKeys)
