@@ -58,7 +58,7 @@ internal actual fun DialogWindowSwitchTransition(role: DialogSwitchRole) {
             val choreographer = Choreographer.getInstance()
             // 画出来了: 下一帧 (这一帧显示出来) 藏起换走的面板, 再下一帧报
             val afterFrame = Choreographer.FrameCallback {
-                if (!disposed) role.handoff.hideLeaving?.invoke()
+                if (!disposed) role.handoff.hide()
                 choreographer.postFrameCallback { if (!disposed) role.onShown() }
             }
             val listener = object : ViewTreeObserver.OnPreDrawListener {

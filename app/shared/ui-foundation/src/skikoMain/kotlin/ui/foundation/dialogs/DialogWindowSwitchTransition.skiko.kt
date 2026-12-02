@@ -19,7 +19,7 @@ internal actual fun DialogWindowSwitchTransition(role: DialogSwitchRole) {
     if (role is DialogSwitchRole.Entering) {
         LaunchedEffect(role) {
             withFrameNanos {}
-            role.handoff.hideLeaving?.invoke()
+            role.handoff.hide()
             role.onShown()
         }
     }

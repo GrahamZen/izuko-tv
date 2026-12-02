@@ -128,6 +128,35 @@ class AniDialogSwitchTest {
     }
 
     @Test
+    fun `a nested switch before its first window shows still finishes the outer one`() = runAniComposeUiTest {
+        mainClock.autoAdvance = false
+        var outer by mutableStateOf("a")
+        var inner by mutableStateOf("b1")
+        setContent {
+            AniDialogSwitch(outer) { key ->
+                AniDialogSwitch(if (key == "b") inner else key) { item ->
+                    val role = LocalDialogSwitchRole.current
+                    SideEffect { roles[item] = role }
+                    DisposableEffect(item) { onDispose { roles.remove(item) } }
+                }
+            }
+        }
+        frame()
+        outer = "b"
+        frame()
+        assertIs<DialogSwitchRole.Leaving>(roles["a"])
+        assertIs<DialogSwitchRole.Entering>(roles["b1"])
+        // b1 还没画出来, 里面就换成了 b2: b2 画出来时外面那一次一起办完, 不等超时
+        inner = "b2"
+        frame()
+        assertIs<DialogSwitchRole.Leaving>(roles["b1"])
+        val entering = assertIs<DialogSwitchRole.Entering>(roles["b2"])
+        entering.onShown()
+        frame()
+        assertEquals(mapOf("b2" to DialogSwitchRole.Normal), roles.toMap())
+    }
+
+    @Test
     fun `dialog windows hand over once the new one has drawn a frame`() = runAniComposeUiTest {
         mainClock.autoAdvance = false
         var current by mutableStateOf<String?>("a")

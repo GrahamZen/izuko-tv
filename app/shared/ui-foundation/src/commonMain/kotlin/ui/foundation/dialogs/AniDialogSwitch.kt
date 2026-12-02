@@ -32,12 +32,18 @@ import kotlin.time.Duration.Companion.seconds
  */
 
 /**
- * 一次换: 换走的那一个窗口登记怎么藏起它的面板 ([hideLeaving]: 窗口与压暗留着, 只是面板不画), 换进来的画出第一帧后照它藏起,
- * 免得两个面板叠着多露几帧 (旧的被新窗口的压暗压着, 像一层暗影).
+ * 一次换: 换走的那一个窗口登记怎么藏起它的面板 ([hideLeaving]: 窗口与压暗留着, 只是面板不画), 换进来的画出第一帧后照它藏起 ([hide]),
+ * 免得两个面板叠着多露几帧 (旧的被新窗口的压暗压着, 像一层暗影). 套在外面一层还没换完的那一次里时 ([parent]), 连外面换走的一起藏.
  */
 @Stable
-class DialogSwitchHandoff internal constructor() {
+class DialogSwitchHandoff internal constructor(private val parent: DialogSwitchHandoff? = null) {
     internal var hideLeaving: (() -> Unit)? = null
+
+    /** 藏起换走的面板: 这一次的, 与外面那一层同时在换的 */
+    internal fun hide() {
+        hideLeaving?.invoke()
+        parent?.hide()
+    }
 }
 
 /** [AniDialogSwitch] 里一个弹窗窗口此刻的角色 (见 [DialogWindowSwitchScope]) */
@@ -89,13 +95,15 @@ internal expect fun DialogWindowSwitchTransition(role: DialogSwitchRole)
  * 新的不播进场动画、画出第一帧后撤掉旧的, 旧的撤的时候不播退场动画; 从没有到有、从有到没有照常. 返回 (换回原来那一个) 同样是一次换.
  * 新的迟迟画不出来 (内容没开窗口、外壳没套 [DialogWindowSwitchScope]) 时等 [DIALOG_SWITCH_TIMEOUT] 也撤掉旧的.
  * [current] 按相等认是不是同一个 (同一个不算换). 放在外面一层 [AniDialogSwitch] 的一个里面时 (如通知中心换成的确认弹窗, 它自己又在几页之间换),
- * 这一层没在换的时候开着的那个照外面那一层给的角色 (外面换进来、换走的是它).
+ * 这一层没在换的时候开着的那个照外面那一层给的角色 (外面换进来、换走的是它); 外面那一次还没换完这一层就换了 (换进来的那个还没画出来又换成了别的),
+ * 这一层换进来的那个画出来时连外面那一次一起办完 (藏起外面换走的面板、报外面画出来了), 不等外面超时.
+ * [content] 给的每一个都要当场开窗口: 先不开窗口的 (等一会儿才出的转圈) 别交进来, 那时 [current] 给 null, 换走的照旧留着直到新的画出来.
  */
 @Composable
 fun <K : Any> AniDialogSwitch(current: K?, content: @Composable (K) -> Unit) {
     val outer = LocalDialogSwitchRole.current
     val state = remember { DialogSwitchState<K>() }
-    val leaving = state.update(current)
+    val leaving = state.update(current, outer)
     if (leaving != null && current != null) {
         val switch = state.switch
         LaunchedEffect(switch) {
@@ -126,6 +134,7 @@ internal class DialogSwitchState<K : Any> {
     private var shown: K? = null
     private var leaving: K? = null
     private var handoff = DialogSwitchHandoff()
+    private var outerEntering: DialogSwitchRole.Entering? = null
     private var enteringRole: DialogSwitchRole.Entering? = null
     private var leavingRole: DialogSwitchRole.Leaving? = null
 
@@ -137,12 +146,14 @@ internal class DialogSwitchState<K : Any> {
     private var settledSwitch by mutableIntStateOf(0)
 
     /** 宿主此刻要开 [current]: 从一个换成另一个记下换走的那一个 (之前还没撤掉的换走的直接撤). 返回还留着的换走的那一个. 在组合里调 */
-    fun update(current: K?): K? {
+    fun update(current: K?, outer: DialogSwitchRole = DialogSwitchRole.Normal): K? {
         if (current != shown) {
             leaving = if (shown != null && current != null) shown else null
             shown = current
             switch++
-            handoff = DialogSwitchHandoff()
+            // 外面那一层这一次还没换完: 这一次换进来的画出来时连它一起办 (见 AniDialogSwitch)
+            outerEntering = outer as? DialogSwitchRole.Entering
+            handoff = DialogSwitchHandoff(parent = outerEntering?.handoff)
             enteringRole = null
             leavingRole = null
         }
@@ -154,7 +165,11 @@ internal class DialogSwitchState<K : Any> {
     fun entering(): DialogSwitchRole.Entering {
         enteringRole?.let { return it }
         val switch = switch
-        return DialogSwitchRole.Entering(handoff) { settle(switch) }.also { enteringRole = it }
+        val outer = outerEntering
+        return DialogSwitchRole.Entering(handoff) {
+            settle(switch)
+            outer?.onShown()
+        }.also { enteringRole = it }
     }
 
     /** 这一次换走的那一个的角色 */
