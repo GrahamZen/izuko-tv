@@ -9,11 +9,13 @@
 
 package me.him188.ani.app.ui.foundation.tv
 
+import androidx.compose.animation.core.FloatAnimationSpec
 import androidx.compose.animation.core.FloatDecayAnimationSpec
 import androidx.compose.animation.core.FloatSpringSpec
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
@@ -25,9 +27,11 @@ import kotlin.math.sign
  *   越拉越沉, 最多挪一个视口. 往回拖时先收拉出去的那截, 收完再滚内容.
  * - **弹回** ([spring]): 临界阻尼弹簧, 推的是「手指拉过头多少」, 画面照橡皮筋跟着. 拉着松手、速度朝里或不动: [RELEASE_STIFFNESS],
  *   越过边界就停下, 剩下的速度接着甩内容. 甩到头、往外甩着松手: [BOUNCE_STIFFNESS], 带着那一刻的速度先冲出去再回来.
+ * - **横排卡片行落位** ([rowLanding]、[rowLandingSpec]): 竖着滚的页面里的横排行不照上面的减速滑, 松手按手速落到一张卡的左缘贴着行首的位置,
+ *   1 秒内停稳 (同 App Store 横排的「停在组的起点」、Material 轮播的「甩完贴到最近一张」).
  *
- * 原生列表 (ui-tv 的 TvNativeTouchScroll) 与 Compose 列表 ([tvTouchFlingBehavior]、TV 根部给的 [tvTouchScroll]) 共用这里的数.
- * 电视上不用 (没有手指拖动与甩动); iPad 上 Compose 本来就是这一套, 也不用.
+ * 原生列表 (ui-tv 的 TvNativeTouchScroll) 与 Compose 列表 ([tvTouchFlingBehavior]、TV 根部给的 [tvTouchScroll]、横排行的
+ * [rememberTvRowLandingFlingBehavior]) 共用这里的数. 电视上不用 (没有手指拖动与甩动); iPad 上 Compose 本来就是前三条, 只用横排行落位.
  */
 object TvTouchScrollPhysics {
     /** UIScrollView.DecelerationRate.normal: 每过一毫秒速度乘这么多. */
@@ -107,6 +111,76 @@ object TvTouchScrollPhysics {
     /** 刚度 [stiffness] 的临界阻尼弹簧. */
     fun spring(stiffness: Float): FloatSpringSpec =
         FloatSpringSpec(dampingRatio = 1f, stiffness = stiffness, visibilityThreshold = SPRING_VISIBILITY_THRESHOLD)
+
+    /** 横排卡片行松手时按手速往前看多远 (秒): 落点预估 = 速度 × 它 (页面的减速是速度 × 约 0.5 秒), 再取最近的停位. */
+    const val ROW_PROJECTION_SECONDS: Float = 0.3f
+
+    /**
+     * 横排卡片行松手 (速度 [velocity], px/s, 往行尾滚为正) 落在哪: 返回还要滚多远 (px, 带符号; 0 = 就停在这里) —— 离落点预估
+     * (速度 × [ROW_PROJECTION_SECONDS]) 最近的停位, 不出两头. 甩得够快 (不慢于 [minFlingVelocity]) 而落点预估出了两头时返回 null:
+     * 照页面那样甩出去 ([flingDecay]), 到头冲出去再弹回.
+     */
+    fun rowLanding(velocity: Float, stops: TvRowStops, minFlingVelocity: Float): Float? {
+        val projected = velocity * ROW_PROJECTION_SECONDS
+        if (abs(velocity) >= minFlingVelocity && (projected > stops.max || projected < stops.min)) return null
+        if (stops.step <= 0f) return 0f
+        val n = ((projected - stops.phase) / stops.step).roundToInt()
+        val onCard = (stops.phase + n * stops.step).coerceIn(stops.min, stops.max)
+        // 尽头不一定正好是一张卡贴着行首 (行尾留白), 它更近就停在尽头
+        return listOf(onCard, stops.min, stops.max).minBy { abs(it - projected) }
+    }
+
+    /** 顺着手的方向落位最短多久 (秒). */
+    const val ROW_LANDING_MIN_SECONDS: Float = 0.2f
+
+    /** 顺着手的方向落位最长多久 (秒). */
+    const val ROW_LANDING_MAX_SECONDS: Float = 0.8f
+
+    /** 往回落 (停位在手的反方向) 或松手时几乎没速度时落位要多久 (秒). */
+    const val ROW_SETTLE_SECONDS: Float = 0.4f
+
+    /**
+     * 横排卡片行落位的动画 (从此刻滚到 [rowLanding] 给的停位): 三次 Hermite 曲线 —— 起步速度就是松手的速度 (接得上手指), 到停位时速度正好 0,
+     * 时长有限 (不像减速曲线拖着长尾巴). 时长: 顺着手的方向落 = 2 × 距离 / 速度 (同样距离匀减速停下要的时间), 限在
+     * [ROW_LANDING_MIN_SECONDS]..[ROW_LANDING_MAX_SECONDS]; 往回落或几乎没速度 = [ROW_SETTLE_SECONDS] (往前带一点再回来).
+     */
+    val rowLandingSpec: FloatAnimationSpec = RowLandingSpec
+}
+
+/**
+ * 横排卡片行此刻的停位 (px, 列表滚动方向为正 = 往行尾滚; 各卡等宽等距): 再滚 [phase] + n·[step] (n 为整数) 时正好有一张卡的左缘贴在行首停靠线上;
+ * 最多往回滚到 [min] (≤ 0, 第一张贴在停靠线上)、往前滚到 [max] (≥ [min], 滚到底). 两头也算停位.
+ */
+class TvRowStops(val phase: Float, val step: Float, val min: Float, val max: Float)
+
+/** 见 [TvTouchScrollPhysics.rowLandingSpec]. */
+private object RowLandingSpec : FloatAnimationSpec {
+    private fun seconds(distance: Float, velocity: Float): Float =
+        if (distance * velocity > 0f) {
+            (2f * distance / velocity).coerceIn(TvTouchScrollPhysics.ROW_LANDING_MIN_SECONDS, TvTouchScrollPhysics.ROW_LANDING_MAX_SECONDS)
+        } else {
+            TvTouchScrollPhysics.ROW_SETTLE_SECONDS
+        }
+
+    override fun getDurationNanos(initialValue: Float, targetValue: Float, initialVelocity: Float): Long =
+        (seconds(targetValue - initialValue, initialVelocity) * 1e9f).toLong()
+
+    override fun getValueFromNanos(playTimeNanos: Long, initialValue: Float, targetValue: Float, initialVelocity: Float): Float {
+        val distance = targetValue - initialValue
+        val d = seconds(distance, initialVelocity)
+        val u = (playTimeNanos / 1e9f / d).coerceIn(0f, 1f)
+        // h10 (起点切线) × 时长 × 起步速度 + h01 (终点) × 距离; 终点切线为 0
+        val h10 = u * u * u - 2f * u * u + u
+        val h01 = -2f * u * u * u + 3f * u * u
+        return initialValue + h10 * d * initialVelocity + h01 * distance
+    }
+
+    override fun getVelocityFromNanos(playTimeNanos: Long, initialValue: Float, targetValue: Float, initialVelocity: Float): Float {
+        val distance = targetValue - initialValue
+        val d = seconds(distance, initialVelocity)
+        val u = (playTimeNanos / 1e9f / d).coerceIn(0f, 1f)
+        return initialVelocity * (3f * u * u - 4f * u + 1f) + distance / d * (6f * u - 6f * u * u)
+    }
 }
 
 /** UIScrollView 的减速 (同 Compose Multiplatform 的 CupertinoScrollDecayAnimationSpec): 剩下的路不到半像素就停. */

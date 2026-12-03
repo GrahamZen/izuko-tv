@@ -21,6 +21,8 @@ import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.Stable
@@ -110,6 +112,54 @@ private class TvTouchFlingBehavior(private val minVelocity: Float) : FlingBehavi
             velocityLeft
         }
     }
+}
+
+/**
+ * 横排卡片行 (竖着滚的页面里的 LazyRow, 各卡等宽等距) 的 flingBehavior: 松手按手速落到一张卡的左缘贴着行首 (contentPadding 的起点) 的位置,
+ * 1 秒内停稳 ([TvTouchScrollPhysics.rowLanding]、[TvTouchScrollPhysics.rowLandingSpec]; 同原生横排行). 松手没速度也落 (Compose 拖完总会调甩动).
+ * 落点预估出了两头照 [tvTouchFlingBehavior] 甩出去, 到头交给拉过头的效果冲出去再弹回.
+ */
+@Composable
+fun rememberTvRowLandingFlingBehavior(state: LazyListState): FlingBehavior {
+    val fallback = tvTouchFlingBehavior()
+    val density = LocalDensity.current.density
+    return remember(state, fallback, density) {
+        TvRowLandingFlingBehavior(state, fallback, TvTouchScrollPhysics.MIN_FLING_VELOCITY_DP * density)
+    }
+}
+
+private class TvRowLandingFlingBehavior(
+    private val state: LazyListState,
+    private val fallback: FlingBehavior,
+    private val minVelocity: Float,
+) : FlingBehavior {
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        val distance = state.layoutInfo.rowStops()?.let { TvTouchScrollPhysics.rowLanding(initialVelocity, it, minVelocity) }
+            ?: return with(fallback) { performFling(initialVelocity) }
+        if (abs(distance) < 0.5f) return 0f
+        withContext(UnscaledMotion) {
+            var last = 0f
+            AnimationState(initialValue = 0f, initialVelocity = initialVelocity).animateTo(distance, TvTouchScrollPhysics.rowLandingSpec) {
+                val delta = value - last
+                val consumed = scrollBy(delta)
+                last = value
+                if (abs(delta - consumed) > 0.5f) cancelAnimation()
+            }
+        }
+        return 0f
+    }
+}
+
+/** 横排卡片行此刻的停位 (见 [TvRowStops]): 卡片间距取第一张露出的卡 + 列距; 一张都没排出来时 null. */
+private fun LazyListLayoutInfo.rowStops(): TvRowStops? {
+    val first = visibleItemsInfo.firstOrNull() ?: return null
+    // 列表的偏移从 contentPadding 的起点算: 卡的偏移为 0 = 左缘贴着行首
+    val step = (first.size + mainAxisItemSpacing).toFloat()
+    val min = (first.offset - first.index * step).coerceAtMost(0f)
+    // 最后一张的右缘贴着行尾 (视口末端减去后面的 contentPadding) 时滚到底
+    val lastEnd = first.offset + (totalItemsCount - 1 - first.index) * step + first.size
+    val max = (lastEnd - (viewportEndOffset - afterContentPadding)).coerceAtLeast(min)
+    return TvRowStops(phase = first.offset.toFloat(), step = step, min = min, max = max)
 }
 
 private object UnscaledMotion : MotionDurationScale {

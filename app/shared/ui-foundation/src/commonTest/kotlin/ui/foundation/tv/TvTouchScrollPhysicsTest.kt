@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 
 /**
  * 平板模式的触屏滚动手感, 与 iPad 上的 Compose 列表 (Compose Multiplatform 的 iOS 实现) 同一套数: 甩出去按 UIScrollView 的减速,
- * 拉过头按橡皮筋, 弹回用两种刚度的临界阻尼弹簧.
+ * 拉过头按橡皮筋, 弹回用两种刚度的临界阻尼弹簧; 横排卡片行松手按手速落到停位上.
  */
 class TvTouchScrollPhysicsTest {
     @Test
@@ -119,6 +119,52 @@ class TvTouchScrollPhysicsTest {
         assertEquals(v / (sqrt(TvTouchScrollPhysics.BOUNCE_STIFFNESS) * E.toFloat()), peak, 0.5f)
         val nanos = spring.getDurationNanos(0f, 0f, v)
         assertTrue(abs(spring.getValueFromNanos(nanos, 0f, 0f, v)) < 1f)
+    }
+
+    // 横排卡片行: 卡片相距 300, 此刻往前 100 就有一张贴着行首, 往回能滚 1900、往前能滚 2500
+    private val stops = TvRowStops(phase = 100f, step = 300f, min = -1900f, max = 2500f)
+
+    @Test
+    fun `a row lands on the stop nearest to where the flick would carry it`() {
+        // 落点预估 = 速度 × 0.3 秒
+        assertEquals(1000f, TvTouchScrollPhysics.rowLanding(3000f, stops, minFlingVelocity = 500f)!!, 0.01f)
+        assertEquals(-800f, TvTouchScrollPhysics.rowLanding(-3000f, stops, minFlingVelocity = 500f)!!, 0.01f)
+        // 松手没速度: 最近的停位
+        assertEquals(100f, TvTouchScrollPhysics.rowLanding(0f, stops, minFlingVelocity = 500f)!!, 0.01f)
+        assertEquals(-50f, TvTouchScrollPhysics.rowLanding(0f, TvRowStops(-50f, 300f, -1900f, 2500f), minFlingVelocity = 500f)!!, 0.01f)
+    }
+
+    @Test
+    fun `a row flicked past either end flings on and a slow one stops at the end`() {
+        assertEquals(null, TvTouchScrollPhysics.rowLanding(9000f, stops, minFlingVelocity = 500f))
+        assertEquals(null, TvTouchScrollPhysics.rowLanding(-7000f, stops, minFlingVelocity = 500f))
+        // 贴着行首、往回慢慢松手: 停在行首
+        val atStart = TvRowStops(phase = 0f, step = 300f, min = 0f, max = 2500f)
+        assertEquals(0f, TvTouchScrollPhysics.rowLanding(-400f, atStart, minFlingVelocity = 500f)!!, 0.01f)
+        // 尽头不在卡片停位上: 落点离尽头更近就停在尽头, 离卡片停位更近就停在卡片上
+        val nearEnd = TvRowStops(phase = 100f, step = 300f, min = -1900f, max = 180f)
+        assertEquals(180f, TvTouchScrollPhysics.rowLanding(480f, nearEnd, minFlingVelocity = 500f)!!, 0.01f)
+        assertEquals(100f, TvTouchScrollPhysics.rowLanding(420f, nearEnd, minFlingVelocity = 500f)!!, 0.01f)
+    }
+
+    @Test
+    fun `the landing starts at the finger speed and comes to rest on the stop within a second`() {
+        val spec = TvTouchScrollPhysics.rowLandingSpec
+        for ((distance, velocity) in listOf(1000f to 3000f, -800f to -3000f, 100f to 0f, -100f to 600f, 200f to 50f)) {
+            val nanos = spec.getDurationNanos(0f, distance, velocity)
+            assertTrue(nanos in 199 * MS..801 * MS, "时长 ${nanos / MS} ms ($distance, $velocity)")
+            assertEquals(velocity, spec.getVelocityFromNanos(0L, 0f, distance, velocity), 0.01f)
+            assertEquals(distance, spec.getValueFromNanos(nanos, 0f, distance, velocity), 0.01f)
+            assertEquals(0f, spec.getVelocityFromNanos(nanos, 0f, distance, velocity), 0.01f)
+        }
+        // 顺着手的方向: 2 × 距离 / 速度, 不倒回来也不冲过头
+        assertEquals(666L, spec.getDurationNanos(0f, 1000f, 3000f) / MS)
+        var last = 0f
+        for (ms in 0..666 step 6) {
+            val x = spec.getValueFromNanos(ms * MS, 0f, 1000f, 3000f)
+            assertTrue(x >= last && x <= 1000.01f, "$ms ms 时在 $x")
+            last = x
+        }
     }
 
     private companion object {

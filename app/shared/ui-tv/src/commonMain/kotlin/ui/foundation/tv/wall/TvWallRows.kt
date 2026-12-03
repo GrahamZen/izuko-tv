@@ -73,6 +73,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeExploreItem
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeExploreMetrics
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeRowWallListener
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvRowWallSurface
+import me.him188.ani.app.ui.foundation.tv.rememberTvRowLandingFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.tvWallConfirm
 import me.him188.ani.app.ui.foundation.tv.tvWallTapConfirmsWhileFocusing
 import me.him188.ani.app.ui.foundation.tv.tvWallTouchTap
@@ -286,6 +287,8 @@ private fun TvWallRowsRow(
             state = rowState,
             // 自己挪行首的那一下不接手指 (同列表)
             userScrollEnabled = !autoScrolling,
+            // 触屏松手落到一张卡贴着行首的位置, 不照减速滑 (同原生横排行)
+            flingBehavior = rememberTvRowLandingFlingBehavior(rowState),
             contentPadding = with(density) { PaddingValues(start = metrics.rowStartPx.toDp(), end = metrics.endPadPx.toDp()) },
             // 列距跟着海报墙大小缩放 (同原生的行与网格, 见 LocalTvPosterWallScale)
             horizontalArrangement = Arrangement.spacedBy(TV_POSTER_WALL_COLUMN_SPACING * LocalTvPosterWallScale.current),

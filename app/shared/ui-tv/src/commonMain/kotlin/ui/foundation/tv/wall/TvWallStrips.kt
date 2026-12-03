@@ -85,6 +85,7 @@ import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeMonogram
 import me.him188.ani.app.ui.foundation.tv.nativeview.withNsfw
+import me.him188.ani.app.ui.foundation.tv.rememberTvRowLandingFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.tvAnimatedScroll
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallCardWidth
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColumns
@@ -218,6 +219,8 @@ private fun TvWallStripRow(
                     }
                 },
             state = state,
+            // 触屏松手落到一张贴着行首的位置, 不照减速滑 (同原生横排行)
+            flingBehavior = rememberTvRowLandingFlingBehavior(state),
             horizontalArrangement = Arrangement.spacedBy(step),
             contentPadding = PaddingValues(start = startPadding, end = endPadding),
         ) {
