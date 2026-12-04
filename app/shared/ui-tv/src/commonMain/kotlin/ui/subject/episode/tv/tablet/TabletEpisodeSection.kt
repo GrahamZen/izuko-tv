@@ -31,32 +31,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.subject.SubjectAiringInfo
 import me.him188.ani.app.data.models.subject.SubjectAiringKind
-import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeRequest
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
-import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.video_player_select_episode
 import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
-import me.him188.ani.app.ui.subject.details.layout.TvEpisodeDetailsDialog
 import me.him188.ani.app.ui.subject.details.layout.TvPadEpisodeCard
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsState
 import me.him188.ani.app.ui.subject.details.state.rememberTmdbAiringInfo
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
-import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 import me.him188.ani.app.ui.subject.episode.list.gridSpecialEpisodes
 import me.him188.ani.app.ui.subject.renderEpAndSort
 import me.him188.ani.app.ui.subject.renderTotalEpisodeText
@@ -67,7 +60,7 @@ import org.jetbrains.compose.resources.stringResource
  * 视频下面的「选集」一节 (同哔哩哔哩 iPad 版视频下面的选集):
  * 标题行「选集 … 已完结 · 全 12 话 ›」, 点了在侧边打开完整的选集 (再点收起; 开着时 › 是主题色);
  * 下面一排横滑的集卡片, 同侧边选集面板的卡片但不带剧照 (集号 + 集名; 正在看 / 看完 / 看到一半怎么画见 [TvPadEpisodeCard]).
- * 点卡片换到那一集, 长按出这一集的详情 (同侧边面板).
+ * 点卡片换到那一集, 长按在侧边推进这一集的详情 (同侧边面板, 见 TabletEpisodeDetailsPanel).
  *
  * 平时列正片; 正在看特别篇时列特别篇 (同侧边面板打开时停的那个标签). 进来时与换集后把正在看的那张滚进视野.
  * 标题行右边只写连载状态与总集数 (见 [tabletAiringSummary]), 不写看到第几集: 正在看哪一集看高亮的卡片.
@@ -88,7 +81,6 @@ internal fun TabletEpisodeSection(vm: EpisodeViewModel, tablet: TabletPlayerStat
     val playProgress by remember(details) { details?.playProgressFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
     val names by remember(details) { details?.tmdbEpisodeNamesFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
     val navigator = LocalNavigator.current
-    var detailsTarget by remember { mutableStateOf<EpisodeListItem?>(null) }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -151,30 +143,12 @@ internal fun TabletEpisodeSection(vm: EpisodeViewModel, tablet: TabletPlayerStat
                     progress = playProgress[item.episodeId],
                     names = names,
                     onClick = { pickTabletEpisode(vm, navigator, item.episodeId) },
-                    onLongClick = { detailsTarget = item },
+                    onLongClick = { tablet.openEpisodeDetails(item.episodeId, shown.map { it.episodeId }) },
                     modifier = Modifier.width(TABLET_EPISODE_CHIP_WIDTH).height(TABLET_EPISODE_CHIP_HEIGHT),
                     centerText = true,
                 )
             }
         }
-    }
-
-    // 长按的详情: 剧照、时长、简介只在弹窗开着时取 (平时这一排不带剧照, 不为它发请求)
-    detailsTarget?.let { target ->
-        val stills by remember(details) { details?.tmdbEpisodeStillsFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
-        val runtimes by remember(details) { details?.tmdbEpisodeRuntimesFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
-        val overviews by remember(details) { details?.tmdbEpisodeOverviewsFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
-        TabletEpisodeDetailsDialog(
-            vm,
-            target,
-            episodes = shown,
-            stills = stills,
-            runtimes = runtimes,
-            overviews = overviews,
-            names = names,
-            onNavigate = { detailsTarget = it },
-            onDismiss = { detailsTarget = null },
-        )
     }
 }
 
@@ -188,40 +162,6 @@ internal fun pickTabletEpisode(vm: EpisodeViewModel, navigator: AniNavigator, ep
     ) {
         navigator.navigateEpisodeDetails(vm.subjectId, episodeId)
     }
-}
-
-/** 一集的详情弹窗 (长按集卡片; 视频下面的选集与侧边选集面板共用), 弹窗里可以改这一集的观看状态. */
-@Composable
-internal fun TabletEpisodeDetailsDialog(
-    vm: EpisodeViewModel,
-    target: EpisodeListItem,
-    episodes: List<EpisodeListItem>,
-    stills: Map<Int, String>,
-    runtimes: Map<Int, Int>,
-    overviews: Map<Int, String>,
-    names: Map<Int, String>,
-    onNavigate: (EpisodeListItem) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val toaster = LocalToaster.current
-    TvEpisodeDetailsDialog(
-        target,
-        episodes = episodes,
-        onNavigate = onNavigate,
-        stillUrl = stills[target.episodeId],
-        runtime = runtimes[target.episodeId],
-        overview = overviews[target.episodeId],
-        names = names,
-        onSetCollectionType = { type ->
-            scope.launch {
-                vm.setEpisodeCollectionType.invokeSafe(
-                    SetEpisodeCollectionTypeRequest(vm.subjectId, target.episodeId, type),
-                )?.let { toaster.showLoadError(it) }
-            }
-        },
-        onDismiss = onDismiss,
-    )
 }
 
 /**
