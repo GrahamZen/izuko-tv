@@ -438,6 +438,8 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
         read = { it.tvNoticesOnLaunch },
         write = { copy(tvNoticesOnLaunch = it) },
     )
+    systemNotificationsItem()
+    backgroundRunningItem()
     run(
         Lang.settings_theme_tv_remote_reset, Lang.settings_theme_tv_remote_reset_description,
         confirm = TvSettingsConfirm(

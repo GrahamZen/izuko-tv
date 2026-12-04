@@ -66,6 +66,7 @@ import kotlin.time.Duration.Companion.seconds
  *   站点回应记忆 (给了 subject 时只清这一部的缓存行); `memory=1` 时连这一部记住的数据源与播放线索一起清 (同第一次看).
  * - `api/debug/ui...`: 读屏上的界面与焦点、按遥控器的键、按文字点、等文字出现, 哪一页都能用, 见 [RemoteDebugUi].
  * - `api/debug/notices...`: 造通知、看通知、打开通知弹窗, 见 [RemoteDebugNotices].
+ * - `api/debug/system-notices...`: 平板模式的系统通知与后台刷新 (看状态、发测试通知、要权限、马上跑一遍), 见 [RemoteDebugSystemNotices].
  */
 internal object RemoteDebugActions {
     private val logger = logger<RemoteDebugActions>()
@@ -109,6 +110,8 @@ internal object RemoteDebugActions {
                 request.path.startsWith("api/debug/settings/") -> RemoteDebugSettingsPage.handle(request, navigator)
                 request.path.startsWith("api/debug/together/") -> RemoteDebugTogether.handle(request, scope)
                 request.path == "api/debug/notices" || request.path.startsWith("api/debug/notices/") -> RemoteDebugNotices.handle(request, scope)
+                request.path == "api/debug/system-notices" || request.path.startsWith("api/debug/system-notices/") ->
+                    RemoteDebugSystemNotices.handle(request, scope)
                 else -> null
             }
         }.getOrElse {

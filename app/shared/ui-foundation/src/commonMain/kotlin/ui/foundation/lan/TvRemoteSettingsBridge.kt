@@ -13,6 +13,7 @@ package me.him188.ani.app.ui.foundation.lan
 // 只有 CI 上 macOS 按 iOS 编 commonMain 元数据时才报 Unresolved reference 'Volatile'
 import androidx.compose.material3.ListItemColors
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.concurrent.Volatile
 
 /**
@@ -27,4 +28,19 @@ object TvRemoteSettingsBridge {
     /** 设置 → 日志里的「性能诊断」一项 (见 ui-tv 的 `TvPerfDiagnosticsSettingsItem`); 参数是日志页列表项的配色. */
     @Volatile
     var perfDiagnosticsItem: (@Composable (ListItemColors) -> Unit)? = null
+
+    /** 平板模式设置里的「后台运行」(同网页设置的「后台保持连接」); 电视模式不登记 (电视上在网页设置里开), 设置页就不列. */
+    @Volatile
+    var backgroundRunning: TvBackgroundRunningSwitch? = null
 }
+
+/**
+ * 「后台运行」开关: [enabled] 开着没有 (网页设置里改了也跟着变); [set] 打开 / 关掉 (要在应用在前台时开, 常驻服务才起得来);
+ * [restricted] 系统限制了应用在后台运行 (这时开了也会被停, 要用户在系统设置里放开); [openSystemSettings] 打开系统里这个应用的设置页.
+ */
+class TvBackgroundRunningSwitch(
+    val enabled: StateFlow<Boolean>,
+    val set: (Boolean) -> Unit,
+    val restricted: () -> Boolean,
+    val openSystemSettings: () -> Unit,
+)

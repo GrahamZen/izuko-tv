@@ -17,5 +17,7 @@
     <string name="app_service_stop_text">STOP</string>
     <string name="service_remote_keep_alive_name">Web console</string>
     <string name="service_remote_keep_alive_text">Stays reachable from your phone after Izuko TV is closed</string>
+    <string name="service_tablet_background_running_name">Running in background</string>
+    <string name="service_tablet_background_running_text">System notifications keep coming and your phone can still connect after you leave Izuko</string>
 
 </resources>

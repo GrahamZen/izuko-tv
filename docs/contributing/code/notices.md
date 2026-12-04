@@ -23,7 +23,7 @@
 
 | 不做 | 原因 |
 |---|---|
-| 系统通知（通知栏） | 电视上的系统通知不好用，多数用户看不到。手机上也发不了：控制台是局域网里的 http 页面，浏览器不让这种页面发系统通知 |
+| 电视与手机控制台的系统通知（通知栏） | 电视的系统通知面板不收第三方应用的通知（打了电视标志也不收），盖在别的应用上弹出也只给内置应用。手机上也发不了：控制台是局域网里的 http 页面，浏览器不让这种页面发系统通知。iPad 与平板模式的安卓发系统通知，见 [7.1](#71-系统通知ipad-与安卓平板) |
 | 服务器推送 | 应用不依赖自己的服务器；通知都由这台电视上的事产生 |
 | 列表一行里放按钮 | 一行只写标题与摘要；说明与操作在右栏，聚焦那一条时才出现 |
 | 进度类的消息（每集下好了、同步完成） | 发生得多、不用处理；订阅页的点、各页面的状态已经说了 |
@@ -193,8 +193,23 @@
 |---|---|---|---|
 | 有新通知时弹出提示 | 用户档 | 开 | 设置「界面」，紧挨「启动时弹出 Web 控制台」 |
 | 新通知提示 | 这台手机（浏览器里） | 提示 | 控制台「设置 → 这台手机」 |
+| 系统通知 | 用户档 | 关（装好后头一次打开时允许了权限就开） | 设置「界面」，接在「有新通知时弹出提示」后面；只有有系统通知的平台列（iPad 与平板模式的安卓），打开时向系统要权限 |
+| 后台运行（平板模式） | 这台设备 | 关（系统通知从关变开时问一次） | 设置「界面」，接在「系统通知」后面；同 Web 控制台「设置」里的「后台保持连接」（同一个开关），电视模式不列 |
 
 关着时不弹通知横幅，侧边栏「通知」上的红点照常。
+
+### 7.1 系统通知（iPad 与安卓平板）
+
+应用不在前台时（切到别的应用、开着小窗、锁屏），新来的通知同时发一条系统通知（通知栏、锁屏里那种），点开就打开通知弹窗、停在这一条（同手机控制台的「在电视上打开」）；在应用里看过了，系统通知里那条撤掉。电视（包括有触摸屏却选了电视界面的设备）不发。
+
+- **哪些种类发**：只发「用户不在应用里时也想马上知道」的：现在只有反馈的回复与处理结果；公告、新版本、待处理的收藏只在应用里列。种类表是 `TvSystemNoticePolicy`，加一种在那里加一行（订阅接进来以后加「新剧集更新了」「系列有新作」）。
+- **哪些算新来的**：应用在前台时（或设置关着时）列着的都算处理过，不发；进了后台之后新出现的（键或时间变了）才发。发过的记在数据目录里，应用被系统收掉、在后台重新起来也不重发。
+- **iPad 后台怎么查**：iOS 不让应用一直在后台跑，切走几秒到半分钟就挂起。系统会不定时把应用叫醒一下（后台刷新，约 30 秒），叫醒时先取一遍反馈的回复，再按取到的发系统通知。什么时候叫、一天几次由系统按用户平时用得多不多定；应用这边每次进后台、每次被叫醒后都向系统要「最早 30 分钟后再叫」。
+- **安卓平板后台怎么查**：进程活着就一直算：新来的通知当场发。另有每 30 分钟一次的闹钟（不精确，休眠时也响），应用不在前台时取一遍反馈的回复再发。进程没了就都停：回到桌面一两分钟后系统就会冻结后台的应用（加进电池优化白名单也一样），退出应用后还要收到，要打开设置「界面」里的「后台运行」（= Web 控制台的「后台保持连接」，常驻服务把进程留着；常驻的那条通知在平板模式下写「后台运行」）。「系统通知」的说明里写了这一句。小窗播放时应用不算在前台，照样发。
+- **前台时**：不发，应用里的通知横幅与红点照常。
+- **权限**：装好后头一次到前台就向系统要权限（iOS 每次安装只弹一次；安卓 13 起才要权限，平板模式等首次引导走完再要）：允许了同时打开设置「系统通知」，不允许就留着关。之后在设置里打开时，被拒绝过的：iPad 提示去系统设置，安卓直接打开系统里这个应用的通知设置页再提示一句。安卓 12 及以前装好就允许、不弹框，设置「系统通知」要用户自己打开。
+- **后台运行（安卓平板）**：「系统通知」从关变开（头一次的权限框点了允许、或在设置里打开）而「后台运行」关着时，接着问一次「退出后也收到通知？」（应用自己的弹窗，经 `SettingAdjustments`，选「保持后台运行」才打开；选「不用」这次运行不再问）。系统限制了应用在后台运行时，弹窗里多一段，选了打开后跳到系统里这个应用的设置页；在设置里打开「后台运行」时同样跳过去并提示。
+- **安卓上的样子**：一个通知渠道「通知」，高优先级、不出声（弹横幅但不响），小图标是应用的单色图标。
 
 ## 8. 现有的事怎么接
 
@@ -321,6 +336,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 - **认不出的种类**（降级后读到新版本存的）不列，留到过期清掉。参数都是字符串，以后加取值不影响旧版本读。
 - **控制台**：`GET api/notices` 列表（标题、摘要、封面、时间、读没读过、跟不跟状态、控制台去处、有没有电视去处）；`POST api/notices/seen`（`key` 可多个）标读过（网页上整条字都写着）；`POST api/notices/open`（`key`）让电视打开通知弹窗、停在这一条（`TvNotices.open`，在别的签里看的开到那个签），先把 Izuko 叫回前台。实时提示搭在网页每 2 秒一次的 `api/notice` 上：回包的 `notices` 里有新的几条（标题与摘要）与条数。
 - **调试**（debug 包）：`GET api/debug/notices` 看列表（类别、标题、摘要、封面、看没看过与读没读过、右栏正文与操作、横幅上短按做的那个）与弹窗开没开；`POST api/debug/notices/post`（`kind`、`key`、`arg.<名>`）发一条消息；`POST api/debug/notices/release`（`title` 可多个）换掉当前版本的「## 通知」；`POST api/debug/notices/clear` 撤回全部消息；`POST api/debug/notices/open` 打开通知弹窗；`POST api/debug/notices/foreground` 当作刚从后台回到前台。
+- **系统通知与后台刷新**（debug 包，iPad 的调试接口与安卓平板的控制台一样）：`GET api/debug/system-notices` 看权限、设置、前后台、发过的与记着的、后台刷新登记的活、间隔、上次向系统要叫醒的情况、最近 30 次后台刷新的记录（系统叫醒的记成 `system`，安卓的闹钟记成 `alarm`）；`POST api/debug/system-notices/test`（`title`、`body`、`key`）发一条测试通知；`POST api/debug/system-notices/authorize` 要权限；`POST api/debug/system-notices/refresh` 马上跑一遍后台刷新；`POST api/debug/system-notices/schedule`（`minutes`）改间隔并马上向系统要一次叫醒。电视模式不接系统通知，`supported` 为 false。
 
 ### 代码地图
 
@@ -349,6 +365,14 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-settings `ui/update/TestPackageApks.kt` | 测试包里挑这台设备装得上的那个（同新版本的挑法） |
 | ui-tv `ui/remote/RemoteNotices.kt` | 控制台的接口、铃铛与列表的脚本和样式、译文 |
 | ui-tv `ui/remote/RemoteDebugNotices.kt` | 调试接口 |
+| ui-tv `ui/notice/TvSystemNotices.kt` | 系统通知（见 7.1）：发哪些种类（`TvSystemNoticePolicy`）、哪些算新来的、发与撤（`planSystemNotices`）、点开打开通知弹窗停在那一条；后台刷新里登记取反馈回复与发通知两件活；头一次到前台要权限 |
+| app-platform `platform/SystemNotifier.kt`、`platform/BackgroundRefresh.kt` | 系统通知的平台接口（Koin 里有才发）；后台刷新的活的登记表、跑一次的先后与限时、记录 |
+| app-platform `platform/AndroidSystemNotifier.kt`、`platform/AndroidBackgroundRefresh.kt` | 安卓的本地通知（渠道、点开带回的 Intent、Activity 重建不重复打开）、按 Activity 数前后台、要权限；后台刷新的闹钟 |
+| ui-tv `ui/notice/AndroidSystemNotices.kt` | 平板模式接上系统通知（电视模式不接）、启动页收到的点开通知的 Intent |
+| ui-tv `ui/remote/TabletBackgroundRunning.kt` | 平板模式的「后台运行」：登记设置里的开关（`TvRemoteSettingsBridge.backgroundRunning`），系统通知打开时问要不要开 |
+| ui-settings-catalog `ui/settings/tv/TouchBackgroundRunningItem.kt` | 设置「后台运行」 |
+| ui-settings-catalog `ui/settings/tv/TouchSystemNotificationsItem.kt` | 设置「系统通知」：打开时要权限 |
+| ui-tv `ui/remote/RemoteDebugSystemNotices.kt` | 安卓平板的系统通知调试接口 |
 | ui-settings `ui/update/UpdatePromptState.kt` | 应用更新与外面的约定：检查到的新版本（`newVersion`）、按的「自动更新」（`requestDownload`，通知里与电视设置的「检查更新」第二下都交这个；按此刻的状态开始下载、看进度或安装，见 `updateRequestStep`）；界面最外层那一份更新状态（`LocalAppUpdateViewModel`，首页、设置页与动作面板读它） |
 | ui-settings `ui/update/UpdateNotifierHost.kt` | 应用更新本身（`UpdateNotifier`）：定时查新版本、接「自动更新」开始下载、下完自动安装、安装授权与安装失败的弹窗，右下角的下载卡（电视上不画）；新版本的更新内容弹窗（`NewVersionDetails`） |
 | ui-settings `ui/update/UpdatePackages.kt` | 下载器停下来之后算什么状态（`settledUpdateState`）：取消了还是「有新版本」；下好的不是这一版的安装包（只看文件名）不算「已下载」 |
@@ -360,7 +384,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/main/TvAppInstallTask.kt` | 动作面板顶上的「下载并安装」：装的是什么、走到哪一步或没装上的原因、进度、✕ 取消下载 / 关掉、「再装一次」 |
 | ui-tv `ui/settings/tv/TvSettingsEntryGroup.kt` | 打开设置页并直接进某一组（按组的锚点，见 `TvSettingsState.openGroup`）：落在某一行（`focusRow`，见 `TvSettingsState.rowOf`）：通知里的设置链接（如交流群那一行） |
 
-钩子：TV 根部（`TvPageVariants`）挂 `TvNoticeHost`（`onBannerPage` 照 `tvNoticeBannerRoute` 判眼前是不是有侧边栏的页面），进应用时等控制台二维码弹窗关掉（`TvRemoteControl.showDialogOnLaunch` 返回的 Job）再 `TvNotices.startBubbles`（本版新功能页盖了的，先等它关掉再出二维码）；TV 根部挂 `TvAppUpdateHost`（应用更新），经 `LocalAppUpdateViewModel` 把同一份更新状态交给首页、设置页与动作面板，首页据它不再挂 `UpdateNotifier`；有侧边栏的页面各挂一个 `TvNoticeBubbleHost`（右上角的通知横幅位：首页 `TvMainScreenLayout`、搜索页 `TvSearchPage` 的结果态、详情页 `SubjectDetailsTvPage` 的首屏）；侧边栏的「通知」一项与它的数字角标（`buildTvRailItems`，在 `TvNavigationSideRail`）；`TvWhatsNew` 把当前版本的「## 通知」交给 `TvReleaseNotice`；控制台路由与轮询（`TvRemoteControl`）、页面的样式与脚本、轮询回调（`RemoteControlPage`）。
+钩子：TV 根部（`TvPageVariants`）挂 `TvNoticeHost`（`onBannerPage` 照 `tvNoticeBannerRoute` 判眼前是不是有侧边栏的页面），进应用时等控制台二维码弹窗关掉（`TvRemoteControl.showDialogOnLaunch` 返回的 Job）再 `TvNotices.startBubbles`（本版新功能页盖了的，先等它关掉再出二维码）；TV 根部挂 `TvAppUpdateHost`（应用更新），经 `LocalAppUpdateViewModel` 把同一份更新状态交给首页、设置页与动作面板，首页据它不再挂 `UpdateNotifier`；有侧边栏的页面各挂一个 `TvNoticeBubbleHost`（右上角的通知横幅位：首页 `TvMainScreenLayout`、搜索页 `TvSearchPage` 的结果态、详情页 `SubjectDetailsTvPage` 的首屏）；侧边栏的「通知」一项与它的数字角标（`buildTvRailItems`，在 `TvNavigationSideRail`）；`TvWhatsNew` 把当前版本的「## 通知」交给 `TvReleaseNotice`；控制台路由与轮询（`TvRemoteControl`）、页面的样式与脚本、轮询回调（`RemoteControlPage`）；平板模式的系统通知与「后台运行」在进程起来时接上（`TvRemoteControl.ensureStarted` 里 `attachTabletSystemNotices`、`attachTabletBackgroundRunning`），点开通知的 Intent 在电视包的 `FormFactorSetup.onFormFactorActivityCreated` 里接（`attachSystemNoticeIntents`）。
 
 ## 10. 取舍
 
@@ -426,3 +450,11 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | N33 | 测试包下载时手机控制台打开「应用更新」 | 手机上看到同一次下载的进度；在电视上那一格按 ✕，手机上也停了 |
 | N34 | 「我的反馈」里焦点到最上面「写新反馈」 | 右栏是控制台码与连接状态、三句说明，不用按；扫码打开控制台「设置 → 反馈」；列表下面不再写提示 |
 | N21 | 横幅在场时 | 焦点在横幅上；按方向键横幅收起、焦点回到原来那里（这一下不移动）；10 秒没动作自己淡出、焦点回到原来那里，不算看过，侧边栏「通知」照旧亮红点 |
+| N55 | 平板模式，新装（或系统通知权限还没问过）后第一次打开、首次引导已走完 | 约 1.5 秒后弹系统的通知权限框；允许后设置「界面」里「系统通知」是开的，说明写退出后要收到需打开下面的「后台运行」 |
+| N56 | N55 之后开着「后台运行」回到桌面，反馈有了新回复 | 右上角弹系统横幅（不出声），通知栏里写「反馈有新回复」与反馈的标题；应用在前台时来的不发 |
+| N57 | 点 N56 那条系统通知（应用在后台活着，或进程被收掉后重启） | 应用回到前台，通知弹窗打开、停在「我的反馈」里这张单；系统通知里那条消失 |
+| N58 | N56 那条不点，直接打开应用并看过这张单 | 系统通知里那条撤掉 |
+| N59 | 拒绝过通知权限后在设置里打开「系统通知」 | 开关不打开；打开系统里这个应用的通知设置页，提示「系统没有允许 Izuko 发通知，请在打开的系统设置里允许」 |
+| N60 | 有触摸屏的设备在「界面模式」里选电视（或没有触摸屏的电视） | 设置里不列「系统通知」「后台运行」，不弹权限框，不发系统通知 |
+| N61 | N55 允许了通知权限、「后台运行」关着 | 权限框收起后弹「退出后也收到通知？」，选「保持后台运行」后设置里「后台运行」是开的，通知栏多一条「后台运行」；选「不用」不开，这次运行不再问 |
+| N62 | 平板设置「界面」里开关「后台运行」 | 与 Web 控制台的「后台保持连接」同步（两边改一边，另一边跟着变）；系统限制了后台运行时打开会跳到系统里 Izuko 的设置页并提示 |
