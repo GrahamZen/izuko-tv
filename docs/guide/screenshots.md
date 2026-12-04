@@ -49,3 +49,15 @@ https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec
 | <img src="../../.readme/images/features/tv_preview_channels.png" alt="主屏幕频道" width="380"/> | <img src="../../.readme/images/features/tv_screen_saver.png" alt="屏保" width="380"/> |
 |:---:|:---:|
 | 主屏幕上的「热门动画」频道和「继续观看」行，点卡片直达详情页（首次启动时按系统提示允许添加频道） | 屏保轮播在看和热门动画的剧照，按确认键进入详情页（在系统设置 → 屏保中选择 Izuko TV） |
+
+## 平板
+
+同一个安装包装在安卓平板上是触屏界面，用手指点、滑、长按；「设置 → 界面 → 界面模式」可以换回电视界面。
+
+| <img src="../../.readme/images/features/tablet-explore.png" alt="平板探索页" width="380"/> | <img src="../../.readme/images/features/tablet-details.png" alt="平板详情页" width="380"/> |
+|:---:|:---:|
+| 探索页：热门动画轮播、继续观看与推荐 | 详情页：简介、评分、标签与分集剧照 |
+| <img src="../../.readme/images/features/tablet-details-cast.png" alt="平板详情页的角色与评价" width="380"/> | <img src="../../.readme/images/features/tablet-player.png" alt="平板播放页" width="380"/> |
+| 角色、制作人员与 Bangumi 评价 | 播放页：左边看视频，右边是当前数据源和相关推荐 |
+| <img src="../../.readme/images/features/tablet-player-comments.png" alt="平板播放页的评论" width="380"/> | <img src="../../.readme/images/features/tablet-player-fullscreen.png" alt="平板全屏播放" width="380"/> |
+| 点评论卡片，右栏换成这一集的评论，楼下带回复 | 全屏：选集、倍速、截图和锁屏都在画面上 |
