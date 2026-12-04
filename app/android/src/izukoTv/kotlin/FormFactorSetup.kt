@@ -32,6 +32,7 @@ import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
 import me.him188.ani.app.ui.main.TvStartupLogo
 import me.him188.ani.app.ui.main.TvStartupLogoHost
 import me.him188.ani.app.ui.main.tvStartupLogoColors
+import me.him188.ani.app.ui.notice.attachSystemNoticeIntents
 import me.him188.ani.app.ui.onboarding.TvOnboardingGate
 import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.app.ui.tv.TvAniUiBehavior
@@ -86,6 +87,8 @@ internal fun onFormFactorActivityCreated(activity: ComponentActivity) {
     BackgroundBrowserGate.autoSolveWithBrowser = false
     TvRemoteControl.keepAliveService = { on -> RemoteKeepAliveService.set(app, on) }
     TvRemoteControl.onActivityCreated(activity)
+    // 平板模式点开系统通知进来的: 打开通知弹窗停在那一条 (电视模式不发系统通知, 不会有这种 Intent)
+    attachSystemNoticeIntents(activity)
     activity.lifecycleScope.launch(Dispatchers.IO) { deleteInstallerLeftovers(app) }
     activity.lifecycleScope.launch {
         delay(TV_HOME_CHANNELS_DELAY_MILLIS)
