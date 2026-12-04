@@ -73,9 +73,8 @@ class BangumiCommentRepository(
                         nextKey = null,
                     )
 
-                // The merged review endpoint returns offset + page size + 1 while more pages exist.
-                // That sentinel is a lower bound, not an exact review count.
-                onTotalCount(subjectReviews.total.takeUnless { subjectReviews.hasMore })
+                // 每一页都带这个条目评价的准确总数 (Bangumi 的 total), 第一页就能写条数
+                onTotalCount(subjectReviews.total)
                 LoadResult.Page(
                     data = subjectReviews.page,
                     prevKey = if (offset == 0) null else (offset - params.loadSize).coerceAtLeast(0),

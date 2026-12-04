@@ -238,7 +238,7 @@ private fun ViewAllPanelHeader(
                 )
                 count?.let {
                     Text(
-                        it.toString(),
+                        remember(it) { groupThousands(it) },
                         Modifier.alignByBaseline().padding(start = 8.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.titleMedium,
@@ -385,8 +385,8 @@ private data object NoIndication : IndicationNodeFactory {
 }
 
 /**
- * 评论列表的 TV / 平板大弹窗 (条目评价 / 人物评论共用): 标题 (+可选"写评价"动作), 下面是评论列表 ([ViewAllCommentsList]).
- * 电视上点一条在原地换成那一整楼 (返回回到列表), 楼里的图长按看大图.
+ * 评论列表的 TV / 平板大弹窗 (条目评价 / 人物评论共用): 标题 + 一共多少条 ([count], 不知道或 0 条时不写) (+可选"写评价"动作),
+ * 下面是评论列表 ([ViewAllCommentsList]). 电视上点一条在原地换成那一整楼 (返回回到列表), 楼里的图长按看大图.
  */
 @Composable
 internal fun CommentsGridDialog(
@@ -394,11 +394,12 @@ internal fun CommentsGridDialog(
     comments: LazyPagingItems<UIComment>,
     onDismissRequest: () -> Unit,
     showRating: Boolean,
+    count: Int? = null,
     headerAction: @Composable () -> Unit = {},
     /** 打开时落在第几条 (从详情页的某张评论卡进来时是那一条). */
     initialFocusIndex: Int = 0,
 ) {
-    ViewAllPanelDialog(title, onDismissRequest, imageZoom = rememberTvImageZoomState(), headerAction = headerAction) { initialFocus ->
+    ViewAllPanelDialog(title, onDismissRequest, count = count?.takeIf { it > 0 }, imageZoom = rememberTvImageZoomState(), headerAction = headerAction) { initialFocus ->
         LocalViewAllCommentsList.current.Comments(comments, showRating, initialFocusIndex, initialFocus, Modifier.weight(1f, fill = false))
     }
 }

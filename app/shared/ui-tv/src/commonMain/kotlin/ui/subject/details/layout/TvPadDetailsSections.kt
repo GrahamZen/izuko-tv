@@ -132,6 +132,7 @@ import me.him188.ani.app.ui.subject.details.sections.VIEW_ALL_GALLERY_TEXT_GAP
 import me.him188.ani.app.ui.subject.details.sections.episodeStillImageUrl
 import me.him188.ani.app.ui.subject.details.sections.episodeMetaText
 import me.him188.ani.app.ui.subject.details.sections.focusEpisodeCardColors
+import me.him188.ani.app.ui.subject.details.sections.groupThousands
 import me.him188.ani.app.ui.subject.details.sections.rememberCharacterGalleryItems
 import me.him188.ani.app.ui.subject.details.sections.rememberStaffGalleryItems
 import me.him188.ani.app.ui.subject.details.sections.tvEpisodeName
@@ -720,7 +721,7 @@ internal fun TvPadReviewsSection(
         TvPadSectionHeader(
             stringResource(Lang.subject_details_tab_comments),
             Modifier.padding(horizontal = horizontalPadding),
-            note = totalCount?.toString(),
+            note = totalCount?.takeIf { it > 0 }?.let { groupThousands(it) },
             actionLabel = stringResource(Lang.subject_details_view_all),
             onAction = { onShowAll(0) },
         )
