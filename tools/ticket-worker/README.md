@@ -11,6 +11,7 @@ Web 控制台「设置 → 反馈」里提交的故障工单走这里: Worker �
 3. 电视逐个 `PUT /tickets/<n>/files/<name>` (凭证在 `X-Izuko-Ticket` 头): `log.gz` (性能报告原文在前, 录制那段的日志在后) / `photo-<1..4>.jpg`.
    Worker 存成工单仓库 release `ticket-logs` 上的附件 `<n>-<name>` (仓库私有, 只有登录的成员打得开), 把占位换成链接.
 4. 电视每天 `POST /tickets/status` (`{tickets: [{issue, token, since}]}`) 查一次; 没变化只回 `unchanged`.
+   维护者回复或关单后, 门铃让开着这张单的电视一小时左右就来查 (见下面「门铃」).
 5. 用户补充走 `POST /tickets/<n>/reply` (`{body, files}`), 评论里标成「用户补充」; 回的 `prefix` (如 `r2`) 加在这条附件名前, 照样经 `PUT files` 传.
 
 凭证一律放请求头 / 请求体, 不放地址: 电视的应用日志会记请求地址, 而日志会被打包上传、分享.
@@ -35,6 +36,12 @@ Web 控制台「设置 → 反馈」里提交的故障工单走这里: Worker �
 **拉黑**: 工单仓库根目录 `blocklist.txt`, 一行一个设备号 (`#` 后是注释). 给 issue 打「拉黑」标签, 仓库里的工作流会写进去、删附件并关单;
 Worker 缓存 5 分钟.
 
+**门铃**: 工单仓库的工作流 `ring-bell.yml` 在维护者回复、关单时, 把近 30 天有维护者动作的单写进 izuko-tv 的 release `notices` 的说明文字
+(HTML 注释, 页面上看不到), 一行一张: SHA-256(`izuko-bell:` + 凭证) 的前 16 位与维护者最后一次回复或关单的时刻. 电视的加密通知本来就每小时问一次
+这个 release 的信息, 手上有开着的单的电视顺带看自己那行, 比上次查到的更新时间晚就马上 `POST /tickets/status`. 不多一次请求, 也不经 Worker;
+外人看不出是哪张单 (要凭证才算得出). 写法见 [tickets-repo/.github/scripts/ring_bell.py](tickets-repo/.github/scripts/ring_bell.py) 开头,
+电视那边见 app 的 `FeedbackBells`. 问不了 GitHub 接口的电视看不到门铃, 照旧每天查.
+
 ## 额度 (免费档)
 
 每张单: 开单 1 次 + 附件 1~5 次 + 每天查 1 次 (开着期间), 补充另算. 按一年 500 张、平均开 30 天算, 每天约 50~100 次请求, 离 Workers 每天 10 万次很远.
@@ -52,7 +59,8 @@ Workers 免费档每天 10 万次请求是整个账号共用的: 有人拿很多
 
 1. 建私有仓库 (改名的话同时改 `wrangler.toml` 的 `TICKETS_REPO` 与 app 的 `FeedbackTicketService.OFFICIAL_ENDPOINTS`), 建标签「故障反馈」「拉黑」,
    把 [tickets-repo/](tickets-repo/) 下的工作流拷进去 (`drop-log.yml` 关单后删日志; `drop-test-release.yml` 关单后删 izuko-tv 上这张单给过的
-   `test-…` 测试包, 别的开着的单在用的留着, 要 Actions secret `IZUKO_TV_RELEASES_TOKEN`: fine-grained 令牌, 只给 izuko-tv 的 Contents 读写).
+   `test-…` 测试包, 别的开着的单在用的留着, 要 Actions secret `IZUKO_TV_RELEASES_TOKEN`: fine-grained 令牌, 只给 izuko-tv 的 Contents 读写;
+   `ring-bell.yml` 与 `.github/scripts/ring_bell.py` 写门铃, 要 `IZUKO_TV_RELEASES_TOKEN` 与 Actions secret `TICKET_SECRET` (同 Worker 的, 两边一起换)).
 2. 建 fine-grained 令牌, 只给这个仓库: Issues 读写, Contents 读写.
 3. ```sh
    npx wrangler@4 login
@@ -65,6 +73,7 @@ Workers 免费档每天 10 万次请求是整个账号共用的: 有人拿很多
 
 ```sh
 npm test                                   # 单测 (node --test, 不连网)
+python -m unittest discover -s tickets-repo/.github/scripts   # 门铃脚本的单测
 npx wrangler@4 dev --env dev --ip 0.0.0.0  # 假 GitHub, 状态在内存里
 adb reverse tcp:8787 tcp:8787              # 电视上 127.0.0.1:8787 连到这台电脑
 ```

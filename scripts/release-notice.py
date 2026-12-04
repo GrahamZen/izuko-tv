@@ -29,6 +29,8 @@ release 正文里的「## 通知」(不加 --sealed) 只给更早的旧版 (1.0.
   uv run --no-project --with cryptography python scripts/release-notice.py show --sealed
   uv run --no-project --with cryptography python scripts/release-notice.py add  --sealed [--for 1.0.9*] -f 条目.txt
   (set / remove / clear 同上; remove 的序号是 show 里这个 --for 下面的; 没有 release notices 时第一次写会建它)
+  release notices 的说明文字里还有工单的门铃 (HTML 注释, 工单仓库的工作流写, 见 tools/ticket-worker/README.md「门铃」):
+  这个脚本只在建 release 时写说明, 之后不动; 手动改说明时别删那段注释.
 
 条目写成「标题：说明」: 应用按第一个全角冒号 (或「: 」) 拆, 冒号在前 30 字以内时前半句醒目显示、后半句压暗; 否则整条当标题.
 加密通知 (--sealed) 的条目还能写: `
