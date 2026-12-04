@@ -597,12 +597,11 @@ internal fun PersonCommentsSheet(
         val gridComments = state.list.collectAsLazyPagingItemsWithLifecycle()
         ProvideTouchShellUiBehavior {
             CommentsGridDialog(
-                title = state.count?.takeIf { it > 0 }?.let {
-                    stringResource(Lang.person_details_comments) + " · " + remember(it) { groupThousands(it) }
-                } ?: stringResource(Lang.person_details_comments),
+                title = stringResource(Lang.person_details_comments),
                 comments = gridComments,
                 onDismissRequest = onDismissRequest,
                 showRating = false,
+                count = state.count,
             )
         }
         return

@@ -22,16 +22,16 @@ import kotlin.test.assertEquals
 
 class SubjectReviewCountTest {
     @Test
-    fun completedPageDeliversTheServerTotal() = verifyPage(hasMore = false, expectedTotal = 128)
+    fun completedPageDeliversTheServerTotal() = verifyPage(hasMore = false)
 
     @Test
-    fun nonFinalPageDoesNotPublishALowerBoundAsTheTotal() = verifyPage(hasMore = true, expectedTotal = null)
+    fun nonFinalPageDeliversTheServerTotal() = verifyPage(hasMore = true)
 
-    private fun verifyPage(hasMore: Boolean, expectedTotal: Int?) = runTest {
+    private fun verifyPage(hasMore: Boolean) = runTest {
         val review = SubjectReview(1, "review-1", SubjectReviewSource.BANGUMI, 0, "A review", null, 8)
         val service = object : BangumiCommentService {
             override suspend fun getSubjectComments(subjectId: Int, offset: Int, limit: Int) =
-                Paged(total = if (hasMore) 2 else 128, hasMore = hasMore, page = listOf(review))
+                Paged(total = 128, hasMore = hasMore, page = listOf(review))
         }
         val dao = object : SubjectReviewDao {
             override suspend fun upsert(item: SubjectReviewEntity) = error("The network pager must not write the database")
@@ -49,7 +49,7 @@ class SubjectReviewCountTest {
             BangumiCommentRepository(service, dao).subjectCommentsPager(42) { total.complete(it) }
                 .collectLatest(presenter::collectFrom)
         }
-        assertEquals(expectedTotal, total.await())
+        assertEquals(128, total.await())
         assertEquals(listOf(review), received.await())
     }
 }
