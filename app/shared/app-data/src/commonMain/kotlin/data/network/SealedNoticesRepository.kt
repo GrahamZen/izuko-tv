@@ -13,7 +13,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -53,6 +55,7 @@ import kotlin.time.Instant
  * - 下附件带上存下的那份的 ETag 问它来自的那个入口 ([RemoteFetch.firstChanged]; 原地址和各镜像都转回 GitHub 的 ETag、认 If-None-Match):
  *   回 304 = 附件内容没变, 不下. 问不了接口的设备也只在通知真改了时才下整份;
  * - release 还没建 (接口或原地址 404)、或里面没有这个附件, 当没有通知. 包里没有钥匙 (没配的构建) 时一直没有.
+ * - 问接口时 release 的说明文字跟着回来, 交给 [releaseNotes] (工单的门铃写在里面, 见 FeedbackBells).
  */
 class SealedNoticesRepository(
     /** 存最近一次取到的密文. */
@@ -81,6 +84,11 @@ class SealedNoticesRepository(
 
     /** 解开的明文; 还没读到存下的、也还没取到时为 null; 没有通知是空串. */
     private val plain = MutableStateFlow<String?>(null)
+
+    private val notes = MutableSharedFlow<String>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** 这个 release 的说明文字, 每问到一次接口给一份 (没变也给; release 还没建是空串). 问不了接口时不给. */
+    val releaseNotes: Flow<String> get() = notes
     private val refresh = CompletableDeferred<RemoteRefresh?>()
 
     init {
@@ -175,16 +183,18 @@ class SealedNoticesRepository(
         return true
     }
 
-    /** 接口说的这个附件; 问不了 (连不上、被限流、回应看不懂) 为 null. */
+    /** 接口说的这个附件 (说明文字交给 [releaseNotes]); 问不了 (连不上、被限流、回应看不懂) 为 null. */
     private suspend fun asset(): SealedNoticesAsset? {
         val url = GitHubFileSources.releaseInfo(repository, TAG)
-        return RemoteFetch.first("$ASSET release info", listOf(url), client, SOURCE_TIMEOUT) { _, status, body ->
+        val (asset, releaseNotes) = RemoteFetch.first("$ASSET release info", listOf(url), client, SOURCE_TIMEOUT) { _, status, body ->
             when {
-                status.isSuccess() -> SealedNoticesAsset.parse(body, ASSET)
-                status == HttpStatusCode.NotFound -> SealedNoticesAsset.NotPublished
+                status.isSuccess() -> SealedNoticesAsset.parse(body, ASSET) to SealedNoticesAsset.notes(body)
+                status == HttpStatusCode.NotFound -> SealedNoticesAsset.NotPublished to ""
                 else -> null
             }
-        }?.value
+        }?.value ?: return null
+        notes.emit(releaseNotes)
+        return asset
     }
 
     private suspend fun save(token: String, asset: String?, revision: RemoteFetch.Revision?) {
@@ -239,6 +249,9 @@ internal sealed interface SealedNoticesAsset {
 
         private val json = Json { ignoreUnknownKeys = true }
 
+        /** 接口回应 (release 的信息) 里的说明文字; 没写为空串. */
+        fun notes(body: String): String = json.decodeFromString(ReleaseInfo.serializer(), body).body.orEmpty()
+
         /** 接口回应 (release 的信息) 里叫 [name] 的附件; 解析不了抛出 (当问不了). */
         fun parse(body: String, name: String): SealedNoticesAsset {
             val asset = json.decodeFromString(ReleaseInfo.serializer(), body).assets.firstOrNull { it.name == name } ?: return NotPublished
@@ -281,7 +294,7 @@ internal sealed interface SealedNoticesAsset {
 }
 
 @Serializable
-private class ReleaseInfo(val assets: List<ReleaseAssetInfo> = emptyList())
+private class ReleaseInfo(val assets: List<ReleaseAssetInfo> = emptyList(), val body: String? = null)
 
 @Serializable
 private class ReleaseAssetInfo(

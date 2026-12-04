@@ -356,6 +356,7 @@ private fun KoinApplication.otherModules(
             subjectStatus = { ids -> get<SubjectFeedbackService>().status(ids) },
             subjectMap = { id -> get<TmdbSubjectMapRepository>().lookup(id) },
             notices = get(),
+            bells = get<SealedNoticesRepository>().releaseNotes,
         ).also { it.start() }
     }
     // 应用自己改用户设置都经它告知或询问 (见 SettingAdjustments)
