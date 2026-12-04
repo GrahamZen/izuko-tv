@@ -21,6 +21,8 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import me.him188.ani.R
+import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
 import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -58,17 +60,19 @@ class RemoteKeepAliveService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val name = getString(me.him188.ani.R.string.service_remote_keep_alive_name)
+        // 平板模式下这个开关叫「后台运行」(设置里也有), 通知照它说; 电视上是网页设置的「后台保持连接」
+        val tablet = TvInterfaceModeGate.isTabletMode(this)
+        val name = getString(if (tablet) R.string.service_tablet_background_running_name else R.string.service_remote_keep_alive_name)
+        val text = getString(if (tablet) R.string.service_tablet_background_running_text else R.string.service_remote_keep_alive_text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_MIN))
-            }
+            // 每次都建: 渠道已在时只改名字 (换了界面模式、换了应用语言)
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_MIN))
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(me.him188.ani.R.mipmap.ic_launcher)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(name)
-            .setContentText(getString(me.him188.ani.R.string.service_remote_keep_alive_text))
+            .setContentText(text)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
