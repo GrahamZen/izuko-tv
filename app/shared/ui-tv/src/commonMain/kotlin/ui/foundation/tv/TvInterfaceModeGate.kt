@@ -27,6 +27,10 @@ object TvInterfaceModeGate {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_TV_MODE, context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK))
 
+    /** 现在是平板模式: 有触摸屏、又没选电视模式. */
+    fun isTabletMode(context: Context): Boolean =
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !isTvMode(context)
+
     /** 紧接着要重启进程, 所以同步写盘. */
     fun setTvMode(context: Context, tvMode: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_TV_MODE, tvMode).commit()
