@@ -38,6 +38,21 @@ internal enum class TabletSidePanel {
 
     /** 弹幕面板: 弹幕列表 / 弹幕设置两页 (视频下面那一排的「弹幕」打开, 全屏时是画面底下那一排的; 分栏盖住右栏, 全屏是抽屉). */
     DANMAKU,
+
+    /**
+     * 手动查找 (数据源面板里「手动查找」推进的那一层): 自己挑一个在线源、用自己的词搜, 进它站上的条目挑线路与集
+     * (同电视选源面板的「手动查找」, 用上游的手动查找页). 栏顶 ← 回数据源.
+     */
+    MANUAL_SEARCH,
+    ;
+
+    /** 往里推的那几层退回哪一页 (栏顶 ←、系统返回); null = 顶层的页, 退了就关. */
+    val parent: TabletSidePanel?
+        get() = when (this) {
+            THREAD -> COMMENTS
+            MANUAL_SEARCH -> SOURCES
+            else -> null
+        }
 }
 
 /**
@@ -133,20 +148,41 @@ internal class TabletPlayerState(
         panels = panels.filter { it != TabletSidePanel.THREAD } + TabletSidePanel.THREAD
     }
 
-    /** 栏顶的 ←: 退一层. */
+    /** 从数据源推进手动查找 (分栏叠在右栏的数据源上面; 全屏时抽屉换成它, ← 换回数据源). */
+    fun openManualSearch() {
+        if (fullScreen) {
+            drawer = TabletSidePanel.MANUAL_SEARCH
+        } else {
+            panels = panels.filter { it != TabletSidePanel.MANUAL_SEARCH } + TabletSidePanel.MANUAL_SEARCH
+        }
+    }
+
+    /** 栏顶的 ←: 退一层 (全屏抽屉退回它的上一页). */
     fun pop() {
+        if (fullScreen) {
+            drawer = drawer?.parent
+            return
+        }
         val top = topPanel ?: return
         panels = panels.dropLast(1)
         if (top == TabletSidePanel.THREAD) thread = null
     }
 
     /**
-     * 系统返回在平板这一层能收的东西: 抽屉 → 全屏退回分栏 → 右栏面板退一层. 收了一样返回 true;
-     * 都没有时 false (交给播放器原来的路由, 再没有就退出播放页).
+     * 此刻显示的那一页里面自己还能退的一层 (手动查找里打开的条目): 那一页组合着时登记, 返回 true = 退了.
+     * 系统返回先交给它 ([back]), 栏顶 ← 不经这里 (那一层有自己的 ←).
+     */
+    var innerBack: (() -> Boolean)? = null
+
+    /**
+     * 系统返回在平板这一层能收的东西: 面板里自己那一层 ([innerBack]) → 抽屉退一层 → 全屏退回分栏 → 右栏面板退一层.
+     * 收了一样返回 true; 都没有时 false (交给播放器原来的路由, 再没有就退出播放页).
      */
     fun back(): Boolean = when {
+        shownPanel != null && innerBack?.invoke() == true -> true
+
         fullScreen && drawer != null -> {
-            drawer = null
+            pop()
             true
         }
 

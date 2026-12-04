@@ -218,11 +218,13 @@ private fun TabletPanelContent(
                 // 那一楼没存 (见 TabletPlayerState.thread), 退回评论列表
                 SideEffect { tablet.pop() }
             } else {
-                TabletThreadPanel(thread, onBack = { tablet.pop() }, onClose = { tablet.closeShown() })
+                TabletThreadPanel(thread, page.episodePresentation.episodeId, onBack = { tablet.pop() }, onClose = { tablet.closeShown() })
             }
         }
 
         TabletSidePanel.DANMAKU -> TabletDanmakuPanel(vm, page, overlay, tablet, onClose = { tablet.closeShown() })
+
+        TabletSidePanel.MANUAL_SEARCH -> TabletManualSearchPanel(vm, tablet)
     }
 }
 

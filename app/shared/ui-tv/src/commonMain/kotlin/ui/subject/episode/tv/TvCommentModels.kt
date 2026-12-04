@@ -42,7 +42,7 @@ internal fun UIComment.toTvNativeComment(formatter: TimeFormatter, showRating: B
         avatarUrl = author?.avatarUrl,
         name = displayAuthorName(),
         sign = author?.sign,
-        meta = metaText(formatter),
+        meta = commentMetaText(formatter),
         rating = rating?.takeIf { showRating && it > 0 },
         body = content.toTvNativeInlineText(),
         deleted = deleted,
@@ -51,7 +51,7 @@ internal fun UIComment.toTvNativeComment(formatter: TimeFormatter, showRating: B
             TvNativeCommentReply(
                 key = reply.stableId,
                 name = reply.displayAuthorName(),
-                meta = reply.metaText(formatter),
+                meta = reply.commentMetaText(formatter),
                 replyToName = reply.replyTo?.authorName,
                 body = reply.content.toTvNativeInlineText(),
                 deleted = reply.deleted,
@@ -81,8 +81,8 @@ internal fun UIComment.toTvThreadReplies(timeFormatter: TimeFormatter): List<TvT
 /** 楼层号的展示: `#3` / `#3-2`. */
 internal fun UIComment.floorText(): String? = floor?.let { "#$it" }
 
-/** 楼层号在时间前面, 同 bangumi 网页的「#3 - 时间」. */
-private fun UIComment.metaText(formatter: TimeFormatter): String {
+/** 楼层号在时间前面, 同 bangumi 网页的「#3 - 时间」. 电视的列表卡、整楼与平板播放页的评论都写这一行. */
+internal fun UIComment.commentMetaText(formatter: TimeFormatter): String {
     val time = formatter.formatCommentTime(createdAt)
     return floorText()?.let { if (time.isEmpty()) it else "$it  $time" } ?: time
 }
