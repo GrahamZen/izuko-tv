@@ -361,12 +361,13 @@ private fun TabletActionButton(icon: ImageVector, label: String, tint: Color? = 
     }
 }
 
-/** 评论卡片 (同 YouTube): 「评论 N」+ 第一条的头像与一行正文, 点开右栏的本集评论. 还没有评论时只写标题. */
+/** 评论卡片 (同 YouTube): 「评论 N」+ 第一楼 (按评论排序, 见 [rememberTabletCommentThreads]) 的头像与一行正文, 点开右栏的本集评论. 还没有评论时只写标题. */
 @Composable
 private fun TabletCommentCard(vm: EpisodeViewModel, onClick: () -> Unit) {
     val state = vm.episodeCommentState
     val comments = state.list.collectAsLazyPagingItemsWithLifecycle()
-    val first: UIComment? = if (comments.itemCount > 0) comments.peek(0) else null
+    // 第一楼按评论面板的排序取 (同面板打开时最上面那一楼)
+    val first: UIComment? = rememberTabletCommentThreads(comments, vm.videoScaffoldConfig.episodeCommentSort).firstOrNull()
     Column(
         Modifier
             .fillMaxWidth()

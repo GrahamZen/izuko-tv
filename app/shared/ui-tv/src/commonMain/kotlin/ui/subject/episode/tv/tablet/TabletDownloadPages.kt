@@ -121,7 +121,6 @@ import me.him188.ani.app.ui.lang.tv_source_settings
 import me.him188.ani.app.ui.media.rememberMediaDetailsStrings
 import me.him188.ani.app.ui.media.renderSubtitleLanguage
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
-import me.him188.ani.app.ui.mediaselect.manual.ManualBrowsePage
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDriveLoginDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceKeywordsDialog
@@ -227,11 +226,11 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
         Box(Modifier.fillMaxSize().then(if (episodeStep != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             if (manualOpen && manual != null) {
                 // 手动查找: 点的一集经会话自己进入选集, 不经 onSelect
-                ManualBrowsePage(
+                TabletManualBrowse(
                     manual,
-                    watching = null,
+                    header = { title, subtitle, onBack, _ -> TabletDownloadHeader(title, subtitle, onBack = onBack) },
+                    onBack = { manualOpen = false },
                     onPlayed = {},
-                    topBar = { TabletDownloadHeader(stringResource(Lang.tv_source_manual), subtitle = null, onBack = { manualOpen = false }) },
                     modifier = Modifier.fillMaxSize(),
                     showRememberSelection = false,
                 )

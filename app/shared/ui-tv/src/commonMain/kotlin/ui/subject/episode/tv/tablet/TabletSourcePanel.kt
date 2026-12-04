@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -138,6 +140,7 @@ import me.him188.ani.app.ui.lang.tv_source_captcha_hint
 import me.him188.ani.app.ui.lang.tv_source_captcha_required
 import me.him188.ani.app.ui.lang.tv_source_drive_login_action
 import me.him188.ani.app.ui.lang.tv_source_empty_sources
+import me.him188.ani.app.ui.lang.tv_source_excluded_toast
 import me.him188.ani.app.ui.lang.tv_source_failed
 import me.him188.ani.app.ui.lang.tv_source_failed_state
 import me.him188.ani.app.ui.lang.tv_source_full_search_paused
@@ -150,7 +153,9 @@ import me.him188.ani.app.ui.lang.tv_source_keywords
 import me.him188.ani.app.ui.lang.tv_source_kind_bt
 import me.him188.ani.app.ui.lang.tv_source_kind_cache
 import me.him188.ani.app.ui.lang.tv_source_loading
+import me.him188.ani.app.ui.lang.tv_source_manual
 import me.him188.ani.app.ui.lang.tv_source_menu_cache
+import me.him188.ani.app.ui.lang.tv_source_menu_exclude
 import me.him188.ani.app.ui.lang.tv_source_no_result
 import me.him188.ani.app.ui.lang.tv_source_paused_hint
 import me.him188.ani.app.ui.lang.tv_source_playing
@@ -174,6 +179,7 @@ import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDriveLoginDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceBadgeChips
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceKeywordsDialog
+import me.him188.ani.app.ui.subject.episode.tv.source.excludeAllianceInSettings
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceBadgesOf
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
@@ -185,7 +191,7 @@ import org.koin.mp.KoinPlatform
  * 数据源 (平板右栏 / 全屏抽屉 / 竖屏面板), 照 Web 控制台播放页的候选列表: 一整条能滑的列表, 不分页签.
  *
  * 从上往下: 栏顶「选择数据源」, 下一行查询进度, 右边数据源设置 (调节图标) 与关闭 → 正在播放 (淡紫卡片, 点一下滑到那一条)
- * → 一排操作 (完整搜索、重新搜索、改搜索词) → 「数据源」与柔和胶囊 (条数 / 还在查 / 失败等状态; 点一个只看它,
+ * → 一排操作 (完整搜索、重新搜索、改搜索词、手动查找 (推进一层, 见 [TabletManualSearchPanel])) → 「数据源」与柔和胶囊 (条数 / 还在查 / 失败等状态; 点一个只看它,
  * 它查不了时给重试、扫码登录、验证、继续查) → 分辨率 / 字幕 / 字幕组三格筛选与「显示已排除的」
  * → 候选: 按类型分段 (本地 / 网盘 / 在线 / BT, 各段能收起), 段里每个数据源一张卡片, 每条写画质、字幕、字幕组、大小、码率与
  * HDR / 杜比标签, 被排除的写原因. 点一条就选 (选完关不关看设置「选择数据源后自动关闭」), 长按: 下载这一条、打开它在数据源上的链接.
@@ -212,6 +218,7 @@ internal fun TabletSourcePanel(
     val results = page.mediaSourceResultListPresentation
     val sources = results.list
     val fullSearch by vm.fullMediaSearch.collectAsStateWithLifecycle()
+    val manual by vm.manualBrowseState.presentationFlow.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
 
     var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -329,6 +336,8 @@ internal fun TabletSourcePanel(
                     onFullSearch = { vm.setFullMediaSearch(fullSearch != true) },
                     onRefresh = { vm.refreshFetch() },
                     onEditKeywords = { if (page.fetchRequest != null) editingKeywords = true },
+                    // 没有能手动查找的源 (都不支持浏览或都停用了) 时不放 (同电视选源面板不出那颗胶囊)
+                    onManualSearch = { tablet.openManualSearch() }.takeIf { manual.isPlaceholder || manual.sources.isNotEmpty() },
                     extra = { TabletDriveSourceActions(vm, page) },
                 )
             }
@@ -614,7 +623,8 @@ private fun TabletSourceNowPlaying(sourceName: String?, title: String, resolutio
 }
 
 /**
- * 操作: 完整搜索 (浅底按钮; 有源暂停着时写「继续完整搜索」, 开着时淡紫) + 重新搜索、修改搜索词 (只有图标与字).
+ * 操作: 完整搜索 (浅底按钮; 有源暂停着时写「继续完整搜索」, 开着时淡紫) + 重新搜索、修改搜索词、手动查找 (只有图标与字).
+ * [onManualSearch] 为 null 时不放手动查找.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -624,6 +634,7 @@ private fun TabletSourceActions(
     onFullSearch: () -> Unit,
     onRefresh: () -> Unit,
     onEditKeywords: () -> Unit,
+    onManualSearch: (() -> Unit)?,
     extra: @Composable () -> Unit = {},
 ) {
     FlowRow(
@@ -661,6 +672,7 @@ private fun TabletSourceActions(
         }
         TabletSourceTextAction(Icons.Rounded.Refresh, stringResource(Lang.tv_source_refresh), onRefresh)
         TabletSourceTextAction(Icons.Rounded.Edit, stringResource(Lang.tv_source_keywords), onEditKeywords)
+        if (onManualSearch != null) TabletSourceTextAction(Icons.Rounded.Search, stringResource(Lang.tv_source_manual), onManualSearch)
         extra()
     }
 }
@@ -1341,13 +1353,18 @@ private val TABLET_SECTION_GAP = 16.dp
 /** 一条候选长按出的菜单: (这一条, 开着没有, 关掉). */
 internal typealias TabletSourceItemMenu = @Composable (media: Media, expanded: Boolean, onDismiss: () -> Unit) -> Unit
 
-/** 长按一条: 下载这一条 (同控制台的「缓存」, 本地缓存那一组不给)、打开它在数据源上的链接 (只认 http(s)). */
+/**
+ * 长按一条: 下载这一条 (同控制台的「缓存」, 本地缓存那一组不给)、打开它在数据源上的链接 (只认 http(s))、
+ * BT 的排除它的字幕组 (同电视选源面板: 加进设置里的「排除的字幕组」, 选源随即把这个组的都排除掉).
+ */
 @Composable
 private fun TabletSourceItemMenu(vm: EpisodeViewModel, media: Media, expanded: Boolean, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val uriHandler = LocalUriHandler.current
     val link = media.originalUrl.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+    val alliance = media.properties.alliance.trim().takeIf { media.kind == MediaSourceKind.BitTorrent && it.isNotEmpty() }
+    val excludedToast = stringResource(Lang.tv_source_excluded_toast, alliance.orEmpty())
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.menuHeightCap()) {
         if (media.kind != MediaSourceKind.LocalCache) {
             DropdownMenuItem(
@@ -1370,6 +1387,19 @@ private fun TabletSourceItemMenu(vm: EpisodeViewModel, media: Media, expanded: B
                 onClick = {
                     onDismiss()
                     uriHandler.openUri(link)
+                },
+            )
+        }
+        if (alliance != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(Lang.tv_source_menu_exclude, alliance)) },
+                leadingIcon = { Icon(Icons.Rounded.Block, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    scope.launch {
+                        excludeAllianceInSettings(alliance)
+                        toaster.toast(excludedToast)
+                    }
                 },
             )
         }

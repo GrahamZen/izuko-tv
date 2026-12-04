@@ -9,53 +9,80 @@
 
 package me.him188.ani.app.ui.subject.episode.tv.tablet
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItemsWithLifecycle
+import me.him188.ani.app.data.models.preference.EpisodeCommentSort
 import me.him188.ani.app.domain.foundation.LoadError
-import me.him188.ani.app.tools.LocalTimeFormatter
-import me.him188.ani.app.ui.comment.CommentColumn
-import me.him188.ani.app.ui.comment.CommentItem
 import me.him188.ani.app.ui.comment.CommentItemStyle
-import me.him188.ani.app.ui.comment.CommentMenuHandlers
-import me.him188.ani.app.ui.comment.CommentOverlayCleanupEffect
 import me.him188.ani.app.ui.comment.CommentState
 import me.him188.ani.app.ui.comment.LocalCommentItemStyle
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.comment.UICommentSource
-import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.PullToRefreshBox
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.comment_empty_title
 import me.him188.ani.app.ui.lang.episode_comments
+import me.him188.ani.app.ui.lang.media_selector_retry
 import me.him188.ani.app.ui.lang.tablet_player_replies
+import me.him188.ani.app.ui.search.isFinishedAndEmpty
+import me.him188.ani.app.ui.search.isLoadingFirstPageOrRefreshing
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
-import me.him188.ani.app.ui.subject.episode.tv.TvCommentThreadContent
-import me.him188.ani.app.ui.subject.episode.tv.toTvQuotedComment
-import me.him188.ani.app.ui.subject.episode.tv.toTvThreadReplies
-import me.him188.ani.app.ui.subject.episode.tv.tvThemeCommentThreadColors
+import me.him188.ani.app.ui.subject.episode.tv.label
+import me.him188.ani.app.ui.subject.episode.tv.threadReplies
+import me.him188.ani.app.ui.subject.episode.tv.tvSortCommentThreads
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 本集评论 (同 YouTube 的评论面板): 栏顶「评论 N」+ ✕, 下面是上游的评论列表 (同手机端, 赞 / 表情回应 / 举报照旧).
- * 点「N 条回复」往里推一层看一整楼 ([onOpenThread]). 不放「写评论」: 直连 Bangumi 时发不出去.
- * 分隔线、回复块与贴纸胶囊换成面板里那一套 ([TabletHairline]、[tabletCommentItemStyle]): 上游的实底压在模糊底上是一块板子, 分隔线比底还亮.
+ * 本集评论 (同 YouTube 的评论面板): 栏顶「评论 N」+ 排序 + ✕, 下面一楼一条 ([TabletCommentItem]), 楼下摆前几条回复, 点了往里推一层看一整楼 ([onOpenThread]).
+ * 楼的先后按设置里的评论排序 (同电视评论面板, 四种, 栏顶的排序菜单改; 换了排序回到最上面), 见 [rememberTabletCommentThreads].
+ * 只读: 直连 Bangumi 时评论、回应都发不出去, 不放「写评论」, 回应只看.
+ * 分隔线与贴纸胶囊换成面板里那一套 ([TabletHairline]、[tabletCommentItemStyle]): 上游的实底压在模糊底上是一块板子, 分隔线比底还亮.
+ * 下拉刷新; 第一次拉不到时一句「重试」(失败原因另有提示).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TabletCommentsPanel(
     vm: EpisodeViewModel,
@@ -66,54 +93,109 @@ internal fun TabletCommentsPanel(
     gridState: LazyGridState,
 ) {
     val state = vm.episodeCommentState
-    val reportState = vm.commentReportState
-    val imageViewer = LocalImageViewerHandler.current
-    val uriHandler = LocalUriHandler.current
     val toaster = LocalToaster.current
-    LaunchedEffect(state) {
-        state.actionSubmitFailures.collect { toaster.showLoadError(LoadError.fromException(it)) }
-    }
     LaunchedEffect(state) {
         state.commentLoadFailures.collect { toaster.showLoadError(LoadError.fromException(it)) }
     }
-    val episodeId = page.episodePresentation.episodeId
+    val openOriginal = tabletOpenOriginal(page.episodePresentation.episodeId)
+    val items = state.list.collectAsLazyPagingItemsWithLifecycle()
+    val sort = vm.videoScaffoldConfig.episodeCommentSort
+    val threads = rememberTabletCommentThreads(items, sort)
+    // 换了排序: 回到最上面 (新排序的第一楼); 新顺序排出来之后才滚
+    var listedSort by remember { mutableStateOf(sort) }
+    LaunchedEffect(threads) {
+        if (listedSort == sort) return@LaunchedEffect
+        listedSort = sort
+        gridState.scrollToItem(0)
+    }
     Column(Modifier.fillMaxSize()) {
-        val items = state.list.collectAsLazyPagingItemsWithLifecycle()
-        TabletPanelHeader(stringResource(Lang.episode_comments), onClose, note = tabletCommentCount(state, items)?.toString(), scrolled = gridState.canScrollBackward)
-        CommentOverlayCleanupEffect(state, items)
-        CompositionLocalProvider(LocalCommentItemStyle provides tabletCommentItemStyle()) {
-            CommentColumn(
-                items,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                hasDividerLine = false,
-                state = gridState,
-            ) { index, comment ->
-                val withOverlay = state.withOverlay(comment)
-                CommentItem(
-                    comment = withOverlay,
-                    onClickUrl = { uriHandler.openUri(it) },
-                    onClickImage = { imageViewer.viewImage(it) },
-                    onExpandReplies = onOpenThread,
-                    onToggleVote = { c, vote -> state.toggleVote(c, vote) },
-                    onToggleReaction = if (withOverlay.source == UICommentSource.ANI) {
-                        { c, value -> state.submitReaction(c, value) }
+        TabletPanelHeader(
+            stringResource(Lang.episode_comments),
+            onClose,
+            note = tabletCommentCount(state, items)?.toString(),
+            scrolled = gridState.canScrollBackward,
+            trailing = { TabletCommentSortButton(sort, onSelect = vm::setEpisodeCommentSort) },
+        )
+        PullToRefreshBox(
+            isRefreshing = items.isLoadingFirstPageOrRefreshing,
+            onRefresh = { items.refresh() },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            touchOnly = true,
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            when {
+                items.isFinishedAndEmpty -> Text(
+                    stringResource(Lang.comment_empty_title),
+                    Modifier.padding(24.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                threads.isEmpty() && items.loadState.refresh is LoadState.Error -> Box(Modifier.padding(24.dp)) {
+                    TabletSourceTextAction(Icons.Rounded.Refresh, stringResource(Lang.media_selector_retry)) { items.retry() }
+                }
+
+                else -> CompositionLocalProvider(LocalCommentItemStyle provides tabletCommentItemStyle()) {
+                    LazyVerticalGrid(
+                        GridCells.Fixed(1),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        flingBehavior = tvTouchFlingBehavior(),
+                    ) {
+                        itemsIndexed(threads, key = { _, comment -> comment.stableId }) { index, comment ->
+                            Column {
+                                TabletCommentItem(
+                                    comment,
+                                    onOpenThread = onOpenThread,
+                                    onOpenOriginal = openOriginal(comment),
+                                )
+                                if (index != threads.lastIndex) TabletHairline()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 本集评论的楼, 按 [sort] 排好 (同电视评论面板, 见 [tvSortCommentThreads]); 评论面板与视频下面的评论卡片 (取第一楼) 共用.
+ * 只在评论集合或排序变了时重排: 贴贴 / 回复让计数变了不挪位置. Bangumi 的吐槽箱一次给全部楼层, 排的是拉到的整份.
+ */
+@Composable
+internal fun rememberTabletCommentThreads(items: LazyPagingItems<UIComment>, sort: EpisodeCommentSort): List<UIComment> {
+    val snapshot = items.itemSnapshotList
+    val ids = remember(snapshot) { snapshot.mapNotNull { it?.stableId } }
+    val order = remember(ids, sort) { tvSortCommentThreads(snapshot.filterNotNull(), sort).map { it.stableId } }
+    return remember(snapshot, order) {
+        val byId = snapshot.filterNotNull().associateBy { it.stableId }
+        order.mapNotNull { byId[it] }
+    }
+}
+
+/** 栏顶的排序: 图标按钮, 点开四种排序 (当前那种打勾), 选了写进设置 (同电视评论按钮长按的排序菜单). */
+@Composable
+private fun TabletCommentSortButton(current: EpisodeCommentSort, onSelect: (EpisodeCommentSort) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = current.label())
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (sort in EpisodeCommentSort.entries) {
+                DropdownMenuItem(
+                    text = { Text(sort.label(), color = if (sort == current) tabletAccent else Color.Unspecified) },
+                    onClick = {
+                        expanded = false
+                        if (sort != current) onSelect(sort)
+                    },
+                    trailingIcon = if (sort == current) {
+                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = tabletAccent) }
                     } else {
                         null
                     },
-                    menu = CommentMenuHandlers(
-                        onOpenOriginal = if (withOverlay.source == UICommentSource.BANGUMI) {
-                            { uriHandler.openUri("https://bgm.tv/ep/$episodeId") }
-                        } else {
-                            null
-                        },
-                        onReport = if (withOverlay.source == UICommentSource.ANI && reportState != null) {
-                            { reportState.show(it) }
-                        } else {
-                            null
-                        },
-                    ),
                 )
-                if (index != items.itemCount - 1) TabletHairline()
             }
         }
     }
@@ -126,14 +208,13 @@ internal fun TabletCommentsPanel(
 internal fun tabletCommentCount(state: CommentState, items: LazyPagingItems<UIComment>): Int? = state.count
     ?: items.itemCount.takeIf { it > 0 && items.loadState.refresh is LoadState.NotLoading && items.loadState.append.endOfPaginationReached }
 
-/** 评论项里自己铺底的两样: 回复块与贴纸胶囊都是玻璃底, 贴纸胶囊圆头、已贴只换字色 (同 [TabletTabChip]). */
+/** 贴纸胶囊是玻璃底、圆头, 已贴只换字色 (同 [TabletTabChip]). */
 @Composable
 private fun tabletCommentItemStyle(): CommentItemStyle {
     val glass = glassContainerColor()
     val accent = tabletAccent
     return remember(glass, accent) {
         CommentItemStyle(
-            repliesContainer = glass,
             stickerShape = CircleShape,
             stickerContainer = glass,
             stickerSelectedContent = accent,
@@ -141,31 +222,70 @@ private fun tabletCommentItemStyle(): CommentItemStyle {
     }
 }
 
+/** 菜单里「去网页看原帖」: Bangumi 的评论打开这一集的讨论页; 别的来源没有网页, 不给. */
+@Composable
+private fun tabletOpenOriginal(episodeId: Int): (UIComment) -> (() -> Unit)? {
+    val uriHandler = LocalUriHandler.current
+    return remember(uriHandler, episodeId) {
+        { comment ->
+            if (comment.source == UICommentSource.BANGUMI) {
+                { uriHandler.openUri("https://bgm.tv/ep/$episodeId") }
+            } else {
+                null
+            }
+        }
+    }
+}
+
 /**
- * 一整楼 (同 YouTube 的回复页): 栏顶 ← (回到评论列表)、「回复」、✕ (收起整个评论面板); 内容同电视版播放器里那一整楼 (主楼 + 各条回复), 配色跟主题.
+ * 一整楼 (同 YouTube 的回复页): 栏顶 ← (回到评论列表)、「回复 N」、✕ (收起整个评论面板).
+ * 最上面是主楼, 一条细线下面是全部回复 (往右缩进一截、头像小一号), 每条都是 [TabletCommentItem], 回复同层某条回复时多一行「回复 某人」.
  */
 @Composable
 internal fun TabletThreadPanel(
     comment: UIComment,
+    episodeId: Int,
     onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val timeFormatter = LocalTimeFormatter.current
-    val root = remember(comment, timeFormatter) { comment.toTvQuotedComment(timeFormatter) }
-    val replies = remember(comment, timeFormatter) { comment.toTvThreadReplies(timeFormatter) }
+    val replies = comment.threadReplies
+    val openOriginal = tabletOpenOriginal(episodeId)
+    // 换了一楼就从顶上看起
+    val listState = remember(comment) { LazyListState() }
     Column(Modifier.fillMaxSize()) {
-        TabletPanelHeader(stringResource(Lang.tablet_player_replies), onClose, onBack = onBack)
-        TvCommentThreadContent(
-            root = root,
-            replies = replies,
-            focusReply = -1,
-            openKey = comment,
-            imageZoom = null,
-            colors = tvThemeCommentThreadColors(),
-            onNavigate = null,
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp),
-            topPadding = 12.dp,
-            requestFocusOnOpen = false,
+        TabletPanelHeader(
+            stringResource(Lang.tablet_player_replies),
+            onClose,
+            note = replies.size.takeIf { it > 0 }?.toString(),
+            onBack = onBack,
+            scrolled = listState.canScrollBackward,
         )
+        CompositionLocalProvider(LocalCommentItemStyle provides tabletCommentItemStyle()) {
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f),
+                state = listState,
+                contentPadding = PaddingValues(bottom = 12.dp),
+                flingBehavior = tvTouchFlingBehavior(),
+            ) {
+                item {
+                    TabletCommentItem(comment, reactionsClipped = false, onOpenOriginal = openOriginal(comment))
+                    if (replies.isNotEmpty()) TabletHairline()
+                }
+                items(replies) { reply ->
+                    TabletCommentItem(
+                        reply,
+                        Modifier.padding(start = TABLET_THREAD_REPLY_INDENT),
+                        avatarSize = TABLET_THREAD_REPLY_AVATAR_SIZE,
+                        replyToName = reply.replyTo?.authorName,
+                        reactionsClipped = false,
+                        onOpenOriginal = openOriginal(reply),
+                    )
+                }
+            }
+        }
     }
 }
+
+/** 一整楼里回复往右缩进多少: 回复的头像对齐主楼的正文. */
+private val TABLET_THREAD_REPLY_INDENT = 48.dp
+private val TABLET_THREAD_REPLY_AVATAR_SIZE = 28.dp
