@@ -9,9 +9,25 @@
 
 package me.him188.ani.app.data.network
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import me.him188.ani.app.domain.foundation.RemoteFetch
+import me.him188.ani.utils.ktor.ScopedHttpClient
+import me.him188.ani.utils.ktor.asScopedHttpClient
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -86,5 +102,75 @@ class SealedNoticesAssetTest {
     fun `nothing is remembered when the release info was unavailable or there is no release`() {
         assertNull(SealedNoticesAsset.remember(null, uploadedAt + 60.minutes.inWholeMilliseconds))
         assertNull(SealedNoticesAsset.remember(SealedNoticesAsset.NotPublished, uploadedAt))
+    }
+
+    private val url = "https://github.com/x/y/releases/download/notices/notices.txt"
+    private val mirror = "https://mirror.example/$url"
+
+    /** 引擎跑在测试调度器上, 同 RemoteFetchTest. */
+    private fun TestScope.client(
+        requests: MutableList<HttpRequestData>,
+        handle: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): ScopedHttpClient = HttpClient(MockEngine) {
+        engine {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                requests += request
+                handle(request)
+            }
+        }
+    }.asScopedHttpClient()
+
+    private suspend fun download(client: ScopedHttpClient, previous: RemoteFetch.Revision?) =
+        SealedNoticesAsset.download(url, listOf(url, mirror), { client }, previous, 8.seconds) { it.startsWith("v1.") }
+
+    @Test
+    fun `without the release info the next download asks the same mirror with its ETag and 304 skips the body`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = client(requests) { request ->
+            when {
+                request.url.host == "github.com" -> error("download host unreachable")
+                request.headers[HttpHeaders.IfNoneMatch] == "\"n1\"" -> respond("", HttpStatusCode.NotModified)
+                else -> respond("v1.token\n", HttpStatusCode.OK, headersOf(HttpHeaders.ETag, "\"n1\""))
+            }
+        }
+        val first = download(client, previous = null)
+        assertIs<RemoteFetch.Conditional.Changed<String>>(first)
+        assertEquals("v1.token", first.value)
+        assertEquals(mirror, first.source)
+        assertEquals("\"n1\"", first.etag)
+
+        val second = download(client, RemoteFetch.Revision(first.source, first.etag))
+        assertIs<RemoteFetch.Conditional.NotModified>(second)
+        assertEquals(mirror, second.source)
+        assertEquals(
+            listOf(url to null, mirror to null, url to null, mirror to "\"n1\""),
+            requests.map { it.url.toString() to it.headers[HttpHeaders.IfNoneMatch] },
+        )
+    }
+
+    @Test
+    fun `only a 404 at the original address means there are no notices`() = runTest {
+        val notFound = client(mutableListOf()) { respond("", HttpStatusCode.NotFound) }
+        val none = download(notFound, previous = null)
+        assertIs<RemoteFetch.Conditional.Changed<String>>(none)
+        assertEquals("", none.value)
+        assertEquals(url, none.source)
+
+        val mirrorOnly = client(mutableListOf()) { request ->
+            if (request.url.host == "github.com") error("download host unreachable") else respond("", HttpStatusCode.NotFound)
+        }
+        assertNull(download(mirrorOnly, previous = null))
+    }
+
+    @Test
+    fun `a body that cannot be opened falls through to the next source`() = runTest {
+        val client = client(mutableListOf()) { request ->
+            if (request.url.host == "github.com") respond("<html>blocked</html>", HttpStatusCode.OK) else respond(" v1.token ", HttpStatusCode.OK)
+        }
+        val result = download(client, previous = null)
+        assertIs<RemoteFetch.Conditional.Changed<String>>(result)
+        assertEquals("v1.token", result.value)
+        assertEquals(mirror, result.source)
     }
 }
