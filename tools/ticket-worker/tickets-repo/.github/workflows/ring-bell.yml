@@ -1,0 +1,40 @@
+# 放进私有工单仓库 (连同 .github/scripts/ring_bell.py): 维护者回复或关单后, 把近 30 天有维护者动作的单写成「门铃」,
+# 放进公开仓库 izuko-tv 的 release notices 的说明文字 (HTML 注释, 页面上看不到). 有开着的单的电视问这个 release 的信息时
+# 看到自己那行变新, 就去工单服务取回复, 不用等每 20 小时一次的查. 门铃怎么写见 ring_bell.py 开头.
+# 要 secret: TICKET_SECRET (同 Worker 的, 算凭证用; 换 Worker 的时这里一起换), IZUKO_TV_RELEASES_TOKEN (同「关单删测试包」).
+# 内置令牌的事件不触发别的工作流: 「拉黑设备」关的单不马上写, 下一次有维护者动作时一起写上.
+name: 门铃
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [closed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: read
+# 每次都整份重写, 同一时间只跑一个; 排着的只留最后一个
+concurrency:
+  group: ring-bell
+  cancel-in-progress: false
+jobs:
+  ring:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.issue.labels.*.name, '故障反馈') &&
+       (github.event_name == 'issues' ||
+        (!contains(github.event.comment.body, '<!-- izuko:user-reply -->') &&
+         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: 写门铃
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TV_TOKEN: ${{ secrets.IZUKO_TV_RELEASES_TOKEN }}
+          TICKET_SECRET: ${{ secrets.TICKET_SECRET }}
+          TICKETS_REPO: ${{ github.repository }}
+          TV_REPO: GrahamZen/izuko-tv
+        run: python3 .github/scripts/ring_bell.py

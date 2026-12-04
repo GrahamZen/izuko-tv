@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.feedback
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -63,7 +64,7 @@ import kotlin.time.Instant
  * - 附件的字节由调用方给 ([Sources], 平台相关): 开单 / 补充时先向服务声明, 之后在后台逐个传 ([uploading]);
  *   没传上去 (限频、连不上) 隔一会儿自动再试 ([UPLOAD_ATTEMPTS]), 还不行留在 [FeedbackRecord.uploads], 用户在控制台点重传 ([retryUploads]).
  * - 处理结果每天查一次 ([start] 起的后台循环, 只查开着的单); 有新的维护者回复、单关了时标成未读, 控制台上提示, 并发一条通知 ([FeedbackNotices]).
- *   用户在控制台点「检查回复」时也查 ([syncNow], 一分钟内只查一次).
+ *   用户在控制台点「检查回复」时也查 ([syncNow], 一分钟内只查一次); 开着的单的门铃响了 (维护者回复或关了单, 见 [FeedbackBells]) 也马上查.
  */
 class FeedbackTickets(
     private val records: FeedbackRecordRepository,
@@ -78,6 +79,8 @@ class FeedbackTickets(
     private val subjectMap: (suspend (subjectId: Int) -> TmdbSubjectMapEntry?)? = null,
     /** 有新回复或结果的单发成通知 (见 [FeedbackNotices]); `null` = 不发. */
     private val notices: Notices? = null,
+    /** 带门铃的 release 说明, 每问到一次给一份 (见 [FeedbackBells]); `null` = 不看门铃. */
+    private val bells: Flow<String>? = null,
 ) {
     /** 有工单服务可用 (见 [FeedbackTicketService.available]). */
     val available: Boolean get() = service.available
@@ -536,8 +539,30 @@ class FeedbackTickets(
         )
     }
 
-    /** 启动每天查一次的后台循环; 有未读的单 (查到了新回复或结果) 一直发成通知. */
+    /** release 说明 [notes] 里有开着的单的门铃响了 (见 [FeedbackBells]) 就查一次. 查了回 `true`. */
+    internal suspend fun answerBells(notes: String): Boolean {
+        val rung = FeedbackBells.rung(records.current().items, FeedbackBells.parse(notes))
+        if (rung.isEmpty()) return false
+        logger.info { "feedback bell rung for ${rung.map { it.issue }}, syncing" }
+        sync()
+        return true
+    }
+
+    /** 启动每天查一次的后台循环与看门铃; 有未读的单 (查到了新回复或结果) 一直发成通知. */
     fun start() {
+        bells?.let { bells ->
+            scope.launch {
+                bells.collect { notes ->
+                    try {
+                        answerBells(notes)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.warn(e) { "answering feedback bells failed" }
+                    }
+                }
+            }
+        }
         notices?.let { notices ->
             scope.launch {
                 records.records.map { list -> list.filter { it.unread } }.distinctUntilChanged().collect { unread ->

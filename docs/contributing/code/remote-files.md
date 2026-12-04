@@ -37,7 +37,7 @@
 | 对应表仓库的反馈入口 `report-endpoints.json` | `RepoHostedList`（`SubjectFeedbackService`，`main` 分支） | 24 小时 / 每小时 / — |
 | 工单服务地址 `ticket-endpoints.json` | `FeedbackTicketEndpoints`（内置 `FeedbackTicketService.OFFICIAL_ENDPOINTS`；网络体检测清单里的第一个） | 24 小时 / 每小时 / — |
 | 加密的应用配置 `app-config.txt` | `RemoteAppConfigRepository` | 24 小时 / 每小时 / 1 小时 |
-| 加密通知 `notices.txt` | `SealedNoticesRepository`（先问接口 `releases/tags/notices` 附件的编号与上传时刻，和存下的一样就不下；换了、或接口问不了才下附件，下附件带上次那个入口给的 ETag，回 304 不下，问不了接口的设备也只在通知真改了时才下整份；附件刚换两分钟内下到的不记编号、下次照样下；冷启动一定取：上次取到的时刻只记在进程里；开着的电视一小时左右收到；自动检查更新也是应用在前台时每 10 分钟看一眼、离上次超过 1 小时才查、回到前台也看，冷启动一定查，见 `UpdateNotifier`） | 1 小时 / 10 分钟 / 1 小时；从别的页退回首页时离上次超过 10 分钟也取（`TvWhatsNew.refreshNoticesOnReturnHome`） |
+| 加密通知 `notices.txt` | `SealedNoticesRepository`（先问接口 `releases/tags/notices` 附件的编号与上传时刻，和存下的一样就不下；换了、或接口问不了才下附件，下附件带上次那个入口给的 ETag，回 304 不下，问不了接口的设备也只在通知真改了时才下整份；问接口时 release 的说明文字跟着回来，交给工单的门铃（`FeedbackBells`：维护者回复或关单后，有开着的单的设备看到自己那行就去取回复，见 `tools/ticket-worker/README.md`）；附件刚换两分钟内下到的不记编号、下次照样下；冷启动一定取：上次取到的时刻只记在进程里；开着的电视一小时左右收到；自动检查更新也是应用在前台时每 10 分钟看一眼、离上次超过 1 小时才查、回到前台也看，冷启动一定查，见 `UpdateNotifier`） | 1 小时 / 10 分钟 / 1 小时；从别的页退回首页时离上次超过 10 分钟也取（`TvWhatsNew.refreshNoticesOnReturnHome`） |
 | BT 屏蔽规则 `peer-filter-rules.json` | `PeerFilterSubscriptionRepository`（随订阅一起更新） | 启动时 24 小时内取过就不取 |
 | 放送时刻（bangumi-data 每月一份） | `BangumiScheduleSource` | 用到时，7 天 |
 | 反馈候选（对应表核对页数据） | `SubjectFeedbackService.entryCandidates` | 用到时 |

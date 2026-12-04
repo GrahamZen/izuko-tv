@@ -63,6 +63,15 @@ class SealedNoticesAssetTest {
     }
 
     @Test
+    fun `the release notes come with the release info`() {
+        assertEquals("", SealedNoticesAsset.notes(release))
+        assertEquals(
+            "应用内通知\n\n<!-- izuko-bells\n2b8c72eca8081ef0 2026-12-04T10:05:00Z\n-->",
+            SealedNoticesAsset.notes("""{"assets": [], "body": "应用内通知\n\n<!-- izuko-bells\n2b8c72eca8081ef0 2026-12-04T10:05:00Z\n-->"}"""),
+        )
+    }
+
+    @Test
     fun `an unreadable reply is not taken as an answer`() {
         assertFailsWith<Exception> { SealedNoticesAsset.parse("<html>rate limited</html>", "notices.txt") }
     }
