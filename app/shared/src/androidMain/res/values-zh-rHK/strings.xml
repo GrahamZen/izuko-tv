@@ -16,4 +16,6 @@
     <string name="app_service_stop_text">停止</string>
     <string name="service_remote_keep_alive_name">Web 控制台</string>
     <string name="service_remote_keep_alive_text">退出 Izuko TV 后手机仍能连接</string>
+    <string name="service_tablet_background_running_name">後台運行</string>
+    <string name="service_tablet_background_running_text">退出 Izuko 後系統通知照常，手機仍能連接</string>
 </resources>

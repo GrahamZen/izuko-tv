@@ -64,6 +64,18 @@ sealed interface SettingAdjustment {
         const val ALLOW_CREDENTIALS = "allow-credentials"
         const val LOG_OUT = "log-out"
     }
+
+    /**
+     * 询问 (平板模式): 刚打开了「系统通知」, 而「后台运行」关着 —— 退出应用后进程很快被系统冻结, 收不到通知; 要不要打开后台运行 ([KEEP]).
+     * [restricted] = 系统现在限制了应用在后台运行 (打开之后还要用户去系统设置里放开).
+     */
+    data class KeepRunningInBackground(val restricted: Boolean) : SettingAdjustment {
+        override val key: String get() = "keep-running-in-background"
+
+        companion object {
+            const val KEEP = "keep"
+        }
+    }
 }
 
 /**

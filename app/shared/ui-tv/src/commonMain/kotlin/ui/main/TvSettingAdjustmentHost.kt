@@ -42,6 +42,11 @@ import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_switch_logout
 import me.him188.ani.app.ui.lang.settings_network_bangumi_route_ech
 import me.him188.ani.app.ui.lang.settings_network_bangumi_route_mirrors
 import me.him188.ani.app.ui.lang.settings_network_bangumi_route_origin
+import me.him188.ani.app.ui.lang.tablet_background_running_ask_cancel
+import me.him188.ani.app.ui.lang.tablet_background_running_ask_confirm
+import me.him188.ani.app.ui.lang.tablet_background_running_ask_message
+import me.him188.ani.app.ui.lang.tablet_background_running_ask_restricted
+import me.him188.ani.app.ui.lang.tablet_background_running_ask_title
 import me.him188.ani.app.ui.lang.tv_source_search_concurrency_reduced_killed
 import me.him188.ani.app.ui.lang.tv_source_search_concurrency_reduced_memory
 import me.him188.ani.app.ui.lang.tv_source_search_concurrency_reduced_stutter
@@ -105,7 +110,7 @@ private fun noticeText(adjustment: SettingAdjustment): StringResource? = when (a
         if (adjustment.afterCrash) Lang.player_seek_preview_crashed_switched_to_full_screen
         else Lang.player_seek_preview_switched_to_full_screen
 
-    is SettingAdjustment.SkipBangumiOrigin, SettingAdjustment.SwitchBangumiToMirror -> null
+    is SettingAdjustment.SkipBangumiOrigin, SettingAdjustment.SwitchBangumiToMirror, is SettingAdjustment.KeepRunningInBackground -> null
 }
 
 /** 询问的弹窗; [onAnswer] 的参数 `null` = 「暂不」. */
@@ -139,6 +144,20 @@ private fun SettingAdjustmentDialog(
                 cancel = stringResource(Lang.settings_network_bangumi_mirror_switch_later),
                 onDismissRequest = { onAnswer(null) },
                 heightFraction = 0.75f,
+            )
+        }
+
+        is SettingAdjustment.KeepRunningInBackground -> {
+            val message = stringResource(Lang.tablet_background_running_ask_message)
+            val restricted = stringResource(Lang.tablet_background_running_ask_restricted)
+            val confirm = stringResource(Lang.tablet_background_running_ask_confirm)
+            SettingChoiceDialog(
+                title = stringResource(Lang.tablet_background_running_ask_title),
+                // 系统限制了后台运行时另起一段说要去系统设置里放开
+                message = if (adjustment.restricted) "$message\n\n$restricted" else message,
+                actions = question.choices.map { choice -> SettingChoiceDialogAction(confirm) { onAnswer(choice) } },
+                cancel = stringResource(Lang.tablet_background_running_ask_cancel),
+                onDismissRequest = { onAnswer(null) },
             )
         }
 

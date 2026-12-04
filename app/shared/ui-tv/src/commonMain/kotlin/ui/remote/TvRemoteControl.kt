@@ -65,6 +65,7 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
 import me.him188.ani.app.ui.foundation.playback.PlayingCacheInfo
 import me.him188.ani.app.ui.foundation.playback.RetainedPlaybackSessionInfo
 import me.him188.ani.app.ui.main.TvUpNextStore
+import me.him188.ani.app.ui.notice.attachTabletSystemNotices
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
@@ -374,6 +375,11 @@ object TvRemoteControl {
 
     fun keepAliveOnExit(): Boolean = prefs?.getBoolean(KEY_KEEP_ALIVE, false) == true
 
+    private val _keepAlive = MutableStateFlow(false)
+
+    /** 同 [keepAliveOnExit], 变了 (网页设置里、平板设置的「后台运行」里改) 会发出来; [ensureStarted] 之前为 false. */
+    internal val keepAlive: StateFlow<Boolean> = _keepAlive.asStateFlow()
+
     /** 常驻服务被系统重启时 (还没 [ensureStarted]) 用: 直接读存下来的开关. */
     fun keepAliveEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_KEEP_ALIVE, false)
@@ -413,6 +419,7 @@ object TvRemoteControl {
 
     internal fun setKeepAlive(on: Boolean): JsonObject {
         prefs?.edit()?.putBoolean(KEY_KEEP_ALIVE, on)?.apply()
+        _keepAlive.value = on
         if (on) syncKeepAlive() else keepAliveService?.invoke(false)
         logger.info { "Remote keep-alive ${if (on) "enabled" else "disabled"} (tvForeground=$tvForeground)" }
         // Ani 在后台时开: 常驻服务起不来 (Android 12 起), 要等它回到前台 —— 说清楚, 免得以为这时休眠已经不会断
@@ -720,8 +727,11 @@ object TvRemoteControl {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             fixedPort = fixedPortFor(context.packageName)
             _knownHost.value = prefs?.getString(KEY_KNOWN_HOST, null)
+            _keepAlive.value = keepAliveOnExit()
         }
         RemoteAppUpdate.attach(context)
+        attachTabletSystemNotices(context)
+        attachTabletBackgroundRunning(context)
         // 启动时的二维码弹窗关掉时, 看看有没有欠着的授权页要打开 (它开着时先不打开, 免得叠在一起; 见 scheduleFrontAuth)
         scope.launch { _dialogVisible.collect { if (!it) scheduleFrontAuth() } }
         scope.launch {
