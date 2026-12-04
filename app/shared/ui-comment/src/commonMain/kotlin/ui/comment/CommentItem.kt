@@ -707,7 +707,7 @@ object CommentItemDefaults {
     }
 
     /**
-     * 简要回复块, 对应 Figma "reply": surfaceContainerHigh 圆角 10 (另一套底色见 [LocalCommentItemStyle]), 每条回复一行
+     * 简要回复块, 对应 Figma "reply": surfaceContainerHigh 圆角 10, 每条回复一行
      * "作者名 内容", 底部为 "展开 N 条回复".
      */
     @Composable
@@ -751,14 +751,14 @@ object CommentItemDefaults {
             Surface(
                 onClick = onClickExpand,
                 modifier = modifier.fillMaxWidth(),
-                color = commentRepliesContainerColor(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(10.dp),
             ) { content() }
         } else {
             Surface(
                 modifier = modifier.fillMaxWidth(),
-                color = commentRepliesContainerColor(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(10.dp),
             ) { content() }
@@ -769,7 +769,7 @@ object CommentItemDefaults {
 /**
  * 将默认字号的文本缩放到 [target], BBCode 显式指定的字号按同比例缩放.
  */
-internal fun UIRichText.withDefaultFontSize(target: Float): UIRichText {
+fun UIRichText.withDefaultFontSize(target: Float): UIRichText {
     val factor = target / RichTextDefaults.FontSize
     if (factor == 1f) return this
     return UIRichText(elements.map { it.scaleFontSize(factor) })

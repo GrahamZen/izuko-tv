@@ -20,18 +20,16 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
- * 评论项里自己铺底的两样 —— 贴纸回应胶囊 ([CommentItemDefaults.StickerChip])、简要回复块 ([CommentItemDefaults.RepliesBlock]) —— 换一套画法.
- * 没提供 [LocalCommentItemStyle] 时是 M3 那套 (实底 / 描边). 评论铺在模糊封面底上的地方 (平板播放页的评论面板) 由那里提供:
+ * 贴纸回应胶囊 ([CommentItemDefaults.StickerChip]) 换一套画法.
+ * 没提供 [LocalCommentItemStyle] 时是 M3 那套 (未贴描边、已贴实底). 评论铺在模糊封面底上的地方 (平板播放页的评论面板) 由那里提供:
  * 实底在模糊底上是一块板子, 描边与实底的选中态也跟周围只换字色的胶囊不是一套.
  *
- * @property repliesContainer 简要回复块的底
  * @property stickerShape 贴纸胶囊的形状
  * @property stickerContainer 贴纸胶囊的底, 已贴与未贴同一个, 不描边
  * @property stickerSelectedContent 已贴 (自己贴过) 的字色; 未贴是 onSurfaceVariant
  */
 @Immutable
 class CommentItemStyle(
-    val repliesContainer: Color,
     val stickerShape: Shape,
     val stickerContainer: Color,
     val stickerSelectedContent: Color,
@@ -68,8 +66,3 @@ internal fun stickerChipLook(selected: Boolean): StickerChipLook {
         shape = RoundedCornerShape(8.dp),
     )
 }
-
-/** 简要回复块的底: surfaceContainerHigh; 提供了 [LocalCommentItemStyle] 时照它. */
-@Composable
-internal fun commentRepliesContainerColor(): Color =
-    LocalCommentItemStyle.current?.repliesContainer ?: MaterialTheme.colorScheme.surfaceContainerHigh

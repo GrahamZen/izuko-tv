@@ -218,7 +218,7 @@ private fun TabletPanelContent(
                 // 那一楼没存 (见 TabletPlayerState.thread), 退回评论列表
                 SideEffect { tablet.pop() }
             } else {
-                TabletThreadPanel(thread, onBack = { tablet.pop() }, onClose = { tablet.closeShown() })
+                TabletThreadPanel(thread, page.episodePresentation.episodeId, onBack = { tablet.pop() }, onClose = { tablet.closeShown() })
             }
         }
 
