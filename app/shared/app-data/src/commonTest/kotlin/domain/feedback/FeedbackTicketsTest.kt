@@ -367,6 +367,30 @@ class FeedbackTicketsTest {
     }
 
     @Test
+    fun `a bell later than the last known update syncs at once and an answered one does not`() = runTest {
+        val h = Harness(this)
+        h.settings.state.value = FeedbackRecords(listOf(ticket(1, since = "2025-10-15T10:00:00Z")))
+        fun notes(at: String) = "应用内通知\n\n<!-- izuko-bells\n${FeedbackBells.digest("t1")} $at\n-->\n"
+
+        assertFalse(h.tickets.answerBells(notes("2025-10-15T10:00:00Z")))
+        assertFalse(h.tickets.answerBells("应用内通知"))
+        assertTrue(h.requests.isEmpty())
+
+        h.replies = { _, _ ->
+            200 to """{"tickets": [{"issue": 1, "state": "open", "reason": null, "updated": "2025-10-15T11:00:00Z",
+                "replies": [{"from": "maintainer", "at": "2025-10-15T11:00:00Z", "body": "在看了"}]}]}"""
+        }
+        assertTrue(h.tickets.answerBells(notes("2025-10-15T11:00:00Z")))
+        assertEquals("/tickets/status", h.requests.single().second)
+        assertEquals("2025-10-15T11:00:00Z", h.ticket(1).remoteUpdated)
+        assertTrue(h.ticket(1).unread)
+
+        // 同一份说明再来一次: 已经查到过, 不再查
+        assertFalse(h.tickets.answerBells(notes("2025-10-15T11:00:00Z")))
+        assertEquals(1, h.requests.size)
+    }
+
+    @Test
     fun `查结果 — 单不在了当作结束，这次没查成的下次再查`() = runTest {
         val h = Harness(this)
         h.settings.state.value = FeedbackRecords(listOf(ticket(1), ticket(2)))
