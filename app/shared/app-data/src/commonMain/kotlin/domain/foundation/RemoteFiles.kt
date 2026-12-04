@@ -116,6 +116,7 @@ object RemoteFetch {
     /**
      * 带 ETag 问的取法 (数据表、推荐目录这类大一点、多数时候没变的文件): 按 [sources] 的顺序试, 对 [previous] 来自的那个入口带上它的 ETag,
      * 回 304 就是 [Conditional.NotModified]. 2xx 的正文交给 [accept] 校验 (可以挂起, 如再下几份文件), 返回值就是结果, [reject] 试下一个.
+     * 别的状态码交给 [unsuccessful]: 返回非 null 就是这个入口给的结果 (不带 ETag, 如原地址 404 = 还没有这个文件), 默认都不算数.
      * 本机没有那一份时 [previous] 给 null (要整份). 都不行返回 null.
      */
     suspend fun <T : Any> firstChanged(
@@ -124,6 +125,7 @@ object RemoteFetch {
         client: () -> ScopedHttpClient,
         previous: Revision?,
         timeout: Duration = SOURCE_TIMEOUT,
+        unsuccessful: (source: String, status: HttpStatusCode) -> T? = { _, _ -> null },
         accept: suspend (source: String, bytes: ByteArray) -> T,
     ): Conditional<T>? {
         val failures = mutableListOf<String>()
@@ -134,12 +136,12 @@ object RemoteFetch {
                 logger.info { "$what: not modified ($source)" }
                 return Conditional.NotModified(source)
             }
+            val success = reply.status.isSuccess()
             val value = judge(source, failures) {
-                if (!reply.status.isSuccess()) reject(reply.status.value.toString())
-                accept(source, reply.bytes)
+                if (success) accept(source, reply.bytes) else unsuccessful(source, reply.status) ?: reject(reply.status.value.toString())
             } ?: continue
             logger.info { "$what: got it from $source" }
-            return Conditional.Changed(value, reply.etag, source)
+            return Conditional.Changed(value, reply.etag.takeIf { success }, source)
         }
         logger.info { "$what: no usable source (${failures.joinToString()})" }
         return null
