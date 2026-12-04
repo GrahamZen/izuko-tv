@@ -100,6 +100,21 @@ class RemoteFetchTest {
     }
 
     @Test
+    fun `a non-2xx reply counts only where the caller accepts it and carries no ETag`() = runTest {
+        val client = client(mutableListOf()) { respond("", HttpStatusCode.NotFound, etag("\"404\"")) }
+        val missingAtA = RemoteFetch.firstChanged(
+            "test", listOf(b, a), { client }, previous = null,
+            unsuccessful = { source, status -> "none".takeIf { status == HttpStatusCode.NotFound && source == a } },
+        ) { _, bytes -> bytes.decodeToString() }
+        assertIs<RemoteFetch.Conditional.Changed<String>>(missingAtA)
+        assertEquals("none", missingAtA.value)
+        assertEquals(a, missingAtA.source)
+        assertNull(missingAtA.etag)
+
+        assertNull(RemoteFetch.firstChanged("test", listOf(a, b), { client }, previous = null) { _, bytes -> bytes.decodeToString() })
+    }
+
+    @Test
     fun `a source that never responds is given up after the timeout`() = runTest {
         val requests = mutableListOf<HttpRequestData>()
         val client = client(requests) { request ->
