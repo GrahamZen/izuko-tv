@@ -94,6 +94,10 @@
     <string name="settings_player_up_next_tip_description">Near the end, the episode strip opens with the next episode selected; OK plays it now, Back closes it</string>
     <string name="settings_player_hold_start_on_open">Don’t play on open</string>
     <string name="settings_player_hold_start_on_open_description">When you open an episode, its still and a Play button show first; playback starts when you tap Play. Sources are still searched and the chosen one is loaded</string>
+    <string name="settings_player_tablet_double_tap">Double-tap the video</string>
+    <string name="settings_player_tablet_double_tap_description">Skip on the sides: the video is split into left, middle and right; double-tap the left to go back 10 seconds, the right to skip ahead 10 seconds, and the middle to play or pause. Play / pause only: double-tapping anywhere plays or pauses and never skips</string>
+    <string name="settings_player_tablet_double_tap_side_seek">Skip on the sides</string>
+    <string name="settings_player_tablet_double_tap_play_pause">Play / pause only</string>
     <string name="settings_storage_backup_op_export_file">Export to file</string>
     <string name="settings_storage_backup_op_export_file_description">Save all settings as a file to import after reinstalling or on another device</string>
     <string name="settings_storage_backup_op_export_file_done">Settings exported</string>

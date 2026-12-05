@@ -19,6 +19,7 @@ import me.him188.ani.app.data.models.preference.NoticeSoundKind
 import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.models.preference.SeekPreviewDisplay
 import me.him188.ani.app.data.models.preference.SkipOpEdMode
+import me.him188.ani.app.data.models.preference.TabletDoubleTap
 import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvEpisodeSpecialsPlacement
@@ -63,6 +64,10 @@ import me.him188.ani.app.ui.lang.settings_app_nsfw_hide
 import me.him188.ani.app.ui.lang.settings_app_search
 import me.him188.ani.app.ui.lang.settings_app_subject_title
 import me.him188.ani.app.ui.lang.settings_app_use_original_title
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_description
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_play_pause
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_side_seek
 import me.him188.ani.app.ui.lang.settings_tab_settings_backup
 import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout
 import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_description
@@ -738,6 +743,23 @@ private fun TvSettingsItemsBuilder.playerItems() {
         },
         read = { it[player]?.backgroundBehavior },
         write = { behavior -> listOf(TvSettingsEdit.Update(player) { it.copy(backgroundBehavior = behavior) }) },
+        visible = { it[TvSettingKeys.touchscreen] == true && it[TvSettingKeys.interfaceMode] == false },
+    )
+    // 双击画面: 两侧快退快进 (同 YouTube) 还是只播放和暂停 (同哔哩哔哩); 只有平板模式的播放页认双击, 电视与电视模式不列
+    choiceOf(
+        listOf(player, TvSettingKeys.touchscreen, TvSettingKeys.interfaceMode),
+        Lang.settings_player_tablet_double_tap, Lang.settings_player_tablet_double_tap_description,
+        options = { TabletDoubleTap.entries },
+        label = {
+            tvText(
+                when (it) {
+                    TabletDoubleTap.SIDE_SEEK -> Lang.settings_player_tablet_double_tap_side_seek
+                    TabletDoubleTap.PLAY_PAUSE -> Lang.settings_player_tablet_double_tap_play_pause
+                },
+            )
+        },
+        read = { it[player]?.tabletDoubleTap },
+        write = { action -> listOf(TvSettingsEdit.Update(player) { it.copy(tabletDoubleTap = action) }) },
         visible = { it[TvSettingKeys.touchscreen] == true && it[TvSettingKeys.interfaceMode] == false },
     )
     // 最左一档 = 不显示, 往右依次 2~8dp; 写的时候顺手把旧开关置真 (从此这一项说了算)

@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.subject.episode.tv
 
+import me.him188.ani.app.data.models.preference.TabletDoubleTap
 import me.him188.ani.app.ui.diagnostics.TraceSection
 import me.him188.ani.app.ui.foundation.focus.tvSwallowKeysWhenLeaving
 import androidx.compose.animation.core.Animatable
@@ -1701,7 +1702,11 @@ fun TvEpisodeScreenContent(
             vm.player.togglePlayWhenReady()
             if (!resuming) overlay.showControls(focusProgress = false)
         },
-        canSideSeek = { progressSliderState.totalDurationMillis > 0L && tablet?.gesturesLocked != true },
+        // 设置里选了「只播放和暂停」时两侧也不跳 (见 TabletDoubleTap)
+        canSideSeek = {
+            vm.videoScaffoldConfig.tabletDoubleTap == TabletDoubleTap.SIDE_SEEK &&
+                progressSliderState.totalDurationMillis > 0L && tablet?.gesturesLocked != true
+        },
         // 双击两侧 / 连着点: 跳到 TabletSeekStreakState 算好的落点, 不唤出控制层 (同遥控器左右键); 拖拽预览中先取消预览
         onSideSeek = { forward ->
             if (progressSliderState.isPreviewing) exitScrub(commit = false)
@@ -2392,7 +2397,7 @@ private val logger = logger("TvEpisodeScreen")
  * |---|---|---|
  * | 单击 | 唤出控制层 (不切播放, 平板惯例) | 空白处收起; 拖拽预览中取消 |
  * | 双击 (画面横分三列, 同 YouTube) | 左边后退、右边快进 10 秒, 提示还在时再点两侧每下再跳一步 (见 TabletSeekStreakState);
- *   中间播放/暂停 (= 播放键); 时长未知时两侧也是播放/暂停 | 同左 |
+ *   中间播放/暂停 (= 播放键); 时长未知时两侧也是播放/暂停. 设置里选了只播放和暂停 (TabletDoubleTap.PLAY_PAUSE) 时哪里都是播放/暂停 | 同左 |
  * | 长按 | 倍速 (= 长按确认键, 同一协程同一记账) | 平板上同左, 倍速时收起控制层 |
  * | 横向拖动 | 拖拽预览 (= 长按左右键那一态), 松手落地 | 同左 |
  * | 纵向拖动 | 左边亮度, 右边音量 (见 TabletLevelGestures); 平板上分三列 (同上游手机播放器 PlayerGestureHost):
