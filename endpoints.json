@@ -1,0 +1,69 @@
+{
+  "_comment": "应用用到的地址清单, 一份清单一节 (节名 = 清单名, 见 RepoHostedListFile). 应用每天取一次这一份, 某个地址死了、被封了改这里就行, 不用发版. 改它用 scripts/lists_branch.py (get 取出来, 改完 put): put 时会校验, 并按节生成单个文件 <节名>.json 一起提交, 给按单个文件读的旧版本与安装助手用, 那些文件不要单独改.",
+  "bangumi-mirrors": {
+    "_comment": "Bangumi 反代镜像清单. 应用每天拉一次 (见 BangumiMirrorListRepository), 所以镜像域名死掉时改这里就行, 不用发版. 只写根域名: 应用按通配子域自己换算 api./next./lain. 等. 排在前面的先试. 镜像搬家时把跳转之后的域名放最前 (跨域名跳转会丢登录凭证), 旧域名留在后面 (本地存着的封面地址还是旧域名, 认得出才换得回原站).",
+    "mirrors": [
+      "bgm.lat",
+      "bangumi.lat",
+      "bangumi.vip"
+    ]
+  },
+  "bangumi-ech-addresses": {
+    "_comment": "Bangumi 加密直连 (ECH) 连的 Cloudflare 地址. 应用每天拉一次 (见 BangumiEchAddressList), 地址被限速或封了就改这里, 不用发版. 只写 IP: 任何一个 Cloudflare 地址都按握手里的域名把请求交给 bangumi, 所以放别的站的地址也行. 按顺序试, 连不上换下一个: 前四个是一直在用的; 后面是不同网段的替补 (运营商常按网段限速), 最后两个是 IPv6, 给有 IPv6 的网络. 哪些在用户的网络里连不上, 看网络体检报告的「加密直连的各个地址」.",
+    "addresses": [
+      "172.67.134.140",
+      "104.21.6.61",
+      "172.67.73.67",
+      "104.26.8.23",
+      "188.114.97.3",
+      "104.18.6.137",
+      "172.66.40.1",
+      "190.93.244.1",
+      "141.101.120.1",
+      "104.24.0.1",
+      "2606:4700:20::681a:817",
+      "2606:4700:20::ac43:4943"
+    ]
+  },
+  "bangumi-ech-doh": {
+    "_comment": "Bangumi 加密直连 (ECH) 拉 Cloudflare 公共 ECH 配置时问的 DoH (见 BangumiEchDohList). 应用每天拉一次, 按顺序问, 第一个答得上的为准; 某家被封或不答了就改这里, 不用发版. 每条是完整地址, 要回 DoH 的 JSON 格式 (application/dns-json), 问带 ech 参数的 HTTPS 记录. 大陆连得上的排前面.",
+    "endpoints": [
+      "https://dns.alidns.com/resolve?name=crypto.cloudflare.com&type=65",
+      "https://doh.360.cn/resolve?name=crypto.cloudflare.com&type=65",
+      "https://cloudflare-dns.com/dns-query?name=crypto.cloudflare.com&type=HTTPS",
+      "https://dns.google/resolve?name=crypto.cloudflare.com&type=65"
+    ]
+  },
+  "tmdb-image-hosts": {
+    "_comment": "TMDB 图片的入口清单. 应用每天拉一次 (见 TmdbImageEndpoints), 某个入口被封或下线时改这里就行, 不用发版. 两种写法: 入口地址 (如 https://images.tmdb.org), 原站的图片路径 /t/p/<尺寸>/<文件名> 直接接在后面, 所以只能写与 image.tmdb.org 内容相同的地址; 或含 {path} 的模板 (如 https://wsrv.nl/?url=image.tmdb.org{path}), 路径换进去, 给把路径放在参数里的代理用. 「自动选择」按顺序用第一个连得上的. 后两个与前两个是同一个 CDN 拉取区 (BunnyCDN), 图片逐字节一致: image-bunny.tmdb.org 是 TMDB 的另一个官方域名, tmdb-image-prod.b-cdn.net 是 Bunny 给这个拉取区的默认域名; 前两个都连不上时替补. 各入口在用户网络里通不通看网络体检报告.",
+    "hosts": [
+      "https://images.tmdb.org",
+      "https://image.tmdb.org",
+      "https://image-bunny.tmdb.org",
+      "https://tmdb-image-prod.b-cdn.net"
+    ]
+  },
+  "github-download-mirrors": {
+    "_comment": "应用内更新下载安装包用的 GitHub 加速镜像. 应用每天拉一次 (见 GitHubDownloadMirrors), 下载时原地址与这里每个镜像一起试, 用最快的那个; 某个站死了或被墙就改这里, 不用发版. 两种写法: 前缀 (如 https://gh-proxy.com), GitHub 原地址整个接在后面, 即 https://gh-proxy.com/https://github.com/...; 或含 {url} 的模板, 原地址换进去, 给把地址放在参数里的站用. 条目只能是完整镜像了 github.com 下载内容的站: 下完会按 GitHub 接口给的 sha256 校验, 对不上就丢掉换下一个.",
+    "mirrors": [
+      "https://gh.xxooo.cf",
+      "https://gh-proxy.com",
+      "https://gh-proxy.org",
+      "https://ghfast.top"
+    ]
+  },
+  "together-brokers": {
+    "_comment": "一起看连的公共 MQTT 代理 (见 TogetherBrokerList). 应用里不带代理地址, 全靠这份清单: 每天拉一次, 同时连清单里的每一家, 消息每家都发一遍; 某家被封、下线, 或要补大陆连得上的代理时改这里, 不用发版 (新版本读 lists 分支上的这一节, 1.0.9-alpha04 及以前读 main 上的 together-brokers.json, 两边一起改、都推上去才生效). 每条是 MQTT over WebSocket 的 wss:// 地址, 不用注册就能连. 同一个房间的人要连着至少一家相同的代理: 1.0.9-alpha04 及以前的版本只认包里带的 broker.emqx.io / broker.hivemq.com / test.mosquitto.org 三家, 清单里一直留着其中至少一家 (TogetherBrokersFileTest 守着). 清单不能为空: 空的清单应用不认, 用上次拉到的.",
+    "brokers": [
+      "wss://broker.emqx.io:8084/mqtt",
+      "wss://broker.hivemq.com:8884/mqtt",
+      "wss://test.mosquitto.org:8081/mqtt"
+    ]
+  },
+  "ticket-endpoints": {
+    "_comment": "工单服务 (tools/ticket-worker) 的根地址, 按顺序试; 应用见 FeedbackTicketEndpoints",
+    "endpoints": [
+      "https://izuko-tickets.grahamzen.workers.dev"
+    ]
+  }
+}
