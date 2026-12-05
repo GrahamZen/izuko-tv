@@ -114,7 +114,10 @@ data class RouteCheck(
     val trace: Map<String, String> = emptyMap(),
 )
 
-/** 仓库里的一份清单 (见 `RepoHostedList`): [refreshed] = 这次拉到了; 没拉到时 [updatedAgoSeconds] 是缓存的那份有多旧, [bundled] = 用的是包里内置的. */
+/**
+ * 仓库里的一份清单 (见 `RepoHostedList`): [file] = 清单名, [refreshed] = 这次拿到了; 没拿到时 [updatedAgoSeconds] 是存下的那份有多旧,
+ * [bundled] = 用的是包里内置的.
+ */
 @Serializable
 data class ListCheck(
     val file: String,

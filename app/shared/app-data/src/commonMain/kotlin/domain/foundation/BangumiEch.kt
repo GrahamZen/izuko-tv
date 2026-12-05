@@ -221,16 +221,15 @@ class BangumiEchConfig(
 }
 
 /**
- * 拉 ECH 配置 ([BangumiEchConfig]) 问哪些 DoH: 仓库根目录的 `bangumi-ech-doh.json`, 内置一份兜底 (见 [RepoHostedList]), 按顺序问.
+ * 拉 ECH 配置 ([BangumiEchConfig]) 问哪些 DoH: 清单文件 ([RepoHostedListFile.endpoints]) 里的 `bangumi-ech-doh` 一节, 内置一份兜底 (见 [RepoHostedList]), 按顺序问.
  *
  * 每条是一个完整的地址, 回 DoH 的 JSON 格式 (`application/dns-json`), 问的是带 Cloudflare 公共 ECH 配置的 HTTPS 记录 ——
  * 换一家 DoH、或者换一个查询的域名, 都只改清单. 大陆连得上的排前面.
  */
 class BangumiEchDohList(
     cache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
-) : RepoHostedList(SPEC, cache, client, scope) {
+    file: RepoHostedListFile,
+) : RepoHostedList(SPEC, cache, file) {
     /** 当前清单. */
     val endpoints: StateFlow<List<String>> = entries.stateIn(scope, SharingStarted.Eagerly, SPEC.bundled)
 
@@ -251,7 +250,7 @@ class BangumiEchDohList(
         fun normalizeEndpoint(input: String): String? = input.trim().takeIf { HTTPS_URL.matches(it) }
 
         private val SPEC = Spec(
-            fileName = "bangumi-ech-doh.json",
+            name = "bangumi-ech-doh",
             field = "endpoints",
             bundled = BUNDLED,
             normalize = ::normalizeEndpoint,
@@ -260,22 +259,21 @@ class BangumiEchDohList(
 }
 
 /**
- * 加密直连连哪些 Cloudflare 地址: 仓库根目录的 `bangumi-ech-addresses.json`, 内置一份兜底 (见 [RepoHostedList]).
+ * 加密直连连哪些 Cloudflare 地址: 清单文件 ([RepoHostedListFile.endpoints]) 里的 `bangumi-ech-addresses` 一节, 内置一份兜底 (见 [RepoHostedList]).
  *
  * 不用 DNS 解析: 大陆对 bangumi 的解析是污染的. 任何一个 Cloudflare 地址都按握手里的域名把请求交给 bangumi,
  * 所以清单里也放别的站的地址 —— 只封 bangumi 自己那几个地址拦不住. 地址被限速或封了就改清单, 不用发版.
  */
 class BangumiEchAddressList(
     cache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
-) : RepoHostedList(SPEC, cache, client, scope) {
+    file: RepoHostedListFile,
+) : RepoHostedList(SPEC, cache, file) {
     /** 当前清单. 连接时在引擎线程上同步取, 所以是 StateFlow. */
     val addresses: StateFlow<List<String>> = entries.stateIn(scope, SharingStarted.Eagerly, SPEC.bundled)
 
     companion object {
         /**
-         * 同仓库根目录的 `bangumi-ech-addresses.json`, 拉不到它时用. 前四个是一直在用的 (第三、四个是 bangumi 自己的);
+         * 同清单文件里的 `bangumi-ech-addresses` 一节, 从没拿到过它时用. 前四个是一直在用的 (第三、四个是 bangumi 自己的);
          * 后面是不同网段的替补 (运营商常按网段限速), 最后两个是 bangumi 自己的 IPv6, 给有 IPv6 的网络.
          */
         val BUNDLED = listOf(
@@ -297,7 +295,7 @@ class BangumiEchAddressList(
         }
 
         private val SPEC = Spec(
-            fileName = "bangumi-ech-addresses.json",
+            name = "bangumi-ech-addresses",
             field = "addresses",
             bundled = BUNDLED,
             normalize = ::normalizeAddress,

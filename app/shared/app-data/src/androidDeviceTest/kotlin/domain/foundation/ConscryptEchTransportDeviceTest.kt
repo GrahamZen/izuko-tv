@@ -44,7 +44,7 @@ class ConscryptEchTransportDeviceTest {
     /** 用包里带的配置与地址: 用例里不拉远程清单, 也不问 DoH. */
     private fun transport() = ConscryptEchTransport(
         BangumiEchConfig({ error("not used in this test") }, scope),
-        lazy { BangumiEchAddressList(MemoryCache, { error("not used in this test") }, scope) },
+        lazy { BangumiEchAddressList(MemoryCache, RepoHostedListFile.endpoints({ error("not used in this test") }, scope)) },
     )
 
     @Test

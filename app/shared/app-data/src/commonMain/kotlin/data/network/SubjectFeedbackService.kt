@@ -44,6 +44,7 @@ import me.him188.ani.app.domain.foundation.CloudflareServiceTransport
 import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteFetch
 import me.him188.ani.app.domain.foundation.RepoHostedList
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.app.domain.foundation.probeConnectTimeout
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.utils.ktor.ScopedHttpClient
@@ -74,7 +75,12 @@ class SubjectFeedbackService(
     private val records: FeedbackRecordRepository? = null,
     private val clock: () -> Long = { currentTimeMillis() },
 ) {
-    private val endpoints = RepoHostedList(SPEC, listCache, client, scope, repository = { TMDB_SUBJECT_MAP_REPOSITORY }, branch = "main")
+    // 单独一份文件: 由对应表仓库部署中转的工作流自己写, 不并进本项目的清单文件
+    private val endpoints = RepoHostedList(
+        SPEC,
+        listCache,
+        RepoHostedListFile(SPEC_FILE_NAME, sectioned = false, client = client, scope = scope, repository = { TMDB_SUBJECT_MAP_REPOSITORY }, branch = "main"),
+    )
 
     /** 一次报告的结果. */
     sealed interface Result {
@@ -307,8 +313,10 @@ class SubjectFeedbackService(
         /** 核对页数据每个入口最多等多久 (一个文件八百多 KB, 比清单给得宽些). */
         private val CANDIDATES_TIMEOUT = 20.seconds
 
+        private const val SPEC_FILE_NAME = "report-endpoints.json"
+
         private val SPEC = RepoHostedList.Spec(
-            fileName = "report-endpoints.json",
+            name = "report-endpoints",
             field = "endpoints",
             // 包里不带: 从没拉到过清单就当作连不上
             bundled = emptyList(),

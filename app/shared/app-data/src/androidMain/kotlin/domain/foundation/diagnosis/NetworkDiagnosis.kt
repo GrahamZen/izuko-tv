@@ -41,6 +41,7 @@ import me.him188.ani.app.domain.foundation.ConscryptEchTransport
 import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteRefresh
 import me.him188.ani.app.domain.foundation.RepoHostedList
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.app.domain.foundation.summarizeForLog
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelay
 import me.him188.ani.app.domain.settings.ProxyProvider
@@ -107,12 +108,13 @@ class NetworkDiagnosis(
         // 先把远程文件 (仓库里的清单、加密配置、通知…) 都取一遍, 不管多久前取过: 下面测的就是最新的, 出了问题的人也马上用上.
         // 报告里只列清单 (镜像、加密直连地址、TMDB 入口…)
         onStep(Step.LISTS)
-        val refreshed = coroutineScope {
-            RemoteRefresh.created.filter { it.refreshOnNetworkCheck }.map { file -> async { file.name to (withTimeoutOrNull(LISTS_TIMEOUT) { file.refreshNow() } == true) } }.awaitAll()
-        }.toMap()
+        coroutineScope {
+            RemoteRefresh.created.filter { it.refreshOnNetworkCheck }.map { file -> async { withTimeoutOrNull(LISTS_TIMEOUT) { file.refreshNow() } } }.awaitAll()
+        }
+        // 清单合在一份文件里: 这次拿到没有看体检开始后有没有从文件里拿到它那一节
         val lists = RepoHostedList.created.map { list ->
             val state = list.state()
-            ListCheck(state.fileName, state.entries, state.bundled, state.updatedAgoMillis?.div(1000), refreshed[list.fileName] == true)
+            ListCheck(state.name, state.entries, state.bundled, state.updatedAgoMillis?.div(1000), refreshed = (state.acceptedAt ?: 0L) >= started)
         }.sortedBy { it.file }
 
         onStep(Step.ENVIRONMENT)
@@ -317,7 +319,7 @@ class NetworkDiagnosis(
     private fun serviceTargets(): List<ServiceTarget> = buildList {
         ticketEndpoints.firstOrNull()?.let { add(ServiceTarget("tickets", "$it/", onCloudflare = true)) }
         add(ServiceTarget("relay", "https://${hostOf(BangumiOAuthRelay.CALLBACK_URL)}/", onCloudflare = true))
-        GitHubFileSources.urls(currentAniBuildConfig.projectRepository, "bangumi-mirrors.json", GitHubFileSources.LISTS_BRANCH).forEach { url ->
+        GitHubFileSources.urls(currentAniBuildConfig.projectRepository, RepoHostedListFile.ENDPOINTS_FILE_NAME, GitHubFileSources.LISTS_BRANCH).forEach { url ->
             add(ServiceTarget("list:" + hostOf(url), url, onCloudflare = false))
         }
         add(ServiceTarget("github", "https://api.github.com/repos/${currentAniBuildConfig.updateRepository}/releases?per_page=1", onCloudflare = false))
@@ -578,7 +580,7 @@ class NetworkDiagnosis(
         private const val ECH_ADDRESS_PROBE_URL = "https://api.bgm.tv/cdn-cgi/trace"
 
         /**
-         * TMDB 图片的各个域名, 都是同一个 BunnyCDN 拉取区 (775336), 图片逐字节一样, 同 `tmdb-image-hosts.json` 的顺序:
+         * TMDB 图片的各个域名, 都是同一个 BunnyCDN 拉取区 (775336), 图片逐字节一样, 同清单 `tmdb-image-hosts` 的顺序:
          * 在用的两个, 加上替补的官方 `image-bunny.tmdb.org` 与 Bunny 给这个拉取区的默认域名. 用户的清单可能是旧的, 所以这里写死都测.
          */
         private val TMDB_IMAGE_HOSTS = listOf("images.tmdb.org", "image.tmdb.org", "image-bunny.tmdb.org", "tmdb-image-prod.b-cdn.net")

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import me.him188.ani.app.data.models.preference.EndpointUrls
@@ -31,10 +32,13 @@ import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 
 /**
- * 仓库维护的清单: 按入口顺序拉, 远程内容逐条归一化, 拉不到用缓存或内置的.
+ * 仓库维护的清单: 各份清单合在一份文件里一份一节, 文件按入口顺序取, 取到后每份清单拿自己那一节逐条归一化, 取不到或没有这一节用存下的或内置的.
  */
 class RepoHostedListTest {
     private class MemorySettings<T>(initial: T) : Settings<T> {
@@ -45,12 +49,13 @@ class RepoHostedListTest {
         }
     }
 
-    private val bundled = listOf("https://images.tmdb.org", "https://image.tmdb.org")
+    private val hostsBundled = listOf("https://images.tmdb.org", "https://image.tmdb.org")
 
     private class Harness(
         scheduler: TestCoroutineScheduler,
-        bundled: List<String>,
-        cached: RepoHostedListCache = RepoHostedListCache(),
+        /** 文件的作用域; 默认是已取消的, 建出来时的自动检查不会跑, 由用例自己触发. */
+        scope: CoroutineScope = CoroutineScope(Job().apply { cancel() }),
+        sectioned: Boolean = true,
     ) {
         /** 按地址给响应体; 返回 `null` = 连不上. */
         var bodies: (url: String) -> String? = { null }
@@ -58,7 +63,6 @@ class RepoHostedListTest {
         /** 这些地址连接一直挂着, 不回也不断. */
         var hanging: (url: String) -> Boolean = { false }
         val requested = mutableListOf<String>()
-        val cache = MemorySettings(cached)
 
         // 引擎跑在测试调度器上: 请求与超时走同一个虚拟时钟 (默认的 IO 线程上回响应时, 测试调度器以为没事可做, 直接把时间拨过超时)
         private val client = HttpClient(MockEngine) {
@@ -73,123 +77,207 @@ class RepoHostedListTest {
             }
         }
 
-        // 构造时的自动刷新落在已取消的作用域里不会跑, 由用例自己调 refreshIfStale
-        val list = RepoHostedList(
-            RepoHostedList.Spec("tmdb-image-hosts.json", "hosts", bundled, EndpointUrls::normalizeBaseUrl),
-            cache,
-            client = { client.asScopedHttpClient() },
-            scope = CoroutineScope(Job().apply { cancel() }),
-            repository = { "owner/repo" },
-        )
+        val file = if (sectioned) {
+            RepoHostedListFile.endpoints(client = { client.asScopedHttpClient() }, scope = scope, repository = { "owner/repo" })
+        } else {
+            RepoHostedListFile("report-endpoints.json", sectioned = false, client = { client.asScopedHttpClient() }, scope = scope, repository = { "owner/repo" }, branch = "main")
+        }
+
+        fun list(
+            name: String,
+            field: String,
+            bundled: List<String>,
+            cached: RepoHostedListCache = RepoHostedListCache(),
+        ): Pair<RepoHostedList, MemorySettings<RepoHostedListCache>> {
+            val cache = MemorySettings(cached)
+            return RepoHostedList(RepoHostedList.Spec(name, field, bundled, EndpointUrls::normalizeBaseUrl), cache, file) to cache
+        }
+    }
+
+    private fun Harness.hosts(cached: RepoHostedListCache = RepoHostedListCache()) = list("tmdb-image-hosts", "hosts", hostsBundled, cached).first
+
+    @Test
+    fun `uses the bundled list until one is fetched`() = runTest {
+        val harness = Harness(testScheduler)
+        assertEquals(hostsBundled, harness.hosts().entries.first())
     }
 
     @Test
-    fun `从没拉到过 — 用内置的`() = runTest {
-        val harness = Harness(testScheduler, bundled)
-        assertEquals(bundled, harness.list.entries.first())
+    fun `normalizes its section and drops what it cannot read or repeats`() = runTest {
+        val harness = Harness(testScheduler)
+        val list = harness.hosts()
+        harness.bodies = { """{"tmdb-image-hosts": {"hosts": ["images.tmdb.org", "https://images.tmdb.org/", "not a url", 3, "img.example.com/tmdb"]}}""" }
+        list.refreshIfStale()
+        assertEquals(listOf("https://images.tmdb.org", "https://img.example.com/tmdb"), list.entries.first())
     }
 
     @Test
-    fun `拉到的逐条归一化，认不出的与重复的丢掉`() = runTest {
-        val harness = Harness(testScheduler, bundled)
-        harness.bodies = { """{"hosts": ["images.tmdb.org", "https://images.tmdb.org/", "not a url", 3, "img.example.com/tmdb"]}""" }
-        harness.list.refreshIfStale()
-        assertEquals(listOf("https://images.tmdb.org", "https://img.example.com/tmdb"), harness.list.entries.first())
-    }
-
-    @Test
-    fun `入口按顺序试 — 清单分支，jsDelivr 在前，raw 兜底`() = runTest {
-        val harness = Harness(testScheduler, bundled)
-        harness.bodies = { url -> if ("raw.githubusercontent.com" in url) """{"hosts": ["img.example.com"]}""" else null }
-        harness.list.refreshIfStale()
+    fun `tries the sources in order - the lists branch file on jsDelivr first and raw last`() = runTest {
+        val harness = Harness(testScheduler)
+        val list = harness.hosts()
+        harness.bodies = { url -> if ("raw.githubusercontent.com" in url) """{"tmdb-image-hosts": {"hosts": ["img.example.com"]}}""" else null }
+        list.refreshIfStale()
         assertEquals(
             listOf(
-                "https://testingcf.jsdelivr.net/gh/owner/repo@lists/tmdb-image-hosts.json",
-                "https://gcore.jsdelivr.net/gh/owner/repo@lists/tmdb-image-hosts.json",
-                "https://cdn.jsdelivr.net/gh/owner/repo@lists/tmdb-image-hosts.json",
-                "https://raw.githubusercontent.com/owner/repo/lists/tmdb-image-hosts.json",
+                "https://testingcf.jsdelivr.net/gh/owner/repo@lists/endpoints.json",
+                "https://gcore.jsdelivr.net/gh/owner/repo@lists/endpoints.json",
+                "https://cdn.jsdelivr.net/gh/owner/repo@lists/endpoints.json",
+                "https://raw.githubusercontent.com/owner/repo/lists/endpoints.json",
             ),
             harness.requested,
         )
-        assertEquals(listOf("https://img.example.com"), harness.list.entries.first())
+        assertEquals(listOf("https://img.example.com"), list.entries.first())
     }
 
     @Test
-    fun `内容不对的入口跳过，试下一个`() = runTest {
-        val harness = Harness(testScheduler, bundled)
+    fun `skips a source whose content holds none of the lists`() = runTest {
+        val harness = Harness(testScheduler)
+        val list = harness.hosts()
         harness.bodies = { url ->
             when {
                 "testingcf" in url -> "<html>404</html>"
-                "gcore" in url -> """{"mirrors": ["x.com"]}"""
-                else -> """{"hosts": ["img.example.com"]}"""
+                "gcore" in url -> """{"bangumi-mirrors": {"mirrors": ["x.com"]}}"""
+                else -> """{"tmdb-image-hosts": {"hosts": ["img.example.com"]}}"""
             }
         }
-        harness.list.refreshIfStale()
-        assertEquals(listOf("https://img.example.com"), harness.list.entries.first())
+        list.refreshIfStale()
+        assertEquals(3, harness.requested.size)
+        assertEquals(listOf("https://img.example.com"), list.entries.first())
     }
 
     @Test
-    fun `入口挂着不回 — 到点换下一个`() = runTest {
-        val harness = Harness(testScheduler, bundled)
+    fun `moves on when a source hangs`() = runTest {
+        val harness = Harness(testScheduler)
+        val list = harness.hosts()
         harness.hanging = { "testingcf" in it }
-        harness.bodies = { """{"hosts": ["img.example.com"]}""" }
-        harness.list.refreshIfStale()
+        harness.bodies = { """{"tmdb-image-hosts": {"hosts": ["img.example.com"]}}""" }
+        list.refreshIfStale()
         assertEquals(2, harness.requested.size)
-        assertEquals(listOf("https://img.example.com"), harness.list.entries.first())
+        assertEquals(listOf("https://img.example.com"), list.entries.first())
     }
 
     @Test
-    fun `都拉不到 — 留着上次的`() = runTest {
-        val cached = RepoHostedListCache(listOf("https://img.example.com"), updatedAt = 1)
-        val harness = Harness(testScheduler, bundled, cached)
-        harness.list.refreshIfStale()
+    fun `keeps the stored list when every source is down`() = runTest {
+        val harness = Harness(testScheduler)
+        val list = harness.hosts(RepoHostedListCache(listOf("https://img.example.com"), updatedAt = 1))
+        list.refreshIfStale()
         assertEquals(4, harness.requested.size)
-        assertEquals(listOf("https://img.example.com"), harness.list.entries.first())
+        assertEquals(listOf("https://img.example.com"), list.entries.first())
     }
 
     @Test
-    fun `缓存还新 — 不去拉`() = runTest {
-        val harness = Harness(testScheduler, bundled, RepoHostedListCache(listOf("https://img.example.com"), updatedAt = currentTimeMillis()))
-        harness.list.refreshIfStale()
+    fun `does not fetch while the stored list is fresh`() = runTest {
+        val harness = Harness(testScheduler)
+        val list = harness.hosts(RepoHostedListCache(listOf("https://img.example.com"), updatedAt = currentTimeMillis()))
+        list.refreshIfStale()
         assertTrue(harness.requested.isEmpty())
     }
 
     @Test
-    fun `缓存里没有条目 — 不管多新都去拉`() = runTest {
+    fun `fetches when the stored list has no entries however new it is`() = runTest {
         // 旧格式的缓存解出来就是这样: 条目字段名对不上, 只剩时间
-        val harness = Harness(testScheduler, bundled, RepoHostedListCache(emptyList(), updatedAt = currentTimeMillis()))
-        harness.bodies = { """{"hosts": ["img.example.com"]}""" }
-        harness.list.refreshIfStale()
-        assertEquals(listOf("https://img.example.com"), harness.list.entries.first())
+        val harness = Harness(testScheduler)
+        val list = harness.hosts(RepoHostedListCache(emptyList(), updatedAt = currentTimeMillis()))
+        harness.bodies = { """{"tmdb-image-hosts": {"hosts": ["img.example.com"]}}""" }
+        list.refreshIfStale()
+        assertEquals(listOf("https://img.example.com"), list.entries.first())
     }
 
     @Test
-    fun `refreshNow fetches even when the cache is fresh and reports the result`() = runTest {
-        val harness = Harness(testScheduler, bundled, RepoHostedListCache(listOf("https://old.example.com"), updatedAt = currentTimeMillis()))
-        harness.bodies = { """{"hosts": ["img.example.com"]}""" }
-        harness.list.refreshIfStale()
+    fun `one fetch of the file serves every list in it`() = runTest {
+        val harness = Harness(testScheduler)
+        val (hosts, _) = harness.list("tmdb-image-hosts", "hosts", hostsBundled)
+        val (mirrors, _) = harness.list("github-download-mirrors", "mirrors", emptyList())
+        harness.bodies = { """{"tmdb-image-hosts": {"hosts": ["img.example.com"]}, "github-download-mirrors": {"mirrors": ["gh.example.com"]}}""" }
+        hosts.refreshIfStale()
+        assertEquals(1, harness.requested.size)
+        assertEquals(listOf("https://img.example.com"), hosts.entries.first())
+        assertEquals(listOf("https://gh.example.com"), mirrors.entries.first())
+        // 两份都存下了, 不用再取
+        mirrors.refreshIfStale()
+        assertEquals(1, harness.requested.size)
+    }
+
+    @Test
+    fun `a list missing from the file keeps what it had while the others update`() = runTest {
+        val harness = Harness(testScheduler)
+        val (hosts, _) = harness.list("tmdb-image-hosts", "hosts", hostsBundled, RepoHostedListCache(listOf("https://old.example.com"), updatedAt = 1))
+        val (mirrors, _) = harness.list("github-download-mirrors", "mirrors", emptyList(), RepoHostedListCache(listOf("https://gh-old.example.com"), updatedAt = 1))
+        harness.bodies = { """{"github-download-mirrors": {"mirrors": ["gh.example.com"]}}""" }
+        assertFalse(hosts.refreshNow())
+        assertEquals(listOf("https://old.example.com"), hosts.entries.first())
+        assertEquals(listOf("https://gh.example.com"), mirrors.entries.first())
+    }
+
+    @Test
+    fun `a list created after the file was fetched gets its section without another request`() = runTest {
+        val harness = Harness(testScheduler, scope = backgroundScope)
+        harness.bodies = { """{"tmdb-image-hosts": {"hosts": ["img.example.com"]}, "github-download-mirrors": {"mirrors": ["gh.example.com"]}}""" }
+        val (hosts, _) = harness.list("tmdb-image-hosts", "hosts", hostsBundled)
+        runCurrent()
+        assertEquals(listOf("https://img.example.com"), hosts.entries.first())
+        val requests = harness.requested.size
+
+        val (mirrors, _) = harness.list("github-download-mirrors", "mirrors", emptyList())
+        runCurrent()
+        assertEquals(listOf("https://gh.example.com"), mirrors.entries.first())
+        assertEquals(requests, harness.requested.size)
+    }
+
+    @Test
+    fun `the file is stale when any list in it is`() = runTest {
+        val harness = Harness(testScheduler)
+        val now = currentTimeMillis()
+        val (hosts, _) = harness.list("tmdb-image-hosts", "hosts", hostsBundled, RepoHostedListCache(listOf("https://img.example.com"), updatedAt = now))
+        harness.list("github-download-mirrors", "mirrors", emptyList(), RepoHostedListCache(listOf("https://gh.example.com"), updatedAt = now - 25.hours.inWholeMilliseconds))
+        hosts.refreshIfStale()
+        assertEquals(4, harness.requested.size)
+    }
+
+    @Test
+    fun `refreshNow fetches even when the list is fresh and the state tells it was accepted`() = runTest {
+        val harness = Harness(testScheduler)
+        val list = harness.hosts(RepoHostedListCache(listOf("https://old.example.com"), updatedAt = currentTimeMillis()))
+        harness.bodies = { """{"tmdb-image-hosts": {"hosts": ["img.example.com"]}}""" }
+        list.refreshIfStale()
         assertEquals(emptyList(), harness.requested)
-        assertTrue(harness.list.refreshNow())
-        assertEquals(listOf("https://img.example.com"), harness.list.entries.first())
-        val state = harness.list.state()
-        assertEquals("tmdb-image-hosts.json", state.fileName)
+        assertNull(list.state().acceptedAt)
+
+        assertTrue(list.refreshNow())
+        assertEquals(listOf("https://img.example.com"), list.entries.first())
+        val state = list.state()
+        assertEquals("tmdb-image-hosts", state.name)
         assertEquals(1, state.entries)
         assertFalse(state.bundled)
+        assertNotNull(state.acceptedAt)
     }
 
     @Test
     fun `refreshNow returns false when every source is down and the state shows the bundled list`() = runTest {
-        val harness = Harness(testScheduler, bundled)
-        assertFalse(harness.list.refreshNow())
-        val state = harness.list.state()
+        val harness = Harness(testScheduler)
+        val list = harness.hosts()
+        assertFalse(list.refreshNow())
+        val state = list.state()
         assertTrue(state.bundled)
-        assertEquals(bundled.size, state.entries)
-        assertEquals(null, state.updatedAgoMillis)
+        assertEquals(hostsBundled.size, state.entries)
+        assertNull(state.updatedAgoMillis)
+        assertNull(state.acceptedAt)
+    }
+
+    @Test
+    fun `a file that is not sectioned is a single list`() = runTest {
+        val harness = Harness(testScheduler, sectioned = false)
+        val (list, _) = harness.list("report-endpoints", "endpoints", emptyList())
+        harness.bodies = { """{"endpoints": ["https://report.example.com/"]}""" }
+        list.refreshIfStale()
+        assertEquals("https://testingcf.jsdelivr.net/gh/owner/repo@main/report-endpoints.json", harness.requested.first())
+        assertEquals(listOf("https://report.example.com"), list.entries.first())
     }
 
     @Test
     fun `created lists are registered for the network check`() = runTest {
-        val harness = Harness(testScheduler, bundled)
-        assertTrue(RepoHostedList.created.any { it === harness.list })
+        val harness = Harness(testScheduler)
+        val list = harness.hosts()
+        assertTrue(RepoHostedList.created.any { it === list })
     }
 }
