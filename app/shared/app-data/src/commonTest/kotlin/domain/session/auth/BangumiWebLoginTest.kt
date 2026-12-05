@@ -44,7 +44,8 @@ import kotlin.test.assertTrue
 class BangumiWebLoginTest {
     /**
      * 假的 bgm. 按真站的行为: 验证码与会话 cookie 绑定、提交一次就作废; 登录成功下发 `chii_auth`;
-     * next 子域的 `/demo/access-tokens` 认 `chii_auth`, 回令牌字符串 (JSON).
+     * next 子域的新建令牌页下发 `csrf-secret` cookie, 表单里的 `csrf_token` 是同一个值;
+     * `/demo/access-tokens` 认 `chii_auth`, 要求请求体的 `csrf_token` 与 cookie 都对得上, 回令牌字符串 (JSON).
      */
     private class FakeBangumi {
         var password = "pw"
@@ -54,6 +55,9 @@ class BangumiWebLoginTest {
 
         /** 生成令牌被拒 (回 401). */
         var tokenRefused = false
+
+        /** 新建令牌页上没有 CSRF 令牌 (网站改版). */
+        var createPageWithoutCsrf = false
 
         val hosts = mutableListOf<String>()
         val loginPosts = mutableListOf<Map<String, String>>()
@@ -111,8 +115,20 @@ class BangumiWebLoginTest {
                     headersOf(HttpHeaders.ContentType, "application/json"),
                 )
 
+                // 同官网: 表单里的 csrf_token 与下发的 csrf-secret cookie 是同一个值
+                path == "/demo/access-token/create" -> html(
+                    if (createPageWithoutCsrf) "<form><input name='name'></form>"
+                    else "<form><input name='name'><input type='hidden' name='csrf_token' value='$CSRF'></form>",
+                    "csrf-secret=$CSRF; Path=/; HttpOnly; Secure; SameSite=Lax",
+                )
+
                 path == "/demo/access-tokens" && request.method == HttpMethod.Post -> {
                     tokenRequests += host to form(request)
+                    val csrf = Json.parseToJsonElement(form(request)).jsonObject["csrf_token"]?.jsonPrimitive?.content
+                        ?: return json("""{"statusCode":400,"message":"body must have required property 'csrf_token'"}""", HttpStatusCode.BadRequest)
+                    if (csrf != CSRF || cookies["csrf-secret"] != CSRF) {
+                        return json("""{"statusCode":400,"message":"Invalid CSRF token"}""", HttpStatusCode.BadRequest)
+                    }
                     if (tokenRefused) return respond("""{"message":"refused"}""", HttpStatusCode.Forbidden)
                     val id = nextTokenId++
                     tokens[id] = Json.parseToJsonElement(form(request)).jsonObject["name"]!!.jsonPrimitive.content
@@ -146,6 +162,9 @@ class BangumiWebLoginTest {
         private fun form(request: HttpRequestData): String =
             (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
 
+        private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode) =
+            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+
         private fun MockRequestHandleScope.html(body: String, setCookie: String? = null) = respond(
             body,
             HttpStatusCode.OK,
@@ -156,6 +175,11 @@ class BangumiWebLoginTest {
                 ).toTypedArray(),
             ),
         )
+
+        companion object {
+            /** 与真站同形: `<用户号>:<随机>.<签名>`. */
+            const val CSRF = "1291976:Zx9q_1-a.s1gnAture"
+        }
     }
 
     private fun login(
@@ -202,6 +226,41 @@ class BangumiWebLoginTest {
         val login = login(site, BangumiRoute.Origin)
         login.start()
         assertEquals(BangumiWebLogin.Result.TokenFailed("refused"), login.submit("a@b.c", "pw", "c1"))
+    }
+
+    @Test
+    fun `token request carries the csrf token and cookie from the create page`() = runTest {
+        val site = FakeBangumi()
+        val login = login(site, BangumiRoute.Origin)
+        login.start()
+        assertEquals(token, login.submit("a@b.c", "pw", "c1"))
+
+        val json = Json.parseToJsonElement(site.tokenRequests.single().second).jsonObject
+        assertEquals(FakeBangumi.CSRF, json["csrf_token"]?.jsonPrimitive?.content)
+        // 不带 scope: bgm 按默认权限生成
+        assertFalse("scope" in json)
+    }
+
+    @Test
+    fun `create page without csrf token fails without posting`() = runTest {
+        val site = FakeBangumi().apply { createPageWithoutCsrf = true }
+        val login = login(site, BangumiRoute.Origin)
+        login.start()
+        assertEquals(BangumiWebLogin.Result.TokenFailed(null), login.submit("a@b.c", "pw", "c1"))
+        assertTrue(site.tokenRequests.isEmpty())
+        assertTrue(site.tokens.isEmpty())
+    }
+
+    @Test
+    fun `csrf token on the create page`() {
+        // 官网的写法
+        assertEquals(
+            "1291976:abc.def",
+            BangumiWebLogin.csrfToken("<form><input type='hidden' name='csrf_token' value='1291976:abc.def'></form>"),
+        )
+        assertEquals("a&b", BangumiWebLogin.csrfToken("""<input value="a&amp;b" name="csrf_token" type="hidden" />"""))
+        assertNull(BangumiWebLogin.csrfToken("<input type='hidden' name='formhash' value='h1'>"))
+        assertNull(BangumiWebLogin.csrfToken("<input type='hidden' name='csrf_token'>"))
     }
 
     @Test
