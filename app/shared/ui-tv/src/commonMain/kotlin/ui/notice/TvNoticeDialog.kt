@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import kotlin.math.roundToInt
 import kotlin.time.Clock
@@ -88,9 +90,11 @@ import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusSelectableSurface
+import me.him188.ani.app.ui.foundation.widgets.AniPanelBackButton
 import me.him188.ani.app.ui.foundation.widgets.CENTERED_PANEL_TITLE_GAP
 import me.him188.ani.app.ui.foundation.widgets.ProvideScrollFadeFocusMargin
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
@@ -412,7 +416,7 @@ private fun TvNoticeTabContent(
 ) {
     if (items == null) {
         // 还在取: 先占住两栏的高, 取到了再列 (这时才定焦点落在哪一行)
-        TvNoticeColumnsLayout(Modifier.tvOverlayWindowKeys(onDismiss), list = {}, pane = {})
+        TvNoticeColumnsLayout(Modifier.tvOverlayWindowKeys(onDismiss), phoneDetail = if (isTouchPhone()) false else null, list = {}, pane = {})
         return
     }
     TvNoticeColumns(
@@ -488,6 +492,10 @@ internal fun TvNoticeColumns(
     onShown: (key: String) -> Unit = {},
 ) {
     val touch = LocalTvTouchInputEnabled.current
+    // 手机 (isTouchPhone) 屏窄, 两栏放不下: 分两级, 先是列表, 点一行换成它的说明 (上面一颗返回, 返回键同), 见 TvNoticeColumnsLayout
+    val phone = isTouchPhone()
+    var phoneDetail by remember(opening) { mutableStateOf(false) }
+    BackHandler(enabled = phone && phoneDetail) { phoneDetail = false }
     fun hasButtons(item: TvNoticeColumnItem) = item.rowAction == null && item.actions.isNotEmpty()
     val initialKey = remember(opening) {
         items.firstOrNull { it.key == focusKey }?.key
@@ -562,6 +570,7 @@ internal fun TvNoticeColumns(
         ProvideScrollFadeFocusMargin {
             TvNoticeColumnsLayout(
                 Modifier.tvOverlayWindowKeys(onDismiss),
+                phoneDetail = if (phone) phoneDetail else null,
                 list = {
                     Column(Modifier.fillMaxSize()) {
                         Column(
@@ -598,6 +607,7 @@ internal fun TvNoticeColumns(
                                             val rowAction = item.rowAction
                                             when {
                                                 rowAction != null -> onAction(index, item, rowAction)
+                                                phone -> phoneDetail = true
                                                 buttons -> runCatching { firstAction.requestFocus() }
                                                 item.actions.isEmpty() -> if (canEnterBody(item)) runCatching { bodyFocus.requestFocus() }
                                             }
@@ -643,35 +653,48 @@ internal fun TvNoticeColumns(
                 pane = {
                     if (active != null) {
                         key(active.key) {
-                            TvNoticePane(
-                                active,
-                                now = now,
-                                touch = touch,
-                                buttons = hasButtons(active),
-                                bodyStartsAtEnd = active.bodyStartsAtEnd ?: bodyStartsAtEnd,
-                                firstAction = firstAction,
-                                bodyFocus = bodyFocus,
-                                onBodyScrollable = { bodyScrollable[0] = it },
-                                initialFocusAction = focusActionIndex?.takeIf { actionFocusPending && active.key == initialKey },
-                                rowFocus = rowFocus[active.key],
-                                onPaneFocus = { focused ->
-                                    if (focused) focusLanded = true
-                                    inPane = focused
-                                    if (focused) actionFocusPending = false
-                                },
-                                onAction = { action ->
-                                    // 当场做完的留在列表: 焦点先回那一行 (按钮可能随它处理掉一起没了). 一个操作也画按钮的签里那一行留着, 焦点留在按钮上
-                                    if (action.destination is TvNoticeDestination.Run && !buttonsForSingleAction) {
-                                        rowFocus[active.key]?.let { runCatching { it.requestFocus() } }
-                                    }
-                                    onAction(activeIndex, active, action)
-                                },
-                            )
+                            // 手机上说明那一级的上面一颗返回 (回列表)
+                            TvNoticePhoneBack(phone, onBack = { phoneDetail = false }) {
+                                TvNoticePane(
+                                    active,
+                                    now = now,
+                                    touch = touch,
+                                    buttons = hasButtons(active),
+                                    bodyStartsAtEnd = active.bodyStartsAtEnd ?: bodyStartsAtEnd,
+                                    firstAction = firstAction,
+                                    bodyFocus = bodyFocus,
+                                    onBodyScrollable = { bodyScrollable[0] = it },
+                                    initialFocusAction = focusActionIndex?.takeIf { actionFocusPending && active.key == initialKey },
+                                    rowFocus = rowFocus[active.key],
+                                    onPaneFocus = { focused ->
+                                        if (focused) focusLanded = true
+                                        inPane = focused
+                                        if (focused) actionFocusPending = false
+                                    },
+                                    onAction = { action ->
+                                        // 当场做完的留在列表: 焦点先回那一行 (按钮可能随它处理掉一起没了). 一个操作也画按钮的签里那一行留着, 焦点留在按钮上
+                                        if (action.destination is TvNoticeDestination.Run && !buttonsForSingleAction) {
+                                            rowFocus[active.key]?.let { runCatching { it.requestFocus() } }
+                                        }
+                                        onAction(activeIndex, active, action)
+                                    },
+                                )
+                            }
                         }
                     }
                 },
             )
         }
+    }
+}
+
+/** 手机上 ([phone]) 说明那一级: [content] 上面一颗返回 ([onBack], 回列表); 别处原样画 [content]. */
+@Composable
+private fun TvNoticePhoneBack(phone: Boolean, onBack: () -> Unit, content: @Composable () -> Unit) {
+    if (!phone) return content()
+    Column(Modifier.fillMaxSize()) {
+        AniPanelBackButton(onBack, Modifier.padding(bottom = 8.dp))
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 
@@ -682,9 +705,17 @@ internal fun TvNoticeColumns(
 @Composable
 private fun TvNoticeColumnsLayout(
     modifier: Modifier,
+    /** 手机上分两级: 非 null 时只画一栏、铺满宽 —— true = 说明, false = 列表; 高取能给的全部 (底部面板最高九成屏高). */
+    phoneDetail: Boolean?,
     list: @Composable () -> Unit,
     pane: @Composable () -> Unit,
 ) {
+    if (phoneDetail != null) {
+        Box(modifier.fillMaxWidth().fillMaxHeight(), propagateMinConstraints = true) {
+            if (phoneDetail) pane() else list()
+        }
+        return
+    }
     val dividerColor = LocalContentColor.current.copy(alpha = TV_NOTICE_DIVIDER_ALPHA)
     Layout(
         contents = listOf(

@@ -41,7 +41,6 @@ import me.him188.ani.app.ui.foundation.focus.rememberTvGridFocus
 import me.him188.ani.app.ui.foundation.TV_CONFIRM_KEYS
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
@@ -58,6 +57,7 @@ import me.him188.ani.app.ui.foundation.tv.tvWallPreviewSubjectId
 import me.him188.ani.app.ui.foundation.tv.tvWallPreviewTextColors
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.collection_tv_progress_tab
+import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.stringResource
 
@@ -164,7 +164,7 @@ internal fun TvCollectionWallPreview(
         )
 
         // 页面从屏幕左缘铺起, 左边让开 (换成滑块的) 侧边栏, 同真页面
-        Column(Modifier.fillMaxSize().padding(start = TvNavigationRailDefaults.CollapsedWidth + TV_COLLECTION_START_PAD, top = TV_COLLECTION_TOP_PAD)) {
+        Column(Modifier.fillMaxSize().padding(start = tvRailInset() + TV_COLLECTION_START_PAD, top = TV_COLLECTION_TOP_PAD)) {
             TvCollectionGlassTabBar(Modifier.height(TV_COLLECTION_TAB_ROW_HEIGHT).graphicsLayer { alpha = 1f - nativeState.wallFade }) {
                 // 「追更」摆在用户排的位置, 同真页面 (见 rememberTvCollectionRailTabs); 示例页里只摆出来, 不收焦点
                 val progressIndex = LocalThemeSettings.current.tvCollectionProgressTabIndex.coerceIn(0, tabs.size)

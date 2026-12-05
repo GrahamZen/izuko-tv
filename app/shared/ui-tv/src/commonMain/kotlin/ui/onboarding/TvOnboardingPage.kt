@@ -17,6 +17,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,13 +34,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
@@ -77,6 +83,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -119,6 +126,7 @@ import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TvHeroButton
 import me.him188.ani.app.ui.foundation.tv.TvTouchDialogSystemBars
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvTouchFocusOnTap
 import me.him188.ani.app.ui.foundation.widgets.ANI_PANEL_NAV_BUTTON_SIZE
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
@@ -159,8 +167,12 @@ import me.him188.ani.app.ui.lang.tv_onboarding_login_failed
 import me.him188.ani.app.ui.lang.tv_onboarding_login_local
 import me.him188.ani.app.ui.lang.tv_onboarding_login_local_failed
 import me.him188.ani.app.ui.lang.tv_onboarding_login_local_hint
+import me.him188.ani.app.ui.lang.tv_onboarding_login_local_hint_phone
+import me.him188.ani.app.ui.lang.tv_onboarding_login_local_phone
 import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv
 import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_hint
+import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_hint_phone
+import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_phone
 import me.him188.ani.app.ui.lang.tv_onboarding_login_optional
 import me.him188.ani.app.ui.lang.tv_onboarding_login_password_hint
 import me.him188.ani.app.ui.lang.tv_onboarding_login_proxy_unreachable
@@ -223,6 +235,7 @@ import me.him188.ani.app.ui.lang.tv_onboarding_theme_confirm_touch
 import me.him188.ani.app.ui.lang.tv_onboarding_theme_description
 import me.him188.ani.app.ui.lang.tv_onboarding_theme_title
 import me.him188.ani.app.ui.lang.tv_onboarding_welcome_description
+import me.him188.ani.app.ui.lang.tv_onboarding_welcome_description_phone
 import me.him188.ani.app.ui.lang.tv_onboarding_welcome_intro
 import me.him188.ani.app.ui.lang.tv_onboarding_welcome_start
 import me.him188.ani.app.ui.lang.tv_onboarding_welcome_step_login
@@ -239,6 +252,7 @@ import me.him188.ani.app.ui.lang.tv_remote_control_title
 import me.him188.ani.app.ui.lang.tv_settings_login_qr_caption
 import me.him188.ani.app.ui.lang.tv_settings_qr_preparing
 import me.him188.ani.app.ui.main.LocalTvStartupLogo
+import me.him188.ani.app.ui.oauth.BangumiDirectLoginForm
 import me.him188.ani.app.ui.remote.CONNECTED_GREEN_DARK
 import me.him188.ani.app.ui.remote.CONNECTED_GREEN_LIGHT
 import me.him188.ani.app.ui.remote.RemoteAddressText
@@ -275,8 +289,18 @@ fun TvOnboardingPage(
     val vm = viewModel { TvOnboardingViewModel() }
     val focus = rememberTvFocusScope()
     val scope = rememberCoroutineScope()
+    val navigator = LocalNavigator.current
     var choosing by remember { mutableStateOf(false) }
     var showProxyDialog by remember { mutableStateOf(false) }
+    // 「设置代理」: 弹窗里是扫码到手机控制台填; 手机上 ([isTouchPhone]) 扫自己没有意义, 直接去设置的代理页
+    val phone = isTouchPhone()
+    val openProxy: () -> Unit = {
+        if (phone) {
+            navigator.navigateSettings(SettingsTab.PROXY)
+        } else {
+            showProxyDialog = true
+        }
+    }
     // 从登录层按返回回来的不再看欢迎页, 直接回到检测网络的最后一页 (登录层这时还盖着, request 非空)
     var welcome by rememberSaveable { mutableStateOf(!TvOnboardingLogin.welcomeSeen) }
     var page by rememberSaveable {
@@ -370,7 +394,7 @@ fun TvOnboardingPage(
                             }
                         }
                     },
-                    onOpenProxy = { showProxyDialog = true },
+                    onOpenProxy = openProxy,
                 )
 
                 NetworkPage.Images -> TmdbImagesStep(
@@ -385,7 +409,7 @@ fun TvOnboardingPage(
                             }
                         }
                     },
-                    onOpenProxy = { showProxyDialog = true },
+                    onOpenProxy = openProxy,
                 )
             }
         }
@@ -394,7 +418,6 @@ fun TvOnboardingPage(
     // 检测网络的第二页按返回回第一页, 第一页回欢迎页. 欢迎页: 从登录层返回来的, 本页下面压着主页, 返回键吞掉 ——
     // 不然弹出本页就露出主页, 连接方式都没选就离开了引导; 全新启动时下面没有别的页, 不接, 照常退出应用
     // (下次打开还是从引导开始)
-    val navigator = LocalNavigator.current
     BackHandler(enabled = !welcome || navigator.backStack.size > 1) {
         when {
             welcome -> {}
@@ -447,8 +470,10 @@ fun TvOnboardingLoginHost(onFinished: () -> Unit, onBack: () -> Unit, onNewUserF
         onNewUserFinished()
     }
     // 先介绍手机遥控 (单独一页, 不然新用户会以为那个码只能拿来登录), 再登录, 最后外观与操作.
-    // 返回键: 外观与操作 → 登录 → 手机遥控 → 检测网络. 新用户只有登录这一步 (外观与操作是整机的设置, 首次引导时选过), 返回键等于跳过
-    var layerStep by rememberSaveable { mutableStateOf(if (loginOnly) LayerStep.Login else LayerStep.Remote) }
+    // 返回键: 外观与操作 → 登录 → 手机遥控 → 检测网络. 新用户只有登录这一步 (外观与操作是整机的设置, 首次引导时选过), 返回键等于跳过.
+    // 手机 ([isTouchPhone]) 没有手机遥控这一步: 扫码的就是这台手机本身
+    val phone = isTouchPhone()
+    var layerStep by rememberSaveable { mutableStateOf(if (loginOnly || phone) LayerStep.Login else LayerStep.Remote) }
     // 登录那一步选了「不登录，收藏存在这台电视上」(值 = 要不要清掉之前登录留下的记录): 改成本地用户要重启应用, 等外观与操作走完再改
     var pendingLocal by rememberSaveable { mutableStateOf<Boolean?>(null) }
     // 首次引导里只有 1 号
@@ -459,7 +484,7 @@ fun TvOnboardingLoginHost(onFinished: () -> Unit, onBack: () -> Unit, onNewUserF
                 pendingLocal = null
                 layerStep = LayerStep.Login
             }
-            layerStep == LayerStep.Login -> layerStep = LayerStep.Remote
+            layerStep == LayerStep.Login && !phone -> layerStep = LayerStep.Remote
             // 登录层由回到的检测网络页画出来之后撤 (见 TvOnboardingPage), 这里只导航
             else -> onBack()
         }
@@ -538,44 +563,40 @@ private fun RemoteStep(focus: TvFocusScope, loginViaConsole: Boolean, onNext: ()
             step = 1,
         )
         Spacer(Modifier.height(SECTION_GAP))
-        Row(Modifier.fillMaxWidth().weight(1f)) {
-            Column(Modifier.weight(1f)) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (feature in listOfNotNull(
-                        if (touch) Lang.tv_onboarding_remote_feature_search_touch else Lang.tv_onboarding_remote_feature_search,
-                        if (touch) Lang.tv_onboarding_remote_feature_player_touch else Lang.tv_onboarding_remote_feature_player,
-                        Lang.tv_onboarding_remote_feature_manage,
-                        // 登录那一步能直接扫码登录时, 不再说在手机控制台登录 (只有连不上官方 / 经镜像时才得用控制台的个人令牌)
-                        Lang.tv_onboarding_remote_feature_login.takeIf { loginViaConsole },
-                    )) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, Modifier.size(20.dp), tint = scheme.primary)
-                            Spacer(Modifier.width(10.dp))
-                            Text(stringResource(feature), style = MaterialTheme.typography.bodyLarge)
-                        }
+        OnboardingSplit(PHONE_CARD_WIDTH, end = { PhoneCard(Modifier.fillMaxWidth()) }, start = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (feature in listOfNotNull(
+                    if (touch) Lang.tv_onboarding_remote_feature_search_touch else Lang.tv_onboarding_remote_feature_search,
+                    if (touch) Lang.tv_onboarding_remote_feature_player_touch else Lang.tv_onboarding_remote_feature_player,
+                    Lang.tv_onboarding_remote_feature_manage,
+                    // 登录那一步能直接扫码登录时, 不再说在手机控制台登录 (只有连不上官方 / 经镜像时才得用控制台的个人令牌)
+                    Lang.tv_onboarding_remote_feature_login.takeIf { loginViaConsole },
+                )) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, Modifier.size(20.dp), tint = scheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(feature), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                if (!touch) {
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        stringResource(Lang.tv_remote_control_panel_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
+            }
+            if (!touch) {
                 Spacer(Modifier.height(24.dp))
-                TvHeroButton(
-                    stringResource(Lang.tv_onboarding_next),
-                    Icons.AutoMirrored.Rounded.ArrowForward,
-                    filled = true,
-                    onClick = onNext,
-                    onFocused = {},
-                    modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Next),
+                Text(
+                    stringResource(Lang.tv_remote_control_panel_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(COLUMN_GAP))
-            PhoneCard(Modifier.width(PHONE_CARD_WIDTH))
-        }
+            Spacer(Modifier.height(24.dp))
+            TvHeroButton(
+                stringResource(Lang.tv_onboarding_next),
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                filled = true,
+                onClick = onNext,
+                onFocused = {},
+                modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Next),
+            )
+        })
     }
     LaunchedEffect(Unit) { focus.request(OnboardingFocus.Next) }
 }
@@ -610,7 +631,7 @@ private fun WelcomeStep(focus: TvFocusScope, onStart: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            stringResource(Lang.tv_onboarding_welcome_description),
+            stringResource(if (isTouchPhone()) Lang.tv_onboarding_welcome_description_phone else Lang.tv_onboarding_welcome_description),
             style = MaterialTheme.typography.bodyLarge,
             color = scheme.onSurfaceVariant,
         )
@@ -618,14 +639,18 @@ private fun WelcomeStep(focus: TvFocusScope, onStart: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // 平板模式 (触屏) 没有遥控器、海报是点的: 第 2、4 步换成触屏的说法
             val touch = LocalTvTouchInputEnabled.current
+            // 手机没有手机遥控那一步 (见 TvOnboardingLoginHost), 只列三步
+            val phone = isTouchPhone()
             WelcomeStepLine(1, stringResource(Lang.tv_onboarding_welcome_step_network))
+            if (!phone) {
+                WelcomeStepLine(
+                    2,
+                    stringResource(if (touch) Lang.tv_onboarding_welcome_step_remote_touch else Lang.tv_onboarding_welcome_step_remote),
+                )
+            }
+            WelcomeStepLine(if (phone) 2 else 3, stringResource(Lang.tv_onboarding_welcome_step_login))
             WelcomeStepLine(
-                2,
-                stringResource(if (touch) Lang.tv_onboarding_welcome_step_remote_touch else Lang.tv_onboarding_welcome_step_remote),
-            )
-            WelcomeStepLine(3, stringResource(Lang.tv_onboarding_welcome_step_login))
-            WelcomeStepLine(
-                4,
+                if (phone) 3 else 4,
                 stringResource(if (touch) Lang.tv_onboarding_welcome_step_theme_touch else Lang.tv_onboarding_welcome_step_theme),
             )
         }
@@ -654,6 +679,7 @@ private fun WelcomeStepLine(number: Int, text: String) {
  * 两步共用的底: 不透明底色 + 安全边距; 根上挂焦点的用户交互信号.
  * 平板模式 (触屏) 没有返回键: 左边留一列, [onBack] 非 null (能退回上一步) 时放「返回」, 退法同返回键; 列一直留着, 换步时内容不左右跳.
  * 平板模式底色铺到系统栏下面 (登录层的窗口不避让导航条), 内容另外让开系统栏与挖孔 (safeDrawing).
+ * 手机 ([isTouchPhone]) 屏窄: 返回放在顶上一行 (同样一直留着), 边距收窄.
  */
 @Composable
 internal fun OnboardingSurface(
@@ -668,14 +694,29 @@ internal fun OnboardingSurface(
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         val touch = LocalTvTouchInputEnabled.current
+        val phone = isTouchPhone()
         Box(
             Modifier
                 .fillMaxSize()
                 .tvFocusNavSignal(focus)
                 .ifThen(touch) { windowInsetsPadding(WindowInsets.safeDrawing) }
-                .padding(horizontal = PAGE_HORIZONTAL_PADDING, vertical = PAGE_VERTICAL_PADDING),
+                .then(
+                    if (phone) {
+                        Modifier.padding(horizontal = PHONE_PAGE_HORIZONTAL_PADDING, vertical = PHONE_PAGE_VERTICAL_PADDING)
+                    } else {
+                        Modifier.padding(horizontal = PAGE_HORIZONTAL_PADDING, vertical = PAGE_VERTICAL_PADDING)
+                    },
+                ),
         ) {
-            if (touch) {
+            if (phone) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.height(ANI_PANEL_NAV_BUTTON_SIZE)) {
+                        onBack?.let { AniPanelBackButton(it) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                }
+            } else if (touch) {
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.width(ANI_PANEL_NAV_BUTTON_SIZE + 16.dp)) {
                         onBack?.let { AniPanelBackButton(it) }
@@ -857,6 +898,36 @@ private class CheckOption(
 )
 
 /**
+ * 引导里一步的正文: 左栏占满剩下的宽, 右栏 ([end], 选项或码) 定宽 [endWidth]; [end] 为 `null` 时只有左栏.
+ * 手机上 ([isTouchPhone]) 改成上下排 (先左栏后右栏), 整段可以滚动.
+ */
+@Composable
+private fun ColumnScope.OnboardingSplit(
+    endWidth: Dp,
+    start: @Composable ColumnScope.() -> Unit,
+    end: (@Composable ColumnScope.() -> Unit)?,
+) {
+    if (isTouchPhone()) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+            start()
+            if (end != null) {
+                Spacer(Modifier.height(SECTION_GAP))
+                end()
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            Column(Modifier.weight(1f), content = start)
+            if (end != null) {
+                Spacer(Modifier.width(COLUMN_GAP))
+                Column(Modifier.width(endWidth), content = end)
+            }
+        }
+    }
+}
+
+/**
  * 检测网络那一步的一页: 左边是各路的检测结果与结论, 右边是选项、「设置代理」与「重新检测」.
  *
  * 选项顺序固定 (位置是遥控器上的肌肉记忆), 推荐的那个带标记并在测完时拿到焦点; 第一次测完之前选项按不了.
@@ -882,9 +953,10 @@ private fun CheckStep(
     Column(Modifier.fillMaxSize()) {
         StepHeader(title, description, step = 0)
         Spacer(Modifier.height(SECTION_GAP))
-        Row(Modifier.fillMaxWidth().weight(1f)) {
+        OnboardingSplit(
+            OPTIONS_WIDTH,
             // 左: 测出来的情况. 各路的状态位恒在 (没出结论时写「检测中」), 结论一段定高, 换状态时版面不动
-            Column(Modifier.weight(1f)) {
+            start = {
                 rows.forEachIndexed { index, row ->
                     if (index > 0) Spacer(Modifier.height(18.dp))
                     ReachabilityRow(row.name, row.host, row.reachability)
@@ -900,45 +972,43 @@ private fun CheckStep(
                     },
                     minLines = 3,
                 )
-            }
-            Spacer(Modifier.width(COLUMN_GAP))
+            },
+        ) {
             // 右: 选项
-            Column(Modifier.width(OPTIONS_WIDTH)) {
-                Text(chooseTitle, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(10.dp))
-                options.forEachIndexed { index, option ->
-                    if (index > 0) Spacer(Modifier.height(OPTION_GAP))
-                    ModeOption(
-                        option.title,
-                        option.description,
-                        recommended = option.key == recommended,
-                        enabled = unlocked,
-                        onClick = option.onClick,
-                        modifier = Modifier.tvFocusAnchor(focus, option.key),
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TvHeroButton(
-                        stringResource(Lang.tv_onboarding_proxy),
-                        Icons.Rounded.VpnKey,
-                        filled = false,
-                        onClick = onOpenProxy,
-                        onFocused = {},
-                        modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Proxy),
-                    )
-                    TvHeroButton(
-                        stringResource(Lang.tv_onboarding_recheck),
-                        Icons.Rounded.Refresh,
-                        filled = false,
-                        onClick = onRecheck,
-                        onFocused = {},
-                        modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Recheck),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            Text(chooseTitle, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(10.dp))
+            options.forEachIndexed { index, option ->
+                if (index > 0) Spacer(Modifier.height(OPTION_GAP))
+                ModeOption(
+                    option.title,
+                    option.description,
+                    recommended = option.key == recommended,
+                    enabled = unlocked,
+                    onClick = option.onClick,
+                    modifier = Modifier.tvFocusAnchor(focus, option.key),
+                )
             }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TvHeroButton(
+                    stringResource(Lang.tv_onboarding_proxy),
+                    Icons.Rounded.VpnKey,
+                    filled = false,
+                    onClick = onOpenProxy,
+                    onFocused = {},
+                    modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Proxy),
+                )
+                TvHeroButton(
+                    stringResource(Lang.tv_onboarding_recheck),
+                    Icons.Rounded.Refresh,
+                    filled = false,
+                    onClick = onRecheck,
+                    onFocused = {},
+                    modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Recheck),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
     }
 
@@ -975,7 +1045,9 @@ private fun LoginStep(
     // 给 Web 控制台的码 (加密直连时填账号密码由电视登录, 经镜像时只有个人令牌)
     var phone by remember { mutableStateOf<TvBangumiRelayLogin.Start?>(null) }
     var phoneFailedOnce by remember { mutableStateOf(false) }
-    val phoneLogin = !loggedIn && !viaMirror && !vm.originUnreachable && loginPath == BangumiLoginPath.BROWSER
+    // 手机 ([isTouchPhone]) 上不给码: 用同一台手机扫自己没有意义; 授权登录走不通时直接在这一页填 (BangumiDirectLoginForm)
+    val onPhone = isTouchPhone()
+    val phoneLogin = !onPhone && !loggedIn && !viaMirror && !vm.originUnreachable && loginPath == BangumiLoginPath.BROWSER
     val phoneUrl = (phone as? TvBangumiRelayLogin.Start.Ready)?.url
     LaunchedEffect(phoneLogin, oauth, lastStart) {
         if (!phoneLogin) return@LaunchedEffect
@@ -995,6 +1067,34 @@ private fun LoginStep(
         if (lastStart == TvOnboardingLoginViewModel.LoginStart.Tv) tvFailed = oauth is BangumiOAuthManager.State.Failed
     }
 
+    // 右栏的码. 平板模式 (触屏) 已登录: 只剩控制台的码, 用不着, 不摆; 手机上不摆 (见 onPhone)
+    val loginCard: (@Composable ColumnScope.() -> Unit)? = if (onPhone || (loggedIn && LocalTvTouchInputEnabled.current)) {
+        null
+    } else {
+        {
+            if (useConsole) {
+                PhoneCard(Modifier.fillMaxWidth())
+            } else {
+                PhoneLoginCard(
+                    url = phoneUrl,
+                    status = when {
+                        lastStart == TvOnboardingLoginViewModel.LoginStart.Phone && oauth is BangumiOAuthManager.State.Exchanging ->
+                            stringResource(Lang.oauth_bangumi_stage_exchanging)
+
+                        phoneUrl == null -> stringResource(Lang.tv_settings_qr_preparing)
+                        // 连不上电视上的代理: 换几次码都一样, 直说是代理
+                        phoneFailedOnce && unreachableProxy != null ->
+                            stringResource(Lang.tv_onboarding_login_proxy_unreachable, unreachableProxy.orEmpty())
+
+                        phoneFailedOnce -> stringResource(Lang.tv_onboarding_login_qr_retry)
+                        else -> stringResource(Lang.tv_settings_login_qr_caption)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         StepHeader(
             stringResource(Lang.tv_onboarding_login_title),
@@ -1002,103 +1102,92 @@ private fun LoginStep(
             step = if (showSteps) 2 else null,
         )
         Spacer(Modifier.height(SECTION_GAP))
-        Row(Modifier.fillMaxWidth().weight(1f)) {
-            Column(Modifier.weight(1f)) {
-                when {
-                    loggedIn -> {
-                        val nickname = selfInfo.selfInfo?.nickname
-                        Text(
-                            if (nickname != null) {
-                                stringResource(Lang.tv_onboarding_login_done, nickname)
-                            } else {
-                                stringResource(Lang.tv_onboarding_login_done_plain)
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = scheme.primary,
-                        )
-                        Spacer(Modifier.height(24.dp))
-                        TvHeroButton(
-                            stringResource(Lang.tv_onboarding_next),
-                            Icons.AutoMirrored.Rounded.ArrowForward,
-                            filled = true,
-                            onClick = onNext,
-                            onFocused = {},
-                            modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Start),
-                        )
-                    }
+        OnboardingSplit(PHONE_CARD_WIDTH, end = loginCard, start = {
+            when {
+                loggedIn -> {
+                    val nickname = selfInfo.selfInfo?.nickname
+                    Text(
+                        if (nickname != null) {
+                            stringResource(Lang.tv_onboarding_login_done, nickname)
+                        } else {
+                            stringResource(Lang.tv_onboarding_login_done_plain)
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = scheme.primary,
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    TvHeroButton(
+                        stringResource(Lang.tv_onboarding_next),
+                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        filled = true,
+                        onClick = onNext,
+                        onFocused = {},
+                        modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Start),
+                    )
+                }
 
-                    viaMirror -> {
+                viaMirror -> {
+                    if (onPhone && loginPath != BangumiLoginPath.BROWSER) {
+                        BangumiDirectLoginForm(loginPath, Modifier.fillMaxWidth())
+                    } else {
                         Text(
                             stringResource(Lang.tv_onboarding_login_via_mirror),
                             style = MaterialTheme.typography.bodyLarge,
                             color = scheme.error,
                         )
-                        Spacer(Modifier.height(24.dp))
-                        SkipOrLocal(vm, focus, onNext, onUseLocal)
                     }
+                    Spacer(Modifier.height(24.dp))
+                    SkipOrLocal(vm, focus, onNext, onUseLocal)
+                }
 
-                    else -> {
-                        if (tvLogin) {
-                            TvHeroButton(
-                                stringResource(Lang.tv_onboarding_login_on_tv),
-                                Icons.AutoMirrored.Rounded.Login,
-                                filled = true,
-                                onClick = vm::startTvLogin,
-                                onFocused = {},
-                                modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.TvLogin),
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            // 同一个位置三态: 说明 / 授权进行到哪一步 (打开登录页 / 等授权 / 换凭证) / 没成功; 只看电视上发起的那次
-                            val tvStage = if (lastStart == TvOnboardingLoginViewModel.LoginStart.Tv) oauth.stage else null
-                            Text(
-                                stringResource(
-                                    when (tvStage) {
-                                        BangumiOAuthManager.Stage.OpeningBrowser -> Lang.oauth_bangumi_stage_opening
-                                        BangumiOAuthManager.Stage.AwaitingAuthorization -> Lang.oauth_bangumi_stage_authorizing
-                                        BangumiOAuthManager.Stage.Exchanging -> Lang.oauth_bangumi_stage_exchanging
-                                        null -> if (tvFailed) Lang.tv_onboarding_login_failed else Lang.tv_onboarding_login_on_tv_hint
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (tvStage == null && tvFailed) scheme.error else scheme.onSurfaceVariant,
-                            )
+                else -> {
+                    if (tvLogin) {
+                        TvHeroButton(
+                            stringResource(if (onPhone) Lang.tv_onboarding_login_on_tv_phone else Lang.tv_onboarding_login_on_tv),
+                            Icons.AutoMirrored.Rounded.Login,
+                            filled = true,
+                            onClick = vm::startTvLogin,
+                            onFocused = {},
+                            modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.TvLogin),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        // 同一个位置三态: 说明 / 授权进行到哪一步 (打开登录页 / 等授权 / 换凭证) / 没成功; 只看电视上发起的那次
+                        val tvStage = if (lastStart == TvOnboardingLoginViewModel.LoginStart.Tv) oauth.stage else null
+                        Text(
+                            stringResource(
+                                when (tvStage) {
+                                    BangumiOAuthManager.Stage.OpeningBrowser -> Lang.oauth_bangumi_stage_opening
+                                    BangumiOAuthManager.Stage.AwaitingAuthorization -> Lang.oauth_bangumi_stage_authorizing
+                                    BangumiOAuthManager.Stage.Exchanging -> Lang.oauth_bangumi_stage_exchanging
+                                    null -> when {
+                                        tvFailed -> Lang.tv_onboarding_login_failed
+                                        onPhone -> Lang.tv_onboarding_login_on_tv_hint_phone
+                                        else -> Lang.tv_onboarding_login_on_tv_hint
+                                    }
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (tvStage == null && tvFailed) scheme.error else scheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(24.dp))
+                    }
+                    if (onPhone) {
+                        if (loginPath != BangumiLoginPath.BROWSER) {
+                            BangumiDirectLoginForm(loginPath, Modifier.fillMaxWidth())
                             Spacer(Modifier.height(24.dp))
                         }
+                    } else {
                         Text(
                             // 控制台的码: 那里没法手机授权, 给的是账号密码登录 (见 RemoteAccount)
                             stringResource(if (useConsole) Lang.tv_onboarding_login_password_hint else Lang.tv_onboarding_login_qr_hint),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Spacer(Modifier.height(24.dp))
-                        SkipOrLocal(vm, focus, onNext, onUseLocal)
                     }
+                    SkipOrLocal(vm, focus, onNext, onUseLocal)
                 }
             }
-            // 平板模式 (触屏) 已登录: 右边只剩控制台的码, 用不着, 不摆
-            if (!loggedIn || !LocalTvTouchInputEnabled.current) {
-                Spacer(Modifier.width(COLUMN_GAP))
-                if (useConsole) {
-                    PhoneCard(Modifier.width(PHONE_CARD_WIDTH))
-                } else {
-                    PhoneLoginCard(
-                        url = phoneUrl,
-                        status = when {
-                            lastStart == TvOnboardingLoginViewModel.LoginStart.Phone && oauth is BangumiOAuthManager.State.Exchanging ->
-                                stringResource(Lang.oauth_bangumi_stage_exchanging)
-
-                            phoneUrl == null -> stringResource(Lang.tv_settings_qr_preparing)
-                            // 连不上电视上的代理: 换几次码都一样, 直说是代理
-                            phoneFailedOnce && unreachableProxy != null ->
-                                stringResource(Lang.tv_onboarding_login_proxy_unreachable, unreachableProxy.orEmpty())
-
-                            phoneFailedOnce -> stringResource(Lang.tv_onboarding_login_qr_retry)
-                            else -> stringResource(Lang.tv_settings_login_qr_caption)
-                        },
-                        modifier = Modifier.width(PHONE_CARD_WIDTH),
-                    )
-                }
-            }
-        }
+        })
     }
 
     // 登录成功 (电视上或手机上) 后落到「下一步」
@@ -1115,6 +1204,7 @@ private fun LoginStep(
  * 再把 1 号改成本地用户 (见 [me.him188.ani.app.domain.profile.LocalProfileConversion], 应用随后重启). 从老版本升级上来的库里可能
  * 留着之前登录的收藏记录, 有就先问留不留 (同设置里改成本地用户). 默认焦点不变 (还在登录或跳过上).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SkipOrLocal(
     vm: TvOnboardingLoginViewModel,
@@ -1133,12 +1223,13 @@ private fun SkipOrLocal(
         color = MaterialTheme.colorScheme.primary,
     )
     Spacer(Modifier.height(16.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // 手机上两颗按钮一排放不下, 折行
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SkipButton(focus, onSkip)
         if (localShown) {
             TvHeroButton(
-                stringResource(Lang.tv_onboarding_login_local),
-                Icons.Rounded.Tv,
+                stringResource(if (isTouchPhone()) Lang.tv_onboarding_login_local_phone else Lang.tv_onboarding_login_local),
+                if (isTouchPhone()) Icons.Rounded.Smartphone else Icons.Rounded.Tv,
                 filled = false,
                 onClick = {
                     scope.launch {
@@ -1155,7 +1246,8 @@ private fun SkipOrLocal(
         Spacer(Modifier.height(8.dp))
         val error by vm.localError.collectAsStateWithLifecycle()
         Text(
-            error?.let { stringResource(Lang.tv_onboarding_login_local_failed, it) } ?: stringResource(Lang.tv_onboarding_login_local_hint),
+            error?.let { stringResource(Lang.tv_onboarding_login_local_failed, it) }
+                ?: stringResource(if (isTouchPhone()) Lang.tv_onboarding_login_local_hint_phone else Lang.tv_onboarding_login_local_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1187,7 +1279,9 @@ private fun SkipButton(focus: TvFocusScope, onNext: () -> Unit) {
 /**
  * 外观与操作 (最后一步): 海报上按确定做什么 (三档各一张示意图), 下面一排颜色 / 模糊背景 (详情页、海报墙各一个开关) / 视觉效果. 按确定当场写设置,
  * 这一层与下面的主页跟着变. 海报墙的模糊背景只对「先看简介」有用, 另两档时那一格隐去 (位置留着, 旁边的组不挪).
+ * 手机上 ([isTouchPhone]) 三档上下排 (示意图在左、字在右), 几组开关折行, 中间这段可以滚动, 「开始使用」在底下靠右.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ThemeStep(
     focus: TvFocusScope,
@@ -1196,6 +1290,65 @@ internal fun ThemeStep(
 ) {
     val theme = LocalThemeSettings.current
     val confirm = theme.tvPosterConfirm
+    val phone = isTouchPhone()
+    val choices: @Composable () -> Unit = {
+        // 电视上「跟随系统」永远是浅色, 这里只给两档
+        ChoiceGroup(
+            stringResource(Lang.tv_onboarding_theme_colors),
+            options = listOf(DarkMode.DARK, DarkMode.LIGHT),
+            selected = if (theme.darkMode == DarkMode.DARK) DarkMode.DARK else DarkMode.LIGHT,
+            text = {
+                stringResource(if (it == DarkMode.DARK) Lang.settings_theme_mode_dark else Lang.settings_theme_mode_light)
+            },
+            onSelect = { mode -> onUpdate { copy(darkMode = mode) } },
+        )
+        // 模糊背景 (海报墙与详情页各一档, 见 ThemeSettings.tvWallBackdropBlur) 只给开关: 关 = 两处都不模糊; 开 = 原来开着的搭配不动,
+        // 原来全关着的开成默认搭配 (海报墙重、详情页轻; 搭配在设置里选)
+        ChoiceGroup(
+            stringResource(Lang.tv_onboarding_theme_blur),
+            options = listOf(true, false),
+            selected = theme.backdropBlurOn,
+            text = { stringResource(if (it) Lang.tv_onboarding_theme_blur_on else Lang.tv_onboarding_theme_blur_off) },
+            onSelect = { on ->
+                onUpdate {
+                    when {
+                        !on -> copy(tvWallBackdropBlur = TvBackdropBlurLevel.None, tvDetailsBackdropBlur = TvBackdropBlurLevel.None)
+                        backdropBlurOn -> this
+                        else -> copy(
+                            tvWallBackdropBlur = ThemeSettings.Default.tvWallBackdropBlur,
+                            tvDetailsBackdropBlur = ThemeSettings.Default.tvDetailsBackdropBlur,
+                        )
+                    }
+                }
+            },
+        )
+        ChoiceGroup(
+            stringResource(Lang.settings_theme_tv_visual_effects),
+            options = TvVisualEffectsLevel.entries,
+            selected = theme.visualEffects,
+            text = {
+                stringResource(
+                    when (it) {
+                        TvVisualEffectsLevel.Smooth -> Lang.settings_theme_tv_visual_effects_smooth
+                        TvVisualEffectsLevel.Balanced -> Lang.settings_theme_tv_visual_effects_balanced
+                        TvVisualEffectsLevel.Full -> Lang.settings_theme_tv_visual_effects_full
+                    },
+                )
+            },
+            onSelect = { level -> onUpdate { copy(tvVisualEffects = level) } },
+        )
+    }
+    val done: @Composable () -> Unit = {
+        TvHeroButton(
+            stringResource(Lang.tv_onboarding_start),
+            Icons.Rounded.Check,
+            filled = true,
+            onClick = onFinished,
+            onFocused = {},
+            modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.ThemeDone),
+        )
+    }
+    val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
         StepHeader(
             stringResource(Lang.tv_onboarding_theme_title),
@@ -1203,81 +1356,55 @@ internal fun ThemeStep(
             step = 3,
         )
         Spacer(Modifier.height(SECTION_GAP))
-        Text(
-            stringResource(if (LocalTvTouchInputEnabled.current) Lang.tv_onboarding_theme_confirm_touch else Lang.tv_onboarding_theme_confirm),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CONFIRM_CARD_GAP)) {
-            for (action in TvPosterConfirmAction.entries) {
-                ConfirmOption(
-                    action,
-                    selected = action == confirm,
-                    onClick = { onUpdate { copy(tvPosterConfirm = action) } },
-                    modifier = Modifier.weight(1f).tvFocusAnchor(focus, action.focusKey),
-                )
+        Column(Modifier.fillMaxWidth().weight(1f).ifThen(phone) { verticalScroll(scroll) }) {
+            Text(
+                stringResource(if (LocalTvTouchInputEnabled.current) Lang.tv_onboarding_theme_confirm_touch else Lang.tv_onboarding_theme_confirm),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(12.dp))
+            if (phone) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (action in TvPosterConfirmAction.entries) {
+                        ConfirmOption(
+                            action,
+                            selected = action == confirm,
+                            onClick = { onUpdate { copy(tvPosterConfirm = action) } },
+                            modifier = Modifier.fillMaxWidth().tvFocusAnchor(focus, action.focusKey),
+                            compact = true,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(CHOICE_GROUP_GAP),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) { choices() }
+                Spacer(Modifier.height(16.dp))
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CONFIRM_CARD_GAP)) {
+                    for (action in TvPosterConfirmAction.entries) {
+                        ConfirmOption(
+                            action,
+                            selected = action == confirm,
+                            onClick = { onUpdate { copy(tvPosterConfirm = action) } },
+                            modifier = Modifier.weight(1f).tvFocusAnchor(focus, action.focusKey),
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(CHOICE_GROUP_GAP),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    choices()
+                    Spacer(Modifier.weight(1f))
+                    done()
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(CHOICE_GROUP_GAP),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            // 电视上「跟随系统」永远是浅色, 这里只给两档
-            ChoiceGroup(
-                stringResource(Lang.tv_onboarding_theme_colors),
-                options = listOf(DarkMode.DARK, DarkMode.LIGHT),
-                selected = if (theme.darkMode == DarkMode.DARK) DarkMode.DARK else DarkMode.LIGHT,
-                text = {
-                    stringResource(if (it == DarkMode.DARK) Lang.settings_theme_mode_dark else Lang.settings_theme_mode_light)
-                },
-                onSelect = { mode -> onUpdate { copy(darkMode = mode) } },
-            )
-            // 模糊背景 (海报墙与详情页各一档, 见 ThemeSettings.tvWallBackdropBlur) 只给开关: 关 = 两处都不模糊; 开 = 原来开着的搭配不动,
-            // 原来全关着的开成默认搭配 (海报墙重、详情页轻; 搭配在设置里选)
-            ChoiceGroup(
-                stringResource(Lang.tv_onboarding_theme_blur),
-                options = listOf(true, false),
-                selected = theme.backdropBlurOn,
-                text = { stringResource(if (it) Lang.tv_onboarding_theme_blur_on else Lang.tv_onboarding_theme_blur_off) },
-                onSelect = { on ->
-                    onUpdate {
-                        when {
-                            !on -> copy(tvWallBackdropBlur = TvBackdropBlurLevel.None, tvDetailsBackdropBlur = TvBackdropBlurLevel.None)
-                            backdropBlurOn -> this
-                            else -> copy(
-                                tvWallBackdropBlur = ThemeSettings.Default.tvWallBackdropBlur,
-                                tvDetailsBackdropBlur = ThemeSettings.Default.tvDetailsBackdropBlur,
-                            )
-                        }
-                    }
-                },
-            )
-            ChoiceGroup(
-                stringResource(Lang.settings_theme_tv_visual_effects),
-                options = TvVisualEffectsLevel.entries,
-                selected = theme.visualEffects,
-                text = {
-                    stringResource(
-                        when (it) {
-                            TvVisualEffectsLevel.Smooth -> Lang.settings_theme_tv_visual_effects_smooth
-                            TvVisualEffectsLevel.Balanced -> Lang.settings_theme_tv_visual_effects_balanced
-                            TvVisualEffectsLevel.Full -> Lang.settings_theme_tv_visual_effects_full
-                        },
-                    )
-                },
-                onSelect = { level -> onUpdate { copy(tvVisualEffects = level) } },
-            )
-            Spacer(Modifier.weight(1f))
-            TvHeroButton(
-                stringResource(Lang.tv_onboarding_start),
-                Icons.Rounded.Check,
-                filled = true,
-                onClick = onFinished,
-                onFocused = {},
-                modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.ThemeDone),
-            )
+        if (phone) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) { done() }
         }
     }
     LaunchedEffect(Unit) { focus.request(confirm.focusKey) }
@@ -1297,6 +1424,8 @@ private fun ConfirmOption(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 手机上横着排: 示意图在左、名字与说明在右. */
+    compact: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
@@ -1315,51 +1444,66 @@ private fun ConfirmOption(
         },
         contentColor = if (focused) scheme.onPrimary else scheme.onSurface,
     ) {
-        Column(Modifier.padding(10.dp)) {
-            PosterConfirmIllustration(action, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(
-                        when (action) {
-                            TvPosterConfirmAction.Hero -> Lang.settings_theme_tv_poster_confirm_hero
-                            TvPosterConfirmAction.Play -> Lang.settings_theme_tv_poster_confirm_play
-                            TvPosterConfirmAction.Details -> Lang.settings_theme_tv_poster_confirm_details
-                        },
-                    ),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                )
-                if (selected) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = null,
-                        Modifier.size(20.dp),
-                        tint = if (focused) scheme.onPrimary else scheme.primary,
-                    )
-                }
+        if (compact) {
+            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                PosterConfirmIllustration(action, Modifier.width(COMPACT_ILLUSTRATION_WIDTH))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { ConfirmOptionText(action, selected, focused) }
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                stringResource(
-                    when (action) {
-                        TvPosterConfirmAction.Hero -> if (LocalTvTouchInputEnabled.current) {
-                            Lang.tv_onboarding_theme_confirm_hero_hint_touch
-                        } else {
-                            Lang.tv_onboarding_theme_confirm_hero_hint
-                        }
-                        TvPosterConfirmAction.Play -> Lang.tv_onboarding_theme_confirm_play_hint
-                        TvPosterConfirmAction.Details -> Lang.tv_onboarding_theme_confirm_details_hint
-                    },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalContentColor.current.copy(alpha = 0.78f),
-                minLines = 2,
-                maxLines = 2,
+        } else {
+            Column(Modifier.padding(10.dp)) {
+                PosterConfirmIllustration(action, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                ConfirmOptionText(action, selected, focused)
+            }
+        }
+    }
+}
+
+/** [ConfirmOption] 的名字 (选中的后面打勾) 与两行说明. */
+@Composable
+private fun ConfirmOptionText(action: TvPosterConfirmAction, selected: Boolean, focused: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(
+                when (action) {
+                    TvPosterConfirmAction.Hero -> Lang.settings_theme_tv_poster_confirm_hero
+                    TvPosterConfirmAction.Play -> Lang.settings_theme_tv_poster_confirm_play
+                    TvPosterConfirmAction.Details -> Lang.settings_theme_tv_poster_confirm_details
+                },
+            ),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+        )
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                Modifier.size(20.dp),
+                tint = if (focused) scheme.onPrimary else scheme.primary,
             )
         }
     }
+    Spacer(Modifier.height(2.dp))
+    Text(
+        stringResource(
+            when (action) {
+                TvPosterConfirmAction.Hero -> if (LocalTvTouchInputEnabled.current) {
+                    Lang.tv_onboarding_theme_confirm_hero_hint_touch
+                } else {
+                    Lang.tv_onboarding_theme_confirm_hero_hint
+                }
+                TvPosterConfirmAction.Play -> Lang.tv_onboarding_theme_confirm_play_hint
+                TvPosterConfirmAction.Details -> Lang.tv_onboarding_theme_confirm_details_hint
+            },
+        ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = LocalContentColor.current.copy(alpha = 0.78f),
+        minLines = 2,
+        maxLines = 2,
+    )
 }
 
 /**
@@ -1536,9 +1680,13 @@ private fun ChoiceChip(text: String, selected: Boolean, enabled: Boolean, onClic
     }
 }
 
-/** 标题 (左) 与四步的进度 (右, [step] 从 0 起; `null` = 不显示进度), 下面一行说明占满整宽. */
+/**
+ * 标题 (左) 与四步的进度 (右, [step] 从 0 起; `null` = 不显示进度), 下面一行说明占满整宽.
+ * 手机上 ([isTouchPhone]) 进度是标题上面一排短条加当前这步的名字; 手机没有「手机遥控」那一步, 只排三步.
+ */
 @Composable
 private fun StepHeader(title: String, description: String, step: Int?) {
+    if (isTouchPhone()) return PhoneStepHeader(title, description, step)
     val labels = listOf(
         stringResource(Lang.tv_onboarding_step_network),
         stringResource(Lang.tv_onboarding_step_remote),
@@ -1568,6 +1716,38 @@ private fun StepHeader(title: String, description: String, step: Int?) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun PhoneStepHeader(title: String, description: String, step: Int?) {
+    val scheme = MaterialTheme.colorScheme
+    val labels = listOf(
+        stringResource(Lang.tv_onboarding_step_network),
+        stringResource(Lang.tv_onboarding_step_login),
+        stringResource(Lang.tv_onboarding_step_theme),
+    )
+    // 四步里的序号 (网络 0、遥控 1、登录 2、外观 3) 换成手机上的三步
+    val index = step?.let { if (it >= 2) it - 1 else it }
+    Column(Modifier.fillMaxWidth()) {
+        if (index != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                labels.indices.forEach { i ->
+                    Box(
+                        Modifier
+                            .width(if (i == index) 28.dp else 14.dp)
+                            .height(6.dp)
+                            .background(if (i <= index) scheme.primary else scheme.surfaceContainerHighest, CircleShape),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(labels[index], style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(6.dp))
+        Text(description, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
     }
 }
 
@@ -1820,6 +2000,8 @@ private const val ORIGIN_DISPLAY_HOST = "bgm.tv"
 /** 1080p 电视约 960×540dp: 左右留 48dp、上下 32dp 的安全边距, 两栏之间 40dp. */
 private val PAGE_HORIZONTAL_PADDING = 48.dp
 private val PAGE_VERTICAL_PADDING = 32.dp
+private val PHONE_PAGE_HORIZONTAL_PADDING = 20.dp
+private val PHONE_PAGE_VERTICAL_PADDING = 8.dp
 private val SECTION_GAP = 28.dp
 private val COLUMN_GAP = 40.dp
 private val OPTIONS_WIDTH = 420.dp
@@ -1836,6 +2018,7 @@ private val WELCOME_ICON_SIZE = 120.dp
 private val WELCOME_INTRO_MAX_WIDTH = 720.dp
 private val CONFIRM_CARD_GAP = 16.dp
 private val CHOICE_GROUP_GAP = 24.dp
+private val COMPACT_ILLUSTRATION_WIDTH = 116.dp
 
 private const val DISABLED_ALPHA = 0.38f
 

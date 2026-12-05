@@ -66,6 +66,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 
 /**
@@ -90,6 +91,8 @@ fun AniDropdownMenu(
     positionProvider: PopupPositionProvider? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // 手机: 底部动作列表, 见 AniPhoneBottomPanel.kt
+    if (isTouchPhone()) return AniPhoneMenuSheet(expanded, onDismissRequest, content)
     if (LocalAniUiBehavior.current.focusDrivenNavigation && positionProvider != null) {
         TvPositionedMenu(expanded, onDismissRequest, modifier, properties, positionProvider, content)
         return

@@ -97,7 +97,8 @@ class SwiftBridgeImpl : ISwiftBridge {
 		UIDeviceOrientation.portrait
 		
 		// 全屏期间锁定为横屏, 否则从后台切回来时系统会把界面转回竖屏. 必须在请求旋转之前设置.
-		AppDelegate.orientationLock = fullscreen ? .landscape : nil
+		// iPhone 上播放页以外只用竖屏 (横过来只剩约 390pt 高), 退出全屏时锁回竖屏; iPad 不锁
+		AppDelegate.orientationLock = fullscreen ? .landscape : (UIDevice.current.userInterfaceIdiom == .phone ? .portrait : nil)
 
 		if #available(iOS 16.0, *) {
 			uiViewController.view.window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()

@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -58,8 +57,8 @@ actual fun TvNativePosterStrip(
     onBind: (index: Int) -> Unit,
     holdFocusLookOnClick: Boolean,
 ) {
-    // 调试开关: 换成 Compose 版 (iOS 上画的那一套) 对照
-    if (DevSwitches.tvComposeWalls.value) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
         TvWallPosterStrip(cards, onClick, modifier, startPadding, endPadding, onFocused, cardWidth, onBind, holdFocusLookOnClick)
         return
     }

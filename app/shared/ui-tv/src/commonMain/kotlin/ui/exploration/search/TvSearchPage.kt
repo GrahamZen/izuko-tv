@@ -136,11 +136,16 @@ import me.him188.ani.app.domain.search.SearchSort
 import me.him188.ani.app.domain.search.SubjectSearchQuery
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
+import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.tv.tvImeVisible
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
 import me.him188.ani.app.ui.main.TvWallScaleEntry
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.app.ui.notice.TvNoticeBubbleHost
 import me.him188.ani.app.ui.foundation.TV_CONFIRM_KEYS
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
@@ -167,7 +172,6 @@ import me.him188.ani.app.ui.foundation.lan.QrCodeImage
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.session.TvNavigationSideRail
 import me.him188.ani.app.ui.foundation.session.buildTvRailItems
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -185,7 +189,6 @@ import me.him188.ani.app.ui.foundation.tv.tvPosterWallGrid
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridWallLayout
 import me.him188.ani.app.ui.foundation.tv.TV_GRID_TOP_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_INSTANT_CONTENT_SWAP
-import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PORTRAIT_CARD_COVER_RATIO
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BOTTOM_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_CARD_FOCUS_STYLE
@@ -658,8 +661,10 @@ fun TvSearchPage(
             }
         }
         // 左缘 overlay 侧边栏: 与主页/详情页完全同一实现. 本页不显示头像信息 (selfInfo = null,
-        // 保留槽位使其余按钮位置不变); "搜索"项 = 回输入态改词
-        TvNavigationSideRail(
+        // 保留槽位使其余按钮位置不变); "搜索"项 = 回输入态改词. 手机 (isTouchPhone) 没有侧边栏, 只留左上角的返回
+        if (isTouchPhone()) {
+            TvTouchBackButton(onBack = { navigator.popBackStack() })
+        } else TvNavigationSideRail(
             selfInfo = null,
             onAvatarClick = {},
             onExitFocus = {
@@ -985,8 +990,9 @@ internal fun TvSearchInputPane(
                 }
             }
         }
-        // 面板在右侧那一栏里整体垂直居中, 不与顶部的搜索框争第一视觉焦点 (搜索才是主操作). 没有 Web 控制台时整栏不要
-        if (tvWebConsoleAvailable) {
+        // 面板在右侧那一栏里整体垂直居中, 不与顶部的搜索框争第一视觉焦点 (搜索才是主操作). 没有 Web 控制台时整栏不要;
+        // 手机 ([isTouchPhone]) 上也不要: 本来就在手机上打字
+        if (tvWebConsoleAvailable && !isTouchPhone()) {
             Box(
                 Modifier.width(TV_SEARCH_REMOTE_PANEL_WIDTH).fillMaxHeight(),
                 contentAlignment = Alignment.Center,
@@ -1881,7 +1887,7 @@ private fun TvSearchResultsPane(
                     onRetry = { items.refresh() },
                     // 原生网格的顶线按它的高度往下让 (见 tvSearchWallLayout)
                     Modifier.onSizeChanged { nativeErrorCardHeightPx = it.height }
-                        .padding(top = TV_SEARCH_HERO_TO_GRID_GAP, end = TV_PAGE_END_PAD)
+                        .padding(top = TV_SEARCH_HERO_TO_GRID_GAP, end = tvPageEndPad())
                         .focusRequester(errorCardFocusRequester)
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
@@ -1903,7 +1909,7 @@ private fun TvSearchResultsPane(
 @Composable
 internal fun tvSearchWallLayout(hasFilters: Boolean, errorTopPx: Int = 0): TvNativeGridWallLayout {
     val density = LocalDensity.current
-    val railWidth = TvNavigationRailDefaults.CollapsedWidth
+    val railWidth = tvRailInset()
     val windowSize = LocalWindowInfo.current.containerSize
     val pageWidth = with(density) { if (windowSize.width > 0) windowSize.width.toDp() else 960.dp } - railWidth
     val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp }
@@ -1912,7 +1918,7 @@ internal fun tvSearchWallLayout(hasFilters: Boolean, errorTopPx: Int = 0): TvNat
     val nativeColumns = nativeGrid.columns
     val nativeCardWidth = nativeGrid.cardWidth
     val nativeCardHeight = nativeCardWidth / TV_PORTRAIT_CARD_COVER_RATIO
-    val heroWidth = pageWidth - TV_SEARCH_START_PAD - TV_PAGE_END_PAD
+    val heroWidth = pageWidth - TV_SEARCH_START_PAD - tvPageEndPad()
     val filtersBlock = if (hasFilters) TV_SEARCH_FILTERS_TOP_GAP + TV_SEARCH_FILTERS_ROW_HEIGHT else 0.dp
     // hero 态聚焦行离网格顶线多远: 行落在三页对齐的 TV_POSTER_WALL_HERO_ROW_TOP. 网格顶线在顶部行下面、隔着简介到网格的间距 (简介块
     // 画在原生视图里, 不占布局高度), 有筛选行时再往下一截
@@ -1932,7 +1938,7 @@ internal fun tvSearchWallLayout(hasFilters: Boolean, errorTopPx: Int = 0): TvNat
             grid = TvNativeGridMetrics(
                 columns = nativeColumns,
                 startPx = TV_GRID_START_BLEED.roundToPx(),
-                endPx = TV_PAGE_END_PAD.roundToPx(),
+                endPx = tvPageEndPad().roundToPx(),
                 topBleedPx = TV_GRID_TOP_BLEED.roundToPx(),
                 bottomBleedPx = TV_POSTER_WALL_BOTTOM_BLEED.roundToPx(),
                 endMarginPx = tvPosterWallEndMargin(nativeCardHeight, TV_POSTER_WALL_CARD_FOCUS_STYLE.focusScale).roundToPx(),

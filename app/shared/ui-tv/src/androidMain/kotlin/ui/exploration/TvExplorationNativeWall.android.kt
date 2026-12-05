@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
-import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
@@ -73,6 +72,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeWallStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.toTvNativeTextStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvNativeWriteSnapshot
+import me.him188.ani.app.ui.foundation.tv.nativeview.useComposeWalls
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
 import me.him188.ani.app.ui.foundation.tv.tvPageBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
@@ -109,8 +109,8 @@ internal actual fun TvExplorationNativeWall(
     modifier: Modifier,
     rowsRestart: TvRecRowsRestart?,
 ) {
-    // 调试开关: 换成 Compose 版 (iOS 上画的那一套) 对照
-    if (DevSwitches.tvComposeWalls.value) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
         TvExplorationComposeWall(
             state, metrics, cardWidth, items, carouselCount, carouselIndex, fadeColor, geometry, splitGate, listener,
             cardFocusRequest, heroFocusRequest, farJumpRow, focusedRowKey, focusedCardIndex, menuFor, modifier, rowsRestart,

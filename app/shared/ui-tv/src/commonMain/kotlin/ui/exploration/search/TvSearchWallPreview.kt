@@ -34,7 +34,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import me.him188.ani.app.ui.foundation.TV_CONFIRM_KEYS
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallTone
@@ -48,6 +47,7 @@ import me.him188.ani.app.ui.foundation.tv.rememberTvWallPreviewSamples
 import me.him188.ani.app.ui.foundation.tv.tvPageBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.tvWallPreviewSubjectId
 import me.him188.ani.app.ui.foundation.tv.tvWallPreviewTextColors
+import me.him188.ani.app.ui.main.tvRailInset
 
 /**
  * 「海报墙大小」里搜索页的假页面: 结果态 —— 与 [TvSearchPage] 同一个顶部行、同一个原生海报墙、同一份几何 ([tvSearchWallLayout]), 数据换成示例
@@ -136,7 +136,7 @@ internal fun TvSearchWallPreview(
         )
 
         // 页面从屏幕左缘铺起, 左边让开 (换成滑块的) 侧边栏, 同真页面
-        Column(Modifier.fillMaxSize().padding(start = TvNavigationRailDefaults.CollapsedWidth + TV_SEARCH_START_PAD, top = TV_SEARCH_TOP_PAD)) {
+        Column(Modifier.fillMaxSize().padding(start = tvRailInset() + TV_SEARCH_START_PAD, top = TV_SEARCH_TOP_PAD)) {
             TvSearchTopRow(
                 modifier = Modifier.height(TV_SEARCH_TOP_ROW_HEIGHT).graphicsLayer { alpha = 1f - nativeState.wallFade },
                 keywords = samples.query,

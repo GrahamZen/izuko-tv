@@ -1747,4 +1747,15 @@
     <string name="tablet_source_failed_sources">%1$d failed</string>
     <string name="tablet_download_title">Download episode %1$s</string>
     <string name="tablet_player_together_members">Watch Together · %1$d</string>
+    <string name="touch_phone_tab_me">Me</string>
+    <string name="touch_phone_sheet_cancel">Cancel</string>
+    <string name="tv_notice_banner_hint_phone">Tap to view</string>
+    <string name="tv_notice_banner_hint_more_phone">%1$d more · Tap to view</string>
+    <string name="tv_notice_banner_hint_quick_phone">Tap: %1$s · Hold: details</string>
+    <string name="tv_notice_banner_hint_quick_more_phone">%2$d more · Tap: %1$s · Hold: details</string>
+    <string name="tv_onboarding_welcome_description_phone">Three quick steps before you start:</string>
+    <string name="tv_onboarding_login_on_tv_phone">Open the Bangumi sign-in page</string>
+    <string name="tv_onboarding_login_on_tv_hint_phone">Sign in and authorize there; you come back here signed in.</string>
+    <string name="tv_onboarding_login_local_phone">Do not sign in, keep collections on this phone</string>
+    <string name="tv_onboarding_login_local_hint_phone">Collections, watched episodes and ratings stay on this phone only. To sign in to Bangumi later, switch back on the Account page in Settings.</string>
 </resources>

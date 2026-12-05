@@ -31,12 +31,17 @@ import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.foundation.dialogs.AniDialogSwitch
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint_more
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_more_phone
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_phone
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick_more
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick_more_phone
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick_phone
 import me.him188.ani.app.ui.onboarding.TvOnboardingLogin
 import me.him188.ani.app.ui.profile.TvUserProfilePicker
 import me.him188.ani.app.ui.remote.TvRemoteControl
@@ -132,11 +137,15 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         // 第一条有能一按就做的操作时, 提示写短按做什么、长按看更多; 没有的短按、长按都打开通知弹窗, 只写按确定键查看
         val quickLabel = first.quick?.quick
         val more = items.size - 1
+        // 手机 (isTouchPhone) 上写点按, 不写确定键
+        val phone = isTouchPhone()
         val hint = when {
-            quickLabel != null && more == 0 -> stringResource(Lang.tv_notice_banner_hint_quick, quickLabel)
-            quickLabel != null -> stringResource(Lang.tv_notice_banner_hint_quick_more, quickLabel, more)
-            more == 0 -> stringResource(Lang.tv_notice_banner_hint)
-            else -> stringResource(Lang.tv_notice_banner_hint_more, more)
+            quickLabel != null && more == 0 ->
+                stringResource(if (phone) Lang.tv_notice_banner_hint_quick_phone else Lang.tv_notice_banner_hint_quick, quickLabel)
+            quickLabel != null ->
+                stringResource(if (phone) Lang.tv_notice_banner_hint_quick_more_phone else Lang.tv_notice_banner_hint_quick_more, quickLabel, more)
+            more == 0 -> stringResource(if (phone) Lang.tv_notice_banner_hint_phone else Lang.tv_notice_banner_hint)
+            else -> stringResource(if (phone) Lang.tv_notice_banner_hint_more_phone else Lang.tv_notice_banner_hint_more, more)
         }
         // 按下去时做的是此刻的那一条 (列出来的通知重算时操作对象会换新, 横幅不跟着重建)
         val latestItems by rememberUpdatedState(items)

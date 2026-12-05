@@ -36,6 +36,7 @@ import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import kotlin.math.roundToInt
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalTvPlayPauseHandler
@@ -94,6 +95,8 @@ fun AniCenteredPanelDialog(
         // 面板占掉大半个屏幕, 窗口默认那档 0.6 的压暗会把四周压得几乎全黑 (电视上尤其明显).
         // 0.35 接近 M3 给模态遮罩的 32%, 面板边界照样分得清, 下层页面/视频还透得出来
         DialogWindowDimAmount(CENTERED_PANEL_WINDOW_DIM)
+        // 手机: 从底下升起的面板, 见 AniPhoneBottomPanel.kt
+        if (isTouchPhone()) return@AniDialog AniPhoneBottomPanel(onDismissRequest, title, background, dismissOnClickOutside) { content() }
         if (sideNav == null || !LocalTvTouchInputEnabled.current) {
             CenteredPanel(onDismissRequest, title, widthFraction, heightFraction, aspectRatio, maxWidth, background, content)
         } else {

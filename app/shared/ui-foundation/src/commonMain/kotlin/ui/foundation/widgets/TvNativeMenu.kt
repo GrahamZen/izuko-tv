@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import kotlin.math.roundToInt
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 
 /**
  * 原生菜单的一项 (纯数据). 电视上 [TvNativeMenu] 按它画; 别处调用方照旧画成 [AniDropdownMenuItem].
@@ -124,6 +125,8 @@ fun TvNativeMenu(
     offset: DpOffset = DpOffset(0.dp, 0.dp),
     initialIndex: (List<TvMenuOption>) -> Int = { 0 },
 ): Boolean {
+    // 手机上调用方照旧画 AniDropdownMenu, 它画成底部动作列表
+    if (isTouchPhone()) return false
     val presenter = LocalTvNativeMenuPresenter.current ?: return false
     if (!LocalAniUiBehavior.current.focusDrivenNavigation || !presenter.isInHostWindow()) return false
     val anchor = remember { TvNativeMenuAnchor() }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -109,11 +111,14 @@ import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.TvPageRefreshHandler
+import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
+import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.SyncTvTmdbSubjectText
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.tvTitle
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
@@ -243,7 +248,7 @@ fun SubjectDetailsPadPage(
     }
 
     TvPadDetailsScaffold(backdropUrl, windowInsets, modifier) { topPadding, startInset ->
-        val pad = TV_PAD_DETAILS_PADDING
+        val pad = tvPadDetailsPadding()
         LazyColumn(
             Modifier.fillMaxSize(),
             state = rememberLazyListState(),
@@ -345,7 +350,7 @@ fun SubjectDetailsPadLoadingPlaceholder(
     TvPadDetailsScaffold(backdropUrl, windowInsets, modifier) { topPadding, startInset ->
         BoxWithConstraints(
             Modifier.fillMaxSize().padding(top = topPadding)
-                .padding(start = startInset + TV_PAD_DETAILS_PADDING, end = TV_PAD_DETAILS_PADDING),
+                .padding(start = startInset + tvPadDetailsPadding(), end = tvPadDetailsPadding()),
         ) {
             val coverWidth = tvPadCoverWidth(maxWidth)
             Row(horizontalArrangement = Arrangement.spacedBy(TV_PAD_HEADER_GAP)) {
@@ -411,15 +416,25 @@ private fun TvPadDetailsScaffold(
             val pageFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
             Box(Modifier.fillMaxSize().windowInsetsPadding(windowInsets.only(WindowInsetsSides.Horizontal))) {
+                // 手机 (isTouchPhone): 没有侧边栏, 左上角只有一颗返回, 内容从左缘排起、顶上让开返回
+                val phone = isTouchPhone()
                 Box(Modifier.fillMaxSize().focusRequester(pageFocus).focusable()) {
-                    content(topInset + TV_PAD_DETAILS_TOP_PADDING, TV_PAD_DETAILS_RAIL_WIDTH)
+                    if (phone) {
+                        content(topInset + TV_PAD_DETAILS_PHONE_TOP_PADDING, 0.dp)
+                    } else {
+                        content(topInset + TV_PAD_DETAILS_TOP_PADDING, TV_PAD_DETAILS_RAIL_WIDTH)
+                    }
                 }
-                Box(
-                    Modifier.width(TV_PAD_DETAILS_RAIL_WIDTH).fillMaxHeight().padding(top = topInset)
-                        .focusProperties { onEnter = { runCatching { pageFocus.requestFocus() } } }
-                        .focusGroup(),
-                ) {
-                    TvDetailsSideRail(onExitToHero = {}, onBack = { navigator.popBackStack() })
+                if (phone) {
+                    TvTouchBackButton(onBack = { navigator.popBackStack() })
+                } else {
+                    Box(
+                        Modifier.width(TV_PAD_DETAILS_RAIL_WIDTH).fillMaxHeight().padding(top = topInset)
+                            .focusProperties { onEnter = { runCatching { pageFocus.requestFocus() } } }
+                            .focusGroup(),
+                    ) {
+                        TvDetailsSideRail(onExitToHero = {}, onBack = { navigator.popBackStack() })
+                    }
                 }
             }
         }
@@ -1046,7 +1061,8 @@ private fun TvPadActions(
         contentColor = contentColor,
     )
     Row(
-        modifier,
+        // 手机 (isTouchPhone) 一行放不下四颗: 能左右滑, 不把最后一颗挤扁
+        modifier.ifThen(isTouchPhone()) { horizontalScroll(rememberScrollState()) },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1162,6 +1178,13 @@ private val TV_PAD_DETAILS_PADDING = 32.dp
 
 /** 内容顶部留白 (状态栏之下). */
 private val TV_PAD_DETAILS_TOP_PADDING = 32.dp
+
+/** 手机上内容顶部留白 (状态栏之下): 让开左上角的返回 (离顶 24dp、32dp 见方) 再空 8dp. */
+private val TV_PAD_DETAILS_PHONE_TOP_PADDING = 64.dp
+
+/** 内容左右留白 ([TV_PAD_DETAILS_PADDING]); 手机 ([isTouchPhone]) 屏窄, 留 16dp. */
+@Composable
+private fun tvPadDetailsPadding(): Dp = if (isTouchPhone()) 16.dp else TV_PAD_DETAILS_PADDING
 
 /** 内容底部留白. */
 private val TV_PAD_DETAILS_BOTTOM_PADDING = 48.dp

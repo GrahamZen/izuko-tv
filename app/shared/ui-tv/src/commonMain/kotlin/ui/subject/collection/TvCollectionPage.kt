@@ -104,7 +104,6 @@ import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.navigation.OnReturnToForeground
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallTone
@@ -119,7 +118,6 @@ import me.him188.ani.app.ui.foundation.tv.TV_GLASS_TAB_ROW_HEIGHT
 import me.him188.ani.app.ui.foundation.tv.TV_GRID_START_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_GRID_TOP_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_LOCK_MILLIS
-import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PORTRAIT_CARD_COVER_RATIO
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BOTTOM_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_CARD_FOCUS_STYLE
@@ -174,6 +172,8 @@ import me.him188.ani.app.ui.lang.subject_collection_wish
 import me.him188.ani.app.ui.main.LocalTvAdjustWindows
 import me.him188.ani.app.ui.main.TvAdjustWindow
 import me.him188.ani.app.ui.main.TvWallScaleEntry
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.app.ui.search.LoadErrorCard
 import me.him188.ani.app.ui.search.isLoadingFirstPageOrRefreshing
 import me.him188.ani.app.ui.subject.collection.components.EditCollectionTypeDropDown
@@ -1020,7 +1020,7 @@ private fun TvCollectionPageContent(
         // 页面从屏幕左缘铺起 (侧边栏盖在上面, 见 TvMainScreenLayout), 左边让开侧边栏
         Column(
             Modifier.fillMaxSize()
-                .padding(start = TvNavigationRailDefaults.CollapsedWidth + TV_COLLECTION_START_PAD, top = TV_COLLECTION_TOP_PAD),
+                .padding(start = tvRailInset() + TV_COLLECTION_START_PAD, top = TV_COLLECTION_TOP_PAD),
         ) {
             // 悬浮分类标签 (玻璃胶囊浮于卡片上), 靠左: 居中会压住 hero 背景图, 左边的标题上方也会空出一块
             TvCollectionTabRow(
@@ -1120,7 +1120,7 @@ private fun TvCollectionPageContent(
                     onRetry = { items.refresh() },
                     // 原生网格的顶线按它的高度往下让 (见 tvCollectionWallLayout)
                     Modifier.onSizeChanged { nativeErrorCardHeightPx = it.height }
-                        .padding(top = TV_COLLECTION_HERO_TO_GRID_GAP, end = TV_PAGE_END_PAD)
+                        .padding(top = TV_COLLECTION_HERO_TO_GRID_GAP, end = tvPageEndPad())
                         // 请求器挂在卡片容器上, requestFocus 委托给子树第一个焦点目标 (登录/重试按钮);
                         // 按上键显式送回选中 tab (跨层级的方向搜索不可靠)
                         .focusRequester(errorCardFocusRequester)
@@ -1456,7 +1456,7 @@ private const val TV_COLLECTION_AWAIT_REMOVAL_TIMEOUT_MILLIS = 5000L
 @Composable
 internal fun tvCollectionWallLayout(errorTopPx: Int = 0): TvNativeGridWallLayout {
     val density = LocalDensity.current
-    val railWidth = TvNavigationRailDefaults.CollapsedWidth
+    val railWidth = tvRailInset()
     val windowSize = LocalWindowInfo.current.containerSize
     val pageWidth = with(density) { if (windowSize.width > 0) windowSize.width.toDp() else 960.dp } - railWidth
     val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp }
@@ -1465,7 +1465,7 @@ internal fun tvCollectionWallLayout(errorTopPx: Int = 0): TvNativeGridWallLayout
     val nativeColumns = nativeGrid.columns
     val nativeCardWidth = nativeGrid.cardWidth
     val nativeCardHeight = nativeCardWidth / TV_PORTRAIT_CARD_COVER_RATIO
-    val heroWidth = pageWidth - TV_COLLECTION_START_PAD - TV_PAGE_END_PAD
+    val heroWidth = pageWidth - TV_COLLECTION_START_PAD - tvPageEndPad()
     // hero 态聚焦行离网格顶线多远: 行落在三页对齐的 TV_POSTER_WALL_HERO_ROW_TOP. 网格顶线在标签行下面、隔着简介到网格的间距
     // (简介块画在原生视图里, 不占布局高度)
     val wallHeroLinePx = with(density) {
@@ -1484,7 +1484,7 @@ internal fun tvCollectionWallLayout(errorTopPx: Int = 0): TvNativeGridWallLayout
             grid = TvNativeGridMetrics(
                 columns = nativeColumns,
                 startPx = TV_GRID_START_BLEED.roundToPx(),
-                endPx = TV_PAGE_END_PAD.roundToPx(),
+                endPx = tvPageEndPad().roundToPx(),
                 topBleedPx = TV_GRID_TOP_BLEED.roundToPx(),
                 bottomBleedPx = TV_POSTER_WALL_BOTTOM_BLEED.roundToPx(),
                 endMarginPx = tvPosterWallEndMargin(nativeCardHeight, TV_POSTER_WALL_CARD_FOCUS_STYLE.focusScale).roundToPx(),
