@@ -142,6 +142,10 @@
     <string name="settings_player_up_next_tip_description">快播完時自動展開選集條並選中下一集，按確認鍵立刻播、按返回鍵關掉</string>
     <string name="settings_player_hold_start_on_open">打開時先不播放</string>
     <string name="settings_player_hold_start_on_open_description">打開一集時先顯示劇照和播放鍵，點播放鍵才開始播放；數據源照常查找，選好的資源照常加載</string>
+    <string name="settings_player_tablet_double_tap">雙擊畫面</string>
+    <string name="settings_player_tablet_double_tap_description">兩側快退快進：畫面分成左、中、右三塊，雙擊左邊後退 10 秒、右邊快進 10 秒、中間播放或暫停。只播放和暫停：雙擊畫面任何位置都是播放或暫停，不跳進度</string>
+    <string name="settings_player_tablet_double_tap_side_seek">兩側快退快進</string>
+    <string name="settings_player_tablet_double_tap_play_pause">只播放和暫停</string>
     <string name="settings_storage_backup_op_export_file">匯出到檔案</string>
     <string name="settings_storage_backup_op_export_file_description">把全部設置存成一個檔案，重裝或換裝置後可以從檔案匯入</string>
     <string name="settings_storage_backup_op_export_file_done">設置已匯出</string>
