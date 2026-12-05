@@ -9,20 +9,19 @@
 
 package me.him188.ani.app.data.network
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import me.him188.ani.app.data.models.preference.EndpointUrls
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
 import me.him188.ani.app.domain.foundation.RepoHostedList
-import me.him188.ani.utils.ktor.ScopedHttpClient
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 
 /**
  * GitHub release 下载 (应用内更新的安装包) 的加速镜像.
  *
  * 大陆常见 api.github.com 与 jsDelivr 能通、github.com 的下载不通或极慢. 公共加速站存活期短, 各地、各运营商通不通也不一样
- * (2026-09 一位测试者那里 ghfast.top 与 github.com 都连不上, 清单里另外几个通), 所以清单放在仓库根目录的
- * `github-download-mirrors.json`, 死一个换一个不用发版; 下载时原地址与所有镜像一起试, 用最快的那个
+ * (2026-09 一位测试者那里 ghfast.top 与 github.com 都连不上, 清单里另外几个通), 所以清单放在清单文件
+ * ([RepoHostedListFile.endpoints]) 的 `github-download-mirrors` 一节, 死一个换一个不用发版; 下载时原地址与所有镜像一起试, 用最快的那个
  * (见 `DefaultFileDownloader`).
  *
  * 条目两种写法:
@@ -31,10 +30,9 @@ import me.him188.ani.utils.ktor.ScopedHttpClient
  */
 class GitHubDownloadMirrors(
     listCache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
+    file: RepoHostedListFile,
 ) {
-    private val list = RepoHostedList(SPEC, listCache, client, scope)
+    private val list = RepoHostedList(SPEC, listCache, file)
 
     /** GitHub 上的 [url] 的全部来源: 原地址在前, 然后按清单顺序各个镜像. */
     suspend fun sourcesOf(url: String): List<String> =
@@ -57,7 +55,7 @@ class GitHubDownloadMirrors(
             if (URL_PLACEHOLDER in entry) entry.replace(URL_PLACEHOLDER, url) else "$entry/$url"
 
         private val SPEC = RepoHostedList.Spec(
-            fileName = "github-download-mirrors.json",
+            name = "github-download-mirrors",
             field = "mirrors",
             // 2026-09-26 大陆测试者实测能用的三个 (从快到慢), 加上之前另一位测试者那里通的 ghfast
             bundled = listOf(

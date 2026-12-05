@@ -13,7 +13,7 @@
 |---|---|
 | `TogetherChannel.kt` | 接口 `TogetherChannel` 与实现 `MqttTogetherChannel`: 同时连几家代理, 每条消息每家都发, 收到重复的丢掉 |
 | `TogetherCrypto.kt` | `TogetherRoomKey` (房间号 → 话题名, 房间号 + 密码 → 密钥) 与 `TogetherEnvelope` (一条消息在线上的样子, 以及「解不开」的回执) |
-| `TogetherBrokers.kt` | 代理清单 `TogetherBrokerList` (仓库根目录的 `together-brokers.json`, 包里不带代理地址) 与没有清单时的 `TogetherNoBrokersException`; 给 HTTP 客户端装 WebSocket 插件的特性 `TogetherWebSocketsFeature` |
+| `TogetherBrokers.kt` | 代理清单 `TogetherBrokerList` (清单分支 `endpoints.json` 里的 `together-brokers` 一节, 包里不带代理地址) 与没有清单时的 `TogetherNoBrokersException`; 给 HTTP 客户端装 WebSocket 插件的特性 `TogetherWebSocketsFeature` |
 | `mqtt/MqttPackets.kt` | MQTT 3.1.1 里用到的那几种报文的编解码 |
 | `mqtt/MqttTransport.kt` | 一条字节管道 `MqttTransport`; 实现是 MQTT over WebSocket, 走应用的 HTTP 客户端 |
 | `mqtt/MqttLink.kt` | 与一家代理之间的一条连接: 握手、订阅、心跳、断线重连、遗嘱 |
@@ -28,8 +28,8 @@
 
 - **房间里的人必须落在同一家代理才互相看得到。** 所以是每家都连、每家都发、按消息标识去重,
   不是「连不上再换下一家」(两边会换到不同的家)。只要双方有一家都连得上, 房间就通。
-- **连哪几家全看仓库里的清单** (`together-brokers.json`, 通用的 `RepoHostedList`: 每天拉一次, 拉不到用上次存下的), 包里不带代理地址:
-  代理被封、下线, 或要补大陆连得上的代理时改清单, 不用发版 (清单从 GitHub 的 main 分支拉, 推上去才生效)。清单只认 `wss://` 地址。
+- **连哪几家全看仓库里的清单** (清单分支 `endpoints.json` 里的 `together-brokers` 一节, 通用的 `RepoHostedList`: 每天取一次, 取不到用上次存下的), 包里不带代理地址:
+  代理被封、下线, 或要补大陆连得上的代理时改清单, 不用发版 (改法见 `remote-files.md`, 推上 `lists` 分支才生效; 1.0.9-alpha04 及以前读 main 上的 `together-brokers.json`, 两边一起改)。清单只认 `wss://` 地址。
   每次开通道时取当时的清单, 已连着的不跟着换。一次都没拉到过 (刚装好、应用启动时那次没拉到) 时, 开房间或加入前当场再拉一次,
   还是没有就失败, 电视与控制台提示「暂时无法获取一起看的服务器列表」(`TogetherNoBrokersException`); 回到记住的房间时照常隔一会儿重试。
   1.0.9-alpha04 及以前的包只认包里带的三家 (emqx / hivemq / mosquitto), 清单里要一直留着其中至少一家, 不然新旧版本的人进不了同一个房间
