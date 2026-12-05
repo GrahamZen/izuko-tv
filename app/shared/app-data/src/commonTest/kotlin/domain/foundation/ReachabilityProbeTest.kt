@@ -69,10 +69,9 @@ class ReachabilityProbeTest {
         probePath = "/t/p/w92/probe.jpg",
         selection = MemorySettings(EndpointSelection()),
         list = RepoHostedList(
-            RepoHostedList.Spec("tmdb-image-hosts.json", "hosts", entries, EndpointUrls::normalizeBaseUrl),
+            RepoHostedList.Spec("tmdb-image-hosts", "hosts", entries, EndpointUrls::normalizeBaseUrl),
             MemorySettings(RepoHostedListCache(entries, updatedAt = currentTimeMillis())),
-            client = { error("the list is fresh; nothing should be fetched") },
-            scope,
+            RepoHostedListFile.endpoints(client = { error("the list is fresh; nothing should be fetched") }, scope = scope),
         ),
         scope = scope,
     )

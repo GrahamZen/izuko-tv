@@ -9,15 +9,13 @@
 
 package me.him188.ani.app.domain.foundation
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import me.him188.ani.app.data.models.preference.BangumiMirrorHosts
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
-import me.him188.ani.utils.ktor.ScopedHttpClient
 
 /**
- * 镜像清单: 仓库根目录的 `bangumi-mirrors.json`, 内置一份兜底 (见 [RepoHostedList]).
+ * 镜像清单: 清单文件 ([RepoHostedListFile.endpoints]) 里的 `bangumi-mirrors` 一节, 内置一份兜底 (见 [RepoHostedList]).
  *
  * **为什么非得能远程更新**: 镜像域名的死亡率极高 —— 2026 年 5~11 月之间 `bgmmi.anibt.net` 与
  * `bangumi.rdd.moe` 停服、`bangumi.one` 被 TLS 阻断、`bangumi.lol` 被人拿下, `bangumi.pro` 搬到 `bangumi.vip`、`bangumi.lat` 又搬到了 `bgm.lat`.
@@ -26,21 +24,20 @@ import me.him188.ani.utils.ktor.ScopedHttpClient
  * 清单本身也要能在大陆下载到, 都下载不到就用内置那份 —— 而**「自建地址」那一档永远不依赖这里的任何东西**,
  * 那是真正的逃生口.
  *
- * client 惰性取的原因见 [RepoHostedList]: [BangumiRoutingFeatureHandler] 的路由来自 [BangumiEndpointProvider],
+ * 清单文件的 client 惰性取的原因见 [RepoHostedListFile]: [BangumiRoutingFeatureHandler] 的路由来自 [BangumiEndpointProvider],
  * 而后者的镜像清单来自这里.
  */
 class BangumiMirrorListRepository(
     cache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
-) : RepoHostedList(SPEC, cache, client, scope) {
+    file: RepoHostedListFile,
+) : RepoHostedList(SPEC, cache, file) {
     /** 镜像根域名 (已归一化), 按优先级排. 给 [BangumiEndpointProvider] 用. */
     val mirrors: Flow<List<String>> get() = entries
 
     private companion object {
         /** 远程来的每一条都归一成根域名: 别把畸形域名塞进 host 改写里. */
         val SPEC = Spec(
-            fileName = "bangumi-mirrors.json",
+            name = "bangumi-mirrors",
             field = "mirrors",
             bundled = BangumiMirrorList.BUNDLED,
             normalize = BangumiMirrorHosts::normalizeMirrorRoot,

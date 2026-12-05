@@ -11,19 +11,18 @@ package me.him188.ani.app.domain.together
 
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.websocket.WebSockets
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
 import me.him188.ani.app.domain.foundation.RepoHostedList
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.app.domain.foundation.ScopedHttpClientFeatureHandler
 import me.him188.ani.app.domain.foundation.ScopedHttpClientFeatureKey
-import me.him188.ani.utils.ktor.ScopedHttpClient
 
 /**
- * 一起看连哪些公共 MQTT 代理 (MQTT over WebSocket): 仓库根目录的 `together-brokers.json` (见 [RepoHostedList])。
+ * 一起看连哪些公共 MQTT 代理 (MQTT over WebSocket): 清单文件 ([RepoHostedListFile.endpoints]) 里的 `together-brokers` 一节 (见 [RepoHostedList])。
  * 几家互不相干, 都不用注册; 一起看同时连着清单里的每一家 (见 [MqttTogetherChannel])。
  * 包里不带任何代理地址: 代理被封、下线, 或要补大陆连得上的代理时改清单, 不用发版。
  *
@@ -36,9 +35,8 @@ import me.him188.ani.utils.ktor.ScopedHttpClient
  */
 class TogetherBrokerList(
     cache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
-) : RepoHostedList(SPEC, cache, client, scope) {
+    file: RepoHostedListFile,
+) : RepoHostedList(SPEC, cache, file) {
     private val fetchLock = Mutex()
 
     /** 开通道时要连的代理; 手里还没有清单时当场拉一次 (同一时刻只拉一次), 拉不到返回空 */
@@ -57,7 +55,7 @@ class TogetherBrokerList(
         fun normalizeBroker(input: String): String? = input.trim().takeIf { WSS_URL.matches(it) }
 
         private val SPEC = Spec(
-            fileName = "together-brokers.json",
+            name = "together-brokers",
             field = "brokers",
             bundled = emptyList(),
             normalize = ::normalizeBroker,

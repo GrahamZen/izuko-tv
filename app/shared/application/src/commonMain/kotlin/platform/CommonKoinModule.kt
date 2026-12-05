@@ -116,6 +116,7 @@ import me.him188.ani.app.domain.foundation.GlobalHttpEventBus
 import me.him188.ani.app.domain.foundation.GlobalHttpEvents
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.MaxRequestsPerHostFeatureHandler
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.ServerListFeature
 import me.him188.ani.app.domain.foundation.ServerListFeatureConfig
@@ -292,30 +293,20 @@ private fun KoinApplication.otherModules(
     // 数据源发请求时用得到本机浏览器 UA; 数据源由工厂创建拿不到 Context, 在这里装进去
     DeviceBrowserUserAgentHolder.install { getContext().deviceBrowserUserAgent() }
 
+    // 本项目的各份清单合在清单分支的一份文件里, 一次取完分给下面各份清单
+    single<RepoHostedListFile> {
+        // 惰性: HttpClientProvider 反过来要经镜像清单、TMDB 入口清单装换地址的处理器, 见 RepoHostedListFile 的构造参数
+        RepoHostedListFile.endpoints(client = { get<HttpClientProvider>().get() }, scope = coroutineScope)
+    }
     single<BangumiMirrorListRepository> {
-        BangumiMirrorListRepository(
-            cache = get<SettingsRepository>().bangumiMirrorCache,
-            // 惰性: HttpClientProvider 反过来要经 BangumiEndpointProvider 拿到本仓库, 见构造参数的说明
-            client = { get<HttpClientProvider>().get() },
-            scope = coroutineScope,
-        )
+        BangumiMirrorListRepository(cache = get<SettingsRepository>().bangumiMirrorCache, file = get())
     }
     single<TmdbImageEndpoints> {
         val settings = get<SettingsRepository>()
-        TmdbImageEndpoints(
-            selection = settings.tmdbImageEndpoint,
-            listCache = settings.tmdbImageHostCache,
-            // 惰性: HttpClientProvider 反过来要装经本对象换入口的处理器, 见 RepoHostedList 的构造参数
-            client = { get<HttpClientProvider>().get() },
-            scope = coroutineScope,
-        )
+        TmdbImageEndpoints(selection = settings.tmdbImageEndpoint, listCache = settings.tmdbImageHostCache, file = get())
     }
     single<GitHubDownloadMirrors> {
-        GitHubDownloadMirrors(
-            listCache = get<SettingsRepository>().githubDownloadMirrorCache,
-            client = { get<HttpClientProvider>().get() },
-            scope = coroutineScope,
-        )
+        GitHubDownloadMirrors(listCache = get<SettingsRepository>().githubDownloadMirrorCache, file = get())
     }
     // 自家放在 Cloudflare 上的服务 (反馈中转、故障工单): 直连不通走加密直连, 条件同 bangumi 那条线路 (平台支持且没设代理)
     single<CloudflareServiceTransport> {
@@ -342,7 +333,7 @@ private fun KoinApplication.otherModules(
         )
     }
     single<FeedbackTicketEndpoints> {
-        FeedbackTicketEndpoints(get<SettingsRepository>().ticketEndpointCache, { get<HttpClientProvider>().get() }, coroutineScope)
+        FeedbackTicketEndpoints(get<SettingsRepository>().ticketEndpointCache, get())
     }
     single<FeedbackTicketService> {
         val endpoints = get<FeedbackTicketEndpoints>()
@@ -373,10 +364,10 @@ private fun KoinApplication.otherModules(
         BangumiEchConfig({ get<HttpClientProvider>().get() }, coroutineScope, dohEndpoints = { get<BangumiEchDohList>().endpoints.value })
     }
     single<BangumiEchDohList> {
-        BangumiEchDohList(get<SettingsRepository>().bangumiEchDohCache, { get<HttpClientProvider>().get() }, coroutineScope)
+        BangumiEchDohList(get<SettingsRepository>().bangumiEchDohCache, get())
     }
     single<BangumiEchAddressList> {
-        BangumiEchAddressList(get<SettingsRepository>().bangumiEchAddressCache, { get<HttpClientProvider>().get() }, coroutineScope)
+        BangumiEchAddressList(get<SettingsRepository>().bangumiEchAddressCache, get())
     }
     single<BangumiEndpointProvider> {
         val settings = get<SettingsRepository>().bangumiEndpointSettings

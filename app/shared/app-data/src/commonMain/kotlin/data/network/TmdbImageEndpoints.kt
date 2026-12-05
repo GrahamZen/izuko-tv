@@ -9,14 +9,13 @@
 
 package me.him188.ani.app.data.network
 
-import kotlinx.coroutines.CoroutineScope
 import me.him188.ani.app.data.models.preference.EndpointSelection
 import me.him188.ani.app.data.models.preference.EndpointUrls
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
 import me.him188.ani.app.domain.foundation.AlternativeEndpoints
 import me.him188.ani.app.domain.foundation.RepoHostedList
-import me.him188.ani.utils.ktor.ScopedHttpClient
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 
 /**
  * TMDB 图片 (背景图、剧照) 的入口.
@@ -27,21 +26,20 @@ import me.him188.ani.utils.ktor.ScopedHttpClient
  * 同一个拉取区还挂着官方的 `image-bunny.tmdb.org` 与 Bunny 给它的默认域名 `tmdb-image-prod.b-cdn.net` (图片也逐字节一致),
  * 排在最后当替补.
  *
- * 清单在仓库根目录的 `tmdb-image-hosts.json`: 哪天这两个都不行了, 往里加能用的入口 (把路径放在参数里的代理写成模板,
+ * 清单是清单文件 ([RepoHostedListFile.endpoints]) 里的 `tmdb-image-hosts` 一节: 哪天这两个都不行了, 往里加能用的入口 (把路径放在参数里的代理写成模板,
  * 见 [EndpointUrls]), 不用发版.
  */
 class TmdbImageEndpoints(
     selection: Settings<EndpointSelection>,
     listCache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
+    file: RepoHostedListFile,
 ) : AlternativeEndpoints(
     name = "TMDB image",
     canonicalBaseUrl = CANONICAL_BASE_URL,
     probePath = PROBE_PATH,
     selection = selection,
-    list = RepoHostedList(LIST, listCache, client, scope),
-    scope = scope,
+    list = RepoHostedList(LIST, listCache, file),
+    scope = file.scope,
 ) {
     companion object {
         /** 数据里存的图片地址都以它开头. */
@@ -56,7 +54,7 @@ class TmdbImageEndpoints(
         const val PROBE_PATH = "/t/p/w92/rBOnrVlck7BIlGeWVlzYiZeg4l2.jpg"
 
         private val LIST = RepoHostedList.Spec(
-            fileName = "tmdb-image-hosts.json",
+            name = "tmdb-image-hosts",
             field = "hosts",
             bundled = listOf("https://images.tmdb.org", "https://image.tmdb.org", "https://image-bunny.tmdb.org", "https://tmdb-image-prod.b-cdn.net"),
             normalize = EndpointUrls::normalizeBaseUrl,

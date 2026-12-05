@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -41,7 +42,7 @@ class FeedbackTicketEndpointsTest {
     fun `built-in endpoints until the list is fetched then the fetched ones`() = runTest {
         val cache = MemorySettings(RepoHostedListCache())
         // 连不上: 建出来时的第一次检查拉不到, 用内置的
-        val endpoints = FeedbackTicketEndpoints(cache, { error("offline") }, backgroundScope)
+        val endpoints = FeedbackTicketEndpoints(cache, RepoHostedListFile.endpoints({ error("offline") }, backgroundScope))
         runCurrent()
         assertEquals(FeedbackTicketService.OFFICIAL_ENDPOINTS, endpoints.current.value)
 

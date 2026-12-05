@@ -9,24 +9,22 @@
 
 package me.him188.ani.app.data.network
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
 import me.him188.ani.app.domain.foundation.RepoHostedList
-import me.him188.ani.utils.ktor.ScopedHttpClient
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 
 /**
- * 工单服务 ([FeedbackTicketService]) 的地址清单: 本仓库清单分支的 `ticket-endpoints.json` (字段 `endpoints`, 按顺序试, 见 [RepoHostedList]).
+ * 工单服务 ([FeedbackTicketService]) 的地址清单: 清单文件 ([RepoHostedListFile.endpoints]) 里的 `ticket-endpoints` 一节 (字段 `endpoints`, 按顺序试, 见 [RepoHostedList]).
  * 换地址、加自定义域名改清单, 不用发版; 从没拉到过用包里内置的 [FeedbackTicketService.OFFICIAL_ENDPOINTS].
  */
 class FeedbackTicketEndpoints(
     cache: Settings<RepoHostedListCache>,
-    client: () -> ScopedHttpClient,
-    scope: CoroutineScope,
-) : RepoHostedList(SPEC, cache, client, scope) {
+    file: RepoHostedListFile,
+) : RepoHostedList(SPEC, cache, file) {
     /** 现在用的地址, 同步读 (控制台判断工单开没开放、每次请求按它试). */
     val current: StateFlow<List<String>> = entries.stateIn(scope, SharingStarted.Eagerly, SPEC.bundled)
 
@@ -36,7 +34,7 @@ class FeedbackTicketEndpoints(
             input.trim().trimEnd('/').takeIf { it.startsWith("https://") && it.length > "https://".length && ' ' !in it }
 
         private val SPEC = Spec(
-            fileName = "ticket-endpoints.json",
+            name = "ticket-endpoints",
             field = "endpoints",
             bundled = FeedbackTicketService.OFFICIAL_ENDPOINTS,
             normalize = ::normalizeEndpoint,
