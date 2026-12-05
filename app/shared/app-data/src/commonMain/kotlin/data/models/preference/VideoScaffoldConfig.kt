@@ -355,6 +355,10 @@ data class VideoScaffoldConfig @SerializationOnly constructor(
      * 平板模式: 打开一集时先停在剧照上, 点播放键才开始; 数据源照常查找、选好的资源照常打开 (见 PlaybackStartHold). 电视上不起作用.
      */
     val holdStartOnOpen: Boolean = false,
+    /**
+     * 平板模式: 双击画面做什么 (见 [TabletDoubleTap]). 电视上不起作用.
+     */
+    val tabletDoubleTap: TabletDoubleTap = TabletDoubleTap.SIDE_SEEK,
     // WARNING: if you add new property here, review Companion properties.
     @Suppress("PropertyName") @Transient val _placeholder: Int = 0,
 ) {
