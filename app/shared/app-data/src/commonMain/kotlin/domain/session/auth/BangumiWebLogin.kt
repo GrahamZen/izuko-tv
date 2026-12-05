@@ -64,7 +64,8 @@ import kotlin.random.Random
  *
  * 用的是 bgm 网站本身的表单: 登录页的 `formhash` 与图片验证码 (`/signup/captcha`, 与会话 cookie 绑定, 提交一次就作废),
  * `/FollowTheRabbit` 登录成功时下发 `chii_auth`. 生成令牌的接口 (next 子域 `/demo/access-tokens`) 认这个 cookie,
- * 但它与登录时的 User-Agent 绑在一起: 登录与生成必须用同一个客户端. 网站改版时这里跟着改.
+ * 但它与登录时的 User-Agent 绑在一起: 登录与生成必须用同一个客户端. 生成还要带新建令牌页下发的 CSRF 令牌
+ * (见 [createToken]). 网站改版时这里跟着改.
  *
  * cookie 与跳转自己管 ([newClient] 不跟跳转、不存 cookie): 共用客户端按请求的域名存 cookie, 加密直连改写过的域名
  * 对不上 bgm 下发的 `.bgm.tv`.
@@ -273,13 +274,26 @@ class BangumiWebLogin(
         return Captcha(bytes, response.contentType()?.toString() ?: "image/gif")
     }
 
-    /** 登录之后生成个人令牌, 同官网「个人令牌」页; 回应体是 JSON 字符串. */
+    /**
+     * 登录之后生成个人令牌, 同官网「新建个人令牌」页: 先打开新建页 (`/demo/access-token/create`), 它下发 `csrf-secret` cookie,
+     * 页面表单里的 `csrf_token` 是同一个值; 提交时两样都带上 (bgm 拿它们防跨站伪造). 回应体是 JSON 字符串.
+     *
+     * 不带 `scope`: bgm 按默认权限 (收藏与目录的读写) 生成.
+     */
     private suspend fun Session.createToken(): Result {
+        val page = client.get("$nextBase/demo/access-token/create") { cookieHeader(this@createToken) }
+        absorbCookies(page)
+        val csrf = csrfToken(page.bodyAsText())
+        if (page.status.value != 200 || csrf == null) {
+            logger.info { "bgm-direct: 新建令牌页没有 CSRF 令牌 (HTTP ${page.status.value})" }
+            return Result.TokenFailed(null)
+        }
         val response = client.post("$nextBase/demo/access-tokens") {
             cookieHeader(this@createToken)
             val body = buildJsonObject {
                 put("name", tokenName)
                 put("days", TOKEN_DAYS)
+                put("csrf_token", csrf)
             }
             setBody(TextContent(body.toString(), ContentType.Application.Json))
         }
@@ -360,6 +374,11 @@ class BangumiWebLogin(
 
         private val FORMHASH = Regex("""name="formhash"\s+value="([^"]+)"""")
 
+        /** 新建令牌页上带 `name='csrf_token'` 的那个 `<input>`. */
+        private val CSRF_INPUT = Regex("""<input\b[^>]*\bname=['"]csrf_token['"][^>]*>""")
+
+        private val VALUE_ATTRIBUTE = Regex("""\bvalue=(?:'([^']*)'|"([^"]*)")""")
+
         /** 出错页上的那句话 (`<p class="text">验证码错误，请返回重试。</p>`). */
         private val MESSAGE = Regex("""<p class="text"[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
 
@@ -371,6 +390,13 @@ class BangumiWebLogin(
         private val ERROR_MESSAGE = Regex(""""message"\s*:\s*"([^"]*)"""")
 
         internal fun formhash(html: String): String? = FORMHASH.find(html)?.groupValues?.get(1)
+
+        /** 新建令牌页表单里的 `csrf_token` (`<input type='hidden' name='csrf_token' value='…'>`); 没有时为 `null`. */
+        internal fun csrfToken(html: String): String? {
+            val input = CSRF_INPUT.find(html)?.value ?: return null
+            val value = VALUE_ATTRIBUTE.find(input)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: return null
+            return unescapeHtml(value)
+        }
 
         /** 令牌列表页上的 (编号, 名字): 每条是 `id='token-<编号>'` 开头的一块, 名字在其中的 `fw-bold` 里. */
         internal fun parseTokenList(html: String): List<Pair<Long, String>> =
