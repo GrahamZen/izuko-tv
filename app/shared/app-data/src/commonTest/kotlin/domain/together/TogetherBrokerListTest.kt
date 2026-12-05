@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.utils.ktor.asScopedHttpClient
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.test.Test
@@ -42,7 +43,7 @@ class TogetherBrokerListTest {
     }
 
     private class Harness(scheduler: TestCoroutineScheduler, cached: RepoHostedListCache = RepoHostedListCache()) {
-        /** 清单文件的回应体; `null` = 连不上 */
+        /** 清单文件 (各份清单合在一起的那份) 的回应体; `null` = 连不上 */
         var body: String? = null
         var requests = 0
 
@@ -59,8 +60,7 @@ class TogetherBrokerListTest {
         // 构造时的自动刷新落在已取消的作用域里不会跑, 由用例自己触发
         val list = TogetherBrokerList(
             MemorySettings(cached),
-            client = { client.asScopedHttpClient() },
-            scope = CoroutineScope(Job().apply { cancel() }),
+            RepoHostedListFile.endpoints(client = { client.asScopedHttpClient() }, scope = CoroutineScope(Job().apply { cancel() }), repository = { "owner/repo" }),
         )
     }
 
@@ -95,7 +95,7 @@ class TogetherBrokerListTest {
     @Test
     fun `fetches the list when connecting without one`() = runTest {
         val harness = Harness(testScheduler)
-        harness.body = """{"brokers": ["wss://broker.emqx.io:8084/mqtt", "ws://plain.example.com/mqtt", " wss://mqtt.example.com/mqtt ", 3]}"""
+        harness.body = """{"together-brokers": {"brokers": ["wss://broker.emqx.io:8084/mqtt", "ws://plain.example.com/mqtt", " wss://mqtt.example.com/mqtt ", 3]}}"""
         assertEquals(listOf("wss://broker.emqx.io:8084/mqtt", "wss://mqtt.example.com/mqtt"), harness.list.brokersToConnect())
         assertTrue(harness.requests > 0)
     }

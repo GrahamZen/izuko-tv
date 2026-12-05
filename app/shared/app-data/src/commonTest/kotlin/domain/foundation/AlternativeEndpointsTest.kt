@@ -67,10 +67,9 @@ class AlternativeEndpointsTest {
             selection = this.selection,
             // 缓存是新的, 不会去拉清单
             list = RepoHostedList(
-                RepoHostedList.Spec("tmdb-image-hosts.json", "hosts", entries, EndpointUrls::normalizeBaseUrl),
+                RepoHostedList.Spec("tmdb-image-hosts", "hosts", entries, EndpointUrls::normalizeBaseUrl),
                 listCache,
-                client = { error("the list is fresh; nothing should be fetched") },
-                scope,
+                RepoHostedListFile.endpoints(client = { error("the list is fresh; nothing should be fetched") }, scope = scope),
             ),
             scope = scope,
         )
