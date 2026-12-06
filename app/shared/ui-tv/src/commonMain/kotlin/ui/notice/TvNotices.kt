@@ -116,6 +116,9 @@ object TvNotices {
 
     private val notices: Notices? by lazy { runCatching { KoinPlatform.getKoin().get<Notices>() }.getOrNull() }
 
+    /** 取文案用的语言: 换了把列出来的字重算一遍 (见 [checkLanguage]) */
+    private val language = tvNoticeLanguage()
+
     private val _shown = MutableStateFlow<List<TvShownNotice>?>(null)
 
     /** 列出来的通知, 排好先后 (见 [Notices.all]); 还没算出来为 null. */
@@ -159,8 +162,9 @@ object TvNotices {
         installed = true
         val notices = notices ?: return
         kinds.forEach { kind -> kind.source()?.let(notices::addSource) }
-        // 通知变了, 或哪一类的字看的状态变了 (见 TvNoticeKind.textChanges), 都重算
-        val textChanges = merge(flowOf(Unit), *kinds.mapNotNull { it.textChanges() }.toTypedArray())
+        // 通知变了, 哪一类的字看的状态变了 (见 TvNoticeKind.textChanges), 或取文案的语言换了, 都重算
+        language.check()
+        val textChanges = merge(flowOf(Unit), language.changes, *kinds.mapNotNull { it.textChanges() }.toTypedArray())
         scope.launch {
             combine(notices.all, textChanges) { entries, _ -> entries }
                 .mapLatest { entries -> entries.mapNotNull { resolve(it) } }
@@ -169,6 +173,14 @@ object TvNotices {
                     _shown.value = list
                 }
         }
+    }
+
+    /**
+     * 界面 (重新) 起来时调: 取文案的语言跟上次不一样了 (设置里切了语言、系统语言变了, 两种都会重建界面) 就把列出来的字照新的语言重算,
+     * 不等通知本身变. 通知弹窗、横幅、手机控制台的通知列表都读 [shown].
+     */
+    fun checkLanguage() {
+        language.check()
     }
 
     private suspend fun resolve(entry: NoticeEntry): TvShownNotice? {
@@ -311,6 +323,16 @@ internal fun tvNoticeBubbleKey(notice: TvShownNotice): String = "${notice.key}@$
 internal fun tvNoticesToBubble(shown: List<TvShownNotice>, bubbled: Set<String>): List<TvShownNotice> {
     val fresh = shown.filter { !it.entry.seen }
     return if (fresh.any { tvNoticeBubbleKey(it) !in bubbled }) fresh else emptyList()
+}
+
+/**
+ * 横幅在场 (或被通知弹窗盖着) 时它说的那几条 [current] 跟着列表 [listed] 走 (docs/contributing/code/notices.md 5.1): 只留此刻还列着的
+ * (在通知弹窗、手机上处理掉的已经不在了), 每条换成列表里最新的那一份 (同一种类同一个键). 一条不剩时为空: 横幅收起, 盖着它的弹窗关掉后也不回来.
+ * 看过但没处理的照样留着 (打开通知弹窗就都算看过了).
+ */
+internal fun tvNoticeBannerStillListed(current: List<TvShownNotice>, listed: List<TvShownNotice>): List<TvShownNotice> {
+    val latest = listed.associateBy { it.notice.kind to it.key }
+    return current.mapNotNull { latest[it.notice.kind to it.key] }
 }
 
 /** 侧边栏「通知」上的数字: 没看过的通知有几条 (见 buildTvRailItems). */

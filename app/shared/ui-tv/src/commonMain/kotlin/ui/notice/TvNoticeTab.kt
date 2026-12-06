@@ -17,25 +17,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,7 +38,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -54,14 +46,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
-import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
+import me.him188.ani.app.ui.subject.collection.TV_COLLECTION_TAB_ROW_HEIGHT
+import me.him188.ani.app.ui.subject.collection.TvCollectionGlassTab
+import me.him188.ani.app.ui.subject.collection.TvCollectionGlassTabBar
 import org.jetbrains.compose.resources.StringResource
 
 /**
@@ -151,10 +144,11 @@ internal data class TvNoticeChip(val text: String, val accent: Boolean = false)
 internal class TvNoticeTabLabel(val id: String, val text: String, val fresh: Boolean)
 
 /**
- * 通知弹窗顶上的几个签 (只有「通知」一个时不画, 照旧写标题). 没选中的字小、淡, 有没看过的画红点; 选中的字加粗、白, 下面一条主色短横线.
- * 按键同电视上的原生版 (TvNoticeView): 签能聚焦, 聚焦即选中 ([onSelect]); 左右键在签之间走, 最右的签再按右键到 [rightOfLast] (刷新);
+ * 通知弹窗顶上的几个签 (只有「通知」一个时不画, 照旧写标题): 玻璃标签栏, 同电视上的原生版与追番页的分类 ([TvCollectionGlassTabBar]);
+ * 有没看过的东西、又没选中的签在字的右上角画红点.
+ * 按键同原生版 (TvNoticeView): 签能聚焦, 聚焦即选中 ([onSelect]); 左右键在签之间走, 最右的签再按右键到 [rightOfLast] (刷新);
  * 下键、确定键进内容 ([onEnter]: 这个签的第一行); 上键不动. 选中的那个签挂 [selectedFocus] (列表第一行按上、刷新上按左落到它).
- * 触屏上点签换签.
+ * 触屏上点签换签, 不画聚焦的样子 (同追番页).
  */
 @Composable
 internal fun TvNoticeTabRow(
@@ -165,80 +159,44 @@ internal fun TvNoticeTabRow(
     onEnter: () -> Unit,
     rightOfLast: FocusRequester?,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(TV_NOTICE_TAB_GAP), verticalAlignment = Alignment.Bottom) {
+    val touchInput = LocalTvTouchInputEnabled.current
+    TvCollectionGlassTabBar(Modifier.height(TV_COLLECTION_TAB_ROW_HEIGHT)) {
         tabs.forEachIndexed { index, tab ->
-            val isSelected = tab.id == selected
-            TvNoticeTabItem(
-                tab,
-                selected = isSelected,
-                onClick = { onSelect(tab.id) },
-                modifier = Modifier
-                    .ifThen(isSelected) { focusRequester(selectedFocus) }
-                    .focusProperties {
-                        up = FocusRequester.Cancel
-                        down = FocusRequester.Cancel
-                        if (index == 0) left = FocusRequester.Cancel
-                        if (index == tabs.lastIndex) right = rightOfLast ?: FocusRequester.Cancel
-                    }
-                    .onFocusChanged { if (it.isFocused && !isSelected) onSelect(tab.id) }
-                    .onPreviewKeyEvent { event ->
-                        when (event.key) {
-                            Key.DirectionDown, Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                                if (event.type == KeyEventType.KeyDown) onEnter()
-                                true
-                            }
-
-                            else -> false
+            key(tab.id) {
+                val isSelected = tab.id == selected
+                var focused by remember { mutableStateOf(false) }
+                TvCollectionGlassTab(
+                    label = tab.text,
+                    selected = isSelected,
+                    focused = focused && !touchInput,
+                    dot = tab.fresh && !isSelected,
+                    modifier = Modifier
+                        .ifThen(isSelected) { focusRequester(selectedFocus) }
+                        .focusProperties {
+                            up = FocusRequester.Cancel
+                            down = FocusRequester.Cancel
+                            if (index == 0) left = FocusRequester.Cancel
+                            if (index == tabs.lastIndex) right = rightOfLast ?: FocusRequester.Cancel
                         }
-                    },
-            )
-        }
-    }
-}
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            if (it.isFocused && !isSelected) onSelect(tab.id)
+                        }
+                        .onPreviewKeyEvent { event ->
+                            when (event.key) {
+                                Key.DirectionDown, Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                    if (event.type == KeyEventType.KeyDown) onEnter()
+                                    true
+                                }
 
-/** 一个签: 字 (与红点) 与下面 28dp 的短横线; 选中的字大、加粗、白, 横线主色. */
-@Composable
-private fun TvNoticeTabItem(tab: TvNoticeTabLabel, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    Column(
-        modifier
-            .onFocusChanged { focused = it.isFocused }
-            // 遥控器、键盘上聚焦的签铺一层淡底 (触屏上点了不画)
-            .background(if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = TV_NOTICE_TAB_FOCUS_ALPHA) else Color.Transparent, RoundedCornerShape(8.dp))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .selectedSemantics(selected)
-            .testTag(TV_NOTICE_TAB_TAG)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box {
-            Text(
-                tab.text,
-                style = if (selected) {
-                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                } else {
-                    MaterialTheme.typography.titleMedium
-                },
-                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            if (tab.fresh && !selected) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 8.dp)
-                        .size(TV_NOTICE_TAB_DOT_SIZE)
-                        .background(MaterialTheme.colorScheme.error, CircleShape),
+                                else -> false
+                            }
+                        }
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(tab.id) }
+                        .testTag(TV_NOTICE_TAB_TAG),
                 )
             }
         }
-        Box(
-            Modifier
-                .padding(top = 4.dp)
-                .width(TV_NOTICE_TAB_UNDERLINE_WIDTH)
-                .height(3.dp)
-                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(2.dp)),
-        )
     }
 }
 
@@ -296,15 +254,6 @@ internal fun TvNoticeRefreshButton(ui: TvNoticeRefreshUi, onClick: () -> Unit, m
 
 internal const val TV_NOTICE_TAB_TAG = "tv-notice-tab"
 internal const val TV_NOTICE_REFRESH_TAG = "tv-notice-refresh"
-
-internal val TV_NOTICE_TAB_DOT_SIZE = 8.dp
-
-/** 选中、聚焦的签下面那条横线的长度. */
-internal val TV_NOTICE_TAB_UNDERLINE_WIDTH = 28.dp
-internal val TV_NOTICE_TAB_GAP = 12.dp
-
-/** 聚焦的签那层淡底相对字色的不透明度. */
-private const val TV_NOTICE_TAB_FOCUS_ALPHA = 0.12f
 
 /** 刷新按钮: 圆的直径、图标边长、冷却中图标的不透明度、正在刷新时转一圈多久. */
 internal val TV_NOTICE_REFRESH_SIZE = 40.dp
