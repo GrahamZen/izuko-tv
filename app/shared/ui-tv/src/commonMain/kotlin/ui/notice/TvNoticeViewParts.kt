@@ -61,34 +61,33 @@ import kotlin.math.min
 // ---- 顶栏 ----
 
 /**
- * 顶栏右边的刷新: 图标 + 字, 不铺底, 聚焦时图标与字一下变主色 (触屏上不画), 冷却中变淡, 正在刷新时图标转圈.
+ * 顶栏右边的刷新: 只画图标的圆按钮 ([TvNoticeRefreshUi.label] 是它的无障碍说明). 聚焦时铺圆形实底、图标换色, 同右栏按钮聚焦的样子
+ * ([TvNativePanelStyle.focusBg] / [TvNativePanelStyle.focusFg]; 触屏上不画), 冷却中图标变淡, 正在刷新时图标转圈.
  */
 @SuppressLint("ViewConstructor")
-internal class TvNoticeRefreshView(context: Context, private var style: TvNoticeStyle) : ViewGroup(context) {
-    private val label = tvNativeText(context, style.refreshLabel)
+internal class TvNoticeRefreshView(context: Context, private var style: TvNoticeStyle) : View(context) {
     private var icon: Bitmap? = null
     private var ui: TvNoticeRefreshUi? = null
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val iconRect = RectF()
     private var spin = 0f
     private var spinner: ValueAnimator? = null
 
     init {
-        setWillNotDraw(false)
         isFocusable = true
         isFocusableInTouchMode = false
         isClickable = true
-        addView(label)
     }
 
     fun bind(ui: TvNoticeRefreshUi, icon: Bitmap?, style: TvNoticeStyle) {
         if (this.style != style) {
             this.style = style
-            style.refreshLabel.applyTo(label)
+            requestLayout()
         }
         this.ui = ui
         this.icon = icon
-        label.setTextIfChanged(ui.label)
+        contentDescription = ui.label
         applyLook()
         updateSpinner()
     }
@@ -101,12 +100,12 @@ internal class TvNoticeRefreshView(context: Context, private var style: TvNotice
             applyLook()
         }
 
+    private fun focusLook() = isFocused && !style.panel.touch && !covered
+
     private fun applyLook() {
         val s = style
-        val cooling = ui?.cooling == true
-        val base = if (isFocused && !s.panel.touch && !covered) s.panel.primary else s.panel.onSurfaceVariant
-        val color = if (cooling) tvNativeWithAlpha(base, s.refreshCoolingAlpha) else base
-        label.setTextColor(color)
+        val base = if (focusLook()) s.panel.focusFg else s.panel.onSurfaceVariant
+        val color = if (ui?.cooling == true) tvNativeWithAlpha(base, s.refreshCoolingAlpha) else base
         iconPaint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
         invalidate()
     }
@@ -149,29 +148,27 @@ internal class TvNoticeRefreshView(context: Context, private var style: TvNotice
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val s = style
-        label.measure(TV_NATIVE_UNSPECIFIED, TV_NATIVE_UNSPECIFIED)
-        val width = s.refreshPaddingPx * 2 + s.refreshIconPx + s.refreshIconGapPx + label.measuredWidth
-        val height = s.refreshPaddingPx * 2 + max(s.refreshIconPx, label.measuredHeight)
-        setMeasuredDimension(width, height)
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val s = style
-        label.tvNativeLayoutAt(s.refreshPaddingPx + s.refreshIconPx + s.refreshIconGapPx, (b - t - label.measuredHeight) / 2)
+        setMeasuredDimension(style.refreshSizePx, style.refreshSizePx)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bitmap = icon ?: return
         val s = style
-        val left = s.refreshPaddingPx.toFloat()
-        val top = (height - s.refreshIconPx) / 2f
+        val cx = width / 2f
+        val cy = height / 2f
+        if (focusLook()) {
+            platePaint.color = s.panel.focusBg
+            canvas.drawCircle(cx, cy, min(width, height) / 2f, platePaint)
+        }
+        val bitmap = icon ?: return
+        val half = s.refreshIconPx / 2f
         val save = canvas.save()
-        canvas.rotate(spin, left + s.refreshIconPx / 2f, top + s.refreshIconPx / 2f)
-        iconRect.set(left, top, left + s.refreshIconPx, top + s.refreshIconPx)
+        canvas.rotate(spin, cx, cy)
+        iconRect.set(cx - half, cy - half, cx + half, cy + half)
         canvas.drawBitmap(bitmap, null, iconRect, iconPaint)
         canvas.restoreToCount(save)
     }
+
+    override fun hasOverlappingRendering(): Boolean = false
 }
 
 // ---- 列表 ----

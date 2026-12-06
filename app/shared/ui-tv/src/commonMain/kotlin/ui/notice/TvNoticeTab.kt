@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
+import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
 import org.jetbrains.compose.resources.StringResource
 
@@ -259,41 +261,36 @@ internal class TvNoticeRefreshUi(
 )
 
 /**
- * 顶栏右边的刷新按钮: 图标 + 字, 焦点样式同签 (不铺底, 图标与字一下变主色), 冷却中变灰 (冷却中聚焦是淡一点的主色), 正在刷新时图标转圈.
- * 键怎么走由 [modifier] 给.
+ * 顶栏右边的刷新按钮: 只画图标的圆按钮 ([TvNoticeRefreshUi.label] 是它的无障碍说明). 聚焦时铺圆形实底、图标换色, 同右栏按钮聚焦的样子
+ * (触屏上不画); 冷却中图标变淡, 正在刷新时图标转圈. 键怎么走由 [modifier] 给.
  */
 @Composable
 internal fun TvNoticeRefreshButton(ui: TvNoticeRefreshUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val showFocus = focused && !LocalTvTouchInputEnabled.current
-    val color = when {
-        showFocus && ui.cooling -> MaterialTheme.colorScheme.primary.copy(alpha = TV_NOTICE_REFRESH_COOLING_ALPHA)
-        showFocus -> MaterialTheme.colorScheme.primary
-        ui.cooling -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = TV_NOTICE_REFRESH_COOLING_ALPHA)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val base = if (showFocus) aniFocusContentColor() else MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = if (ui.cooling) base.copy(alpha = TV_NOTICE_REFRESH_COOLING_ALPHA) else base
     val rotation = if (ui.busy) {
         val transition = rememberInfiniteTransition()
         transition.animateFloat(0f, 360f, infiniteRepeatable(tween(TV_NOTICE_REFRESH_SPIN_MILLIS, easing = LinearEasing))).value
     } else {
         0f
     }
-    Row(
+    Box(
         modifier
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .testTag(TV_NOTICE_REFRESH_TAG)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .size(TV_NOTICE_REFRESH_SIZE)
+            .ifThen(showFocus) { background(aniFocusContainerColor(), CircleShape) },
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Rounded.Refresh,
-            contentDescription = null,
+            contentDescription = ui.label,
             Modifier.size(TV_NOTICE_REFRESH_ICON_SIZE).graphicsLayer { rotationZ = rotation },
-            tint = color,
+            tint = tint,
         )
-        Text(ui.label, style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1)
     }
 }
 
@@ -309,7 +306,8 @@ internal val TV_NOTICE_TAB_GAP = 12.dp
 /** 聚焦的签那层淡底相对字色的不透明度. */
 private const val TV_NOTICE_TAB_FOCUS_ALPHA = 0.12f
 
-/** 刷新按钮: 图标边长、冷却中字与图标的不透明度、正在刷新时转一圈多久. */
+/** 刷新按钮: 圆的直径、图标边长、冷却中图标的不透明度、正在刷新时转一圈多久. */
+internal val TV_NOTICE_REFRESH_SIZE = 40.dp
 internal val TV_NOTICE_REFRESH_ICON_SIZE = 22.dp
 internal const val TV_NOTICE_REFRESH_COOLING_ALPHA = 0.55f
 internal const val TV_NOTICE_REFRESH_SPIN_MILLIS = 1000

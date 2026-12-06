@@ -198,13 +198,14 @@ fun buildTvRailItems(
 ): List<TvNavRailItem> = buildList {
     // 「通知」: 打开通知中心 (见 TvNotices), 有没看过的通知时带红底的数字 (几条). 常驻在头像下、搜索上, 有没有通知位置都不变;
     // 弹窗就地打开, 关了焦点回到这一项
+    val touch = LocalTvTouchInputEnabled.current
     add(
         TvNavRailItem(
             icon = Icons.Rounded.Notifications,
             label = stringResource(Lang.notification_title),
             badgeCount = { rememberTvNoticesFreshCount() },
             keepFocusOnClick = true,
-            onClick = { TvNotices.open() },
+            onClick = { TvNotices.openFromSideRail(touch) },
         ),
     )
     add(
