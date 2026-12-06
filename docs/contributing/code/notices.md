@@ -128,6 +128,7 @@
 ### 5.3 手动打开
 
 - 侧边栏单独一项「通知」（铃铛），在头像与「搜索」之间。主页、搜索页、详情页的侧边栏都有，位置不随有没有通知变。点它打开同一个通知弹窗，关掉后焦点回到这一项。
+- 用遥控器点它时「通知」签里一条都没有，就开在后面的第一个签（「我的反馈」），焦点落在它的第一行「写新反馈」：空的「通知」签里能停的只有右上角的「刷新」，一打开焦点在角上，看着像没有焦点。开着时来了通知不跳签，「通知」签上亮红点。触屏上照旧开「通知」签（`tvNoticeSideRailTab`）。
 - 有新的通知时「通知」上画数字角标（见本节最后一条），打开通知弹窗就清掉。
 - 头像管账号：点头像进设置的账号页（用户、Bangumi 登录与账号），旁边写昵称，没登录写「登录」；聚焦时上方浮出「播放记录」。
 - 设置里不放通知的入口：通知只从这两处打开，侧边栏的「通知」与右上角的横幅。
@@ -139,7 +140,7 @@
 
 - 弹窗顶上一排签：「通知」在最前，后面是各功能登记的签（`TvNotices.tabs`，如「我的反馈」）；只有「通知」一个时不画签，照旧写标题「通知」。
 - 签的样子同追番页的玻璃标签栏（照 tvOS 顶部标签栏，原生公共件 `TvNativeGlassTabBar`，尺寸与配色同 Compose 的 `TvCollectionGlassTab`）：一整条玻璃胶囊，没选中的字淡一些，选中的垫一块半透明片，聚焦的换成浅色实底配深色字、略放大并投一层影。签能聚焦（电视上）；触屏上点签换签、不画聚焦的样子。
-- 顶栏右边是「刷新」（设计稿 [11-23 右上角刷新](https://claude.ai/artifact/YcP2iASQGmRmzmTPYEbx2e#page-v5)）：按钮左边一行小字（上次刷新的时间、在刷哪几样、刷完的结果、还要等多久），按钮是图标加字，聚焦时不铺底，图标与字变主色；冷却中变灰，正在刷新时图标转圈。只有「通知」一个签时同样有。从最右的签按右键到它，在它上面按左键回到选中的签、按下键进这个签的第一行（见下面的按键）；没画签时列表第一行按上键到它，左右键不动。刷哪几样、冷却多久见 `TvNoticeRefresh`。
+- 顶栏右边是「刷新」（设计稿 [11-23 右上角刷新](https://claude.ai/artifact/YcP2iASQGmRmzmTPYEbx2e#page-v5)）：按钮左边一行小字（上次刷新的时间、在刷哪几样、刷完的结果、还要等多久），按钮只画图标（圆按钮，「刷新」「正在刷新」写在无障碍说明里，同常见电视应用里人人认得的图标按钮），聚焦时铺一块圆形实底、图标换色，同右栏按钮聚焦的样子；冷却中图标变淡，正在刷新时图标转圈。按钮与左边那行小字对齐签那一排（或标题）的中线。只有「通知」一个签时同样有。从最右的签按右键到它，在它上面按左键回到选中的签、按下键进这个签的第一行（见下面的按键）；没画签时列表第一行按上键到它，左右键不动。刷哪几样、冷却多久见 `TvNoticeRefresh`。
 - 签上的红点表示这个签里有没读过的。别的签要提醒的事照样发成通知，种类写明在哪个签里看（`TvNoticeKind.tab`，如反馈的回复在「我的反馈」）：这种通知不在「通知」签和手机控制台的通知里列，签上的红点就是它们有没读过；照样算侧边栏「通知」的数字与横幅（横幅上按确定开到那个签的那一行）；打开弹窗、焦点到那个签时算看过（`TvNoticeTab.onTabShown`），那个签的右栏写过它时算读过（`TvNoticeTab.onShown`）。
 - 按键（照 Apple TV、Google TV 带顶部签的页面）：
   - 签上左右键换签，聚焦即选中、两栏当场换成那个签的（右栏说它的第一行）；到头不绕回，最右的签再按右键到「刷新」，「刷新」上按左键回到选中的签。
@@ -349,7 +350,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/notice/TvNoticeKind.kt` | 种类、右栏正文与去处的接口；操作能不能在横幅上一按就做（`TvNoticeAction.quick`，第一个操作才算：`tvNoticeQuickAction`） |
 | ui-tv `ui/notice/TvNoticeCategory.kt` | 类别：名字与图标 |
 | ui-tv `ui/notice/TvNoticeCover.kt` | 左边画的封面：`TvNoticeCover`（哪一部作品、封面地址）、交给界面的 `TvNoticeCoverImage`（带要不要打码）、框的大小、原生行里的 `TvNoticeRowCover` 与 Compose 的 `TvNoticeCoverBox`、`tvNoticeCoverColumn`（列表里有没有带封面的行） |
-| ui-tv `ui/notice/TvNotices.kt` | 种类表、列出来的通知、没看过的有几条（`freshCount`，侧边栏「通知」上的数字）、弹窗开没开（打开就把列出来的标看过）、开着时新来的几条（`arrivedWhileOpen`）、通知横幅弹过哪一批（`tvNoticesToBubble`） |
+| ui-tv `ui/notice/TvNotices.kt` | 种类表、列出来的通知、没看过的有几条（`freshCount`，侧边栏「通知」上的数字）、弹窗开没开（打开就把列出来的标看过；点侧边栏开在哪个签：`openFromSideRail` / `tvNoticeSideRailTab`）、开着时新来的几条（`arrivedWhileOpen`）、通知横幅弹过哪一批（`tvNoticesToBubble`） |
 | ui-tv `ui/notice/TvNoticeHost.kt` | TV 根部的宿主：什么时候弹通知横幅（眼前是不是有侧边栏的页面：`onBannerPage`、`tvNoticeBannerRoute`）、横幅上写什么、短按做哪个操作（算读过）、长按开到哪、操作的往返（叠弹窗、跳页面、当场做完） |
 | ui-tv `ui/notice/TvNoticeOverlayHost.kt` | 操作开的弹窗里交给宿主的事（`LocalTvNoticeOverlayHost`）：弹窗里再跳页面（同操作本身是页面的：回来时通知弹窗重新打开），比弹窗活得久的协程 |
 | ui-tv `ui/notice/TvNoticeBubble.kt` | 右上角的通知横幅怎么画（`TvNoticeBubble` / `TvNoticeBubbleHost`）：焦点落在横幅上、方向键收起横幅、短按与长按（`tvLongPressKey`；出来 0.5 秒内的短按不算）、返回键关掉、10 秒没动作淡出（窗口没有焦点时不计时）。横幅位 `TvNoticeBubbleHost` 由有侧边栏的页面各挂一个，挂在侧边栏旁边、同它一起在（首页 `TvMainScreenLayout`、搜索页 `TvSearchPage` 的结果态、详情页 `SubjectDetailsTvPage` 的首屏）；挂着哪几个记在 `TvNoticeBubbleSlots`，一个都没有时不弹，换页的过渡里两页的都在时后挂上的那一个画 |
