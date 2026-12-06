@@ -91,7 +91,7 @@ class TvNoticeDialogState(
 
 /**
  * 电视上的通知 (见 docs/contributing/code/notices.md): 种类表、列出来的通知、通知弹窗开没开、通知气泡弹过哪一批.
- * 弹窗与气泡由 TV 根部的 [TvNoticeHost] 管; 点侧边栏的「通知」与气泡上的「查看」调 [open].
+ * 弹窗与气泡由 TV 根部的 [TvNoticeHost] 管; 点侧边栏的「通知」调 [openFromSideRail], 气泡上的「查看」调 [open].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 object TvNotices {
@@ -222,6 +222,11 @@ object TvNotices {
         )
     }
 
+    /** 点侧边栏的「通知」打开通知弹窗, 开在哪个签见 [tvNoticeSideRailTab]; [touch] = 触屏 (没有焦点). */
+    fun openFromSideRail(touch: Boolean) {
+        open(tab = tvNoticeSideRailTab(_shown.value, touch, tabs.map { it.id }))
+    }
+
     /**
      * 在通知弹窗里换到签 [tab], 两栏换成那个签的. [intoList] = 从列表里按左右键换的: 焦点进那个签的列表, 落在 [focusKey] 那一行
      * (没有就第一行); 否则 (在顶上的签上换的) 焦点留在签上.
@@ -287,6 +292,14 @@ object TvNotices {
         bubbled.value = emptySet()
     }
 }
+
+/**
+ * 点侧边栏的「通知」开在哪个签: 用遥控器时「通知」签里一条都没有 ([shown] 已经算出来了, 没有列在「通知」里的) 就开在后面的第一个签
+ * ([tabs] 里第一个, 如「我的反馈」, 它最上面总有「写新反馈」), 焦点落在它的第一行 —— 空的「通知」签里能停的只有右上角的「刷新」,
+ * 看着像没有焦点. 触屏上没有焦点、还没算出来、没有别的签时开「通知」签.
+ */
+internal fun tvNoticeSideRailTab(shown: List<TvShownNotice>?, touch: Boolean, tabs: List<String>): String =
+    if (!touch && shown != null && shown.none { it.kind.listed }) tabs.firstOrNull() ?: TvNoticeTab.NOTICES else TvNoticeTab.NOTICES
 
 /** 一条没看过的通知在「弹过气泡」里记的样子: 键与时间 (同一条时间变晚了算新的一条). */
 internal fun tvNoticeBubbleKey(notice: TvShownNotice): String = "${notice.key}@${notice.notice.atMillis}"

@@ -56,11 +56,10 @@ internal data class TvNoticeStyle(
     val tabs: TvNativeGlassTabStyle,
     val headerGapTabsPx: Int,
     val headerGapTitlePx: Int,
+    /** 刷新: 圆按钮的直径与图标边长, 左边那行小字离它多远 (小字与它竖向居中) */
+    val refreshSizePx: Int,
     val refreshIconPx: Int,
-    val refreshIconGapPx: Int,
-    val refreshPaddingPx: Int,
     val refreshStatusGapPx: Int,
-    val refreshStatusBottomPx: Int,
     val refreshCoolingAlpha: Float,
     val refreshSpinMillis: Long,
     // 两栏
@@ -133,7 +132,6 @@ internal data class TvNoticeStyle(
     // 字
     val pageTitle: TvNativeTextStyle,
     val refreshStatus: TvNativeTextStyle,
-    val refreshLabel: TvNativeTextStyle,
     val section: TvNativeTextStyle,
     val rowTitle: TvNativeTextStyle,
     val rowTime: TvNativeTextStyle,
@@ -1108,7 +1106,7 @@ internal class TvNoticeView(context: Context, private var style: TvNoticeStyle) 
         }
         if (refreshStatusView.visibility != GONE) {
             refreshStatusView.measureWithin(width - leftWidth - refreshView.measuredWidth - s.refreshStatusGapPx)
-            headerRow = max(headerRow, refreshStatusView.measuredHeight + s.refreshStatusBottomPx)
+            headerRow = max(headerRow, refreshStatusView.measuredHeight)
         }
         headerRowHeight = headerRow
         columnsTop = headerRow + if (showTabs()) s.headerGapTabsPx else s.headerGapTitlePx
@@ -1130,16 +1128,20 @@ internal class TvNoticeView(context: Context, private var style: TvNoticeStyle) 
         val s = style
         val width = r - l
         val rowBottom = headerRowHeight
-        if (showTabs()) {
+        val left: View = if (showTabs()) {
             tabBar.tvNativeLayoutAt(0, rowBottom - tabBar.measuredHeight)
+            tabBar
         } else {
             titleView.tvNativeLayoutAt(0, rowBottom - titleView.fontOverflowTopPx - titleView.measuredHeight)
+            titleView
         }
-        refreshView.tvNativeLayoutAt(width - refreshView.measuredWidth, rowBottom - refreshView.measuredHeight)
+        // 刷新的圆按钮与它左边那行小字对齐左边签那一排 (或标题) 的中线
+        val centerY = (left.top + left.bottom) / 2
+        refreshView.tvNativeLayoutAt(width - refreshView.measuredWidth, centerY - refreshView.measuredHeight / 2)
         if (refreshStatusView.visibility != GONE) {
             refreshStatusView.tvNativeLayoutAt(
                 refreshView.left - s.refreshStatusGapPx - refreshStatusView.measuredWidth,
-                rowBottom - s.refreshStatusBottomPx - refreshStatusView.measuredHeight,
+                centerY - refreshStatusView.measuredHeight / 2,
             )
         }
         val top = columnsTop
