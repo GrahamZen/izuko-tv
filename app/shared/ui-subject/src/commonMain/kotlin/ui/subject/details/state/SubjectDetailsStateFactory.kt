@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -354,6 +355,17 @@ class DefaultSubjectDetailsStateFactory : SubjectDetailsStateFactory, KoinCompon
                         ),
                     )
                 }
+                // 取不到 (Bangumi 连不上…) 时这一块按出错显示; 不接住的话异常会经 cachedIn 带倒整个详情页
+                .catch { e ->
+                    emit(
+                        PagingData.from(
+                            emptyList(),
+                            sourceLoadStates = LoadStates(
+                                LoadState.Error(e), LoadState.NotLoading(true), LoadState.NotLoading(true),
+                            ),
+                        ),
+                    )
+                }
                 .cachedIn(this),
             exposedCharactersPager = relatedCharactersFlow
                 .filterNotNull()
@@ -428,6 +440,7 @@ class DefaultSubjectDetailsStateFactory : SubjectDetailsStateFactory, KoinCompon
             // TMDB 上的播出情况: Bangumi 条目没人维护 (分集没日期 / 没录分集) 时修正详情页的播出状态文字
             tmdbAiringFlow = tmdbEpisodeMediaFlow.map { it.airing },
             episodesFetchStateFlow = subjectCollectionRepository.episodesFetchStateFlow(subjectId),
+            refreshFailureFlow = subjectCollectionRepository.subjectRefreshFailureFlow(subjectId),
             refetchEpisodes = { subjectCollectionRepository.refreshSubjectCollection(subjectId) },
             // Ani 服务器简介为空时直连 bgm.tv 补 (仅替代不合并); 简介不为空则直接发 "" (已解析、无需兜底).
             // 网络错误 (getSummary 抛出) 也按 "" 处理: 本次进页降级到 TMDB 兜底, 下次进页重试.

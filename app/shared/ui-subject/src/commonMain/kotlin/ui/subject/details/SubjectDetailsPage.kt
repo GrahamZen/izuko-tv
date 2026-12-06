@@ -88,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kmpalette.rememberPaletteState
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.data.models.subject.SubjectCollectionStats
@@ -104,6 +106,7 @@ import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.external.placeholder.placeholder
 import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.ImageViewer
+import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalPlatform
@@ -143,6 +146,7 @@ import me.him188.ani.app.ui.lang.foundation_richtext_external_app_link_warning_p
 import me.him188.ani.app.ui.lang.foundation_richtext_open_failed_prefix
 import me.him188.ani.app.ui.lang.subject_details_coming_soon
 import me.him188.ani.app.ui.lang.subject_details_login_to_collect
+import me.him188.ani.app.ui.lang.subject_details_refresh_failed_showing_cache
 import me.him188.ani.app.ui.lang.subject_details_tab_comments
 import me.him188.ani.app.ui.lang.subject_details_tab_details
 import me.him188.ani.app.ui.lang.settings_mediasource_retry
@@ -261,6 +265,16 @@ fun SubjectDetailsScreen(
     val uriHandler = LocalUriHandler.current
     val onClickOpenExternal = {
         uriHandler.openUri("https://bgm.tv/subject/${state.subjectId}")
+    }
+
+    // 显示的是本地缓存、去 Bangumi 刷新没成功 (见 SubjectRefreshFailures): 每次进页提示一次.
+    // 播放器里的详情叠层不提示, 免得看片时弹出来
+    val toaster = LocalToaster.current
+    val loaded = (state as? SubjectDetailsLoadState.Ok)?.value?.takeIf { !videoBackground }
+    LaunchedEffect(loaded) {
+        loaded ?: return@LaunchedEffect
+        loaded.refreshFailureFlow.filterNotNull().first()
+        toaster.toast(getStringOffMain(Lang.subject_details_refresh_failed_showing_cache))
     }
 
     // 断点必须按本页面实际可用宽度决定, 不能按窗口宽度:
