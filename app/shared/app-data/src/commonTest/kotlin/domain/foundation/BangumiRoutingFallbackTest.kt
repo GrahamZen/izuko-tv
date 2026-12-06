@@ -17,6 +17,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlin.test.Test
@@ -226,5 +228,23 @@ class BangumiRoutingFallbackTest {
         assertTrue(generateSequence<Throwable>(e) { it.cause }.any { it.message == "blocked" })
         assertEquals(listOf("origin"), stats.snapshot().allFailed.single().tried)
         assertTrue(stats.snapshot().inFlight.isEmpty())
+    }
+
+    @Test
+    fun `stats - every route answering 5xx is a server error and not an all failed request`() = runTest {
+        val stats = BangumiRouteStats()
+        val errors = mutableListOf<BangumiRouteStats.ServerError>()
+        val job = launch { stats.serverErrors.collect { errors += it } }
+        runCurrent()
+        val routed = HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }) { expectSuccess = false }
+        BangumiRoutingFeatureHandler(flowOf(routing), stats = stats).applyToClient(routed, true)
+        assertEquals(HttpStatusCode.InternalServerError, routed.get("https://next.bgm.tv/p1/subjects/12").status)
+        val direct = HttpClient(MockEngine { respond("", HttpStatusCode.BadGateway) }) { expectSuccess = false }
+        BangumiRoutingFeatureHandler(flowOf(BangumiRouting.Direct), stats = stats).applyToClient(direct, true)
+        assertEquals(HttpStatusCode.BadGateway, direct.get("https://api.bgm.tv/v0/me").status)
+        runCurrent()
+        assertEquals(listOf("next.bgm.tv" to 500, "api.bgm.tv" to 502), errors.map { it.host to it.status })
+        assertTrue(stats.snapshot().allFailed.isEmpty())
+        job.cancel()
     }
 }

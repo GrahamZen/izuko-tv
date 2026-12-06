@@ -40,6 +40,7 @@ import me.him188.ani.app.data.network.AniSubjectSearchService
 import me.him188.ani.app.data.network.BangumiBangumiCommentServiceImpl
 import me.him188.ani.app.data.network.BangumiCommentService
 import me.him188.ani.app.data.network.BangumiRelatedPeopleService
+import me.him188.ani.app.data.network.BangumiStatusPage
 import me.him188.ani.app.data.network.BangumiSummaryService
 import me.him188.ani.app.data.network.EpisodeService
 import me.him188.ani.app.data.network.EpisodeServiceImpl
@@ -99,6 +100,8 @@ import me.him188.ani.app.domain.foundation.BangumiEchFeatureHandler
 import me.him188.ani.app.domain.foundation.BangumiEchTransport
 import me.him188.ani.app.domain.foundation.BangumiEndpointProvider
 import me.him188.ani.app.domain.foundation.BangumiOriginProbe
+import me.him188.ani.app.domain.foundation.BangumiOutageNotices
+import me.him188.ani.app.domain.foundation.BangumiOutageWatch
 import me.him188.ani.app.domain.foundation.BangumiMirrorListRepository
 import me.him188.ani.app.domain.foundation.BangumiRoute
 import me.him188.ani.app.domain.foundation.BangumiRoutingFeature
@@ -354,6 +357,14 @@ private fun KoinApplication.otherModules(
     single<SettingAdjustments> { SettingAdjustments(coroutineScope) }
     single<BangumiOriginProbe> { BangumiOriginProbe { get<HttpClientProvider>().get() } }
     single<BangumiRouteStats> { BangumiRouteStats() } // 各条线路的成败, 网络体检用
+    single<BangumiStatusPage> { BangumiStatusPage(get<SettingsRepository>().bangumiStatusHostCache, get()) { get<HttpClientProvider>().get() } }
+    // 启动就建: 应用连不上 Bangumi 时问状态站, 是 Bangumi 自己的故障就发通知, 恢复了发一条「已恢复」
+    single<BangumiOutageWatch>(createdAtStart = true) {
+        val notices = get<Notices>()
+        BangumiOutageWatch(get(), get<BangumiStatusPage>()::fetch, coroutineScope).also { watch ->
+            coroutineScope.launch { BangumiOutageNotices.follow(watch, notices) }
+        }
+    }
     single<VideoEnhancementFallbackSetting>(createdAtStart = true) {
         VideoEnhancementFallbackSetting(get(), get()).also { it.start(coroutineScope) }
     }
