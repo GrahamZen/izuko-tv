@@ -157,6 +157,9 @@ abstract class SubjectCollectionRepository(
     /** 这个条目的分集在本进程里取过没有, 见 [EpisodesFetchState]. fake 默认按「取完了, 没有分集」. */
     open fun episodesFetchStateFlow(subjectId: Int): Flow<EpisodesFetchState> = flowOf(EpisodesFetchState.Fetched(0))
 
+    /** 这个条目的缓存显示着、刷新却没成功的记录 (见 [SubjectRefreshFailures]); 没有为 `null`. */
+    open fun subjectRefreshFailureFlow(subjectId: Int): Flow<SubjectRefreshFailure?> = flowOf(null)
+
     /** 这一部是不是正在重温, 见 [SubjectRewatch]. 改收藏状态 ([setSubjectCollectionTypeOrDelete]) 即结束重温. */
     open fun rewatchingFlow(subjectId: Int): Flow<Boolean> = flowOf(false)
 
@@ -315,6 +318,10 @@ class SubjectCollectionRepositoryImpl(
     private val episodesFetchTracker = EpisodesFetchTracker()
 
     override fun episodesFetchStateFlow(subjectId: Int): Flow<EpisodesFetchState> = episodesFetchTracker.stateFlow(subjectId)
+
+    private val refreshFailures = SubjectRefreshFailures()
+
+    override fun subjectRefreshFailureFlow(subjectId: Int): Flow<SubjectRefreshFailure?> = refreshFailures.flow(subjectId)
 
     override fun rewatchingFlow(subjectId: Int): Flow<Boolean> = rewatch?.rewatchingFlow(subjectId) ?: flowOf(false)
 
@@ -558,14 +565,17 @@ class SubjectCollectionRepositoryImpl(
                 }
 
                 // 没有缓存, 过期, 或者条目行在但分集没有 (见 needsEpisodes) 都要取一次
-                if (existing == null || existing.isExpired() || needsEpisodes(subjectId)) {
+                if (existing == null) {
                     fetchSubjectCollectionIfStale(subjectId)
                     // 取过一轮库里还是没有这一行 = 服务端不给这个条目 (404: NSFW 无权限或已被删除).
                     // 不抛的话这条流一个值都发不出来 —— 下游 `subjectCollectionInfoFlow.stateIn` 会一直
                     // 挂着, 详情页只能靠首屏超时兜底 (5 秒 x 5 次), 转 25 秒圈再报一句不相干的"加载超时".
-                    if (existing == null && subjectCollectionDao.findById(subjectId).first() == null) {
+                    if (subjectCollectionDao.findById(subjectId).first() == null) {
                         throw RepositorySubjectNotAccessibleException(subjectId)
                     }
+                } else if (existing.isExpired() || needsEpisodes(subjectId)) {
+                    // 缓存已经发出去了: 刷新失败接着用缓存, 不抛 (见 SubjectRefreshFailures)
+                    refreshFailures.refreshShown(subjectId) { fetchSubjectCollectionIfStale(subjectId) }
                 }
                 // 这次没取分集 (库里的不用重取) 时也给出结论, 见 [EpisodesFetchTracker.settleIfPending]
                 episodesFetchTracker.settleIfPending(subjectId) {
