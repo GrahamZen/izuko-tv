@@ -284,38 +284,41 @@ private fun TvNoticeRefreshHeader(
     onSideways: (direction: Int) -> Unit,
 ) {
     val ui = refreshUi()
-    ui.status?.let {
-        Text(
-            it,
-            Modifier.padding(end = TV_NOTICE_REFRESH_STATUS_GAP, bottom = 8.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (ui.statusHighlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    // 小字与圆按钮竖向居中对齐
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ui.status?.let {
+            Text(
+                it,
+                Modifier.padding(end = TV_NOTICE_REFRESH_STATUS_GAP),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (ui.statusHighlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TvNoticeRefreshButton(
+            ui,
+            onRefresh,
+            Modifier
+                .focusRequester(focusRequester)
+                .focusProperties {
+                    left = FocusRequester.Cancel
+                    up = FocusRequester.Cancel
+                    right = FocusRequester.Cancel
+                    down = FocusRequester.Cancel
+                }
+                .onPreviewKeyEvent { event ->
+                    val down = event.type == KeyEventType.KeyDown
+                    when (event.key) {
+                        Key.DirectionDown -> if (down) onDown()
+                        Key.DirectionLeft -> if (down) onSideways(-1)
+                        Key.DirectionRight -> if (down) onSideways(1)
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    true
+                },
         )
     }
-    TvNoticeRefreshButton(
-        ui,
-        onRefresh,
-        Modifier
-            .focusRequester(focusRequester)
-            .focusProperties {
-                left = FocusRequester.Cancel
-                up = FocusRequester.Cancel
-                right = FocusRequester.Cancel
-                down = FocusRequester.Cancel
-            }
-            .onPreviewKeyEvent { event ->
-                val down = event.type == KeyEventType.KeyDown
-                when (event.key) {
-                    Key.DirectionDown -> if (down) onDown()
-                    Key.DirectionLeft -> if (down) onSideways(-1)
-                    Key.DirectionRight -> if (down) onSideways(1)
-                    else -> return@onPreviewKeyEvent false
-                }
-                true
-            }
-    )
 }
 
 /**
