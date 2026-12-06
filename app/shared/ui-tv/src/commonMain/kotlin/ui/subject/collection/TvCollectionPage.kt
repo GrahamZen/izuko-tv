@@ -11,6 +11,7 @@ package me.him188.ani.app.ui.subject.collection
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -1247,7 +1250,8 @@ internal fun TvCollectionGlassTabBar(
 /**
  * 玻璃标签栏里的一个标签: 没选中的字降透明度, 选中的垫一块半透明浅灰片, 聚焦的换成浅色实底配黑字并抬起 (配色见 TvGlassColors).
  * 字在各状态下都是同一档粗体 (见 [tvGlassLabelStyle]).
- * [count] (或 [detail], 新番时间表的日期) 以小号淡色跟在后面. 焦点与点击挂在 [modifier] 上, [focused] 由调用方按 onFocusChanged 记好传进来.
+ * [count] (或 [detail], 新番时间表的日期) 以小号淡色跟在后面; [dot] = 字的右上角一个红点 (有没看过的东西, 通知弹窗的签).
+ * 焦点与点击挂在 [modifier] 上, [focused] 由调用方按 onFocusChanged 记好传进来.
  */
 @Composable
 internal fun TvCollectionGlassTab(
@@ -1257,6 +1261,7 @@ internal fun TvCollectionGlassTab(
     modifier: Modifier = Modifier,
     count: Int? = null,
     detail: String? = count?.toString(),
+    dot: Boolean = false,
 ) {
     val glass = tvGlassColors()
     // 进页 / 返回本页的落点落在这个标签上 (标签栏常驻, 组合出来的头几帧里拿到焦点): 聚焦态当场到位, 不先按未聚焦画出来再抬一遍
@@ -1292,13 +1297,24 @@ internal fun TvCollectionGlassTab(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            label,
-            color = labelColor,
-            style = tvGlassLabelStyle(),
-            maxLines = 1,
-            softWrap = false,
-        )
+        Box {
+            Text(
+                label,
+                color = labelColor,
+                style = tvGlassLabelStyle(),
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (dot) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = TV_COLLECTION_TAB_DOT_OFFSET)
+                        .size(TV_COLLECTION_TAB_DOT_SIZE)
+                        .background(MaterialTheme.colorScheme.error, CircleShape),
+                )
+            }
+        }
         detail?.let {
             Text(
                 it,
@@ -1517,6 +1533,10 @@ private val TV_COLLECTION_TAB_BAR_PADDING = TV_GLASS_TAB_BAR_PADDING
 private val TV_COLLECTION_TAB_GAP = TV_GLASS_TAB_GAP
 private val TV_COLLECTION_TAB_PADDING_HORIZONTAL = TV_GLASS_TAB_PADDING_HORIZONTAL
 private val TV_COLLECTION_TAB_PADDING_VERTICAL = TV_GLASS_TAB_PADDING_VERTICAL
+
+/** 签上红点的大小与它往字外探出去多少 (同原生版 TvNativeGlassTabs) */
+private val TV_COLLECTION_TAB_DOT_SIZE = 8.dp
+private val TV_COLLECTION_TAB_DOT_OFFSET = 8.dp
 
 /** Tab 行到 Hero 信息块 (标题) 的间距. */
 private val TV_COLLECTION_TABS_TO_HERO_GAP = 10.dp
