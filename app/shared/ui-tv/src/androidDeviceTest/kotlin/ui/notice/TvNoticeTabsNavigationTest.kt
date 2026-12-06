@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,6 +42,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import me.him188.ani.app.data.models.preference.ThemeSettings
+import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 
 /**
  * 通知弹窗顶上的签 ([TvNoticeDialogBody] / [TvNoticeTabRow]) 与别的签里的两栏 ([TvNoticeColumns]), 按键同电视上的原生版: 签能聚焦、聚焦即选中,
@@ -93,22 +96,25 @@ class TvNoticeTabsNavigationTest {
             compose = ComposeView(host.activity)
             host.root.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             compose.setContent {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.width(880.dp)) {
-                        TvNoticeDialogBody(
-                            notices,
-                            dialogState,
-                            tabs = tabs,
-                            onAction = { _, _, action -> done += action.label },
-                            onRead = {},
-                            // 同 TvNotices.selectTab
-                            onSelectTab = { id, intoList, focusKey ->
-                                dialogState = TvNoticeDialogState(dialogState.fresh, focusKey = focusKey, focusIndex = 0, tab = id, focusOnTabs = !intoList)
-                            },
-                            onDismiss = {},
-                            refreshUi = { refreshUi },
-                            onRefresh = { refreshes++ },
-                        )
+                // 签是玻璃标签栏, 聚焦过渡按视觉效果档位走 (要 LocalThemeSettings)
+                CompositionLocalProvider(LocalThemeSettings provides ThemeSettings.Default) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.width(880.dp)) {
+                            TvNoticeDialogBody(
+                                notices,
+                                dialogState,
+                                tabs = tabs,
+                                onAction = { _, _, action -> done += action.label },
+                                onRead = {},
+                                // 同 TvNotices.selectTab
+                                onSelectTab = { id, intoList, focusKey ->
+                                    dialogState = TvNoticeDialogState(dialogState.fresh, focusKey = focusKey, focusIndex = 0, tab = id, focusOnTabs = !intoList)
+                                },
+                                onDismiss = {},
+                                refreshUi = { refreshUi },
+                                onRefresh = { refreshes++ },
+                            )
+                        }
                     }
                 }
             }
