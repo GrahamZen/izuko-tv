@@ -1575,6 +1575,18 @@
     <string name="tv_notice_feedback_done">Feedback handled</string>
     <string name="tv_notice_pending_collections">Local collections to handle</string>
     <string name="tv_notice_pending_collections_count">%1$d titles</string>
+    <string name="tv_notice_bangumi_outage">Bangumi is down</string>
+    <string name="tv_notice_bangumi_outage_summary">Not a problem with this device</string>
+    <string name="tv_notice_bangumi_outage_body_since">Bangumi servers have been down since %1$s, so titles, collections, comments and other content from Bangumi may not load. Monitors in many regions cannot reach Bangumi either, so the cause is not this device or this app. This notice disappears once Bangumi recovers.</string>
+    <string name="tv_notice_bangumi_outage_body">Bangumi servers are down, so titles, collections, comments and other content from Bangumi may not load. Monitors in many regions cannot reach Bangumi either, so the cause is not this device or this app. This notice disappears once Bangumi recovers.</string>
+    <string name="tv_notice_bangumi_outage_status_page">Bangumi status</string>
+    <string name="tv_notice_bangumi_recovered">Bangumi is back</string>
+    <string name="tv_notice_bangumi_recovered_summary">Was down for about %1$s</string>
+    <string name="tv_notice_bangumi_recovered_body_since">Bangumi servers recovered at %1$s after being down since %2$s, about %3$s. Content that failed to load can be opened again now.</string>
+    <string name="tv_notice_bangumi_recovered_body">Bangumi servers recovered at %1$s. Content that failed to load can be opened again now.</string>
+    <string name="tv_notice_duration_minutes">%1$d min</string>
+    <string name="tv_notice_duration_hours">%1$d hr</string>
+    <string name="tv_notice_duration_hours_minutes">%1$d hr %2$d min</string>
     <string name="tv_notice_pending_collections_body">%1$d earlier local collections haven’t been handled. Merge them into your Bangumi account or delete them.</string>
     <string name="tv_notice_feedback_result">Result</string>
     <string name="tv_feedback_new_title">Write new feedback</string>
@@ -1615,6 +1627,7 @@
     <string name="tv_notice_category_update">Update</string>
     <string name="tv_notice_category_feedback">Feedback</string>
     <string name="tv_notice_category_collection">Collection</string>
+    <string name="tv_notice_category_service">Service status</string>
     <string name="settings_theme_tv_notices_on_launch">Show a prompt for new notifications</string>
     <string name="settings_theme_tv_notices_on_launch_description">When there are unseen notifications, a prompt appears in the bottom-right corner of the home page; select View to open the list. When off, only a red dot appears on your avatar.</string>
     <string name="settings_system_notifications">System notifications</string>

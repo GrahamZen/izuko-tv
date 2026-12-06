@@ -1575,6 +1575,18 @@
     <string name="tv_notice_feedback_done">反馈已处理</string>
     <string name="tv_notice_pending_collections">本地收藏待处理</string>
     <string name="tv_notice_pending_collections_count">%1$d 部作品</string>
+    <string name="tv_notice_bangumi_outage">Bangumi 服务器故障</string>
+    <string name="tv_notice_bangumi_outage_summary">并非这台设备的网络问题</string>
+    <string name="tv_notice_bangumi_outage_body_since">Bangumi 服务器自 %1$s 起出现故障，条目、收藏、评论等来自 Bangumi 的内容可能无法加载。多个地区的监测均无法连接 Bangumi，并非这台设备或本应用的问题。故障恢复后，此通知自动消失。</string>
+    <string name="tv_notice_bangumi_outage_body">Bangumi 服务器出现故障，条目、收藏、评论等来自 Bangumi 的内容可能无法加载。多个地区的监测均无法连接 Bangumi，并非这台设备或本应用的问题。故障恢复后，此通知自动消失。</string>
+    <string name="tv_notice_bangumi_outage_status_page">Bangumi 服务状态</string>
+    <string name="tv_notice_bangumi_recovered">Bangumi 服务器已恢复</string>
+    <string name="tv_notice_bangumi_recovered_summary">故障持续约 %1$s</string>
+    <string name="tv_notice_bangumi_recovered_body_since">Bangumi 服务器已于 %1$s 恢复，故障从 %2$s 起，持续约 %3$s。之前无法加载的内容现在可以重新打开。</string>
+    <string name="tv_notice_bangumi_recovered_body">Bangumi 服务器已于 %1$s 恢复。之前无法加载的内容现在可以重新打开。</string>
+    <string name="tv_notice_duration_minutes">%1$d 分钟</string>
+    <string name="tv_notice_duration_hours">%1$d 小时</string>
+    <string name="tv_notice_duration_hours_minutes">%1$d 小时 %2$d 分钟</string>
     <string name="tv_notice_pending_collections_body">之前的 %1$d 部本地收藏还没有处理。可以合并到 Bangumi 账号，也可以删除。</string>
     <string name="tv_notice_feedback_result">处理结果</string>
     <string name="tv_feedback_new_title">写新反馈</string>
@@ -1615,6 +1627,7 @@
     <string name="tv_notice_category_update">更新</string>
     <string name="tv_notice_category_feedback">反馈</string>
     <string name="tv_notice_category_collection">收藏</string>
+    <string name="tv_notice_category_service">服务状态</string>
     <string name="settings_theme_tv_notices_on_launch">有新通知时弹出提示</string>
     <string name="settings_theme_tv_notices_on_launch_description">有没看过的通知时，在首页右下角弹出提示，按「查看」打开通知列表。关闭后只在头像上显示红点。</string>
     <string name="settings_system_notifications">系统通知</string>

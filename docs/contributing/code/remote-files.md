@@ -6,7 +6,7 @@
 
 | 放在 | 适合 | 生效 |
 |---|---|---|
-| 本项目仓库的清单分支 `lists`（`GitHubFileSources.LISTS_BRANCH`） | 清单类小文件：地址清单（镜像、加密直连地址与 DoH、TMDB 图片入口、GitHub 下载镜像、一起看的代理、工单服务地址，合在 `endpoints.json` 一份里）、BT 屏蔽规则、加密的应用配置 | 推上去后应用下次检查时取到；jsDelivr 的 testingcf 与 gcore 节点有最长 12 小时的边缘缓存（主动刷新只有 cdn 节点认） |
+| 本项目仓库的清单分支 `lists`（`GitHubFileSources.LISTS_BRANCH`） | 清单类小文件：地址清单（镜像、加密直连地址与 DoH、TMDB 图片入口、GitHub 下载镜像、一起看的代理、工单服务地址、Bangumi 服务状态站，合在 `endpoints.json` 一份里）、BT 屏蔽规则、加密的应用配置 | 推上去后应用下次检查时取到；jsDelivr 的 testingcf 与 gcore 节点有最长 12 小时的边缘缓存（主动刷新只有 cdn 节点认） |
 | 本项目仓库的 release 附件 | 要马上生效的：加密通知（release `notices` 的 `notices.txt`） | 附件没有 jsDelivr 缓存，改了下次取就是新的（上传后 GitHub 的下载地址要几十秒才指向新附件）。取之前先问 GitHub 接口附件换没换（只读信息，不算附件的下载），换了才下；下的时候带 ETag，原地址和下载镜像都转回 GitHub 的 ETag、认 `If-None-Match` |
 | 数据仓库（`bangumi-sequel-seasons`、`bangumi-tmdb-map`）的 main | 工作流每天生成的数据表：系列关系图、推荐目录、TMDB 对应表 | 工作流推上去后下次检查时取到 |
 
@@ -33,7 +33,7 @@
 
 | 文件 | 类 | 过期 / 检查 / 回到前台 |
 |---|---|---|
-| 清单分支上的地址清单 `endpoints.json`（7 节） | `RepoHostedListFile.endpoints`（应用里一份）+ 各节的 `RepoHostedList`（`BangumiMirrorListRepository`、`TmdbImageEndpoints`、`GitHubDownloadMirrors`、`BangumiEchDohList`、`BangumiEchAddressList`、`TogetherBrokerList`、`FeedbackTicketEndpoints`） | 24 小时 / 每小时 / — |
+| 清单分支上的地址清单 `endpoints.json`（8 节） | `RepoHostedListFile.endpoints`（应用里一份）+ 各节的 `RepoHostedList`（`BangumiMirrorListRepository`、`TmdbImageEndpoints`、`GitHubDownloadMirrors`、`BangumiEchDohList`、`BangumiEchAddressList`、`TogetherBrokerList`、`FeedbackTicketEndpoints`、`BangumiStatusPage`） | 24 小时 / 每小时 / — |
 | 对应表仓库的反馈入口 `report-endpoints.json` | 不分节的 `RepoHostedListFile` + `RepoHostedList`（`SubjectFeedbackService`，`main` 分支；那边部署中转的工作流自己写这份，所以不并进 `endpoints.json`） | 24 小时 / 每小时 / — |
 | 加密的应用配置 `app-config.txt` | `RemoteAppConfigRepository` | 24 小时 / 每小时 / 1 小时 |
 | 加密通知 `notices.txt` | `SealedNoticesRepository`（先问接口 `releases/tags/notices` 附件的编号与上传时刻，和存下的一样就不下；换了、或接口问不了才下附件，下附件带上次那个入口给的 ETag，回 304 不下，问不了接口的设备也只在通知真改了时才下整份；问接口时 release 的说明文字跟着回来，交给工单的门铃（`FeedbackBells`：维护者回复或关单后，有开着的单的设备看到自己那行就去取回复，见 `tools/ticket-worker/README.md`）；附件刚换两分钟内下到的不记编号、下次照样下；冷启动一定取：上次取到的时刻只记在进程里；开着的电视一小时左右收到；自动检查更新也是应用在前台时每 10 分钟看一眼、离上次超过 1 小时才查、回到前台也看，冷启动一定查，见 `UpdateNotifier`） | 1 小时 / 10 分钟 / 1 小时；从别的页退回首页时离上次超过 10 分钟也取（`TvWhatsNew.refreshNoticesOnReturnHome`） |
