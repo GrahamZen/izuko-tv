@@ -1168,6 +1168,7 @@
     <string name="comment_reply_unsupported">该评论不支持回复，仅可查看</string>
     <string name="comment_image_unavailable">图片已失效或无法访问</string>
     <string name="subject_details_tv_error_back_hint">按返回键退出</string>
+    <string name="subject_details_refresh_failed_showing_cache">暂时无法从 Bangumi 刷新，显示的是之前保存的内容</string>
     <string name="subject_details_tv_no_episodes_title">暂时看不了</string>
     <string name="subject_details_tv_no_episodes_message">Bangumi 上这部作品的条目信息已过期，还没有录入分集，所以没法进入播放。等 Bangumi 补上分集后就能看了。</string>
     <string name="subject_details_tv_no_episodes_ok">知道了</string>
