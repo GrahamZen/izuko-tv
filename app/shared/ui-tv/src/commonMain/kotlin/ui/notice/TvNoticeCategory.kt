@@ -13,12 +13,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.ui.graphics.vector.ImageVector
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_notice_category_announcement
 import me.him188.ani.app.ui.lang.tv_notice_category_collection
 import me.him188.ani.app.ui.lang.tv_notice_category_feedback
+import me.him188.ani.app.ui.lang.tv_notice_category_service
 import me.him188.ani.app.ui.lang.tv_notice_category_update
 import org.jetbrains.compose.resources.StringResource
 
@@ -37,4 +39,7 @@ enum class TvNoticeCategory(val label: StringResource, val icon: ImageVector) {
 
     /** 收藏 (如本地收藏待处理) */
     Collection(Lang.tv_notice_category_collection, Icons.Rounded.Star),
+
+    /** 服务状态 (如 Bangumi 服务器故障) */
+    Service(Lang.tv_notice_category_service, Icons.Rounded.CloudOff),
 }

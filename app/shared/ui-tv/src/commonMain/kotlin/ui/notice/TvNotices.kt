@@ -101,6 +101,8 @@ object TvNotices {
         TvPendingCollectionsNotice,
         TvReleaseNotice,
         TvUpdateNotice,
+        TvBangumiOutageNotice,
+        TvBangumiRecoveredNotice,
     )
 
     /** 通知弹窗顶上「通知」之后的签 (见 [TvNoticeTab]): 加一个签在这里登记一行. 一个都没有时不画签, 照旧写标题. */

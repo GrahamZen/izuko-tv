@@ -22,9 +22,9 @@ import me.him188.ani.utils.platform.currentTimeMillis
  * 发往 Bangumi 的请求在各条线路上的情况, 由 [BangumiRoutingFeatureHandler] 记:
  * - 正在发的请求 (在客户端里排队、还没轮到上网的也算): 按域名数个数、最久的等了多久 —— 同一个域名并发有上限, 前面挂住的请求会让后面的一直排着;
  * - 最近 [WINDOW_MILLIS] 内每条线路成功 / 失败多少次, 最近 [MAX_FAILURES] 次失败的原因;
- * - 一个请求所有线路都失败的时刻 ([allFailed]).
+ * - 一个请求所有线路都失败的时刻 ([allFailed]), 所有线路都回 5xx 的时刻 ([serverErrors]).
  *
- * 网络体检的报告读 [snapshot], 自动网络体检听 [allFailed]. 只在内存里, 进程重启就清空.
+ * 网络体检的报告读 [snapshot], 自动网络体检听 [allFailed], 看 Bangumi 是不是自己出了故障的听这两个. 只在内存里, 进程重启就清空.
  */
 class BangumiRouteStats(
     private val now: () -> Long = { currentTimeMillis() },
@@ -64,6 +64,18 @@ class BangumiRouteStats(
 
     /** 所有线路都失败的请求, 每个一条. */
     val allFailed: SharedFlow<AllFailed> = _allFailed.asSharedFlow()
+
+    /** 一个请求所有线路都回了 5xx ([status] 是交出去的那个): Bangumi 自己出错, 不是连不上, 不算进 [allFailed]. */
+    class ServerError(val at: Long, val host: String, val path: String, val status: Int)
+
+    private val _serverErrors = MutableSharedFlow<ServerError>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** 所有线路都回 5xx 的请求, 每个一条 (看 Bangumi 是不是自己出了故障用, 见 BangumiOutageWatch). */
+    val serverErrors: SharedFlow<ServerError> = _serverErrors.asSharedFlow()
+
+    fun allRoutesServerError(host: String, path: String, status: Int) {
+        _serverErrors.tryEmit(ServerError(now(), host, pathPattern(path), status))
+    }
 
     /** 开始发一个请求, 返回的编号交给 [requestFinished]. */
     fun requestStarted(host: String): Long {

@@ -80,6 +80,9 @@ interface SettingsRepository {
     /** 工单服务地址清单的本地缓存, 见 `FeedbackTicketEndpoints`. */
     val ticketEndpointCache: Settings<RepoHostedListCache>
 
+    /** Bangumi 服务状态站地址清单的本地缓存, 见 `BangumiStatusPage`. */
+    val bangumiStatusHostCache: Settings<RepoHostedListCache>
+
     /** 这台电视提交过的反馈 (见 FeedbackRecordRepository). */
     val feedbackRecords: Settings<FeedbackRecords>
 
@@ -259,6 +262,11 @@ class PreferencesRepositoryImpl(
     )
     override val ticketEndpointCache: Settings<RepoHostedListCache> = SerializablePreference(
         "ticketEndpointCache",
+        RepoHostedListCache.serializer(),
+        default = { RepoHostedListCache.Default },
+    )
+    override val bangumiStatusHostCache: Settings<RepoHostedListCache> = SerializablePreference(
+        "bangumiStatusHostCache",
         RepoHostedListCache.serializer(),
         default = { RepoHostedListCache.Default },
     )
