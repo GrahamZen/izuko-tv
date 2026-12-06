@@ -287,7 +287,10 @@ class BangumiRoutingFeatureHandler(
             i++
         }
         // 全都不通: 把最后一次真正的失败 (5xx) 交出去, 让上层看到真实的错误; 只有连不上与回网页的, 当成连不上
-        if (lastCall != null) return lastCall
+        if (lastCall != null) {
+            stats?.allRoutesServerError(originalHost, request.url.encodedPath, lastCall.response.status.value)
+            return lastCall
+        }
         stats?.allRoutesFailed(originalHost, request.url.encodedPath, candidates, lastFailure?.summarizeForLog())
         throw IOException(
             "All bangumi endpoints failed for $originalHost" +
@@ -311,6 +314,7 @@ class BangumiRoutingFeatureHandler(
             throw e
         }
         recordAnswer(BangumiRoute.Origin, originalHost, request, started.elapsedNow(), call.response.status.value)
+        if (call.response.status.value >= 500) stats?.allRoutesServerError(originalHost, request.url.encodedPath, call.response.status.value)
         return call
     }
 
