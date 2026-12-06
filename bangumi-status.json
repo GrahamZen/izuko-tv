@@ -1,0 +1,7 @@
+{
+  "_comment": "Bangumi 服务状态站 (status.bgm.tv 跳转到的那个, 社区成员在多个地区探测). 应用连不上 Bangumi 时问它的 /api/status, 判断是不是 Bangumi 自己出了故障、要不要发「Bangumi 服务器故障」通知 (见 BangumiStatusPage). 站点改名、换域名改这里; 只写根地址 (https://…), 按顺序试.",
+  "hosts": [
+    "https://bgmstat.us",
+    "https://bgm-status.ry.mk"
+  ]
+}
