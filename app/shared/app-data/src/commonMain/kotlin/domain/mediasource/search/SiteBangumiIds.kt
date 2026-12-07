@@ -85,17 +85,18 @@ object SiteBangumiIds {
  * - 编号是别的条目的不是, 不开: 站点给同系列各季起的名字、别名常常分不清 (只差一个问号; 第二季的别名是第一季的名字), 编号分得清.
  * - 没给编号的照旧按名字认.
  *
- * [subjectId] 为 `null` (请求没有 Bangumi 条目) 时只按名字认.
+ * [subjectId] 为 `null` (请求没有 Bangumi 条目) 时只按名字认. [openTranslated] 同 [SubjectSearchPlan.pagesToOpen].
  */
 fun <T> SubjectSearchPlan.pagesToOpenBySiteBangumiId(
     pages: List<T>,
     subjectId: Int?,
     preferShorterName: Boolean,
+    openTranslated: Boolean = false,
     siteBangumiIdOf: (T) -> Int?,
     nameOf: (T) -> String,
     withName: (T, String) -> T,
 ): List<T> {
-    if (subjectId == null) return pagesToOpen(pages, preferShorterName, nameOf)
+    if (subjectId == null) return pagesToOpen(pages, preferShorterName, openTranslated, nameOf)
     val byId = pages.groupBy { page ->
         when (siteBangumiIdOf(page)) {
             null -> SiteIdMatch.NONE
@@ -115,7 +116,7 @@ fun <T> SubjectSearchPlan.pagesToOpenBySiteBangumiId(
                 "${other.size} are other subjects ${other.take(5).map { "${nameOf(it)}=${siteBangumiIdOf(it)}" }}"
         }
     }
-    return own + pagesToOpen(byId[SiteIdMatch.NONE].orEmpty(), preferShorterName, nameOf)
+    return own + pagesToOpen(byId[SiteIdMatch.NONE].orEmpty(), preferShorterName, openTranslated, nameOf)
 }
 
 private enum class SiteIdMatch { OWN, OTHER, NONE }

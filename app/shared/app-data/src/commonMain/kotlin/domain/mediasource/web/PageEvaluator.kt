@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.mediasource.web
 
+import me.him188.ani.app.domain.mediasource.search.TranslatedPages
 import me.him188.ani.app.domain.mediasource.web.format.SelectedChannelEpisodes
 import me.him188.ani.utils.xml.Document
 import me.him188.ani.utils.xml.Html
@@ -197,7 +198,8 @@ class PageEvaluator {
                 runCatching {
                     selectEpisodesImpl(document, expectation.subjectUrl, expectation.config)
                 }.getOrNull()
-                    ?.takeIf { it.episodes.isNotEmpty() } as T?
+                    ?.takeIf { it.episodes.isNotEmpty() }
+                    ?.copy(pageTitles = TranslatedPages.titlesOf(document)) as T?
             }
 
             // AnyContent 没有强解析信号, 只能在排除全部被挡特征后才算 Ok (规则 7).

@@ -32,6 +32,7 @@ import me.him188.ani.app.domain.mediasource.directapi.selectByPath
 import me.him188.ani.app.domain.mediasource.directapi.stringByPath
 import me.him188.ani.app.domain.mediasource.search.SiteBangumiIds
 import me.him188.ani.app.domain.mediasource.search.SubjectSearchPlan
+import me.him188.ani.app.domain.mediasource.search.TranslatedPages
 import me.him188.ani.app.domain.mediasource.toSimplifiedChinese
 import me.him188.ani.app.domain.mediasource.web.BlockedException
 import me.him188.ani.datasources.api.util.namedGroup
@@ -82,6 +83,9 @@ data class RuleEpisode(val name: String, val url: String)
 
 /** 一条线路. 站点没有线路名时 [name] 为 `null`. */
 data class RuleChannel(val name: String?, val episodes: List<RuleEpisode>)
+
+/** 详情段的结果: 线路与剧集, 条目页的标题 (段里第一次请求回来的页面的 `<title>`、`og:title`, 认中文译名的页用, 见 [TranslatedPages]). */
+class RuleDetail(val channels: List<RuleChannel>, val pageTitles: List<String>)
 
 /** 播放段的结果. */
 sealed interface RulePlayResult {
@@ -203,8 +207,12 @@ class RuleEngine(
     }
 
     /** 打开条目页, 返回线路与剧集. */
-    suspend fun detail(subjectUrl: String): List<RuleChannel> {
-        if (config.detail.isEmpty()) return emptyList()
+    suspend fun detail(subjectUrl: String): List<RuleChannel> = detailPage(subjectUrl).channels
+
+    /** 打开条目页, 返回线路与剧集及页面标题 ([RuleDetail]). */
+    suspend fun detailPage(subjectUrl: String): RuleDetail {
+        if (config.detail.isEmpty()) return RuleDetail(emptyList(), emptyList())
+        val stage = StageErrors()
         val state = runStage(
             "detail",
             config.detail,
@@ -214,8 +222,10 @@ class RuleEngine(
                 inputUrl = subjectUrl,
                 pageUrl = subjectUrl,
             ),
-        ) ?: return emptyList()
-        return state.channels.orEmpty()
+            stage,
+        )
+        val titles = stage.firstResponse?.let(TranslatedPages::titlesOfHtml).orEmpty()
+        return RuleDetail(state?.channels.orEmpty(), titles)
     }
 
     /** 从剧集页取视频地址. 只有 id 的剧集 ([episodeIdUrl]) 从 id 开始. */
@@ -291,6 +301,9 @@ class RuleEngine(
 
         /** 这一段最后一次请求回来的内容 (没取到地址时看站点是不是说了要登录) */
         var lastResponse: String? = null
+
+        /** 这一段第一次请求回来的内容 (详情段是条目页本身, 取页面标题) */
+        var firstResponse: String? = null
     }
 
     private suspend fun runStage(
@@ -475,6 +488,7 @@ class RuleEngine(
         val request = RuleHttpRequest(method.trim().uppercase().ifEmpty { "GET" }, RuleText.normalizeUrl(absolute), headers, bodyText, type)
         val response = http.request(request)
         errors.lastResponse = response.text
+        if (errors.firstResponse == null) errors.firstResponse = response.text
         if (response.status >= 500) throw RuleServerErrorException(response.status, request.url)
         if (response.status >= 400) return fail(label, "HTTP ${response.status} ${request.url}")
         val variables = if (cookieVariable.isBlank()) {
