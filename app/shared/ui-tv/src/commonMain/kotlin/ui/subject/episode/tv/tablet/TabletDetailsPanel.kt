@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.subject.episode.tv.tablet
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,6 +57,7 @@ import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
 import me.him188.ani.app.ui.subject.details.layout.TvPadCharactersSection
 import me.him188.ani.app.ui.subject.details.layout.TvPadStaffSection
 import me.him188.ani.app.ui.subject.details.layout.TvPadSummaryDialog
+import me.him188.ani.app.ui.subject.details.layout.TvTagChip
 import me.him188.ani.app.ui.subject.details.layout.rememberTvDetailsDisplaySummary
 import me.him188.ani.app.ui.subject.details.layout.subjectAliasesText
 import me.him188.ani.app.ui.subject.details.layout.subjectMetaLine
@@ -66,8 +67,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 /**
- * 这一部的详情 (视频下面「详情 ›」打开, 盖住右栏): 海报 + 名字 + 开播季度 + 评分 → 简介 (点了看全文) → 标签 → 角色 → 制作人员
- * (这两块同平板详情页, 横滑, 「查看全部」开画廊) → 打开完整详情页. 数据同播放器里的条目详情状态, 没到时转圈.
+ * 这一部的详情 (视频下面「详情 ›」打开, 盖住右栏): 海报 + 名字 + 开播季度 + 评分 → 简介 (点了看全文) → 标签 (点了按标签搜索, 同平板详情页)
+ * → 角色 → 制作人员 (这两块同平板详情页, 横滑, 「查看全部」开画廊) → 打开完整详情页. 数据同播放器里的条目详情状态, 没到时转圈.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -159,13 +160,7 @@ internal fun TabletDetailsPanel(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     info.tags.take(TABLET_DETAILS_MAX_TAGS).forEach { tag ->
-                        Text(
-                            tag.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
+                        TvTagChip(tag.name, Modifier.clickable { navigator.navigateSubjectSearch(tag.name) })
                     }
                 }
             }
@@ -189,7 +184,7 @@ internal fun TabletDetailsPanel(
                 aliases = subjectAliasesText(info),
                 meta = subjectMetaLine(info, mainEpisodeCount),
                 tags = info.tags,
-                onClickTag = {},
+                onClickTag = { navigator.navigateSubjectSearch(it.name) },
                 onDismiss = { showSummary = false },
             )
         }
