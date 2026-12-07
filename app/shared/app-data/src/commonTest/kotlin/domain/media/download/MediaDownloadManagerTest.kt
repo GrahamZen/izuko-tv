@@ -502,4 +502,48 @@ class MediaDownloadManagerTest {
         assertEquals<List<MediaCache>>(listOf(cache), deleted)
         assertEquals(emptyList(), storage.listFlow.value)
     }
+
+    @Test
+    fun `deleting a download also deletes the copy another storage holds for the same episode`() = runTest {
+        // 片库认下了一份、原缓存还没删: 同一集两边各有一条, 列表里只有一行
+        val downloads = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1), testDownload(2)) }
+        val library = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1), testDownload(3)) }
+        val manager = manager(downloads, library)
+        runCurrent()
+        val download = assertNotNull(manager.findDownload(testDownload(1).cacheId))
+        assertSame(downloads, download.storage)
+
+        assertTrue(manager.delete(download))
+        runCurrent()
+        assertEquals(listOf(testDownload(2).cacheId), downloads.listFlow.value.map { it.cacheId })
+        assertEquals(listOf(testDownload(3).cacheId), library.listFlow.value.map { it.cacheId })
+        assertNull(manager.findDownload(testDownload(1).cacheId), "the copy in the other storage is listed in its place")
+    }
+
+    @Test
+    fun `deleteDownload deletes every copy of a cache that is not listed yet`() = runTest {
+        val first = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1)) }
+        val second = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1)) }
+        val manager = manager(first, second)
+
+        assertTrue(manager.deleteDownload(testDownload(1)))
+        assertEquals(emptyList(), first.listFlow.value)
+        assertEquals(emptyList(), second.listFlow.value)
+    }
+
+    @Test
+    fun `deleting a download leaves storages without a copy alone`() = runTest {
+        val downloads = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1)) }
+        // BT 存储删除要拿它的锁: 没有这一集时不该去删
+        val other = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(2)) }
+        val unrelated = object : MediaCacheStorage by other {
+            override suspend fun deleteFirst(predicate: (MediaCache) -> Boolean): Boolean = error("deleted in a storage without the record")
+        }
+        val manager = manager(downloads, unrelated)
+        runCurrent()
+
+        assertTrue(manager.delete(assertNotNull(manager.findDownload(testDownload(1).cacheId))))
+        assertEquals(emptyList(), downloads.listFlow.value)
+        assertEquals(listOf(testDownload(2).cacheId), other.listFlow.value.map { it.cacheId })
+    }
 }

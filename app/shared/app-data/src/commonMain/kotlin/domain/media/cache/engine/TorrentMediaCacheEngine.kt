@@ -1078,6 +1078,9 @@ class TorrentMediaCacheEngine(
         return dir
     }
 
+    /** 启动清扫之前在存储的锁外等 BT 服务, 见 [awaitEngineForPruning] */
+    suspend fun <T> withEngineForPruning(block: suspend () -> T): T = awaitEngineForPruning(engineAccess, torrentEngine, "$this-prune", block)
+
     /** 启动恢复之后丢掉打开的种子里没有记录用着的文件, 见 [TorrentCacheInfoDao.discardFilesWithoutRecords]. */
     suspend fun discardFilesWithoutRecords(all: List<MediaCache>) {
         @OptIn(EnsureTorrentEngineIsAccessible::class)
