@@ -437,8 +437,8 @@ internal fun TouchSettingsStatusIcon(status: TvRowStatus, modifier: Modifier = M
 }
 
 /**
- * 一行的二维码: 网页的码不画 (点这一行就在浏览器里打开); 要另一台设备扫的 (网盘登录、传日志、只有控制台才有的项) 在选中这一行后画出来,
- * 码上下写状态与说明.
+ * 一行的二维码: 网页的码不画 (点这一行就在浏览器里打开); 要另一台设备扫的 (传日志、只有控制台才有的项) 在选中这一行后画出来,
+ * 码上下写状态与说明; 点码也在这台设备上打开.
  */
 @Composable
 private fun TouchSettingsQrBlock(qr: TvSettingsQr, selected: Boolean) {
@@ -453,8 +453,6 @@ private fun TouchSettingsQrBlock(qr: TvSettingsQr, selected: Boolean) {
                     quietZone = 16.dp,
                     foreground = Color.Black,
                     background = Color.White,
-                    // 控制台的码点了在本机打开; 别的 (登录码) 要另一台设备扫
-                    openOnTap = qr.console != null,
                 )
             }
             if (qr.caption.isNotEmpty()) Text(qr.caption)
