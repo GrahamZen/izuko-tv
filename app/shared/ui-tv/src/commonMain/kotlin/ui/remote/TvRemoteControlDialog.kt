@@ -255,7 +255,7 @@ fun TvRemoteLoginCard(modifier: Modifier = Modifier) {
  * 动作面板那边背后是半透明玻璃, 透过来的图案会干扰扫码.
  */
 @Composable
-internal fun RemoteQrCode(url: String?, size: Dp, quietZone: Dp, openOnTap: Boolean = true) {
+internal fun RemoteQrCode(url: String?, size: Dp, quietZone: Dp, openOnTap: Boolean = true, onTap: (() -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     val darkTheme = scheme.surface.luminance() < 0.5f
     if (url != null) {
@@ -266,6 +266,7 @@ internal fun RemoteQrCode(url: String?, size: Dp, quietZone: Dp, openOnTap: Bool
             foreground = if (darkTheme) scheme.onPrimary else scheme.onPrimaryContainer,
             background = if (darkTheme) scheme.primary else scheme.primaryContainer,
             openOnTap = openOnTap,
+            onTap = onTap,
         )
     } else {
         Box(
