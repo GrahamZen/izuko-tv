@@ -396,9 +396,12 @@ internal object RemoteFeedback {
     private fun localTime(millis: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
 }
 
+/** 反馈的图标 (对话气泡里一个感叹号): 设置分类列表那一行与顶栏的按钮用. */
+private const val FEEDBACK_ICON_PATH = "M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 12h-2v-2h2v2zm0-4h-2V6h2v4z"
+
 /** 设置标签分类列表里「反馈」那一行. */
 internal const val FEEDBACK_SET_ROW =
-    """<button type="button" class="set-nav-row" data-group="feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 12h-2v-2h2v2zm0-4h-2V6h2v4z"/></svg><span class="set-nav-txt"><b>反馈</b><small>故障反馈，以及标题 logo、对应作品修正的处理进度</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>"""
+    """<button type="button" class="set-nav-row" data-group="feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="$FEEDBACK_ICON_PATH"/></svg><span class="set-nav-txt"><b>反馈</b><small>故障反馈，以及标题 logo、对应作品修正的处理进度</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>"""
 
 /** 「反馈」那一组的容器, 卡片由 [FEEDBACK_SCRIPT] 画 (详情页、「＋」菜单、录制条挂在 body 下). */
 internal const val FEEDBACK_SET_GROUP =
@@ -486,13 +489,25 @@ internal val FEEDBACK_STYLE = """
 /**
  * 「反馈」那一组: 写反馈 (文字 + 「＋」里的附件: 现场录制、性能报告、照片) 与「我的反馈」列表 (一条一行, 点开是会话式的详情页,
  * 能接着补充). 现场录制时底部浮一条录制条, 切到别的标签也在, 录满上限自动结束. 照片在手机上压缩后再传, 太大的提示传不了.
- * 进这一组时读一次 (`window.loadFeedback`, 由 SETTINGS_SCRIPT 调), 读完清掉「有新回复」; 页面打开时也读一次 (分类行的提示、录制条);
+ * 从哪个标签都能进: 顶栏铃铛与「?」之间的「反馈」按钮 (有新回复时带红点), 或设置分类列表里「反馈」那一行.
+ * 进这一组时读一次 (`window.loadFeedback`, 由 SETTINGS_SCRIPT 调), 读完清掉「有新回复」; 页面打开时也读一次 (顶栏的红点、分类行的提示、录制条);
  * 录制中、附件在传时隔几秒再读.
  */
 internal val FEEDBACK_SCRIPT = """
 (function () {
   var box = document.getElementById('set-feedback');
   if (!box) return;
+  // 顶栏的「反馈」(铃铛与「?」之间): 点了进设置里的这一组; 有新回复时带红点, 进过这一组就灭 (同分类行的「有新回复」)
+  var headBtn = document.createElement('button');
+  headBtn.type = 'button';
+  headBtn.className = 'head-btn';
+  headBtn.id = 'feedback-btn';
+  headBtn.setAttribute('aria-label', T('反馈'));
+  headBtn.title = T('反馈');
+  headBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="$FEEDBACK_ICON_PATH"/></svg><span class="head-dot" hidden></span>';
+  document.querySelector('header').insertBefore(headBtn, document.getElementById('help-btn'));
+  var headDot = headBtn.querySelector('.head-dot');
+  headBtn.addEventListener('click', function () { window.goSetGroup('feedback'); });
   var KIND = { TICKET: T('故障工单'), LOGO: T('标题 logo'), ENTRY: T('对应作品') };
   var STATE = { OPEN: T('处理中'), ACCEPTED: T('已采纳'), REJECTED: T('未采纳'), CLOSED: T('已结束') };
   var TICKET_STATE = { OPEN: T('处理中'), ACCEPTED: T('已解决'), REJECTED: T('不处理'), CLOSED: T('已结束') };
@@ -725,6 +740,7 @@ internal val FEEDBACK_SCRIPT = """
     var items = d.items || [];
     var open = items.filter(function (x) { return x.state === 'OPEN'; }).length;
     var unread = items.filter(function (x) { return x.unread; }).length;
+    headDot.hidden = !unread || seen;
     window.setNote('feedback', 0, unread ? T('有新回复') : d.recording ? T('正在现场录制') : open ? T('{0} 条处理中', open) : '', !!unread || !!d.recording);
     recBase = d.recording ? { target: d.recording.target, elapsed: d.recording.elapsed, at: Date.now(), max: (d.limits || {}).recordMs || 300000 } : null;
     // 写到一半的文字存在电视的草稿里: 这个页面还没取过的那几张单从电视上取 (刷新、换手机都接得上); 取过之后以这边输入的为准
@@ -950,7 +966,7 @@ internal val FEEDBACK_SCRIPT = """
   }
   document.addEventListener('visibilitychange', function () { if (document.hidden) flushTexts(); });
   window.addEventListener('pagehide', flushTexts);
-  window.loadFeedback = function () { seen = true; load(); };
+  window.loadFeedback = function () { seen = true; headDot.hidden = true; load(); };
   load();
 })();
 """.trimIndent()
