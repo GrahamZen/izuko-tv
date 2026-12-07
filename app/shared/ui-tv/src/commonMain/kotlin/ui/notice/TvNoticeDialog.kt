@@ -1024,8 +1024,8 @@ private fun TvNoticeCardBlock(card: TvNoticeCard) {
 }
 
 /**
- * 正文里的二维码 ([TvNoticeQr]): 有标题的码在左、字在右; 没标题的码下写一行. 外部链接 ([TvNoticeQr.openOnTouch]) 在触屏上是一颗在浏览器里打开的按钮.
- * 还没有码 (url 为 null) 时只写字.
+ * 正文里的二维码 ([TvNoticeQr]): 有标题的码在左、字在右; 没标题的码下写一行. 外部链接 ([TvNoticeQr.openOnTouch]) 在触屏上是一颗在浏览器里打开的按钮;
+ * 别的码在触屏上照样画 (给另一台手机扫), 点码也在这台设备上打开. 还没有码 (url 为 null) 时只写字.
  */
 @Composable
 private fun TvNoticeQrBlock(qr: TvNoticeQr, touch: Boolean) {
@@ -1046,14 +1046,14 @@ private fun TvNoticeQrBlock(qr: TvNoticeQr, touch: Boolean) {
     }
     if (qr.title == null) {
         Column(Modifier.padding(top = 8.dp).testTag(TV_NOTICE_LINK_TAG), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (url != null) RemoteQrCode(url, TV_NOTICE_LINK_QR_SIZE, TV_NOTICE_LINK_QR_QUIET_ZONE, openOnTap = false)
+            if (url != null) RemoteQrCode(url, TV_NOTICE_LINK_QR_SIZE, TV_NOTICE_LINK_QR_QUIET_ZONE)
             qr.caption?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
             qr.status?.let { TvNoticeStatusLine(it, qr.statusTone) }
         }
         return
     }
     Row(Modifier.testTag(TV_NOTICE_LINK_TAG), verticalAlignment = Alignment.CenterVertically) {
-        RemoteQrCode(url, TV_NOTICE_QR_SIZE, TV_NOTICE_QR_QUIET_ZONE, openOnTap = false)
+        RemoteQrCode(url, TV_NOTICE_QR_SIZE, TV_NOTICE_QR_QUIET_ZONE)
         Spacer(Modifier.width(20.dp))
         Column(Modifier.weight(1f)) {
             Text(qr.title, style = MaterialTheme.typography.titleMedium)
