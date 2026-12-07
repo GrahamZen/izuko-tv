@@ -111,7 +111,8 @@ data class TvNoticeParagraph(
  * - 有 [title]: 码在左, 右边竖排 [title] (大字)、[caption]、[status] (点 + 字, 颜色见 [statusTone]), 整块与码垂直居中;
  * - 没有 [title]: 码下面写 [caption] (如外部链接上的字).
  *
- * [openOnTouch] = 这是一个外部链接: 触屏上不画码, 画一颗在浏览器里打开的按钮 (控制台上是一个链接); false 的码在触屏上照样画 (给另一台手机扫).
+ * [openOnTouch] = 这是一个外部链接: 触屏上不画码, 画一颗在浏览器里打开的按钮 (控制台上是一个链接); false 的码在触屏上照样画 (给另一台手机扫),
+ * 点码也在这台设备上打开.
  * [console] = 这是控制台的码 (扫了打开这台设备的控制台): 没有控制台的平台不画这一块.
  */
 @Immutable
