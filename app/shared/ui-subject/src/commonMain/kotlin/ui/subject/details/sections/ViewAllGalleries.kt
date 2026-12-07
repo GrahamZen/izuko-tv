@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,8 +65,11 @@ import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.focus.TV_SCROLL_STIFFNESS
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.TV_FOCUS_LIFT_SCALE
 import me.him188.ani.app.ui.foundation.tv.TvImageZoomState
 import me.him188.ani.app.ui.foundation.tv.tvCardTextInset
+import me.him188.ani.app.ui.foundation.tv.tvFocusLift
+import me.him188.ani.app.ui.foundation.tv.tvFocusLiftShadowColor
 import me.him188.ani.app.ui.foundation.tv.tvFocusableCard
 import me.him188.ani.app.ui.foundation.tvLongPressKey
 import me.him188.ani.app.ui.foundation.widgets.ANI_SCROLL_FADE
@@ -483,7 +487,10 @@ private fun GalleryBadge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 作品画廊的一张: 2:3 海报 + 番名 + 一行小字 (遥控器上聚焦描边, 同人物页的作品卡). [item] 为 null = 分页还没到的占位. */
+/**
+ * 作品画廊的一张: 2:3 海报 + 番名 + 一行小字. [item] 为 null = 分页还没到的占位.
+ * 遥控器上聚焦描边 (同人物页的作品卡, 见 [tvFocusableCard]); 平板 (触屏) 上聚焦时海报整张抬起、字往下让开 (同海报墙卡, 见 [tvFocusLift]).
+ */
 @Composable
 private fun GalleryPosterCell(
     item: PosterRowItem?,
@@ -492,36 +499,53 @@ private fun GalleryPosterCell(
     modifier: Modifier = Modifier,
 ) {
     val textInset = tvCardTextInset()
+    val touch = LocalTvTouchInputEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val lift by animateFloatAsState(
+        targetValue = if (touch && focused) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = TV_SCROLL_STIFFNESS),
+        label = "galleryPosterLift",
+    )
+    val coverShape = RoundedCornerShape(8.dp)
+    val shadowColor = tvFocusLiftShadowColor()
+    val coverHeight = width / COVER_WIDTH_TO_HEIGHT_RATIO
     Column(
-        modifier.width(width).tvFocusableCard(onClick, enabled = item != null),
+        modifier.width(width).tvFocusableCard(onClick, interactionSource = interactionSource, enabled = item != null),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
-                .clip(RoundedCornerShape(8.dp))
+                .tvFocusLift({ lift }, coverShape, shadowColor)
                 .background(tvPeoplePlaceholderColor()),
         ) {
             item?.imageUrl?.let { AvatarImage(it, Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO), contentScale = ContentScale.Crop) }
         }
-        Text(
-            item?.title.orEmpty(),
-            Modifier.padding(horizontal = textInset),
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = if (item?.subtitle == null) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        item?.subtitle?.let {
+        // 海报绕中心放大, 下缘多伸出 封面高 × (倍数 − 1) / 2: 字跟着往下让, 字号不变
+        Column(
+            Modifier.graphicsLayer { translationY = coverHeight.toPx() * (TV_FOCUS_LIFT_SCALE - 1f) / 2f * lift },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
-                it,
+                item?.title.orEmpty(),
                 Modifier.padding(horizontal = textInset),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = if (item?.subtitle == null) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            item?.subtitle?.let {
+                Text(
+                    it,
+                    Modifier.padding(horizontal = textInset),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

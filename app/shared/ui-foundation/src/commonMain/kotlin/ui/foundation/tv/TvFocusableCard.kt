@@ -39,6 +39,9 @@ import me.him188.ani.app.ui.foundation.ifThen
  *  - **焦点驱动 (TV)**: 画 [tvFocusRing] 描边, 并**关掉 indication 的焦点状态层** —— 那是一块
  *    半透明高亮, 压在封面图上几乎分辨不出是哪张卡拿了焦点 (遥控器每按一下都要找焦点在哪);
  *    两者叠加则是两层特效. 按压反馈由 indication 负责的部分不受影响.
+ *  - **焦点驱动跑在触摸屏上 (平板, [LocalTvTouchInputEnabled])**: 点即聚焦照旧, 但不画描边、不留文字内缩、
+ *    不按圆角裁 (这里没有涟漪要裁) —— 平板上卡片聚焦是封面整张抬起 (见 [tvFocusLift]), 由卡片挂在自己的封面上,
+ *    抬起的封面与投影要伸出卡片的边.
  *  - **触摸/指针**: 原样保留涟漪, 不画描边, 不留文字内缩.
  *
  * ## 用法
@@ -64,11 +67,13 @@ fun Modifier.tvFocusableCard(
     enabled: Boolean = true,
 ): Modifier {
     val focusDriven = LocalAniUiBehavior.current.focusDrivenNavigation
+    val ring = tvCardFocusRing()
     val source = interactionSource ?: remember { MutableInteractionSource() }
     return this
         // 描边必须在 clip 之前, 否则被卡片自己的圆角裁掉一半
-        .tvFocusRing(cornerRadius, enabled = focusDriven)
-        .clip(RoundedCornerShape(cornerRadius))
+        .tvFocusRing(cornerRadius, enabled = ring)
+        // 焦点驱动的平板上不裁: 没有涟漪, 抬起的封面与投影要伸出卡片 (见类注释)
+        .ifThen(!focusDriven || ring) { clip(RoundedCornerShape(cornerRadius)) }
         // 点即聚焦只给焦点驱动的电视界面; 触屏上照上游写法的页面点一下就打开 (同上游)
         .ifThen(focusDriven) { tvTouchFocusOnTap() }
         .clickable(
@@ -77,11 +82,17 @@ fun Modifier.tvFocusableCard(
             enabled = enabled,
             onClick = onClick,
         )
-        .padding(bottom = if (focusDriven && insetBottomForText) TvFocusRing.TextInset else 0.dp)
+        .padding(bottom = if (ring && insetBottomForText) TvFocusRing.TextInset else 0.dp)
 }
 
+/** 卡片聚焦画不画描边: 只在遥控器操作的电视界面画 (焦点驱动且不是触摸屏), 见 [tvFocusableCard] 的各形态. */
+@Composable
+@ReadOnlyComposable
+private fun tvCardFocusRing(): Boolean =
+    LocalAniUiBehavior.current.focusDrivenNavigation && !LocalTvTouchInputEnabled.current
+
 /**
- * 卡内文字的横向内缩量: 焦点驱动形态下避让描边, 其余形态为 0.
+ * 卡内文字的横向内缩量: 画描边时 (遥控器操作的电视界面) 避让描边, 其余形态为 0.
  *
  * 与 [tvFocusableCard] 底部留的那一份同源 —— 两处必须同时有或同时没有, 否则聚焦时描边压在
  * 左右两端的字上 (只留了底部) 或标题莫名比封面窄 (只留了横向).
@@ -89,7 +100,7 @@ fun Modifier.tvFocusableCard(
 @Composable
 @ReadOnlyComposable
 fun tvCardTextInset(): Dp =
-    if (LocalAniUiBehavior.current.focusDrivenNavigation) TvFocusRing.TextInset else 0.dp
+    if (tvCardFocusRing()) TvFocusRing.TextInset else 0.dp
 
 /**
  * 横滑卡的默认圆角.

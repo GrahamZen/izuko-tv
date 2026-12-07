@@ -17,6 +17,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -78,6 +79,7 @@ data class TvNativeMonogramStyle(
     val subtitleIdleAlpha: Float,
     val initials: TvNativeTextStyle,
     val focusScale: Float,
+    /** 聚焦时圆上那圈细环的线宽; 0 = 不画环 (平板, 圆抬起代替, 见 [focusedElevationPx]). */
     val ringWidthPx: Float,
     val ringColor: Int,
     /** 首字格与「查看全部」的圆底. */
@@ -99,6 +101,12 @@ data class TvNativeMonogramStyle(
     val badge: TvNativeMonogramBadgeStyle? = null,
     /** 格宽: 两行字按它排, 圆在格里水平居中. 平时同圆的直径; 平板的「查看全部」画廊圆比格窄 (见 forTouchGallery). */
     val cellWidthPx: Int = sizePx,
+    /**
+     * 聚焦时圆抬起的高度 (系统阴影, 按圆投, 颜色 [shadowColor]); 0 = 不抬. 平板上聚焦是圆抬起 (同海报墙卡的抬起, 见 forTouchGallery),
+     * 电视上是放大加细环.
+     */
+    val focusedElevationPx: Float = 0f,
+    val shadowColor: Int = Color.BLACK,
 ) {
     /** 一格的高: 圆 + 间距 + 两行字. */
     val cellHeightPx: Int get() = sizePx + textGapPx + name.lineHeightPx + lineGapPx + subtitle.lineHeightPx
@@ -122,15 +130,15 @@ data class TvNativeMonogramBadgeStyle(
 /**
  * 演职人员的圆头像格 (Apple 管这个形态叫 Monogram): 圆 + 姓名 + 一行副标题, 居中竖排, 没有卡片底板. 聚焦时**只放大圆** (绕圆心,
  * 不占布局, 邻居不动) 并描一圈主题色细环, 两行字不放大、跟着圆的下缘下移; 副标题聚焦时提亮. 取值的出处见 Compose 版
- * (PersonMonogramCell / TvMonogramLockup).
+ * (PersonMonogramCell / TvMonogramLockup). 平板上不画环, 圆放大并抬起投影 ([TvNativeMonogramStyle.focusedElevationPx]).
  *
- * 聚焦效果由状态动画推一个聚焦程度 [focusProgress] (0..1), 只动 RenderNode 属性 (缩放、位移、环的透明度), 不重录内容.
+ * 聚焦效果由状态动画推一个聚焦程度 [focusProgress] (0..1), 只动 RenderNode 属性 (缩放、位移、环的透明度、圆的高度), 不重录内容.
  * 绑定 null = 数据没到的占位格: 灰圆 + 两条字位, 照样可聚焦 (数据在路上时焦点停在这里, 到了原地换成真数据).
  */
 @SuppressLint("ViewConstructor")
 class TvNativeMonogramCardView(context: Context, private val style: TvNativeMonogramStyle) : FrameLayout(context) {
     private val circle = TvNativeMonogramCircleView(context, style)
-    private val ring = TvNativeMonogramRingView(context, style)
+    private val ring = if (style.ringWidthPx > 0f) TvNativeMonogramRingView(context, style) else null
     private val label = TvNativeMonogramLabelView(context)
     private val name = TvNativeTextView(context)
     private val subtitle = TvNativeTextView(context)
@@ -189,7 +197,16 @@ class TvNativeMonogramCardView(context: Context, private val style: TvNativeMono
         clipChildren = false
         clipToPadding = false
         addView(circle, LayoutParams(style.sizePx, style.sizePx, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        addView(ring, LayoutParams(style.sizePx, style.sizePx, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        ring?.let { addView(it, LayoutParams(style.sizePx, style.sizePx, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
+        if (style.focusedElevationPx > 0f) {
+            if (Build.VERSION.SDK_INT >= 28) {
+                circle.outlineAmbientShadowColor = style.shadowColor
+                circle.outlineSpotShadowColor = style.shadowColor
+            }
+            // 圆抬起后按高度排在后面画, 它的投影会盖住下面的字与压在圆下缘的标签: 字与标签垫得比圆抬到最高还高一点
+            label.translationZ = style.focusedElevationPx + 1f
+            badge?.translationZ = style.focusedElevationPx + 1f
+        }
         label.orientation = LinearLayout.VERTICAL
         label.addView(name, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, style.name.lineHeightPx))
         label.addView(
@@ -282,9 +299,12 @@ class TvNativeMonogramCardView(context: Context, private val style: TvNativeMono
         val s = 1f + (style.focusScale - 1f) * p
         circle.scaleX = s
         circle.scaleY = s
-        ring.scaleX = s
-        ring.scaleY = s
-        ring.alpha = p
+        circle.elevation = style.focusedElevationPx * p
+        ring?.let {
+            it.scaleX = s
+            it.scaleY = s
+            it.alpha = p
+        }
         // 圆绕圆心放大, 下缘位移 = 半径 × (倍数 − 1); 字号不变. 标签同字: 不放大, 跟着圆的下缘走
         label.translationY = style.sizePx / 2f * (s - 1f)
         badge?.translationY = label.translationY

@@ -517,11 +517,11 @@ internal val TV_POSTER_WALL_IDLE_SHADOW_LIGHT = Color.Black.copy(alpha = 0.2f)
 internal val TV_POSTER_WALL_IDLE_SHADOW_OFFSET_Y = 2.dp
 internal val TV_POSTER_WALL_IDLE_SHADOW_BLUR = 6.dp
 
-/** 卡片聚焦时的高度: 抬起来的一大片软影 (Apple TV App 聚焦阴影下移 40 pt、模糊 50 pt; 系统阴影 20 dp 时模糊约 28 dp、下移约 10 dp). */
-internal val TV_POSTER_WALL_FOCUSED_ELEVATION = 20.dp
+/** 卡片聚焦时的高度: 抬起式示焦那一大片软影 (取值与出处见 [TV_FOCUS_LIFT_ELEVATION]). */
+internal val TV_POSTER_WALL_FOCUSED_ELEVATION = TV_FOCUS_LIFT_ELEVATION
 
-/** 浅色档的阴影色: 浅底上投影显得重, 透明度减半 (Apple 浅色表里文字阴影也比深色轻一半以上). */
-internal val TV_POSTER_WALL_SHADOW_COLOR_LIGHT = Color.Black.copy(alpha = 0.5f)
+/** 浅色档的阴影色 (见 [TV_FOCUS_LIFT_SHADOW_LIGHT]). */
+internal val TV_POSTER_WALL_SHADOW_COLOR_LIGHT = TV_FOCUS_LIFT_SHADOW_LIGHT
 
 /** 玻璃边的不透明度: Apple TV App 卡片描边用的 hairline 色, 深色下是 8% 白. */
 internal const val TV_POSTER_WALL_OUTLINE_ALPHA = 0.08f
