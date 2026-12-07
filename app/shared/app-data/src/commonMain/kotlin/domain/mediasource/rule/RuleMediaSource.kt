@@ -63,7 +63,9 @@ import me.him188.ani.app.domain.mediasource.rememberedKeywords
 import me.him188.ani.app.domain.mediasource.search.SiteSearchMemory
 import me.him188.ani.app.domain.mediasource.search.SubjectMatch
 import me.him188.ani.app.domain.mediasource.search.SubjectSearchPlan
+import me.him188.ani.app.domain.mediasource.search.TranslatedPages
 import me.him188.ani.app.domain.mediasource.search.keywordStyle
+import me.him188.ani.app.domain.mediasource.search.nameAfterPageTitles
 import me.him188.ani.app.domain.mediasource.search.pagesToOpenBySiteBangumiId
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
 import me.him188.ani.app.domain.mediasource.web.asEpisodesOf
@@ -449,6 +451,13 @@ class RuleMediaSource(
     /** 搜一个关键词的结果; [allPagesLoaded] 为 false 时有条目页没取到 (出错), 「没搜到」不作数. */
     private class OnlineSearchResult(val media: List<DefaultMedia>, val allPagesLoaded: Boolean)
 
+    /** 打开的一个条目页: 条目 (名字可能已按页面标题换成这一部的), 全部剧集, 这一页的资源 */
+    private data class OpenedSubjectPage(
+        val subject: WebSearchSubjectInfo,
+        val episodes: List<WebSearchEpisodeInfo>,
+        val media: List<DefaultMedia>,
+    )
+
     /**
      * 向站点搜 [keyword] (搜索计划改写好的词), 打开可能是这一部的条目 ([SubjectSearchPlan.pagesToOpen], 最多 [RuleConfig.maxSubjects] 个).
      * 站点回应先查跨条目共用的记忆 ([SiteSearchMemory]).
@@ -473,7 +482,7 @@ class RuleMediaSource(
         PlayTimeline.mark("search_results", "${info.displayName} '$keyword' ${subjects.size}")
         val siteBangumiIds = found.associate { it.url to it.bangumiId }
         val ordered = plan.pagesToOpenBySiteBangumiId(
-            subjects, subjectId, matchConfig.autoMatch.preferShorterName,
+            subjects, subjectId, matchConfig.autoMatch.preferShorterName, openTranslated = true,
             siteBangumiIdOf = { siteBangumiIds[it.fullUrl] }, nameOf = { it.name }, withName = { subject, name -> subject.copy(name = name) },
         ).take(rule.maxSubjects.coerceAtLeast(1))
         PlayTimeline.mark("pages_open", "${info.displayName} ${ordered.size}/${subjects.size}")
@@ -503,16 +512,20 @@ class RuleMediaSource(
                             null
                         }.also { PlayTimeline.mark("page_loaded", "${info.displayName} ${subject.name} ${it?.size ?: "失败"}") }
                             ?.let { episodes ->
-                                if (episodes.isEmpty()) return@let episodes to emptyList()
+                                if (episodes.isEmpty()) return@let OpenedSubjectPage(subject, episodes, emptyList())
+                                // 认中文译名才开的页按页面标题再认: 认出是这一部的换成这一部的名字, 认不出的不用 (见 TranslatedPages)
+                                val name = plan.nameAfterPageTitles(subject.name, subject.fullUrl)
+                                    ?: return@let OpenedSubjectPage(subject, emptyList(), emptyList())
+                                val opened = if (name == subject.name) subject else subject.copy(name = name)
                                 // 开完一页就写进搜索缓存, 再交出这一页的资源: 交出去的被选中后搜索可能马上被暂停 (取消),
                                 // 等全部页开完再写就写不上了, 下一集也就用不上这一页的缓存
                                 repository.addCache(
-                                    subjectId, mediaSourceId, query.subjectName, subject, episodes,
+                                    subjectId, mediaSourceId, query.subjectName, opened, episodes,
                                     sourceCacheTtl = rule.searchCacheTtlMillis.milliseconds,
                                 )
-                                val selected = selectorEngine.selectFilteredMedia(episodes, matchConfig, query, mediaSourceId, subject.name)
+                                val selected = selectorEngine.selectFilteredMedia(episodes, matchConfig, query, mediaSourceId, opened.name)
                                 if (selected.isNotEmpty()) scope?.emitEarly(selected)
-                                episodes to selected
+                                OpenedSubjectPage(opened, episodes, selected)
                             }
                     } finally {
                         gate.release()
@@ -521,8 +534,8 @@ class RuleMediaSource(
             }.awaitAll()
         }
         val media = buildList {
-            for ((subject, loaded) in ordered.zip(pages)) {
-                val (episodes, selected) = loaded ?: continue
+            for (loaded in pages) {
+                val (subject, episodes, selected) = loaded ?: continue
                 logger.info { "RuleMediaSource '$mediaSourceId': ${subject.fullUrl} -> ${episodes.size} episodes" }
                 if (episodes.isEmpty()) continue
                 // 这一页没有要的那一集时也留一条这个条目的资源, 关键词链靠它判断这个关键词搜到了名字对得上的条目
@@ -547,8 +560,9 @@ class RuleMediaSource(
         return selectorEngine.selectFilteredMedia(episodes, matchConfig, request.selectorSearchQuery(subjectName), mediaSourceId, subjectName)
     }
 
+    /** 一个条目页的全部剧集; 页面标题记进 [TranslatedPages] (认中文译名的页用) */
     private suspend fun episodesOf(subjectUrl: String): List<WebSearchEpisodeInfo> =
-        engine.detail(subjectUrl).flatMap { channel ->
+        engine.detailPage(subjectUrl).also { TranslatedPages.remember(subjectUrl, it.pageTitles) }.channels.flatMap { channel ->
             channel.episodes.map { episode ->
                 WebSearchEpisodeInfo(
                     channel = channel.name,

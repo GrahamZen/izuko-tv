@@ -78,6 +78,8 @@ data class SelectedChannelEpisodes(
      * `null` 表示该 format 不支持 channels, 或结果不是由 format 解析得到的.
      */
     val channelGroups: List<ChannelGroup>? = null,
+    /** 条目页的标题 (`<title>`、`og:title`), 认中文译名的页用 (见 search 包的 `TranslatedPages`); 不是从页面解析的为空. */
+    val pageTitles: List<String> = emptyList(),
 ) {
     /**
      * 页面上的一条播放列表.
