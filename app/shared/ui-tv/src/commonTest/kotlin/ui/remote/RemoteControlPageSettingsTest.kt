@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.remote
 
+import me.him188.ani.app.ui.settings.tv.TvFormPage
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -16,7 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 「设置」标签: 分类列表与各组卡片对得上; 清单登记的通用项 (见 [RemoteSettingsCatalog]) 按 page 有地方画,
+ * 「设置」标签: 分类列表与各组卡片对得上; 设置清单里的表单 (见 [RemoteSettingsForms]) 按 page 有地方画,
  * 并提交到 [RemoteSettings] 认的路径.
  */
 class RemoteControlPageSettingsTest {
@@ -46,8 +47,8 @@ class RemoteControlPageSettingsTest {
         assertEquals(
             mapOf(
                 "account" to listOf("set-profiles", "set-account", "set-history"),
-                "play" to listOf("set-generic", "set-dmfilter", "set-dmservers"),
-                "network" to listOf("set-proxy", "set-bangumi", "set-tmdb"),
+                "play" to listOf("set-forms-play", "set-dmservers"),
+                "network" to listOf("set-forms-network"),
                 "device" to listOf("set-look", "set-front", "set-keep"),
                 "feedback" to listOf("set-feedback"),
                 "maintain" to listOf("set-update", "set-logs", "set-perf", "set-backup", "set-migrate"),
@@ -68,34 +69,36 @@ class RemoteControlPageSettingsTest {
         val rows = Regex("""<button type="button" class="set-nav-row" data-group="(\w+)">""").findAll(debugPage).map { it.groupValues[1] }.toList()
         assertEquals("debug", rows.last())
         assertContains(debugPage, "<div class=\"set-group\" data-group=\"debug\" hidden>\n<h2 class=\"set-group-h\">调试</h2>\n<div id=\"set-debug\"></div>\n</div>")
-        assertContains(debugPage, "bindGeneric(dbgBox, 'api/settings/debug/set')")
+        assertContains(debugPage, "if (dbgBox) bindDebug(dbgBox);")
+        assertContains(debugPage, "post('api/settings/debug/set', { key: key, value: value })")
         assertFalse(page.contains("data-group=\"debug\""))
     }
 
-    /** 清单里的项按 page 分到播放与弹幕组与数据源标签的 BT 页, 两处都提交到同一个接口; 缓存放在哪、片库只在电视上改 (有引导), 不在清单里. */
+    /**
+     * 表单按 page 分到「播放与弹幕」「网络」两组与数据源标签的 BT 页: 每个 page 都有容器, 三处都提交到表单的两个接口;
+     * 缓存放在哪、片库只在电视上改 (有引导), 不在网页上.
+     */
     @Test
-    fun `catalog settings are rendered generically and saved through one endpoint`() {
-        for (box in listOf("set-generic", "src-bt")) assertContains(page, """<div id="$box"></div>""")
-        assertContains(page, "renderGeneric(d.generic)")
-        for (box in listOf("genBox", "btBox")) assertContains(page, "bindGeneric($box, 'api/settings/generic/set')")
-        val pages = RemoteSettingsCatalog.items.associate { it.key to it.page }
-        for (key in listOf("extraTrackers", "trackerSubscriptions", "peerIpBlackList", "peerIpRules", "peerIdRules", "peerClientRules")) {
-            assertEquals(RemoteSettingPage.Bt, pages[key], key)
+    fun `catalog forms are rendered by page and saved through the form endpoints`() {
+        val boxes = mapOf(TvFormPage.Play to "set-forms-play", TvFormPage.Network to "set-forms-network", TvFormPage.Bt to "src-bt")
+        assertEquals(TvFormPage.entries.toSet(), boxes.keys)
+        for ((formPage, box) in boxes) {
+            assertContains(page, """<div id="$box"></div>""")
+            assertContains(page, "${formPage.id}: document.getElementById('$box')")
+            assertContains(page, "bindForms(formBoxes.${formPage.id});")
         }
-        assertTrue("cacheLocation" !in pages && "mediaLibrary" !in pages)
+        assertContains(page, "renderForms(d.forms);")
+        assertContains(page, "post('api/settings/form/save', data)")
+        assertContains(page, "post('api/settings/form/action', { form: f.getAttribute('data-form'), action: b.getAttribute('data-faction') })")
+        // 密码框不回显已存的密码
+        assertContains(page, """'<input type="password" name="' + esc(x.id) + '" autocomplete="new-password"' + ph + '>'""")
         assertTrue("data-group=\"storage\"" !in page)
-        assertEquals(RemoteSettingPage.Play, pages["preferredAlliances"])
     }
 
-    /** PikPak 卡片随 `api/settings` 画, 提交到 RemotePikPakSettings 的接口; 设置备份走 RemoteSettingsBackup 的两个接口 */
+    /** 设置备份走 RemoteSettingsBackup 的两个接口 */
     @Test
-    fun `pikpak and backup cards use their endpoints`() {
+    fun `backup card uses its endpoints`() {
         assertContains(page, SETTINGS_EXTRAS_SCRIPT)
-        assertContains(page, "if (window.renderPikPak) window.renderPikPak(d.pikpak);")
-        assertContains(SETTINGS_EXTRAS_SCRIPT, "post('api/settings/pikpak', new FormData(e.target))")
-        assertContains(SETTINGS_EXTRAS_SCRIPT, "post('api/settings/pikpak/test', {})")
-        // 密码框不回显已存的密码
-        assertContains(SETTINGS_EXTRAS_SCRIPT, """<input type="password" name="password" autocomplete="new-password" placeholder="""")
         assertContains(SETTINGS_EXTRAS_SCRIPT, "getJson('${RemoteSettingsBackup.EXPORT_PATH}', 20000)")
         assertContains(SETTINGS_EXTRAS_SCRIPT, "fetchT('${RemoteSettingsBackup.IMPORT_PATH}', ")
         // 导入前先确认
@@ -107,7 +110,7 @@ class RemoteControlPageSettingsTest {
     fun `new card texts are translated`() {
         val keys = REMOTE_I18N_TABLE.map { it.zh }.toSet()
         val texts = Regex("""(?<![\w.])T\('([^']+)'""").findAll(SETTINGS_EXTRAS_SCRIPT).map { it.groupValues[1] }.toList()
-        assertTrue(texts.size > 10)
+        assertTrue(texts.size > 5)
         for (t in texts) assertTrue(t in keys, "没有译文：$t")
     }
 
