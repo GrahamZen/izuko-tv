@@ -26,28 +26,26 @@ import me.him188.ani.datasources.api.source.MediaSourceInfo
 import me.him188.ani.utils.ktor.ScopedHttpClient
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 
-class MediaSourceTextImportTest {
+/** [MediaSourceImporter.import]: 认不出的、导出的配置、部分导不进、规则地址下载失败. 解析的几种形状见 MediaSourceImporterParseTest. */
+class MediaSourceImporterTest {
     private val codec = createTestMediaSourceCodecManager()
 
     private fun rss(name: String) = """{"factoryId":"rss","version":1,"arguments":{"name":"$name","description":"","iconUrl":""}}"""
 
     private fun importer(sources: RecordingSources, download: suspend (String) -> String = { error("not used") }) =
-        MediaSourceTextImport(sources, codec, download)
+        MediaSourceImporter(sources, codec, download)
 
     @Test
     fun `text that is neither rules nor exported json is not recognized`() = runTest {
-        assertNull(importer(RecordingSources()).import("hello"))
+        assertEquals(MediaSourceImportResult.NotRecognized, importer(RecordingSources()).import("hello"))
     }
 
     @Test
     fun `exported sources are added as local sources`() = runTest {
         val sources = RecordingSources()
-        val result = assertNotNull(importer(sources).import("""{"mediaSources":[${rss("A")},${rss("B")}]}"""))
-        assertEquals(2, result.added)
-        assertEquals(emptyList(), result.failures)
+        val result = importer(sources).import("""{"mediaSources":[${rss("A")},${rss("B")}]}""")
+        assertEquals(MediaSourceImportResult.Done(2, emptyList()), result)
         assertEquals(listOf(FactoryId("rss"), FactoryId("rss")), sources.saves.map { it.factoryId })
     }
 
@@ -55,16 +53,14 @@ class MediaSourceTextImportTest {
     fun `unknown types are reported and the rest are still added`() = runTest {
         val sources = RecordingSources()
         val unknown = """{"factoryId":"unknown","version":1,"arguments":{}}"""
-        val result = assertNotNull(importer(sources).import("[${rss("A")},$unknown]"))
-        assertEquals(1, result.added)
-        assertEquals(listOf<MediaSourceTextImport.Failure>(MediaSourceTextImport.Failure.UnsupportedType("unknown")), result.failures)
+        val result = importer(sources).import("[${rss("A")},$unknown]")
+        assertEquals(MediaSourceImportResult.Done(1, listOf(MediaSourceImportFailure.UnsupportedType("unknown"))), result)
     }
 
     @Test
-    fun `an address that fails to download is reported`() = runTest {
-        val result = assertNotNull(importer(RecordingSources()) { error("offline") }.import("https://example.com/rules.json"))
-        assertEquals(0, result.added)
-        assertEquals(listOf<MediaSourceTextImport.Failure>(MediaSourceTextImport.Failure.Download("offline")), result.failures)
+    fun `a rule address that fails to download is reported`() = runTest {
+        val result = importer(RecordingSources()) { error("offline") }.import("https://example.com/rules.json")
+        assertEquals(MediaSourceImportResult.Done(0, listOf(MediaSourceImportFailure.Other("下载失败: offline"))), result)
     }
 
     private class RssFactory : MediaSourceFactory {

@@ -912,10 +912,10 @@
     <string name="settings_media_source_subscription_updating">更新中 %1$d/%2$d</string>
     <string name="settings_media_source_test_progress">已完成 %1$d/%2$d · 失敗 %3$d</string>
     <!-- 平板 / iPad 设置「添加数据源」里的导入配置 (同控制台的「导入 JSON」, 见 MediaSourceImporter) -->
-    <string name="settings_media_source_import">匯入設定（JSON）</string>
-    <string name="settings_media_source_import_description">貼上或選擇別處分享的資料源設定，單個、一組或訂閱內容都可以</string>
-    <string name="settings_media_source_import_title">匯入設定</string>
-    <string name="settings_media_source_import_hint">貼上別處複製的資料源設定（JSON），或選擇檔案。單個、一組或訂閱內容都可以，每個都新增為本機資料源。</string>
+    <string name="settings_media_source_import">匯入設定或規則</string>
+    <string name="settings_media_source_import_description">貼上或選擇別處分享的資料源設定，也可以是 AniBaka 規則或規則庫的位址</string>
+    <string name="settings_media_source_import_title">匯入設定或規則</string>
+    <string name="settings_media_source_import_hint">貼上資料源設定（JSON，單個、一組或訂閱內容）、AniBaka 規則，或規則與規則庫的位址，也可以選擇檔案。每一個都新增為本機資料源。</string>
     <string name="settings_media_source_import_paste">從剪貼簿貼上</string>
     <string name="settings_media_source_import_pick_file">選擇檔案</string>
     <string name="settings_media_source_import_placeholder">在這裡貼上</string>
@@ -927,7 +927,7 @@
     <string name="settings_media_source_import_done">已匯入 %1$d 個資料源</string>
     <string name="settings_media_source_import_none">沒有匯入任何資料源</string>
     <string name="settings_media_source_import_failures">%1$s；%2$d 個失敗：%3$s</string>
-    <string name="settings_media_source_import_not_recognized">不是有效的資料源設定</string>
+    <string name="settings_media_source_import_not_recognized">不是資料源設定，也不是 AniBaka 規則</string>
     <string name="settings_media_source_import_empty">裡面沒有資料源</string>
     <string name="settings_media_source_import_unsupported">不支援的類型 %1$s</string>
     <string name="settings_media_source_import_only_one">%1$s 只能有一個</string>
@@ -1459,18 +1459,6 @@
     <string name="touch_settings_log_send_description">手機連線與這台裝置相同的 Wi-Fi，點一下這一行出碼，掃碼下載日誌。選中別的行後連結失效。</string>
     <string name="touch_settings_login">登入 Bangumi</string>
     <string name="touch_settings_login_description">開啟登入頁，登入你的 Bangumi 帳號</string>
-    <string name="touch_settings_sources_import">匯入規則</string>
-    <string name="touch_settings_sources_import_description">貼上 AniBaka 規則、規則或規則庫的位址，或者匯出的資料源 JSON，每一個新建為一個資料源。</string>
-    <string name="touch_settings_sources_import_field">規則位址或 JSON</string>
-    <string name="touch_settings_sources_import_confirm">匯入</string>
-    <string name="touch_settings_sources_import_done">已匯入 %1$d 個資料源</string>
-    <string name="touch_settings_sources_import_partial">已匯入 %1$d 個資料源；%2$d 個失敗：%3$s</string>
-    <string name="touch_settings_sources_import_none">沒有匯入任何資料源：%1$s</string>
-    <string name="touch_settings_sources_import_empty">裡面沒有資料源</string>
-    <string name="touch_settings_sources_import_unknown">這不是 AniBaka 規則，也不是資料源 JSON</string>
-    <string name="touch_settings_sources_import_unsupported">不支援的類型 %1$s</string>
-    <string name="touch_settings_sources_import_single">%1$s 只能有一個</string>
-    <string name="touch_settings_sources_import_download_failed">下載失敗：%1$s</string>
     <string name="touch_settings_webdav_name">名稱</string>
     <string name="touch_settings_webdav_name_description">可以不填，預設叫 NAS</string>
     <string name="touch_settings_webdav_default_name">NAS</string>

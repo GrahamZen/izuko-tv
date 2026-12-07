@@ -1100,10 +1100,10 @@
     <string name="settings_media_source_subscription_updating">Updating %1$d/%2$d</string>
     <string name="settings_media_source_test_progress">Done %1$d/%2$d · Failed %3$d</string>
     <!-- 平板 / iPad 设置「添加数据源」里的导入配置 (同控制台的「导入 JSON」, 见 MediaSourceImporter) -->
-    <string name="settings_media_source_import">Import configuration (JSON)</string>
-    <string name="settings_media_source_import_description">Paste or choose a shared source configuration: a single source, a list or subscription content</string>
-    <string name="settings_media_source_import_title">Import configuration</string>
-    <string name="settings_media_source_import_hint">Paste a source configuration (JSON) copied from elsewhere, or choose a file. A single source, a list or subscription content all work; each one is added as a local source.</string>
+    <string name="settings_media_source_import">Import configuration or rules</string>
+    <string name="settings_media_source_import_description">Paste or choose a shared source configuration, AniBaka rules, or the address of a rule or rule library</string>
+    <string name="settings_media_source_import_title">Import configuration or rules</string>
+    <string name="settings_media_source_import_hint">Paste a source configuration (JSON: a single source, a list or subscription content), AniBaka rules, or the address of a rule or rule library, or choose a file. Each one is added as a local source.</string>
     <string name="settings_media_source_import_paste">Paste from clipboard</string>
     <string name="settings_media_source_import_pick_file">Choose file</string>
     <string name="settings_media_source_import_placeholder">Paste here</string>
@@ -1115,7 +1115,7 @@
     <string name="settings_media_source_import_done">Imported %1$d sources</string>
     <string name="settings_media_source_import_none">No sources were imported</string>
     <string name="settings_media_source_import_failures">%1$s; %2$d failed: %3$s</string>
-    <string name="settings_media_source_import_not_recognized">Not a valid source configuration</string>
+    <string name="settings_media_source_import_not_recognized">This is neither a source configuration nor AniBaka rules</string>
     <string name="settings_media_source_import_empty">It contains no sources</string>
     <string name="settings_media_source_import_unsupported">Unsupported type %1$s</string>
     <string name="settings_media_source_import_only_one">Only one %1$s is allowed</string>
@@ -1507,18 +1507,6 @@
     <string name="touch_settings_log_send_description">With your phone on the same Wi-Fi as this device, tap this row to show a code and scan it to download the logs. The link stops working once you select another row.</string>
     <string name="touch_settings_login">Sign in to Bangumi</string>
     <string name="touch_settings_login_description">Opens the sign-in page for your Bangumi account</string>
-    <string name="touch_settings_sources_import">Import rules</string>
-    <string name="touch_settings_sources_import_description">Paste AniBaka rules, the address of a rule or rule library, or exported source JSON. Each one is added as a source.</string>
-    <string name="touch_settings_sources_import_field">Rule address or JSON</string>
-    <string name="touch_settings_sources_import_confirm">Import</string>
-    <string name="touch_settings_sources_import_done">Imported %1$d sources</string>
-    <string name="touch_settings_sources_import_partial">Imported %1$d sources; %2$d failed: %3$s</string>
-    <string name="touch_settings_sources_import_none">Nothing imported: %1$s</string>
-    <string name="touch_settings_sources_import_empty">There are no sources in it</string>
-    <string name="touch_settings_sources_import_unknown">This is neither AniBaka rules nor source JSON</string>
-    <string name="touch_settings_sources_import_unsupported">Unsupported type %1$s</string>
-    <string name="touch_settings_sources_import_single">Only one %1$s is allowed</string>
-    <string name="touch_settings_sources_import_download_failed">Download failed: %1$s</string>
     <string name="touch_settings_webdav_name">Name</string>
     <string name="touch_settings_webdav_name_description">Optional; defaults to NAS</string>
     <string name="touch_settings_webdav_default_name">NAS</string>
