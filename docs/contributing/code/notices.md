@@ -74,7 +74,8 @@
 - 短按确定做第一条的默认操作（见下），这一条算读过，横幅收起：如本地收藏待处理直接打开合并 / 删除的弹窗（叠在当时的页面上，不开通知列表，关掉回到原处）。横幅刚出来 0.5 秒内的短按不算：横幅是突然弹出来抢了焦点的，那一下多半是按给下面页面的。第一条没有默认操作的，短按同长按；
 - 长按确定（按住约 0.4 秒，同海报卡长按出菜单，不用等松手）打开通知弹窗，横幅收起：只有一条开到那一条；这一批都在别的签里看（如都是反馈回复）开到那个签的第一条；不然开「通知」签。看说明、挑别的操作、看其余几条都在这里；
 - 触屏上（平板）点一下同短按，长按同长按；同手机的通知横幅往右或往上划走（同按返回）：横幅贴着手指走、越远越淡，划过宽的 35%（往上过高的一半）或甩得够快就飞出去，不够松手弹回；往左、往下拉得动一点但很沉（`TvNoticeBannerSwipe`）；
-- 按返回关掉；10 秒没动作自己淡出，焦点回到原来那里（窗口被别的窗口盖着时不计时）；
+- 按返回关掉；露着 10 秒没动作自己淡出，焦点回到原来那里。横幅被盖住时（从别处打开了通知弹窗，或别的窗口盖在上面）计时停下，拿掉以后横幅回来，接着剩下的时间计，不重新计 10 秒（`TvNoticeBannerCountdown`；换成新的一批才重新计）；
+- 横幅只说此刻还列着的那几条（`tvNoticeBannerStillListed`）：在场或被通知弹窗盖着时，在弹窗里、手机上处理掉的随即拿掉，留下的换成列表里最新的那一份；看过但没处理的照样留着（打开通知弹窗就都算看过了）。一条不剩，横幅收起，盖着它的弹窗关掉后也不回来；
 - 横幅只是提示，不算看过，收起后侧边栏「通知」照旧亮红点；横幅在场时去了没有侧边栏的页面的（如从手机上点了播放），横幅收起。
 
 默认操作是这一条的第一个操作，种类标了它能一按就做时（`TvNoticeAction.quick`，同时给横幅上写的短的动作名）；第一个不能的不往后找。能一按就做的是打开挑的弹窗、跳到一页、打开一个列表这类，做错了按返回就回来：收藏待处理的「查看」，没给说明的种类的「查看」（去处就是它）。不能的是一按就改了数据、开始下载安装、要先看说明的：新版本的「自动更新」；公告的链接、反馈回复（它的去处本来就是打开通知弹窗）也不设。
@@ -350,10 +351,10 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/notice/TvNoticeKind.kt` | 种类、右栏正文与去处的接口；操作能不能在横幅上一按就做（`TvNoticeAction.quick`，第一个操作才算：`tvNoticeQuickAction`） |
 | ui-tv `ui/notice/TvNoticeCategory.kt` | 类别：名字与图标 |
 | ui-tv `ui/notice/TvNoticeCover.kt` | 左边画的封面：`TvNoticeCover`（哪一部作品、封面地址）、交给界面的 `TvNoticeCoverImage`（带要不要打码）、框的大小、原生行里的 `TvNoticeRowCover` 与 Compose 的 `TvNoticeCoverBox`、`tvNoticeCoverColumn`（列表里有没有带封面的行） |
-| ui-tv `ui/notice/TvNotices.kt` | 种类表、列出来的通知、没看过的有几条（`freshCount`，侧边栏「通知」上的数字）、弹窗开没开（打开就把列出来的标看过；点侧边栏开在哪个签：`openFromSideRail` / `tvNoticeSideRailTab`）、开着时新来的几条（`arrivedWhileOpen`）、通知横幅弹过哪一批（`tvNoticesToBubble`） |
+| ui-tv `ui/notice/TvNotices.kt` | 种类表、列出来的通知、没看过的有几条（`freshCount`，侧边栏「通知」上的数字）、弹窗开没开（打开就把列出来的标看过；点侧边栏开在哪个签：`openFromSideRail` / `tvNoticeSideRailTab`）、开着时新来的几条（`arrivedWhileOpen`）、通知横幅弹过哪一批（`tvNoticesToBubble`）、横幅说的几条跟着列表走（`tvNoticeBannerStillListed`） |
 | ui-tv `ui/notice/TvNoticeHost.kt` | TV 根部的宿主：什么时候弹通知横幅（眼前是不是有侧边栏的页面：`onBannerPage`、`tvNoticeBannerRoute`）、横幅上写什么、短按做哪个操作（算读过）、长按开到哪、操作的往返（叠弹窗、跳页面、当场做完） |
 | ui-tv `ui/notice/TvNoticeOverlayHost.kt` | 操作开的弹窗里交给宿主的事（`LocalTvNoticeOverlayHost`）：弹窗里再跳页面（同操作本身是页面的：回来时通知弹窗重新打开），比弹窗活得久的协程 |
-| ui-tv `ui/notice/TvNoticeBubble.kt` | 右上角的通知横幅怎么画（`TvNoticeBubble` / `TvNoticeBubbleHost`）：焦点落在横幅上、方向键收起横幅、短按与长按（`tvLongPressKey`；出来 0.5 秒内的短按不算）、返回键关掉、10 秒没动作淡出（窗口没有焦点时不计时）。横幅位 `TvNoticeBubbleHost` 由有侧边栏的页面各挂一个，挂在侧边栏旁边、同它一起在（首页 `TvMainScreenLayout`、搜索页 `TvSearchPage` 的结果态、详情页 `SubjectDetailsTvPage` 的首屏）；挂着哪几个记在 `TvNoticeBubbleSlots`，一个都没有时不弹，换页的过渡里两页的都在时后挂上的那一个画 |
+| ui-tv `ui/notice/TvNoticeBubble.kt` | 右上角的通知横幅怎么画（`TvNoticeBubble` / `TvNoticeBubbleHost`）：焦点落在横幅上、方向键收起横幅、短按与长按（`tvLongPressKey`；出来 0.5 秒内的短按不算）、返回键关掉、露着 10 秒没动作淡出（`TvNoticeBannerCountdown`：窗口没有焦点、被通知弹窗盖着时停下，回来接着剩下的走）。横幅位 `TvNoticeBubbleHost` 由有侧边栏的页面各挂一个，挂在侧边栏旁边、同它一起在（首页 `TvMainScreenLayout`、搜索页 `TvSearchPage` 的结果态、详情页 `SubjectDetailsTvPage` 的首屏）；挂着哪几个记在 `TvNoticeBubbleSlots`，一个都没有时不弹，换页的过渡里两页的都在时后挂上的那一个画 |
 | ui-tv `ui/notice/TvNoticeBannerSwipe.kt` | 触屏上横幅往右 / 往上划走（`tvNoticeBannerSwipe`）：跟手、变淡、够了飞出去、不够弹回 |
 | ui-tv `ui/notice/TvNoticeDialog.kt` | 通知弹窗（`TvNoticeDialog`：面板里挂 `TvNoticeNativeBody`）；「通知」签怎么列（`rememberTvNoticeColumnItems`）、时间怎么写（`formatNoticeTime`）；Compose 画法（`TvNoticeDialogBody` / `TvNoticeColumns` / 正文块 `TvNoticeBlocks`），给没有原生视图的平台（iPad），规则与原生视图一样 |
 | ui-tv `ui/notice/TvNoticeNativeHost.kt` | 安卓（电视与平板）上的通知弹窗内容：各签的行在这里取好、换成字交给原生视图，视图报回来的换签、操作、读过、刷新交出去；原生视图的尺寸、字与配色（`rememberTvNoticeStyle`，数值同 Compose 版；面板共用的配色取 `rememberTvNativePanelStyle`）；刷新那几个字每秒变，单独一层重组 |
@@ -462,3 +463,4 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | N60 | 有触摸屏的设备在「界面模式」里选电视（或没有触摸屏的电视） | 设置里不列「系统通知」「后台运行」，不弹权限框，不发系统通知 |
 | N61 | N55 允许了通知权限、「后台运行」关着 | 权限框收起后弹「退出后也收到通知？」，选「保持后台运行」后设置里「后台运行」是开的，通知栏多一条「后台运行」；选「不用」不开，这次运行不再问 |
 | N62 | 平板设置「界面」里开关「后台运行」 | 与 Web 控制台的「后台保持连接」同步（两边改一边，另一边跟着变）；系统限制了后台运行时打开会跳到系统里 Izuko 的设置页并提示 |
+| N63 | 横幅在场时从手机控制台打开通知弹窗，在弹窗里处理掉横幅说的其中一条（如收藏待处理里取消订阅），再关掉弹窗 | 横幅回来，焦点在它上面，只说还列着的那几条（「还有 N 条」跟着少），处理掉的那条不再出现；自己淡出的时间接着弹窗打开前剩下的计，不重新计 10 秒；横幅说的都处理掉了时，关掉弹窗后横幅不回来 |
