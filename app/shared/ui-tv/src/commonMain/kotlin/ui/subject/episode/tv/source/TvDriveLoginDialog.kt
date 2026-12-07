@@ -31,6 +31,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveQrLoginState
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
@@ -41,6 +42,7 @@ import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_login_qr_description
+import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_open_app
 import me.him188.ani.app.ui.lang.tv_settings_drive_qr_confirmed
 import me.him188.ani.app.ui.lang.tv_settings_drive_qr_expired
 import me.him188.ani.app.ui.lang.tv_settings_drive_qr_failed
@@ -51,9 +53,9 @@ import me.him188.ani.app.ui.lang.tv_source_drive_login_title
 import me.him188.ani.app.ui.lang.tv_source_retry
 import me.him188.ani.app.ui.remote.RemoteQrCode
 import me.him188.ani.app.ui.remote.TvRemoteControl
+import me.him188.ani.app.ui.settings.tabs.media.rememberDriveLoginQrTap
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 选源面板里没登录网盘的数据源 (胶囊写「未登录」) 按确定弹的登录窗: 扫码登录走设置里同一套 ([CloudDriveService.qrLogin]),
@@ -108,10 +110,12 @@ private fun QrLogin(service: CloudDriveService, name: String, onLoggedIn: () -> 
     }
     when (val s = state) {
         is CloudDriveQrLoginState.WaitingForScan -> {
-            // 网盘 App 扫的码, 浏览器打开登不上
-            RemoteQrCode(s.qrContent, size = QR_SIZE, quietZone = QR_QUIET_ZONE, openOnTap = false)
             val app = service.protocol.login.qr?.appName?.takeIf { it.isNotBlank() } ?: name
+            // 网盘 App 扫的码, 浏览器打开登不上: 平板上点码唤起这台设备上的网盘 App (同设置里的网盘登录)
+            val tap = rememberDriveLoginQrTap(s.qrContent, service.protocol.login.qr?.mobileOpen, app)
+            RemoteQrCode(s.qrContent, size = QR_SIZE, quietZone = QR_QUIET_ZONE, openOnTap = false, onTap = tap)
             Message(stringResource(Lang.settings_media_cloud_drive_login_qr_description, app))
+            if (tap != null) Message(stringResource(Lang.settings_media_cloud_drive_qr_open_app, app))
         }
 
         CloudDriveQrLoginState.Loading -> Message(stringResource(Lang.tv_settings_qr_preparing))
