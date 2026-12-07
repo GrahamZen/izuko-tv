@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import me.him188.ani.app.domain.media.cache.MediaCache
+import me.him188.ani.app.domain.media.cache.mediaCacheKey
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.cache.isFinished
 import me.him188.ani.app.domain.media.cache.location.MOVING_SUFFIX
@@ -72,6 +73,7 @@ import kotlin.time.Duration.Companion.seconds
  * 把下完的缓存发布进片库: 复制到「缓存位置」那块盘 (新缓存下到哪, 见 [MediaCacheLocations.locationForNewCache]) 的公开片库里
  * (命名见 [MediaLibraryLayout], 本地存的外挂字幕放在视频旁边, 写说明文件; 别的盘上下完的跨盘复制),
  * 片库认下之后删掉原来的缓存 (只删缓存, 不删弹幕). 认下与删原缓存之间同一集两边各有一条, 下载那边的先列, 不会显示两份.
+ * 复制期间或认下前后原缓存被删了 (用户删掉了这一集): 复制出来的不收, 收了的也删, 删掉的那一集不再出现.
  *
  * 一份一份来, 任何一步出错这一份留在原处照常用, 下一遍再试 (复制了一半的临时文件下一遍开头清掉).
  * 下一遍发现片库里已经有这一集这个资源 (上次认下了、原缓存没删成) 时只删原缓存.
@@ -233,6 +235,12 @@ class MediaLibraryPublisher(
                     _progress.value = _progress.value?.copy(bytesDone = done)
                 }
             }
+            // 复制要几十秒, 这期间用户删了原缓存: 复制出来的不收, 收了删掉的那一集又出现在列表里
+            if (originalGone(storage, cache)) {
+                withContext(Dispatchers.IO_) { deleteLibraryFile(root.resolve(relativePath)) }
+                logger.info { "${cache.cacheId} was deleted while it was copied into the media library, the copy is dropped" }
+                return Outcome.NOT_CANDIDATE
+            }
             library.adopt(place, relativePath, save)
             logger.info { "Published ${cache.cacheId} into the media library as $relativePath" }
         } catch (e: CancellationException) {
@@ -243,21 +251,35 @@ class MediaLibraryPublisher(
         } finally {
             _progress.value = null
         }
-        return deleteOriginal(storage, cache)
+        return deleteOriginal(storage, cache, adopted = true)
     }
 
-    /** 片库认下了, 删掉原缓存. 这时候开始播这部了就先留着 (下一遍再删), 两边都有时列的是原缓存 */
-    private suspend fun deleteOriginal(storage: MediaCacheStorage, cache: MediaCache): Outcome {
+    /**
+     * 片库认下了, 删掉原缓存. 这时候开始播这部了就先留着 (下一遍再删), 两边都有时列的是原缓存.
+     * 刚收下的 ([adopted]) 原缓存却已经被删了 (用户在收下前后删掉了这一集): 收下的这份也删, 不让删掉的那一集又出现.
+     */
+    private suspend fun deleteOriginal(storage: MediaCacheStorage, cache: MediaCache, adopted: Boolean = false): Outcome {
+        if (adopted && originalGone(storage, cache)) return dropAdopted(cache)
         if (isPlayingSubject(cache.metadata.subjectId)) return Outcome.SKIPPED
         return try {
-            storage.delete(cache)
-            Outcome.PUBLISHED
+            if (storage.delete(cache) || !adopted) Outcome.PUBLISHED else dropAdopted(cache)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logger.warn(e) { "Published ${cache.cacheId} but failed to delete the original cache, retrying next time" }
             Outcome.FAILED
         }
+    }
+
+    /** [cache] 不在 [storage] 里了 (被删了; 刷新换下的同一集同一资源还算在) */
+    private suspend fun originalGone(storage: MediaCacheStorage, cache: MediaCache): Boolean =
+        cache.isDeleted.value || storage.listFlow.first().none { it.mediaCacheKey == cache.mediaCacheKey }
+
+    /** 删掉刚收进片库的 [cache] 那份 */
+    private suspend fun dropAdopted(cache: MediaCache): Outcome {
+        library.deleteFirst { it.mediaCacheKey == cache.mediaCacheKey }
+        logger.info { "${cache.cacheId} was deleted while the media library took it, the library copy is dropped" }
+        return Outcome.NOT_CANDIDATE
     }
 
     companion object {

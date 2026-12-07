@@ -130,14 +130,15 @@ class TorrentMediaCacheStorage(
                         try {
                             refreshLock.withLock {
                                 val allRecovered = refreshCacheUnlocked()
-                                lock.withLock {
+                                // 清扫要 BT 服务: 在锁外等它连上 (应用在后台被拉起时可能很久), 等的时候删除与新建照常做
+                                torrentEngine.withEngineForPruning { lock.withLock {
                                     // 清扫期间持 storage 锁, 防止 cache() 在快照之后创建目录又被本次清扫当作垃圾删除.
                                     // 快照是恢复出来的加上恢复期间新建的; 恢复期间删掉的目录由删除自己回收, 清扫照旧不碰
                                     val current = listFlow.value
                                     val inUse = allRecovered + current.filter { cache -> allRecovered.none { it === cache } }
                                     torrentEngine.deleteUnusedCaches(inUse)
                                     torrentEngine.discardFilesWithoutRecords(allRecovered.filter { cache -> current.any { it === cache } })
-                                }
+                                } }
                             }
                         } catch (e: CancellationException) {
                             throw e
