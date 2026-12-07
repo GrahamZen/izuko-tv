@@ -86,6 +86,53 @@ class TabletPlayerStateTest {
     }
 
     @Test
+    fun `manual search stacks on the sources panel and back returns to sources`() {
+        val state = TabletPlayerState()
+        state.toggle(TabletSidePanel.SOURCES)
+        state.openManualSearch()
+        assertEquals(listOf(TabletSidePanel.SOURCES, TabletSidePanel.MANUAL_SEARCH), state.panels)
+        assertTrue(state.back())
+        assertEquals(listOf(TabletSidePanel.SOURCES), state.panels)
+    }
+
+    @Test
+    fun `manual search in the full screen drawer goes back to sources then closes`() {
+        val state = TabletPlayerState()
+        state.enterFullScreen()
+        state.toggle(TabletSidePanel.SOURCES)
+        state.openManualSearch()
+        assertEquals(TabletSidePanel.MANUAL_SEARCH, state.drawer)
+
+        state.pop()
+        assertEquals(TabletSidePanel.SOURCES, state.drawer)
+
+        state.openManualSearch()
+        assertTrue(state.back())
+        assertEquals(TabletSidePanel.SOURCES, state.drawer)
+        assertTrue(state.back())
+        assertNull(state.drawer)
+        assertTrue(state.fullScreen)
+    }
+
+    @Test
+    fun `back first goes to the inner layer of the shown panel`() {
+        val state = TabletPlayerState()
+        state.toggle(TabletSidePanel.SOURCES)
+        state.openManualSearch()
+        var opened = true
+        state.innerBack = {
+            val had = opened
+            opened = false
+            had
+        }
+        assertTrue(state.back())
+        assertFalse(opened)
+        assertEquals(TabletSidePanel.MANUAL_SEARCH, state.shownPanel, "the opened subject closes first, the panel stays")
+        assertTrue(state.back())
+        assertEquals(TabletSidePanel.SOURCES, state.shownPanel)
+    }
+
+    @Test
     fun `close shown only closes what is visible`() {
         val state = TabletPlayerState()
         state.toggle(TabletSidePanel.EPISODES)

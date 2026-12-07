@@ -223,6 +223,8 @@ private fun TabletPanelContent(
         }
 
         TabletSidePanel.DANMAKU -> TabletDanmakuPanel(vm, page, overlay, tablet, onClose = { tablet.closeShown() })
+
+        TabletSidePanel.MANUAL_SEARCH -> TabletManualSearchPanel(vm, tablet)
     }
 }
 
