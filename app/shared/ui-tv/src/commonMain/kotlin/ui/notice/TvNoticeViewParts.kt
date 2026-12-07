@@ -818,9 +818,13 @@ internal class TvNoticeCardView(context: Context, private var style: TvNoticeSty
     }
 }
 
+private fun isTvNoticeWebLink(url: String): Boolean =
+    url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
 /**
  * 正文里的二维码 ([TvNoticeQr]): 有标题的码在左、右边竖排标题、说明与状态 (点 + 字), 整块与码垂直居中; 没标题的码下面写一行字与状态.
- * 还没有码 (url 为 null) 时有标题的画一个空框 (框里写为什么没有), 没标题的只写字. 外部链接在触屏上是一颗在浏览器里打开的按钮.
+ * 还没有码 (url 为 null) 时有标题的画一个空框 (框里写为什么没有), 没标题的只写字. 外部链接在触屏上是一颗在浏览器里打开的按钮;
+ * 别的码 (如控制台「我的反馈」) 在触屏上照样画, 点码也在这台设备上打开.
  */
 @SuppressLint("ViewConstructor")
 internal class TvNoticeQrBlockView(context: Context, private var style: TvNoticeStyle) : ViewGroup(context), TvNoticeBlockView {
@@ -866,6 +870,12 @@ internal class TvNoticeQrBlockView(context: Context, private var style: TvNotice
         if (linkMode && url != null) {
             link.bind(q.caption ?: url, s.buttons.button)
             link.setOnClickListener { env.openUrl(url) }
+        }
+        if (s.panel.touch && !linkMode && url != null && isTvNoticeWebLink(url)) {
+            qr.setOnClickListener { env.openUrl(url) }
+        } else {
+            qr.setOnClickListener(null)
+            qr.isClickable = false
         }
         (if (titled) s.qrCaption else s.qrCaptionSmall).applyTo(caption)
         caption.maxLines = if (titled) 3 else 2
