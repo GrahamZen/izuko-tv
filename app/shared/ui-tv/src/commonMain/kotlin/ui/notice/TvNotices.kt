@@ -313,6 +313,16 @@ internal fun tvNoticesToBubble(shown: List<TvShownNotice>, bubbled: Set<String>)
     return if (fresh.any { tvNoticeBubbleKey(it) !in bubbled }) fresh else emptyList()
 }
 
+/**
+ * 横幅在场 (或被通知弹窗盖着) 时它说的那几条 [current] 跟着列表 [listed] 走 (docs/contributing/code/notices.md 5.1): 只留此刻还列着的
+ * (在通知弹窗、手机上处理掉的已经不在了), 每条换成列表里最新的那一份 (同一种类同一个键). 一条不剩时为空: 横幅收起, 盖着它的弹窗关掉后也不回来.
+ * 看过但没处理的照样留着 (打开通知弹窗就都算看过了).
+ */
+internal fun tvNoticeBannerStillListed(current: List<TvShownNotice>, listed: List<TvShownNotice>): List<TvShownNotice> {
+    val latest = listed.associateBy { it.notice.kind to it.key }
+    return current.mapNotNull { latest[it.notice.kind to it.key] }
+}
+
 /** 侧边栏「通知」上的数字: 没看过的通知有几条 (见 buildTvRailItems). */
 @Composable
 fun rememberTvNoticesFreshCount(): Int = remember { TvNotices.freshCount }.collectAsState(0).value
