@@ -31,6 +31,7 @@ import me.him188.ani.app.data.models.feedback.FeedbackDevice
 import me.him188.ani.app.data.models.feedback.FeedbackKind
 import me.him188.ani.app.data.models.feedback.FeedbackLogSpec
 import me.him188.ani.app.data.models.feedback.FeedbackPhoto
+import me.him188.ani.app.data.models.feedback.FeedbackRecentLog
 import me.him188.ani.app.data.models.feedback.FeedbackRecord
 import me.him188.ani.app.data.models.feedback.FeedbackRecords
 import me.him188.ani.app.data.models.feedback.FeedbackReply
@@ -54,7 +55,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 故障工单: 草稿里攒附件 (现场录制、性能报告、照片) → 开单 / 补充 → 后台逐个传附件, 查处理结果合进本机记录. 工单服务用假的 (按路径回). */
+/** 故障工单: 草稿里攒附件 (刚才的日志、现场录制、性能报告、照片) → 开单 / 补充 → 后台逐个传附件, 查处理结果合进本机记录. 工单服务用假的 (按路径回). */
 class FeedbackTicketsTest {
     private companion object {
         const val START = 1_760_533_200_000L // 2025-10-15 21:00:00 +08:00
@@ -155,9 +156,9 @@ class FeedbackTicketsTest {
     }
 
     @Test
-    fun `新工单要带现场录制 — 没录、还在录都不开单`() = runTest {
+    fun `新工单要带日志 — 没附、还在录都不开单`() = runTest {
         val h = Harness(this)
-        assertEquals(SubmitResult.NoRecording, h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
+        assertEquals(SubmitResult.NoLog, h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
         h.tickets.startRecording(FeedbackTickets.NEW)
         assertEquals(SubmitResult.StillRecording, h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
         assertTrue(h.requests.isEmpty())
@@ -206,6 +207,58 @@ class FeedbackTicketsTest {
         assertEquals(listOf(FeedbackLogSpec(FeedbackWindow(START, START + 3 * 60_000), 1, listOf("20251015-205000-health"))), h.logs)
         assertEquals(emptyList(), h.ticket(7).uploads)
         assertEquals(listOf("p1"), h.deleted)
+    }
+
+    @Test
+    fun `刚才的日志 — 截到附上那一刻为止，不用录制就能开单`() = runTest {
+        val h = Harness(this)
+        assertTrue(h.tickets.attachRecentLog(FeedbackTickets.NEW))
+        // 慢慢写描述不会把出问题的那段挤出去
+        h.now += 20 * 60_000
+        assertEquals(SubmitResult.Submitted(7), h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
+        val window = h.bodyOf(0)["window"]!!.jsonObject
+        assertEquals("2025-10-15T20:50:00+08:00", window["from"]!!.jsonPrimitive.content)
+        assertEquals("2025-10-15T21:00:00+08:00", window["to"]!!.jsonPrimitive.content)
+        advanceUntilIdle()
+        assertEquals(listOf("/tickets/7/files/log.gz"), h.puts())
+        assertEquals(listOf(FeedbackWindow(START - 10 * 60_000, START)), h.logs.map { it.window })
+    }
+
+    @Test
+    fun `刚才的日志 — 换长短不动截到的时刻，重新附上才截到现在`() = runTest {
+        val h = Harness(this)
+        // 没附着时换长短不算附上
+        h.tickets.setRecentLogMinutes(FeedbackTickets.NEW, 30)
+        assertNull(h.draft(FeedbackTickets.NEW).recentLog)
+        h.tickets.attachRecentLog(FeedbackTickets.NEW)
+        h.now += 60_000
+        h.tickets.setRecentLogMinutes(FeedbackTickets.NEW, 30)
+        // 不是列出来的长短不认
+        h.tickets.setRecentLogMinutes(FeedbackTickets.NEW, 600)
+        assertEquals(FeedbackRecentLog(START, 30), h.draft(FeedbackTickets.NEW).recentLog)
+        h.tickets.attachRecentLog(FeedbackTickets.NEW)
+        assertEquals(FeedbackRecentLog(START + 60_000, 30), h.draft(FeedbackTickets.NEW).recentLog)
+        h.tickets.removeRecentLog(FeedbackTickets.NEW)
+        assertTrue(h.settings.state.value.drafts.isEmpty())
+    }
+
+    @Test
+    fun `刚才的日志与现场录制只留一样 — 后选的替掉先选的`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 2)
+        h.tickets.setLogLead(FeedbackTickets.NEW, 5)
+        assertTrue(h.tickets.attachRecentLog(FeedbackTickets.NEW))
+        with(h.draft(FeedbackTickets.NEW)) {
+            assertNull(recorded)
+            // 录制的「往前多截」不加到刚才的日志上
+            assertEquals(FeedbackWindow(h.now - 10 * 60_000, h.now), logSpec?.window)
+        }
+        h.tickets.startRecording(FeedbackTickets.NEW)
+        assertNull(h.draft(FeedbackTickets.NEW).recentLog)
+        // 正在给它录制时不附; 给别的单附不受影响
+        assertFalse(h.tickets.attachRecentLog(FeedbackTickets.NEW))
+        assertTrue(h.tickets.attachRecentLog(5))
+        assertNull(h.draft(FeedbackTickets.NEW).recentLog)
     }
 
     @Test
@@ -555,7 +608,7 @@ class FeedbackTicketsTest {
         assertTrue(h.tickets.addPhoto(FeedbackTickets.NEW, FeedbackPhoto("p1", 10, "jpg")))
         assertTrue(h.tickets.addPhoto(FeedbackTickets.NEW, FeedbackPhoto("p2", 10, "jpg")))
         assertTrue(h.tickets.addPhoto(5, FeedbackPhoto("p3", 10, "jpg")))
-        h.tickets.pruneDrafts(reportExists = { it == "r1" }, photoExists = { it == "p1" }, recordingGone = { true })
+        h.tickets.pruneDrafts(reportExists = { it == "r1" }, photoExists = { it == "p1" }, logGone = { true })
         with(h.draft(FeedbackTickets.NEW)) {
             assertNull(recorded)
             assertEquals(listOf("r1"), perfReports)
