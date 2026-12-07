@@ -25,8 +25,8 @@ import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.preference.CloudDriveAccount
 import me.him188.ani.app.data.models.preference.FullSearchMode
 import me.him188.ani.app.data.models.preference.LowRamDevice
-import me.him188.ani.app.data.models.preference.effectiveFullSearchMode
 import me.him188.ani.app.data.models.preference.VideoResolverSettings
+import me.him188.ani.app.data.models.preference.effectiveFullSearchMode
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.SearchConcurrency
@@ -44,14 +44,11 @@ import me.him188.ani.app.ui.lang.media_subtitle_language_english
 import me.him188.ani.app.ui.lang.media_subtitle_language_japanese
 import me.him188.ani.app.ui.lang.settings_account_logout
 import me.him188.ani.app.ui.lang.settings_media_advanced_settings
+import me.him188.ani.app.ui.lang.settings_media_alliance
+import me.him188.ani.app.ui.lang.settings_media_alliance_description
 import me.him188.ani.app.ui.lang.settings_media_any
 import me.him188.ani.app.ui.lang.settings_media_auto_enable_last
 import me.him188.ani.app.ui.lang.settings_media_auto_enable_last_description
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_always
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_description
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_manual
-import me.him188.ani.app.ui.lang.settings_media_full_search_mode_on_panel
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_15min
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_1d
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_1h
@@ -60,8 +57,15 @@ import me.him188.ani.app.ui.lang.settings_media_cache_ttl_5min
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_6h
 import me.him188.ani.app.ui.lang.settings_media_cache_ttl_none
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_login_qr_description
+import me.him188.ani.app.ui.lang.settings_media_excluded_alliance
+import me.him188.ani.app.ui.lang.settings_media_excluded_alliance_description
 import me.him188.ani.app.ui.lang.settings_media_fast_select_web
 import me.him188.ani.app.ui.lang.settings_media_fast_select_web_description
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_always
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_description
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_manual
+import me.him188.ani.app.ui.lang.settings_media_full_search_mode_on_panel
 import me.him188.ani.app.ui.lang.settings_media_hide_no_subtitle
 import me.him188.ani.app.ui.lang.settings_media_hide_no_subtitle_description
 import me.him188.ani.app.ui.lang.settings_media_hide_single_episode
@@ -152,10 +156,10 @@ import me.him188.ani.datasources.api.topic.Resolution
 import me.him188.ani.datasources.api.topic.SubtitleLanguage
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Instant
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** 数据源、观看偏好用到的几份值. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -221,7 +225,7 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
         keys = listOf(touchPage),
         value = { tvText(Lang.tv_settings_on_phone) },
         visible = { it[touchPage] != true },
-        qr = { consoleQr(it, "#sources", legacy = true) },
+        qr = { consoleQr(it, "#sources") },
     ) { emptyList() }
     action(
         Lang.tv_settings_sources_test_all, Lang.tv_settings_sources_test_all_description,
@@ -481,6 +485,17 @@ internal fun TvSettingsItemsBuilder.mediaSelectorItems() {
         label = { tvText(Resolution.tryParse(it)?.displayName ?: it) },
         summary = { list -> sorterSummary(list) { tvText(Resolution.tryParse(it)?.displayName ?: it) } },
         write = { list -> copy(fallbackResolutions = list.filter { it.second }.map { it.first }) },
+    )
+    // 字幕组 (要打字, 见 TvSettingsForms): 偏好的越靠前越优先; 排除的不会被自动选中
+    form(
+        Lang.settings_media_alliance, Lang.settings_media_alliance_description, TvSettingsForms.preferredAlliances,
+        keys = listOf(preference),
+        value = { v -> tvLinesCount(v[preference]?.alliancePatterns.orEmpty().size) },
+    )
+    form(
+        Lang.settings_media_excluded_alliance, Lang.settings_media_excluded_alliance_description, TvSettingsForms.excludedAlliances,
+        keys = listOf(preference),
+        value = { v -> tvLinesCount(v[preference]?.excludedAlliancePatterns.orEmpty().size) },
     )
 
     header(Lang.settings_media_advanced_settings)

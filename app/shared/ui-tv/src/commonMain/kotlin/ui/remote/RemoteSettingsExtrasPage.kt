@@ -10,57 +10,12 @@
 package me.him188.ani.app.ui.remote
 
 /**
- * 「设置」里两张手写的卡片:
- * - 「数据源 → BT → PikPak」(`#set-pikpak`, 接口见 [RemotePikPakSettings]): 用户名与密码, 密码只写不读 (留空 = 不改).
- *   数据随 `api/settings` 来, SETTINGS_SCRIPT 的 render 调 `window.renderPikPak`; 保存后按回应只重画这一张.
- * - 「维护 → 设置备份」(`#set-backup`, 接口见 [RemoteSettingsBackup]): 导出成文件存在手机上; 导入时选文件,
- *   先在手机上认一下像不像备份、确认会覆盖全部设置, 再把文件原文发给电视.
+ * 「维护 → 设置备份」卡片 (`#set-backup`, 接口见 [RemoteSettingsBackup]): 导出成文件存在手机上; 导入时选文件,
+ * 先在手机上认一下像不像备份、确认会覆盖全部设置, 再把文件原文发给电视.
  */
 internal val SETTINGS_EXTRAS_SCRIPT = """
 (function () {
-  var pkBox = document.getElementById('set-pikpak');
   var bkBox = document.getElementById('set-backup');
-  function pkStatus(p) {
-    var s = p.signedIn ? T('已登录')
-      : p.username && p.hasPassword ? T('已填好账号，用到 PikPak 时登录')
-      : p.username ? T('还没填密码') : T('还没填账号');
-    return p.enabled ? s : s + T('；电视上还没打开「启用 PikPak」，打开后才会用');
-  }
-  window.renderPikPak = function (p) {
-    if (!pkBox) return;
-    if (!p) { pkBox.innerHTML = ''; return; }
-    pkBox.innerHTML = '<form class="card set-card"><div class="set-title">PikPak</div>' +
-      '<p class="hint">' + T('用 PikPak 的离线下载解析 BT 资源，需要 PikPak 会员。「启用 PikPak」开关在电视上。') + '</p>' +
-      '<label class="f"><span>' + T('用户名') + '</span><input type="text" name="username" autocomplete="off" autocapitalize="off" spellcheck="false" value="' +
-      esc(p.username) + '" placeholder="' + T('邮箱 / 手机号') + '"></label>' +
-      '<label class="f"><span>' + T('密码') + '</span><input type="password" name="password" autocomplete="new-password" placeholder="' +
-      (p.hasPassword ? T('已设置，留空则不改') : '') + '"><em>' +
-      T('用 Google 登录的账号，要先在 PikPak 的账号设置里设一个密码。换用户名时，一起填上新账号的密码。') + '</em></label>' +
-      '<p class="hint">' + esc(pkStatus(p)) + '</p>' +
-      '<div class="row"><button type="button" class="ghost" data-pk="test">' + T('测试登录') + '</button><button type="submit" class="primary">' + T('保存') + '</button></div>' +
-      '<div class="pk-test"></div></form>';
-  };
-  if (pkBox) {
-    pkBox.addEventListener('submit', function (e) {
-      e.preventDefault();
-      post('api/settings/pikpak', new FormData(e.target)).then(function (r) {
-        toast(r.message);
-        if (r.pikpak) window.renderPikPak(r.pikpak);
-      }).catch(fail);
-    });
-    pkBox.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-pk="test"]');
-      if (!b) return;
-      var out = pkBox.querySelector('.pk-test');
-      b.disabled = true;
-      out.innerHTML = '<p class="hint">' + T('正在登录 PikPak，最多要半分钟…（按已保存的账号测）') + '</p>';
-      post('api/settings/pikpak/test', {}).then(function (r) {
-        b.disabled = false;
-        out.innerHTML = '<p class="hint">' + esc(r.message) + '</p>';
-      }).catch(function () { b.disabled = false; out.innerHTML = ''; fail(); });
-    });
-  }
-
   if (!bkBox) return;
   bkBox.innerHTML = '<div class="card set-card"><div class="set-title">' + T('设置备份') + '</div>' +
     '<p class="hint">' + T('把应用设置导出成文件存在手机上，重装或换电视后再导入。文件里有 Bangumi 登录凭据，不要发给别人；PikPak 账号不在里面。') + '</p>' +
