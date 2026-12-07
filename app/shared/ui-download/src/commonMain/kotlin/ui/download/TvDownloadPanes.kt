@@ -17,16 +17,26 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -44,15 +54,20 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -63,6 +78,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -74,6 +90,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.ui.download.components.SubjectDownloadGroup
 import me.him188.ani.app.ui.download.subject.SubjectDownloadListItem
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsUiState
+import me.him188.ani.app.ui.external.placeholder.placeholder
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.TV_CONFIRM_KEYS
 import me.him188.ani.app.ui.foundation.focus.TvScrollAnimator
@@ -88,17 +105,28 @@ import me.him188.ani.app.ui.foundation.tv.tvAnimatedScroll
 internal val TV_DOWNLOAD_FOLLOW_DELAY = 250.milliseconds
 
 /**
- * 进页时左栏的卡还没组合出来, 最多等这么久. 等不到 (卡在列表可视范围外) 就放行默认进组, 免得焦点哪都落不下.
+ * 进页时焦点停到占位上以后, 最多等这么久它真的拿到焦点; 拿不到 (请求被拒) 就不再占着, 照默认进组.
  */
-internal val TV_DOWNLOAD_ENTRY_WAIT = 1.seconds
+private val TV_DOWNLOAD_HOLD_ARRIVAL = 1.seconds
+
+/** 焦点停在进页的占位上时接住、什么也不做的键 (见 [TvDownloadPanes]); 左键不在里面. */
+private val TV_DOWNLOAD_PLACEHOLDER_IDLE_KEYS = TV_CONFIRM_KEYS + setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionRight)
+
+/** 左栏加载时的占位卡 ([tvDownloadLoadingCard]), 测试用. */
+internal const val TV_DOWNLOAD_LOADING_CARD_TAG = "TvDownloadLoadingCard"
 
 /**
  * 缓存总页在电视上的两栏焦点 (fork): 遥控器从侧边栏到播放一集是「右 → 右 → 确定」.
  *
  * - **进页**落在左栏正在看的那一部 (被筛选掉了就是列表第一部), 不经过上面的总体统计与筛选栏, 筛选往上按.
  *   侧边栏按右 / 返回、从播放页回来、焦点丢了被全局兜底拉回来, 都是从页面外进来, 一律走这里.
- *   刚切到本页的头几帧左栏的卡还没组合出来: 有条目 (或还在加载) 时先拦下这次进组, 卡出来再送焦, 不先落到按钮上;
- *   没有条目才默认进组.
+ *   左栏的卡还没组合出来 (列表还在加载, 或刚切到本页的头几帧) 时, 焦点先停在整页那一层的占位上 ([holding]), 也不放给全局兜底
+ *   (页面空着时兜底会把焦点放到侧边栏上, 侧边栏跟着展开). 卡第一次出来时从占位送到左栏的落点;
+ *   加载完了一部都没有时从占位照默认进组 (落到页面本来的落点上). 没有条目也不在加载时直接默认进组.
+ * - **加载时左栏第一格是一张占位卡** ([tvDownloadLoadingCard]): 焦点停在占位上时它画成持焦的卡, 用户看得出焦点在左栏第一部上.
+ *   卡出来的那一帧落点那一部接着画成持焦 ([highlightedGroupKey]), 焦点随后送到它上面, 中间底色不断.
+ * - **占位上按确定、上、下、右什么也不做**, 按左照常进侧边栏 (焦点离开了占位就不再管). 不接住的话框架把确定当「进入」、把方向键当从整页出发的搜索,
+ *   焦点落到页面里的第一项 (筛选栏) 上, 卡出来时它已经不在占位上, 就留在那里.
  * - **右栏跟着左栏焦点**: 焦点在一部上停 [TV_DOWNLOAD_FOLLOW_DELAY] 右栏才换. 右栏每换一部要新建 presenter、查一次库,
  *   条目信息过期还会请求一次 Bangumi, 按住上下扫过的那些部不该一部一部建; 等待期间右栏保持原样.
  * - **左栏的选中底色跟着焦点走** ([highlightedGroupKey]): 同右栏的行, 焦点到哪张卡底色就到哪张, 不等右栏换好;
@@ -138,12 +166,15 @@ internal class TvDownloadPanes(
     /** 已经组合出来的左栏卡片. */
     private val attachedCards = mutableStateListOf<String>()
 
-    /** 进页时卡还没出来, 拦下了那次进组, 在等卡 (见 [rememberTvDownloadPanes]). */
-    var awaitingListEntry: Boolean by mutableStateOf(false)
+    /** 进页时卡还没出来, 焦点停在占位 [placeholder] 上等卡 (见 [holdEntry]). 只在这时占位能拿焦点. */
+    var holding: Boolean by mutableStateOf(false)
         private set
 
-    /** 上一次等卡没等到: 下次进页直接默认进组, 直到有卡拿到焦点. */
-    private var listEntryWaitExpired = false
+    /** 页面上看不见的占位 (整页那一层, 见 [tvDownloadPage]). */
+    internal val placeholder = FocusRequester()
+
+    /** 焦点此刻在占位本身上 (不是页面里的哪一项). */
+    internal var placeholderFocused: Boolean by mutableStateOf(false)
 
     internal var onSelect: (String) -> Unit = {}
 
@@ -174,7 +205,6 @@ internal class TvDownloadPanes(
     internal fun onCardFocusChanged(group: SubjectDownloadGroup, focused: Boolean) {
         if (focused) {
             focusedGroupKey = group.key
-            listEntryWaitExpired = false
         } else if (focusedGroupKey == group.key) {
             focusedGroupKey = null
         }
@@ -251,21 +281,29 @@ internal class TvDownloadPanes(
     internal fun enterList(): Boolean = entryGroupKey in attachedCards && listEntry.tryFocus()
 
     /**
-     * 进页时卡还没组合出来: 有条目或还在加载时返回 true, 由调用方拦下这次进组, 卡出来后由 [awaitListEntry] 送焦.
+     * 进页时卡还没组合出来: 有条目或还在加载时让占位能拿焦点并返回 true, 由调用方把焦点送到占位上, [awaitHeldEntry] 等卡;
+     * 没有条目也不在加载时返回 false (照默认进组).
      */
-    internal fun deferListEntry(): Boolean {
-        if (listEntryWaitExpired || (entryGroupKey == null && !loading)) return false
-        awaitingListEntry = true
+    internal fun holdEntry(): Boolean {
+        if (entryGroupKey == null && !loading) return false
+        holding = true
         return true
     }
 
-    internal suspend fun awaitListEntry() {
-        val entered = withTimeoutOrNull(TV_DOWNLOAD_ENTRY_WAIT) {
-            snapshotFlow { entryGroupKey?.let { it in attachedCards } == true }.first { it }
-            listEntry.tryFocus()
-        } == true
-        if (!entered) listEntryWaitExpired = true
-        awaitingListEntry = false
+    /**
+     * 焦点停在占位上时等: 卡出来送到左栏的落点; 加载完了一部都没有, 从占位照默认进组 ([enterPage]); 焦点离开了占位 (用户按左进了侧边栏之类)
+     * 就作罢. 占位没拿到焦点 (请求被拒) 也作罢. 结束时占位不再能拿焦点.
+     */
+    internal suspend fun awaitHeldEntry(enterPage: () -> Boolean) {
+        try {
+            withTimeoutOrNull(TV_DOWNLOAD_HOLD_ARRIVAL) { snapshotFlow { placeholderFocused }.first { it } } ?: return
+            snapshotFlow { Triple(placeholderFocused, entryGroupKey?.let { it in attachedCards } == true, entryGroupKey == null && !loading) }
+                .first { (held, ready, empty) -> !held || ready || empty }
+            if (!placeholderFocused) return
+            if (!listEntry.tryFocus()) enterPage()
+        } finally {
+            holding = false
+        }
     }
 
     internal fun attachCard(key: String) {
@@ -293,11 +331,15 @@ internal class TvDownloadPanes(
 internal val LocalTvDownloadPanes = staticCompositionLocalOf<TvDownloadPanes?> { null }
 
 /**
- * 左栏铺选中底色的那一部: 电视上焦点在左栏时是持焦的卡, 否则是右栏正在看的那一部 [viewingGroupKey].
- * [viewingGroupKey] 为 null (单栏, 不铺选中色) 时仍为 null.
+ * 左栏铺选中底色的那一部 ([singlePane] 时不铺): 电视上焦点在左栏时是持焦的卡, 焦点还停在进页的占位上时是左栏的落点 (它马上就拿到焦点),
+ * 否则是右栏正在看的那一部 [viewingGroupKey].
  */
-internal fun TvDownloadPanes?.highlightedGroupKey(viewingGroupKey: String?): String? =
-    viewingGroupKey?.let { this?.focusedGroupKey ?: it }
+internal fun TvDownloadPanes?.highlightedGroupKey(viewingGroupKey: String?, singlePane: Boolean): String? = when {
+    singlePane -> null
+    this == null -> viewingGroupKey
+    placeholderFocused -> entryGroupKey
+    else -> focusedGroupKey ?: viewingGroupKey
+}
 
 /**
  * 只在焦点导航 (电视) 上建, 其余平台返回 null, 各钩子随之不起作用.
@@ -323,9 +365,11 @@ internal fun rememberTvDownloadPanes(
     panes.loading = loading
     panes.currentGroup = currentGroup
     panes.onSelect = onSelect
+    // 占位上按 Enter 方向进它里面 = 照默认进组 (占位是整页那一层, 页面的各项都在它里面)
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(panes) {
-        snapshotFlow { panes.awaitingListEntry }.collectLatest { awaiting ->
-            if (awaiting) panes.awaitListEntry()
+        snapshotFlow { panes.holding }.collectLatest { holding ->
+            if (holding) panes.awaitHeldEntry { focusManager.moveFocus(FocusDirection.Enter) }
         }
     }
     LaunchedEffect(panes) {
@@ -396,7 +440,9 @@ private val LastRowsSaver = listSaver<SnapshotStateMap<Int, String>, Any>(
 )
 
 /**
- * 页面根: 从页面外进来的焦点落到左栏正在看的那一部.
+ * 页面根: 从页面外进来的焦点落到左栏正在看的那一部; 卡还没出来时先停在整页那一层占位上 (见 [TvDownloadPanes]).
+ * 占位只在 [TvDownloadPanes.holding] 时能拿焦点, 别的时候它只是个焦点组, 进它照常进里面的各项.
+ * 焦点在占位上时确定与上、下、右在这里接住 ([TV_DOWNLOAD_PLACEHOLDER_IDLE_KEYS]), 左键放给焦点搜索进侧边栏.
  */
 internal fun Modifier.tvDownloadPage(panes: TvDownloadPanes?): Modifier =
     if (panes == null) {
@@ -404,10 +450,15 @@ internal fun Modifier.tvDownloadPage(panes: TvDownloadPanes?): Modifier =
     } else {
         focusProperties {
             onEnter = {
-                // 卡还没出来时拦下, 不让默认进组先落到右上角或筛选栏的按钮上; 没有条目时放行默认进组
-                if (!panes.enterList() && panes.deferListEntry()) cancelFocusChange()
+                // 卡还没出来时停到占位上, 不让默认进组先落到右上角或筛选栏的按钮上, 也不交给全局兜底; 没有条目时照默认进组
+                if (!panes.enterList() && panes.holdEntry() && !panes.placeholder.tryFocus()) cancelFocusChange()
             }
         }.focusGroup()
+            .onPreviewKeyEvent { event -> panes.placeholderFocused && event.key in TV_DOWNLOAD_PLACEHOLDER_IDLE_KEYS }
+            .focusRequester(panes.placeholder)
+            .onFocusChanged { panes.placeholderFocused = it.isFocused }
+            .focusProperties { canFocus = panes.holding }
+            .focusTarget()
     }
 
 /**
@@ -431,6 +482,46 @@ internal fun Modifier.tvDownloadGroupCard(panes: TvDownloadPanes?, group: Subjec
                 }
         }
     }
+
+/**
+ * 左栏加载时的占位卡 (见 [TvDownloadPanes]), 摆在分组卡片的位置上: 同样大小, 封面与两行字是骨架;
+ * 焦点停在进页的占位上时铺持焦的卡的底色. 它本身不能聚焦 (焦点在整页那一层, [tvDownloadPage]), 卡出来时直接从列表里撤掉, 焦点不跟着丢.
+ */
+internal fun LazyListScope.tvDownloadLoadingCard(panes: TvDownloadPanes?) {
+    if (panes == null || !panes.loading) return
+    item("tv_download_loading_card") {
+        TvDownloadLoadingCard(focused = panes.placeholderFocused)
+    }
+}
+
+/** 同 [SubjectDownloadGroupCard][me.him188.ani.app.ui.download.components.SubjectDownloadGroupCard] 在电视两栏里的样子. */
+@Composable
+private fun TvDownloadLoadingCard(focused: Boolean) {
+    val containerColor by animateColorAsState(
+        if (focused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+    )
+    Surface(
+        Modifier
+            .padding(horizontal = 8.dp)
+            .fillMaxWidth()
+            .testTag(TV_DOWNLOAD_LOADING_CARD_TAG),
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+    ) {
+        val boneColor = LocalContentColor.current.copy(alpha = 0.12f)
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(width = 44.dp, height = 59.dp).placeholder(true, color = boneColor, shape = MaterialTheme.shapes.small))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth(0.6f).height(16.dp).placeholder(true, color = boneColor))
+                Box(Modifier.fillMaxWidth(0.35f).height(12.dp).placeholder(true, color = boneColor))
+            }
+        }
+    }
+}
 
 /** 里面 (卡片与卡里的勾选框) 获焦时的 bring-into-view 请求到此为止, 不往上交给滚动容器. */
 private object NoBringIntoViewElement : ModifierNodeElement<NoBringIntoViewNode>() {

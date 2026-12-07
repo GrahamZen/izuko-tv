@@ -322,7 +322,7 @@ fun tvPosterWallEndMargin(coverHeight: Dp, focusScale: Float): Dp =
  * 浅色主题下两者同色 (见 [tvPosterWallHeroBackground]), 整屏不换色.
  *
  * 背景图只在底色黑透之后露面: hero 态靠页面自己的过渡 (见 TvNativeHeroTimeline), 热门轮播的图整个在分界线以上. 换页时底色与分界线都从
- * 上一页的值交接到这一页的 —— 等上一页淡出之后才起步; 交接途中还没黑透, 这一页的背景图按 [tvPosterWallToneGate] / [splitGate] 先挡着.
+ * 上一页的值交接到这一页的 —— 等上一页淡出之后才起步 (换到不是海报墙的页时与上一页的淡出同时走完, 见 [beginHandoff]); 交接途中还没黑透, 这一页的背景图按 [tvPosterWallToneGate] / [splitGate] 先挡着.
  */
 @Stable
 class TvPosterWallTone internal constructor(
@@ -404,13 +404,13 @@ class TvPosterWallTone internal constructor(
         wallColor = wall
         heroColor = hero
         if (this.wallPage != wallPage) {
-            beginHandoff()
+            beginHandoff(toPlainPage = !wallPage)
             this.wallPage = wallPage
         }
     }
 
     internal fun attach(owner: Any, amount: () -> Float, split: (() -> Float)?) {
-        beginHandoff()
+        beginHandoff(toPlainPage = !wallPage)
         this.owner = owner
         source = amount
         splitSource = split
@@ -418,13 +418,18 @@ class TvPosterWallTone internal constructor(
 
     internal fun detach(owner: Any) {
         if (this.owner !== owner) return
-        beginHandoff()
+        beginHandoff(toPlainPage = !wallPage)
         this.owner = null
         source = null
         splitSource = null
     }
 
-    private fun beginHandoff() {
+    /**
+     * [toPlainPage] = 交接到不是海报墙的页 (缓存页): 那种页的顶栏、统计块是按整屏底色的终值铺的实底 (见 DownloadManagementScreen),
+     * 交接要在它淡入之前走完, 否则淡入时这几块先以终值出现在还没换完的底色上 (纯黑档下是灰底上几块黑). 所以不等旧页淡出,
+     * 与旧页的淡出同时开始、同样长 ([TV_POSTER_WALL_TONE_HANDOFF_DELAY_MILLIS]), 新页淡入时底色已经到位.
+     */
+    private fun beginHandoff(toPlainPage: Boolean) {
         handoffJob?.cancel()
         // 流畅档直接到位, 同其它过渡
         if (!animated) {
@@ -438,7 +443,11 @@ class TvPosterWallTone internal constructor(
             animate(
                 initialValue = 0f,
                 targetValue = 1f,
-                animationSpec = tween(TV_POSTER_WALL_TONE_HANDOFF_MILLIS, delayMillis = TV_POSTER_WALL_TONE_HANDOFF_DELAY_MILLIS),
+                animationSpec = if (toPlainPage) {
+                    tween(TV_POSTER_WALL_TONE_HANDOFF_DELAY_MILLIS)
+                } else {
+                    tween(TV_POSTER_WALL_TONE_HANDOFF_MILLIS, delayMillis = TV_POSTER_WALL_TONE_HANDOFF_DELAY_MILLIS)
+                },
             ) { value, _ -> handoff = value }
         }
     }
