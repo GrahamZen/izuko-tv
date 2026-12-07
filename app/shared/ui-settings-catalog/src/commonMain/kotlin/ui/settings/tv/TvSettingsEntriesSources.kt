@@ -106,8 +106,6 @@ import me.him188.ani.app.ui.lang.settings_media_wait_time_none
 import me.him188.ani.app.ui.lang.settings_media_web_search_cache_ttl
 import me.him188.ani.app.ui.lang.settings_media_web_search_cache_ttl_description
 import me.him188.ani.app.ui.lang.settings_tab_media_source
-import me.him188.ani.app.ui.lang.touch_settings_sources_import
-import me.him188.ani.app.ui.lang.touch_settings_sources_import_description
 import me.him188.ani.app.ui.lang.tv_settings_delete
 import me.him188.ani.app.ui.lang.tv_settings_drive_login_hint
 import me.him188.ani.app.ui.lang.tv_settings_drive_login_hint_shares
@@ -148,7 +146,6 @@ import me.him188.ani.app.ui.lang.tv_settings_subscription_status_never
 import me.him188.ani.app.ui.lang.tv_settings_subscription_updated_at
 import me.him188.ani.app.ui.lang.tv_settings_value_pair
 import me.him188.ani.app.ui.settings.tabs.media.CloudDrivePasswordLoginDialog
-import me.him188.ani.app.ui.settings.tabs.media.MediaSourceImportDialog
 import me.him188.ani.app.ui.settings.tabs.media.WebDavServerAddDialog
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.Resolution
@@ -212,7 +209,7 @@ internal data class TvDrive(val service: CloudDriveService, val account: CloudDr
  * 数据源: 订阅 (全部刷新、逐个删除)、网盘 (退出登录)、数据源 (逐个启用 / 停用, 长按挪顺序, 一键测试). 新增与编辑要打字, 在手机控制台里.
  *
  * 触屏版 ([TvSettingKeys.touchPage]): 网盘、订阅与数据源列表是嵌进来的原来设置页那一块 (见 TouchSettingsPage), 这里只给它没有的:
- * 导入规则、订阅更新时恢复顺序、WebDAV (添加与登录); 要打字的这几项点一下在本机填表.
+ * 订阅更新时恢复顺序、WebDAV (添加与登录); 要打字的这几项点一下在本机填表. 导入数据源配置与 AniBaka 规则在嵌进来的「添加数据源」里 (「导入配置或规则」).
  */
 internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     val keys = TvSourceSettingKeys
@@ -255,14 +252,6 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     ) { source ->
         listOf(TvSettingsEdit.Run { GlobalKoin.get<MediaSourceManager>().setEnabled(source.instanceId, !source.isEnabled) })
     }
-    // 触屏版: 贴规则或数据源 JSON 导入, 接在嵌进来的数据源列表下面 (电视上在手机控制台的「导入」里贴)
-    action(
-        Lang.touch_settings_sources_import, Lang.touch_settings_sources_import_description,
-        keys = listOf(touchPage),
-        chevron = true,
-        visible = { it[touchPage] == true },
-    ) { listOf(TvSettingsEdit.Run { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> MediaSourceImportDialog(onDismissRequest = dismiss) }) }) }
-
     // 订阅
     header(Lang.settings_media_source_subscription)
     action(
