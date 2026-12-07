@@ -51,7 +51,8 @@ import kotlin.time.Duration.Companion.seconds
  *   (首页、搜索结果、条目详情页的首屏: [onBannerPage] 是这几种页面, 那一页的横幅位 [TvNoticeBubbles.canShow] 挂着)、
  *   上面没有别的层 (引导、选人、本版新功能、控制台二维码、通知弹窗) 时在右上角弹 ([TvNoticeBubbles.show], 由 [TvNoticeBubbleHost] 画);
  *   短按确定做第一条能一按就做的那个操作 ([TvShownNotice.quick], 这一条算读过; 没有的打开通知弹窗), 长按打开通知弹窗 (开到哪见 [openBubbleItems]),
- *   横幅都收起; 按返回、10 秒没动作收起. 收起都记下这一批弹过了 (不算看过);
+ *   横幅都收起; 按返回、露着 10 秒没动作收起 (被通知弹窗盖着时停, 回来接着剩下的走). 收起都记下这一批弹过了 (不算看过);
+ *   说的那几条里处理掉的随即拿掉 ([tvNoticeBannerStillListed]), 一条不剩就收起;
  * - 一条的操作 (只有一个时在列表里按确定键, 几个时在右栏挑): 弹窗的叠在通知弹窗上 (通知弹窗不收起; 小窗不再压暗一层、实底, 关掉回到下面, 焦点还在打开它的那一行或那颗按钮上); 页面的跳过去,
  *   回到打开通知时的那一页 (一般是首页) 时还有通知就重新打开列表; 当场做完的在这里跑, 留在列表;
  */
@@ -98,20 +99,38 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
     val bubbleEnabled by TvNotices.bubbleEnabled.collectAsState(initial = false)
     val dialogOpen = TvNotices.dialog.collectAsState().value != null
     val toBubble = if (bubbleArmed && bubbleEnabled) tvNoticesToBubble(bubbleSource.orEmpty(), bubbled) else emptyList()
-    // 横幅说的那几条: 弹出来以后一直在, 直到按确定、返回或 10 秒没动作. 通知弹窗从别处打开时 (手机控制台) 先不画, 关掉回到横幅;
-    // 用着时又来了新的换成新的这一批
+    // 横幅说的那几条: 弹出来以后一直在, 直到按确定、返回或露着 10 秒没动作. 通知弹窗从别处打开时 (手机控制台) 先不画, 关掉回到横幅;
+    // 用着时又来了新的换成新的这一批; 处理掉的拿掉 (见下)
     var bubbleItems by remember { mutableStateOf<List<TvShownNotice>>(emptyList()) }
+    // 自己淡出的倒计时: 同一批共用, 被盖住时停、回来接着剩下的走 (见 TvNoticeBannerCountdown); 换成新的一批才重新计
+    var bubbleCountdown by remember { mutableStateOf(TvNoticeBannerCountdown()) }
+    fun showBatch(items: List<TvShownNotice>) {
+        if (items.map(::tvNoticeBubbleKey) != bubbleItems.map(::tvNoticeBubbleKey)) bubbleCountdown = TvNoticeBannerCountdown()
+        bubbleItems = items
+    }
     val currentToBubble by rememberUpdatedState(toBubble)
     LaunchedEffect(toBubble.isNotEmpty() && bubbleItems.isEmpty()) {
         if (toBubble.isEmpty() || bubbleItems.isNotEmpty()) return@LaunchedEffect
         // 等到有侧边栏的页面、上面没有别的层 (通知弹窗也不开着) 时弹
         while (!(canBubble() && nothingCovering() && TvNotices.dialog.value == null)) delay(POLL_INTERVAL)
-        bubbleItems = currentToBubble
+        showBatch(currentToBubble)
     }
     LaunchedEffect(toBubble) {
-        if (bubbleItems.isNotEmpty() && toBubble.isNotEmpty()) bubbleItems = toBubble
+        if (bubbleItems.isNotEmpty() && toBubble.isNotEmpty()) showBatch(toBubble)
     }
-    // 关掉通知弹窗回到横幅: 换一个新的横幅, 焦点重新落在它身上、10 秒重新计
+    // 在通知弹窗、手机上处理掉的不再说, 留下的用列表里最新那一份; 一条不剩就收起, 盖着它的弹窗关掉后也不回来 (见 tvNoticeBannerStillListed)
+    LaunchedEffect(bubbleSource) {
+        val listed = bubbleSource ?: return@LaunchedEffect
+        if (bubbleItems.isEmpty()) return@LaunchedEffect
+        val still = tvNoticeBannerStillListed(bubbleItems, listed)
+        if (still.isEmpty()) {
+            TvNotices.bubbled.value += bubbleItems.map(::tvNoticeBubbleKey)
+            bubbleItems = emptyList()
+        } else if (still != bubbleItems) {
+            bubbleItems = still
+        }
+    }
+    // 关掉通知弹窗回到横幅: 换一个新的横幅, 焦点重新落在它身上; 倒计时接着弹窗打开前剩下的走
     var bubbleRound by remember { mutableIntStateOf(0) }
     var dialogWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(dialogOpen) {
@@ -157,8 +176,9 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
             }
             dismiss()
         }
-        // 通知弹窗开着时不画 (面板半透明, 横幅的字会透在后面): 横幅还在 (bubbleItems 不变), 关掉弹窗照旧出来
-        if (!dialogOpen) DisposableEffect(icon, cover, title, lead, hint, keys, bubbleRound) {
+        // 通知弹窗开着时不画 (面板半透明, 横幅的字会透在后面): 横幅还在, 关掉弹窗后出来说还列着的那几条
+        val countdown = bubbleCountdown
+        if (!dialogOpen) DisposableEffect(icon, cover, title, lead, hint, keys, bubbleRound, countdown) {
             val bubble = TvNoticeBubble(
                 icon = icon,
                 title = title,
@@ -182,6 +202,7 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
                 onDismiss = dismiss,
                 cover = cover,
                 lead = lead,
+                countdown = countdown,
             )
             TvNoticeBubbles.show(bubble)
             onDispose { TvNoticeBubbles.hide(bubble) }
