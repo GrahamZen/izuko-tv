@@ -251,15 +251,6 @@ class TvSettingsView(
     /** 打开时直接进中栏 (落在这一屏的落点上), 而不是停在左栏: 从别处直接跳到某一类时用 (如「去登录」到账号那一类). */
     var enterListOnOpen: Boolean = false
 
-    /** 盖着原来的设置页时: 藏起来, 焦点进不来. */
-    var suspended: Boolean = false
-        set(value) {
-            if (field == value) return
-            field = value
-            visibility = if (value) INVISIBLE else VISIBLE
-            descendantFocusability = if (value) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        }
-
     init {
         // 每一栏只画在自己的框里 (框四周留了 focusBleedPx 给聚焦行放大): 滚上去的行不压到页面标题上、不越过底边
         clipChildren = true
@@ -388,16 +379,6 @@ class TvSettingsView(
     fun requestEntryFocus() {
         pendingEntry = true
         resolvePending()
-    }
-
-    /** 盖着的整页关掉后: 焦点回到打开它的那一行 (中栏这一屏上次停的行); 中栏没有能停的行时落左栏. */
-    fun requestReturnFocus() {
-        val content = content
-        if (content == null || content.right.rows.none { it.focusable }) {
-            requestEntryFocus()
-            return
-        }
-        enterRight()
     }
 
     /**
@@ -532,7 +513,7 @@ class TvSettingsView(
             if (focusRightTarget(content) != FocusResult.Pending) pendingEnterRight = false
             return
         }
-        if (pendingEntry && isAttachedToWindow && !suspended) {
+        if (pendingEntry && isAttachedToWindow) {
             val resume = resumeRow
             if (resume != null && content.railKey == TvSettingsRowIds.category(resume.first)) {
                 if (rightKey != incomingRightKey || !rightMatchesRail(content)) return
@@ -662,7 +643,6 @@ class TvSettingsView(
     // ---- 按键 ----
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (suspended) return super.dispatchKeyEvent(event)
         val code = event.keyCode
         val dpad = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
             code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
