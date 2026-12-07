@@ -60,6 +60,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -580,6 +581,45 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
         restarted.refreshCache()
         assertTrue(lists.none { testMedia.mediaId in it }, "the list after the delete: $lists")
         assertEquals(listOf(testMedia2.mediaId), metadataStore.data.first().map { it.origin.mediaId })
+    }
+
+    @Test
+    fun `a download deleted while the startup cleanup waits for the torrent service is deleted at once`() = runTest {
+        val original = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        original.cache(testMedia, mediaCacheMetadata(), resume = false)
+        original.close()
+
+        // 应用在后台被拉起、电视睡着: BT 服务一直连不上, 拿下载引擎的都在等 (恢复出来的这份在后台等, 启动清扫也等)
+        val serviceConnected = CompletableDeferred<Unit>()
+        val downloaderRequests = AtomicInteger()
+        val delegate = createTestAnitorrentEngine(coroutineContext)
+        val awaitingService = object : TorrentEngine by delegate {
+            override suspend fun getDownloader(): TorrentDownloader {
+                downloaderRequests.incrementAndGet()
+                serviceConnected.await()
+                return delegate.getDownloader()
+            }
+        }
+        val restarted = createStorage(createEngine(engine = awaitingService, onDownloadStarted = { it.onTorrentChecked() }))
+        restarted.restorePersistedCaches()
+        val listed = restarted.listFlow.first { it.isNotEmpty() }.single()
+        awaitReal { downloaderRequests.get() >= 2 }
+        assertEquals(2, downloaderRequests.get(), "the restored download and the startup cleanup both wait for the service")
+
+        // 删除不等服务: 逻辑删除马上做完, 列表与记录里都没了
+        val deletion = async { restarted.delete(listed) }
+        awaitReal { deletion.isCompleted }
+        assertTrue(deletion.isCompleted, "the delete waits for the torrent service")
+        assertTrue(deletion.await())
+        assertTrue(restarted.listFlow.value.isEmpty())
+        assertTrue(metadataStore.data.first().isEmpty())
+
+        // 服务连上以后清扫照常做完, 删掉的那份不回来
+        serviceConnected.complete(Unit)
+        advanceUntilIdle()
+        restarted.refreshCache()
+        assertTrue(restarted.listFlow.value.isEmpty(), "the deleted download is back: ${restarted.listFlow.value}")
+        assertNull(torrentInfoDatabase.getEpisode(testMedia.mediaId, "1"))
     }
 
     @Test
