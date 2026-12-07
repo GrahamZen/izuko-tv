@@ -15,6 +15,8 @@
 它为每条底层 `MediaCache` 记录维持一个稳定的 [MediaDownload][download] 实例：存储的记录实例不变时，
 对应的 `MediaDownload` 实例也不变；记录被删除或被存储替换后，对应实例被关闭并释放其共享协程。
 多个存储持有相同 id 的记录时，只保留注册顺序靠前的一个。
+所以删除一行（`delete`、`deleteDownload`）要把别的存储里同一集同一资源的记录一起删掉（`deleteEveryCopy`）：
+只删列出的那条的话，藏在后面的那条接着显示成同一行，看起来是没删掉。别的存储里没有这一集这个资源时不去碰它（BT 存储删除要拿它的锁）。
 
 `snapshots(subjectId?)` 与 `downloadsForSubject` 在每个存储都给出首个记录列表后才输出；
 `downloads` 是供同步读取的 `StateFlow`，在此之前为空列表。存储在应用启动时异步恢复持久化记录，

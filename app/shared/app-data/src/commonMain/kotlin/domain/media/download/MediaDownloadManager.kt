@@ -292,16 +292,17 @@ class MediaDownloadManager(
         storages.flatMap { it.listFlow.first() }.filter(filter)
 
     /**
+     * 连同别的存储里同一集同一资源的记录一起删 (列表按 id 去重, 见 [deleteEveryCopy]).
      * 返回 `false` 表示记录已不存在.
      */
-    suspend fun delete(download: MediaDownload): Boolean = download.storage.delete(download.cache)
+    suspend fun delete(download: MediaDownload): Boolean = deleteEveryCopy(storages, download.cache, download.storage)
 
     /**
      * 记录尚未出现在 [downloads] 中时直接交给各存储处理.
      */
     suspend fun deleteDownload(cache: MediaCache): Boolean {
         downloadOf(cache)?.let { return delete(it) }
-        return storages.any { it.delete(cache) }
+        return deleteEveryCopy(storages, cache, listedIn = null)
     }
 
     private fun List<MediaDownload>.combineSnapshots(): Flow<List<DownloadSnapshot>> =

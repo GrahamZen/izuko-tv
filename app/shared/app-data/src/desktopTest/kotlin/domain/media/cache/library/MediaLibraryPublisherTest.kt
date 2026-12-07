@@ -91,14 +91,32 @@ class MediaLibraryPublisherTest {
         parentCoroutineContext = backgroundScope.coroutineContext,
     ).also { libraries += it }
 
+    /** 每次问「在不在播」时调用: 第一次在复制之前, 第二次在片库收下之后、删原缓存之前 */
+    private var onPlayingCheck: () -> Unit = {}
+
+    /** 看剩余空间时调用, 紧接着就开始复制 */
+    private var beforeCopy: () -> Unit = {}
+
     private fun publisher(library: LibraryMediaCacheStorage) = MediaLibraryPublisher(
         library = library,
         storages = { listOf(downloads, library) },
         locations = locations,
-        isPlayingSubject = { it == playing },
+        isPlayingSubject = {
+            onPlayingCheck()
+            it == playing
+        },
         isMoving = { false },
-        freeBytes = { free },
+        freeBytes = {
+            beforeCopy()
+            free
+        },
     )
+
+    /** 用户从下载列表删掉 [cache] */
+    private fun userDeletes(cache: MediaCache) {
+        downloads.listFlow.value -= cache
+        deleted += cache
+    }
 
     /** 下载那边一份缓存, 文件在内部存储的缓存目录里 */
     private fun completedCache(
@@ -257,6 +275,39 @@ class MediaLibraryPublisherTest {
         assertEquals(1, publisher.publishCompleted().published)
         assertEquals(listOf<MediaCache>(cache), deleted)
         assertEquals(1, File(libraryRoot, "番 [bgm-1]").listFiles()!!.count { it.name.endsWith(".mkv") }, "no second copy")
+    }
+
+    @Test
+    fun `a cache deleted while it is copied is not taken into the library`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        val cache = completedCache()
+        beforeCopy = { userDeletes(cache) }
+
+        val result = publisher(library).publishCompleted()
+
+        assertEquals(MediaLibraryPublisher.Result(0, 0, 0), result)
+        assertTrue(library.listFlow.first().isEmpty(), "the deleted episode is back: ${library.listFlow.first()}")
+        assertFalse(File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").exists(), "the copy is left in the library")
+        assertTrue(datastore.data.first().isEmpty())
+        assertEquals(listOf<MediaCache>(cache), deleted, "the original is deleted once, by the user")
+    }
+
+    @Test
+    fun `a cache deleted right after the library takes it is dropped from the library`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        val cache = completedCache()
+        var checks = 0
+        onPlayingCheck = { if (++checks == 2) userDeletes(cache) }
+
+        publisher(library).publishCompleted()
+
+        assertEquals(2, checks)
+        assertTrue(library.listFlow.first().isEmpty(), "the deleted episode is back: ${library.listFlow.first()}")
+        assertFalse(File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").exists(), "the copy is left in the library")
+        assertTrue(datastore.data.first().isEmpty())
+        assertEquals(listOf<MediaCache>(cache), deleted, "the original is deleted once, by the user")
     }
 
     @Test
