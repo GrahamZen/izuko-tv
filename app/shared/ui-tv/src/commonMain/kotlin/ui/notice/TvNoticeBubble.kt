@@ -72,13 +72,15 @@ import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY4
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY6_LIGHT
 import me.him188.ani.app.ui.foundation.tv.tvAmbientMarquee
 import me.him188.ani.app.ui.foundation.tvLongPressKey
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
  * 右上角的通知横幅 (样子照 tvOS 的系统提醒): 左边图标 [icon] (第一条通知说的是哪一部作品时画它的封面 [cover], 裁成方的), 右边两行 —— [title] (第一条通知的标题) 与 [hint] (怎么按, 几条时带「还有 N 条」).
- * 横幅本身就是一颗按钮: 短按确定 [onAction] (出来后 [TV_NOTICE_BANNER_CONFIRM_GUARD] 内的不算), 长按 [onLongAction]; 按返回、10 秒没动作 [onDismiss].
+ * 横幅本身就是一颗按钮: 短按确定 [onAction] (出来后 [TV_NOTICE_BANNER_CONFIRM_GUARD] 内的不算), 长按 [onLongAction]; 按返回、露着 10 秒没动作 ([countdown]) [onDismiss].
  * 内容由 [TvNoticeHost] 定 ([TvNoticeBubbles.show]), 两种都由显示的一方撤掉.
  */
 @Immutable
@@ -92,7 +94,37 @@ internal class TvNoticeBubble(
     val cover: TvNoticeCoverImage? = null,
     /** 第一条通知说的是哪一部作品时它的名字: 第一行写它, [title] 挪到第二行 [hint] 前面; null = 第一行写 [title] */
     val lead: String? = null,
+    /** 自己淡出的倒计时: 同一批横幅换了样子 (盖着它的弹窗关掉后重新挂上) 也用同一个, 接着剩下的走 */
+    val countdown: TvNoticeBannerCountdown = TvNoticeBannerCountdown(),
 )
+
+/**
+ * 横幅自己淡出的倒计时 ([TV_NOTICE_BUBBLE_AUTO_DISMISS]): 只在横幅露着、窗口有焦点时走; 被盖住 (通知弹窗开着、别的窗口盖在上面) 时停,
+ * 拿掉以后接着剩下的走, 不重新计 (docs/contributing/code/notices.md 5.1). 同一批横幅共用一个, 换成新的一批时 [TvNoticeHost] 换新的.
+ * 只在主线程上用.
+ */
+internal class TvNoticeBannerCountdown(
+    private val total: Duration = TV_NOTICE_BUBBLE_AUTO_DISMISS,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+) {
+    private var used = Duration.ZERO
+    private var runningSince: TimeMark? = null
+
+    /** 还剩多久 (走着时随时间减少) */
+    val remaining: Duration
+        get() = (total - used - (runningSince?.elapsedNow() ?: Duration.ZERO)).coerceAtLeast(Duration.ZERO)
+
+    /** 横幅露出来了: 从剩下的接着走 (已经在走时不动) */
+    fun resume() {
+        if (runningSince == null) runningSince = timeSource.markNow()
+    }
+
+    /** 横幅被盖住、撤掉了: 停下, 记下走过的 */
+    fun pause() {
+        runningSince?.let { used += it.elapsedNow() }
+        runningSince = null
+    }
+}
 
 /** 此刻要画的通知横幅, 与眼前有没有地方画它 (见 [TvNoticeBubbleHost]). */
 internal object TvNoticeBubbles {
@@ -165,13 +197,20 @@ fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
         if (focusDriven && bubble != null) focus.request(TvNoticeBubbleFocus.Banner)
     }
 
-    // 没动作自己淡出 (同按返回), 不一直挡着右上角. 窗口没有焦点时不计时: 启动时弹出的 Web 控制台二维码、
-    // 更新的授权弹窗 (都是独立窗口) 正好盖在这里, 计时照走的话, 用户关掉它们时横幅往往已经没了 (2026-09-23 真机); 应用切到后台同理
+    // 没动作自己淡出 (同按返回), 不一直挡着右上角. 窗口没有焦点时停下、有了接着剩下的走 (见 TvNoticeBannerCountdown): 启动时弹出的
+    // Web 控制台二维码、更新的授权弹窗 (都是独立窗口) 正好盖在这里, 计时照走的话, 用户关掉它们时横幅往往已经没了 (2026-09-23 真机);
+    // 应用切到后台同理. 横幅被通知弹窗盖住时撤下 (bubble 为 null), 同样停下
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(bubble, windowFocused) {
         val current = bubble
         if (current != null && windowFocused) {
-            delay(TV_NOTICE_BUBBLE_AUTO_DISMISS)
+            val countdown = current.countdown
+            countdown.resume()
+            try {
+                delay(countdown.remaining)
+            } finally {
+                countdown.pause()
+            }
             current.onDismiss()
         }
     }
