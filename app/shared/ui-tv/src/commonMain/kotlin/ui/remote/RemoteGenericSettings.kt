@@ -28,166 +28,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import me.him188.ani.app.data.models.preference.AnitorrentConfig
-import me.him188.ani.app.data.models.preference.MediaPreference
-import me.him188.ani.app.data.models.preference.MediaSelectorSettings
-import me.him188.ani.app.data.models.preference.TorrentPeerConfig
 import me.him188.ani.app.data.repository.user.Settings
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.ui.foundation.getStringOffMain
-import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.remote_settings_peer_client_rules
-import me.him188.ani.app.ui.lang.remote_settings_tracker_subscriptions
-import me.him188.ani.app.ui.lang.remote_settings_tracker_subscriptions_description
-import me.him188.ani.app.ui.lang.remote_settings_peer_client_rules_description
-import me.him188.ani.app.ui.lang.remote_settings_peer_id_rules
-import me.him188.ani.app.ui.lang.remote_settings_peer_id_rules_description
-import me.him188.ani.app.ui.lang.remote_settings_peer_ip_blacklist
-import me.him188.ani.app.ui.lang.remote_settings_peer_ip_blacklist_description
-import me.him188.ani.app.ui.lang.remote_settings_peer_ip_rules
-import me.him188.ani.app.ui.lang.remote_settings_peer_ip_rules_description
-import me.him188.ani.app.ui.lang.settings_media_alliance
-import me.him188.ani.app.ui.lang.settings_media_alliance_description
-import me.him188.ani.app.ui.lang.settings_media_any
-import me.him188.ani.app.ui.lang.settings_media_excluded_alliance
-import me.him188.ani.app.ui.lang.settings_media_excluded_alliance_description
-import me.him188.ani.app.ui.lang.settings_media_excluded_alliance_none
-import me.him188.ani.app.ui.lang.settings_media_search_concurrency
-import me.him188.ani.app.ui.lang.settings_media_search_concurrency_description
-import me.him188.ani.app.ui.lang.settings_media_torrent_extra_trackers
-import me.him188.ani.app.ui.lang.settings_media_torrent_extra_trackers_dialog_description
-import me.him188.ani.utils.ipparser.IpSeqRange
 import org.jetbrains.compose.resources.StringResource
-
-/**
- * Web 控制台「设置」里的通用设置项清单: 登记一行 (哪个设置、哪个字段、用设置页的哪条文案), 网页上就有对应的卡片,
- * 不用另写网页代码, 也不用补译文 (标题与说明用设置页的文案, 本来就有各语言).
- *
- * 只登记改了就生效、不用确认的字段 (逐行的格式检查用 [RemoteSettingEditor.Lines] 的 `accepts`); 要测试连接、二次确认、
- * 密码只写不读的 (代理、镜像、PikPak 账号) 在 [RemoteSettings] 里单独写.
- * 字段名写错或改名时 `RemoteSettingsCatalogTest` 会失败.
- */
-internal object RemoteSettingsCatalog {
-    val items: List<RemoteSettingSpec<*>> = listOf(
-        RemoteSettingSpec(
-            key = "extraTrackers",
-            settings = { anitorrentConfig },
-            serializer = AnitorrentConfig.serializer(),
-            fieldName = "extraTrackers",
-            title = Lang.settings_media_torrent_extra_trackers,
-            description = Lang.settings_media_torrent_extra_trackers_dialog_description,
-            // BT 下载开始前与内置 tracker 一起添加 (见 AnitorrentEngine)
-            editor = RemoteSettingEditor.Lines(accepts = ::isTrackerUrl, invalidMessage = "这一行不像 tracker 地址：{0}"),
-            page = RemoteSettingPage.Bt,
-        ),
-        RemoteSettingSpec(
-            key = "trackerSubscriptions",
-            settings = { anitorrentConfig },
-            serializer = AnitorrentConfig.serializer(),
-            fieldName = "trackerSubscriptionUrls",
-            title = Lang.remote_settings_tracker_subscriptions,
-            description = Lang.remote_settings_tracker_subscriptions_description,
-            // 存下就开始拉 (TrackerSubscriptionRepository.keepUpdated 跟着地址走), 每天重拉一次
-            editor = RemoteSettingEditor.Lines(accepts = ::isWebUrl, invalidMessage = "这一行不是网址：{0}"),
-            status = { RemoteTrackerSubscriptions.status() },
-            action = RemoteSettingAction("立即更新") { RemoteTrackerSubscriptions.refresh() },
-            page = RemoteSettingPage.Bt,
-        ),
-        RemoteSettingSpec(
-            key = "preferredAlliances",
-            settings = { defaultMediaPreference },
-            serializer = MediaPreference.serializer(),
-            fieldName = "alliancePatterns",
-            title = Lang.settings_media_alliance,
-            description = Lang.settings_media_alliance_description,
-            placeholder = Lang.settings_media_any,
-            // 设置页那一条用逗号分隔, 两种都认; 顺序就是优先级
-            editor = RemoteSettingEditor.Lines(splitCommas = true),
-        ),
-        RemoteSettingSpec(
-            key = "excludedAlliances",
-            settings = { defaultMediaPreference },
-            serializer = MediaPreference.serializer(),
-            fieldName = "excludedAlliancePatterns",
-            title = Lang.settings_media_excluded_alliance,
-            description = Lang.settings_media_excluded_alliance_description,
-            placeholder = Lang.settings_media_excluded_alliance_none,
-            editor = RemoteSettingEditor.Lines(splitCommas = true),
-        ),
-        // BT 的 Peer 过滤 (同设置页「Peer 过滤和屏蔽设置」): 规则文字在这里改, 各项开关留在电视上.
-        // 黑名单总是生效; 三类本地规则在对应开关打开时才生效 (见 TorrentPeerConfig.createRuleWithEnabled)
-        RemoteSettingSpec(
-            key = "peerIpBlackList",
-            settings = { torrentPeerConfig },
-            serializer = TorrentPeerConfig.serializer(),
-            fieldName = "ipBlackList",
-            title = Lang.remote_settings_peer_ip_blacklist,
-            description = Lang.remote_settings_peer_ip_blacklist_description,
-            // 黑名单与 IP 规则一样交给 PeerIpFilter 解析, 解析不了的那条不生效
-            editor = RemoteSettingEditor.Lines(accepts = ::isIpPattern, invalidMessage = "这一行不是有效的 IP 地址或规则：{0}"),
-            page = RemoteSettingPage.Bt,
-        ),
-        RemoteSettingSpec(
-            key = "peerIpRules",
-            settings = { torrentPeerConfig },
-            serializer = TorrentPeerConfig.serializer(),
-            fieldName = "localRule.blockedIpPattern",
-            title = Lang.remote_settings_peer_ip_rules,
-            description = Lang.remote_settings_peer_ip_rules_description,
-            editor = RemoteSettingEditor.Lines(accepts = ::isIpPattern, invalidMessage = "这一行不是有效的 IP 地址或规则：{0}"),
-            page = RemoteSettingPage.Bt,
-        ),
-        RemoteSettingSpec(
-            key = "peerIdRules",
-            settings = { torrentPeerConfig },
-            serializer = TorrentPeerConfig.serializer(),
-            fieldName = "localRule.blockedIdRegex",
-            title = Lang.remote_settings_peer_id_rules,
-            description = Lang.remote_settings_peer_id_rules_description,
-            // 规则在建过滤器时直接编译 (PeerIdFilter), 写错的正则不能存进去
-            editor = RemoteSettingEditor.Lines(accepts = ::isRegex, invalidMessage = "这一行不是有效的正则表达式：{0}"),
-            page = RemoteSettingPage.Bt,
-        ),
-        RemoteSettingSpec(
-            key = "peerClientRules",
-            settings = { torrentPeerConfig },
-            serializer = TorrentPeerConfig.serializer(),
-            fieldName = "localRule.blockedClientRegex",
-            title = Lang.remote_settings_peer_client_rules,
-            description = Lang.remote_settings_peer_client_rules_description,
-            editor = RemoteSettingEditor.Lines(accepts = ::isRegex, invalidMessage = "这一行不是有效的正则表达式：{0}"),
-            page = RemoteSettingPage.Bt,
-        ),
-    )
-
-    /**
-     * 只在 debug 包「设置 → 调试」里出现的已有设置项 (见 [RemoteDebugSettings]): 开发时要反复切的设置临时登记在这里, 写法同 [items],
-     * 不用去电视设置页一层层找; 用完删掉. key 不能与 [items] 重名.
-     */
-    val debugItems: List<RemoteSettingSpec<*>> = listOf(
-        // 测量用: 脚本经调试区直接改「同时搜索的数据源」, 量各档的开播时间
-        RemoteSettingSpec(
-            key = "searchConcurrency",
-            settings = { mediaSelectorSettings },
-            serializer = MediaSelectorSettings.serializer(),
-            fieldName = "searchConcurrency",
-            title = Lang.settings_media_search_concurrency,
-            description = Lang.settings_media_search_concurrency_description,
-        ),
-    )
-
-    private val TRACKER_SCHEMES = listOf("udp://", "http://", "https://", "ws://", "wss://")
-
-    private fun isTrackerUrl(line: String): Boolean = TRACKER_SCHEMES.any { line.startsWith(it, ignoreCase = true) }
-
-    private fun isWebUrl(line: String): Boolean =
-        listOf("http://", "https://").any { line.startsWith(it, ignoreCase = true) && line.length > it.length }
-
-    /** Peer 的 IP 规则: 与过滤时同一个解析器 ([IpSeqRange]) 认得的写法. */
-    fun isIpPattern(line: String): Boolean = runCatching { IpSeqRange.parse(line) }.isSuccess
-
-    fun isRegex(line: String): Boolean = runCatching { Regex(line) }.isSuccess
-}
 
 /** 网页上怎么改这一项. 不写时按字段类型定 (见 [RemoteSettingSpec.resolvedEditor]). */
 internal sealed interface RemoteSettingEditor {
@@ -227,29 +71,10 @@ internal sealed interface RemoteSettingEditor {
     data class Choice(val labels: Map<String, StringResource> = emptyMap()) : RemoteSettingEditor {
         override val type: String get() = "choice"
     }
-
-    /**
-     * 选项现算的下拉 (如缓存位置: 此刻接着哪些盘), 改了立即保存. 字段是可空的文字, 选项值 `null` 在网页上是空串.
-     * 只收此刻列出的选项.
-     */
-    class Options(val options: suspend () -> List<Option>) : RemoteSettingEditor {
-        override val type: String get() = "choice"
-
-        class Option(val value: String?, val label: String)
-    }
-}
-
-/** 设置卡片上的第二个按钮 (如「立即更新」): [label] 是按钮文字 (简体原文, 走网页译文表), 按下运行 [run], 返回给网页的提示. */
-internal class RemoteSettingAction(val label: String, val run: suspend () -> String)
-
-/** 清单里的一项在 Web 控制台的哪一页: 设置标签的「播放与弹幕」组, 或数据源标签的 BT 页. */
-internal enum class RemoteSettingPage(val id: String) {
-    Play("play"),
-    Bt("bt"),
 }
 
 /**
- * 清单里的一项.
+ * 「设置 → 调试」里登记的一项已有设置 (见 [RemoteDebugSettings.items]).
  *
  * @param key 网页与接口里用的名字, 清单里唯一.
  * @param fieldName 数据类里的字段名 (序列化名, 一般就是属性名). 嵌套的字段用 `.` 连起来, 如 `localRule.blockedIpPattern`
@@ -264,21 +89,7 @@ internal class RemoteSettingSpec<T>(
     val description: StringResource? = null,
     val placeholder: StringResource? = null,
     val editor: RemoteSettingEditor? = null,
-    /** 卡片上输入框下面的一段状态 (如订阅上次拉到多少), 每次给网页清单时现算; null 时不显示. */
-    val status: (suspend () -> String?)? = null,
-    /** 卡片上「保存」旁边的第二个按钮, 见 [RemoteSettingAction]. */
-    val action: RemoteSettingAction? = null,
-    /** 存之前看一眼新值 (已按字段类型解析好): 返回一句提示时不存, 网页弹这句 (如片库没有权限时打不开). */
-    val check: (suspend (JsonElement) -> String?)? = null,
-    /** 存好之后接着做的事 (如打开片库时一并关掉「标记看过后删除缓存」), 返回的一句接在「已保存」后面. */
-    val onSaved: (suspend (JsonElement) -> String?)? = null,
-    /** 这台设备上有没有这一项 (如片库只在安卓 11 起有): 没有时网页不列, 也不收. 不写时总有. */
-    val available: (() -> Boolean)? = null,
-    /** 网页上放在哪一页. */
-    val page: RemoteSettingPage = RemoteSettingPage.Play,
 ) {
-    val isAvailable: Boolean get() = available?.invoke() != false
-
     private val path: List<String> get() = fieldName.split('.')
 
     /** 字段的序列化描述; 没有这个字段, 或中间一段不是不可空的数据类时抛异常. */
@@ -310,7 +121,6 @@ internal class RemoteSettingSpec<T>(
             }
             val declared = editor ?: return inferred
             if (declared is RemoteSettingEditor.Lines && d.kind == PrimitiveKind.STRING) return declared // 按行拼起来的字符串
-            if (declared is RemoteSettingEditor.Options && d.kind == PrimitiveKind.STRING) return declared
             require(declared::class == inferred::class) { "$key: 字段 $fieldName 是 ${d.serialName}, 不能用 ${declared.type} 改" }
             return declared
         }
@@ -344,7 +154,7 @@ internal class RemoteSettingSpec<T>(
 }
 
 /**
- * [RemoteSettingsCatalog] 的读写: 读出各项给网页 (标题 / 说明 / 输入方式 / 当前值), 网页改了按 key 写回.
+ * [RemoteSettingSpec] 的读写: 读出各项给网页 (标题 / 说明 / 输入方式 / 当前值), 网页改了按 key 写回.
  *
  * 不靠反射: 设置都是 @Serializable 的数据类 (DataStore 本来就这么存), 按字段名把当前值编成 JSON、换掉这一个字段再解回去写入.
  */
@@ -355,11 +165,9 @@ internal object RemoteGenericSettings {
         ignoreUnknownKeys = true
     }
 
-    /** 给网页的清单 ([specs] 默认是正式清单; 调试区传 [RemoteSettingsCatalog.debugItems]). */
-    suspend fun describe(repository: SettingsRepository, specs: List<RemoteSettingSpec<*>> = RemoteSettingsCatalog.items): JsonArray {
-        val items = specs.filter { it.isAvailable }.map { describe(it, repository) }
-        return JsonArray(items)
-    }
+    /** 给网页的清单. */
+    suspend fun describe(repository: SettingsRepository, specs: List<RemoteSettingSpec<*>>): JsonArray =
+        JsonArray(specs.map { describe(it, repository) })
 
     private suspend fun <T> describe(spec: RemoteSettingSpec<T>, repository: SettingsRepository): JsonObject {
         val editor = spec.resolvedEditor
@@ -367,8 +175,6 @@ internal object RemoteGenericSettings {
         // 多行一律给网页列表: 按行拼起来存的字符串在这里拆开
         val value = if (editor is RemoteSettingEditor.Lines && stored is JsonPrimitive && stored.isString) {
             JsonArray(splitLines(stored.content, splitCommas = false).map(::JsonPrimitive))
-        } else if (editor is RemoteSettingEditor.Options && stored is JsonNull) {
-            JsonPrimitive("")
         } else {
             stored
         }
@@ -383,21 +189,15 @@ internal object RemoteGenericSettings {
                 }
             }
 
-            is RemoteSettingEditor.Options -> editor.options().map { (it.value ?: "") to it.label }
             else -> null
         }
-        // 在选项之后算: 现算选项时可能刚重新读过 (如缓存位置重列了一遍盘), 状态要跟它一致
-        val status = spec.status?.invoke()
         return buildJsonObject {
             put("key", spec.key)
-            put("page", spec.page.id)
             put("title", title)
             description?.let { put("description", it) }
             placeholder?.let { put("placeholder", it) }
             put("editor", editor.type)
             put("value", value)
-            status?.let { put("status", it) }
-            spec.action?.let { put("action", tr(it.label)) }
             if (editor is RemoteSettingEditor.Number) {
                 editor.min?.let { put("min", it) }
                 editor.max?.let { put("max", it) }
@@ -416,37 +216,18 @@ internal object RemoteGenericSettings {
     }
 
     /** 网页提交的一项: [raw] 是表单里的原文 (多行 / 文字 / "1"=开 / 数字 / 枚举名), 在 [specs] 里按 key 找. */
-    fun set(
-        repository: SettingsRepository,
-        key: String,
-        raw: String,
-        specs: List<RemoteSettingSpec<*>> = RemoteSettingsCatalog.items,
-    ): JsonObject {
-        val spec = specs.firstOrNull { it.key == key && it.isAvailable }
-            ?: return result(false, tr("没有这一项设置：{0}", key))
+    fun set(repository: SettingsRepository, key: String, raw: String, specs: List<RemoteSettingSpec<*>>): JsonObject {
+        val spec = specs.firstOrNull { it.key == key } ?: return result(false, tr("没有这一项设置：{0}", key))
         return runBlocking { setTyped(spec, repository, raw) }
     }
 
-    /** 网页按了这一项的第二个按钮 ([RemoteSettingSpec.action]). */
-    fun action(key: String, specs: List<RemoteSettingSpec<*>> = RemoteSettingsCatalog.items): JsonObject {
-        val action = specs.firstOrNull { it.key == key && it.isAvailable }?.action
-            ?: return result(false, tr("没有这一项设置：{0}", key))
-        return result(true, runBlocking { action.run() })
-    }
-
     private suspend fun <T> setTyped(spec: RemoteSettingSpec<T>, repository: SettingsRepository, raw: String): JsonObject {
-        val editor = spec.resolvedEditor
-        if (editor is RemoteSettingEditor.Options && editor.options().none { (it.value ?: "") == raw }) {
-            return result(false, tr("没有这个选项：{0}", raw))
-        }
         val element = when (val parsed = parse(spec, raw)) {
             is Parsed.Value -> parsed.element
             is Parsed.Error -> return result(false, parsed.message)
         }
-        spec.check?.invoke(element)?.let { return result(false, it) }
         spec.settings(repository).update { spec.write(this, element) }
-        val saved = tr("已保存「{0}」", getStringOffMain(spec.title))
-        return result(true, spec.onSaved?.invoke(element)?.let { "$saved\n$it" } ?: saved)
+        return result(true, tr("已保存「{0}」", getStringOffMain(spec.title)))
     }
 
     sealed interface Parsed {
@@ -476,8 +257,6 @@ internal object RemoteGenericSettings {
                 if (raw in names) Parsed.Value(JsonPrimitive(raw)) else Parsed.Error(tr("没有这个选项：{0}", raw))
             }
 
-            // 是不是此刻列出的选项在 setTyped 里查 (要现算选项)
-            is RemoteSettingEditor.Options -> Parsed.Value(if (raw.isEmpty()) JsonNull else JsonPrimitive(raw))
         }
     }
 

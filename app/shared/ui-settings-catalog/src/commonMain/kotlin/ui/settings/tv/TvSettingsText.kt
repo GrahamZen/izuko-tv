@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.runtime.Immutable
+import me.him188.ani.app.ui.foundation.getStringOffMain
 import org.jetbrains.compose.resources.StringResource
 
 /**
@@ -52,6 +53,17 @@ class TvTextResolver(private val template: (StringResource) -> String?) {
 
         is TvText.Join -> text.parts.joinToString(text.separator) { resolve(it) }
     }
+}
+
+/** 在协程里把 [TvText] 换成字 (页面模型之外用: 弹提示、控制台给网页的字), 按当前语言读文案. */
+suspend fun resolveTvText(text: TvText): String = when (text) {
+    is TvText.Plain -> text.text
+    is TvText.Res -> formatTvTemplate(
+        unescapeQuotes(getStringOffMain(text.res)),
+        text.args.map { arg -> if (arg is TvText) resolveTvText(arg) else arg.toString() },
+    )
+
+    is TvText.Join -> text.parts.map { resolveTvText(it) }.joinToString(text.separator)
 }
 
 /** 按位置 (`%1$s` / `%2$d`) 或顺序 (`%s` / `%d`) 填参数, `%%` 是百分号; 同 Compose 资源的格式. */

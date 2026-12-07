@@ -30,7 +30,6 @@ import kotlinx.coroutines.sync.withLock
 import me.him188.ani.app.data.models.preference.NoticeSoundKind
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.navigation.BrowserNavigator
-import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.logger
@@ -76,7 +75,7 @@ class TvSettingsState(
     val pendingConfirm = MutableStateFlow<TvSettingsPendingConfirm?>(null)
 
     private val allKeys: List<TvSettingKey<*>> =
-        (catalog.flatMap { it.items.orEmpty() }.flatMap { it.flatten() }.flatMap { it.keys } + extraKeys).distinct()
+        (catalog.flatMap { it.items }.flatMap { it.flatten() }.flatMap { it.keys } + extraKeys).distinct()
 
     private val storedKeys = allKeys.filterIsInstance<TvSettingKey.Stored<*>>()
     private val platformKeys = allKeys.filterIsInstance<TvSettingKey.Platform<*>>()
@@ -220,7 +219,7 @@ class TvSettingsState(
     fun openGroup(anchor: String): Boolean {
         val categories = catalog.sortedByDescending { it.tab.name == nav.value.categoryId }
         for (category in categories) {
-            val group = category.items.orEmpty().asSequence().flatMap { it.flatten() }
+            val group = category.items.asSequence().flatMap { it.flatten() }
                 .firstOrNull { it is TvSettingItem.Group && it.anchor == anchor } ?: continue
             if (nav.value.categoryId != category.tab.name) nav.value = TvSettingsNav(categoryId = category.tab.name)
             onRowClicked(group.id)
@@ -229,12 +228,8 @@ class TvSettingsState(
         return false
     }
 
-    /** 中栏 (或没有新样式的分类那一行) 按了确定. */
+    /** 中栏按了确定. */
     fun onRowClicked(rowId: String) {
-        TvSettingsRowIds.parseLegacy(rowId)?.let { id ->
-            SettingsTab.entries.firstOrNull { it.name == id }?.let { overlay.value = TvSettingsOverlay.Legacy(it) }
-            return
-        }
         val values = values.value
         TvSettingsRowIds.parseOption(rowId)?.let { (itemId, index) ->
             val item = findTvSettingItem(catalog, itemId) as? TvSettingItem.Choice<*> ?: return
@@ -280,6 +275,8 @@ class TvSettingsState(
                 if (item.confirm != null) pendingConfirm.value = TvSettingsPendingConfirm(item.confirm, commit) else commit()
             }
 
+            // 触屏页弹表单; 电视上在手机上填 (说明栏画控制台的码), 按确定什么都不做
+            is TvSettingItem.Form -> if (deps.touch != null) overlay.value = TvSettingsOverlay.Form(item)
             is TvSettingItem.Entries<*>, is TvSettingItem.Header, null -> {}
         }
     }

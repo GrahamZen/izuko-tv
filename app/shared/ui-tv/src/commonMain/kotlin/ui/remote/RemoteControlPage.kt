@@ -135,15 +135,12 @@ internal fun renderRemoteControlPage(
     </div>
     <div class="set-group" data-group="play" hidden>
     <h2 class="set-group-h">播放与弹幕</h2>
-    <div id="set-generic"></div>
-    <div id="set-dmfilter"></div>
+    <div id="set-forms-play"></div>
     <div id="set-dmservers"></div>
     </div>
     <div class="set-group" data-group="network" hidden>
     <h2 class="set-group-h">网络</h2>
-    <div id="set-proxy"></div>
-    <div id="set-bangumi"></div>
-    <div id="set-tmdb"></div>
+    <div id="set-forms-network"></div>
     </div>
     <div class="set-group" data-group="device" hidden>
     <h2 class="set-group-h">这台手机</h2>
@@ -901,8 +898,8 @@ body.sel-on .sheet-body { padding-bottom: calc(80px + env(safe-area-inset-bottom
 .set-probe { display: flex; justify-content: space-between; font-size: 13px; padding: 7px 0; border-top: 1px solid var(--line); }
 .set-probe .ok { color: var(--ok); }
 .set-probe .bad { color: var(--err); }
-.df-item { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 0; }
-.df-item code { flex: 1; min-width: 0; word-break: break-all; font-size: 13px; }
+/* 表单存不成的原因 (见 SETTINGS_SCRIPT 的 formResult) */
+.hint.bad { color: var(--err); }
 .cm-warn { color: var(--err); }
 /* 评论与评分 (REVIEW_SCRIPT): 收藏 / 我的评分 / 本集评论三段, 细线隔开. 带 #cm-body 前缀是为了压过 .req form 的左右内边距
    (旧版就是被它多缩进了一截, 表单和「收藏状态」对不齐) */
@@ -1857,7 +1854,7 @@ private val SCRIPT = """
     hitsBox.hidden = !q;
     if (!q) { hitsBox.innerHTML = ''; return; }
     var rows = [];
-    [].forEach.call(document.querySelectorAll('#src-bt .card, #set-pikpak .card'), function (c) {
+    [].forEach.call(document.querySelectorAll('#src-bt .card'), function (c) {
       var t = c.querySelector('.set-title');
       if (t && c.textContent.toLowerCase().indexOf(q) >= 0) rows.push(hitRow(t.textContent, T('数据源 › BT'), 'sources', 'bt'));
     });
@@ -6325,19 +6322,20 @@ private const val SET_DEBUG_ROW =
 private const val SET_DEBUG_GROUP = "<div class=\"set-group\" data-group=\"debug\" hidden>\n<h2 class=\"set-group-h\">调试</h2>\n<div id=\"set-debug\"></div>\n</div>"
 
 /**
- * 「设置」标签 (见 RemoteSettings): 代理 (模式 / 地址 / 账号, 保存与测试连接)、Bangumi 连接方式 (自带镜像清单、登录是否经过镜像与自建地址)、
- * TMDB 图床, 以及清单里登记的通用设置项 (RemoteSettingsCatalog: BT 额外 tracker、字幕组等, 按输入方式画卡片); debug 包的「调试」组
- * (RemoteDebugSettings) 用同一套卡片. 只在切到本标签时拉一次, 不轮询 —— 表单正在填, 重画会冲掉. 密码框不回显, 留空 = 不改.
+ * 「设置」标签 (见 RemoteSettings): 要打字的设置照设置清单里的表单画卡片 (RemoteSettingsForms 给的 `forms`: 标题、说明、输入框、
+ * 状态与按钮都由服务端按电视的语言给), 按 `page` 分到「播放与弹幕」「网络」两组与数据源标签的 BT 页; 存或按按钮后只重画那一张.
+ * 另有控制台自己的两个开关 (从手机打开、后台保持连接); debug 包的「调试」组 (RemoteDebugSettings) 按输入方式画通用卡片.
+ * 只在切到本标签时拉一次, 不轮询 —— 表单正在填, 重画会冲掉. 密码框不回显, 留空 = 不改.
  */
 private val SETTINGS_SCRIPT = """
 (function () {
-  var proxyBox = document.getElementById('set-proxy');
-  var bgmBox = document.getElementById('set-bangumi');
-  var tmdbBox = document.getElementById('set-tmdb');
-  // 清单里的通用项按 page 分到两处: 播放与弹幕组 (genBox, 默认)、数据源标签的 BT 页 (btBox)
-  var genBox = document.getElementById('set-generic'), btBox = document.getElementById('src-bt');
+  // 表单按 page 分到三处; BT 页的一张一行收起着 (标题 + 现在有几条), 展开才是输入框
+  var formBoxes = {
+    play: document.getElementById('set-forms-play'),
+    network: document.getElementById('set-forms-network'),
+    bt: document.getElementById('src-bt')
+  };
   var dbgBox = document.getElementById('set-debug'); // 只有 debug 包的页面有
-  var dfBox = document.getElementById('set-dmfilter');
   var frontBox = document.getElementById('set-front');
   var keepBox = document.getElementById('set-keep');
   // 退出 Ani 后保留 Web 控制台 (见 TvRemoteControl.keepAliveOnExit): 默认关; 开着时电视上按返回退出 Ani, 手机还能连
@@ -6356,159 +6354,6 @@ private val SETTINGS_SCRIPT = """
       toast(r.message);
       renderKeep(r);
     }).catch(function () { i.disabled = false; i.checked = !i.checked; fail(); });
-  });
-  var MODES = [['DISABLED', T('不使用')], ['SYSTEM', T('跟随系统')], ['CUSTOM', T('自定义')]];
-  // Bangumi 连接方式 (同设置页那一组): 官方、我自己的镜像、加密直连、社区镜像各一个勾, 按这个顺序尝试.
-  // 推荐的是上面的代理 (直连官方). 社区镜像是第三方反代, 默认不带登录, 勾「登录与收藏同步也经过镜像」要先确认风险;
-  // 自建地址会带登录, 所以只提示填自己的服务器, 不推荐第三方
-  function bgmCredHint(on) {
-    return on ? T('你的登录凭证与收藏数据会经过镜像，风险由你自行承担。')
-      : T('镜像不带登录：登录与收藏同步不经过镜像，第三方看不到你的账号。');
-  }
-  // 开着的线路里只剩社区镜像 (同 BangumiMirrorConsent.onlyThirdPartyRoutes): 登录着又不让凭证经过镜像时, 什么都用不了
-  function bgmOnlyMirror(r, custom, ech) {
-    return !!r.mirrors && !r.origin && !(r.custom && custom) && !(r.ech && ech);
-  }
-  // 上次读到的 Bangumi 连接方式 (含电视是否登录着), 保存前判断要不要先问
-  var bgmSaved = null;
-  function renderBangumi(b) {
-    b = b || { routes: { origin: true, ech: true, mirrors: true }, echAvailable: false, custom: '', mirrors: [], allowCredentials: false };
-    bgmSaved = b;
-    var r = b.routes || {};
-    var mirrors = (b.mirrors || []).map(esc).join(T('、'));
-    function route(id, label, hint, extra) {
-      return '<label class="toggle"><input type="checkbox" name="route_' + id + '" value="1"' + (r[id] ? ' checked' : '') + '>' + label + '</label>' +
-        (hint ? '<p class="hint">' + hint + '</p>' : '') + (extra || '');
-    }
-    bgmBox.innerHTML = '<form class="card set-card"><div class="set-title">' + T('Bangumi 连接方式') + '</div>' +
-      '<p class="hint">' + T('中国大陆连不上 Bangumi 官方时，推荐优先设置上面的代理：直连官方，不经过任何第三方。下面几条线路按顺序尝试，前一条连不上用下一条。') + '</p>' +
-      '<input type="hidden" name="routes" value="1">' +
-      route('origin', T('官方直连'), T('确定连不上时会问你要不要关掉，关了之后不再先试它；网络好了可以再打开。')) +
-      route('custom', T('我自己的镜像'), '', '<div class="bgm-custom"' + (r.custom ? '' : ' hidden') + '>' +
-        '<label class="f"><span>' + T('镜像地址') + '</span><input type="text" name="custom" inputmode="url" autocomplete="off" spellcheck="false" value="' +
-        esc(b.custom) + '" placeholder="bangumi.example.com"><em>' +
-        T('填你自己搭的反代的根域名，它要把 Bangumi 的各个子域（api、next、lain 等）原样转发。登录会经过它，所以只填自己的服务器。') +
-        '</em></label></div>') +
-      // 这台电视用不了加密直连时不列, 但原样带上它的开关, 别让保存把它关掉
-      (b.echAvailable ? route('ech', T('加密直连'), T('连的仍是 Bangumi 官方，只是把要连的网址藏进加密的握手里，绕开按网址的拦截；登录与收藏同步照常走它。设了代理时不用它。'))
-        : (r.ech ? '<input type="hidden" name="route_ech" value="1">' : '')) +
-      route('mirrors', T('社区镜像'), mirrors ? T('自带镜像：{0}（清单每天自动更新，按顺序尝试），不用填地址。', mirrors) : '',
-        '<div class="bgm-auto"' + (r.mirrors ? '' : ' hidden') + '>' +
-        '<label class="toggle"><input type="checkbox" name="cred" value="1"' + (b.allowCredentials ? ' checked' : '') + '>' +
-        T('登录与收藏同步也经过镜像') + '</label><p class="hint bgm-cred">' + bgmCredHint(b.allowCredentials) + '</p></div>') +
-      '<div class="row"><button type="submit" class="primary">' + T('保存') + '</button></div></form>';
-  }
-  bgmBox.addEventListener('change', function (e) {
-    var t = e.target, f = t.form;
-    if (t.name === 'cred') {
-      // 勾上要先确认风险 (点保存才生效); 取消勾选不用问
-      if (t.checked && !confirm(T('镜像由第三方运营。打开后，你的 Bangumi 登录凭证、收藏与观看进度都会经过镜像服务器，对方可以看到并使用你的账号，由此产生的风险由你自行承担。') +
-          '\n\n' + T('更安全的做法是设置代理：应用直连 Bangumi 官方，不经过任何第三方。'))) t.checked = false;
-      f.querySelector('.bgm-cred').textContent = bgmCredHint(t.checked);
-      return;
-    }
-    if (t.name === 'route_custom') f.querySelector('.bgm-custom').hidden = !t.checked;
-    if (t.name === 'route_mirrors') f.querySelector('.bgm-auto').hidden = !t.checked;
-  });
-  bgmBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var f = e.target, el = f.elements, cred = !!(el.cred && el.cred.checked);
-    function on(id) {
-      var i = el['route_' + id];
-      return !!(i && (i.type === 'hidden' || i.checked));
-    }
-    var target = { origin: on('origin'), custom: on('custom'), ech: on('ech'), mirrors: on('mirrors') };
-    if (!target.origin && !target.custom && !target.ech && !target.mirrors) { toast(T('至少开一条线路')); return; }
-    function save() {
-      post('api/settings/bangumi', new FormData(f)).then(function (r) { toast(r.message); if (r.ok) load(); }).catch(fail);
-    }
-    // 电视登录着 (同设置页, 见 BangumiMirrorConsent): 改成只剩镜像而凭证不经过镜像先问; 只剩镜像时关掉凭证先提醒
-    var ech = !!(bgmSaved && bgmSaved.echAvailable);
-    if (bgmSaved && bgmSaved.loggedIn && !cred && bgmOnlyMirror(target, (el.custom.value || '').trim(), ech)) {
-      if (!bgmOnlyMirror(bgmSaved.routes || {}, bgmSaved.custom, ech)) { bgmAsk(f, save); return; }
-      if (bgmSaved.allowCredentials &&
-          !confirm(T('现在只剩镜像可用。关闭后，登录后的请求（收藏、进度，以及登录后浏览条目）不经过镜像，都会失败。'))) return;
-    }
-    save();
-  });
-  // 已登录改成只剩镜像的三个选择: 允许凭证经过镜像 / 退出登录再切 / 不切. 登录后连浏览都带着令牌, 凭证不经过镜像时
-  // 只剩镜像就什么都用不了, 所以不能不问就切
-  function bgmAsk(f, save) {
-    var old = document.getElementById('login-dlg');
-    if (old) old.remove();
-    var d = document.createElement('div');
-    d.id = 'login-dlg';
-    d.innerHTML = '<div class="link-dlg-box"><div class="link-dlg-t">' + T('已登录，改用镜像？') + '</div>' +
-      '<p class="dlg-p">' + T('你已登录 Bangumi。登录后的请求（收藏、进度、评分，以及登录后浏览条目）默认不经过第三方镜像，只剩镜像可用时都会失败。') + '</p>' +
-      '<p class="dlg-p risk">' + T('选「允许并改用镜像」后，你的 Bangumi 登录凭证、收藏与观看进度都会经过镜像服务器，对方可以看到并使用你的账号，由此产生的风险由你自行承担。不想交出账号的话，可以退出登录，只用镜像浏览。') + '</p>' +
-      '<div class="dlg-acts"><button type="button" class="ghost" data-bgm-ask="allow">' + T('允许并改用镜像') + '</button>' +
-      '<button type="button" class="ghost" data-bgm-ask="logout">' + T('退出登录并改用镜像') + '</button>' +
-      '<button type="button" class="primary" data-bgm-ask="cancel">' + T('取消') + '</button></div></div>';
-    d.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-bgm-ask]');
-      if (!b && e.target !== d) return;
-      var a = b ? b.getAttribute('data-bgm-ask') : 'cancel';
-      d.remove();
-      if (a === 'allow') {
-        f.elements.cred.checked = true;
-        f.querySelector('.bgm-cred').textContent = bgmCredHint(true);
-        save();
-      } else if (a === 'logout') {
-        post('api/account/logout', {}).then(function (r) {
-          if (!r.ok) { toast(r.message); return; }
-          save();
-          if (window.loadAccount) window.loadAccount();
-        }).catch(fail);
-      }
-    });
-    document.body.appendChild(d);
-  }
-  // TMDB 图片 (同设置页「背景图 (TMDB)」那一组): 自动选择 / 清单里的某个地址 / 自定义 / 不加载.
-  // 清单在项目仓库里维护, 电视每天拉一次; 自定义才要输入
-  function tmdbChoice(t) {
-    return t.disabled ? 'off' : t.mode === 'FIXED' ? t.fixed : t.mode === 'CUSTOM' ? 'custom' : 'auto';
-  }
-  // 入口地址去掉 https://; 含 {path} 的模板只显示域名 (同 EndpointUrls.displayName)
-  function tmdbHost(u) {
-    var h = String(u).replace('https://', '');
-    return String(u).indexOf('{path}') < 0 ? h : h.split('/')[0].split('?')[0];
-  }
-  function tmdbShow(f, c) {
-    f.querySelector('.tmdb-auto').hidden = c !== 'auto';
-    f.querySelector('.tmdb-fixed').hidden = c === 'auto' || c === 'custom' || c === 'off';
-    f.querySelector('.tmdb-custom').hidden = c !== 'custom';
-    f.querySelector('.tmdb-off').hidden = c !== 'off';
-  }
-  function renderTmdb(t) {
-    t = t || { disabled: false, mode: 'AUTO', fixed: '', custom: '', hosts: [] };
-    var hosts = t.hosts || [];
-    var cur = tmdbChoice(t);
-    var opts = [['auto', T('自动选择')]].concat(hosts.map(function (h) { return [h, tmdbHost(h)]; }));
-    // 选定的那个后来被清单去掉了: 照样列出来
-    if (t.mode === 'FIXED' && t.fixed && hosts.indexOf(t.fixed) < 0) opts.push([t.fixed, tmdbHost(t.fixed)]);
-    opts.push(['custom', T('自定义')], ['off', T('不加载')]);
-    tmdbBox.innerHTML = '<form class="card set-card"><div class="set-title">' + T('TMDB 图片') + '</div>' +
-      '<p class="hint">' + T('背景图与剧照来自 TMDB。原站连不上时（例如中国移动的网络），自动选择会换到能用的地址。') + '</p><div class="pills">' +
-      opts.map(function (o) {
-        return '<label><input type="radio" name="choice" value="' + esc(o[0]) + '"' + (cur === o[0] ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>';
-      }).join('') + '</div>' +
-      '<p class="hint tmdb-auto">' + T('按顺序用第一个连得上的：{0}（清单每天从项目仓库更新）', hosts.map(tmdbHost).map(esc).join(T('、'))) + '</p>' +
-      '<p class="hint tmdb-fixed">' + T('只用这一个地址，连不上也不换') + '</p>' +
-      '<p class="hint tmdb-off">' + T('背景图与剧照改用条目封面，不再请求 TMDB。') + '</p>' +
-      '<div class="tmdb-custom"><label class="f"><span>' + T('自定义地址') + '</span><input type="text" name="custom" inputmode="url" autocomplete="off" spellcheck="false" value="' +
-      esc(t.custom) + '" placeholder="https://img.example.com"><em>' +
-      esc(T('与原站内容相同的地址，图片路径会接在后面；要把路径放进参数的代理，写成含 {path} 的模板，如 {0}', 'https://wsrv.nl/?url=image.tmdb.org{path}')) +
-      '</em></label></div>' +
-      '<div class="row"><button type="submit" class="primary">' + T('保存') + '</button></div></form>';
-    tmdbShow(tmdbBox.querySelector('form'), cur);
-  }
-  tmdbBox.addEventListener('change', function (e) {
-    var t = e.target;
-    if (t.name === 'choice') tmdbShow(t.form, t.value);
-  });
-  tmdbBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    post('api/settings/tmdb-images', new FormData(e.target)).then(function (r) { toast(r.message); if (r.ok) load(); }).catch(fail);
   });
   // 切到电视前台 (见 TvRemoteControl.frontState): 默认关; 开了还要在电视上授权一次「显示在其他应用的上层」.
   // 授权后回到本标签会重新拉一次 (load), 状态跟着更新
@@ -6540,110 +6385,104 @@ private val SETTINGS_SCRIPT = """
   }
   window.loadSettings = load;
   function render(d) {
-    var p = d.proxy || {};
-    proxyBox.innerHTML = '<form class="card set-card"><div class="set-title">' + T('代理') + '</div><div class="pills">' +
-      MODES.map(function (m) {
-        return '<label><input type="radio" name="mode" value="' + m[0] + '"' + (p.mode === m[0] ? ' checked' : '') + '><span>' + m[1] + '</span></label>';
-      }).join('') + '</div>' +
-      '<div class="set-custom"' + (p.mode === 'CUSTOM' ? '' : ' hidden') + '>' +
-      '<label class="f"><span>' + T('代理地址') + '</span><input type="text" name="url" inputmode="url" autocomplete="off" spellcheck="false" value="' +
-      esc(p.url) + '" placeholder="http://192.168.1.2:7890"><em>' + T('支持 http:// 与 socks5://') + '</em></label>' +
-      '<label class="f"><span>' + T('用户名（可选）') + '</span><input type="text" name="username" autocomplete="off" value="' + esc(p.username) + '"></label>' +
-      '<label class="f"><span>' + T('密码（可选）') + '</span><input type="password" name="password" autocomplete="new-password" placeholder="' +
-      (p.hasPassword ? T('已设置，留空则不改') : '') + '"></label></div>' +
-      '<p class="hint set-sys"' + (p.mode === 'SYSTEM' ? '' : ' hidden') + '>' + T('电视上通常取不到系统代理，这一档一般等于不使用代理；要走代理请选「自定义」。') + '</p>' +
-      '<div class="row"><button type="button" class="ghost" data-set="test">' + T('测试连接') + '</button><button type="submit" class="primary">' + T('保存') + '</button></div>' +
-      '<div class="set-test"></div></form>';
-    renderGeneric(d.generic);
-    // PikPak 账号卡片 (SETTINGS_EXTRAS_SCRIPT)
-    if (window.renderPikPak) window.renderPikPak(d.pikpak);
+    renderForms(d.forms);
     renderDebug(d.debug);
-    renderBangumi(d.bangumi);
-    renderTmdb(d.tmdbImages);
     renderFront(d.front);
     renderKeep(d.keep);
-    renderFilters(d.dmfilter);
   }
-  // 弹幕屏蔽词: 只重画这一块 (别把上面正在填的代理表单冲掉)
-  function reloadFilters() {
-    window.getJson('api/settings').then(function (d) { renderFilters(d.dmfilter); }).catch(failRead);
-  }
-  function renderFilters(df) {
-    df = df || { enabled: true, items: [] };
-    dfBox.innerHTML = '<div class="card set-card"><div class="set-title">' + T('弹幕屏蔽词') + '</div>' +
-      '<label class="toggle"><input type="checkbox" data-df="switch"' + (df.enabled ? ' checked' : '') + '>' + T('启用屏蔽（关掉后下面的规则都不生效）') + '</label>' +
-      (df.items.length ? df.items.map(function (x) {
-        return '<div class="df-item"><label class="src-sw"><input type="checkbox" data-df="toggle" data-id="' + esc(x.id) + '"' +
-          (x.on ? ' checked' : '') + '></label><code>' + esc(x.regex) + '</code>' +
-          '<button type="button" class="sub-del icb" data-df="delete" data-id="' + esc(x.id) + '" aria-label="' + T('删除') + '" title="' + T('删除') + '">' +
-          window.ICONS.trash + '</button></div>';
-      }).join('') : '<p class="hint">' + T('还没有屏蔽词') + '</p>') +
-      '<form class="sub-add" id="df-add"><input type="text" name="regex" autocomplete="off" placeholder="' + T('要屏蔽的词，支持正则') + '">' +
-      '<button type="submit" class="primary">' + T('添加') + '</button></form>' +
-      '<p class="hint">' + T('改完立即生效，正在播放的弹幕会马上按新规则重新过滤。') + '</p></div>';
-  }
-  dfBox.addEventListener('change', function (e) {
-    var k = e.target.getAttribute('data-df');
-    if (k === 'switch') {
-      post('api/settings/dmfilter/switch', { on: e.target.checked ? '1' : '0' }).then(function (r) { toast(r.message); reloadFilters(); }).catch(fail);
-    } else if (k === 'toggle') {
-      post('api/settings/dmfilter/toggle', { id: e.target.getAttribute('data-id'), on: e.target.checked ? '1' : '0' })
-        .then(function (r) { if (r.message) toast(r.message); reloadFilters(); }).catch(fail);
-    }
-  });
-  dfBox.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-df="delete"]');
-    if (!b) return;
-    post('api/settings/dmfilter/delete', { id: b.getAttribute('data-id') }).then(function (r) { toast(r.message); reloadFilters(); }).catch(fail);
-  });
-  dfBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var input = e.target.elements.regex;
-    post('api/settings/dmfilter/add', { regex: input.value }).then(function (r) {
-      toast(r.message);
-      if (r.ok) { input.value = ''; reloadFilters(); }
-    }).catch(fail);
-  });
-  proxyBox.addEventListener('change', function (e) {
-    if (e.target.name !== 'mode') return;
-    var f = e.target.form;
-    f.querySelector('.set-custom').hidden = e.target.value !== 'CUSTOM';
-    f.querySelector('.set-sys').hidden = e.target.value !== 'SYSTEM';
-  });
-  proxyBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    post('api/settings/proxy', new FormData(e.target)).then(function (r) { toast(r.message); if (r.ok) load(); }).catch(fail);
-  });
-  proxyBox.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-set="test"]');
-    if (!b) return;
-    var out = proxyBox.querySelector('.set-test');
-    b.disabled = true;
-    out.innerHTML = '<p class="hint">' + T('正在测试，最多要十几秒…（按已保存的设置测）') + '</p>';
-    post('api/settings/proxy/test', {}).then(function (r) {
-      b.disabled = false;
-      out.innerHTML = '<p class="hint">' + esc(r.message) + '</p>' + (r.items || []).map(function (x) {
-        return '<div class="set-probe"><span>' + esc(x.name) + '</span><b class="' + (x.ok ? 'ok' : 'bad') + '">' + esc(x.text) + '</b></div>';
-      }).join('');
-    }).catch(function () { b.disabled = false; fail(); });
-  });
-  // 通用设置项 (见 RemoteSettingsCatalog): 标题 / 说明是设置页的文案, 服务端按电视的语言给; 这里按输入方式画卡片.
-  // 多行 / 文字 / 数字按「保存」提交, 开关与下拉改了就提交. debug 包的「调试」组 (RemoteDebugSettings) 用同一套卡片
-  function genHint(s) { return s ? '<p class="hint">' + esc(s).replace(/\n/g, '<br>') + '</p>' : ''; }
-  // BT 页的项一张一行收起着 (标题 + 现在有几条), 展开才是输入框; 重画时记着哪几张展开着
-  function renderGeneric(list) {
-    var by = { play: [], bt: [] };
-    (list || []).forEach(function (g) { (by[g.page] || by.play).push(g); });
-    genBox.innerHTML = genCards(by.play);
+  function hint(s, cls) { return s ? '<p class="hint' + (cls ? ' ' + cls : '') + '">' + esc(s).replace(/\n/g, '<br>') + '</p>' : ''; }
+  // ---------------- 清单里的表单 (见 RemoteSettingsForms) ----------------
+  function renderForms(list) {
+    var by = { play: [], network: [], bt: [] };
+    (list || []).forEach(function (f) { (by[f.page] || by.play).push(f); });
+    formBoxes.play.innerHTML = by.play.map(function (f) { return formCard(f, false); }).join('');
+    formBoxes.network.innerHTML = by.network.map(function (f) { return formCard(f, false); }).join('');
     var open = {};
-    [].forEach.call(btBox.querySelectorAll('details.gen-fold[open]'), function (el) { open[el.getAttribute('data-fold')] = true; });
-    btBox.innerHTML = by.bt.map(function (g) {
-      var n = g.editor === 'lines' ? (g.value || []).length : -1;
-      return '<details class="card set-card gen-fold" data-fold="' + esc(g.key) + '"' + (open[g.key] ? ' open' : '') + '><summary>' +
-        '<span class="set-title">' + esc(g.title) + '</span>' + (n < 0 ? '' : '<small>' + (n ? T('{0} 条', n) : T('没有')) + '</small>') +
-        '</summary>' + genCard(g, true) + '</details>';
+    [].forEach.call(formBoxes.bt.querySelectorAll('details.gen-fold[open]'), function (el) { open[el.getAttribute('data-fold')] = true; });
+    formBoxes.bt.innerHTML = by.bt.map(function (f) {
+      return '<details class="card set-card gen-fold" data-fold="' + esc(f.key) + '"' + (open[f.key] ? ' open' : '') + '><summary>' +
+        '<span class="set-title">' + esc(f.title) + '</span>' + foldCount(f) + '</summary>' + formCard(f, true) + '</details>';
     }).join('');
   }
+  // 收起那一行上的条数: 只有一个多行框的表单才有
+  function foldCount(f) {
+    var fs = f.fields || [];
+    if (fs.length !== 1 || fs[0].kind !== 'lines') return '';
+    var n = (fs[0].value || '').split('\n').filter(function (x) { return x.trim(); }).length;
+    return '<small>' + (n ? T('{0} 条', n) : T('没有')) + '</small>';
+  }
+  function formField(x) {
+    var ph = x.placeholder ? ' placeholder="' + esc(x.placeholder) + '"' : '';
+    var input = x.kind === 'lines'
+      ? '<textarea name="' + esc(x.id) + '" rows="4" spellcheck="false" autocapitalize="off"' + ph + '>' + esc(x.value || '') + '</textarea>'
+      : x.kind === 'password'
+        ? '<input type="password" name="' + esc(x.id) + '" autocomplete="new-password"' + ph + '>'
+        : '<input type="text" name="' + esc(x.id) + '" autocomplete="off" autocapitalize="off" spellcheck="false"' +
+          (x.url ? ' inputmode="url"' : '') + ph + ' value="' + esc(x.value || '') + '">';
+    return '<label class="f">' + (x.label ? '<span>' + esc(x.label) + '</span>' : '') + input + '</label>';
+  }
+  // bare: 放在 BT 页收起的那一行里, 表单不再自成卡片, 标题已在那一行上
+  function formCard(f, bare) {
+    return '<form' + (bare ? '' : ' class="card set-card"') + ' data-form="' + esc(f.key) + '">' +
+      (bare ? '' : '<div class="set-title">' + esc(f.title) + '</div>') + hint(f.description) +
+      (f.fields || []).map(formField).join('') + hint(f.status, 'form-status') +
+      '<div class="row">' + (f.actions || []).map(function (a) {
+        return '<button type="button" class="ghost" data-faction="' + esc(a.key) + '">' + esc(a.label) + '</button>';
+      }).join('') + '<button type="submit" class="primary">' + T('保存') + '</button></div>' +
+      '<div class="form-out"></div></form>';
+  }
+  // 存好的卡片换成服务端回的样子 (输入框里是存进去的值, 状态是新的); 收起那一行的条数跟着改
+  function replaceCard(form, card) {
+    if (!card) return;
+    var fold = form.closest('details.gen-fold');
+    var div = document.createElement('div');
+    div.innerHTML = formCard(card, !!fold);
+    form.replaceWith(div.firstChild);
+    if (fold) {
+      var small = fold.querySelector('summary small');
+      var count = foldCount(card);
+      if (small) small.outerHTML = count;
+    }
+  }
+  function formResult(out, r) {
+    out.innerHTML = hint(r.message, r.ok ? '' : 'bad') + (r.items || []).map(function (x) {
+      return '<div class="set-probe"><span>' + esc(x.name) + '</span><b class="' + (x.ok ? 'ok' : 'bad') + '">' + esc(x.text) + '</b></div>';
+    }).join('');
+  }
+  function bindForms(box) {
+    box.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f.hasAttribute('data-form')) return;
+      e.preventDefault();
+      var data = new FormData(f);
+      data.append('form', f.getAttribute('data-form'));
+      var b = f.querySelector('button[type=submit]');
+      b.disabled = true;
+      post('api/settings/form/save', data).then(function (r) {
+        b.disabled = false;
+        if (!r.ok) { formResult(f.querySelector('.form-out'), r); return; }
+        if (r.message) toast(r.message);
+        replaceCard(f, r.card);
+      }).catch(function () { b.disabled = false; fail(); });
+    });
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-faction]');
+      if (!b) return;
+      var f = b.closest('form'), out = f.querySelector('.form-out');
+      b.disabled = true;
+      out.innerHTML = hint(T('请稍候，最多要半分钟…（按已保存的设置）'));
+      post('api/settings/form/action', { form: f.getAttribute('data-form'), action: b.getAttribute('data-faction') }).then(function (r) {
+        b.disabled = false;
+        formResult(out, r);
+        // 只换状态那一行: 别冲掉正在填的输入框
+        var st = f.querySelector('.form-status'), s = r.card && r.card.status;
+        if (st && s) st.innerHTML = esc(s).replace(/\n/g, '<br>');
+      }).catch(function () { b.disabled = false; out.innerHTML = ''; fail(); });
+    });
+  }
+  bindForms(formBoxes.play);
+  bindForms(formBoxes.network);
+  bindForms(formBoxes.bt);
   // 调试组的「播放链路探针」(RemoteDebugProbes): 只读、常驻 (不随调试项用完删掉), 播放中点「刷新」看最新判定.
   // 调试组只给开发者看, 文案不走译文表
   var PROBES_CARD = '<div class="card set-card" data-probes-card><div class="set-title">播放链路探针</div>' +
@@ -6653,7 +6492,7 @@ private val SETTINGS_SCRIPT = """
   function renderDebug(list) {
     if (!dbgBox) return;
     dbgBox.innerHTML = (list && list.length ? genCards(list)
-      : '<div class="card set-card"><p class="hint">还没有调试项。开发时在 DevSwitches 里声明开关，或把已有设置登记进 RemoteSettingsCatalog.debugItems，就会列在这里。</p></div>') +
+      : '<div class="card set-card"><p class="hint">还没有调试项。开发时在 DevSwitches 里声明开关，或把已有设置登记进 RemoteDebugSettings.items，就会列在这里。</p></div>') +
       PROBES_CARD;
     loadProbes();
   }
@@ -6682,17 +6521,17 @@ private val SETTINGS_SCRIPT = """
   if (dbgBox) dbgBox.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-probes-refresh]')) loadProbes();
   });
+  // 调试项 (RemoteDebugSettings): 按输入方式画卡片. 多行 / 文字 / 数字按「保存」提交, 开关与下拉改了就提交
   function genCards(list) {
-    return (list || []).map(function (g) { return genCard(g, false); }).join('');
+    return (list || []).map(genCard).join('');
   }
-  // bare: 放在 BT 页收起的那一行里, 表单不再自成卡片, 标题已在那一行上
-  function genCard(g, bare) {
+  function genCard(g) {
     var k = ' data-gkey="' + esc(g.key) + '"';
     if (g.editor === 'toggle') {
       return '<div class="card set-card"><label class="toggle"><input type="checkbox"' + k + (g.value ? ' checked' : '') + '>' +
-        esc(g.title) + '</label>' + genHint(g.description) + '</div>';
+        esc(g.title) + '</label>' + hint(g.description) + '</div>';
     }
-    var head = (bare ? '' : '<div class="set-title">' + esc(g.title) + '</div>') + genHint(g.description);
+    var head = '<div class="set-title">' + esc(g.title) + '</div>' + hint(g.description);
     if (g.editor === 'choice') {
       return '<div class="card set-card">' + head + '<select' + k + '>' + (g.choices || []).map(function (c) {
         return '<option value="' + esc(c.value) + '"' + (c.value === g.value ? ' selected' : '') + '>' + esc(c.label) + '</option>';
@@ -6705,28 +6544,17 @@ private val SETTINGS_SCRIPT = """
         (g.min != null ? ' min="' + g.min + '"' : '') + (g.max != null ? ' max="' + g.max + '"' : '') +
         (g.step != null ? ' step="' + esc(String(g.step)) + '"' : '') +
         ' value="' + esc(g.value == null ? '' : String(g.value)) + '">';
-    // 状态 (如订阅拉到多少) 与第二个按钮 (如「立即更新」) 由服务端给, 见 RemoteSettingSpec.status / action
-    return '<form' + (bare ? '' : ' class="card set-card"') + k + '>' + head + input + genHint(g.status) + '<div class="row">' +
-      (g.action ? '<button type="button" class="ghost" data-gaction>' + esc(g.action) + '</button>' : '') +
-      '<button type="submit" class="primary">' + T('保存') + '</button></div></form>';
+    return '<form class="card set-card"' + k + '>' + head + input +
+      '<div class="row"><button type="submit" class="primary">' + T('保存') + '</button></div></form>';
   }
-  // 卡片的提交: 通用项与调试项各走各的接口
-  function bindGeneric(box, path) {
+  function bindDebug(box) {
     function save(key, value) {
-      return post(path, { key: key, value: value }).then(function (r) { toast(r.message); if (r.ok) load(); });
+      return post('api/settings/debug/set', { key: key, value: value }).then(function (r) { toast(r.message); if (r.ok) load(); });
     }
     box.addEventListener('submit', function (e) {
       e.preventDefault();
       var f = e.target;
       save(f.getAttribute('data-gkey'), f.querySelector('[name=value]').value).catch(fail);
-    });
-    box.addEventListener('click', function (e) {
-      var b = e.target.closest && e.target.closest('[data-gaction]');
-      if (!b) return;
-      b.disabled = true;
-      post(path.substring(0, path.lastIndexOf('/')) + '/action', { key: b.closest('form').getAttribute('data-gkey') })
-        .then(function (r) { toast(r.message); if (r.ok) load(); })
-        .catch(fail).then(function () { b.disabled = false; });
     });
     box.addEventListener('change', function (e) {
       var i = e.target;
@@ -6736,9 +6564,7 @@ private val SETTINGS_SCRIPT = """
         .catch(fail).then(function () { i.disabled = false; });
     });
   }
-  bindGeneric(genBox, 'api/settings/generic/set');
-  bindGeneric(btBox, 'api/settings/generic/set');
-  if (dbgBox) bindGeneric(dbgBox, 'api/settings/debug/set');
+  if (dbgBox) bindDebug(dbgBox);
 })();
 """.trimIndent()
 
