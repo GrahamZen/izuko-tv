@@ -45,7 +45,7 @@ class RemoteControlPageSourcesTabTest {
                 "subs" to listOf("src-subs"),
                 "drives" to listOf("src-drives"),
                 "local" to listOf("src-local"),
-                "bt" to listOf("src-bt", "set-pikpak"),
+                "bt" to listOf("src-bt"),
             ),
             panes,
         )

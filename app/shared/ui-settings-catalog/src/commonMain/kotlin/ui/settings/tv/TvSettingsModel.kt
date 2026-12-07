@@ -11,8 +11,6 @@ package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.runtime.Immutable
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.tv_settings_legacy_hint
-import me.him188.ani.app.ui.lang.tv_settings_legacy_open
 import me.him188.ani.app.ui.lang.tv_settings_move_hint
 import me.him188.ani.app.ui.lang.tv_settings_off
 import me.him188.ani.app.ui.lang.tv_settings_on
@@ -42,6 +40,8 @@ enum class TvSettingsRowKind {
  * 一行. [value] 是行尾的字 (当前值 / 开关), [chevron] = 行尾画 › (确定进一层或去别处), [checked] = 选项是当前值 (行尾打勾),
  * [swatch] = 字前面画的色块 (ARGB, 调色板). [moveGroup] 非空 = 可以长按确定挪顺序, 只在同一组的相邻行之间挪.
  * [toggle] 是开关的当前值 (null = 不是开关; 触屏上画成开关, 遥控器上看 [value]).
+ * [form] = 要打字的一项 ([TvSettingItem.Form]): 触屏上点了弹表单 (不画控制台的码), 遥控器上照常在说明栏画码.
+ * [icon] / [status] = 行首的小图标与行尾的状态 (见 [TvIcon] / [TvRowStatus]), 只有触屏页画.
  */
 @Immutable
 data class TvSettingsRow(
@@ -54,6 +54,9 @@ data class TvSettingsRow(
     val swatch: Int? = null,
     val moveGroup: String? = null,
     val toggle: Boolean? = null,
+    val form: Boolean = false,
+    val icon: TvIcon? = null,
+    val status: TvRowStatus? = null,
 ) {
     val focusable: Boolean get() = kind != TvSettingsRowKind.Header
 }
@@ -83,7 +86,7 @@ data class TvSettingsInfo(
 @Immutable
 data class TvSettingsBubble(val meta: String, val text: String, val mine: Boolean)
 
-/** 说明栏的二维码 (字已换好, 见 [TvQr]): [content] 为 null 时不画码, 只写 [status]; [console] / [link] / [legacy] 见 [TvQr]. */
+/** 说明栏的二维码 (字已换好, 见 [TvQr]): [content] 为 null 时不画码, 只写 [status]; [console] / [link] 见 [TvQr]. */
 @Immutable
 data class TvSettingsQr(
     val content: String?,
@@ -91,7 +94,6 @@ data class TvSettingsQr(
     val status: String,
     val console: String? = null,
     val link: Boolean = false,
-    val legacy: Boolean = false,
 )
 
 @Immutable
@@ -100,7 +102,7 @@ data class TvSettingsContent(
     /** 左栏选中的分类那一行的 id. */
     val railKey: String?,
     val right: TvSettingsScreen,
-    /** 按行 id 查说明 (中栏各行、左栏还没换成新样式的分类). */
+    /** 按行 id 查说明 (中栏各行). */
     val info: Map<String, TvSettingsInfo>,
     /** 挪顺序时说明栏写的. */
     val moveHint: String = "",
@@ -108,7 +110,6 @@ data class TvSettingsContent(
 
 object TvSettingsRowIds {
     fun category(id: String) = "cat:$id"
-    fun legacy(id: String) = "legacy:$id"
     fun option(itemId: String, index: Int) = "opt:$itemId:$index"
 
     /** [TvSettingItem.Entries] 里的一行 ([key] 见 [TvSettingsEntry.key]). */
@@ -129,7 +130,6 @@ object TvSettingsRowIds {
     fun parseSorted(rowId: String): Pair<String, String>? = split(rowId, "srt:")
 
     fun parseCategory(rowId: String): String? = rowId.takeIf { it.startsWith("cat:") }?.removePrefix("cat:")
-    fun parseLegacy(rowId: String): String? = rowId.takeIf { it.startsWith("legacy:") }?.removePrefix("legacy:")
 
     /** 设置项 id 里没有冒号 (`分类.序号`), 第一个冒号后面整段都是 key (key 里可以有冒号). */
     private fun split(rowId: String, prefix: String): Pair<String, String>? {
@@ -144,16 +144,16 @@ object TvSettingsRowIds {
 /** 左栏选中的分类: [TvSettingsNav.categoryId] 指的那一类还在 (看得见) 就是它, 否则第一个有设置项的分类. */
 fun selectedTvSettingsCategory(catalog: List<TvSettingsCategory>, values: TvSettingsValues, nav: TvSettingsNav): TvSettingsCategory? {
     val visible = catalog.filter { it.visible(values) }
-    return visible.firstOrNull { it.id == nav.categoryId } ?: visible.firstOrNull { it.items != null } ?: visible.firstOrNull()
+    return visible.firstOrNull { it.id == nav.categoryId } ?: visible.firstOrNull()
 }
 
 /** 清单里 id 为 [id] 的设置项 (组里的也找). */
 fun findTvSettingItem(catalog: List<TvSettingsCategory>, id: String): TvSettingItem? =
-    catalog.asSequence().flatMap { it.items.orEmpty() }.flatMap { it.flatten() }.firstOrNull { it.id == id }
+    catalog.asSequence().flatMap { it.items }.flatMap { it.flatten() }.firstOrNull { it.id == id }
 
 /** 锚点为 [anchor] 的那一行 (只找各分类最外一层, 见 [TvSettingItem.anchor]): 分类 id 与行 id; 没有为 null. */
 fun findTvSettingRow(catalog: List<TvSettingsCategory>, anchor: String): Pair<String, String>? = catalog.firstNotNullOfOrNull { category ->
-    category.items?.firstOrNull { it.anchor == anchor }?.let { category.id to it.id }
+    category.items.firstOrNull { it.anchor == anchor }?.let { category.id to it.id }
 }
 
 /** 设置项要的那几份值都读到了、且这时该显示. */
@@ -176,25 +176,11 @@ fun buildTvSettingsPage(
         catalog.filter { it.visible(values) }.forEachIndexed { index, category ->
             category.section?.let { add(TvSettingsRow("sec:$index", TvSettingsRowKind.Header, resolver.resolve(it))) }
             add(TvSettingsRow(TvSettingsRowIds.category(category.id), TvSettingsRowKind.Category, resolver.resolve(category.title)))
-            if (category.items == null) {
-                info[TvSettingsRowIds.category(category.id)] =
-                    TvSettingsInfo(resolver.resolve(category.title), resolver.resolve(tvText(Lang.tv_settings_legacy_hint)))
-            }
         }
     }
 
     val right = when {
         selected == null -> TvSettingsScreen("empty", null, emptyList(), null)
-        selected.items == null -> {
-            val rowId = TvSettingsRowIds.legacy(selected.id)
-            info[rowId] = TvSettingsInfo(resolver.resolve(selected.title), resolver.resolve(tvText(Lang.tv_settings_legacy_hint)))
-            TvSettingsScreen(
-                key = TvSettingsRowIds.category(selected.id),
-                title = null,
-                rows = listOf(TvSettingsRow(rowId, TvSettingsRowKind.Item, resolver.resolve(tvText(Lang.tv_settings_legacy_open)), chevron = true)),
-                focusId = rowId,
-            )
-        }
 
         else -> {
             // 顺着 drill 一层层往里走: 走不通 (那一项没了 / 这时不显示) 就停在走得到的那一层
@@ -310,6 +296,8 @@ private fun itemRows(
                 id, TvSettingsRowKind.Item, resolver.resolve(entry.title),
                 value = entry.value?.let { resolver.resolve(it) }.orEmpty(),
                 moveGroup = if (movable) item.id else null,
+                icon = entry.icon,
+                status = entry.status,
             )
         }
     }
@@ -332,6 +320,17 @@ private fun itemRows(
                 item.id, TvSettingsRowKind.Item, resolver.resolve(item.title),
                 value = item.value(values)?.let { resolver.resolve(it) }.orEmpty(),
                 chevron = true,
+            ),
+        )
+    }
+
+    is TvSettingItem.Form -> {
+        info[item.id] = itemInfo(item.title, item.description(values), resolver, item.qr?.invoke(values))
+        listOf(
+            TvSettingsRow(
+                item.id, TvSettingsRowKind.Item, resolver.resolve(item.title),
+                value = item.value(values)?.let { resolver.resolve(it) }.orEmpty(),
+                form = true,
             ),
         )
     }
@@ -405,7 +404,7 @@ private fun itemInfo(
     resolver.resolve(title),
     description?.let { resolver.resolve(it) }.orEmpty(),
     qr?.let {
-        TvSettingsQr(it.content, it.caption?.let(resolver::resolve).orEmpty(), it.status?.let(resolver::resolve).orEmpty(), it.console, it.link, it.legacy)
+        TvSettingsQr(it.content, it.caption?.let(resolver::resolve).orEmpty(), it.status?.let(resolver::resolve).orEmpty(), it.console, it.link)
     },
     image,
     bubbles.map { TvSettingsBubble(resolver.resolve(it.meta), it.text?.let(resolver::resolve).orEmpty(), it.mine) },

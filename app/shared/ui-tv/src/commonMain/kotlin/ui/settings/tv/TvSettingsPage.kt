@@ -12,7 +12,6 @@ package me.him188.ani.app.ui.settings.tv
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ButtonDefaults
@@ -25,10 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -82,7 +78,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * 电视设置页: 原生三栏 ([TvSettingsView]), 内容由 [TvSettingsState] 按清单 ([TvSettingsCatalogEntries]) 建出.
- * 动作打开的整页与对话框 ([TvSettingsOverlay]) 盖在上面; 整页盖着时返回先关它.
+ * 动作打开的对话框 ([TvSettingsOverlay.Dialog]) 盖在上面; 要打字的项 (表单) 在说明栏画控制台的码, 在手机上填.
  *
  * @param vm 原来设置页的 ViewModel: 它已经建好的状态 (PikPak、调试、关于) 照用
  * @param initialTab 从别处直接跳到某一类 (如动作面板长按服务连通 → 代理); null = 落回上次停的地方.
@@ -91,13 +87,12 @@ import org.jetbrains.compose.resources.stringResource
 fun TvSettingsPage(
     vm: SettingsViewModel,
     initialTab: SettingsTab?,
-    legacy: @Composable (SettingsTab) -> Unit,
     loadOpenSourceLibrariesJsons: suspend () -> List<ByteArray>,
     modifier: Modifier = Modifier,
 ) {
     // 触屏设备 (平板装了 TV 包): 同一份清单画成触屏的样子, 浅色下的底色与底板同详情页 (电视那套浅灰, 见 TvDetailsTheme); 电视上没有触摸屏, 不走这里
     if (LocalTvTouchInputEnabled.current) {
-        return TvDetailsTheme { TouchSettingsPage(vm, initialTab, legacy, loadOpenSourceLibrariesJsons, TvSettingsTvPlatform, modifier) }
+        return TvDetailsTheme { TouchSettingsPage(vm, initialTab, loadOpenSourceLibrariesJsons, TvSettingsTvPlatform, modifier) }
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -140,15 +135,12 @@ fun TvSettingsPage(
     val style = rememberTvSettingsStyle()
     val pageTitle = stringResource(Lang.settings)
     val overlay by state.overlay.collectAsState()
-    val coversPage = overlay is TvSettingsOverlay.Legacy
     val holder = remember { arrayOfNulls<TvSettingsView>(1) }
     val navigator = LocalNavigator.current
     val images = remember { TvSettingsImages(scope, style.infoImageSizePx) }
 
     BackHandler {
         when {
-            // 盖着的整页自己处理不了的返回 (它最外一层) 落到这里: 关掉它
-            coversPage -> state.dismissOverlay()
             holder[0]?.handleBack() == true -> {}
             else -> navigator.popBackStack()
         }
@@ -189,7 +181,6 @@ fun TvSettingsPage(
             update = { view ->
                 holder[0] = view
                 view.applyStyle(style)
-                view.suspended = coversPage
             },
         )
         LaunchedEffect(state) {
@@ -197,19 +188,9 @@ fun TvSettingsPage(
         }
 
         when (val current = overlay) {
-            is TvSettingsOverlay.Legacy -> CoveringPage(current) { legacy(current.tab) }
             is TvSettingsOverlay.Dialog -> current.content(state::dismissOverlay)
-            null -> {}
-        }
-    }
-    // 盖着的整页关掉后焦点回到原生页, 落在打开它的那一行上
-    val wasCovered = remember { booleanArrayOf(false) }
-    LaunchedEffect(coversPage) {
-        if (coversPage) {
-            wasCovered[0] = true
-        } else if (wasCovered[0]) {
-            wasCovered[0] = false
-            holder[0]?.requestReturnFocus()
+            // 电视上不弹表单 (表单在手机上填, 见 TvSettingsState.onRowClicked)
+            is TvSettingsOverlay.Form, null -> {}
         }
     }
 
@@ -248,21 +229,6 @@ private class TvSettingsImages(private val scope: CoroutineScope, private val si
 
     private companion object {
         private val logger = logger<TvSettingsImages>()
-    }
-}
-
-/** 盖住原生页的一整页: 铺底、焦点进去. */
-@Composable
-private fun CoveringPage(key: Any, content: @Composable () -> Unit) {
-    val requester = remember(key) { FocusRequester() }
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).focusRequester(requester).focusGroup(),
-    ) {
-        content()
-    }
-    LaunchedEffect(key) {
-        withFrameNanos { }
-        runCatching { requester.requestFocus() }
     }
 }
 

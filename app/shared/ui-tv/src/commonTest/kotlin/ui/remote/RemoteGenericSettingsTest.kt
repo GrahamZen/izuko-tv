@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.remote
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.app.data.models.preference.TorrentPeerConfig
@@ -25,82 +26,56 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
-class RemoteSettingsCatalogTest {
+/**
+ * 「设置 → 调试」里登记已有设置项的那一套 ([RemoteSettingSpec] / [RemoteGenericSettings]): 按字段名读写数据类里的一个字段,
+ * 按字段类型定网页上的输入方式, 解析网页提交的原文.
+ */
+class RemoteGenericSettingsTest {
     /**
-     * 清单里每一项的字段都要在数据类里找得到、输入方式与字段类型对得上: 设置的字段改名或换类型时在这里失败,
+     * 调试区登记的每一项, 字段都要在数据类里找得到、输入方式与字段类型对得上: 设置的字段改名或换类型时在这里失败,
      * 而不是网页上那一项悄悄失效.
      */
     @Test
-    fun `every catalog item resolves to a field it can edit`() {
-        // 调试区登记的项与正式清单同样要对得上, key 也不能与正式清单重名
-        val all = RemoteSettingsCatalog.items + RemoteSettingsCatalog.debugItems
-        val keys = all.map { it.key }
+    fun `every debug item resolves to a field it can edit`() {
+        val keys = RemoteDebugSettings.items.map { it.key }
         assertEquals(keys.distinct(), keys, "key 不能重复")
-        for (spec in all) {
+        for (spec in RemoteDebugSettings.items) {
             spec.resolvedEditor
         }
     }
 
     @Test
     fun `writing one field keeps the others`() {
-        @Suppress("UNCHECKED_CAST")
-        val spec = RemoteSettingsCatalog.items.single { it.key == "excludedAlliances" } as RemoteSettingSpec<MediaPreference>
-        val before = MediaPreference.PlatformDefault.copy(alliancePatterns = listOf("桜都"), showWithoutSubtitle = true)
+        val spec = spec(MediaPreference.serializer(), "excludedAlliancePatterns")
+        val before = MediaPreference.PlatformDefault.copy(alliancePatterns = listOf("A"), showWithoutSubtitle = true)
 
-        val after = spec.write(before, JsonArray(listOf(JsonPrimitive("喵萌"), JsonPrimitive("北宇治"))))
+        val after = spec.write(before, JsonArray(listOf(JsonPrimitive("B"), JsonPrimitive("C"))))
 
-        assertEquals(before.copy(excludedAlliancePatterns = listOf("喵萌", "北宇治")), after)
-        assertEquals(JsonArray(listOf(JsonPrimitive("喵萌"), JsonPrimitive("北宇治"))), spec.read(after))
+        assertEquals(before.copy(excludedAlliancePatterns = listOf("B", "C")), after)
+        assertEquals(JsonArray(listOf(JsonPrimitive("B"), JsonPrimitive("C"))), spec.read(after))
     }
 
+    /** 按行拼起来存的一个字符串也能当多行改; 有一行不满足格式就整次不存, 提示里带上那一行 */
     @Test
-    fun `trackers are stored one per line and checked`() {
-        val spec = RemoteSettingsCatalog.items.single { it.key == "extraTrackers" }
+    fun `lines kept as one string are parsed and checked line by line`() {
+        val spec = spec(
+            AnitorrentConfig.serializer(), "extraTrackers",
+            RemoteSettingEditor.Lines(accepts = { it.startsWith("udp://") }, invalidMessage = "bad line {0}"),
+        )
 
-        val ok = RemoteGenericSettings.parse(spec, " udp://a.example:1337/announce \n\nhttps://b.example/announce\n")
+        val ok = RemoteGenericSettings.parse(spec, " udp://a.example:1337/announce \n\nudp://b.example:80\n")
         assertIs<RemoteGenericSettings.Parsed.Value>(ok)
-        assertEquals(JsonPrimitive("udp://a.example:1337/announce\nhttps://b.example/announce"), ok.element)
+        assertEquals(JsonPrimitive("udp://a.example:1337/announce\nudp://b.example:80"), ok.element)
 
         val bad = RemoteGenericSettings.parse(spec, "udp://a.example:1337/announce\nnot-a-tracker")
         assertIs<RemoteGenericSettings.Parsed.Error>(bad)
         assertContains(bad.message, "not-a-tracker")
     }
 
-    @Test
-    fun `tracker subscriptions take web addresses one per line`() {
-        val spec = RemoteSettingsCatalog.items.single { it.key == "trackerSubscriptions" }
-
-        val ok = RemoteGenericSettings.parse(spec, " https://a.example/best.txt \n\nhttp://b.example/list\n")
-        assertIs<RemoteGenericSettings.Parsed.Value>(ok)
-        assertEquals(JsonPrimitive("https://a.example/best.txt\nhttp://b.example/list"), ok.element)
-
-        val bad = RemoteGenericSettings.parse(spec, "udp://a.example:1337/announce")
-        assertIs<RemoteGenericSettings.Parsed.Error>(bad)
-        assertContains(bad.message, "udp://a.example:1337/announce")
-    }
-
-    @Test
-    fun `a card action runs and answers with its message`() {
-        val spec = RemoteSettingSpec(
-            key = "withAction",
-            settings = { error("not used") },
-            serializer = MediaPreference.serializer(),
-            fieldName = "alliancePatterns",
-            title = Lang.settings_media_alliance,
-            action = RemoteSettingAction("立即更新") { "done" },
-        )
-
-        val ran = RemoteGenericSettings.action("withAction", listOf(spec))
-        assertEquals(JsonPrimitive(true), ran["ok"])
-        assertEquals(JsonPrimitive("done"), ran["message"])
-        assertEquals(JsonPrimitive(false), RemoteGenericSettings.action("missing", listOf(spec))["ok"])
-    }
-
     /** 嵌套字段 (`localRule.xxx`): 只换最里面那个字段, 同一层与外层的其他字段都不动 */
     @Test
     fun `nested field is read and written in place`() {
-        @Suppress("UNCHECKED_CAST")
-        val spec = RemoteSettingsCatalog.items.single { it.key == "peerIdRules" } as RemoteSettingSpec<TorrentPeerConfig>
+        val spec = spec(TorrentPeerConfig.serializer(), "localRule.blockedIdRegex")
         val before = TorrentPeerConfig(
             enableIdFilter = true,
             ipBlackList = listOf("1.2.3.4"),
@@ -123,30 +98,6 @@ class RemoteSettingsCatalogTest {
         // 中间一段是列表, 不是数据类
         assertFailsWith<IllegalArgumentException> {
             spec(TorrentPeerConfig.serializer(), "ipBlackList.size").resolvedEditor
-        }
-    }
-
-    /** Peer 规则逐行检查: IP 规则用过滤时同一个解析器, 正则要编译得过 (写错的正则会让建过滤器时抛异常) */
-    @Test
-    fun `peer rules are checked line by line`() {
-        val ip = RemoteSettingsCatalog.items.single { it.key == "peerIpRules" }
-        val ok = RemoteGenericSettings.parse(ip, "10.0.0.1/24\n10.0.12.*\n10.0.24.100-200\nff06:1234::cafe-dead\n\n")
-        assertIs<RemoteGenericSettings.Parsed.Value>(ok)
-        assertEquals(4, (ok.element as JsonArray).size)
-        val badIp = RemoteGenericSettings.parse(ip, "10.0.0.1\nnot-an-ip")
-        assertIs<RemoteGenericSettings.Parsed.Error>(badIp)
-        assertContains(badIp.message, "not-an-ip")
-
-        val blackList = RemoteSettingsCatalog.items.single { it.key == "peerIpBlackList" }
-        assertIs<RemoteGenericSettings.Parsed.Value>(RemoteGenericSettings.parse(blackList, "1.2.3.4\n2001:db8::1"))
-        assertIs<RemoteGenericSettings.Parsed.Error>(RemoteGenericSettings.parse(blackList, "example.com"))
-
-        for (key in listOf("peerIdRules", "peerClientRules")) {
-            val regex = RemoteSettingsCatalog.items.single { it.key == key }
-            assertIs<RemoteGenericSettings.Parsed.Value>(RemoteGenericSettings.parse(regex, "-HP[0-9]{4}-\ngo\\.torrent(\\sdev)?"))
-            val bad = RemoteGenericSettings.parse(regex, "-XL\n(unclosed")
-            assertIs<RemoteGenericSettings.Parsed.Error>(bad)
-            assertContains(bad.message, "(unclosed")
         }
     }
 

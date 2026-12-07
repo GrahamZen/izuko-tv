@@ -382,9 +382,9 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         },
         // 缓存页一打开就准备选源背后的模糊背景, 按下载时不用再等 (平板模式的选源没有这层背景)
         LocalTvDownloadPickerPrewarm provides if (touchInput) null else { subjectId -> PrepareTvDownloadPickerBackdrop(subjectId) },
-        // 设置页: 原生三栏 (要打字的设置在手机 Web 控制台里)
-        LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, legacy, licenses, modifier ->
-            TvSettingsPage(vm, initialTab, legacy, licenses, modifier)
+        // 设置页: 电视是原生三栏 (要打字的设置在手机 Web 控制台里填), 触屏是同一份清单的触屏版
+        LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, licenses, modifier ->
+            TvSettingsPage(vm, initialTab, licenses, modifier)
         },
     ) {
         // 长按手势兜不兜、菜单开不开, 都要先看当前在哪个目的地:

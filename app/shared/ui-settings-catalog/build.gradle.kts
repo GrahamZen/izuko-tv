@@ -29,5 +29,6 @@ kotlin {
     }
     sourceSets.commonTest.dependencies {
         implementation(projects.utils.testing)
+        implementation(projects.utils.uiTesting)
     }
 }

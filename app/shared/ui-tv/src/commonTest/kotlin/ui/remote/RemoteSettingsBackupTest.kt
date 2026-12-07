@@ -166,6 +166,6 @@ class RemoteSettingsBackupTest {
         // 只有导入接口放宽请求体上限
         assertEquals(4L * 1024 * 1024, RemoteSettingsBackup.maxBodyBytes(RemoteSettingsBackup.IMPORT_PATH))
         assertNull(RemoteSettingsBackup.maxBodyBytes(RemoteSettingsBackup.EXPORT_PATH))
-        assertNull(RemoteSettingsBackup.maxBodyBytes("api/settings/generic/set"))
+        assertNull(RemoteSettingsBackup.maxBodyBytes("api/settings/form/save"))
     }
 }

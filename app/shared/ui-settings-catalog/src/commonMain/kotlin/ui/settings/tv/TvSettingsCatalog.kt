@@ -10,6 +10,8 @@
 package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.flow.Flow
 import me.him188.ani.app.data.models.preference.NoticeSoundKind
 import me.him188.ani.app.data.repository.user.Settings
@@ -17,6 +19,9 @@ import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.platform.Context
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.search_tv_remote_unavailable
+import me.him188.ani.app.ui.lang.tv_settings_qr_console
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 
@@ -26,15 +31,17 @@ import org.jetbrains.compose.resources.StringResource
  *
  * 一项设置只说三件事: 读 (从哪份设置里取当前值)、写 (改成什么)、给人看的字 (标题 / 说明 / 选项名). 控件按类型定:
  * 开关 ([TvSettingItem.Toggle]), 单选 ([TvSettingItem.Choice], 数值也是 —— 一档一个选项), 动作 ([TvSettingItem.Action]),
- * 一组随数据变的行 ([TvSettingItem.Entries], 如数据源列表), 排序 ([TvSettingItem.Sorter]), 进一层的一组设置项 ([TvSettingItem.Group]).
+ * 一组随数据变的行 ([TvSettingItem.Entries], 如数据源列表), 排序 ([TvSettingItem.Sorter]), 进一层的一组设置项 ([TvSettingItem.Group]),
+ * 要打字的 ([TvSettingItem.Form], 见 [TvSettingsForm]: 触屏页弹表单、电视画控制台的码、控制台画卡片).
+ *
+ * 电视、触屏 (平板 / iPad / 手机) 与 Web 控制台都照这一份画, 加设置只改清单.
  */
 class TvSettingsCategory(
     val tab: SettingsTab,
     val title: TvText,
     /** 左栏分组的小标题 (这一组的第一项才有). */
     val section: TvText?,
-    /** null = 这一类没有新样式: 右栏只有一行, 确定打开原来的设置页. */
-    val items: List<TvSettingItem>?,
+    val items: List<TvSettingItem>,
     val visible: (TvSettingsValues) -> Boolean = { true },
 ) {
     val id: String get() = tab.name
@@ -90,9 +97,8 @@ class TvSettingsEnv(
 /**
  * 说明栏里画的二维码: [content] 为 null 时还没有码 (只写 [status], 如正在准备、没连局域网); [caption] 写在码下面
  * (多是地址本身, 扫不了时能手敲), [status] 写在码上面 (如已确认、已过期).
- * [console] 非空 = 这是打开 Web 控制台那一页 (值是地址里的 `#` 段) 的码: 要打字才能设的项在手机上设; 没有控制台的端换成自己的入口.
+ * [console] 非空 = 这是打开 Web 控制台那一页 (值是地址里的 `#` 段) 的码: 要打字才能设的项在手机上设.
  * [link] = 码是这一行要打开的网页 (按确定就在本机浏览器打开; 触屏上直接点开, 不画码).
- * [legacy] = 控制台那一页上的项原来的设置页里也有 (触屏上换成打开原来的设置页那一类; 没有的仍画控制台的码).
  */
 data class TvQr(
     val content: String?,
@@ -100,13 +106,35 @@ data class TvQr(
     val status: TvText? = null,
     val console: String? = null,
     val link: Boolean = false,
-    val legacy: Boolean = false,
 )
+
+/**
+ * 说明栏里打开 Web 控制台的二维码, 带上 [fragment] 让网页直接停在相关的那一页 (如 `#settings/network`、`#sources`).
+ * 控制台没在运行 (没连局域网、这一端没有控制台) 时只写一句不可用.
+ */
+// 放在这里而不是清单那个文件: 用到它的模型不该连带建出整份清单 (建清单要读 Koin 里的东西)
+internal fun consoleQr(values: TvSettingsValues, fragment: String): TvQr {
+    val url = values[TvSettingKeys.consoleUrl]?.url
+        ?: return TvQr(null, status = tvText(Lang.search_tv_remote_unavailable), console = fragment)
+    return TvQr("$url$fragment", caption = tvText(Lang.tv_settings_qr_console), console = fragment)
+}
 
 /**
  * 说明栏标题上面画的图 (如开发者头像、鸣谢里各家的标志). [round] = 裁成圆形; false 时整张原样画 (TMDB 的品牌条款要求标志不改形状).
  */
 data class TvImage(val res: DrawableResource, val round: Boolean = true)
+
+/**
+ * 行首的小图标 (如测试连接里各项服务的标志), 画在标题左边; [tint] 是着色 (null = 跟字色).
+ * 触屏页画它; 电视原生页只写字.
+ */
+data class TvIcon(val vector: ImageVector, val tint: Color? = null)
+
+/**
+ * 行尾的状态 (同原来设置页测试连接那一组): 进行中画转圈, 成了在行尾的字后面打勾, 失败只画红叉.
+ * 触屏页画它; 电视原生页照常写行尾的字.
+ */
+enum class TvRowStatus { Running, Ok, Failed }
 
 /**
  * 说明栏里画成气泡的一条消息 (如反馈的一条回复): [meta] 写在气泡里的第一行 (谁、什么时候), [text] 是正文 (null = 只有那一行),
@@ -122,12 +150,11 @@ class TvSettingsConfirm(
     val destructive: Boolean = false,
 )
 
-/** 盖在设置页上面的东西. 整页 ([Legacy]) 盖着时原生页藏起来, 返回键先关它; 对话框 ([Dialog]) 自己是窗口. */
+/** 盖在设置页上面的东西, 自己是窗口: 对话框 ([Dialog]), 或触屏页上填一张表单 ([Form], 见 [TvSettingItem.Form]). */
 sealed interface TvSettingsOverlay {
-    /** 原来的设置页那一类. */
-    data class Legacy(val tab: SettingsTab) : TvSettingsOverlay
-
     class Dialog(val content: @Composable (dismiss: () -> Unit) -> Unit) : TvSettingsOverlay
+
+    data class Form(val item: TvSettingItem.Form) : TvSettingsOverlay
 }
 
 sealed class TvSettingItem(
@@ -276,11 +303,15 @@ sealed class TvSettingItem(
         private val entryImage: ((T) -> TvImage?)? = null,
         /** 焦点在某一行时说明栏在说明下面画的一串气泡 (见 [TvBubble]). */
         private val entryBubbles: ((TvSettingsValues, T) -> List<TvBubble>)? = null,
+        /** 每一行行首的小图标 (见 [TvIcon]). */
+        private val entryIcon: ((T) -> TvIcon?)? = null,
+        /** 每一行行尾的状态 (见 [TvRowStatus]). */
+        private val entryStatus: ((TvSettingsValues, T) -> TvRowStatus?)? = null,
     ) : TvSettingItem(id, keys, visible) {
         fun rows(values: TvSettingsValues): List<TvSettingsEntry> = entries(values).map { e ->
             TvSettingsEntry(
                 key(e), title(e), value(values, e), description(values, e), entryQr?.invoke(values, e), entryImage?.invoke(e),
-                entryBubbles?.invoke(values, e).orEmpty(),
+                entryBubbles?.invoke(values, e).orEmpty(), entryIcon?.invoke(e), entryStatus?.invoke(values, e),
             )
         }
 
@@ -295,6 +326,20 @@ sealed class TvSettingItem(
 
         private fun find(values: TvSettingsValues, entryKey: String): T? = entries(values).firstOrNull { key(it) == entryKey }
     }
+
+    /**
+     * 要打字的一项 (见 [TvSettingsForm]): 行尾写 [value] (现在填的是什么). 触屏页点了弹表单; 电视上说明栏画控制台那一页的码
+     * (确定什么都不做, 在手机上填); 控制台按 [form] 画卡片. [form] 在这台设备上没有时不显示.
+     */
+    class Form(
+        id: String,
+        keys: List<TvSettingKey<*>>,
+        val title: TvText,
+        val description: (TvSettingsValues) -> TvText?,
+        val value: (TvSettingsValues) -> TvText?,
+        val form: TvSettingsForm,
+        visible: (TvSettingsValues) -> Boolean,
+    ) : TvSettingItem(id, keys, visible, qr = { values -> consoleQr(values, form.page.fragment) })
 
     /**
      * 排序 (如字幕语言、分辨率的优先顺序): 行尾写选中的几项, 确定进一层列出全部; 确定勾选 / 取消, 长按确定挪顺序.
@@ -337,6 +382,8 @@ data class TvSettingsEntry(
     val qr: TvQr? = null,
     val image: TvImage? = null,
     val bubbles: List<TvBubble> = emptyList(),
+    val icon: TvIcon? = null,
+    val status: TvRowStatus? = null,
 )
 
 /** 这一项与 (是一组时) 它里面的全部项, 一层层展开. */
@@ -366,11 +413,6 @@ class TvSettingsCatalogBuilder {
     ) {
         val builder = TvSettingsItemsBuilder(tab.name).apply(items)
         add(TvSettingsCategory(tab, tvText(title), takeSection(), builder.build(), visible))
-    }
-
-    /** 没有新样式的分类: 打开原来的设置页. */
-    fun legacy(tab: SettingsTab, title: StringResource, visible: (TvSettingsValues) -> Boolean = { true }) {
-        add(TvSettingsCategory(tab, tvText(title), takeSection(), null, visible))
     }
 
     private fun takeSection(): TvText? = pendingSection.also { pendingSection = null }
@@ -595,9 +637,28 @@ class TvSettingsItemsBuilder(private val prefix: String) {
         )
     }
 
-    /** 打开原来的设置页 [tab] 那一类. */
-    fun legacyLink(tab: SettingsTab, title: StringResource, description: StringResource? = null) =
-        run(title, description, chevron = true) { env -> env.show(TvSettingsOverlay.Legacy(tab)) }
+    /**
+     * 要打字的一项 (见 [TvSettingItem.Form]). [value] 是行尾的字 (现在填的是什么, 按此刻的值); [keys] 里的值都读到了、
+     * [form] 在这台设备上有才显示.
+     */
+    fun form(
+        title: StringResource,
+        description: StringResource? = null,
+        form: TvSettingsForm,
+        keys: List<TvSettingKey<*>> = emptyList(),
+        value: ((TvSettingsValues) -> TvText?)? = null,
+        visible: (TvSettingsValues) -> Boolean = { true },
+    ) {
+        items += TvSettingItem.Form(
+            id = nextId(),
+            keys = keys,
+            title = tvText(title),
+            description = staticText(description),
+            value = value ?: { null },
+            form = form,
+            visible = { values -> keys.all { values.has(it) } && form.available() && visible(values) },
+        )
+    }
 
     /** 一组随数据变的行 (见 [TvSettingItem.Entries]). [keys] 里的值都读到了才显示. */
     fun <T> entries(
@@ -614,6 +675,8 @@ class TvSettingsItemsBuilder(private val prefix: String) {
         whileFocused: ((T) -> (suspend (TvSettingsEnv) -> Unit)?)? = null,
         image: ((T) -> TvImage?)? = null,
         bubbles: ((TvSettingsValues, T) -> List<TvBubble>)? = null,
+        icon: ((T) -> TvIcon?)? = null,
+        status: ((TvSettingsValues, T) -> TvRowStatus?)? = null,
         click: (T) -> List<TvSettingsEdit>,
     ) {
         items += TvSettingItem.Entries(
@@ -632,6 +695,8 @@ class TvSettingsItemsBuilder(private val prefix: String) {
             entryWhileFocused = whileFocused,
             entryImage = image,
             entryBubbles = bubbles,
+            entryIcon = icon,
+            entryStatus = status,
         )
     }
 

@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.ui.platform.UriHandler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -65,6 +66,7 @@ import me.him188.ani.app.ui.lang.settings_account_pending_local_value
 import me.him188.ani.app.ui.lang.settings_account_profile_nickname
 import me.him188.ani.app.ui.lang.settings_account_profile_not_set
 import me.him188.ani.app.ui.lang.settings_account_profile_user_id
+import me.him188.ani.app.ui.lang.settings_danmaku_confirm
 import me.him188.ani.app.ui.lang.settings_danmaku_regex_filter_group
 import me.him188.ani.app.ui.lang.settings_debug_logged_out
 import me.him188.ani.app.ui.lang.settings_debug_logout
@@ -78,6 +80,15 @@ import me.him188.ani.app.ui.lang.settings_log_file_not_found
 import me.him188.ani.app.ui.lang.settings_log_send_to_phone
 import me.him188.ani.app.ui.lang.settings_log_send_to_phone_failed
 import me.him188.ani.app.ui.lang.settings_log_send_to_phone_no_network
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_error
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_export_file
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_export_file_description
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_export_file_done
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_import_file
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_import_file_description
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_import_file_invalid
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_succees
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_warning
 import me.him188.ani.app.ui.lang.settings_update_auto_check
 import me.him188.ani.app.ui.lang.settings_update_auto_check_description
 import me.him188.ani.app.ui.lang.settings_update_auto_download
@@ -88,6 +99,8 @@ import me.him188.ani.app.ui.lang.settings_update_checking
 import me.him188.ani.app.ui.lang.settings_update_checking_mirror
 import me.him188.ani.app.ui.lang.settings_update_current_version
 import me.him188.ani.app.ui.lang.settings_update_new_version
+import me.him188.ani.app.ui.lang.settings_update_popup_downloading
+import me.him188.ani.app.ui.lang.settings_update_popup_installing
 import me.him188.ani.app.ui.lang.settings_update_type
 import me.him188.ani.app.ui.lang.settings_update_type_stable_short
 import me.him188.ani.app.ui.lang.settings_update_up_to_date
@@ -129,7 +142,6 @@ import me.him188.ani.app.ui.lang.tv_settings_login_qr_caption
 import me.him188.ani.app.ui.lang.tv_settings_login_qr_description
 import me.him188.ani.app.ui.lang.tv_settings_login_relay_unsupported
 import me.him188.ani.app.ui.lang.tv_settings_login_success
-import me.him188.ani.app.ui.lang.tv_settings_on_phone
 import me.him188.ani.app.ui.lang.tv_settings_paragraphs
 import me.him188.ani.app.ui.lang.tv_settings_profile_header
 import me.him188.ani.app.ui.lang.tv_settings_qr_preparing
@@ -137,8 +149,6 @@ import me.him188.ani.app.ui.lang.tv_settings_switch_profile_description
 import me.him188.ani.app.ui.lang.tv_settings_update_download_failed
 import me.him188.ani.app.ui.lang.tv_settings_update_downloaded
 import me.him188.ani.app.ui.lang.tv_settings_update_new_hint
-import me.him188.ani.app.ui.lang.settings_update_popup_downloading
-import me.him188.ani.app.ui.lang.settings_update_popup_installing
 import me.him188.ani.app.ui.lang.tv_settings_update_type_stable_description
 import me.him188.ani.app.ui.lang.tv_settings_update_type_test
 import me.him188.ani.app.ui.lang.tv_settings_update_type_test_description
@@ -148,6 +158,8 @@ import me.him188.ani.app.ui.settings.account.TouchProfileImportDialog
 import me.him188.ani.app.ui.settings.account.exportCurrentProfileToFile
 import me.him188.ani.app.ui.settings.tabs.AniHelperDestination
 import me.him188.ani.app.ui.settings.tabs.log.LogLanShareState
+import me.him188.ani.app.ui.settings.tabs.media.pickSettingsBackupFile
+import me.him188.ani.app.ui.settings.tabs.media.saveSettingsBackupFile
 import me.him188.ani.app.ui.update.AppUpdatePresentation
 import me.him188.ani.app.ui.update.AppUpdateState
 import me.him188.ani.app.ui.update.UpdateCheckProgress
@@ -403,17 +415,51 @@ private fun startLoginRelay(env: TvSettingsEnv) {
     }
 }
 
+// ---- 设置备份 (只有触屏版列) ----
+
+/** 导出成文件 / 从文件导入 (内容同控制台导出的那份, 剪贴板里的备份存成文本文件也能导入); 导入会覆盖现在的设置, 先问一句. */
+internal fun TvSettingsItemsBuilder.backupItems() {
+    run(Lang.settings_storage_backup_op_export_file, Lang.settings_storage_backup_op_export_file_description) { env ->
+        val saved = try {
+            saveSettingsBackupFile(env.deps.settings.cacheDirectoryGroupState.onGetBackupData())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            env.toast(getStringOffMain(Lang.settings_storage_backup_op_backup_error))
+            return@run
+        }
+        if (saved) env.toast(getStringOffMain(Lang.settings_storage_backup_op_export_file_done))
+    }
+    run(
+        Lang.settings_storage_backup_op_import_file, Lang.settings_storage_backup_op_import_file_description,
+        confirm = TvSettingsConfirm(
+            title = tvText(Lang.settings_storage_backup_op_import_file),
+            text = tvText(Lang.settings_storage_backup_op_restore_warning),
+            confirmLabel = tvText(Lang.settings_danmaku_confirm),
+            destructive = true,
+        ),
+    ) { env ->
+        val restored = try {
+            val content = pickSettingsBackupFile() ?: return@run
+            content.isNotBlank() && env.deps.settings.cacheDirectoryGroupState.onRestoreSettings(content)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        env.toast(
+            getStringOffMain(if (restored) Lang.settings_storage_backup_op_restore_succees else Lang.settings_storage_backup_op_import_file_invalid),
+        )
+    }
+}
+
 // ---- 弹幕过滤规则 (播放器那一类的末尾) ----
 
-/** 规则逐条开关、删除; 新规则要打字, 在手机控制台里加. */
+/** 规则逐条开关、删除; 新规则要打字 (表单, 见 [TvSettingsForms.danmakuRule]). */
 internal fun TvSettingsItemsBuilder.danmakuRuleItems() {
     val rules = TvSettingKeys.danmakuRules
     header(Lang.settings_danmaku_regex_filter_group)
-    action(
-        Lang.tv_settings_danmaku_rules_add, Lang.tv_settings_danmaku_rules_add_description,
-        value = { tvText(Lang.tv_settings_on_phone) },
-        qr = { consoleQr(it, "#settings/play", legacy = true) },
-    ) { emptyList() }
+    form(Lang.tv_settings_danmaku_rules_add, Lang.tv_settings_danmaku_rules_add_description, TvSettingsForms.danmakuRule)
     entries(
         listOf(rules),
         entries = { it[rules].orEmpty() },

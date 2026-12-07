@@ -11,6 +11,8 @@ package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import me.him188.ani.app.data.models.preference.BackgroundBehavior
 import me.him188.ani.app.data.models.preference.DISPLAY_MODE_FOLLOW_CONTENT
 import me.him188.ani.app.data.models.preference.DarkMode
@@ -34,11 +36,9 @@ import me.him188.ani.app.data.models.preference.VideoEnhancementDefaultMode
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
 import me.him188.ani.app.domain.usecase.GlobalKoin
-import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.SettingsTab
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.ui.foundation.lan.TvRemoteSettingsBridge
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.lang.Lang
@@ -47,7 +47,6 @@ import me.him188.ani.app.ui.lang.main_screen_page_cache_management
 import me.him188.ani.app.ui.lang.main_screen_page_collection
 import me.him188.ani.app.ui.lang.main_screen_page_exploration
 import me.him188.ani.app.ui.lang.search_tv_remote_reset
-import me.him188.ani.app.ui.lang.search_tv_remote_unavailable
 import me.him188.ani.app.ui.lang.settings_app_danmaku_refresh_rate
 import me.him188.ani.app.ui.lang.settings_app_danmaku_refresh_rate_description
 import me.him188.ani.app.ui.lang.settings_app_display_mode_follow_content
@@ -64,43 +63,31 @@ import me.him188.ani.app.ui.lang.settings_app_nsfw_hide
 import me.him188.ani.app.ui.lang.settings_app_search
 import me.him188.ani.app.ui.lang.settings_app_subject_title
 import me.him188.ani.app.ui.lang.settings_app_use_original_title
-import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap
-import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_description
-import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_play_pause
-import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_side_seek
-import me.him188.ani.app.ui.lang.settings_tab_settings_backup
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_description
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_fixed_focus
-import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_poster_wall
-import me.him188.ani.app.ui.lang.settings_tv_use_original_title_description
 import me.him188.ani.app.ui.lang.settings_category_app_ui
 import me.him188.ani.app.ui.lang.settings_category_data_playback
 import me.him188.ani.app.ui.lang.settings_category_network_storage
 import me.him188.ani.app.ui.lang.settings_category_others
 import me.him188.ani.app.ui.lang.settings_player
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_always
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_auto
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_description
+import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_off
 import me.him188.ani.app.ui.lang.settings_player_audio_time_stretch
 import me.him188.ani.app.ui.lang.settings_player_audio_time_stretch_description
 import me.him188.ani.app.ui.lang.settings_player_auto_mark_done
 import me.him188.ani.app.ui.lang.settings_player_auto_play_next
+import me.him188.ani.app.ui.lang.settings_player_auto_skip_op_ed
+import me.him188.ani.app.ui.lang.settings_player_auto_skip_op_ed_description
+import me.him188.ani.app.ui.lang.settings_player_auto_switch_media_on_error
 import me.him188.ani.app.ui.lang.settings_player_background_behavior
 import me.him188.ani.app.ui.lang.settings_player_background_behavior_auto_pip
 import me.him188.ani.app.ui.lang.settings_player_background_behavior_description
 import me.him188.ani.app.ui.lang.settings_player_background_behavior_pause
-import me.him188.ani.app.ui.lang.settings_player_auto_skip_op_ed
-import me.him188.ani.app.ui.lang.settings_player_auto_skip_op_ed_description
-import me.him188.ani.app.ui.lang.settings_player_auto_switch_media_on_error
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_auto
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_always
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_off
-import me.him188.ani.app.ui.lang.settings_player_audio_passthrough_description
 import me.him188.ani.app.ui.lang.settings_player_disk_cache
 import me.him188.ani.app.ui.lang.settings_player_disk_cache_description
 import me.him188.ani.app.ui.lang.settings_player_enable_regex_filter
 import me.him188.ani.app.ui.lang.settings_player_hide_selector_on_select
-import me.him188.ani.app.ui.lang.settings_player_hold_start_on_open
-import me.him188.ani.app.ui.lang.settings_player_hold_start_on_open_description
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_all
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_all_description
@@ -108,6 +95,8 @@ import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_off
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_off_description
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_smart
 import me.him188.ani.app.ui.lang.settings_player_hls_ad_filter_smart_description
+import me.him188.ani.app.ui.lang.settings_player_hold_start_on_open
+import me.him188.ani.app.ui.lang.settings_player_hold_start_on_open_description
 import me.him188.ani.app.ui.lang.settings_player_idle_progress_bar
 import me.him188.ani.app.ui.lang.settings_player_idle_progress_bar_description
 import me.him188.ani.app.ui.lang.settings_player_idle_progress_bar_off
@@ -140,6 +129,10 @@ import me.him188.ani.app.ui.lang.settings_player_skip_op_ed_off
 import me.him188.ani.app.ui.lang.settings_player_start_playback_speed
 import me.him188.ani.app.ui.lang.settings_player_start_playback_speed_description
 import me.him188.ani.app.ui.lang.settings_player_start_playback_speed_remember
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_description
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_play_pause
+import me.him188.ani.app.ui.lang.settings_player_tablet_double_tap_side_seek
 import me.him188.ani.app.ui.lang.settings_player_tunneled_playback
 import me.him188.ani.app.ui.lang.settings_player_tunneled_playback_description
 import me.him188.ani.app.ui.lang.settings_player_up_next_tip
@@ -161,6 +154,7 @@ import me.him188.ani.app.ui.lang.settings_tab_media_selector
 import me.him188.ani.app.ui.lang.settings_tab_media_source
 import me.him188.ani.app.ui.lang.settings_tab_player
 import me.him188.ani.app.ui.lang.settings_tab_proxy
+import me.him188.ani.app.ui.lang.settings_tab_settings_backup
 import me.him188.ani.app.ui.lang.settings_tab_storage
 import me.him188.ani.app.ui.lang.settings_tab_theme
 import me.him188.ani.app.ui.lang.settings_tab_update
@@ -195,11 +189,17 @@ import me.him188.ani.app.ui.lang.settings_theme_tv_exit_behavior_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_exit_direct
 import me.him188.ani.app.ui.lang.settings_theme_tv_exit_double
 import me.him188.ani.app.ui.lang.settings_theme_tv_exit_panel
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_description
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_fixed_focus
+import me.him188.ani.app.ui.lang.settings_theme_tv_explore_layout_poster_wall
 import me.him188.ani.app.ui.lang.settings_theme_tv_hide_navigation_bar
 import me.him188.ani.app.ui.lang.settings_theme_tv_hide_navigation_bar_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_long_press_none
 import me.him188.ani.app.ui.lang.settings_theme_tv_long_press_panel
 import me.him188.ani.app.ui.lang.settings_theme_tv_long_press_resume
+import me.him188.ani.app.ui.lang.settings_theme_tv_notices_on_launch
+import me.him188.ani.app.ui.lang.settings_theme_tv_notices_on_launch_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_play_long_press
 import me.him188.ani.app.ui.lang.settings_theme_tv_play_long_press_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_poster_confirm
@@ -212,8 +212,6 @@ import me.him188.ani.app.ui.lang.settings_theme_tv_poster_idle_dim_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_remote_reset
 import me.him188.ani.app.ui.lang.settings_theme_tv_remote_reset_confirm
 import me.him188.ani.app.ui.lang.settings_theme_tv_remote_reset_description
-import me.him188.ani.app.ui.lang.settings_theme_tv_notices_on_launch
-import me.him188.ani.app.ui.lang.settings_theme_tv_notices_on_launch_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_remote_show_on_launch
 import me.him188.ani.app.ui.lang.settings_theme_tv_remote_show_on_launch_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_retain_playback_session
@@ -235,13 +233,11 @@ import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_balanced
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_description
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_full
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_smooth
+import me.him188.ani.app.ui.lang.settings_tv_use_original_title_description
 import me.him188.ani.app.ui.lang.touch_danmaku_servers_description
 import me.him188.ani.app.ui.lang.touch_danmaku_servers_title
 import me.him188.ani.app.ui.lang.tv_settings_dark_mode
 import me.him188.ani.app.ui.lang.tv_settings_dark_mode_description
-import me.him188.ani.app.ui.lang.tv_settings_palette_color
-import me.him188.ani.app.ui.lang.tv_settings_palette_default
-import me.him188.ani.app.ui.lang.tv_settings_qr_console
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_confirm
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_description
@@ -249,14 +245,16 @@ import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tablet
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tablet_description
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tv
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tv_description
+import me.him188.ani.app.ui.lang.tv_settings_palette_color
+import me.him188.ani.app.ui.lang.tv_settings_palette_default
 import me.him188.ani.app.ui.lang.tv_settings_rerun_onboarding_restart
 import me.him188.ani.app.ui.lang.video_player_off
 import me.him188.ani.app.ui.lang.video_player_performance
 import me.him188.ani.app.ui.lang.video_player_quality
 import me.him188.ani.app.ui.theme.DefaultSeedColor
 import me.him188.ani.app.ui.theme.themeColorOptions
-import me.him188.ani.app.videoplayer.audio.AudioPassthroughMode
 import me.him188.ani.app.utils.formatSpeedValue
+import me.him188.ani.app.videoplayer.audio.AudioPassthroughMode
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
@@ -296,16 +294,6 @@ object TvSettingKeys {
 /** Web 控制台的地址 (实时值不能是 null, 包一层). */
 data class TvConsoleUrl(val url: String?)
 
-/**
- * 说明栏里打开 Web 控制台的二维码, 带上 [fragment] 让网页直接停在相关的那一页 (如 `#settings/network`、`#sources`).
- * 控制台没在运行 (没连局域网) 时只写一句不可用. [legacy] 见 [TvQr.legacy].
- */
-internal fun consoleQr(values: TvSettingsValues, fragment: String, legacy: Boolean = false): TvQr {
-    val url = values[TvSettingKeys.consoleUrl]?.url
-        ?: return TvQr(null, status = tvText(Lang.search_tv_remote_unavailable), console = fragment, legacy = legacy)
-    return TvQr("$url$fragment", caption = tvText(Lang.tv_settings_qr_console), console = fragment, legacy = legacy)
-}
-
 /** 一个显示模式: [id] = 0 表示「自动」(不指定). */
 data class TvDisplayMode(val id: Int, val refreshRate: Int)
 
@@ -313,8 +301,8 @@ data class TvDisplayMode(val id: Int, val refreshRate: Int)
 private val FOLLOW_CONTENT_MODE = TvDisplayMode(DISPLAY_MODE_FOLLOW_CONTENT, 0)
 
 /**
- * 电视设置页的全部设置. 加一项就在对应分类里加一行. 分类与先后同原来的设置页 (左栏分组一样); 要打字才能设的 (地址、账号密码、规则文本)
- * 不放这里, 在手机 Web 控制台里改. 设置备份 (剪贴板复制 / 导入) 在电视上用不了, 不列 (控制台里能导出导入文件).
+ * 设置页的全部设置 (电视、触屏与 Web 控制台都照它画). 加一项就在对应分类里加一行. 分类与先后同原来的设置页 (左栏分组一样);
+ * 要打字才能设的 (地址、账号密码、规则文本) 写成表单 (见 [TvSettingsForm]). 设置备份只有触屏版列 (电视上在控制台里导出导入文件).
  */
 val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.PROFILE, Lang.settings_tab_account) { accountItems() }
@@ -338,8 +326,8 @@ val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.LOG, Lang.settings_tab_log) { logItems() }
     category(SettingsTab.ABOUT, Lang.settings_tab_about) { aboutItems() }
     category(SettingsTab.DEBUG, Lang.settings_tab_debug, visible = { it[TvSettingKeys.debug]?.enabled == true }) { debugItems() }
-    // 设置备份 (剪贴板与文件) 在原来的设置页那一类里, 电视上在控制台里导出导入: 只有触屏版列, 一项都没有, 给打开原来设置页的入口
-    category(SettingsTab.SETTINGS_BACKUP, Lang.settings_tab_settings_backup, visible = { it[TvSettingKeys.touchPage] == true }) {}
+    // 设置备份: 电视上在控制台的「维护」里导出导入文件, 触屏版在这里
+    category(SettingsTab.SETTINGS_BACKUP, Lang.settings_tab_settings_backup, visible = { it[TvSettingKeys.touchPage] == true }) { backupItems() }
 }
 
 private fun TvSettingsItemsBuilder.appearanceItems() {

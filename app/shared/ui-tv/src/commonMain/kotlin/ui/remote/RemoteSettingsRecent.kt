@@ -14,7 +14,7 @@ package me.him188.ani.app.ui.remote
  * 数据源 BT 页的项跳到那一页并展开.
  *
  * 不逐张卡片登记: 设置各组与 BT 页里任何一张卡片发出 change / submit (改了开关、下拉, 点了保存) 就记下它,
- * 记的是卡片所在的容器 id 加清单项的 key (通用卡片才有), 标题现取 (换了语言也对), 取不到时用记下时的标题.
+ * 记的是卡片所在的容器 id 加卡片的 key (表单卡片与调试项才有), 标题现取 (换了语言也对), 取不到时用记下时的标题.
  * 账号、反馈、维护几组里是操作不是设置, 不记. 只存在这台手机的浏览器里 (localStorage), 最多 4 条.
  */
 internal val SETTINGS_RECENT_SCRIPT = """
@@ -41,26 +41,31 @@ internal val SETTINGS_RECENT_SCRIPT = """
     var l = card.querySelector('.toggle');
     return l ? l.textContent.trim() : '';
   }
-  // 卡片 -> { g: 组 (BT 页是 'bt'), c: 容器 id, k: 清单项的 key (通用卡片才有), t: 标题 }; 不该记的返回 null
+  // 卡片的 key: BT 页收起的那一行 (data-fold)、表单卡片 (data-form)、调试项 (data-gkey, 开关与下拉在卡片里面)
+  var KEY_ATTRS = ['data-fold', 'data-form', 'data-gkey'];
+  function keyOf(card) {
+    for (var i = 0; i < KEY_ATTRS.length; i++) if (card.hasAttribute(KEY_ATTRS[i])) return card.getAttribute(KEY_ATTRS[i]);
+    var inner = card.querySelector('[data-gkey]');
+    return inner ? inner.getAttribute('data-gkey') : '';
+  }
+  // 卡片 -> { g: 组 (BT 页是 'bt'), c: 容器 id, k: 卡片的 key, t: 标题 }; 不该记的返回 null
   function entryOf(el) {
     var card = outer(el.closest && el.closest('.card'));
     var c = card && card.parentNode;
     if (!c || !c.id) return null;
     var sg = card.closest('.set-group');
-    var g = c.id === 'src-bt' || c.id === 'set-pikpak' ? 'bt' : sg && sg.getAttribute('data-group');
+    var g = c.id === 'src-bt' ? 'bt' : sg && sg.getAttribute('data-group');
     if (!g || SKIP[g]) return null;
-    var kEl = card.hasAttribute('data-fold') || card.hasAttribute('data-gkey') ? card : card.querySelector('[data-gkey]');
-    var k = kEl ? kEl.getAttribute('data-fold') || kEl.getAttribute('data-gkey') : '';
     var t = titleOf(card);
-    return t ? { g: g, c: c.id, k: k, t: t } : null;
+    return t ? { g: g, c: c.id, k: keyOf(card), t: t } : null;
   }
   function same(a, b) { return a.g === b.g && a.c === b.c && a.k === b.k; }
   function findCard(x) {
     var c = document.getElementById(x.c);
     if (!c) return null;
     if (!x.k) return c.querySelector('.card');
-    var k = CSS.escape(x.k);
-    var el = c.querySelector('[data-fold="' + k + '"]') || c.querySelector('[data-gkey="' + k + '"]');
+    var k = CSS.escape(x.k), el = null;
+    for (var i = 0; i < KEY_ATTRS.length && !el; i++) el = c.querySelector('[' + KEY_ATTRS[i] + '="' + k + '"]');
     return el ? outer(el.closest('.card')) : null;
   }
   function record(e) {

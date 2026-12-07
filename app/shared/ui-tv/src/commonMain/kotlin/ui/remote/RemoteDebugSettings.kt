@@ -15,6 +15,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.platform.ChoiceSwitch
 import me.him188.ani.app.platform.DevSwitch
@@ -22,15 +23,18 @@ import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.NumberSwitch
 import me.him188.ani.app.platform.ToggleSwitch
 import me.him188.ani.app.platform.currentAniBuildConfig
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.settings_media_search_concurrency
+import me.him188.ani.app.ui.lang.settings_media_search_concurrency_description
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 
 /**
  * Web 控制台「设置 → 调试」(debug 包与带 `-Pani.devConsole=true` 编的 release 包里有, 见 [enabled]): 开发时临时要调的东西放这里,
  * 不用去电视设置页一层层找.
- * 两种来源, 网页上与通用设置项同一套卡片:
+ * 两种来源, 网页上同一套卡片 (按输入方式画):
  * - [DevSwitches] 里声明的调试开关 (代码里临时的开关 / 数值, 只在内存里), key 加 `dev.` 前缀;
- * - [RemoteSettingsCatalog.debugItems] 里登记的已有设置项 (存进设置, 写法同正式清单).
+ * - [items] 里登记的已有设置项 (存进设置, 见 [RemoteSettingSpec]).
  */
 internal object RemoteDebugSettings {
     private val logger = logger<RemoteDebugSettings>()
@@ -39,9 +43,25 @@ internal object RemoteDebugSettings {
     /** debug 包与性能对比包 ([me.him188.ani.app.platform.AniBuildConfig.devConsole]) 才有调试区: 正式包的网页没有这一组, 接口也不收. */
     val enabled: Boolean get() = currentAniBuildConfig.isDebug || currentAniBuildConfig.devConsole
 
+    /**
+     * 登记在调试区的已有设置项: 开发时要反复切的设置临时登记在这里, 不用去电视设置页一层层找; 用完删掉.
+     * 字段名写错或改名时 `RemoteGenericSettingsTest` 会失败.
+     */
+    val items: List<RemoteSettingSpec<*>> = listOf(
+        // 测量用: 脚本经调试区直接改「同时搜索的数据源」, 量各档的开播时间
+        RemoteSettingSpec(
+            key = "searchConcurrency",
+            settings = { mediaSelectorSettings },
+            serializer = MediaSelectorSettings.serializer(),
+            fieldName = "searchConcurrency",
+            title = Lang.settings_media_search_concurrency,
+            description = Lang.settings_media_search_concurrency_description,
+        ),
+    )
+
     /** 给网页的清单: 调试开关在前, 登记的设置项在后. */
     suspend fun describe(repository: SettingsRepository): JsonArray =
-        JsonArray(DevSwitches.all.map(::describe) + RemoteGenericSettings.describe(repository, RemoteSettingsCatalog.debugItems))
+        JsonArray(DevSwitches.all.map(::describe) + RemoteGenericSettings.describe(repository, items))
 
     fun describe(switch: DevSwitch<*>): JsonObject = buildJsonObject {
         put("key", SWITCH_PREFIX + switch.key)
@@ -74,10 +94,10 @@ internal object RemoteDebugSettings {
         }
     }
 
-    /** 网页改了一项: `dev.` 开头的是调试开关, 其余在 [RemoteSettingsCatalog.debugItems] 里找. */
+    /** 网页改了一项: `dev.` 开头的是调试开关, 其余在 [items] 里找. */
     fun set(repository: SettingsRepository, key: String, raw: String): JsonObject {
         if (!enabled) return result(false, tr("只有 debug 包能改调试项"))
-        if (!key.startsWith(SWITCH_PREFIX)) return RemoteGenericSettings.set(repository, key, raw, RemoteSettingsCatalog.debugItems)
+        if (!key.startsWith(SWITCH_PREFIX)) return RemoteGenericSettings.set(repository, key, raw, items)
         return setSwitch(DevSwitches.all, key.removePrefix(SWITCH_PREFIX), raw)
     }
 
