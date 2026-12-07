@@ -58,7 +58,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 @Composable
 fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPage: () -> Boolean = onMainPage) {
-    LaunchedEffect(Unit) { TvNotices.install() }
+    LaunchedEffect(Unit) {
+        TvNotices.install()
+        // 切语言会重建界面: 列出来的字是照之前的语言取好存着的
+        TvNotices.checkLanguage()
+    }
     PrewarmTvNoticeView { onMainPage() && nothingCovering() && TvNotices.dialog.value == null }
     val currentOnMainPage by rememberUpdatedState(onMainPage)
     val currentOnBannerPage by rememberUpdatedState(onBannerPage)
