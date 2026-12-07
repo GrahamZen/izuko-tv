@@ -116,6 +116,9 @@ object TvNotices {
 
     private val notices: Notices? by lazy { runCatching { KoinPlatform.getKoin().get<Notices>() }.getOrNull() }
 
+    /** 取文案用的语言: 换了把列出来的字重算一遍 (见 [checkLanguage]) */
+    private val language = tvNoticeLanguage()
+
     private val _shown = MutableStateFlow<List<TvShownNotice>?>(null)
 
     /** 列出来的通知, 排好先后 (见 [Notices.all]); 还没算出来为 null. */
@@ -159,8 +162,9 @@ object TvNotices {
         installed = true
         val notices = notices ?: return
         kinds.forEach { kind -> kind.source()?.let(notices::addSource) }
-        // 通知变了, 或哪一类的字看的状态变了 (见 TvNoticeKind.textChanges), 都重算
-        val textChanges = merge(flowOf(Unit), *kinds.mapNotNull { it.textChanges() }.toTypedArray())
+        // 通知变了, 哪一类的字看的状态变了 (见 TvNoticeKind.textChanges), 或取文案的语言换了, 都重算
+        language.check()
+        val textChanges = merge(flowOf(Unit), language.changes, *kinds.mapNotNull { it.textChanges() }.toTypedArray())
         scope.launch {
             combine(notices.all, textChanges) { entries, _ -> entries }
                 .mapLatest { entries -> entries.mapNotNull { resolve(it) } }
@@ -169,6 +173,14 @@ object TvNotices {
                     _shown.value = list
                 }
         }
+    }
+
+    /**
+     * 界面 (重新) 起来时调: 取文案的语言跟上次不一样了 (设置里切了语言、系统语言变了, 两种都会重建界面) 就把列出来的字照新的语言重算,
+     * 不等通知本身变. 通知弹窗、横幅、手机控制台的通知列表都读 [shown].
+     */
+    fun checkLanguage() {
+        language.check()
     }
 
     private suspend fun resolve(entry: NoticeEntry): TvShownNotice? {
