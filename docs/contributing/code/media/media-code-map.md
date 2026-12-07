@@ -56,6 +56,8 @@
   `AnimeNames` (网页认部取表的入口, app 启动时接到 `SeriesGraphTableRepository.loaded`)。
 - 认部 (同包)：`TitleIdentity` (一段名字点名了哪一部; 网盘的分享标题与路径、网页的条目名 `rejectsPageTitle` 都经它, `TitleIdentities` 按条目缓存)、
   `TitleOccurrences` (名字原样出现的样子: 后面接着别的标题、短名字是否单独成词)、`KnownWorks` (系列以外认得的作品)。
+- 只有原名的条目在中文译名站点上的页 (同包)：`TranslatedPages` (中文名的判断、条目页标题与按地址记下的标题, `nameAfterPageTitles` 按标题再认);
+  开这种页由 `pagesToOpen(openTranslated = true)` 决定, 网页选择器源 (`SelectorMediaSource.loadPage`) 与规则源 (`RuleMediaSource.searchOnline`, 标题取自 `RuleEngine.detailPage`) 打开后按标题认。
 - 网盘认部认集 (`domain/mediasource/clouddrive/`)：`DrivePathAttribution` (视频的路径点名哪一部)、
   `DriveSubjectSeason` (条目按第几季找)、`DriveEpisodeResolver` (视频是哪一集)、`DriveSeriesParts` (系列名与副标题)，
   由 `DriveSubjectMatcher.matchEpisodes` 串起来, 见[数据源搜索](media-search.md)。
