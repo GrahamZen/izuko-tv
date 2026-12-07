@@ -70,7 +70,7 @@ internal fun renderRemoteControlPage(
     </style>
     </head>
     <body>
-    <header><span>Izuko TV 控制台</span><button type="button" id="help-btn" aria-label="使用说明" title="使用说明">?<span class="help-dot" hidden></span></button></header>
+    <header><span>Izuko TV 控制台</span><button type="button" class="head-btn" id="help-btn" aria-label="使用说明" title="使用说明">?<span class="head-dot" hidden></span></button></header>
     <div id="tv-state" class="tv-state" hidden></div>
     <div id="ld-bar" class="ld-bar" hidden><div class="ld-row"><span>电视上的二维码仍在显示</span><button type="button" class="ld-x" data-ld="hide" aria-label="收起" title="收起">×</button></div><div class="ld-row ld-acts"><button type="button" class="ld-close" data-ld="close">关闭电视上的二维码</button><label class="ld-mode">以后：<select data-ld-mode></select></label></div></div>
     <section class="tab" id="tab-search" hidden>
@@ -241,10 +241,14 @@ private val STYLE = """
 * { box-sizing: border-box; }
 body { font-family: system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); -webkit-tap-highlight-color: transparent; }
 header { padding: 16px 16px 4px; font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-/* 右上角「?」= 当前标签页的使用说明 (见 HELP_SCRIPT); 没打开过时带小红点 */
-#help-btn { position: relative; flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; border-radius: 16px;
-  background: var(--chip); color: var(--on-chip); font-size: 17px; font-weight: 700; line-height: 32px; text-align: center; }
-.help-dot { position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--err); box-shadow: 0 0 0 2px var(--bg); }
+header > span:first-child { flex: 1; min-width: 0; }
+/* 标题右边一排圆按钮: 铃铛 (通知, 见 NOTICE_SCRIPT)、反馈 (见 FEEDBACK_SCRIPT)、「?」= 当前标签页的使用说明 (见 HELP_SCRIPT);
+   右上角的小红点 = 有没看过的 */
+.head-btn { position: relative; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 16px;
+  background: var(--chip); color: var(--on-chip); display: flex; align-items: center; justify-content: center; }
+.head-btn svg { width: 18px; height: 18px; fill: currentColor; }
+#help-btn { font-size: 17px; font-weight: 700; }
+.head-dot { position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--err); box-shadow: 0 0 0 2px var(--bg); }
 #help-sheet { z-index: 54; }
 /* 缓存标签最下面「挑番缓存」(见 PICK_SCRIPT): 在看 / 想看的番与新番时间表, 行同搜索结果; 有新集的那句
    (时间表里是自己在看 / 想看的番) 用主题色 */
@@ -1933,6 +1937,14 @@ private val SCRIPT = """
     if (g === 'feedback' && window.loadFeedback) window.loadFeedback();
   }
   window.openSetGroup = openSetGroup;
+  // 顶栏的「反馈」按钮 (见 FEEDBACK_SCRIPT) 用: 从哪个标签都直接进设置里的这一组, 搜着的字清掉. 进组压的那条历史记录接在原来的标签后面
+  // (先压记录再切标签, 切标签时只换这一条), 返回回到原来的标签; 已经在这一组里就回到顶上
+  window.goSetGroup = function (g) {
+    clearSetSearch();
+    if (cur === 'settings' && setGroup === g) { window.scrollTo(0, 0); return; }
+    openSetGroup(g);
+    if (cur !== 'settings') show('settings');
+  };
   function closeSetGroup() {
     if (groupPushed) { history.back(); return; } // 由 popstate 收起
     setGroup = null;
@@ -8896,7 +8908,7 @@ private val UPDATE_SCRIPT = """
 private val HELP_SCRIPT = """
 (function () {
   var btn = document.getElementById('help-btn'), sheet = document.getElementById('help-sheet');
-  var body = document.getElementById('help-body'), title = document.getElementById('help-title'), dot = btn.querySelector('.help-dot');
+  var body = document.getElementById('help-body'), title = document.getElementById('help-title'), dot = btn.querySelector('.head-dot');
   var SEEN = 'remote.helpSeen', seen = true;
   try { seen = !!localStorage.getItem(SEEN); } catch (e) {}
   dot.hidden = seen;

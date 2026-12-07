@@ -130,12 +130,8 @@ internal object RemoteNotices {
     }
 }
 
-/** 顶上的铃铛 (同「?」), 新通知的横幅, 列表的行. */
+/** 新通知的横幅, 列表的行 (顶上的铃铛用顶栏按钮的样式 `.head-btn`). */
 internal val NOTICE_STYLE = """
-#notice-btn { position: relative; flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; border-radius: 16px;
-  background: var(--chip); color: var(--on-chip); display: flex; align-items: center; justify-content: center; }
-#notice-btn svg { width: 18px; height: 18px; fill: currentColor; }
-#notice-btn + #help-btn { margin-left: 0; }
 #notice-banner { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 70;
   max-width: 90%; width: max-content; box-sizing: border-box; padding: 12px 18px; border-radius: 16px; border: none;
   background: var(--toast-bg); color: var(--toast-fg); font-size: 14px; line-height: 1.55; text-align: left; }
@@ -161,7 +157,7 @@ internal val NOTICE_STYLE = """
 """.trimIndent()
 
 /**
- * 控制台上的通知: 顶上「?」左边一颗铃铛 (有新的带红点), 点开是通知列表 (全屏面板, 同使用说明);
+ * 控制台上的通知: 顶栏标题右边第一颗是铃铛 (有新的带红点; 后面是「反馈」与「?」), 点开是通知列表 (全屏面板, 同使用说明);
  * 网页开着时来了新通知在顶上弹一条横幅 (这台手机上可以关, 设置 → 这台手机). 列表里点一条: 有控制台去处的去那一页,
  * 没有的让电视打开它的去处. 显示到屏幕上的才算看过 (滑到才算).
  */
@@ -171,12 +167,13 @@ internal val NOTICE_SCRIPT = """
   if (!header) return;
   var btn = document.createElement('button');
   btn.type = 'button';
+  btn.className = 'head-btn';
   btn.id = 'notice-btn';
   btn.setAttribute('aria-label', T('通知'));
   btn.title = T('通知');
-  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span class="help-dot" hidden></span>';
+  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span class="head-dot" hidden></span>';
   header.insertBefore(btn, help);
-  var dot = btn.querySelector('.help-dot');
+  var dot = btn.querySelector('.head-dot');
   var sheet = document.createElement('div');
   sheet.id = 'notice-sheet';
   sheet.className = 'sheet';
