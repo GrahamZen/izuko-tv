@@ -210,7 +210,9 @@ import me.him188.ani.app.ui.foundation.focus.tvSwallowKeysWhenLeaving
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.navigation.LocalNavEntryContentKey
+import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.navigation.OnReturnToForeground
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
@@ -284,6 +286,7 @@ import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.ProvideScrollFadeFocusMargin
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
+import me.him188.ani.app.ui.foundation.tv.TvModulateAlphaCompositing
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_details_air_date_format
 import me.him188.ani.app.ui.lang.subject_details_aliases
@@ -1116,6 +1119,8 @@ fun SubjectDetailsTvPage(
         }
     }
     TvScopedBackHandler({ (enteredWithZoom || stackedEntry) && backLevel == TvDetailsSection.HERO }) { exitPage() }
+    // iOS 右滑同左上角返回, 不分层: 放大进来的缩回列表页 hero (导航自己出栈是硬切, 见 PlatformBackGesture)
+    PlatformBackGestureHandler(enabled = enteredWithZoom || stackedEntry) { exitPage() }
 
     // 返回键一步的实际内容 (声明见上面 backStep). **每次都重读 backLevel** —— 被闸推迟后跑时层级可能已经变了:
     // 在第二页连按两下返回, 第一下把页翻回首屏 (层级随之变 HERO), 推迟的第二下就该退出本页而不是原地再翻一次
@@ -1246,7 +1251,7 @@ fun SubjectDetailsTvPage(
             )
             TvDetailsSideRail(
                 onExitToHero = { anchors.request(TvDetailsFocusAnchor.HERO_PLAY) },
-                // 触屏 (平板模式) 没有返回键: 栏顶多一个返回 (走本页的退出, 同首屏按返回键)
+                // 触屏 (平板 / iPad) 没有返回键: 栏顶多一个返回 (走本页的退出, 同首屏按返回键)
                 onBack = if (LocalTvTouchInputEnabled.current) exitPage else null,
                 // **本栏才是本页"按遍历顺序最先拿到焦点"的那个节点**: 全局兜底打的是无方向
                 // requestFocus, Compose 把 Enter 转成 Right 从**最左**做二维搜索, 最左正是本栏 ——
@@ -2229,7 +2234,7 @@ private fun TvHeroTransitionTitle(
             text,
             Modifier.graphicsLayer {
                 alpha = 1f - detailsLook()
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                compositingStrategy = TvModulateAlphaCompositing
             },
             style = style,
             color = listColor,
@@ -2240,7 +2245,7 @@ private fun TvHeroTransitionTitle(
             text,
             Modifier.graphicsLayer {
                 alpha = detailsLook()
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                compositingStrategy = TvModulateAlphaCompositing
             },
             style = style.copy(shadow = shadow),
             color = color,
@@ -3765,7 +3770,7 @@ fun TvHeroZoomLayer() {
     // 放大途中按返回: 快段里真页还扣着没组合 (holdPlaceholder), 它那条缩回处理还不在, 由这一层接 —— 同样缩回列表页 hero 框.
     // 起跑前 (图还在加载) 列表页还照常画着, 不拦, 照常出栈淡出
     val navigator = LocalNavigator.current
-    BackHandler(enabled = session.started) {
+    BackHandlerWithGesture(enabled = session.started) {
         if (TvHeroZoomHandoff.beginShrink(session.subjectId, session.entryKey) { navigator.popBackStack() }) {
             zoomLogger.info { "Details back: shrink begin (during zoom)" }
         } else {
@@ -4256,7 +4261,7 @@ private fun Modifier.tvDetailsPrewarm(active: () -> Boolean, topInRoot: MutableF
             if (active() && !top.isNaN()) {
                 translationY = -top
                 alpha = 0.01f
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                compositingStrategy = TvModulateAlphaCompositing
             }
         }
 
@@ -4629,7 +4634,7 @@ private class TvDetailsPager(
         val shown = if (TvPolishFlags.pagerSkipOffscreen) shownFraction(index, outgoing, slide, rise, size.height) else 1f
         if (shown <= 0f) return@with
         // 只露出一截的页 (目标页底下露着标题的下一页): 逐条绘制乘透明度, 不为这一截建整页的离屏层
-        if (shown < TV_HERO_SWAP_LAYER_MIN_SHOWN) compositingStrategy = CompositingStrategy.ModulateAlpha
+        if (shown < TV_HERO_SWAP_LAYER_MIN_SHOWN) compositingStrategy = TvModulateAlphaCompositing
         // 本轮曲线给出的透明度 (离开方早早淡出 / 进入方稍晚淡入); 有续接值时按单调方向取,
         // 离开方只准更淡、进入方只准更浓, 连按时不会闪回 (见 alphaFrom)
         //
