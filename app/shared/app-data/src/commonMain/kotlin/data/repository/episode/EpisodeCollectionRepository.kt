@@ -32,6 +32,7 @@ import me.him188.ani.app.domain.episode.EpisodeCollections
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
 import me.him188.ani.utils.serialization.BigNum
@@ -234,9 +235,11 @@ class EpisodeCollectionRepository(
         episodeId: Int,
         collectionType: UnifiedCollectionType,
     ) = withContext(defaultDispatcher) {
-        // 只看本地缓存, 不能为了一个警告去拉网络. 服务端会在同步时拒绝没收藏的条目, syncer 那边丢弃.
+        // 本地缓存里明确没收藏的条目不记 (Bangumi 拒收没收藏的条目的单集进度, 发了也是白发); 只看本地缓存, 不为此拉网络,
+        // 缓存里没有这部时照常入队, 由服务端定
         if (subjectDao.findById(subjectId).first()?.collectionType == UnifiedCollectionType.NOT_COLLECTED) {
-            logger.warn { "User has not yet collected subject $subjectId when we want to setEpisodeCollectionType, ignoring." }
+            logger.info { "Subject $subjectId is not collected, not recording episode $episodeId as $collectionType" }
+            return@withContext
         }
         episodeCollectionDao.updateSelfCollectionType(subjectId, episodeId, collectionType)
         // 本地档与重温中的条目只改本地, 不入同步队列
