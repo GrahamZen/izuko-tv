@@ -1513,7 +1513,7 @@ open class EpisodeViewModel(
      * memory != null → `select(media)` 后写记忆; 否则 `selectTemporarily(media)`.
      * 记忆写入失败只记日志: select 已经发生, 页面按成功关闭.
      */
-    private suspend fun playBrowsedMedia(media: Media, memory: ManualBrowseMemory?) {
+    suspend fun playBrowsedMedia(media: Media, memory: ManualBrowseMemory?) { // 手机遥控电视的手动查找也走它 (RemotePhoneManualBrowse)
         val mediaSelector = mediaSelectorOfCurrentEpisode() ?: return
         if (memory != null) {
             mediaSelector.select(media)
