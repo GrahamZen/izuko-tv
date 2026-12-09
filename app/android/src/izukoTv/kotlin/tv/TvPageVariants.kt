@@ -439,11 +439,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         DisposableEffect(Unit) {
             TvRemoteControl.playbackSessionProvider = { currentPlaybackEntry.session }
             TvRemoteControl.playbackStatusProvider = { currentPlaybackEntry.status }
+            // 手机上「关闭」了跟着电视的会话: 电视连后台会话一起关 (见 TvRemoteControl.closePlayer)
+            TvRemoteControl.playbackSessionCloser = { currentPlaybackEntry.close() }
             // 手机「缓存」标签删正在播的那条缓存时多提示一句 (同电视缓存页的删除确认框)
             TvRemoteControl.playingCacheProvider = { currentPlaybackEntry.playingCache }
             onDispose {
                 TvRemoteControl.playbackSessionProvider = null
                 TvRemoteControl.playbackStatusProvider = null
+                TvRemoteControl.playbackSessionCloser = null
                 TvRemoteControl.playingCacheProvider = null
             }
         }
