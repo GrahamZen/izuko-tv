@@ -148,6 +148,11 @@ internal object RemoteHistory {
             if (id != null && at != null) id to at else null
         }.toMap()
 
+    /** 手机同步过来的墓碑让整部番都删了 (见 RemoteSync): 同这里删一部, 记「删到哪一刻」 */
+    internal fun hideDeletedBySync(subjects: Map<Int, Long>) {
+        if (subjects.isNotEmpty()) hide(subjects)
+    }
+
     private fun hide(subjects: Map<Int, Long>) {
         val all = hiddenAt() + subjects
         prefs.edit().putStringSet(hiddenKey, all.map { (id, t) -> "$id:$t" }.toSet()).apply()

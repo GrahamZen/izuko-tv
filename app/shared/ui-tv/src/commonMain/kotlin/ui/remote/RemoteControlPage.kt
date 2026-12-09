@@ -63,10 +63,10 @@ internal fun renderRemoteControlPage(
     <meta name="referrer" content="no-referrer">
     <title>Izuko TV 控制台</title>
     <script>
-    """.trimIndent() + "\n" + "window.pageVersion = '" + pageVersion + "';\n" + "window.profileId = " + profileId + ";\n" + i18nScript + "\n" + LANG_SCRIPT + "\n" + THEME_HEAD_SCRIPT + "\n" + """
+    """.trimIndent() + "\n" + "window.pageVersion = '" + pageVersion + "';\n" + "window.profileId = " + profileId + ";\n" + i18nScript + "\n" + LANG_SCRIPT + "\n" + THEME_HEAD_SCRIPT + "\n" + EMBED_HEAD_SCRIPT + "\n" + """
     </script>
     <style>
-    """.trimIndent() + "\n" + STYLE + "\n" + SHOT_STYLE + "\n" + FAIL_STYLE + "\n" + PERF_STYLE + "\n" + SOURCE_PROFILE_STYLE + "\n" + FEEDBACK_STYLE + "\n" + NOTICE_STYLE + "\n" + SOURCES_TAB_STYLE + "\n" + SETTINGS_RECENT_STYLE + "\n" + TOGETHER_STYLE + "\n" + themeCss + """
+    """.trimIndent() + "\n" + STYLE + "\n" + SHOT_STYLE + "\n" + FAIL_STYLE + "\n" + PERF_STYLE + "\n" + SOURCE_PROFILE_STYLE + "\n" + FEEDBACK_STYLE + "\n" + NOTICE_STYLE + "\n" + SOURCES_TAB_STYLE + "\n" + SETTINGS_RECENT_STYLE + "\n" + TOGETHER_STYLE + "\n" + EMBED_STYLE + "\n" + themeCss + """
     </style>
     </head>
     <body>

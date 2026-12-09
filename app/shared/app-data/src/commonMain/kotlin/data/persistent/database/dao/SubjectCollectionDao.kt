@@ -316,6 +316,14 @@ interface SubjectCollectionDao {
         lastUpdated: Long = currentTimeMillis(),
     )
 
+    /** 本地档改了评分、单集看过时记一下这一部的修改时间 (连上电视同步时按它比新旧, 见 docs/contributing/code/tv-sync.md) */
+    @Query("""UPDATE subject_collection SET lastUpdated = :lastUpdated WHERE subjectId = :subjectId""")
+    suspend fun touchSelfUpdated(subjectId: Int, lastUpdated: Long = currentTimeMillis())
+
+    /** 自己改过收藏的条目 (修改时间不是 0; 只是浏览时缓存的是 0) */
+    @Query("""SELECT subjectId FROM subject_collection WHERE lastUpdated > 0""")
+    suspend fun selfUpdatedSubjectIds(): List<Int>
+
     /** 只写播出周期 ([SubjectCollectionEntity.recurrence]) 这两列, 同一行别的列不动. */
     @Query(
         """UPDATE subject_collection SET recurrence_startTime = :startTime, recurrence_interval = :interval

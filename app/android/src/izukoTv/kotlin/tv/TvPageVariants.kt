@@ -166,6 +166,7 @@ import me.him188.ani.app.ui.remote.RegisterTvRemoteBackgroundPlayer
 import me.him188.ani.app.ui.remote.TrackTvRemoteForeground
 import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.app.ui.remote.TvRemoteControlDialogHost
+import me.him188.ani.app.ui.remote.TvRemotePairingHost
 import me.him188.ani.app.ui.together.TvTogetherHost
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
@@ -439,11 +440,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         DisposableEffect(Unit) {
             TvRemoteControl.playbackSessionProvider = { currentPlaybackEntry.session }
             TvRemoteControl.playbackStatusProvider = { currentPlaybackEntry.status }
+            // 手机上「关闭」了跟着电视的会话: 电视连后台会话一起关 (见 TvRemoteControl.closePlayer)
+            TvRemoteControl.playbackSessionCloser = { currentPlaybackEntry.close() }
             // 手机「缓存」标签删正在播的那条缓存时多提示一句 (同电视缓存页的删除确认框)
             TvRemoteControl.playingCacheProvider = { currentPlaybackEntry.playingCache }
             onDispose {
                 TvRemoteControl.playbackSessionProvider = null
                 TvRemoteControl.playbackStatusProvider = null
+                TvRemoteControl.playbackSessionCloser = null
                 TvRemoteControl.playingCacheProvider = null
             }
         }
@@ -509,6 +513,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         TvTogetherHost(aniNavigator, playbackEntry)
         // 「Web 控制台」二维码弹窗: 侧边栏 (主页 / 搜索页 / 详情页) 与头像菜单都只调 TvRemoteControl.showDialog
         TvRemoteControlDialogHost()
+        // 手机在局域网里找到这台设备、第一次连接时问要不要允许 (见 RemotePairing)
+        TvRemotePairingHost()
         // 更新后第一次打开时的「本版新功能」页 / 发版后补的通知 (见 TvWhatsNew)
         TvWhatsNewHost()
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)

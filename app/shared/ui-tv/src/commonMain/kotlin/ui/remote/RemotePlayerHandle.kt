@@ -255,8 +255,8 @@ internal class RemotePlayerHandle(
     fun hasSource(mediaSourceId: String): Boolean =
         page?.mediaSourceResultListPresentation?.list.orEmpty().any { it.mediaSourceId == mediaSourceId }
 
-    /** 电视当前在播的这一集; 页面状态还没出来时为 null. */
-    val currentEpisodeId: Int? get() = page?.episodePresentation?.episodeId
+    /** 电视当前在播的这一集; 页面状态还没出来、还是占位 (集号 -1) 时为 null. */
+    val currentEpisodeId: Int? get() = page?.episodePresentation?.takeUnless { it.isPlaceholder }?.episodeId
 
     private fun findCandidate(mediaId: String) =
         presentation?.filteredCandidates.orEmpty().firstOrNull { it.original.mediaId == mediaId }
@@ -319,6 +319,7 @@ internal class RemotePlayerHandle(
     /** @param includeStats 附上「播放信息」各行 (手机上展开着时); 还没采到时是空数组 */
     fun playbackJson(includeStats: Boolean = false): JsonObject = buildJsonObject {
         val player = vm.player
+        with(RemotePhonePlayback) { putPlayerStatus(this@RemotePlayerHandle) }
         put("playing", player.state.value.isPlaying)
         put("position", player.currentPositionMillis.value)
         put("duration", player.mediaProperties.value?.durationMillis ?: 0L)

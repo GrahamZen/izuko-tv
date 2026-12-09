@@ -855,6 +855,8 @@ class SubjectCollectionRepositoryImpl(
                 tags?.let { ProtoConverters.StringList().fromList(it) },
                 isPrivate,
             )
+            // 本地档: 这一部的修改时间跟着变 (连上电视时按它同步, 见 tv-sync.md)
+            if (localProfile) subjectCollectionDao.touchSelfUpdated(subjectId)
         }
     }
 

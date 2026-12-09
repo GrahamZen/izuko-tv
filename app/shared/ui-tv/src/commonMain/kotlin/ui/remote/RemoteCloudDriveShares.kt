@@ -79,6 +79,8 @@ internal object RemoteCloudDriveShares {
             when {
                 request.path == "api/player/shares" && get -> list(player)
                 !post -> null
+                // 手机那一页跟电视此刻这一集对不上: 不往电视这一部上记 (见 RemotePhonePage)
+                !RemotePhonePage.matches(player, request.formFields()) -> result(false, tr("电视上播的已经不是这一集，没有照做"))
                 request.path == "api/player/shares/add" -> add(player, request.field("text"))
                 request.path == "api/player/shares/delete" -> delete(player, request.field("drive"), request.field("id"))
                 request.path == "api/player/shares/play" ->

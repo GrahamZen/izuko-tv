@@ -211,6 +211,8 @@ class EpisodeCollectionRepository(
 
         val now = nowMillis()
         episodeCollectionDao.setAllEpisodesWatched(subjectId)
+        // 本地档: 这一部的修改时间跟着变 (连上电视时按它同步, 见 tv-sync.md)
+        if (localProfile) subjectDao.touchSelfUpdated(subjectId, now)
         // 本地档与重温中的条目只改本地, 不入同步队列
         if (isLocalOnly(subjectId)) return@withContext
         pendingOpDao.replacePendingOps(
@@ -239,6 +241,8 @@ class EpisodeCollectionRepository(
             logger.warn { "User has not yet collected subject $subjectId when we want to setEpisodeCollectionType, ignoring." }
         }
         episodeCollectionDao.updateSelfCollectionType(subjectId, episodeId, collectionType)
+        // 本地档: 这一部的修改时间跟着变 (连上电视时按它同步, 见 tv-sync.md)
+        if (localProfile) subjectDao.touchSelfUpdated(subjectId, nowMillis())
         // 本地档与重温中的条目只改本地, 不入同步队列
         if (isLocalOnly(subjectId)) return@withContext
         pendingOpDao.replacePendingOps(

@@ -61,6 +61,7 @@ import me.him188.ani.app.data.repository.user.UserRepository
 import me.him188.ani.app.domain.danmaku.DanmakuRepository
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
+import me.him188.ani.app.domain.tvremote.TvSyncEvents
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
 import me.him188.ani.app.domain.media.continuation.subjectSourceTable
@@ -227,6 +228,8 @@ fun KoinApplication.repositoryModules(
         EpisodePlayHistoryRepositoryImpl(
             dataStore = getContext().dataStores.episodeHistoryStore,
             playbackHistoryDao = database.playbackHistoryDao(),
+            // 播放记录变了: 连着电视的手机隔一会儿同步一次 (同上游接到它的播放记录同步器, 见 TvSyncEvents)
+            onDirtyChanged = TvSyncEvents::onHistoryChanged,
         )
     }
 

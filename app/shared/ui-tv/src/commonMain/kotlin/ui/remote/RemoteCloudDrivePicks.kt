@@ -77,6 +77,8 @@ internal object RemoteCloudDrivePicks {
                     list(drive, request.queryParam("fid")?.takeIf { it.isNotEmpty() } ?: drive.rootFolderId)
 
                 !post -> null
+                // 手机那一页跟电视此刻这一集对不上: 不往电视这一部上记 (见 RemotePhonePage)
+                !RemotePhonePage.matches(player, request.formFields()) -> result(false, tr("电视上播的已经不是这一集，没有照做"))
                 request.path == "api/player/drive/play" -> play(drive, player, request.field("fid"))
                 request.path == "api/player/drive/folder" -> pickFolder(drive, player, request.field("fid"))
                 request.path == "api/player/drive/forget" -> forget(drive, player, request.field("fid"))
