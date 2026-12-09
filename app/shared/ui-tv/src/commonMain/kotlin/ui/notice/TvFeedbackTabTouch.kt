@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import me.him188.ani.app.data.models.feedback.FeedbackRecord
 import me.him188.ani.app.ui.feedback.TouchFeedback
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_feedback_empty_description
 import me.him188.ani.app.ui.lang.touch_feedback_new
@@ -35,6 +36,7 @@ internal fun touchFeedbackWriteItem(): TvNoticeColumnItem? {
     if (!touchFeedbackInApp()) return null
     val label = stringResource(Lang.touch_feedback_new)
     val description = stringResource(Lang.touch_feedback_empty_description)
+    val closeNotices = !isTouchPhone()
     return TvNoticeColumnItem(
         key = TvFeedbackTab.NEW_KEY,
         icon = Icons.Rounded.EditNote,
@@ -42,7 +44,7 @@ internal fun touchFeedbackWriteItem(): TvNoticeColumnItem? {
         title = label,
         atMillis = null,
         summary = description,
-        actions = listOf(TvNoticeAction(label, TvNoticeDestination.Run { openTouchFeedback(TouchFeedback.Screen.New) })),
+        actions = listOf(TvNoticeAction(label, TvNoticeDestination.Run { openTouchFeedback(TouchFeedback.Screen.New, closeNotices) })),
         blocks = listOf(TvNoticeParagraph(description, tone = TvNoticeTone.Secondary)),
         bodyStartsAtEnd = false,
     )
@@ -52,15 +54,18 @@ internal fun touchFeedbackWriteItem(): TvNoticeColumnItem? {
 @Composable
 internal fun touchFeedbackSupplementAction(record: FeedbackRecord): TvNoticeAction? {
     if (!touchFeedbackInApp()) return null
+    val closeNotices = !isTouchPhone()
     return TvNoticeAction(
         stringResource(Lang.touch_feedback_reply_label),
-        TvNoticeDestination.Run { openTouchFeedback(TouchFeedback.Screen.Conversation(record.kind, record.issue)) },
+        TvNoticeDestination.Run { openTouchFeedback(TouchFeedback.Screen.Conversation(record.kind, record.issue), closeNotices) },
     )
 }
 
-/** 收起通知中心再开应用里的反馈弹窗 (两个都是弹窗, 不叠着). */
-private fun openTouchFeedback(screen: TouchFeedback.Screen) {
-    TvNotices.close()
+/**
+ * 开应用里的反馈弹窗. [closeNotices]: 通知中心是弹窗时 (平板) 先收起它, 两个弹窗不叠着; 手机上通知中心是一页, 反馈弹窗叠在这一页上, 关掉回到通知.
+ */
+private fun openTouchFeedback(screen: TouchFeedback.Screen, closeNotices: Boolean) {
+    if (closeNotices) TvNotices.close()
     TouchFeedback.open(screen)
 }
 

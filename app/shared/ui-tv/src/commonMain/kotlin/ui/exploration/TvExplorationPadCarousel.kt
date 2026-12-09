@@ -131,7 +131,7 @@ internal fun TvPadCarouselButtons(
 
 /** 平板版的小一号圆点 (同安卓平板模式的 TvNativeExploreView) */
 @Composable
-private fun TvPadCarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
+internal fun TvPadCarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
     val geometry = with(LocalDensity.current) {
         remember(this) { TvPagerDotsGeometry(TV_PAD_CAROUSEL_DOT.toPx(), TV_PAD_CAROUSEL_DOT_SELECTED.toPx(), TV_PAD_CAROUSEL_DOT_GAP.toPx()) }
     }

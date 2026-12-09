@@ -179,6 +179,15 @@ interface PlaybackSessionEntry {
     val playingCache: PlayingCacheInfo? get() = null
 
     /**
+     * 会话的播放器是播着 (true) 还是停着 (false), 照播放器的 playWhenReady (同小窗上的播放键); `null` = 没有会话.
+     * 手机底栏上面那条正在播放 (TouchPhoneNowPlayingAccessory) 据此画播放 / 暂停.
+     */
+    val playing: Boolean? get() = null
+
+    /** 播着就暂停, 停着就接着播 (同小窗上的播放键); 没有会话时什么都不做. */
+    fun togglePause() {}
+
+    /**
      * 结束会话: 销毁播放器与整条流水线.
      *
      * 必须有这个出口 —— 否则会话会一直活着 (占着解码器与缓冲), 用户只能靠再点开另一集来替换它.

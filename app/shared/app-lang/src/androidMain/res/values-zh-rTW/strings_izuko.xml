@@ -1703,4 +1703,16 @@
     <string name="tablet_source_failed_sources">查詢失敗的 %1$d 個</string>
     <string name="tablet_download_title">下載第 %1$s 話</string>
     <string name="tablet_player_together_members">一起看 · %1$d 人</string>
+    <string name="touch_phone_tab_me">我的</string>
+    <string name="touch_phone_tab_home">首頁</string>
+    <string name="touch_phone_sheet_cancel">取消</string>
+    <string name="tv_notice_banner_hint_phone">點按查看</string>
+    <string name="tv_notice_banner_hint_more_phone">還有 %1$d 條 · 點按查看</string>
+    <string name="tv_notice_banner_hint_quick_phone">點按%1$s，長按查看詳情</string>
+    <string name="tv_notice_banner_hint_quick_more_phone">還有 %2$d 條 · 點按%1$s，長按查看詳情</string>
+    <string name="tv_onboarding_welcome_description_phone">開始之前需要做三步設定：</string>
+    <string name="tv_onboarding_login_on_tv_phone">開啟 Bangumi 登入頁</string>
+    <string name="tv_onboarding_login_on_tv_hint_phone">在登入頁上登入並授權，完成後自動回到這裡。</string>
+    <string name="tv_onboarding_login_local_phone">不登入，收藏存在這支手機上</string>
+    <string name="tv_onboarding_login_local_hint_phone">收藏、看過和評分只記在這支手機上；之後想登入 Bangumi，可以在設定的帳號頁改回來。</string>
 </resources>

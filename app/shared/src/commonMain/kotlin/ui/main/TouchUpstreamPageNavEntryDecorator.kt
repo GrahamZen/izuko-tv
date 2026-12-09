@@ -9,15 +9,20 @@
 
 package me.him188.ani.app.ui.main
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation3.runtime.NavEntry
+import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntryDecorator
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalTouchShellUiBehavior
+import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.subject.episode.forTouchUpstreamUi
 
@@ -28,6 +33,7 @@ import me.him188.ani.app.ui.subject.episode.forTouchUpstreamUi
  *
  * 条目只带 contentKey, 路由对象从 [backStack] 里按同一个 contentKey 找回来 (同 [rememberPageForegroundNavEntryDecorator]),
  * 条目第一次组合时定下, 之后出栈途中 (返回栈里已经没有它) 也不变.
+ * 这些页面单独成页时垫一层外壳底色 (见 [TouchUpstreamPageBackground])。
  */
 @Composable
 fun rememberTouchUpstreamPageNavEntryDecorator(backStack: List<NavRoutes>): NavEntryDecorator<NavRoutes> {
@@ -37,7 +43,7 @@ fun rememberTouchUpstreamPageNavEntryDecorator(backStack: List<NavRoutes>): NavE
             val upstream = remember(entry.contentKey) {
                 currentBackStack.value.firstOrNull { NavEntry(it) {}.contentKey == entry.contentKey }?.isTouchUpstreamPage() == true
             }
-            if (upstream) ProvideTouchUpstreamUi { entry.Content() } else entry.Content()
+            if (upstream) ProvideTouchUpstreamUi { TouchUpstreamPageBackground { entry.Content() } } else entry.Content()
         }
     }
 }
@@ -74,4 +80,14 @@ internal fun NavRoutes.isTouchUpstreamPage(): Boolean = when (this) {
     is NavRoutes.TorrentPeerSettings -> true
 
     else -> false
+}
+
+/**
+ * 单独成页的上游页面底下垫一层外壳底色: 其中有的页面在沉浸式外壳里把自己的底设成透明 (缓存管理页原本在电视 / 平板的主壳里, 靠外壳的底色垫着),
+ * 手机上从「我的」单独推进来时后面只有根底色 (电视界面是黑的), 列表那一大块就是黑的; 横滑转场时透明的页面还会透出下面那页。
+ */
+@Composable
+private fun TouchUpstreamPageBackground(content: @Composable () -> Unit) {
+    if (!LocalTvTouchInputEnabled.current) return content()
+    Box(Modifier.fillMaxSize().background(AniThemeDefaults.shellBackgroundColor)) { content() }
 }

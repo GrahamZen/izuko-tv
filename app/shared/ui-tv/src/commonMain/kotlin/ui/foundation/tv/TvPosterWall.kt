@@ -286,11 +286,21 @@ internal val TV_POSTER_WALL_SUBTITLE_FONT_SIZE = 11.5.sp
 internal val TV_POSTER_WALL_HEADER_FONT_SIZE = 15.5.sp
 internal val TV_POSTER_WALL_HEADER_LINE_HEIGHT = 23.sp
 
-/** 列数. [availableWidth] = 卡片区的内容宽度 (已减掉出血与两侧留白). */
+/**
+ * 列数. [availableWidth] = 卡片区的内容宽度 (已减掉出血与两侧留白). 窄屏 (手机竖屏, 卡片区不到 [TV_POSTER_WALL_NARROW_WIDTH])
+ * 最小卡宽按 [TV_POSTER_WALL_NARROW_CARD_MIN_WIDTH] 算, 一排三张 (同上游手机版的网格); 按电视的最小卡宽只排得下两张.
+ */
 fun Density.tvPosterWallColumns(availableWidth: Dp): Int {
     val spacing = TV_POSTER_WALL_COLUMN_SPACING.roundToPx()
-    return maxOf(1, (availableWidth.roundToPx() + spacing) / (TV_POSTER_WALL_CARD_MIN_WIDTH.roundToPx() + spacing))
+    val minWidth = if (availableWidth < TV_POSTER_WALL_NARROW_WIDTH) TV_POSTER_WALL_NARROW_CARD_MIN_WIDTH else TV_POSTER_WALL_CARD_MIN_WIDTH
+    return maxOf(1, (availableWidth.roundToPx() + spacing) / (minWidth.roundToPx() + spacing))
 }
+
+/** 卡片区窄于这么多算窄屏 (手机竖屏), 见 [tvPosterWallColumns]. */
+internal val TV_POSTER_WALL_NARROW_WIDTH: Dp = 480.dp
+
+/** 窄屏的最小卡宽 (见 [tvPosterWallColumns]). */
+internal val TV_POSTER_WALL_NARROW_CARD_MIN_WIDTH: Dp = 96.dp
 
 /** 卡宽: [columns] 张铺满 [availableWidth], 行尾不留余量. */
 fun tvPosterWallCardWidth(availableWidth: Dp, columns: Int): Dp =

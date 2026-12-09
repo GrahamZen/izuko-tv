@@ -88,6 +88,7 @@ import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvWebConsoleAvailable
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
@@ -225,9 +226,20 @@ private fun RoomStatus(session: TogetherSession) {
     }
 }
 
-/** 左右两栏, 中间一条竖线; 右栏定宽 */
+/** 左右两栏, 中间一条竖线; 右栏定宽. 手机 ([isTouchPhone]) 屏窄: 上下排, 中间一条横线 */
 @Composable
 private fun TwoColumns(left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
+    if (isTouchPhone()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), content = left)
+            Box(
+                Modifier.padding(vertical = 16.dp).fillMaxWidth().height(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            )
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = right)
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp), content = left)
         Box(
@@ -706,7 +718,8 @@ private fun Modifier.longPressCopyInvite(room: TogetherRoomId): Modifier {
  */
 @Composable
 private fun ConsoleQrCode(caption: String) {
-    if (!tvWebConsoleAvailable) return // 没有 Web 控制台的端 (iPad): 邀请只在设备上复制、粘贴
+    // 没有 Web 控制台的端 (iPad): 邀请只在设备上复制、粘贴; 手机上也不给码 (本来就在手机上)
+    if (!tvWebConsoleAvailable || isTouchPhone()) return
     val url by TvRemoteControl.url.collectAsState()
     LaunchedEffect(Unit) { TvRemoteControl.refreshAddress() }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {

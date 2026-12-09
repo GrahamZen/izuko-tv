@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,6 +38,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -109,11 +112,14 @@ import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.TvPageRefreshHandler
+import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
+import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.SyncTvTmdbSubjectText
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.tvTitle
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
@@ -160,6 +166,7 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+import me.him188.ani.app.ui.foundation.tv.rememberTvTouchDetentOverscroll
 
 /**
  * 触屏 (平板 / iPad) 的条目详情页 (版式见设计稿方案 A): 整页铺着这部背景图的模糊版 (同遥控器版翻离首屏后那一层), 没有首屏大图,
@@ -243,15 +250,42 @@ fun SubjectDetailsPadPage(
     }
 
     TvPadDetailsScaffold(backdropUrl, windowInsets, modifier) { topPadding, startInset ->
-        val pad = TV_PAD_DETAILS_PADDING
+        val pad = tvPadDetailsPadding()
+        // 手机 (isTouchPhone): 头部是满宽封面那一版, 往下滑出顶上那条与屏底那条 (见 TvPhoneDetails.kt)
+        val phone = isTouchPhone()
+        val listState = rememberLazyListState()
+        val phoneChrome = remember { TvPhoneDetailsChromeState() }
+        // 手机: 封面钉在列表底下不随它滚, 被内容盖住的那截羽化糊掉; 停在顶上往下拉露出整张封面, 过了停靠位停住 (见 TvPhoneDetails.kt)
+        val phoneReveal = rememberTvTouchDetentOverscroll { phoneChrome.revealPx }
+        if (phone) {
+            TvPhoneDetailsBackdrop(
+                info,
+                scrolled = {
+                    (if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset) - phoneReveal.pullPx
+                },
+                onCoverImageSuccess = onCoverImageSuccess,
+            )
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
-            state = rememberLazyListState(),
-            contentPadding = PaddingValues(start = startInset, top = topPadding, bottom = TV_PAD_DETAILS_BOTTOM_PADDING),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = startInset,
+                top = if (phone) 0.dp else topPadding,
+                bottom = if (phone) TV_PAD_DETAILS_PHONE_BOTTOM_PADDING else TV_PAD_DETAILS_BOTTOM_PADDING,
+            ),
             verticalArrangement = Arrangement.spacedBy(TV_PAD_DETAILS_SECTION_GAP),
             flingBehavior = tvTouchFlingBehavior(),
+            overscrollEffect = if (phone) phoneReveal else rememberOverscrollEffect(),
         ) {
             item(key = "header") {
+                if (phone) {
+                    TvPhoneDetailsHeader(
+                        state, info, uiState, selfInfo, displaySummary, mainEpisodes.size,
+                        onPlay, onClickLogin, onClickTag, onClickOpenExternal, onClickCache, phoneChrome,
+                    )
+                    return@item
+                }
                 TvPadDetailsHeader(
                     state = state,
                     info = info,
@@ -302,6 +336,11 @@ fun SubjectDetailsPadPage(
                 TvPadRelatedSection(related, horizontalPadding = pad, startBleed = startInset)
             }
         }
+        if (phone) {
+            TvPhoneDetailsChrome(listState, phoneChrome, info) {
+                TvPhoneDetailsBottomActions(state, info, uiState, selfInfo, onPlay, onClickLogin)
+            }
+        }
     }
     if (showAllEpisodes) {
         TvAllEpisodesDialog(
@@ -343,9 +382,18 @@ fun SubjectDetailsPadLoadingPlaceholder(
         slowLoad = true
     }
     TvPadDetailsScaffold(backdropUrl, windowInsets, modifier) { topPadding, startInset ->
+        if (isTouchPhone()) {
+            val retrying = if (loadAttempt.isRetrying) {
+                stringResource(Lang.subject_details_load_retrying, loadAttempt.attempt, loadAttempt.maxAttempts)
+            } else {
+                null
+            }
+            TvPhoneDetailsPlaceholder(subjectInfo, slowLoad, retrying)
+            return@TvPadDetailsScaffold
+        }
         BoxWithConstraints(
             Modifier.fillMaxSize().padding(top = topPadding)
-                .padding(start = startInset + TV_PAD_DETAILS_PADDING, end = TV_PAD_DETAILS_PADDING),
+                .padding(start = startInset + tvPadDetailsPadding(), end = tvPadDetailsPadding()),
         ) {
             val coverWidth = tvPadCoverWidth(maxWidth)
             Row(horizontalArrangement = Arrangement.spacedBy(TV_PAD_HEADER_GAP)) {
@@ -403,7 +451,8 @@ private fun TvPadDetailsScaffold(
         LocalContentColor provides contentColorFor(pageColor),
     ) {
         Box(modifier.fillMaxSize().background(pageColor)) {
-            backdropUrl?.let { TvPadDetailsBackdrop(it, companion = tvPadPlayerBackdropBlur()) }
+            // 手机上头部自己铺满宽的封面, 不铺模糊底
+            backdropUrl?.takeIf { !isTouchPhone() }?.let { TvPadDetailsBackdrop(it, companion = tvPadPlayerBackdropBlur()) }
             val navigator = LocalNavigator.current
             val topInset = windowInsets.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
             // 页面自己的落点: 内容区整块, 什么都不画. 进页送到这里; 焦点兜底 (页面没焦点时往页面里送, 落点是最左的侧边栏) 进侧边栏也改送到这里 ——
@@ -411,15 +460,25 @@ private fun TvPadDetailsScaffold(
             val pageFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
             Box(Modifier.fillMaxSize().windowInsetsPadding(windowInsets.only(WindowInsetsSides.Horizontal))) {
+                // 手机 (isTouchPhone): 没有侧边栏, 左上角只有一颗返回, 内容从左缘排起、顶上让开返回
+                val phone = isTouchPhone()
                 Box(Modifier.fillMaxSize().focusRequester(pageFocus).focusable()) {
-                    content(topInset + TV_PAD_DETAILS_TOP_PADDING, TV_PAD_DETAILS_RAIL_WIDTH)
+                    if (phone) {
+                        content(topInset + TV_PAD_DETAILS_PHONE_TOP_PADDING, 0.dp)
+                    } else {
+                        content(topInset + TV_PAD_DETAILS_TOP_PADDING, TV_PAD_DETAILS_RAIL_WIDTH)
+                    }
                 }
-                Box(
-                    Modifier.width(TV_PAD_DETAILS_RAIL_WIDTH).fillMaxHeight().padding(top = topInset)
-                        .focusProperties { onEnter = { runCatching { pageFocus.requestFocus() } } }
-                        .focusGroup(),
-                ) {
-                    TvDetailsSideRail(onExitToHero = {}, onBack = { navigator.popBackStack() })
+                if (phone) {
+                    TvTouchBackButton(onBack = { navigator.popBackStack() })
+                } else {
+                    Box(
+                        Modifier.width(TV_PAD_DETAILS_RAIL_WIDTH).fillMaxHeight().padding(top = topInset)
+                            .focusProperties { onEnter = { runCatching { pageFocus.requestFocus() } } }
+                            .focusGroup(),
+                    ) {
+                        TvDetailsSideRail(onExitToHero = {}, onBack = { navigator.popBackStack() })
+                    }
                 }
             }
         }
@@ -914,7 +973,7 @@ private fun TvPadSummary(summary: String, room: Dp, width: Dp, onClick: () -> Un
  * 收着的简介: [text] 后面跟 [more] (主题色) 共 [maxLines] 行; 放不下时从后往前截, 截掉的地方加省略号, 让 [more] 正好落在末行.
  * 按 [widthPx] 实排 (二分找能留下的最多字数), 不按字数估: 中日文与英文字宽差一倍.
  */
-private fun tvPadCollapsedSummary(
+internal fun tvPadCollapsedSummary(
     measurer: TextMeasurer,
     text: String,
     style: TextStyle,
@@ -945,10 +1004,10 @@ private fun tvPadCollapsedSummary(
 
 /**
  * 标签: 最多 [TV_PAD_TAGS_LINES] 行, 放不下时末行最后是「更多标签」(主题色的字, 给它腾位置, 挤掉末行最后几个), 点了 [onClickMore]
- * (开简介弹窗, 全部标签在里面). 放得下就全列出来, 没有它. 点标签进搜索.
+ * (平板开简介弹窗, 全部标签在里面; 手机原地展开, 见 TvPhoneDetails.kt). 放得下就全列出来, 没有它. 点标签进搜索.
  */
 @Composable
-private fun TvPadTags(tags: List<Tag>, onClickTag: (Tag) -> Unit, onClickMore: () -> Unit) {
+internal fun TvPadTags(tags: List<Tag>, onClickTag: (Tag) -> Unit, onClickMore: () -> Unit) {
     if (tags.isEmpty()) return
     Layout(
         content = {
@@ -1046,7 +1105,8 @@ private fun TvPadActions(
         contentColor = contentColor,
     )
     Row(
-        modifier,
+        // 手机 (isTouchPhone) 一行放不下四颗: 能左右滑, 不把最后一颗挤扁
+        modifier.ifThen(isTouchPhone()) { horizontalScroll(rememberScrollState()) },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1060,9 +1120,12 @@ private fun TvPadActions(
             onPlay = onPlay,
         )
         val strings = rememberSubjectStatusStrings()
+        // 这一集看到一半: 字补上看到哪、底色铺一截 (见 TvPlayButtonResume)
+        val resume = rememberTvPlayResume(progressState.episodeIdToPlay)
         Button(
             onClick = playGate::press,
-            colors = ButtonDefaults.buttonColors(containerColor = contentColor, contentColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.tvPlayResumeBackground(resume, contentColor),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.surface),
             contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
         ) {
             if (playGate.waiting) {
@@ -1070,7 +1133,7 @@ private fun TvPadActions(
             } else {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, Modifier.size(20.dp))
             }
-            Text(progressState.buttonText(strings), Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
+            Text(tvPlayButtonText(progressState, uiState, strings, resume), Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
         }
         playGate.dialog?.let { outcome ->
             TvSubjectNoEpisodesDialog(fetchFailed = outcome == TvPlayEpisodesOutcome.FETCH_FAILED, onDismiss = playGate::dismissDialog)
@@ -1163,8 +1226,18 @@ private val TV_PAD_DETAILS_PADDING = 32.dp
 /** 内容顶部留白 (状态栏之下). */
 private val TV_PAD_DETAILS_TOP_PADDING = 32.dp
 
+/** 手机上内容顶部留白 (状态栏之下): 让开左上角的返回 (离顶 24dp、32dp 见方) 再空 8dp. */
+private val TV_PAD_DETAILS_PHONE_TOP_PADDING = 64.dp
+
+/** 内容左右留白 ([TV_PAD_DETAILS_PADDING]); 手机 ([isTouchPhone]) 屏窄, 留 16dp. */
+@Composable
+private fun tvPadDetailsPadding(): Dp = if (isTouchPhone()) 16.dp else TV_PAD_DETAILS_PADDING
+
 /** 内容底部留白. */
 private val TV_PAD_DETAILS_BOTTOM_PADDING = 48.dp
+
+/** 手机上内容底部留白: 再让开屏底钉着的那条 (见 TvPhoneDetailsChrome). */
+private val TV_PAD_DETAILS_PHONE_BOTTOM_PADDING = 48.dp + 72.dp
 
 /** 区块之间的间距. */
 private val TV_PAD_DETAILS_SECTION_GAP = 36.dp

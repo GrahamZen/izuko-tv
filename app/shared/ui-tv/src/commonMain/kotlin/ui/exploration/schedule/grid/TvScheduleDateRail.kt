@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -44,7 +45,6 @@ import me.him188.ani.app.ui.foundation.focus.TvFocusScope
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusRail
 import me.him188.ani.app.ui.foundation.focus.tvFocusMoveRateLimit
 import me.him188.ani.app.ui.foundation.focus.tvFocusRailKeys
-import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_GLASS_FOCUS_BLEED
 import me.him188.ani.app.ui.foundation.tv.TvRailWallSelection
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvGridPageExtension
@@ -87,6 +87,7 @@ private class TvScheduleComposeDateRow(
         fade: () -> Float,
         onDown: () -> Boolean,
         onFocused: () -> Unit,
+        startInset: Dp,
         modifier: Modifier,
     ) {
         // 初始位置: 选中的那天居中 (从详情页返回时可能是跨天走到的某一天). 等一帧再算: 首帧 layoutInfo 还是空的
@@ -108,6 +109,7 @@ private class TvScheduleComposeDateRow(
             listState = listState,
             onAnyFocused = onFocused,
             onNavigateDown = onDown,
+            startInset = startInset,
             modifier = modifier
                 .onFocusChanged { railFocused = it.hasFocus }
                 .graphicsLayer {
@@ -119,8 +121,8 @@ private class TvScheduleComposeDateRow(
 }
 
 /**
- * 日期行的胶囊那一排: 左右键显式在胶囊间移动, 两端与上键都吃掉. 起点在 [modifier] 给的位置: 电视上是屏幕左缘 (第一天离边留一截,
- * 滑过去的切在屏幕边上), 平板上在左上角「返回」右边 (滑过去的切在那里, 不钻到它下面).
+ * 日期行的胶囊那一排: 左右键显式在胶囊间移动, 两端与上键都吃掉. 起点在 [modifier] 给的位置: 电视上、手机上是屏幕左缘 (第一天离边留
+ * [startInset], 滑过去的切在屏幕边上), 平板上在左上角「返回」右边 (滑过去的切在那里, 不钻到它下面).
  *
  * 各胶囊自己判断选没选中 (见 TvCollectionGlassRailTab): 换天时只有选中态变了的两枚重组, 调用方与整行都不重组.
  */
@@ -132,6 +134,7 @@ private fun TvScheduleDateRail(
     listState: LazyListState,
     onAnyFocused: () -> Unit,
     onNavigateDown: () -> Boolean,
+    startInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -146,7 +149,6 @@ private fun TvScheduleDateRail(
             }
         },
     )
-    val touchInput = LocalTvTouchInputEnabled.current
     CompositionLocalProvider(LocalBringIntoViewSpec provides TvScheduleCenterBringIntoView) {
         LazyRow(
             modifier
@@ -159,7 +161,7 @@ private fun TvScheduleDateRail(
                     onNavigateUp = { true },
                 ),
             state = listState,
-            contentPadding = PaddingValues(start = if (touchInput) 0.dp else TV_SCHEDULE_SIDE_PAD, end = TV_GLASS_FOCUS_BLEED),
+            contentPadding = PaddingValues(start = startInset, end = TV_GLASS_FOCUS_BLEED),
             horizontalArrangement = Arrangement.spacedBy(TV_SCHEDULE_DATE_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {

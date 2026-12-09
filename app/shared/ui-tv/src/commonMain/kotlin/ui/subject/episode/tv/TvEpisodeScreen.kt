@@ -2389,7 +2389,7 @@ private val logger = logger("TvEpisodeScreen")
  * | 单击 | 唤出控制层 (不切播放, 平板惯例) | 空白处收起; 拖拽预览中取消 |
  * | 双击 (画面横分三列, 同 YouTube) | 左边后退、右边快进 10 秒, 提示还在时再点两侧每下再跳一步 (见 TabletSeekStreakState);
  *   中间播放/暂停 (= 播放键); 时长未知时两侧也是播放/暂停. 设置里选了只播放和暂停 (TabletDoubleTap.PLAY_PAUSE) 时哪里都是播放/暂停 | 同左 |
- * | 长按 | 倍速 (= 长按确认键, 同一协程同一记账) | 平板上同左, 倍速时收起控制层 |
+ * | 长按 | 倍速 (= 长按确认键, 同一协程同一记账); 倍速起来以后手指怎么挪都算按住, 松手才还原 | 平板上同左, 倍速时收起控制层 |
  * | 横向拖动 | 拖拽预览 (= 长按左右键那一态), 松手落地 | 同左 |
  * | 纵向拖动 | 左边亮度, 右边音量 (见 TabletLevelGestures); 平板上分三列 (同上游手机播放器 PlayerGestureHost):
  *   左三分之一亮度, 中间上滑进全屏 / 下滑退出全屏, 右三分之一音量 | 同左 |
@@ -2472,15 +2472,20 @@ private fun TvPlayerTouchLayer(handler: TvPlayerTouchHandler, modifier: Modifier
                             }
                             continue
                         }
+                        // 长按倍速已生效: 手指再怎么挪都还是按住 (同大多数播放器), 松手才还原; 不转成拖进度 / 亮度音量
+                        if (h.isFastForwarding()) {
+                            change.consume()
+                            continue
+                        }
                         if (abs(dx) <= slop && abs(dy) <= slop) continue
                         // 横向滑出阈值 = 拖拽预览; 纵向 = 亮度 / 音量 (平板中间那列 = 进出全屏);
-                        // 倍速中 / 不能拖 (时长未知等) / 上下系统手势区起手则放弃本次手势
+                        // 不能拖 (时长未知等) / 上下系统手势区起手则放弃本次手势
                         val vertical = abs(dy) > abs(dx)
-                        val verticalAllowed = vertical && !h.isFastForwarding() &&
+                        val verticalAllowed = vertical &&
                             down.position.y >= edgeTop && down.position.y <= size.height - edgeBottom
                         val third = size.width / 3f
                         val middleColumn = down.position.x >= third && down.position.x <= size.width - third
-                        if (!vertical && !h.isFastForwarding() && h.canScrub()) {
+                        if (!vertical && h.canScrub()) {
                             closePress() // 滑动不是按住
                             scrubbing = true
                             h.onScrubStart()

@@ -11,10 +11,13 @@ package me.him188.ani.app.ui.main
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -323,6 +326,7 @@ private fun ServiceConnectionTester.TestState?.toResult(): TvServiceProbeResult 
  * @param onOpenProxySettings 长按: 关面板 + 跳设置-代理. 由面板实现 (这一条不认识导航).
  * @param refreshFocusRequester 面板拿它做"最后一颗圆钮向右"的落点.
  * @param refreshFocusProperties 面板给刷新钮的改道 (左/下回圆钮, 上回卡片).
+ * @param fillWidth 占满给的宽, 刷新钮贴右, 五颗状态放不下时横滑 (手机面板); false = 宽度由内容决定 (电视 / 平板面板居中摆).
  */
 @Composable
 internal fun TvServiceConnectivityRow(
@@ -332,6 +336,7 @@ internal fun TvServiceConnectivityRow(
     refreshFocusRequester: FocusRequester,
     refreshFocusProperties: FocusProperties.() -> Unit,
     modifier: Modifier = Modifier,
+    fillWidth: Boolean = false,
 ) {
     // 首次出面板、或者上次检测之后用户浏览时又撞上连不上/等超时, 才自动测那一轮 (见 state 的
     // 类文档). 放在这里而不是 state 的 init: 面板不出现就一个请求都不该发
@@ -360,11 +365,12 @@ internal fun TvServiceConnectivityRow(
         },
     )
     Row(
-        modifier,
+        if (fillWidth) modifier.fillMaxWidth() else modifier,
         horizontalArrangement = Arrangement.spacedBy(TV_SERVICE_ACTION_SPACING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
+            if (fillWidth) Modifier.weight(1f).horizontalScroll(rememberScrollState()) else Modifier,
             horizontalArrangement = Arrangement.spacedBy(TV_SERVICE_CHIP_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -416,7 +422,7 @@ internal fun TvServiceConnectivityRow(
 }
 
 @Composable
-private fun TvServiceProbeChip(item: TvServiceProbeState) {
+internal fun TvServiceProbeChip(item: TvServiceProbeState) {
     // 失败才染色: 全通的时候整行是一排灰名字 + 绿勾 (安静), 真出事只有那一项亮起来
     val failedColor = when (item.probe.tier) {
         TvServiceTier.Required -> MaterialTheme.colorScheme.error

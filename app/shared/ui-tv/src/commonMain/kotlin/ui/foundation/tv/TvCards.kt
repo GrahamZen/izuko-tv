@@ -141,7 +141,9 @@ fun TvPortraitCard(
             .tvFocusRing(TV_PORTRAIT_CARD_CORNER + TvFocusRing.Gap, enabled = showFocusRing),
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().padding(TvFocusRing.Gap),
+            // 触屏上按住缩一点、压暗 (聚焦态只由描边表达, 触屏按下没有别的反应)
+            modifier = Modifier.fillMaxSize().padding(TvFocusRing.Gap)
+                .tvTouchPressFeedback(interactionSource, RoundedCornerShape(TV_PORTRAIT_CARD_CORNER)),
             shape = RoundedCornerShape(TV_PORTRAIT_CARD_CORNER),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {

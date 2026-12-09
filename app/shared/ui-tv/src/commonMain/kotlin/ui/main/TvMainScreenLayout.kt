@@ -13,6 +13,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.notice.TvNoticeBubbleHost
 import me.him188.ani.app.ui.foundation.NSFW_OBSCURED_COVER_LONG_EDGE_PX
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
@@ -86,6 +87,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -193,6 +195,8 @@ fun TvMainScreenLayout(
     modifier: Modifier = Modifier,
     pageContent: @Composable () -> Unit,
 ) {
+    // 手机 (窄屏触屏): 底部标签栏的外壳, 见 TouchPhoneShell.kt
+    if (isTouchPhone()) return TouchPhoneMainScreen(page, selfInfo, navigator, onNavigateToPage, onNavigateToSettings, onNavigateToSearch, modifier, pageContent)
     // 内容区是一个独立 focusGroup, 由 contentFocus 精确定位: 进入它就落到其中第一个可聚焦项.
     // 关键: 外层 Box 用 onEnter 把"从 NavHost 外部进来的任何 enter"(尤其是全局兜底那种无方向
     // 的 requestFocus) 直接重定向到 contentFocus —— 绕开侧边栏 (侧边栏的 onEnter 对非 Left
@@ -660,11 +664,6 @@ private fun TvActionPanelDialog(
 
     // 卡片那一块在三态下各说各的话 (见下面渲染处)
     val resumeLabel = stringResource(Lang.exit_app_back_to_playback)
-    val nothingToPlayLabel = stringResource(Lang.playback_nothing_to_play)
-    val closeLabel = stringResource(Lang.exit_app_close_playback)
-    val prepareLabel = stringResource(Lang.playback_prepare_in_background)
-    // 后台起会话要建 ViewModel, 那需要平台 Context (见 startInBackground)
-    val context = LocalContext.current
     val upNextLabel = stringResource(
         if (upNext?.continuing == true) Lang.playback_up_next_continue else Lang.playback_up_next_start,
     )
@@ -755,136 +754,42 @@ private fun TvActionPanelDialog(
                     partModifier = Modifier.tvFocusLink(focus, down = TvActionPanelFocus.Card),
                     bodyModifier = Modifier.tvFocusAnchor(focus, TvActionPanelFocus.Task),
                 )
-                // 顶上这一块**三态**, 三者同宽同高同圆角 —— 面板尺寸恒定, 圆钮那排的位置不随
-                // 上面是什么上下跳 (遥控器上位置就是肌肉记忆):
-                //
-                //  1. **正在播放**: 有后台会话;
-                //  2. **接下来播放**: 没有会话但有得播 (上次没看完的那一集, 或那一集看完了就是
-                //     下一集; 见 TvUpNextStore) —— 这一态让"没有会话"这个最常见的情形从一块
-                //     死板变成"长按播放键 + 确定"就接着看, 右端那一条还能只让它在后台先热起来;
-                //  3. **空**: 两样都没有. 才是那张压暗的占位卡.
-                val cardSubjectId = session?.subjectId ?: upNext?.subjectId
-                val cardEpisodeId = session?.episodeId ?: upNext?.episodeId
-                if (cardSubjectId != null && cardEpisodeId != null) {
-                    // 前两态**共用一个调用点**: 换态时 Compose 才认得出是同一批节点, 焦点因此
-                    // 留在原位 —— 尤其是右端那一条 (后台会话的开关), 它在两态里是同一颗按钮的
-                    // 两个方向, 按完不该把焦点甩到别处去
-                    TvPlaybackCard(
-                        subjectId = cardSubjectId,
-                        episodeId = cardEpisodeId,
-                        subjectTitle = session?.subjectTitle ?: upNext?.subjectTitle.orEmpty(),
-                        subjectOriginalTitle = session?.subjectOriginalTitle ?: upNext?.subjectOriginalTitle.orEmpty(),
-                        episodeSort = session?.episodeSort ?: upNext?.episodeSort.orEmpty(),
-                        // 有会话读实时进度; 没有则是播放进度表里那条记录 (上次看到哪),
-                        // 时长不知道就整条线不画 —— 与"正在播放但时长未知"同一条规矩
-                        progress = {
-                            if (session != null) {
-                                playback.progress
+                // 顶上这一块**三态** (正在播放 / 接下来播放 / 空, 见 TvActionPanelPlaybackCard), 三者同宽同高同圆角 ——
+                // 面板尺寸恒定, 圆钮那排的位置不随上面是什么上下跳 (遥控器上位置就是肌肉记忆)
+                TvActionPanelPlaybackCard(
+                    navigator = navigator,
+                    playback = playback,
+                    onDismissRequest = onDismissRequest,
+                    onFocusLabel = { label, danger ->
+                        focusedLabel = label
+                        focusedDanger = danger
+                    },
+                    // 按"下"的落点按**正下方是什么**给, 不按"同属一行"给:
+                    //  - 左半 (进去看) → 圆钮那排第一颗, 跳过中间那条服务连通;
+                    //  - 右端那一条 → **服务连通行末尾那颗刷新钮** —— 它就在正下方, 而刷新钮
+                    //    平时只能从最后一颗圆钮向右进去, 这条正好给它第二个入口.
+                    //    先前这里给的是圆钮那排最后一颗 (「退出应用」), 空间上毫无道理:
+                    //    从卡片右上角按一下"下"就跳到面板左下方那颗红的, 用户实测反直觉.
+                    //    没有服务连通行时 (退出确认变体) 仍然落最后一颗圆钮.
+                    // 左半同时是圆钮与刷新钮按"上"的落点. 锚点自身上报焦点得失, 要读"卡片此刻有没有焦点"用 focus.isFocused(Card)
+                    mainModifier = Modifier
+                        .tvFocusAnchor(focus, TvActionPanelFocus.Card)
+                        .tvFocusLink(focus, down = TvActionPanelFocus.FirstCapsule),
+                    closeModifier = Modifier
+                        .tvFocusLink(
+                            focus,
+                            down = if (connectivity != null) {
+                                TvActionPanelFocus.Refresh
                             } else {
-                                upNext?.takeIf { it.durationMillis > 0 }?.let {
-                                    PlaybackProgress(it.positionMillis, it.durationMillis)
-                                }
-                            }
-                        },
-                        // 有会话是它此刻的状态 (在找源/在缓冲/…), 没有则是固定一句
-                        status = {
-                            if (session != null) {
-                                playbackSessionStatusText(playback.status)
-                            } else {
-                                PlaybackSessionStatusText(upNextLabel, PlaybackSessionStatusSeverity.Normal)
-                            }
-                        },
-                        mainLabel = if (session != null) resumeLabel else upNextLabel,
-                        // 历史进度压暗: 那条线不是正在走的进度
-                        progressBarAlpha = if (session != null) 1f else TV_UP_NEXT_BAR_ALPHA,
-                        // 按"下"的落点按**正下方是什么**给, 不按"同属一行"给:
-                        //  - 左半 (进去看) → 圆钮那排第一颗, 跳过中间那条服务连通;
-                        //  - 右端那一条 → **服务连通行末尾那颗刷新钮** —— 它就在正下方, 而刷新钮
-                        //    平时只能从最后一颗圆钮向右进去, 这条正好给它第二个入口.
-                        //    先前这里给的是圆钮那排最后一颗 (「退出应用」), 空间上毫无道理:
-                        //    从卡片右上角按一下"下"就跳到面板左下方那颗红的, 用户实测反直觉.
-                        //    没有服务连通行时 (退出确认变体) 仍然落最后一颗圆钮.
-                        // 左半同时是圆钮与刷新钮按"上"的落点
-                        // 原先这里手写两个 onFocusChanged 记账: cardFocused 给 ✕ 之后那次接力当
-                        // 到位判据, focusArrived 给面板兜底 effect 当到位判据. 两者现在都不需要了
-                        // —— 事件驱动的送焦不用"到位确认"这个概念 (请求在锚点附着那一刻送达就完事).
-                        // 锚点自身仍在上报焦点得失, 哪天要读"卡片此刻有没有焦点"用 focus.isFocused(Card).
-                        mainModifier = Modifier
-                            .tvFocusAnchor(focus, TvActionPanelFocus.Card)
-                            .tvFocusLink(focus, down = TvActionPanelFocus.FirstCapsule),
-                        closeModifier = Modifier
-                            .tvFocusLink(
-                                focus,
-                                down = if (connectivity != null) {
-                                    TvActionPanelFocus.Refresh
-                                } else {
-                                    TvActionPanelFocus.LastCapsule
-                                },
-                            ),
-                        // 主体两态一样: 进播放页看这一集.
-                        // force: 跳过一起看跟随模式的导航守卫 —— 那道守卫只在目标与房主已发布的
-                        // 播放位置一字不差时放行, 跟随者退出播放页后连回自己的会话都会被挡住.
-                        // 跟随该拦的是"播别的", 不是"回去接着看"
-                        onClick = {
-                            onDismissRequest()
-                            navigator.navigateEpisodeDetails(cardSubjectId, cardEpisodeId, force = true)
-                        },
-                        // 没会话那一档用**空心的圆圈套三角**, 不用下载图标: 本应用真有缓存/下载
-                        // 功能, 下载的字形会被直接读成"把这一集缓存下来", 指的是另一件事.
-                        // 空心而不是实心 —— 实心读作"正在播", 而这一颗按下去才开始热
-                        trailingIcon = if (session != null) Icons.Rounded.Close else Icons.Outlined.PlayCircle,
-                        trailingLabel = if (session != null) closeLabel else prepareLabel,
-                        // 只有"关掉会话"是危险动作
-                        trailingDanger = session != null,
-                        // **右端这一条是后台会话的开关**, 两个方向:
-                        //
-                        // - 有会话 → ✕ 关掉它. **关掉不关面板** (面板里唯一一个按下去不关的动作):
-                        //   其余每一颗都是"离开这里去别处", 关面板是那个动作的一部分; 而这颗改的是
-                        //   **面板自己正在显示的东西**. 会话本来就在后台、屏幕上看不出来, 按完就关
-                        //   面板的话用户只看见面板消失, 没有任何反馈说明会话真结束了. 关掉之后卡片
-                        //   就地退成「接下来播放」, 结果直接写在原位.
-                        // - 没会话 → **在后台把这一集起起来**, 不进播放页 (见
-                        //   PlaybackSessionEntry.startInBackground). 慢的源要十几秒, 原先只能进去
-                        //   干等或者进去了再退出来等; 现在按一下让它先热着, 人接着浏览, 就绪时照常
-                        //   有提示. 起来之后卡片当场变成「正在播放」, 小字开始报进度.
-                        //
-                        // 两个方向合用同一个位置, 于是"按一下开、再按一下关"本身就是可逆的;
-                        // 而"我现在就要看"始终是主体那一下, 没有因此变成两次按键.
-                        onTrailingClick = {
-                            if (session != null) {
-                                playback.close()
-                                // 焦点只在**换组件**那一路会掉: 关掉之后要是连「接下来播放」都没有,
-                                // 整块变成占位卡 (另一个 composable, 节点重建, 而 Compose 不会
-                                // 自动改派焦点). 退成「接下来播放」是同一个调用点, 右端这一条
-                                // 本身都不重建, 焦点自然留在原处 —— 那一路**不能**去 reclaim,
-                                // 否则会把焦点从这颗按钮抢到卡片主体上.
-                                if (TvUpNextStore.target == null) reclaimCardFocus = true
-                            } else {
-                                playback.startInBackground(cardSubjectId, cardEpisodeId, context)
-                            }
-                        },
-                        onFocusLabel = { label, danger ->
-                            focusedLabel = label
-                            focusedDanger = danger
-                        },
-                    )
-                } else {
-                    // 连"接下来播放"都没有 (从没看过东西 / 整部看完了且没有下一集): 一张压暗的
-                    // 占位卡. 它**可聚焦但没有动作** —— 单看这一屏是笔亏账 (聚焦一个按下去没反应
-                    // 的东西), 换来的是卡片换态时焦点**留在原处**而不是整个消失 (焦点所在节点一没,
-                    // Compose 不会自动改派). 这一态现在很少见到: 关掉会话通常会退成「接下来播放」.
-                    TvNowPlayingPlaceholderCard(
-                        Modifier
-                            .tvFocusAnchor(focus, TvActionPanelFocus.Card)
-                            .tvFocusLink(focus, down = TvActionPanelFocus.FirstCapsule),
-                        onFocusChanged = { focused ->
-                            if (focused) {
-                                focusedLabel = nothingToPlayLabel
-                                focusedDanger = false
-                            }
-                        },
-                    )
-                }
+                                TvActionPanelFocus.LastCapsule
+                            },
+                        ),
+                    placeholderModifier = Modifier
+                        .tvFocusAnchor(focus, TvActionPanelFocus.Card)
+                        .tvFocusLink(focus, down = TvActionPanelFocus.FirstCapsule),
+                    // 关掉会话之后连「接下来播放」都没有: 整块换成占位卡 (另一个 composable, 节点重建), 焦点要接过去
+                    onClosedToPlaceholder = { reclaimCardFocus = true },
+                )
                 if (reclaimCardFocus) {
                     // 换上来的是**新建的节点**, 焦点不会自己过去. 从前这里要走重试, 因为它这一帧
                     // 多半还没附着、requestFocus 会静默失败; 现在请求会悬挂到 Card 锚点附着那一刻
@@ -1018,6 +923,114 @@ private class TvActionPanelAction(
     val danger: Boolean = false,
     val onClick: () -> Unit,
 )
+
+/**
+ * 动作面板顶上那张卡, 电视面板 ([TvActionPanelDialog]) 与手机面板 (TouchPhoneActionPanel) 共用一份. **三态**, 三者同宽同高同圆角:
+ *
+ *  1. **正在播放**: 有后台会话;
+ *  2. **接下来播放**: 没有会话但有得播 (上次没看完的那一集, 或那一集看完了就是下一集; 见 [TvUpNextStore]) ——
+ *     这一态让"没有会话"这个最常见的情形从一块死板变成"长按播放键 + 确定"就接着看, 右端那一条还能只让它在后台先热起来;
+ *  3. **空**: 两样都没有, 一张压暗的占位卡.
+ *
+ * 前两态**共用一个调用点** ([TvPlaybackCard]): 换态时 Compose 才认得出是同一批节点, 焦点因此留在原位 —— 尤其是右端那一条
+ * (后台会话的开关), 它在两态里是同一颗按钮的两个方向, 按完不该把焦点甩到别处去. 主体两态一样: 进播放页看这一集.
+ *
+ * 焦点相关的都由调用方传 (触屏上不传): [onFocusLabel] 某块聚焦时面板标签行写的; [mainModifier] / [closeModifier] 前两态的左半与右端;
+ * [placeholderModifier] 占位卡; [onClosedToPlaceholder] 关掉会话之后连「接下来播放」都没有、整块换成占位卡时 (电视面板据此把焦点接回卡片).
+ */
+@Composable
+internal fun TvActionPanelPlaybackCard(
+    navigator: AniNavigator,
+    playback: PlaybackSessionEntry,
+    onDismissRequest: () -> Unit,
+    onFocusLabel: (label: String, danger: Boolean) -> Unit = { _, _ -> },
+    mainModifier: Modifier = Modifier,
+    closeModifier: Modifier = Modifier,
+    placeholderModifier: Modifier = Modifier,
+    onClosedToPlaceholder: () -> Unit = {},
+) {
+    val session = playback.session
+    val upNext = if (session == null) TvUpNextStore.target else null
+    val resumeLabel = stringResource(Lang.exit_app_back_to_playback)
+    val nothingToPlayLabel = stringResource(Lang.playback_nothing_to_play)
+    val closeLabel = stringResource(Lang.exit_app_close_playback)
+    val prepareLabel = stringResource(Lang.playback_prepare_in_background)
+    val upNextLabel = stringResource(
+        if (upNext?.continuing == true) Lang.playback_up_next_continue else Lang.playback_up_next_start,
+    )
+    // 后台起会话要建 ViewModel, 那需要平台 Context (见 startInBackground)
+    val context = LocalContext.current
+    val cardSubjectId = session?.subjectId ?: upNext?.subjectId
+    val cardEpisodeId = session?.episodeId ?: upNext?.episodeId
+    if (cardSubjectId == null || cardEpisodeId == null) {
+        // 连"接下来播放"都没有 (从没看过东西 / 整部看完了且没有下一集): 一张压暗的占位卡. 它**可聚焦但没有动作** ——
+        // 单看这一屏是笔亏账 (聚焦一个按下去没反应的东西), 换来的是卡片换态时焦点**留在原处**而不是整个消失
+        // (焦点所在节点一没, Compose 不会自动改派). 这一态很少见到: 关掉会话通常会退成「接下来播放」.
+        TvNowPlayingPlaceholderCard(
+            placeholderModifier,
+            onFocusChanged = { focused -> if (focused) onFocusLabel(nothingToPlayLabel, false) },
+        )
+        return
+    }
+    TvPlaybackCard(
+        subjectId = cardSubjectId,
+        episodeId = cardEpisodeId,
+        subjectTitle = session?.subjectTitle ?: upNext?.subjectTitle.orEmpty(),
+        subjectOriginalTitle = session?.subjectOriginalTitle ?: upNext?.subjectOriginalTitle.orEmpty(),
+        episodeSort = session?.episodeSort ?: upNext?.episodeSort.orEmpty(),
+        // 有会话读实时进度; 没有则是播放进度表里那条记录 (上次看到哪),
+        // 时长不知道就整条线不画 —— 与"正在播放但时长未知"同一条规矩
+        progress = {
+            if (session != null) {
+                playback.progress
+            } else {
+                upNext?.takeIf { it.durationMillis > 0 }?.let { PlaybackProgress(it.positionMillis, it.durationMillis) }
+            }
+        },
+        // 有会话是它此刻的状态 (在找源/在缓冲/…), 没有则是固定一句
+        status = {
+            if (session != null) {
+                playbackSessionStatusText(playback.status)
+            } else {
+                PlaybackSessionStatusText(upNextLabel, PlaybackSessionStatusSeverity.Normal)
+            }
+        },
+        mainLabel = if (session != null) resumeLabel else upNextLabel,
+        // 历史进度压暗: 那条线不是正在走的进度
+        progressBarAlpha = if (session != null) 1f else TV_UP_NEXT_BAR_ALPHA,
+        mainModifier = mainModifier,
+        closeModifier = closeModifier,
+        // force: 跳过一起看跟随模式的导航守卫 —— 那道守卫只在目标与房主已发布的播放位置一字不差时放行,
+        // 跟随者退出播放页后连回自己的会话都会被挡住. 跟随该拦的是"播别的", 不是"回去接着看"
+        onClick = {
+            onDismissRequest()
+            navigator.navigateEpisodeDetails(cardSubjectId, cardEpisodeId, force = true)
+        },
+        // 没会话那一档用**空心的圆圈套三角**, 不用下载图标: 本应用真有缓存/下载功能, 下载的字形会被直接读成
+        // "把这一集缓存下来". 空心而不是实心 —— 实心读作"正在播", 而这一颗按下去才开始热
+        trailingIcon = if (session != null) Icons.Rounded.Close else Icons.Outlined.PlayCircle,
+        trailingLabel = if (session != null) closeLabel else prepareLabel,
+        // 只有"关掉会话"是危险动作
+        trailingDanger = session != null,
+        // **右端这一条是后台会话的开关**, 两个方向:
+        // - 有会话 → ✕ 关掉它. **关掉不关面板**: 其余每一颗都是"离开这里去别处", 而这颗改的是面板自己正在显示的东西,
+        //   按完就关面板的话用户只看见面板消失, 没有任何反馈说明会话真结束了. 关掉之后卡片就地退成「接下来播放」;
+        // - 没会话 → **在后台把这一集起起来**, 不进播放页 (见 PlaybackSessionEntry.startInBackground), 就绪时照常有提示.
+        // 两个方向合用同一个位置, "按一下开、再按一下关"本身就是可逆的; "我现在就要看"始终是主体那一下
+        onTrailingClick = {
+            if (session != null) {
+                playback.close()
+                // 焦点只在**换组件**那一路会掉: 关掉之后要是连「接下来播放」都没有, 整块变成占位卡 (另一个 composable,
+                // 节点重建). 退成「接下来播放」是同一个调用点, 右端这一条本身都不重建, 焦点自然留在原处 —— 那一路**不能**去接,
+                // 否则会把焦点从这颗按钮抢到卡片主体上
+                if (TvUpNextStore.target == null) onClosedToPlaceholder()
+            } else {
+                playback.startInBackground(cardSubjectId, cardEpisodeId, context)
+            }
+        },
+        onFocusLabel = onFocusLabel,
+    )
+}
 
 /**
  * **面板顶上那张卡**: 左边一块 16:9 缩略图 + 剧名/集号/时间, 右端一颗关闭; 底缘压一条播放进度线.
@@ -1346,9 +1359,17 @@ private fun TvNowPlayingPlaceholderCard(
  * 让整个面板看起来是坏的, 而渐变加集号看起来像是刻意设计的.
  *
  * 用横版而不是竖版封面: 卡片是横的, 竖封面塞进来要么被裁成一条要么把卡片撑高.
+ *
+ * [width] / [height] 默认是面板卡片里的 16:9; 手机底栏上面那条正在播放 (TouchPhoneNowPlayingAccessory) 给一小块方的 (图居中裁), 垫底的集号随之换小字.
  */
 @Composable
-private fun TvNowPlayingThumbnail(subjectId: Int, episodeId: Int, episodeSort: String) {
+internal fun TvNowPlayingThumbnail(
+    subjectId: Int,
+    episodeId: Int,
+    episodeSort: String,
+    width: Dp = TV_NOW_PLAYING_THUMB_WIDTH,
+    height: Dp = width * 9 / 16,
+) {
     val tmdb = remember { GlobalKoin.get<TmdbImageService>() }
     val stillUrl = rememberTvPlayingEpisodeStill(subjectId, episodeId)
     val imageUrl = stillUrl ?: tmdb.peekBackdropUrl(subjectId)
@@ -1357,8 +1378,8 @@ private fun TvNowPlayingThumbnail(subjectId: Int, episodeId: Int, episodeSort: S
     val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier
-            .width(TV_NOW_PLAYING_THUMB_WIDTH)
-            .height(TV_NOW_PLAYING_THUMB_WIDTH * 9 / 16)
+            .width(width)
+            .height(height)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -1374,7 +1395,7 @@ private fun TvNowPlayingThumbnail(subjectId: Int, episodeId: Int, episodeSort: S
             Text(
                 episodeSort,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (width < TV_NOW_PLAYING_THUMB_WIDTH) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
             )
         }
         if (imageUrl != null) {
@@ -1437,11 +1458,11 @@ internal fun rememberTvPlayingEpisodeStill(subjectId: Int, episodeId: Int): Stri
 
 /** `12` -> `第 12 集`; 复用播放记录那条文案, 不再单开一条. */
 @Composable
-private fun renderEpisodeLabel(sort: String): String =
+internal fun renderEpisodeLabel(sort: String): String =
     stringResource(Lang.playback_history_episode_label, sort)
 
 /** 毫秒 -> `mm:ss` / `h:mm:ss`. 面板上只显示到秒. */
-private fun renderPlaybackTime(millis: Long): String {
+internal fun renderPlaybackTime(millis: Long): String {
     val total = (millis / 1000).coerceAtLeast(0)
     val h = total / 3600
     val m = (total % 3600) / 60

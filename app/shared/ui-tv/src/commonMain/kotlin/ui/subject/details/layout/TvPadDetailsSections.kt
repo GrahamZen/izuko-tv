@@ -90,6 +90,7 @@ import me.him188.ani.app.ui.foundation.rememberAsyncImageRetryState
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.rememberTvTmdbTitles
 import me.him188.ani.app.ui.foundation.tv.tvGridBleed
 import me.him188.ani.app.ui.foundation.tv.tvRowPastStartDim
@@ -246,14 +247,17 @@ internal fun TvPadEpisodesSection(
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // 一屏正好放下几张整卡: 卡宽由行宽倒推, 高按剧照比例
-        val cardWidth = tvPadEpisodeCardWidth(maxWidth - horizontalPadding * 2)
+        // 手机 (isTouchPhone) 一张整卡就占满一屏: 改成定宽, 一屏露一张半
+        val phone = isTouchPhone()
+        val cardWidth = if (phone) TV_PAD_PHONE_EPISODE_WIDTH else tvPadEpisodeCardWidth(maxWidth - horizontalPadding * 2)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TV_PAD_SECTION_CONTENT_GAP)) {
             TvPadSectionHeader(
                 stringResource(Lang.subject_details_episodes),
                 Modifier.padding(horizontal = horizontalPadding),
                 note = episodes.size.toString(),
                 actions = {
-                    onClickCache?.let { TvPadSectionTextAction(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), it) }
+                    // 手机上下载在头部那排小按钮里
+                    onClickCache?.takeIf { !phone }?.let { TvPadSectionTextAction(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), it) }
                     TvPadSectionTextAction(Icons.Rounded.GridView, stringResource(Lang.pad_subject_details_all_episodes), onShowAllEpisodes)
                 },
             )
@@ -1011,6 +1015,9 @@ internal val TV_PAD_SECTION_CONTENT_GAP = 10.dp
 private val TV_PAD_EPISODE_WIDTH = 256.dp
 private val TV_PAD_EPISODE_HEIGHT = 144.dp
 private val TV_PAD_EPISODE_GAP = 16.dp
+
+/** 手机上选集卡的宽 (见 TvPadEpisodesSection). */
+private val TV_PAD_PHONE_EPISODE_WIDTH = 240.dp
 
 /** 选集行一屏最多放几张整卡、每张至少多宽 (窄屏时少放几张, 见 tvPadEpisodeCardWidth; 播放页选集面板的剧照卡也按这个宽度排). */
 private const val TV_PAD_EPISODES_PER_ROW = 4

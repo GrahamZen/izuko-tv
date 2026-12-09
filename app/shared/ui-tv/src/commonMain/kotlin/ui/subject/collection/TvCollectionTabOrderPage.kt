@@ -52,7 +52,6 @@ import me.him188.ani.app.data.models.preference.resolveSavedOrder
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
@@ -72,6 +71,7 @@ import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
 import me.him188.ani.app.ui.lang.collection_tv_tab_order_reset
 import me.him188.ani.app.ui.lang.collection_tv_tab_order_subtitle
 import me.him188.ani.app.ui.lang.collection_tv_tab_order_title
+import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.stringResource
 
@@ -217,7 +217,7 @@ fun TvCollectionTabOrderPage(
                 // 主壳里, 不补上这段, 标签行会比真页左 48dp. 让开的位置留空, 不画侧边栏本身 ——
                 // 这一页的方向键全归排序用, 摆一个进不去的侧边栏只会误导
                 Modifier.padding(
-                    start = TvNavigationRailDefaults.CollapsedWidth + TV_COLLECTION_START_PAD,
+                    start = tvRailInset() + TV_COLLECTION_START_PAD,
                     top = TV_COLLECTION_TOP_PAD,
                 ),
             ) {

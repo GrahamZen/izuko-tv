@@ -51,18 +51,22 @@ import me.him188.ani.app.ui.foundation.TvPageAdjustHost
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideTvScrollActivity
+import me.him188.ani.app.ui.foundation.tv.forTouchPhone
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.rememberTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.tvNavKeyInterceptor
 import me.him188.ani.app.ui.foundation.tv.tvTouchKeyboardMode
 import me.him188.ani.app.ui.foundation.tv.tvTouchRipple
 import me.him188.ani.app.ui.notice.TvAppUpdateHost
+import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
 import me.him188.ani.app.ui.notice.TvNoticeHost
 import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.settings.LocalSettingsScreenVariant
@@ -128,6 +132,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LocalTvPageRefreshHost provides pageRefresh,
         LocalTvNavKeyTracker provides navKeys,
         LocalTvTouchInputEnabled provides true,
+        // iPhone: 有上游手机写法的弹窗照上游 (见 forTouchPhone)
+        LocalAniUiBehavior provides LocalAniUiBehavior.current.forTouchPhone(touchInput = true),
         // 键盘态下 M3 组件自带的焦点态层不画 (同安卓平板模式的根部)
         tvTouchRipple(true),
         LocalTvPageShuffleHost provides pageShuffle,
@@ -151,6 +157,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
                 TvPosterWallTheme { TvExplorationPage(state, modifier) }
             }
         },
+        // 手机的通知中心是页面导航里的一页 (电视、平板上是弹窗), 见 TouchPhoneNoticeRoute
+        LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
         LocalSchedulePageVariant provides SchedulePageVariant { presentation, onRetry, modifier ->
             TvScheduleSlot(presentation, onRetry, onBack = { aniNavigator.popBackStack() }, modifier)
         },
@@ -214,7 +222,10 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             runCatching { aniNavigator.backStack.lastOrNull() }.getOrNull() is NavRoutes.Main
         })
         LaunchedEffect(Unit) { TvNotices.startBubbles() }
-        if (showQuickMenu) {
+        // 手机上是另画的一版 (正在播放、网络、控制台码, 见 TouchPhoneActionPanel.kt)
+        if (showQuickMenu && isTouchPhone()) {
+            TouchPhoneActionPanel(aniNavigator, playbackEntry, onDismissRequest = { showQuickMenu = false })
+        } else if (showQuickMenu) {
             TvQuickActionMenu(
                 navigator = aniNavigator,
                 playback = playbackEntry,

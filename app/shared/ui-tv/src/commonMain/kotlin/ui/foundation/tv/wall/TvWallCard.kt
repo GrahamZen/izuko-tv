@@ -69,6 +69,7 @@ import androidx.compose.ui.util.lerp
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.rememberAsyncImageRetryState
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.tvTouchPressFeedback
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_FOCUS_TRANSITION_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_PROGRESS_BAR_BOTTOM_GAP
@@ -312,6 +313,8 @@ internal fun TvWallCard(
             Box(
                 Modifier.fillMaxSize()
                     .padding(with(density) { style.gapPx.toDp() })
+                    // 触屏上按住缩一点、压暗 (触屏不画聚焦的放大与投影)
+                    .tvTouchPressFeedback(interactionSource, shape)
                     .then(if (longPress != null) Modifier.tvLongPressKey(onLongPress = longPress, onShortPress = onClick) else Modifier)
                     .then(if (touchFocusOnPress) Modifier.tvTouchFocusOnTap(twoStep = touchTwoStep) else Modifier)
                     .then(if (onTouchPress != null) Modifier.tvTouchPress(currentTouchPress) else Modifier)

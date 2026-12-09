@@ -82,6 +82,7 @@ import me.him188.ani.app.ui.foundation.tv.TV_HERO_BUTTON_FADE_OUT_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_HERO_SPLIT_BAND
 import me.him188.ani.app.ui.foundation.tv.TvHeroButton
 import me.him188.ani.app.ui.foundation.tv.TvPageBackdropGeometry
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.nativeview.TV_HERO_BLUR_DIM_ALPHA
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvExploreSurface
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeExploreItem
@@ -251,15 +252,27 @@ internal fun TvExplorationComposeWall(
     }
     // 触屏上 (平板 / iPad) 热门轮播与 hero 态用平板版画法 (见 TvExplorationPadCarousel.kt / TvPadHeroLayer)
     val padCarousel = touchInput
+    // 手机上轮播换成竖版封面的画法 (见 TvExplorationPhoneCarousel.kt): 没有往下拉出大图, 也没有按钮
+    val phone = isTouchPhone()
     // 平板版画法的轮播区: 卡片区顶线到首组标题 (列表停在顶上时 hero 占位垫着的那一段)
     val padCarouselHeightPx = metrics.listTopPx + metrics.spacerPx
     val carouselGone by remember(surface) { derivedStateOf { surface.carouselShift() >= metrics.carouselBottomPx } }
     // 平板版画法: 列表停在顶上往下拉出大图 (见 TvPadHeroGeometry 的「往下拉出大图」), 最多拉到图的左缘碰到文字的左缘, 那里能停住.
     // 手指在用、显示的是轮播 (不在 hero 态、没在换过去)、轮播没滚出屏、没在点开时才有停靠位; 不能时停在大图状态的收回去 (换成按键操作、进了 hero 态)
     val bigCarouselAllowed by remember(surface, mode, wallOpen) {
-        derivedStateOf { padCarousel && surface.touchMode && !showsCardState && mode.value == 0f && !carouselGone && !wallOpen.opening }
+        derivedStateOf { padCarousel && !phone && surface.touchMode && !showsCardState && mode.value == 0f && !carouselGone && !wallOpen.opening }
     }
-    val pullOverscroll = rememberTvTouchDetentOverscroll {
+    // 手机首页的下拉刷新 (见 TvExplorationPhoneRefresh.kt): 停靠位是转圈那一截, 拉过它松手就停住、开始刷
+    val phoneRefresh = LocalPhoneHomeRefresh.current
+    val phoneRefreshDetentPx = with(density) { PHONE_REFRESH_DETENT.toPx() }
+    val phoneRefreshTriggerPx = with(density) { PHONE_REFRESH_TRIGGER.toPx() }
+    val phoneRefreshAllowed by remember(surface, mode, wallOpen, phoneRefresh) {
+        derivedStateOf { phone && phoneRefresh != null && surface.touchMode && !showsCardState && mode.value == 0f && !wallOpen.opening }
+    }
+    val pullOverscroll = rememberTvTouchDetentOverscroll(
+        // 手机首页的下拉刷新照橡皮筋越拉越沉, 拉过触发距离才停住 (见 rememberTvTouchDetentOverscroll 的 refreshTrigger)
+        refreshTrigger = { if (phoneRefreshAllowed) phoneRefreshTriggerPx else 0f },
+    ) {
         if (bigCarouselAllowed) {
             // 轮播的横版图铺满轮播区的高、16:9、贴着右缘 (见 TvPadHeroLayer)
             val imageHeight = padCarouselHeightPx.toFloat()
@@ -269,11 +282,23 @@ internal fun TvExplorationComposeWall(
                 imageRightPx = (metrics.bleedLeftPx + metrics.pageWidthPx).toFloat(),
                 textStartPx = (metrics.bleedLeftPx + metrics.heroStartPx).toFloat(),
             )
+        } else if (phoneRefreshAllowed) {
+            phoneRefreshDetentPx
         } else {
             0f
         }
     }
     surface.pullOverscroll = pullOverscroll
+    if (phoneRefresh != null) {
+        LaunchedEffect(pullOverscroll, phoneRefresh) {
+            // 松手时定了吸到停靠位就开始刷 (圈当场转起来), 不等弹到位: 等落定的话弹回那一截圈会从满的缩回一半
+            launch { snapshotFlow { pullOverscroll.settlingToDetent || pullOverscroll.restingOnDetent }.collect { if (it) phoneRefresh.start() } }
+            // 刷完收回 (停着的才收; 已经被推回去了不动)
+            snapshotFlow { phoneRefresh.refreshing }.collect { refreshing ->
+                if (!refreshing && pullOverscroll.restingOnDetent) launch { pullOverscroll.collapse() }
+            }
+        }
+    }
     LaunchedEffect(pullOverscroll) {
         // 收回在子协程里弹: 手指拖动会取消正在弹的那个协程, 不能连这里的收集一起取消.
         // 能拉出大图时: 回到本页要恢复大图状态的当场摆回去
@@ -331,10 +356,18 @@ internal fun TvExplorationComposeWall(
     val watchNow = stringResource(Lang.exploration_tv_watch_now)
     val schedule = stringResource(Lang.exploration_schedule)
     var pagePosition by remember { mutableStateOf(Offset.Zero) }
+    // 手机轮播: 几何 (点在两边的卡上翻一部, 见 PhoneCarouselGeometry.sideAt; 轮播层与本页同宽) 与左右滑时拖着整排卡片走的手指位置
+    var pageWidthPx by remember { mutableIntStateOf(0) }
+    val phoneCarousel = rememberPhoneCarouselGeometry(pageWidthPx.toFloat())
+    val phoneScrolled = { surface.scrolledPx * (1f - mode.value) }
+    val phoneDrag = remember { PhoneCarouselDrag() }
     Box(
         modifier
             .fillMaxSize()
-            .onGloballyPositioned { pagePosition = it.positionInWindow() }
+            .onGloballyPositioned {
+                pagePosition = it.positionInWindow()
+                pageWidthPx = it.size.width
+            }
             .onFocusChanged { surface.hasAnyFocus = it.hasFocus }
             // 触屏设备: 手指按下 / 按方向键分别切到触屏 / 电视的规矩 (见 TvExploreComposeSurface.touchMode); 先于下面的按键处理
             .tvWallInputMode(touchInput) { surface.lastInputTouch = it }
@@ -346,7 +379,11 @@ internal fun TvExplorationComposeWall(
                     // 卡片留在原地
                     timeline.active -> if (p.y < metrics.listTopPx + metrics.heroHeaderTopPx) surface.openFocusedCard() else surface.exitHeroInPlace()
                     // 平板版画法: 点轮播画面进这一部的详情页 (同「立即观看」)
-                    padCarousel && !showsCard && p.y < padCarouselHeightPx - surface.scrolledPx + carouselPull() -> currentListener.onHeroButtonClick(0)
+                    // 手机上点在两边的邻卡上翻到那一部
+                    padCarousel && !showsCard && p.y < padCarouselHeightPx - surface.scrolledPx + carouselPull() -> {
+                        val side = if (phone) phoneCarousel.sideAt(p.x, p.y, phoneScrolled() - carouselPull()) else 0
+                        if (side != 0) currentListener.onSwitchCarousel(side) else currentListener.onHeroButtonClick(0)
+                    }
                 }
             }
             // 触屏: 正显示轮播时, 首行卡片以上左右滑一下翻一部 (同遥控器在 hero 按钮上按左右); 横向先过就整个手势归它, 列表不跟着上下滚
@@ -354,6 +391,15 @@ internal fun TvExplorationComposeWall(
                 enabled = touchInput,
                 area = { p -> !showsCard && !carouselGone && surface.carouselAlpha() >= 0.5f && p.y < surface.firstRowTopPx() + carouselPull() },
                 onSwipe = { delta -> currentListener.onSwitchCarousel(delta) },
+                // 手机上整排卡片跟着手指走; 按下开拖时重置自动轮播的计时 (翻 0 部), 拖着时不会自动换一部
+                onDrag = if (phone) {
+                    { dx ->
+                        if (phoneDrag.dx == null && dx != null) currentListener.onSwitchCarousel(0)
+                        phoneDrag.dx = dx
+                    }
+                } else {
+                    null
+                },
             ),
     ) {
         // 页面送焦进来的入口 (页面在侧边栏按右 / 返回、全局兜底时请求它, 同原生视图的 onRequestFocusInDescendants): 拿到焦点就转给上次那张卡,
@@ -432,7 +478,22 @@ internal fun TvExplorationComposeWall(
             if (!showsCard) Spacer(Modifier.height(with(density) { buttonsHeightPx.toDp() }))
         }
 
-        if (padCarousel) {
+        if (padCarousel && phone) {
+            if (carouselCount > 0) TvPhoneCarouselLayer(
+                surface.carousel,
+                carouselCount,
+                carouselIndex(),
+                drag = phoneDrag,
+                // 跟着列表一起滚 (轮播区就是列表顶上那一段); 往下拉时卡片与字跟着下来, 模糊底不动
+                Modifier.tvWallPlace(x = 0, y = 0, width = -1, height = padCarouselHeightPx)
+                    .graphicsLayer { translationY = -phoneScrolled() },
+                pull = carouselPull,
+                alpha = { surface.carouselAlpha() * (1f - mode.value) },
+            )
+            TouchPhoneCarouselHeaderSync({ surface.scrolledPx }, padCarouselHeightPx)
+            // 下拉刷新的转圈: 首页顶栏下面、轮播卡片上面拉开的那一截里
+            phoneRefresh?.let { PhoneHomeRefreshIndicator(it, carouselPull, Modifier.tvWallPlace(x = 0, y = 0, width = -1, height = padCarouselHeightPx)) }
+        } else if (padCarousel) {
             TvPadCarouselLayer(
                 surface.carousel,
                 carouselCount,
@@ -485,7 +546,7 @@ internal fun TvExplorationComposeWall(
             if (!visualEffects.transitions) snap() else tween(if (showsCard) TV_HERO_BUTTON_FADE_OUT_MILLIS else TV_HERO_BUTTON_FADE_IN_MILLIS),
         )
         if (padCarousel) {
-            Box(Modifier.tvWallPlace(x = 0, y = 0, width = -1, height = padCarouselHeightPx)) {
+            if (!phone) Box(Modifier.tvWallPlace(x = 0, y = 0, width = -1, height = padCarouselHeightPx)) {
                 TvPadCarouselButtons(
                     surface.primaryRequester,
                     surface.scheduleRequester,

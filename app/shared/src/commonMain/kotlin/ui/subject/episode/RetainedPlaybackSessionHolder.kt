@@ -199,6 +199,17 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
     override var playingCache: PlayingCacheInfo? by mutableStateOf(null)
         private set
 
+    /**
+     * 见 [PlaybackSessionEntry.playing]. 由 [guard] 第 9 条维护.
+     */
+    override var playing: Boolean? by mutableStateOf(null)
+        private set
+
+    override fun togglePause() {
+        val player = currentViewModel?.player ?: return
+        if (player.state.value.playWhenReady) player.pause() else player.play()
+    }
+
     /** 播放页此刻是否在前台. 由导航状态驱动 ([setPlayerPageVisible]). */
     private val playerPageVisible = MutableStateFlow(true)
 
@@ -381,6 +392,8 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
         progress = null
         // 换会话前记的是上一集在播哪条缓存, 留着会让缓存页对着不相干的行提示"正在播放"
         playingCache = null
+        // 播没播着同理, 新会话由第 9 条马上写
+        playing = null
         // 新会话的初值就是"在准备": 第 7 条要等 debounce 才发第一个值, 那段时间面板不该还写着
         // 上一个会话的状态 (更不该是空的 —— 那一行会空掉半秒)
         status = vm?.let { PlaybackSessionStatus.Preparing() }
@@ -760,6 +773,14 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
                         PlayingCacheInfo(info.subjectId, info.episodeId, cached.origin.mediaId)
                     }
                 }
+        }
+
+        // 9. 播放器播着还是停着 (见 [playing]), 手机底栏上面那条正在播放画播放 / 暂停用. 接电视的会话照电视报的
+        launch {
+            vm.player.state
+                .map { it.playWhenReady }
+                .distinctUntilChanged()
+                .collect { playing = it }
         }
     }
 

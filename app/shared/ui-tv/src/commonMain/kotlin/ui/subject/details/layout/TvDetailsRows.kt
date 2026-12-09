@@ -17,6 +17,7 @@ import me.him188.ani.app.ui.subject.details.sections.FocusEpisodeRowSpec
 
 /** 选集轮播的卡片行 (见 FocusEpisodeCarousel 的 rowContent): 安卓是原生行; null = 用轮播自带的 Compose 行. */
 internal expect val tvEpisodeRowContent: (@Composable (FocusEpisodeRowSpec) -> Unit)?
+    @Composable get
 
 /**
  * 详情页演职人员的圆头像横滑行 (标题另画): [items] 为 null = 数据还没到 (一排占位格), 列表里的 null 是分页还没到的那一格.

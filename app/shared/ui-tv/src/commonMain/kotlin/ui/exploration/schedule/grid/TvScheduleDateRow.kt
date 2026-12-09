@@ -11,6 +11,7 @@ package me.him188.ani.app.ui.exploration.schedule.grid
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import me.him188.ani.app.ui.exploration.schedule.ScheduleDay
 import me.him188.ani.app.ui.foundation.focus.TvFocusScope
 import me.him188.ani.app.ui.foundation.tv.TvRailWallSelection
@@ -34,7 +35,8 @@ internal interface TvScheduleDateRow {
     /**
      * 日期行在页面上占的那一块: [modifier] 给位置与高 (页面顶上、不随下面的内容一起滚走的那一层), 每次组合把 [days] 推进去.
      * [scrollAway] = 此刻往上滚走了多少 (px), [fade] = 点开时淡没了多少 (0..1), 都在绘制或动画里读; [onDown] = 下键进海报墙,
-     * [onFocused] = 日期行拿到了焦点 (本页的兜底落点).
+     * [onFocused] = 日期行拿到了焦点 (本页的兜底落点). [startInset] = 第一天离这一块左缘多远 (滑过去的照样滑到左缘): 电视上是页面的左留白,
+     * 左上角有「返回」时为 0 (页面给的位置已让开它).
      */
     @Composable
     fun Content(
@@ -43,6 +45,7 @@ internal interface TvScheduleDateRow {
         fade: () -> Float,
         onDown: () -> Boolean,
         onFocused: () -> Unit,
+        startInset: Dp,
         modifier: Modifier,
     )
 }

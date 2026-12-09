@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
-import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.focus.NativeSendFocusEffect
 import me.him188.ani.app.ui.foundation.focus.TvGridFocusState
@@ -122,8 +121,8 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     heroSingleCard: Boolean,
     emptyContent: @Composable BoxScope.() -> Unit,
 ) {
-    // 调试开关: 换成 Compose 版 (iOS 上画的那一套) 对照
-    if (DevSwitches.tvComposeWalls.value) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
         TvWallGridPage(
             state, metrics, cardWidth, gridKey, slideDirection, cards, itemAt, itemCount, onBind, heroEnabled, badge, source, fadeColor,
             treatment, gridFocus, farJump, onFarJumpConsumed, callbacks, menuFor, wallBackdrop, modifier, landingIndex, topBarScrollAwayPx,

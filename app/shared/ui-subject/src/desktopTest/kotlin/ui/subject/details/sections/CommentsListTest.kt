@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.captureToImage
@@ -38,6 +41,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** 评论弹窗的单列列表: 折叠的长评论点一下展开. 顺带把排出来的样子存成图 (build/screenshots), 对照稿用, 不进仓库. */
@@ -85,6 +89,31 @@ class CommentsListTest {
         waitForIdle()
         assertTrue(first.fetchSemanticsNode().size.height > collapsed)
         saveScreenshot("comments-list-expanded")
+    }
+
+    @Test
+    fun `a narrow list stacks comments in one column and a wide one uses two`() = runAniComposeUiTest {
+        var width by mutableStateOf(400.dp)
+        setContent {
+            ProvideCompositionLocalsForPreview {
+                CompositionLocalProvider(LocalTvTouchInputEnabled provides true) {
+                    Surface(Modifier.size(width, 400.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        val items = remember { createTestPager(comments) }.collectAsLazyPagingItems()
+                        CommentsList(items, showRating = true, initialFocusIndex = 0, initialFocus = Modifier)
+                    }
+                }
+            }
+        }
+        fun lefts() = onAllNodesWithTag(COMMENT_LIST_ITEM_TAG).fetchSemanticsNodes().take(2).map { it.boundsInRoot.left }
+
+        waitForIdle()
+        val narrow = lefts()
+        assertEquals(narrow[0], narrow[1], "窄: 一列, 前两条左边对齐")
+
+        width = 800.dp
+        waitForIdle()
+        val wide = lefts()
+        assertTrue(wide[1] > wide[0], "够宽: 两列, 第二条排在右边那列")
     }
 
     private fun AniComposeUiTest.saveScreenshot(name: String) {

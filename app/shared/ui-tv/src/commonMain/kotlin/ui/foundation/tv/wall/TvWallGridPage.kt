@@ -49,6 +49,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -354,6 +356,14 @@ internal fun <T : Any> TvWallGridPage(
             targetState = gridKey,
             modifier = Modifier
                 .tvWallPlace(x = 0, y = gridTop, width = -1, height = gridHeight)
+                // 顶栏固定的页: 上出血那一截不画, 卡片滚到顶线为止
+                .then(
+                    if (metrics.clipGridTop) {
+                        Modifier.drawWithContent { clipRect(top = g.topBleedPx.toFloat()) { this@drawWithContent.drawContent() } }
+                    } else {
+                        Modifier
+                    },
+                )
                 .onGloballyPositioned { surface.gridLineInWindow = it.positionInWindow().y + g.topBleedPx }
                 .onFocusChanged {
                     // 一组一行的内容里的焦点不算网格的

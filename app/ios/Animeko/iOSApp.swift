@@ -17,8 +17,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		if let lock = AppDelegate.orientationLock {
 			return lock
 		}
-		// 与 Info.plist 的 UISupportedInterfaceOrientations 保持一致
-		return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+		// iPad 与 Info.plist 的 UISupportedInterfaceOrientations 一致; iPhone 只在播放页全屏时横过来 (见 setDeviceOrientation), 其余竖屏
+		return UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
 	}
 }
 

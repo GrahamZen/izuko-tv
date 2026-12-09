@@ -296,6 +296,9 @@ object TvSettingKeys {
     /** 画这一页的是触屏版设置页 (见 [TvSettingsTouch]): 电视与触屏入口不同的项据此选. */
     val touchPage = TvSettingKey.Platform("touchPage") { deps -> deps.touch != null }
 
+    /** 画这一页的是手机 (见 [TvSettingsTouch.phone]). */
+    val touchPhone = TvSettingKey.Platform("touchPhone") { deps -> deps.touch?.phone == true }
+
     /** 弹幕正则过滤规则 (逐条). */
     val danmakuRules = TvSettingKey.Live("danmakuRules") { GlobalKoin.get<DanmakuRegexFilterRepository>().flow }
 
@@ -454,10 +457,10 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
         )
     }
     toggleOf(
-        listOf(theme), Lang.settings_theme_tv_remote_show_on_launch,
+        listOf(theme, TvSettingKeys.touchPhone), Lang.settings_theme_tv_remote_show_on_launch,
         description = { tvText(Lang.settings_theme_tv_remote_show_on_launch_description) },
-        // 没有 Web 控制台的端不列
-        visible = ::hasConsole,
+        // 没有 Web 控制台的端不列; 手机上不弹 (控制台从动作面板打开), 也不列
+        visible = { hasConsole(it) && it[TvSettingKeys.touchPhone] != true },
         read = { it[theme]?.tvRemoteShowOnLaunch ?: false },
         write = { on -> listOf(TvSettingsEdit.Update(theme) { it.copy(tvRemoteShowOnLaunch = on) }) },
     )

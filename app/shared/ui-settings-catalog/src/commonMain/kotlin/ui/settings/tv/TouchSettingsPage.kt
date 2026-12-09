@@ -45,6 +45,7 @@ import me.him188.ani.app.ui.foundation.effects.rememberNoticeSoundPlayer
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
@@ -89,10 +90,11 @@ fun TouchSettingsPage(
     val profile = viewModel { ProfileViewModel() }
     val sketch = LocalSketch.current
     val navigator = LocalNavigator.current
+    val phone = isTouchPhone()
     val deps = remember {
         TvSettingsDeps(
             context, vm, appUpdate, profile, sketch, loadOpenSourceLibrariesJsons, scope, platform,
-            touch = TvSettingsTouch(openBangumiLogin = navigator::navigateBangumiAuthorize),
+            touch = TvSettingsTouch(openBangumiLogin = navigator::navigateBangumiAuthorize, phone = phone),
         )
     }
     val state = remember {
@@ -246,4 +248,6 @@ internal object TouchSettingsLastPosition {
 class TvSettingsTouch(
     /** 打开整页的登录页: 按线路给授权、账号密码或个人令牌. */
     val openBangumiLogin: () -> Unit,
+    /** 手机 (窄屏, 见 isTouchPhone; [TvSettingKeys.touchPhone]): 进应用时不弹控制台二维码, 不列「启动时弹出」. */
+    val phone: Boolean = false,
 )

@@ -86,6 +86,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeMonogram
 import me.him188.ani.app.ui.foundation.tv.nativeview.withNsfw
 import me.him188.ani.app.ui.foundation.tv.rememberTvRowLandingFlingBehavior
+import me.him188.ani.app.ui.foundation.tv.tvTouchPressFeedback
 import me.him188.ani.app.ui.foundation.tv.tvAnimatedScroll
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallCardWidth
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColumns
@@ -377,6 +378,7 @@ private fun TvWallMonogramCell(
     )
     val scale = 1f + (TV_MONOGRAM_FOCUS_SCALE - 1f) * progress
     val placeholder = tvPeoplePlaceholderColor()
+    val interactionSource = remember { MutableInteractionSource() }
     val content = LocalContentColor.current
     val typography = MaterialTheme.typography
     Column(
@@ -391,7 +393,7 @@ private fun TvWallMonogramCell(
             .tvLongPressKey(onLongPress = onLongPress, onShortPress = onClick)
             .then(if (touchMode) Modifier else Modifier.tvTouchFocusOnTap())
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 // 示焦完全由圆的放大承担
                 indication = null,
                 onClick = onClick,
@@ -408,6 +410,8 @@ private fun TvWallMonogramCell(
                     scaleX = scale
                     scaleY = scale
                 }
+                // 触屏上按住缩一点、压暗
+                .tvTouchPressFeedback(interactionSource, CircleShape)
                 .then(
                     if (progress > 0f) {
                         Modifier.border(TV_MONOGRAM_FOCUS_RING, MaterialTheme.colorScheme.primary.copy(alpha = progress.coerceIn(0f, 1f)), CircleShape)
