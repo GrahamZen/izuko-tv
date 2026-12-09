@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -127,6 +128,7 @@ import me.him188.ani.app.ui.subject.details.state.rememberTmdbAiringLabelState
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsState
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsUiState
 import me.him188.ani.app.ui.subject.details.state.rememberTmdbSubjectProgressState
+import me.him188.ani.app.ui.subject.episode.tv.remote.rememberTvRemotePlayLabel
 import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
 import me.him188.ani.app.ui.subject.renderSubjectSeason
 import me.him188.ani.app.ui.user.SelfInfoUiState
@@ -435,18 +437,20 @@ internal fun TvPhonePlayButton(
     val strings = rememberSubjectStatusStrings()
     // 这一集看到一半: 字补上看到哪、底色铺一截 (见 TvPlayButtonResume)
     val resume = rememberTvPlayResume(progressState.episodeIdToPlay)
+    // 开着「播放到电视」: 写明在电视上播哪一集, 不写本机看到哪 (见 rememberTvRemotePlayLabel)
+    val onTv = rememberTvRemotePlayLabel(progressState.episodeIdToPlay, uiState.episodeListUiState.allEpisodes)
     Button(
         onClick = playGate::press,
-        modifier = modifier.height(TV_PHONE_DETAILS_BUTTON_HEIGHT).tvPlayResumeBackground(resume, contentColor),
+        modifier = modifier.height(TV_PHONE_DETAILS_BUTTON_HEIGHT).tvPlayResumeBackground(resume.takeIf { onTv == null }, contentColor),
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.surface),
     ) {
         if (playGate.waiting) {
             CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
         } else {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null, Modifier.size(22.dp))
+            Icon(if (onTv != null) Icons.Rounded.CastConnected else Icons.Rounded.PlayArrow, contentDescription = null, Modifier.size(22.dp))
         }
         Text(
-            tvPlayButtonText(progressState, uiState, strings, resume),
+            onTv ?: tvPlayButtonText(progressState, uiState, strings, resume),
             Modifier.padding(start = 8.dp),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,

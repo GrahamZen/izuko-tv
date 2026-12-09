@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /**
- * 这台设备能不能用相机扫二维码 (现在只有 iOS). 为 `false` 时不给扫码的入口, [QrCodeScanner] 什么也不显示.
+ * 这台设备能不能用相机扫二维码 (iOS, 与带相机的安卓手机、平板; 电视与桌面没有). 为 `false` 时不给扫码的入口, [QrCodeScanner] 什么也不显示.
  */
 expect val isQrCodeScannerSupported: Boolean
 

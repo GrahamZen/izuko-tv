@@ -101,6 +101,7 @@ import me.him188.ani.app.ui.lang.tablet_drive_researching_drive
 import me.him188.ani.app.ui.lang.tablet_drive_season_episode
 import me.him188.ani.app.ui.lang.tablet_drive_sentence_join
 import me.him188.ani.app.ui.settings.tabs.media.DriveBrowserList
+import me.him188.ani.app.ui.settings.tabs.media.DriveBrowserState
 import me.him188.ani.app.ui.settings.tabs.media.rememberDriveBrowserState
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
@@ -158,7 +159,6 @@ private fun DrivePickContent(
     var subtitles by remember { mutableStateOf<List<DrivePickedSubtitle>>(emptyList()) }
     var picksVersion by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var keyword by remember { mutableStateOf(request?.let { it.subjectNameCN ?: it.subjectNames.firstOrNull() }.orEmpty()) }
 
     LaunchedEffect(loggedIn, subtitleKey, picksVersion) {
         if (!loggedIn) return@LaunchedEffect
@@ -260,6 +260,73 @@ private fun DrivePickContent(
         toaster.toast(getStringOffMain(Lang.tablet_drive_pick_forgotten))
     }
 
+    val remembered = buildList {
+        val forgetLabel = stringResource(Lang.tablet_drive_pick_forget)
+        for (folder in picks.folders) {
+            add(TabletPickRow(stringResource(Lang.tablet_drive_pick_folder_note, folder.name), forgetLabel) { forget(folder.fid) })
+        }
+        for (file in picks.files) {
+            add(TabletPickRow(stringResource(Lang.tablet_drive_pick_file_note, file.fileName, file.episode), forgetLabel) { forget(file.fid) })
+        }
+        val detachLabel = stringResource(Lang.tablet_drive_pick_detach)
+        for (subtitle in subtitles) {
+            add(TabletPickRow(stringResource(Lang.tablet_drive_pick_subtitle_note, subtitle.fileName), detachLabel) { detach(subtitle) })
+        }
+    }
+    TabletDrivePickFrame(
+        state = state,
+        episode = request?.episodeSort?.toString(),
+        drives = drives.map { it.driveId to it.displayName() },
+        driveId = drive.driveId,
+        onSwitchDrive = onSwitchDrive,
+        notLoggedIn = if (loggedIn) null else stringResource(Lang.tablet_drive_pick_not_logged_in, drive.displayName()),
+        remembered = remembered,
+        canSearch = drive.protocol.supportsSearch,
+        initialKeyword = request?.let { it.subjectNameCN ?: it.subjectNames.firstOrNull() }.orEmpty(),
+        names = request?.let { listOfNotNull(it.subjectNameCN) + it.subjectNames }.orEmpty(),
+        busy = busy,
+        canAttach = subtitleKey != null,
+        isSubtitle = { drive.isSubtitleFile(it.fileName) },
+        meta = { file -> if (file.dir) null else fileMeta(drive, file) },
+        onPlay = ::play,
+        onPickFolder = ::pickFolder,
+        onAttach = ::attach,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+/** 「已记下」那一块的一行: 说明 + 一颗按钮 (忘掉 / 取下). */
+internal class TabletPickRow(val text: String, val action: String, val onClick: () -> Unit)
+
+/**
+ * 「从网盘挑」的界面 (本机的见 [TabletDrivePickDialog], 遥控电视时同一个界面照电视的网盘, 见 remote 下的 TvRemoteDrivePickDialog):
+ * 顶上网盘切换 ([drives] 有几个时) 与已记下的位置 ([remembered]), 搜索框 ([canSearch] 时; [names] 是这部番的几个搜索名, 点了就搜),
+ * 下面 [state] 这一层的列表: 文件夹「就是这里」、视频「播这个」、字幕文件「挂上字幕」([canAttach] 时能按).
+ * @param episode 给第几集挑 (标题下面那一行); null = 还不知道
+ * @param notLoggedIn 网盘没登录时那一行红字
+ */
+@Composable
+internal fun TabletDrivePickFrame(
+    state: DriveBrowserState,
+    episode: String?,
+    drives: List<Pair<String, String>>,
+    driveId: String,
+    onSwitchDrive: (String) -> Unit,
+    notLoggedIn: String?,
+    remembered: List<TabletPickRow>,
+    canSearch: Boolean,
+    initialKeyword: String,
+    names: List<String>,
+    busy: Boolean,
+    canAttach: Boolean,
+    isSubtitle: (DriveFile) -> Boolean,
+    meta: @Composable (DriveFile) -> String?,
+    onPlay: (DriveFile, folderName: String?) -> Unit,
+    onPickFolder: (DriveFile) -> Unit,
+    onAttach: (DriveFile) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    var keyword by remember(driveId, initialKeyword) { mutableStateOf(initialKeyword) }
     AniCenteredPanelDialog(
         onDismissRequest = onDismissRequest,
         title = {
@@ -271,9 +338,9 @@ private fun DrivePickContent(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(Lang.tablet_drive_pick))
-                    if (request != null) {
+                    if (episode != null) {
                         Text(
-                            stringResource(Lang.tablet_drive_pick_subtitle, request.episodeSort.toString()),
+                            stringResource(Lang.tablet_drive_pick_subtitle, episode),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -289,24 +356,20 @@ private fun DrivePickContent(
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (drives.size > 1) {
                 Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = tvTouchFlingBehavior()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (each in drives) {
+                    for ((id, name) in drives) {
                         FilterChip(
-                            selected = each.driveId == drive.driveId,
-                            onClick = { onSwitchDrive(each.driveId) },
-                            label = { Text(each.displayName()) },
+                            selected = id == driveId,
+                            onClick = { onSwitchDrive(id) },
+                            label = { Text(name) },
                         )
                     }
                 }
             }
-            if (!loggedIn) {
-                Text(
-                    stringResource(Lang.tablet_drive_pick_not_logged_in, drive.displayName()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
+            if (notLoggedIn != null) {
+                Text(notLoggedIn, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
-            RememberedPicks(picks, subtitles, enabled = !busy, onForget = ::forget, onDetach = ::detach)
-            if (drive.protocol.supportsSearch) {
+            RememberedPicks(remembered, enabled = !busy)
+            if (canSearch) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         keyword,
@@ -321,15 +384,14 @@ private fun DrivePickContent(
                         Text(stringResource(Lang.tablet_drive_pick_search))
                     }
                 }
-                val names = request?.let { listOfNotNull(it.subjectNameCN) + it.subjectNames }.orEmpty()
-                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                if (names.size > 1) {
+                val suggestions = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                if (suggestions.size > 1) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState(), flingBehavior = tvTouchFlingBehavior()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        for (name in names) {
+                        for (name in suggestions) {
                             SuggestionChip(
                                 onClick = {
                                     keyword = name
@@ -357,19 +419,19 @@ private fun DrivePickContent(
             DriveBrowserList(
                 state,
                 Modifier.weight(1f, fill = false),
-                shown = { it.isVideo || drive.isSubtitleFile(it.fileName) },
-                meta = { file -> if (file.dir) null else fileMeta(drive, file) },
+                shown = { it.isVideo || isSubtitle(it) },
+                meta = meta,
             ) { file ->
                 when {
-                    file.dir -> TextButton(onClick = { pickFolder(file) }, enabled = !busy) {
+                    file.dir -> TextButton(onClick = { onPickFolder(file) }, enabled = !busy) {
                         Text(stringResource(Lang.tablet_drive_pick_here))
                     }
 
-                    file.isVideo -> TextButton(onClick = { play(file, folderName) }, enabled = !busy) {
+                    file.isVideo -> TextButton(onClick = { onPlay(file, folderName) }, enabled = !busy) {
                         Text(stringResource(Lang.tablet_drive_play_this))
                     }
 
-                    else -> TextButton(onClick = { attach(file) }, enabled = !busy && subtitleKey != null) {
+                    else -> TextButton(onClick = { onAttach(file) }, enabled = !busy && canAttach) {
                         Text(stringResource(Lang.tablet_drive_pick_attach))
                     }
                 }
@@ -385,43 +447,20 @@ private fun DrivePickContent(
 
 /** 这部番已经记下的文件夹与文件、正在播的视频挂上的字幕; 都没有时不画. */
 @Composable
-private fun RememberedPicks(
-    picks: DriveSubjectPicks,
-    subtitles: List<DrivePickedSubtitle>,
-    enabled: Boolean,
-    onForget: (String) -> Unit,
-    onDetach: (DrivePickedSubtitle) -> Unit,
-) {
-    if (picks.isEmpty && subtitles.isEmpty()) return
+private fun RememberedPicks(rows: List<TabletPickRow>, enabled: Boolean) {
+    if (rows.isEmpty()) return
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(stringResource(Lang.tablet_drive_pick_remembered), style = MaterialTheme.typography.titleSmall)
-        for (folder in picks.folders) {
-            PickRow(stringResource(Lang.tablet_drive_pick_folder_note, folder.name), stringResource(Lang.tablet_drive_pick_forget), enabled) {
-                onForget(folder.fid)
+        for (row in rows) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(row.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = row.onClick, enabled = enabled) { Text(row.action) }
             }
         }
-        for (file in picks.files) {
-            PickRow(stringResource(Lang.tablet_drive_pick_file_note, file.fileName, file.episode), stringResource(Lang.tablet_drive_pick_forget), enabled) {
-                onForget(file.fid)
-            }
-        }
-        for (subtitle in subtitles) {
-            PickRow(stringResource(Lang.tablet_drive_pick_subtitle_note, subtitle.fileName), stringResource(Lang.tablet_drive_pick_detach), enabled) {
-                onDetach(subtitle)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PickRow(text: String, action: String, enabled: Boolean, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        TextButton(onClick = onClick, enabled = enabled) { Text(action) }
     }
 }
 

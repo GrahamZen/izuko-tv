@@ -80,7 +80,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 设置备份的「扫码从其他设备导入」(接在「从文件导入」后面, 见 [SettingsBackupFileItems]): 扫电视等设备上 Web 控制台的二维码,
  * 从那台设备取一份设置备份 ([SettingsBackupFromDevice]), 说明从哪台设备来、确认后整份覆盖 (同从文件导入).
- * 只在能用相机扫码的设备上有 ([isQrCodeScannerSupported], 现在是 iPad).
+ * 只在能用相机扫码的设备上有 ([isQrCodeScannerSupported]: iPad、带相机的安卓平板).
  */
 @Composable
 internal fun SettingsScope.SettingsBackupScanItem(state: CacheDirectoryGroupState) {

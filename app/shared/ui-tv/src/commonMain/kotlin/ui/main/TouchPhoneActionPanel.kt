@@ -47,6 +47,7 @@ import org.jetbrains.compose.resources.stringResource
  * 手机上 (isTouchPhone) 的动作面板 (按住常驻条打开, 电视与平板的那一版见 TvMainScreenLayout 的 TvActionPanelDialog): 从常驻条长出来的面板 (见 [TouchPhoneMorphPanel]),
  * 从上往下几块, 都是状态, 不写标题. 与电视面板共有的几块用的是同一份 (焦点不接):
  * - 后台任务 ([TvBackgroundTaskSlot]: 下载新版本、搬缓存、放入片库等, 同电视面板顶上那一格; 没有任务时不画)。
+ * - 播放到电视: 连没连电视、开没开遥控模式; 电视上没在显示 Izuko 时上面多一行提示与「打开 Izuko」(见 [TouchPhonePanelRemote])。
  * - 播放卡片 ([TvActionPanelPlaybackCard], 三态同电视面板): 正在播放 / 接下来播放 / 空; 点了进播放页, 右端 ✕ 关掉会话或 ▶ 在后台准备。
  * - 网络 ([TvServiceConnectivityRow], 同电视面板那一行, 占满宽度、放不下时横滑)。
  * - Web 控制台: 横排, 码在左 (点码在本机打开控制台), 右边标题与连接状态、说明、地址 (各部分同电视面板那张码卡); iOS 上没有控制台, 不画。
@@ -70,6 +71,8 @@ fun TouchPhoneActionPanel(
         ) {
             // 后台任务那一格 (没有任务时什么都不画, 不占这一段的间距)
             TvBackgroundTaskSlot(backgroundTasks, onFocused = { _, _ -> }, onFocusedRowGone = {}, bottomGap = 0.dp)
+            // 播放到电视在卡片上面 (电视上没在显示 Izuko 时它上面还有一行提示)
+            TouchPhonePanelRemote()
             TvActionPanelPlaybackCard(navigator, playback, dismiss)
             TvServiceConnectivityRow(
                 state = connectivity,

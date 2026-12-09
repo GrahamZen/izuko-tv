@@ -89,6 +89,7 @@ import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.domain.comment.CommentContext
 import me.him188.ani.app.domain.media.player.data.suppliedFramePreview
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.pip.LocalPictureInPictureController
 import me.him188.ani.app.pip.NoOpPictureInPictureController
@@ -1461,7 +1462,7 @@ private fun AutoPauseEffect(
     enabled: Boolean,
     pictureInPictureController: PictureInPictureController,
 ) {
-    if (LocalIsPreviewing.current || !enabled) return
+    if (LocalIsPreviewing.current || !enabled || viewModel.player is TvRemotePlayer) return // 遥控模式: 手机退到后台不暂停电视
     // 有保留会话宿主时这件事整个归它, 见 KDoc
     if (LocalPlaybackSessionEntry.current !== PlaybackSessionEntry.None) return
 

@@ -127,6 +127,33 @@ sealed interface PlaybackSessionStatus {
 
     /** 解析数据源失败; [cause] 决定显示哪一句原因. */
     data class LoadFailed(val cause: VideoLoadingState.Failed) : PlaybackSessionStatus
+
+    /**
+     * 会话接的是电视 (手机遥控电视, 画面在电视上), 电视那边在 [step] 这一步. 电视在这一集上查源、缓冲、出问题时不用它,
+     * 照电视报的那一步给上面几种; 见 TvRemoteSessionStatus.
+     */
+    data class OnTv(val step: TvPlaybackStep, val host: String = "", val title: String = "") : PlaybackSessionStatus
+}
+
+/** [PlaybackSessionStatus.OnTv] 的几步. */
+enum class TvPlaybackStep {
+    /** 连不上电视 ([PlaybackSessionStatus.OnTv.host] 是它的 `IP:端口`, 别的几步不带). */
+    Unreachable,
+
+    /** 叫电视播这一集了, 电视还没换过来. */
+    Starting,
+
+    /** 电视在播这一集 (播着或暂停着). */
+    Playing,
+
+    /** 电视上按返回退出了播放页, 这一集留在电视的后台会话里. */
+    LeftPlayer,
+
+    /** 电视在播别的 ([PlaybackSessionStatus.OnTv.title] 是它在播的番名), 或什么也没在播 (title 为空). */
+    OtherContent,
+
+    /** 电视上的 Izuko 太旧, 没有手机遥控用的接口. */
+    Outdated,
 }
 
 /**

@@ -158,6 +158,7 @@ import me.him188.ani.app.ui.subject.details.state.rememberTmdbSubjectProgressSta
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 import me.him188.ani.app.ui.subject.episode.list.arrangeSpecials
 import me.him188.ani.app.ui.subject.episode.list.gridSpecialEpisodes
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDetailsCastButton
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletEpisodeStills
 import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
 import me.him188.ani.app.ui.subject.renderSubjectSeason
@@ -471,6 +472,7 @@ private fun TvPadDetailsScaffold(
                 }
                 if (phone) {
                     TvTouchBackButton(onBack = { navigator.popBackStack() })
+                    TvRemoteDetailsCastButton(Modifier.align(Alignment.TopEnd))
                 } else {
                     Box(
                         Modifier.width(TV_PAD_DETAILS_RAIL_WIDTH).fillMaxHeight().padding(top = topInset)

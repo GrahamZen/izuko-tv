@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import me.him188.ani.app.ui.foundation.playback.PlaybackPreparingStage
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
+import me.him188.ani.app.ui.foundation.playback.TvPlaybackStep
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.playback_session_now_playing
 import me.him188.ani.app.ui.lang.playback_session_status_needs_selection
@@ -27,6 +28,13 @@ import me.him188.ani.app.ui.lang.subject_episode_video_loading_failed_prefix
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_resolving_source_short
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_torrent_metadata
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_waiting_for_network
+import me.him188.ani.app.ui.lang.touch_phone_remote_on_tv
+import me.him188.ani.app.ui.lang.touch_phone_remote_starting
+import me.him188.ani.app.ui.lang.touch_phone_remote_tv_idle
+import me.him188.ani.app.ui.lang.touch_phone_remote_tv_left
+import me.him188.ani.app.ui.lang.touch_phone_remote_tv_other
+import me.him188.ani.app.ui.lang.touch_phone_remote_tv_outdated
+import me.him188.ani.app.ui.lang.touch_phone_remote_unreachable_short
 import me.him188.ani.app.ui.subject.episode.video.loading.renderCause
 import me.him188.ani.app.ui.subject.episode.video.loading.videoLoadingCauseLabels
 import org.jetbrains.compose.resources.stringResource
@@ -117,4 +125,40 @@ fun playbackSessionStatusText(status: PlaybackSessionStatus?): PlaybackSessionSt
                 renderCause(status.cause, videoLoadingCauseLabels()),
         PlaybackSessionStatusSeverity.Error,
     )
+
+    is PlaybackSessionStatus.OnTv -> when (status.step) {
+        TvPlaybackStep.Unreachable -> PlaybackSessionStatusText(
+            stringResource(Lang.touch_phone_remote_unreachable_short, status.host),
+            PlaybackSessionStatusSeverity.Attention,
+        )
+
+        TvPlaybackStep.Starting -> PlaybackSessionStatusText(
+            stringResource(Lang.touch_phone_remote_starting),
+            PlaybackSessionStatusSeverity.Normal,
+        )
+
+        TvPlaybackStep.Playing -> PlaybackSessionStatusText(
+            stringResource(Lang.touch_phone_remote_on_tv),
+            PlaybackSessionStatusSeverity.Normal,
+        )
+
+        TvPlaybackStep.LeftPlayer -> PlaybackSessionStatusText(
+            stringResource(Lang.touch_phone_remote_tv_left),
+            PlaybackSessionStatusSeverity.Attention,
+        )
+
+        TvPlaybackStep.OtherContent -> PlaybackSessionStatusText(
+            if (status.title.isNotBlank()) {
+                stringResource(Lang.touch_phone_remote_tv_other, status.title)
+            } else {
+                stringResource(Lang.touch_phone_remote_tv_idle)
+            },
+            PlaybackSessionStatusSeverity.Attention,
+        )
+
+        TvPlaybackStep.Outdated -> PlaybackSessionStatusText(
+            stringResource(Lang.touch_phone_remote_tv_outdated),
+            PlaybackSessionStatusSeverity.Error,
+        )
+    }
 }

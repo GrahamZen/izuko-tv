@@ -25,6 +25,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- 播放中卡住缓冲时日志里记 Wi-Fi 信号与协商速率 (普通权限, 安装时自动授予), 见 RebufferDiagnostics -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 手机 / 平板扫电视上控制台的二维码 (遥控电视、从别的设备导入设置), 用到时才问; 电视上没有相机, 不声明为必需 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+            android:name="android.hardware.camera.any"
+            android:required="false" />
+    <uses-feature
+            android:name="android.hardware.camera"
+            android:required="false" />
     <!-- 片库 (设置「存储 → 片库」, 默认关) 放在各盘根目录下 Izuko/, 要「所有文件访问」: 只声明不会生效, 用户在系统设置里给
          (索尼这类没有专用授权页的: 应用信息 → 权限 → 文件和媒体 → 允许管理所有文件), 或用 adb appops; 见 AndroidMediaLibraryAccess -->
     <uses-permission
@@ -89,6 +97,12 @@
                     android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                     android:value="Keeps the LAN web remote control reachable after the TV app is closed (user opt-in)." />
         </service>
+
+        <!-- 手机遥控电视: 播放页接着电视时的系统媒体控件 (MediaSession + 媒体通知), 退到后台也接着读电视的状态; 见 TvRemoteMediaService -->
+        <service
+                android:name=".tv.TvRemoteMediaService"
+                android:exported="false"
+                android:foregroundServiceType="mediaPlayback" />
 
     </application>
 </manifest>

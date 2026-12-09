@@ -95,16 +95,20 @@ internal class TabletLevelGestures(
     }
 }
 
-/** 平板模式播放页的亮度 / 音量拖动; 离开播放页 (这一段组合销毁) 时把亮度还原. */
+/**
+ * 平板模式播放页的亮度 / 音量拖动; 离开播放页 (这一段组合销毁) 时把亮度还原.
+ * @param volume 音量那一边调的东西; null = 这台设备的媒体音量 (遥控模式下是电视的音量, 见 rememberTvRemoteVolumeLevel)
+ * @param brightness 左边调不调这台设备的亮度 (遥控模式下画面在电视上, 不调)
+ */
 @Composable
-internal fun rememberTabletLevelGestures(): TabletLevelGestures {
+internal fun rememberTabletLevelGestures(volume: LevelController? = null, brightness: Boolean = true): TabletLevelGestures {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val gestures = remember(context, scope) {
+    val gestures = remember(context, scope, volume, brightness) {
         val components = context.getComponentAccessors()
         TabletLevelGestures(
-            brightnessManager = components.brightnessManager,
-            volume = components.audioManager?.asLevelController(StreamType.MUSIC),
+            brightnessManager = components.brightnessManager.takeIf { brightness },
+            volume = volume ?: components.audioManager?.asLevelController(StreamType.MUSIC),
             scope = scope,
         )
     }

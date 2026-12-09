@@ -36,6 +36,9 @@ fun tvRemoteSessionCode(status: PlaybackSessionStatus): Map<String, JsonPrimitiv
             put(KEY_CODE, JsonPrimitive(CODE_LOAD_FAILED))
             FAILURE_CAUSES.entries.firstOrNull { it.value == status.cause }?.let { put(KEY_CAUSE, JsonPrimitive(it.key)) }
         }
+
+        // 只在手机上有 (接着电视的会话), 电视上不会出现
+        is PlaybackSessionStatus.OnTv -> emptyMap()
     }
 }
 

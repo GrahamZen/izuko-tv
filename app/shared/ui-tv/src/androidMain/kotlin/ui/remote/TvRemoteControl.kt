@@ -1557,6 +1557,8 @@ actual object TvRemoteControl {
             PlaybackSessionStatus.NoMedia -> Triple("error", tr("没有可播放的资源"), tr("可以试试修改查询条件"))
             PlaybackSessionStatus.PlayerError -> Triple("error", tr("播放出错"), tr("可以在下面换一个数据源"))
             is PlaybackSessionStatus.LoadFailed -> Triple("error", tr("加载失败"), tr("可以在下面换一个数据源"))
+            // 只在手机遥控电视的会话上有
+            is PlaybackSessionStatus.OnTv -> return null
         }
         return buildJsonObject {
             put("kind", kind)

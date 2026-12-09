@@ -145,9 +145,11 @@ import me.him188.ani.app.ui.subject.episode.ProvidePlayerPageLeaving
 import me.him188.ani.app.ui.subject.episode.ProvideTouchPlayerUiBehavior
 import me.him188.ani.app.ui.subject.episode.RetainedPlaybackSessionHolder
 import me.him188.ani.app.ui.subject.episode.TouchMiniPlayerHost
+import me.him188.ani.app.ui.subject.episode.TvRemoteFollowEffect
 import me.him188.ani.app.ui.subject.episode.rememberTouchMiniPlayer
 import me.him188.ani.app.ui.lang.playback_session_sound_hint
 import me.him188.ani.app.ui.subject.episode.rememberRetainedPlaybackNoticeTexts
+import me.him188.ani.app.ui.subject.episode.rememberTvRemotePageMode
 import me.him188.ani.app.ui.user.SelfInfoStateProducer
 import me.him188.ani.datasources.api.source.FactoryId
 import me.him188.ani.utils.analytics.Analytics
@@ -191,6 +193,7 @@ fun AniAppContent(aniNavigator: AniNavigator) {
     val playbackSessionHolder = sessionHolder.takeIf { retainPlaybackSession }
     // 触屏上离开播放页后视频缩成小窗接着放 (见 TouchMiniPlayer)
     val miniPlayer = rememberTouchMiniPlayer(playbackSessionHolder, backStack.lastOrNull() is NavRoutes.EpisodeDetail)
+    TvRemoteFollowEffect(aniNavigator, backStack, playbackSessionHolder) // 遥控模式下电视换了番, 播放页 / 保留会话跟过去
     if (playbackSessionHolder != null) {
         // 播放页是否在前台: 由导航状态驱动, 而不是播放页自己的生命周期事件 —— 返回栈条目被 pop 时
         // ON_STOP 与界面销毁的先后不保证, 漏一次就成了"画面没了声音还在".
@@ -580,6 +583,7 @@ private fun AniAppContentImpl(
                     // 用 rememberSaveable 记"这一页此刻在播哪一集": 它随返回栈条目存活, 正好是"页面
                     // 实例"这个粒度 —— 从更深页面返回时恢复, 而换一集重新导航是新的条目, 不会串.
                     var pageEpisodeId by rememberSaveable { mutableIntStateOf(route.episodeId) }
+                    val tvRemote = rememberTvRemotePageMode() // 中途切换「播放到电视」或换了电视: 这一页按新的重建
                     val initializer: CreationExtras.() -> EpisodeViewModel = {
                         EpisodeViewModel(
                             subjectId = route.subjectId,
@@ -598,7 +602,7 @@ private fun AniAppContentImpl(
                         // owner 的 store. 本页退场动画期间 holder 的当前会话可能已经是下一集了, 那时
                         // 重组一次就会在新会话的空 store 里凭空建出第二个 EpisodeViewModel (第二个播放器).
                         // 一个会话的 store 里恒定只有一个 VM, 所以这里也不需要 key.
-                        val session = remember(playbackSessionHolder, route) {
+                        val session = remember(playbackSessionHolder, route, tvRemote) {
                             playbackSessionHolder.openSession(route.subjectId, pageEpisodeId)
                         }
                         // 会话换集后同步回本页: 下次重新组合 (从缓存页返回) 才认得回同一个会话.
@@ -619,7 +623,7 @@ private fun AniAppContentImpl(
                             }
                         }
                     } else {
-                        viewModel<EpisodeViewModel>(key = route.toString(), initializer = initializer)
+                        viewModel<EpisodeViewModel>(key = "$route$tvRemote", initializer = initializer)
                     }
                     ProvidePlayerPageLeaving { ProvideTouchPlayerUiBehavior { EpisodeScreen(vm, Modifier.fillMaxSize(), windowInsets) } }
                 }

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.pip.rememberPictureInPictureController
 import me.him188.ani.app.pip.shouldAutoEnterPictureInPicture
 import me.him188.ani.app.ui.foundation.LocalPlatform
@@ -109,10 +110,12 @@ class TouchMiniPlayer internal constructor(
         onTakeover(on)
     }
 
-    /** 收起 (× 按钮): 暂停并不再显示这个会话, 会话照样留着 (侧边栏「正在播放」回得去). */
+    /**
+     * 收起 (× 按钮): 暂停并不再显示这个会话, 会话照样留着 (侧边栏「正在播放」回得去). 遥控电视的不暂停: 收起的是手机上这块小窗, 电视照样播.
+     */
     fun dismiss() {
         logger.info { "[PiP] 应用内小窗: 点了收起" }
-        vm?.player?.pause()
+        vm?.player?.takeIf { it !is TvRemotePlayer }?.pause()
         onDismiss()
     }
 }
@@ -161,7 +164,9 @@ fun TouchMiniPlayerHost(miniPlayer: TouchMiniPlayer, onExpand: () -> Unit, modif
         }
     }
     // iOS: 小窗开着时回桌面也接成系统画中画. 安卓的系统画中画是整个应用缩小 (连着别的页面), 只在播放页上开
-    if (LocalPlatform.current.isIos()) MiniPlayerSystemPictureInPicture(vm, onExpand, miniPlayer::setTakeover)
+    // 遥控电视的会话没有视频图层, 不接系统画中画 (小窗里的控件照样控制电视)
+    val remote = vm.player is TvRemotePlayer
+    if (LocalPlatform.current.isIos() && !remote) MiniPlayerSystemPictureInPicture(vm, onExpand, miniPlayer::setTakeover)
     val takeover = miniPlayer.takeover
     // 铺满接住还原时收尾的信号万一没来 (系统小窗收起回调丢了), 也别一直盖着播放页
     LaunchedEffect(takeover) {
@@ -190,7 +195,8 @@ fun TouchMiniPlayerHost(miniPlayer: TouchMiniPlayer, onExpand: () -> Unit, modif
         stashed = miniPlayer.stashed,
         padding = area,
         fullscreen = takeover,
-        video = { VideoPlayer(vm.player, Modifier.fillMaxSize()) },
+        // 遥控电视: 画面在电视上, 这里画封面与电视此刻的情况
+        video = { if (remote) TvRemoteMiniVideo(vm) else VideoPlayer(vm.player, Modifier.fillMaxSize()) },
         controls = {
             if (!takeover) {
                 MiniPlayerControls(
@@ -263,7 +269,8 @@ private fun MiniPlayerControls(
 ) {
     val state by remember(vm.player) { vm.player.displayStateFlow() }.collectAsStateWithLifecycle(vm.player.state.value)
     Box(Modifier.fillMaxSize()) {
-        if (!visible && (state.mediaStatus != MediaStatus.Ready || state.isBuffering)) {
+        // 遥控电视时转不转圈由画面那块照电视的状态定 (TvRemoteMiniVideo): 电视在播别的时遥控播放器当作没在播, 照这里会一直转
+        if (!visible && vm.player !is TvRemotePlayer && (state.mediaStatus != MediaStatus.Ready || state.isBuffering)) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = Color.White, strokeWidth = 3.dp)
         }
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {

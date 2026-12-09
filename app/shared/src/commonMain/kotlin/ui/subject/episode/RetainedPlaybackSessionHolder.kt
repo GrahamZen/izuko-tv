@@ -43,13 +43,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.domain.episode.PlaybackStartGate
 import me.him188.ani.app.domain.media.fetch.MediaFetchSessionRefresh
 import me.him188.ani.app.domain.media.player.PlaybackActivity
+import me.him188.ani.app.domain.tvremote.TvRemoteHandoff
+import me.him188.ani.app.domain.tvremote.TvRemoteSession
 import me.him188.ani.app.domain.player.VideoLoadingState
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.platform.Context
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackPreparingStage
 import me.him188.ani.app.ui.foundation.playback.PlaybackProgress
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
+import me.him188.ani.app.ui.foundation.playback.TvPlaybackStep
 import me.him188.ani.app.ui.foundation.playback.PlayingCacheInfo
 import me.him188.ani.app.ui.foundation.playback.RetainedPlaybackSessionInfo
 import me.him188.ani.app.videoplayer.player.VideoSurfaceFrameSignal
@@ -257,7 +261,10 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
     fun openSession(subjectId: Int, episodeId: Int): Session {
         // 只比身份字段: info 上还挂着随条目信息补上的展示字段 (剧名/封面/集号), 拿刚构造的
         // 空壳整体 == 必然不等 -> 每次回播放页都会把热好的会话销毁重建. 见 RetainedPlaybackSessionInfo
-        sessions.firstOrNull { it.info.isSameEpisodeAs(subjectId, episodeId) }?.let { existing ->
+        // 播放器跟「播放到电视」对不上的 (刚切换了它) 不接着用: 这一页按新模式重建, 见 TvRemoteHandoff
+        sessions.firstOrNull {
+            it.info.isSameEpisodeAs(subjectId, episodeId) && TvRemoteSession.matchesMode(getKoin(), it.vm?.player)
+        }?.let { existing ->
             // 会话在建立时对数据源列表取了快照, 接着用就等于接着用那份快照。人不在播放页的这段时间里
             // 改过数据源 (最常见是从手机控制台停用一个源) 就让它重搜一次 —— 播放器、已选中的资源与
             // 进度都留着, 换掉的只是搜索会话。见 MediaFetchSessionRefresh
@@ -265,6 +272,9 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
             makeCurrent(existing)
             return existing
         }
+        // 同一集却没接着用的 = 刚切换了「播放到电视」: 停下它, 进度交给马上建的新播放页 (见 TvRemoteHandoff)
+        sessions.firstOrNull { it.info.isSameEpisodeAs(subjectId, episodeId) }?.vm
+            ?.let { TvRemoteHandoff.offer(subjectId, episodeId, it.player) }
         // 先销后建: 界面还在场的会话不能动 (它的页面会拿着已 release 的播放器继续渲染),
         // 其余的一律清掉, 不让两个播放器同时占着解码器
         sessions.filter { it !in composedSessions }.forEach {
@@ -396,7 +406,7 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
         playing = null
         // 新会话的初值就是"在准备": 第 7 条要等 debounce 才发第一个值, 那段时间面板不该还写着
         // 上一个会话的状态 (更不该是空的 —— 那一行会空掉半秒)
-        status = vm?.let { PlaybackSessionStatus.Preparing() }
+        status = vm?.let { if (it.player is TvRemotePlayer) PlaybackSessionStatus.OnTv(TvPlaybackStep.Starting) else PlaybackSessionStatus.Preparing() }
         logger.info { "Guarded session changed: vm=${vm?.let { "ep${currentSession?.info?.episodeId}" } ?: "none"}" }
         guardJob = vm?.let { viewModelScope.launch { guard(it) } }
     }
@@ -577,6 +587,8 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
                     }
                     // 又走了 (或者应用退到了后台): 在途的恢复作废 (账留着, 下次回来重新等)
                     resumeJob?.cancel()
+                    // 遥控模式: 画面在电视上, 手机离开播放页、退到后台都不暂停电视
+                    if (vm.player is TvRemotePlayer) return@collect
                     // 判据是 isPlaying (时钟真的在走). 流水线自己的起播在装片子前就由第 0 条停着装,
                     // 走到这里的只有别的起播; 按 isPlaying 按住, 时钟起走的那一瞬会漏出一点声音 (慢电视上近一秒).
                     // 停着装的会话照样缓冲、建解码器, 回到播放页当场就能播, 所以第 0 条不用先播一下.
@@ -729,7 +741,9 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
         //    一律等稳两秒的话, 源接连查完的那一阵面板一直停在旧值上, 点进去看到的已经是下一步.
         launch {
             var lastLogged: PlaybackSessionStatus? = null
-            combine(
+            // 接电视的会话照电视的来: 选源、加载都在电视上, 照下面算永远是「正在查找数据源」
+            val player = vm.player
+            val statuses = if (player is TvRemotePlayer) tvRemoteSessionStatusFlow(player) else combine(
                 vm.videoStatisticsFlow.map { it.videoLoadingState }.distinctUntilChanged(),
                 vm.player.displayStateFlow(),
                 vm.pageState.map { selectionProblemOf(it) to it?.sourceSearchProgress() }.distinctUntilChanged(),
@@ -740,6 +754,7 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
             ) { loading, playerState, (selection, search), awaitingBtService ->
                 statusOf(loading, playerState, selection, search, awaitingBtService)
             }
+            statuses
                 .distinctUntilChanged()
                 .debounce { if (it is PlaybackSessionStatus.Preparing) Duration.ZERO else STATUS_SETTLE_DELAY }
                 .collect {

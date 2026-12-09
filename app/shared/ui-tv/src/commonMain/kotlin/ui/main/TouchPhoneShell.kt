@@ -295,6 +295,8 @@ internal fun TouchPhoneMainScreen(
             }
         }
         Box(Modifier.fillMaxSize().padding(bottom = touchPhoneTabBarInset())) { TvNoticeBubbleHost() }
+        TouchPhoneLaunchQrBanner(Modifier.align(Alignment.BottomCenter).padding(bottom = touchPhoneTabBarInset() + 8.dp))
+        TouchPhoneTvFrontFollowedToast()
         // iPhone (iOS 26 起) 底栏交给系统画 (液态玻璃标签栏 + 常驻条, 见 PlatformPhoneTabBar), 别处画 Compose 的
         val nativeBar = platformPhoneTabBar
         if (nativeBar != null) {
@@ -410,7 +412,7 @@ internal fun TouchPhoneHeaderCircle(
 }
 
 /**
- * 「我的」: 最上面靠右一排图标 —— 播放记录, 与首页顶栏同一行; 下面账号 (点了进设置的账号页,
+ * 「我的」: 最上面靠右一排图标 —— 播放记录、电视 (见 TouchPhoneTvPage), 与首页顶栏同一行; 下面账号 (点了进设置的账号页,
  * 没登录时那里就是登录), 再是下载、一起看与设置、关于两组。
  */
 @Composable
@@ -449,6 +451,7 @@ private fun TouchPhoneMeContent(
             TouchPhoneMeIcon(onClick = { navigator.navigatePlaybackHistory() }) {
                 Icon(Icons.Rounded.History, contentDescription = stringResource(Lang.playback_history_title))
             }
+            TouchPhoneTvIconButton()
         }
         Column(
             Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),

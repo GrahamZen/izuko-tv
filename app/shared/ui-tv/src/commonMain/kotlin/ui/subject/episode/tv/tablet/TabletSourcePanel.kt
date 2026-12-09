@@ -174,6 +174,7 @@ import me.him188.ani.app.ui.lang.tv_source_settings
 import me.him188.ani.app.ui.lang.tv_source_show_excluded
 import me.him188.ani.app.ui.media.rememberMediaDetailsStrings
 import me.him188.ani.app.ui.media.renderSubtitleLanguage
+import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultPresentation
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
@@ -201,6 +202,8 @@ import org.koin.mp.KoinPlatform
  * 配色跟主题 (视频外是用户主题, 全屏抽屉里是深色): 浅底与卡片取 surfaceContainer 一档档, 强调用 primary.
  * 各块之间靠留白与段标题分开, 不画分隔线; 栏顶下面的细线只在列表滚上去以后出现 (见 [TabletPanelHeader]).
  * 筛选只管这里显示哪些, 不改选源偏好 (同控制台).
+ *
+ * 这一个是本机播放页的: 数据与操作照这台设备的选源器 ([TabletSourcePanelModel]); 遥控电视时同一个面板照电视的 (见 tvRemoteSourcePanel).
  */
 @Composable
 internal fun TabletSourcePanel(
@@ -217,10 +220,105 @@ internal fun TabletSourcePanel(
     val selector = page.mediaSelectorState
     val presentation by selector.presentationFlow.collectAsStateWithLifecycle()
     val results = page.mediaSourceResultListPresentation
-    val sources = results.list
     val fullSearch by vm.fullMediaSearch.collectAsStateWithLifecycle()
     val manual by vm.manualBrowseState.presentationFlow.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
+    val coroutineScope = rememberCoroutineScope()
+    var editingKeywords by remember { mutableStateOf(false) }
+    var driveLogin by remember { mutableStateOf<String?>(null) }
+
+    TabletSourcePanelContent(
+        TabletSourcePanelModel(
+            candidates = presentation.filteredCandidates,
+            selected = presentation.selected,
+            results = results,
+            fullSearch = fullSearch,
+            onPick = {
+                selector.select(it.original)
+                if (vm.videoScaffoldConfig.hideSelectorOnSelect) onClose()
+            },
+            onFullSearch = { vm.setFullMediaSearch(fullSearch != true) },
+            onRefresh = { vm.refreshFetch() },
+            onEditKeywords = { if (page.fetchRequest != null) editingKeywords = true },
+            // 没有能手动查找的源 (都不支持浏览或都停用了) 时不放 (同电视选源面板不出那颗胶囊)
+            onManualSearch = { tablet.openManualSearch() }.takeIf { manual.isPlaceholder || manual.sources.isNotEmpty() },
+            onRetrySource = { vm.restartSource(it) },
+            onCaptcha = { coroutineScope.launch { selector.resolveCaptcha(it) } },
+            onDriveLogin = { driveLogin = it },
+            onOpenSettings = {
+                onClose()
+                navigator.navigateSettings(SettingsTab.MEDIA_SOURCE)
+            },
+            extraActions = { TabletDriveSourceActions(vm, page) },
+            itemMenu = { media, expanded, onDismiss -> TabletSourceItemMenu(vm, media, expanded, onDismiss) },
+        ),
+        tablet,
+        onClose,
+    )
+
+    if (editingKeywords) {
+        val request = page.fetchRequest
+        if (request == null) {
+            editingKeywords = false
+        } else {
+            TvSourceKeywordsDialog(
+                request = request,
+                default = page.defaultFetchRequest,
+                onSubmit = { vm.updateFetchRequest(it) },
+                onDismiss = { editingKeywords = false },
+            )
+        }
+    }
+    driveLogin?.let { driveId ->
+        TvDriveLoginDialog(
+            driveId,
+            onLoggedIn = {
+                // 登录一个网盘, 它的网盘源与分享搜索源都能查了
+                results.list.filter { it.state.cloudDriveLoginRequired?.driveId == driveId }.forEach { vm.restartSource(it.instanceId) }
+            },
+            onDismiss = { driveLogin = null },
+        )
+    }
+}
+
+/**
+ * 「选择数据源」面板的数据与操作: 本机播放页照这台设备的选源器给 ([TabletSourcePanel]), 遥控电视时照电视给 (见 tvRemoteSourcePanel);
+ * 界面是同一个 ([TabletSourcePanelContent]). 为 null 的操作不放那颗按钮.
+ */
+internal class TabletSourcePanelModel(
+    /** 候选, 含被排除的 */
+    val candidates: List<MaybeExcludedMedia>,
+    /** 正在播的那条 */
+    val selected: Media?,
+    val results: MediaSourceResultListPresentation,
+    /** 开没开完整搜索; null = 不放那颗开关 */
+    val fullSearch: Boolean?,
+    val onPick: (MaybeExcludedMedia) -> Unit,
+    val onFullSearch: () -> Unit,
+    val onRefresh: () -> Unit,
+    val onEditKeywords: (() -> Unit)?,
+    val onManualSearch: (() -> Unit)?,
+    /** 重试 / 接着查一个数据源 (实例 id) */
+    val onRetrySource: ((String) -> Unit)?,
+    /** 去验证一个数据源 (实例 id) */
+    val onCaptcha: ((String) -> Unit)?,
+    /** 登录一个网盘 (网盘 id) */
+    val onDriveLogin: ((String) -> Unit)?,
+    val onOpenSettings: (() -> Unit)?,
+    val extraActions: @Composable () -> Unit,
+    val itemMenu: TabletSourceItemMenu,
+)
+
+/** [TabletSourcePanel] 的界面, 数据与操作见 [TabletSourcePanelModel]. */
+@Composable
+internal fun TabletSourcePanelContent(
+    model: TabletSourcePanelModel,
+    tablet: TabletPlayerState,
+    onClose: () -> Unit,
+) {
+    val results = model.results
+    val sources = results.list
+    val fullSearch = model.fullSearch
 
     var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var showExcluded by rememberSaveable { mutableStateOf(false) }
@@ -228,15 +326,13 @@ internal fun TabletSourcePanel(
     var subtitle by rememberSaveable { mutableStateOf<String?>(null) }
     var alliance by rememberSaveable { mutableStateOf<String?>(null) }
     val collapsed = remember { mutableStateMapOf<TabletSourceSection, Boolean>() }
-    var editingKeywords by remember { mutableStateOf(false) }
-    var driveLogin by remember { mutableStateOf<String?>(null) }
 
     val detailsStrings = rememberMediaDetailsStrings()
     // 正在播的那条可能不在搜索结果里: 播放线索直接向源要了这一集 (没等搜索), 紧接着开播把还在查的源都暂停了 (连它自己的源),
     // 结果里就没有它. 补进它那个源的分组, 点正在播放的卡片也滑得到; 不为它恢复搜索, 播放时不多查
-    val all = remember(presentation.filteredCandidates, presentation.selected) {
-        val list = presentation.filteredCandidates
-        val playing = presentation.selected
+    val all = remember(model.candidates, model.selected) {
+        val list = model.candidates
+        val playing = model.selected
         if (playing == null || list.any { it.original.mediaId == playing.mediaId }) list
         else list + MaybeExcludedMedia.Included(playing, PLAYING_OUTSIDE_RESULTS)
     }
@@ -250,7 +346,7 @@ internal fun TabletSourcePanel(
                 (alliance == null || p.alliance == alliance)
         }
         .sortedBy { if (it is MaybeExcludedMedia.Included) 0 else 1 }
-    val selected = presentation.selected
+    val selected = model.selected
     val groups = remember(candidates, sources, sourceFilter) { tabletSourceGroups(candidates, sources, sourceFilter) }
     val selectedSource = selected?.let { s -> sources.firstOrNull { it.mediaSourceId == s.mediaSourceId } }
 
@@ -262,13 +358,10 @@ internal fun TabletSourcePanel(
     }
 
     val webSimple = !tablet.webSourcesDetailed
-    val pick: (MaybeExcludedMedia) -> Unit = {
-        selector.select(it.original)
-        if (vm.videoScaffoldConfig.hideSelectorOnSelect) onClose()
-    }
+    val pick = model.onPick
     // 列表里的各行 (段头、源头、候选); 只看一个源时不分段
     val rows = tabletSourceRows(groups, sectioned = sourceFilter == null, collapsed = collapsed, webSimple = webSimple)
-    val itemMenu: TabletSourceItemMenu = { media, expanded, onDismiss -> TabletSourceItemMenu(vm, media, expanded, onDismiss) }
+    val itemMenu = model.itemMenu
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val filtered = sourceFilter?.let { id -> sources.firstOrNull { it.mediaSourceId == id } }
@@ -292,14 +385,11 @@ internal fun TabletSourcePanel(
             onClose,
             subtitle = status,
             scrolled = listState.canScrollBackward,
-            trailing = {
-                IconButton(
-                    onClick = {
-                        onClose()
-                        navigator.navigateSettings(SettingsTab.MEDIA_SOURCE)
-                    },
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = stringResource(Lang.tv_source_settings))
+            trailing = model.onOpenSettings?.let { openSettings ->
+                {
+                    IconButton(onClick = openSettings) {
+                        Icon(Icons.Rounded.Tune, contentDescription = stringResource(Lang.tv_source_settings))
+                    }
                 }
             },
         )
@@ -334,12 +424,11 @@ internal fun TabletSourcePanel(
                 TabletSourceActions(
                     fullSearch = fullSearch,
                     pausedCount = pausedCount,
-                    onFullSearch = { vm.setFullMediaSearch(fullSearch != true) },
-                    onRefresh = { vm.refreshFetch() },
-                    onEditKeywords = { if (page.fetchRequest != null) editingKeywords = true },
-                    // 没有能手动查找的源 (都不支持浏览或都停用了) 时不放 (同电视选源面板不出那颗胶囊)
-                    onManualSearch = { tablet.openManualSearch() }.takeIf { manual.isPlaceholder || manual.sources.isNotEmpty() },
-                    extra = { TabletDriveSourceActions(vm, page) },
+                    onFullSearch = model.onFullSearch,
+                    onRefresh = model.onRefresh,
+                    onEditKeywords = model.onEditKeywords,
+                    onManualSearch = model.onManualSearch,
+                    extra = model.extraActions,
                 )
             }
             item("sources") {
@@ -357,7 +446,8 @@ internal fun TabletSourcePanel(
                             // 没登录网盘的源: 胶囊上写着「扫码登录网盘」, 点它直接弹登录窗 (登录后它重新查), 不切成只看它
                             val driveId = id?.let { i -> sources.firstOrNull { it.mediaSourceId == i } }
                                 ?.state?.cloudDriveLoginRequired?.driveId
-                            if (driveId != null) driveLogin = driveId else sourceFilter = if (sourceFilter == id) null else id
+                            val login = model.onDriveLogin
+                            if (driveId != null && login != null) login(driveId) else sourceFilter = if (sourceFilter == id) null else id
                         },
                     )
                 }
@@ -383,9 +473,9 @@ internal fun TabletSourcePanel(
                     TabletSourceStateHint(
                         filtered,
                         hasItems = rows.isNotEmpty(),
-                        onRetry = { vm.restartSource(filtered.instanceId) },
-                        onCaptcha = { coroutineScope.launch { selector.resolveCaptcha(filtered.instanceId) } },
-                        onLogin = { driveLogin = it },
+                        onRetry = model.onRetrySource?.let { retry -> { retry(filtered.instanceId) } },
+                        onCaptcha = model.onCaptcha?.let { captcha -> { captcha(filtered.instanceId) } },
+                        onLogin = model.onDriveLogin,
                     )
                 }
             } else if (rows.isEmpty()) {
@@ -449,30 +539,6 @@ internal fun TabletSourcePanel(
                 }
             }
         }
-    }
-
-    if (editingKeywords) {
-        val request = page.fetchRequest
-        if (request == null) {
-            editingKeywords = false
-        } else {
-            TvSourceKeywordsDialog(
-                request = request,
-                default = page.defaultFetchRequest,
-                onSubmit = { vm.updateFetchRequest(it) },
-                onDismiss = { editingKeywords = false },
-            )
-        }
-    }
-    driveLogin?.let { driveId ->
-        TvDriveLoginDialog(
-            driveId,
-            onLoggedIn = {
-                // 登录一个网盘, 它的网盘源与分享搜索源都能查了
-                sources.filter { it.state.cloudDriveLoginRequired?.driveId == driveId }.forEach { vm.restartSource(it.instanceId) }
-            },
-            onDismiss = { driveLogin = null },
-        )
     }
 }
 
@@ -634,7 +700,7 @@ private fun TabletSourceActions(
     pausedCount: Int,
     onFullSearch: () -> Unit,
     onRefresh: () -> Unit,
-    onEditKeywords: () -> Unit,
+    onEditKeywords: (() -> Unit)?,
     onManualSearch: (() -> Unit)?,
     extra: @Composable () -> Unit = {},
 ) {
@@ -672,7 +738,7 @@ private fun TabletSourceActions(
             }
         }
         TabletSourceTextAction(Icons.Rounded.Refresh, stringResource(Lang.tv_source_refresh), onRefresh)
-        TabletSourceTextAction(Icons.Rounded.Edit, stringResource(Lang.tv_source_keywords), onEditKeywords)
+        if (onEditKeywords != null) TabletSourceTextAction(Icons.Rounded.Edit, stringResource(Lang.tv_source_keywords), onEditKeywords)
         if (onManualSearch != null) TabletSourceTextAction(Icons.Rounded.Search, stringResource(Lang.tv_source_manual), onManualSearch)
         extra()
     }
@@ -883,9 +949,9 @@ internal fun TabletSourceIcon(source: MediaSourceResultPresentation?, modifier: 
 internal fun TabletSourceStateHint(
     source: MediaSourceResultPresentation,
     hasItems: Boolean,
-    onRetry: () -> Unit,
-    onCaptcha: () -> Unit,
-    onLogin: (driveId: String) -> Unit,
+    onRetry: (() -> Unit)?,
+    onCaptcha: (() -> Unit)?,
+    onLogin: ((driveId: String) -> Unit)?,
 ) {
     val login = source.state.cloudDriveLoginRequired
     val text: String
@@ -898,23 +964,23 @@ internal fun TabletSourceStateHint(
 
         source.isPaused -> {
             text = stringResource(Lang.tv_source_paused_hint)
-            action = stringResource(Lang.tv_source_resume_source) to onRetry
+            if (onRetry != null) action = stringResource(Lang.tv_source_resume_source) to onRetry
         }
 
         source.isCaptchaRequired -> {
             text = stringResource(Lang.tv_source_captcha_hint)
-            action = stringResource(Lang.tv_source_captcha_action) to onCaptcha
+            if (onCaptcha != null) action = stringResource(Lang.tv_source_captcha_action) to onCaptcha
         }
 
         login != null -> {
             text = stringResource(Lang.tablet_source_drive_login_hint)
             val driveId = login.driveId
-            if (driveId != null) action = stringResource(Lang.tv_source_drive_login_action) to { onLogin(driveId) }
+            if (driveId != null && onLogin != null) action = stringResource(Lang.tv_source_drive_login_action) to { onLogin(driveId) }
         }
 
         source.isRateLimited || source.isFailedOrAbandoned -> {
             text = stringResource(if (source.isRateLimited) Lang.tv_source_rate_limited_expired else Lang.tv_source_failed)
-            action = stringResource(Lang.tv_source_retry) to onRetry
+            if (onRetry != null) action = stringResource(Lang.tv_source_retry) to onRetry
         }
 
         hasItems -> return

@@ -79,16 +79,16 @@ internal fun TvIosBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) 
 }
 
 /** 点按区的边长 (iOS 最小点按区)。 */
-private val TV_IOS_BACK_TOUCH = 44.dp
+internal val TV_IOS_BACK_TOUCH = 44.dp
 
 /** 看得见的那个圆的直径。 */
-private val TV_IOS_BACK_CIRCLE = 38.dp
+internal val TV_IOS_BACK_CIRCLE = 38.dp
 
 /** 尖角的大小。 */
 private val TV_IOS_BACK_GLYPH = 18.dp
 
 /** 圆底的不透明度: 透出一点底下的颜色, 深色浅色主题上都压得住字形。 */
-private const val TV_IOS_BACK_MATERIAL_ALPHA = 0.72f
+internal const val TV_IOS_BACK_MATERIAL_ALPHA = 0.72f
 
 /** 按下时整颗的不透明度 (iOS 按钮按下变淡)。 */
-private const val TV_IOS_BACK_PRESSED_ALPHA = 0.5f
+internal const val TV_IOS_BACK_PRESSED_ALPHA = 0.5f

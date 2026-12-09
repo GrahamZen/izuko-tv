@@ -114,6 +114,7 @@ import me.him188.ani.app.data.repository.RepositoryRateLimitedException
 import me.him188.ani.app.domain.player.tracks.AudioTrackSupport
 import me.him188.ani.app.domain.together.TogetherManager
 import me.him188.ani.app.domain.together.TogetherState
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.danmaku.DanmakuEditorState
@@ -155,6 +156,7 @@ import me.him188.ani.app.ui.lang.video_player_tv_restart
 import me.him188.ani.app.ui.lang.watch_together_title
 import me.him188.ani.app.ui.mediaselect.common.SourceIcon
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSummary
+import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSourceSummary
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.details.components.ShareEpisodeDropdown
@@ -164,6 +166,9 @@ import me.him188.ani.app.ui.subject.episode.tv.TvPlayerLayer
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerProgressRow
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerTitle
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastButton
+import me.him188.ani.app.ui.subject.episode.tv.remote.sendToTv
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSelectedSource
 import me.him188.ani.app.ui.together.TvTogetherEntry
 import me.him188.ani.app.videoplayer.ui.PlaybackSpeedControllerState
 import me.him188.ani.app.videoplayer.ui.VideoAspectRatioControllerState
@@ -233,7 +238,8 @@ internal fun TabletPlayerControls(
     val large = tablet.fullScreen
     val sizes = if (large) TabletControlSizes.Large else TabletControlSizes.Compact
     val screenshot = rememberPlayerScreenshotController(vm.player)
-    val takeScreenshot: (() -> Unit)? = if (screenshot.isSupported) {
+    // 遥控模式下画面在电视上, 不放截图
+    val takeScreenshot: (() -> Unit)? = if (screenshot.isSupported && vm.player !is TvRemotePlayer) {
         {
             screenshot.take(
                 playerScreenshotFileName(
@@ -399,10 +405,14 @@ private fun TabletTopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TabletTogetherStatus(sizes, Modifier.padding(end = 6.dp))
+                // 遥控模式只留接得到电视上的: 一起看、⋮ (播放信息、画面比例、外部链接、一起看、播放设置都是这台设备的) 不放
+                val remote = vm.player is TvRemotePlayer
+                if (!remote) TabletTogetherStatus(sizes, Modifier.padding(end = 6.dp))
+                // 手机上的「播放到电视」(投屏那颗, 见 TvRemoteCastButton)
+                TvRemoteCastButton(overlay, sizes)
                 // 非全屏时数据源在画面外面 (分栏右栏顶上 / 竖屏视频下面的数据源卡片)
                 if (tablet.fullScreen) {
-                    TabletSourceButton(page, sizes, onClick = { tablet.toggle(TabletSidePanel.SOURCES) })
+                    TabletSourceButton(page, sizes, onClick = { tablet.toggle(TabletSidePanel.SOURCES) }, remoteSource = tvRemoteSelectedSource(vm))
                     Spacer(Modifier.width(4.dp))
                 }
                 vm.player.subtitleTracks?.let {
@@ -418,7 +428,7 @@ private fun TabletTopBar(
                         onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
                     )
                 }
-                TabletMoreMenu(vm, page, overlay, tablet, sizes)
+                if (!remote) TabletMoreMenu(vm, page, overlay, tablet, sizes)
             }
             // 全屏时标题下面一颗收藏 (同哔哩哔哩全屏的「追番」): 视频下面那颗全屏时看不到. 与标题左边对齐
             if (tablet.fullScreen) {
@@ -470,10 +480,16 @@ private fun TabletTogetherStatus(sizes: TabletControlSizes, modifier: Modifier =
 
 /**
  * 数据源按钮: 正在用的源的图标与名字 (没选出来时是通用图标与「数据源」), 点开侧边的数据源页.
+ * 遥控模式下写电视选中的源 ([remoteSource]).
  */
 @Composable
-private fun TabletSourceButton(page: EpisodePageState, sizes: TabletControlSizes, onClick: () -> Unit) {
-    val source = (page.mediaSelectorSummary as? MediaSelectorSummary.Selected)?.source
+private fun TabletSourceButton(
+    page: EpisodePageState,
+    sizes: TabletControlSizes,
+    onClick: () -> Unit,
+    remoteSource: MediaSelectorSourceSummary? = null,
+) {
+    val source = remoteSource ?: (page.mediaSelectorSummary as? MediaSelectorSummary.Selected)?.source
     val label = source?.sourceName ?: stringResource(Lang.subject_episode_select_media_source)
     Row(
         Modifier
@@ -669,7 +685,7 @@ private val TABLET_MENU_ROW_HEIGHT = 52.dp
 
 /** [open] 为真期间算作一个打开的弹层 (控件不自动隐藏). */
 @Composable
-private fun ReportPopupWhile(overlay: TvPlayerOverlayState, open: Boolean) {
+internal fun ReportPopupWhile(overlay: TvPlayerOverlayState, open: Boolean) {
     DisposableEffect(open) {
         if (open) overlay.onPopupExpandedChanged(true)
         onDispose { if (open) overlay.onPopupExpandedChanged(false) }
@@ -735,8 +751,9 @@ private fun TabletBottomRow(
                 stringResource(if (page.danmakuEnabled) Lang.video_player_disable_danmaku else Lang.video_player_enable_danmaku),
                 sizes,
             ) { vm.setDanmakuEnabled(!page.danmakuEnabled) }
-            // 弹幕面板 (弹幕列表 / 弹幕设置两页) 与选集都在侧边打开: 非全屏时入口在画面外面 (视频下面那一排), 这里只在全屏时放
-            if (tablet.fullScreen) {
+            // 弹幕面板 (弹幕列表 / 弹幕设置两页) 与选集都在侧边打开: 非全屏时入口在画面外面 (视频下面那一排), 这里只在全屏时放.
+            // 遥控模式不放弹幕面板: 列表、设置、导入都是这台设备的
+            if (tablet.fullScreen && player !is TvRemotePlayer) {
                 TabletBarButton(AniIcons.SubtitleGear, stringResource(Lang.episode_danmaku), sizes) {
                     tablet.toggle(TabletSidePanel.DANMAKU)
                 }
@@ -878,6 +895,11 @@ private fun TabletDanmakuInput(
         val text = danmakuEditorState.text.trim()
         if (text.isEmpty() || isSending) return@send
         scope.launch {
+            // 遥控模式: 发给电视
+            (vm.player as? TvRemotePlayer)?.let { tv ->
+                if (danmakuEditorState.sendToTv(tv, text, toaster, sendFailedText)) overlay.danmakuInputExpanded = false
+                return@launch
+            }
             val failure = danmakuEditorState.post(
                 DanmakuContent(
                     vm.player.currentPositionMillis.value,

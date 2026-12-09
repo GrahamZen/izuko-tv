@@ -270,8 +270,12 @@ internal fun SettingsScope.CloudDriveGroup(state: CloudDriveGroupState) {
     }
 }
 
+/**
+ * 网盘扫码登录弹窗: 照 [state] 画 (二维码、过期倒计时、各步的说明); 平板与手机上点码唤起这台设备上的网盘 App 确认 ([mobileOpen]).
+ * 设置页登录这台设备的网盘; 手机遥控电视时同一个弹窗登录电视的网盘 (状态由电视给, 见 ui-tv 的 TvRemoteDriveLogin).
+ */
 @Composable
-private fun CloudDriveQrLoginDialog(
+fun CloudDriveQrLoginDialog(
     state: CloudDriveQrLoginState,
     driveName: String,
     appName: String,

@@ -109,6 +109,7 @@ import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
 import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.TvPlayerChromeItem
 import me.him188.ani.app.domain.player.VideoLoadingState
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.ui.danmaku.DanmakuEditorState
 import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
 import me.him188.ani.app.ui.foundation.LocalTvPlayPauseHandler
@@ -139,6 +140,10 @@ import me.him188.ani.app.ui.subject.episode.tv.source.PrewarmTvSourcePanelView
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.subject.episode.tv.source.TvPlayerSourcePanel
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletBelowVideo
+import me.him188.ani.app.ui.subject.episode.tv.remote.rememberTvRemoteVolumeLevel
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteHandoffEffect
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoBackdrop
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoStatus
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletEpisodeStill
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletLandscapeLock
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerBackKeys
@@ -294,13 +299,19 @@ fun TvEpisodeScreenContent(
     } else {
         null
     }
-    // 平板模式画面上的纵向拖动 (左亮度 / 右音量, 见 TabletLevelGestures)
-    val levelGestures = if (tablet != null) rememberTabletLevelGestures() else null
+    // 平板模式画面上的纵向拖动 (左亮度 / 右音量, 见 TabletLevelGestures); 遥控模式下只有右边调电视的音量
+    val levelGestures = if (tablet != null) {
+        rememberTabletLevelGestures(rememberTvRemoteVolumeLevel(vm), brightness = vm.player !is TvRemotePlayer)
+    } else {
+        null
+    }
     // 平板模式的系统小窗 (见 TabletPictureInPicture)
-    val pictureInPicture = if (tablet != null) rememberTabletPictureInPicture(vm) else null
+    val pictureInPicture = if (tablet != null && vm.player !is TvRemotePlayer) rememberTabletPictureInPicture(vm) else null
+    // 开着播放页切换「播放到电视」时新页从这里接过进度 (见 TvRemoteHandoff)
+    TvRemoteHandoffEffect(vm)
     // 平板模式的「打开时先不播放」: 停着时视频框里是剧照 + 正中一颗播放键 (见 TabletStartHold)
     if (tablet != null) TabletStartHoldEffects(vm, page.episodePresentation.episodeId)
-    val startHeld = tablet != null && rememberTabletStartHeld(vm, page.episodePresentation.episodeId)
+    val startHeld = tablet != null && vm.player !is TvRemotePlayer && rememberTabletStartHeld(vm, page.episodePresentation.episodeId)
     // 平板模式全屏时锁横屏 (竖着拿点全屏也转成横的, 见 TabletLandscapeLock); 小窗里不锁
     if (tablet != null) TabletLandscapeLock(tablet.fullScreen && pictureInPicture?.occupiesWindow != true)
     val seekFlash = remember { TvSeekFlashState() }
@@ -404,7 +415,8 @@ fun TvEpisodeScreenContent(
     // 拖拽预览浮窗的画面位 (小圆点上方): 画面停着时由主播放器把预览位置的画面画进来, 不另开解码器取缩略图 (见 PlayerSeekPreviewState);
     // 设置成画在全屏上或开着隧道播放 (seekPreviewOnFullScreen) 时预览画面直接出在全屏上, 浮窗只显示时间. 边播边选时主播放器腾不出来, 浮窗只显示时间.
     // 尊重"显示视频帧预览"设置项 (与手机端同一个开关): 关掉后浮窗只剩时间文本.
-    val seekPreview = rememberTvSeekPreview(vm, enabled = vm.videoScaffoldConfig.enableFramePreview)
+    // 遥控模式下手机上没有视频可解预览画面
+    val seekPreview = rememberTvSeekPreview(vm, enabled = vm.videoScaffoldConfig.enableFramePreview && vm.player !is TvRemotePlayer)
 
     val progressSliderState = rememberMediaProgressSliderState(
         vm.player,
@@ -1786,6 +1798,7 @@ fun TvEpisodeScreenContent(
                 val subtitleObstructionTop = remember(overlay) { { overlay.subtitleObstructionTopPx() } }
                 TvDanmakuAroundVideo(
                     danmaku = {
+                        if (vm.player is TvRemotePlayer) return@TvDanmakuAroundVideo // 遥控模式: 弹幕在电视上
                         // 拖动预览画在全屏上时藏起来: 弹幕停在开始拖的那一刻, 盖在预览位置的画面上对不上.
                         // 弹幕层不随控件挪: 控件 (平板的顶栏与渐变底) 画在它上面, 开关控件时弹幕原地不动
                         TraceSection("Izuko:Player/Danmaku") {
@@ -1798,6 +1811,8 @@ fun TvEpisodeScreenContent(
                         }
                     },
                     video = {
+                        // 遥控模式: 画面在电视上, 这里铺剧照 (见 TvRemoteVideo)
+                        if (tvRemoteVideoBackdrop(vm, page.episodePresentation.episodeId, Modifier.matchParentSize())) return@TvDanmakuAroundVideo
                         // 视频面: 独立稳定槽位, 覆盖层任何变化不触碰. 控制层在场时底部字幕挪到它上面
                         CompositionLocalProvider(LocalSubtitleObstructionTop provides subtitleObstructionTop) {
                             TraceSection("Izuko:Player/VideoPlayer") {
@@ -1837,6 +1852,8 @@ fun TvEpisodeScreenContent(
                 // 状态读在 graphicsLayer 的 lambda 里: 直接读会让整个播放器界面随反馈的出现/消失重组
                 // 主播放器解预览画面时 (见 PlayerSeekPreviewState) 每挪一步都要重新缓冲一下, 取消后跳回原处也要缓冲一下 (全屏停着的就是原处的画面), 都不报
                 TraceSection("Izuko:Player/LoadingLayer") {
+                    // 遥控模式: 写电视此刻的情况 (见 TvRemoteVideo)
+                    if (tvRemoteVideoStatus(vm, page.episodePresentation.episodeId, overlay.layer == TvPlayerLayer.CONTROLS, Modifier.align(Alignment.Center))) return@TraceSection
                     TvPlayerLoadingLayer(
                         vm,
                         // 「按 ▲ 选择数据源」是遥控器的说法; 平板上数据源在画面右上角

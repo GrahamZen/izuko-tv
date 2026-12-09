@@ -95,6 +95,8 @@ import me.him188.ani.app.ui.subject.details.sections.episodeMetaText
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSourceSummary
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSourcePanel
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 import me.him188.ani.app.ui.subject.episode.list.gridSpecialEpisodes
 import org.jetbrains.compose.resources.stringResource
@@ -142,6 +144,7 @@ internal fun TabletSideColumn(
                 Column(Modifier.fillMaxSize()) {
                     // 离顶 12dp; 贴着屏幕顶边时是离状态栏下沿 12dp (电量图标会压在卡片上沿, 见 LocalTabletTopInset)
                     TabletSourceSummaryCard(
+                        vm,
                         page,
                         tablet,
                         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp + LocalTabletTopInset.current),
@@ -163,7 +166,9 @@ internal fun TabletSideColumn(
  * 整张卡外面按卡片自己的圆角铺一层玻璃色 (透出整页的模糊底, 同详情页的胶囊), 形状同上游, 不叠出深浅.
  */
 @Composable
-internal fun TabletSourceSummaryCard(page: EpisodePageState, tablet: TabletPlayerState, modifier: Modifier = Modifier) {
+internal fun TabletSourceSummaryCard(vm: EpisodeViewModel, page: EpisodePageState, tablet: TabletPlayerState, modifier: Modifier = Modifier) {
+    // 遥控模式: 写电视选中的数据源
+    if (tvRemoteSourceSummary(vm, onClick = { tablet.toggle(TabletSidePanel.SOURCES) }, modifier)) return
     Box(modifier.clip(CardDefaults.shape).background(glassContainerColor())) {
         MaterialTheme(
             colorScheme = MaterialTheme.colorScheme.copy(
@@ -200,7 +205,9 @@ private fun TabletPanelContent(
             onPicked = { if (tablet.fullScreen) tablet.closeShown() },
         )
 
-        TabletSidePanel.SOURCES -> TabletSourcePanel(vm, page, tablet, onClose = { tablet.closeShown() })
+        TabletSidePanel.SOURCES -> if (!tvRemoteSourcePanel(vm, tablet, onClose = { tablet.closeShown() })) { // 遥控模式: 同一个面板, 照电视的数据
+            TabletSourcePanel(vm, page, tablet, onClose = { tablet.closeShown() })
+        }
 
         TabletSidePanel.DETAILS -> TabletDetailsPanel(vm, onClose = { tablet.closeShown() })
 
