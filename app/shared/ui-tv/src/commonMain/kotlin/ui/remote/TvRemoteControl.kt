@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,6 +67,7 @@ import me.him188.ani.app.ui.foundation.playback.PlayingCacheInfo
 import me.him188.ani.app.ui.foundation.playback.RetainedPlaybackSessionInfo
 import me.him188.ani.app.ui.main.TvUpNextStore
 import me.him188.ani.app.ui.notice.attachTabletSystemNotices
+import me.him188.ani.app.ui.subject.episode.tvRemoteSessionCode
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
@@ -589,6 +591,10 @@ object TvRemoteControl {
     @Volatile
     var playbackSessionProvider: (() -> RetainedPlaybackSessionInfo?)? = null
 
+    /** 关掉保留会话 (手机上「关闭」了跟着电视的会话, 见 [closePlayer]); TV 根组合登记, 在主线程调. */
+    @Volatile
+    var playbackSessionCloser: (() -> Unit)? = null
+
     /** 保留会话进行到哪一步了 (同电视侧边栏图标与动作面板顶行的判据); TV 根组合登记. 手机卡片上显示「已就绪」等. */
     @Volatile
     var playbackStatusProvider: (() -> PlaybackSessionStatus?)? = null
@@ -837,8 +843,8 @@ object TvRemoteControl {
             },
             // 手机授权完经 Worker 跳回来的那一跳带不了 token, 见 RemoteAccount.relayReturn
             publicHandlers = mapOf(BangumiOAuthRelay.RETURN_PATH to RemoteAccount::relayReturn),
-            // 发给手机的视频文件 (见 RemoteFileStream): 一路播放能持续很久, 不当成卡住的请求
-            isStreaming = { it.startsWith(RemoteMirror.FILE_PATH + "/") },
+            // 发给手机的视频文件 (见 RemoteFileStream): 一路播放能持续很久, 不当成卡住的请求; 手机遥控的长轮询同样 (见 RemotePhonePlayback.awaitChange)
+            isStreaming = { it.startsWith(RemoteMirror.FILE_PATH + "/") || it == RemotePhonePlayback.PATH_WAIT },
         )
         val s = try {
             create(fixedPort)
@@ -898,7 +904,7 @@ object TvRemoteControl {
     private fun handle(request: LanHttpRequest): LanHttpResponse {
         val path = request.path
         // 状态轮询每秒一次, 不在这里枚举网卡; 其余请求 (打开页面 / 各种提交) 顺带确认手机手里的地址就是当前 IP
-        if (path != PATH_PLAYER_STATE && path != PATH_SEARCH_RESULTS && path != PATH_NOTICE && path != PATH_ACCOUNT &&
+        if (path != PATH_PLAYER_STATE && path != RemotePhonePlayback.PATH_WAIT && path != PATH_SEARCH_RESULTS && path != PATH_NOTICE && path != PATH_ACCOUNT &&
             path != "api/diag" && // 录制期间每秒读一次状态, 别给被测的电视添活
             !path.startsWith("api/cache") && path != "api/img" && path != "api/source-icon" && // 转发的图一屏几十张, 同样不枚举
             !path.startsWith(RemoteMirror.FILE_PATH) // 发视频时播放器一集要几十次 Range 请求
@@ -937,9 +943,11 @@ object TvRemoteControl {
                 ),
             )
             path == PATH_PLAYER_STATE && get -> playerState(request)
+            path == RemotePhonePlayback.PATH_WAIT && get -> playerState(request, longPoll = true)
             path == PATH_PLAYER_SELECT && post -> json(selectMedia(request))
             path == PATH_PLAYER_CACHE && post -> json(cacheCandidate(request))
             path == PATH_PLAYER_OPEN && post -> json(openPlayer())
+            path == PATH_PLAYER_CLOSE && post -> json(closePlayer(request))
             path == PATH_PLAYER_UPNEXT && post -> json(playUpNext())
             path == PATH_PLAYER_REQUEST && post -> json(updateRequest(request))
             path == PATH_PLAYER_REFETCH && post -> json(refetchSources())
@@ -961,6 +969,12 @@ object TvRemoteControl {
             path == PATH_PLAYER_FULL_SEARCH && post -> json(searchAllSources())
             path == PATH_PLAYER_CONTROL && post -> json(control(request))
             path == PATH_PLAYER_EPISODE && post -> json(switchEpisode(request))
+            path == RemotePhonePlayback.PATH_PLAY && post -> json(RemotePhonePlayback.play(request, navigator, scope))
+            path == RemotePhonePlayback.PATH_SOURCES && get -> json(RemotePhonePlayback.sources(player, request))
+            path == RemotePhonePlayback.PATH_SOURCE_RESTART && post -> json(RemotePhonePlayback.restartSource(player, request))
+            path == RemotePhonePlayback.PATH_SOURCE_CAPTCHA && post -> json(RemotePhonePlayback.captcha(player, request))
+            // 手机遥控模式的「手动查找」, 见 RemotePhoneManualBrowse
+            RemotePhoneManualBrowse.handles(path) -> RemotePhoneManualBrowse.handle(player, request, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             path == PATH_PLAYER_DETAILS && post -> json(openDetails(request))
             // 弹幕 (开关 / 偏移 / 手动匹配) 与音轨字幕轨, 见 RemotePlayerExtras
             (post && (path.startsWith("api/player/danmaku/") || path == "api/player/track" ||
@@ -1265,9 +1279,44 @@ object TvRemoteControl {
         }
     }
 
-    private fun playerState(request: LanHttpRequest): LanHttpResponse {
+    /** @param longPoll 手机遥控的长轮询: 电视这边跟手机手上的一样时先不回, 见 [RemotePhonePlayback.awaitChange] */
+    private fun playerState(request: LanHttpRequest, longPoll: Boolean = false): LanHttpResponse {
+        if (longPoll) {
+            RemotePhonePlayback.awaitChange(
+                request,
+                contentVersion = { playerContent(request, player).toString().hashCode().toString() },
+                playback = { player?.playbackJson()?.let(RemotePhonePlayback::withKey) },
+            )
+        }
         val handle = player
-        val content = if (handle != null) {
+        val content = playerContent(request, handle)
+        val version = content.toString().hashCode().toString()
+        // 播放状态每次都附上, 但不参与版本号 (位置每秒都变, 见 RemotePlayerHandle.playbackJson)
+        // 手机上「播放信息」展开着才带 stats=1: 这时电视才开始采集 (见 RemotePlayerHandle.statsWanted)
+        val wantStats = request.queryParam("stats") == "1"
+        if (wantStats) handle?.requestStats()
+        val playback = handle?.playbackJson(includeStats = wantStats)?.let(RemotePhonePlayback::withKey)
+        if (handle != null && playback != null) logPositionJump(handle, playback)
+        val body = if (request.queryParam("v") == version) {
+            buildJsonObject {
+                put("v", version)
+                put("same", true)
+                if (playback != null) put("playback", playback)
+            }
+        } else {
+            val extra = buildMap {
+                put("v", JsonPrimitive(version))
+                put("device", JsonPrimitive(RemotePhonePlayback.deviceName(appContext))) // 手机「电视」页写的名字
+                if (playback != null) put("playback", playback)
+            }
+            JsonObject(content + extra)
+        }
+        return jsonResponse(body)
+    }
+
+    /** `api/player` 里除了播放进度以外的整份状态 (参与版本号 `v`). */
+    private fun playerContent(request: LanHttpRequest, handle: RemotePlayerHandle?): JsonObject =
+        if (handle != null) {
             // 网页上的下拉筛选与「显示被排除的」随轮询带过来 (空 = 不筛), 见 RemoteMediaFilter
             val filter = RemoteMediaFilter(
                 resolution = request.queryParam("res")?.takeIf { it.isNotEmpty() },
@@ -1302,28 +1351,6 @@ object TvRemoteControl {
                 }
             }
         }
-        val version = content.toString().hashCode().toString()
-        // 播放状态每次都附上, 但不参与版本号 (位置每秒都变, 见 RemotePlayerHandle.playbackJson)
-        // 手机上「播放信息」展开着才带 stats=1: 这时电视才开始采集 (见 RemotePlayerHandle.statsWanted)
-        val wantStats = request.queryParam("stats") == "1"
-        if (wantStats) handle?.requestStats()
-        val playback = handle?.playbackJson(includeStats = wantStats)
-        if (handle != null && playback != null) logPositionJump(handle, playback)
-        val body = if (request.queryParam("v") == version) {
-            buildJsonObject {
-                put("v", version)
-                put("same", true)
-                if (playback != null) put("playback", playback)
-            }
-        } else {
-            val extra = buildMap {
-                put("v", JsonPrimitive(version))
-                if (playback != null) put("playback", playback)
-            }
-            JsonObject(content + extra)
-        }
-        return jsonResponse(body)
-    }
 
     private fun selectMedia(request: LanHttpRequest): JsonObject {
         val handle = player ?: return result(false, tr("电视当前不在播放页"))
@@ -1492,6 +1519,64 @@ object TvRemoteControl {
         return RemotePlayResult.Opened
     }
 
+    /**
+     * 手机上「关闭」了跟着电视的会话 (手机上显示的就是电视此刻的样子, 关掉就是不看了): 电视也关掉播放器 —— 在播放页就退出播放页
+     * (连同压在它上面的页面), 等它退场、会话留到后台后连后台会话一起关 (同电视动作面板上关掉后台播放)。不把 Ani 叫到前台。
+     * 手机带着它看到的那一集 (`subject` / `episode`): 电视此刻播的 (前台播放页, 没有就是后台会话) 不是这一集时什么都不动, 回不是这一集
+     * (两边一时对不上时, 别关掉别人正在看的); 动手之前在主线程上再核对一次。关完了才回: 播放页没退出、会话换了都回没关。
+     */
+    private fun closePlayer(request: LanHttpRequest): JsonObject {
+        val f = request.formFields()
+        val want = f["subject"]?.toIntOrNull()?.let { it to f["episode"]?.toIntOrNull() }
+        if (foregroundPlayer == null && playbackSessionProvider?.invoke() == null) return result(false, tr("电视上没有正在播放的内容"))
+        val nav = navigator
+        val outcome = runBlocking {
+            withContext(Dispatchers.Main) {
+                val fg = foregroundPlayer
+                val session = playbackSessionProvider?.invoke()
+                val playing = fg?.let { it.vm.subjectId to it.currentEpisodeId } ?: session?.let { it.subjectId to it.episodeId }
+                    ?: return@withContext CloseOutcome.NothingPlaying
+                if (want != null && (playing.first != want.first || (want.second != null && playing.second != want.second))) {
+                    logger.info { "Remote close: the TV is on subject ${playing.first} episode ${playing.second}, not ${want.first} ${want.second}: leaving it" }
+                    return@withContext CloseOutcome.NotThisOne
+                }
+                if (fg != null) {
+                    val page = nav?.let { n -> runCatching { n.backStack.lastOrNull { it is NavRoutes.EpisodeDetail } }.getOrNull() }
+                    if (nav == null || page == null) {
+                        logger.warn { "Remote close: the player page is not in the back stack, leaving it" }
+                        return@withContext CloseOutcome.Failed
+                    }
+                    nav.popBackStack(page, inclusive = true)
+                    // 播放页的组合退场后会话才留到后台 (见 RetainedPlaybackSessionHolder.onPageDisposed); 退场前关会拆掉它正用着的会话
+                    val left = withTimeoutOrNull(PAGE_EXIT_WAIT) {
+                        while (foregroundPlayer != null) delay(50)
+                    }
+                    if (left == null) {
+                        logger.warn { "Remote close: the player page did not leave within $PAGE_EXIT_WAIT, keeping the session" }
+                        return@withContext CloseOutcome.Failed
+                    }
+                }
+                // 等播放页退场的这一会儿后台会话可能换成了别的一集: 关之前再核对一次
+                val retained = playbackSessionProvider?.invoke()
+                if (retained != null && (retained.subjectId to retained.episodeId) != playing) {
+                    logger.info { "Remote close: the retained session is now subject ${retained.subjectId} episode ${retained.episodeId}: leaving it" }
+                    return@withContext CloseOutcome.NotThisOne
+                }
+                playbackSessionCloser?.invoke()
+                logger.info { "Remote close: closed the player (was on the player page: ${fg != null})" }
+                CloseOutcome.Closed
+            }
+        }
+        return when (outcome) {
+            CloseOutcome.Closed -> result(true, tr("已关闭电视上的播放"))
+            CloseOutcome.NothingPlaying -> result(false, tr("电视上没有正在播放的内容"))
+            CloseOutcome.NotThisOne -> result(false, tr("电视上播的已经不是这一集，没有关闭"))
+            CloseOutcome.Failed -> result(false, tr("电视上的播放页没能退出，没有关闭"))
+        }
+    }
+
+    private enum class CloseOutcome { Closed, NothingPlaying, NotThisOne, Failed }
+
     private fun openPlayer(): JsonObject {
         if (foregroundPlayer != null) return result(true, tr("电视已在播放页"))
         val session = playbackSessionProvider?.invoke() ?: return result(false, tr("电视上没有正在播放的内容"))
@@ -1541,6 +1626,8 @@ object TvRemoteControl {
             put("kind", kind)
             put("label", label)
             put("text", text)
+            // 手机上接电视的会话照这几项写它面板上的那一行
+            tvRemoteSessionCode(status).forEach { (key, value) -> put(key, value) }
         }
     }
 
@@ -1615,12 +1702,14 @@ object TvRemoteControl {
     /** 要电视界面才能做的网页操作 (让电视换页面): 界面不在时先拉起 Ani, 见 [awaitUi]. */
     private val UI_PATHS = setOf(
         PATH_SEARCH, PATH_SEARCH_PLAY, PATH_SEARCH_OPEN, PATH_PLAYER_OPEN, PATH_PLAYER_UPNEXT, PATH_PLAYER_DETAILS,
-        "api/history/open", "api/history/play", "api/caches/play", "api/caches/open",
+        "api/history/open", "api/history/play", "api/caches/play", "api/caches/open", RemotePhonePlayback.PATH_PLAY,
     )
 
     /** 播放器上的操作: Ani 不在前台时先叫回来, 见 [awaitFront]. 评论 / 评分 / 收藏不算 (不用看电视). 弹幕另按前缀 api/player/danmaku/ */
     private val PLAYER_FRONT_PATHS = setOf(
         PATH_PLAYER_CONTROL, PATH_PLAYER_SELECT, PATH_PLAYER_EPISODE, PATH_PLAYER_REQUEST, "api/player/track",
+        RemotePhonePlayback.PATH_SOURCE_CAPTCHA, // 验证页开在电视上
+        RemotePhoneManualBrowse.PATH_PLAY,
     )
 
     /**
@@ -1660,6 +1749,10 @@ object TvRemoteControl {
     private const val PATH_PLAYER_SELECT = "api/player/select"
     private const val PATH_PLAYER_CACHE = "api/player/cache"
     private const val PATH_PLAYER_OPEN = "api/player/open"
+    private const val PATH_PLAYER_CLOSE = "api/player/close"
+
+    /** 关掉播放器时最多等播放页退场多久 (见 closePlayer) */
+    private val PAGE_EXIT_WAIT = 3.seconds
     private const val PATH_PLAYER_UPNEXT = "api/player/upnext"
     private const val PATH_PLAYER_REQUEST = "api/player/request"
     private const val PATH_PLAYER_REFETCH = "api/player/refetch"
