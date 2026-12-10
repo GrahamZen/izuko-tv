@@ -4,6 +4,7 @@ import UIKit
 final class NowPlayingAccessoryView: UIView {
     var onTap: (() -> Void)?
     var onPlayPause: (() -> Void)?
+    var onLongPress: (() -> Void)?
 
     private let art = UIImageView()
     private let titleLabel = UILabel()
@@ -48,12 +49,24 @@ final class NowPlayingAccessoryView: UIView {
             row.topAnchor.constraint(equalTo: topAnchor),
             row.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        // 按住开动作面板 (震一下); 点按要等按住落空才算
+        let long = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
+        long.minimumPressDuration = 0.4
+        addGestureRecognizer(long)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.require(toFail: long)
+        addGestureRecognizer(tap)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func tapped() { onTap?() }
+
+    @objc private func longPressed(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        onLongPress?()
+    }
 
     /// 试验用: 有值时副标题写它 (滚动视图滚到哪), 盖过 Compose 给的那句。
     private var debugText: String?

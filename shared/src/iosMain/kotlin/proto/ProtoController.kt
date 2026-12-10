@@ -22,6 +22,9 @@ interface NativeBar {
 
     /** 收起底栏的喂法 (试验): 0 推偏移、1 跟手势、2 原生列表、3 包住页面 (见 RootViewController.swift)。 */
     fun collapseModeChanged(mode: Int)
+
+    /** 动作面板从常驻条长出来、盖住它时藏起常驻条 (连同系统的玻璃外壳), 标签栏压暗; 缩回去时再露出来。同 Izuko 的 PlatformPhoneTabBar.setAccessoryHidden。 */
+    fun setAccessoryHidden(hidden: Boolean)
 }
 
 /** Compose 这边: 原生那层点了哪个标签、点了常驻条与播放键, 经这里告诉页面。 */
@@ -31,8 +34,20 @@ class ProtoController(private val nativeBar: NativeBar) {
     internal var playing by mutableStateOf(false)
     internal var collapseMode by mutableIntStateOf(0)
 
+    /** 按住常驻条: 动作面板从它长出来 (常驻条在 Compose 页面里的位置, 点); null = 没开 */
+    internal var morph by mutableStateOf<MorphRequest?>(null)
+
+    /** 面板开着时点了标签栏: 加一, 面板看到就收起 */
+    internal var morphDismiss by mutableIntStateOf(0)
+
     fun selectTab(index: Int) {
         tab = index
+        if (morph != null) morphDismiss++
+    }
+
+    /** 按住常驻条: [x] [y] [width] [height] 是它在 Compose 页面里的位置与大小 (点)。 */
+    fun accessoryLongPressed(x: Double, y: Double, width: Double, height: Double) {
+        morph = MorphRequest(x, y, width, height)
     }
 
     /** 原生那层自己切回了某种喂法 (原生列表顶上的「回到」按钮)。 */
@@ -55,3 +70,6 @@ class ProtoController(private val nativeBar: NativeBar) {
 
     fun viewController(): UIViewController = ComposeUIViewController { ProtoApp(this, nativeBar) }
 }
+
+/** 常驻条在 Compose 页面里的位置与大小 (点) */
+internal class MorphRequest(val x: Double, val y: Double, val width: Double, val height: Double)

@@ -69,6 +69,12 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
             tabs.tabBarMinimizeBehavior = .onScrollDown
             accessoryView.onTap = { [weak self] in self?.controller.accessoryTapped() }
             accessoryView.onPlayPause = { [weak self] in self?.controller.playPauseTapped() }
+            accessoryView.onLongPress = { [weak self] in
+                guard let self else { return }
+                // 动作面板从常驻条长出来: 报常驻条在 Compose 页面里的位置与大小 (点), 同 Izuko
+                let frame = self.accessoryView.convert(self.accessoryView.bounds, to: self.composeView)
+                self.controller.accessoryLongPressed(x: Double(frame.minX), y: Double(frame.minY), width: Double(frame.width), height: Double(frame.height))
+            }
             let acc = UITabAccessory(contentView: accessoryView)
             accessory = acc
             tabs.bottomAccessory = acc
@@ -151,6 +157,26 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
 
     func nowPlayingChanged(title: String, subtitle: String, playing: Bool) {
         accessoryView.update(title: title, subtitle: subtitle, playing: playing)
+    }
+
+    func setAccessoryHidden(hidden: Bool) {
+        // 同 Izuko 的 NativePhoneTabBar: 连同系统给的玻璃外壳一起藏 (只找常驻条自己那几层, 标签栏不藏); 标签栏压暗
+        accessoryShell().alpha = hidden ? 0 : 1
+        UIView.animate(withDuration: 0.2) { self.tabs.tabBar.alpha = hidden ? 0.45 : 1 }
+    }
+
+    /// 常驻条连同包着它的玻璃: 从内容往上找, 只要还是常驻条那么大 (高不过它的 1.6 倍、宽不过 1.2 倍) 就算它的外壳, 最外面那层就是。
+    private func accessoryShell() -> UIView {
+        let size = accessoryView.bounds.size
+        var shell: UIView = accessoryView
+        var view = accessoryView.superview
+        while let candidate = view, candidate !== tabs.view {
+            let s = candidate.bounds.size
+            if s.height > size.height * 1.6 || s.width > size.width * 1.2 { break }
+            shell = candidate
+            view = candidate.superview
+        }
+        return shell
     }
 
     func collapseModeChanged(mode: Int32) {

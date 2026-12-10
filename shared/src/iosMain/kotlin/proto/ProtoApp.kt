@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private val TAB_NAMES = listOf("首页", "追番", "我的")
 
@@ -77,10 +79,12 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
     LaunchedEffect(Unit) { c.pushNowPlaying() }
     val hideBar = detail != null || (c.panelOpen && !panelKeepsBar)
     LaunchedEffect(hideBar) { bar.barHiddenChanged(hideBar) }
+    // 页面这一层是糊的来源: 从常驻条长出来的面板 (MorphPanel) 糊它
+    val hazeState = rememberHazeState()
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0E0E11))) {
         val tab = c.tab
-        key(tab) {
+        Box(Modifier.fillMaxSize().hazeSource(hazeState)) { key(tab) {
             val state = listStates[tab]
             val connection = remember(tab) {
                 object : NestedScrollConnection {
@@ -111,7 +115,7 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                             Chip("进详情页") { detail = tab }
                             Chip("Compose 弹窗") { dialog = true }
                         }
-                        BasicText("收起底栏的喂法 (往下滚看底栏收不收):", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
+                        BasicText("按住常驻条: 动作面板从它长出来 (玻璃同常驻条)。收起底栏的喂法 (往下滚看底栏收不收):", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("A 推偏移", "B 跟手势", "C 原生列表", "D 包住页面").forEachIndexed { i, name ->
                                 Chip(name, selected = c.collapseMode == i) {
@@ -124,6 +128,11 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                 }
                 items(40) { i -> Card(tab, i) }
             }
+        } }
+
+        // 按住常驻条: 动作面板从它长出来, 用常驻条那块玻璃 (见 MorphPanel)
+        c.morph?.let { request ->
+            key(request) { MorphPanel(request, hazeState, bar, c.morphDismiss, onClosed = { c.morph = null }) }
         }
 
         // 动作面板的替身: Compose 画的底部面板
