@@ -1717,4 +1717,10 @@
     <string name="tv_settings_form_trackers_entry_stale">%1$s: couldn’t fetch this time (%2$s); still using the %4$d fetched %3$s</string>
     <string name="tv_settings_form_trackers_entry_failed">%1$s: couldn’t fetch (%2$s)</string>
     <string name="tv_settings_form_trackers_empty_list">it has no trackers</string>
+    <!-- 建下载时视频地址那边明确拒绝的原因 (缓存页添加下载失败、订阅) -->
+    <string name="download_rejection_region_denied">The video server blocks access from this region</string>
+    <string name="download_rejection_forbidden">The video server denied access</string>
+    <string name="download_rejection_not_found">The video link is no longer available</string>
+    <string name="download_rejection_certificate_untrusted">This device doesn’t trust the video server’s certificate</string>
+    <string name="downloads_create_failed_cause">%1$s. Try another release.</string>
 </resources>

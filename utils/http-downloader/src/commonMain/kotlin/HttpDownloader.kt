@@ -118,6 +118,12 @@ interface HttpDownloader : AutoCloseable {
     suspend fun remove(downloadId: DownloadId): Boolean
 
     /**
+     * [downloadId] 那一条建任务时 ([downloadWithId] 返回 `null`) 视频地址那边明确拒绝的原因 (见 [DownloadRejection]); 不是被拒的、没有这一条为 `null`.
+     * 只在内存里 (不进持久化的 [DownloadState]), [remove] 时一起清掉.
+     */
+    suspend fun creationRejectionOf(downloadId: DownloadId): DownloadRejection? = null
+
+    /**
      * Gets the current state of a download by ID.
      */
     suspend fun getState(downloadId: DownloadId): DownloadState?
