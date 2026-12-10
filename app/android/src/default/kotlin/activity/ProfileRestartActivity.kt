@@ -37,6 +37,8 @@ import me.him188.ani.app.platform.ProfileSwitchFrameDrawable
  * 画面接力 (见 [ProfileSwitchFrame]): 主题透明, 系统不给它画启动窗口, 下面选人页定格的那一帧一直露着; 自己把同一帧画上屏、系统确实显示出来之后 (见 WhenShown)
  * 才结束主进程, 再打开同样透明的落地页 [ProfileSwitchLandingActivity] (在新的主进程里, 进程初始化期间露着的仍是这里的这一帧).
  * 自己不 finish: 落地页打开主界面时带着 CLEAR_TASK, 连同这里一起清掉, 在主界面画出第一帧之前这一帧一直在屏上.
+ * 兜底 ([fallback]) 只在这一页露在最上面时计时: 落地页盖上来 (新进程在起) 就撤掉, 新进程起不来、落地页没了这一页重新露出来时再计;
+ * 不然新进程起得慢 (Shield 上十几秒) 时兜底到点和落地页各开一次主界面.
  */
 class ProfileRestartActivity : Activity() {
     private var shown: WhenShown? = null
@@ -69,7 +71,17 @@ class ProfileRestartActivity : Activity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
         window.decorView.postDelayed(fallback, FALLBACK_MILLIS)
+    }
+
+    override fun onPause() {
+        // 落地页盖上来了: 主界面由它开, 这里不再兜底
+        window.decorView.removeCallbacks(fallback)
+        super.onPause()
     }
 
     private fun whenProcessGone(pid: Int, action: () -> Unit) {
