@@ -64,16 +64,20 @@ class TvPlayNextDetection(
  * 对照记录与这一行现在的卡, 认出用户的操作.
  *
  * 记着的行不见了 = 用户移除; 主屏上只能一张张删, 两张以上一下子全没了不算 (见 [TvPlayNextDetection.externalReset]).
- * 记录是别的用户写的时什么都不认 ([TvPlayNextChanges.foreign]).
+ * 记录是别的用户写的时什么都不认 ([TvPlayNextChanges.foreign]). 这一轮读不出这一行 ([existing] 为 null) 时什么都不认、记录不动, 下次读得出再对.
  *
+ * @param existing 这一行现在的卡; null = 读不出 (系统查询没给结果), 不是读到空表
  * @param ignoreAdded 已经认过 / 正在处理的手动卡, 不再算一遍
  */
 fun detectPlayNextChanges(
     record: TvPlayNextRecord,
     currentProfileId: Int,
-    existing: List<TvPlayNextRow>,
+    existing: List<TvPlayNextRow>?,
     ignoreAdded: (rowId: Long) -> Boolean = { false },
 ): TvPlayNextDetection {
+    if (existing == null) {
+        return TvPlayNextDetection(TvPlayNextChanges(emptySet(), emptyMap()), remainingRows = null, externalReset = false)
+    }
     val writer = record.writerProfileId ?: UserProfile.PRIMARY_ID
     if (writer != currentProfileId) {
         return TvPlayNextDetection(TvPlayNextChanges(emptySet(), emptyMap(), foreign = true), remainingRows = null, externalReset = false)
