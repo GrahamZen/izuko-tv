@@ -25,8 +25,7 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     /// 长按常驻条的系统菜单 (开着系统菜单时挂在常驻条上, 见 systemMenuEnabledChanged)。
     private lazy var menuPresenter = AccessoryMenuPresenter(
         controller: controller,
-        artImage: { [weak self] in self?.accessoryView.artImage },
-        shell: { [weak self] in self?.accessoryShell() ?? UIView() }
+        artImage: { [weak self] in self?.accessoryView.artImage }
     )
 
     override func viewDidLoad() {
@@ -201,10 +200,6 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
 
     func accessoryMenuChanged(menu: AccessoryMenu) {
         menuPresenter.update(menu)
-    }
-
-    func menuPreviewModeChanged(mode: Int32) {
-        menuPresenter.previewMode = Int(mode)
     }
 }
 

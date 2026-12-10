@@ -35,9 +35,6 @@ interface NativeBar {
 
     /** 系统菜单里该写什么 (菜单开着时也会推, 原生那层原地刷新)。 */
     fun accessoryMenuChanged(menu: AccessoryMenu)
-
-    /** 系统菜单按下去时那颗「起点」画什么 (试验): 0 系统默认、1 连同常驻条的玻璃外壳、2 只有常驻条里的内容。 */
-    fun menuPreviewModeChanged(mode: Int)
 }
 
 /**
@@ -85,9 +82,6 @@ class ProtoController(private val nativeBar: NativeBar) {
     /** 长按常驻条用系统菜单 (默认) 还是自己画的面板 */
     internal var systemMenu by mutableStateOf(true)
 
-    /** 系统菜单按下去时的起点画什么 (见 NativeBar.menuPreviewModeChanged) */
-    internal var menuPreviewMode by mutableIntStateOf(0)
-
     // 系统菜单里那几样状态 (原型里是假的): 投没投到电视、会话关没关、网络检测结果 (null = 检测中)、后台任务进度 (null = 没有任务)
     private var casting = true
     private var sessionOpen = true
@@ -130,10 +124,10 @@ class ProtoController(private val nativeBar: NativeBar) {
     /** 点了菜单里的某一项 ([AccessoryMenuItem.key]) */
     fun accessoryMenuAction(key: String) {
         when (key) {
-            "playPause" -> if (sessionOpen) playing = !playing else { sessionOpen = true; playing = true }
             "cast" -> casting = !casting
             "close" -> { sessionOpen = false; playing = false }
-            "network" -> checkNetwork()
+            "networkCheck" -> checkNetwork()
+            "network" -> { detailLabel = "设置 · 代理 (菜单里点「网络」进来的)"; detail = tab }
             "task" -> taskProgress = null
             "details" -> { detailLabel = "详情页 (菜单里点「打开详情页」进来的)"; detail = tab }
             "tvPick" -> { detailLabel = "播放到电视 (选电视那一页)"; detail = tab }
@@ -166,12 +160,8 @@ class ProtoController(private val nativeBar: NativeBar) {
             else -> "已暂停"
         }
         val topRow = listOf(
-            // 关掉会话后第一颗是「后台播放」(在后台把这一集起起来, 同常驻条那颗键), 「关掉」变灰
-            when {
-                !sessionOpen -> item("playPause", "后台播放", null, "play.fill")
-                playing -> item("playPause", "暂停", null, "pause.fill")
-                else -> item("playPause", "播放", null, "play.fill")
-            },
+            // 播放暂停不放 (常驻条自己有那颗键); 网络检测点了不收菜单, 结果写在下面「网络」那一项; 没有会话时「关掉」变灰
+            item("networkCheck", "网络检测", null, "arrow.clockwise", keepsOpen = true),
             item("cast", if (casting) "停止投屏" else "投到电视", null, if (casting) "tv.slash" else "tv"),
             item("close", "关掉", null, "xmark", destructive = true, disabled = !sessionOpen),
         )
@@ -181,7 +171,8 @@ class ProtoController(private val nativeBar: NativeBar) {
             item("tvPick", "播放到电视", if (casting) "已连接 192.168.1.20:41992" else "没连电视", "tv.and.mediabox"),
         )
         val status = listOfNotNull(
-            item("network", "网络", network ?: "检测中…", "network", keepsOpen = true),
+            // 点了进设置里的代理那一页 (同电视上长按网络那一行)
+            item("network", "网络", network ?: "检测中…", "network"),
             taskProgress?.let { p -> item("task", "下载新版本", if (p >= 100) "已下好, 点了安装" else "$p%", "arrow.down.circle") },
         )
         nativeBar.accessoryMenuChanged(

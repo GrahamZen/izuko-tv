@@ -3,23 +3,17 @@ import Proto
 
 /// 长按常驻条的系统菜单 (UIContextMenuInteraction, 照 Apple Music): 上面一张预览卡 (点了进详情页), 下面菜单 (顶上一排小按钮、再往下几段)。
 /// 内容由 Compose 那边算好推过来 ([update]); 菜单开着时推来新的就原地刷新 (updateVisibleMenu), 网络检测结果、后台任务进度这类边开着边变的靠它。
-/// 按住的反馈、背景压暗、玻璃、展开动画、震动都是系统的。
+/// 按住的反馈 (按下去时那颗起点用系统默认的)、背景压暗、玻璃、展开动画、震动都是系统的。
 final class AccessoryMenuPresenter: NSObject, UIContextMenuInteractionDelegate {
     private let controller: ProtoController
     private let artImage: () -> UIImage?
-    /// 常驻条连同系统给的玻璃外壳 (按下去时那颗起点用, 见 [previewMode])。
-    private let shell: () -> UIView
     private lazy var interaction = UIContextMenuInteraction(delegate: self)
     private var model: AccessoryMenu?
     private var visible = false
 
-    /// 按下去时那颗起点画什么 (试验): 0 系统默认、1 连同玻璃外壳、2 只有常驻条里的内容。
-    var previewMode = 0
-
-    init(controller: ProtoController, artImage: @escaping () -> UIImage?, shell: @escaping () -> UIView) {
+    init(controller: ProtoController, artImage: @escaping () -> UIImage?) {
         self.controller = controller
         self.artImage = artImage
-        self.shell = shell
     }
 
     func attach(to view: UIView) {
@@ -94,24 +88,6 @@ final class AccessoryMenuPresenter: NSObject, UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration, animator: any UIContextMenuInteractionCommitAnimating) {
         animator.preferredCommitStyle = .dismiss
         animator.addCompletion { [weak self] in self?.controller.accessoryPreviewTapped() }
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        targetedPreview()
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        targetedPreview()
-    }
-
-    /// 按下去、收回来时那颗起点: 常驻条的胶囊 (连同玻璃外壳或只有内容); 0 交给系统。
-    private func targetedPreview() -> UITargetedPreview? {
-        guard previewMode != 0, let content = interaction.view, content.window != nil else { return nil }
-        let view = previewMode == 1 ? shell() : content
-        let parameters = UIPreviewParameters()
-        parameters.visiblePath = UIBezierPath(roundedRect: view.bounds, cornerRadius: view.bounds.height / 2)
-        parameters.backgroundColor = .clear
-        return UITargetedPreview(view: view, parameters: parameters)
     }
 
     private func makePreview() -> UIViewController? {
