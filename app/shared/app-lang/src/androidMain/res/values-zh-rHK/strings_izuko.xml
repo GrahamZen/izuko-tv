@@ -1669,4 +1669,10 @@
     <string name="tv_settings_form_trackers_entry_stale">%1$s：這次沒拉到（%2$s），繼續用 %3$s 拉到的 %4$d 個</string>
     <string name="tv_settings_form_trackers_entry_failed">%1$s：沒拉到（%2$s）</string>
     <string name="tv_settings_form_trackers_empty_list">裏面沒有 tracker</string>
+    <!-- 建下载时视频地址那边明确拒绝的原因 (缓存页添加下载失败、订阅) -->
+    <string name="download_rejection_region_denied">影片伺服器拒絕了目前地區的訪問</string>
+    <string name="download_rejection_forbidden">影片伺服器拒絕了訪問</string>
+    <string name="download_rejection_not_found">影片連結已失效</string>
+    <string name="download_rejection_certificate_untrusted">這部裝置不信任影片伺服器的憑證</string>
+    <string name="downloads_create_failed_cause">%1$s。可以換一個資源再試。</string>
 </resources>
