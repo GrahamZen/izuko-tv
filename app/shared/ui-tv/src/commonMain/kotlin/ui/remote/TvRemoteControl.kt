@@ -626,7 +626,25 @@ object TvRemoteControl {
     @Volatile
     private var foregroundSince = 0L
 
-    internal fun setTvForeground(foreground: Boolean) {
+    /** 开着 (onStart 与 onStop 之间) 的界面有几份, 见 [pageStarted] */
+    private var startedPages = 0
+
+    /**
+     * [TrackTvRemoteForeground] 那一份界面开了: 有一份开着就算在前台. Activity 重建、换人重启时新旧两份界面会交叠 —— 新的先开、旧的后停
+     * (换人重启的新进程起得慢时中转页的兜底与落地页会各开一次主界面, 后开的那份清掉先开的), 只认最后一次开 / 停会把还开着的那份当成不在前台.
+     */
+    internal fun pageStarted() {
+        startedPages++
+        setTvForeground(true)
+    }
+
+    /** [TrackTvRemoteForeground] 那一份界面停了 (或离场): 都停了才算不在前台 */
+    internal fun pageStopped() {
+        startedPages = (startedPages - 1).coerceAtLeast(0)
+        setTvForeground(startedPages > 0)
+    }
+
+    private fun setTvForeground(foreground: Boolean) {
         if (tvForeground != foreground) logger.info {
             if (foreground) "TV app back in foreground"
             else "TV app went to background, restricted by the system: ${tvBackgroundRestricted()}"
@@ -1727,12 +1745,13 @@ object TvRemoteControl {
 /**
  * TV 根组合里调一次: 把 Ani 的界面在不在前台 (Activity 在 onStart 与 onStop 之间) 告诉 Web 控制台. 屏保 (有的屏保是个普通
  * Activity, 直接盖在上面) / 切到别的应用 / 息屏时 Ani 退到后台, 手机上的操作照样生效, 只是电视画面上看不到 —— 网页据此
- * 顶上一条提示, 免得用户以为没反应. 组合离场 (Activity 销毁了, 进程和服务还在) 也算不在前台.
+ * 顶上一条提示, 免得用户以为没反应. 组合离场 (Activity 销毁了, 进程和服务还在) 也算停了; 有一份界面开着就算在前台
+ * (新旧两份交叠时, 见 [TvRemoteControl.pageStarted]).
  */
 @Composable
 fun TrackTvRemoteForeground() {
     LifecycleStartEffect(Unit) {
-        TvRemoteControl.setTvForeground(true)
-        onStopOrDispose { TvRemoteControl.setTvForeground(false) }
+        TvRemoteControl.pageStarted()
+        onStopOrDispose { TvRemoteControl.pageStopped() }
     }
 }
