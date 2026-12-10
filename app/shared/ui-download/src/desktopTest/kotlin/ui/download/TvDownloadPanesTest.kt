@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isFocused
@@ -66,6 +67,7 @@ import me.him188.ani.app.ui.download.subject.SubjectDownloadsContent
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsUiState
 import me.him188.ani.app.ui.download.subject.buildSubjectDownloadItems
 import me.him188.ani.app.ui.foundation.AniUiBehavior
+import me.him188.ani.app.ui.foundation.LONG_CLICK_DURATION_MILLIS
 import me.him188.ani.app.ui.foundation.LONG_PRESS_MIN_HOLD
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
@@ -75,6 +77,8 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_episode_pause_download
 import me.him188.ani.app.ui.lang.cache_episode_resume_download
 import me.him188.ani.app.ui.lang.cache_management_play
+import me.him188.ani.app.ui.lang.cache_management_select_all
+import me.him188.ani.app.ui.lang.cache_management_selected_count
 import me.him188.ani.app.ui.lang.cache_subject_delete
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
 import me.him188.ani.datasources.api.EpisodeSort
@@ -366,6 +370,22 @@ class TvDownloadPanesTest {
         onNodeWithText(text(Lang.cache_management_play)).assertExists()
         // 长按那一次的余波不会点中菜单项, 也不会再触发一次主操作
         runOnIdle { assertEquals(listOf(pausedA.id), resumed) }
+    }
+
+    @Test
+    fun `holding a group selects just that group and keeps the focus on it`() = runAniComposeUiTest {
+        setPage()
+        onNodeWithText("Group A").assertIsFocused()
+        mainClock.autoAdvance = false
+        onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
+        mainClock.advanceTimeBy(LONG_CLICK_DURATION_MILLIS + 100)
+        // 松手落在此刻持焦的那一项上: 焦点被挪到右上角「选择所有」的话会把全部都选上
+        onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithText(runBlocking { getString(Lang.cache_management_selected_count, groupA.entries.size) }).assertExists()
+        onNodeWithText("Group A").assertIsFocused()
+        onNodeWithContentDescription(text(Lang.cache_management_select_all)).assertIsNotFocused()
     }
 
     private companion object {

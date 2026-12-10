@@ -728,14 +728,20 @@ private fun DownloadManagementTopBar(
     // 聚焦的右上角按钮被销毁 -> 焦点丢失. FocusRequester hoist 在上层 (不随 if/else 重建), 绑到
     // 两个分支右上角的 action 按钮上; 模式切换后请求焦点回该按钮, 焦点就不会丢.
     // 跳过首次组合, 避免进页面就抢焦点.
+    // 进选择模式只在按了顶栏「进入选择模式」时挪 (那颗随整排换掉); 在列表里长按一组 / 一集进来的, 焦点留在那一项上:
+    // 挪到「选择所有」的话, 长按松手那一下会落在它上面, 把全部都选上.
     val focusDriven = LocalAniUiBehavior.current.focusDrivenNavigation
     var selectionModeSeen by remember { mutableStateOf(false) }
+    var enteredFromTopBar by remember { mutableStateOf(false) }
     LaunchedEffect(selectionMode) {
         if (!focusDriven) return@LaunchedEffect
         if (!selectionModeSeen) {
             selectionModeSeen = true
             return@LaunchedEffect
         }
+        val fromTopBar = enteredFromTopBar
+        enteredFromTopBar = false
+        if (selectionMode && !fromTopBar) return@LaunchedEffect
         withFrameNanos { } // 等新分支布局完成再请求
         runCatching { actionFocusRequester.requestFocus() }
     }
@@ -785,7 +791,10 @@ private fun DownloadManagementTopBar(
             actions = {
                 val enterSelectionModeText = stringResource(Lang.cache_management_enter_selection_mode)
                 IconButton(
-                    onClick = onEnterSelection,
+                    onClick = {
+                        enteredFromTopBar = true
+                        onEnterSelection()
+                    },
                     enabled = hasEntries,
                     modifier = actionFocusModifier,
                 ) {
