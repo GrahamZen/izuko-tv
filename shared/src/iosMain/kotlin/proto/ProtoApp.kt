@@ -73,11 +73,15 @@ private val White = TextStyle(color = Color.White)
 @Composable
 internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
     val listStates = remember { List(TAB_NAMES.size) { LazyListState() } }
-    var detail by remember { mutableStateOf<Int?>(null) }
     var dialog by remember { mutableStateOf(false) }
     var panelKeepsBar by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { c.pushNowPlaying() }
-    val hideBar = detail != null || (c.panelOpen && !panelKeepsBar)
+    LaunchedEffect(Unit) {
+        c.pushNowPlaying()
+        c.pushMenu()
+        bar.systemMenuEnabledChanged(c.systemMenu)
+        bar.menuPreviewModeChanged(c.menuPreviewMode)
+    }
+    val hideBar = c.detail != null || (c.panelOpen && !panelKeepsBar)
     LaunchedEffect(hideBar) { bar.barHiddenChanged(hideBar) }
     // 页面这一层是糊的来源: 从常驻条长出来的面板 (MorphPanel) 糊它
     val hazeState = rememberHazeState()
@@ -112,10 +116,22 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                             Chip("面板 (不藏)") { panelKeepsBar = true; c.panelOpen = true }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Chip("进详情页") { detail = tab }
+                            Chip("长按: 系统菜单", selected = c.systemMenu) { c.setSystemMenu(true) }
+                            Chip("长按: 自画面板", selected = !c.systemMenu) { c.setSystemMenu(false) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("按下: 系统默认", "连玻璃", "只内容").forEachIndexed { i, name ->
+                                Chip(name, selected = c.menuPreviewMode == i) {
+                                    c.menuPreviewMode = i
+                                    bar.menuPreviewModeChanged(i)
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("进详情页") { c.detailLabel = DETAIL_LABEL; c.detail = tab }
                             Chip("Compose 弹窗") { dialog = true }
                         }
-                        BasicText("按住常驻条: 动作面板从它长出来 (玻璃同常驻条)。收起底栏的喂法 (往下滚看底栏收不收):", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
+                        BasicText("按住常驻条: 系统菜单 (照 Apple Music, 「按下」那排试按下去时的起点画什么) 或自己画的面板。收起底栏的喂法 (往下滚看底栏收不收):", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("A 推偏移", "B 跟手势", "C 原生列表", "D 包住页面").forEachIndexed { i, name ->
                                 Chip(name, selected = c.collapseMode == i) {
@@ -165,7 +181,7 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
             }
         }
 
-        detail?.let { n ->
+        c.detail?.let { n ->
             Box(
                 Modifier.fillMaxSize()
                     .background(Brush.verticalGradient(PALETTE[n % PALETTE.size]))
@@ -173,9 +189,9 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(16.dp),
             ) {
-                Chip("‹ 返回") { detail = null }
+                Chip("‹ 返回") { c.detail = null }
                 BasicText(
-                    "详情页 (推进来的整页)\n底栏应该藏起来",
+                    c.detailLabel,
                     Modifier.align(Alignment.Center),
                     style = White.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
                 )

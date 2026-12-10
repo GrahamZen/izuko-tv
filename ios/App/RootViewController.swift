@@ -22,6 +22,12 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     /// Compose 那一列此刻在不在顶上 (包住页面时据此把外层滚动视图摆回顶上或摆到中间)。
     private var composeAtTop = true
     private var mode = 0
+    /// 长按常驻条的系统菜单 (开着系统菜单时挂在常驻条上, 见 systemMenuEnabledChanged)。
+    private lazy var menuPresenter = AccessoryMenuPresenter(
+        controller: controller,
+        artImage: { [weak self] in self?.accessoryView.artImage },
+        shell: { [weak self] in self?.accessoryShell() ?? UIView() }
+    )
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -182,6 +188,23 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     func collapseModeChanged(mode: Int32) {
         self.mode = Int(mode)
         applyMode()
+    }
+
+    func systemMenuEnabledChanged(enabled: Bool) {
+        accessoryView.setSystemMenu(enabled)
+        if enabled {
+            menuPresenter.attach(to: accessoryView)
+        } else {
+            menuPresenter.detach()
+        }
+    }
+
+    func accessoryMenuChanged(menu: AccessoryMenu) {
+        menuPresenter.update(menu)
+    }
+
+    func menuPreviewModeChanged(mode: Int32) {
+        menuPresenter.previewMode = Int(mode)
     }
 }
 

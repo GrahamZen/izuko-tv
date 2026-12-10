@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ComposeUIViewController
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import platform.UIKit.UIViewController
 
 /**
@@ -25,7 +29,37 @@ interface NativeBar {
 
     /** 动作面板从常驻条长出来、盖住它时藏起常驻条 (连同系统的玻璃外壳), 标签栏压暗; 缩回去时再露出来。同 Izuko 的 PlatformPhoneTabBar.setAccessoryHidden。 */
     fun setAccessoryHidden(hidden: Boolean)
+
+    /** 长按常驻条用系统菜单 ([enabled]) 还是自己画的面板 (MorphPanel)。 */
+    fun systemMenuEnabledChanged(enabled: Boolean)
+
+    /** 系统菜单里该写什么 (菜单开着时也会推, 原生那层原地刷新)。 */
+    fun accessoryMenuChanged(menu: AccessoryMenu)
+
+    /** 系统菜单按下去时那颗「起点」画什么 (试验): 0 系统默认、1 连同常驻条的玻璃外壳、2 只有常驻条里的内容。 */
+    fun menuPreviewModeChanged(mode: Int)
 }
+
+/**
+ * 长按常驻条的系统菜单 (iOS 的 UIContextMenu, 照 Apple Music): 上面一张预览卡 (番名 [title] 与几行小字 [lines], 点了进详情页),
+ * 下面顶上一排小按钮 [topRow] (图标在上、字在下), 再往下几段 [sections] (一项一行, 可带副标题)。
+ */
+class AccessoryMenu(
+    val title: String,
+    val lines: List<String>,
+    val topRow: List<AccessoryMenuItem>,
+    val sections: List<List<AccessoryMenuItem>>,
+)
+
+/** 菜单里的一项 (按 [key] 认; 不叫 id: 到 Swift 那边会被改名成 id_): [symbol] 是 SF Symbols 的名字; [keepsOpen] = 点了菜单不收起 (重新检测这类, 结果在菜单里更新)。 */
+class AccessoryMenuItem(
+    val key: String,
+    val title: String,
+    val subtitle: String?,
+    val symbol: String,
+    val destructive: Boolean,
+    val keepsOpen: Boolean,
+)
 
 /** Compose 这边: 原生那层点了哪个标签、点了常驻条与播放键, 经这里告诉页面。 */
 class ProtoController(private val nativeBar: NativeBar) {
@@ -40,10 +74,121 @@ class ProtoController(private val nativeBar: NativeBar) {
     /** 面板开着时点了标签栏: 加一, 面板看到就收起 */
     internal var morphDismiss by mutableIntStateOf(0)
 
+    /** 打开着的详情页 (第几个标签的); null = 没开 */
+    internal var detail by mutableStateOf<Int?>(null)
+
+    /** 详情页上写的那句 (从哪进来的) */
+    internal var detailLabel by mutableStateOf(DETAIL_LABEL)
+
+    /** 长按常驻条用系统菜单 (默认) 还是自己画的面板 */
+    internal var systemMenu by mutableStateOf(true)
+
+    /** 系统菜单按下去时的起点画什么 (见 NativeBar.menuPreviewModeChanged) */
+    internal var menuPreviewMode by mutableIntStateOf(0)
+
+    // 系统菜单里那几样状态 (原型里是假的): 投没投到电视、会话关没关、网络检测结果 (null = 检测中)、后台任务进度 (null = 没有任务)
+    private var casting = true
+    private var sessionOpen = true
+    private var network: String? = null
+    private var taskProgress: Int? = 45
+    private val scope = MainScope()
+    private var networkJob: Job? = null
+    private var taskJob: Job? = null
+
     fun selectTab(index: Int) {
         tab = index
         if (morph != null) morphDismiss++
     }
+
+    internal fun setSystemMenu(enabled: Boolean) {
+        systemMenu = enabled
+        nativeBar.systemMenuEnabledChanged(enabled)
+    }
+
+    /** 系统菜单要出来了: 网络重新检测, 后台任务开始走进度 (都在菜单开着时更新进去) */
+    fun accessoryMenuWillShow() {
+        checkNetwork()
+        taskJob?.cancel()
+        taskJob = scope.launch {
+            while (true) {
+                delay(500)
+                val p = taskProgress ?: break
+                taskProgress = minOf(p + 3, 100)
+                pushMenu()
+                if (taskProgress == 100) break
+            }
+        }
+        pushMenu()
+    }
+
+    fun accessoryMenuDidHide() {
+        taskJob?.cancel()
+    }
+
+    /** 点了菜单里的某一项 ([AccessoryMenuItem.key]) */
+    fun accessoryMenuAction(key: String) {
+        when (key) {
+            "playPause" -> if (sessionOpen) playing = !playing else { sessionOpen = true; playing = true }
+            "cast" -> casting = !casting
+            "close" -> { sessionOpen = false; playing = false }
+            "network" -> checkNetwork()
+            "task" -> taskProgress = null
+            "details" -> { detailLabel = "详情页 (菜单里点「打开详情页」进来的)"; detail = tab }
+            "tvPick" -> { detailLabel = "播放到电视 (选电视那一页)"; detail = tab }
+        }
+        pushNowPlaying()
+        pushMenu()
+    }
+
+    /** 点了菜单上面的预览卡: 进详情页 (同 Apple Music 点卡片进专辑; 进播放页是直接点常驻条) */
+    fun accessoryPreviewTapped() {
+        detailLabel = "详情页 (点菜单上面的预览卡进来的)"
+        detail = tab
+    }
+
+    private fun checkNetwork() {
+        network = null
+        networkJob?.cancel()
+        networkJob = scope.launch {
+            delay(1500)
+            network = "全部正常 · Bangumi 86 ms"
+            pushMenu()
+        }
+        pushMenu()
+    }
+
+    internal fun pushMenu() {
+        val episode = "第 10 集 · " + when {
+            !sessionOpen -> "接下来播放"
+            playing -> "正在播放"
+            else -> "已暂停"
+        }
+        val topRow = listOf(
+            item("playPause", if (playing) "暂停" else "播放", null, if (playing) "pause.fill" else "play.fill"),
+            item("cast", if (casting) "停止投屏" else "投到电视", null, if (casting) "tv.slash" else "tv"),
+            item("close", "关掉", null, "xmark", destructive = true),
+        )
+        // 相当于 Apple Music 的「前往专辑」
+        val go = listOf(item("details", "打开详情页", "示例番名", "info.circle"))
+        val tv = listOf(
+            item("tvPick", "播放到电视", if (casting) "已连接 192.168.1.20:41992" else "没连电视", "tv.and.mediabox"),
+        )
+        val status = listOfNotNull(
+            item("network", "网络", network ?: "检测中…", "network", keepsOpen = true),
+            taskProgress?.let { p -> item("task", "下载新版本", if (p >= 100) "已下好, 点了安装" else "$p%", "arrow.down.circle") },
+        )
+        nativeBar.accessoryMenuChanged(
+            AccessoryMenu(
+                title = "示例番名",
+                lines = listOf(episode, "13:34 / 23:40"),
+                topRow = topRow,
+                sections = listOf(go, tv, status),
+            ),
+        )
+    }
+
+    private fun item(key: String, title: String, subtitle: String?, symbol: String, destructive: Boolean = false, keepsOpen: Boolean = false) =
+        AccessoryMenuItem(key, title, subtitle, symbol, destructive, keepsOpen)
 
     /** 按住常驻条: [x] [y] [width] [height] 是它在 Compose 页面里的位置与大小 (点)。 */
     fun accessoryLongPressed(x: Double, y: Double, width: Double, height: Double) {
@@ -60,16 +205,26 @@ class ProtoController(private val nativeBar: NativeBar) {
     }
 
     fun playPauseTapped() {
+        sessionOpen = true
         playing = !playing
         pushNowPlaying()
+        pushMenu()
     }
 
     internal fun pushNowPlaying() {
-        nativeBar.nowPlayingChanged("示例番名", if (playing) "第 10 集 · 正在播放" else "第 10 集 · 已暂停", playing)
+        val state = when {
+            !sessionOpen -> "接下来播放"
+            playing -> "正在播放"
+            else -> "已暂停"
+        }
+        nativeBar.nowPlayingChanged("示例番名", "第 10 集 · $state", playing)
     }
 
     fun viewController(): UIViewController = ComposeUIViewController { ProtoApp(this, nativeBar) }
 }
+
+/** 页面顶上「进详情页」进来时详情页上写的那句 */
+internal const val DETAIL_LABEL = "详情页 (推进来的整页)\n底栏应该藏起来"
 
 /** 常驻条在 Compose 页面里的位置与大小 (点) */
 internal class MorphRequest(val x: Double, val y: Double, val width: Double, val height: Double)

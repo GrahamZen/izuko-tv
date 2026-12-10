@@ -51,16 +51,35 @@ final class NowPlayingAccessoryView: UIView {
             row.topAnchor.constraint(equalTo: topAnchor),
             row.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        // 按住开动作面板 (震一下); 点按要等按住落空才算
-        let long = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
-        long.minimumPressDuration = 0.4
-        addGestureRecognizer(long)
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        tap.require(toFail: long)
-        addGestureRecognizer(tap)
+        setSystemMenu(false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private var tap: UITapGestureRecognizer?
+    private var long: UILongPressGestureRecognizer?
+
+    /// 常驻条上那张图 (系统菜单的预览卡用同一张)。
+    var artImage: UIImage? { art.image }
+
+    /// 按住常驻条: [on] = 交给系统菜单 (UIContextMenuInteraction 由外面挂, 这里不再认按住); 否则自己认按住 (0.4 秒, 震一下) 开动作面板,
+    /// 点按要等按住落空才算。两种之间切换时两颗手势都重建 (不留「点按等一颗已拿掉的按住落空」这种依赖)。
+    func setSystemMenu(_ on: Bool) {
+        if let tap { removeGestureRecognizer(tap) }
+        if let long { removeGestureRecognizer(long) }
+        let newTap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        if on {
+            long = nil
+        } else {
+            let newLong = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
+            newLong.minimumPressDuration = 0.4
+            addGestureRecognizer(newLong)
+            newTap.require(toFail: newLong)
+            long = newLong
+        }
+        addGestureRecognizer(newTap)
+        tap = newTap
+    }
 
     @objc private func tapped() { onTap?() }
 
