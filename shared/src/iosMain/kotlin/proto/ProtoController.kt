@@ -20,7 +20,7 @@ interface NativeBar {
     /** 常驻条上写的: 番名、第几集与状态、播没播着。 */
     fun nowPlayingChanged(title: String, subtitle: String, playing: Boolean)
 
-    /** 收起底栏的喂法 (试验): 0 推偏移、1 跟手势、2 原生列表 (见 RootViewController.swift)。 */
+    /** 收起底栏的喂法 (试验): 0 推偏移、1 跟手势、2 原生列表、3 包住页面 (见 RootViewController.swift)。 */
     fun collapseModeChanged(mode: Int)
 }
 

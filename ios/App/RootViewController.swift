@@ -7,7 +7,9 @@ import Proto
 /// 收起 (tabBarMinimizeBehavior = .onScrollDown) 看的是每个标签页里那个滚动视图; 三种喂法现场切换 (Compose 页面顶上的按钮):
 /// - 0 推偏移: Compose 滚多少就用代码改它的 contentOffset;
 /// - 1 跟手势: 把它的拖动手势挂到 Compose 页面上 (不吃触摸), 手指拖 Compose 的同时也真拖它;
-/// - 2 原生列表: 它变成看得见、能用手指滚的原生列表 (对照: 这样都不收起就是这套搭法的问题)。
+/// - 2 原生列表: 它变成看得见、能用手指滚的原生列表 (对照: 这样都不收起就是这套搭法的问题);
+/// - 3 包住页面: Compose 页面放在一个原生滚动视图 (HostScrollView) 里; 手指拖页面时它是 Compose 的上级, 同一下拖动它也真被拖着
+///   (与 Compose 的手势同时成立, 只认竖着拖), Compose 页面钉在原处不跟着它走, 页面照旧由 Compose 自己滚。
 final class RootViewController: UIViewController, UITabBarControllerDelegate, NativeBar {
     private lazy var controller = ProtoController(nativeBar: self)
     private let tabs = UITabBarController()
@@ -16,19 +18,32 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     private var accessory: AnyObject?
     private var pages: [ScrollProxyViewController] = []
     private var composeView: UIView!
+    private let host = HostScrollView()
+    /// Compose 那一列此刻在不在顶上 (包住页面时据此把外层滚动视图摆回顶上或摆到中间)。
+    private var composeAtTop = true
     private var mode = 0
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
 
+        // Compose 页面放在外层原生滚动视图里 (只有包住页面那一种喂法时它才能滚, 别的时候就是个容器)
+        host.frame = view.bounds
+        host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(host)
         let compose = controller.viewController()
         addChild(compose)
-        compose.view.frame = view.bounds
-        compose.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(compose.view)
+        compose.view.frame = host.bounds
+        host.addSubview(compose.view)
+        host.pinned = compose.view
         compose.didMove(toParent: self)
         composeView = compose.view
+        host.onScrolled = { [weak self] y, dragging in
+            guard let self, self.mode == 3 else { return }
+            let state = dragging ? " · 拖动中" : ""
+            self.accessoryView.setDebug("外层 y=\(Int(y))\(state)")
+        }
+        host.onSettled = { [weak self] in self?.settleHost() }
 
         let items: [(String, String)] = [("首页", "house.fill"), ("追番", "star.fill"), ("我的", "person.fill")]
         pages = items.enumerated().map { index, item in
@@ -81,7 +96,11 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     }
 
     private func applyMode() {
+        host.isScrollEnabled = mode == 3
+        host.setContentOffset(.zero, animated: false)
         for (index, page) in pages.enumerated() {
+            // 包住页面: 当前标签的「内容滚动视图」换成外层那个, 系统底栏照它收起
+            page.setContentScrollView(mode == 3 && index == tabs.selectedIndex ? host : page.proxy, for: .bottom)
             page.setVisibleList(mode == 2)
             // 跟手势: 只有当前标签那一页的拖动手势挂到 Compose 上, 别的挂回自己身上
             if mode == 1 && index == tabs.selectedIndex {
@@ -115,8 +134,19 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
         switch mode {
         case 0: page.scroll(by: dy, atTop: atTop)
         case 1: if atTop { page.settleAtTop() }
+        case 3:
+            composeAtTop = atTop
+            settleHost()
         default: break
         }
+    }
+
+    /// 包住页面: 手指不在拖、也没在惯性滚时, 把外层滚动视图摆好 —— Compose 在顶上就回到 0 (往下拉才弹得回来、展开底栏),
+    /// 不在顶上就摆到中间 (中途往回滚碰不到顶, 不会误展开)。这是代码改偏移, 系统不当它是滚动。
+    private func settleHost() {
+        guard mode == 3, !host.isDragging, !host.isDecelerating else { return }
+        let target: CGFloat = composeAtTop ? 0 : 100_000
+        if host.contentOffset.y != target { host.setContentOffset(CGPoint(x: 0, y: target), animated: false) }
     }
 
     func nowPlayingChanged(title: String, subtitle: String, playing: Bool) {
@@ -259,5 +289,63 @@ final class ProxyScrollView: UIScrollView {
     // 滚动视图是自己那颗拖动手势的代理, UIKit 照选择子来问 (不另声明遵守协议, 免得与 SDK 里的声明重复)
     @objc func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         true
+    }
+}
+
+/// 包住 Compose 页面的原生滚动视图 (喂法 3): 手指竖着拖页面时它也真被拖着 (与 Compose 的手势同时成立), 系统底栏照它收起 / 展开。
+/// 它滚动时把 [pinned] (Compose 页面) 摆回看得见的那一块, 页面不跟着它走; 横着拖 (轮播) 不认, 留给 Compose。
+final class HostScrollView: UIScrollView, UIScrollViewDelegate {
+    var pinned: UIView?
+    /// 每动一下报一次 (纵向偏移、是不是正被手指拖着)。
+    var onScrolled: ((CGFloat, Bool) -> Void)?
+    /// 手指松开且惯性停下时。
+    var onSettled: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentInsetAdjustmentBehavior = .never
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        alwaysBounceVertical = true
+        // 别耽误、别抢 Compose 收到的触摸 (Compose 照样自己滚、自己点)
+        delaysContentTouches = false
+        canCancelContentTouches = false
+        isScrollEnabled = false
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // 内容很高 (够滚); 页面始终盖住看得见的那一块 (bounds 的原点就是偏移)
+        let size = CGSize(width: bounds.width, height: 200_000)
+        if contentSize != size { contentSize = size }
+        pinned?.frame = bounds
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer {
+            let v = panGestureRecognizer.velocity(in: self)
+            return abs(v.y) > abs(v.x)
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    // 滚动视图是自己那颗拖动手势的代理, UIKit 照选择子来问
+    @objc func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        onScrolled?(contentOffset.y, isDragging)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { onSettled?() }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        onSettled?()
     }
 }

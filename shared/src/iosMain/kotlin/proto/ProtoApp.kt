@@ -113,7 +113,7 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                         }
                         BasicText("收起底栏的喂法 (往下滚看底栏收不收):", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("A 推偏移", "B 跟手势", "C 原生列表").forEachIndexed { i, name ->
+                            listOf("A 推偏移", "B 跟手势", "C 原生列表", "D 包住页面").forEachIndexed { i, name ->
                                 Chip(name, selected = c.collapseMode == i) {
                                     c.collapseMode = i
                                     bar.collapseModeChanged(i)
