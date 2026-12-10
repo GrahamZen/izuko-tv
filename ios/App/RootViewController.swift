@@ -15,6 +15,8 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     private let tabs = UITabBarController()
     private let overlay = PassthroughView()
     private let accessoryView = NowPlayingAccessoryView()
+    /// 页面顶上一行系统玻璃按钮 (详情页的返回、投屏开关、更多), 见 TopGlassBar。
+    private var topBar: UIView?
     private var accessory: AnyObject?
     private var pages: [ScrollProxyViewController] = []
     private var composeView: UIView!
@@ -95,10 +97,18 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
         tabs.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlay.addSubview(tabs.view)
         tabs.didMove(toParent: self)
+        if #available(iOS 26.0, *) {
+            let bar = TopGlassBar(frame: overlay.bounds)
+            bar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            bar.onTap = { [weak self] key in self?.controller.topButtonTapped(key: key) }
+            overlay.addSubview(bar)
+            topBar = bar
+        }
         // 只有底栏、常驻条 (与对照模式下的原生列表) 接点按, 别处穿下去
         overlay.interactiveViews = { [weak self] in
             guard let self else { return [] }
             var views: [UIView] = [self.tabs.tabBar, self.accessoryView]
+            if let bar = self.topBar { views.append(bar) }
             if self.mode == 2, self.tabs.selectedIndex < self.pages.count {
                 views.append(self.pages[self.tabs.selectedIndex].proxy)
             }
@@ -205,6 +215,12 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
 
     func castChanged(available: Bool, casting: Bool) {
         accessoryView.setCast(available: available, casting: casting)
+    }
+
+    func topButtonsChanged(back: Bool, right: [TopButton]) {
+        if #available(iOS 26.0, *), let bar = topBar as? TopGlassBar {
+            bar.set(back: back, right: right)
+        }
     }
 }
 

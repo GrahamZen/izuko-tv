@@ -1,6 +1,10 @@
 package proto
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -54,7 +58,7 @@ import dev.chrisbanes.haze.rememberHazeState
 
 private val TAB_NAMES = listOf("首页", "追番", "我的")
 
-private val PALETTE = listOf(
+internal val PALETTE = listOf(
     listOf(Color(0xFFFF5F6D), Color(0xFFFFC371)),
     listOf(Color(0xFF36D1DC), Color(0xFF5B86E5)),
     listOf(Color(0xFF8E2DE2), Color(0xFF4A00E0)),
@@ -64,7 +68,7 @@ private val PALETTE = listOf(
     listOf(Color(0xFF1FA2FF), Color(0xFF12D8FA)),
 )
 
-private val White = TextStyle(color = Color.White)
+internal val White = TextStyle(color = Color.White)
 
 /**
  * 原型页面: 三个标签各一列彩色卡片 (各自记着滚到哪, 切标签回来还在原处); 顶上几颗按钮试弹层。
@@ -177,21 +181,16 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
             }
         }
 
-        c.detail?.let { n ->
-            Box(
-                Modifier.fillMaxSize()
-                    .background(Brush.verticalGradient(PALETTE[n % PALETTE.size]))
-                    .clickable(remember { MutableInteractionSource() }, indication = null) {}
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(16.dp),
-            ) {
-                Chip("‹ 返回") { c.detail = null }
-                BasicText(
-                    c.detailLabel,
-                    Modifier.align(Alignment.Center),
-                    style = White.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
-                )
-            }
+        // 详情页: 从右边滑进来 (同 Izuko 的 iOS 横滑), 返回时滑出去; 顶上一行系统玻璃按钮在原生那层淡入淡出 (见 DetailPage)
+        val lastDetail = remember { mutableStateOf(0) }
+        c.detail?.let { lastDetail.value = it }
+        LaunchedEffect(c.detail) { c.pushTopButtons() }
+        AnimatedVisibility(
+            c.detail != null,
+            enter = slideInHorizontally(tween(380, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f))) { it },
+            exit = slideOutHorizontally(tween(300)) { it },
+        ) {
+            DetailPage(c, lastDetail.value)
         }
 
         if (dialog) {
@@ -221,7 +220,7 @@ private fun Chip(text: String, selected: Boolean = false, onClick: () -> Unit) {
 
 /** 一张彩色卡: 渐变底、大字标题、两行小字 (玻璃糊过去时看得出糊没糊、折没折)。 */
 @Composable
-private fun Card(tab: Int, i: Int) {
+internal fun Card(tab: Int, i: Int) {
     val colors = PALETTE[(i + tab * 3) % PALETTE.size]
     Row(
         Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(colors)).padding(16.dp),

@@ -38,6 +38,9 @@ interface NativeBar {
 
     /** 常驻条上的投屏键: [available] = 绑定过电视 (才显示); [casting] = 正在投。 */
     fun castChanged(available: Boolean, casting: Boolean)
+
+    /** 顶上一行系统玻璃按钮 (原生那层, 翻页只淡入淡出): [back] 左上角返回, [right] 右上角那几颗 (从左到右); 都没有时整行淡出。 */
+    fun topButtonsChanged(back: Boolean, right: List<TopButton>)
 }
 
 /**
@@ -224,6 +227,27 @@ class ProtoController(private val nativeBar: NativeBar) {
         casting = !casting
         pushCast()
         pushMenu()
+        pushTopButtons()
+    }
+
+    /** 详情页开着时顶上一行: 返回、投屏开关 (在投时实心)、更多; 没开时整行淡出 */
+    internal fun pushTopButtons() {
+        if (detail == null) {
+            nativeBar.topButtonsChanged(back = false, right = emptyList())
+        } else {
+            nativeBar.topButtonsChanged(
+                back = true,
+                right = listOf(TopButton("cast", if (casting) "tv.fill" else "tv"), TopButton("more", "ellipsis")),
+            )
+        }
+    }
+
+    /** 点了顶上一行的系统玻璃按钮 ([TopButton.key]; 返回是 "back") */
+    fun topButtonTapped(key: String) {
+        when (key) {
+            "back" -> detail = null
+            "cast" -> castTapped()
+        }
     }
 
     internal fun pushCast() {
@@ -241,6 +265,9 @@ class ProtoController(private val nativeBar: NativeBar) {
 
     fun viewController(): UIViewController = ComposeUIViewController { ProtoApp(this, nativeBar) }
 }
+
+/** 顶上一颗系统玻璃按钮: 点了报 [key]; [symbol] 是 SF Symbols 的名字。 */
+class TopButton(val key: String, val symbol: String)
 
 /** 页面顶上「进详情页」进来时详情页上写的那句 */
 internal const val DETAIL_LABEL = "详情页 (推进来的整页)\n底栏应该藏起来"

@@ -204,7 +204,7 @@ private fun PanelContent(colors: GlassColors, onClose: () -> Unit) {
 }
 
 /** 玻璃的颜色 (同 Izuko 的 TouchPhoneGlassColors 那几项), 深浅两套。 */
-private class GlassColors(
+internal class GlassColors(
     val tint: Color,
     val fallback: Color,
     val edgeTop: Color,
@@ -239,7 +239,7 @@ private class GlassColors(
 }
 
 /** 同 Izuko 的 touchPhoneGlass: 软影、糊开的页面垫一层淡色、上下两条细高光。 */
-private fun Modifier.glass(hazeState: HazeState, shape: Shape, colors: GlassColors): Modifier =
+internal fun Modifier.glass(hazeState: HazeState, shape: Shape, colors: GlassColors): Modifier =
     this
         .dropShadow(shape, Shadow(radius = 16.dp, color = colors.shadow, offset = DpOffset(0.dp, 4.dp)))
         .clip(shape)
