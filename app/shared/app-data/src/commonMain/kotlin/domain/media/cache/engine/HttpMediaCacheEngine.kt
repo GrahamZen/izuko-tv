@@ -214,8 +214,14 @@ class HttpMediaCacheEngine(
                 if (state == null) {
                     // Segment creation failed: the downloader keeps a FAILED task (and its segment directory) that no cache
                     // will own. Remove it, so that the next attempt for the same URL fails the same way instead of reusing it.
+                    // 删之前读出它记的原因: 视频地址那边明确拒绝的 (地区、权限、链接失效、证书) 带上去, 界面照它写
+                    val error = downloader.getState(downloadId)?.error
+                    val rejection = downloader.creationRejectionOf(downloadId)
                     downloader.remove(downloadId)
-                    throw UnsupportedOperationException("Failed to create download job of $downloadId, state is null.")
+                    // 原话可能带着整页 HTML: 只留第一行
+                    val detail = error?.technicalMessage?.lineSequence()?.firstOrNull()?.take(DETAIL_MAX_CHARS) ?: "state is null"
+                    val message = "Failed to create download job of $downloadId: $detail"
+                    throw rejection?.let { CacheCreateRejectedException(it, message) } ?: UnsupportedOperationException(message)
                 }
                 sidecarSubtitles.saveInBackground(CoroutineScope(parentContext), downloadId.value, mediaData.extraFiles.subtitles, mediaData.headers)
 
@@ -543,6 +549,9 @@ internal fun estimateMergeProgress(writtenBytes: Long, inputBytes: Long): Progre
 }
 
 private const val MAX_ESTIMATED_MERGE_PROGRESS = 0.99f
+
+/** 建不成时异常里带的下载层原话至多几个字 */
+private const val DETAIL_MAX_CHARS = 200
 
 internal fun DownloadStatus.toMediaCacheState(): MediaCacheState {
     return when (this) {
