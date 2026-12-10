@@ -70,18 +70,18 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * 从常驻条「长」出来的面板 (手机的动作面板用, 见 TouchPhoneActionPanel): 照 iOS 长按一个东西时内容从它身上长出来 ——
+ * 从常驻条「长」出来的面板 (手机的动作面板用, 见 TouchPhoneActionPanel; iPhone 上 iOS 26 起按住系统画的常驻条出的是系统菜单, 见 TouchPhoneAccessoryMenu, 不走这里): 照 iOS 长按一个东西时内容从它身上长出来 ——
  * 常驻条自己变成面板: 一块卡片从常驻条的位置与大小用弹簧放大成面板。面板的位置固定, 不看底栏此刻收没收起: 左右与底边同常驻条展开时
  * ([touchPhoneAccessoryBottomInset], [TOUCH_PHONE_ACCESSORY_SIDE]; 展开时就是占住常驻条的位置, 收起时开在同一个地方、从缩在那一行里的常驻条飞过去),
  * 高照内容, 至多到顶上安全区下面, 再高里面滚; 卡片放大过 [TOUCH_PHONE_MORPH_CONTENT_FROM] 后内容淡入; 关掉时反过来 (内容先淡出, 卡片缩回常驻条那一块再消失)。
  * 卡片在开头 [TOUCH_PHONE_MORPH_CARD_FADE] 里淡入 (起点看起来就是常驻条本身), 淡入完 (盖住了) 就把常驻条连同它的玻璃外壳藏起来
- * ([TouchPhoneMorphAnchor.sourceHidden]: Compose 画的照它调透明, iPhone 上系统画的经 PlatformPhoneTabBar.setAccessoryHidden 藏, 标签栏同时压暗),
+ * ([TouchPhoneMorphAnchor.sourceHidden], Compose 画的常驻条照它调透明),
  * 关的时候卡片淡回透明之前让它出来, 交接不闪。整屏压暗。
  *
  * 外观同常驻条: 手机外壳在屏上时面板画在外壳里 ([TouchPhoneMorphHostSlot], 压在底栏上面), 用常驻条那块玻璃 ([touchPhoneGlass]: 糊开后面的页面、
  * 一层淡色、上下两条细高光、软影); 外壳不在屏上 (别的页面上叫出来的) 时画在全屏透明弹窗里 (iPhone 上系统画的底栏也盖得住), 糊不到后面, 用实底。
  *
- * 起点 ([TouchPhoneMorphAnchor]) 由开面板的地方给: 长按常驻条时记下它在窗口里的位置 (Compose 画的量它自己, iPhone 上系统画的由 Swift 报);
+ * 起点 ([TouchPhoneMorphAnchor]) 由开面板的地方给: 长按常驻条时记下它在窗口里的位置 (Compose 画的常驻条量它自己);
  * 别处叫出来的 (自动更新等) 没有起点, 从面板底边正中一小块长出来。
  * 关掉: 点面板外面、返回键 (iOS 上右滑同)、面板往下拖过 [TOUCH_PHONE_MORPH_DISMISS_DRAG] 或往下甩、iPhone 上点了系统画的标签栏;
  * 内容里要关面板的调 [content] 给的 dismiss。

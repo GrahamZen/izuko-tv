@@ -50,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -69,11 +70,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.navigation.AniNavigator
@@ -93,7 +98,6 @@ import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.rememberTvPosterWallTone
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallHeroBackground
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_schedule
@@ -242,6 +246,11 @@ internal fun TouchPhoneMainScreen(
         }
         if (target != null && target != page) onNavigateToPage(target)
     }
+    // 顶上那一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 它要知道此刻是不是首页标签
+    DisposableEffect(tab) {
+        TouchPhoneHomeTab.shown = tab == TouchPhoneTab.Home
+        onDispose { TouchPhoneHomeTab.shown = false }
+    }
     // 返回: 追番、「我的」回首页, 首页上交给系统 (iOS 没有返回键, 安卓手机退到桌面)
     BackHandler(enabled = tab != TouchPhoneTab.Home) { onSelect(TouchPhoneTab.Home) }
     val wallTone = rememberTvPosterWallTone(
@@ -283,13 +292,17 @@ internal fun TouchPhoneMainScreen(
                     TouchPhoneTab.Home -> pageContent()
                 }
             }
-            if (tab == TouchPhoneTab.Home) {
+        }
+        // 顶栏画在页面那一层外面: 它的玻璃按钮与往下滚后的渐隐模糊都糊页面那一层 (同底栏)
+        if (tab == TouchPhoneTab.Home) {
+            CompositionLocalProvider(LocalTouchPhoneGlassHaze provides hazeState) {
                 TouchPhoneHomeHeader(
                     onNavigateToSearch,
                     onSchedule = { navigator.navigateSchedule() },
                     solid = { headerScrim.solid },
-                    // 实色时与下面的海报墙同色
+                    // 往下滚后垫的那层与下面的海报墙同色
                     background = tvPosterWallBackground(),
+                    hazeState = hazeState,
                     Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -316,8 +329,9 @@ internal fun TouchPhoneMainScreen(
 
 /**
  * 首页顶栏一行: 左边通知 (挂没看过的条数; 动作面板从底栏的常驻条打开), 中间搜索框 (点了进搜索页), 右边新番时间表
- * ([onSchedule], 推进来的整页)。搜索页的搜索框一行照同一套尺寸排 (见 [TouchPhoneHeaderRow]), 点进去时那一行看起来不变。底色 [background], 不透明度 [solid] (绘制前读);
- * 透明时压在探索页轮播的封面上 (轮播自己从屏顶压了一层渐暗), 字与胶囊用浅色, 变实色时换回正文色。点在顶栏的空白处不往下穿 (不点开轮播)。
+ * ([onSchedule], 推进来的整页)。搜索页的搜索框一行照同一套尺寸排 (见 [TouchPhoneHeaderRow]), 点进去时那一行看起来不变。
+ * 三样都是同底栏的玻璃 (糊页面那一层 [hazeState], 见 [touchPhoneTopGlass]), 字形用玻璃上的内容色。往下滚后 ([solid] 到 1, 绘制前读)
+ * 顶栏后面垫一层渐隐的模糊 (照 iOS 26 的滚动边缘: 屏顶糊得最重、垫 [background], 往下渐渐没了), 不再整块变实色。点在顶栏的空白处不往下穿 (不点开轮播)。
  */
 @Composable
 private fun TouchPhoneHomeHeader(
@@ -325,54 +339,57 @@ private fun TouchPhoneHomeHeader(
     onSchedule: () -> Unit,
     solid: () -> Float,
     background: Color,
+    hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
     val fresh = rememberTvNoticesFreshCount()
-    // 实色时照海报墙那套配色 (同搜索页的搜索框一行, 点进去时不变色; 下面的页面也是这一套), 不用应用本身偏紫的那几档
-    val base = MaterialTheme.colorScheme
-    val colors = remember(base) { tvPosterWallColorScheme(base) }
-    val s = solid().coerceIn(0f, 1f)
-    val content = lerp(Color.White, colors.onSurface, s)
-    val pill = lerp(Color.White.copy(alpha = TOUCH_PHONE_HEADER_GLASS_ALPHA), colors.surfaceContainerHigh, s)
+    val glass = touchPhoneGlassColors()
     Column(
         modifier.fillMaxWidth()
             .pointerInput(Unit) { detectTapGestures { } }
-            .drawBehind { drawRect(background.copy(alpha = s)) }
+            .hazeEffect(hazeState) {
+                blurRadius = TOUCH_PHONE_HEADER_EDGE_BLUR
+                tints = listOf(HazeTint(background.copy(alpha = TOUCH_PHONE_HEADER_EDGE_TINT)))
+                mask = Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent)
+                noiseFactor = 0f
+                alpha = solid().coerceIn(0f, 1f)
+            }
             .windowInsetsPadding(touchPhoneTopInsets),
     ) {
         TouchPhoneHeaderRow {
+            // 这一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 只留位置与上面那层渐隐模糊
+            if (touchPhoneNativeTopBar()) {
+                Spacer(Modifier.height(TOUCH_PHONE_HEADER_ITEM))
+                return@TouchPhoneHeaderRow
+            }
             // 通知 (红底数字 = 没看过的条数); 动作面板从底栏上面的常驻条打开
-            TouchPhoneHeaderCircle(onClick = { TvNotices.open() }, color = pill, contentColor = content) {
+            TouchPhoneGlassCircle(onClick = { TvNotices.open() }) {
                 BadgedBox(badge = { if (fresh > 0) Badge { Text(fresh.toString()) } }) {
                     Icon(Icons.Rounded.Notifications, contentDescription = stringResource(Lang.notification_title))
                 }
             }
-            // 胶囊带透明度时推不出内容色 (会退回 LocalContentColor 的默认黑), 显式给
-            Surface(
-                onClick = onSearch,
-                shape = RoundedCornerShape(percent = 50),
-                color = pill,
-                contentColor = content,
-                modifier = Modifier.weight(1f).height(TOUCH_PHONE_HEADER_ITEM),
+            // 搜索框: 同一块玻璃的胶囊, 放大镜与「搜索」用次一级的内容色 (同 iOS 搜索框的占位字)
+            Row(
+                Modifier.weight(1f).height(TOUCH_PHONE_HEADER_ITEM)
+                    .touchPhoneTopGlass(RoundedCornerShape(percent = 50), glass)
+                    .clickable(role = Role.Button, onClick = onSearch)
+                    .padding(horizontal = TOUCH_PHONE_HEADER_PILL_PADDING),
+                horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_PILL_ICON_GAP),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier.padding(horizontal = TOUCH_PHONE_HEADER_PILL_PADDING),
-                    horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_PILL_ICON_GAP),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, Modifier.size(TOUCH_PHONE_HEADER_PILL_ICON))
-                    Text(stringResource(Lang.exploration_search), style = MaterialTheme.typography.bodyLarge)
-                }
+                Icon(Icons.Rounded.Search, contentDescription = null, Modifier.size(TOUCH_PHONE_HEADER_PILL_ICON), tint = glass.contentSecondary)
+                Text(stringResource(Lang.exploration_search), style = MaterialTheme.typography.bodyLarge, color = glass.contentSecondary)
             }
-            TouchPhoneHeaderCircle(onClick = onSchedule, color = pill, contentColor = content) {
+            TouchPhoneGlassCircle(onClick = onSchedule) {
                 Icon(Icons.Rounded.CalendarMonth, contentDescription = stringResource(Lang.exploration_schedule))
             }
         }
     }
 }
 
-/** 压在封面上时搜索框与两边圆钮的胶囊底色 (白色的这么多)。 */
-private const val TOUCH_PHONE_HEADER_GLASS_ALPHA = 0.16f
+/** 往下滚后顶栏后面那层渐隐模糊的糊开半径与垫色的不透明度 (屏顶那一端)。 */
+private val TOUCH_PHONE_HEADER_EDGE_BLUR = 16.dp
+private const val TOUCH_PHONE_HEADER_EDGE_TINT = 0.7f
 
 /** 首页顶栏与搜索页搜索框那一行的尺寸: 圆钮与搜索框的高、行的左右留白与上下留白、圆钮与搜索框的间距, 框里的左右留白、放大镜与字的间距、放大镜大小。 */
 internal val TOUCH_PHONE_HEADER_ITEM = 44.dp

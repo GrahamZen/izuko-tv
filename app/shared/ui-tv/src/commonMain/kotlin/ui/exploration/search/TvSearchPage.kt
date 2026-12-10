@@ -297,7 +297,9 @@ import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_PILL_ICON_GAP
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_PILL_PADDING
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_SIDE_PADDING
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_VERTICAL_PADDING
-import me.him188.ani.app.ui.main.TouchPhoneHeaderCircle
+import me.him188.ani.app.ui.main.TouchPhoneGlassCircle
+import me.him188.ani.app.ui.main.touchPhoneGlassColors
+import me.him188.ani.app.ui.main.touchPhoneTopGlass
 import me.him188.ani.app.ui.remote.RemoteAddressText
 import me.him188.ani.app.ui.remote.RemoteSearchResultsSnapshot
 import me.him188.ani.app.ui.remote.RemoteSearchResultsSource
@@ -691,10 +693,8 @@ fun TvSearchPage(
         // 保留槽位使其余按钮位置不变); "搜索"项 = 回输入态改词. 手机 (isTouchPhone) 没有侧边栏, 只留左上角的返回:
         // 照首页顶栏左边那颗圆钮的位置与样子 (见 TouchPhoneHeaderRow), 从首页点搜索进来时那一行看起来不变
         if (isTouchPhone()) {
-            TouchPhoneHeaderCircle(
+            TouchPhoneGlassCircle(
                 onClick = { navigator.popBackStack() },
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.windowInsetsPadding(touchPhoneTopInsets)
                     .padding(start = TOUCH_PHONE_HEADER_SIDE_PADDING, top = TOUCH_PHONE_HEADER_VERTICAL_PADDING),
             ) {
@@ -901,10 +901,11 @@ internal fun TvSearchInputPane(
                 tvGlassFocusSpec(fieldFocused, landing),
                 label = "searchFieldContent",
             )
-            // 手机上同首页顶栏的搜索框: 实色胶囊、正文色的放大镜与字, 不随聚焦换底
-            val phonePill = MaterialTheme.colorScheme.surfaceContainerHigh
-            val queryColor = if (phone) MaterialTheme.colorScheme.onSurface else fieldContent.copy(alpha = fieldContent.alpha * queryAlpha)
-            val hintColor = if (phone) MaterialTheme.colorScheme.onSurface else fieldContent.copy(alpha = fieldContent.alpha * TV_SEARCH_INPUT_HINT_ALPHA)
+            // 手机上同首页顶栏的搜索框: 同底栏的玻璃胶囊 (见 touchPhoneTopGlass), 输入的字用玻璃上的内容色, 放大镜与占位字次一级, 不随聚焦换底
+            val phoneGlass = touchPhoneGlassColors()
+            val phonePill = if (phone) Modifier.touchPhoneTopGlass(CircleShape, phoneGlass) else Modifier
+            val queryColor = if (phone) phoneGlass.content else fieldContent.copy(alpha = fieldContent.alpha * queryAlpha)
+            val hintColor = if (phone) phoneGlass.contentSecondary else fieldContent.copy(alpha = fieldContent.alpha * TV_SEARCH_INPUT_HINT_ALPHA)
             Row(
                 Modifier.fillMaxWidth().padding(start = if (phone) TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_GAP else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (phone) TOUCH_PHONE_HEADER_GAP else TV_SEARCH_FIELD_TO_BUTTON_GAP),
@@ -951,7 +952,7 @@ internal fun TvSearchInputPane(
                                 drawOutline(CircleShape.createOutline(size, layoutDirection, this), glass.focusedPlatter, alpha = fieldLayer)
                             }
                         }
-                        .ifThen(phone) { height(TOUCH_PHONE_HEADER_ITEM).background(phonePill, CircleShape) }
+                        .ifThen(phone) { height(TOUCH_PHONE_HEADER_ITEM).then(phonePill) }
                         .padding(
                             horizontal = if (phone) TOUCH_PHONE_HEADER_PILL_PADDING else TV_SEARCH_FIELD_PADDING_HORIZONTAL,
                             vertical = if (phone) 0.dp else TV_SEARCH_FIELD_PADDING_VERTICAL,
@@ -1019,7 +1020,7 @@ internal fun TvSearchInputPane(
                 }
                 // 筛选钮: 纯图标圆钮 (用户 2026-09-10: 不要文字, 聚焦时文字浮在钮下方); 手机上照首页顶栏右边那颗圆钮
                 if (phone) {
-                    TouchPhoneHeaderCircle(onClick = onOpenFilter, color = phonePill, contentColor = MaterialTheme.colorScheme.onSurface) {
+                    TouchPhoneGlassCircle(onClick = onOpenFilter) {
                         BadgedBox(badge = { if (hasFilters) Badge() }) {
                             Icon(Icons.Rounded.Tune, contentDescription = stringResource(Lang.search_tv_filter))
                         }

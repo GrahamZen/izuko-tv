@@ -9,7 +9,6 @@
 
 package me.him188.ani.app.ui.exploration.search
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -46,7 +44,9 @@ import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_PILL_ICON
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_PILL_ICON_GAP
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_PILL_PADDING
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_SIDE_PADDING
-import me.him188.ani.app.ui.main.TouchPhoneHeaderCircle
+import me.him188.ani.app.ui.main.TouchPhoneGlassCircle
+import me.him188.ani.app.ui.main.touchPhoneGlassColors
+import me.him188.ani.app.ui.main.touchPhoneTopGlass
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -67,8 +67,8 @@ internal fun TouchPhoneSearchResultsHeader(
     onFallbackFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pill = MaterialTheme.colorScheme.surfaceContainerHigh
-    val content = MaterialTheme.colorScheme.onSurface
+    // 同首页顶栏: 搜索词胶囊与筛选钮是同底栏的玻璃 (见 touchPhoneTopGlass), 放大镜次一级、搜索词用玻璃上的内容色
+    val glass = touchPhoneGlassColors()
     Box(modifier.height(TV_SEARCH_TOP_ROW_HEIGHT).wrapContentHeight(unbounded = true)) {
         Row(
             Modifier.fillMaxWidth().height(TOUCH_PHONE_HEADER_ITEM).padding(end = TOUCH_PHONE_HEADER_SIDE_PADDING),
@@ -77,8 +77,7 @@ internal fun TouchPhoneSearchResultsHeader(
         ) {
             Row(
                 Modifier.weight(1f).fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(pill)
+                    .touchPhoneTopGlass(CircleShape, glass)
                     // 页面别处 (筛选行、网格往上) 照旧把焦点送回搜索词
                     .focusRequester(titleFocusRequester)
                     .onFocusChanged { if (it.isFocused) onFallbackFocused() }
@@ -87,16 +86,16 @@ internal fun TouchPhoneSearchResultsHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_PILL_ICON_GAP),
             ) {
-                Icon(Icons.Default.Search, contentDescription = null, Modifier.size(TOUCH_PHONE_HEADER_PILL_ICON), tint = content)
+                Icon(Icons.Default.Search, contentDescription = null, Modifier.size(TOUCH_PHONE_HEADER_PILL_ICON), tint = glass.contentSecondary)
                 Text(
                     keywords.ifBlank { stringResource(Lang.search_tv_results_all) },
-                    color = content,
+                    color = glass.content,
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TouchPhoneHeaderCircle(onClick = onOpenFilter, color = pill, contentColor = content) {
+            TouchPhoneGlassCircle(onClick = onOpenFilter) {
                 BadgedBox(badge = { if (hasFilters) Badge() }) {
                     Icon(Icons.Rounded.Tune, contentDescription = stringResource(Lang.search_tv_filter))
                 }

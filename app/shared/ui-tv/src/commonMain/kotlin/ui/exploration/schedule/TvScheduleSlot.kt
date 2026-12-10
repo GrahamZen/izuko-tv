@@ -33,7 +33,10 @@ import me.him188.ani.app.ui.lang.exploration_schedule
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_VERTICAL_PADDING
-import me.him188.ani.app.ui.main.TouchPhoneHeaderCircle
+import me.him188.ani.app.ui.main.TouchPhoneGlassCircle
+import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import me.him188.ani.app.ui.main.TouchPhoneHeaderRow
 import me.him188.ani.app.ui.main.touchPhoneTopInset
 import me.him188.ani.app.ui.main.touchPhoneTopInsets
@@ -69,11 +72,16 @@ fun TvScheduleSlot(presentation: SchedulePagePresentation, onRetry: () -> Unit, 
 private fun TouchPhoneScheduleTitle(onBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     TouchPhoneHeaderRow(Modifier.windowInsetsPadding(touchPhoneTopInsets)) {
-        TouchPhoneHeaderCircle(onClick = onBack, color = colors.surfaceContainerHigh, contentColor = colors.onSurface) {
-            Icon(
-                if (LocalPlatform.current.isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = stringResource(Lang.tv_rail_back),
-            )
+        // 同搜索页左上那颗: 同底栏的玻璃圆钮 (见 TouchPhoneGlassCircle); 交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 只留它的位置
+        if (touchPhoneNativeTopBar()) {
+            Spacer(Modifier.size(TOUCH_PHONE_HEADER_ITEM))
+        } else {
+            TouchPhoneGlassCircle(onClick = onBack) {
+                Icon(
+                    if (LocalPlatform.current.isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(Lang.tv_rail_back),
+                )
+            }
         }
         Text(stringResource(Lang.exploration_schedule), style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
     }

@@ -1808,6 +1808,19 @@
     <string name="touch_phone_tv_in_use">In use</string>
     <string name="touch_phone_details_play_on_tv">Play on TV</string>
     <string name="touch_phone_details_play_on_tv_episode">Watch %1$s on TV</string>
+    <!-- iPhone 常驻条长按的系统菜单 (TouchPhoneAccessoryMenu) -->
+    <string name="touch_phone_menu_details">Details</string>
+    <string name="touch_phone_menu_network_check">Check network</string>
+    <string name="touch_phone_menu_close">Close</string>
+    <string name="touch_phone_menu_play_in_background">Play in background</string>
+    <string name="touch_phone_menu_tv_casting">Casting · %1$s</string>
+    <string name="touch_phone_menu_tv_idle">Not casting · %1$s</string>
+    <string name="touch_phone_menu_tv_none">No TV connected</string>
+    <string name="touch_phone_menu_network">Network</string>
+    <string name="touch_phone_menu_network_checking">Checking…</string>
+    <string name="touch_phone_menu_network_ok">All good</string>
+    <string name="touch_phone_menu_network_failed">Can’t reach %1$s</string>
+    <string name="touch_phone_menu_list_separator">, </string>
     <string name="tv_notice_banner_hint_phone">Tap to view</string>
     <string name="tv_notice_banner_hint_more_phone">%1$d more · Tap to view</string>
     <string name="tv_notice_banner_hint_quick_phone">Tap: %1$s · Hold: details</string>

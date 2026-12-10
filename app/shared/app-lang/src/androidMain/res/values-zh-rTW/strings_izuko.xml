@@ -1760,6 +1760,19 @@
     <string name="touch_phone_tv_in_use">正在使用</string>
     <string name="touch_phone_details_play_on_tv">在電視上播放</string>
     <string name="touch_phone_details_play_on_tv_episode">在電視上播放 %1$s</string>
+    <!-- iPhone 常驻条长按的系统菜单 (TouchPhoneAccessoryMenu) -->
+    <string name="touch_phone_menu_details">詳情頁</string>
+    <string name="touch_phone_menu_network_check">網路檢測</string>
+    <string name="touch_phone_menu_close">關掉</string>
+    <string name="touch_phone_menu_play_in_background">背景播放</string>
+    <string name="touch_phone_menu_tv_casting">正在投放 · %1$s</string>
+    <string name="touch_phone_menu_tv_idle">未投放 · %1$s</string>
+    <string name="touch_phone_menu_tv_none">未連接電視</string>
+    <string name="touch_phone_menu_network">網路</string>
+    <string name="touch_phone_menu_network_checking">檢測中…</string>
+    <string name="touch_phone_menu_network_ok">全部正常</string>
+    <string name="touch_phone_menu_network_failed">%1$s連不上</string>
+    <string name="touch_phone_menu_list_separator">、</string>
     <string name="tv_notice_banner_hint_phone">點按查看</string>
     <string name="tv_notice_banner_hint_more_phone">還有 %1$d 條 · 點按查看</string>
     <string name="tv_notice_banner_hint_quick_phone">點按%1$s，長按查看詳情</string>

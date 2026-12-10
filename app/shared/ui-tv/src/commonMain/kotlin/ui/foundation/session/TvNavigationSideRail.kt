@@ -105,6 +105,7 @@ import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.getIcon
 import me.him188.ani.app.navigation.getText
 import me.him188.ani.app.ui.foundation.LocalPlatform
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
@@ -568,8 +569,8 @@ fun TvNavigationSideRail(
  */
 @Composable
 internal fun TvTouchBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    // iOS 上照 iOS 的写法 (圆形半透明底上的「‹」, 见 TvIosBackButton.kt)
-    if (LocalPlatform.current.isIos()) return TvIosBackButton(onBack, modifier)
+    // iOS 上照 iOS 的写法 (圆形半透明底上的「‹」), 手机上 (两个平台) 是同底栏的玻璃圆钮, 见 TvIosBackButton.kt
+    if (LocalPlatform.current.isIos() || isTouchPhone()) return TvIosBackButton(onBack, modifier)
     TvRailGlyphBox(
         focused = false,
         icon = Icons.AutoMirrored.Rounded.ArrowBack,

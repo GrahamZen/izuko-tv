@@ -1360,7 +1360,8 @@ private fun TvNowPlayingPlaceholderCard(
  *
  * 用横版而不是竖版封面: 卡片是横的, 竖封面塞进来要么被裁成一条要么把卡片撑高.
  *
- * [width] / [height] 默认是面板卡片里的 16:9; 手机底栏上面那条正在播放 (TouchPhoneNowPlayingAccessory) 给一小块方的 (图居中裁), 垫底的集号随之换小字.
+ * [width] / [height] 默认是面板卡片里的 16:9; 手机底栏上面那条正在播放 (TouchPhoneNowPlayingAccessory) 给一小块方的 (图居中裁), 垫底的集号随之换小字,
+ * 并给 [fallbackUrl]: 剧照、背景图都取不到时用的图 (见 rememberTouchPhoneArtworkFallback).
  */
 @Composable
 internal fun TvNowPlayingThumbnail(
@@ -1369,10 +1370,11 @@ internal fun TvNowPlayingThumbnail(
     episodeSort: String,
     width: Dp = TV_NOW_PLAYING_THUMB_WIDTH,
     height: Dp = width * 9 / 16,
+    fallbackUrl: String? = null,
 ) {
     val tmdb = remember { GlobalKoin.get<TmdbImageService>() }
     val stillUrl = rememberTvPlayingEpisodeStill(subjectId, episodeId)
-    val imageUrl = stillUrl ?: tmdb.peekBackdropUrl(subjectId)
+    val imageUrl = stillUrl ?: tmdb.peekBackdropUrl(subjectId) ?: fallbackUrl
     // NSFW 作品打码 (自己的播放记录不藏, 见 NsfwPolicy.ownedCoverDownsample): 剧照 / 背景图取小图
     val obscure = rememberNsfwPolicy().obscuresOwned(subjectId)
     val shape = RoundedCornerShape(6.dp)

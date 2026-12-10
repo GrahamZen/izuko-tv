@@ -84,7 +84,7 @@ import kotlin.time.Duration.Companion.seconds
  * 触屏 (平板 / iPad) 上离开播放页后的应用内小窗: 保留着的播放会话 ([RetainedPlaybackSessionHolder]) 缩到角落里接着放.
  * 系统画中画在安卓上是把整个应用缩成小窗, 做不到「一边看一边翻别的页」, 所以两个平台都用这个自己画的.
  *
- * [vm] 是要在小窗里放的会话, 不显示时为 null: 在播放页上、用户点 × 收起过这个会话 (回到播放页后忘掉)、遥控器形态都不显示.
+ * [vm] 是要在小窗里放的会话, 不显示时为 null: 在播放页上、用户点 × 收起过这个会话 (回到播放页或从外面按了播放后忘掉)、遥控器形态都不显示.
  * 显示着就算「看得见」: 根部把它与播放页一起报给 holder ([RetainedPlaybackSessionHolder.setPlayerPageVisible]), 离开播放页不按暂停.
  */
 @Stable
@@ -134,6 +134,11 @@ fun rememberTouchMiniPlayer(holder: RetainedPlaybackSessionHolder?, onPlayerPage
             dismissed = null
             stashed.value = false
         }
+    }
+    // 收起后又从外面按了播放 (常驻条、动作面板那颗键): 小窗跟着回来, 同第一次起播
+    val resumeRequests = holder?.resumeRequests ?: 0
+    LaunchedEffect(resumeRequests) {
+        if (resumeRequests > 0) dismissed = null
     }
     val corner = rememberSaveable { mutableIntStateOf(MINI_PLAYER_DEFAULT_CORNER) }
     val initialSize = miniPlayerSizes().small

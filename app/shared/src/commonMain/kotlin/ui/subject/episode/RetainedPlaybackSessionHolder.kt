@@ -14,6 +14,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -209,9 +210,21 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
     override var playing: Boolean? by mutableStateOf(null)
         private set
 
+    /**
+     * 从播放页外面 ([togglePause]: 常驻条、动作面板那颗键) 按了几次播放. 触屏小窗收起过的会话据此重新出来 (见 rememberTouchMiniPlayer):
+     * 不出来的话会话不在眼前, 刚起的播放当场被 [guard] 第 2 条按回暂停, 看起来按了没反应; 出来后由第 2 条把这次播放还回去.
+     */
+    var resumeRequests by mutableIntStateOf(0)
+        private set
+
     override fun togglePause() {
         val player = currentViewModel?.player ?: return
-        if (player.state.value.playWhenReady) player.pause() else player.play()
+        if (player.state.value.playWhenReady) {
+            player.pause()
+        } else {
+            resumeRequests++
+            player.play()
+        }
     }
 
     /** 播放页此刻是否在前台. 由导航状态驱动 ([setPlayerPageVisible]). */

@@ -97,6 +97,7 @@ import me.him188.ani.app.ui.foundation.animation.ProvideAniMotionCompositionLoca
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_NAV_HOLD_MILLIS
 import me.him188.ani.app.navigation.NavigationHooks
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import androidx.compose.ui.graphics.Color
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
@@ -143,6 +144,7 @@ import me.him188.ani.app.ui.subject.person.PersonDetailsScreen
 import me.him188.ani.app.ui.subject.person.PersonDetailsViewModel
 import me.him188.ani.app.ui.subject.episode.ProvidePlayerPageLeaving
 import me.him188.ani.app.ui.subject.episode.ProvideTouchPlayerUiBehavior
+import me.him188.ani.app.ui.subject.episode.RetainedPlaybackNotice
 import me.him188.ani.app.ui.subject.episode.RetainedPlaybackSessionHolder
 import me.him188.ani.app.ui.subject.episode.TouchMiniPlayerHost
 import me.him188.ani.app.ui.subject.episode.TvRemoteFollowEffect
@@ -231,8 +233,11 @@ fun AniAppContent(aniNavigator: AniNavigator) {
         // 关掉声音的人不用看这句 (他已经知道这个设置在哪儿), 拼接放在发送那一刻而不是做进
         // noticeTexts: 那样音色一改就换掉 effect 的 key, 重启收集者会漏掉空档里的提示
         val soundHint = stringResource(Lang.playback_session_sound_hint)
+        // 手机上「就绪」不提示: 底栏上方的正在播放条一直在, 就绪了那里的按钮就能点; 出问题的照样提示
+        val quietReady = rememberUpdatedState(isTouchPhone())
         LaunchedEffect(playbackSessionHolder, toaster, noticeTexts, playNoticeSound) {
             playbackSessionHolder.notices.collect {
+                if (it == RetainedPlaybackNotice.Ready && quietReady.value) return@collect
                 val sound = noticeSound.value
                 val text = noticeTexts.textOf(it) + if (sound != NoticeSoundKind.None) soundHint else ""
                 // 触屏上这条点得到 (见 toastWithAction): 点了回到这个会话的播放页, 同侧边栏「正在播放」(force: 回到已经在播的这一集)

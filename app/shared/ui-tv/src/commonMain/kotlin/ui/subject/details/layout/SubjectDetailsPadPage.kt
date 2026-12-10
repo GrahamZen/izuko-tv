@@ -112,7 +112,11 @@ import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.TvPageRefreshHandler
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.ui.foundation.ifThen
+import me.him188.ani.app.ui.main.LocalTouchPhoneGlassHaze
+import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
@@ -463,16 +467,21 @@ private fun TvPadDetailsScaffold(
             Box(Modifier.fillMaxSize().windowInsetsPadding(windowInsets.only(WindowInsetsSides.Horizontal))) {
                 // 手机 (isTouchPhone): 没有侧边栏, 左上角只有一颗返回, 内容从左缘排起、顶上让开返回
                 val phone = isTouchPhone()
-                Box(Modifier.fillMaxSize().focusRequester(pageFocus).focusable()) {
+                // 手机: 左上的返回与右上的投屏是同底栏的玻璃, 糊内容这一层 (按钮画在它外面, 见 LocalTouchPhoneGlassHaze)
+                val glassHaze = rememberHazeState()
+                Box(Modifier.fillMaxSize().focusRequester(pageFocus).focusable().ifThen(phone) { hazeSource(glassHaze) }) {
                     if (phone) {
                         content(topInset + TV_PAD_DETAILS_PHONE_TOP_PADDING, 0.dp)
                     } else {
                         content(topInset + TV_PAD_DETAILS_TOP_PADDING, TV_PAD_DETAILS_RAIL_WIDTH)
                     }
                 }
-                if (phone) {
-                    TvTouchBackButton(onBack = { navigator.popBackStack() })
-                    TvRemoteDetailsCastButton(Modifier.align(Alignment.TopEnd))
+                // 顶上那一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 这两颗由那边画
+                if (phone && !touchPhoneNativeTopBar()) {
+                    CompositionLocalProvider(LocalTouchPhoneGlassHaze provides glassHaze) {
+                        TvTouchBackButton(onBack = { navigator.popBackStack() })
+                        TvRemoteDetailsCastButton(Modifier.align(Alignment.TopEnd))
+                    }
                 } else {
                     Box(
                         Modifier.width(TV_PAD_DETAILS_RAIL_WIDTH).fillMaxHeight().padding(top = topInset)

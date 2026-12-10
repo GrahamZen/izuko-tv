@@ -222,6 +222,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             runCatching { aniNavigator.backStack.lastOrNull() }.getOrNull() is NavRoutes.Main
         })
         LaunchedEffect(Unit) { TvNotices.startBubbles() }
+        // iPhone (iOS 26 起) 页面顶上那一行按钮交给系统画 (液态玻璃, 同底栏), 按最上面是哪一页同步, 见 TouchPhoneNativeTopBarHost
+        TouchPhoneNativeTopBarHost(aniNavigator)
         // 手机上是另画的一版 (正在播放、网络、控制台码, 见 TouchPhoneActionPanel.kt)
         if (showQuickMenu && isTouchPhone()) {
             TouchPhoneActionPanel(aniNavigator, playbackEntry, onDismissRequest = { showQuickMenu = false })

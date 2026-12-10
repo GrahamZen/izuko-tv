@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
@@ -114,6 +116,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
+import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.MainScreenPage
@@ -127,6 +130,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.tvTmdbSubjectTitleFilled
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.touch_phone_remote_title
 import me.him188.ani.app.ui.lang.exit_app_back_to_playback
 import me.him188.ani.app.ui.lang.playback_nothing_to_play
 import me.him188.ani.app.ui.lang.playback_up_next_continue
@@ -205,10 +209,20 @@ private val TOUCH_PHONE_GLASS_SIDE = 21.dp
 private val TOUCH_PHONE_TAB_LENS_OVERHANG = 4.5.dp
 private val TOUCH_PHONE_TAB_LENS_WIDEN = 8.dp
 
-/** 常驻条左边那张图 (方的)、右边那颗按钮的大小与图标框大小 (Material 的播放 / 暂停字形只占框高的六成, 34 的框约 20 高, 同 iOS)。 */
-private val TOUCH_PHONE_ACCESSORY_ART = 34.dp
+/**
+ * 常驻条里的尺寸, 照 Apple Music 的常驻条 (同 iOS 原生那条 PhoneNowPlayingAccessoryView): 左边空 [TOUCH_PHONE_ACCESSORY_START]、
+ * 方图 [TOUCH_PHONE_ACCESSORY_ART]、各块之间空 [TOUCH_PHONE_ACCESSORY_SPACING]; 右边那颗按钮 [TOUCH_PHONE_ACCESSORY_BUTTON] 宽、
+ * 离边 [TOUCH_PHONE_ACCESSORY_END] (中心离边 30); 图标框 [TOUCH_PHONE_ACCESSORY_GLYPH] (Material 的播放 / 暂停字形只占框高的六成, 约 15 高)。
+ */
+private val TOUCH_PHONE_ACCESSORY_START = 16.dp
+private val TOUCH_PHONE_ACCESSORY_END = 8.dp
+private val TOUCH_PHONE_ACCESSORY_SPACING = 8.dp
+private val TOUCH_PHONE_ACCESSORY_ART = 30.dp
 private val TOUCH_PHONE_ACCESSORY_BUTTON = 44.dp
-private val TOUCH_PHONE_ACCESSORY_GLYPH = 34.dp
+private val TOUCH_PHONE_ACCESSORY_GLYPH = 26.dp
+
+/** 投屏开关的图标框 (Material 的投屏字形约占八成, 约 18 宽) */
+private val TOUCH_PHONE_ACCESSORY_CAST_GLYPH = 22.dp
 
 /**
  * 底栏底边离屏幕底边多高: iOS 照 iOS 26 压进底部安全区 (留 21, 主屏指示条在底栏下面; 没有安全区时留 [TOUCH_PHONE_GLASS_GAP]);
@@ -274,7 +288,7 @@ internal fun Modifier.touchPhoneBarScroll(state: TouchPhoneBottomBarState): Modi
 /** 玻璃的颜色, 深浅两套 (照页面配色)。 */
 @Immutable
 internal class TouchPhoneGlassColors(
-    /** 糊开的页面上垫的一层: 淡, 让后面的东西透过来。 */
+    /** 糊开的页面上垫的一层: 淡, 让后面的东西透过来 (照 iOS 26 的液态玻璃, 后面的颜色几乎原样透过来, 靠上下两条高光显出是玻璃)。 */
     val tint: Color,
     /** 糊不了背景时 (安卓 12 以下) 整块的底色。 */
     val fallback: Color,
@@ -298,7 +312,7 @@ internal fun touchPhoneGlassColors(): TouchPhoneGlassColors {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     return if (dark) {
         TouchPhoneGlassColors(
-            tint = Color(0xFF5A5A5E).copy(alpha = 0.32f),
+            tint = Color(0xFF5A5A5E).copy(alpha = 0.22f),
             fallback = Color(0xFF2C2C2E).copy(alpha = 0.94f),
             edgeTop = Color.White.copy(alpha = 0.2f),
             edgeBottom = Color.White.copy(alpha = 0.14f),
@@ -313,7 +327,7 @@ internal fun touchPhoneGlassColors(): TouchPhoneGlassColors {
         )
     } else {
         TouchPhoneGlassColors(
-            tint = Color.White.copy(alpha = 0.5f),
+            tint = Color.White.copy(alpha = 0.3f),
             fallback = Color.White.copy(alpha = 0.95f),
             edgeTop = Color.White.copy(alpha = 0.9f),
             edgeBottom = Color.White.copy(alpha = 0.6f),
@@ -339,10 +353,10 @@ private fun DrawScope.drawGlassEdge(outline: Outline, top: Color, bottom: Color,
 }
 
 /**
- * 一块液态玻璃: 底下一圈很淡的软影; 形状 [shape] 里是糊开的页面 ([hazeState] 为 null 时是半透明实底) 垫一层 [TouchPhoneGlassColors.tint],
- * 上下两条细高光。
+ * 一块液态玻璃: 底下一圈很淡的软影; 形状 [shape] 里是糊开的页面垫一层 [TouchPhoneGlassColors.tint], 上下两条细高光。
+ * [hazeState] 为 null (没有可糊的页面) 时整块垫 [noHaze]: 默认是半透明实底; 后面只有页面底色的 (顶上的玻璃按钮, 见 [touchPhoneTopGlass]) 给淡色, 看起来同样透。
  */
-internal fun Modifier.touchPhoneGlass(hazeState: HazeState?, shape: Shape, colors: TouchPhoneGlassColors): Modifier =
+internal fun Modifier.touchPhoneGlass(hazeState: HazeState?, shape: Shape, colors: TouchPhoneGlassColors, noHaze: Color = colors.fallback): Modifier =
     this
         .dropShadow(shape, Shadow(radius = 16.dp, color = colors.shadow, offset = DpOffset(0.dp, 4.dp)))
         .clip(shape)
@@ -355,7 +369,7 @@ internal fun Modifier.touchPhoneGlass(hazeState: HazeState?, shape: Shape, color
                     noiseFactor = 0f
                 }
             } else {
-                Modifier.background(colors.fallback)
+                Modifier.background(noHaze)
             },
         )
         .drawWithContent {
@@ -456,7 +470,7 @@ internal fun TouchPhoneBottomBar(
                     .graphicsLayer { alpha = if (TouchPhoneMorphAnchor.sourceHidden) 0f else 1f }
                     .touchPhoneGlass(hazeState, CircleShape, colors),
             ) {
-                TouchPhoneNowPlayingAccessory(navigator, playback, pager, colors)
+                TouchPhoneNowPlayingAccessory(navigator, playback, pager, colors, collapsed = state.collapsed)
             }
             // 透镜画在标签栏外面 (不被胶囊裁), 上下探出标签栏
             TouchPhoneTabLens(press, colors, itemWidth, amount = { pressed * (1f - progress) })
@@ -719,6 +733,8 @@ internal data class TouchPhoneNowPlaying(
     val severity: PlaybackSessionStatusSeverity?,
     val hasSession: Boolean,
     val playing: Boolean,
+    /** 番的海报 (图片地址); 空 = 不知道。剧照、背景图都取不到时用 (见 rememberTouchPhoneArtworkFallback)。 */
+    val posterUrl: String = "",
 )
 
 /**
@@ -753,6 +769,7 @@ internal fun rememberTouchPhoneNowPlaying(playback: PlaybackSessionEntry, record
         severity = status?.severity,
         hasSession = session != null,
         playing = session != null && playback.playing == true,
+        posterUrl = session?.coverUrl.orEmpty().ifBlank { record?.subjectImageUrl.orEmpty() },
     )
 }
 
@@ -828,6 +845,7 @@ private fun touchPhoneHistoryPage(record: EpisodeHistory): TouchPhoneNowPlaying?
         severity = null,
         hasSession = false,
         playing = false,
+        posterUrl = record.subjectImageUrl.orEmpty(),
     )
 }
 
@@ -852,7 +870,7 @@ internal fun TouchPhoneNowPlaying.onButton(playback: PlaybackSessionEntry, conte
 
 /**
  * Compose 画的常驻条 (翻到哪页见 [rememberTouchPhoneNowPlayingView]): 左边一张方图 (剧照居中裁), 中间番名与「第 N 集 · 状态」,
- * 右边一颗按钮 (见 [onButton])。点别处进播放页 (见 [open]), 按住开动作面板; 左右滑翻到更早看过的番 / 翻回来 (内容跟着手指在玻璃里滑,
+ * 右边播放键 (见 [onButton]), 连着电视时它左边还有投屏开关 ([TouchPhoneAccessoryCastButton], 收起时不画)。点别处进播放页 (见 [open]), 按住开动作面板; 左右滑翻到更早看过的番 / 翻回来 (内容跟着手指在玻璃里滑,
  * 松手过了四分之一宽或甩得快就翻过去, 到头了拉不动); 两样都没有时左边是动作面板的图标、写一句没得播, 点了也开动作面板。
  */
 @Composable
@@ -861,6 +879,7 @@ private fun TouchPhoneNowPlayingAccessory(
     playback: PlaybackSessionEntry,
     pager: TouchPhoneNowPlayingPager,
     colors: TouchPhoneGlassColors,
+    collapsed: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val openActionPanel = LocalTvOpenActionPanel.current
@@ -927,8 +946,8 @@ private fun TouchPhoneNowPlayingAccessory(
                     translationX = offset.value
                     alpha = 1f - (abs(offset.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.6f
                 }
-                .padding(start = 7.dp, end = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(start = TOUCH_PHONE_ACCESSORY_START, end = TOUCH_PHONE_ACCESSORY_END),
+            horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_ACCESSORY_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (nowPlaying == null) {
@@ -939,7 +958,7 @@ private fun TouchPhoneNowPlayingAccessory(
                     stringResource(Lang.playback_nothing_to_play),
                     Modifier.weight(1f),
                     color = colors.contentSecondary,
-                    fontSize = 15.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -948,14 +967,15 @@ private fun TouchPhoneNowPlayingAccessory(
             TvNowPlayingThumbnail(
                 nowPlaying.subjectId, nowPlaying.episodeId, nowPlaying.episodeSort,
                 width = TOUCH_PHONE_ACCESSORY_ART, height = TOUCH_PHONE_ACCESSORY_ART,
+                fallbackUrl = rememberTouchPhoneArtworkFallback(nowPlaying.subjectId, nowPlaying.posterUrl),
             )
             Column(Modifier.weight(1f)) {
                 Text(
                     nowPlaying.title,
                     color = colors.content,
-                    fontSize = 15.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -964,7 +984,7 @@ private fun TouchPhoneNowPlayingAccessory(
                     color = when (nowPlaying.severity) {
                         PlaybackSessionStatusSeverity.Attention -> MaterialTheme.colorScheme.tertiary
                         PlaybackSessionStatusSeverity.Error -> MaterialTheme.colorScheme.error
-                        else -> colors.contentSecondary
+                        else -> colors.content
                     },
                     fontSize = 13.sp,
                     lineHeight = 16.sp,
@@ -973,22 +993,54 @@ private fun TouchPhoneNowPlayingAccessory(
                 )
             }
             val buttonLabel = stringResource(if (nowPlaying.playing) Lang.video_player_pause else Lang.video_player_play)
-            Box(
-                Modifier
-                    .size(TOUCH_PHONE_ACCESSORY_BUTTON)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = buttonLabel) { nowPlaying.onButton(playback, context) }
-                    .semantics { contentDescription = buttonLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (nowPlaying.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    Modifier.size(TOUCH_PHONE_ACCESSORY_GLYPH),
-                    tint = colors.content,
-                )
+            // 投屏开关与播放键挨着 (同 Apple Music 的播放与快进), 播放键一直在最右; 收起时 (同一行里挤着圆钮) 只留播放键
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!collapsed) TouchPhoneAccessoryCastButton(colors)
+                Box(
+                    Modifier
+                        .size(TOUCH_PHONE_ACCESSORY_BUTTON)
+                        .clip(CircleShape)
+                        .clickable(onClickLabel = buttonLabel) { nowPlaying.onButton(playback, context) }
+                        .semantics { contentDescription = buttonLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (nowPlaying.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        Modifier.size(TOUCH_PHONE_ACCESSORY_GLYPH),
+                        tint = colors.content,
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * 常驻条上的投屏开关 (同 iPhone 原生常驻条那颗, 见 [rememberTouchPhoneAccessoryMenu]): 连着电视才有, 点了开 / 关「播放到电视」
+ * ([TvRemoteLink.setEnabled], 同动作面板「播放到电视」那一行的开关); 开着时图标换成已投屏、强调色。
+ */
+@Composable
+private fun TouchPhoneAccessoryCastButton(colors: TouchPhoneGlassColors) {
+    val link = remember { GlobalKoin.get<TvRemoteLink>() }
+    val target by link.target.collectAsState()
+    val t = target ?: return
+    val scope = rememberCoroutineScope()
+    val label = stringResource(Lang.touch_phone_remote_title)
+    Box(
+        Modifier
+            .size(TOUCH_PHONE_ACCESSORY_BUTTON)
+            .clip(CircleShape)
+            .clickable(onClickLabel = label) { scope.launch { link.setEnabled(!t.enabled) } }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (t.enabled) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+            contentDescription = null,
+            Modifier.size(TOUCH_PHONE_ACCESSORY_CAST_GLYPH),
+            tint = if (t.enabled) MaterialTheme.colorScheme.primary else colors.content,
+        )
     }
 }
 

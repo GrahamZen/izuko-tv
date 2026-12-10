@@ -477,7 +477,7 @@ internal fun TvServiceProbeChip(item: TvServiceProbeState) {
 }
 
 @Composable
-private fun probeLabel(id: String): String = when (id) {
+internal fun probeLabel(id: String): String = when (id) {
     // api.bgm.tv 是 v0 接口 (搜索、分集与看过进度), next.bgm.tv 是 p1 (条目、收藏、评论)
     ServiceConnectionTesters.ID_BANGUMI -> stringResource(Lang.tv_service_probe_bangumi)
     ServiceConnectionTesters.ID_BANGUMI_NEXT -> stringResource(Lang.tv_service_probe_bangumi_next)

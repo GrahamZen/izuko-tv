@@ -183,7 +183,8 @@ private struct SystemBarsModifier: ViewModifier {
 // MARK: - 手机底栏 (iPhone, iOS 26 起)
 
 /// 手机底栏交给系统画: 系统的标签栏 (UITabBarController) + 常驻条 (bottomAccessory) 盖在 Compose 页面上面, 液态玻璃、往下滚收起 / 回到顶上展开
-/// 都是系统自己的。Compose 的手机外壳经 Kotlin 的 PlatformPhoneTabBar 同步标签、正在播放、显不显示、页面在不在顶上, 点按经 listener 回去。
+/// 都是系统自己的。Compose 的手机外壳经 Kotlin 的 PlatformPhoneTabBar 同步标签、正在播放、显不显示、页面在不在顶上、按住常驻条出的菜单
+/// (PhoneAccessoryMenuPresenter), 点按经 listener 回去。
 ///
 /// 收起: 系统盯着每个标签页的「内容滚动视图」, 只认手指真拖它。这里每页一个看不见的滚动视图 (ScrollProxyViewController), 它的拖动手势
 /// 挂到 Compose 页面上 (与 Compose 的手势同时成立、只认竖着拖), 手指拖页面的同时也真拖它。松手停下后按页面在不在顶上把它摆回 0 (往下拉才
@@ -193,6 +194,9 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	private let tabs = UITabBarController()
 	private let overlay = PhoneTabBarPassthroughView()
 	private let accessoryView = PhoneNowPlayingAccessoryView()
+	/// 页面顶上一行系统玻璃按钮 (同一层, 底栏藏起来时它照样在), 见 PhoneTopGlassBar。
+	private let topBar = PhoneTopGlassBar()
+	private var topListener: PlatformPhoneTopBarListener?
 	private lazy var accessory = UITabAccessory(contentView: accessoryView)
 	private var pages: [PhoneTabScrollProxyController] = []
 	private weak var composeView: UIView?
@@ -218,15 +222,17 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		tabs.tabBarMinimizeBehavior = .onScrollDown
 		tabs.setTabBarHidden(true, animated: false)
 		accessoryView.onTap = { [weak self] in self?.listener?.onAccessoryTap() }
-		accessoryView.onLongPress = { [weak self] in
-			guard let self else { return }
-			// 动作面板从常驻条长出来: 报常驻条在 Compose 页面里的位置与大小 (点)
-			let frame = self.composeView.map { self.accessoryView.convert(self.accessoryView.bounds, to: $0) } ?? .zero
-			self.listener?.onAccessoryLongPress(x: Double(frame.minX), y: Double(frame.minY), width: Double(frame.width), height: Double(frame.height))
-		}
 		accessoryView.onButton = { [weak self] in self?.listener?.onAccessoryButton() }
+		accessoryView.onCast = { [weak self] in self?.listener?.onAccessoryCast() }
 		accessoryView.onSwipe = { [weak self] older in self?.listener?.onAccessorySwipe(older: older) }
+		// 按住常驻条出系统菜单 (照 Apple Music), 内容由外壳推过来 (setAccessoryMenu)
+		menuPresenter.attach(to: accessoryView)
 	}
+
+	private lazy var menuPresenter = PhoneAccessoryMenuPresenter(
+		listener: { [weak self] in self?.listener },
+		artImage: { [weak self] in self?.accessoryView.artImage }
+	)
 
 	/// 装到 [container] 上: 标签栏控制器盖在 Compose 页面 [composeView] 上面, 只有底栏与常驻条接点按, 别处穿下去。
 	func install(in container: UIViewController, composeView: UIView) {
@@ -240,9 +246,14 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		tabs.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		overlay.addSubview(tabs.view)
 		tabs.didMove(toParent: container)
+		topBar.frame = overlay.bounds
+		topBar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		topBar.onTap = { [weak self] key in self?.topListener?.onTopButton(key: key) }
+		overlay.addSubview(topBar)
 		overlay.interactiveViews = { [weak self] in
-			guard let self, self.visible else { return [] }
-			return [self.tabs.tabBar, self.accessoryView]
+			guard let self else { return [] }
+			// 顶上那一行不随底栏藏 (详情等页面上也在)
+			return self.visible ? [self.topBar, self.tabs.tabBar, self.accessoryView] : [self.topBar]
 		}
 	}
 
@@ -303,25 +314,20 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		settle()
 	}
 
-	func setAccessoryHidden(hidden: Bool) {
-		// 动作面板从常驻条长出来、盖住它时连同系统给的玻璃外壳一起藏起来 (只找常驻条自己那几层, 标签栏不藏)
-		accessoryShell().alpha = hidden ? 0 : 1
-		// 面板开着时标签栏压暗 (Compose 那边的遮罩盖不到系统画的这一层)
-		UIView.animate(withDuration: 0.2) { self.tabs.tabBar.alpha = hidden ? 0.45 : 1 }
+	func setAccessoryMenu(menu: PhoneAccessoryMenu) {
+		menuPresenter.update(menu)
 	}
 
-	/// 常驻条连同包着它的玻璃: 从内容往上找, 只要还是常驻条那么大 (高不过它的 1.6 倍、宽不过 1.2 倍) 就算它的外壳, 最外面那层就是。
-	private func accessoryShell() -> UIView {
-		let size = accessoryView.bounds.size
-		var shell: UIView = accessoryView
-		var view = accessoryView.superview
-		while let candidate = view, candidate !== tabs.view {
-			let s = candidate.bounds.size
-			if s.height > size.height * 1.6 || s.width > size.width * 1.2 { break }
-			shell = candidate
-			view = candidate.superview
-		}
-		return shell
+	func setCast(available: Bool, casting: Bool) {
+		accessoryView.setCast(available: available, casting: casting)
+	}
+
+	func setTopButtons(buttons: PhoneTopButtons) {
+		topBar.set(buttons)
+	}
+
+	func setTopListener(listener: PlatformPhoneTopBarListener?) {
+		topListener = listener
 	}
 
 	func setListener(listener: PlatformPhoneTabBarListener?) {
@@ -452,14 +458,14 @@ final class PhoneTabProxyScrollView: UIScrollView {
 	}
 }
 
-/// 常驻条里的内容 (系统给套上玻璃): 左边一张方图 (剧照居中裁, 没有图时画占位), 中间番名与「第 N 集 · 状态」, 右边播放 / 暂停。
-/// 点别处 = 进播放页 (没得播时开动作面板), 按住 = 开动作面板; 左右滑 = 翻播放记录 (照 Apple Music 的迷你播放器: 内容跟着手指在玻璃里滑,
+/// 常驻条里的内容 (系统给套上玻璃): 左边一张方图 (剧照居中裁, 没有图时画占位), 中间番名与「第 N 集 · 状态」, 右边投屏开关 (连着电视才有,
+/// 收起时藏) 与播放 / 暂停。点别处 = 进播放页, 按住 = 系统菜单 (由 PhoneAccessoryMenuPresenter 挂在这上面); 左右滑 = 翻播放记录 (照 Apple Music 的迷你播放器: 内容跟着手指在玻璃里滑,
 /// 松手过了四分之一宽或甩得快就翻过去 —— 滑出去、等新内容到了从另一边滑进来; 翻不动的那边拉着回弹)。见 Kotlin 的 PlatformPhoneTabBarListener。
 @available(iOS 26.0, *)
 final class PhoneNowPlayingAccessoryView: UIView {
 	var onTap: (() -> Void)?
-	var onLongPress: (() -> Void)?
 	var onButton: (() -> Void)?
+	var onCast: (() -> Void)?
 	/// 翻过去了: true = 往左 (更早的播放记录)。
 	var onSwipe: ((Bool) -> Void)?
 	var canNewer = false
@@ -469,6 +475,9 @@ final class PhoneNowPlayingAccessoryView: UIView {
 	private let titleLabel = UILabel()
 	private let subtitleLabel = UILabel()
 	private let button = UIButton(type: .system)
+	private let castButton = UIButton(type: .system)
+	/// 连着电视 (投屏开关才显示)。
+	private var castAvailable = false
 	private let row = UIStackView()
 	private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
 	/// 翻过去后新内容从哪边滑进来 (横向起点); nil = 没在翻。
@@ -486,10 +495,12 @@ final class PhoneNowPlayingAccessoryView: UIView {
 		art.translatesAutoresizingMaskIntoConstraints = false
 		setArtwork(nil)
 
-		titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+		// 尺寸照 Apple Music 的常驻条 (展开、收起两态一样): 左边空 16、图 30、图与字空 8、两行都是 13 (标题半粗、副标题常规, 同一个颜色),
+		// 右边按钮 44 宽、离边 8 (按钮中心离边 30, 同 Apple Music 最右那颗), 播放字形 14
+		titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
 		titleLabel.textColor = .label
 		subtitleLabel.font = .systemFont(ofSize: 13)
-		subtitleLabel.textColor = .secondaryLabel
+		subtitleLabel.textColor = .label
 
 		let texts = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
 		texts.axis = .vertical
@@ -499,41 +510,64 @@ final class PhoneNowPlayingAccessoryView: UIView {
 		button.addAction(UIAction { [weak self] _ in self?.onButton?() }, for: .touchUpInside)
 		button.translatesAutoresizingMaskIntoConstraints = false
 
-		for view in [art, texts, button] { row.addArrangedSubview(view) }
+		// 投屏是开关 (点一下开 / 关「播放到电视」): 切换时轻轻一震
+		castButton.addAction(UIAction { [weak self] _ in
+			UISelectionFeedbackGenerator().selectionChanged()
+			self?.onCast?()
+		}, for: .touchUpInside)
+		castButton.translatesAutoresizingMaskIntoConstraints = false
+
+		// 投屏与播放挨着 (各 44 宽, 中心相距 44, 同 Apple Music 的播放与快进); 播放一直在最右, 收起时只留它
+		for view in [art, texts, castButton, button] { row.addArrangedSubview(view) }
 		row.axis = .horizontal
 		row.alignment = .center
-		row.spacing = 10
+		row.spacing = 8
+		row.setCustomSpacing(0, after: castButton)
 		row.translatesAutoresizingMaskIntoConstraints = false
 		addSubview(row)
 		NSLayoutConstraint.activate([
-			art.widthAnchor.constraint(equalToConstant: 32),
-			art.heightAnchor.constraint(equalToConstant: 32),
-			button.widthAnchor.constraint(equalToConstant: 40),
-			button.heightAnchor.constraint(equalToConstant: 40),
-			row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+			art.widthAnchor.constraint(equalToConstant: 30),
+			art.heightAnchor.constraint(equalToConstant: 30),
+			button.heightAnchor.constraint(equalToConstant: 44),
+			castButton.heightAnchor.constraint(equalToConstant: 44),
+			row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
 			row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
 			row.topAnchor.constraint(equalTo: topAnchor),
 			row.bottomAnchor.constraint(equalTo: bottomAnchor),
 		])
-		let longPress = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
-		longPress.minimumPressDuration = 0.4
-		addGestureRecognizer(longPress)
-		let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-		// 按住的那一下不再算点
-		tap.require(toFail: longPress)
-		addGestureRecognizer(tap)
+		// 两颗键的宽度约束让一点 (999): 藏起来时 UIStackView 要把它压成 0 宽, 写死 44 会跟那条冲突
+		for view in [button, castButton] {
+			let width = view.widthAnchor.constraint(equalToConstant: 44)
+			width.priority = UILayoutPriority(999)
+			width.isActive = true
+		}
+		addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
 		addGestureRecognizer(pan)
+		setCast(available: false, casting: false)
+		registerForTraitChanges([UITraitTabAccessoryEnvironment.self]) { (view: PhoneNowPlayingAccessoryView, _: UITraitCollection) in
+			view.updateCastVisibility()
+		}
+	}
+
+	/// 常驻条上那张图 (菜单的预览卡用同一张)。
+	var artImage: UIImage? { art.contentMode == .scaleAspectFill ? art.image : nil }
+
+	/// 投屏开关: [available] = 连着电视; [casting] = 「播放到电视」开着 (实心、强调色)。
+	func setCast(available: Bool, casting: Bool) {
+		castAvailable = available
+		castButton.setImage(UIImage(systemName: casting ? "tv.fill" : "tv", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
+		castButton.tintColor = casting ? .tintColor : .label
+		updateCastVisibility()
+	}
+
+	/// 没连电视、或常驻条收起 (缩在标签栏那一行里, 窄) 时藏起投屏开关。
+	private func updateCastVisibility() {
+		castButton.isHidden = !castAvailable || traitCollection.tabAccessoryEnvironment == .inline
 	}
 
 	required init?(coder: NSCoder) { fatalError() }
 
 	@objc private func tapped() { onTap?() }
-
-	@objc private func longPressed(_ gesture: UILongPressGestureRecognizer) {
-		guard gesture.state == .began else { return }
-		UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-		onLongPress?()
-	}
 
 	/// 只认横着拖 (竖着拖留给系统收起底栏那一套)。
 	override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -600,7 +634,7 @@ final class PhoneNowPlayingAccessoryView: UIView {
 		subtitleLabel.isHidden = subtitle.isEmpty
 		button.isHidden = kind == 0
 		let symbol = kind == 2 ? "pause.fill" : "play.fill"
-		button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)), for: .normal)
+		button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
 		slideIn()
 	}
 
@@ -613,5 +647,353 @@ final class PhoneNowPlayingAccessoryView: UIView {
 			art.image = UIImage(systemName: "play.rectangle.fill")
 			art.contentMode = .center
 		}
+	}
+}
+
+/// 按住常驻条出的系统菜单 (UIContextMenuInteraction, 照 Apple Music): 上面一张预览卡 (点了进详情页), 下面菜单 (顶上一排小按钮、再往下几段)。
+/// 写什么由外壳算好推过来 ([update], 见 Kotlin 的 TouchPhoneAccessoryMenu); 菜单开着时推来新的就原地刷新 (网络检测的结果这类)。
+/// 按住的反馈 (按下去的起点用系统默认的)、背景压暗、玻璃、展开动画、震动都是系统的。
+/// 点了会跳页的项等菜单收完再报 (跳页会把底栏与常驻条拿掉, 菜单正往常驻条收回去); 点了不收菜单的项 (网络检测) 当场报。
+@available(iOS 26.0, *)
+final class PhoneAccessoryMenuPresenter: NSObject, UIContextMenuInteractionDelegate {
+	private let listener: () -> PlatformPhoneTabBarListener?
+	private let artImage: () -> UIImage?
+	private lazy var interaction = UIContextMenuInteraction(delegate: self)
+	private var model: PhoneAccessoryMenu?
+	private var visible = false
+	/// 菜单在收 (收完才报 [pendingKey])。
+	private var ending = false
+	/// 点了、等菜单收完再报的那一项。
+	private var pendingKey: String?
+
+	init(listener: @escaping () -> PlatformPhoneTabBarListener?, artImage: @escaping () -> UIImage?) {
+		self.listener = listener
+		self.artImage = artImage
+	}
+
+	func attach(to view: UIView) {
+		view.addInteraction(interaction)
+	}
+
+	func update(_ model: PhoneAccessoryMenu) {
+		self.model = model
+		guard visible else { return }
+		interaction.updateVisibleMenu { [weak self] menu in
+			guard let self else { return menu }
+			return menu.replacingChildren(self.children())
+		}
+	}
+
+	// MARK: 菜单内容
+
+	private func children() -> [UIMenuElement] {
+		guard let model else { return [] }
+		var out: [UIMenuElement] = []
+		if !model.topRow.isEmpty {
+			// 顶上一排: 图标在上、字在下 (同 Apple Music 的添加 / 喜爱 / 共享)
+			let row = UIMenu(title: "", options: .displayInline, children: model.topRow.map { self.action($0) })
+			row.preferredElementSize = .medium
+			out.append(row)
+		}
+		for section in model.sections where !section.isEmpty {
+			out.append(UIMenu(title: "", options: .displayInline, children: section.map { self.action($0) }))
+		}
+		return out
+	}
+
+	private func action(_ item: PhoneAccessoryMenuItem) -> UIAction {
+		var attributes: UIMenuElement.Attributes = []
+		if item.destructive { attributes.insert(.destructive) }
+		if item.keepsOpen { attributes.insert(.keepsMenuPresented) }
+		let key = item.key
+		let keepsOpen = item.keepsOpen
+		let action = UIAction(title: item.title, image: UIImage(systemName: item.symbol), identifier: UIAction.Identifier(key), attributes: attributes) { [weak self] _ in
+			guard let self else { return }
+			if keepsOpen {
+				self.listener()?.onAccessoryMenuAction(key: key)
+			} else {
+				self.pendingKey = key
+				if !self.visible && !self.ending { self.flushPending() }
+			}
+		}
+		action.subtitle = item.subtitle
+		return action
+	}
+
+	private func flushPending() {
+		guard let key = pendingKey else { return }
+		pendingKey = nil
+		listener()?.onAccessoryMenuAction(key: key)
+	}
+
+	// MARK: UIContextMenuInteractionDelegate
+
+	func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+		// 外壳当场推一次带最新进度的 (预览卡这时就要画)
+		listener()?.onAccessoryMenuRequested()
+		guard let model else { return nil }
+		let previewProvider: UIContextMenuContentPreviewProvider? = model.title.isEmpty ? nil : { [weak self] in self?.makePreview() }
+		return UIContextMenuConfiguration(
+			identifier: nil,
+			previewProvider: previewProvider,
+			actionProvider: { [weak self] _ in UIMenu(children: self?.children() ?? []) }
+		)
+	}
+
+	func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+		visible = true
+		listener()?.onAccessoryMenuShown()
+	}
+
+	func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+		visible = false
+		guard let animator else {
+			flushPending()
+			return
+		}
+		ending = true
+		animator.addCompletion { [weak self] in
+			self?.ending = false
+			self?.flushPending()
+		}
+	}
+
+	/// 点了预览卡: 菜单收起后进详情页。
+	func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration, animator: any UIContextMenuInteractionCommitAnimating) {
+		animator.preferredCommitStyle = .dismiss
+		animator.addCompletion { [weak self] in self?.listener()?.onAccessoryPreviewTapped() }
+	}
+
+	private func makePreview() -> UIViewController? {
+		guard let model, !model.title.isEmpty else { return nil }
+		return PhoneNowPlayingPreviewController(image: artImage(), title: model.title, lines: model.lines)
+	}
+}
+
+/// 菜单上面那张预览卡 (照 Apple Music 的: 左边大方图、番名与几行小字、右边一个 ›)。
+@available(iOS 26.0, *)
+final class PhoneNowPlayingPreviewController: UIViewController {
+	private let image: UIImage?
+	private let titleText: String
+	private let lines: [String]
+
+	init(image: UIImage?, title: String, lines: [String]) {
+		self.image = image
+		self.titleText = title
+		self.lines = lines
+		super.init(nibName: nil, bundle: nil)
+		// 宽同 Apple Music (屏宽减约 51), 高 124
+		let width = min(UIScreen.main.bounds.width - 51, 380)
+		preferredContentSize = CGSize(width: width, height: 124)
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		view.backgroundColor = .systemBackground
+
+		let art = UIImageView(image: image ?? UIImage(systemName: "play.rectangle.fill"))
+		art.contentMode = image == nil ? .center : .scaleAspectFill
+		art.backgroundColor = .tertiarySystemFill
+		art.tintColor = .secondaryLabel
+		art.layer.cornerRadius = 12
+		art.layer.cornerCurve = .continuous
+		art.clipsToBounds = true
+		art.translatesAutoresizingMaskIntoConstraints = false
+
+		let title = UILabel()
+		title.text = titleText
+		title.font = .systemFont(ofSize: 17, weight: .semibold)
+		title.textColor = .label
+		let texts = UIStackView(arrangedSubviews: [title] + lines.map { line in
+			let label = UILabel()
+			label.text = line
+			label.font = .systemFont(ofSize: 15)
+			label.textColor = .secondaryLabel
+			return label
+		})
+		texts.axis = .vertical
+		texts.spacing = 2
+		texts.translatesAutoresizingMaskIntoConstraints = false
+
+		let chevron = UIImageView(image: UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
+		chevron.tintColor = .tertiaryLabel
+		chevron.translatesAutoresizingMaskIntoConstraints = false
+		chevron.setContentHuggingPriority(.required, for: .horizontal)
+
+		for subview in [art, texts, chevron] { view.addSubview(subview) }
+		NSLayoutConstraint.activate([
+			art.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+			art.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+			art.widthAnchor.constraint(equalToConstant: 92),
+			art.heightAnchor.constraint(equalToConstant: 92),
+			texts.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 16),
+			texts.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+			texts.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -12),
+			chevron.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+			chevron.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+		])
+	}
+}
+
+/// 页面顶上一行系统玻璃按钮 (UIButton.Configuration.glass(), 同底栏一样是真的液态玻璃, 糊下面那层 Compose): 左边几颗、中间一个占满余下宽度的胶囊
+/// (首页的搜索框)、右边几颗, 位置同 Compose 的首页顶栏那一行 (安全区下 6、高 44、左右 16、间距 10)。钉在屏幕上, 换页时不跟着页面滑:
+/// 换了一套按钮就整行交叉淡入淡出 (同 iOS 的导航栏), 只是状态变了 (通知数、在不在投屏) 原地改。只有按钮接点按, 别处穿下去给 Compose。
+/// 写什么见 Kotlin 的 TouchPhoneNativeTopBarHost。
+@available(iOS 26.0, *)
+final class PhoneTopGlassBar: UIView {
+	var onTap: ((String) -> Void)?
+	private var row: UIView?
+	/// 这一行现在是哪几颗 (按位置与 key 认), 一样时原地改状态, 不重建。
+	private var signature: [String] = []
+	private var buttons: [String: UIButton] = [:]
+	private var badges: [String: UILabel] = [:]
+
+	func set(_ model: PhoneTopButtons) {
+		let items = model.left + (model.center.map { [$0] } ?? []) + model.right
+		let newSignature = model.left.map { "L:" + $0.key } + (model.center.map { ["C:" + $0.key] } ?? []) + model.right.map { "R:" + $0.key }
+		if newSignature == signature, row != nil {
+			for item in items { update(item) }
+			return
+		}
+		signature = newSignature
+		let old = row
+		row = nil
+		buttons = [:]
+		badges = [:]
+		if !items.isEmpty {
+			let newRow = makeRow(model)
+			newRow.alpha = 0
+			addSubview(newRow)
+			NSLayoutConstraint.activate([
+				newRow.leadingAnchor.constraint(equalTo: leadingAnchor),
+				newRow.trailingAnchor.constraint(equalTo: trailingAnchor),
+				newRow.topAnchor.constraint(equalTo: topAnchor),
+				newRow.bottomAnchor.constraint(equalTo: bottomAnchor),
+			])
+			row = newRow
+			UIView.animate(withDuration: 0.3, delay: old == nil ? 0 : 0.1, options: [.allowUserInteraction]) { newRow.alpha = 1 }
+		}
+		if let old {
+			UIView.animate(withDuration: 0.2, animations: { old.alpha = 0 }, completion: { _ in old.removeFromSuperview() })
+		}
+	}
+
+	private func makeRow(_ model: PhoneTopButtons) -> UIView {
+		let row = UIView()
+		row.translatesAutoresizingMaskIntoConstraints = false
+		// 一行的那条道: 安全区下 6、高 44
+		let lane = UILayoutGuide()
+		row.addLayoutGuide(lane)
+		let left = UIStackView(arrangedSubviews: model.left.map { makeButton($0) })
+		let right = UIStackView(arrangedSubviews: model.right.map { makeButton($0) })
+		for stack in [left, right] {
+			stack.axis = .horizontal
+			stack.spacing = 10
+			stack.translatesAutoresizingMaskIntoConstraints = false
+			row.addSubview(stack)
+		}
+		var constraints = [
+			lane.topAnchor.constraint(equalTo: row.safeAreaLayoutGuide.topAnchor, constant: 6),
+			lane.heightAnchor.constraint(equalToConstant: 44),
+			lane.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
+			lane.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
+			left.leadingAnchor.constraint(equalTo: lane.leadingAnchor),
+			left.centerYAnchor.constraint(equalTo: lane.centerYAnchor),
+			right.trailingAnchor.constraint(equalTo: lane.trailingAnchor),
+			right.centerYAnchor.constraint(equalTo: lane.centerYAnchor),
+		]
+		if let center = model.center {
+			let pill = makeButton(center)
+			row.addSubview(pill)
+			constraints += [
+				model.left.isEmpty
+					? pill.leadingAnchor.constraint(equalTo: lane.leadingAnchor)
+					: pill.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 10),
+				model.right.isEmpty
+					? pill.trailingAnchor.constraint(equalTo: lane.trailingAnchor)
+					: pill.trailingAnchor.constraint(equalTo: right.leadingAnchor, constant: -10),
+				pill.centerYAnchor.constraint(equalTo: lane.centerYAnchor),
+				pill.heightAnchor.constraint(equalToConstant: 44),
+			]
+		}
+		NSLayoutConstraint.activate(constraints)
+		return row
+	}
+
+	private func makeButton(_ item: PhoneTopButton) -> UIButton {
+		let button = UIButton(configuration: Self.configuration(item))
+		let key = item.key
+		button.addAction(UIAction { [weak self] _ in self?.onTap?(key) }, for: .touchUpInside)
+		button.translatesAutoresizingMaskIntoConstraints = false
+		if item.title.isEmpty {
+			button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+			button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+		} else {
+			button.contentHorizontalAlignment = .leading
+		}
+		buttons[key] = button
+		// 右上角红底数字 (通知数), 挂在按钮上、不接点按
+		let badge = UILabel()
+		badge.font = .systemFont(ofSize: 11, weight: .semibold)
+		badge.textColor = .white
+		badge.backgroundColor = .systemRed
+		badge.textAlignment = .center
+		badge.layer.cornerRadius = 9
+		badge.clipsToBounds = true
+		badge.isUserInteractionEnabled = false
+		badge.translatesAutoresizingMaskIntoConstraints = false
+		button.addSubview(badge)
+		NSLayoutConstraint.activate([
+			badge.heightAnchor.constraint(equalToConstant: 18),
+			badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 18),
+			badge.centerXAnchor.constraint(equalTo: button.trailingAnchor, constant: -6),
+			badge.centerYAnchor.constraint(equalTo: button.topAnchor, constant: 6),
+		])
+		badges[key] = badge
+		applyBadge(item)
+		return button
+	}
+
+	private func update(_ item: PhoneTopButton) {
+		buttons[item.key]?.configuration = Self.configuration(item)
+		applyBadge(item)
+	}
+
+	private func applyBadge(_ item: PhoneTopButton) {
+		guard let badge = badges[item.key] else { return }
+		badge.isHidden = item.badge <= 0
+		badge.text = item.badge > 99 ? " 99+ " : " \(item.badge) "
+	}
+
+	private static func configuration(_ item: PhoneTopButton) -> UIButton.Configuration {
+		var config = UIButton.Configuration.glass()
+		config.image = UIImage(systemName: item.symbol)
+		config.cornerStyle = .capsule
+		if item.title.isEmpty {
+			config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+			// 开着的状态 (在投屏) 用强调色
+			config.baseForegroundColor = item.active ? .tintColor : .label
+		} else {
+			// 胶囊 (搜索框): 放大镜与字用次一级的颜色, 同 iOS 搜索框的占位字
+			config.title = item.title
+			config.imagePadding = 8
+			config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+			config.baseForegroundColor = .secondaryLabel
+			config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14)
+		}
+		return config
+	}
+
+	/// 只有按钮接点按, 这一行别处穿下去。
+	override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+		guard let hit = super.hitTest(point, with: event) else { return nil }
+		var view: UIView? = hit
+		while let candidate = view, candidate !== self {
+			if candidate is UIButton { return hit }
+			view = candidate.superview
+		}
+		return nil
 	}
 }
