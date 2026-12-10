@@ -81,6 +81,7 @@ import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.logging.warn
 import org.koin.core.Koin
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Clock
@@ -404,11 +405,17 @@ object TvHomeChannels {
             durationMillis = resume?.durationMillis?.takeIf { it > 0 },
         )
 
-    /** 本应用名下的「接下来播放」行 (TvProvider 只返回本应用写的, 含系统替用户复制进来的). */
-    private fun ownWatchNextRows(context: Context): List<WatchNextProgram> =
-        context.contentResolver.query(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null, null, null)?.use { cursor ->
+    /**
+     * 本应用名下的「接下来播放」行 (TvProvider 只返回本应用写的, 含系统替用户复制进来的).
+     * 系统查询没给结果时为 null: 读不出不等于这一行空了, 调用方这一轮不对账、不重写 (见 [TvPlayNextSync.detect]).
+     */
+    private fun ownWatchNextRows(context: Context): List<WatchNextProgram>? {
+        val rows = context.contentResolver.query(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null, null, null)?.use { cursor ->
             buildList { while (cursor.moveToNext()) add(WatchNextProgram.fromCursor(cursor)) }
-        }.orEmpty()
+        }
+        if (rows == null) logger.warn { "Play Next: the watch-next row could not be read, skipped this round" }
+        return rows
+    }
 
     /**
      * 有进度的卡片用的横图: 要播那一集的 TMDB 剧照 (w1280 档), 没有就用整部背景图; 都没有 (或这次没取到) 返回 null, 卡片退回竖海报.
@@ -449,11 +456,12 @@ object TvHomeChannels {
      * 先对一遍用户的操作 ([TvPlayNextSync]): 刚被移除的这一轮就不写了 (收藏随后改成搁置); 用户在频道卡片上「添加到接下来播放」
      * 时系统复制进来的卡 (类型 WATCHLIST, 我们自己不写这种) 留着, 除非这部已经在要写的卡里 (标成在看后由我们按集画的那张替掉);
      * 这一行是别的用户写的时连手动卡一起删 (那是别人加的, 留着会算成当前用户加的).
+     * 读不出这一行时这一轮不对账也不重写 (删不掉旧的, 也分不出哪些是用户移除的), 记录留着, 下次退到后台或在看列表变了再写.
      */
     private fun writeWatchNext(context: Context, cards: List<WatchNextCard>, playNext: TvPlayNextSync) {
         PerfTimeline.mark("后台任务", "写主屏「继续观看」")
         val resolver = context.contentResolver
-        val existing = ownWatchNextRows(context)
+        val existing = ownWatchNextRows(context) ?: return
         val changes = playNext.detect(existing)
         playNext.apply(changes)
         val toWrite = cards.filterNot { it.entry.subjectId in changes.removed }
