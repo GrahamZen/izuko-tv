@@ -164,7 +164,12 @@ sealed class AniTorrentService : LifecycleService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.getBooleanExtra(INTENT_STOP_EXTRA, false) == true) {
+        val stopping = intent?.getBooleanExtra(INTENT_STOP_EXTRA, false) == true
+        logger.info { "onStartCommand: startId=$startId, flags=$flags, stop=$stopping" }
+        if (intent != null && stopping) {
+            // 冷启动的那几秒里可能还排着一次 startForegroundService (系统等它调 startForeground, 有死线): 先满足它再停,
+            // 不然停的那一刻系统以「没等到 startForeground」把服务进程杀掉 (RemoteServiceException)
+            notification.createNotification(this)
             stopSelf()
             return super.onStartCommand(intent, flags, startId)
         }
