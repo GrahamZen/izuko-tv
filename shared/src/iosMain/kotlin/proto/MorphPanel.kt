@@ -67,7 +67,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * 动作面板从常驻条长出来 (照搬 Izuko 的 TouchPhoneMorphPanel, 去掉往下拖): 卡片从常驻条的位置往上放大、占住它的位置, 用常驻条那块玻璃
+ * 动作面板从常驻条长出来 (照搬 Izuko 的 TouchPhoneMorphPanel, 去掉往下拖): 卡片从常驻条此刻的位置放大成面板, 面板固定开在常驻条展开时的位置
+ * (展开时占住它, 收起时从缩在那一行里的常驻条飞过去), 用常驻条那块玻璃
  * (糊开后面的页面 [hazeState]); 卡片盖住常驻条后经 [bar] 把系统画的常驻条藏起来 (标签栏压暗), 缩回去时露出来。点外面、点「关掉」、点标签栏关。
  */
 @Composable
@@ -104,6 +105,8 @@ internal fun MorphPanel(request: MorphRequest, hazeState: HazeState, bar: Native
     val colors = if (dark) GlassColors.Dark else GlassColors.Light
     val shape = RoundedCornerShape(28.dp)
     val safeTop = WindowInsets.safeDrawing.getTop(density)
+    // 常驻条展开时底边离屏幕底: 底栏底边 (有主屏指示条时 21, 没有时 8) + 标签栏 62 + 两块玻璃之间 8, 同 Izuko 的 touchPhoneAccessoryBottomInset
+    val accessoryBottom = with(density) { ((if (WindowInsets.safeDrawing.getBottom(density) > 0) 21.dp else 8.dp) + 62.dp + 8.dp).toPx() }
     val geometry = remember { Geometry() }
     Box(
         Modifier
@@ -131,10 +134,10 @@ internal fun MorphPanel(request: MorphRequest, hazeState: HazeState, bar: Native
     ) { measurables, constraints ->
         val w = constraints.maxWidth
         val h = constraints.maxHeight
-        val wide = anchor.width >= w * 0.6f
-        val left = if (wide) anchor.left else 21.dp.toPx()
-        val right = if (wide) anchor.right else w - 21.dp.toPx()
-        val bottom = anchor.bottom
+        // 固定在常驻条展开时的位置 (左右 21、底边同它), 底栏收没收起都一样; 起点照常驻条此刻在哪
+        val left = 21.dp.toPx()
+        val right = w - left
+        val bottom = h - accessoryBottom
         val top = safeTop + 12.dp.toPx()
         val width = max(0, (right - left).toInt())
         val content = measurables[1].measure(Constraints(minWidth = width, maxWidth = width, maxHeight = max(0f, bottom - top).toInt()))
