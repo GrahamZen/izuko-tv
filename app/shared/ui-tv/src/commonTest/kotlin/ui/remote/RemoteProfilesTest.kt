@@ -65,12 +65,12 @@ class RemoteProfilesTest {
         stopKoin()
         startKoin { modules(module { single { manager } }) }
         // 换用户要重启应用, 只有界面在前台时才做 (见 TvRemoteControl.bringToFrontForRestart)
-        TvRemoteControl.setTvForeground(true)
+        TvRemoteControl.pageStarted()
     }
 
     @AfterTest
     fun tearDown() {
-        TvRemoteControl.setTvForeground(false)
+        TvRemoteControl.pageStopped()
         stopKoin()
         scope.cancel()
     }
