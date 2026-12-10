@@ -120,8 +120,8 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                             Chip("长按: 自画面板", selected = !c.systemMenu) { c.setSystemMenu(false) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Chip("绑定过电视", selected = c.tvBound) { c.tvBound = true; c.pushCast() }
-                            Chip("没绑定电视", selected = !c.tvBound) { c.tvBound = false; c.pushCast() }
+                            Chip("绑定过电视", selected = c.tvBound) { c.tvBound = true; c.pushCast(); c.pushMenu() }
+                            Chip("没绑定电视", selected = !c.tvBound) { c.tvBound = false; c.pushCast(); c.pushMenu() }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Chip("进详情页") { c.detailLabel = DETAIL_LABEL; c.detail = tab }

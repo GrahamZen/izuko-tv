@@ -1,6 +1,6 @@
 import UIKit
 
-/// 常驻条里的内容 (系统给套上玻璃): 左边一张方图, 中间番名与「第 N 集 · 状态」, 右边投屏 (绑定过电视才有, 收起时藏) 与播放 / 暂停。点别处 = 开动作面板。
+/// 常驻条里的内容 (系统给套上玻璃): 左边一张方图, 中间番名与「第 N 集 · 状态」, 右边投屏开关 (绑定过电视才有, 收起时藏) 与播放 / 暂停。点别处 = 开动作面板。
 final class NowPlayingAccessoryView: UIView {
     var onTap: (() -> Void)?
     var onPlayPause: (() -> Void)?
@@ -40,7 +40,11 @@ final class NowPlayingAccessoryView: UIView {
         button.translatesAutoresizingMaskIntoConstraints = false
 
         castButton.tintColor = .label
-        castButton.addAction(UIAction { [weak self] _ in self?.onCast?() }, for: .touchUpInside)
+        // 投屏键是开关 (点一下开始投, 再点停止): 切换时轻轻一震
+        castButton.addAction(UIAction { [weak self] _ in
+            UISelectionFeedbackGenerator().selectionChanged()
+            self?.onCast?()
+        }, for: .touchUpInside)
         castButton.translatesAutoresizingMaskIntoConstraints = false
 
         // 两颗键挨着 (各 44 宽, 中心相距 44, 同 Apple Music 的播放与快进); 播放一直在最右, 收起时只留它

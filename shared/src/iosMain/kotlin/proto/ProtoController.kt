@@ -130,13 +130,12 @@ class ProtoController(private val nativeBar: NativeBar) {
     /** 点了菜单里的某一项 ([AccessoryMenuItem.key]) */
     fun accessoryMenuAction(key: String) {
         when (key) {
-            "cast" -> { casting = !casting; pushCast() }
             "close" -> { sessionOpen = false; playing = false }
             "startBackground" -> { sessionOpen = true; playing = true }
             "networkCheck" -> checkNetwork()
             "network" -> { detailLabel = "设置 · 代理 (菜单里点「网络」进来的)"; detail = tab }
             "task" -> taskProgress = null
-            "details" -> { detailLabel = "详情页 (菜单里点「打开详情页」进来的)"; detail = tab }
+            "details" -> { detailLabel = "详情页 (菜单顶上「详情页」进来的)"; detail = tab }
             "tvPick" -> { detailLabel = "播放到电视 (选电视那一页)"; detail = tab }
         }
         pushNowPlaying()
@@ -154,7 +153,7 @@ class ProtoController(private val nativeBar: NativeBar) {
         networkJob?.cancel()
         networkJob = scope.launch {
             delay(1500)
-            network = "全部正常 · Bangumi 86 ms"
+            network = "全部正常"
             pushMenu()
         }
         pushMenu()
@@ -166,18 +165,21 @@ class ProtoController(private val nativeBar: NativeBar) {
             playing -> "正在播放"
             else -> "已暂停"
         }
+        // 顶上三颗: 详情页 (同点预览卡) · 网络检测 (不收菜单, 结果写在下面「网络」那一项) · 关掉 (关掉之后同一个位置换成「后台播放」, 在后台把这一集起起来,
+        // 同常驻条那颗键)。播放暂停不放 (常驻条自己有那颗键); 投屏也不放 (常驻条上那颗投屏键是开关)
         val topRow = listOf(
-            // 播放暂停不放 (常驻条自己有那颗键); 网络检测点了不收菜单, 结果写在下面「网络」那一项;
-            // 第三颗有会话时是「关掉」, 关掉之后同一个位置换成「后台播放」(在后台把这一集起起来, 同常驻条那颗键)
+            item("details", "详情页", null, "info.circle"),
             item("networkCheck", "网络检测", null, "arrow.clockwise", keepsOpen = true),
-            item("cast", if (casting) "停止投屏" else "投到电视", null, if (casting) "tv.slash" else "tv"),
             if (sessionOpen) item("close", "关掉", null, "xmark", destructive = true) else item("startBackground", "后台播放", null, "play.fill"),
         )
-        // 相当于 Apple Music 的「前往专辑」
-        val go = listOf(item("details", "打开详情页", "示例番名", "info.circle"))
-        val tv = listOf(
-            item("tvPick", "播放到电视", if (casting) "已连接 192.168.1.20:41992" else "没连电视", "tv.and.mediabox"),
-        )
+        // 副标题都压成一行: 电视写名字不写地址, 网络只写结论
+        val tvSubtitle = when {
+            !tvBound -> "没绑定电视"
+            casting -> "正在投 · 客厅电视"
+            else -> "没在投 · 客厅电视"
+        }
+        // 点了进播放到电视那一页 (选电视、绑电视)
+        val tv = listOf(item("tvPick", "播放到电视", tvSubtitle, "tv.and.mediabox"))
         val status = listOfNotNull(
             // 点了进设置里的代理那一页 (同电视上长按网络那一行)
             item("network", "网络", network ?: "检测中…", "network"),
@@ -188,7 +190,7 @@ class ProtoController(private val nativeBar: NativeBar) {
                 title = "示例番名",
                 lines = listOf(episode, "13:34 / 23:40"),
                 topRow = topRow,
-                sections = listOf(go, tv, status),
+                sections = listOf(tv, status),
             ),
         )
     }
@@ -217,10 +219,11 @@ class ProtoController(private val nativeBar: NativeBar) {
         pushMenu()
     }
 
-    /** 常驻条上的投屏键: 进「播放到电视」那一页 (选电视、连电视; 同详情页右上角那颗) */
+    /** 常驻条上的投屏键是开关: 点一下开始投 (投到绑定的那台), 再点停止; 选电视、绑电视在菜单里的「播放到电视」那一页 */
     fun castTapped() {
-        detailLabel = "播放到电视 (常驻条上的投屏键进来的)"
-        detail = tab
+        casting = !casting
+        pushCast()
+        pushMenu()
     }
 
     internal fun pushCast() {
