@@ -1,15 +1,19 @@
 import UIKit
 
-/// 常驻条里的内容 (系统给套上玻璃): 左边一张方图, 中间番名与「第 N 集 · 状态」, 右边播放 / 暂停。点别处 = 开动作面板。
+/// 常驻条里的内容 (系统给套上玻璃): 左边一张方图, 中间番名与「第 N 集 · 状态」, 右边投屏 (绑定过电视才有, 收起时藏) 与播放 / 暂停。点别处 = 开动作面板。
 final class NowPlayingAccessoryView: UIView {
     var onTap: (() -> Void)?
     var onPlayPause: (() -> Void)?
     var onLongPress: (() -> Void)?
+    var onCast: (() -> Void)?
 
     private let art = UIImageView()
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let button = UIButton(type: .system)
+    private let castButton = UIButton(type: .system)
+    /// 绑定过电视 (投屏键才显示)。
+    private var castAvailable = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -35,10 +39,21 @@ final class NowPlayingAccessoryView: UIView {
         button.addAction(UIAction { [weak self] _ in self?.onPlayPause?() }, for: .touchUpInside)
         button.translatesAutoresizingMaskIntoConstraints = false
 
-        let row = UIStackView(arrangedSubviews: [art, texts, button])
+        castButton.tintColor = .label
+        castButton.addAction(UIAction { [weak self] _ in self?.onCast?() }, for: .touchUpInside)
+        castButton.translatesAutoresizingMaskIntoConstraints = false
+
+        // 两颗键挨着 (各 44 宽, 中心相距 44, 同 Apple Music 的播放与快进); 播放一直在最右, 收起时只留它
+        let row = UIStackView(arrangedSubviews: [art, texts, castButton, button])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 8
+        row.setCustomSpacing(0, after: castButton)
+        // 宽度约束让一点 (999): 藏起来时 UIStackView 要把它压成 0 宽, 写死 44 会跟那条冲突
+        let castWidth = castButton.widthAnchor.constraint(equalToConstant: 44)
+        castWidth.priority = UILayoutPriority(999)
+        castWidth.isActive = true
+        castButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
@@ -52,6 +67,27 @@ final class NowPlayingAccessoryView: UIView {
             row.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         setSystemMenu(false)
+        setCast(available: false, casting: false)
+        if #available(iOS 26.0, *) {
+            registerForTraitChanges([UITraitTabAccessoryEnvironment.self]) { (view: NowPlayingAccessoryView, _: UITraitCollection) in
+                view.updateCastVisibility()
+            }
+        }
+    }
+
+    /// 投屏键: [available] = 绑定过电视; [casting] = 正在投 (实心、强调色)。
+    func setCast(available: Bool, casting: Bool) {
+        castAvailable = available
+        castButton.setImage(UIImage(systemName: casting ? "tv.fill" : "tv", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
+        castButton.tintColor = casting ? .tintColor : .label
+        updateCastVisibility()
+    }
+
+    /// 没绑定电视、或常驻条收起 (缩在标签栏那一行里, 窄) 时藏起投屏键。
+    private func updateCastVisibility() {
+        var inline = false
+        if #available(iOS 26.0, *) { inline = traitCollection.tabAccessoryEnvironment == .inline }
+        castButton.isHidden = !castAvailable || inline
     }
 
     required init?(coder: NSCoder) { fatalError() }

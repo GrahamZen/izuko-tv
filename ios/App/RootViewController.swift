@@ -74,6 +74,7 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
             tabs.tabBarMinimizeBehavior = .onScrollDown
             accessoryView.onTap = { [weak self] in self?.controller.accessoryTapped() }
             accessoryView.onPlayPause = { [weak self] in self?.controller.playPauseTapped() }
+            accessoryView.onCast = { [weak self] in self?.controller.castTapped() }
             accessoryView.onLongPress = { [weak self] in
                 guard let self else { return }
                 // 动作面板从常驻条长出来: 报常驻条在 Compose 页面里的位置与大小 (点), 同 Izuko
@@ -200,6 +201,10 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
 
     func accessoryMenuChanged(menu: AccessoryMenu) {
         menuPresenter.update(menu)
+    }
+
+    func castChanged(available: Bool, casting: Bool) {
+        accessoryView.setCast(available: available, casting: casting)
     }
 }
 

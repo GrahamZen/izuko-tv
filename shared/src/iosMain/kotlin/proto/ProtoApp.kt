@@ -79,6 +79,7 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
         c.pushNowPlaying()
         c.pushMenu()
         bar.systemMenuEnabledChanged(c.systemMenu)
+        c.pushCast()
     }
     val hideBar = c.detail != null || (c.panelOpen && !panelKeepsBar)
     LaunchedEffect(hideBar) { bar.barHiddenChanged(hideBar) }
@@ -117,6 +118,10 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Chip("长按: 系统菜单", selected = c.systemMenu) { c.setSystemMenu(true) }
                             Chip("长按: 自画面板", selected = !c.systemMenu) { c.setSystemMenu(false) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("绑定过电视", selected = c.tvBound) { c.tvBound = true; c.pushCast() }
+                            Chip("没绑定电视", selected = !c.tvBound) { c.tvBound = false; c.pushCast() }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Chip("进详情页") { c.detailLabel = DETAIL_LABEL; c.detail = tab }

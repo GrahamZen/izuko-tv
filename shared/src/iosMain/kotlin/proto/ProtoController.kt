@@ -35,6 +35,9 @@ interface NativeBar {
 
     /** 系统菜单里该写什么 (菜单开着时也会推, 原生那层原地刷新)。 */
     fun accessoryMenuChanged(menu: AccessoryMenu)
+
+    /** 常驻条上的投屏键: [available] = 绑定过电视 (才显示); [casting] = 正在投。 */
+    fun castChanged(available: Boolean, casting: Boolean)
 }
 
 /**
@@ -84,6 +87,9 @@ class ProtoController(private val nativeBar: NativeBar) {
 
     // 系统菜单里那几样状态 (原型里是假的): 投没投到电视、会话关没关、网络检测结果 (null = 检测中)、后台任务进度 (null = 没有任务)
     private var casting = true
+
+    /** 绑定过电视 (常驻条上才有投屏键; 原型里页面顶上切) */
+    internal var tvBound by mutableStateOf(true)
     private var sessionOpen = true
     private var network: String? = null
     private var taskProgress: Int? = 45
@@ -124,7 +130,7 @@ class ProtoController(private val nativeBar: NativeBar) {
     /** 点了菜单里的某一项 ([AccessoryMenuItem.key]) */
     fun accessoryMenuAction(key: String) {
         when (key) {
-            "cast" -> casting = !casting
+            "cast" -> { casting = !casting; pushCast() }
             "close" -> { sessionOpen = false; playing = false }
             "networkCheck" -> checkNetwork()
             "network" -> { detailLabel = "设置 · 代理 (菜单里点「网络」进来的)"; detail = tab }
@@ -207,6 +213,16 @@ class ProtoController(private val nativeBar: NativeBar) {
         playing = !playing
         pushNowPlaying()
         pushMenu()
+    }
+
+    /** 常驻条上的投屏键: 进「播放到电视」那一页 (选电视、连电视; 同详情页右上角那颗) */
+    fun castTapped() {
+        detailLabel = "播放到电视 (常驻条上的投屏键进来的)"
+        detail = tab
+    }
+
+    internal fun pushCast() {
+        nativeBar.castChanged(available = tvBound, casting = tvBound && casting)
     }
 
     internal fun pushNowPlaying() {
