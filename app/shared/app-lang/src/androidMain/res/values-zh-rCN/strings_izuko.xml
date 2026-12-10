@@ -1717,4 +1717,10 @@
     <string name="tv_settings_form_trackers_entry_stale">%1$s：这次没拉到（%2$s），继续用 %3$s 拉到的 %4$d 个</string>
     <string name="tv_settings_form_trackers_entry_failed">%1$s：没拉到（%2$s）</string>
     <string name="tv_settings_form_trackers_empty_list">里面没有 tracker</string>
+    <!-- 建下载时视频地址那边明确拒绝的原因 (缓存页添加下载失败、订阅) -->
+    <string name="download_rejection_region_denied">视频服务器拒绝了当前地区的访问</string>
+    <string name="download_rejection_forbidden">视频服务器拒绝了访问</string>
+    <string name="download_rejection_not_found">视频链接已失效</string>
+    <string name="download_rejection_certificate_untrusted">这台设备不信任视频服务器的证书</string>
+    <string name="downloads_create_failed_cause">%1$s。可以换一个资源再试。</string>
 </resources>
