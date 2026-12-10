@@ -180,6 +180,9 @@ open class KtorHttpDownloader(
      */
     private val inFlightBytes = MutableStateFlow(persistentMapOf<DownloadId, Long>())
 
+    /** 建任务时视频地址那边明确拒绝的原因 (见 [creationRejectionOf]): 只在内存里, 不进持久化的 [DownloadState] */
+    private val creationRejections = MutableStateFlow(persistentMapOf<DownloadId, DownloadRejection>())
+
     private fun addInFlightBytes(downloadId: DownloadId, delta: Long) {
         inFlightBytes.update {
             val updated = (this[downloadId] ?: 0L) + delta
@@ -641,10 +644,13 @@ open class KtorHttpDownloader(
         }
 
         clearSegmentFailure(downloadId)
+        creationRejections.update { remove(downloadId) }
         deleteDownloadArtifacts(removedState)
         onRemoveDownload(downloadId)
         return true
     }
+
+    override suspend fun creationRejectionOf(downloadId: DownloadId): DownloadRejection? = creationRejections.value[downloadId]
 
 
     override suspend fun getState(downloadId: DownloadId): DownloadState? {
@@ -745,6 +751,8 @@ open class KtorHttpDownloader(
      */
     private suspend fun handleSegmentCreationFailure(downloadId: DownloadId, e: Throwable) {
         logger.error(e) { "Segment creation failed for $downloadId: ${e.message}" }
+        val rejection = rejectionOf(e)
+        creationRejections.update { if (rejection == null) remove(downloadId) else put(downloadId, rejection) }
         updateState(downloadId) {
             it.copy(
                 status = FAILED,
