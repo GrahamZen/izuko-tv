@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 
 /**
  * 主屏「接下来播放」的对账 (detectPlayNextChanges): 写这一行的用户自己来对账时认出移除与手动添加;
- * 换了用户 (这一行是别人写的) 什么都不认; 两张以上一下子全没了当成外部重置.
+ * 换了用户 (这一行是别人写的) 什么都不认; 两张以上一下子全没了当成外部重置; 读不出这一行时什么都不认.
  */
 class TvPlayNextRecordTest {
     private fun row(id: Long, subjectId: Int, manuallyAdded: Boolean = false) = TvPlayNextRow(id, manuallyAdded, subjectId)
@@ -73,6 +73,25 @@ class TvPlayNextRecordTest {
         assertTrue(detection.externalReset)
         assertTrue(detection.changes.removed.isEmpty())
         assertEquals(emptyMap(), detection.remainingRows)
+    }
+
+    @Test
+    fun `a row that cannot be read changes nothing while an empty row still counts as removal`() {
+        // 上次只写了一张卡
+        val record = TvPlayNextRecord(writerProfileId = 1, rows = mapOf(10L to 100))
+
+        // 读不出这一行 (系统查询没给结果): 不算用户移除, 记录不动, 下次再对
+        val unread = detectPlayNextChanges(record, currentProfileId = 1, existing = null)
+        assertTrue(unread.changes.isEmpty)
+        assertFalse(unread.changes.foreign)
+        assertFalse(unread.externalReset)
+        assertNull(unread.remainingRows)
+
+        // 真读到空表: 那一张照常算用户在主屏上移除了
+        val empty = detectPlayNextChanges(record, currentProfileId = 1, existing = emptyList())
+        assertEquals(setOf(100), empty.changes.removed)
+        assertFalse(empty.externalReset)
+        assertEquals(emptyMap(), empty.remainingRows)
     }
 
     @Test

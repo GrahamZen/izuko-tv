@@ -73,13 +73,14 @@ internal class TvPlayNextSync(context: Context, private val koin: Koin) {
      *
      * 记着的行 (两张以上) 一下子全没了不算用户移除: 主屏上只能一张张删, 进程在时每删一张就对一次; 整表清空是系统那边的事
      * (比如清了 TvProvider 的数据), 不该把这些番全标成搁置. 进程不在时用户一张张删光的也因此认不出, 宁可漏标.
+     * [existing] 为 null (这一轮读不出这一行) 时什么都不认, 记录留着下次再对.
      */
-    fun detect(existing: List<WatchNextProgram>): TvPlayNextChanges {
+    fun detect(existing: List<WatchNextProgram>?): TvPlayNextChanges {
         val record = readRecord()
         val detection = detectPlayNextChanges(
             record,
             currentProfileId = UserProfiles.currentId,
-            existing = existing.map { row ->
+            existing = existing?.map { row ->
                 TvPlayNextRow(
                     id = row.id,
                     manuallyAdded = row.watchNextType == TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_WATCHLIST,
@@ -91,7 +92,7 @@ internal class TvPlayNextSync(context: Context, private val koin: Koin) {
         if (detection.externalReset) {
             logger.info { "Play Next: all ${record.rows.size} recorded rows are gone at once, treated as an external reset" }
         }
-        if (detection.changes.foreign && existing.isNotEmpty()) {
+        if (detection.changes.foreign && !existing.isNullOrEmpty()) {
             logger.info { "Play Next: the row was written by user profile ${record.writerProfileId}, not ${UserProfiles.currentId}; not applying changes" }
         }
         return detection.changes
