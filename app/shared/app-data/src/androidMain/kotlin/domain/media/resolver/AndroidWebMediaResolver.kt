@@ -55,12 +55,16 @@ import java.util.concurrent.ConcurrentSkipListSet
 
 /**
  * 用 WebView 加载网站, 拦截 WebView 加载资源, 用各数据源提供的 [WebVideoMatcher]
+ *
+ * @param appContext 没有界面挂着 ([ComposeContent]) 时建 WebView 用的 Context: 常驻服务在后台拉起、界面一次都没开过的进程里
+ *   (后台建下载、后台换地址) 也能嗅探. WebView 照旧在主线程建、不加进窗口. 为 null 时没有界面就解析不了
  */
 class AndroidWebMediaResolver(
     private val matcherLoader: MediaSourceWebVideoMatcherLoader,
     private val settingsRepository: SettingsRepository,
     private val webSessionManager: WebSessionManager,
     private val proxyProvider: ProxyProvider,
+    private val appContext: Context? = null,
 ) : MediaResolver {
     private companion object {
         private val logger = logger<AndroidWebMediaResolver>()
@@ -167,7 +171,8 @@ class AndroidWebMediaResolver(
                 // 新开 WebView 嗅探这一轮最多等 timeoutMillis, 加载提示据此倒数
                 reportResolveAttempt(timeoutMillis)
                 AndroidWebViewVideoExtractor(timeoutMillis).getVideoResourceUrl(
-                    attached ?: throw IllegalStateException("WebVideoSourceResolver not attached"),
+                    attached ?: appContext?.also { logger.info { "No UI attached, sniffing with the application context" } }
+                    ?: throw IllegalStateException("WebVideoSourceResolver not attached"),
                     media.download.uri,
                     config,
                     resourceMatcher,
