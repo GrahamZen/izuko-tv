@@ -1,0 +1,7 @@
+.gradle/
+build/
+.kotlin/
+ios/GlassProto.xcodeproj/
+ios/build/
+ios/Payload/
+*.ipa
