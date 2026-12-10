@@ -286,8 +286,9 @@ final class PaddedLabel: UILabel {
 
 /// 拖动手势允许与别的手势同时成立: 挂到 Compose 页面上时, Compose 自己的手势先认下了触摸, 默认会让这颗认不出来。
 final class ProxyScrollView: UIScrollView {
-    // 滚动视图是自己那颗拖动手势的代理, UIKit 照选择子来问 (不另声明遵守协议, 免得与 SDK 里的声明重复)
-    @objc func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+    // 滚动视图是自己那颗拖动手势的代理, UIKit 照选择子来问; 没声明遵守协议, 选择子要照协议里的写全 (Swift 按函数名推出来的对不上)
+    @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         true
     }
 }
@@ -332,8 +333,9 @@ final class HostScrollView: UIScrollView, UIScrollViewDelegate {
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
-    // 滚动视图是自己那颗拖动手势的代理, UIKit 照选择子来问
-    @objc func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+    // 滚动视图是自己那颗拖动手势的代理, UIKit 照选择子来问; 没声明遵守协议, 选择子要照协议里的写全 (Swift 按函数名推出来的对不上)
+    @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         true
     }
 
