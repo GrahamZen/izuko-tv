@@ -328,6 +328,7 @@ class AniApplication : Application() {
     private fun stopService() {
         // 27 以下压根没启动过这个服务
         if (!supportsTorrentServiceProcess) return
+        logger<AniApplication>().info { "Asking the torrent service to stop, from ${Throwable().stackTrace.drop(1).take(4).joinToString(" <- ")}" }
         startService(
             Intent(this, AniTorrentService.actualServiceClass)
                 .apply { putExtra(AniTorrentService.INTENT_STOP_EXTRA, true) },
