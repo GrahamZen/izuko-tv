@@ -60,6 +60,7 @@ import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaSourceResultsFilterer
 import me.him188.ani.app.domain.media.fetch.restart
 import me.him188.ani.app.domain.media.selector.MediaSelector
+import me.him188.ani.app.ui.download.rejectionText
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBarPadding
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
@@ -70,6 +71,7 @@ import me.him188.ani.app.ui.lang.cache_management_episode_label
 import me.him188.ani.app.ui.lang.cache_subject_cache
 import me.him188.ani.app.ui.lang.cache_subject_cancel
 import me.him188.ani.app.ui.lang.downloads_create_failed
+import me.him188.ani.app.ui.lang.downloads_create_failed_cause
 import me.him188.ani.app.ui.lang.downloads_episode_picker_all
 import me.him188.ani.app.ui.lang.downloads_episode_picker_back
 import me.him188.ani.app.ui.lang.downloads_episode_picker_current
@@ -97,6 +99,7 @@ import me.him188.ani.app.ui.mediaselect.toWatchingEpisode
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.utils.httpdownloader.DownloadRejection
 import org.jetbrains.compose.resources.stringResource
 
 data class DownloadRequestDialogState(
@@ -109,6 +112,10 @@ data class DownloadRequestDialogState(
      */
     val episodePicker: DownloadEpisodePickerState? = null,
     val failed: Boolean = false,
+    /**
+     * [failed] 时视频地址那边明确拒绝的原因 (地区、权限、链接失效、证书, 见 [cacheCreateRejectionOf]); 别的失败为 `null`.
+     */
+    val rejection: DownloadRejection? = null,
 )
 
 class DownloadMediaPickerState(
@@ -175,7 +182,12 @@ internal fun SubjectDownloadRequestDialogs(
     if (state.failed) {
         AniAlertDialog(
             onDismissRequest = onCancel,
-            text = { Text(stringResource(Lang.downloads_create_failed)) },
+            text = {
+                Column {
+                    Text(stringResource(Lang.downloads_create_failed))
+                    state.rejection?.let { Text(stringResource(Lang.downloads_create_failed_cause, stringResource(rejectionText(it)))) }
+                }
+            },
             confirmButton = {
                 AniTextButton(onClick = onCancel) { Text(stringResource(Lang.cache_subject_cancel)) }
             },
