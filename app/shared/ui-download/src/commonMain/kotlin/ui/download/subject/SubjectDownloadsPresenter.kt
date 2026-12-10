@@ -35,6 +35,7 @@ import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.engine.cacheCreateRejectionOf
 import me.him188.ani.app.domain.media.download.DownloadOperation
 import me.him188.ani.app.domain.media.download.DownloadOperations
 import me.him188.ani.app.domain.media.download.DownloadRequestSession
@@ -233,7 +234,7 @@ class SubjectDownloadsPresenter(
                 episodePicker = DownloadEpisodePickerState(episodeId, chosen, options),
             )
 
-            is DownloadRequestState.Finished -> if (error == null) null else DownloadRequestDialogState(failed = true)
+            is DownloadRequestState.Finished -> if (error == null) null else DownloadRequestDialogState(failed = true, rejection = cacheCreateRejectionOf(error))
             is DownloadRequestState.Preparing, is DownloadRequestState.Creating -> DownloadRequestDialogState()
         }
     }

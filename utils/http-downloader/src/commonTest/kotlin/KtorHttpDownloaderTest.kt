@@ -183,6 +183,13 @@ class KtorHttpDownloaderTest {
                             respond("Not found", HttpStatusCode.NotFound)
                         }
 
+                        // 资源站按地区屏蔽、没写明原因的拒绝、链接失效、证书验不过、服务器出错
+                        "https://example.com/region.m3u8" -> respond(REGION_DENIED_PAGE, HttpStatusCode.Forbidden)
+                        "https://example.com/forbidden.m3u8" -> respond("Forbidden", HttpStatusCode.Forbidden)
+                        "https://example.com/gone.m3u8" -> respond("Gone", HttpStatusCode.Gone)
+                        "https://example.com/untrusted.m3u8" -> throw IllegalStateException(UNTRUSTED_CERTIFICATE_MESSAGE)
+                        "https://example.com/server-error.m3u8" -> respond("Oops", HttpStatusCode.InternalServerError)
+
                         // 分片请求一直挂起: 下载停在 DOWNLOADING, 直到被暂停或取消.
                         "https://example.com/stalled.m3u8" -> {
                             respond(
@@ -833,6 +840,24 @@ class KtorHttpDownloaderTest {
         assertNotNull(state)
         assertEquals(DownloadStatus.FAILED, state.status, "Expected FAILED status for 404 HTTP error")
         assertNotNull(state.error, "Expected an error object in the state")
+    }
+
+    @Test
+    fun `download - a rejection when creating segments is recorded with the error`() = testScope.runTest {
+        suspend fun rejected(url: String): DownloadRejection? {
+            val downloadId = downloader.download(url = url)
+            downloader.joinDownload(downloadId)
+            val state = assertNotNull(downloader.getState(downloadId))
+            assertEquals(DownloadStatus.FAILED, state.status)
+            return downloader.creationRejectionOf(downloadId)
+        }
+        assertEquals(DownloadRejection.REGION_DENIED, rejected("https://example.com/region.m3u8"))
+        assertEquals(DownloadRejection.FORBIDDEN, rejected("https://example.com/forbidden.m3u8"))
+        assertEquals(DownloadRejection.NOT_FOUND, rejected("https://example.com/gone.m3u8"))
+        assertEquals(DownloadRejection.NOT_FOUND, rejected("https://example.com/error.m3u8"))
+        assertEquals(DownloadRejection.CERTIFICATE_UNTRUSTED, rejected("https://example.com/untrusted.m3u8"))
+        // 服务器出错不算明确的拒绝 (可能过一会儿就好)
+        assertNull(rejected("https://example.com/server-error.m3u8"))
     }
 
     @Test
@@ -1608,6 +1633,12 @@ class KtorHttpDownloaderTest {
             segment3.ts
             #EXT-X-ENDLIST
         """
+
+        /** 资源站按地区屏蔽时回的页面 */
+        private const val REGION_DENIED_PAGE = "<html><head><title>403 Forbidden</title></head><body><p>The region has been denied.</p></body></html>"
+
+        /** Android 上证书链验不过时 SSLHandshakeException 的消息 */
+        private const val UNTRUSTED_CERTIFICATE_MESSAGE = "java.security.cert.CertPathValidatorException: Trust anchor for certification path not found."
 
         private const val STALLED_MEDIA_PLAYLIST = """
             #EXTM3U

@@ -581,7 +581,7 @@ internal object RemoteCache {
                 throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Remote cache failed for subject $subjectId episode $episodeId" }
-                errors[key] = tr("缓存失败：{0}", e.message ?: e::class.simpleName)
+                errors[key] = tr("缓存失败：{0}", cacheFailureCause(e))
             }
         }
         // 合集: 缓存建好后列表上它覆盖的其它集会出现「用合集缓存」, 先说一声
@@ -628,7 +628,7 @@ internal object RemoteCache {
                 throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Remote cache from the player's candidates failed for subject $subjectId episode $episodeId" }
-                errors[key] = tr("缓存失败：{0}", e.message ?: e::class.simpleName)
+                errors[key] = tr("缓存失败：{0}", cacheFailureCause(e))
             } finally {
                 creating.remove(key)
             }
@@ -810,7 +810,7 @@ internal object RemoteCache {
             throw e
         } catch (e: Exception) {
             logger.warn(e) { "Remote auto cache failed for subject $subjectId episode ${ep.episodeId}" }
-            tr("缓存失败：{0}", e.message ?: e::class.simpleName).also { errors[key] = it }
+            tr("缓存失败：{0}", cacheFailureCause(e)).also { errors[key] = it }
         } finally {
             batch?.fetchSession = null
         }

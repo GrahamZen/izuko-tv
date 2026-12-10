@@ -175,6 +175,23 @@ class AniDatabaseMigrationTest {
     }
 
     @Test
+    fun `a v31 database already on a device opens with its rows kept`() {
+        createHelper().createDatabase(31).use { it.insertUserData() }
+        openLikeTheApp { connection ->
+            assertEquals(31, connection.userVersion())
+            for ((table, count) in USER_DATA_ROWS) assertEquals(count, connection.count(table), table)
+        }
+    }
+
+    @Test
+    fun `the v31 tables stay as shipped`() {
+        // 设备上已经有 31 版的库: 实体改了 (加列、改列) 就要升版本并写迁移. 编译会照实体重新导出 31.json,
+        // 实体变了而版本没升时这里的 identityHash 跟着变, 这一条就红 (不然装上去一打开库就崩)
+        val schema = Files.readString(resolveSchemaDirectory().resolve(AniDatabase::class.qualifiedName!!).resolve("31.json"))
+        assertContains(schema, "\"identityHash\": \"$SHIPPED_V31_IDENTITY_HASH\"")
+    }
+
+    @Test
     fun `databases older than v26 are recreated instead of failing to open`() {
         for (version in listOf(1, 16, 21, 22, 24, 25)) {
             Files.deleteIfExists(databasePath)
@@ -212,6 +229,9 @@ class AniDatabaseMigrationTest {
                     "VALUES ('m1', '10', 1, 'S02E10.mkv', 123, 0)",
         )
     }
+
+    /** 设备上已有的 31 版库的 identityHash (31.json 里那一行) */
+    private val SHIPPED_V31_IDENTITY_HASH = "3b61c36f72ed48605aaf1cfd458c00f3"
 
     private val USER_DATA_ROWS = mapOf(
         "subject_collection" to 1L,
