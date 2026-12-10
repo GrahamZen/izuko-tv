@@ -19,32 +19,34 @@ final class NowPlayingAccessoryView: UIView {
         art.clipsToBounds = true
         art.translatesAutoresizingMaskIntoConstraints = false
 
-        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        // 尺寸照 Apple Music 的常驻条 (展开、收起两态一样): 左边空 16、图 30、图与字空 8、两行都是 13 (标题半粗、副标题常规, 同一个颜色),
+        // 右边按钮 44 宽、离边 8 (按钮中心离边 30), 播放字形 14
+        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.textColor = .label
         subtitleLabel.font = .systemFont(ofSize: 13)
-        subtitleLabel.textColor = .secondaryLabel
+        subtitleLabel.textColor = .label
 
         let texts = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         texts.axis = .vertical
         texts.spacing = 0
 
         button.tintColor = .label
-        button.setImage(UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)), for: .normal)
+        button.setImage(UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
         button.addAction(UIAction { [weak self] _ in self?.onPlayPause?() }, for: .touchUpInside)
         button.translatesAutoresizingMaskIntoConstraints = false
 
         let row = UIStackView(arrangedSubviews: [art, texts, button])
         row.axis = .horizontal
         row.alignment = .center
-        row.spacing = 10
+        row.spacing = 8
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
-            art.widthAnchor.constraint(equalToConstant: 32),
-            art.heightAnchor.constraint(equalToConstant: 32),
-            button.widthAnchor.constraint(equalToConstant: 40),
-            button.heightAnchor.constraint(equalToConstant: 40),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            art.widthAnchor.constraint(equalToConstant: 30),
+            art.heightAnchor.constraint(equalToConstant: 30),
+            button.widthAnchor.constraint(equalToConstant: 44),
+            button.heightAnchor.constraint(equalToConstant: 44),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             row.topAnchor.constraint(equalTo: topAnchor),
             row.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -82,7 +84,7 @@ final class NowPlayingAccessoryView: UIView {
         subtitleText = subtitle
         subtitleLabel.text = debugText ?? subtitle
         let symbol = playing ? "pause.fill" : "play.fill"
-        button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)), for: .normal)
+        button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
     }
 
     private static func gradientImage() -> UIImage {
