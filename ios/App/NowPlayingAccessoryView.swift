@@ -55,9 +55,19 @@ final class NowPlayingAccessoryView: UIView {
 
     @objc private func tapped() { onTap?() }
 
+    /// 试验用: 有值时副标题写它 (滚动视图滚到哪), 盖过 Compose 给的那句。
+    private var debugText: String?
+    private var subtitleText = ""
+
+    func setDebug(_ text: String?) {
+        debugText = text
+        subtitleLabel.text = text ?? subtitleText
+    }
+
     func update(title: String, subtitle: String, playing: Bool) {
         titleLabel.text = title
-        subtitleLabel.text = subtitle
+        subtitleText = subtitle
+        subtitleLabel.text = debugText ?? subtitle
         let symbol = playing ? "pause.fill" : "play.fill"
         button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)), for: .normal)
     }

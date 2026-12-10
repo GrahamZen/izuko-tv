@@ -33,6 +33,11 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
         let items: [(String, String)] = [("首页", "house.fill"), ("追番", "star.fill"), ("我的", "person.fill")]
         pages = items.enumerated().map { index, item in
             let page = ScrollProxyViewController(index: index)
+            page.onScrolled = { [weak self] y, dragging in
+                guard let self, self.tabs.selectedIndex == index else { return }
+                let state = dragging ? " · 拖动中" : ""
+                self.accessoryView.setDebug("滚动视图 y=\(Int(y))\(state)")
+            }
             page.onExit = { [weak self] in
                 guard let self else { return }
                 self.mode = 0
@@ -138,8 +143,10 @@ final class PassthroughView: UIView {
 }
 
 /// 每个标签一页, 里面一个滚动视图 (系统底栏照它的滚动收起 / 展开): 平时看不见, 对照模式下是一列原生的行。
-final class ScrollProxyViewController: UIViewController {
-    let proxy = UIScrollView()
+final class ScrollProxyViewController: UIViewController, UIScrollViewDelegate {
+    let proxy = ProxyScrollView()
+    /// 滚动视图每动一下报一次 (纵向偏移、是不是正被手指拖着), 根上写进常驻条副标题里看。
+    var onScrolled: ((CGFloat, Bool) -> Void)?
     private let rows = UIStackView()
     private let index: Int
     /// 对照模式下列表顶上那颗「回到 Compose」按下时。
@@ -163,6 +170,7 @@ final class ScrollProxyViewController: UIViewController {
         // 接不接手指由上面那层 (PassthroughView) 决定: 只有原生列表模式才把点按交给它
         proxy.isUserInteractionEnabled = true
         proxy.backgroundColor = .clear
+        proxy.delegate = self
         view.addSubview(proxy)
 
         rows.axis = .vertical
@@ -221,6 +229,10 @@ final class ScrollProxyViewController: UIViewController {
         if pan.view !== view { view.addGestureRecognizer(pan) }
     }
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        onScrolled?(scrollView.contentOffset.y, scrollView.isDragging)
+    }
+
     /// 拖动手势挂回滚动视图自己身上。
     func detachPan() {
         let pan = proxy.panGestureRecognizer
@@ -239,5 +251,13 @@ final class ScrollProxyViewController: UIViewController {
 final class PaddedLabel: UILabel {
     override func drawText(in rect: CGRect) {
         super.drawText(in: rect.inset(by: UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)))
+    }
+}
+
+/// 拖动手势允许与别的手势同时成立: 挂到 Compose 页面上时, Compose 自己的手势先认下了触摸, 默认会让这颗认不出来。
+final class ProxyScrollView: UIScrollView {
+    // 滚动视图是自己那颗拖动手势的代理, UIKit 照选择子来问 (不另声明遵守协议, 免得与 SDK 里的声明重复)
+    @objc func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
     }
 }
