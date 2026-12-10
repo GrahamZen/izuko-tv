@@ -59,6 +59,8 @@ class AccessoryMenuItem(
     val symbol: String,
     val destructive: Boolean,
     val keepsOpen: Boolean,
+    /** 变灰、点不了 (如没有会话时的「关掉」) */
+    val disabled: Boolean,
 )
 
 /** Compose 这边: 原生那层点了哪个标签、点了常驻条与播放键, 经这里告诉页面。 */
@@ -164,9 +166,14 @@ class ProtoController(private val nativeBar: NativeBar) {
             else -> "已暂停"
         }
         val topRow = listOf(
-            item("playPause", if (playing) "暂停" else "播放", null, if (playing) "pause.fill" else "play.fill"),
+            // 关掉会话后第一颗是「后台播放」(在后台把这一集起起来, 同常驻条那颗键), 「关掉」变灰
+            when {
+                !sessionOpen -> item("playPause", "后台播放", null, "play.fill")
+                playing -> item("playPause", "暂停", null, "pause.fill")
+                else -> item("playPause", "播放", null, "play.fill")
+            },
             item("cast", if (casting) "停止投屏" else "投到电视", null, if (casting) "tv.slash" else "tv"),
-            item("close", "关掉", null, "xmark", destructive = true),
+            item("close", "关掉", null, "xmark", destructive = true, disabled = !sessionOpen),
         )
         // 相当于 Apple Music 的「前往专辑」
         val go = listOf(item("details", "打开详情页", "示例番名", "info.circle"))
@@ -187,8 +194,8 @@ class ProtoController(private val nativeBar: NativeBar) {
         )
     }
 
-    private fun item(key: String, title: String, subtitle: String?, symbol: String, destructive: Boolean = false, keepsOpen: Boolean = false) =
-        AccessoryMenuItem(key, title, subtitle, symbol, destructive, keepsOpen)
+    private fun item(key: String, title: String, subtitle: String?, symbol: String, destructive: Boolean = false, keepsOpen: Boolean = false, disabled: Boolean = false) =
+        AccessoryMenuItem(key, title, subtitle, symbol, destructive, keepsOpen, disabled)
 
     /** 按住常驻条: [x] [y] [width] [height] 是它在 Compose 页面里的位置与大小 (点)。 */
     fun accessoryLongPressed(x: Double, y: Double, width: Double, height: Double) {

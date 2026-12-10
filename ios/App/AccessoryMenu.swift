@@ -60,6 +60,7 @@ final class AccessoryMenuPresenter: NSObject, UIContextMenuInteractionDelegate {
         var attributes: UIMenuElement.Attributes = []
         if item.destructive { attributes.insert(.destructive) }
         if item.keepsOpen { attributes.insert(.keepsMenuPresented) }
+        if item.disabled { attributes.insert(.disabled) }
         let key = item.key
         let action = UIAction(title: item.title, image: UIImage(systemName: item.symbol), identifier: UIAction.Identifier(key), attributes: attributes) { [weak self] _ in
             self?.controller.accessoryMenuAction(key: key)
