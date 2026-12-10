@@ -132,6 +132,7 @@ class ProtoController(private val nativeBar: NativeBar) {
         when (key) {
             "cast" -> { casting = !casting; pushCast() }
             "close" -> { sessionOpen = false; playing = false }
+            "startBackground" -> { sessionOpen = true; playing = true }
             "networkCheck" -> checkNetwork()
             "network" -> { detailLabel = "设置 · 代理 (菜单里点「网络」进来的)"; detail = tab }
             "task" -> taskProgress = null
@@ -166,10 +167,11 @@ class ProtoController(private val nativeBar: NativeBar) {
             else -> "已暂停"
         }
         val topRow = listOf(
-            // 播放暂停不放 (常驻条自己有那颗键); 网络检测点了不收菜单, 结果写在下面「网络」那一项; 没有会话时「关掉」变灰
+            // 播放暂停不放 (常驻条自己有那颗键); 网络检测点了不收菜单, 结果写在下面「网络」那一项;
+            // 第三颗有会话时是「关掉」, 关掉之后同一个位置换成「后台播放」(在后台把这一集起起来, 同常驻条那颗键)
             item("networkCheck", "网络检测", null, "arrow.clockwise", keepsOpen = true),
             item("cast", if (casting) "停止投屏" else "投到电视", null, if (casting) "tv.slash" else "tv"),
-            item("close", "关掉", null, "xmark", destructive = true, disabled = !sessionOpen),
+            if (sessionOpen) item("close", "关掉", null, "xmark", destructive = true) else item("startBackground", "后台播放", null, "play.fill"),
         )
         // 相当于 Apple Music 的「前往专辑」
         val go = listOf(item("details", "打开详情页", "示例番名", "info.circle"))
