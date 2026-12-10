@@ -221,6 +221,7 @@ fun getAndroidModules(
                         get<SettingsRepository>(),
                         get<WebSessionManager>(),
                         get<ProxyProvider>(),
+                        appContext = androidContext(),
                     ),
                 ),
         ).recordingFailures()
