@@ -111,6 +111,15 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                             Chip("进详情页") { detail = tab }
                             Chip("Compose 弹窗") { dialog = true }
                         }
+                        BasicText("收起底栏的喂法 (往下滚看底栏收不收):", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("A 推偏移", "B 跟手势", "C 原生列表").forEachIndexed { i, name ->
+                                Chip(name, selected = c.collapseMode == i) {
+                                    c.collapseMode = i
+                                    bar.collapseModeChanged(i)
+                                }
+                            }
+                        }
                     }
                 }
                 items(40) { i -> Card(tab, i) }
@@ -180,9 +189,9 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
 }
 
 @Composable
-private fun Chip(text: String, onClick: () -> Unit) {
+private fun Chip(text: String, selected: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clickable(onClick = onClick)
+        Modifier.clip(CircleShape).background(if (selected) Color(0xFF0A84FF) else Color.White.copy(alpha = 0.16f)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         BasicText(text, style = White.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium))

@@ -19,6 +19,9 @@ interface NativeBar {
 
     /** 常驻条上写的: 番名、第几集与状态、播没播着。 */
     fun nowPlayingChanged(title: String, subtitle: String, playing: Boolean)
+
+    /** 收起底栏的喂法 (试验): 0 推偏移、1 跟手势、2 原生列表 (见 RootViewController.swift)。 */
+    fun collapseModeChanged(mode: Int)
 }
 
 /** Compose 这边: 原生那层点了哪个标签、点了常驻条与播放键, 经这里告诉页面。 */
@@ -26,9 +29,15 @@ class ProtoController(private val nativeBar: NativeBar) {
     internal var tab by mutableIntStateOf(0)
     internal var panelOpen by mutableStateOf(false)
     internal var playing by mutableStateOf(false)
+    internal var collapseMode by mutableIntStateOf(0)
 
     fun selectTab(index: Int) {
         tab = index
+    }
+
+    /** 原生那层自己切回了某种喂法 (原生列表顶上的「回到」按钮)。 */
+    fun collapseModeSetByNative(mode: Int) {
+        collapseMode = mode
     }
 
     fun accessoryTapped() {
