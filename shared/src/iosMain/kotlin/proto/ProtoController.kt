@@ -300,14 +300,24 @@ class ProtoController(private val nativeBar: NativeBar) {
         pushTopButtons()
     }
 
-    /** 详情页开着时顶上一行: 返回、投屏开关 (在投时实心)、更多; 没开时整行淡出 */
+    /**
+     * 顶上一行: 详情页开着时 返回、投屏开关 (在投时实心) 与更多一组; 没开时 (标签的最上面一页) 右边 时间表与通知一组、再右边头像 (网上的图, 圆的)。
+     * 同一组的几颗共用一块胶囊玻璃 (见 TopGlassBar)。
+     */
     internal fun pushTopButtons() {
         if (detail == null) {
-            nativeBar.topButtonsChanged(back = false, right = emptyList())
+            nativeBar.topButtonsChanged(
+                back = false,
+                right = listOf(
+                    TopButton("schedule", "calendar", group = 1),
+                    TopButton("notices", "bell", group = 1),
+                    TopButton("account", "person.crop.circle", imageUrl = AVATAR_URL),
+                ),
+            )
         } else {
             nativeBar.topButtonsChanged(
                 back = true,
-                right = listOf(TopButton("cast", if (casting) "tv.fill" else "tv"), TopButton("more", "ellipsis")),
+                right = listOf(TopButton("cast", if (casting) "tv.fill" else "tv", group = 1), TopButton("more", "ellipsis", group = 1)),
             )
         }
     }
@@ -317,6 +327,7 @@ class ProtoController(private val nativeBar: NativeBar) {
         when (key) {
             "back" -> detail = null
             "cast" -> castTapped()
+            else -> lastEvent = "顶上点了 $key"
         }
     }
 
@@ -336,8 +347,11 @@ class ProtoController(private val nativeBar: NativeBar) {
     fun viewController(): UIViewController = ComposeUIViewController { ProtoApp(this, nativeBar) }
 }
 
-/** 顶上一颗系统玻璃按钮: 点了报 [key]; [symbol] 是 SF Symbols 的名字。 */
-class TopButton(val key: String, val symbol: String)
+/** 顶上一颗系统玻璃按钮: 点了报 [key]; [symbol] 是 SF Symbols 的名字; [group] 相同 (非 0) 的挨着几颗共用一块胶囊玻璃; [imageUrl] 非空时画成圆形的图。 */
+class TopButton(val key: String, val symbol: String, val group: Int = 0, val imageUrl: String? = null)
+
+/** 试头像用的一张网上的图 (Bangumi 的默认头像) */
+private const val AVATAR_URL = "https://lain.bgm.tv/pic/user/l/icon.jpg"
 
 /** 页面顶上「进详情页」进来时详情页上写的那句 */
 internal const val DETAIL_LABEL = "详情页 (推进来的整页)\n底栏应该藏起来"
