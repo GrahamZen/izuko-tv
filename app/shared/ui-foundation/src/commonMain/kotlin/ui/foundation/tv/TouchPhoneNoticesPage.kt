@@ -18,3 +18,8 @@ import androidx.compose.ui.Modifier
  * 手机上通知中心那一页 (页面导航里的 `NavRoutes.Notices`) 的内容: 实现在 ui-tv, 由装电视界面的地方提供; 没装时为 null。
  */
 val LocalTouchPhoneNoticesPage: ProvidableCompositionLocal<(@Composable (Modifier) -> Unit)?> = staticCompositionLocalOf { null }
+
+/**
+ * 手机上 Web 控制台那一页 (页面导航里的 `NavRoutes.TvWebConsole`) 的内容: 实现在 ui-tv, 由装电视界面的地方提供; 没装时为 null。
+ */
+val LocalTouchPhoneWebConsolePage: ProvidableCompositionLocal<(@Composable (Modifier) -> Unit)?> = staticCompositionLocalOf { null }

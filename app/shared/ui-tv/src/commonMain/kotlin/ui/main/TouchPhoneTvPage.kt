@@ -79,13 +79,19 @@ import me.him188.ani.app.ui.lang.touch_phone_tv_current
 import me.him188.ani.app.ui.lang.touch_phone_tv_forget
 import me.him188.ani.app.ui.lang.touch_phone_tv_in_use
 import me.him188.ani.app.ui.lang.touch_phone_tv_known
-import me.him188.ani.app.ui.lang.touch_phone_tv_qr_mode
 import me.him188.ani.app.ui.lang.touch_phone_tv_title
 import me.him188.ani.app.ui.lang.tv_remote_address_copied
 import me.him188.ani.app.ui.remote.CONNECTED_GREEN_DARK
 import me.him188.ani.app.ui.remote.CONNECTED_GREEN_LIGHT
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Language
+import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.ui.lang.touch_phone_web_console
+import me.him188.ani.app.ui.lang.touch_phone_web_console_summary
 
 /**
  * 「我的」顶上那一排的「电视」: 连着电视、开着「播放到电视」时右下角一个绿点; 点了开「电视」面板 ([TouchPhoneTvPage]).
@@ -134,6 +140,7 @@ private fun TouchPhoneTvPanel(onDismiss: () -> Unit) {
     val target by link.target.collectAsState()
     val known by link.known.collectAsState()
     val scope = rememberCoroutineScope()
+    val navigator = LocalNavigator.current
     var adding by remember { mutableStateOf(false) }
     // 当前这台连不连得上: null = 正在读
     var reachable by remember { mutableStateOf<Boolean?>(null) }
@@ -142,7 +149,6 @@ private fun TouchPhoneTvPanel(onDismiss: () -> Unit) {
     val copyAddress = rememberCopyConsoleAddress()
     val appState = rememberTvAppState()
     val front = rememberTouchPhoneTvFront()
-    val qrMode by link.launchQrMode.collectAsState()
     val currentRoot = target?.root
     LaunchedEffect(currentRoot) {
         reachable = null
@@ -213,21 +219,35 @@ private fun TouchPhoneTvPanel(onDismiss: () -> Unit) {
                         )
                     }
                     Divider()
+                    // 在应用里打开这台电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable {
+                                onDismiss()
+                                navigator.navigate(NavRoutes.TvWebConsole)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(Lang.touch_phone_web_console), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                stringResource(Lang.touch_phone_web_console_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Divider()
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(stringResource(Lang.touch_phone_remote_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(checked = t.enabled, onCheckedChange = { enabled -> scope.launch { link.setEnabled(enabled) } })
-                    }
-                    Divider()
-                    // 电视上启动时的二维码弹窗还开着时这台手机怎么办 (记在手机上, 见 TouchPhoneLaunchQrBanner)
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(Lang.touch_phone_tv_qr_mode), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        TvLaunchQrModeChooser(qrMode) { picked -> scope.launch { link.setLaunchQrMode(picked) } }
                     }
                     Divider()
                     TextButton(onClick = { scope.launch { link.disconnect() } }, Modifier.padding(horizontal = 4.dp)) {

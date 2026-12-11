@@ -1760,6 +1760,10 @@
     <string name="touch_phone_remote_unreachable_short">无法连接 %1$s</string>
     <string name="touch_phone_remote_scan">扫码</string>
     <string name="touch_phone_remote_disconnect">断开连接</string>
+    <string name="touch_phone_web_console">Web 控制台</string>
+    <string name="touch_phone_web_console_summary">电视上的设置、缓存、数据源与日志</string>
+    <string name="touch_phone_web_console_help">使用说明</string>
+    <string name="touch_phone_web_console_reload">重新加载</string>
     <string name="touch_phone_remote_scan_title">连接电视</string>
     <string name="touch_phone_remote_scan_hint">将相机对准电视上 Web 控制台的二维码。电视上打开「Web 控制台」即可显示。</string>
     <string name="touch_phone_remote_checking">正在连接 %1$s…</string>
@@ -1797,7 +1801,6 @@
     <string name="touch_phone_tv_qr_closed">已关闭二维码。需要时长按遥控器播放键，右上角可重新扫码。</string>
     <string name="touch_phone_tv_qr_auto_closed">已自动关闭二维码。需要时长按遥控器播放键，右上角可重新扫码。</string>
     <string name="touch_phone_tv_qr_keep_toast">以后不再提醒。请用遥控器关闭电视上的二维码；可在「我的 → 电视」中重新开启提醒。</string>
-    <string name="touch_phone_tv_qr_mode">电视上的二维码</string>
     <string name="touch_phone_tv_qr_hide">收起</string>
     <string name="touch_phone_remote_captcha_on_tv">已在电视上打开验证页，请在电视上完成。</string>
     <string name="touch_phone_tv_title">电视</string>

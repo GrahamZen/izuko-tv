@@ -52,6 +52,7 @@ import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
@@ -159,6 +160,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         },
         // 手机的通知中心是页面导航里的一页 (电视、平板上是弹窗), 见 TouchPhoneNoticeRoute
         LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
+        // 手机里打开电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
+        LocalTouchPhoneWebConsolePage provides { modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier) },
         LocalSchedulePageVariant provides SchedulePageVariant { presentation, onRetry, modifier ->
             TvScheduleSlot(presentation, onRetry, onBack = { aniNavigator.popBackStack() }, modifier)
         },

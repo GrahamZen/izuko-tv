@@ -91,6 +91,7 @@ import me.him188.ani.app.ui.download.subject.SubjectDownloadsScreen
 import me.him188.ani.app.ui.exploration.schedule.ScheduleScreen
 import me.him188.ani.app.ui.exploration.schedule.ScheduleViewModel
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTvOnboardingVariant
 import me.him188.ani.app.ui.foundation.animation.NavigationMotionScheme
 import me.him188.ani.app.ui.foundation.animation.ProvideAniMotionCompositionLocals
@@ -883,6 +884,11 @@ private fun AniAppContentImpl(
                 entry<NavRoutes.Notices> { route ->
                     // 手机的通知中心, 页面实现在 ui-tv; 拿不到 (恢复出的返回栈里留着它, 但这次没装) 就退出这一页
                     val page = LocalTouchPhoneNoticesPage.current
+                    if (page != null) page(Modifier.fillMaxSize()) else LaunchedEffect(Unit) { aniNavigator.popBackStack(route, inclusive = true) }
+                }
+                entry<NavRoutes.TvWebConsole> { route ->
+                    // 手机里打开电视的 Web 控制台, 页面实现在 ui-tv; 拿不到就退出这一页
+                    val page = LocalTouchPhoneWebConsolePage.current
                     if (page != null) page(Modifier.fillMaxSize()) else LaunchedEffect(Unit) { aniNavigator.popBackStack(route, inclusive = true) }
                 }
             },

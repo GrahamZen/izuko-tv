@@ -26,7 +26,9 @@
 | `ui-tv/.../ui/main/TouchPhoneRemote.kt` | 手机动作面板里「播放到电视」那一行与连接电视的全屏页 (扫码 / 输入控制台地址) |
 | `app-data/.../domain/tvremote/TvAppState.kt` | 电视上 Izuko 在不在前台、「从手机打开 Izuko」开没开、启动二维码弹窗开着没有 (`api/notice` 拆出来的), 与二维码弹窗在手机上怎么处理 (`TvLaunchQrMode`), 见「电视在不在前台」 |
 | `ui-tv/.../ui/main/TouchPhoneTvFront.kt` | 「打开 Izuko」那颗按钮 (三态) 与它的弹框、动作面板顶上那一行、底栏上方的二维码横幅, 见「电视在不在前台」 |
-| `ui-tv/.../ui/main/TouchPhoneTvPage.kt` | 「我的」顶上那一排的「电视」(连着时带绿点) 与它打开的「电视」面板 (从底下升起): 当前电视 (能不能连上、「播放到电视」开关、断开)、绑定过的电视 (点了换过去、删掉)、扫码添加 |
+| `ui-tv/.../ui/main/TouchPhoneTvPage.kt` | 「我的」顶上那一排的「电视」(连着时带绿点) 与它打开的「电视」面板 (从底下升起): 当前电视 (能不能连上、打开它的 Web 控制台、「播放到电视」开关、断开)、绑定过的电视 (点了换过去、删掉)、扫码添加 |
+| `ui-tv/.../ui/main/TouchPhoneWebConsolePage.kt` | 在应用里打开当前这台电视的 Web 控制台 (`NavRoutes.TvWebConsole`; 网页视图安卓 WebView、iOS WKWebView), 见「应用里的 Web 控制台」 |
+| `ui-tv/src/androidMain/.../ui/remote/RemoteEmbed.kt` | 电视那边: 控制台网页的内嵌模式 (地址带 `embed=app` 时不画标题行与二维码横条) |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteVideo.kt` | 遥控模式的视频框 (这一集的剧照, 正中写电视此刻的情况) 与音量手势 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteCastButton.kt` | 手机播放页右上角的投屏按钮: 点了开「电视」面板 (拨的是「播放到电视」那个开关、换电视), 见「中途切换」 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteDetailsEntries.kt` | 手机详情页上的两处: 右上角的投屏 (绑定过电视才有, 点了开「电视」面板) 与开着「播放到电视」时播放键的文字 |
@@ -251,3 +253,16 @@ iPhone 常驻条上没有会话时那颗播放键 (与长按菜单里的「后�
 `TvRemoteLink` 除了当前这台 (`tv-remote.json`) 还记着绑定过的电视 (`tv-remote-known.json`, 最近用过的在前): 同一个 `IP:端口` 只记一条
 (控制台地址重置过就换成新的); 名字是电视在完整的播放状态里报的 `device` (系统设置里的设备名, 没有就是型号), 旧版电视不报就写地址。
 在「电视」面板里点一台绑定过的就换过去 (「播放到电视」开关照旧), 删掉正连着的那台等于断开。
+
+### 应用里的 Web 控制台
+
+「电视」面板里当前这台下面一行「Web 控制台」, 点了进一页 (`NavRoutes.TvWebConsole`, 页面 `TouchPhoneWebConsolePage`, 经 `LocalTouchPhoneWebConsolePage` 注入),
+里面是那台电视自己提供的控制台网页 (同手机浏览器扫码打开的那一份, 永远跟电视的版本一致; 地址与 token 取自 `TvRemoteLink.target`, 电视换了 IP 找回来后按新地址重开)。
+
+- 地址带 `embed=app`: 网页不画自己的标题行与「电视上的二维码仍在显示」那一条 (电视那边 `RemoteEmbed`), 由这一页顶上那一行与应用自己的横幅代替。
+- 配色照应用: 这一页同「电视」面板套 `TvDetailsTheme`, 地址里带上它的深浅 (`scheme`) 与一组颜色 (`palette`: 页面底、卡片、字、胶囊、主题色、分隔线,
+  对到网页那组颜色变量, 见 `rememberWebConsolePalette`), 网页用它们盖掉自己默认的配色 (成功 / 警告 / 出错与阴影照网页自己的); 配色变了地址跟着变, 网页重开。
+  浏览器里直接打开的控制台照旧用自己的配色。
+- 顶上一行: 返回、标题与电视的 IP:端口、使用说明 (点网页里藏着的那颗 ?)、重新加载; 网页里能后退时 (进了某一组设置) 返回先在网页里后退, 退到头才离开。
+- 网页视图 (`TvWebConsoleView`, 安卓 WebView / iOS WKWebView): 同一台电视的地址在视图里开 (含另开窗口的链接), 别的交给系统浏览器;
+  要下载的 (导出日志这类附件) 交给系统浏览器; 选文件用系统的选择; 视频在页面里播。网页出来之前垫页面的底色。

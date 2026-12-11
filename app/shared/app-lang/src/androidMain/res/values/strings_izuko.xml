@@ -1760,6 +1760,10 @@
     <string name="touch_phone_remote_unreachable_short">Can’t reach %1$s</string>
     <string name="touch_phone_remote_scan">Scan</string>
     <string name="touch_phone_remote_disconnect">Disconnect</string>
+    <string name="touch_phone_web_console">Web console</string>
+    <string name="touch_phone_web_console_summary">Settings, caches, sources and logs on the TV</string>
+    <string name="touch_phone_web_console_help">Help</string>
+    <string name="touch_phone_web_console_reload">Reload</string>
     <string name="touch_phone_remote_scan_title">Connect to a TV</string>
     <string name="touch_phone_remote_scan_hint">Point the camera at the Web console QR code on the TV. Open Web console on the TV to show it.</string>
     <string name="touch_phone_remote_checking">Connecting to %1$s…</string>
@@ -1797,7 +1801,6 @@
     <string name="touch_phone_tv_qr_closed">QR code closed. Long-press Play on the remote, then scan again from the top right.</string>
     <string name="touch_phone_tv_qr_auto_closed">QR code closed automatically. Long-press Play on the remote, then scan again from the top right.</string>
     <string name="touch_phone_tv_qr_keep_toast">Won’t remind you again. Close the QR code with the remote; you can turn reminders back on under Me → TV.</string>
-    <string name="touch_phone_tv_qr_mode">QR code on the TV</string>
     <string name="touch_phone_tv_qr_hide">Hide</string>
     <string name="touch_phone_remote_captcha_on_tv">Verification opened on the TV. Finish it there.</string>
     <string name="touch_phone_tv_title">TV</string>

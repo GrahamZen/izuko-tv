@@ -1712,6 +1712,10 @@
     <string name="touch_phone_remote_unreachable_short">無法連接 %1$s</string>
     <string name="touch_phone_remote_scan">掃碼</string>
     <string name="touch_phone_remote_disconnect">中斷連接</string>
+    <string name="touch_phone_web_console">Web 控制台</string>
+    <string name="touch_phone_web_console_summary">電視上的設置、緩存、數據源與日誌</string>
+    <string name="touch_phone_web_console_help">使用說明</string>
+    <string name="touch_phone_web_console_reload">重新載入</string>
     <string name="touch_phone_remote_scan_title">連接電視</string>
     <string name="touch_phone_remote_scan_hint">將相機對準電視上 Web 控制台的二維碼。電視上打開「Web 控制台」即可顯示。</string>
     <string name="touch_phone_remote_checking">正在連接 %1$s…</string>
@@ -1749,7 +1753,6 @@
     <string name="touch_phone_tv_qr_closed">已關閉二維碼。需要時長按遙控器播放鍵，右上角可重新掃碼。</string>
     <string name="touch_phone_tv_qr_auto_closed">已自動關閉二維碼。需要時長按遙控器播放鍵，右上角可重新掃碼。</string>
     <string name="touch_phone_tv_qr_keep_toast">以後不再提醒。請用遙控器關閉電視上的二維碼；可在「我的 → 電視」中重新開啟提醒。</string>
-    <string name="touch_phone_tv_qr_mode">電視上的二維碼</string>
     <string name="touch_phone_tv_qr_hide">收起</string>
     <string name="touch_phone_remote_captcha_on_tv">已在電視上打開驗證頁，請在電視上完成。</string>
     <string name="touch_phone_tv_title">電視</string>
