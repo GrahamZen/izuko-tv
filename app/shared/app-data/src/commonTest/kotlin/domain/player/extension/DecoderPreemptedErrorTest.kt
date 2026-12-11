@@ -87,6 +87,17 @@ class DecoderPreemptedErrorTest {
     }
 
     @Test
+    fun `an OMX decoder whose resources were preempted counts`() {
+        // 工单 #79: 离开画面后电视把硬解收走, 释放前的 stop() 报 OMX_ErrorResourcesPreempted, 报成普通的运行时错误
+        val error = FakeThrowable(
+            "ExoPlayer playback failed: ERROR_CODE_FAILED_RUNTIME_CHECK (1004): Unexpected runtime error",
+            FakeThrowable("Unexpected runtime error", IllegalStateException("Error 0x80001013")),
+        )
+        assertTrue(isDecoderPreempted(error))
+        assertTrue(isDecoderPreempted(FakeThrowable("Unexpected runtime error", IllegalStateException("Error 0x8000100d"))))
+    }
+
+    @Test
     fun `别的运行时错误不算`() {
         val error = FakeThrowable(
             "ExoPlayer playback failed: ERROR_CODE_FAILED_RUNTIME_CHECK (1004): Unexpected runtime error",

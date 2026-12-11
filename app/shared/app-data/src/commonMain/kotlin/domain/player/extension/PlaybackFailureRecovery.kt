@@ -27,6 +27,7 @@ import me.him188.ani.app.domain.player.isNotVideoResponse
 import me.him188.ani.app.domain.player.isStreamInterrupted
 import me.him188.ani.app.platform.NETWORK_SETTLE
 import me.him188.ani.app.platform.NetworkStatus
+import me.him188.ani.app.platform.PlaybackTrace
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.utils.coroutines.REJECTED_LINK_STATUSES
 import me.him188.ani.utils.logging.info
@@ -34,6 +35,7 @@ import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.features.Buffering
+import org.openani.mediamp.source.UriMediaData
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -43,10 +45,13 @@ import kotlin.time.TimeSource
 /** 播放失败后怎么办, 由 [decidePlaybackFailure] 决定. */
 internal enum class PlaybackFailureAction {
     /**
-     * 不用管: 不是失败 (加载被取消), 换源也没用 (网页引擎不可用), 或跟这条资源无关 (离开播放页时释放 Surface 超时、
+     * 不用管: 不是失败 (加载被取消), 换源也没用 (网页引擎不可用), 或有别人在处理 (离开画面时拆输出面超时而播放器自己会重开、
      * 在后台换源时旧的缓冲放完报的错).
      */
     IGNORE,
+
+    /** 离开画面时拆输出面超时, 播放器重开不了 (本机文件、BT): 原地重载, 不拉黑; 重载不了也不换源, 跟这条资源无关. */
+    RELOAD_AFTER_LIFECYCLE_ERROR,
 
     /** 拖动预览换输出弄坏了解码器: 等它缓过来后原地重载, 不拉黑. */
     RELOAD_AFTER_SEEK_PREVIEW,
@@ -73,6 +78,7 @@ internal enum class PlaybackFailureAction {
  * @property networkDown 系统没网, 或这次失败发生在刚断网的时候 (见 [isNetworkDownFor])
  * @property unreachable 数据源已经确认这条资源接不上了 (断流后接着读、换地址都没读到数据, 见 PlaybackHandover.unreachable), 并为它在后台换过源
  * @property handingOver 正在后台换源 (见 PlaybackHandover): 播放器里还是旧的那条, 选中的已经是新的了
+ * @property reopenedByPlayer 拆输出面超时后播放器会自己在原位置重开 (正在播的是网络地址); 本机文件与 BT 它重开不了
  */
 internal class PlaybackFailureFacts(
     val canRefreshLink: Boolean,
@@ -80,6 +86,7 @@ internal class PlaybackFailureFacts(
     val networkDown: Boolean,
     val unreachable: Boolean = false,
     val handingOver: Boolean = false,
+    val reopenedByPlayer: Boolean = true,
 )
 
 /**
@@ -92,7 +99,7 @@ internal fun decidePlaybackFailure(error: PlayerLoadError, facts: PlaybackFailur
     facts.handingOver && error.state == null -> PlaybackFailureAction.IGNORE
     error.state == VideoLoadingState.WaitingForNetwork -> PlaybackFailureAction.WAIT_FOR_NETWORK
     (error.state as? VideoLoadingState.Failed)?.let { PlayerLoadErrorHandler.canRecoverBySwitching(it) } == false -> PlaybackFailureAction.IGNORE
-    error.isPlayerLifecycleError() -> PlaybackFailureAction.IGNORE
+    error.isPlayerLifecycleError() -> if (facts.reopenedByPlayer) PlaybackFailureAction.IGNORE else PlaybackFailureAction.RELOAD_AFTER_LIFECYCLE_ERROR
     SeekPreviewDecoderFault.isFault(error.cause) -> PlaybackFailureAction.RELOAD_AFTER_SEEK_PREVIEW
     isDecoderPreempted(error.cause) && facts.canReloadDecoder -> PlaybackFailureAction.RELOAD_DECODER
     facts.networkDown -> PlaybackFailureAction.WAIT_FOR_NETWORK
@@ -196,6 +203,9 @@ internal class PlaybackFailureRecovery(
     private var playedMediaId: String? = null
     private var decoderReloadedMediaId: String? = null
     private var lastLinkRefresh: LinkRefresh? = null
+
+    /** [openMediaId] 播的是网络地址 (见 [PlaybackFailureFacts.reopenedByPlayer]). 出错后播放器里就没有媒体了, 所以打开着时记下. */
+    private var openFromLink = true
 
     /** 已经为它等过网、重载过的那次断网: 恢复后这条资源再失败就不能再怪断网了. */
     private var handledLoss: TimeMark? = null
@@ -314,6 +324,7 @@ internal class PlaybackFailureRecovery(
                 openMediaId = mediaId
                 if (position > 0) openPositionMillis = position
                 openPlayWhenReady = state.playWhenReady
+                context.player.mediaData.value?.let { openFromLink = it is UriMediaData }
             }
         }
     }
@@ -333,8 +344,11 @@ internal class PlaybackFailureRecovery(
             networkDown = isNetworkDown(error),
             unreachable = media != null && media.mediaId == unreachableMediaId,
             handingOver = context.playbackHandover?.preparing?.value != null,
+            // 打开时的失败 (带加载状态) 是播放器重试过才报的, 它不会再试了
+            reopenedByPlayer = error.state == null && openFromLink,
         )
         val action = decidePlaybackFailure(error, facts)
+        PlaybackTrace.note("[recovery] ${error.description}: $action, opened ${if (openFromLink) "from a link" else "from a file or torrent"}, hasPlayed=$hasPlayed")
         logger.info {
             "Player errored (${error.description}): $action, media=${media?.mediaId}, hasPlayed=$hasPlayed, " +
                 "networkDown=${facts.networkDown}, unreachable=${facts.unreachable}, handingOver=${facts.handingOver}, " +
@@ -343,6 +357,7 @@ internal class PlaybackFailureRecovery(
         return when (action) {
             PlaybackFailureAction.IGNORE -> true
             PlaybackFailureAction.RELOAD_AFTER_SEEK_PREVIEW -> media != null && reloadAfterSeekPreview(media, error)
+            PlaybackFailureAction.RELOAD_AFTER_LIFECYCLE_ERROR -> media == null || reloadAfterLifecycleError(media, error)
             PlaybackFailureAction.RELOAD_DECODER -> media != null && reloadDecoder(media, error)
             // 还没选中资源时重新搜索那边在等 (SearchAfterNetworkOutageExtension), 这时自动选源也选不出什么
             PlaybackFailureAction.WAIT_FOR_NETWORK -> media == null || waitForNetworkAndReload(media, error)
@@ -369,6 +384,13 @@ internal class PlaybackFailureRecovery(
         delay(SEEK_PREVIEW_RELOAD_DELAY)
         if (!reload(media)) return false
         logger.warn(error.cause) { "Player errored (${error.description}), decoder broken by the seek preview, reloading ${media.mediaId} in place" }
+        return true
+    }
+
+    private suspend fun reloadAfterLifecycleError(media: Media, error: PlayerLoadError): Boolean {
+        val reloaded = reload(media)
+        logger.warn(error.cause) { "Player errored (${error.description}), not caused by the media, reloading ${media.mediaId} in place: $reloaded" }
+        // 重载不了也不换源: 与这条资源无关
         return true
     }
 

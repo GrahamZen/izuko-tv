@@ -115,7 +115,8 @@ private val logger = logger("LibassExoPlayerMediampPlayer")
  * output is attached, so a [UriMediaData] is reopened at the position where it failed: [openMedia]
  * retries timeouts during an open, and [videoOutputTimeoutListener] reopens after timeouts during
  * playback. A [SeekableInputMediaData] (BT, local files) is closed by MediaMP when its session ends
- * and cannot be reopened as is, so its timeouts are reported as ordinary playback errors.
+ * and cannot be reopened as is, so its timeouts are reported as ordinary playback errors, and the app
+ * reloads the media in place (`PlaybackFailureRecovery`).
  */
 @OptIn(InternalForInheritanceMediampApi::class)
 @AndroidxOptIn(UnstableApi::class)
@@ -178,13 +179,16 @@ class LibassExoPlayerMediampPlayer private constructor(
         exoPlayer.addAnalyticsListener(PlaybackActivityReporter())
         exoPlayer.addAnalyticsListener(decoderRebuild)
         exoPlayer.addAnalyticsListener(LoadErrorLog)
+        trace.start(context)
         decoderParking.start(context)
     }
+
+    internal val trace = PlayerTrace(exoPlayer, currentMedia = { currentMediaData })
 
     private val decoderParking = VideoDecoderParking(
         exoPlayer,
         hasVisibleOutput = { findAndroidVideoSurface()?.holder?.surface?.isValid == true },
-        restartFromKeyframe = { seekTo(exoPlayer.currentPosition) },
+        seekTo = ::seekTo,
     )
 
     private val decoderRebuild = SeekPreviewDecoderRebuild(exoPlayer)
@@ -317,8 +321,11 @@ class LibassExoPlayerMediampPlayer private constructor(
         override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: Media3PlaybackException) {
             if (closed || !error.isVideoOutputDetachTimeout()) return
             // A timeout during an open is thrown from setMediaData and retried by openMedia.
-            if (exoMediampPlayer.state.value.mediaStatus == MediaStatus.Opening) return
-            val data = currentMediaData as? UriMediaData ?: return
+            if (exoMediampPlayer.state.value.mediaStatus == MediaStatus.Opening) {
+                return trace.onDetachTimeout(if (currentMediaData is UriMediaData) "retrying the open" else "the open fails")
+            }
+            val data = currentMediaData as? UriMediaData ?: return trace.onDetachTimeout("the app reloads the media")
+            trace.onDetachTimeout("reopening the link")
             val positionMillis = eventTime.currentPlaybackPositionMs
             val playWhenReady = exoPlayer.playWhenReady
             logger.warn(error) {
@@ -595,6 +602,7 @@ class LibassExoPlayerMediampPlayer private constructor(
         // 先注册、旧 view 的 surfaceDestroyed 后到, 不加这个判断会把新一代刚出的帧标记抹掉
         if (findAndroidVideoSurface() === surfaceView) {
             _hasFrameOnCurrentSurface.value = false
+            trace.onOutputGone()
             decoderParking.onOutputGone()
         }
     }
@@ -602,7 +610,10 @@ class LibassExoPlayerMediampPlayer private constructor(
     /** [registerAndroidVideoSurface] 侧的 surfaceCreated 回调. */
     internal fun onVideoSurfaceCreated(surfaceView: SurfaceView) {
         applyVideoDataSpace()
-        if (findAndroidVideoSurface() === surfaceView) decoderParking.onOutputAvailable()
+        if (findAndroidVideoSurface() === surfaceView) {
+            trace.onOutputAvailable()
+            decoderParking.onOutputAvailable()
+        }
     }
 
     private fun releaseDataSpaceOwnership() {

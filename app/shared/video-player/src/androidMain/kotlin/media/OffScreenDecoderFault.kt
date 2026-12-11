@@ -11,6 +11,7 @@ package me.him188.ani.app.videoplayer.media
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.media.MediaCodec
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -28,9 +29,12 @@ import me.him188.ani.utils.logging.warn
  * 画面回来再切回去, 马上就有画面. 有的设备上解码器在占位输出面上待不住: 小米联发科电视的 `c2.mtk.hevc.decoder` 切过去约一秒后
  * 报 `CodecException 0x80000000` (工单 #59, 4K 与 1080p 的 HEVC 都这样), 播放停在出错上.
  *
- * 坏过一次就记下 (存在本机, 跨启动): 之后画面离开时不再把解码器留在占位输出面上, 当场释放, 画面回来再建
- * (同 [VideoDecoderParking] 的停放, 回来时原地 seek, 从关键帧解起). 这次的错报成 [OffScreenDecoderException],
+ * 坏过一次就记下 (存在本机, 跨启动): 之后画面离开时不把解码器留在占位输出面上, 切过去后马上释放, 画面回来再建
+ * (同 [VideoDecoderParking] 的停放, 回来时原地 seek, 从关键帧解起). 先切再释放是为了不让主线程等释放做完,
+ * 见 [UndecodableProfileGuardingVideoRenderer] 的 `releaseAfterDetach`. 这次的错报成 [OffScreenDecoderException],
  * 出错处理认作解码器被抢 (`isDecoderPreempted`), 原地重载、不拉黑.
+ *
+ * 系统把解码器收回给别的应用用 (屏保自己放视频时就会) 不算 ([isFault]): 换哪台设备都会遇到, 与占位输出面无关.
  *
  * 按系统版本 ([Build.FINGERPRINT]) 记: 数据迁移到别的设备、系统升级后重新看.
  */
@@ -50,6 +54,11 @@ internal object OffScreenDecoderFault {
         known = loaded.getString(KEY_FINGERPRINT, null) == Build.FINGERPRINT
         prefs = loaded
     }
+
+    /** 画面不在时解码器报的错 [cause] 是不是它自己坏了; 被系统收回的不是. */
+    fun isFault(cause: Throwable): Boolean = isFaultCode((cause as? MediaCodec.CodecException)?.errorCode)
+
+    internal fun isFaultCode(codecErrorCode: Int?): Boolean = codecErrorCode != MediaCodec.CodecException.ERROR_RECLAIMED
 
     /** 解码器 [decoder] 在离开画面时坏了. 在播放线程上调. */
     fun record(decoder: String?) {

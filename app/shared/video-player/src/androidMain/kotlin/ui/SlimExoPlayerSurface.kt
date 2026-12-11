@@ -10,6 +10,8 @@
 package me.him188.ani.app.videoplayer.ui
 
 import android.view.LayoutInflater
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,6 +48,8 @@ import androidx.media3.ui.R as Media3UiR
 internal fun SlimExoPlayerSurface(
     mediampPlayer: ExoPlayerMediampPlayer,
     modifier: Modifier = Modifier,
+    /** 接在播放器自己的输出面回调之前 (见 PlayerTrace.beforeDetach) */
+    beforePlayerCallback: SurfaceHolder.Callback? = null,
     configuration: PlayerView.() -> Unit = {},
 ) {
     val aspectRatioMode by mediampPlayer.features[VideoAspectRatio.Key]?.mode?.collectAsState() ?: return
@@ -54,6 +58,7 @@ internal fun SlimExoPlayerSurface(
     AndroidView(
         factory = { context ->
             (LayoutInflater.from(context).inflate(R.layout.izuko_player_view, null) as PlayerView).apply {
+                beforePlayerCallback?.let { (videoSurfaceView as? SurfaceView)?.holder?.addCallback(it) }
                 this.player = mediampPlayer.impl
                 configuration()
             }.also { playerView = it }
