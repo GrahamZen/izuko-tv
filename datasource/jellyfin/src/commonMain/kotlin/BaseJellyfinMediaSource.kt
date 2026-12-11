@@ -36,6 +36,7 @@ import me.him188.ani.datasources.api.source.MediaMatch
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.datasources.api.topic.EpisodeRange
+import me.him188.ani.datasources.api.topic.contains
 import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.datasources.api.topic.ResourceLocation
 import me.him188.ani.utils.ktor.ScopedHttpClient
@@ -56,6 +57,9 @@ abstract class BaseJellyfinMediaSource(
     private val client: ScopedHttpClient,
 ) : HttpMediaSource() {
     abstract val baseUrl: String
+
+    /** 自家的媒体服务器, 资源同样记在局域网上 */
+    override val location: MediaSourceLocation get() = MediaSourceLocation.Lan
 
     protected data class Authorization(
         val userId: String,
@@ -102,6 +106,9 @@ abstract class BaseJellyfinMediaSource(
      * container (series or season) backed by Bangumi provider ids has been enumerated, as its
      * episodes then cover the whole subject. Results from other title matches are retained as a fallback,
      * see [preferVerified].
+     *
+     * 也在某个名字搜出名字完全一致的剧集或季、里面有当前这一集时停: 媒体库没有 Bangumi 编号时上面那条永远不成立, 每个名字都要搜索、
+     * 展开季与集, 名字多的番要好几秒; 名字完全一致又有这一集, 就是这一部.
      */
     private suspend fun findBySubjectNames(query: MediaFetchRequest): List<MatchedItem> {
         val fallbackMatches = linkedMapOf<String, MatchedItem>()
@@ -149,9 +156,20 @@ abstract class BaseJellyfinMediaSource(
             if (fallbackMatches.values.any { it.confidence != BangumiMatchConfidence.NONE && it.fromContainer }) {
                 return fallbackMatches.values.preferVerified()
             }
+            if (preferredCandidates.any { it.hasExactTitle(subjectSearch.name) } &&
+                preferredMatches.any { it.fromContainer && it.coversCurrentEpisode(query) }
+            ) {
+                return fallbackMatches.values.preferVerified()
+            }
         }
 
         return fallbackMatches.values.preferVerified()
+    }
+
+    /** 这一项是当前要的这一集 (集号照 [toMediaMatch] 定) */
+    private fun MatchedItem.coversCurrentEpisode(query: MediaFetchRequest): Boolean {
+        val range = toMediaMatch(query, accessToken = "")?.media?.episodeRange ?: return false
+        return query.episodeSort in range || query.episodeEp?.let { it in range } == true
     }
 
     /**

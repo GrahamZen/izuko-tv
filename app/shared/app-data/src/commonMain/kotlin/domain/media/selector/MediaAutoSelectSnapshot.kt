@@ -14,6 +14,7 @@ import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.datasources.api.source.MediaSourceLocation
 
 /** Source state and the results belonging to it, before selector filtering. */
 data class MediaSourceSelectionSnapshot(
@@ -21,6 +22,8 @@ data class MediaSourceSelectionSnapshot(
     val kind: MediaSourceKind,
     val state: MediaSourceFetchState,
     val results: List<Media>,
+    /** 数据源的位置, 见 [LanSourceWait] */
+    val location: MediaSourceLocation = MediaSourceLocation.Online,
 )
 
 /** All decision inputs are derived together, without reading the UI's replayed candidate flows. */
