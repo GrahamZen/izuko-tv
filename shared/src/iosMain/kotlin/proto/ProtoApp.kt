@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -234,17 +235,17 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
 }
 
 /**
- * 顶上往下滚后的渐隐模糊 (安全区 + 56 高, 屏顶糊得最重、往下渐渐没了), [solid] 绘制前读。
+ * 顶上往下滚后的渐隐模糊, 照 Apple Music 只盖状态栏 (安全区那么高, 上三成最浓、到安全区底边没了, 压暗 0.55), [solid] 绘制前读。
  * [hazeMask] = false: Haze 只糊 + 垫色, 渐隐由这一层自己画完再用渐变 DstIn 擦 (Izuko 的修法);
  * true: Haze 自带的 mask (Haze 1.7.2 + Compose 1.12 在 iOS 上把渐变交给 Skia 时拿错对象, 应当一画就崩)。
  */
 @Composable
 private fun TopEdgeBlur(hazeState: HazeState, solid: () -> Float, hazeMask: Boolean, modifier: Modifier) {
-    val fade = remember { Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent) }
-    val tint = Color(0xFF0E0E11).copy(alpha = 0.7f)
+    val fade = remember { Brush.verticalGradient(0.3f to Color.Black, 1f to Color.Transparent) }
+    val tint = Color(0xFF0E0E11).copy(alpha = 0.55f)
     Box(modifier.fillMaxWidth()) {
         Box(
-            Modifier.matchParentSize().then(
+            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).then(
                 if (hazeMask) {
                     Modifier.hazeEffect(hazeState) {
                         blurRadius = 16.dp
@@ -271,7 +272,6 @@ private fun TopEdgeBlur(hazeState: HazeState, solid: () -> Float, hazeMask: Bool
                 },
             ),
         )
-        Spacer(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).height(56.dp))
     }
 }
 
