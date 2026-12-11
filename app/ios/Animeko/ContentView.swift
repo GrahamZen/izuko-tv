@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit // Import UIKit for UIViewController specifics
+import Network
 import application // Import your KMP shared module (ensure this is the correct name)
 
 struct ComposeView: UIViewControllerRepresentable {
@@ -10,6 +11,9 @@ struct ComposeView: UIViewControllerRepresentable {
 	let app: AniIosApplication
 	
 	func makeUIViewController(context: Context) -> UIViewControllerType {
+		// 手机找回换了 IP 的电视时在局域网里查 (见 Kotlin 的 PlatformLanServiceBrowser)
+		PlatformLanServiceBrowserKt.platformLanServiceBrowser = PhoneLanServiceBrowser()
+
 		let containerController = MyUIViewController()
 		// 底色同系统开屏页 (资源里的 LaunchBackground, 跟着系统深浅色): 开屏页撤掉到 Compose 画出第一帧之间露出的是它, 不闪白 / 黑
 		containerController.view.backgroundColor = UIColor(named: "LaunchBackground")
@@ -1005,5 +1009,36 @@ final class PhoneTopGlassBar: UIView {
 			view = candidate.superview
 		}
 		return nil
+	}
+}
+
+// MARK: - 局域网查找
+
+/// 在局域网里按服务类型找设备 (Kotlin 的 PlatformLanServiceBrowser, 手机找回换了 IP 的电视用): 系统的 NWBrowser (Bonjour, 带 TXT 记录),
+/// 找满给的时间 (或出错) 把找到的全交回去, 只交一次。地址不解析, 电视自己把 IP 与端口写在 TXT 里。要找的服务类型得在 Info.plist 的 NSBonjourServices 里列出。
+final class PhoneLanServiceBrowser: NSObject, PlatformLanServiceBrowser {
+	func browse(type: String, timeoutMillis: Int64, callback: LanServiceBrowseCallback) {
+		DispatchQueue.main.async {
+			let browser = NWBrowser(for: .bonjourWithTXTRecord(type: type, domain: nil), using: NWParameters())
+			var found: [String: LanServiceInfo] = [:]
+			var done = false
+			let finish = {
+				guard !done else { return }
+				done = true
+				browser.cancel()
+				callback.onFinished(services: Array(found.values))
+			}
+			browser.browseResultsChangedHandler = { results, _ in
+				for result in results {
+					guard case let .bonjour(record) = result.metadata else { continue }
+					found["\(result.endpoint)"] = LanServiceInfo(host: nil, port: 0, txt: record.dictionary)
+				}
+			}
+			browser.stateUpdateHandler = { state in
+				if case .failed = state { finish() }
+			}
+			browser.start(queue: .main)
+			DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(timeoutMillis))) { finish() }
+		}
 	}
 }

@@ -49,6 +49,7 @@ import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.search.SubjectSearchQuery
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelay
+import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
@@ -829,6 +830,8 @@ actual object TvRemoteControl {
         val token = p.getString(KEY_TOKEN, null) ?: LanHttpServer.generateToken().also {
             p.edit().putString(KEY_TOKEN, it).apply()
         }
+        // 设备编号: 手机找回换了 IP 的这台电视时认它 (见 TvRemoteDiscovery)
+        val tvId = TvRemoteDiscovery.tvId(p)
         fun create(port: Int) = LanHttpServer(
             ::handle, port = port, token = token,
             // 放宽请求体上限的只有上传安装包的分块、导入设置备份、反馈的照片与导入弹幕文件这几处
@@ -837,7 +840,11 @@ actual object TvRemoteControl {
                     ?: RemoteAppUpdate.maxBodyBytes(path)
             },
             // 手机授权完经 Worker 跳回来的那一跳带不了 token, 见 RemoteAccount.relayReturn
-            publicHandlers = mapOf(BangumiOAuthRelay.RETURN_PATH to RemoteAccount::relayReturn),
+            publicHandlers = mapOf(
+                BangumiOAuthRelay.RETURN_PATH to RemoteAccount::relayReturn,
+                // 手机扫网段找这台电视时先问的身份 (只回编号, 见 TvRemoteDiscovery)
+                TvRemoteDiscoveryProtocol.PATH_WHOAMI to { _ -> TvRemoteDiscovery.whoami(tvId) },
+            ),
             // 发给手机的视频文件 (见 RemoteFileStream): 一路播放能持续很久, 不当成卡住的请求; 手机遥控的长轮询同样 (见 RemotePhonePlayback.awaitChange)
             isStreaming = { it.startsWith(RemoteMirror.FILE_PATH + "/") || it == RemotePhonePlayback.PATH_WAIT },
         )
@@ -858,6 +865,7 @@ actual object TvRemoteControl {
     }
 
     private fun stopLocked() {
+        TvRemoteDiscovery.withdraw()
         server?.close()
         server = null
         serveJob = null
@@ -871,6 +879,10 @@ actual object TvRemoteControl {
         val host = findLanAddress()
         val url = host?.let { s.rootUrl(it) }
         _url.value = url
+        // 局域网广播跟着此刻的 IP 与端口 (见 TvRemoteDiscovery)
+        val context = appContext
+        val p = synchronized(lock) { prefs }
+        if (context != null && p != null) TvRemoteDiscovery.advertise(context, TvRemoteDiscovery.tvId(p), host, s.port)
         val known = _knownHost.value
         _hostChanged.value = host != null && known != null && known != host
         // 地址 (含 token) 写进日志: 排查/自动化测试从这里拿完整地址

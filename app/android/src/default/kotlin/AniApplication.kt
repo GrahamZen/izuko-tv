@@ -44,6 +44,7 @@ import me.him188.ani.app.domain.media.fetch.AndroidSearchDispatcher
 import me.him188.ani.app.domain.torrent.service.AniTorrentService
 import me.him188.ani.app.domain.torrent.service.PikPakCacheServiceController
 import me.him188.ani.app.domain.torrent.service.TorrentServiceConnectionManager
+import me.him188.ani.app.platform.AndroidLanServiceBrowser
 import me.him188.ani.app.platform.AndroidLoggingConfigurator
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.DevSwitchesAndroid
@@ -55,6 +56,7 @@ import me.him188.ani.app.platform.StartupTimeMonitor
 import me.him188.ani.app.platform.StepName
 import me.him188.ani.app.platform.createAppRootCoroutineScope
 import me.him188.ani.app.platform.getCommonKoinModule
+import me.him188.ani.app.platform.platformLanServiceBrowser
 import me.him188.ani.app.platform.startCommonKoinModule
 import me.him188.ani.app.platform.trace.recordAppStart
 import me.him188.ani.app.ui.foundation.aniSharedSketch
@@ -152,6 +154,8 @@ class AniApplication : Application() {
 
         // 调试开关的状态先在这里建好: 组合与 Web 控制台的线程第一次同时访问时, 状态会建在组合拿的快照之后, 组合一读就抛
         DevSwitches.all
+        // 手机找回换了 IP 的电视时在局域网里查 (见 PlatformLanServiceBrowser)
+        platformLanServiceBrowser = AndroidLanServiceBrowser(this)
 
         // 本进程属于哪个用户: 必须在建数据库与配置 (startKoin) 之前定下来, 见 UserProfiles
         UserProfiles.install(

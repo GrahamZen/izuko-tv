@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,12 +39,15 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import me.him188.ani.app.data.persistent.JsonFileCache
 import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
+import me.him188.ani.app.platform.platformLanServiceBrowser
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.ktor.createDefaultHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * 手机遥控电视 (见 docs/contributing/code/tv-remote.md): 扫电视上 Web 控制台的码连上那台电视, 打开「播放到电视」后,
@@ -57,12 +61,16 @@ data class TvRemoteTarget(
     val enabled: Boolean = true,
 )
 
-/** 绑定过的一台电视 (手机「电视」页的列表): 控制台地址、电视报的名字 (旧版电视不报, 空)、上次连上它的时刻. */
+/**
+ * 绑定过的一台电视 (手机「电视」页的列表): 控制台地址、电视报的名字 (旧版电视不报, 空)、上次连上它的时刻,
+ * 与它的设备编号 [tvId] (电视换了 IP 时按它找回来, 见 [TvRemoteRediscovery]; 连上时问来的, 旧版电视没有, 空)。
+ */
 @Serializable
 data class KnownTv(
     val root: String,
     val name: String = "",
     val lastUsedAtMillis: Long = 0,
+    val tvId: String = "",
 ) {
     /** `IP:端口` */
     val host: String get() = SettingsBackupFromDevice.hostOf(root)
@@ -167,25 +175,108 @@ class TvRemoteLink(
                     .let { list -> if (target != null && list.none { it.root == target.root }) list + KnownTv(target.root) else list }
                 prefsCache.read()?.let { _launchQrMode.value = it.launchQr }
             }
+            // 这个功能之前绑的电视还没有设备编号: 连得上时补上 (之后换了 IP 才找得回来)
+            _target.value?.root?.let { root -> if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root) }
         }
     }
 
     /** 打开播放页时接哪台电视: 连着且开着「播放到电视」时是它, 否则 null (在手机上播) */
     fun activeConsole(): TvRemoteConsole? = target.value?.takeIf { it.enabled }?.let { console(it.root) }
 
-    fun console(root: String): TvRemoteConsole = TvRemoteConsole(root, client)
+    /** 每台电视 (按地址) 一份控制台, 各处共用: 电视换了 IP 找回来时原地改地址 ([relocate]), 用着它的播放器、会话接着用。 */
+    private val consoles = MutableStateFlow<Map<String, TvRemoteConsole>>(emptyMap())
 
-    /** 扫码 (或输入地址) 连上 [root] (电视报的名字 [name]), 记进绑定过的电视, 并打开「播放到电视」 */
-    suspend fun connect(root: String, name: String = "") = update(
-        target = { TvRemoteTarget(root, enabled = true) },
-        known = { list -> remember(list, root, name) },
-    )
+    fun console(root: String): TvRemoteConsole {
+        consoles.value[root]?.let { return it }
+        val created = TvRemoteConsole(root, client)
+        created.onUnreachable = { suspectMoved(created) }
+        consoles.update { if (root in it) it else it + (root to created) }
+        return consoles.value[root] ?: created
+    }
 
-    /** 换到绑定过的 [root] 那台 (「播放到电视」开关照旧) */
-    suspend fun switchTo(root: String) = update(
-        target = { TvRemoteTarget(root, enabled = it?.enabled ?: true) },
-        known = { list -> remember(list, root, name = "") },
-    )
+    /** 找回换了 IP 的电视: 同一时刻只找一次, 两次之间至少隔 [REDISCOVERY_COOLDOWN]。 */
+    private val rediscovery = Mutex()
+    private var lastRediscovery: TimeMark? = null
+
+    /**
+     * [console] 连不上了: 它是记着的电视 (当前这台或绑定过的) 时, 在局域网里找它 ([TvRemoteRediscovery]), 找到新地址就原地改过去 ([relocate])。
+     * 电视睡着、Izuko 退到后台这类连不上也会走到这里, 那时找不到, 什么也不改。
+     */
+    private fun suspectMoved(console: TvRemoteConsole) {
+        val old = console.root
+        val known = _known.value.firstOrNull { it.root == old } ?: return
+        scope.launch {
+            if (!rediscovery.tryLock()) return@launch
+            try {
+                if (lastRediscovery?.let { it.elapsedNow() < REDISCOVERY_COOLDOWN } == true) return@launch
+                lastRediscovery = TimeSource.Monotonic.markNow()
+                // 等的时候可能已经被别处改过地址了
+                if (console.root != old) return@launch
+                logger.info { "TV at ${SettingsBackupFromDevice.hostOf(old)} unreachable, looking for it on the LAN (id known: ${known.tvId.isNotEmpty()})" }
+                val found = TvRemoteRediscovery.find(old, known.tvId.ifEmpty { null }, client, platformLanServiceBrowser)
+                when {
+                    found == null -> logger.info { "TV ${SettingsBackupFromDevice.hostOf(old)} not found on the LAN" }
+                    found == old -> logger.info { "TV answers at ${SettingsBackupFromDevice.hostOf(old)} again" }
+                    else -> relocate(old, found)
+                }
+            } finally {
+                rediscovery.unlock()
+            }
+        }
+    }
+
+    /** 电视从 [old] 换到了 [new] (同一个端口、token, 新的 IP): 当前这台、绑定过的列表与共用的控制台一起改过去。 */
+    private suspend fun relocate(old: String, new: String) = lock.withLock {
+        logger.info { "TV moved from ${SettingsBackupFromDevice.hostOf(old)} to ${SettingsBackupFromDevice.hostOf(new)}, following it" }
+        consoles.update { map ->
+            val moved = map[old] ?: return@update map
+            moved.moveTo(new)
+            map - old + (new to moved)
+        }
+        val current = _target.value
+        if (current?.root == old) {
+            val moved = current.copy(root = new)
+            _target.value = moved
+            cache.write(moved)
+        }
+        val list = _known.value.map { if (it.root == old) it.copy(root = new) else it }
+        _known.value = list
+        knownCache.write(list)
+        // 还没有它的设备编号 (这个功能之前绑的): 这下连得上了, 补上
+        if (list.any { it.root == new && it.tvId.isEmpty() }) learnId(new)
+    }
+
+    /** 问 [root] 那台电视的设备编号 (不带 token 的身份查询), 记进绑定过的列表; 旧版电视没有, 不记。 */
+    private fun learnId(root: String) {
+        scope.launch {
+            val id = TvRemoteRediscovery.whoami(SettingsBackupFromDevice.hostOf(root), client) ?: return@launch
+            lock.withLock {
+                if (_known.value.none { it.root == root && it.tvId != id }) return@launch
+                val list = _known.value.map { if (it.root == root) it.copy(tvId = id) else it }
+                _known.value = list
+                knownCache.write(list)
+            }
+            logger.info { "TV at ${SettingsBackupFromDevice.hostOf(root)} has id ${id.take(6)}…" }
+        }
+    }
+
+    /** 扫码 (或输入地址) 连上 [root] (电视报的名字 [name]), 记进绑定过的电视 (顺带问来它的设备编号), 并打开「播放到电视」 */
+    suspend fun connect(root: String, name: String = "") {
+        update(
+            target = { TvRemoteTarget(root, enabled = true) },
+            known = { list -> remember(list, root, name) },
+        )
+        learnId(root)
+    }
+
+    /** 换到绑定过的 [root] 那台 (「播放到电视」开关照旧); 还没有它的设备编号时顺带问来 */
+    suspend fun switchTo(root: String) {
+        update(
+            target = { TvRemoteTarget(root, enabled = it?.enabled ?: true) },
+            known = { list -> remember(list, root, name = "") },
+        )
+        if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root)
+    }
 
     suspend fun setEnabled(enabled: Boolean) = update(target = { it?.copy(enabled = enabled) })
 
@@ -211,7 +302,8 @@ class TvRemoteLink(
     private fun remember(list: List<KnownTv>, root: String, name: String): List<KnownTv> {
         val host = SettingsBackupFromDevice.hostOf(root)
         val old = list.firstOrNull { it.root == root } ?: list.firstOrNull { it.host == host }
-        val entry = KnownTv(root, name.ifBlank { old?.name.orEmpty() }, currentTimeMillis())
+        // 设备编号沿用 (同一台换了 token 也是它); 连上后会再问一次 (见 learnId)
+        val entry = KnownTv(root, name.ifBlank { old?.name.orEmpty() }, currentTimeMillis(), tvId = old?.tvId.orEmpty())
         return listOf(entry) + list.filterNot { it.root == root || it.host == host }
     }
 
@@ -238,6 +330,9 @@ class TvRemoteLink(
 
     private companion object {
         private val logger = logger<TvRemoteLink>()
+
+        /** 两次找回换了 IP 的电视之间至少隔这么久 (电视睡着时各处的请求都连不上, 别每次都扫一遍网段) */
+        private val REDISCOVERY_COOLDOWN = 30.seconds
     }
 }
 

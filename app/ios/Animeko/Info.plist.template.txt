@@ -69,6 +69,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Izuko TV uses the camera to scan the QR code shown on another device, such as your TV, to import its settings.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_izuko._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Izuko TV connects to devices on your local network, such as your TV, to import their settings.</string>
 	<key>CFBundleURLTypes</key>

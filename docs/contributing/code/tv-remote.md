@@ -18,6 +18,9 @@
 | `app-data/.../domain/tvremote/TvRemoteSession.kt` | 播放页在遥控模式下换掉的三样 (播放器、扩展、查询会话) 与扩展 `TvRemoteExtension` |
 | `app-data/.../domain/tvremote/TvRemoteNowPlaying.kt` | 此刻接着电视的播放器, 系统媒体控件跟着它 |
 | `app-data/.../domain/tvremote/TvRemoteHandoff.kt` | 开着播放页切换「播放到电视」时旧页把进度交给新页, 见「中途切换」 |
+| `app-data/.../domain/tvremote/TvRemoteRediscovery.kt` | 电视换了 IP 时在局域网里找回它 (广播、扫网段, 按设备编号认、用 token 验), 与电视那边共用的约定, 见「电视换了 IP」 |
+| `ui-tv/src/androidMain/.../ui/remote/TvRemoteDiscovery.kt` | 电视那边: 设备编号、不带 token 的身份查询、局域网广播, 见「电视换了 IP」 |
+| `app-platform/.../platform/PlatformLanServiceBrowser.kt` | 局域网广播查找的平台接口 (安卓 `AndroidLanServiceBrowser`, iPhone 在 `ContentView.swift`) |
 | `shared/.../ui/subject/episode/TvRemoteSessionStatus.kt` | 接电视的保留会话在动作面板上的那行状态, 与电视在 `api/player` 的 `session` 里写的码 (两边共用), 见「动作面板」 |
 | `application/.../platform/TvRemoteKoin.kt` | 注册 `TvRemoteLink` (启动就读出连着的电视) |
 | `ui-tv/.../ui/main/TouchPhoneRemote.kt` | 手机动作面板里「播放到电视」那一行与连接电视的全屏页 (扫码 / 输入控制台地址) |
@@ -221,8 +224,24 @@ iPhone 常驻条上没有会话时那颗播放键 (与长按菜单里的「后�
 
 ## 连接
 
-控制台地址 (`http://IP:端口/token/`) 就是授权, 扫码或输入后先读一次播放状态确认连得上再记下。地址变了 (电视换了 IP、控制台地址重置) 就连不上,
+控制台地址 (`http://IP:端口/token/`) 就是授权, 扫码或输入后先读一次播放状态确认连得上再记下。控制台地址重置过 (token 换了) 就连不上,
 播放页写「无法连接」, 重新扫码。
+
+### 电视换了 IP
+
+端口按包名固定、token 存着不变 (见 `TvRemoteControl`), 路由器按 DHCP 给电视换了 IP 时只有 IP 变。手机自己找回来, 不用重新扫码:
+
+- 电视那边 (`ui-tv/.../ui/remote/TvRemoteDiscovery.kt`): 设备编号 (第一次起控制台时生成, 「重置地址」不换); 不带 token 的身份查询
+  `izuko-whoami` (只回 `{"app": "izuko", "id": 编号}`); 局域网广播 `_izuko._tcp` (mDNS / DNS-SD), TXT 里写编号、此刻的 IP 与端口, IP 变了重新登记。两处都不带 token。
+- 手机连上一台时问来它的编号, 记在绑定过的列表里 (`KnownTv.tvId`; 这个功能之前绑的, 下次连得上时补上; 旧版电视没有编号)。
+- 记着的电视请求连不上 (两次都出错或到点没回; 电视回了拒绝不算) 时 (`TvRemoteConsole.onUnreachable` → `TvRemoteLink`), 找它
+  (`TvRemoteRediscovery`, 同一时刻只找一次, 两次之间至少隔 30 秒): 先在原地址上验一次 (只是一时没连上时它还在原处, 不找), 再看局域网广播 (`PlatformLanServiceBrowser`: 安卓 NsdManager, iPhone 系统的 NWBrowser,
+  Info.plist 的 `NSBonjourServices` 里列着 `_izuko._tcp`), 编号对得上的按 TXT 里的地址验; 没有再扫旧 IP 所在的 /24 (同一端口, 每个地址先问身份, 编号对得上才验)。
+  「验」= 用原来的 token 读一次播放状态, token 只发给已经认出是这台电视的地址; 不知道编号时 (旧绑定还没补上) 认所有 Izuko, 照样靠 token 验。
+- 找到了原地改地址 (`TvRemoteLink.relocate`): 当前这台、绑定过的列表与共用的控制台一起改 (每台电视一份控制台, 各处共用), 正在用它的保留会话不重建,
+  也不当成换了一台电视去交接进度; 开着的播放页按新地址重建一次。还没有它的编号时这下补上。找不到 (电视睡着、Izuko 退到后台、在别的网段) 什么也不改, 照旧写「无法连接」。
+  每一步都记一行日志 (只写 IP:端口)。
+- 浏览器里收藏的网页控制台链接管不到, 要么重新扫码, 要么在路由器里给电视固定 IP。
 
 电视上的 Izuko 太旧 (遥控用的接口还没加) 时: 连接时完整的播放状态里没有设备名 (`device`, 与那些接口同一版加的), 说要先更新电视、不连;
 已经连着的, 遥控专用的接口 (播某集、长轮询、选源面板、手动查找) 回 404 / 405 时 `TvRemoteConsole.outdated` 记下, 操作算电视拒绝 (不当成连不上一直重试),

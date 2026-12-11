@@ -49,11 +49,28 @@ import kotlin.time.Duration.Companion.seconds
  * 发播放控制都走它. 同网页版控制台同一套接口 (电视那边见 ui-tv 的 TvRemoteControl / RemotePhonePlayback).
  */
 class TvRemoteConsole(
-    val root: String,
+    root: String,
     private val client: HttpClient,
 ) {
+    /**
+     * 控制台地址。电视换了 IP 被找回来时 ([TvRemoteLink] 经 [TvRemoteRediscovery]) 原地改成新的 ([moveTo]): 正在用它的播放器、会话接着用,
+     * 不当成换了一台电视。
+     */
+    var root: String = root
+        private set
+
     /** 主机部分 (`IP:端口`), 给界面上写「连着哪台」 */
     val host: String get() = SettingsBackupFromDevice.hostOf(root)
+
+    /**
+     * 请求连不上 (两次都出错, 或到点没回) 时调, 由 [TvRemoteLink] 接上 (它记着的电视才找, 见 [TvRemoteRediscovery]); 电视回了 (含拒绝) 不算。
+     */
+    var onUnreachable: (() -> Unit)? = null
+
+    /** 电视换了 IP, 改用新地址 [newRoot] (同一个端口、token)。 */
+    fun moveTo(newRoot: String) {
+        root = newRoot
+    }
 
     /**
      * 电视有没有长轮询 ([PATH_WAIT]): null = 还没试过, false = 旧版电视 (405), 每秒读一次 [PATH_PLAYER].
@@ -150,8 +167,13 @@ class TvRemoteConsole(
     private suspend fun <T> request(timeout: Duration, block: suspend () -> T?): T? {
         repeat(2) {
             try {
-                val result = withTimeoutOrNull(timeout) { block() }
-                if (result == null) logger.info { "TV console request returned nothing (HTTP error or no answer within $timeout)" }
+                var answered = false
+                val result = withTimeoutOrNull(timeout) { block().also { answered = true } }
+                if (result == null) {
+                    logger.info { "TV console request returned nothing (HTTP error or no answer within $timeout)" }
+                    // 到点没回算连不上; 回了 (HTTP 出错) 不算
+                    if (!answered) onUnreachable?.invoke()
+                }
                 return result
             } catch (e: CancellationException) {
                 throw e
@@ -160,6 +182,7 @@ class TvRemoteConsole(
                 logger.info { "TV console request failed: ${e::class.simpleName}: ${e.message?.replace(root, "http://$host/…/")}" }
             }
         }
+        onUnreachable?.invoke()
         return null
     }
 
