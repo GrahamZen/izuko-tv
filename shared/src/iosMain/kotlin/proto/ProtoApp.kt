@@ -1,5 +1,10 @@
 package proto
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -66,7 +71,7 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
-private val TAB_NAMES = listOf("首页", "追番", "我的")
+private val TAB_NAMES = listOf("首页", "追番", "搜索")
 
 internal val PALETTE = listOf(
     listOf(Color(0xFFFF5F6D), Color(0xFFFFC371)),
@@ -96,6 +101,13 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
         c.pushMenu()
         bar.systemMenuEnabledChanged(c.systemMenu)
         c.pushCast()
+        bar.cardMenuHostChanged(c.cardMenuHost)
+    }
+    val density = LocalDensity.current.density
+    SideEffect { c.density = density }
+    // 点了已选中的标签: 滚回顶上
+    LaunchedEffect(c.reselected) {
+        if (c.reselected > 0) listStates[c.tab].animateScrollToItem(0)
     }
     val hideBar = c.detail != null || (c.panelOpen && !panelKeepsBar)
     LaunchedEffect(hideBar) { bar.barHiddenChanged(hideBar) }
@@ -127,6 +139,17 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         BasicText(TAB_NAMES[tab], style = White.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold))
+                        // 原生那层的回调到没到 (点已选中的标签、长按卡片、菜单里点了哪项)
+                        BasicText("最近: ${c.lastEvent.ifEmpty { "无" }}", style = White.copy(fontSize = 13.sp, color = Color(0xFF7CFC9A)))
+                        BasicText("长按卡片 (系统菜单) 挂在哪; 点卡片进详情, 看点按、滚动还正不正常:", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("不挂", "外层视图", "Compose 视图").forEachIndexed { i, name ->
+                                Chip(name, selected = c.cardMenuHost == i) {
+                                    c.cardMenuHost = i
+                                    bar.cardMenuHostChanged(i)
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Chip("面板 (藏底栏)") { panelKeepsBar = false; c.panelOpen = true }
                             Chip("面板 (不藏)") { panelKeepsBar = true; c.panelOpen = true }
@@ -159,7 +182,7 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                         }
                     }
                 }
-                items(40) { i -> Card(tab, i) }
+                items(40) { i -> Card(tab, i, c) }
             }
         } }
 
@@ -285,12 +308,27 @@ private fun Chip(text: String, selected: Boolean = false, onClick: () -> Unit) {
     }
 }
 
-/** 一张彩色卡: 渐变底、大字标题、两行小字 (玻璃糊过去时看得出糊没糊、折没折)。 */
+/**
+ * 一张彩色卡: 渐变底、大字标题、两行小字 (玻璃糊过去时看得出糊没糊、折没折)。给了 [c] 时: 点了进详情页, 并把自己在 Compose 视图里的框记下来
+ * (长按卡片的系统菜单按位置问是哪张, 见 ProtoController.cardAt)。
+ */
 @Composable
-internal fun Card(tab: Int, i: Int) {
+internal fun Card(tab: Int, i: Int, c: ProtoController? = null) {
     val colors = PALETTE[(i + tab * 3) % PALETTE.size]
+    if (c != null) {
+        DisposableEffect(c, i) { onDispose { c.cards.remove(i) } }
+    }
     Row(
-        Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(colors)).padding(16.dp),
+        Modifier.fillMaxWidth().height(116.dp)
+            .then(
+                if (c == null) Modifier else Modifier
+                    .onGloballyPositioned { c.cards[i] = it.boundsInRoot() to colors }
+                    .clickable {
+                        c.detailLabel = "点了第 ${i + 1} 张卡"
+                        c.detail = tab
+                    },
+            )
+            .clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(colors)).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

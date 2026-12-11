@@ -25,6 +25,9 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     private var composeAtTop = true
     private var mode = 0
     /// 长按常驻条的系统菜单 (开着系统菜单时挂在常驻条上, 见 systemMenuEnabledChanged)。
+    /// 长按卡片的系统菜单 (见 CardMenu.swift) 与它挂着的那个交互
+    private lazy var cardMenu = CardMenuDelegate(controller: controller)
+    private var cardMenuInteraction: UIContextMenuInteraction?
     private lazy var menuPresenter = AccessoryMenuPresenter(
         controller: controller,
         artImage: { [weak self] in self?.accessoryView.artImage }
@@ -52,11 +55,11 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
         }
         host.onSettled = { [weak self] in self?.settleHost() }
 
-        let items: [(String, String)] = [("首页", "house.fill"), ("追番", "star.fill"), ("我的", "person.fill")]
+        let items: [(String, String)] = [("首页", "house.fill"), ("追番", "star.fill"), ("搜索", "magnifyingglass")]
         pages = items.enumerated().map { index, item in
             let page = ScrollProxyViewController(index: index)
             page.onScrolled = { [weak self] y, dragging in
-                guard let self, self.tabs.selectedIndex == index else { return }
+                guard let self, self.selectedTabIndex == index else { return }
                 let state = dragging ? " · 拖动中" : ""
                 self.accessoryView.setDebug("滚动视图 y=\(Int(y))\(state)")
             }
@@ -69,7 +72,14 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
             page.tabBarItem = UITabBarItem(title: item.0, image: UIImage(systemName: item.1), tag: index)
             return page
         }
-        tabs.viewControllers = pages
+        // 首页、追番两个标签; 搜索是系统的搜索标签 (iOS 26 上单独一颗摆在最右)。点了搜索不弹系统的搜索框, 页面照旧由 Compose 画
+        let homeTab = UITab(title: items[0].0, image: UIImage(systemName: items[0].1), identifier: "home") { [unowned self] _ in self.pages[0] }
+        let collectionTab = UITab(title: items[1].0, image: UIImage(systemName: items[1].1), identifier: "collection") { [unowned self] _ in self.pages[1] }
+        let searchTab = UISearchTab { [unowned self] _ in self.pages[2] }
+        if #available(iOS 26.0, *) {
+            searchTab.automaticallyActivatesSearch = false
+        }
+        tabs.tabs = [homeTab, collectionTab, searchTab]
         tabs.delegate = self
         tabs.view.backgroundColor = .clear
         if #available(iOS 26.0, *) {
@@ -109,12 +119,18 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
             guard let self else { return [] }
             var views: [UIView] = [self.tabs.tabBar, self.accessoryView]
             if let bar = self.topBar { views.append(bar) }
-            if self.mode == 2, self.tabs.selectedIndex < self.pages.count {
-                views.append(self.pages[self.tabs.selectedIndex].proxy)
+            if self.mode == 2, self.selectedTabIndex < self.pages.count {
+                views.append(self.pages[self.selectedTabIndex].proxy)
             }
             return views
         }
         applyMode()
+    }
+
+    /// 选中的是第几个标签 (标签用 UITab 给的, 照 tabs 里的顺序)
+    private var selectedTabIndex: Int {
+        guard let selected = tabs.selectedTab else { return 0 }
+        return tabs.tabs.firstIndex(where: { $0 === selected }) ?? 0
     }
 
     private func applyMode() {
@@ -122,10 +138,10 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
         host.setContentOffset(.zero, animated: false)
         for (index, page) in pages.enumerated() {
             // 包住页面: 当前标签的「内容滚动视图」换成外层那个, 系统底栏照它收起
-            page.setContentScrollView(mode == 3 && index == tabs.selectedIndex ? host : page.proxy, for: .bottom)
+            page.setContentScrollView(mode == 3 && index == selectedTabIndex ? host : page.proxy, for: .bottom)
             page.setVisibleList(mode == 2)
             // 跟手势: 只有当前标签那一页的拖动手势挂到 Compose 上, 别的挂回自己身上
-            if mode == 1 && index == tabs.selectedIndex {
+            if mode == 1 && index == selectedTabIndex {
                 page.attachPan(to: composeView)
             } else {
                 page.detachPan()
@@ -135,8 +151,17 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
 
     // MARK: 原生 → Compose
 
-    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        controller.selectTab(index: Int32(tabBarController.selectedIndex))
+    /// 点了已选中的那个标签: 告诉 Compose (回到这一页的最上面)
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        if tab === tabBarController.selectedTab, let index = tabBarController.tabs.firstIndex(where: { $0 === tab }) {
+            controller.reselectTab(index: Int32(index))
+        }
+        return true
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+        let index = tabBarController.tabs.firstIndex(where: { $0 === selectedTab }) ?? 0
+        controller.selectTab(index: Int32(index))
         applyMode()
     }
 
@@ -151,8 +176,8 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
     }
 
     func contentScrolled(dy: Double, atTop: Bool) {
-        guard tabs.selectedIndex < pages.count else { return }
-        let page = pages[tabs.selectedIndex]
+        guard selectedTabIndex < pages.count else { return }
+        let page = pages[selectedTabIndex]
         switch mode {
         case 0: page.scroll(by: dy, atTop: atTop)
         case 1: if atTop { page.settleAtTop() }
@@ -215,6 +240,18 @@ final class RootViewController: UIViewController, UITabBarControllerDelegate, Na
 
     func castChanged(available: Bool, casting: Bool) {
         accessoryView.setCast(available: available, casting: casting)
+    }
+
+    /// 长按卡片的系统菜单挂在哪: 0 不挂, 1 包着 Compose 的外层视图 (host), 2 Compose 视图本身
+    func cardMenuHostChanged(mode: Int32) {
+        if let old = cardMenuInteraction { old.view?.removeInteraction(old) }
+        cardMenuInteraction = nil
+        cardMenu.composeView = composeView
+        let target: UIView? = mode == 1 ? host : (mode == 2 ? composeView : nil)
+        guard let target else { return }
+        let interaction = UIContextMenuInteraction(delegate: cardMenu)
+        target.addInteraction(interaction)
+        cardMenuInteraction = interaction
     }
 
     func topButtonsChanged(back: Bool, right: [TopButton]) {

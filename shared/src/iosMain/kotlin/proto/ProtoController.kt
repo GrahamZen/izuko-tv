@@ -4,6 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.window.ComposeUIViewController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -41,7 +45,26 @@ interface NativeBar {
 
     /** 顶上一行系统玻璃按钮 (原生那层, 翻页只淡入淡出): [back] 左上角返回, [right] 右上角那几颗 (从左到右); 都没有时整行淡出。 */
     fun topButtonsChanged(back: Boolean, right: List<TopButton>)
+
+    /**
+     * 长按卡片的系统菜单 (UIContextMenuInteraction, 按位置问 [ProtoController.cardAt] 是哪张卡) 挂在哪 (试验):
+     * 0 = 不挂, 1 = 包着 Compose 的外层视图, 2 = Compose 视图本身。
+     */
+    fun cardMenuHostChanged(mode: Int)
 }
+
+/** 长按菜单要的一张卡: 第几张 [index]、写的字、在 Compose 视图里的框 (点)、渐变的两色 (ARGB)。 */
+class ProtoCard(
+    val index: Int,
+    val title: String,
+    val subtitle: String,
+    val x: Double,
+    val y: Double,
+    val width: Double,
+    val height: Double,
+    val colorStart: Long,
+    val colorEnd: Long,
+)
 
 /**
  * 长按常驻条的系统菜单 (iOS 的 UIContextMenu, 照 Apple Music): 上面一张预览卡 (番名 [title] 与几行小字 [lines], 点了进详情页),
@@ -103,6 +126,53 @@ class ProtoController(private val nativeBar: NativeBar) {
     fun selectTab(index: Int) {
         tab = index
         if (morph != null) morphDismiss++
+    }
+
+    /** 点了已选中的那个标签 (同 iOS: 回到这一页的最上面): 加一, 页面看到就滚回顶上。 */
+    internal var reselected by mutableIntStateOf(0)
+
+    fun reselectTab(index: Int) {
+        if (index == tab) reselected++
+        lastEvent = "点了已选中的标签 $index"
+    }
+
+    /** 页面顶上写的最近一件事 (看原生那层的回调到没到)。 */
+    internal var lastEvent by mutableStateOf("")
+
+    /** 长按菜单挂在哪 (见 NativeBar.cardMenuHostChanged) */
+    internal var cardMenuHost by mutableIntStateOf(1)
+
+    /** 此刻排出来的卡片: 第几张 → 在 Compose 视图里的框 (像素) 与渐变色 */
+    internal val cards = mutableMapOf<Int, Pair<Rect, List<Color>>>()
+    internal var density = 1f
+
+    /** 点 ([x], [y], Compose 视图里的点) 落在哪张卡上; 不在卡上是 null (系统不出菜单, 照常交给 Compose)。 */
+    fun cardAt(x: Double, y: Double): ProtoCard? {
+        val px = (x * density).toFloat()
+        val py = (y * density).toFloat()
+        val (index, entry) = cards.entries.firstOrNull { it.value.first.contains(Offset(px, py)) }?.toPair() ?: return null
+        val (rect, colors) = entry
+        lastEvent = "长按第 ${index + 1} 张卡"
+        return ProtoCard(
+            index = index,
+            title = "第 ${index + 1} 张卡片",
+            subtitle = "长按出的系统菜单 · 预览是原生画的",
+            x = (rect.left / density).toDouble(),
+            y = (rect.top / density).toDouble(),
+            width = (rect.width / density).toDouble(),
+            height = (rect.height / density).toDouble(),
+            colorStart = colors[0].toArgb().toLong() and 0xFFFFFFFFL,
+            colorEnd = colors[1].toArgb().toLong() and 0xFFFFFFFFL,
+        )
+    }
+
+    /** 长按菜单里点了 [key] (第 [index] 张卡)。 */
+    fun cardMenuAction(index: Int, key: String) {
+        lastEvent = "菜单: 第 ${index + 1} 张卡 · $key"
+        if (key == "details") {
+            detailLabel = "从长按菜单进来 (第 ${index + 1} 张卡)"
+            detail = tab
+        }
     }
 
     internal fun setSystemMenu(enabled: Boolean) {
