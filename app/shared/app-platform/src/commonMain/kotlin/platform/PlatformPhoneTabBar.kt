@@ -55,6 +55,12 @@ interface PlatformPhoneTabBar {
     fun setListener(listener: PlatformPhoneTabBarListener?)
 
     /**
+     * 强调色 (应用的主题色, ARGB): 底栏选中的那一项、常驻条上开着的投屏、顶上那一行开着的按钮都用它, 同应用自己画的部分一个颜色
+     * (不然系统那几处是 iOS 默认的蓝)。主题色、深浅色变了就再推一次。
+     */
+    fun setAccentColor(argb: Int)
+
+    /**
      * 页面顶上一行玻璃按钮 (系统的液态玻璃, 同底栏; 钉在屏幕上, 换页时不跟着页面滑, 只整行淡入淡出, 同 iOS 的导航栏): 见 [PhoneTopButtons];
      * 三样都空 = 整行淡出。与底栏分开管: 进了详情等页面底栏藏起来, 这一行照样在。
      */

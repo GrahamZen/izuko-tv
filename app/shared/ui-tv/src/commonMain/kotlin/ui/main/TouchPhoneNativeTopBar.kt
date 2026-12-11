@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.main
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +20,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
@@ -53,6 +55,9 @@ private val logger = logger("TouchPhoneNativeTopBar")
 @Composable
 internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
     val bar = platformPhoneTabBar ?: return
+    // 系统画的那几处 (底栏、常驻条、这一行) 也用应用的主题色; 这里挂在全局, 主题色、深浅色变了跟着推
+    val accent = MaterialTheme.colorScheme.primary
+    LaunchedEffect(bar, accent) { bar.setAccentColor(accent.toArgb()) }
     val backStack by produceState<List<NavRoutes>?>(null, navigator) { value = navigator.awaitBackStack() }
     val top = backStack?.lastOrNull()
     val link = remember { GlobalKoin.get<TvRemoteLink>() }

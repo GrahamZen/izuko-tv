@@ -354,6 +354,19 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		topListener = listener
 	}
 
+	/// 应用的主题色: 盖在 Compose 上面的这一层 (底栏、常驻条、顶上那一行) 都从它继承 tintColor, 系统那几处不再是默认的蓝。
+	func setAccentColor(argb: Int32) {
+		let value = UInt32(bitPattern: argb)
+		let color = UIColor(
+			red: CGFloat((value >> 16) & 0xFF) / 255,
+			green: CGFloat((value >> 8) & 0xFF) / 255,
+			blue: CGFloat(value & 0xFF) / 255,
+			alpha: CGFloat((value >> 24) & 0xFF) / 255
+		)
+		overlay.tintColor = color
+		tabs.tabBar.tintColor = color
+	}
+
 	func setListener(listener: PlatformPhoneTabBarListener?) {
 		self.listener = listener
 	}
