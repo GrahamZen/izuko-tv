@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,9 +68,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -331,7 +336,8 @@ internal fun TouchPhoneMainScreen(
  * 首页顶栏一行: 左边通知 (挂没看过的条数; 动作面板从底栏的常驻条打开), 中间搜索框 (点了进搜索页), 右边新番时间表
  * ([onSchedule], 推进来的整页)。搜索页的搜索框一行照同一套尺寸排 (见 [TouchPhoneHeaderRow]), 点进去时那一行看起来不变。
  * 三样都是同底栏的玻璃 (糊页面那一层 [hazeState], 见 [touchPhoneTopGlass]), 字形用玻璃上的内容色。往下滚后 ([solid] 到 1, 绘制前读)
- * 顶栏后面垫一层渐隐的模糊 (照 iOS 26 的滚动边缘: 屏顶糊得最重、垫 [background], 往下渐渐没了), 不再整块变实色。点在顶栏的空白处不往下穿 (不点开轮播)。
+ * 状态栏后面垫一层渐隐的模糊 (照 Apple Music 的滚动边缘: 屏顶糊得最重、垫 [background], 到状态栏底边没了; 按钮那一行后面不垫)。
+ * 点在顶栏的空白处不往下穿 (不点开轮播)。
  */
 @Composable
 private fun TouchPhoneHomeHeader(
@@ -344,52 +350,68 @@ private fun TouchPhoneHomeHeader(
 ) {
     val fresh = rememberTvNoticesFreshCount()
     val glass = touchPhoneGlassColors()
-    Column(
+    Box(
         modifier.fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures { } }
-            .hazeEffect(hazeState) {
-                blurRadius = TOUCH_PHONE_HEADER_EDGE_BLUR
-                tints = listOf(HazeTint(background.copy(alpha = TOUCH_PHONE_HEADER_EDGE_TINT)))
-                mask = Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent)
-                noiseFactor = 0f
-                alpha = solid().coerceIn(0f, 1f)
-            }
-            .windowInsetsPadding(touchPhoneTopInsets),
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        TouchPhoneHeaderRow {
-            // 这一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 只留位置与上面那层渐隐模糊
-            if (touchPhoneNativeTopBar()) {
-                Spacer(Modifier.height(TOUCH_PHONE_HEADER_ITEM))
-                return@TouchPhoneHeaderRow
-            }
-            // 通知 (红底数字 = 没看过的条数); 动作面板从底栏上面的常驻条打开
-            TouchPhoneGlassCircle(onClick = { TvNotices.open() }) {
-                BadgedBox(badge = { if (fresh > 0) Badge { Text(fresh.toString()) } }) {
-                    Icon(Icons.Rounded.Notifications, contentDescription = stringResource(Lang.notification_title))
+        // 往下滚后状态栏后面的渐隐模糊 (同 Apple Music: 只盖状态栏, 按钮那一行后面没有, 按钮自己是玻璃): Haze 只管糊与垫色,
+        // 往下渐渐没了由这一层自己擦 (单独一层画完再用渐变 DstIn)。
+        // 不用 Haze 的 mask: Haze 1.7.2 与现在的 Compose 在 iOS 上不兼容, 它把渐变交给 Skia 时拿错了对象, 一画就崩
+        Box(
+            Modifier.fillMaxWidth()
+                .windowInsetsTopHeight(touchPhoneTopInsets)
+                .graphicsLayer {
+                    alpha = solid().coerceIn(0f, 1f)
+                    compositingStrategy = CompositingStrategy.Offscreen
                 }
-            }
-            // 搜索框: 同一块玻璃的胶囊, 放大镜与「搜索」用次一级的内容色 (同 iOS 搜索框的占位字)
-            Row(
-                Modifier.weight(1f).height(TOUCH_PHONE_HEADER_ITEM)
-                    .touchPhoneTopGlass(RoundedCornerShape(percent = 50), glass)
-                    .clickable(role = Role.Button, onClick = onSearch)
-                    .padding(horizontal = TOUCH_PHONE_HEADER_PILL_PADDING),
-                horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_PILL_ICON_GAP),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, Modifier.size(TOUCH_PHONE_HEADER_PILL_ICON), tint = glass.contentSecondary)
-                Text(stringResource(Lang.exploration_search), style = MaterialTheme.typography.bodyLarge, color = glass.contentSecondary)
-            }
-            TouchPhoneGlassCircle(onClick = onSchedule) {
-                Icon(Icons.Rounded.CalendarMonth, contentDescription = stringResource(Lang.exploration_schedule))
+                .drawWithContent {
+                    drawContent()
+                    drawRect(TOUCH_PHONE_HEADER_EDGE_FADE, blendMode = BlendMode.DstIn)
+                }
+                .hazeEffect(hazeState) {
+                    blurRadius = TOUCH_PHONE_HEADER_EDGE_BLUR
+                    tints = listOf(HazeTint(background.copy(alpha = TOUCH_PHONE_HEADER_EDGE_TINT)))
+                    noiseFactor = 0f
+                },
+        )
+        TouchPhoneHeaderRow(Modifier.windowInsetsPadding(touchPhoneTopInsets)) {
+            if (touchPhoneNativeTopBar()) {
+                // 这一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 只留位置
+                Spacer(Modifier.height(TOUCH_PHONE_HEADER_ITEM))
+            } else {
+                // 通知 (红底数字 = 没看过的条数); 动作面板从底栏上面的常驻条打开
+                TouchPhoneGlassCircle(onClick = { TvNotices.open() }) {
+                    BadgedBox(badge = { if (fresh > 0) Badge { Text(fresh.toString()) } }) {
+                        Icon(Icons.Rounded.Notifications, contentDescription = stringResource(Lang.notification_title))
+                    }
+                }
+                // 搜索框: 同一块玻璃的胶囊, 放大镜与「搜索」用次一级的内容色 (同 iOS 搜索框的占位字)
+                Row(
+                    Modifier.weight(1f).height(TOUCH_PHONE_HEADER_ITEM)
+                        .touchPhoneTopGlass(RoundedCornerShape(percent = 50), glass)
+                        .clickable(role = Role.Button, onClick = onSearch)
+                        .padding(horizontal = TOUCH_PHONE_HEADER_PILL_PADDING),
+                    horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_PILL_ICON_GAP),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, Modifier.size(TOUCH_PHONE_HEADER_PILL_ICON), tint = glass.contentSecondary)
+                    Text(stringResource(Lang.exploration_search), style = MaterialTheme.typography.bodyLarge, color = glass.contentSecondary)
+                }
+                TouchPhoneGlassCircle(onClick = onSchedule) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = stringResource(Lang.exploration_schedule))
+                }
             }
         }
     }
 }
 
-/** 往下滚后顶栏后面那层渐隐模糊的糊开半径与垫色的不透明度 (屏顶那一端)。 */
+/**
+ * 往下滚后状态栏后面那层渐隐模糊的糊开半径、垫色的不透明度 (屏顶那一端), 与往下淡掉的渐变 (上三成满, 到状态栏底边没了);
+ * 照 Apple Music 量的: 屏顶到约 17pt 最浓 (白底压到约 45% 亮), 到状态栏底边 (约 57pt) 没了。
+ */
 private val TOUCH_PHONE_HEADER_EDGE_BLUR = 16.dp
-private const val TOUCH_PHONE_HEADER_EDGE_TINT = 0.7f
+private const val TOUCH_PHONE_HEADER_EDGE_TINT = 0.55f
+private val TOUCH_PHONE_HEADER_EDGE_FADE = Brush.verticalGradient(0.3f to Color.Black, 1f to Color.Transparent)
 
 /** 首页顶栏与搜索页搜索框那一行的尺寸: 圆钮与搜索框的高、行的左右留白与上下留白、圆钮与搜索框的间距, 框里的左右留白、放大镜与字的间距、放大镜大小。 */
 internal val TOUCH_PHONE_HEADER_ITEM = 44.dp

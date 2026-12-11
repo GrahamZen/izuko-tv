@@ -73,6 +73,10 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableStateMapOf
 import me.him188.ani.app.data.models.trending.TrendingSubjectInfo
 import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.domain.usecase.GlobalKoin
@@ -95,7 +99,8 @@ import kotlin.math.roundToInt
  * 从两边各露出一截; 卡片背后铺这一部的模糊底, 首页顶栏压在上面 (屏顶压一层渐暗)。标题、信息与圆点排在卡片下面, 整块跟着列表滚走。
  *
  * 所有图都裁进同一个 3 : 2 的框 (卡片的形状): 有 TMDB 横图的用横图 (居中), 没有的用 Bangumi 竖封面取靠上的一截; 框的大小不随每部变,
- * 换一部时下面的内容不跳。换图 (横图晚到、模糊底换成下一部) 都是旧图垫在底下、新图解好才淡入 ([PhoneCarouselSwap]), 不闪空白;
+ * 换一部时下面的内容不跳。卡片底下垫着同形状的占位色: 图没解好时看到的是占位 (不是卡片自己的投影); 每部先查横图 (本地缓存、对应表,
+ * 冷启动时内存里还没有), 查完之前只有占位, 不先露竖封面再换成横图; 查完没有横图才用竖封面, 等太久 ([PHONE_CAROUSEL_LANDSCAPE_WAIT]) 也先用竖封面。换图 (横图晚到、模糊底换成下一部) 都是旧图垫在底下、新图解好才淡入 ([PhoneCarouselSwap]), 不闪空白;
  * 一部拿到过横图就一直用它, 滑到两边也不换回竖封面。
  * 换一部 (左右滑、点两边的卡、自动轮播) 是整排卡片滚过去: 旁边那张滑到中间、变大变实, 中间那张滑到一边、变小压淡;
  * 左右滑时整排跟着手指走 ([PhoneCarouselDrag]), 松手吸到位。点中间的卡进这一部的详情页 (手势见 TvExplorationComposeWall)。
@@ -114,6 +119,12 @@ private val PHONE_CAROUSEL_CARD_CORNER = 16.dp
 
 /** 中间那张卡的投影。 */
 private val PHONE_CAROUSEL_CARD_SHADOW = 12.dp
+
+/** 卡片底下的占位色 (正文色的这么多, 叠在页面底色上): 图没解好、横图还在查时看到的就是它。 */
+private const val PHONE_CAROUSEL_PLACEHOLDER_ALPHA = 0.08f
+
+/** 一部的横图最多等这么久 (本地缓存、对应表), 还没查完就先用竖封面, 横图晚到了再淡过去。 */
+private val PHONE_CAROUSEL_LANDSCAPE_WAIT = 1500.milliseconds
 
 /** 两边的卡: 比中间那张小这么多、离它这么远, 淡到这么透。 */
 private const val PHONE_CAROUSEL_SIDE_SCALE = 0.88f
@@ -365,22 +376,52 @@ internal fun TvPhoneCarouselLayer(
                 if (drag.dx == null) settle()
             }
         }
-        // 每张卡画哪张图: 要打码的一律竖封面打码; 否则这一部拿到过的横图 (hero 那边给的, 或 TMDB 横图缓存里有的, 先到的为准,
-        // 之后一直用它: 滑来滑去不换图), 没有就是竖封面
+        // 各部的横图查完没有: 地址 = 查到的横图, null = 查过没有 (或等太久不等了); 不在表里 = 还在查。冷启动时 TMDB 横图的内存表是空的,
+        // 先查本地缓存与对应表 (按条目 id, 不按名字搜); 另起的协程不随要查的那几部变化而取消
+        val lookups = remember { mutableStateMapOf<Int, String?>() }
+        val requested = remember { HashSet<Int>() }
+        val lookupScope = rememberCoroutineScope()
+        fun requestLandscape(id: Int) {
+            if (!requested.add(id)) return
+            lookupScope.launch {
+                val url = try {
+                    tmdb.peekCachedBackdropUrl(id) ?: run {
+                        tmdb.prefetchBackdropFromMap(id)
+                        tmdb.peekBackdropUrl(id)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                lookups[id] = url
+            }
+            lookupScope.launch {
+                delay(PHONE_CAROUSEL_LANDSCAPE_WAIT)
+                if (id !in lookups) lookups[id] = null
+            }
+        }
+        // 每张卡画哪张图: 要打码的一律竖封面打码; 否则这一部拿到过的横图 (hero 那边给的、TMDB 横图内存表里有的、上面查到的, 先到的为准,
+        // 之后一直用它: 滑来滑去不换图); 还在查时 null (卡片只画占位), 查完没有才是竖封面
         val landscapes = remember { HashMap<Int, PhoneCarouselImage>() }
-        fun imageOf(cover: PhoneCarouselCover): PhoneCarouselImage {
+        fun imageOf(cover: PhoneCarouselCover): PhoneCarouselImage? {
             val id = cover.subjectId
             if (nsfw.blurs(id)) return PhoneCarouselImage(cover.url, id, landscape = false, obscure = true)
             landscapes[id]?.let { return it }
             val landscape = sourceImage?.takeIf { it.subjectId == id && it.landscape }
                 ?: tmdb.peekBackdropUrl(id)?.let { PhoneCarouselImage(it, id, landscape = true, obscure = false) }
+                ?: lookups[id]?.let { PhoneCarouselImage(it, id, landscape = true, obscure = false) }
             if (landscape != null) {
                 landscapes[id] = landscape
                 return landscape
             }
+            if (id !in lookups) return null
             return PhoneCarouselImage(cover.url, id, landscape = false, obscure = false)
         }
-        val center = strip?.at(0)?.let { imageOf(it) } ?: sourceImage
+        val stripIds = if (strip == null || count <= 0) emptyList() else PHONE_CAROUSEL_STRIP_SLOTS.mapNotNull { strip.at(it)?.subjectId }
+        LaunchedEffect(stripIds) { stripIds.forEach { requestLandscape(it) } }
+        // 模糊底跟着中间那张: 它还在查横图时先不铺 (不先糊一张竖封面)
+        val center = if (strip != null) strip.at(0)?.let { imageOf(it) } else sourceImage
         // 卡片背后的模糊底: 当前这一部, 换一部时下一部的解好才淡过去; 往下淡进卡片墙底色
         if (center != null) {
             val blurHeight = with(density) { (geometry.cardTop + geometry.cardHeight).toDp() } + PHONE_CAROUSEL_BLUR_TAIL
@@ -423,8 +464,9 @@ internal fun TvPhoneCarouselLayer(
         for (slot in PHONE_CAROUSEL_STRIP_SLOTS.indices) {
             val rel = rels.firstOrNull { floorMod(stripSlots[0] + it, PHONE_CAROUSEL_STRIP_SLOTS.size) == slot } ?: continue
             val cover = strip?.at(rel)
-            val image = if (cover != null) imageOf(cover) else if (rel == 0) sourceImage else null
-            if (image == null) continue
+            // 这一部还没取到 (列表没加载到它) 就不摆; 取到了但横图还在查时摆一张只有占位的卡
+            if (cover == null && (rel != 0 || sourceImage == null)) continue
+            val image = if (cover != null) imageOf(cover) else sourceImage
             key(slot) {
                 PhoneCarouselCard(image, rel, geometry, { offset }, pull, animated, Modifier.zIndex((PHONE_CAROUSEL_STRIP_REACH + 1 - abs(rel)).toFloat()))
             }
@@ -463,11 +505,11 @@ internal fun TvPhoneCarouselLayer(
 
 /**
  * 一排里的一张卡 (离当前那一部 [rel] 部): 横摆在 [rel] 个卡距加整排的偏移 ([offset], 绘制前读) 处, 往下拉开时下移 [pull]; 离中间越远越小、越淡,
- * 到一个卡距外就是两边那张的样子。图换了 (横图晚到) 解好才在卡里淡入。
+ * 到一个卡距外就是两边那张的样子。底下一直垫着占位色 (图没解好、[image] 为 null 即横图还在查时看到的是它, 不是投影); 图换了 (横图晚到) 解好才在卡里淡入。
  */
 @Composable
 private fun PhoneCarouselCard(
-    image: PhoneCarouselImage,
+    image: PhoneCarouselImage?,
     rel: Int,
     geometry: PhoneCarouselGeometry,
     offset: () -> Float,
@@ -489,9 +531,12 @@ private fun PhoneCarouselCard(
                 shadowElevation = lerp(PHONE_CAROUSEL_CARD_SHADOW.toPx(), 0f, t)
                 shape = RoundedCornerShape(geometry.corner)
                 clip = true
-            },
+            }
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = PHONE_CAROUSEL_PLACEHOLDER_ALPHA)),
     ) {
-        PhoneCarouselSwap(image, animated, Modifier.fillMaxSize()) { shown, onLoaded, layer -> PhoneCarouselPicture(shown, onLoaded, layer) }
+        if (image != null) {
+            PhoneCarouselSwap(image, animated, Modifier.fillMaxSize()) { shown, onLoaded, layer -> PhoneCarouselPicture(shown, onLoaded, layer) }
+        }
     }
 }
 
