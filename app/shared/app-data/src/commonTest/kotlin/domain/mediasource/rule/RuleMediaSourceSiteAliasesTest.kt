@@ -16,6 +16,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -84,7 +86,9 @@ class RuleMediaSourceSiteAliasesTest {
     @Test
     fun `aliases are looked up only when no page name is this subject`() = runTest {
         // girigiri 的样子: 搜索接口不给 vod_sub, 每个条目的详情接口里才有
+        // 别名请求几个同时发, MockEngine 的回调在 Ktor 的 IO 线程上并发跑: 记录要加锁
         val aliasRequests = mutableListOf<String>()
+        val aliasRequestsLock = SynchronizedObject()
         val engine = MockEngine { request ->
             val path = request.url.encodedPath
             val json = when {
@@ -96,7 +100,7 @@ class RuleMediaSourceSiteAliasesTest {
 
                 path == "/api.php/Vod/get_detail" -> {
                     val id = request.url.parameters["vod_id"]
-                    aliasRequests += id.orEmpty()
+                    synchronized(aliasRequestsLock) { aliasRequests += id.orEmpty() }
                     when (id) {
                         "100" -> """{"code":1,"info":{"vod_id":100,"vod_name":"赛马娘 第二季","vod_sub":"ウマ娘 プリティーダービー Season 2 / Pretty Derby"}}"""
                         "6261" -> """{"code":1,"info":{"vod_id":6261,"vod_name":"赛马娘","vod_sub":"ウマ娘 プリティーダービー"}}"""
