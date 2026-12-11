@@ -111,14 +111,26 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
         // 等直连的源等够了 (见 Web.webViewGrace)
         val webViewGraceOver = MutableStateFlow(false)
         var webViewGraceTimer: Job? = null
+        // 等本机与局域网的媒体库等够了 (见 LanSourceWait); 这一部的查询里没有这样的源时一开始就算等够了
+        val lanWaitOver = MutableStateFlow(!LanSourceWait.hasLanSources(session.mediaSourceResults))
+        val lanWaitTimer = if (lanWaitOver.value) null else launch {
+            delay(LanSourceWait.CAP)
+            lanWaitOver.value = true
+        }
+        var loggedLanWait = false
         try {
             combine(
-                mediaSelector.autoSelectSnapshots(sourceSnapshots(session).onEach { trace.sourcesEmitted(it.size) })
-                    .let { if (config.selectCache) it.awaitCacheReadiness(logger) else it },
-                stage, mediaSelector.selected, preferredTimedOut, webViewGraceOver,
-            ) { snapshot, phase, currentSelection, timedOut, graceOver ->
+                mediaSelector.autoSelectSnapshots(
+                    sourceSnapshots(session).onEach {
+                        trace.sourcesEmitted(it.size)
+                        LanSourceWait.observe(it)
+                    },
+                ).let { if (config.selectCache) it.awaitCacheReadiness(logger) else it },
+                stage, mediaSelector.selected, combine(preferredTimedOut, webViewGraceOver, lanWaitOver) { a, b, c -> Timers(a, b, c) },
+            ) { snapshot, phase, currentSelection, timers ->
                 if (currentSelection != expectedSelection) Decision.Exhausted
-                else decide(snapshot, config, phase, resumedPreferred, timedOut, graceOver)
+                else decide(snapshot, config, phase, resumedPreferred, timers.preferredTimedOut, timers.webViewGraceOver)
+                    .let { holdForLanSources(it, snapshot, timers.lanWaitOver) }
                     .also { trace.observe(snapshot, phase.name, it::class.simpleName.orEmpty()) }
             }.first { decision ->
                 when (decision) {
@@ -152,6 +164,16 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
                         false
                     }
                     Decision.Wait -> false
+                    is Decision.WaitForLanSources -> {
+                        if (!loggedLanWait) {
+                            loggedLanWait = true
+                            logger.info {
+                                "Waiting up to ${LanSourceWait.CAP} for LAN sources ${decision.pending} before selecting ${decision.held.mediaSourceId}"
+                            }
+                        }
+                        false
+                    }
+
                     Decision.WaitForDirect -> {
                         val grace = config.web?.webViewGrace
                         if (webViewGraceTimer == null && grace != null) {
@@ -177,8 +199,21 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
             deadlines?.cancel()
             preferredTimer?.cancel()
             webViewGraceTimer?.cancel()
+            lanWaitTimer?.cancel()
         }
         result
+    }
+
+    /** 选源时看的几个计时 */
+    private data class Timers(val preferredTimedOut: Boolean, val webViewGraceOver: Boolean, val lanWaitOver: Boolean)
+
+    /**
+     * 要选的是在线的资源, 本机或局域网的媒体库还在查: 先不选, 等它查完或等够了 ([LanSourceWait]); 媒体库上的资源本来排在前面.
+     * [waitOver] 时照常选.
+     */
+    private fun holdForLanSources(decision: Decision, snapshot: MediaAutoSelectSnapshot, waitOver: Boolean): Decision {
+        if (waitOver || decision !is Decision.Select || !LanSourceWait.holds(decision.media, snapshot.sources)) return decision
+        return Decision.WaitForLanSources(decision.media, LanSourceWait.pending(snapshot.sources).map { it.mediaSourceId })
     }
 
     private fun sourceSnapshots(session: MediaFetchSession): Flow<List<MediaSourceSelectionSnapshot>> {
@@ -196,6 +231,7 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
                     source.mediaSourceId, source.kind,
                     if (currentState == state) state else MediaSourceFetchState.Working,
                     currentResults,
+                    source.location,
                 )
             }
         }) { it.toList() }
@@ -208,6 +244,9 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
 
         /** 原本立即能选的资源要 WebView 嗅探, 先等直连的源 (见 [Web.webViewGrace]) */
         data object WaitForDirect : Decision
+
+        /** 原本要选在线的 [held], 本机或局域网的媒体库 [pending] 还在查, 先等它们 (见 [LanSourceWait]) */
+        data class WaitForLanSources(val held: Media, val pending: List<String>) : Decision
         data object StartFallback : Decision
 
         /** 只放开记住的源 ([paused] 是它此刻的暂停状态), 留在记住源的阶段等它的结果 */
