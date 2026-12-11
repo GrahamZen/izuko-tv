@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +44,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -53,6 +59,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
@@ -79,6 +88,8 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
     val listStates = remember { List(TAB_NAMES.size) { LazyListState() } }
     var dialog by remember { mutableStateOf(false) }
     var panelKeepsBar by remember { mutableStateOf(false) }
+    // 顶上往下滚后的渐隐模糊: false = Compose 自己擦渐变 (Izuko 的修法), true = Haze 自带的 mask (Izuko 闪退的那种写法)
+    var edgeHazeMask by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         c.pushNowPlaying()
         c.pushMenu()
@@ -127,6 +138,11 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                             Chip("绑定过电视", selected = c.tvBound) { c.tvBound = true; c.pushCast(); c.pushMenu() }
                             Chip("没绑定电视", selected = !c.tvBound) { c.tvBound = false; c.pushCast(); c.pushMenu() }
                         }
+                        BasicText("往下滚: 顶上一条渐隐模糊 (同 Izuko 首页顶栏)。右边那颗是闪退的写法, 点了往下滚应当崩:", style = White.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("顶边: Compose 擦", selected = !edgeHazeMask) { edgeHazeMask = false }
+                            Chip("顶边: Haze mask (会崩)", selected = edgeHazeMask) { edgeHazeMask = true }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Chip("进详情页") { c.detailLabel = DETAIL_LABEL; c.detail = tab }
                             Chip("Compose 弹窗") { dialog = true }
@@ -145,6 +161,15 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                 items(40) { i -> Card(tab, i) }
             }
         } }
+
+        // 顶上往下滚后的渐隐模糊 (同 Izuko 首页顶栏, 画在页面那一层外面)
+        val edgeState = listStates[tab]
+        TopEdgeBlur(
+            hazeState,
+            solid = { if (edgeState.firstVisibleItemIndex > 0) 1f else (edgeState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f) },
+            hazeMask = edgeHazeMask,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         // 按住常驻条: 动作面板从它长出来, 用常驻条那块玻璃 (见 MorphPanel)
         c.morph?.let { request ->
@@ -205,6 +230,48 @@ internal fun ProtoApp(c: ProtoController, bar: NativeBar) {
                 }
             }
         }
+    }
+}
+
+/**
+ * 顶上往下滚后的渐隐模糊 (安全区 + 56 高, 屏顶糊得最重、往下渐渐没了), [solid] 绘制前读。
+ * [hazeMask] = false: Haze 只糊 + 垫色, 渐隐由这一层自己画完再用渐变 DstIn 擦 (Izuko 的修法);
+ * true: Haze 自带的 mask (Haze 1.7.2 + Compose 1.12 在 iOS 上把渐变交给 Skia 时拿错对象, 应当一画就崩)。
+ */
+@Composable
+private fun TopEdgeBlur(hazeState: HazeState, solid: () -> Float, hazeMask: Boolean, modifier: Modifier) {
+    val fade = remember { Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent) }
+    val tint = Color(0xFF0E0E11).copy(alpha = 0.7f)
+    Box(modifier.fillMaxWidth()) {
+        Box(
+            Modifier.matchParentSize().then(
+                if (hazeMask) {
+                    Modifier.hazeEffect(hazeState) {
+                        blurRadius = 16.dp
+                        tints = listOf(HazeTint(tint))
+                        mask = fade
+                        noiseFactor = 0f
+                        alpha = solid()
+                    }
+                } else {
+                    Modifier
+                        .graphicsLayer {
+                            alpha = solid()
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(fade, blendMode = BlendMode.DstIn)
+                        }
+                        .hazeEffect(hazeState) {
+                            blurRadius = 16.dp
+                            tints = listOf(HazeTint(tint))
+                            noiseFactor = 0f
+                        }
+                },
+            ),
+        )
+        Spacer(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).height(56.dp))
     }
 }
 
