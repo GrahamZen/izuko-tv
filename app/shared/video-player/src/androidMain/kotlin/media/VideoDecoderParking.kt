@@ -41,8 +41,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 安卓 14 起前台与带前台服务的进程又收不到运行中的告警.
  *
  * 画面回来 (输出面建好) 时恢复. 新解码器要从关键帧解起, 而读位置停在两个关键帧之间, media3 会一直丢弃输入直到下一个关键帧
- * (片源关键帧间隔可达十秒, 画面就停那么久), 所以恢复时原地 seek 一次: 后向缓冲从关键帧起保留, 这次 seek 在内存里完成,
- * 解码器从前一个关键帧解到当前位置.
+ * (片源关键帧间隔可达十秒, 画面就停那么久), 所以恢复时 seek 一次: 后向缓冲从关键帧起保留, 这次 seek 在内存里完成,
+ * 解码器从前一个关键帧解到当前位置. seek 到离当前位置差 1 毫秒的地方 ([restartPositionOf]): media3 把 seek 到当前位置
+ * (毫秒数相同、播放器就绪或缓冲中) 当成不用做, 暂停时进度不走, 原地 seek 会被跳过, 按播放后只有声音、画面停到下一个关键帧.
  *
  * 只在主线程上调用.
  */
@@ -51,8 +52,8 @@ internal class VideoDecoderParking(
     private val exoPlayer: ExoPlayer,
     /** 全屏视频画面的输出面还在 (播放页在眼前). */
     private val hasVisibleOutput: () -> Boolean,
-    /** 在当前位置原地 seek, 让重建的解码器从前一个关键帧解起. */
-    private val restartFromKeyframe: () -> Unit,
+    /** seek 到给的位置 (毫秒), 让重建的解码器从前一个关键帧解起. */
+    private val seekTo: (positionMillis: Long) -> Unit,
 ) : MemoryPressureSignal.Listener {
     private var parked = false
 
@@ -114,8 +115,9 @@ internal class VideoDecoderParking(
             videoRenderer()?.let { exoPlayer.createMessage(it).setType(MSG_PARK).setPayload(false).send() }
         }
         if (exoPlayer.playbackState == Player.STATE_IDLE) return
-        logger.info { "[DecoderPark] Output is back, restarting the video decoder from the keyframe before ${exoPlayer.currentPosition} ms" }
-        restartFromKeyframe()
+        val position = restartPositionOf(exoPlayer.currentPosition)
+        logger.info { "[DecoderPark] Output is back, restarting the video decoder from the keyframe before $position ms" }
+        seekTo(position)
     }
 
     private fun maybePark(reason: String) {
@@ -131,6 +133,12 @@ internal class VideoDecoderParking(
         (0 until exoPlayer.rendererCount).map { exoPlayer.getRenderer(it) }.firstOrNull { it is UndecodableProfileGuardingVideoRenderer }
 
     companion object {
+        /**
+         * 恢复时 seek 到的位置: 当前位置 [currentMillis] 往前 1 毫秒 (在开头时往后 1 毫秒). 与当前位置的毫秒数不同, media3 才真的 seek;
+         * 差 1 毫秒还是同一帧.
+         */
+        fun restartPositionOf(currentMillis: Long): Long = if (currentMillis > 0) currentMillis - 1 else currentMillis + 1
+
         /** 发给 [UndecodableProfileGuardingVideoRenderer] 的消息, 附 `true` 释放并停用解码器, `false` 恢复. */
         const val MSG_PARK = Renderer.MSG_CUSTOM_BASE + 1
 

@@ -184,7 +184,7 @@ class LibassExoPlayerMediampPlayer private constructor(
     private val decoderParking = VideoDecoderParking(
         exoPlayer,
         hasVisibleOutput = { findAndroidVideoSurface()?.holder?.surface?.isValid == true },
-        restartFromKeyframe = { seekTo(exoPlayer.currentPosition) },
+        seekTo = ::seekTo,
     )
 
     private val decoderRebuild = SeekPreviewDecoderRebuild(exoPlayer)
