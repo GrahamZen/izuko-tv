@@ -146,6 +146,7 @@ import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoBackdrop
 import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoStatus
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletEpisodeStill
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletLandscapeLock
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletRotateToFullScreen
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerBackKeys
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerControls
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerFrame
@@ -314,6 +315,8 @@ fun TvEpisodeScreenContent(
     val startHeld = tablet != null && vm.player !is TvRemotePlayer && rememberTabletStartHeld(vm, page.episodePresentation.episodeId)
     // 平板模式全屏时锁横屏 (竖着拿点全屏也转成横的, 见 TabletLandscapeLock); 小窗里不锁
     if (tablet != null) TabletLandscapeLock(tablet.fullScreen && pictureInPicture?.occupiesWindow != true)
+    // iPhone 上横过手机进全屏、竖回来退出 (见 TabletRotateToFullScreen)
+    if (tablet != null) TabletRotateToFullScreen(tablet, enabled = pictureInPicture?.occupiesWindow != true)
     val seekFlash = remember { TvSeekFlashState() }
     val sheetsController = rememberVideoSideSheetsController<EpisodeVideoSideSheetPage>()
     val anySheetVisible by sheetsController.hasPageAsState()
