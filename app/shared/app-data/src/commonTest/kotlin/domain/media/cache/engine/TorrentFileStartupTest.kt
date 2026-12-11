@@ -133,7 +133,7 @@ class TorrentFileStartupTest {
         waiters.begin("t")
         assertTrue(waiters.sessionStarted("t", session))
         assertNull(waiters.end("t", abandoned = true), "another cache still waits")
-        assertSame(session, waiters.end("t", abandoned = true))
+        assertSame(session, waiters.end("t", abandoned = true)?.session)
     }
 
     @Test
@@ -141,19 +141,86 @@ class TorrentFileStartupTest {
         val waiters = TorrentSessionWaiters()
         waiters.begin("t")
         assertTrue(waiters.sessionStarted("t", session))
-        assertNull(waiters.end("t", abandoned = false))
+        assertNull(waiters.end("t", abandoned = false)?.session)
     }
 
     @Test
     fun `a session that starts after its only waiter gave up is closed by the caller`() = runTest {
         val waiters = TorrentSessionWaiters()
         waiters.begin("t")
-        assertNull(waiters.end("t", abandoned = true))
+        assertNull(waiters.end("t", abandoned = true)?.session)
         assertFalse(waiters.sessionStarted("t", session))
     }
 
-    private fun started(handle: TorrentFileHandle) =
+    @Test
+    fun `a cache restored again keeps the session when the replaced one closes its file first`() = runTest {
+        // 刷新恢复: 旧对象打开着这个种子的文件, 新恢复的那份在同一个会话上等文件列表, 这时旧对象先关掉
+        val waiters = TorrentSessionWaiters()
+        val shared = CountingSession()
+        val replaced = TorrentFileStartup()
+        waiters.attach("t", replaced)
+        replaced.settle(started(shared.open(), shared))
+        val restored = TorrentFileStartup()
+        waiters.attach("t", restored)
+        replaced.close()
+        // 新的那份读到文件列表再打开文件: 会话已经关了就打不开, 读成下载失败
+        restored.settle(if (shared.closed) TorrentFileStartup.Phase.Failed(IllegalStateException("session closed")) else started(shared.open(), shared))
+        assertIs<TorrentFileStartup.Phase.Started>(restored.phase.value)
+        assertFalse(shared.closed)
+        assertEquals(1, shared.openFiles, "the replaced file is closed once the restored one has opened its own")
+    }
+
+    @Test
+    fun `a replaced file with nobody waiting on the torrent is closed at once`() = runTest {
+        val waiters = TorrentSessionWaiters()
+        val shared = CountingSession()
+        val replaced = TorrentFileStartup()
+        waiters.attach("t", replaced)
+        replaced.settle(started(shared.open(), shared))
+        replaced.close()
+        assertEquals(0, shared.openFiles)
+        assertTrue(shared.closed, "the last open file closes the session")
+    }
+
+    private fun started(handle: TorrentFileHandle, session: TorrentSession = this.session) =
         TorrentFileStartup.Phase.Started(TorrentMediaCacheEngine.FileHandle.State(session, null, handle))
+
+    /** 同 anitorrent 的会话: 关掉最后一个打开的文件时会话跟着关 */
+    private class CountingSession : TorrentSession {
+        var openFiles = 0
+        var closed = false
+
+        fun open(): TorrentFileHandle {
+            check(!closed) { "the session is closed" }
+            openFiles++
+            return object : TorrentFileHandle {
+                override val entry: TorrentFileEntry get() = error("unexpected entry")
+                override fun resume(priority: FilePriority) {}
+                override fun pause() {}
+                override fun setPrefetchRange(byteRange: LongRange?) = error("unexpected setPrefetchRange()")
+                override suspend fun close() {
+                    openFiles--
+                    closeIfNotInUse()
+                }
+
+                override suspend fun closeAndDelete() = error("unexpected closeAndDelete()")
+                override suspend fun closeAndDiscard(filesInUse: Set<String>) = error("unexpected closeAndDiscard()")
+            }
+        }
+
+        override val sessionStats: Flow<TorrentSession.Stats?> get() = error("unexpected sessionStats")
+        override suspend fun getName(): String = error("unexpected getName()")
+        override suspend fun getFiles(): List<TorrentFileEntry> = error("unexpected getFiles()")
+        override fun getPeers(): List<PeerInfo> = error("unexpected getPeers()")
+        override fun getState(): TorrentHandleState? = error("unexpected getState()")
+        override suspend fun close() {
+            closed = true
+        }
+
+        override suspend fun closeIfNotInUse() {
+            if (openFiles == 0) closed = true
+        }
+    }
 
     private class RecordingHandle : TorrentFileHandle {
         val calls = mutableListOf<String>()

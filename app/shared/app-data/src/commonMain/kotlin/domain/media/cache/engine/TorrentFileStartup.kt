@@ -64,6 +64,11 @@ internal class TorrentFileStartup(initial: Phase = Phase.AwaitingMetadata) {
     /** [onWaitEnded] 调过了 (或一开始就不在等) */
     private var waitEnded = initial !is Phase.AwaitingMetadata
 
+    /**
+     * [close] 关打开着的文件 (参数是关它的那一下): 没给时当场关; 引擎给的照同一个种子还有没有缓存在等办 ([TorrentSessionWaiters.closeAfterWaiters]).
+     */
+    var closeOpened: (suspend (close: suspend () -> Unit) -> Unit)? = null
+
     suspend fun resume() = lock.withLock {
         wantsRunning = true
         started?.handle?.resume(FilePriority.NORMAL)
@@ -95,8 +100,12 @@ internal class TorrentFileStartup(initial: Phase = Phase.AwaitingMetadata) {
             }
         }
         state ?: return
-        state.sidecars?.close()
-        state.handle?.close()
+        val closeFile: suspend () -> Unit = {
+            state.sidecars?.close()
+            state.handle?.close()
+        }
+        val deferring = closeOpened
+        if (deferring != null) deferring(closeFile) else closeFile()
     }
 
     /**

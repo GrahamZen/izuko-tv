@@ -844,10 +844,9 @@ class TorrentMediaCacheEngine(
         // another one after the torrent's file list changes.
         val recordedPath = dao.getEpisode(mediaId, metadata.episodeId)?.pathInTorrent?.takeIf { it.isNotEmpty() }
         val startup = TorrentFileStartup()
-        // 同一个种子同一个键 (同下载器的会话表); 没人再等它的种子信息时关掉会话, 见 TorrentSessionWaiters
+        // 同一个种子同一个键 (同下载器的会话表); 没人再等它的种子信息时关掉会话, 有人在等时别的缓存关文件等它们打开了再关, 见 TorrentSessionWaiters
         val torrentKey = encoded.data.contentHashCode().toString()
-        sessionWaiters.begin(torrentKey)
-        startup.onWaitEnded = { abandoned -> sessionWaiters.end(torrentKey, abandoned)?.closeIfNotInUse() }
+        sessionWaiters.attach(torrentKey, startup)
         // 种子的元数据迟迟不来时这一段停在读文件列表上: 安卓上列表是 BT 服务那边的对象, 读它是阻塞着等, 取消不掉.
         // 放进单独的协程, 不等它就返回 (建缓存、恢复缓存不占着存储的锁、不挡建下一集), 它在后台等到了再选文件; 启动出错照 Phase.Failed 报成下载失败.
         // 阻塞着等的那条线程放在 IO 上 (测试里给了调度器的照它)
