@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.navigationevent.NavigationEventTransitionState
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
@@ -58,6 +60,17 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
     // 系统画的那几处 (底栏、常驻条、这一行) 也用应用的主题色; 这里挂在全局, 主题色、深浅色变了跟着推
     val accent = MaterialTheme.colorScheme.primary
     LaunchedEffect(bar, accent) { bar.setAccentColor(accent.toArgb()) }
+    // 右滑返回时这一行跟着手指变淡 (同 iOS 导航栏), 不压在滑走的页面与滑进来的那一页上
+    val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+    LaunchedEffect(bar, dispatcher) {
+        dispatcher ?: return@LaunchedEffect
+        dispatcher.transitionState.collect { state ->
+            val progress = (state as? NavigationEventTransitionState.InProgress)
+                ?.takeIf { it.direction == NavigationEventTransitionState.TRANSITIONING_BACK }
+                ?.latestEvent?.progress ?: 0f
+            bar.setTopBackProgress(progress)
+        }
+    }
     val backStack by produceState<List<NavRoutes>?>(null, navigator) { value = navigator.awaitBackStack() }
     val top = backStack?.lastOrNull()
     val link = remember { GlobalKoin.get<TvRemoteLink>() }

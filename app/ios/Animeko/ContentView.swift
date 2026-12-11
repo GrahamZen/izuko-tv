@@ -350,6 +350,10 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		topBar.set(buttons)
 	}
 
+	func setTopBackProgress(progress: Float) {
+		topBar.setBackProgress(Double(progress))
+	}
+
 	func setTopListener(listener: PlatformPhoneTopBarListener?) {
 		topListener = listener
 	}
@@ -886,6 +890,9 @@ final class PhoneTopGlassBar: UIView {
 		}
 		signature = newSignature
 		let old = row
+		// 右滑返回把旧的那一行淡到一半时换页: 新的一行马上淡入, 不再等
+		let afterSwipe = gestureRow != nil && gestureRow === old
+		gestureRow = nil
 		row = nil
 		buttons = [:]
 		badges = [:]
@@ -899,11 +906,34 @@ final class PhoneTopGlassBar: UIView {
 				newRow.topAnchor.constraint(equalTo: topAnchor),
 				newRow.bottomAnchor.constraint(equalTo: bottomAnchor),
 			])
+			// 先排好版再淡入: 不然按钮在淡入途中才排到位、玻璃底半路才出来, 图标先歪着出来再跳回正位
+			layoutIfNeeded()
 			row = newRow
-			UIView.animate(withDuration: 0.3, delay: old == nil ? 0 : 0.1, options: [.allowUserInteraction]) { newRow.alpha = 1 }
+			UIView.animate(withDuration: afterSwipe ? 0.2 : 0.3, delay: old == nil || afterSwipe ? 0 : 0.1, options: [.allowUserInteraction]) { newRow.alpha = 1 }
 		}
 		if let old {
-			UIView.animate(withDuration: 0.2, animations: { old.alpha = 0 }, completion: { _ in old.removeFromSuperview() })
+			UIView.animate(withDuration: afterSwipe ? 0.12 : 0.2, animations: { old.alpha = 0 }, completion: { _ in old.removeFromSuperview() })
+		}
+	}
+
+	/// 右滑返回时跟着手指变淡的那一行 (开始拖时的那一行); nil = 没在拖。换页 ([set]) 时清掉。
+	private var gestureRow: UIView?
+
+	/// 右滑返回的进度 (0 = 没在拖): 这一行跟着变淡。回到 0 时等一下再恢复: 返回成功时页面换过来、新的一套推过来要晚一两帧,
+	/// 那时 [set] 已经清掉了 [gestureRow], 不会先恢复一下再换; 等到了还是这一行 (松手取消了) 才恢复。
+	func setBackProgress(_ progress: Double) {
+		if progress > 0 {
+			if gestureRow == nil { gestureRow = row }
+			guard let current = gestureRow, current === row else { return }
+			current.layer.removeAllAnimations()
+			current.alpha = CGFloat(max(0, 1 - progress))
+		} else {
+			guard let current = gestureRow else { return }
+			DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150)) { [weak self] in
+				guard let self, self.gestureRow === current, self.row === current else { return }
+				self.gestureRow = nil
+				UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) { current.alpha = 1 }
+			}
 		}
 	}
 

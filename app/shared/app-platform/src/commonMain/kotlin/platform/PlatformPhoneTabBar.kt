@@ -66,6 +66,12 @@ interface PlatformPhoneTabBar {
      */
     fun setTopButtons(buttons: PhoneTopButtons)
 
+    /**
+     * 右滑返回的进度 (0 = 没在返回, (0, 1] = 拖到哪了): 顶上那一行跟着变淡 (同 iOS 导航栏), 不压在滑走的页面与滑进来的那一页上;
+     * 回到 0 而没换页 (松手取消了) 就恢复。换页后由 [setTopButtons] 换成新的那一套。
+     */
+    fun setTopBackProgress(progress: Float)
+
     /** 顶上那一行的点按 (与 [setListener] 分开: 手机外壳不在时 —— 详情、时间表 —— 也要接)。 */
     fun setTopListener(listener: PlatformPhoneTopBarListener?)
 }
