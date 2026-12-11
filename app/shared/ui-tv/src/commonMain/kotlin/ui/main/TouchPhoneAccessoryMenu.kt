@@ -31,6 +31,7 @@ import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.platform.PhoneAccessoryMenu
 import me.him188.ani.app.platform.PhoneAccessoryMenuItem
 import me.him188.ani.app.platform.PlatformPhoneTabBar
+import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_menu_close
@@ -46,8 +47,12 @@ import me.him188.ani.app.ui.lang.touch_phone_menu_tv_casting
 import me.him188.ani.app.ui.lang.touch_phone_menu_tv_idle
 import me.him188.ani.app.ui.lang.touch_phone_menu_tv_none
 import me.him188.ani.app.ui.lang.touch_phone_remote_title
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+
+private val logger = logger("TouchPhoneAccessoryMenu")
 
 /**
  * iPhone 原生常驻条 (iOS 26 起, 见 [PlatformPhoneTabBar]) 按住出的系统菜单 (照 Apple Music) 与常驻条上的投屏开关, 外壳这边的一半:
@@ -183,11 +188,14 @@ internal fun rememberTouchPhoneAccessoryMenu(
             shown = { connectivity.maybeAutoRun() },
             action = { key ->
                 val item = currentNowPlaying
+                logger.info { "Accessory menu: $key (subject ${item?.subjectId} episode ${item?.episodeId}, session=${item?.hasSession})" }
                 when {
                     key == MENU_DETAILS -> item?.let { currentNavigator.navigateSubjectDetails(it.subjectId, placeholder = null) }
                     key == MENU_NETWORK_CHECK -> connectivity.refresh()
                     key == MENU_CLOSE -> currentPlayback.close()
-                    key == MENU_BACKGROUND -> item?.let { currentPlayback.startInBackground(it.subjectId, it.episodeId, currentContext) }
+                    key == MENU_BACKGROUND -> item?.let {
+                        currentPlayback.startInBackground(it.subjectId, it.episodeId, currentContext, BackgroundStart.Play)
+                    }
                     key == MENU_TV -> tvPage.value = true
                     key == MENU_NETWORK -> currentNavigator.navigateSettings(SettingsTab.PROXY)
                     key.startsWith(MENU_TASK_PREFIX) -> currentTasks.firstOrNull { MENU_TASK_PREFIX + it.key == key }?.let { task ->
@@ -195,9 +203,13 @@ internal fun rememberTouchPhoneAccessoryMenu(
                     }
                 }
             },
-            preview = { currentNowPlaying?.let { currentNavigator.navigateSubjectDetails(it.subjectId, placeholder = null) } },
+            preview = {
+                logger.info { "Accessory menu: preview card tapped (subject ${currentNowPlaying?.subjectId})" }
+                currentNowPlaying?.let { currentNavigator.navigateSubjectDetails(it.subjectId, placeholder = null) }
+            },
             cast = {
                 val t = link.target.value
+                logger.info { "Accessory cast button: play-on-TV ${if (t == null) "has no TV, ignored" else if (t.enabled) "on -> off" else "off -> on"}" }
                 if (t != null) scope.launch { link.setEnabled(!t.enabled) }
             },
         )

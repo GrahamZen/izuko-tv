@@ -134,11 +134,13 @@ private object IosTvRemoteControls {
     }
 
     private fun play() {
+        logger.info { "Control center: play" }
         SilentLoop.resume()
         player?.play()
     }
 
     private fun pause() {
+        logger.info { "Control center: pause" }
         SilentLoop.pause()
         player?.pause()
     }

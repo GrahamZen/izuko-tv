@@ -40,6 +40,8 @@ import me.him188.ani.app.data.persistent.JsonFileCache
 import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.ktor.createDefaultHttpClient
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration.Companion.seconds
 
@@ -219,6 +221,8 @@ class TvRemoteLink(
     ) = lock.withLock {
         val old = _target.value
         val newTarget = target(old)
+        // 只记 IP:端口 (控制台地址里的 token 不进日志)
+        if (newTarget != old) logger.info { "Play-on-TV target: ${old.describe()} -> ${newTarget.describe()}" }
         _target.value = newTarget
         cache.write(newTarget)
         if (known != null) {
@@ -227,6 +231,13 @@ class TvRemoteLink(
             knownCache.write(newKnown)
         }
         if (newTarget != null && newTarget.enabled && (old == null || old.root != newTarget.root || !old.enabled)) followFront(newTarget.root)
+    }
+
+    private fun TvRemoteTarget?.describe(): String =
+        if (this == null) "none" else "${SettingsBackupFromDevice.hostOf(root)} (${if (enabled) "on" else "off"})"
+
+    private companion object {
+        private val logger = logger<TvRemoteLink>()
     }
 }
 

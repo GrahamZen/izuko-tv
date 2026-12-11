@@ -106,6 +106,27 @@ class TvRemotePlayerTest {
     }
 
     @Test
+    fun `play once shown sends play when the TV is paused on this episode`() = runTest {
+        val posts = MutableStateFlow<List<String>>(emptyList())
+        val paused = thisEpisode.replace("\"playWhenReady\":true", "\"playWhenReady\":false").replace("\"playing\":true", "\"playing\":false")
+        withPlayer(paused, posts) { player ->
+            player.playOnceShown(12, 34)
+            withTimeout(5.seconds) { posts.first { it.isNotEmpty() } }
+            assertEquals(listOf("api/player/control?action=play"), posts.value)
+        }
+    }
+
+    @Test
+    fun `play once shown sends nothing when the TV already plays this episode`() = runTest {
+        val posts = MutableStateFlow<List<String>>(emptyList())
+        withPlayer(thisEpisode, posts) { player ->
+            player.playOnceShown(12, 34)
+            delay(300.milliseconds)
+            assertEquals(emptyList(), posts.value)
+        }
+    }
+
+    @Test
     fun `previous and next episode are not sent while the TV shows something else`() = runTest {
         val posts = MutableStateFlow<List<String>>(emptyList())
         val other = otherShow.replace(

@@ -302,6 +302,7 @@ private fun MiniPlayerControls(
                     }
                     IconButton(
                         onClick = {
+                            logger.info { "[PiP] 应用内小窗: 点了${if (state.playWhenReady) "暂停" else "播放"}" }
                             if (state.playWhenReady) vm.player.pause() else vm.player.play()
                             onInteract()
                         },

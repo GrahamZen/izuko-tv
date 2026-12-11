@@ -231,9 +231,10 @@ interface PlaybackSessionEntry {
      *
      * 已经有会话在播这一集时什么都不做 (返回 true); 播别的则**替换**掉 (同"只留一个会话"那条规矩).
      *
+     * @param start 起来之后播不播, 见 [BackgroundStart]
      * @return false = 这个形态不支持 (没有保留会话的机制, 见 [None])
      */
-    fun startInBackground(subjectId: Int, episodeId: Int, context: Context): Boolean
+    fun startInBackground(subjectId: Int, episodeId: Int, context: Context, start: BackgroundStart = BackgroundStart.Prepare): Boolean
 
     /** 不保留会话的形态 (手机 / 桌面) 用的空实现. */
     object None : PlaybackSessionEntry {
@@ -241,8 +242,20 @@ interface PlaybackSessionEntry {
         override val progress: PlaybackProgress? get() = null
         override val status: PlaybackSessionStatus? get() = null
         override fun close() {}
-        override fun startInBackground(subjectId: Int, episodeId: Int, context: Context): Boolean = false
+        override fun startInBackground(subjectId: Int, episodeId: Int, context: Context, start: BackgroundStart): Boolean = false
     }
+}
+
+/** [PlaybackSessionEntry.startInBackground] 起来之后播不播. */
+enum class BackgroundStart {
+    /** 照会话的规矩: 看得见 (手机上小窗在) 就装好就播, 看不见就停着装 (动作面板的「在后台准备」、跟着电视换番) */
+    Prepare,
+
+    /** 要播 (手机常驻条上的播放键、长按菜单的「后台播放」): 收起过的小窗回来; 接电视的电视停在这一集上时也叫它播 */
+    Play,
+
+    /** 装好停着 (切换「播放到电视」之前停着的那个会话按新模式重建时) */
+    Paused,
 }
 
 /**

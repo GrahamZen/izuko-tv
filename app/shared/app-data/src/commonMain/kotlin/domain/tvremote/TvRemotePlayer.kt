@@ -519,6 +519,27 @@ class TvRemotePlayer(
         }
     }
 
+    /**
+     * 要播第 [subjectId] 部的 [episodeId] (常驻条上按播放起的会话, 见 RetainedPlaybackSessionHolder.startInBackground): 等电视上的播放页到了这一集
+     * (前台, 最多 [PLAY_REQUEST_WAIT]), 那时停着就叫它播。电视本来不在这一集上时 TvRemoteExtension 让它播这一集, 它自己播起来;
+     * 电视本来就停在这一集上时那边什么也不发, 由这里补这一下。等不到就不发 (电视在播别的, 发了会作用到别的上)。
+     */
+    suspend fun playOnceShown(subjectId: Int, episodeId: Int) {
+        val shown = withTimeoutOrNull(PLAY_REQUEST_WAIT) {
+            _snapshot.filterNotNull().first {
+                it.available && !it.background && it.subjectId == subjectId && (it.episodeId == null || it.episodeId == episodeId)
+            }
+        }
+        when {
+            shown == null -> logger.info { "play requested: the TV did not show episode $episodeId within $PLAY_REQUEST_WAIT, not sent" }
+            shown.playWhenReady -> logger.info { "play requested: the TV is already playing episode $episodeId" }
+            else -> {
+                logger.info { "play requested: the TV is paused on episode $episodeId, sending play" }
+                play()
+            }
+        }
+    }
+
     override fun play() = setPlayWhenReady(true)
 
     override fun pause() {

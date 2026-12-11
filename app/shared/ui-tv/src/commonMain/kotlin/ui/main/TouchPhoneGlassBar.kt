@@ -125,6 +125,7 @@ import me.him188.ani.app.navigation.getText
 import me.him188.ani.app.platform.Context
 import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.ui.foundation.LocalPlatform
+import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.tvTmdbSubjectTitleFilled
@@ -142,8 +143,12 @@ import me.him188.ani.app.ui.lang.video_player_pause
 import me.him188.ani.app.ui.lang.video_player_play
 import me.him188.ani.app.ui.subject.episode.PlaybackSessionStatusSeverity
 import me.him188.ani.app.ui.subject.episode.playbackSessionStatusText
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
+
+private val logger = logger("TouchPhoneGlassBar")
 
 /*
  * 手机的底栏, 照 iOS 26 的液态玻璃标签栏 (Apple Music 那种): 浮在页面上的两块玻璃, 页面从底下透过去。
@@ -857,14 +862,15 @@ internal fun TouchPhoneNowPlaying.open(navigator: AniNavigator) {
 }
 
 /**
- * 常驻条右边那颗按钮: 有会话时播放 / 暂停; 接下来播放时在后台把这一集起起来, 不进播放页 (同动作面板那张卡右端那一条,
- * 见 PlaybackSessionEntry.startInBackground)。
+ * 常驻条右边那颗按钮: 有会话时播放 / 暂停; 接下来播放时在后台把这一集起起来并播 (不进播放页; 收起过的小窗回来, 接电视的电视停在这一集上时也叫它播,
+ * 见 [BackgroundStart.Play])。
  */
 internal fun TouchPhoneNowPlaying.onButton(playback: PlaybackSessionEntry, context: Context) {
+    logger.info { "Accessory play button: subject $subjectId episode $episodeId, session=$hasSession playing=$playing" }
     if (hasSession) {
         playback.togglePause()
     } else {
-        playback.startInBackground(subjectId, episodeId, context)
+        playback.startInBackground(subjectId, episodeId, context, BackgroundStart.Play)
     }
 }
 

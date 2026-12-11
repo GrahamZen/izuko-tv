@@ -216,7 +216,7 @@ class TvRemoteExtension(
 
     /**
      * 从本机切过来的: 等电视播起这一集 (有了时长; 电视开播时先按它自己的播放记录续播) 再跳到手机播到的位置, 最多等 [SWITCH_WAIT].
-     * 手机上本来在播的, 跳完让电视接着播.
+     * 跳完照手机上原来的样子: 在播的让电视接着播 (电视原来停着时不会自己播), 停着的让电视停下 (电视换过来这一集时自己会播起来).
      * 旧版电视不报 status, 只看时长.
      */
     private suspend fun jumpTo(progress: TvRemoteHandoff.Progress) {
@@ -224,12 +224,15 @@ class TvRemoteExtension(
             player.snapshot.filterNotNull().first {
                 it.isPlaying(context.subjectId, progress.episodeId) && it.durationMillis > 0 && (it.status == null || it.status == "ready")
             }
-        } ?: return
+        }
+        if (ready == null) {
+            logger.info { "The TV did not start episode ${progress.episodeId} within $SWITCH_WAIT, not jumping to the phone's position" }
+            return
+        }
         val target = progress.positionMillis.coerceAtMost(ready.durationMillis - END_MARGIN_MILLIS).coerceAtLeast(0)
         logger.info { "Jumping the TV to $target ms (from the phone, playing=${progress.playing})" }
         player.seekTo(target)
-        // 手机上在播就让电视接着播 (电视原来停着时不会自己播)
-        if (progress.playing) player.play()
+        if (progress.playing) player.play() else player.pause()
     }
 
     private fun TvPlayerSnapshot.isPlaying(subjectId: Int, episodeId: Int) =

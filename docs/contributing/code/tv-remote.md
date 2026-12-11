@@ -116,16 +116,24 @@
 
 ### 中途切换
 
-切换「播放到电视」(动作面板、「电视」面板里那个开关, 或播放页右上角的投屏) 或换了一台电视后再进同一集, 或开着播放页切换 (这一页按新的重建), 进度交过去。「接哪台」用控制台地址表示, 在手机上播是 null:
+切换「播放到电视」或换了一台电视 (改的都是 `TvRemoteLink`: 动作面板那一行、「电视」面板里的开关 / 换电视 / 断开、播放页右上角的投屏、
+iPhone 常驻条上的投屏键与长按菜单里的「电视」, 每一次改动都记一行日志, 只写 IP:端口), 正在播的那一个当场换过去, 进度交过去。「接哪台」用控制台地址表示, 在手机上播是 null:
 
-- 播放页的会话与 ViewModel 带上此刻接哪台 (`rememberTvRemotePageMode`, `AniAppContent` 里 EpisodeDetail 那一段), 一切换就重建;
-  保留会话 (`RetainedPlaybackSessionHolder.openSession`) 不接着用接的不是同一台的那个 (`TvRemoteSession.matchesMode`, 换了电视也算), 旧会话在旧页退场时销毁。
+- 播放页开着: 播放页的会话与 ViewModel 带上此刻接哪台 (`rememberTvRemotePageMode`, `AniAppContent` 里 EpisodeDetail 那一段), 一切换就重建。
+- 退出播放页后留在后台的会话 (小窗、常驻条、动作面板上的那个): `TvRemoteFollowEffect` 盯着 `TvRemoteLink.target`, 变了就叫
+  `RetainedPlaybackSessionHolder.followRemoteMode`: 当前会话跟此刻接哪台对不上、又没有播放页在场时, 当场在后台按新模式重建同一集
+  (`startInBackground`), 切换之前在播的照旧播 (`BackgroundStart.Play`), 停着的照旧停着 (`BackgroundStart.Paused`: 回手机的装好不播, 接电视的跳完让电视停下)。
+- 保留会话 (`RetainedPlaybackSessionHolder.openSession`) 不接着用接的不是同一台的那个 (`TvRemoteSession.matchesMode`, 换了电视也算), 旧会话在旧页退场时销毁。
 - 在场的播放页登记在 `TvRemoteHandoff` (`TvRemoteHandoffEffect`), 退出播放页后保留在后台的会话被换掉时由 holder 交出 (`TvRemoteHandoff.offer`); 新页建播放器时 (`TvRemoteSession.open`) 拿走同一部番、接的不是同一台的旧页:
   旧页停下 (本机的暂停; 接电视的让那台电视暂停并关掉), 交出在播哪一集、播到哪。换电视时就是旧电视暂停、新电视播起这一集后跳过去。
   给旧电视的暂停先读一下它, 在放才发: 电视在后台时收到播放器操作会把自己叫到前台, 已经停着的 (退到后台的电视自己会停) 再发只会叫醒不再用的那台;
   同一台电视上装着两个 Izuko 时, 还会把刚接手的那个挤到后台, 它播不起来, 也就跳不到交过来的位置。
-- 切到电视: 电视播起这一集 (有了时长, 电视先按它自己的播放记录续播) 后跳到手机播到的位置 (`TvRemoteExtension.jumpTo`, 离片尾至少留 5 秒)。
+- 切到电视: 电视播起这一集 (有了时长, 电视先按它自己的播放记录续播) 后跳到手机播到的位置 (`TvRemoteExtension.jumpTo`, 离片尾至少留 5 秒),
+  跳完照手机上原来的样子: 在播的让电视接着播, 停着的让电视停下; 30 秒内电视没播起这一集就不跳 (记一行日志)。
 - 切回手机: 电视播到的位置写进本机的播放记录, 本机开播时照它续播。
+
+iPhone 常驻条上没有会话时那颗播放键 (与长按菜单里的「后台播放」) 是要播 (`BackgroundStart.Play`), 不是动作面板那种只准备: 收起过的小窗回来;
+接电视时电视本来就停在这一集上的 (`TvRemoteExtension` 那边不叫它), 等电视的播放页到了这一集再叫它播 (`TvRemotePlayer.playOnceShown`, 最多 20 秒)。
 
 ### 动作面板
 
