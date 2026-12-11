@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -41,6 +42,7 @@ private val logger = logger("TvWebConsoleView")
  * iOS: WKWebView。同一台电视的地址在视图里开 (网页要另开窗口的也在这里开), 别的交给系统浏览器; 下载 (附件、显示不了的) 交给系统浏览器;
  * 选文件 WKWebView 自己会弹系统的选择; 视频在页面里播。左缘右滑归应用的返回 (不开 WKWebView 自己的前进后退手势)。
  */
+@OptIn(ExperimentalForeignApi::class)
 @Composable
 internal actual fun TvWebConsoleView(url: String, controller: TvWebConsoleController, modifier: Modifier) {
     val consoleHost = remember(url) { NSURL.URLWithString(url)?.let { it.host to it.port } }
