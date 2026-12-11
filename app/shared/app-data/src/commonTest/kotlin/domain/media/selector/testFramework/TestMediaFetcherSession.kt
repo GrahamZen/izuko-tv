@@ -64,8 +64,10 @@ class TestMediaFetchSessionBuilder {
 
     fun web(
         enabled: Boolean = true,
+        /** 数据源的位置; 本机与局域网的媒体库给 [MediaSourceLocation.Lan] */
+        location: MediaSourceLocation = MediaSourceLocation.Online,
         configure: Handle.() -> Unit = {},
-    ) = source(MediaSourceKind.WEB, enabled, configure)
+    ) = source(MediaSourceKind.WEB, enabled, configure, location)
 
     fun bt(
         enabled: Boolean = true,
@@ -81,6 +83,7 @@ class TestMediaFetchSessionBuilder {
         kind: MediaSourceKind,
         enabled: Boolean = true,
         configure: Handle.() -> Unit = {},
+        location: MediaSourceLocation = MediaSourceLocation.Online,
     ) = PropertyDelegateProvider<Any?, _> { thisRef, prop ->
         lateinit var handle: Handle
         val propertyName = prop.name
@@ -88,6 +91,7 @@ class TestMediaFetchSessionBuilder {
             displayName = propertyName,
             mediaSourceId = propertyName,
             kind = kind,
+            location = location,
             fetch = {
                 handle.onFetch()
                 handle.matches()
@@ -203,6 +207,13 @@ class Handle(
         return copy((media as DefaultMedia).copy(mediaSourceId = instance.mediaSourceId))
     }
 
+    /** Ends the query as failed (the server is off, the connection is refused). */
+    fun fail(cause: Throwable = IllegalStateException("connection refused")): Handle {
+        check(result.isActive)
+        result.completeExceptionally(cause)
+        return this
+    }
+
     /** Ends the query as rate limited. The fetcher retries it once after [retryAfter]. */
     fun rateLimit(retryAfter: Duration = 30.seconds) = block(BlockReason.RateLimited(retryAfter))
 
@@ -227,6 +238,7 @@ class TestMediaSource(
     val displayName: String,
     override val mediaSourceId: String = Uuid.randomString(),
     override val kind: MediaSourceKind = MediaSourceKind.BitTorrent,
+    override val location: MediaSourceLocation = MediaSourceLocation.Online,
     private val randomConnectivity: Boolean = false,
     private val fetch: suspend (MediaFetchRequest) -> SizedSource<MediaMatch> = { emptySizedSource() },
 ) : HttpMediaSource() {

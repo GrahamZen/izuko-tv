@@ -74,6 +74,7 @@ import me.him188.ani.datasources.api.source.MediaMatch
 import me.him188.ani.datasources.api.source.MediaSource
 import me.him188.ani.datasources.api.source.MediaSourceInfo
 import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.datasources.api.source.MediaSourceTier
 import me.him188.ani.datasources.api.source.toStringMultiline
 import me.him188.ani.utils.coroutines.IO_
@@ -206,6 +207,7 @@ class MediaSourceMediaFetcher(
         override val mediaSourceId: String,
         override val sourceInfo: MediaSourceInfo,
         override val kind: MediaSourceKind,
+        override val location: MediaSourceLocation,
         private val config: MediaFetcherConfig,
         val disabled: Boolean,
         pagedSources: Flow<SizedSource<MediaMatch>>,
@@ -556,6 +558,7 @@ class MediaSourceMediaFetcher(
                     mediaSourceId = instance.source.mediaSourceId,
                     sourceInfo = instance.source.info,
                     kind = instance.source.kind,
+                    location = instance.source.location,
                     config = config,
                     disabled = !instance.isEnabled,
                     pagedSources = this.request

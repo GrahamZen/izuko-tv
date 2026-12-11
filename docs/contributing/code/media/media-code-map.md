@@ -127,6 +127,7 @@
    `MediaAutoSelector.select`；后者统一处理缓存、记忆源、WEB 两段超时或 BT 完成条件，
    离开记忆源阶段时调用 `MediaFetchSession.resumePausedSources`（开播后被暂停的源，切集或换源时才会遇到）；
    记忆源自己被暂停时先只放开它、在记忆源阶段等它的结果。
+   本机与局域网的媒体库（Emby、Jellyfin）还在查时先不选在线资源，最多等 5 秒（同包 `LanSourceWait`，数据源的位置经 `MediaSourceFetchResult.location` 带出）。
 8. `EpisodeFetchSelectPlayState.LoadMediaOnSelectExtension` 监听 `mediaSelector.selected` 并调用
    `PlayerSession.loadMedia(...)`。
 9. `PlayerSession.loadMedia(...)` 通过 `MediaResolver.resolve(...)` 解析，打开得到的
