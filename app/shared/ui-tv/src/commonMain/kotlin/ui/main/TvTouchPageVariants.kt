@@ -257,6 +257,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             ) { content() }
             TvAppUpdateHost(appUpdate, inPlayer = false)
             TouchFeedbackHost()
+            // iPhone 冷启动的开屏, 盖在最上面直到首屏好了 (见 TouchPhoneLaunchCover)
+            TouchPhoneLaunchCover(aniNavigator)
         }
     }
 }

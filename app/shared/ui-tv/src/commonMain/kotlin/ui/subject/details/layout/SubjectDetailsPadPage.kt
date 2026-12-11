@@ -476,11 +476,13 @@ private fun TvPadDetailsScaffold(
                         content(topInset + TV_PAD_DETAILS_TOP_PADDING, TV_PAD_DETAILS_RAIL_WIDTH)
                     }
                 }
-                // 顶上那一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 这两颗由那边画
-                if (phone && !touchPhoneNativeTopBar()) {
-                    CompositionLocalProvider(LocalTouchPhoneGlassHaze provides glassHaze) {
-                        TvTouchBackButton(onBack = { navigator.popBackStack() })
-                        TvRemoteDetailsCastButton(Modifier.align(Alignment.TopEnd))
+                if (phone) {
+                    // 顶上那一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 这两颗由那边画, 这里什么都不画
+                    if (!touchPhoneNativeTopBar()) {
+                        CompositionLocalProvider(LocalTouchPhoneGlassHaze provides glassHaze) {
+                            TvTouchBackButton(onBack = { navigator.popBackStack() })
+                            TvRemoteDetailsCastButton(Modifier.align(Alignment.TopEnd))
+                        }
                     }
                 } else {
                     Box(

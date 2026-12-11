@@ -89,6 +89,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeExploreMetrics
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroSource
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroText
 import me.him188.ani.app.ui.main.LocalTouchPhoneHeaderScrim
+import me.him188.ani.app.ui.main.TouchPhoneLaunch
 import me.him188.ani.app.ui.main.touchPhoneHomeHeaderInset
 import me.him188.ani.app.ui.main.touchPhoneTabBarInset
 import kotlin.math.abs
@@ -277,6 +278,8 @@ internal fun rememberPhoneNoCarousel(trending: LazyPagingItems<*>): Boolean {
         if (!phone) return@LaunchedEffect
         snapshotFlow { trending.itemCount to trending.loadState.refresh }.collect { (count, refresh) ->
             failed = if (count > 0) false else failed || refresh is LoadState.Error
+            // 冷启动时轮播取不到: 没有要等的图, 开屏可以撤了 (见 TouchPhoneLaunchCover)
+            if (failed) TouchPhoneLaunch.contentReady("no carousel")
         }
     }
     return phone && failed
@@ -535,7 +538,17 @@ private fun PhoneCarouselCard(
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = PHONE_CAROUSEL_PLACEHOLDER_ALPHA)),
     ) {
         if (image != null) {
-            PhoneCarouselSwap(image, animated, Modifier.fillMaxSize()) { shown, onLoaded, layer -> PhoneCarouselPicture(shown, onLoaded, layer) }
+            PhoneCarouselSwap(image, animated, Modifier.fillMaxSize()) { shown, onLoaded, layer ->
+                PhoneCarouselPicture(
+                    shown,
+                    {
+                        onLoaded()
+                        // 冷启动时中间那张画出来了, 开屏可以撤了 (见 TouchPhoneLaunchCover)
+                        if (rel == 0) TouchPhoneLaunch.contentReady("carousel picture")
+                    },
+                    layer,
+                )
+            }
         }
     }
 }

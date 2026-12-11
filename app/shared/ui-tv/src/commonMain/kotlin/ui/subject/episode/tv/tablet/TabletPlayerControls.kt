@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import me.him188.ani.app.ui.foundation.interaction.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -405,30 +406,33 @@ private fun TabletTopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // 遥控模式只留接得到电视上的: 一起看、⋮ (播放信息、画面比例、外部链接、一起看、播放设置都是这台设备的) 不放
-                val remote = vm.player is TvRemotePlayer
-                if (!remote) TabletTogetherStatus(sizes, Modifier.padding(end = 6.dp))
-                // 手机上的「播放到电视」(投屏那颗, 见 TvRemoteCastButton)
-                TvRemoteCastButton(overlay, sizes)
-                // 非全屏时数据源在画面外面 (分栏右栏顶上 / 竖屏视频下面的数据源卡片)
-                if (tablet.fullScreen) {
-                    TabletSourceButton(page, sizes, onClick = { tablet.toggle(TabletSidePanel.SOURCES) }, remoteSource = tvRemoteSelectedSource(vm))
-                    Spacer(Modifier.width(4.dp))
+                // 右边这一组高矮不一 (数据源胶囊比图标按钮矮): 自己按中线对齐, 至少一颗按钮高, 整组贴顶时中线同左边的返回
+                Row(Modifier.heightIn(min = sizes.button), verticalAlignment = Alignment.CenterVertically) {
+                    // 遥控模式只留接得到电视上的: 一起看、⋮ (播放信息、画面比例、外部链接、一起看、播放设置都是这台设备的) 不放
+                    val remote = vm.player is TvRemotePlayer
+                    if (!remote) TabletTogetherStatus(sizes, Modifier.padding(end = 6.dp))
+                    // 手机上的「播放到电视」(投屏那颗, 见 TvRemoteCastButton)
+                    TvRemoteCastButton(overlay, sizes)
+                    // 非全屏时数据源在画面外面 (分栏右栏顶上 / 竖屏视频下面的数据源卡片)
+                    if (tablet.fullScreen) {
+                        TabletSourceButton(page, sizes, onClick = { tablet.toggle(TabletSidePanel.SOURCES) }, remoteSource = tvRemoteSelectedSource(vm))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    vm.player.subtitleTracks?.let {
+                        PlayerControllerDefaults.SubtitleSwitcher(
+                            it,
+                            onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
+                        )
+                    }
+                    vm.player.audioTracks?.let {
+                        TvAudioSwitcher(
+                            it,
+                            vm.player as? AudioTrackSupport,
+                            onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
+                        )
+                    }
+                    if (!remote) TabletMoreMenu(vm, page, overlay, tablet, sizes)
                 }
-                vm.player.subtitleTracks?.let {
-                    PlayerControllerDefaults.SubtitleSwitcher(
-                        it,
-                        onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
-                    )
-                }
-                vm.player.audioTracks?.let {
-                    TvAudioSwitcher(
-                        it,
-                        vm.player as? AudioTrackSupport,
-                        onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
-                    )
-                }
-                if (!remote) TabletMoreMenu(vm, page, overlay, tablet, sizes)
             }
             // 全屏时标题下面一颗收藏 (同哔哩哔哩全屏的「追番」): 视频下面那颗全屏时看不到. 与标题左边对齐
             if (tablet.fullScreen) {

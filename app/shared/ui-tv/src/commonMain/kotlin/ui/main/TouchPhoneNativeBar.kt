@@ -22,7 +22,11 @@ import me.him188.ani.app.platform.PlatformPhoneTabBarListener
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.playback_nothing_to_play
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import org.jetbrains.compose.resources.stringResource
+
+private val logger = logger("TouchPhoneNativeBar")
 
 /**
  * 底栏交给平台画时 (iPhone iOS 26 起是系统的标签栏 + 常驻条, 见 [PlatformPhoneTabBar]) 外壳这边的同步, 取代 [TouchPhoneBottomBar]:
@@ -61,6 +65,7 @@ internal fun TouchPhoneNativeBarSync(
                 }
 
                 override fun onAccessoryTap() {
+                    logger.info { "Accessory tapped: subject ${currentNowPlaying?.subjectId} episode ${currentNowPlaying?.episodeId}" }
                     currentNowPlaying?.open(navigator)
                 }
 
@@ -76,7 +81,10 @@ internal fun TouchPhoneNativeBarSync(
 
                 override fun onAccessoryMenuRequested() = menu.onRequested()
 
-                override fun onAccessoryMenuShown() = menu.onShown()
+                override fun onAccessoryMenuShown() {
+                    logger.info { "Accessory menu shown" }
+                    menu.onShown()
+                }
 
                 override fun onAccessoryMenuAction(key: String) = menu.onAction(key)
 
@@ -89,9 +97,13 @@ internal fun TouchPhoneNativeBarSync(
         }
     }
 
-    // 手机主页在最上面才显示 (读导航栈会跟着它变)
+    // 手机主页在最上面才显示 (读导航栈会跟着它变); 冷启动的开屏盖着时先不出来 (它在 Compose 上面, 开屏盖不住, 见 TouchPhoneLaunchCover)
     val onTop = runCatching { navigator.backStack.lastOrNull() is NavRoutes.Main }.getOrDefault(false)
-    LaunchedEffect(bar, onTop) { bar.setVisible(onTop) }
+    val visible = onTop && !TouchPhoneLaunch.covering
+    LaunchedEffect(bar, visible) {
+        logger.info { "Native tab bar visible=$visible (main on top=$onTop)" }
+        bar.setVisible(visible)
+    }
 
     val labels = TouchPhoneTab.entries.map { it.iconAndLabel().second }
     LaunchedEffect(bar, labels) { bar.setTabLabels(labels[0], labels[1], labels[2]) }

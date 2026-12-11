@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -30,7 +31,11 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_search
 import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.notice.rememberTvNoticesFreshCount
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import org.jetbrains.compose.resources.stringResource
+
+private val logger = logger("TouchPhoneNativeTopBar")
 
 /**
  * 页面顶上那一行按钮交给平台画 (iPhone 上 iOS 26 起是系统的液态玻璃按钮, 同底栏, 见 [me.him188.ani.app.platform.PlatformPhoneTabBar.setTopButtons]):
@@ -42,11 +47,14 @@ import org.jetbrains.compose.resources.stringResource
  * - 别的页面没有 (整行淡出)。搜索页顶上是真的输入框, 照旧是 Compose 的玻璃。
  *
  * 换页时这一行钉在屏幕上不跟着滑, 只淡入淡出 (同 iOS 的导航栏)。挂在全局 (见 InstallTvTouchPageVariants), 外壳不在时也在。
+ * 挂的地方比导航栈建得早 (栈由 AniAppContent 建好后才交给 [AniNavigator]): 等栈有了再读, 之后读的是栈本身, 换页跟着重组。
+ * 每次推给平台的那一套与点了哪颗各记一行日志。
  */
 @Composable
 internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
     val bar = platformPhoneTabBar ?: return
-    val top = runCatching { navigator.backStack.lastOrNull() }.getOrNull()
+    val backStack by produceState<List<NavRoutes>?>(null, navigator) { value = navigator.awaitBackStack() }
+    val top = backStack?.lastOrNull()
     val link = remember { GlobalKoin.get<TvRemoteLink>() }
     val known by link.known.collectAsState()
     val target by link.target.collectAsState()
@@ -57,6 +65,8 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
 
     val back = PhoneTopButton(TOP_BACK, "chevron.backward")
     val buttons = when {
+        // 冷启动的开屏盖着时先不出来 (这一行在 Compose 上面, 开屏盖不住, 见 TouchPhoneLaunchCover)
+        TouchPhoneLaunch.covering -> PhoneTopButtons.Empty
         top is NavRoutes.Main && TouchPhoneHomeTab.shown -> PhoneTopButtons(
             left = listOf(PhoneTopButton(TOP_NOTICES, "bell", badge = fresh)),
             center = PhoneTopButton(TOP_SEARCH, "magnifyingglass", title = searchLabel),
@@ -75,13 +85,20 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
         top is NavRoutes.Schedule -> PhoneTopButtons(listOf(back), null, emptyList())
         else -> PhoneTopButtons.Empty
     }
-    LaunchedEffect(bar, buttons) { bar.setTopButtons(buttons) }
+    LaunchedEffect(bar, buttons) {
+        logger.info {
+            "Top bar for ${top?.let { it::class.simpleName } ?: "no back stack yet"} (home tab=${TouchPhoneHomeTab.shown}): " +
+                "left=${buttons.left.map { it.key }} center=${buttons.center?.key} right=${buttons.right.map { it.key }}"
+        }
+        bar.setTopButtons(buttons)
+    }
 
     val currentNavigator by rememberUpdatedState(navigator)
     DisposableEffect(bar) {
         bar.setTopListener(
             object : PlatformPhoneTopBarListener {
                 override fun onTopButton(key: String) {
+                    logger.info { "Top bar button tapped: $key" }
                     when (key) {
                         TOP_BACK -> currentNavigator.popBackStack()
                         TOP_NOTICES -> TvNotices.open()

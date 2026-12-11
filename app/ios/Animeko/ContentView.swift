@@ -11,6 +11,8 @@ struct ComposeView: UIViewControllerRepresentable {
 	
 	func makeUIViewController(context: Context) -> UIViewControllerType {
 		let containerController = MyUIViewController()
+		// 底色同系统开屏页 (资源里的 LaunchBackground, 跟着系统深浅色): 开屏页撤掉到 Compose 画出第一帧之间露出的是它, 不闪白 / 黑
+		containerController.view.backgroundColor = UIColor(named: "LaunchBackground")
 
 		// iPhone 上 iOS 26 起手机底栏交给系统画 (见 NativePhoneTabBar), 要在建 Compose 页面之前设好, 外壳一组合就看得到
 		var nativeBar: AnyObject? = nil
@@ -24,7 +26,8 @@ struct ComposeView: UIViewControllerRepresentable {
 		let kmpViewController = AniIosKt.MainViewController(
 			app: app
 		) // Create the KMP UIViewController instance
-		
+		kmpViewController.view.backgroundColor = UIColor(named: "LaunchBackground")
+
 		// 1. Add the KMP VC as a child of the container VC
 		containerController.addChild(kmpViewController)
 		
@@ -227,7 +230,15 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		accessoryView.onSwipe = { [weak self] older in self?.listener?.onAccessorySwipe(older: older) }
 		// 按住常驻条出系统菜单 (照 Apple Music), 内容由外壳推过来 (setAccessoryMenu)
 		menuPresenter.attach(to: accessoryView)
+		menuPresenter.onEnded = { [weak self] in
+			guard let self, self.hideAfterMenu else { return }
+			self.hideAfterMenu = false
+			self.applyVisible(false)
+		}
 	}
+
+	/// 菜单开着 / 正在收时要藏 (菜单里点了跳页的项, 页面当场换了): 等菜单收回常驻条再藏, 不然它往一个正在撤走的常驻条上收。
+	private var hideAfterMenu = false
 
 	private lazy var menuPresenter = PhoneAccessoryMenuPresenter(
 		listener: { [weak self] in self?.listener },
@@ -276,6 +287,15 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	// MARK: PlatformPhoneTabBar
 
 	func setVisible(visible: Bool) {
+		if !visible && menuPresenter.presenting {
+			hideAfterMenu = true
+			return
+		}
+		hideAfterMenu = false
+		applyVisible(visible)
+	}
+
+	private func applyVisible(_ visible: Bool) {
 		guard self.visible != visible else { return }
 		self.visible = visible
 		tabs.setTabBarHidden(!visible, animated: true)
@@ -653,7 +673,7 @@ final class PhoneNowPlayingAccessoryView: UIView {
 /// 按住常驻条出的系统菜单 (UIContextMenuInteraction, 照 Apple Music): 上面一张预览卡 (点了进详情页), 下面菜单 (顶上一排小按钮、再往下几段)。
 /// 写什么由外壳算好推过来 ([update], 见 Kotlin 的 TouchPhoneAccessoryMenu); 菜单开着时推来新的就原地刷新 (网络检测的结果这类)。
 /// 按住的反馈 (按下去的起点用系统默认的)、背景压暗、玻璃、展开动画、震动都是系统的。
-/// 点了会跳页的项等菜单收完再报 (跳页会把底栏与常驻条拿掉, 菜单正往常驻条收回去); 点了不收菜单的项 (网络检测) 当场报。
+/// 点了哪一项 (含预览卡) 都当场报, 跳页不等菜单收完; 跳页要藏的底栏与常驻条由 NativePhoneTabBar 等菜单收回常驻条 ([onEnded]) 再藏。
 @available(iOS 26.0, *)
 final class PhoneAccessoryMenuPresenter: NSObject, UIContextMenuInteractionDelegate {
 	private let listener: () -> PlatformPhoneTabBarListener?
@@ -661,10 +681,13 @@ final class PhoneAccessoryMenuPresenter: NSObject, UIContextMenuInteractionDeleg
 	private lazy var interaction = UIContextMenuInteraction(delegate: self)
 	private var model: PhoneAccessoryMenu?
 	private var visible = false
-	/// 菜单在收 (收完才报 [pendingKey])。
+	/// 菜单在收。
 	private var ending = false
-	/// 点了、等菜单收完再报的那一项。
-	private var pendingKey: String?
+	/// 菜单收完了 (收回常驻条的动画走完)。
+	var onEnded: (() -> Void)?
+
+	/// 菜单开着或正在收。
+	var presenting: Bool { visible || ending }
 
 	init(listener: @escaping () -> PlatformPhoneTabBarListener?, artImage: @escaping () -> UIImage?) {
 		self.listener = listener
@@ -706,24 +729,11 @@ final class PhoneAccessoryMenuPresenter: NSObject, UIContextMenuInteractionDeleg
 		if item.destructive { attributes.insert(.destructive) }
 		if item.keepsOpen { attributes.insert(.keepsMenuPresented) }
 		let key = item.key
-		let keepsOpen = item.keepsOpen
 		let action = UIAction(title: item.title, image: UIImage(systemName: item.symbol), identifier: UIAction.Identifier(key), attributes: attributes) { [weak self] _ in
-			guard let self else { return }
-			if keepsOpen {
-				self.listener()?.onAccessoryMenuAction(key: key)
-			} else {
-				self.pendingKey = key
-				if !self.visible && !self.ending { self.flushPending() }
-			}
+			self?.listener()?.onAccessoryMenuAction(key: key)
 		}
 		action.subtitle = item.subtitle
 		return action
-	}
-
-	private func flushPending() {
-		guard let key = pendingKey else { return }
-		pendingKey = nil
-		listener()?.onAccessoryMenuAction(key: key)
 	}
 
 	// MARK: UIContextMenuInteractionDelegate
@@ -748,20 +758,20 @@ final class PhoneAccessoryMenuPresenter: NSObject, UIContextMenuInteractionDeleg
 	func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
 		visible = false
 		guard let animator else {
-			flushPending()
+			onEnded?()
 			return
 		}
 		ending = true
 		animator.addCompletion { [weak self] in
 			self?.ending = false
-			self?.flushPending()
+			self?.onEnded?()
 		}
 	}
 
-	/// 点了预览卡: 菜单收起后进详情页。
+	/// 点了预览卡: 当场进详情页, 菜单照常收回常驻条。
 	func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration, animator: any UIContextMenuInteractionCommitAnimating) {
 		animator.preferredCommitStyle = .dismiss
-		animator.addCompletion { [weak self] in self?.listener()?.onAccessoryPreviewTapped() }
+		listener()?.onAccessoryPreviewTapped()
 	}
 
 	private func makePreview() -> UIViewController? {

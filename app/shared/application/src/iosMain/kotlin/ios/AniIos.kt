@@ -94,6 +94,8 @@ import me.him188.ani.app.ui.foundation.widgets.rememberActionToastState
 import me.him188.ani.app.ui.main.AniApp
 import me.him188.ani.app.ui.main.AniAppContent
 import me.him188.ani.app.ui.main.InstallTvTouchPageVariants
+import me.him188.ani.app.ui.main.TouchPhoneLaunch
+import me.him188.ani.app.ui.main.TouchPhoneLaunchPlaceholder
 import me.him188.ani.app.ui.main.TvTouchAniUiBehavior
 import me.him188.ani.app.videoplayer.player.AniAVKitMediampPlayerFactory
 import me.him188.ani.utils.analytics.Analytics
@@ -118,6 +120,8 @@ import platform.AVFAudio.setActive
 import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
 import platform.UIKit.NSLayoutConstraint
+import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPhone
 import platform.UIKit.UIViewController
 import platform.UIKit.addChildViewController
 import platform.UIKit.didMoveToParentViewController
@@ -266,6 +270,8 @@ private fun initializeIosFfmpegRuntime() {
 
 @Suppress("FunctionName", "unused") // used in Swift
 fun MainViewController(app: AniIosApplication): UIViewController {
+    // iPhone 冷启动的开屏从这一刻起盖着, 首屏好了才撤 (见 TouchPhoneLaunchCover)
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) TouchPhoneLaunch.begin()
     val contentViewController = ComposeUIViewController {
         ProvideIosResourceEnvironment {
             CompositionLocalProvider(
@@ -275,7 +281,8 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                 LocalPlatformBackGesture provides IosBackGesture,
             ) {
                 // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants); 页面底色同电视包 (浅色下整屏同海报墙的浅灰, 见 TvPageBackgroundTheme)
-                AniApp(uiBehavior = TvTouchAniUiBehavior) { TvPageBackgroundTheme {
+                // 主题读出来之前接住系统开屏页 (同一张: 底色与正中的图标, 见 TouchPhoneLaunchCover)
+                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder() }) { TvPageBackgroundTheme {
                     val platformWindow = rememberPlatformWindow()
                     CompositionLocalProvider(
                         LocalPlatformWindow provides platformWindow,

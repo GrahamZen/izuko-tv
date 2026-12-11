@@ -17,7 +17,10 @@ package me.him188.ani.app.platform
  * 只在 iPhone 且 iOS 26 起有 ([platformPhoneTabBar] 非 null); 安卓、iPad 与更早的 iOS 是 null, 外壳照旧画 Compose 的底栏。
  */
 interface PlatformPhoneTabBar {
-    /** 手机主页 (三个标签之一) 在最上面时 true; 进了详情、播放等别的页面为 false, 底栏与常驻条都藏起来。 */
+    /**
+     * 手机主页 (三个标签之一) 在最上面时 true; 进了详情、播放等别的页面为 false, 底栏与常驻条都藏起来。
+     * 按住常驻条出的菜单开着或正在收时 (菜单里点了跳页的项, 页面当场就换了) 要藏的, 等菜单收回常驻条再藏。
+     */
     fun setVisible(visible: Boolean)
 
     /** 选中第几个标签: 0 首页、1 追番、2 我的。 */
@@ -137,10 +140,10 @@ interface PlatformPhoneTabBarListener {
     /** 菜单出来了 (网络按规矩决定测不测)。 */
     fun onAccessoryMenuShown()
 
-    /** 点了菜单里的一项 ([PhoneAccessoryMenuItem.key])。 */
+    /** 点了菜单里的一项 ([PhoneAccessoryMenuItem.key]), 点下去当场报 (不等菜单收完)。 */
     fun onAccessoryMenuAction(key: String)
 
-    /** 点了菜单上面的预览卡: 进详情页 (菜单收起之后)。 */
+    /** 点了菜单上面的预览卡: 进详情页, 点下去当场报 (菜单随后收回常驻条)。 */
     fun onAccessoryPreviewTapped()
 
     /** 常驻条左右滑翻过去了: 往左 ([older] = true) 是更早的播放记录, 往右回到新的。 */
