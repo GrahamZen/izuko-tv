@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 
 /**
  * 推进来的详情页 (从右边滑进来, 返回时滑出去, 见 ProtoApp): 顶上一张满幅的彩色头图, 下面一列能滚的彩色卡片 (按钮压在上面看透不透)。
@@ -46,6 +49,13 @@ import dev.chrisbanes.haze.rememberHazeState
 internal fun DetailPage(c: ProtoController, n: Int) {
     val colors = if (isSystemInDarkTheme()) GlassColors.Dark else GlassColors.Light
     val haze = rememberHazeState()
+    // 左边缘右滑返回: 同 Izuko 在 iOS 上的做法 (Compose 自带的边缘手势进 NavigationEventDispatcher, 见 IosBackGesture);
+    // 看挂了长按卡片的系统菜单之后还灵不灵
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = true,
+        onBackCompleted = { c.detail = null },
+    )
     Box(
         Modifier.fillMaxSize().background(Color(0xFF0E0E11))
             .clickable(remember { MutableInteractionSource() }, indication = null) {},

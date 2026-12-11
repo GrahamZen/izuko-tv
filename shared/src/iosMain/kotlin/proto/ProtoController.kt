@@ -310,7 +310,7 @@ class ProtoController(private val nativeBar: NativeBar) {
                 back = false,
                 right = listOf(
                     TopButton("schedule", "calendar", group = 1),
-                    TopButton("notices", "bell", group = 1),
+                    TopButton("notices", "bell", group = 1, badge = 3),
                     TopButton("account", "person.crop.circle", imageUrl = AVATAR_URL),
                 ),
             )
@@ -347,8 +347,8 @@ class ProtoController(private val nativeBar: NativeBar) {
     fun viewController(): UIViewController = ComposeUIViewController { ProtoApp(this, nativeBar) }
 }
 
-/** 顶上一颗系统玻璃按钮: 点了报 [key]; [symbol] 是 SF Symbols 的名字; [group] 相同 (非 0) 的挨着几颗共用一块胶囊玻璃; [imageUrl] 非空时画成圆形的图。 */
-class TopButton(val key: String, val symbol: String, val group: Int = 0, val imageUrl: String? = null)
+/** 顶上一颗系统玻璃按钮: 点了报 [key]; [symbol] 是 SF Symbols 的名字; [group] 相同 (非 0) 的挨着几颗共用一块胶囊玻璃; [imageUrl] 非空时画成圆形的图; [badge] > 0 时挂数字。 */
+class TopButton(val key: String, val symbol: String, val group: Int = 0, val imageUrl: String? = null, val badge: Int = 0)
 
 /** 试头像用的一张网上的图 (Bangumi 的默认头像) */
 private const val AVATAR_URL = "https://lain.bgm.tv/pic/user/l/icon.jpg"
