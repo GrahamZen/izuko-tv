@@ -132,6 +132,7 @@ import me.him188.ani.app.domain.mediasource.instance.GetMediaSourceInstancesUseC
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
 import me.him188.ani.app.domain.player.CacheProgressProvider
 import me.him188.ani.app.domain.player.extension.AnalyticsExtension
+import me.him188.ani.app.domain.player.extension.BareMagnetSwapExtension
 import me.him188.ani.app.domain.player.extension.CacheOnBtPlayExtension
 import me.him188.ani.app.domain.player.extension.EpisodeExitAnalyticsExtension
 import me.him188.ani.app.domain.player.extension.MarkAsWatchedExtension
@@ -496,6 +497,7 @@ open class EpisodeViewModel(
                 getNextEpisode = { currentEpisodeId -> computeAutoPlayNextEpisodeId(currentEpisodeId) },
             ),
             SwitchMediaOnPlayerErrorExtension,
+            BareMagnetSwapExtension,
             SearchAfterNetworkOutageExtension,
             SeekPreviewDecoderFaultExtension,
             PlaybackFailureReportExtension,
