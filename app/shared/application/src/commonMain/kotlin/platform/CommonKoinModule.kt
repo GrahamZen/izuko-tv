@@ -702,6 +702,8 @@ private fun KoinApplication.otherModules(
     deviceMigration(getContext) { fileName -> buildAniDatabase(getContext(), fileName) }
     bangumiProfileConversion(getContext)
     together(coroutineScope)
+    // 手机与电视同步观看数据 (两边都要, 见 TvSyncKoin)
+    tvSync(getContext)
     // 换人之前给对方垫上首页轮播那几部 (热度榜手上那份; 没有就算了, 不为这个等网络)
     single<UserProfileSeeder> {
         UserProfileSeeder(
@@ -1032,7 +1034,7 @@ private fun buildAniDatabase(context: Context, fileName: String): AniDatabase =
         .setQueryCoroutineContext(Dispatchers.IO_)
         .build()
 
-/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏. */
+/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、与电视同步的账本. */
 private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfile) = withContext(Dispatchers.IO_) {
     for (suffix in listOf("", "-wal", "-shm", "-journal", ".lck")) {
         context.databaseFile(profile.databaseFileName + suffix).delete()
@@ -1043,6 +1045,7 @@ private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfil
     context.files.cacheDir.resolve(profile.scopedFileName(UserProfile.RECOMMENDATION_COLLECTIONS_FILE_NAME)).delete()
     pendingLocalCollectionsFile(context, profile).delete()
     subjectRewatchFile(context, profile).delete()
+    tvSyncLedgerFile(context, profile).delete()
 }
 
 /**

@@ -378,6 +378,12 @@
     <string name="settings_theme_tv_remote_show_on_launch_description">Show the QR code each time the app starts, ready to scan with your phone or open on a computer. It can also be turned off in the popup.</string>
     <string name="tv_remote_control_dont_show_on_launch">Do not show on startup</string>
     <string name="tv_remote_control_panel_hint">Long-press Play on the remote to show this code in the top-right corner any time.</string>
+    <string name="tv_remote_pair_title">“%1$s” wants to connect</string>
+    <string name="tv_remote_pair_code_hint">Enter this code on your phone. It changes every minute.</string>
+    <string name="tv_remote_pair_same_account">Signed in to the same Bangumi account as this device</string>
+    <string name="tv_remote_pair_other_account">Signed in to Bangumi as %1$s</string>
+    <string name="tv_remote_pair_message">Once connected, it can control Izuko here, open the Web Console, and sync viewing data. Cancel if you don’t recognize this device.</string>
+    <string name="tv_remote_pair_cancel">Cancel</string>
     <string name="tv_remote_login_title">Or sign in on your phone</string>
     <string name="tv_remote_login_hint">Scan to open the Web console and sign in under Settings → Account; typing is easier on a phone.</string>
     <string name="tv_remote_qr_connected">Connected</string>
