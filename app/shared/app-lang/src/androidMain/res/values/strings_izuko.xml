@@ -1660,6 +1660,9 @@
     <string name="tablet_source_resume_full_search">Resume full search</string>
     <string name="tablet_source_login_sources">%1$d need sign-in</string>
     <string name="tablet_source_failed_sources">%1$d failed</string>
+    <string name="tablet_source_type_drive">Drives</string>
+    <string name="tablet_source_type_login">Sign-in needed</string>
+    <string name="tablet_source_type_issues">Issues: %1$d</string>
     <string name="tablet_download_title">Download episode %1$s</string>
     <string name="tablet_player_together_members">Watch Together · %1$d</string>
     <!-- 设置表单: 要打字的设置 (TvSettingsForm), 触屏页、电视 (控制台的码) 与 Web 控制台共用 -->

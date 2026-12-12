@@ -429,6 +429,16 @@ button { font: inherit; border: 0; cursor: pointer; }
 .chip.on.cur { background: var(--p); color: var(--on-p); box-shadow: none; }
 /* 「展开 / 收起 N 个暂无结果」: 不是数据源, 透明底细边框, 和数据源胶囊分开 */
 .chip.fold { background: transparent; color: var(--sub); box-shadow: inset 0 0 0 1px var(--outline); }
+/* 选源的「类型」一排 (全部 / 本地 / 网盘 / 在线 / BT, 见 srcTypeRow): 几格两行 = 类型名 / 条数与状态; 每格先按自己的字定宽,
+   剩下的平分 (写着「需登录」「N 个异常」的那格要宽一点), 放不下才截断 */
+.src-types { display: flex; gap: 6px; margin-top: 14px; }
+.src-type { flex: 1 1 auto; min-width: 0; height: 46px; padding: 0 4px; border-radius: 12px; background: var(--chip); color: var(--on-chip); font-size: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; white-space: nowrap; }
+.src-type small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--mute); }
+.src-type .bad { color: var(--err); }
+.src-type.on { background: var(--p); color: var(--on-p); }
+.src-type.on small, .src-type.on .bad { color: inherit; }
+.src-types + .chips { margin-top: 10px; }
 .list { display: flex; flex-direction: column; gap: 8px; }
 .item { display: block; text-align: left; width: 100%; background: var(--card); color: var(--fg); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px var(--shadow); position: relative; }
 .item .t { display: block; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -1421,7 +1431,8 @@ private val SCRIPT = """
   // 否则 iPhone 锁屏 / 控制中心里的进度和播放键会停在旧状态. 浏览器仍可能自行节流, 但每次系统按钮操作还会主动补拉.
   window.mediaSessionActive = false;
   // 数据源胶囊的筛选 (null = 全部) 与最近一次完整状态: 点胶囊时就地重画, 不等下一次轮询
-  var srcFilter = null, lastState = null;
+  // srcType: 选源「类型」一排选中的那一类 (local / drive / web / bt, null = 全部), 见 renderChips
+  var srcFilter = null, srcType = null, lastState = null;
   // login: 电视刚登录上 (账号卡片发现的), 评论与评分区据此重新读一次
   var hooks = { render: [], unavailable: [], playback: [], login: [] };
   /**
@@ -2166,6 +2177,57 @@ private val SCRIPT = """
     };
   };
   window.toggleEmptySrc = function () { emptySrcOpen = !emptySrcOpen; };
+  // 选源的「类型」一排 (同平板的数据源面板): 全部 / 本地 / 网盘 / 在线 / BT. 服务端给每个源写了 sec (见 RemoteSourceSections),
+  // 本地缓存不在 sources 里, 按 groups 里 kind 为 cache 的那组算进「本地」. 不到两类时不出这一排 (返回空数组), 照旧直接铺开所有源.
+  // 条数同源胶囊上的数; 某一类里有要登录的写「需登录」, 有查不成的 (失败、要验证、限流) 写「N 个异常」, 还在查的条数后写「…」
+  var SRC_TYPES = [['local', T('本地')], ['drive', T('网盘')], ['web', T('在线')], ['bt', 'BT']];
+  window.srcSecOf = function (x) { return x.sec || 'web'; };
+  window.srcGroupSec = function (g) { var k = g.kind || 'web'; return k === 'cache' ? 'local' : k; };
+  window.srcTypes = function (sources, groups) {
+    var by = {};
+    SRC_TYPES.forEach(function (k) { by[k[0]] = { k: k[0], label: k[1], count: 0, n: 0, login: false, bad: 0, loading: false }; });
+    sources.forEach(function (x) {
+      var t = by[window.srcSecOf(x)];
+      if (!t) return;
+      t.n++;
+      t.count += x.count || 0;
+      if (x.state === 'login') t.login = true;
+      else if (x.state === 'failed' || x.state === 'captcha' || x.state === 'limited') t.bad++;
+      if (x.state === 'loading') t.loading = true;
+    });
+    (groups || []).forEach(function (g) {
+      if (g.kind === 'cache') { by.local.n++; by.local.count += g.total; }
+    });
+    var list = SRC_TYPES.map(function (k) { return by[k[0]]; }).filter(function (t) { return t.n > 0; });
+    return list.length < 2 ? [] : list;
+  };
+  // 画「类型」一排: cur = 选中的类 (null = 全部), playSec = 正在播的那一类 (前面写「▶」), attr = 按钮上存类名的属性
+  window.srcTypeRow = function (types, cur, playSec, attr) {
+    var all = 0;
+    types.forEach(function (t) { all += t.count; });
+    var h = '<div class="src-types" role="tablist"><button type="button" role="tab" class="src-type' + (cur ? '' : ' on') + '" ' + attr + '=""' +
+      ' aria-selected="' + !cur + '">' + T('全部') + '<small>' + all + '</small></button>';
+    types.forEach(function (t) {
+      var note = t.login ? T('需登录') : t.bad ? T('{0} 个异常', t.bad) : '';
+      h += '<button type="button" role="tab" class="src-type' + (cur === t.k ? ' on' : '') + '" ' + attr + '="' + t.k + '" aria-selected="' + (cur === t.k) + '">' +
+        (playSec === t.k ? '▶ ' : '') + esc(t.label) + '<small>' + t.count + (t.loading ? ' …' : '') +
+        (note ? ' · <span class="bad">' + esc(note) + '</span>' : '') + '</small></button>';
+    });
+    return h + '</div>';
+  };
+  // 选了一类之后源胶囊的顺序 (同平板): 有结果的在前, 然后还在查的、暂停的、查不成的, 没结果的最后 (默认收着); 同一档里照原来的顺序
+  window.srcByState = function (sources) {
+    function rank(x) {
+      if (x.count > 0) return 0;
+      if (x.state === 'loading') return 1;
+      if (x.state === 'paused') return 2;
+      if (x.state === 'login' || x.state === 'failed' || x.state === 'captcha' || x.state === 'limited') return 3;
+      return 4;
+    }
+    return sources.map(function (x, i) { return [rank(x), i, x]; })
+      .sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
+      .map(function (p) { return p[2]; });
+  };
   // 胶囊名字前的记号: 正在播的「▶」, 没开完整搜索时暂停着的「⏸」(数字是暂停前搜到的). ︎ 让 iOS 照文字画, 不画成彩色表情
   window.srcChipMark = function (x, cur) { return cur ? '▶ ' : x.state === 'paused' ? '⏸︎ ' : ''; };
   document.addEventListener('error', function (e) {
@@ -2953,13 +3015,28 @@ private val SCRIPT = """
     window.runHooks('render', hooks.render, s);
   }
 
+  // 数据源: 「类型」一排 (见 srcTypeRow, 打开时停在全部、不出源胶囊) → 选了一类再出这一类的源胶囊 (按 srcByState 排, 没有「全部」那颗:
+  // 点那一类的格子就是看这一类的全部). 只有一类时不出「类型」一排, 照旧铺开全部源的胶囊
   function renderChips(s) {
     // 选中的源已经不在了 (比如改了查询条件后被禁用), 筛选自动回到「全部」
     if (srcFilter && !s.sources.some(function (x) { return x.id === srcFilter; }) &&
         !s.groups.some(function (g) { return g.id === srcFilter; })) srcFilter = null;
-    var h = '<div class="chips"><button class="chip' + (srcFilter ? '' : ' on') + '" data-src="">' + T('全部') + '</button>';
-    var fold = window.emptySrcChips(s.sources, [s.selectedSourceId, srcFilter]);
-    s.sources.forEach(function (x) {
+    var types = window.srcTypes(s.sources, s.groups);
+    if (srcType && !types.some(function (t) { return t.k === srcType; })) srcType = null;
+    var list = s.sources, h = '';
+    if (types.length) {
+      var ps = s.sources.filter(function (x) { return x.id === s.selectedSourceId; })[0];
+      var playSec = ps ? window.srcSecOf(ps)
+        : s.groups.some(function (g) { return g.kind === 'cache' && g.id === s.selectedSourceId; }) ? 'local' : null;
+      h += window.srcTypeRow(types, srcType, playSec, 'data-stype');
+      if (!srcType) return h;
+      list = window.srcByState(s.sources.filter(function (x) { return window.srcSecOf(x) === srcType; }));
+      h += '<div class="chips">';
+    } else {
+      h += '<div class="chips"><button class="chip' + (srcFilter ? '' : ' on') + '" data-src="">' + T('全部') + '</button>';
+    }
+    var fold = window.emptySrcChips(list, [s.selectedSourceId, srcFilter]);
+    list.forEach(function (x) {
       if (fold.hidden(x)) return;
       var n = x.state === 'loading' ? '…' : x.state === 'captcha' ? T('需验证') : x.state === 'login' ? T('未登录') : x.state === 'failed' ? T('失败') : x.state === 'limited' ? T('限流') : x.count;
       // cur = 正在播的就是这个源 (描边 + ▶), 与筛选选中的 on (实心) 是两回事, 可以同时成立
@@ -3066,11 +3143,14 @@ private val SCRIPT = """
   }
 
   function renderList(s) {
-    var groups = srcFilter ? s.groups.filter(function (g) { return g.id === srcFilter; }) : s.groups;
+    var groups = srcFilter ? s.groups.filter(function (g) { return g.id === srcFilter; })
+      : srcType ? s.groups.filter(function (g) { return window.srcGroupSec(g) === srcType; }) : s.groups;
     var h = '';
     if (!groups.length) {
       var one = srcFilter ? s.sources.filter(function (x) { return x.id === srcFilter; })[0] : null;
+      var typeLoading = srcType && s.sources.some(function (x) { return window.srcSecOf(x) === srcType && x.state === 'loading'; });
       var why = (fRes || fSub || fAll) ? T('没有符合筛选条件的结果')
+        : !srcFilter && srcType ? (typeLoading ? T('正在搜索数据源…') : T('这一类数据源没有匹配的结果'))
         : !srcFilter ? (s.loading ? T('正在搜索数据源…') : T('没有找到可用的数据源，可以试试修改查询条件'))
         : !one ? T('这个数据源没有匹配的结果')
         : one.state === 'loading' ? T('这个数据源还在搜索…')
@@ -3141,6 +3221,12 @@ private val SCRIPT = """
   window.openSourceSection = function (id) {
     var g = lastState && lastState.groups.filter(function (x) { return x.id === id; })[0];
     if (g) secOpen[secOf(g)] = true;
+    // 「类型」一排选着别的类 (播放卡上点了正在播的源): 回到全部, 列表里才有它
+    if (g && srcType && srcType !== secOf(g)) {
+      srcType = null;
+      srcFilter = null;
+      document.getElementById('player-chips').innerHTML = renderChips(lastState);
+    }
   };
   // 播放卡上的数据源胶囊 (另一段脚本) 点了要展开并重画列表
   window.lastPlayerState = function () { return lastState; };
@@ -3218,6 +3304,19 @@ private val SCRIPT = """
     post('api/player/open', {}).then(function (r) { toast(r.message); setTimeout(function () { poll(true); }, 1500); }).catch(fail);
   });
   document.getElementById('player-chips').addEventListener('click', function (e) {
+    // 「类型」一排: 换一类 (同时放开只看某个源), 列表只剩这一类
+    var ty = e.target.closest('[data-stype]');
+    if (ty && lastState) {
+      srcType = ty.getAttribute('data-stype') || null;
+      srcFilter = null;
+      this.innerHTML = renderChips(lastState);
+      document.getElementById('player-sources').innerHTML = renderList(lastState);
+      var hadFullType = fFull;
+      fFull = false;
+      renderFilters(lastState);
+      if (hadFullType) poll(true);
+      return;
+    }
     var c = e.target.closest('.chip');
     if (!c || !lastState) return;
     if (c.hasAttribute('data-fold')) {
@@ -6856,7 +6955,8 @@ private val CACHE_SCRIPT = """
   var subject = null, subjectTitle = '', view = 'eps', ep = null, timer = null, lastData = null, epFails = 0;
   var picked = {}, fRes = '', fSub = '', fAll = '', fEx = false;
   // 资源页的数据源胶囊 (null = 全部) 与「显示全部」, 同播放器标签; lastCands: 点胶囊时就地重画用
-  var ccSrc = null, ccFull = false, lastCands = null;
+  // ccType: 「类型」一排选中的那一类 (同播放器标签的 srcType)
+  var ccSrc = null, ccType = null, ccFull = false, lastCands = null;
   // 各块只在内容变了才重画 (免得关掉正打开的下拉框); 出错提示也走它, 下一次正常就能画回来
   var setHtml = window.setHtml;
   // 「全选」/「全部用合集缓存」的范围 (记在这台手机上, 设置 → 这台手机里改): 默认只选正片, 特别篇 (SP / OVA 等, x.sp) 要自己勾
@@ -6984,6 +7084,7 @@ private val CACHE_SCRIPT = """
     fRes = fSub = fAll = '';
     fEx = false;
     ccSrc = null;
+    ccType = null;
     ccFull = false;
     lastCands = null;
     // 三块都是新建的节点, 各自从头比
@@ -7013,11 +7114,22 @@ private val CACHE_SCRIPT = """
     if (cur && !has) h += '<option value="' + esc(cur) + '" selected>' + esc(cur) + T('（{0}）', 0) + '</option>';
     return h + '</select></label>';
   }
-  // 数据源胶囊 (同播放器标签): 点一个只看这个源, 再点一次或点「全部」取消; 纯本地筛选, 就地重画
+  // 数据源 (同播放器标签): 「类型」一排 → 选了一类再出这一类的源胶囊; 点一个只看这个源, 再点一次取消; 纯本地筛选, 就地重画.
+  // 只有一类时不出「类型」一排, 照旧铺开全部源 (带「全部」那颗)
   function ccChips(d) {
-    var h = '<div class="chips"><button type="button" class="chip' + (ccSrc ? '' : ' on') + '" data-cc="">' + T('全部') + '</button>';
-    var fold = window.emptySrcChips(d.sources, [ccSrc]);
-    d.sources.forEach(function (x) {
+    var types = window.srcTypes(d.sources, d.groups);
+    if (ccType && !types.some(function (t) { return t.k === ccType; })) ccType = null;
+    var list = d.sources, h = '';
+    if (types.length) {
+      h += window.srcTypeRow(types, ccType, null, 'data-cctype');
+      if (!ccType) return h;
+      list = window.srcByState(d.sources.filter(function (x) { return window.srcSecOf(x) === ccType; }));
+      h += '<div class="chips">';
+    } else {
+      h += '<div class="chips"><button type="button" class="chip' + (ccSrc ? '' : ' on') + '" data-cc="">' + T('全部') + '</button>';
+    }
+    var fold = window.emptySrcChips(list, [ccSrc]);
+    list.forEach(function (x) {
       if (fold.hidden(x)) return;
       var n = x.state === 'loading' ? '…' : x.state === 'captcha' ? T('需验证') : x.state === 'login' ? T('未登录') : x.state === 'failed' ? T('失败') : x.state === 'limited' ? T('限流') : x.count;
       h += '<button type="button" class="chip ' + x.state + (ccSrc === x.id ? ' on' : '') + '" data-cc="' + esc(x.id) + '">' +
@@ -7099,7 +7211,8 @@ private val CACHE_SCRIPT = """
       (one && (ccFull || one.more > 0) ? '<label class="toggle"><input type="checkbox" data-cf="full"' + (ccFull ? ' checked' : '') +
         '>' + T('显示全部 {0} 条', one.total) + '</label>' : '') + '</div>';
     setHtml(fbox, fh);
-    var groups = ccSrc ? d.groups.filter(function (g) { return g.id === ccSrc; }) : d.groups;
+    var groups = ccSrc ? d.groups.filter(function (g) { return g.id === ccSrc; })
+      : ccType ? d.groups.filter(function (g) { return window.srcGroupSec(g) === ccType; }) : d.groups;
     var total = 0;
     groups.forEach(function (g) { total += g.total; });
     var bad = d.sources.filter(function (s) { return s.state === 'failed' || s.state === 'login' || s.state === 'captcha' || s.state === 'limited'; }).length;
@@ -7156,6 +7269,17 @@ private val CACHE_SCRIPT = """
     if (e.target.closest('[data-fold]')) {
       window.toggleEmptySrc();
       if (lastCands) setHtml(document.getElementById('cc-chips'), ccChips(lastCands));
+      return;
+    }
+    // 「类型」一排: 换一类 (同时放开只看某个源)
+    var ct = e.target.closest('[data-cctype]');
+    if (ct) {
+      ccType = ct.getAttribute('data-cctype') || null;
+      ccSrc = null;
+      var hadFullType = ccFull;
+      ccFull = false;
+      if (lastCands) renderCandidates(lastCands);
+      if (hadFullType) pollCandidates();
       return;
     }
     var c = e.target.closest('[data-cc]');

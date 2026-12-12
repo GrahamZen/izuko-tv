@@ -75,6 +75,7 @@ import me.him188.ani.app.tools.getOrZero
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.mediafetch.request.toEditingMediaFetchRequest
 import me.him188.ani.app.ui.remote.RemoteCandidates.putCandidates
+import me.him188.ani.app.ui.subject.episode.tv.tablet.tabletSourceSectionOf
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.datasources.api.Media
@@ -381,12 +382,22 @@ internal object RemoteCache {
                 val d = b.defaultRequest
                 put("edited", req.subjectNames != d.subjectNames || req.episodeSort != d.episodeSort || req.episodeEp != d.episodeEp)
             }
+            // 各源归哪一类 (网页「类型」一排, 见 RemoteSourceSections)
+            val types = RemoteSourceSections.types()
+            val samples = all.groupBy { it.original.mediaSourceId }
             putJsonArray("sources") {
                 for (s in sources) addJsonObject {
                     put("id", s.mediaSourceId)
                     put("name", s.sourceInfo.displayName)
                     put("state", stateLabel(s.state.value))
                     put("count", counts[s.mediaSourceId] ?: 0)
+                    val section = tabletSourceSectionOf(
+                        kind = s.kind,
+                        type = types[s.instanceId],
+                        driveLoginRequired = s.state.value.cloudDriveLoginRequired != null,
+                        sample = samples[s.mediaSourceId]?.first()?.original,
+                    )
+                    put("sec", RemoteSourceSections.key(section))
                 }
             }
             putCandidates(
