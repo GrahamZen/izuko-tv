@@ -10,6 +10,8 @@
 package me.him188.ani.app.ui.subject.episode.tv
 
 import me.him188.ani.app.data.models.preference.TabletDoubleTap
+import me.him188.ani.app.domain.media.selection.TorrentInfoEase
+import me.him188.ani.app.domain.media.selection.torrentInfoEaseOf
 import me.him188.ani.app.ui.diagnostics.TraceSection
 import me.him188.ani.app.ui.foundation.focus.tvSwallowKeysWhenLeaving
 import androidx.compose.animation.core.Animatable
@@ -2127,6 +2129,7 @@ private fun TvPlayerLoadingLayer(
                 loadingBt = loadedMedia?.kind == MediaSourceKind.BitTorrent,
                 btServiceConnected = btServiceConnected,
                 torrentOpen = torrentOpen,
+                bareMagnet = loadedMedia?.let { torrentInfoEaseOf(it) } == TorrentInfoEase.BARE_MAGNET,
             ),
         )
         TvThrottledBufferHint(vm.player, buffering = playerState.isBuffering)
