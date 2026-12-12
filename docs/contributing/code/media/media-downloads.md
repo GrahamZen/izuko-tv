@@ -14,7 +14,7 @@
 [MediaDownloadManager][manager] 与应用同生命周期，聚合所有 `MediaCacheStorage` 的记录。
 它为每条底层 `MediaCache` 记录维持一个稳定的 [MediaDownload][download] 实例：存储的记录实例不变时，
 对应的 `MediaDownload` 实例也不变；记录被删除或被存储替换后，对应实例被关闭并释放其共享协程。
-多个存储持有相同 id 的记录时，只保留注册顺序靠前的一个。
+多个存储持有同一条记录（同一资源、作品、分集，`MediaCacheKey`）时，只保留注册顺序靠前的一个。不按展示用的 id（`MediaCache.cacheId`，由资源、作品、分集的哈希拼成，会撞）去重：两份不同的下载 id 撞了照样都列出；`findDownload(id)` 遇到 id 撞了的几份时一份都不认（返回 null，记一行日志），按 id 发来的暂停、继续、删除因此不会落到别的那一份上。删除本来就按完整的身份找（`deleteEveryCopy`）。
 所以删除一行（`delete`、`deleteDownload`）要把别的存储里同一集同一资源的记录一起删掉（`deleteEveryCopy`）：
 只删列出的那条的话，藏在后面的那条接着显示成同一行，看起来是没删掉。别的存储里没有这一集这个资源时不去碰它（BT 存储删除要拿它的锁）。
 
