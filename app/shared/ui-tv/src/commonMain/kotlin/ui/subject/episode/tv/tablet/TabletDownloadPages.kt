@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,7 +108,6 @@ import me.him188.ani.app.ui.lang.downloads_episode_picker_only_current
 import me.him188.ani.app.ui.lang.downloads_episode_picker_selected_count
 import me.him188.ani.app.ui.lang.downloads_episode_picker_title
 import me.him188.ani.app.ui.lang.downloads_episode_picker_unmatched
-import me.him188.ani.app.ui.lang.media_selector_sources
 import me.him188.ani.app.ui.lang.tablet_download_title
 import me.him188.ani.app.ui.lang.tv_source_keywords
 import me.him188.ani.app.ui.lang.tv_source_loading
@@ -124,6 +124,7 @@ import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDriveLoginDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceKeywordsDialog
+import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceTypesFlow
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaSourceKind
@@ -133,8 +134,9 @@ import org.jetbrains.compose.resources.stringResource
  * 缓存页点某一集「下载」之后的选源 (平板模式与 iPad, 见 TvDownloadMediaPickerVariant): 铺满屏幕的一页, 内容同播放页的「选择数据源」
  * ([TabletSourcePanel] 那一套胶囊、筛选、分段与候选行), 标题写「下载第 N 话」.
  *
- * 从上往下: 顶栏 (返回、标题与查询进度; 宽屏时重新搜索 / 改搜索词 / 手动查找也在顶栏, 窄了挪到列表第一行) → 数据源胶囊 (按条数排, 要登录的、
- * 查不了的、没结果的各收成一颗, 见 [TabletSourceChips] 的 grouped) → 筛选 → 按类型分段的候选, 每条右边一颗下载键.
+ * 从上往下: 顶栏 (返回、标题与查询进度; 宽屏时重新搜索 / 改搜索词 / 手动查找也在顶栏, 窄了挪到列表第一行) → 「数据源」: 「类型」一排 (同播放页,
+ * 见 [TabletSourceTypePicker]), 选了一类再出这一类的源胶囊 (按条数排, 要登录的、查不了的、没结果的各收成一颗, 见 [TabletSourceChips] 的 grouped)
+ * → 筛选 → 按类型分段的候选, 每条右边一颗下载键.
  * 胶囊、筛选与候选在同一个列表里一起滚, 源多了胶囊占几行也不挤候选.
  * 点一条 (或它的下载键) = 选它 ([TvDownloadMediaPickerArgs.onSelect]): 只有这一集的资源直接开始下载, 覆盖别的集的 (合集、在线线路)
  * 由会话进入选集 ([TabletDownloadEpisodePage], 画在这个窗口里盖在上面, 见 [TvDownloadMediaPickerArgs.episodeStep]). 长按: 打开它在数据源上的链接.
@@ -152,6 +154,8 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
     val scope = rememberCoroutineScope()
 
     var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    // 「类型」一排选中的那一类 (同播放页的数据源面板); 打开时停在「全部」
+    var typeFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var showExcluded by rememberSaveable { mutableStateOf(false) }
     var resolution by rememberSaveable { mutableStateOf<String?>(null) }
     var subtitle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -174,7 +178,17 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
                 (alliance == null || p.alliance == alliance)
         }
         .sortedBy { if (it is MaybeExcludedMedia.Included) 0 else 1 }
-    val groups = remember(candidates, sources, sourceFilter) { tabletSourceGroups(candidates, sources, sourceFilter) }
+    val sourceTypes by remember { tvSourceTypesFlow() }.collectAsStateWithLifecycle(emptyMap())
+    val chipSources = sources.filter { it.kind != MediaSourceKind.LocalCache && !it.isDisabled }
+    val sections = remember(sources, all, sourceTypes) { tabletSourceSections(sources, all, sourceTypes) }
+    // 只看着的那个源换了类时, 选中的类型跟过去 (见 tabletFollowedTypeFilter)
+    val typeTabs = tabletSourceTypeTabs(chipSources, sections, inScope, playingSourceId = null)
+    val followedType = tabletFollowedTypeFilter(sourceFilter, sections, typeFilter, tabsVisible = typeTabs.isNotEmpty())
+    LaunchedEffect(followedType) { typeFilter = followedType }
+    val type = followedType?.let { name -> typeTabs.firstOrNull { it.section?.name == name }?.section }
+    val groups = remember(candidates, sources, sourceFilter, type) {
+        tabletSourceGroups(candidates, sources, sourceFilter).filter { type == null || it.section == type }
+    }
     val rows = tabletSourceRows(groups, sectioned = sourceFilter == null, collapsed = collapsed, webSimple = !webDetailed)
     val filtered = sourceFilter?.let { id -> sources.firstOrNull { it.mediaSourceId == id } }
     val pausedCount = sources.count { it.isPaused }
@@ -271,25 +285,26 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
                                 }
                             }
                             item("sources") {
-                                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(
-                                        stringResource(Lang.media_selector_sources),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    TabletSourceChips(
-                                        sources = sources.filter { it.kind != MediaSourceKind.LocalCache && !it.isDisabled },
-                                        selectedId = sourceFilter,
-                                        playingId = null,
-                                        onSelect = { id ->
-                                            // 没登录网盘的源: 点它直接弹登录窗 (登录后它重新查), 不切成只看它
-                                            val driveId = id?.let { i -> sources.firstOrNull { it.mediaSourceId == i } }
-                                                ?.state?.cloudDriveLoginRequired?.driveId
-                                            if (driveId != null) driveLogin = driveId else sourceFilter = if (sourceFilter == id) null else id
-                                        },
-                                        grouped = true,
-                                    )
-                                }
+                                TabletSourceTypePicker(
+                                    sources = chipSources,
+                                    sections = sections,
+                                    tabs = typeTabs,
+                                    type = type,
+                                    onType = { section ->
+                                        typeFilter = section?.name
+                                        sourceFilter = null
+                                    },
+                                    selectedId = sourceFilter,
+                                    playingId = null,
+                                    onSelect = { id ->
+                                        // 没登录网盘的源: 点它直接弹登录窗 (登录后它重新查), 不切成只看它
+                                        val driveId = id?.let { i -> sources.firstOrNull { it.mediaSourceId == i } }
+                                            ?.state?.cloudDriveLoginRequired?.driveId
+                                        if (driveId != null) driveLogin = driveId else sourceFilter = if (sourceFilter == id) null else id
+                                    },
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    grouped = true,
+                                )
                             }
                             item("filters") {
                                 TabletSourceFilters(
@@ -318,8 +333,10 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
                                 }
                             } else if (rows.isEmpty()) {
                                 item("empty") {
+                                    // 只看着某一类时按这一类的源说
+                                    val emptyScope = if (type == null) sources else sources.filter { sections[it.mediaSourceId] == type }
                                     Text(
-                                        stringResource(if (results.anyLoading) Lang.tv_source_loading else Lang.tv_source_no_result),
+                                        stringResource(if (emptyScope.any { it.isWorking }) Lang.tv_source_loading else Lang.tv_source_no_result),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(12.dp),
