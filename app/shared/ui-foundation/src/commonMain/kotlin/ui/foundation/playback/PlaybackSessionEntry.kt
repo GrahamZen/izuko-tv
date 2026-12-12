@@ -151,6 +151,9 @@ enum class PlaybackPreparingStage {
 
     /** BT 资源在取种子信息. */
     FetchingTorrentInfo,
+
+    /** BT 资源只有磁力链接 (只有 btih, 没有种子文件、没有 tracker), 在从 BT 网络取种子信息. */
+    FetchingTorrentInfoFromMagnet,
 }
 
 /**
