@@ -1662,6 +1662,9 @@
     <string name="tablet_source_resume_full_search">继续完整搜索</string>
     <string name="tablet_source_login_sources">需要扫码登录的 %1$d 个</string>
     <string name="tablet_source_failed_sources">查询失败的 %1$d 个</string>
+    <string name="tablet_source_type_drive">网盘</string>
+    <string name="tablet_source_type_login">需登录</string>
+    <string name="tablet_source_type_issues">%1$d 个异常</string>
     <string name="tablet_download_title">下载第 %1$s 话</string>
     <string name="tablet_player_together_members">一起看 · %1$d 人</string>
     <!-- 设置表单: 要打字的设置 (TvSettingsForm), 触屏页、电视 (控制台的码) 与 Web 控制台共用 -->
