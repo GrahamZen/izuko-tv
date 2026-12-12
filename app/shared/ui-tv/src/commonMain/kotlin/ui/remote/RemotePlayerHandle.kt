@@ -44,6 +44,7 @@ import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodePresentation
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.tv.TV_PLAYBACK_SPEED_RANGE
+import me.him188.ani.app.ui.subject.episode.tv.tablet.tabletSourceSections
 import me.him188.ani.app.videoplayer.ui.PlayerStatsSnapshot
 import me.him188.ani.app.videoplayer.ui.rememberPlayerStatsState
 import me.him188.ani.app.domain.media.ExternalLinkMedia
@@ -210,6 +211,8 @@ internal class RemotePlayerHandle(
                 )
             }
             put("loading", sources.any { it.isWorking })
+            // 各源归哪一类 (网页「类型」一排, 见 RemoteSourceSections)
+            val sections = tabletSourceSections(sources, pres?.filteredCandidates.orEmpty(), RemoteSourceSections.types())
             putJsonArray("sources") {
                 for (source in sources) {
                     // 本地缓存源是内部的, 用户无感 (与电视上的数据源列表一致)
@@ -219,6 +222,7 @@ internal class RemotePlayerHandle(
                         put("name", source.info.displayName)
                         put("state", source.stateLabel())
                         put("count", source.totalCount)
+                        sections[source.mediaSourceId]?.let { put("sec", RemoteSourceSections.key(it)) }
                     }
                 }
             }

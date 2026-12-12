@@ -70,6 +70,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -125,7 +126,6 @@ import me.him188.ani.app.ui.lang.media_selector_item_season_mismatch
 import me.him188.ani.app.ui.lang.media_selector_item_single_episode_resource
 import me.him188.ani.app.ui.lang.media_selector_item_subject_title_mismatch
 import me.him188.ani.app.ui.lang.media_selector_item_unsupported_playback
-import me.him188.ani.app.ui.lang.media_selector_sources
 import me.him188.ani.app.ui.lang.media_selector_view_detailed_mode
 import me.him188.ani.app.ui.lang.media_selector_view_simple_mode
 import me.him188.ani.app.ui.lang.subject_episode_cached
@@ -181,6 +181,7 @@ import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceBadgeChips
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceKeywordsDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.excludeAllianceInSettings
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceBadgesOf
+import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceTypesFlow
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.isLowEffort
@@ -191,7 +192,8 @@ import org.koin.mp.KoinPlatform
  * 数据源 (平板右栏 / 全屏抽屉 / 竖屏面板), 照 Web 控制台播放页的候选列表: 一整条能滑的列表, 不分页签.
  *
  * 从上往下: 栏顶「选择数据源」, 下一行查询进度, 右边数据源设置 (调节图标) 与关闭 → 正在播放 (淡紫卡片, 点一下滑到那一条)
- * → 一排操作 (完整搜索、重新搜索、改搜索词、手动查找 (推进一层, 见 [TabletManualSearchPanel])) → 「数据源」与柔和胶囊 (条数 / 还在查 / 失败等状态; 点一个只看它,
+ * → 一排操作 (完整搜索、重新搜索、改搜索词、手动查找 (推进一层, 见 [TabletManualSearchPanel])) → 「数据源」: 先是「类型」一排 (全部 / 本地 / 网盘 / 在线 / BT,
+ * 打开时停在全部; 点一类列表只剩这一类, 见 [TabletSourceTypePicker]), 选了一类再出这一类的柔和胶囊 (条数 / 还在查 / 失败等状态; 点一个只看它,
  * 它查不了时给重试、扫码登录、验证、继续查) → 分辨率 / 字幕 / 字幕组三格筛选与「显示已排除的」
  * → 候选: 按类型分段 (本地 / 网盘 / 在线 / BT, 各段能收起), 段里每个数据源一张卡片, 每条写画质、字幕、字幕组、大小、码率与
  * HDR / 杜比标签, 被排除的写原因. 点一条就选 (选完关不关看设置「选择数据源后自动关闭」), 长按: 下载这一条、打开它在数据源上的链接.
@@ -222,6 +224,8 @@ internal fun TabletSourcePanel(
     val navigator = LocalNavigator.current
 
     var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    // 「类型」一排选中的那一类 (TabletSourceSection 的名字); 打开时停在「全部」
+    var typeFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var showExcluded by rememberSaveable { mutableStateOf(false) }
     var resolution by rememberSaveable { mutableStateOf<String?>(null) }
     var subtitle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -229,6 +233,7 @@ internal fun TabletSourcePanel(
     val collapsed = remember { mutableStateMapOf<TabletSourceSection, Boolean>() }
     var editingKeywords by remember { mutableStateOf(false) }
     var driveLogin by remember { mutableStateOf<String?>(null) }
+    val sourceTypes by remember { tvSourceTypesFlow() }.collectAsStateWithLifecycle(emptyMap())
 
     val detailsStrings = rememberMediaDetailsStrings()
     // 正在播的那条可能不在搜索结果里: 播放线索直接向源要了这一集 (没等搜索), 紧接着开播把还在查的源都暂停了 (连它自己的源),
@@ -250,8 +255,19 @@ internal fun TabletSourcePanel(
         }
         .sortedBy { if (it is MaybeExcludedMedia.Included) 0 else 1 }
     val selected = presentation.selected
-    val groups = remember(candidates, sources, sourceFilter) { tabletSourceGroups(candidates, sources, sourceFilter) }
+    val chipSources = sources.filter { it.kind != MediaSourceKind.LocalCache && !it.isDisabled }
+    val sections = remember(sources, all, sourceTypes) { tabletSourceSections(sources, all, sourceTypes) }
+    // 只看着的那个源换了类时, 选中的类型跟过去 (见 tabletFollowedTypeFilter)
+    val followedType = tabletFollowedTypeFilter(sourceFilter, sections, typeFilter)
+    LaunchedEffect(followedType) { typeFilter = followedType }
+    val typeTabs = tabletSourceTypeTabs(chipSources, sections, inScope, playingSourceId = selected?.mediaSourceId)
+    val type = typeFilter?.let { name -> typeTabs.firstOrNull { it.section?.name == name }?.section }
+    val groups = remember(candidates, sources, sourceFilter, type) {
+        tabletSourceGroups(candidates, sources, sourceFilter).filter { type == null || it.section == type }
+    }
     val selectedSource = selected?.let { s -> sources.firstOrNull { it.mediaSourceId == s.mediaSourceId } }
+    // 列表空着时说为什么: 只看着某一类时按这一类的源
+    val emptyScope = if (type == null) sources else sources.filter { sections[it.mediaSourceId] == type }
 
     val pausedCount = sources.count { it.isPaused }
     val status = when {
@@ -316,10 +332,11 @@ internal fun TabletSourcePanel(
                         title = selected.originalTitle,
                         resolution = selected.properties.resolution,
                         onClick = {
-                            // 滑到在播的那一条 (它那一段收着就先展开; 只看着别的源就放开)
+                            // 滑到在播的那一条 (它那一段收着就先展开; 只看着别的源、别的类就放开)
                             val section = sectionOf(selected)
-                            val ready = sourceFilter == null && collapsed[section] != true
+                            val ready = sourceFilter == null && collapsed[section] != true && (type == null || type == section)
                             sourceFilter = null
+                            if (type != null && type != section) typeFilter = null
                             collapsed[section] = false
                             if (ready) {
                                 val index = rows.indexOfFirst { it.contains(selected) }
@@ -342,24 +359,25 @@ internal fun TabletSourcePanel(
                 )
             }
             item("sources") {
-                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        stringResource(Lang.media_selector_sources),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TabletSourceChips(
-                        sources = sources.filter { it.kind != MediaSourceKind.LocalCache && !it.isDisabled },
-                        selectedId = sourceFilter,
-                        playingId = selected?.mediaSourceId,
-                        onSelect = { id ->
-                            // 没登录网盘的源: 胶囊上写着「扫码登录网盘」, 点它直接弹登录窗 (登录后它重新查), 不切成只看它
-                            val driveId = id?.let { i -> sources.firstOrNull { it.mediaSourceId == i } }
-                                ?.state?.cloudDriveLoginRequired?.driveId
-                            if (driveId != null) driveLogin = driveId else sourceFilter = if (sourceFilter == id) null else id
-                        },
-                    )
-                }
+                TabletSourceTypePicker(
+                    sources = chipSources,
+                    sections = sections,
+                    tabs = typeTabs,
+                    type = type,
+                    onType = { section ->
+                        typeFilter = section?.name
+                        sourceFilter = null
+                    },
+                    selectedId = sourceFilter,
+                    playingId = selected?.mediaSourceId,
+                    onSelect = { id ->
+                        // 没登录网盘的源: 胶囊上写着「扫码登录网盘」, 点它直接弹登录窗 (登录后它重新查), 不切成只看它
+                        val driveId = id?.let { i -> sources.firstOrNull { it.mediaSourceId == i } }
+                            ?.state?.cloudDriveLoginRequired?.driveId
+                        if (driveId != null) driveLogin = driveId else sourceFilter = if (sourceFilter == id) null else id
+                    },
+                    modifier = Modifier.padding(top = 16.dp),
+                )
             }
             item("filters") {
                 TabletSourceFilters(
@@ -392,9 +410,9 @@ internal fun TabletSourcePanel(
                     Text(
                         stringResource(
                             when {
-                                results.anyLoading -> Lang.tv_source_loading
+                                emptyScope.any { it.isWorking } -> Lang.tv_source_loading
                                 // 开播后暂停了还没查完的源: 不是没有, 是还没查 (顶上「继续完整搜索」接着查)
-                                pausedCount > 0 -> Lang.tv_source_paused_hint
+                                emptyScope.any { it.isPaused } -> Lang.tv_source_paused_hint
                                 else -> Lang.tv_source_no_result
                             },
                         ),
@@ -696,6 +714,7 @@ internal fun TabletSourceTextAction(icon: ImageVector, label: String, onClick: (
  * 柔和胶囊: 平时浅底无边框; 正看着的那颗淡紫底描边, 正在播的淡紫字 + 音波图标; 查不了的状态写红字, 还在查的淡一档.
  *
  * [grouped] (下载页, 源多的时候): 有结果的按条数从多到少排; 要扫码登录的、查不了的 (失败 / 验证 / 限流) 也各收成一颗, 点了展开.
+ * [showAll] = 最前面放「全部」(选了某一类之后不放: 点那一类的格子就是看这一类的全部, 见 [TabletSourceTypePicker]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -705,6 +724,7 @@ internal fun TabletSourceChips(
     playingId: String?,
     onSelect: (String?) -> Unit,
     grouped: Boolean = false,
+    showAll: Boolean = true,
 ) {
     var showEmpty by rememberSaveable { mutableStateOf(false) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
@@ -727,12 +747,14 @@ internal fun TabletSourceChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TabletSoftChip(
-            label = stringResource(Lang.tv_source_all),
-            selected = selectedId == null,
-            onClick = { onSelect(null) },
-            leading = { tint -> Icon(Icons.Rounded.Layers, contentDescription = null, Modifier.size(18.dp), tint = tint) },
-        )
+        if (showAll) {
+            TabletSoftChip(
+                label = stringResource(Lang.tv_source_all),
+                selected = selectedId == null,
+                onClick = { onSelect(null) },
+                leading = { tint -> Icon(Icons.Rounded.Layers, contentDescription = null, Modifier.size(18.dp), tint = tint) },
+            )
+        }
         for (source in ordered) {
             if (!showEmpty && source in empty) continue
             if (!showLogin && source in login) continue
