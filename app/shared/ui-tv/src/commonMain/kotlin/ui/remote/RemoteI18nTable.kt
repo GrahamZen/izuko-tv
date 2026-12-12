@@ -388,6 +388,7 @@ private fun part3() = listOf(
     RemoteText("正在解析资源链接", "Resolving resource link", "正在解析資源連結", "正在解析資源連結"),
     RemoteText("资源解析成功，正在准备视频", "Stream resolved, preparing the video", "資源解析成功，正在準備影片", "資源解析成功，正在準備影片"),
     RemoteText("正在获取种子信息", "Fetching torrent metadata", "正在獲取種子資訊", "正在取得種子資訊"),
+    RemoteText("只有磁力链接，正在从 BT 网络获取种子信息", "Magnet link only, getting the torrent info from the BT network", "只有磁力連結，正在從 BT 網絡獲取種子資訊", "只有磁力連結，正在從 BT 網路取得種子資訊"),
     RemoteText("已查完 {0}/{1} 个数据源，找到 {2} 条", "Searched {0} of {1} sources, {2} found", "已查完 {0}/{1} 個數據源，找到 {2} 條", "已查完 {0}/{1} 個資料源，找到 {2} 條"),
     RemoteText("缓冲中", "Buffering", "緩衝中", "緩衝中"),
     RemoteText("马上就好", "Almost there", "馬上就好", "馬上就好"),

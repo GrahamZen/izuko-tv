@@ -9,7 +9,9 @@
 
 package me.him188.ani.app.domain.player.extension
 
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.domain.episode.EpisodeSession
 import me.him188.ani.app.domain.episode.MediaFetchSelectBundle
@@ -35,6 +37,7 @@ import kotlin.coroutines.cancellation.CancellationException
  *    ([EpisodeCacheSelection.Choice.Unknown.cachesAllowed]) 跳过: 自动选源会等缓存并先选它;
  * 3. 浏览记忆回放 ([ReplayBrowseMemoryUseCase]); 同上, 缓存拿不准而缓存该先播时不回放 (回放不能反转); 缓存本来就不能先选时照常回放;
  * 4. 自动选源 ([MediaSelectorAutoSelectUseCase]): 第 1 步先不播的缓存这里不先选, 别的都没有才选; 还没选上时播第 1 步留下的.
+ *    同时 (缓存拿不准而缓存该先播时除外) 接着看线索 ([PlaybackLineageSelection.followUntilSelected]): 自动选源选定以前别的站先交回线索上的这一集就选它.
  *
  * 选了哪条缓存都不改线索 (见 PlaybackLineageExtension).
  * 任务挂在 session 的 sessionScope 下, 未捕获的异常会终止任务 (本集及之后 bundle 重建都失去自动选择), 所以每一步自行捕获非取消异常, 失败只是往下走.
@@ -93,7 +96,12 @@ class SourceSelectionExtension(
             is EpisodeCacheSelection.Choice.Unknown -> caches.cachesAllowed
             else -> true
         }
-        autoSelect(session, selector, selectCache = selectCache)
+        coroutineScope {
+            // 线索那一步没选上: 自动选源选定以前, 别的站先交回线索上的这一集就选它 (见 PlaybackLineageSelection.followUntilSelected)
+            val follow = if (cacheFirst) null else launch { step("late lineage") { lineageSelection.followUntilSelected(context.subjectId, episode, session, selector) } }
+            autoSelect(session, selector, selectCache = selectCache)
+            follow?.cancel()
+        }
         if (selector.selected.value == null && deferred.isNotEmpty()) {
             logger.info { "Nothing else for episode ${episode.sort} of subject ${context.subjectId}, playing its unfinished cache" }
             selector.selectAutomatically(deferred.first(), expectedSelection = null)
