@@ -166,6 +166,7 @@ import me.him188.ani.app.ui.remote.RegisterTvRemoteBackgroundPlayer
 import me.him188.ani.app.ui.remote.TrackTvRemoteForeground
 import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.app.ui.remote.TvRemoteControlDialogHost
+import me.him188.ani.app.ui.remote.TvRemotePairingHost
 import me.him188.ani.app.ui.together.TvTogetherHost
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
@@ -512,6 +513,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         TvTogetherHost(aniNavigator, playbackEntry)
         // 「Web 控制台」二维码弹窗: 侧边栏 (主页 / 搜索页 / 详情页) 与头像菜单都只调 TvRemoteControl.showDialog
         TvRemoteControlDialogHost()
+        // 手机在局域网里找到这台设备、第一次连接时问要不要允许 (见 RemotePairing)
+        TvRemotePairingHost()
         // 更新后第一次打开时的「本版新功能」页 / 发版后补的通知 (见 TvWhatsNew)
         TvWhatsNewHost()
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
