@@ -378,6 +378,10 @@
     <string name="settings_theme_tv_remote_show_on_launch_description">每次打开应用时弹出二维码，方便用手机扫码或在电脑上打开；也可以在弹窗里关掉</string>
     <string name="tv_remote_control_dont_show_on_launch">启动时不再显示</string>
     <string name="tv_remote_control_panel_hint">长按遥控器的播放键，随时能在右上角看到这个二维码</string>
+    <string name="tv_remote_pair_title">「%1$s」请求连接</string>
+    <string name="tv_remote_pair_message">允许后，它可以遥控这里的 Izuko、打开 Web 控制台，并同步观看数据。不认识这台设备时请拒绝。</string>
+    <string name="tv_remote_pair_allow">允许</string>
+    <string name="tv_remote_pair_deny">拒绝</string>
     <string name="tv_remote_login_title">也可以用手机登录</string>
     <string name="tv_remote_login_hint">扫码打开 Web 控制台，在「设置 → 账号」里登录，手机上打字更方便。</string>
     <string name="tv_remote_qr_connected">已连接</string>

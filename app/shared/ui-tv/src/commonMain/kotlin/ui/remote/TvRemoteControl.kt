@@ -47,6 +47,8 @@ import kotlinx.serialization.json.putJsonObject
 import me.him188.ani.app.data.repository.subject.SubjectSearchHistoryRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.tvremote.TV_SYNC_PATH
+import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.domain.search.SubjectSearchQuery
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelay
 import me.him188.ani.app.navigation.AniNavigator
@@ -847,15 +849,25 @@ object TvRemoteControl {
         val token = p.getString(KEY_TOKEN, null) ?: LanHttpServer.generateToken().also {
             p.edit().putString(KEY_TOKEN, it).apply()
         }
+        // 设备编号: 手机找回换了 IP 的这台电视时认它 (见 TvRemoteDiscovery)
+        val tvId = TvRemoteDiscovery.tvId(p)
         fun create(port: Int) = LanHttpServer(
             ::handle, port = port, token = token,
-            // 放宽请求体上限的只有上传安装包的分块、导入设置备份、反馈的照片与导入弹幕文件这几处
+            // 放宽请求体上限的只有上传安装包的分块、导入设置备份、反馈的照片、导入弹幕文件与手机同步观看数据这几处
             maxBodyBytes = { path ->
                 RemoteSettingsBackup.maxBodyBytes(path) ?: RemoteFeedback.maxBodyBytes(path) ?: RemoteDanmaku.maxBodyBytes(path)
+                    ?: RemoteSync.maxBodyBytes(path)
                     ?: RemoteAppUpdate.maxBodyBytes(path)
             },
             // 手机授权完经 Worker 跳回来的那一跳带不了 token, 见 RemoteAccount.relayReturn
-            publicHandlers = mapOf(BangumiOAuthRelay.RETURN_PATH to RemoteAccount::relayReturn),
+            publicHandlers = mapOf(
+                BangumiOAuthRelay.RETURN_PATH to RemoteAccount::relayReturn,
+                // 手机扫网段找这台电视时先问的身份 (只回编号, 见 TvRemoteDiscovery)
+                TvRemoteDiscoveryProtocol.PATH_WHOAMI to { _ -> TvRemoteDiscovery.whoami(tvId) },
+                // 手机第一次连上: 发起与取结果 (电视上弹窗问, 见 RemotePairing)
+                TvRemoteDiscoveryProtocol.PATH_PAIR to RemotePairing::ask,
+                TvRemoteDiscoveryProtocol.PATH_PAIR_RESULT to RemotePairing::result,
+            ),
             // 发给手机的视频文件 (见 RemoteFileStream): 一路播放能持续很久, 不当成卡住的请求; 手机遥控的长轮询同样 (见 RemotePhonePlayback.awaitChange)
             isStreaming = { it.startsWith(RemoteMirror.FILE_PATH + "/") || it == RemotePhonePlayback.PATH_WAIT },
         )
@@ -876,6 +888,7 @@ object TvRemoteControl {
     }
 
     private fun stopLocked() {
+        TvRemoteDiscovery.withdraw()
         server?.close()
         server = null
         serveJob = null
@@ -889,6 +902,10 @@ object TvRemoteControl {
         val host = findLanAddress()
         val url = host?.let { s.rootUrl(it) }
         _url.value = url
+        // 局域网广播跟着此刻的 IP 与端口 (见 TvRemoteDiscovery)
+        val context = appContext
+        val p = synchronized(lock) { prefs }
+        if (context != null && p != null) TvRemoteDiscovery.advertise(context, TvRemoteDiscovery.tvId(p), host, s.port)
         val known = _knownHost.value
         _hostChanged.value = host != null && known != null && known != host
         // 地址 (含 token) 写进日志: 排查/自动化测试从这里拿完整地址
@@ -1034,6 +1051,8 @@ object TvRemoteControl {
             // 「设置 → 维护」里的性能诊断 (体检 / 录制 / 报告), 见 RemotePerfDiagnostics
             path == "api/diag" || path.startsWith("api/diag/") ->
                 RemotePerfDiagnostics.handle(request) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            // 手机连上时同步观看数据, 见 RemoteSync
+            path == TV_SYNC_PATH -> RemoteSync.handle(request, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 「设置」里的播放记录 (列表 / 打开详情 / 接着播), 见 RemoteHistory
             path == "api/history" || path.startsWith("api/history/") ->
                 RemoteHistory.handle(request, navigator, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
@@ -1238,6 +1257,8 @@ object TvRemoteControl {
             put("lang", RemoteI18n.lang.tag)
             // 电视现在是哪个用户: 和网页加载时的不一样 (电视上或网页上换了人, 应用重启过) 就整页重载, 各标签里的数据都是按人的
             put("user", UserProfiles.currentId)
+            // 播放记录变到哪: 连着的手机比它看电视有没有新的播放记录, 有就同步一次 (见 RemoteSync)
+            put("historyAt", RemoteSync.historyMarker())
             // Bangumi 走哪条线路: 变了 (电视上改了连接方式、自动改成用镜像) 网页重读账号卡片 —— 登录方式跟着线路换 (见 BangumiLoginPath)
             val endpoints = bangumiEndpoints
             put(

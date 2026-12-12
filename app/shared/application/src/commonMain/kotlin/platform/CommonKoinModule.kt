@@ -702,6 +702,8 @@ private fun KoinApplication.otherModules(
     deviceMigration(getContext) { fileName -> buildAniDatabase(getContext(), fileName) }
     bangumiProfileConversion(getContext)
     together(coroutineScope)
+    // 手机与电视同步观看数据 (两边都要, 见 TvSyncKoin)
+    tvSync(getContext)
     // 换人之前给对方垫上首页轮播那几部 (热度榜手上那份; 没有就算了, 不为这个等网络)
     single<UserProfileSeeder> {
         UserProfileSeeder(

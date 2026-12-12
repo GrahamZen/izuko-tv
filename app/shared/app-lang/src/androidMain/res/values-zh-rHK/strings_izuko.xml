@@ -996,6 +996,10 @@
     <string name="settings_theme_tv_remote_show_on_launch_description">每次開啟應用時彈出二維碼，方便用手機掃碼或在電腦上開啟；也可以在彈窗裡關掉</string>
     <string name="tv_remote_control_dont_show_on_launch">啟動時不再顯示</string>
     <string name="tv_remote_control_panel_hint">長按遙控器的播放鍵，隨時能在右上角看到這個二維碼</string>
+    <string name="tv_remote_pair_title">「%1$s」要求連接</string>
+    <string name="tv_remote_pair_message">允許後，它可以遙控這裏的 Izuko、打開 Web 控制台，並同步觀看數據。不認識這部裝置時請拒絕。</string>
+    <string name="tv_remote_pair_allow">允許</string>
+    <string name="tv_remote_pair_deny">拒絕</string>
     <string name="tv_remote_login_title">也可以用手機登錄</string>
     <string name="tv_remote_login_hint">掃碼打開 Web 控制台，在「設置 → 帳號」裡登錄，手機上打字更方便。</string>
     <string name="tv_remote_qr_connected">已連接</string>
