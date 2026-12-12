@@ -1589,6 +1589,7 @@ object TvRemoteControl {
                     PlaybackPreparingStage.ResolvingSource -> tr("正在解析资源链接")
                     PlaybackPreparingStage.PreparingVideo -> tr("资源解析成功，正在准备视频")
                     PlaybackPreparingStage.FetchingTorrentInfo -> tr("正在获取种子信息")
+                    PlaybackPreparingStage.FetchingTorrentInfoFromMagnet -> tr("只有磁力链接，正在从 BT 网络获取种子信息")
                 },
             )
             PlaybackSessionStatus.Buffering -> Triple("busy", tr("缓冲中"), tr("马上就好"))

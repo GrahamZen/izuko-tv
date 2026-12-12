@@ -26,6 +26,7 @@ import me.him188.ani.app.ui.lang.subject_episode_video_loading_decoding_data
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_failed_prefix
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_resolving_source_short
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_torrent_metadata
+import me.him188.ani.app.ui.lang.subject_episode_video_loading_torrent_metadata_magnet_only
 import me.him188.ani.app.ui.lang.subject_episode_video_loading_waiting_for_network
 import me.him188.ani.app.ui.subject.episode.video.loading.renderCause
 import me.him188.ani.app.ui.subject.episode.video.loading.videoLoadingCauseLabels
@@ -88,6 +89,9 @@ fun playbackSessionStatusText(status: PlaybackSessionStatus?): PlaybackSessionSt
             PlaybackPreparingStage.PreparingVideo -> stringResource(Lang.subject_episode_video_loading_decoding_data)
             PlaybackPreparingStage.FetchingTorrentInfo ->
                 stringResource(Lang.subject_episode_video_loading_torrent_metadata)
+
+            PlaybackPreparingStage.FetchingTorrentInfoFromMagnet ->
+                stringResource(Lang.subject_episode_video_loading_torrent_metadata_magnet_only)
         },
         PlaybackSessionStatusSeverity.Normal,
     )

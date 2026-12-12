@@ -26,6 +26,7 @@ import me.him188.ani.app.domain.media.fetch.MediaSourceSearchLimiter
 import me.him188.ani.app.domain.media.fetch.isFinal
 import me.him188.ani.app.domain.media.fetch.isPaused
 import me.him188.ani.app.domain.media.fetch.resumePausedSources
+import me.him188.ani.app.domain.media.selection.easiestTorrentOf
 import me.him188.ani.app.domain.media.selector.MatchMetadata.SubjectMatchKind
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceTier
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
@@ -190,7 +191,10 @@ internal class MediaAutoSelector(private val mediaSelector: MediaSelector) {
                             "Auto select: reason=${decision.reason}, source=${decision.media.mediaSourceId}, media=${decision.media.mediaId}"
                         }
                         PlayTimeline.mark("auto_select_done", decision.reason)
-                        result = mediaSelector.selectAutomatically(decision.media, expectedSelection)
+                        // 同一个种子几个站都有时换成最好拿种子信息的那条 (带 .torrent / tracker, 不选裸磁力)
+                        val media = easiestTorrentOf(decision.media, mediaSelector.filteredCandidatesMedia.first().filter { it.mediaId !in config.blacklist })
+                        if (media != decision.media) logger.info { "Auto select: same torrent, took ${media.mediaId} that is easier to get the torrent info from" }
+                        result = mediaSelector.selectAutomatically(media, expectedSelection)
                         true
                     }
                 }
