@@ -56,7 +56,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Refresh
@@ -143,11 +142,11 @@ import me.him188.ani.app.domain.search.SearchSort
 import me.him188.ani.app.domain.search.SubjectSearchQuery
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
-import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.tv.tvImeVisible
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
 import me.him188.ani.app.ui.main.TvWallScaleEntry
@@ -291,6 +290,7 @@ import me.him188.ani.app.ui.lang.search_tv_results_all
 import me.him188.ani.app.ui.lang.search_tv_results_title
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_GAP
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneSearchTabRoot
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_PILL_ICON
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_PILL_ICON_GAP
@@ -314,7 +314,6 @@ import me.him188.ani.app.ui.main.touchPhoneTopInsets
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
-import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -372,6 +371,9 @@ fun TvSearchPage(
     }
     // 进页时若带初始查询 (如详情页点标签跳转) 直接落在结果态
     var showResults by rememberSaveable { mutableStateOf(state.query.hasSearchRequest()) }
+    // 下一次回输入态时直接进编辑态 (弹键盘): 手机上点结果态搜索词胶囊里的清除钮回来时置上, 进结果态即复位
+    var editOnInput by remember { mutableStateOf(false) }
+    LaunchedEffect(showResults) { if (showResults) editOnInput = false }
     // 带初始查询进入时, 结果态按返回直接退出本页 (回详情页), 想改词要点顶部搜索词文字;
     // 用户在本页手动提交过搜索后恢复"返回回输入态"
     var backGoesToInput by rememberSaveable { mutableStateOf(!state.query.hasSearchRequest()) }
@@ -536,17 +538,25 @@ fun TvSearchPage(
             applyQuery(newQuery)
         }
     }
-    // 手机上顶栏的筛选钮再点一下收起面板 (同哔哩哔哩); 电视上弹窗开着时碰不到它
-    val phoneFilterToggles = isTouchPhone()
-    // 手机上是从顶栏下面展开的面板, 画在页面最上层 (见页面根布局的末尾)
-    if (showFilterDialog && !isTouchPhone()) {
-        TvSearchFilterDialog(
-            query = filterQuery,
-            filterState = state.searchFilterState,
-            years = filterYears,
-            onConfirm = applyFilter,
-            onDismiss = { showFilterDialog = false },
-        )
+    // 手机上是从底下升起的半屏面板 (同 iOS 的 sheet, 见 TouchPhoneSearchFilterSheet), 电视上是居中弹窗
+    if (showFilterDialog) {
+        if (isTouchPhone()) {
+            TouchPhoneSearchFilterSheet(
+                query = filterQuery,
+                filterState = state.searchFilterState,
+                years = filterYears,
+                onConfirm = applyFilter,
+                onDismiss = { showFilterDialog = false },
+            )
+        } else {
+            TvSearchFilterDialog(
+                query = filterQuery,
+                filterState = state.searchFilterState,
+                years = filterYears,
+                onConfirm = applyFilter,
+                onDismiss = { showFilterDialog = false },
+            )
+        }
     }
     // 海报墙的整页底色: 卡片墙铺 Apple 灰阶的 Gray 5, 深色下 hero 态是近黑 (浅色不换色; 结果面板把自己此刻的黑度登记进来,
     // 见 TvPosterWallTone); 侧边栏展开面板同色
@@ -622,21 +632,6 @@ fun TvSearchPage(
                 .focusGroup(),
         ) {
             val modeSwapAnimated = tvContentSwapAnimated()
-            // 手机上的筛选: 从顶栏下面往下展开, 垫在顶上那一行下面 (电视是居中弹窗, 见上), 由此刻在场的那一态画 (见 LocalTouchPhoneSearchUnderTopRow)
-            val phoneFilterPanel: (@Composable () -> Unit)? = if (showFilterDialog && isTouchPhone()) {
-                {
-                    TouchPhoneSearchFilterPanel(
-                        filterQuery,
-                        state.searchFilterState,
-                        filterYears,
-                        background = railScrimColor,
-                        onConfirm = applyFilter,
-                        onDismiss = { showFilterDialog = false },
-                    )
-                }
-            } else {
-                null
-            }
             AnimatedContent(
                 targetState = showResults,
                 transitionSpec = {
@@ -656,7 +651,6 @@ fun TvSearchPage(
                 if (!modeSwapAnimated && results != showResults) return@AnimatedContent
                 // 切走的那一面淡出 500ms 期间焦点常还在它上面 (结果面板要等首页数据才送焦): 吞掉按键, 免得在看不见的候选 /
                 // 历史上按确认又提交一次、在搜索框上按确认弹出输入法 (2026-09-14 审查)
-                CompositionLocalProvider(LocalTouchPhoneSearchUnderTopRow provides phoneFilterPanel.takeIf { results == showResults }) {
                 Box(Modifier.tvSwallowKeysWhenLeaving { results != showResults }, propagateMinConstraints = true) {
                 if (results) {
                     CompositionLocalProvider(LocalTvRailEnter provides searchRailEnter) {
@@ -676,8 +670,14 @@ fun TvSearchPage(
                                 },
                                 // 点顶部的搜索词: 带着这次的词回输入态接着改
                                 onEditQuery = { showResults = false },
+                                // 手机上点搜索词胶囊里的清除钮: 清空回输入态, 直接打字 (同 iOS 搜索框的清除钮)
+                                onClearQuery = {
+                                    query = TextFieldValue("")
+                                    editOnInput = true
+                                    showResults = false
+                                },
                                 backGoesToInput = backGoesToInput,
-                                onOpenFilter = { showFilterDialog = !(phoneFilterToggles && showFilterDialog) },
+                                onOpenFilter = { showFilterDialog = true },
                                 railExitRestore = railExitRestore,
                                 gridSendInFlight = gridSendInFlight,
                             )
@@ -691,7 +691,7 @@ fun TvSearchPage(
                         suggestionsPager = suggestionsPager,
                         onSubmit = submit,
                         fieldFocusRequester = inputFieldFocus,
-                        onOpenFilter = { showFilterDialog = !(phoneFilterToggles && showFilterDialog) },
+                        onOpenFilter = { showFilterDialog = true },
                         hasFilters = state.query.hasFilters(),
                         remoteInputUrl = remoteInputUrl,
                         remotePhoneConnected = remotePhoneConnected,
@@ -700,23 +700,23 @@ fun TvSearchPage(
                         onResetRemoteAddress = { TvRemoteControl.resetAddress() },
                         onRemoveHistory = { onIntent(SearchPageIntent.RemoveHistory(it)) },
                         onClearHistory = { onIntent(SearchPageIntent.ClearHistory) },
+                        startEditing = editOnInput,
                     )
-                }
                 }
                 }
             }
         }
         // 左缘 overlay 侧边栏: 与主页/详情页完全同一实现. 本页不显示头像信息 (selfInfo = null,
         // 保留槽位使其余按钮位置不变); "搜索"项 = 回输入态改词. 手机 (isTouchPhone) 没有侧边栏, 只留左上角的返回:
-        // 照首页顶栏左边那颗圆钮的位置与样子 (见 TouchPhoneHeaderRow), 从首页点搜索进来时那一行看起来不变
+        // 照首页顶栏左边那颗圆钮的位置与样子 (见 TouchPhoneHeaderRow); 底栏「搜索」标签的最上面一页没有返回 (见 LocalTouchPhoneSearchTabRoot)
         if (isTouchPhone()) {
-            TouchPhoneGlassCircle(
+            if (!LocalTouchPhoneSearchTabRoot.current) TouchPhoneGlassCircle(
                 onClick = { navigator.popBackStack() },
                 modifier = Modifier.windowInsetsPadding(touchPhoneTopInsets)
                     .padding(start = TOUCH_PHONE_HEADER_SIDE_PADDING, top = TOUCH_PHONE_HEADER_VERTICAL_PADDING),
             ) {
                 Icon(
-                    if (LocalPlatform.current.isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Rounded.ArrowBack,
+                    platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack),
                     contentDescription = stringResource(Lang.tv_rail_back),
                 )
             }
@@ -775,6 +775,8 @@ internal fun TvSearchInputPane(
     onResetRemoteAddress: () -> Unit,
     onRemoveHistory: (String) -> Unit,
     onClearHistory: () -> Unit,
+    /** 一组合出来就在编辑态 (弹键盘), 见页面级 editOnInput. */
+    startEditing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -786,7 +788,7 @@ internal fun TvSearchInputPane(
     //
     // 为什么值得这么绕: IME 会吃掉一次返回键, 于是"从结果页退回主页"要按三下 (关键盘/回框/离开)。
     // 分两态之后, 路过搜索框不再弹键盘, 退出只要两下, 而想打字的人多按一下确认。
-    var editing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(startEditing) }
     var everEdited by remember { mutableStateOf(false) }
     var boxFocused by remember { mutableStateOf(false) }
     // 输入框是否真持焦: 进编辑态时框等它接住焦点才让位, 见框上的 canFocus
@@ -905,7 +907,7 @@ internal fun TvSearchInputPane(
         val queryColor = if (phone) phoneGlass.content else fieldContent.copy(alpha = fieldContent.alpha * queryAlpha)
         val hintColor = if (phone) phoneGlass.contentSecondary else fieldContent.copy(alpha = fieldContent.alpha * TV_SEARCH_INPUT_HINT_ALPHA)
         Row(
-            Modifier.fillMaxWidth().padding(start = if (phone) TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_GAP else 0.dp),
+            Modifier.fillMaxWidth().padding(start = if (phone && !LocalTouchPhoneSearchTabRoot.current) TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_GAP else 0.dp),
             horizontalArrangement = Arrangement.spacedBy(if (phone) TOUCH_PHONE_HEADER_GAP else TV_SEARCH_FIELD_TO_BUTTON_GAP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -972,9 +974,11 @@ internal fun TvSearchInputPane(
                         .focusRequester(editorFocus)
                         .focusProperties { canFocus = editing }
                         .onFocusChanged {
+                            // 只认「持焦 -> 失焦」: 挂上时那一下初始回调也是未持焦, 一组合出来就在编辑态 (startEditing) 时不能被它退掉
+                            val lost = editorFocused && !it.isFocused
                             editorFocused = it.isFocused
                             // 焦点被方向键带走 (走到候选项) 也算退出编辑
-                            if (!it.isFocused && editing) editing = false
+                            if (lost && editing) editing = false
                         },
                     readOnly = !editing,
                     textStyle = textStyle.copy(color = queryColor),
@@ -997,7 +1001,16 @@ internal fun TvSearchInputPane(
                         }
                     },
                 )
-                if (isHistory && values.itemCount > 0) {
+                if (phone && query.text.isNotEmpty()) {
+                    // 手机: 框里有字时最右是清除钮 (同 iOS 搜索框). 框上的 tvTouchTap 也收到这一下, 清空后照样进编辑态接着打字
+                    TouchPhoneSearchClearButton(
+                        onClear = {
+                            onQueryChange(TextFieldValue(""))
+                            editing = true
+                        },
+                        tint = hintColor,
+                    )
+                } else if (isHistory && values.itemCount > 0) {
                     TvSearchInlineClearIcon(
                         armed = clearArmed,
                         focusRequester = clearIconFocus,
@@ -1033,8 +1046,6 @@ internal fun TvSearchInputPane(
             }
         }
     }
-    // 手机上的筛选面板垫在搜索框那一行下面 (见 LocalTouchPhoneSearchUnderTopRow): 那一行挪到外面这一层, 画在面板之后
-    val underTopRow = LocalTouchPhoneSearchUnderTopRow.current
     Box(modifier.fillMaxSize().onFocusChanged { paneHasFocus = it.hasFocus }) {
         Row(
             Modifier.fillMaxSize().imePadding()
@@ -1087,7 +1098,6 @@ internal fun TvSearchInputPane(
             }
         }
         if (phone) {
-            underTopRow?.invoke()
             Box(Modifier.padding(start = TV_SEARCH_PHONE_SIDE_PAD, end = TV_SEARCH_PHONE_SIDE_PAD, top = TOUCH_PHONE_HEADER_VERTICAL_PADDING)) {
                 searchRow()
             }
@@ -1455,6 +1465,8 @@ private fun TvSearchResultsPane(
     onBackToInput: () -> Unit,
     /** 点顶部的搜索词回输入态改词. */
     onEditQuery: () -> Unit,
+    /** 手机: 点搜索词胶囊里的清除钮, 清空回输入态. */
+    onClearQuery: () -> Unit,
     backGoesToInput: Boolean,
     /** 打开筛选弹窗 (弹窗本体在页面级, 输入态共用同一个). */
     onOpenFilter: () -> Unit,
@@ -1872,8 +1884,10 @@ private fun TvSearchResultsPane(
         TvPosterWallToneSource(wallTone) { nativeState.tone }
         // 原生海报墙 (见 TvSearchNativeGrid.kt): 背景图 / hero 文字 / 网格都在原生视图里, 画在顶部行与筛选行底下
         // 筛选行 (有的话) 与错误横幅 (有的话) 的高度, 网格顶线往下让开它们
+        // 手机上不画已选筛选项那一行 (筛选只在右上「筛选」里, 选着东西时那颗钮带圆点)
+        val filtersRow = activeFilters.isNotEmpty() && !isTouchPhone()
         val wallLayout = tvSearchWallLayout(
-            hasFilters = activeFilters.isNotEmpty(),
+            hasFilters = filtersRow,
             errorTopPx = if (items.loadState.hasError) nativeErrorCardHeightPx else 0,
         )
         gridColumns = wallLayout.columns
@@ -1926,14 +1940,12 @@ private fun TvSearchResultsPane(
             landingIndex = if (wallRefocusPending) lastFocusedCard.intValue else restoreCardIndex,
         )
 
-        // 手机上的筛选面板: 盖在网格上面、垫在顶部行下面 (见 LocalTouchPhoneSearchUnderTopRow); 开着时下面那几行 (已选筛选项、错误横幅) 被它盖住, 不画
-        val underTopRow = LocalTouchPhoneSearchUnderTopRow.current
-        underTopRow?.invoke()
         // 页面从屏幕左缘铺起 (侧边栏盖在上面), 左边让开侧边栏; 手机上没有侧边栏, 顶部行排在左上角返回圆钮右边、与它竖直居中
         Column(
             Modifier.fillMaxSize().padding(
                 start = if (isTouchPhone()) {
-                    TOUCH_PHONE_HEADER_SIDE_PADDING + TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_GAP
+                    TOUCH_PHONE_HEADER_SIDE_PADDING +
+                        if (LocalTouchPhoneSearchTabRoot.current) 0.dp else TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_GAP
                 } else {
                     TvNavigationRailDefaults.CollapsedWidth + TV_SEARCH_START_PAD
                 },
@@ -1947,6 +1959,7 @@ private fun TvSearchResultsPane(
                     hasFilters = state.query.hasFilters(),
                     titleFocusRequester = titleFocusRequester,
                     onEditQuery = onEditQuery,
+                    onClearQuery = onClearQuery,
                     onOpenFilter = onOpenFilter,
                     onFallbackFocused = focus::notifyFocusFallbackSettled,
                     modifier = Modifier.graphicsLayer { alpha = 1f - nativeState.wallFade },
@@ -1970,7 +1983,7 @@ private fun TvSearchResultsPane(
 
             // 已选筛选项行 (点击取消; 超宽时吸左滚动): 占固定高度块 (上间距 + 行高 = 简介两行行距 40dp), 出现时网格顶线
             // 等量下移, hero 信息块等量压缩 —— 简介少两行, hero 态聚焦行位置不动
-            if (activeFilters.isNotEmpty() && underTopRow == null) {
+            if (filtersRow) {
                 TvSearchActiveFiltersRow(
                     filters = activeFilters,
                     onRemove = { newQuery ->
@@ -1987,7 +2000,7 @@ private fun TvSearchResultsPane(
             }
 
             // 加载出错时的错误横幅 (网格本身在原生视图里)
-            if (items.loadState.hasError && underTopRow == null) {
+            if (items.loadState.hasError) {
                 LoadErrorCard(
                     LoadError.fromCombinedLoadStates(items.loadState),
                     onRetry = { items.refresh() },
@@ -2312,7 +2325,7 @@ private fun TvSearchActiveFilterChip(
 // ============================ 筛选面板 ============================
 
 /**
- * 筛选弹窗 (电视; 手机上是从顶栏下面展开的 TouchPhoneSearchFilterPanel, 筛选项同一套 [TvSearchFilterSections]):
+ * 筛选弹窗 (电视; 手机上是半屏面板 TouchPhoneSearchFilterSheet, 选项同一套 [TvSearchFilterDraft]):
  * 排序 / 最低评分 / 各标签维度的胶囊选项. 改动先存本地 ([TvSearchFilterDraft]), 确认才应用
  * (避免每碰一个选项就触发一次搜索), 取消/返回丢弃.
  *
@@ -2567,7 +2580,7 @@ private fun TvSearchFilterSection(
 }
 
 @Composable
-private fun tvSearchSortLabel(sort: SearchSort): String = when (sort) {
+internal fun tvSearchSortLabel(sort: SearchSort): String = when (sort) {
     SearchSort.MATCH -> stringResource(Lang.exploration_search_sort_match)
     SearchSort.RANK -> stringResource(Lang.exploration_search_sort_rank)
     SearchSort.COLLECTION -> stringResource(Lang.exploration_search_sort_collection)
@@ -2575,7 +2588,7 @@ private fun tvSearchSortLabel(sort: SearchSort): String = when (sort) {
 }
 
 @Composable
-private fun tvSearchFilterKindLabel(kind: CanonicalTagKind?): String = when (kind) {
+internal fun tvSearchFilterKindLabel(kind: CanonicalTagKind?): String = when (kind) {
     CanonicalTagKind.Audience -> stringResource(Lang.exploration_search_filter_audience)
     CanonicalTagKind.Category -> stringResource(Lang.exploration_search_filter_category)
     CanonicalTagKind.Character -> stringResource(Lang.exploration_search_filter_character)

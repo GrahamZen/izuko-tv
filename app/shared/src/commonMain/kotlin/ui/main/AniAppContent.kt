@@ -51,7 +51,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SinglePaneSceneStrategy
@@ -90,6 +89,7 @@ import me.him188.ani.app.ui.download.details.MediaDetailsLazyGrid
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsScreen
 import me.him188.ani.app.ui.exploration.schedule.ScheduleScreen
 import me.him188.ani.app.ui.exploration.schedule.ScheduleViewModel
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTvOnboardingVariant
@@ -97,7 +97,9 @@ import me.him188.ani.app.ui.foundation.animation.NavigationMotionScheme
 import me.him188.ani.app.ui.foundation.animation.ProvideAniMotionCompositionLocals
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_NAV_HOLD_MILLIS
 import me.him188.ani.app.navigation.NavigationHooks
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
+import me.him188.ani.app.ui.foundation.tv.touchPhoneMainPage
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import androidx.compose.ui.graphics.Color
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
@@ -107,6 +109,7 @@ import me.him188.ani.app.ui.foundation.effects.rememberNoticeSoundPlayer
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.ifThen
+import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -313,8 +316,10 @@ private fun AniAppContentImpl(
     modifier: Modifier = Modifier,
 ) {
     // 必须传给所有 Scaffold 和 TopAppBar. 注意, 如果你不传, 你的 UI 很可能会在 macOS 不工作.
-    val windowInsetsWithoutTitleBar = ScaffoldDefaults.contentWindowInsets
-    val windowInsets = ScaffoldDefaults.contentWindowInsets
+    // 手机上推进来的页也有底栏 (见 LocalTouchPhoneBarInset): 用这两份 insets 的页面内容在底部让开它
+    val touchPhoneBar = WindowInsets(bottom = LocalTouchPhoneBarInset.current)
+    val windowInsetsWithoutTitleBar = ScaffoldDefaults.contentWindowInsets.add(touchPhoneBar)
+    val windowInsets = ScaffoldDefaults.contentWindowInsets.add(touchPhoneBar)
         .add(WindowInsets.desktopTitleBar()) // Compose 目前不支持这个所以我们要自己加上
     val navMotionScheme by rememberUpdatedState(NavigationMotionScheme.current)
 
@@ -397,6 +402,8 @@ private fun AniAppContentImpl(
         }
         onDispose { NavigationHooks.beforePush = null }
     }
+    // 手机上各标签收着的页也算在栈里: 它们的 rememberSaveable 与 ViewModel 留着 (见 TouchPhoneTabStacks)
+    val retainedRoutes = TouchPhoneTabStacks.retained(backStack)
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides (entryScrollGuard?.spec ?: LocalBringIntoViewSpec.current),
     ) {
@@ -407,13 +414,13 @@ private fun AniAppContentImpl(
             sceneStrategies = sceneStrategies,
             entryDecorators = listOf(
                 // 让每个页面各自持有 rememberSaveable 状态和 ViewModel, 出栈时一并销毁
-                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberRetainingSaveableStateHolderNavEntryDecorator(retainedRoutes),
                 // **不能用库的 rememberViewModelStoreNavEntryDecorator**: 它在"条目内容离开组合"时就
                 // 销毁 per-entry 的 ViewModelStore, 而 Nav3 里被别的页面盖住同样会离开组合 —— 于是从
                 // 详情页返回时下层页面的 VM 全是新的: 搜索词丢了 (顶部空词 + "没有找到相关条目")、
                 // 追番页 tab 回默认、焦点落点对不上、主屏的启动/更新检查每次返回都重跑 (更新气泡反复弹)。
                 // 换成按返回栈判定的实现: 只有 key 真的不在栈里了才 clear。取证与判据见那个文件。
-                rememberBackStackAwareViewModelStoreNavEntryDecorator(backStack),
+                rememberBackStackAwareViewModelStoreNavEntryDecorator(retainedRoutes),
                 // 下发"本页是不是栈顶": 页面靠它在返回时补焦点落点. **不能用页面自己的 lifecycle** ——
                 // Nav3 里被盖住的条目一直是 RESUMED, 见 LocalPageIsForeground 的文档
                 rememberPageForegroundNavEntryDecorator(backStack),
@@ -423,11 +430,11 @@ private fun AniAppContentImpl(
             // TV 详情页返回缩回列表页 hero (TvHeroZoomHandoff.Shrink): 两页都不做转场 —— 缩回那一层画在导航之上, 两页都不画,
             // 详情页立刻移出组合 (那一帧落在缩回起步前的静止图上). 三条都判: 进页转场中途出栈时 Nav3 不一定按 pop 算
             transitionSpec = {
-                if (TvHeroZoomHandoff.shrinking) EnterTransition.None togetherWith ExitTransition.None
+                if (TvHeroZoomHandoff.shrinking || TouchPhoneTabStacks.instantSwitch) EnterTransition.None togetherWith ExitTransition.None
                 else navMotionScheme.enterTransition togetherWith navMotionScheme.exitTransition
             },
             popTransitionSpec = {
-                if (TvHeroZoomHandoff.shrinking) EnterTransition.None togetherWith ExitTransition.None
+                if (TvHeroZoomHandoff.shrinking || TouchPhoneTabStacks.instantSwitch) EnterTransition.None togetherWith ExitTransition.None
                 else navMotionScheme.popEnterTransition togetherWith navMotionScheme.popExitTransition
             },
             predictivePopTransitionSpec = {
@@ -470,6 +477,7 @@ private fun AniAppContentImpl(
                     LaunchedEffect(requestedPage) {
                         val page = requestedPage ?: return@LaunchedEffect
                         currentPage = page
+                        TouchPhoneTabStacks.onMainPageChanged(page, aniNavigator)
                         MainPageRequest.pending = null
                     }
 
@@ -478,19 +486,27 @@ private fun AniAppContentImpl(
                             object : AniNavigator by it {
                                 override fun navigateMain(page: MainScreenPage, popUpTargetInclusive: NavRoutes?) {
                                     currentPage = page
+                                    TouchPhoneTabStacks.onMainPageChanged(page, aniNavigator)
                                 }
                             }
                         },
                     ) {
                         val selfInfo by vm.selfInfo.collectAsState() // not -WithLifecycle
-                        MainScreen(
-                            page = currentPage,
-                            selfInfo = selfInfo,
-                            onNavigateToPage = { currentPage = it },
-                            onNavigateToSettings = { aniNavigator.navigateSettings(it) },
-                            onNavigateToSearch = { aniNavigator.navigateSubjectSearch() },
-                            navigationLayoutType = navigationLayoutType,
-                        )
+                        // 手机底栏「搜索」标签的页面挂在主页上 (见 ProvideTouchPhoneSearchTab)
+                        ProvideTouchPhoneSearchTab(aniNavigator, windowInsets) {
+                            MainScreen(
+                                // 手机上照选中的标签 (见 touchPhoneMainPage)
+                                page = touchPhoneMainPage(currentPage, aniNavigator),
+                                selfInfo = selfInfo,
+                                onNavigateToPage = {
+                                    currentPage = it
+                                    TouchPhoneTabStacks.onMainPageChanged(it, aniNavigator)
+                                },
+                                onNavigateToSettings = { aniNavigator.navigateSettings(it) },
+                                onNavigateToSearch = { aniNavigator.navigateSubjectSearch() },
+                                navigationLayoutType = navigationLayoutType,
+                            )
+                        }
                     }
                 }
                 entry<NavRoutes.SubjectSearch> { route ->
@@ -516,6 +532,8 @@ private fun AniAppContentImpl(
                     // hero 背景本来就是不透明的, 放大过程不该有半透明的时候. 旧页照常按时长保留在下面.
                     // 其余情形与别的页面一样交叉淡入
                     metadata = NavDisplay.transitionSpec {
+                        // 手机上换标签换上来的详情页不放转场 (见 TouchPhoneTabStacks)
+                        if (TouchPhoneTabStacks.instantSwitch) return@transitionSpec EnterTransition.None togetherWith ExitTransition.None
                         val contentKey = targetState.entries.lastOrNull()?.contentKey
                         val target = contentKey?.let { subjectDetailTarget(it) }
                         // TV 叠放布局下判定已在入栈前做过 (放大的那种根本不走转场), 这里只看会话在不在, 不再新建
@@ -710,6 +728,8 @@ private fun AniAppContentImpl(
                         onClickLogin = { },
                         onNavigateCacheDetail = { aniNavigator.navigateCacheDetails(it) },
                         modifier = Modifier.fillMaxSize(),
+                        // 手机上底栏在这一页上照样在, 列表在底部让开它 (见 LocalTouchPhoneBarInset; 别处为 0, 同默认)
+                        windowInsets = AniWindowInsets.forPageContent().add(touchPhoneBar),
                         navigationIcon = {
                             BackNavigationIconButton(
                                 {

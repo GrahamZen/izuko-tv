@@ -13,8 +13,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class TouchPhoneNoticeRouteTest {
-    private fun step(open: Boolean, reopened: Boolean = false, inStack: Boolean, onTop: Boolean = inStack, pushed: Boolean) =
-        touchPhoneNoticeRouteStep(open, reopened, inStack, onTop, pushed)
+    private fun step(
+        open: Boolean,
+        reopened: Boolean = false,
+        inStack: Boolean,
+        onTop: Boolean = inStack,
+        pushed: Boolean,
+        inOtherTab: Boolean = false,
+    ) = touchPhoneNoticeRouteStep(open, reopened, inStack, onTop, pushed, inOtherTab)
 
     @Test
     fun `opening pushes the page once`() {
@@ -63,5 +69,21 @@ class TouchPhoneNoticeRouteTest {
     @Test
     fun `closed and not in stack does nothing`() {
         assertEquals(TouchPhoneNoticeRouteStep(TouchPhoneNoticeRouteAction.None, pushed = false), step(open = false, inStack = false, pushed = false))
+    }
+
+    @Test
+    fun `page kept in another tab is neither closed nor pushed again`() {
+        assertEquals(
+            TouchPhoneNoticeRouteStep(TouchPhoneNoticeRouteAction.None, pushed = true),
+            step(open = true, inStack = false, pushed = true, inOtherTab = true),
+        )
+    }
+
+    @Test
+    fun `opening again on another tab pushes it onto that tab`() {
+        assertEquals(
+            TouchPhoneNoticeRouteStep(TouchPhoneNoticeRouteAction.Push, pushed = true),
+            step(open = true, reopened = true, inStack = false, pushed = true, inOtherTab = true),
+        )
     }
 }

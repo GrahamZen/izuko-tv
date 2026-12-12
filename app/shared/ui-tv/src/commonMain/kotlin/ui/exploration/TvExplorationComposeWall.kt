@@ -489,6 +489,8 @@ internal fun TvExplorationComposeWall(
                     .graphicsLayer { translationY = -phoneScrolled() },
                 pull = carouselPull,
                 alpha = { surface.carouselAlpha() * (1f - mode.value) },
+                // 长按中间那张出系统菜单时, 点预览同点它 (进这一部的详情页)
+                onOpen = { currentListener.onHeroButtonClick(0) },
             )
             TouchPhoneCarouselHeaderSync({ surface.scrolledPx }, padCarouselHeightPx)
             // 下拉刷新的转圈: 首页顶栏下面、轮播卡片上面拉开的那一截里

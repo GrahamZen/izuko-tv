@@ -9,13 +9,16 @@
 
 package me.him188.ani.app.ui.subject.details.layout
 
+import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_GAP
+import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_SIDE_PADDING
+import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
+import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +32,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -91,7 +93,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -134,30 +135,46 @@ import me.him188.ani.app.ui.subject.renderSubjectSeason
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import me.him188.ani.app.ui.main.touchPhoneTopInsets
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Groups
+import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenu
+import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenuItem
+import me.him188.ani.app.ui.together.TvTogetherEntry
+import me.him188.ani.app.ui.main.TouchPhoneGlassCircle
+import me.him188.ani.app.ui.main.rememberTouchPhoneShareText
+import me.him188.ani.app.ui.foundation.session.TV_IOS_BACK_CIRCLE
+import me.him188.ani.app.ui.foundation.session.TV_IOS_BACK_TOUCH
+import me.him188.ani.app.ui.lang.touch_phone_more
+import me.him188.ani.app.ui.lang.touch_phone_share
+import me.him188.ani.app.ui.lang.watch_together_title
+import me.him188.ani.app.ui.lang.comment_open_in_bangumi
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * 手机上 (isTouchPhone) 详情页的头部与跟着滚动出来的两条 (照 iPhone 设计稿方案 1, 平板版见 SubjectDetailsPadPage 的 TvPadDetailsHeader):
+ * 手机上 (isTouchPhone) 详情页的头部与跟着滚动出来的顶栏 (照 iPhone 设计稿方案 1, 平板版见 SubjectDetailsPadPage 的 TvPadDetailsHeader):
  *
  * - 底 ([TvPhoneDetailsBackdrop], 不随列表滚): 竖版封面铺满屏宽 (整张不裁, 高 = 宽 ÷ 封面宽高比) 钉在页顶, 下半截羽化进整屏的渐变底
  *   (同一张封面糊到只剩颜色); 内容滚上来盖住的那截封面羽化糊掉、压暗, 没盖住的照旧清晰。
  *   列表停在顶上往下拉: 内容跟手往下走, 糊掉的那截与下半截的羽化跟着退开; 拉到整张封面露全 (标题排在封面下面) 是停靠位,
  *   过了它松手就停在那里, 往回推收回 ([TvPhoneDetailsChromeState.revealPx], 列表的拉过头见 rememberTvTouchDetentOverscroll)。
- * - 头部: 标题、另一个名字、季度与连载、一行评分居中压在封面下半截; 一颗满宽的「开始观看 / 继续观看第几话」, 下面一排等分的小按钮
- *   (收藏状态、下载、在 Bangumi 打开、反馈); 简介三行带「展开」, 点了原地展开全文 (连同别名、放送日期与话数), 末尾「收起」;
+ * - 头部: 标题、另一个名字、季度与连载、一行评分居中压在封面下半截; 一颗满宽的「开始观看 / 继续观看第几话」, 下面一排收藏状态与下载;
+ *   简介三行带「展开」, 点了原地展开全文 (连同别名、放送日期与话数), 末尾「收起」;
  *   标签至多两行, 放不下时末行最后是「更多标签」, 点了原地展开全部, 末尾「收起」。
- * - 往下滑: 标题滑进顶上那条下面时, 顶上出一条带标题的栏 (返回键仍是页面左上角那颗); 主按钮滑出去以后, 屏底钉一条「继续观看 + 收藏」。
- *   两条的底是页面底下那层在栏所在位置的那一截 (同一张底的磨砂一块, 见 [TvPhoneDetailsBarBackdrop]), 挨着内容的边羽化。
+ * - 往下滑: 标题滑进顶上那条下面时, 顶上出一条带标题的栏 (返回键仍是页面左上角那颗)。栏的底是页面底下那层在栏所在位置的那一截
+ *   (同一张底的磨砂一块, 见 [TvPhoneDetailsBarBackdrop]), 挨着内容的边羽化。屏底是底栏与常驻条 (推进来的页上照样在, 见 TouchPhoneChromeHost)。
+ * - 右上角: 投屏, 与「更多」([TvPhoneDetailsMoreButton]: 分享、一起看、在 Bangumi 打开、反馈)。
  */
 
 /**
- * 头部里两样东西的下缘离头部顶多远 (px): 顶栏与屏底那条按它们什么时候滑出去显隐; [revealPx] = 往下拉到整张封面露全要拉多少 (停靠位,
+ * 头部里标题的下缘离头部顶多远 (px): 顶栏按它什么时候滑出去显隐; [revealPx] = 往下拉到整张封面露全要拉多少 (停靠位,
  * 见 [tvPhoneDetailsRevealPx])。头部量好写进来。
  */
 @Stable
 internal class TvPhoneDetailsChromeState {
     var titleBottomPx by mutableIntStateOf(Int.MAX_VALUE)
-    var primaryBottomPx by mutableIntStateOf(Int.MAX_VALUE)
     var revealPx by mutableFloatStateOf(0f)
 }
 
@@ -180,7 +197,6 @@ internal fun TvPhoneDetailsHeader(
     onPlay: (episodeId: Int) -> Unit,
     onClickLogin: () -> Unit,
     onClickTag: (Tag) -> Unit,
-    onClickOpenExternal: () -> Unit,
     onClickCache: (() -> Unit)?,
     chrome: TvPhoneDetailsChromeState,
     modifier: Modifier = Modifier,
@@ -214,19 +230,11 @@ internal fun TvPhoneDetailsHeader(
                 uiState,
                 onPlay,
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth()
-                    .graphicsLayer { alpha = actionsAlpha }
-                    .onGloballyPositioned { chrome.primaryBottomPx = it.bottomInHeader() },
+                    .graphicsLayer { alpha = actionsAlpha },
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).graphicsLayer { alpha = actionsAlpha }) {
                 TvPhoneCollectAction(state, info, uiState, selfInfo, onClickLogin, compact = false, Modifier.weight(1f))
                 onClickCache?.let { TvPhoneSmallAction(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), it) }
-                TvPhoneSmallAction(Icons.AutoMirrored.Outlined.OpenInNew, "Bangumi", onClickOpenExternal)
-                // 反馈: 标题 logo 不对 / 对应的作品不对 (见 TvSubjectFeedbackDialog)
-                var feedbackOpen by remember { mutableStateOf(false) }
-                TvPhoneSmallAction(Icons.Outlined.Feedback, stringResource(Lang.subject_details_tv_feedback)) { feedbackOpen = true }
-                if (feedbackOpen) {
-                    TvSubjectFeedbackDialog(info.subjectId, info.displayName, info.name) { feedbackOpen = false }
-                }
             }
             TvPhoneDetailsSummary(
                 displaySummary,
@@ -653,50 +661,59 @@ private fun TvPhoneDetailsTags(tags: List<Tag>, onClickTag: (Tag) -> Unit, modif
 }
 
 /**
- * 跟着滚动出来的两条, 压在详情页内容上面: 标题滑进顶上那条下面以后出一条带 [info] 标题的栏 (返回键仍是页面左上角那颗, 压在它上面);
- * 主按钮滑出去以后屏底钉一条 [bottomBar]。[listState] 是详情页的列表 (头部是第一项)。两条的底见 [TvPhoneDetailsBarBackdrop]。
+ * 跟着滚动出来的顶栏, 压在详情页内容上面: 标题滑进顶上那条下面以后出一条带 [info] 标题的栏 (返回键仍是页面左上角那颗, 压在它上面)。
+ * [listState] 是详情页的列表 (头部是第一项)。栏的底见 [TvPhoneDetailsBarBackdrop]。
  */
 @Composable
 internal fun TvPhoneDetailsChrome(
     listState: LazyListState,
     chrome: TvPhoneDetailsChromeState,
     info: SubjectInfo,
-    bottomBar: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val topBarPx = with(density) { (TV_PHONE_DETAILS_TOP_BAR_HEIGHT).roundToPx() }
     val scrolledPx = { if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset }
     val barScrolled = { scrolledPx().toFloat() }
     val showTop by remember(chrome) { derivedStateOf { scrolledPx() > chrome.titleBottomPx - topBarPx } }
-    val showBottom by remember(chrome) { derivedStateOf { scrolledPx() > chrome.primaryBottomPx - topBarPx } }
+    // 系统画顶栏时 (iPhone iOS 26 起) 标题也交给它 (见 TvPhoneDetailsTopTitle), 这里只画栏的底
+    val nativeTitle = touchPhoneNativeTopBar()
+    if (nativeTitle) {
+        val subjectId = info.subjectId
+        val title = info.tvTitle()
+        LaunchedEffect(showTop, subjectId, title) {
+            if (showTop) {
+                TvPhoneDetailsTopTitle.current = subjectId to title
+            } else if (TvPhoneDetailsTopTitle.current?.first == subjectId) {
+                TvPhoneDetailsTopTitle.current = null
+            }
+        }
+        DisposableEffect(subjectId) {
+            onDispose { if (TvPhoneDetailsTopTitle.current?.first == subjectId) TvPhoneDetailsTopTitle.current = null }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageWidth = constraints.maxWidth
         val pageHeight = constraints.maxHeight
         AnimatedVisibility(showTop, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
             Box(Modifier.fillMaxWidth()) {
-                TvPhoneDetailsBarBackdrop(info, barScrolled, pageWidth, pageHeight, atBottom = false, Modifier.matchParentSize())
+                TvPhoneDetailsBarBackdrop(info, barScrolled, pageWidth, pageHeight, Modifier.matchParentSize())
                 Box(Modifier.fillMaxWidth().windowInsetsPadding(touchPhoneTopInsets).height(TV_PHONE_DETAILS_TOP_BAR_HEIGHT)) {
-                    Text(
-                        info.tvTitle(),
-                        Modifier.align(Alignment.Center).padding(horizontal = 64.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(
-            showBottom,
-            Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { it / 2 },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(200)) { it / 2 },
-        ) {
-            Box(Modifier.fillMaxWidth()) {
-                TvPhoneDetailsBarBackdrop(info, barScrolled, pageWidth, pageHeight, atBottom = true, Modifier.matchParentSize())
-                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    bottomBar()
+                    if (!nativeTitle) {
+                        // 同 iOS 导航栏的标题: 与两边按钮一条中线 (按钮在这条栏里竖着居中), 17 半粗, 两边让开一样宽 (按宽的右边算) 保持居中
+                        Box(
+                            Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = TV_PHONE_DETAILS_TOP_TITLE_INSET),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                info.tvTitle(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -704,9 +721,9 @@ internal fun TvPhoneDetailsChrome(
 }
 
 /**
- * 顶栏 / 屏底那条 ([atBottom]) 的底: 页面底下那层 ([TvPhoneDetailsBackdrop], 整页 [pageWidth] × [pageHeight] px, 列表滚过 [scrolled])
- * 在栏所在位置的那一截, 再轻压一层暗 —— 栏像是同一张底的磨砂一块, 颜色跟着封面走, 内容从栏底下滚过被挡住; 挨着内容的那条边
- * 羽化 [TV_PHONE_DETAILS_BAR_FEATHER], 不画硬边。没有封面时是页面底色。
+ * 顶栏的底: 页面底下那层 ([TvPhoneDetailsBackdrop], 整页 [pageWidth] × [pageHeight] px, 列表滚过 [scrolled]) 在栏所在位置的那一截,
+ * 再轻压一层暗 —— 栏像是同一张底的磨砂一块, 颜色跟着封面走, 内容从栏底下滚过被挡住; 下边羽化 [TV_PHONE_DETAILS_BAR_FEATHER],
+ * 不画硬边。没有封面时是页面底色。
  */
 @Composable
 private fun TvPhoneDetailsBarBackdrop(
@@ -714,7 +731,6 @@ private fun TvPhoneDetailsBarBackdrop(
     scrolled: () -> Float,
     pageWidth: Int,
     pageHeight: Int,
-    atBottom: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val pageColor = AniThemeDefaults.pageContentBackgroundColor
@@ -727,39 +743,19 @@ private fun TvPhoneDetailsBarBackdrop(
             .drawWithContent {
                 drawContent()
                 drawRect(dim)
-                val edge = if (atBottom) {
-                    Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = featherPx)
-                } else {
-                    Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - featherPx, endY = size.height)
-                }
+                val edge = Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - featherPx, endY = size.height)
                 drawRect(edge, blendMode = BlendMode.DstIn)
             }
             .background(pageColor)
-            // 按整页量、对齐整页的位置摆 (顶栏贴页顶, 屏底那条贴页底), 只露出栏这一截
+            // 按整页量、贴页顶摆, 只露出栏这一截
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(Constraints.fixed(pageWidth, pageHeight))
                 layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place(0, if (atBottom) constraints.maxHeight - pageHeight else 0)
+                    placeable.place(0, 0)
                 }
             },
     ) {
         TvPhoneDetailsBackdrop(info, scrolled, onCoverImageSuccess = {})
-    }
-}
-
-/** 屏底那条: 主按钮 + 收藏。 */
-@Composable
-internal fun TvPhoneDetailsBottomActions(
-    state: SubjectDetailsState,
-    info: SubjectInfo,
-    uiState: SubjectDetailsUiState,
-    selfInfo: SelfInfoUiState,
-    onPlay: (episodeId: Int) -> Unit,
-    onClickLogin: () -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TvPhonePlayButton(state, uiState, onPlay, Modifier.weight(1f))
-        TvPhoneCollectAction(state, info, uiState, selfInfo, onClickLogin, compact = true, Modifier.width(TV_PHONE_DETAILS_COMPACT_WIDTH))
     }
 }
 
@@ -800,3 +796,92 @@ private val TV_PHONE_DETAILS_BAR_FEATHER = 16.dp
 private val TV_PHONE_DETAILS_TOP_BAR_HEIGHT = 80.dp
 
 private const val TV_PHONE_DETAILS_SUMMARY_LINES = 3
+
+/** 顶栏标题两边让开的宽 (两边一样, 标题居中): 按宽的右边算 —— 屏边、投屏与更多那一组 (两颗加组内留白)、再空一档。 */
+private val TV_PHONE_DETAILS_TOP_TITLE_INSET = TOUCH_PHONE_HEADER_SIDE_PADDING + TOUCH_PHONE_HEADER_ITEM * 2 + 4.dp + TOUCH_PHONE_HEADER_GAP
+
+/**
+ * 详情页往下滚过头部的番名时顶栏中间写的番名, 系统画顶栏时交给它 (见 TouchPhoneNativeTopBarHost): 条目 id 与番名; 没有为 null。
+ * 由那一页的顶栏 ([TvPhoneDetailsChrome]) 写, 离开时撤掉自己的那一份。
+ */
+internal object TvPhoneDetailsTopTitle {
+    var current: Pair<Int, String>? by mutableStateOf(null)
+}
+
+/**
+ * 详情页右上角的「更多」交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost), 系统那颗被点了写这里, 页面照它弹出菜单。
+ */
+internal object TvPhoneDetailsMoreRequest {
+    var open by mutableStateOf(false)
+}
+
+/**
+ * 详情页右上角的「更多」(同 iOS 顶栏的「⋯」, 次要的动作收在这里): 分享 (名字与 Bangumi 链接)、一起看、在 Bangumi 打开 ([onClickOpenExternal])、
+ * 反馈 (标题 logo 不对 / 对应的作品不对, 见 TvSubjectFeedbackDialog)。菜单从这颗下面贴着弹出。
+ * [drawButton] 为 false 时 (这一颗由系统画) 只留同样大小的空位给菜单当锚点, 系统那颗被点了见 [TvPhoneDetailsMoreRequest]。
+ */
+@Composable
+internal fun TvPhoneDetailsMoreButton(
+    info: SubjectInfo,
+    onClickOpenExternal: () -> Unit,
+    drawButton: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var feedbackOpen by remember { mutableStateOf(false) }
+    if (feedbackOpen) {
+        TvSubjectFeedbackDialog(info.subjectId, info.displayName, info.name) { feedbackOpen = false }
+    }
+    val share = rememberTouchPhoneShareText()
+    val shareText = "${info.displayName} https://bgm.tv/subject/${info.subjectId}"
+    val close = { TvPhoneDetailsMoreRequest.open = false }
+    Box(modifier) {
+        if (drawButton) {
+            TouchPhoneGlassCircle(
+                onClick = { TvPhoneDetailsMoreRequest.open = true },
+                size = TV_IOS_BACK_CIRCLE,
+                touchSize = TV_IOS_BACK_TOUCH,
+                onClickLabel = stringResource(Lang.touch_phone_more),
+            ) {
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = null)
+            }
+        } else {
+            Spacer(Modifier.size(TV_IOS_BACK_TOUCH))
+        }
+        AniDropdownMenu(expanded = TvPhoneDetailsMoreRequest.open, onDismissRequest = close) {
+            AniDropdownMenuItem(
+                text = { Text(stringResource(Lang.touch_phone_share)) },
+                onClick = {
+                    close()
+                    share(shareText)
+                },
+                trailingIcon = { Icon(Icons.Rounded.IosShare, contentDescription = null) },
+            )
+            AniDropdownMenuItem(
+                text = { Text(stringResource(Lang.watch_together_title)) },
+                onClick = {
+                    close()
+                    TvTogetherEntry.open()
+                },
+                trailingIcon = { Icon(Icons.Rounded.Groups, contentDescription = null) },
+            )
+            AniDropdownMenuItem(
+                text = { Text(stringResource(Lang.comment_open_in_bangumi)) },
+                onClick = {
+                    close()
+                    onClickOpenExternal()
+                },
+                trailingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+            )
+            AniDropdownMenuItem(
+                text = { Text(stringResource(Lang.subject_details_tv_feedback)) },
+                onClick = {
+                    close()
+                    feedbackOpen = true
+                },
+                trailingIcon = { Icon(Icons.Outlined.Feedback, contentDescription = null) },
+            )
+        }
+    }
+    // 离开详情页时收起 (系统那颗被点过、菜单还开着时换了页)
+    DisposableEffect(Unit) { onDispose { close() } }
+}

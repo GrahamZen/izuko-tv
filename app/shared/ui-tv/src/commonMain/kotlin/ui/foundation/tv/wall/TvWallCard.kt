@@ -272,7 +272,10 @@ internal fun TvWallCard(
     )
     val coverBounds = remember { CoverBounds() }
     val currentLongPress by rememberUpdatedState(onLongPress)
-    val longPress: (() -> Unit)? = if (onLongPress != null) ({ currentLongPress?.invoke(coverBounds.rect(style.gapPx.toFloat())) }) else null
+    // iPhone (iOS 26 起) 长按出系统的菜单: 卡片登记自己, 不认长按 (见 TvWallCardSystemMenu)
+    val systemMenu = onLongPress != null && card?.subjectId != null && TvWallCardSystemMenu.enabled
+    if (systemMenu && card != null) TvWallCardSystemMenuEntry(card, { coverBounds.rect(style.gapPx.toFloat()) }, style.cornerPx, onClick)
+    val longPress: (() -> Unit)? = if (onLongPress != null && !systemMenu) ({ currentLongPress?.invoke(coverBounds.rect(style.gapPx.toFloat())) }) else null
     val interactionSource = remember { MutableInteractionSource() }
     val cardWidth = with(density) { style.cardWidthPx.toDp() }
     val cardHeight = with(density) { style.cardHeightPx.toDp() }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
@@ -37,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isIos
 
 /**
  * app 根部唯一的交互解决对话框 host. 消费 [WebSessionManager.interactiveUi].
@@ -76,7 +79,7 @@ fun InteractiveSolveDialog(ui: InteractiveSolveUi) {
                     Row(modifier = Modifier.align(Alignment.CenterStart)) {
                         IconButton(onClick = ui.onDismiss) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                imageVector = if (currentPlatform().isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Outlined.ArrowBack,
                                 contentDescription = "返回",
                                 tint = Color.White,
                             )

@@ -65,6 +65,7 @@ import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tablet_drive_episode
 import me.him188.ani.app.ui.lang.tablet_drive_episode_separator
@@ -333,7 +334,7 @@ internal fun TabletDrivePickFrame(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.canGoUp) {
                     IconButton(onClick = { state.up() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Lang.tablet_drive_pick_up))
+                        Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.tablet_drive_pick_up))
                     }
                 }
                 Column(Modifier.weight(1f)) {

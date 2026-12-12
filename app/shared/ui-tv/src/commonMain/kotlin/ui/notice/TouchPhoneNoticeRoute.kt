@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.combine
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 
 /**
  * 手机上 (isTouchPhone) 通知中心是页面导航里的一页 ([NavRoutes.Notices]), 同详情页、设置那样推进来退出去 (iOS 上横滑进出、能右滑返回);
@@ -28,7 +29,8 @@ import me.him188.ani.app.navigation.NavRoutes
  * - 推进来过、这一页被退掉了 (左上返回、返回键、右滑): 记成关掉;
  * - 又打开了一次 (横幅上点了, 换签、换到哪一条), 这一页上面压着别的页面: 退回到这一页;
  * - 关掉了、栈里还有这一页 (别处调了 close, 如通知里点了「自动更新」): 退掉它, 上面压着别的页面时连同上面的一起退;
- * - 栈里有这一页但没打开 (进程重建后恢复出来的返回栈): 退掉。
+ * - 栈里有这一页但没打开 (进程重建后恢复出来的返回栈): 退掉;
+ * - 手机上换了标签, 这一页收在别的标签那一叠里 (见 TouchPhoneTabStacks): 不算退掉, 切回去还在; 在这个标签上又打开了一次, 推进这一叠。
  * 从一条通知跳去的页面压在这一页上面, 返回就回到通知 (不像弹窗那样先收起、回来再重新打开)。由 [TvNoticeHost] 在手机上挂着。
  */
 @Composable
@@ -37,14 +39,17 @@ internal fun TouchPhoneNoticeRouteSync(navigator: AniNavigator) {
         navigator.awaitBackStack()
         var pushed = false
         var last: TvNoticeDialogState? = null
-        combine(TvNotices.dialog, snapshotFlow { navigator.backStack.toList() }) { state, stack -> state to stack }
-            .collect { (state, stack) ->
+        // 导航栈, 与别的标签收着的页 (见 TouchPhoneTabStacks.retained)
+        val stacks = snapshotFlow { navigator.backStack.toList().let { it to TouchPhoneTabStacks.retained(it).drop(it.size) } }
+        combine(TvNotices.dialog, stacks) { state, (stack, otherTabs) -> Triple(state, stack, otherTabs) }
+            .collect { (state, stack, otherTabs) ->
                 val step = touchPhoneNoticeRouteStep(
                     open = state != null,
                     reopened = state != null && state !== last,
                     inStack = stack.any { it is NavRoutes.Notices },
                     onTop = stack.lastOrNull() is NavRoutes.Notices,
                     pushed = pushed,
+                    inOtherTab = otherTabs.any { it is NavRoutes.Notices },
                 )
                 last = state
                 pushed = step.pushed
@@ -66,10 +71,23 @@ internal data class TouchPhoneNoticeRouteStep(val action: TouchPhoneNoticeRouteA
 
 /**
  * [TouchPhoneNoticeRouteSync] 的一步: [open] 通知开着, [reopened] 这一下是新打开的一次 (状态换了), [inStack] / [onTop] 通知那一页在返回栈里 / 在栈顶,
- * [pushed] 之前推进来过 (还没退掉). 返回要做的事与新的 [TouchPhoneNoticeRouteStep.pushed]。
+ * [pushed] 之前推进来过 (还没退掉), [inOtherTab] 这一页收在手机上别的标签那一叠里. 返回要做的事与新的 [TouchPhoneNoticeRouteStep.pushed]。
  */
-internal fun touchPhoneNoticeRouteStep(open: Boolean, reopened: Boolean, inStack: Boolean, onTop: Boolean, pushed: Boolean): TouchPhoneNoticeRouteStep =
+internal fun touchPhoneNoticeRouteStep(
+    open: Boolean,
+    reopened: Boolean,
+    inStack: Boolean,
+    onTop: Boolean,
+    pushed: Boolean,
+    inOtherTab: Boolean,
+): TouchPhoneNoticeRouteStep =
     when {
+        // 打开了、栈里没有, 收在别的标签里: 换了标签, 不算退掉; 在这个标签上又打开了一次, 推进这一叠
+        open && !inStack && inOtherTab -> if (reopened) {
+            TouchPhoneNoticeRouteStep(TouchPhoneNoticeRouteAction.Push, pushed = true)
+        } else {
+            TouchPhoneNoticeRouteStep(TouchPhoneNoticeRouteAction.None, pushed = pushed)
+        }
         // 打开了、栈里没有: 第一次就推进来; 推进来过又不在了, 是用户把这一页退掉了
         open && !inStack -> if (!pushed) {
             TouchPhoneNoticeRouteStep(TouchPhoneNoticeRouteAction.Push, pushed = true)

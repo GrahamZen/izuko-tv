@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.foundation.tv.wall
 
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneScrollToTopEffect
+import me.him188.ani.app.ui.main.TouchPhoneCollectionScrollReport
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -158,6 +160,10 @@ internal fun TvWallRowsList(
     val metrics = surface.metrics
     val transitions = LocalThemeSettings.current.visualEffects.transitions
     val timeline = surface.timeline
+    // 手机上再点一下已选中的标签: 列表滚回顶上
+    TouchPhoneScrollToTopEffect { surface.scrollToTop() }
+    // 手机追番页 (追更那几行): 滚了多少报给外壳, 顶上一行后面的模糊照它淡入
+    TouchPhoneCollectionScrollReport { surface.scrolledPx }
 
     // 进页恢复 / 页面给的恢复: 列表回到存着的停位 (数据到了才排得出来)
     LaunchedEffect(surface, items.isNotEmpty(), surface.restoreRequest) {
@@ -965,6 +971,15 @@ internal open class TvWallRowsSurface(
             stayInPlace = true
             setHeroActive(false, animated = true)
         }
+    }
+
+    /**
+     * 手机上再点一下已选中的标签 (见 TouchPhoneScrollToTopEffect): 列表滚回顶上; 在 hero 态里先照触屏的规矩退出
+     * (探索页第一排回轮播, 见 [exitHeroToTop]).
+     */
+    fun scrollToTop() {
+        if (timeline.active) exitHeroInPlace()
+        scrollTo(0, TvScrollSpring.Far)
     }
 
     /** 触屏上退出 hero 态时另走的路 (探索页: 第一排回轮播); 返回 true = 接了. */

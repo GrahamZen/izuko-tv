@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.luminance
@@ -48,7 +48,6 @@ import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
-import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_remote_not_connected
@@ -56,7 +55,6 @@ import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_phone_web_console_help
 import me.him188.ani.app.ui.lang.touch_phone_web_console_reload
 import me.him188.ani.app.ui.lang.tv_rail_back
-import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -93,7 +91,7 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
         TouchPhoneHeaderRow(Modifier.windowInsetsPadding(touchPhoneTopInsets)) {
             TouchPhoneGlassCircle(onClick = { if (controller.canGoBack) controller.goBack() else close() }) {
                 Icon(
-                    if (LocalPlatform.current.isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Rounded.ArrowBack,
+                    platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack),
                     contentDescription = stringResource(Lang.tv_rail_back),
                 )
             }

@@ -54,18 +54,24 @@ object TranslatedPages {
     }
 
     private val lock = SynchronizedObject()
-    private val titlesByUrl = object : LinkedHashMap<String, List<String>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?): Boolean = size > MAX_REMEMBERED
-    }
+
+    /** 最近用过的在最后 (读写时挪到最后), 超过 [MAX_REMEMBERED] 条丢最前面的; LinkedHashMap 在 iOS 上不能继承, 不用 removeEldestEntry */
+    private val titlesByUrl = LinkedHashMap<String, List<String>>()
 
     /** 记下地址 [url] 的条目页标题 */
     fun remember(url: String, titles: List<String>) {
         if (titles.isEmpty()) return
-        synchronized(lock) { titlesByUrl[url] = titles }
+        synchronized(lock) {
+            titlesByUrl.remove(url)
+            titlesByUrl[url] = titles
+            while (titlesByUrl.size > MAX_REMEMBERED) titlesByUrl.remove(titlesByUrl.keys.first())
+        }
     }
 
     /** 记下的地址 [url] 的条目页标题; 没记过为 `null` */
-    fun titlesOf(url: String): List<String>? = synchronized(lock) { titlesByUrl[url] }
+    fun titlesOf(url: String): List<String>? = synchronized(lock) {
+        titlesByUrl.remove(url)?.also { titlesByUrl[url] = it }
+    }
 
     private const val MAX_REMEMBERED = 256
 

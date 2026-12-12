@@ -32,7 +32,7 @@ fun BackNavigationIconButton(
 
     TopAppBarActionButton(onNavigateBack, modifier) {
         Icon(
-            Icons.AutoMirrored.Outlined.ArrowBack,
+            platformBackIcon(Icons.AutoMirrored.Outlined.ArrowBack),
             null,
         )
     }

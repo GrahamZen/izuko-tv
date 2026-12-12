@@ -9,6 +9,12 @@
 
 package me.him188.ani.app.ui.exploration
 
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenuEntry
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -334,6 +340,7 @@ internal fun TvPhoneCarouselLayer(
     modifier: Modifier = Modifier,
     pull: () -> Float = { 0f },
     alpha: () -> Float = { 1f },
+    onOpen: (() -> Unit)? = null,
 ) {
     val animated = LocalThemeSettings.current.visualEffects.transitions
     val wallColor = MaterialTheme.colorScheme.background
@@ -460,6 +467,8 @@ internal fun TvPhoneCarouselLayer(
             stripSlots[0] += phoneCarouselStep(stripSlots[1], selected, count, 0f)
             stripSlots[1] = selected
         }
+        // 中间那张在窗口里的位置 (长按出系统菜单时现取, 见下)
+        val centerCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
         val shown = mutableSetOf<Int>()
         val rels = PHONE_CAROUSEL_STRIP_SLOTS.filter { rel ->
             count > 0 && shown.add(indexOf(rel)) && (rel == 0 || strip != null)
@@ -471,8 +480,32 @@ internal fun TvPhoneCarouselLayer(
             if (cover == null && (rel != 0 || sourceImage == null)) continue
             val image = if (cover != null) imageOf(cover) else sourceImage
             key(slot) {
-                PhoneCarouselCard(image, rel, geometry, { offset }, pull, animated, Modifier.zIndex((PHONE_CAROUSEL_STRIP_REACH + 1 - abs(rel)).toFloat()))
+                PhoneCarouselCard(
+                    image, rel, geometry, { offset }, pull, animated, Modifier.zIndex((PHONE_CAROUSEL_STRIP_REACH + 1 - abs(rel)).toFloat()),
+                    onPlaced = if (rel == 0) ({ centerCoordinates[0] = it }) else null,
+                )
             }
+        }
+        // 中间那张同海报卡一样长按出系统的菜单 (iPhone, 见 TvWallCardSystemMenu); 点预览同点它 ([onOpen])。轮播淡没时不认.
+        // 预览上的大图就是卡上画着的那张横图 (不给竖封面); 竖封面裁的、要打码的不给, 预览只用卡片那一块的快照
+        val centerCover = strip?.at(0)
+        val centerId = centerCover?.subjectId ?: source?.text?.subjectId
+        if (onOpen != null && centerId != null && count > 0) {
+            val text = source?.text?.takeIf { it.subjectId == centerId }
+            TvWallCardSystemMenuEntry(
+                card = TvNativeCard(
+                    imageUrl = center?.takeIf { it.landscape && !it.obscure && it.subjectId == centerId }?.url,
+                    title = text?.title.orEmpty(),
+                    subtitle = text?.meta?.joinToString("") { it.text }?.takeIf { it.isNotBlank() },
+                    subjectId = centerId,
+                ),
+                cover = {
+                    val coordinates = centerCoordinates[0]?.takeIf { it.isAttached }
+                    if (coordinates == null || alpha() < 0.5f) Rect.Zero else coordinates.boundsInWindow()
+                },
+                cornerPx = geometry.corner,
+                onClick = onOpen,
+            )
         }
         // 卡片下面: 标题、信息、圆点
         Column(
@@ -519,6 +552,8 @@ private fun PhoneCarouselCard(
     pull: () -> Float,
     animated: Boolean,
     modifier: Modifier = Modifier,
+    /** 卡片画在哪 (挪到位、缩放之后的位置; 中间那张长按出系统菜单时按它找, 见 TvWallCardSystemMenuEntry); null = 不记。 */
+    onPlaced: ((LayoutCoordinates) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     Box(
@@ -535,6 +570,8 @@ private fun PhoneCarouselCard(
                 shape = RoundedCornerShape(geometry.corner)
                 clip = true
             }
+            // 记位置要在挪到位 (offset) 之后: 写在前面量到的是挪动之前、轮播那一层左上角的框
+            .then(if (onPlaced != null) Modifier.onGloballyPositioned(onPlaced) else Modifier)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = PHONE_CAROUSEL_PLACEHOLDER_ALPHA)),
     ) {
         if (image != null) {
@@ -665,6 +702,7 @@ internal fun TouchPhoneCarouselHeaderSync(scrolledPx: () -> Int, carouselHeightP
         snapshotFlow { scrolledPx() }.collect { scrolled ->
             val start = carouselHeightPx - headerPx - fadePx
             scrim.solid = ((scrolled - start) / fadePx).coerceIn(0f, 1f)
+            scrim.scrolledPx = scrolled.coerceAtLeast(0)
         }
     }
 }

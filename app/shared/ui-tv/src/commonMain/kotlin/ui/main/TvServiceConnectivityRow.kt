@@ -101,6 +101,8 @@ class TvServiceProbe internal constructor(
 class TvServiceProbeState internal constructor(
     val probe: TvServiceProbe,
     val result: TvServiceProbeResult,
+    /** 通的那一项这一轮用了多久 (没通、还没测完为 null)。 */
+    val latency: Duration? = null,
 )
 
 enum class TvServiceProbeResult {
@@ -262,7 +264,8 @@ class TvServiceConnectivityState : AbstractViewModel(), KoinComponent {
                     resultsExpireAt = currentTimeMillis() + TV_SERVICE_RESULT_TTL.inWholeMilliseconds
                 }
                 probes = TV_SERVICE_PROBES.map { probe ->
-                    TvServiceProbeState(probe, results.findStateById(probe.id).toResult())
+                    val state = results.findStateById(probe.id)
+                    TvServiceProbeState(probe, state.toResult(), (state as? ServiceConnectionTester.TestState.Success)?.time)
                 }
             }
         }

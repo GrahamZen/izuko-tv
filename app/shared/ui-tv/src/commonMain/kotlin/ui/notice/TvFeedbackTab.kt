@@ -290,6 +290,7 @@ private fun feedbackItem(record: FeedbackRecord, install: AppInstallStatus): TvN
         subject = if (record.joinedExisting) stringResource(Lang.tv_settings_feedback_joined) else null,
         actions = actions,
         blocks = feedbackBlocks(record, latest = packages, apk = apk, install = install.takeIf { mine }),
+        tint = TvNoticeCategory.Feedback.tint,
     )
 }
 

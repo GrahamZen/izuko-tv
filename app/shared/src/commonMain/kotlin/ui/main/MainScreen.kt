@@ -289,9 +289,10 @@ private fun MainScreenNavigationLayout(
             val immersiveShell = LocalAniUiBehavior.current.immersiveShell
             // 切走的 tab 还要淡出一会儿, 期间焦点常还在它的卡片上 (新 tab 首帧组合重, 送焦要等几帧): 吞掉按键,
             // 免得返回后立刻按确认点开一张看不见的卡片 (2026-09-14 审查). 按键时读最新的当前页
-            val currentPage by rememberUpdatedState(page)
+            val shownPage = LocalMainScreenPageOverride.current ?: page // 手机外壳按标签指定 (见 LocalMainScreenPageOverride)
+            val currentPage by rememberUpdatedState(shownPage)
             AnimatedContent(
-                page,
+                shownPage,
                 Modifier.fillMaxSize(),
                 transitionSpec = {
                     if (immersiveShell) {

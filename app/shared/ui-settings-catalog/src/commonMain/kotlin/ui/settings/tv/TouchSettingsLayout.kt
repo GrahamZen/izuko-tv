@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.settings.tv
 
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
@@ -177,11 +180,15 @@ private fun TouchSettingsRail(
             navigationIcon = { BackNavigationIconButton(onBack) },
             colors = AniThemeDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
+        val listState = rememberLazyListState()
+        TouchPhoneStatusBarScrollToTop(listState)
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
+            state = listState,
             contentPadding = PaddingValues(
                 start = 12.dp, end = 12.dp,
-                bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 16.dp,
+                // 手机上让开底栏 (设置页上照样在, 见 LocalTouchPhoneBarInset; 它已含底下的系统区域)
+                bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 16.dp,
             ),
         ) {
             items(content.rail, key = { it.id }) { row ->
@@ -242,11 +249,14 @@ private fun TouchSettingsDetail(
         }?.takeIf { it.isNotEmpty() }
         key(screen.key) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                TouchPhoneStatusBarScrollToTop(listState)
                 LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 8.dp, end = 8.dp,
-                        bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 24.dp,
+                        bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 24.dp,
                     ),
                 ) {
                     screenDescription?.let { description ->

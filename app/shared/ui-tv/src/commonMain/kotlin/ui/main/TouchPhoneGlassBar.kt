@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material3.Icon
@@ -128,6 +128,7 @@ import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.tvTmdbSubjectTitleFilled
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
 import me.him188.ani.app.ui.lang.Lang
@@ -137,7 +138,7 @@ import me.him188.ani.app.ui.lang.playback_nothing_to_play
 import me.him188.ani.app.ui.lang.playback_up_next_continue
 import me.him188.ani.app.ui.lang.playback_up_next_start
 import me.him188.ani.app.ui.lang.touch_phone_tab_home
-import me.him188.ani.app.ui.lang.touch_phone_tab_me
+import me.him188.ani.app.ui.lang.exploration_search
 import me.him188.ani.app.ui.lang.tv_rail_action_panel
 import me.him188.ani.app.ui.lang.video_player_pause
 import me.him188.ani.app.ui.lang.video_player_play
@@ -153,15 +154,16 @@ private val logger = logger("TouchPhoneGlassBar")
 /*
  * 手机的底栏, 照 iOS 26 的液态玻璃标签栏 (Apple Music 那种): 浮在页面上的两块玻璃, 页面从底下透过去。
  *
- * - 标签栏: 与常驻条同宽的胶囊, 三项 (首页 · 追番 · 我的) 等分。选中那项垫一块比玻璃暗的内嵌片 (比一项左右各宽一点);
+ * - 标签栏: 左边一块胶囊, 两项 (首页 · 追番) 等分; 右边单独一颗圆的搜索 (同 iOS 26 的搜索标签), 两块并排、与常驻条同宽。
+ *   选中那项垫一块比玻璃暗的内嵌片 (比一项左右各宽一点; 选中搜索时垫在搜索那颗里);
  *   按住时片变成一块透镜: 比标签栏高出一截、宽出一点, 跟着手指左右走, 松手落在哪项切到哪项, 透镜退回内嵌片;
  * - 常驻条 (标签栏上面, 左右留到屏幕边): 正在播放 —— 手机上的会话 (含遥控着电视的那种), 没有会话时是接下来播放, 两样都没有写没得播。
  *   点它开动作面板; 右边一颗按钮: 有会话时播放 / 暂停, 接下来播放时播放 (进播放页);
- * - 页面往下滚收起: 标签栏缩成左边一颗圆钮 (选中那项的图标), 常驻条落到它右边同一行; 滚回顶上还往下拉、点那颗圆钮、换标签时展开
+ * - 页面往下滚收起: 标签栏缩成左边一颗圆钮 (选中那项的图标), 搜索缩成右边一颗, 常驻条落到两颗中间同一行; 滚回顶上还往下拉、点那颗圆钮、换标签时展开
  *   (中途往回滚不展开, 同 Apple Music)。
  *
- * 尺寸照 iOS 26 实机量的 (系统 UITabBarController 带常驻条的录屏, 与「健康」的截图, 3 像素一点): 带常驻条时标签栏与常驻条同宽、
- * 左右各离屏幕边 21 (不带常驻条时系统把标签栏收紧居中, 如「健康」; 这里一直带常驻条), 高 62, 栏内左右各留 7.5、其余三项等分;
+ * 尺寸照 iOS 26 实机量的 (系统 UITabBarController 带常驻条的录屏, 与「健康」的截图, 3 像素一点): 带常驻条时标签栏连同搜索与常驻条同宽、
+ * 左右各离屏幕边 21, 高 62 (搜索那颗 62 见方, 与标签栏隔 8), 栏内左右各留 7.5、其余两项等分;
  * 内嵌片比一项左右各宽 4、上下各让 4.5; 图标约 24、中心离栏顶 23, 字 10 号、中心离栏顶 45; 栏底离屏幕底 21 (iOS 上压进底部安全区)。
  * 常驻条与收起后的圆钮高 48, 两块之间空 8。
  * 玻璃: 糊开的页面上垫一层很淡的灰 (深色下只抬亮一成多, 后面的东西透过来六成多), 上下两条细高光往里带一点渐亮、左右两侧没有边线,
@@ -182,8 +184,11 @@ class TouchPhoneBottomBarState {
     var atTop by mutableStateOf(true)
 }
 
-/** 标签栏展开时的高。 */
+/** 标签栏展开时的高, 也是右边搜索那颗的直径。 */
 private val TOUCH_PHONE_GLASS_TAB_HEIGHT = 62.dp
+
+/** 标签栏那一排里的标签; 搜索单独一颗在右边。 */
+private val TOUCH_PHONE_ROW_TABS = listOf(TouchPhoneTab.Home, TouchPhoneTab.Collection)
 
 /** 标签栏里左右各留的空; 其余按项数等分 (每项宽 = (栏宽 - 两边留空) / 项数)。 */
 private val TOUCH_PHONE_TAB_PADDING = 7.5.dp
@@ -252,6 +257,7 @@ internal fun touchPhoneAccessoryBottomInset(): Dp = touchPhoneBarBottom() + TOUC
 
 /** 常驻条展开时左右离屏幕边多远。 */
 internal val TOUCH_PHONE_ACCESSORY_SIDE: Dp get() = TOUCH_PHONE_GLASS_SIDE
+
 
 /** 页面往下滚过这么远才收起底栏 (来回滚时按最近一段往下的算)。 */
 private val TOUCH_PHONE_BAR_COLLAPSE_DISTANCE = 24.dp
@@ -422,11 +428,11 @@ internal fun TouchPhoneBottomBar(
         if (press.x != null) 1f else 0f,
         if (press.x != null) tween(70) else tween(400, easing = FastOutSlowInEasing),
     )
-    val tabs = TouchPhoneTab.entries
+    val tabs = TOUCH_PHONE_ROW_TABS
     val density = LocalDensity.current
-    // 有常驻条时系统标签栏与常驻条同宽 (左右各离屏幕边 TOUCH_PHONE_GLASS_SIDE), 三项等分
+    // 有常驻条时标签栏连同右边搜索那颗与常驻条同宽 (左右各离屏幕边 TOUCH_PHONE_GLASS_SIDE), 标签栏里两项等分
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val tabBarWidth = (windowWidth - TOUCH_PHONE_GLASS_SIDE * 2).coerceAtLeast(0.dp)
+    val tabBarWidth = (windowWidth - TOUCH_PHONE_GLASS_SIDE * 2 - TOUCH_PHONE_GLASS_GAP - TOUCH_PHONE_GLASS_TAB_HEIGHT).coerceAtLeast(0.dp)
     val itemWidth = ((tabBarWidth - TOUCH_PHONE_TAB_PADDING * 2) / tabs.size).coerceAtLeast(0.dp)
     val padPx = with(density) { TOUCH_PHONE_TAB_PADDING.toPx() }
     val itemPx = with(density) { itemWidth.toPx() }
@@ -438,7 +444,8 @@ internal fun TouchPhoneBottomBar(
             if (x != null) {
                 x.coerceIn(padPx + itemPx / 2, padPx + itemPx * (tabs.size - 0.5f)) to true
             } else {
-                padPx + itemPx * (tabs.indexOf(currentSelected) + 0.5f) to false
+                // 选中搜索时片不在这一排 (不画, 见 indicatorAlpha), 停在原处
+                padPx + itemPx * (tabs.indexOf(currentSelected).coerceAtLeast(0) + 0.5f) to false
             }
         }.collectLatest { (x, following) ->
             if (press.center.value.isNaN()) {
@@ -455,7 +462,7 @@ internal fun TouchPhoneBottomBar(
             Box(Modifier.touchPhoneGlass(hazeState, CircleShape, colors)) {
                 TouchPhoneTabRow(
                     selected, onSelect, colors, press, itemWidth,
-                    indicatorAlpha = { 1f - pressed },
+                    indicatorAlpha = { if (selected in tabs) 1f - pressed else 0f },
                     enabled = !state.collapsed,
                     modifier = Modifier
                         .wrapContentWidth(Alignment.Start, unbounded = true)
@@ -463,11 +470,16 @@ internal fun TouchPhoneBottomBar(
                         .graphicsLayer { alpha = (1f - progress * 2f).coerceIn(0f, 1f) },
                 )
                 TouchPhoneCollapsedTab(
-                    selected,
+                    // 选中搜索时收起的那颗照首页 (搜索自己在右边那颗)
+                    selected.takeIf { it in tabs } ?: TouchPhoneTab.Home,
                     enabled = state.collapsed,
                     onExpand = { state.collapsed = false },
                     modifier = Modifier.graphicsLayer { alpha = (progress * 2f - 1f).coerceIn(0f, 1f) },
                 )
+            }
+            // 右边单独一颗搜索
+            Box(Modifier.touchPhoneGlass(hazeState, CircleShape, colors)) {
+                TouchPhoneSearchTabButton(selected == TouchPhoneTab.Search, colors, onClick = { onSelect(TouchPhoneTab.Search) })
             }
             // 动作面板从常驻条长出来、盖住它时连同玻璃一起藏起来 (见 TouchPhoneMorphPanel)
             Box(
@@ -486,7 +498,6 @@ internal fun TouchPhoneBottomBar(
             width = constraints.maxWidth,
             side = TOUCH_PHONE_GLASS_SIDE.roundToPx(),
             gap = TOUCH_PHONE_GLASS_GAP.roundToPx(),
-            tabWidth = tabBarWidth.roundToPx(),
             tabHeight = TOUCH_PHONE_GLASS_TAB_HEIGHT.roundToPx(),
             compact = TOUCH_PHONE_GLASS_COMPACT.roundToPx(),
             bottom = bottom.roundToPx(),
@@ -495,47 +506,48 @@ internal fun TouchPhoneBottomBar(
         val overhang = TOUCH_PHONE_TAB_LENS_OVERHANG.roundToPx()
         val widen = TOUCH_PHONE_TAB_LENS_WIDEN.roundToPx()
         val tab = measurables[0].measure(Constraints.fixed(rects.tab.width, rects.tab.height))
-        val acc = measurables[1].measure(Constraints.fixed(rects.accessory.width, rects.accessory.height))
-        val lens = measurables[2].measure(Constraints.fixed(rects.tab.width + widen * 2, rects.tab.height + overhang * 2))
+        val search = measurables[1].measure(Constraints.fixed(rects.search.width, rects.search.height))
+        val acc = measurables[2].measure(Constraints.fixed(rects.accessory.width, rects.accessory.height))
+        val lens = measurables[3].measure(Constraints.fixed(rects.tab.width + widen * 2, rects.tab.height + overhang * 2))
         layout(constraints.maxWidth, rects.height) {
             acc.place(rects.accessory.left, rects.accessory.top)
             tab.place(rects.tab.left, rects.tab.top)
+            search.place(rects.search.left, rects.search.top)
             lens.place(rects.tab.left - widen, rects.tab.top - overhang)
         }
     }
 }
 
-/** 底栏两块玻璃的位置与大小 (px, 相对底栏顶边): 标签栏 [tab]、常驻条 [accessory]; 整块高 [height]。 */
+/** 底栏三块玻璃的位置与大小 (px, 相对底栏顶边): 标签栏 [tab]、搜索那颗 [search]、常驻条 [accessory]; 整块高 [height]。 */
 @Immutable
-internal data class TouchPhoneBarRects(val tab: IntRect, val accessory: IntRect, val height: Int)
+internal data class TouchPhoneBarRects(val tab: IntRect, val search: IntRect, val accessory: IntRect, val height: Int)
 
 /**
- * 收起程度 [progress] (0 展开 ~ 1 收起, 弹簧会略冲过头) 时两块玻璃在哪, 整块宽 [width]、底下留 [bottom]:
- * 展开时标签栏宽 [tabWidth]、高 [tabHeight], 水平居中; 常驻条 (高 [compact]) 在它上面隔 [gap], 左右离边 [side]。
- * 收起时标签栏缩成 [compact] 见方的圆钮贴左 (离边 [side]), 常驻条落到它右边同一行。中间按 [progress] 线性插, 大小不小于 [compact]。
+ * 收起程度 [progress] (0 展开 ~ 1 收起, 弹簧会略冲过头) 时三块玻璃在哪, 整块宽 [width]、底下留 [bottom]、左右离边 [side]:
+ * 展开时下面一行是标签栏 (高 [tabHeight], 贴左) 与右边搜索那颗 ([tabHeight] 见方), 隔 [gap]; 常驻条 (高 [compact]) 在它们上面隔 [gap], 满宽。
+ * 收起时标签栏与搜索都缩成 [compact] 见方的圆钮 (标签栏贴左、搜索贴右), 常驻条落到两颗中间同一行。中间按 [progress] 线性插, 大小不小于 [compact]。
  */
 internal fun touchPhoneBarRects(
     width: Int,
     side: Int,
     gap: Int,
-    tabWidth: Int,
     tabHeight: Int,
     compact: Int,
     bottom: Int,
     progress: Float,
 ): TouchPhoneBarRects {
     val full = width - side * 2
-    val tabLeft = lerp((width - tabWidth) / 2f, side.toFloat(), progress).roundToInt()
-    val tabW = lerp(tabWidth.toFloat(), compact.toFloat(), progress).roundToInt().coerceAtLeast(compact)
-    val tabH = lerp(tabHeight.toFloat(), compact.toFloat(), progress).roundToInt().coerceAtLeast(compact)
-    val accX = lerp(side.toFloat(), (side + compact + gap).toFloat(), progress).roundToInt()
-    val accWidth = lerp(full.toFloat(), (full - compact - gap).toFloat(), progress).roundToInt().coerceAtLeast(compact)
     val height = bottom + tabHeight + gap + compact
-    val tabTop = height - bottom - tabH
+    val rowBottom = height - bottom
+    val round = lerp(tabHeight.toFloat(), compact.toFloat(), progress).roundToInt().coerceAtLeast(compact)
+    val tabW = lerp((full - gap - tabHeight).toFloat(), compact.toFloat(), progress).roundToInt().coerceAtLeast(compact)
+    val accLeft = lerp(side.toFloat(), (side + compact + gap).toFloat(), progress).roundToInt()
+    val accRight = lerp((width - side).toFloat(), (width - side - compact - gap).toFloat(), progress).roundToInt()
     val accTop = lerp(0f, (tabHeight + gap).toFloat(), progress).roundToInt()
     return TouchPhoneBarRects(
-        tab = IntRect(tabLeft, tabTop, tabLeft + tabW, tabTop + tabH),
-        accessory = IntRect(accX, accTop, accX + accWidth, accTop + compact),
+        tab = IntRect(side, rowBottom - round, side + tabW, rowBottom),
+        search = IntRect(width - side - round, rowBottom - round, width - side, rowBottom),
+        accessory = IntRect(accLeft, accTop, accLeft + (accRight - accLeft).coerceAtLeast(compact), accTop + compact),
         height = height,
     )
 }
@@ -545,7 +557,7 @@ internal fun touchPhoneBarRects(
 internal fun TouchPhoneTab.iconAndLabel(): Pair<ImageVector, String> = when (this) {
     TouchPhoneTab.Home -> Icons.Rounded.Home to stringResource(Lang.touch_phone_tab_home)
     TouchPhoneTab.Collection -> MainScreenPage.Collection.getIcon() to MainScreenPage.Collection.getText()
-    TouchPhoneTab.Me -> Icons.Rounded.Person to stringResource(Lang.touch_phone_tab_me)
+    TouchPhoneTab.Search -> Icons.Rounded.Search to stringResource(Lang.exploration_search)
 }
 
 /** 标签的图标。 */
@@ -556,7 +568,7 @@ private fun TouchPhoneTabIcon(icon: ImageVector, tint: Color) {
 
 /**
  * 展开的标签一排: 每项 [itemWidth] 宽 (栏宽减去两边各 [TOUCH_PHONE_TAB_PADDING] 后等分); 选中那项垫一块内嵌片 (不透明度 [indicatorAlpha],
- * 按住时让给透镜)。按住时 [press] 记着手指, 松手落在哪项切到哪项 ([onSelect])。[enabled] = 底栏展开着。
+ * 按住时让给透镜)。按住时 [press] 记着手指, 松手落在哪项交给 [onSelect] (落在已选中的那项也交, 那一叠退回最上面)。[enabled] = 底栏展开着。
  */
 @Composable
 private fun TouchPhoneTabRow(
@@ -569,8 +581,7 @@ private fun TouchPhoneTabRow(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val tabs = TouchPhoneTab.entries
-    val currentSelected by rememberUpdatedState(selected)
+    val tabs = TOUCH_PHONE_ROW_TABS
     val currentOnSelect by rememberUpdatedState(onSelect)
     Box(
         modifier
@@ -595,8 +606,8 @@ private fun TouchPhoneTabRow(
                     }
                     press.x = null
                     if (inside) {
-                        val tab = tabs[((lastX - padPx) / itemPx).toInt().coerceIn(0, tabs.lastIndex)]
-                        if (tab != currentSelected) currentOnSelect(tab)
+                        // 点已选中的那项也交出去 (那一叠退回最上面, 见 TouchPhoneTabStacks.select)
+                        currentOnSelect(tabs[((lastX - padPx) / itemPx).toInt().coerceIn(0, tabs.lastIndex)])
                     }
                 }
             }
@@ -627,7 +638,7 @@ private fun TouchPhoneTabRow(
                             this.selected = isSelected
                             if (enabled) {
                                 onClick(label) {
-                                    if (tab != currentSelected) currentOnSelect(tab)
+                                    currentOnSelect(tab)
                                     true
                                 }
                             }
@@ -696,6 +707,31 @@ private fun TouchPhoneTabLens(press: TouchPhoneTabPress, colors: TouchPhoneGlass
     )
 }
 
+/** 右边单独一颗的搜索 (展开时 62 见方, 收起时同常驻条高): 放大镜, 选中时用主题色并垫一块内嵌片; 点了切到搜索 ([onClick])。 */
+@Composable
+private fun TouchPhoneSearchTabButton(selected: Boolean, colors: TouchPhoneGlassColors, onClick: () -> Unit) {
+    val (icon, label) = TouchPhoneTab.Search.iconAndLabel()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+                contentDescription = label
+            }
+            .drawBehind {
+                if (selected) {
+                    val inset = TOUCH_PHONE_TAB_INDICATOR_INSET.toPx()
+                    drawCircle(colors.indicator, radius = size.minDimension / 2 - inset)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        TouchPhoneTabIcon(icon, if (selected) MaterialTheme.colorScheme.primary else colors.content)
+    }
+}
+
 /** 收起后的标签栏: 一颗圆钮, 选中那项的图标; 点了展开 ([onExpand])。[enabled] = 底栏收起着。 */
 @Composable
 private fun TouchPhoneCollapsedTab(
@@ -727,6 +763,7 @@ private fun TouchPhoneCollapsedTab(
  * 常驻条上写的东西 (Compose 画的常驻条与 iPhone 上原生的常驻条共用, 见 [rememberTouchPhoneNowPlaying]): 番 [subjectId] 第 [episodeId] 集,
  * 番名 [title]、「第 N 集 · 状态」[subtitle] (状态要用户处理 / 出错时 [severity] 给颜色); [hasSession] = 有会话 (右边是播放 / 暂停,
  * [playing] 播着), 否则是接下来播放 (右边是播放, 点了在后台起播)。点按: 见 [open]、[onButton]; 按住开动作面板。
+ * [subtitle] 的两半另外各给一份 ([episodeLabel]、[status]), 连同 [episodeName]、[positionMillis] 给按住出的菜单上那张预览卡 (见 TouchPhoneAccessoryMenu)。
  */
 @Immutable
 internal data class TouchPhoneNowPlaying(
@@ -740,6 +777,16 @@ internal data class TouchPhoneNowPlaying(
     val playing: Boolean,
     /** 番的海报 (图片地址); 空 = 不知道。剧照、背景图都取不到时用 (见 rememberTouchPhoneArtworkFallback)。 */
     val posterUrl: String = "",
+    /** 「第 N 集」; 空 = 集号不知道。 */
+    val episodeLabel: String = "",
+    /** 状态那半句: 会话此刻的状态, 没有会话时「继续播放」/「开始播放」。 */
+    val status: String = "",
+    /** 播放记录里存的这一集的名字; 空 = 没存 (没看过的下一集)。 */
+    val episodeName: String = "",
+    /** 没有会话时上次看到哪 (毫秒); 0 = 没看过。有会话时进度看会话的 ([PlaybackSessionEntry.progress])。 */
+    val positionMillis: Long = 0,
+    /** 与 [positionMillis] 同一份记录里的总时长 (毫秒); 0 = 不知道。 */
+    val durationMillis: Long = 0,
 )
 
 /**
@@ -775,6 +822,11 @@ internal fun rememberTouchPhoneNowPlaying(playback: PlaybackSessionEntry, record
         hasSession = session != null,
         playing = session != null && playback.playing == true,
         posterUrl = session?.coverUrl.orEmpty().ifBlank { record?.subjectImageUrl.orEmpty() },
+        episodeLabel = episodeLabel.orEmpty(),
+        status = statusLabel,
+        episodeName = record?.episodeName.orEmpty(),
+        positionMillis = upNext?.positionMillis ?: 0L,
+        durationMillis = upNext?.durationMillis ?: 0L,
     )
 }
 
@@ -841,16 +893,22 @@ private fun touchPhoneHistoryPage(record: EpisodeHistory): TouchPhoneNowPlaying?
     val subjectId = record.subjectId ?: return null
     val episodeSort = record.episodeSort?.renderHistorySort().orEmpty()
     val episodeLabel = episodeSort.takeIf { it.isNotBlank() }?.let { renderEpisodeLabel(it) }
+    val status = stringResource(Lang.playback_up_next_continue)
     return TouchPhoneNowPlaying(
         subjectId = subjectId,
         episodeId = record.episodeId,
         episodeSort = episodeSort,
         title = tvTmdbSubjectTitleFilled(subjectId) ?: record.subjectName.orEmpty(),
-        subtitle = listOfNotNull(episodeLabel, stringResource(Lang.playback_up_next_continue)).joinToString(" · "),
+        subtitle = listOfNotNull(episodeLabel, status).joinToString(" · "),
         severity = null,
         hasSession = false,
         playing = false,
         posterUrl = record.subjectImageUrl.orEmpty(),
+        episodeLabel = episodeLabel.orEmpty(),
+        status = status,
+        episodeName = record.episodeName.orEmpty(),
+        positionMillis = record.positionMillis,
+        durationMillis = record.durationMillis ?: 0L,
     )
 }
 

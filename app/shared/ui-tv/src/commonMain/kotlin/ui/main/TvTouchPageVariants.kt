@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.main
 
+import me.him188.ani.app.navigation.LocalNavigator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -129,6 +130,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
     val adjustWindows = remember { TvAdjustWindows() }
     var showQuickMenu by remember { mutableStateOf(false) }
     CompositionLocalProvider(
+        // 根上挂的面板 (动作面板、系统顶栏 / 常驻条菜单开的「电视」页等) 不在导航页里, 也要能跳页
+        LocalNavigator provides aniNavigator,
         LocalTvBackLongPressHost provides backLongPress,
         LocalTvPageRefreshHost provides pageRefresh,
         LocalTvNavKeyTracker provides navKeys,
@@ -199,7 +202,7 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, legacy, licenses, modifier ->
             TvDetailsTheme { TouchSettingsPage(vm, initialTab, legacy, licenses, remember { TvSettingsPlatform.None.withDebugConsole() }, modifier) }
         },
-    ) {
+    ) { TouchPhoneTheme { // 手机上页面与根上挂的弹窗同一套配色 (见 TouchPhoneTheme)
         // 动作面板顶上那张卡在没有会话时显示「接下来播放」, 它的目标由这条链算 (见 TvUpNextStore)
         LaunchedEffect(Unit) { TvUpNextStore.run() }
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
@@ -257,13 +260,16 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             CompositionLocalProvider(
                 LocalTvOpenActionPanel provides openActionPanel,
                 LocalAppUpdateViewModel provides appUpdate,
-            ) { content() }
+            ) {
+                // 手机上底栏画在应用外面一层, 推进来的页上照样在 (见 TouchPhoneChromeHost)
+                TouchPhoneChromeHost(aniNavigator, playbackEntry) { content() }
+            }
             TvAppUpdateHost(appUpdate, inPlayer = false)
             TouchFeedbackHost()
             // iPhone 冷启动的开屏, 盖在最上面直到首屏好了 (见 TouchPhoneLaunchCover)
             TouchPhoneLaunchCover(aniNavigator)
         }
-    }
+    } }
 }
 
 /** 触屏的详情页, 播放器内嵌的介绍页仍用遥控器版 [TvSubjectDetailsPageVariant]. */

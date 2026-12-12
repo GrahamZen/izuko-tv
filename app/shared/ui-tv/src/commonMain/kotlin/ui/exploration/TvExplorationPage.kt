@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.exploration
 
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
 import androidx.compose.runtime.key
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -882,9 +883,11 @@ private fun TvExplorationPageContent(
         // 退出面板这类对话框盖在上面, 或应用在后台) 时不计时: 换图会连带 hero 媒体解析 / 预取 / 解码大图 / 重组, 全是白做.
         // 回到前台后**重新计时** —— 不能"等满 6 秒再等前台", 那样停久了一回来就立刻换图: 缩回刚落地画面就跳, hero 地址也对不上缩回那张
         // (撤层要等到就绪超时). 2026-09-15 审查
-        // 轮播上按「立即观看」正在对焦 / 停在点开的样子 (见 TvNativeExploreView.heroBlur) 时也不计时: 换图会把对焦的背景换走
+        // 轮播上按「立即观看」正在对焦 / 停在点开的样子 (见 TvNativeExploreView.heroBlur) 时也不计时: 换图会把对焦的背景换走;
+        // 卡片长按抬着 (系统菜单开着、拖着) 时也不计时, 收起时要落回原来那一部 (见 TvWallCardSystemMenu.lifted)
         snapshotFlow {
-            pageForeground.value && windowInfo.isWindowFocused && !nativeState.wallOpening && !nativeState.wallOpened
+            pageForeground.value && windowInfo.isWindowFocused && !nativeState.wallOpening && !nativeState.wallOpened &&
+                !TvWallCardSystemMenu.lifted
         }.collectLatest { active ->
             if (!active) return@collectLatest
             while (true) {

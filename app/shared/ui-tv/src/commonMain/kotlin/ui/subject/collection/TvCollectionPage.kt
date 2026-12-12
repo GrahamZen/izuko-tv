@@ -81,6 +81,7 @@ import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
@@ -848,11 +849,19 @@ private fun TvCollectionPageContent(
             focusSelectedTab()
         }
     }
+    // 手机上不开电视那个排序窗口, 开底下升起的排序面板 (见 TouchPhoneTabOrderSheet)
+    val phoneTabOrder = isTouchPhone()
+    var phoneTabOrderOpen by remember { mutableStateOf(false) }
+    if (phoneTabOrderOpen) TouchPhoneTabOrderSheet(onDismiss = { phoneTabOrderOpen = false })
     val openTabOrder: (focusedTab: UnifiedCollectionType?, focusedProgress: Boolean) -> Unit = { focusedTab, focusedProgress ->
         val tabFocused = focusedTabTvIndex >= 0
-        adjustWindows?.open(
-            TvAdjustWindow.TabOrder(focusedTab, focusedProgress) { changed -> if (changed && tabFocused) tabRefocusPending = true },
-        )
+        if (phoneTabOrder) {
+            phoneTabOrderOpen = true
+        } else {
+            adjustWindows?.open(
+                TvAdjustWindow.TabOrder(focusedTab, focusedProgress) { changed -> if (changed && tabFocused) tabRefocusPending = true },
+            )
+        }
     }
     if (adjustWindows != null) {
         TvPageAdjustActions(
@@ -1243,13 +1252,14 @@ private fun TvCollectionTabRow(
 
 /**
  * 玻璃标签栏 (照 tvOS 顶部标签栏, 配色见 TvGlassColors): 一整条玻璃胶囊, 里面横排 [TvCollectionGlassTab]. 追番页的分类标签行与
- * 标签排序页共用, 两边长得一样; 高度由调用方给 ([TV_COLLECTION_TAB_ROW_HEIGHT]).
+ * 标签排序页共用, 两边长得一样; 高度由调用方给 ([TV_COLLECTION_TAB_ROW_HEIGHT]). 手机上画成一颗颗独立胶囊 ([TouchPhoneTabChipRow]).
  */
 @Composable
 internal fun TvCollectionGlassTabBar(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    if (isTouchPhone()) return TouchPhoneTabChipRow(modifier, content)
     Row(
         modifier
             .tvGlassBackground(CircleShape)
@@ -1264,7 +1274,7 @@ internal fun TvCollectionGlassTabBar(
  * 玻璃标签栏里的一个标签: 没选中的字降透明度, 选中的垫一块半透明浅灰片, 聚焦的换成浅色实底配黑字并抬起 (配色见 TvGlassColors).
  * 字在各状态下都是同一档粗体 (见 [tvGlassLabelStyle]).
  * [count] (或 [detail], 新番时间表的日期) 以小号淡色跟在后面; [dot] = 字的右上角一个红点 (有没看过的东西, 通知弹窗的签).
- * 焦点与点击挂在 [modifier] 上, [focused] 由调用方按 onFocusChanged 记好传进来.
+ * 焦点与点击挂在 [modifier] 上, [focused] 由调用方按 onFocusChanged 记好传进来. 手机上画成 [TouchPhoneTabChip] (不画聚焦).
  */
 @Composable
 internal fun TvCollectionGlassTab(
@@ -1276,6 +1286,7 @@ internal fun TvCollectionGlassTab(
     detail: String? = count?.toString(),
     dot: Boolean = false,
 ) {
+    if (isTouchPhone()) return TouchPhoneTabChip(label, selected, modifier, detail, dot)
     val glass = tvGlassColors()
     // 进页 / 返回本页的落点落在这个标签上 (标签栏常驻, 组合出来的头几帧里拿到焦点): 聚焦态当场到位, 不先按未聚焦画出来再抬一遍
     val landing by rememberTvFocusLandingWindow()

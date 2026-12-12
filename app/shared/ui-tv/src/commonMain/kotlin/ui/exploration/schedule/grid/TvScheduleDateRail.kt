@@ -47,6 +47,7 @@ import me.him188.ani.app.ui.foundation.focus.tvFocusMoveRateLimit
 import me.him188.ani.app.ui.foundation.focus.tvFocusRailKeys
 import me.him188.ani.app.ui.foundation.tv.TV_GLASS_FOCUS_BLEED
 import me.him188.ani.app.ui.foundation.tv.TvRailWallSelection
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvGridPageExtension
 import me.him188.ani.app.ui.foundation.tv.tvGlassBackground
 import me.him188.ani.app.ui.subject.collection.TvCollectionGlassRailTab
@@ -149,6 +150,8 @@ private fun TvScheduleDateRail(
             }
         },
     )
+    // 手机: 照 iOS「日历」的周条 (见 TouchPhoneScheduleWeekStrip)
+    if (isTouchPhone()) return TouchPhoneScheduleWeekStrip(days, selection, rail, onAnyFocused, startInset, modifier)
     CompositionLocalProvider(LocalBringIntoViewSpec provides TvScheduleCenterBringIntoView) {
         LazyRow(
             modifier

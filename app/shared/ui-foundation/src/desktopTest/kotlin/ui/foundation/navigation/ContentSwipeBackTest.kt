@@ -45,6 +45,8 @@ import kotlin.test.assertTrue
 class ContentSwipeBackTest {
     private val events = mutableListOf<String>()
     private var lastProgress = 0f
+    private var maxProgress = 0f
+    private var progressAtCancel = -1f
     private val dispatcher = NavigationEventDispatcher()
     private val owner = object : NavigationEventDispatcherOwner {
         override val navigationEventDispatcher: NavigationEventDispatcher = dispatcher
@@ -56,6 +58,7 @@ class ContentSwipeBackTest {
 
         override fun onBackProgressed(event: NavigationEvent) {
             lastProgress = event.progress
+            maxProgress = maxOf(maxProgress, event.progress)
         }
 
         override fun onBackCompleted() {
@@ -64,6 +67,7 @@ class ContentSwipeBackTest {
 
         override fun onBackCancelled() {
             events += "cancelled"
+            progressAtCancel = lastProgress
         }
     }
     private lateinit var row: LazyListState
@@ -115,7 +119,22 @@ class ContentSwipeBackTest {
         show()
         dragOn("list", Offset(100f, 200f), Offset(150f, 200f), millis = 1500)
         assertEquals(listOf("started", "cancelled"), events)
-        assertTrue(lastProgress < CONTENT_SWIPE_COMPLETE_FRACTION)
+        assertTrue(maxProgress > 0f && maxProgress < CONTENT_SWIPE_COMPLETE_FRACTION)
+        // 进度先回到 0 才报取消 (页面导航收到取消时已在原位)
+        assertEquals(0f, progressAtCancel)
+    }
+
+    @Test
+    fun `new swipe while settling back is ignored`() = runAniComposeUiTest {
+        show()
+        mainClock.autoAdvance = false
+        onNodeWithTag("list").performTouchInput { swipe(Offset(100f, 200f), Offset(160f, 200f), 1500) }
+        // 松手后退回的动画还在跑: 马上再往右拖一次
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("list").performTouchInput { swipe(Offset(100f, 300f), Offset(350f, 300f), 300) }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(listOf("started", "cancelled"), events)
     }
 
     @Test

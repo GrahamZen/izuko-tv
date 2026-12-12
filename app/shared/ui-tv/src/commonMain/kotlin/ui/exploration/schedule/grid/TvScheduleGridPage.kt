@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.exploration.schedule.grid
 
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -597,12 +598,16 @@ fun TvScheduleGridPage(
     // 所以卡格比封面宽两份空隙、格距比列距窄两份空隙、网格起点往外让一份空隙. 封面最小宽、列距与聚焦框空隙都乘海报墙大小 (见 tvPosterWallGrid) ----
     val windowSize = LocalWindowInfo.current.containerSize
     val pageWidth = with(density) { if (windowSize.width > 0) windowSize.width.toDp() else 960.dp }
-    val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp }
+    // 手机上底栏在这一页上照样在 (见 LocalTouchPhoneBarInset): 页面按到它上沿为止排, 卡片从它下面透过去, 末行滚得出来 (同追番页)
+    val barInset = LocalTouchPhoneBarInset.current
+    val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp } - barInset
     // 手机屏窄: 左右留白收小; 日期行贴在标题那一行 ([topInset] 让开了它) 下面. 平板触屏上日期行与左上角「返回」同一高度、从它右边排起
     val phone = isTouchPhone()
     val sidePad = if (phone) TV_SCHEDULE_PHONE_SIDE_PAD else TV_SCHEDULE_SIDE_PAD
     val topPad = (if (phone) TV_SCHEDULE_PHONE_TOP_PAD else TV_SCHEDULE_TOP_PAD) + topInset
     val datesBesideBack = touchInput && !phone
+    // 日期行的高: 手机上是周条 (星期 + 号数两行), 别处是一排胶囊
+    val dateRailHeight = if (phone) TOUCH_PHONE_SCHEDULE_WEEK_STRIP_HEIGHT else TV_SCHEDULE_DATE_RAIL_HEIGHT
     val coverContentWidth = pageWidth - sidePad * 2
     val wallGrid = with(density) { tvPosterWallGrid(coverContentWidth, wallScale) }
     val columns = wallGrid.columns
@@ -613,7 +618,7 @@ fun TvScheduleGridPage(
     // tvScheduleCoverHeightPx. 番名块定高随系统字号, 现算
     val labelHeight = tvPosterWallLabelHeight()
     val cardHeight = with(density) {
-        val gridTopPx = (topPad + TV_SCHEDULE_DATE_RAIL_HEIGHT + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx()
+        val gridTopPx = (topPad + dateRailHeight + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx()
         val gridHeightPx = pageHeight.roundToPx() - gridTopPx
         // 100% 时的封面宽高比: 调过海报墙大小时按它挑行数, 卡片缩小时封面形状不变、一屏排得更多行
         val referenceRatio = if (wallScale == 1f) {
@@ -648,7 +653,7 @@ fun TvScheduleGridPage(
         TvNativeGridPageMetrics(
             pageWidthPx = pageWidth.roundToPx(),
             pageHeightPx = pageHeight.roundToPx(),
-            gridTopPx = (topPad + TV_SCHEDULE_DATE_RAIL_HEIGHT + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx() +
+            gridTopPx = (topPad + dateRailHeight + TV_SCHEDULE_DATES_TO_GRID_GAP).roundToPx() +
                 if (presentation.error != null) errorCardHeightPx else 0,
             // 手机上标题与日期行固定, 卡片滚到日期行下面为止
             clipGridTop = phone,
@@ -657,7 +662,7 @@ fun TvScheduleGridPage(
                 startPx = (sidePad - cardGap).roundToPx(),
                 endPx = (sidePad - cardGap).roundToPx(),
                 topBleedPx = TV_GRID_TOP_BLEED.roundToPx(),
-                bottomBleedPx = TV_POSTER_WALL_BOTTOM_BLEED.roundToPx(),
+                bottomBleedPx = (TV_POSTER_WALL_BOTTOM_BLEED + barInset).roundToPx(),
                 endMarginPx = tvPosterWallEndMargin(cardHeight, TV_POSTER_WALL_CARD_FOCUS_STYLE.focusScale).roundToPx(),
                 heroLinePx = 0,
                 fadeDistancePx = TV_CARD_FADE_DISTANCE.toPx(),
@@ -694,7 +699,8 @@ fun TvScheduleGridPage(
                 metrics = metrics,
                 cardWidth = cardWidth,
                 gridKey = displayedDayIndex,
-                slideDirection = { from, to -> if (to > from) 1 else -1 },
+                // 手机上换天不横滑 (两天的卡挤在一排里滑过, 看着像闪), 当场换成那一天; 电视照遥控器左右的方向滑
+                slideDirection = { from, to -> if (phone) 0 else if (to > from) 1 else -1 },
                 items = dayItems,
                 cards = cards,
                 focusableCount = { if (presentation.isPlaceholder) 0 else dayItems.size },
@@ -787,7 +793,7 @@ fun TvScheduleGridPage(
             modifier = Modifier.fillMaxWidth()
                 .padding(top = topPad)
                 .ifThen(datesBesideBack) { padding(start = TV_TOUCH_BACK_END + TV_SCHEDULE_TOUCH_BACK_GAP) }
-                .height(TV_SCHEDULE_DATE_RAIL_HEIGHT),
+                .height(dateRailHeight),
         )
         Column(
             Modifier.fillMaxWidth()
@@ -800,7 +806,7 @@ fun TvScheduleGridPage(
                 .padding(start = sidePad, top = topPad),
         ) {
             // 日期行占的地方 (签那一排是原生的, 见上方): 错误横幅排在它下面
-            Spacer(Modifier.fillMaxWidth().height(TV_SCHEDULE_DATE_RAIL_HEIGHT))
+            Spacer(Modifier.fillMaxWidth().height(dateRailHeight))
             val error = presentation.error
             if (error != null) {
                 LoadErrorCard(

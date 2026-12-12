@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.feedback
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -23,15 +24,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +52,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -68,13 +80,13 @@ import me.him188.ani.app.ui.foundation.widgets.aniGlassItemColor
 import me.him188.ani.app.ui.foundation.widgets.aniPanelSubtitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.notice.feedbackPlainText
 import me.him188.ani.app.ui.lang.touch_feedback_apk_busy
 import me.him188.ani.app.ui.lang.touch_feedback_apk_install
 import me.him188.ani.app.ui.lang.touch_feedback_apk_permission
 import me.him188.ani.app.ui.lang.touch_feedback_apk_unsupported
-import me.him188.ani.app.ui.lang.touch_feedback_attach
 import me.him188.ani.app.ui.lang.touch_feedback_attachments
 import me.him188.ani.app.ui.lang.touch_feedback_back
 import me.him188.ani.app.ui.lang.touch_feedback_cancel
@@ -175,7 +187,7 @@ private fun FeedbackHeader(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             AniFocusIconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Lang.touch_feedback_back))
+                Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.touch_feedback_back))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -193,7 +205,10 @@ private fun FeedbackHeader(
 
 // ------------------------------------------------------------------ 写反馈
 
-/** 写新反馈: 问题、描述、附件 (必须带现场录制, 见 [FeedbackTickets.submit]); 写到一半的文字存在草稿里. */
+/**
+ * 写新反馈, 照 iOS 的表单: 顶上「取消 · 写反馈 · 提交」([FeedbackFormHeader]; 取消关掉表单回「我的反馈」, 草稿留着), 问题与描述一组 (占位字写怎么填),
+ * 下面附件 ([TouchFeedbackAttachments]; 必须带现场录制, 见 [FeedbackTickets.submit]). 写到一半的文字存在草稿里.
+ */
 @Composable
 private fun ColumnScope.FeedbackNew(
     records: FeedbackRecords,
@@ -206,30 +221,14 @@ private fun ColumnScope.FeedbackNew(
     val description = rememberDraftText(tickets, FeedbackTickets.NEW, "description", draft.texts["description"])
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    FeedbackHeader(stringResource(Lang.touch_feedback_new), subtitle = null, onBack = { TouchFeedback.back() })
-    val scroll = rememberScrollState()
-    Column(
-        Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        AniOutlinedTextField(
-            summary.value, { summary.change(it) }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(Lang.touch_feedback_summary)) },
-            placeholder = { Text(stringResource(Lang.touch_feedback_summary_hint)) },
-            singleLine = true,
-        )
-        AniOutlinedTextField(
-            description.value, { description.change(it) }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
-            label = { Text(stringResource(Lang.touch_feedback_description)) },
-            placeholder = { Text(stringResource(Lang.touch_feedback_description_hint)) },
-        )
-        Text(stringResource(Lang.touch_feedback_attach), style = MaterialTheme.typography.labelLarge)
-        TouchFeedbackAttachments(FeedbackTickets.NEW, draft, records.recording, tickets, onNote)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        AniFocusActionButton(
-            onClick = {
-                if (busy) return@AniFocusActionButton
+    FeedbackFormHeader(
+        title = stringResource(Lang.touch_feedback_new),
+        onCancel = { TouchFeedback.back() },
+        submitLabel = stringResource(Lang.touch_feedback_submit),
+        submitting = busy,
+        submitEnabled = tickets.available,
+        onSubmit = {
+            if (!busy) {
                 scope.launch {
                     val s = summary.value.trim()
                     val d = description.value.trim()
@@ -260,13 +259,91 @@ private fun ColumnScope.FeedbackNew(
                         onNote(FeedbackNote(submitFailureText(result), error = true))
                     }
                 }
-            },
-            loading = busy,
-            enabled = tickets.available,
-        ) {
-            Text(stringResource(Lang.touch_feedback_submit), style = MaterialTheme.typography.labelLarge)
+            }
+        },
+    )
+    val scroll = rememberScrollState()
+    Column(
+        Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        FeedbackFormGroup {
+            FeedbackFormField(
+                summary.value, { summary.change(it) },
+                label = stringResource(Lang.touch_feedback_summary),
+                placeholder = stringResource(Lang.touch_feedback_summary_hint),
+                singleLine = true,
+            )
+            FeedbackFormDivider(start = 16.dp)
+            FeedbackFormField(
+                description.value, { description.change(it) },
+                label = stringResource(Lang.touch_feedback_description),
+                placeholder = stringResource(Lang.touch_feedback_description_hint),
+                singleLine = false,
+                modifier = Modifier.heightIn(min = 120.dp),
+            )
+        }
+        TouchFeedbackAttachments(FeedbackTickets.NEW, draft, records.recording, tickets, onNote)
+    }
+}
+
+/** 表单顶上一行 (同 iOS 表单的导航栏): 左边「取消」、正中标题、右边「提交」(实心主题色; 提交中转圈, 不能提交时灰掉). */
+@Composable
+private fun FeedbackFormHeader(
+    title: String,
+    onCancel: () -> Unit,
+    submitLabel: String,
+    submitting: Boolean,
+    submitEnabled: Boolean,
+    onSubmit: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+        FilledTonalButton(onClick = onCancel, Modifier.align(Alignment.CenterStart), shape = CircleShape) {
+            Text(stringResource(Lang.touch_feedback_cancel), style = MaterialTheme.typography.labelLarge)
+        }
+        Text(
+            title,
+            Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Button(onClick = onSubmit, Modifier.align(Alignment.CenterEnd), enabled = submitEnabled && !submitting, shape = CircleShape) {
+            if (submitting) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            } else {
+                Text(submitLabel, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
+}
+
+/** 表单里的一个输入框: 没有边框与底色 (在分组的浅底上), 占位字写怎么填; [label] 给读屏. */
+@Composable
+private fun FeedbackFormField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    singleLine: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    TextField(
+        value,
+        onValueChange,
+        modifier.fillMaxWidth().semantics { contentDescription = label },
+        placeholder = { Text(placeholder) },
+        singleLine = singleLine,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ),
+    )
 }
 
 // ------------------------------------------------------------------ 会话

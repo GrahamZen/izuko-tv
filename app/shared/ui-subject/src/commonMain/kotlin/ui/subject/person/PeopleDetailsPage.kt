@@ -303,14 +303,14 @@ internal fun PeopleDetailsScaffold(
                         .padding(
                             start = padding.calculateStartPadding(layoutDirection),
                             end = padding.calculateEndPadding(layoutDirection),
-                            bottom = padding.calculateBottomPadding(),
                         )
                         .verticalScroll(scrollState)
                         .padding(top = padding.calculateTopPadding())
                         .padding(horizontal = layoutParams.contentHorizontalPadding)
+                        // 底部让开的 (手势条、手机的底栏) 也放在滚动内容内: 内容能滚到底栏下面透着, 最后一行滚得上来
                         .padding(
                             top = contentTopPadding,
-                            bottom = layoutParams.contentBottomPadding,
+                            bottom = layoutParams.contentBottomPadding + padding.calculateBottomPadding(),
                         ),
                 ) {
                     compactContent(imageViewer)

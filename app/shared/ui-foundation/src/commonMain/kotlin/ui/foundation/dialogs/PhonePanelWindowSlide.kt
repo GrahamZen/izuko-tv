@@ -23,12 +23,13 @@ expect fun phonePanelWindowSlides(): Boolean
 
 /**
  * 手机底部面板的弹窗属性: 满宽; iOS / 桌面不用自带的转场 (从中间缩放淡入淡出) 与遮罩, 面板自己滑、自己画遮罩 (安卓上这两项不起作用,
- * 窗口动画见 [phonePanelWindowSlides], 遮罩是窗口的压暗). iOS 上弹窗铺满整屏 (不只安全区以内): 不然面板底边停在主屏指示条上面,
- * 下面那一条与顶上那一截露出没压暗的页面; 面板里自己给指示条让位.
+ * 窗口动画见 [phonePanelWindowSlides], 遮罩是窗口的压暗). 弹窗铺满整屏 (iOS 不只安全区以内, 安卓铺到系统导航条底下): 不然面板底边停在
+ * 主屏指示条 / 导航条上面, 下面那一条露出页面; 面板里自己给指示条 / 导航条让位.
  */
 fun phonePanelDialogProperties(dismissOnClickOutside: Boolean = true): DialogProperties = PlatformDialogProperties(
     dismissOnClickOutside = dismissOnClickOutside,
     usePlatformDefaultWidth = false,
+    decorFitsSystemWindows = false,
     usePlatformInsets = false,
     scrimColor = Color.Transparent,
     animateTransition = false,

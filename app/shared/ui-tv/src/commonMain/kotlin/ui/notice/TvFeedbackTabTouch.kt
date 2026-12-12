@@ -47,6 +47,9 @@ internal fun touchFeedbackWriteItem(): TvNoticeColumnItem? {
         actions = listOf(TvNoticeAction(label, TvNoticeDestination.Run { openTouchFeedback(TouchFeedback.Screen.New, closeNotices) })),
         blocks = listOf(TvNoticeParagraph(description, tone = TvNoticeTone.Secondary)),
         bodyStartsAtEnd = false,
+        tint = TvNoticeCategory.Feedback.tint,
+        // 手机上这一行是顶栏右边的「写」(同「邮件」的写信)
+        symbol = "square.and.pencil",
     )
 }
 

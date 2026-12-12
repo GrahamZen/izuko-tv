@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,12 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.exploration.schedule.grid.TvScheduleGridPage
-import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideTvScrollActivity
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_schedule
 import me.him188.ani.app.ui.lang.tv_rail_back
@@ -40,7 +39,6 @@ import androidx.compose.foundation.layout.Spacer
 import me.him188.ani.app.ui.main.TouchPhoneHeaderRow
 import me.him188.ani.app.ui.main.touchPhoneTopInset
 import me.him188.ani.app.ui.main.touchPhoneTopInsets
-import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -78,7 +76,7 @@ private fun TouchPhoneScheduleTitle(onBack: () -> Unit) {
         } else {
             TouchPhoneGlassCircle(onClick = onBack) {
                 Icon(
-                    if (LocalPlatform.current.isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Rounded.ArrowBack,
+                    platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack),
                     contentDescription = stringResource(Lang.tv_rail_back),
                 )
             }
