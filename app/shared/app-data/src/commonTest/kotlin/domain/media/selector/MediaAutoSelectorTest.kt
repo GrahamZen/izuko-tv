@@ -25,6 +25,7 @@ import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceKind.BitTorrent
 import me.him188.ani.datasources.api.source.MediaSourceKind.LocalCache
 import me.him188.ani.datasources.api.source.MediaSourceKind.WEB
+import me.him188.ani.datasources.api.topic.ResourceLocation
 import me.him188.ani.test.DisabledOnNative
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,6 +55,26 @@ class MediaAutoSelectorTest {
         assertEquals(sources.bt1.instance.mediaSourceId, selection.await()?.mediaSourceId)
         assertEquals(1, sources.web1.fetchCount)
         assertNull(MediaAutoSelector(selector).select(session))
+    }
+
+    @Test
+    fun `the same torrent on several sites is taken from the one with a torrent file`() = runFetchMediaSelectorTestSuite {
+        initSelection()
+        val (_, session, sources) = configureFetchSession(startInBackground = false) {
+            object {
+                val bt1 by bt()
+                val bt2 by bt()
+            }
+        }
+        val selection = launchSelection(session)
+        // 同一个种子: 一个站只给了裸磁力 (只有 btih), 另一个站给了种子文件
+        val hash = "74f7e24af5c173a7a48f5fa49efe37569a56007a"
+        val bare = media(kind = BitTorrent, subjectName = "Example Series").copy(download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:$hash"))
+        val file = media(kind = BitTorrent, subjectName = "Example Series").copy(download = ResourceLocation.HttpTorrentFile("https://example.com/Download/20261211/$hash.torrent"))
+        sources.bt1.complete(bare)
+        sources.bt2.complete(file)
+        testScope().runCurrent()
+        assertEquals(ResourceLocation.HttpTorrentFile::class, selection.await()?.download?.let { it::class })
     }
 
     @Test

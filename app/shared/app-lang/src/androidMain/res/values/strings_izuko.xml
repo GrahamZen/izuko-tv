@@ -39,6 +39,7 @@
     <string name="subject_episode_video_loading_player_error_cause">Playback failed: %1$s</string>
     <string name="subject_episode_video_loading_bt_service_starting">Starting the BT service\nThe first time takes about ten seconds</string>
     <string name="subject_episode_video_loading_torrent_metadata">Fetching torrent metadata</string>
+    <string name="subject_episode_video_loading_torrent_metadata_magnet_only">Magnet link only, getting the torrent info from the BT network</string>
     <string name="subject_episode_video_loading_torrent_peers">Peers: %1$d · waited %2$d s</string>
     <string name="subject_episode_video_loading_torrent_no_peers">No peers yet. Try another source</string>
     <string name="subject_episode_video_loading_connecting_server">Connecting to the video server, waited %1$d s</string>

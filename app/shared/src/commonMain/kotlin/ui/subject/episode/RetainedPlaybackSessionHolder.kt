@@ -43,6 +43,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.domain.episode.PlaybackStartGate
 import me.him188.ani.app.domain.media.fetch.MediaFetchSessionRefresh
 import me.him188.ani.app.domain.media.player.PlaybackActivity
+import me.him188.ani.app.domain.media.selection.TorrentInfoEase
+import me.him188.ani.app.domain.media.selection.torrentInfoEaseOf
 import me.him188.ani.app.domain.player.VideoLoadingState
 import me.him188.ani.app.platform.Context
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
@@ -716,12 +718,13 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
                 vm.videoStatisticsFlow.map { it.videoLoadingState }.distinctUntilChanged(),
                 vm.player.state,
                 vm.pageState.map { selectionProblemOf(it) to it?.sourceSearchProgress() }.distinctUntilChanged(),
-                // 解析 BT 资源先要等 BT 服务起来, 这段时间播放画面写的是「正在启动 BT 服务」
+                // 解析 BT 资源先要等 BT 服务起来, 这段时间播放画面写的是「正在启动 BT 服务」; 只有磁力链接的取种子信息时另写一句
                 combine(vm.loadedMedia, vm.btServiceConnected) { media, connected ->
-                    media?.kind == MediaSourceKind.BitTorrent && !connected
+                    (media?.kind == MediaSourceKind.BitTorrent && !connected) to
+                        (media?.let { torrentInfoEaseOf(it) } == TorrentInfoEase.BARE_MAGNET)
                 }.distinctUntilChanged(),
-            ) { loading, playerState, (selection, search), awaitingBtService ->
-                statusOf(loading, playerState, selection, search, awaitingBtService)
+            ) { loading, playerState, (selection, search), (awaitingBtService, bareMagnet) ->
+                statusOf(loading, playerState, selection, search, awaitingBtService, bareMagnet)
             }
                 .distinctUntilChanged()
                 .debounce { if (it is PlaybackSessionStatus.Preparing) Duration.ZERO else STATUS_SETTLE_DELAY }
@@ -892,7 +895,8 @@ private data class AutoPauseInput(
  * 不一致. 第 3 条等就绪时先 `filterIsInstance<Succeed>` 再看播放器, 是同一个道理.
  *
  * 地址交给播放器之前的 [PlaybackSessionStatus.Preparing] 按播放画面上转圈时那行字的分法分步
- * (见 `EpisodeVideoLoadingIndicator`): 选源 → 解析地址 (BT 资源先等 BT 服务起来, [awaitingBtService]) → 打开视频.
+ * (见 `EpisodeVideoLoadingIndicator`): 选源 → 解析地址 (BT 资源先等 BT 服务起来, [awaitingBtService]) → 打开视频
+ * (BT 先取种子信息; 选上的只有磁力链接时 ([bareMagnet]) 写明是从 BT 网络取).
  * 只有选源这一步带 [search] 的计数 (面板上写「正在查找数据源 9/14」), 已经选好之后再说查了几个源就不对了.
  */
 internal fun statusOf(
@@ -901,6 +905,7 @@ internal fun statusOf(
     selection: SelectionProblem,
     search: SourceSearchProgress?,
     awaitingBtService: Boolean,
+    bareMagnet: Boolean = false,
 ): PlaybackSessionStatus = when {
     // Cancelled 不是问题: 它是"换源"的中间态, 紧接着就会重新开始解析 (与 problemOf 同)
     loading is VideoLoadingState.Failed && loading != VideoLoadingState.Cancelled ->
@@ -931,7 +936,11 @@ internal fun statusOf(
 
     loading is VideoLoadingState.DecodingData -> PlaybackSessionStatus.Preparing(
         // 本地 BT 引擎在取种子信息; 云端 (PikPak) 与非 BT 源都算准备视频
-        if (loading.engineKey?.isCloud == false) PlaybackPreparingStage.FetchingTorrentInfo else PlaybackPreparingStage.PreparingVideo,
+        when {
+            loading.engineKey?.isCloud != false -> PlaybackPreparingStage.PreparingVideo
+            bareMagnet -> PlaybackPreparingStage.FetchingTorrentInfoFromMagnet
+            else -> PlaybackPreparingStage.FetchingTorrentInfo
+        },
     )
 
     // 选源: Initial, 以及换源 / 换集时取消上一次加载留下的 Cancelled (选中下一个资源后才重新开始加载)

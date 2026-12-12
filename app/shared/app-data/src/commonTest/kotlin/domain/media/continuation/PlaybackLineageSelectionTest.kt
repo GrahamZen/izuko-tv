@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.media.continuation
 
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -267,6 +268,59 @@ class PlaybackLineageSelectionTest {
 
         assertFalse(select(repository, continuation, session))
         assertEquals(0, continuation.resolves)
+    }
+
+    @Test
+    fun `the lineage episode another source answers after the lineage step handed over is selected before auto select`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val repository = createTestLineageRepository().apply { setLineage(SUBJECT_ID, lineageOnDrive) }
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+                val other by web()
+            }
+        }
+        testScope().runCurrent()
+        val selection = PlaybackLineageSelection(repository, FakeContinuation())
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        // 线索记的那个站一直在查: 等满之后交给自动选源
+        assertFalse(selection.select(SUBJECT_ID, episode, session, selector))
+        val follow = testScope().backgroundScope.launch { selection.followUntilSelected(SUBJECT_ID, episode, session, selector) }
+        testScope().runCurrent()
+        // 别的站随后交回了线索上的这一集 (同一个字幕组同规格常被几个站收录)
+        sources.other.complete(
+            media(kind = WEB, subjectName = "Example Series", alliance = "别的版本"),
+            media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE),
+        )
+        testScope().runCurrent()
+        assertEquals(ON_LINEAGE, selector.selected.value?.properties?.alliance)
+        assertTrue(follow.isCompleted)
+    }
+
+    @Test
+    fun `following the lineage stops once something else is selected`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val repository = createTestLineageRepository().apply { setLineage(SUBJECT_ID, lineageOnDrive) }
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+                val other by web()
+            }
+        }
+        sources.other.complete(media(kind = WEB, subjectName = "Example Series", alliance = "别的版本"))
+        testScope().runCurrent()
+        val selection = PlaybackLineageSelection(repository, FakeContinuation())
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        val follow = testScope().backgroundScope.launch { selection.followUntilSelected(SUBJECT_ID, episode, session, selector) }
+        testScope().runCurrent()
+        // 自动选源先选定了
+        val chosen = selector.filteredCandidatesMedia.first().single()
+        selector.selectAutomatically(chosen, expectedSelection = null)
+        testScope().runCurrent()
+        assertTrue(follow.isCompleted)
+        sources.drive.complete(media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE))
+        testScope().runCurrent()
+        assertEquals(chosen, selector.selected.value)
     }
 
     @Test

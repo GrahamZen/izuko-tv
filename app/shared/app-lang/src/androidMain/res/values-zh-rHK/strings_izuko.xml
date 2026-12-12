@@ -39,6 +39,7 @@
     <string name="subject_episode_video_loading_player_error_cause">播放失敗：%1$s</string>
     <string name="subject_episode_video_loading_bt_service_starting">正在啟動 BT 服務\n第一次要十幾秒</string>
     <string name="subject_episode_video_loading_torrent_metadata">正在獲取種子資訊</string>
+    <string name="subject_episode_video_loading_torrent_metadata_magnet_only">只有磁力連結，正在從 BT 網絡獲取種子資訊</string>
     <string name="subject_episode_video_loading_torrent_peers">已連上 %1$d 個節點 · 已等 %2$d 秒</string>
     <string name="subject_episode_video_loading_torrent_no_peers">一直連不上節點，可以換一個數據源</string>
     <string name="subject_episode_video_loading_connecting_server">正在連接影片伺服器，已等 %1$d 秒</string>

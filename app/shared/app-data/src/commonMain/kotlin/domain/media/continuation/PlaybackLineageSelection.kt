@@ -23,6 +23,7 @@ import me.him188.ani.app.domain.media.fetch.MediaSourceFetchResult
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
 import me.him188.ani.app.domain.media.fetch.isFinal
 import me.him188.ani.app.domain.media.fetch.isPaused
+import me.him188.ani.app.domain.media.selection.easiestTorrentOf
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaSelector
 import me.him188.ani.app.domain.media.selector.MediaSourceSelectionSnapshot
@@ -63,6 +64,26 @@ class PlaybackLineageSelection(
         if (selector.selected.value != null) return false
         val lineage = repository.lineageOf(subjectId) ?: return false
         return selectWith(lineage, subjectId, episode, session, selector, own = true)
+    }
+
+    /**
+     * 线索那一步没选上以后 (线索的数据源还在查就交给了自动选源, 或它这一集还没有), 与自动选源同时接着看: 每有一个数据源查完,
+     * 在候选里找线索上的这一集, 哪个站交回的都算 (BT 同一个字幕组同规格、同一个种子常被几个站收录, 线索记的那个站慢时别的站先交回),
+     * 有就选上, 不再等自动选源. 有别的路 (自动选源、手动) 先选定了、各数据源都查完了就停. 不换线索, 同 [select].
+     */
+    suspend fun followUntilSelected(subjectId: Int, episode: EpisodeInfo, session: MediaFetchSession, selector: MediaSelector) {
+        val lineage = repository.lineageOf(subjectId) ?: return
+        val states = session.mediaSourceResults.map { it.state }
+        if (states.isEmpty()) return
+        combine(combine(states) { it.toList() }, selector.selected) { list, selected -> list to selected }.first { (list, selected) ->
+            if (selected != null) return@first true
+            val media = candidatesOf(session, selector, SOURCE_TIMEOUT)?.let { pick(lineage, it, withCaches = false) }
+            if (media != null && selector.selectAutomatically(media, expectedSelection = null) != null) {
+                logger.info { "Continued playback lineage of subject $subjectId after another source answered: ${media.mediaId} (episode ${episode.sort})" }
+                return@first true
+            }
+            list.all { it.isFinal }
+        }
     }
 
     /**
@@ -257,13 +278,15 @@ class PlaybackLineageSelection(
 
     /**
      * 候选里线索上的资源. [withCaches] 时线索上的缓存与网上资源下好的缓存优先 (出错换源时); 选源时缓存那一步已经决定过, 只挑网上的.
+     * 同一个种子几个站都有时取最好拿种子信息的那条 ([easiestTorrentOf]: 带 .torrent / tracker 的, 不取裸磁力).
      */
     private fun pick(lineage: PlaybackLineage, candidates: List<Media>, withCaches: Boolean): Media? {
         val onLineage = candidates.filter { continuation.continues(lineage, it) }
         if (withCaches) onLineage.firstOrNull { it.kind == MediaSourceKind.LocalCache }?.let { return it }
         val network = onLineage.filter { it.kind != MediaSourceKind.LocalCache }
         // 同一个文件可能被几个数据源搜到 (同一个分享): 记下线索的那个源优先
-        val media = network.firstOrNull { it.mediaSourceId == lineage.mediaSourceId } ?: network.firstOrNull() ?: return null
+        val first = network.firstOrNull { it.mediaSourceId == lineage.mediaSourceId } ?: network.firstOrNull() ?: return null
+        val media = easiestTorrentOf(first, network)
         return if (withCaches) cacheOf(media, candidates) ?: media else media
     }
 
