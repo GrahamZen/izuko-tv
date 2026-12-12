@@ -10,12 +10,10 @@
 package me.him188.ani.app.ui.main
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -25,113 +23,111 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.semantics.Role
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.navigation.getText
-import me.him188.ani.app.platform.platformPhoneTabBar
-import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.layout.LocalShellContentStartInset
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
-import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
+import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
 import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneSearchTab
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallTone
 import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.rememberTvPosterWallTone
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallHeroBackground
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_schedule
-import me.him188.ani.app.ui.lang.exploration_search
-import me.him188.ani.app.ui.lang.login_sign_in
 import me.him188.ani.app.ui.lang.notification_title
 import me.him188.ani.app.ui.lang.playback_history_title
-import me.him188.ani.app.ui.lang.settings
-import me.him188.ani.app.ui.lang.settings_tab_about
-import me.him188.ani.app.ui.lang.watch_together_title
+import me.him188.ani.app.ui.lang.touch_phone_tab_home
 import me.him188.ani.app.ui.notice.TvNoticeBubbleHost
 import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.notice.rememberTvNoticesFreshCount
-import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
-import me.him188.ani.app.ui.together.TvTogetherEntry
+import me.him188.ani.app.ui.subject.collection.TV_COLLECTION_TOP_PAD
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * 手机 (窄屏的触屏设备: iPhone、装了电视包的安卓手机) 的外壳:
+ * 手机 (窄屏的触屏设备: iPhone、装了电视包的安卓手机) 的主页外壳:
  *
- * - 侧边栏换成底部的液态玻璃底栏: 标签栏 首页 (探索) · 追番 · 我的, 上面一条常驻的正在播放 (点了开动作面板); iPhone (iOS 26 起) 是系统的
- *   (见 PlatformPhoneTabBar、TouchPhoneNativeBar.kt), 别处是 Compose 仿的 (见 TouchPhoneGlassBar.kt);
- *   页面从底栏下面透过去, 页面往下滚时底栏收成一行;
- * - 首页顶上一条顶栏: 通知、搜索框、新番时间表。探索页的轮播从屏顶铺下来, 顶栏压在图上、底色透明, 轮播滚出去时变成页底色实色
- *   (见 [TouchPhoneHeaderScrim]); 追番、时间表从安全区下面排起, 不带这条顶栏;
- * - 头像、播放记录、下载、一起看、设置收进「我的」(通知在首页顶栏; 时间表与「我的」不是主页的一页, 外壳自己记着选没选); 下载与播放记录一样,
- *   点了进单独一页 (左上返回);
- * - 动作面板 (见 TouchPhoneActionPanel) 从底栏的常驻条打开; 刷新、换一批、海报墙大小各页自己有入口, 退出交给系统。
+ * - 侧边栏换成底部的液态玻璃底栏: 标签 首页 (探索) · 追番, 右边单独一颗搜索, 上面一条常驻的正在播放; 底栏画在根上
+ *   (推进来的页上照样在, 见 TouchPhoneChromeHost), 每个标签各记一叠页面 (见 TouchPhoneTabStacks);
+ * - 首页顶上: 左边标题, 右边新番时间表与通知一组、再右边头像; 探索页的轮播从屏顶铺下来, 顶栏压在图上、底色透明, 轮播滚出去时变成页底色实色
+ *   (见 [TouchPhoneHeaderScrim]); 追番顶上: 左边标题, 右边下载与播放记录一组、再右边头像, 列表滚进它与分类签底下时垫一层渐隐的模糊
+ *   (见 [LocalTouchPhoneCollectionScroll]); 搜索标签是搜索页本身 (见 LocalTouchPhoneSearchTab);
+ * - 头像点开账户面板 (账号、电视、Web 控制台、一起看、设置, 见 TouchPhoneAccountPanel);
+ * - 动作面板 (见 TouchPhoneActionPanel) 从 Compose 画的常驻条按住打开; 系统画底栏时 (iPhone iOS 26 起) 常驻条按住是系统菜单, 网络与后台任务在头像面板的「网络」;
+ *   刷新、换一批、海报墙大小各页自己有入口, 退出交给系统。
  *
  * 平板与电视不走这里 ([isTouchPhone] 为 false)。
  */
@@ -144,9 +140,6 @@ fun tvRailInset(): Dp = if (isTouchPhone()) 0.dp else TvNavigationRailDefaults.C
 /** 电视的页右边留的白 ([TV_PAGE_END_PAD]); 手机 ([isTouchPhone]) 屏窄, 与左边一样留 16dp. */
 @Composable
 fun tvPageEndPad(): Dp = if (isTouchPhone()) 16.dp else TV_PAGE_END_PAD
-
-/** 手机底部标签栏的三项: 首页是探索页; 新番时间表在首页顶栏右边 (推进来的整页)。 */
-enum class TouchPhoneTab { Home, Collection, Me }
 
 /** 底栏 (展开时的标签栏与常驻条) 连同底下系统区域的高度: 页面铺到屏底, 可滚的内容在底部让开这么多, 末行才滚得出底栏。 */
 @Composable
@@ -164,11 +157,21 @@ val touchPhoneTopInsets: WindowInsets
 fun touchPhoneTopInset(): Dp = touchPhoneTopInsets.asPaddingValues().calculateTopPadding()
 
 /**
- * 手机外壳里追番页比窗口矮的那一截: 从安全区下面排起, 底下让出底部标签栏 (海报墙按减掉它的高算可见区, 末行才滚得出标签栏)。
+ * 手机外壳里追番页比窗口矮的那一截: 从安全区与顶上一行 (标题、下载、播放记录、头像) 下面排起, 底下让出底部标签栏 (海报墙按减掉它的高算可见区, 末行才滚得出标签栏)。
  * 不是手机时是 0。
  */
 @Composable
-fun touchPhoneCollectionHeightInset(): Dp = if (isTouchPhone()) touchPhoneTopInset() + touchPhoneTabBarInset() else 0.dp
+fun touchPhoneCollectionHeightInset(): Dp =
+    if (isTouchPhone()) touchPhoneCollectionTop() + touchPhoneTabBarInset() else 0.dp
+
+/**
+ * 手机外壳里追番页从哪排起: 顶上一行下面再往上提 [TOUCH_PHONE_COLLECTION_LIFT]。页面自己顶上留 24 (电视那一版的留白) 再排分类签,
+ * 提这一截后顶上一行到分类签只隔 12 (同 iOS 大标题下面接控件的距离)。
+ */
+@Composable
+private fun touchPhoneCollectionTop(): Dp = touchPhoneTopInset() + TOUCH_PHONE_HOME_HEADER_HEIGHT - TOUCH_PHONE_COLLECTION_LIFT
+
+private val TOUCH_PHONE_COLLECTION_LIFT: Dp = 12.dp
 
 /** 手机上追番页的网格往下多画的那截 (底栏的高): 页面铺到屏底, 卡片从底栏下面透过去; 不是手机时是 0。 */
 @Composable
@@ -194,7 +197,7 @@ fun Modifier.touchPhoneTabRowScroll(startBleed: Dp, follow: TouchPhoneTabRowFoll
         .padding(horizontal = startBleed)
 }
 
-/** 首页顶栏系统区域以下的高: 搜索一行 (上下各 6 + 44)。 */
+/** 首页、追番顶上那一行在系统区域以下的高 (上下各 6 + 44)。 */
 private val TOUCH_PHONE_HOME_HEADER_HEIGHT: Dp = 56.dp
 
 /** 首页顶栏连同顶上系统区域 ([touchPhoneTopInset]) 的高: 探索页的轮播按它算顶栏什么时候变实色。 */
@@ -208,12 +211,49 @@ fun touchPhoneHomeHeaderInset(): Dp = TOUCH_PHONE_HOME_HEADER_HEIGHT + touchPhon
 @Stable
 class TouchPhoneHeaderScrim {
     var solid by mutableFloatStateOf(0f)
+
+    /** 探索页往上滚了多少 (px): 左上的大标题跟着内容一起往上走、淡掉 (同 iOS 的大标题, 不停在原处跟滚上来的内容叠着)。 */
+    var scrolledPx by mutableIntStateOf(0)
 }
 
 /** 手机首页外壳给探索页的 [TouchPhoneHeaderScrim]; 不在手机首页里为 null。 */
 val LocalTouchPhoneHeaderScrim = staticCompositionLocalOf<TouchPhoneHeaderScrim?> { null }
 
-/** 手机的主页外壳, 取代 [TvMainScreenLayout] 的侧边栏 (参数同它)。 */
+/**
+ * 手机外壳给追番页的 [TouchPhoneHeaderScrim]: 追番页的主列表 (追更的行、各分类的网格) 往上滚了多少写这里 (见 [TouchPhoneCollectionScrollReport]),
+ * 顶上一行后面那层模糊照它淡入。只有追番那一格给; 别处为 null, 列表不写。
+ */
+internal val LocalTouchPhoneCollectionScroll = staticCompositionLocalOf<TouchPhoneHeaderScrim?> { null }
+
+/**
+ * 在追番页里 ([LocalTouchPhoneCollectionScroll]) 时把主列表往上滚了多少 ([scrolledPx], 在顶上为 0) 写给外壳: 滚过 [TOUCH_PHONE_COLLECTION_SCRIM_FADE]
+ * 模糊全出来。只挂在当前那一份列表上 (换了分类由新的那份接着写)。
+ */
+@Composable
+internal fun TouchPhoneCollectionScrollReport(scrolledPx: () -> Int) {
+    val scrim = LocalTouchPhoneCollectionScroll.current ?: return
+    val fadePx = with(LocalDensity.current) { TOUCH_PHONE_COLLECTION_SCRIM_FADE.toPx() }
+    val current by rememberUpdatedState(scrolledPx)
+    LaunchedEffect(scrim, fadePx) {
+        snapshotFlow { current() }.collect { px ->
+            scrim.scrolledPx = px.coerceAtLeast(0)
+            scrim.solid = (px / fadePx).coerceIn(0f, 1f)
+        }
+    }
+}
+
+/** 追番页的列表往上滚多少时顶上的模糊全出来 */
+private val TOUCH_PHONE_COLLECTION_SCRIM_FADE = 24.dp
+
+/**
+ * 头像点开的账户面板开没开 (见 TouchPhoneAccountPanel): 外壳画它; 头像在 Compose 画的顶栏上, 也可能在系统画的那一行上 (iPhone iOS 26 起,
+ * 见 TouchPhoneNativeTopBarHost), 两边都写这里。
+ */
+internal object TouchPhoneAccount {
+    var open by mutableStateOf(false)
+}
+
+/** 手机的主页外壳, 取代 [TvMainScreenLayout] 的侧边栏 (参数同它; 底栏画在根上, 见 TouchPhoneChromeHost)。 */
 @Composable
 internal fun TouchPhoneMainScreen(
     page: MainScreenPage,
@@ -221,67 +261,39 @@ internal fun TouchPhoneMainScreen(
     navigator: AniNavigator,
     onNavigateToPage: (MainScreenPage) -> Unit,
     onNavigateToSettings: (tab: SettingsTab?) -> Unit,
-    onNavigateToSearch: () -> Unit,
     modifier: Modifier = Modifier,
     pageContent: @Composable () -> Unit,
 ) {
-    // 「我的」不是主页的一页, 外壳自己记着; 去「我的」再回来时停在原来那一页 (探索或追番)
-    var showMe by rememberSaveable { mutableStateOf(false) }
+    // 下载在手机上是推进来的一页: 别处 (控制台、记着的页) 把主页切到下载页时换成那一页, 主页回到原来那一页
     var lastPage by rememberSaveable { mutableStateOf(MainScreenPage.Exploration) }
     LaunchedEffect(page) {
         if (page != MainScreenPage.CacheManagement) {
             lastPage = page
         } else {
-            // 手机上下载是「我的」里的一行, 进单独一页; 别处 (控制台、记着的页) 切到下载页时也换成那一页
             onNavigateToPage(lastPage)
             navigator.navigateCaches()
         }
     }
-    val tab = when {
-        showMe -> TouchPhoneTab.Me
-        page == MainScreenPage.Collection -> TouchPhoneTab.Collection
-        else -> TouchPhoneTab.Home
+    val tab = TouchPhoneTabStacks.current
+    // 返回: 追番、搜索回首页, 首页上交给系统 (iOS 没有返回键, 安卓手机退到桌面)
+    BackHandler(enabled = tab != TouchPhoneTab.Home) { TouchPhoneTabStacks.select(TouchPhoneTab.Home, navigator) }
+    if (TouchPhoneAccount.open) {
+        TouchPhoneAccountPanel(selfInfo, navigator, onNavigateToSettings, onDismiss = { TouchPhoneAccount.open = false })
     }
-    val onSelect: (TouchPhoneTab) -> Unit = { selected ->
-        showMe = selected == TouchPhoneTab.Me
-        val target = when (selected) {
-            TouchPhoneTab.Home -> MainScreenPage.Exploration
-            TouchPhoneTab.Collection -> MainScreenPage.Collection
-            TouchPhoneTab.Me -> null
-        }
-        if (target != null && target != page) onNavigateToPage(target)
-    }
-    // 顶上那一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 它要知道此刻是不是首页标签
-    DisposableEffect(tab) {
-        TouchPhoneHomeTab.shown = tab == TouchPhoneTab.Home
-        onDispose { TouchPhoneHomeTab.shown = false }
-    }
-    // 返回: 追番、「我的」回首页, 首页上交给系统 (iOS 没有返回键, 安卓手机退到桌面)
-    BackHandler(enabled = tab != TouchPhoneTab.Home) { onSelect(TouchPhoneTab.Home) }
     val wallTone = rememberTvPosterWallTone(
         wall = tvPosterWallBackground(),
         hero = tvPosterWallHeroBackground(AniThemeDefaults.shellBackgroundColor),
-        wallPage = tab == TouchPhoneTab.Home || tab == TouchPhoneTab.Collection,
+        wallPage = tab != TouchPhoneTab.Search,
     )
     val railEnter = remember { FocusRequester() }
     val headerScrim = remember { TouchPhoneHeaderScrim() }
-    val topInset = touchPhoneTopInset()
-    // 底栏的玻璃糊的是页面这一层 (连同页底色); 页面往下滚收起, 滚回顶上还往下拉或换了标签展开
+    val collectionScroll = remember { TouchPhoneHeaderScrim() }
+    // 顶栏的玻璃按钮与往下滚后的渐隐模糊糊页面这一层 (底栏糊整个应用那一层, 见 TouchPhoneChromeHost)
     val hazeState = rememberHazeState()
-    val barState = remember { TouchPhoneBottomBarState() }
-    // 常驻条左右翻到哪页 (Compose 画的与原生的共用)
-    val nowPlayingPager = remember { TouchPhoneNowPlayingPager() }
-    var barTab by remember { mutableStateOf(tab) }
-    LaunchedEffect(tab) {
-        barState.collapsed = false
-        // 换过去的那一页可能滚在中间, 不知道在不在顶上
-        if (tab != barTab) {
-            barState.atTop = false
-            barTab = tab
-        }
-    }
+    // 各标签自己的 rememberSaveable (换过去再换回来照原样)
+    val tabStates = rememberSaveableStateHolder()
     Box(modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().hazeSource(hazeState).touchPhoneBarScroll(barState)) {
+        Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
             Spacer(Modifier.matchParentSize().drawBehind { wallTone.drawBackground(this) })
             CompositionLocalProvider(
                 LocalTvRailEnter provides railEnter,
@@ -289,121 +301,205 @@ internal fun TouchPhoneMainScreen(
                 LocalShellContentStartInset provides 0.dp,
                 LocalTouchPhoneHeaderScrim provides headerScrim,
             ) {
-                // 页面铺到屏底 (从底栏下面透过去), 各页自己在底部让出 touchPhoneTabBarInset
-                when (tab) {
-                    TouchPhoneTab.Me -> TouchPhoneMePage(selfInfo, navigator, onNavigateToSettings, Modifier.fillMaxSize())
-                    TouchPhoneTab.Collection -> Box(Modifier.fillMaxSize().padding(top = topInset)) { pageContent() }
-                    // 探索页的轮播铺到屏顶, 顶栏压在上面
-                    TouchPhoneTab.Home -> pageContent()
+                // 去过的标签都留在组合里 (照 iOS 的标签栏: 各标签的页面一直在, 换回来不重建, 不先闪一下骨架再跳回滚到的位置);
+                // 只有当前这个排版、画出来、接触摸, 别的不排版 (懒加载的列表也不量)、算不在前台 (返回键、返回手势、轮播自动翻页都停, 见 LocalPageIsForeground)
+                var visited by remember { mutableStateOf(setOf(tab)) }
+                SideEffect { if (tab !in visited) visited = visited + tab }
+                val outerForeground = LocalPageIsForeground.current
+                for (slot in TouchPhoneTab.entries) {
+                    if (slot != tab && slot !in visited) continue
+                    key(slot) {
+                        val foreground = remember(outerForeground) { derivedStateOf { outerForeground.value && TouchPhoneTabStacks.current == slot } }
+                        Box(Modifier.fillMaxSize().touchPhoneTabSlot(shown = slot == tab)) {
+                            CompositionLocalProvider(LocalTouchPhoneTab provides slot, LocalPageIsForeground provides foreground) {
+                                // 页面铺到屏底 (从底栏下面透过去), 各页自己在底部让出 touchPhoneTabBarInset
+                                tabStates.SaveableStateProvider(slot.name) {
+                                    when (slot) {
+                                        TouchPhoneTab.Search -> LocalTouchPhoneSearchTab.current?.invoke(Modifier.fillMaxSize())
+                                        // 追番页的列表往上滚了多少写给 collectionScroll (顶上一行后面的模糊照它淡入)
+                                        TouchPhoneTab.Collection -> Box(Modifier.fillMaxSize().padding(top = touchPhoneCollectionTop())) {
+                                            CompositionLocalProvider(
+                                                LocalMainScreenPageOverride provides MainScreenPage.Collection,
+                                                LocalTouchPhoneCollectionScroll provides collectionScroll,
+                                            ) { pageContent() }
+                                        }
+                                        // 探索页的轮播铺到屏顶, 顶栏压在上面
+                                        TouchPhoneTab.Home ->
+                                            CompositionLocalProvider(LocalMainScreenPageOverride provides MainScreenPage.Exploration) { pageContent() }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        // 顶栏画在页面那一层外面: 它的玻璃按钮与往下滚后的渐隐模糊都糊页面那一层 (同底栏)
-        if (tab == TouchPhoneTab.Home) {
-            CompositionLocalProvider(LocalTouchPhoneGlassHaze provides hazeState) {
-                TouchPhoneHomeHeader(
-                    onNavigateToSearch,
+        // 顶栏画在页面那一层外面: 它的玻璃按钮与往下滚后的渐隐模糊都糊页面那一层
+        CompositionLocalProvider(LocalTouchPhoneGlassHaze provides hazeState) {
+            when (tab) {
+                TouchPhoneTab.Home -> TouchPhoneHomeHeader(
+                    selfInfo,
                     onSchedule = { navigator.navigateSchedule() },
                     solid = { headerScrim.solid },
+                    scrolled = { headerScrim.scrolledPx },
                     // 往下滚后垫的那层与下面的海报墙同色
                     background = tvPosterWallBackground(),
                     hazeState = hazeState,
                     Modifier.align(Alignment.TopCenter),
                 )
+
+                TouchPhoneTab.Collection -> TouchPhoneCollectionHeader(
+                    selfInfo,
+                    navigator,
+                    solid = { collectionScroll.solid },
+                    background = tvPosterWallBackground(),
+                    hazeState = hazeState,
+                    Modifier.align(Alignment.TopCenter),
+                )
+                TouchPhoneTab.Search -> Unit
             }
         }
         Box(Modifier.fillMaxSize().padding(bottom = touchPhoneTabBarInset())) { TvNoticeBubbleHost() }
         TouchPhoneLaunchQrBanner(Modifier.align(Alignment.BottomCenter).padding(bottom = touchPhoneTabBarInset() + 8.dp))
         TouchPhoneTvFrontFollowedToast()
-        // iPhone (iOS 26 起) 底栏交给系统画 (液态玻璃标签栏 + 常驻条, 见 PlatformPhoneTabBar), 别处画 Compose 的
-        val nativeBar = platformPhoneTabBar
-        if (nativeBar != null) {
-            TouchPhoneNativeBarSync(nativeBar, tab, onSelect, barState, nowPlayingPager, navigator, LocalPlaybackSessionEntry.current)
-        } else {
-            TouchPhoneBottomBar(
-                tab, onSelect, barState, hazeState, navigator,
-                playback = LocalPlaybackSessionEntry.current,
-                pager = nowPlayingPager,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-        // 从常驻条长出来的动作面板画在这里 (压在底栏上面, 同常驻条一样糊页面), 见 TouchPhoneMorphPanel
-        TouchPhoneMorphHostSlot(hazeState)
     }
 }
 
 /**
- * 首页顶栏一行: 左边通知 (挂没看过的条数; 动作面板从底栏的常驻条打开), 中间搜索框 (点了进搜索页), 右边新番时间表
- * ([onSchedule], 推进来的整页)。搜索页的搜索框一行照同一套尺寸排 (见 [TouchPhoneHeaderRow]), 点进去时那一行看起来不变。
- * 三样都是同底栏的玻璃 (糊页面那一层 [hazeState], 见 [touchPhoneTopGlass]), 字形用玻璃上的内容色。往下滚后 ([solid] 到 1, 绘制前读)
+ * 首页顶栏一行, 靠右: 新番时间表 ([onSchedule], 推进来的整页) 与通知 (挂没看过的条数) 一组玻璃, 再右边头像 (账户面板)。
+ * 同底栏的玻璃 (糊页面那一层 [hazeState], 见 [touchPhoneTopGlass]), 字形用玻璃上的内容色; 左边大标题跟着页面往上滚走 ([scrolled], px)。往下滚后 ([solid] 到 1, 绘制前读)
  * 状态栏后面垫一层渐隐的模糊 (照 Apple Music 的滚动边缘: 屏顶糊得最重、垫 [background], 到状态栏底边没了; 按钮那一行后面不垫)。
  * 点在顶栏的空白处不往下穿 (不点开轮播)。
  */
 @Composable
 private fun TouchPhoneHomeHeader(
-    onSearch: () -> Unit,
+    selfInfo: SelfInfoUiState,
     onSchedule: () -> Unit,
     solid: () -> Float,
+    scrolled: () -> Int,
     background: Color,
     hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
     val fresh = rememberTvNoticesFreshCount()
-    val glass = touchPhoneGlassColors()
     Box(
         modifier.fillMaxWidth()
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        // 往下滚后状态栏后面的渐隐模糊 (同 Apple Music: 只盖状态栏, 按钮那一行后面没有, 按钮自己是玻璃): Haze 只管糊与垫色,
-        // 往下渐渐没了由这一层自己擦 (单独一层画完再用渐变 DstIn)。
-        // 不用 Haze 的 mask: Haze 1.7.2 与现在的 Compose 在 iOS 上不兼容, 它把渐变交给 Skia 时拿错了对象, 一画就崩
-        Box(
-            Modifier.fillMaxWidth()
-                .windowInsetsTopHeight(touchPhoneTopInsets)
-                .graphicsLayer {
-                    alpha = solid().coerceIn(0f, 1f)
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(TOUCH_PHONE_HEADER_EDGE_FADE, blendMode = BlendMode.DstIn)
-                }
-                .hazeEffect(hazeState) {
-                    blurRadius = TOUCH_PHONE_HEADER_EDGE_BLUR
-                    tints = listOf(HazeTint(background.copy(alpha = TOUCH_PHONE_HEADER_EDGE_TINT)))
-                    noiseFactor = 0f
-                },
+        // 往下滚后状态栏后面的渐隐模糊 (同 Apple Music: 只盖状态栏, 按钮那一行后面没有, 按钮自己是玻璃)
+        TouchPhoneHeaderEdgeBlur(
+            Modifier.fillMaxWidth().windowInsetsTopHeight(touchPhoneTopInsets),
+            solid, background, hazeState, TOUCH_PHONE_HEADER_EDGE_FADE,
         )
         TouchPhoneHeaderRow(Modifier.windowInsetsPadding(touchPhoneTopInsets)) {
+            // 左边标题同底栏上这个标签的名字 (同追番那一页); 跟着页面往上滚走、滚过一个标题高就看不见了 (同 iOS 的大标题)
+            val titleTravel = with(LocalDensity.current) { TOUCH_PHONE_HEADER_ITEM.toPx() }
+            Text(
+                stringResource(Lang.touch_phone_tab_home),
+                Modifier.weight(1f).graphicsLayer {
+                    val by = scrolled().toFloat()
+                    translationY = -by
+                    alpha = (1f - by / titleTravel).coerceIn(0f, 1f)
+                },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (touchPhoneNativeTopBar()) {
                 // 这一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 只留位置
                 Spacer(Modifier.height(TOUCH_PHONE_HEADER_ITEM))
             } else {
-                // 通知 (红底数字 = 没看过的条数); 动作面板从底栏上面的常驻条打开
-                TouchPhoneGlassCircle(onClick = { TvNotices.open() }) {
-                    BadgedBox(badge = { if (fresh > 0) Badge { Text(fresh.toString()) } }) {
-                        Icon(Icons.Rounded.Notifications, contentDescription = stringResource(Lang.notification_title))
+                TouchPhoneGlassGroup {
+                    TouchPhoneGlassGroupButton(onClick = onSchedule, label = stringResource(Lang.exploration_schedule)) {
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
+                    }
+                    // 红底数字 = 没看过的条数
+                    TouchPhoneGlassGroupButton(onClick = { TvNotices.open() }, label = stringResource(Lang.notification_title)) {
+                        BadgedBox(badge = { if (fresh > 0) Badge { Text(fresh.toString()) } }) {
+                            Icon(Icons.Rounded.Notifications, contentDescription = null)
+                        }
                     }
                 }
-                // 搜索框: 同一块玻璃的胶囊, 放大镜与「搜索」用次一级的内容色 (同 iOS 搜索框的占位字)
-                Row(
-                    Modifier.weight(1f).height(TOUCH_PHONE_HEADER_ITEM)
-                        .touchPhoneTopGlass(RoundedCornerShape(percent = 50), glass)
-                        .clickable(role = Role.Button, onClick = onSearch)
-                        .padding(horizontal = TOUCH_PHONE_HEADER_PILL_PADDING),
-                    horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_PILL_ICON_GAP),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, Modifier.size(TOUCH_PHONE_HEADER_PILL_ICON), tint = glass.contentSecondary)
-                    Text(stringResource(Lang.exploration_search), style = MaterialTheme.typography.bodyLarge, color = glass.contentSecondary)
-                }
-                TouchPhoneGlassCircle(onClick = onSchedule) {
-                    Icon(Icons.Rounded.CalendarMonth, contentDescription = stringResource(Lang.exploration_schedule))
-                }
+                TouchPhoneAvatarButton(selfInfo, onClick = { TouchPhoneAccount.open = true })
             }
         }
     }
 }
+
+/**
+ * 追番顶上那一行 (标题与分类签不随列表滚, 列表从它们底下滚过): 左边标题, 右边下载与播放记录一组玻璃 (都推进来一页), 再右边头像 (账户面板)。
+ * 按钮交给系统画时 (iPhone iOS 26 起) 只留标题。
+ * 列表往上滚进来后 ([solid] 到 1, 绘制前读) 屏顶到分类签上沿垫一层渐隐的模糊 (同首页顶上那层: 糊页面那一层 [hazeState]、垫 [background]),
+ * 标题行后面糊满, 到分类签上沿没了; 分类签在页面那一层里, 不盖它们 (它们自己是玻璃胶囊)。
+ */
+@Composable
+private fun TouchPhoneCollectionHeader(
+    selfInfo: SelfInfoUiState,
+    navigator: AniNavigator,
+    solid: () -> Float,
+    background: Color,
+    hazeState: HazeState,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxWidth()) {
+        TouchPhoneHeaderEdgeBlur(
+            Modifier.fillMaxWidth().height(touchPhoneCollectionTop() + TV_COLLECTION_TOP_PAD),
+            solid, background, hazeState, TOUCH_PHONE_COLLECTION_EDGE_FADE,
+        )
+        TouchPhoneHeaderRow(Modifier.windowInsetsPadding(touchPhoneTopInsets)) {
+            Text(
+                MainScreenPage.Collection.getText(),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (touchPhoneNativeTopBar()) {
+                Spacer(Modifier.height(TOUCH_PHONE_HEADER_ITEM))
+            } else {
+                TouchPhoneGlassGroup {
+                    TouchPhoneGlassGroupButton(onClick = { navigator.navigateCaches() }, label = MainScreenPage.CacheManagement.getText()) {
+                        Icon(Icons.Rounded.Download, contentDescription = null)
+                    }
+                    TouchPhoneGlassGroupButton(onClick = { navigator.navigatePlaybackHistory() }, label = stringResource(Lang.playback_history_title)) {
+                        Icon(Icons.Rounded.History, contentDescription = null)
+                    }
+                }
+                TouchPhoneAvatarButton(selfInfo, onClick = { TouchPhoneAccount.open = true })
+            }
+        }
+    }
+}
+
+/**
+ * 顶栏后面那层渐隐的模糊 (首页、追番共用): 糊页面那一层 ([hazeState]) 并垫 [background], 往下照 [fade] 渐渐没了; 不透明度跟着 [solid] (绘制前读)。
+ * Haze 只管糊与垫色, 往下没了由这一层自己擦 (单独一层画完再用渐变 DstIn)。
+ * 不用 Haze 的 mask: Haze 1.7.2 与现在的 Compose 在 iOS 上不兼容, 它把渐变交给 Skia 时拿错了对象, 一画就崩。
+ */
+@Composable
+private fun TouchPhoneHeaderEdgeBlur(modifier: Modifier, solid: () -> Float, background: Color, hazeState: HazeState, fade: Brush) {
+    Box(
+        modifier
+            .graphicsLayer {
+                alpha = solid().coerceIn(0f, 1f)
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                drawRect(fade, blendMode = BlendMode.DstIn)
+            }
+            .hazeEffect(hazeState) {
+                blurRadius = TOUCH_PHONE_HEADER_EDGE_BLUR
+                tints = listOf(HazeTint(background.copy(alpha = TOUCH_PHONE_HEADER_EDGE_TINT)))
+                noiseFactor = 0f
+            },
+    )
+}
+
+/** 追番顶上那层模糊往下淡掉的渐变: 标题行后面满 (上七成五), 到分类签上沿没了 */
+private val TOUCH_PHONE_COLLECTION_EDGE_FADE = Brush.verticalGradient(0.75f to Color.Black, 1f to Color.Transparent)
 
 /**
  * 往下滚后状态栏后面那层渐隐模糊的糊开半径、垫色的不透明度 (屏顶那一端), 与往下淡掉的渐变 (上三成满, 到状态栏底边没了);
@@ -423,152 +519,25 @@ internal val TOUCH_PHONE_HEADER_PILL_ICON_GAP = 8.dp
 internal val TOUCH_PHONE_HEADER_PILL_ICON = 20.dp
 
 /**
- * 首页顶栏与搜索页搜索框共用的那一行 (左右 [TOUCH_PHONE_HEADER_SIDE_PADDING], 上下 [TOUCH_PHONE_HEADER_VERTICAL_PADDING], 间距
- * [TOUCH_PHONE_HEADER_GAP]): 左边一颗圆钮, 中间搜索框 (weight 1), 右边一颗圆钮; 两页同一位置同一尺寸, 点搜索进搜索页时这一行不动。
+ * 首页、追番顶上那一行与搜索页搜索框那一行共用的排法 (左右 [TOUCH_PHONE_HEADER_SIDE_PADDING], 上下 [TOUCH_PHONE_HEADER_VERTICAL_PADDING],
+ * 间距 [TOUCH_PHONE_HEADER_GAP]): 几页同一高度、同一位置。
  */
 @Composable
 internal fun TouchPhoneHeaderRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = TOUCH_PHONE_HEADER_SIDE_PADDING, vertical = TOUCH_PHONE_HEADER_VERTICAL_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_GAP),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/** 顶栏那一行两端的圆钮 ([TOUCH_PHONE_HEADER_ITEM] 见方), 底色 [color]、字形色 [contentColor]。 */
-@Composable
-internal fun TouchPhoneHeaderCircle(
-    onClick: () -> Unit,
-    color: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Surface(onClick = onClick, shape = CircleShape, color = color, contentColor = contentColor, modifier = modifier.size(TOUCH_PHONE_HEADER_ITEM)) {
-        Box(contentAlignment = Alignment.Center) { content() }
+    // 标题等文字用页面的正文色 (浅色黑、深色与纯黑白): 这一行不在哪个 Surface 里, 不给的话一直是默认的黑
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Row(
+            modifier.fillMaxWidth().padding(horizontal = TOUCH_PHONE_HEADER_SIDE_PADDING, vertical = TOUCH_PHONE_HEADER_VERTICAL_PADDING),
+            horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_HEADER_GAP),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
 }
 
 /**
- * 「我的」: 最上面靠右一排图标 —— 播放记录、电视 (见 TouchPhoneTvPage), 与首页顶栏同一行; 下面账号 (点了进设置的账号页,
- * 没登录时那里就是登录), 再是下载、一起看与设置、关于两组。
+ * 手机外壳里一个标签的那一格: [shown] 的照常量、照常摆; 收着的不量也不摆 —— 不画、不接触摸、不进无障碍树, 懒加载的列表也不跟着排,
+ * 组合、状态与滚到的位置都留着, 换回来当场原样。
  */
-@Composable
-fun TouchPhoneMePage(
-    selfInfo: SelfInfoUiState,
-    navigator: AniNavigator,
-    onNavigateToSettings: (tab: SettingsTab?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val loggedIn = selfInfo.selfInfo != null && selfInfo.isSessionValid != false
-    // 配色同设置页: 浅色下各档底板换成海报墙那套灰阶, 与外壳的页底同一系 (Material 浅色的 surfaceContainer 偏紫)
-    TvDetailsTheme {
-        // 外壳里没有 Surface 垫底: 字色照页面底色给 (不给的话是 LocalContentColor 的默认黑)
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-            TouchPhoneMeContent(selfInfo, loggedIn, navigator, onNavigateToSettings, modifier)
-        }
-    }
-}
-
-@Composable
-private fun TouchPhoneMeContent(
-    selfInfo: SelfInfoUiState,
-    loggedIn: Boolean,
-    navigator: AniNavigator,
-    onNavigateToSettings: (tab: SettingsTab?) -> Unit,
-    modifier: Modifier,
-) {
-    // 底下让出底栏: 页面铺到屏底, 最后几行滚得出底栏
-    Column(modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(touchPhoneTopInsets).padding(bottom = touchPhoneTabBarInset())) {
-        // 顶上一排: 同首页顶栏那一行的高与上下留白, 靠右, 图标不加底色
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = TOUCH_PHONE_ME_ICONS_SIDE_PADDING, vertical = TOUCH_PHONE_HEADER_VERTICAL_PADDING),
-            horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_ME_ICONS_GAP, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TouchPhoneMeIcon(onClick = { navigator.navigatePlaybackHistory() }) {
-                Icon(Icons.Rounded.History, contentDescription = stringResource(Lang.playback_history_title))
-            }
-            TouchPhoneTvIconButton()
-        }
-        Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .clickable { onNavigateToSettings(SettingsTab.PROFILE) }
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val avatarUrl = selfInfo.selfInfo?.avatarUrl?.takeIf { loggedIn && it.isNotBlank() }
-                AvatarImage(
-                    url = avatarUrl,
-                    modifier = Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    // 没有头像时画的人形图标默认是黑的, 照字色着色
-                    colorFilter = if (avatarUrl == null) ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant) else null,
-                )
-                Text(
-                    if (loggedIn) selfInfo.selfInfo?.nickname.orEmpty() else stringResource(Lang.login_sign_in),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
-            }
-            TouchPhoneRowGroup {
-                TouchPhoneRow(MainScreenPage.CacheManagement.getText()) { navigator.navigateCaches() }
-                TouchPhoneRowDivider()
-                TouchPhoneRow(stringResource(Lang.watch_together_title)) { TvTogetherEntry.open() }
-            }
-            TouchPhoneRowGroup {
-                TouchPhoneRow(stringResource(Lang.settings)) { onNavigateToSettings(null) }
-                TouchPhoneRowDivider()
-                TouchPhoneRow(stringResource(Lang.settings_tab_about)) { onNavigateToSettings(SettingsTab.ABOUT) }
-            }
-        }
-    }
-}
-
-/** 「我的」顶上那一排的一颗: [TOUCH_PHONE_HEADER_ITEM] 见方的圆, 不加底色 (按下时有水波), 图标照字色。 */
-@Composable
-internal fun TouchPhoneMeIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
-    TouchPhoneHeaderCircle(onClick, color = Color.Transparent, contentColor = LocalContentColor.current, content = content)
-}
-
-/** 「我的」顶上那一排: 离屏幕右边 (圆钮边缘到屏边) 与两颗之间的距离; 图标离屏边约 20, 同首页顶栏右边那颗。 */
-private val TOUCH_PHONE_ME_ICONS_SIDE_PADDING = 6.dp
-private val TOUCH_PHONE_ME_ICONS_GAP = 2.dp
-
-@Composable
-private fun TouchPhoneRowGroup(content: @Composable () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        // 显式给: 不然按底色推内容色, 推不出时退回 LocalContentColor
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column { content() }
-    }
-}
-
-@Composable
-private fun TouchPhoneRow(label: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun TouchPhoneRowDivider() {
-    HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-}
+private fun Modifier.touchPhoneTabSlot(shown: Boolean): Modifier =
+    if (shown) this else this.clearAndSetSemantics {}.layout { _, constraints -> layout(constraints.maxWidth, constraints.maxHeight) {} }

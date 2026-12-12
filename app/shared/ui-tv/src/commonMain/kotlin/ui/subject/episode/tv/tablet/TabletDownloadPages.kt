@@ -92,6 +92,7 @@ import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_details_open_link
@@ -565,7 +566,7 @@ private fun TabletDownloadHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Lang.downloads_episode_picker_back))
+            Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.downloads_episode_picker_back))
         }
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -19,7 +19,6 @@ class TouchPhoneBarRectsTest {
         width = 1000,
         side = 40,
         gap = 20,
-        tabWidth = 600,
         tabHeight = 160,
         compact = 130,
         bottom = 60,
@@ -27,35 +26,39 @@ class TouchPhoneBarRectsTest {
     )
 
     @Test
-    fun `expanded centers the tab bar under a full width accessory`() {
+    fun `expanded puts tab bar and search side by side under a full width accessory`() {
         val r = rects(0f)
         assertEquals(60 + 160 + 20 + 130, r.height)
         assertEquals(IntRect(40, 0, 960, 130), r.accessory)
-        assertEquals(IntRect(200, 150, 800, 310), r.tab)
+        assertEquals(IntRect(40, 150, 780, 310), r.tab)
+        assertEquals(IntRect(800, 150, 960, 310), r.search)
         assertEquals(r.height - 60, r.tab.bottom)
     }
 
     @Test
-    fun `collapsed puts round tab at the start and accessory on the same row`() {
+    fun `collapsed puts round tab and round search around the accessory on one row`() {
         val r = rects(1f)
         assertEquals(IntRect(40, 180, 170, 310), r.tab)
-        assertEquals(IntRect(190, 180, 960, 310), r.accessory)
+        assertEquals(IntRect(830, 180, 960, 310), r.search)
+        assertEquals(IntRect(190, 180, 810, 310), r.accessory)
         assertEquals(r.tab.top, r.accessory.top)
-        assertEquals(r.tab.bottom, r.accessory.bottom)
+        assertEquals(r.search.bottom, r.accessory.bottom)
     }
 
     @Test
     fun `spring overshoot never shrinks below the round button`() {
         val r = rects(1.1f)
         assertTrue(r.tab.width >= 130 && r.tab.height >= 130)
+        assertTrue(r.search.width >= 130)
         assertTrue(r.accessory.width >= 130)
         assertEquals(r.height - 60, r.tab.bottom)
     }
 
     @Test
-    fun `halfway keeps both pieces inside the side margins`() {
+    fun `halfway keeps the pieces inside the side margins without overlapping`() {
         val r = rects(0.5f)
-        assertTrue(r.tab.left >= 40 && r.tab.right <= 960)
+        assertTrue(r.tab.left >= 40 && r.search.right <= 960)
+        assertTrue(r.tab.right <= r.search.left)
         assertTrue(r.accessory.left >= 40 && r.accessory.right <= 960)
         assertEquals(r.height - 60, r.tab.bottom)
     }

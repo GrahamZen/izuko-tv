@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit // Import UIKit for UIViewController specifics
+import UIKit.UIGestureRecognizerSubclass
 import Network
 import application // Import your KMP shared module (ensure this is the correct name)
 
@@ -213,17 +214,23 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	private var artworkUrl: String?
 	private let artworkCache = NSCache<NSString, UIImage>()
 
+	/// 底栏的三个标签: 首页、追番, 与系统的搜索标签 (iOS 26 上单独一颗摆在最右); 顺序同 Compose 外壳的 TouchPhoneTab。名字由外壳给, 跟着界面语言。
+	private var tabItems: [UITab] = []
+
 	override init() {
 		super.init()
-		// 图标同 Compose 外壳的三项: 首页、追番、我的 (名字由外壳给, 跟着界面语言)
-		let symbols = ["house.fill", "star.fill", "person.fill"]
-		pages = symbols.enumerated().map { index, symbol in
+		pages = (0..<3).map { _ in
 			let page = PhoneTabScrollProxyController()
-			page.tabBarItem = UITabBarItem(title: nil, image: UIImage(systemName: symbol), tag: index)
 			page.onSettled = { [weak self] in self?.settle() }
 			return page
 		}
-		tabs.viewControllers = pages
+		let home = UITab(title: "", image: UIImage(systemName: "house.fill"), identifier: "home") { [unowned self] _ in self.pages[0] }
+		let collection = UITab(title: "", image: UIImage(systemName: "star.fill"), identifier: "collection") { [unowned self] _ in self.pages[1] }
+		// 点了搜索不弹系统的搜索框: 搜索页由 Compose 画 (搜索框、筛选、历史都在那边)
+		let search = UISearchTab { [unowned self] _ in self.pages[2] }
+		search.automaticallyActivatesSearch = false
+		tabItems = [home, collection, search]
+		tabs.tabs = tabItems
 		tabs.delegate = self
 		tabs.view.backgroundColor = .clear
 		tabs.tabBarMinimizeBehavior = .onScrollDown
@@ -244,6 +251,9 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	/// 菜单开着 / 正在收时要藏 (菜单里点了跳页的项, 页面当场换了): 等菜单收回常驻条再藏, 不然它往一个正在撤走的常驻条上收。
 	private var hideAfterMenu = false
 
+	/// 接状态栏点按 (点顶上回到最上面), 报给外壳
+	private let statusBarTap = PhoneStatusBarTapCatcher()
+
 	private lazy var menuPresenter = PhoneAccessoryMenuPresenter(
 		listener: { [weak self] in self?.listener },
 		artImage: { [weak self] in self?.accessoryView.artImage }
@@ -252,10 +262,15 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	/// 装到 [container] 上: 标签栏控制器盖在 Compose 页面 [composeView] 上面, 只有底栏与常驻条接点按, 别处穿下去。
 	func install(in container: UIViewController, composeView: UIView) {
 		self.composeView = composeView
+		// 长按海报卡出系统的菜单: 整个 Compose 视图挂一个, 按位置问外壳是哪张卡 (见 PhoneCardMenuPresenter)
+		cardMenu.attach(to: composeView)
 		overlay.frame = container.view.bounds
 		overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		overlay.backgroundColor = .clear
 		container.view.addSubview(overlay)
+		// 点状态栏: 系统问离状态栏最近的滚动视图, Compose 页面不是滚动视图, 由屏顶这颗接 (它不在 interactiveViews 里, 不挡页面的点按)
+		statusBarTap.onTap = { [weak self] in self?.listener?.onStatusBarTap() }
+		statusBarTap.install(in: overlay)
 		container.addChild(tabs)
 		tabs.view.frame = overlay.bounds
 		tabs.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -275,7 +290,7 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	/// 只有显示着时, 当前标签那一页的拖动手势挂到 Compose 页面上; 别的都挂回自己身上 (详情、播放页里拖动不该动它)。
 	private func attachPan() {
 		for (index, page) in pages.enumerated() {
-			if visible, index == tabs.selectedIndex, let view = composeView {
+			if visible, index == selectedTabIndex, let view = composeView {
 				page.attachPan(to: view)
 			} else {
 				page.detachPan()
@@ -284,8 +299,14 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	}
 
 	private func settle() {
-		guard tabs.selectedIndex < pages.count else { return }
-		pages[tabs.selectedIndex].settle(atTop: atTop)
+		guard selectedTabIndex < pages.count else { return }
+		pages[selectedTabIndex].settle(atTop: atTop)
+	}
+
+	/// 选中的是第几个标签 (照 [tabItems] 的顺序)
+	private var selectedTabIndex: Int {
+		guard let selected = tabs.selectedTab else { return 0 }
+		return tabItems.firstIndex(where: { $0 === selected }) ?? 0
 	}
 
 	// MARK: PlatformPhoneTabBar
@@ -311,15 +332,15 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 
 	func setSelectedTab(index: Int32) {
 		let i = Int(index)
-		guard i >= 0, i < pages.count, tabs.selectedIndex != i else { return }
-		tabs.selectedIndex = i
+		guard i >= 0, i < tabItems.count, selectedTabIndex != i else { return }
+		tabs.selectedTab = tabItems[i]
 		attachPan()
 		settle()
 	}
 
-	func setTabLabels(home: String, collection: String, me: String) {
-		for (page, title) in zip(pages, [home, collection, me]) {
-			page.tabBarItem.title = title
+	func setTabLabels(home: String, collection: String, search: String) {
+		for (tab, title) in zip(tabItems, [home, collection, search]) {
+			tab.title = title
 		}
 	}
 
@@ -358,6 +379,41 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		topListener = listener
 	}
 
+	private lazy var cardMenu: PhoneCardMenuPresenter = {
+		let presenter = PhoneCardMenuPresenter()
+		// 卡片抬起来时停掉各标签页挂在 Compose 上的那颗拖动手势 (见 PhoneCardMenuPresenter.onLift)
+		presenter.onLift = { [weak self] lifted in
+			self?.pages.forEach { $0.proxy.panGestureRecognizer.isEnabled = !lifted }
+		}
+		return presenter
+	}()
+
+	func setCardMenuSource(source: PhoneCardMenuSource?) {
+		cardMenu.source = source
+	}
+
+	private let filterSheet = PhoneFilterSheetPresenter()
+
+	func showFilterSheet(sheet: PhoneFilterSheet, listener: PhoneFilterSheetListener) {
+		guard let host = composeView?.window?.rootViewController else { return }
+		filterSheet.show(sheet, listener: listener, from: host)
+	}
+
+	func hideFilterSheet() {
+		filterSheet.hide()
+	}
+
+	private let reorderSheet = PhoneReorderSheetPresenter()
+
+	func showReorderSheet(sheet: PhoneReorderSheet, listener: PhoneReorderSheetListener) {
+		guard let host = composeView?.window?.rootViewController else { return }
+		reorderSheet.show(sheet, listener: listener, from: host)
+	}
+
+	func hideReorderSheet() {
+		reorderSheet.hide()
+	}
+
 	/// 应用的主题色: 盖在 Compose 上面的这一层 (底栏、常驻条、顶上那一行) 都从它继承 tintColor, 系统那几处不再是默认的蓝。
 	func setAccentColor(argb: Int32) {
 		let value = UInt32(bitPattern: argb)
@@ -368,7 +424,23 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 			alpha: CGFloat((value >> 24) & 0xFF) / 255
 		)
 		overlay.tintColor = color
+		cardMenu.accent = color
 		tabs.tabBar.tintColor = color
+	}
+
+	/// 应用的深浅色设置 (0 跟随系统、1 浅色、2 深色; 见 PlatformPhoneTabBar.setInterfaceStyle)。应用固定了深浅色时整个窗口照它 ——
+	/// 底栏、顶上那一行、常驻条、系统面板与长按菜单都从窗口继承; 跟随系统时撤掉覆盖 (Compose 读「系统是不是深色」读的就是窗口, 不能盖住)。
+	private var interfaceStyle: UIUserInterfaceStyle = .unspecified
+
+	func setInterfaceStyle(style: Int32) {
+		interfaceStyle = style == 1 ? .light : style == 2 ? .dark : .unspecified
+		applyInterfaceStyle()
+	}
+
+	private func applyInterfaceStyle() {
+		for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+			for window in scene.windows { window.overrideUserInterfaceStyle = interfaceStyle }
+		}
 	}
 
 	func setListener(listener: PlatformPhoneTabBarListener?) {
@@ -377,9 +449,18 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 
 	// MARK: UITabBarControllerDelegate
 
-	func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+	/// 点了已选中的那个也报给外壳 (那一叠退回最上面, 见 Kotlin 的 TouchPhoneTabStacks.select)
+	func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+		if tab === tabBarController.selectedTab, let index = tabItems.firstIndex(where: { $0 === tab }) {
+			listener?.onTabSelected(index: Int32(index))
+		}
+		return true
+	}
+
+	func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+		guard selectedTab !== previousTab else { return }
 		attachPan()
-		listener?.onTabSelected(index: Int32(tabBarController.selectedIndex))
+		listener?.onTabSelected(index: Int32(selectedTabIndex))
 	}
 
 	// MARK: 常驻条的图
@@ -438,6 +519,8 @@ final class PhoneTabScrollProxyController: UIViewController, UIScrollViewDelegat
 		proxy.showsHorizontalScrollIndicator = false
 		proxy.alwaysBounceVertical = true
 		proxy.backgroundColor = .clear
+		// 点状态栏回顶由 PhoneStatusBarTapCatcher 接, 这颗不抢 (它滚回顶只会把底栏展开, 页面不动)
+		proxy.scrollsToTop = false
 		proxy.delegate = self
 		view.addSubview(proxy)
 		setContentScrollView(proxy, for: .bottom)
@@ -478,6 +561,39 @@ final class PhoneTabScrollProxyController: UIViewController, UIScrollViewDelegat
 
 	func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
 		onSettled?()
+	}
+}
+
+/// 接状态栏点按 (iOS 的「点顶上回到最上面」): 系统把点按交给离状态栏最近、开着 scrollsToTop 的滚动视图, 先问它的代理要不要滚
+/// (scrollViewShouldScrollToTop)。Compose 的页面不是 UIScrollView, 接不到; 这颗看不见的滚动视图贴在屏顶 (1pt 高), 问到时报给外壳
+/// ([onTap], 前台那一页的主列表滚回顶上) 并答「不滚」。内容比它高一点、停在中间: 已经在顶上的滚动视图系统不问。
+/// 摆在只把点按交给底栏的那层上, 不接触摸。
+@available(iOS 26.0, *)
+final class PhoneStatusBarTapCatcher: NSObject, UIScrollViewDelegate {
+	private let scrollView = UIScrollView()
+	var onTap: (() -> Void)?
+
+	override init() {
+		super.init()
+		scrollView.scrollsToTop = true
+		scrollView.showsVerticalScrollIndicator = false
+		scrollView.showsHorizontalScrollIndicator = false
+		scrollView.backgroundColor = .clear
+		scrollView.contentInsetAdjustmentBehavior = .never
+		scrollView.delegate = self
+	}
+
+	func install(in container: UIView) {
+		scrollView.frame = CGRect(x: 0, y: 0, width: container.bounds.width, height: 1)
+		scrollView.autoresizingMask = [.flexibleWidth]
+		scrollView.contentSize = CGSize(width: 1, height: 3)
+		scrollView.contentOffset = CGPoint(x: 0, y: 1)
+		container.addSubview(scrollView)
+	}
+
+	func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+		onTap?()
+		return false
 	}
 }
 
@@ -797,25 +913,42 @@ final class PhoneAccessoryMenuPresenter: NSObject, UIContextMenuInteractionDeleg
 
 	private func makePreview() -> UIViewController? {
 		guard let model, !model.title.isEmpty else { return nil }
-		return PhoneNowPlayingPreviewController(image: artImage(), title: model.title, lines: model.lines)
+		return PhoneNowPlayingPreviewController(image: artImage(), title: model.title, lines: model.lines, summary: model.summary)
 	}
 }
 
 /// 菜单上面那张预览卡 (照 Apple Music 的: 左边大方图、番名与几行小字、右边一个 ›)。
+/// 有这一集的简介时在图下面整宽排, 至多三行灰字 (图右边那栏番名与两行小字已占去大半, 旁边只剩一行左右的空)。
 @available(iOS 26.0, *)
 final class PhoneNowPlayingPreviewController: UIViewController {
+	private static let padding: CGFloat = 16
+	private static let artSide: CGFloat = 92
+	private static let summarySpacing: CGFloat = 12
+
 	private let image: UIImage?
 	private let titleText: String
 	private let lines: [String]
+	private let summaryLabel = UILabel()
 
-	init(image: UIImage?, title: String, lines: [String]) {
+	init(image: UIImage?, title: String, lines: [String], summary: String) {
 		self.image = image
 		self.titleText = title
 		self.lines = lines
 		super.init(nibName: nil, bundle: nil)
-		// 宽同 Apple Music (屏宽减约 51), 高 124
+		summaryLabel.text = summary
+		summaryLabel.font = .systemFont(ofSize: 13)
+		summaryLabel.textColor = .secondaryLabel
+		summaryLabel.numberOfLines = 3
+		summaryLabel.lineBreakMode = .byTruncatingTail
+		summaryLabel.isHidden = summary.isEmpty
+		// 宽同 Apple Music (屏宽减约 51); 没有简介高 124 (图上下各空 16), 有简介再加图下的空与简介的高
 		let width = min(UIScreen.main.bounds.width - 51, 380)
-		preferredContentSize = CGSize(width: width, height: 124)
+		var height = Self.padding * 2 + Self.artSide
+		if !summary.isEmpty {
+			let fitted = summaryLabel.sizeThatFits(CGSize(width: width - Self.padding * 2, height: .greatestFiniteMagnitude))
+			height += Self.summarySpacing + ceil(fitted.height)
+		}
+		preferredContentSize = CGSize(width: width, height: height)
 	}
 
 	required init?(coder: NSCoder) { fatalError() }
@@ -853,202 +986,1120 @@ final class PhoneNowPlayingPreviewController: UIViewController {
 		chevron.translatesAutoresizingMaskIntoConstraints = false
 		chevron.setContentHuggingPriority(.required, for: .horizontal)
 
-		for subview in [art, texts, chevron] { view.addSubview(subview) }
+		summaryLabel.translatesAutoresizingMaskIntoConstraints = false
+
+		for subview in [art, texts, chevron, summaryLabel] { view.addSubview(subview) }
 		NSLayoutConstraint.activate([
-			art.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-			art.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-			art.widthAnchor.constraint(equalToConstant: 92),
-			art.heightAnchor.constraint(equalToConstant: 92),
+			art.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.padding),
+			art.topAnchor.constraint(equalTo: view.topAnchor, constant: Self.padding),
+			art.widthAnchor.constraint(equalToConstant: Self.artSide),
+			art.heightAnchor.constraint(equalToConstant: Self.artSide),
 			texts.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 16),
-			texts.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+			texts.centerYAnchor.constraint(equalTo: art.centerYAnchor),
 			texts.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -12),
-			chevron.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-			chevron.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+			chevron.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.padding),
+			chevron.centerYAnchor.constraint(equalTo: art.centerYAnchor),
+			summaryLabel.topAnchor.constraint(equalTo: art.bottomAnchor, constant: Self.summarySpacing),
+			summaryLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.padding),
+			summaryLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.padding),
 		])
 	}
 }
 
-/// 页面顶上一行系统玻璃按钮 (UIButton.Configuration.glass(), 同底栏一样是真的液态玻璃, 糊下面那层 Compose): 左边几颗、中间一个占满余下宽度的胶囊
-/// (首页的搜索框)、右边几颗, 位置同 Compose 的首页顶栏那一行 (安全区下 6、高 44、左右 16、间距 10)。钉在屏幕上, 换页时不跟着页面滑:
-/// 换了一套按钮就整行交叉淡入淡出 (同 iOS 的导航栏), 只是状态变了 (通知数、在不在投屏) 原地改。只有按钮接点按, 别处穿下去给 Compose。
+/// 长按海报卡出系统的菜单 (同 iOS 自带的 app: 卡片抬起成一张预览、背景变糊、下面一个液态玻璃菜单)。卡片是 Compose 画的, 不是一个个原生视图,
+/// 所以整个 Compose 视图挂一个 UIContextMenuInteraction, 长按时按位置问外壳 (PhoneCardMenuSource.cardAt) 是哪张卡: 不在卡上不出菜单, 照常交给 Compose。
+/// 抬起与落回用那张卡此刻画在屏上的样子 (Compose 视图那一块的快照, 摆在卡片的位置); 落回时再问一次卡片在哪 (列表滚过了就落到新位置, 不在屏上了就原地淡出);
+/// 按住后没等菜单出来就滑走了 (列表滚起来), 抬起的那张快照藏掉, 不在原处缩回去留残影 —— 底下的卡片本来就跟着列表走;
+/// 落回的快照还在时换了标签、进了别的页或卡片挪了, 同样当场藏掉 (见 checkDismissShot)。
+/// 抬起后的预览 (PhoneCardPreviewController): 左边封面、右边番名、原名、季度与连载、评分, 条目信息一查到就填上; 点它同点卡片。
+/// 菜单: 几种收藏 (现在是哪种打勾, 点了改成那种), 能取消时 (本地用户收藏着) 下面一项「取消追番」, 点开是要再点一下的确认。
+/// 同一个视图上挂着拖放: 按住卡片拖出去是这部的链接 (PhoneCardMenu.shareUrl; 只收文字的地方是 shareText), 按住出了菜单再挪也是拖出去 (系统的做法)。
+/// 菜单出来后手指一动, 这串触摸由 PhoneLiftClaimGestureRecognizer 从 Compose 手里要过来, 不然 Compose 当成滚动认下来, 把系统的拖动手势拦掉。
+@available(iOS 26.0, *)
+final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, UIDragInteractionDelegate, UIGestureRecognizerDelegate {
+	var source: PhoneCardMenuSource?
+	private var card: PhoneCardMenu?
+	private var details: PhoneCardDetails?
+	private weak var preview: PhoneCardPreviewController?
+	/// 抬起那一下交给系统的快照
+	private weak var liftShot: UIView?
+	private var menuShown = false
+	/// 点了预览、当场进详情页: 收起时不落回卡片 (卡片那一页正被详情页盖过去), 让系统原地淡掉
+	private var committing = false
+	private var dragCard: PhoneCardMenu?
+	private var dragging = false
+	/// 卡片抬起来了 (菜单出来了或拖着): true 时外面停掉页面上那颗收底栏用的拖动手势 (它不在页面的父视图里, 系统不会替它停,
+	/// 手指一挪它就当成滚动, 把菜单打断、拖不出去); 收回来了 false 时恢复。
+	var onLift: ((Bool) -> Void)?
+
+	/// 菜单收回时交给系统落回卡片的那张快照: 收的过程中手指又拖起来 (列表滚了), 当场藏掉, 不在原处留影子 (底下的真卡片跟着列表走)
+	private weak var dismissShot: UIView?
+
+	/// 只看手指有没有拖起来的识别 (同时成立、不吃触摸, 不耽误 Compose)
+	private lazy var scrollWatch: UIPanGestureRecognizer = {
+		let pan = UIPanGestureRecognizer(target: self, action: #selector(fingerDragged(_:)))
+		pan.cancelsTouchesInView = false
+		pan.delaysTouchesBegan = false
+		pan.delaysTouchesEnded = false
+		pan.delegate = self
+		return pan
+	}()
+
+	@objc private func fingerDragged(_ pan: UIPanGestureRecognizer) {
+		guard pan.state == .began, dismissShot != nil else { return }
+		hideDismissShot()
+	}
+
+	/// 落回的那张快照还在时每帧问一次卡片在哪 ([checkDismissShot]): 系统的落回动画收尾比看上去长, 快照一直盖在 Compose 视图上, 这时换了标签、
+	/// 进了别的页 (卡片不在前台, 问不到) 或卡片挪了 (轮播换了一部), 快照当场藏掉, 不在新内容上留一会儿。动画收完 ([willEndFor] 的 completion) 或
+	/// 过了 [dismissWatchLimit] 秒不再问。
+	private var dismissWatch: CADisplayLink?
+	private var dismissTarget: (key: String, frame: CGRect)?
+	private var dismissWatchUntil: CFTimeInterval = 0
+	private static let dismissWatchLimit: CFTimeInterval = 2
+
+	private func watchDismissShot(key: String, frame: PhoneCardFrame) {
+		stopDismissWatch()
+		dismissTarget = (key, rect(frame))
+		dismissWatchUntil = CACurrentMediaTime() + Self.dismissWatchLimit
+		let link = CADisplayLink(target: self, selector: #selector(checkDismissShot))
+		link.add(to: .main, forMode: .common)
+		dismissWatch = link
+	}
+
+	@objc private func checkDismissShot() {
+		guard dismissShot != nil, let target = dismissTarget, CACurrentMediaTime() < dismissWatchUntil else {
+			stopDismissWatch()
+			return
+		}
+		guard let now = source?.frameOf(key: target.key) else {
+			hideDismissShot()
+			return
+		}
+		let frame = rect(now)
+		if abs(frame.minX - target.frame.minX) > 0.5 || abs(frame.minY - target.frame.minY) > 0.5 { hideDismissShot() }
+	}
+
+	private func hideDismissShot() {
+		dismissShot?.alpha = 0
+		dismissShot = nil
+		stopDismissWatch()
+	}
+
+	private func stopDismissWatch() {
+		dismissWatch?.invalidate()
+		dismissWatch = nil
+		dismissTarget = nil
+	}
+
+	/// 卡片抬着时手指一动就认下来, 把这串触摸从 Compose 手里要过来 (见 PhoneLiftClaimGestureRecognizer)
+	private lazy var liftClaim: PhoneLiftClaimGestureRecognizer = {
+		let claim = PhoneLiftClaimGestureRecognizer(target: nil, action: nil)
+		claim.isLifted = { [weak self] in self?.lifted ?? false }
+		claim.onBegan = { [weak self] in self?.logGestures("move") }
+		claim.delegate = self
+		return claim
+	}()
+
+	private weak var hostView: UIView?
+
+	/// 拖不出去时查是哪颗手势先认了、哪颗失败了: 抬起、抬起后手指第一下挪动、收起时, Compose 视图上下各颗手势的状态记一行 (经外壳的日志)。
+	/// 状态: 0 等着、1 认了、2 进行中、3 完了、4 取消、5 失败; 带 x 的是停用的。
+	private func logGestures(_ moment: String) {
+		guard let key = card?.key ?? dragCard?.key, let host = hostView else { return }
+		var states: [String] = []
+		func walk(_ view: UIView, depth: Int) {
+			for g in view.gestureRecognizers ?? [] {
+				states.append("\(type(of: g)):\(g.state.rawValue)\(g.isEnabled ? "" : "x")")
+			}
+			guard depth < 4 else { return }
+			for sub in view.subviews { walk(sub, depth: depth + 1) }
+		}
+		walk(host, depth: 0)
+		source?.onCardMenuAction(key: key, itemKey: "gestures-\(moment) [\(states.joined(separator: " "))]")
+	}
+
+	/// 只看手指的那颗与系统的菜单、拖放都同时成立; 抬着时要触摸的那颗 ([liftClaim]) 只跟 Compose 视图里面各层自己的手势 (Compose 的触摸识别) 互斥:
+	/// 它一认, Compose 按自己的规矩 (canBePreventedByGestureRecognizer) 取消这串触摸
+	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+		guard gestureRecognizer === liftClaim, let root = gestureRecognizer.view, let other = otherGestureRecognizer.view else { return true }
+		return !(other !== root && other.isDescendant(of: root))
+	}
+
+	/// 应用的主题色 (预览上的评分用它, 同详情页的「★ 评分」)
+	var accent: UIColor = .systemOrange
+
+	/// 卡片抬起 / 放下: 停 / 恢复收底栏的拖动手势, 并报给外壳 (轮播抬着时不自动换下一部, 见 TvWallCardSystemMenu.lifted)
+	private var lifted = false
+
+	private func setLifted(_ value: Bool) {
+		guard value != lifted else { return }
+		lifted = value
+		onLift?(value)
+		if let key = card?.key ?? dragCard?.key { source?.onCardMenuAction(key: key, itemKey: value ? "lifted" : "dropped") }
+	}
+
+	func attach(to view: UIView) {
+		hostView = view
+		view.addGestureRecognizer(scrollWatch)
+		view.addGestureRecognizer(liftClaim)
+		let drag = UIDragInteraction(delegate: self)
+		// iPhone 上拖放默认关着
+		drag.isEnabled = true
+		// 抬起时别的手势照样能认 (系统默认): 抬起后手指一挪, 要触摸的那颗 (liftClaim) 与看手指的那颗都会认下来,
+		// 不许同时认的话系统当场放弃这次拖动。Compose 的滚动由 liftClaim 拦下 (见上)
+		drag.allowsSimultaneousRecognitionDuringLift = true
+		// 拖放先装、菜单后装: 菜单出来后触摸整串归菜单 (页面上的手势收不到挪动), 从预览上接着拖出去要靠菜单把拖动交给同一个视图上已有的拖放
+		view.addInteraction(drag)
+		view.addInteraction(UIContextMenuInteraction(delegate: self))
+	}
+
+	func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+		guard let source, let view = interaction.view,
+			let card = source.cardAt(x: Double(location.x), y: Double(location.y)) else { return nil }
+		self.card = card
+		details = nil
+		menuShown = false
+		committing = false
+		let key = card.key
+		// 条目信息现在就去查, 预览出来时多半已经有了; 晚到的直接填进已经出来的预览
+		source.details(key: key, callback: PhoneCardDetailsReceiver { [weak self] details in
+			guard let self, self.card?.key == key else { return }
+			self.details = details
+			self.preview?.apply(details)
+		})
+		let cover = snapshot(of: card.frame, in: view)
+		let width = min(view.bounds.width - 32, 420)
+		return UIContextMenuConfiguration(
+			identifier: key as NSString,
+			previewProvider: { [weak self] in
+				let controller = PhoneCardPreviewController(cover: cover, card: card, width: width, accent: self?.accent ?? .systemOrange)
+				if let details = self?.details { controller.apply(details) }
+				self?.preview = controller
+				return controller
+			},
+			actionProvider: { _ in
+				// 打开时才查现在是哪种收藏
+				UIMenu(children: [
+					UIDeferredMenuElement.uncached { completion in
+						source.menu(key: key, callback: PhoneCardMenuReceiver { content in
+							completion(Self.menuElements(content, key: key, source: source))
+						})
+					},
+				])
+			}
+		)
+	}
+
+	private static func menuElements(_ content: PhoneCardMenuContent, key: String, source: PhoneCardMenuSource) -> [UIMenuElement] {
+		let states = content.states.map { item in
+			UIAction(title: item.title, image: item.symbol.isEmpty ? nil : UIImage(systemName: item.symbol), state: item.checked ? .on : .off) { _ in
+				source.onCardMenuAction(key: key, itemKey: item.key)
+			}
+		}
+		var elements: [UIMenuElement] = [UIMenu(options: .displayInline, children: states)]
+		if let remove = content.remove {
+			let confirm = UIAction(title: remove.confirmTitle, subtitle: remove.note, image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
+				source.onCardMenuAction(key: key, itemKey: remove.key)
+			}
+			elements.append(UIMenu(options: .displayInline, children: [
+				UIMenu(title: remove.title, image: UIImage(systemName: "trash"), options: .destructive, children: [confirm]),
+			]))
+		}
+		return elements
+	}
+
+	func contextMenuInteraction(
+		_ interaction: UIContextMenuInteraction,
+		configuration: UIContextMenuConfiguration,
+		highlightPreviewForItemWithIdentifier identifier: NSCopying
+	) -> UITargetedPreview? {
+		guard let card, let view = interaction.view, let preview = targetedPreview(card.frame, card: card, in: view) else { return nil }
+		liftShot = preview.view
+		return preview
+	}
+
+	func contextMenuInteraction(
+		_ interaction: UIContextMenuInteraction,
+		willDisplayMenuFor configuration: UIContextMenuConfiguration,
+		animator: (any UIContextMenuInteractionAnimating)?
+	) {
+		menuShown = true
+		setLifted(true)
+		logGestures("lift")
+	}
+
+	/// 没出菜单就结束了 (按住后滑走, 列表滚了起来): 抬起的快照藏掉, 不在原处缩回去
+	func contextMenuInteraction(
+		_ interaction: UIContextMenuInteraction,
+		willEndFor configuration: UIContextMenuConfiguration,
+		animator: (any UIContextMenuInteractionAnimating)?
+	) {
+		if !menuShown { liftShot?.alpha = 0 }
+		logGestures("end")
+		if !dragging { setLifted(false) }
+		animator?.addCompletion { [weak self] in
+			self?.dismissShot = nil
+			self?.stopDismissWatch()
+		}
+	}
+
+	/// 落回时卡片在哪再问一次: 列表滚过了跟着落到新位置; 不在屏上了 (nil) 系统原地淡出。
+	/// 点了预览进详情页时不落回 (落回去的那张会压在滑进来的详情页上), 也是原地淡出
+	func contextMenuInteraction(
+		_ interaction: UIContextMenuInteraction,
+		configuration: UIContextMenuConfiguration,
+		dismissalPreviewForItemWithIdentifier identifier: NSCopying
+	) -> UITargetedPreview? {
+		guard !committing, let card, let view = interaction.view, let frame = source?.frameOf(key: card.key),
+			let preview = targetedPreview(frame, card: card, in: view) else { return nil }
+		dismissShot = preview.view
+		watchDismissShot(key: card.key, frame: frame)
+		return preview
+	}
+
+	/// 点了抬起后的预览: 同点卡片, 当场进详情页 (详情页从后面进来, 预览在上面淡出; 不等预览退完再进)
+	func contextMenuInteraction(
+		_ interaction: UIContextMenuInteraction,
+		willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
+		animator: any UIContextMenuInteractionCommitAnimating
+	) {
+		guard let card, let source else { return }
+		committing = true
+		animator.preferredCommitStyle = .pop
+		source.onCardMenuAction(key: card.key, itemKey: "preview")
+	}
+
+	// MARK: 拖出去 = 这部的链接
+
+	func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: UIDragSession) -> [UIDragItem] {
+		guard let source, let view = interaction.view else { return [] }
+		let location = session.location(in: view)
+		guard let card = source.cardAt(x: Double(location.x), y: Double(location.y)), let url = URL(string: card.shareUrl) else { return [] }
+		dragCard = card
+		let provider = NSItemProvider(object: url as NSURL)
+		provider.registerObject(card.shareText as NSString, visibility: .all)
+		provider.suggestedName = card.title
+		let item = UIDragItem(itemProvider: provider)
+		item.localObject = card.key
+		source.onCardMenuAction(key: card.key, itemKey: "drag-items")
+		return [item]
+	}
+
+	/// 拖动的几步报给外壳记日志 (拖不出去时看停在哪一步): 抬起、松手作罢
+	func dragInteraction(_ interaction: UIDragInteraction, willAnimateLiftWith animator: any UIDragAnimating, session: UIDragSession) {
+		if let card = dragCard { source?.onCardMenuAction(key: card.key, itemKey: "drag-lift") }
+	}
+
+	func dragInteraction(_ interaction: UIDragInteraction, item: UIDragItem, willAnimateCancelWith animator: any UIDragAnimating) {
+		if let card = dragCard { source?.onCardMenuAction(key: card.key, itemKey: "drag-cancel") }
+	}
+
+	func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: UIDragSession) -> UITargetedDragPreview? {
+		guard let card = dragCard, let view = interaction.view, let shot = snapshot(of: card.frame, in: view) else { return nil }
+		let bounds = rect(card.frame)
+		shot.frame = CGRect(origin: .zero, size: bounds.size)
+		let parameters = UIDragPreviewParameters()
+		parameters.visiblePath = UIBezierPath(roundedRect: shot.bounds, cornerRadius: CGFloat(card.cornerRadius))
+		parameters.backgroundColor = .clear
+		let target = UIDragPreviewTarget(container: view, center: CGPoint(x: bounds.midX, y: bounds.midY))
+		return UITargetedDragPreview(view: shot, parameters: parameters, target: target)
+	}
+
+	func dragInteraction(_ interaction: UIDragInteraction, sessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool {
+		false
+	}
+
+	/// 拖出去了 / 拖完了: 报给外壳记一行 (认不认这个字由外壳定, 只记日志), 收底栏的手势跟着停 / 恢复
+	func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: UIDragSession) {
+		dragging = true
+		setLifted(true)
+		if let card = dragCard { source?.onCardMenuAction(key: card.key, itemKey: "drag-begin") }
+	}
+
+	func dragInteraction(_ interaction: UIDragInteraction, session: UIDragSession, didEndWith operation: UIDropOperation) {
+		dragging = false
+		setLifted(false)
+		if let card = dragCard { source?.onCardMenuAction(key: card.key, itemKey: "drag-end-\(operation.rawValue)") }
+	}
+
+	func dragInteraction(_ interaction: UIDragInteraction, sessionAllowsMoveOperation session: UIDragSession) -> Bool {
+		false
+	}
+
+	private func rect(_ frame: PhoneCardFrame) -> CGRect {
+		CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+	}
+
+	/// Compose 视图那一块此刻画在屏上的样子
+	private func snapshot(of frame: PhoneCardFrame, in view: UIView) -> UIView? {
+		view.resizableSnapshotView(from: rect(frame), afterScreenUpdates: false, withCapInsets: .zero)
+	}
+
+	private func targetedPreview(_ frame: PhoneCardFrame, card: PhoneCardMenu, in view: UIView) -> UITargetedPreview? {
+		let bounds = rect(frame)
+		guard let shot = snapshot(of: frame, in: view) else { return nil }
+		shot.frame = CGRect(origin: .zero, size: bounds.size)
+		let parameters = UIPreviewParameters()
+		parameters.visiblePath = UIBezierPath(roundedRect: shot.bounds, cornerRadius: CGFloat(card.cornerRadius))
+		parameters.backgroundColor = .clear
+		let target = UIPreviewTarget(container: view, center: CGPoint(x: bounds.midX, y: bounds.midY))
+		return UITargetedPreview(view: shot, parameters: parameters, target: target)
+	}
+}
+
+/// 卡片抬着 (菜单出来了) 时手指一动就认下来的手势, 挂在 Compose 视图上, 只为把这串触摸从 Compose 手里要过来。
+/// Compose 的触摸识别 (TouchesGestureRecognizer) 跟着手指时, 对外面挂上来的手势一律「能拦」(canPreventGestureRecognizer): 菜单出来后手指一挪,
+/// 它把挪动当成滚动认下来, 系统还没开始的拖动手势就被它拦掉, 卡片拖不出去。这颗抢在它前面认 (抬着之后的第一下挪动就认, 用不着过滚动的门槛),
+/// Compose 那边被它拦下时自己取消这串触摸 (Compose 收到取消, 不留按着的手指)。与系统的菜单、拖放同时成立 (见 PhoneCardMenuPresenter 的代理), 不拦它们;
+/// 没抬着时一直不认, 手指抬起就作罢。
+@available(iOS 26.0, *)
+final class PhoneLiftClaimGestureRecognizer: UIGestureRecognizer {
+	var isLifted: () -> Bool = { false }
+	/// 认下来那一刻 (记日志用)
+	var onBegan: (() -> Void)?
+
+	override init(target: Any?, action: Selector?) {
+		super.init(target: target, action: action)
+		cancelsTouchesInView = false
+		delaysTouchesBegan = false
+		delaysTouchesEnded = false
+	}
+
+	override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+		super.touchesMoved(touches, with: event)
+		switch state {
+		case .possible:
+			if isLifted() {
+				state = .began
+				onBegan?()
+			}
+		case .began, .changed: state = .changed
+		default: break
+		}
+	}
+
+	override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+		super.touchesEnded(touches, with: event)
+		state = (state == .began || state == .changed) ? .ended : .failed
+	}
+
+	override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+		super.touchesCancelled(touches, with: event)
+		state = (state == .began || state == .changed) ? .cancelled : .failed
+	}
+}
+
+/// 外壳查好预览上的详细信息交回来 (PhoneCardMenuSource.details)
+@available(iOS 26.0, *)
+final class PhoneCardDetailsReceiver: NSObject, PhoneCardDetailsCallback {
+	private let done: (PhoneCardDetails) -> Void
+	init(_ done: @escaping (PhoneCardDetails) -> Void) { self.done = done }
+	func onDetails(details: PhoneCardDetails) { done(details) }
+}
+
+/// 外壳查好菜单交回来 (PhoneCardMenuSource.menu)
+@available(iOS 26.0, *)
+final class PhoneCardMenuReceiver: NSObject, PhoneCardMenuCallback {
+	private let done: (PhoneCardMenuContent) -> Void
+	init(_ done: @escaping (PhoneCardMenuContent) -> Void) { self.done = done }
+	func onMenu(content: PhoneCardMenuContent) { done(content) }
+}
+
+/// 长按海报卡抬起后的预览 (照别家 app): 左边封面, 右边番名 (粗, 至多三行)、原名、「季度 · 连载 · 共几话」、「★ 评分 #排名 · 人数」(星与分数用应用的主题色, 同详情页);
+/// 灰字简介 (Bangumi 的, 没有就不排) 接在右边那栏下面, 封面旁边剩几行排几行 (至少两行); 横的预览简介在字下面整宽至多三行。
+/// 先写卡片上的字 (番名与那行小字), 封面先用卡片那一块的快照; 条目信息到了 ([apply]) 填上并换大图, 高度跟着变 (系统把预览的变化做成动画)。
+@available(iOS 26.0, *)
+final class PhoneCardPreviewController: UIViewController {
+	private static let imageCache = NSCache<NSString, UIImage>()
+	private static let artSize = CGSize(width: 104, height: 148)
+	private static let padding: CGFloat = 16
+	private static let spacing: CGFloat = 16
+	private static let minSummaryLines = 2
+	private static let landscapeSummaryLines = 3
+
+	private let cover: UIView?
+	private let card: PhoneCardMenu
+	private let width: CGFloat
+	private let art = UIView()
+	private let artImage = UIImageView()
+	private let titleLabel = UILabel()
+	private let originalLabel = UILabel()
+	private let metaLabel = UILabel()
+	private let ratingLabel = UILabel()
+	private let texts = UIStackView()
+	private let summaryLabel = UILabel()
+	private var loadingUrl: String?
+
+	private let accent: UIColor
+
+	/// 横的卡 (探索页的轮播): 预览也排成横的 —— 上面一张与卡片同比例的图 (就是卡上那张, 不换竖版海报), 字在下面。
+	/// 竖的封面格配横图的话, 抬起时系统从横卡片变形到竖格、先露出裁过的横图再换成海报, 看着先横后竖闪一下
+	private let landscape: Bool
+	private let artSize: CGSize
+
+	init(cover: UIView?, card: PhoneCardMenu, width: CGFloat, accent: UIColor) {
+		self.cover = cover
+		self.card = card
+		self.width = width
+		self.accent = accent
+		landscape = card.frame.width > card.frame.height * 1.1
+		if landscape {
+			let artWidth = width - Self.padding * 2
+			artSize = CGSize(width: artWidth, height: (artWidth * CGFloat(card.frame.height / card.frame.width)).rounded())
+		} else {
+			artSize = Self.artSize
+		}
+		super.init(nibName: nil, bundle: nil)
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		view.backgroundColor = .systemBackground
+		art.layer.cornerRadius = 10
+		art.clipsToBounds = true
+		art.backgroundColor = .tertiarySystemFill
+		art.frame = CGRect(origin: CGPoint(x: Self.padding, y: Self.padding), size: artSize)
+		view.addSubview(art)
+		// 封面: 先放卡片那一块的快照 (按比例铺满那一格), 大图取到了盖在上面
+		if let cover {
+			art.addSubview(cover)
+			let size = cover.bounds.size
+			if size.width > 0, size.height > 0 {
+				let scale = max(artSize.width / size.width, artSize.height / size.height)
+				cover.transform = CGAffineTransform(scaleX: scale, y: scale)
+				cover.center = CGPoint(x: artSize.width / 2, y: artSize.height / 2)
+			}
+		}
+		artImage.frame = art.bounds
+		artImage.contentMode = .scaleAspectFill
+		art.addSubview(artImage)
+
+		titleLabel.text = card.title
+		titleLabel.font = .systemFont(ofSize: 18, weight: .bold)
+		titleLabel.numberOfLines = 3
+		originalLabel.font = .systemFont(ofSize: 13)
+		originalLabel.textColor = .secondaryLabel
+		originalLabel.numberOfLines = 1
+		originalLabel.isHidden = true
+		metaLabel.text = card.subtitle
+		metaLabel.font = .systemFont(ofSize: 13)
+		metaLabel.textColor = .secondaryLabel
+		metaLabel.numberOfLines = 2
+		metaLabel.isHidden = card.subtitle.isEmpty
+		ratingLabel.numberOfLines = 1
+		ratingLabel.isHidden = true
+		for label in [titleLabel, originalLabel, metaLabel, ratingLabel] { texts.addArrangedSubview(label) }
+		texts.axis = .vertical
+		texts.alignment = .leading
+		texts.spacing = 6
+		texts.setCustomSpacing(4, after: titleLabel)
+		view.addSubview(texts)
+		summaryLabel.font = .systemFont(ofSize: 13)
+		summaryLabel.textColor = .secondaryLabel
+		summaryLabel.lineBreakMode = .byTruncatingTail
+		summaryLabel.isHidden = true
+		view.addSubview(summaryLabel)
+		loadCover(card.coverUrl)
+		layout()
+	}
+
+	/// 条目信息到了: 填上原名、季度与连载、评分、简介, 换大图
+	func apply(_ details: PhoneCardDetails) {
+		loadViewIfNeeded()
+		originalLabel.text = details.originalTitle
+		originalLabel.isHidden = details.originalTitle.isEmpty
+		if !details.meta.isEmpty {
+			metaLabel.text = details.meta
+			metaLabel.isHidden = false
+		}
+		if details.score.isEmpty {
+			ratingLabel.isHidden = true
+		} else {
+			let text = NSMutableAttributedString(
+				string: "★ \(details.score)",
+				attributes: [.font: UIFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: accent]
+			)
+			if !details.ratingSummary.isEmpty {
+				text.append(NSAttributedString(
+					string: "  \(details.ratingSummary)",
+					attributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: UIColor.secondaryLabel]
+				))
+			}
+			ratingLabel.attributedText = text
+			ratingLabel.isHidden = false
+		}
+		summaryLabel.text = details.summary
+		summaryLabel.isHidden = details.summary.isEmpty
+		// 横的预览一直用卡上那张横图 (条目的大图是竖版海报)
+		if !landscape { loadCover(details.coverUrl) }
+		layout()
+	}
+
+	/// 竖卡: 字那一栏在封面右边、上边对齐; 简介接在这一栏下面, 行数 = 封面下沿以上还排得下几行, 不到两行按两行 (伸到封面下面)。
+	/// 横卡: 字那一栏在图下面, 与图同宽; 简介再往下, 同宽至多三行。
+	/// 整张的高 = 封面、字那一栏、简介里最低的那个 + 下留白
+	private func layout() {
+		let textsX = landscape ? Self.padding : Self.padding + artSize.width + Self.spacing
+		let textsY = landscape ? Self.padding + artSize.height + Self.spacing * 0.75 : Self.padding
+		let textsWidth = width - textsX - Self.padding
+		let fitted = texts.systemLayoutSizeFitting(
+			CGSize(width: textsWidth, height: UIView.layoutFittingCompressedSize.height),
+			withHorizontalFittingPriority: .required,
+			verticalFittingPriority: .fittingSizeLevel
+		)
+		texts.frame = CGRect(x: textsX, y: textsY, width: textsWidth, height: ceil(fitted.height))
+		let textsBottom = texts.frame.maxY
+		var bottom = landscape ? textsBottom : max(Self.padding + artSize.height, textsBottom)
+		if !summaryLabel.isHidden {
+			let summaryY = textsBottom + (landscape ? Self.spacing * 0.75 : Self.spacing * 0.5)
+			if landscape {
+				summaryLabel.numberOfLines = Self.landscapeSummaryLines
+			} else {
+				let room = Self.padding + artSize.height - summaryY
+				summaryLabel.numberOfLines = max(Self.minSummaryLines, Int(floor(room / summaryLabel.font.lineHeight)))
+			}
+			let summaryHeight = ceil(summaryLabel.sizeThatFits(CGSize(width: textsWidth, height: .greatestFiniteMagnitude)).height)
+			summaryLabel.frame = CGRect(x: textsX, y: summaryY, width: textsWidth, height: summaryHeight)
+			bottom = max(bottom, summaryLabel.frame.maxY)
+		}
+		preferredContentSize = CGSize(width: width, height: bottom + Self.padding)
+	}
+
+	private func loadCover(_ url: String) {
+		guard !url.isEmpty, url != loadingUrl, let address = URL(string: url) else { return }
+		loadingUrl = url
+		if let cached = Self.imageCache.object(forKey: url as NSString) {
+			artImage.image = cached
+			return
+		}
+		URLSession.shared.dataTask(with: address) { [weak self] data, _, _ in
+			guard let data, let image = UIImage(data: data) else { return }
+			Self.imageCache.setObject(image, forKey: url as NSString)
+			DispatchQueue.main.async {
+				guard let self, self.loadingUrl == url else { return }
+				UIView.transition(with: self.artImage, duration: 0.2, options: .transitionCrossDissolve) {
+					self.artImage.image = image
+				}
+			}
+		}.resume()
+	}
+}
+
+/// ARGB (Kotlin 那边 Color.toArgb 的整数) 转 UIColor
+extension UIColor {
+	convenience init(argb: Int32) {
+		let value = UInt32(bitPattern: argb)
+		self.init(
+			red: CGFloat((value >> 16) & 0xFF) / 255,
+			green: CGFloat((value >> 8) & 0xFF) / 255,
+			blue: CGFloat(value & 0xFF) / 255,
+			alpha: CGFloat((value >> 24) & 0xFF) / 255
+		)
+	}
+}
+
+/// 搜索的筛选面板: 系统的 sheet (半屏、往上拉到全屏, 顶上有拖动条, 往下滑关掉), 里面一个导航栈 —— 第一页分组列表 (PhoneFilterSheetController),
+/// 点一行推一页选项 (PhoneFilterOptionsController)。写什么、选中了哪些都由外壳给 (PlatformPhoneTabBar.showFilterSheet), 点了只报给外壳,
+/// 外壳算好新的再推过来 (原地刷新, 推进去的选项页也跟着刷新)。往下滑关掉算取消。
+@available(iOS 26.0, *)
+final class PhoneFilterSheetPresenter: NSObject, UIAdaptivePresentationControllerDelegate {
+	private var navigation: UINavigationController?
+	private var root: PhoneFilterSheetController?
+	private var listener: PhoneFilterSheetListener?
+
+	func show(_ sheet: PhoneFilterSheet, listener: PhoneFilterSheetListener, from host: UIViewController) {
+		self.listener = listener
+		if let root, navigation?.presentingViewController != nil {
+			root.update(sheet, listener: listener)
+			return
+		}
+		let root = PhoneFilterSheetController(sheet: sheet, listener: listener)
+		let navigation = UINavigationController(rootViewController: root)
+		navigation.modalPresentationStyle = .pageSheet
+		// 字、按钮与打勾用正文色 (同顶上那一行系统按钮), 不用主题色; 底色照 App (见 PhoneFilterSheet.background), 半屏全屏一样
+		navigation.view.tintColor = .label
+		let bar = UINavigationBarAppearance()
+		bar.configureWithTransparentBackground()
+		navigation.navigationBar.standardAppearance = bar
+		navigation.navigationBar.scrollEdgeAppearance = bar
+		navigation.view.backgroundColor = UIColor(argb: sheet.background)
+		if let controller = navigation.sheetPresentationController {
+			controller.detents = [.medium(), .large()]
+			controller.prefersGrabberVisible = true
+			controller.prefersScrollingExpandsWhenScrolledToEdge = true
+		}
+		navigation.presentationController?.delegate = self
+		self.root = root
+		self.navigation = navigation
+		var top = host
+		while let presented = top.presentedViewController { top = presented }
+		top.present(navigation, animated: true)
+	}
+
+	func hide() {
+		guard let navigation else { return }
+		self.navigation = nil
+		root = nil
+		if navigation.presentingViewController != nil { navigation.dismiss(animated: true) }
+	}
+
+	/// 往下滑关掉了: 算取消
+	func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+		navigation = nil
+		root = nil
+		listener?.onFilterCancel()
+	}
+}
+
+/// 筛选面板第一页: 导航栏 取消 / 标题 / 完成, 第一组 (排序、最低评分、年份、季度), 第二组「标签」, 最下面「重置」(没有可重置的时候变灰点不了)。
+/// 每行左边名字、右边现在选的 (灰字), 点了推那一行的选项页。
+@available(iOS 26.0, *)
+final class PhoneFilterSheetController: UITableViewController {
+	private(set) var sheet: PhoneFilterSheet
+	private(set) var listener: PhoneFilterSheetListener
+
+	init(sheet: PhoneFilterSheet, listener: PhoneFilterSheetListener) {
+		self.sheet = sheet
+		self.listener = listener
+		super.init(style: .insetGrouped)
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
+		applyBar()
+	}
+
+	func update(_ sheet: PhoneFilterSheet, listener: PhoneFilterSheetListener) {
+		self.sheet = sheet
+		self.listener = listener
+		applyBar()
+		tableView.reloadData()
+		for case let page as PhoneFilterOptionsController in navigationController?.viewControllers ?? [] {
+			if let row = (sheet.rows + sheet.tagRows).first(where: { $0.key == page.row.key }) { page.update(row) }
+		}
+	}
+
+	private func applyBar() {
+		tableView.backgroundColor = UIColor(argb: sheet.background)
+		navigationController?.view.backgroundColor = UIColor(argb: sheet.background)
+		title = sheet.title
+		navigationItem.leftBarButtonItem = UIBarButtonItem(primaryAction: UIAction(title: sheet.cancel) { [weak self] _ in
+			self?.listener.onFilterCancel()
+		})
+		let done = UIBarButtonItem(primaryAction: UIAction(title: sheet.done) { [weak self] _ in
+			self?.listener.onFilterDone()
+		})
+		done.style = .done
+		navigationItem.rightBarButtonItem = done
+	}
+
+	private var hasTags: Bool { !sheet.tagRows.isEmpty }
+	private var resetSection: Int { hasTags ? 2 : 1 }
+
+	private func rows(in section: Int) -> [PhoneFilterRow] {
+		switch section {
+		case 0: return sheet.rows
+		case 1 where hasTags: return sheet.tagRows
+		default: return []
+		}
+	}
+
+	override func numberOfSections(in tableView: UITableView) -> Int { resetSection + 1 }
+
+	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+		section == resetSection ? 1 : rows(in: section).count
+	}
+
+	override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+		section == 1 && hasTags ? sheet.tagsTitle : nil
+	}
+
+	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+		let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath)
+		if indexPath.section == resetSection {
+			var content = cell.defaultContentConfiguration()
+			content.text = sheet.reset
+			content.textProperties.alignment = .center
+			content.textProperties.color = sheet.resetEnabled ? .tintColor : .tertiaryLabel
+			cell.contentConfiguration = content
+			cell.backgroundColor = UIColor(argb: sheet.rowBackground)
+			cell.accessoryType = .none
+			cell.selectionStyle = sheet.resetEnabled ? .default : .none
+			return cell
+		}
+		let row = rows(in: indexPath.section)[indexPath.row]
+		cell.backgroundColor = UIColor(argb: sheet.rowBackground)
+		var content = UIListContentConfiguration.valueCell()
+		content.text = row.title
+		content.secondaryText = row.value
+		content.secondaryTextProperties.numberOfLines = 1
+		content.prefersSideBySideTextAndSecondaryText = true
+		cell.contentConfiguration = content
+		cell.accessoryType = .disclosureIndicator
+		cell.selectionStyle = .default
+		return cell
+	}
+
+	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+		tableView.deselectRow(at: indexPath, animated: true)
+		if indexPath.section == resetSection {
+			if sheet.resetEnabled { listener.onFilterReset() }
+			return
+		}
+		let row = rows(in: indexPath.section)[indexPath.row]
+		navigationController?.pushViewController(PhoneFilterOptionsController(row: row, owner: self, colors: (sheet.background, sheet.rowBackground)), animated: true)
+	}
+}
+
+/// 一行的选项页: 选着的打勾; 单选点了报给外壳并退回第一页, 多选点了切换、留在这一页。
+@available(iOS 26.0, *)
+final class PhoneFilterOptionsController: UITableViewController {
+	private(set) var row: PhoneFilterRow
+	private weak var owner: PhoneFilterSheetController?
+	private let colors: (background: Int32, row: Int32)
+
+	init(row: PhoneFilterRow, owner: PhoneFilterSheetController, colors: (Int32, Int32)) {
+		self.row = row
+		self.owner = owner
+		self.colors = colors
+		super.init(style: .insetGrouped)
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		title = row.title
+		tableView.backgroundColor = UIColor(argb: colors.background)
+		tableView.register(UITableViewCell.self, forCellReuseIdentifier: "option")
+	}
+
+	func update(_ row: PhoneFilterRow) {
+		self.row = row
+		tableView.reloadData()
+	}
+
+	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { row.options.count }
+
+	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+		let cell = tableView.dequeueReusableCell(withIdentifier: "option", for: indexPath)
+		let option = row.options[indexPath.row]
+		var content = cell.defaultContentConfiguration()
+		content.text = option.title
+		cell.contentConfiguration = content
+		cell.backgroundColor = UIColor(argb: colors.row)
+		cell.accessoryType = option.selected ? .checkmark : .none
+		return cell
+	}
+
+	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+		tableView.deselectRow(at: indexPath, animated: true)
+		let option = row.options[indexPath.row]
+		owner?.listener.onFilterOption(rowKey: row.key, optionKey: option.key)
+		if !row.multiple { navigationController?.popViewController(animated: true) }
+	}
+}
+
+/// 排先后的面板 (追番页的标签顺序): 系统的 sheet (半屏、往上拉到全屏, 顶上有拖动条, 往下滑关掉算取消), 里面一个编辑态的列表 (PhoneReorderSheetController)。
+/// 写什么由外壳给 (PlatformPhoneTabBar.showReorderSheet); 开着时再推来的不换, 不打断正在排的。完成 / 取消只报给外壳, 由外壳收起 (hideReorderSheet)。
+@available(iOS 26.0, *)
+final class PhoneReorderSheetPresenter: NSObject, UIAdaptivePresentationControllerDelegate {
+	private var navigation: UINavigationController?
+	private var listener: PhoneReorderSheetListener?
+
+	func show(_ sheet: PhoneReorderSheet, listener: PhoneReorderSheetListener, from host: UIViewController) {
+		if navigation?.presentingViewController != nil { return }
+		self.listener = listener
+		let root = PhoneReorderSheetController(sheet: sheet, listener: listener)
+		let navigation = UINavigationController(rootViewController: root)
+		navigation.modalPresentationStyle = .pageSheet
+		// 字与按钮用正文色 (同筛选面板), 底色照 App (见 PhoneReorderSheet.background)
+		navigation.view.tintColor = .label
+		let bar = UINavigationBarAppearance()
+		bar.configureWithTransparentBackground()
+		navigation.navigationBar.standardAppearance = bar
+		navigation.navigationBar.scrollEdgeAppearance = bar
+		navigation.view.backgroundColor = UIColor(argb: sheet.background)
+		if let controller = navigation.sheetPresentationController {
+			controller.detents = [.medium(), .large()]
+			controller.prefersGrabberVisible = true
+			controller.prefersScrollingExpandsWhenScrolledToEdge = true
+		}
+		navigation.presentationController?.delegate = self
+		self.navigation = navigation
+		var top = host
+		while let presented = top.presentedViewController { top = presented }
+		top.present(navigation, animated: true)
+	}
+
+	func hide() {
+		guard let navigation else { return }
+		self.navigation = nil
+		if navigation.presentingViewController != nil { navigation.dismiss(animated: true) }
+	}
+
+	/// 往下滑关掉了: 算取消
+	func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+		navigation = nil
+		listener?.onReorderCancel()
+	}
+}
+
+/// 排序面板的列表: 一打开就在编辑态, 第一组每行右边是系统的拖动把手 (按住拖着换位置, 抬起、让位的动画与震动都是系统的), 不能删、不缩进;
+/// 第二组一行「恢复默认顺序」(已经是默认顺序时变灰点不了)。导航栏 取消 / 标题 / 完成, 完成交回排好的 key。
+@available(iOS 26.0, *)
+final class PhoneReorderSheetController: UITableViewController {
+	private let sheet: PhoneReorderSheet
+	private let listener: PhoneReorderSheetListener
+	private var items: [PhoneReorderItem]
+
+	init(sheet: PhoneReorderSheet, listener: PhoneReorderSheetListener) {
+		self.sheet = sheet
+		self.listener = listener
+		self.items = sheet.items
+		super.init(style: .insetGrouped)
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
+		tableView.backgroundColor = UIColor(argb: sheet.background)
+		tableView.isEditing = true
+		tableView.allowsSelectionDuringEditing = true
+		title = sheet.title
+		navigationItem.leftBarButtonItem = UIBarButtonItem(primaryAction: UIAction(title: sheet.cancel) { [weak self] _ in
+			self?.listener.onReorderCancel()
+		})
+		let done = UIBarButtonItem(primaryAction: UIAction(title: sheet.done) { [weak self] _ in
+			guard let self else { return }
+			self.listener.onReorderDone(keys: self.items.map { $0.key })
+		})
+		done.style = .done
+		navigationItem.rightBarButtonItem = done
+	}
+
+	private var isDefault: Bool { items.map { $0.key } == sheet.defaultKeys }
+
+	override func numberOfSections(in tableView: UITableView) -> Int { 2 }
+
+	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+		section == 0 ? items.count : 1
+	}
+
+	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+		let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath)
+		cell.backgroundColor = UIColor(argb: sheet.rowBackground)
+		var content = cell.defaultContentConfiguration()
+		if indexPath.section == 0 {
+			content.text = items[indexPath.row].title
+			cell.selectionStyle = .none
+		} else {
+			content.text = sheet.reset
+			content.textProperties.alignment = .center
+			content.textProperties.color = isDefault ? .tertiaryLabel : .tintColor
+			cell.selectionStyle = isDefault ? .none : .default
+		}
+		cell.contentConfiguration = content
+		return cell
+	}
+
+	override func tableView(_ tableView: UITableView, canMoveRowAt indexPath: IndexPath) -> Bool { indexPath.section == 0 }
+
+	override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { indexPath.section == 0 }
+
+	override func tableView(_ tableView: UITableView, editingStyleForRowAt indexPath: IndexPath) -> UITableViewCell.EditingStyle { .none }
+
+	override func tableView(_ tableView: UITableView, shouldIndentWhileEditingRowAt indexPath: IndexPath) -> Bool { false }
+
+	/// 拖到「恢复默认顺序」那一组上方 / 下方时夹回第一组的头尾
+	override func tableView(
+		_ tableView: UITableView,
+		targetIndexPathForMoveFromRowAt sourceIndexPath: IndexPath,
+		toProposedIndexPath proposedDestinationIndexPath: IndexPath
+	) -> IndexPath {
+		if proposedDestinationIndexPath.section == 0 { return proposedDestinationIndexPath }
+		return IndexPath(row: items.count - 1, section: 0)
+	}
+
+	override func tableView(_ tableView: UITableView, moveRowAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
+		let item = items.remove(at: sourceIndexPath.row)
+		items.insert(item, at: destinationIndexPath.row)
+		// 列表还在收尾这次移动: 下一轮再刷「恢复默认顺序」那一行的可点与否
+		DispatchQueue.main.async { [weak self] in
+			self?.tableView.reloadSections(IndexSet(integer: 1), with: .none)
+		}
+	}
+
+	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+		tableView.deselectRow(at: indexPath, animated: true)
+		guard indexPath.section == 1, !isDefault else { return }
+		items = sheet.defaultKeys.compactMap { key in sheet.items.first { $0.key == key } }
+		tableView.reloadSections(IndexSet(integersIn: 0...1), with: .automatic)
+	}
+}
+
+/// 页面顶上一行: 系统的导航栏 (UINavigationBar, 不在导航控制器里, 只拿它画按钮; 底色透明), 左边几颗 (返回)、右边几颗 (从左到右),
+/// 按钮中心同 Compose 的首页顶栏那一行 (安全区下 6、高 44 的正中)。按钮的液态玻璃、按下去鼓起来的动画、红底数字都是系统的;
+/// 同一组 (PhoneTopButton.group 相同、非 0) 挨着的几颗共用一块胶囊玻璃, 组与组之间插一个 0 宽的固定空隙分开 (iOS 26 的做法);
+/// 带图的 (imageUrl, 头像) 画成圆形的图, 取到之前先画图标; 开着的状态 (active, 在投屏) 用强调色。
+/// 钉在屏幕上, 换页时不跟着页面滑: 换了一套按钮由系统淡入淡出, 只是状态变了 (通知数、在不在投屏) 原地改。只有按钮接点按, 别处穿下去给 Compose。
 /// 写什么见 Kotlin 的 TouchPhoneNativeTopBarHost。
 @available(iOS 26.0, *)
 final class PhoneTopGlassBar: UIView {
 	var onTap: ((String) -> Void)?
-	private var row: UIView?
-	/// 这一行现在是哪几颗 (按位置与 key 认), 一样时原地改状态, 不重建。
+	private let bar = UINavigationBar()
+	private let navItem = UINavigationItem()
+	/// 这一行现在是哪几颗 (按位置、key、分组、图认), 一样时原地改状态, 不重建。
 	private var signature: [String] = []
-	private var buttons: [String: UIButton] = [:]
-	private var badges: [String: UILabel] = [:]
+	private var items: [String: UIBarButtonItem] = [:]
+	/// 带图的那几颗此刻的图 (改状态时不丢)
+	private var images: [String: UIImage] = [:]
+	private static let imageCache = NSCache<NSString, UIImage>()
 
-	func set(_ model: PhoneTopButtons) {
-		let items = model.left + (model.center.map { [$0] } ?? []) + model.right
-		let newSignature = model.left.map { "L:" + $0.key } + (model.center.map { ["C:" + $0.key] } ?? []) + model.right.map { "R:" + $0.key }
-		if newSignature == signature, row != nil {
-			for item in items { update(item) }
-			return
-		}
-		signature = newSignature
-		let old = row
-		// 右滑返回把旧的那一行淡到一半时换页: 新的一行马上淡入, 不再等
-		let afterSwipe = gestureRow != nil && gestureRow === old
-		gestureRow = nil
-		row = nil
-		buttons = [:]
-		badges = [:]
-		if !items.isEmpty {
-			let newRow = makeRow(model)
-			newRow.alpha = 0
-			addSubview(newRow)
-			NSLayoutConstraint.activate([
-				newRow.leadingAnchor.constraint(equalTo: leadingAnchor),
-				newRow.trailingAnchor.constraint(equalTo: trailingAnchor),
-				newRow.topAnchor.constraint(equalTo: topAnchor),
-				newRow.bottomAnchor.constraint(equalTo: bottomAnchor),
-			])
-			// 先排好版再淡入: 不然按钮在淡入途中才排到位、玻璃底半路才出来, 图标先歪着出来再跳回正位
-			layoutIfNeeded()
-			row = newRow
-			UIView.animate(withDuration: afterSwipe ? 0.2 : 0.3, delay: old == nil || afterSwipe ? 0 : 0.1, options: [.allowUserInteraction]) { newRow.alpha = 1 }
-		}
-		if let old {
-			UIView.animate(withDuration: afterSwipe ? 0.12 : 0.2, animations: { old.alpha = 0 }, completion: { _ in old.removeFromSuperview() })
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		let appearance = UINavigationBarAppearance()
+		appearance.configureWithTransparentBackground()
+		bar.standardAppearance = appearance
+		bar.scrollEdgeAppearance = appearance
+		bar.compactAppearance = appearance
+		bar.setItems([navItem], animated: false)
+		bar.translatesAutoresizingMaskIntoConstraints = false
+		addSubview(bar)
+		NSLayoutConstraint.activate([
+			bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+			bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+			bar.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 6),
+		])
+	}
+
+	required init?(coder: NSCoder) { fatalError() }
+
+	/// 中间的标题 (系统的导航栏标题: 17 半粗、与两边按钮同一条中线、夹在两边之间截断); 换了淡入淡出
+	private var title = ""
+
+	private func applyTitle(_ newTitle: String) {
+		guard newTitle != title else { return }
+		title = newTitle
+		UIView.transition(with: bar, duration: 0.15, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+			self.navItem.title = newTitle.isEmpty ? nil : newTitle
 		}
 	}
 
-	/// 右滑返回时跟着手指变淡的那一行 (开始拖时的那一行); nil = 没在拖。换页 ([set]) 时清掉。
-	private var gestureRow: UIView?
+	func set(_ model: PhoneTopButtons) {
+		applyTitle(model.title)
+		let newSignature = model.left.map { "L:\($0.key)|\($0.symbol)|\($0.group)|\($0.imageUrl ?? "")" }
+			+ model.right.map { "R:\($0.key)|\($0.symbol)|\($0.group)|\($0.imageUrl ?? "")" }
+		if newSignature == signature {
+			for item in model.left + model.right { update(item) }
+			return
+		}
+		signature = newSignature
+		// 右滑返回把这一行淡到一半时换页: 新的一套马上出来
+		if gestureActive {
+			gestureActive = false
+			bar.layer.removeAllAnimations()
+			UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction]) { self.bar.alpha = 1 }
+		}
+		items = [:]
+		navItem.setLeftBarButtonItems(side(model.left, reversed: false), animated: true)
+		navItem.setRightBarButtonItems(side(model.right, reversed: true), animated: true)
+	}
+
+	/// 右滑返回时跟着手指变淡; 没在拖 = false。换页 ([set]) 时清掉。
+	private var gestureActive = false
 
 	/// 右滑返回的进度 (0 = 没在拖): 这一行跟着变淡。回到 0 时等一下再恢复: 返回成功时页面换过来、新的一套推过来要晚一两帧,
-	/// 那时 [set] 已经清掉了 [gestureRow], 不会先恢复一下再换; 等到了还是这一行 (松手取消了) 才恢复。
+	/// 那时 [set] 已经清掉了这次拖动, 不会先恢复一下再换; 等到了还没换 (松手取消了) 才恢复。
 	func setBackProgress(_ progress: Double) {
 		if progress > 0 {
-			if gestureRow == nil { gestureRow = row }
-			guard let current = gestureRow, current === row else { return }
-			current.layer.removeAllAnimations()
-			current.alpha = CGFloat(max(0, 1 - progress))
-		} else {
-			guard let current = gestureRow else { return }
+			gestureActive = true
+			bar.layer.removeAllAnimations()
+			bar.alpha = CGFloat(max(0, 1 - progress))
+		} else if gestureActive {
+			let current = signature
 			DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150)) { [weak self] in
-				guard let self, self.gestureRow === current, self.row === current else { return }
-				self.gestureRow = nil
-				UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) { current.alpha = 1 }
+				guard let self, self.gestureActive, self.signature == current else { return }
+				self.gestureActive = false
+				UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) { self.bar.alpha = 1 }
 			}
 		}
 	}
 
-	private func makeRow(_ model: PhoneTopButtons) -> UIView {
-		let row = UIView()
-		row.translatesAutoresizingMaskIntoConstraints = false
-		// 一行的那条道: 安全区下 6、高 44
-		let lane = UILayoutGuide()
-		row.addLayoutGuide(lane)
-		let left = UIStackView(arrangedSubviews: model.left.map { makeButton($0) })
-		let right = UIStackView(arrangedSubviews: model.right.map { makeButton($0) })
-		for stack in [left, right] {
-			stack.axis = .horizontal
-			stack.spacing = 10
-			stack.translatesAutoresizingMaskIntoConstraints = false
-			row.addSubview(stack)
+	/// 一边的几颗。右边导航栏从右往左排 (第一个在最右), 所以 [reversed]; 不在同一组的两颗之间插一个 0 宽的固定空隙, 各自一块玻璃
+	private func side(_ buttons: [PhoneTopButton], reversed: Bool) -> [UIBarButtonItem] {
+		var result: [UIBarButtonItem] = []
+		var previousGroup: Int32?
+		for button in (reversed ? buttons.reversed() : buttons) {
+			if let previous = previousGroup, previous == 0 || previous != button.group {
+				result.append(.fixedSpace(0))
+			}
+			let key = button.key
+			let item = UIBarButtonItem(image: UIImage(systemName: button.symbol), primaryAction: UIAction { [weak self] _ in self?.onTap?(key) })
+			items[key] = item
+			update(button)
+			if let url = button.imageUrl { loadImage(url, key: key) }
+			result.append(item)
+			previousGroup = button.group
 		}
-		var constraints = [
-			lane.topAnchor.constraint(equalTo: row.safeAreaLayoutGuide.topAnchor, constant: 6),
-			lane.heightAnchor.constraint(equalToConstant: 44),
-			lane.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
-			lane.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
-			left.leadingAnchor.constraint(equalTo: lane.leadingAnchor),
-			left.centerYAnchor.constraint(equalTo: lane.centerYAnchor),
-			right.trailingAnchor.constraint(equalTo: lane.trailingAnchor),
-			right.centerYAnchor.constraint(equalTo: lane.centerYAnchor),
-		]
-		if let center = model.center {
-			let pill = makeButton(center)
-			row.addSubview(pill)
-			constraints += [
-				model.left.isEmpty
-					? pill.leadingAnchor.constraint(equalTo: lane.leadingAnchor)
-					: pill.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 10),
-				model.right.isEmpty
-					? pill.trailingAnchor.constraint(equalTo: lane.trailingAnchor)
-					: pill.trailingAnchor.constraint(equalTo: right.leadingAnchor, constant: -10),
-				pill.centerYAnchor.constraint(equalTo: lane.centerYAnchor),
-				pill.heightAnchor.constraint(equalToConstant: 44),
-			]
+		return result
+	}
+
+	/// 状态 (数字、开着、图) 原地改
+	private func update(_ button: PhoneTopButton) {
+		guard let item = items[button.key] else { return }
+		item.badge = button.badge > 0 ? .count(Int(button.badge)) : nil
+		item.tintColor = button.active ? .tintColor : nil
+		if let image = images[button.key] { item.image = image.withRenderingMode(.alwaysOriginal) }
+	}
+
+	/// 取网上的图 (同一地址取过就用记着的), 裁成圆的, 原色画; 这一行换掉了就不再写回去
+	private func loadImage(_ url: String, key: String) {
+		if let cached = Self.imageCache.object(forKey: url as NSString) {
+			setImage(cached, key: key)
+			return
 		}
-		NSLayoutConstraint.activate(constraints)
-		return row
+		guard let address = URL(string: url) else { return }
+		URLSession.shared.dataTask(with: address) { [weak self] data, _, _ in
+			guard let data, let image = UIImage(data: data) else { return }
+			let round = Self.circle(image, diameter: 32)
+			DispatchQueue.main.async {
+				Self.imageCache.setObject(round, forKey: url as NSString)
+				self?.setImage(round, key: key)
+			}
+		}.resume()
 	}
 
-	private func makeButton(_ item: PhoneTopButton) -> UIButton {
-		let button = UIButton(configuration: Self.configuration(item))
-		let key = item.key
-		button.addAction(UIAction { [weak self] _ in self?.onTap?(key) }, for: .touchUpInside)
-		button.translatesAutoresizingMaskIntoConstraints = false
-		if item.title.isEmpty {
-			button.widthAnchor.constraint(equalToConstant: 44).isActive = true
-			button.heightAnchor.constraint(equalToConstant: 44).isActive = true
-		} else {
-			button.contentHorizontalAlignment = .leading
+	private func setImage(_ image: UIImage, key: String) {
+		guard let item = items[key] else { return }
+		images[key] = image
+		item.image = image.withRenderingMode(.alwaysOriginal)
+	}
+
+	private static func circle(_ image: UIImage, diameter: CGFloat) -> UIImage {
+		let size = CGSize(width: diameter, height: diameter)
+		return UIGraphicsImageRenderer(size: size).image { _ in
+			UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
+			let scale = max(diameter / image.size.width, diameter / image.size.height)
+			let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+			image.draw(in: CGRect(x: (diameter - drawn.width) / 2, y: (diameter - drawn.height) / 2, width: drawn.width, height: drawn.height))
 		}
-		buttons[key] = button
-		// 右上角红底数字 (通知数), 挂在按钮上、不接点按
-		let badge = UILabel()
-		badge.font = .systemFont(ofSize: 11, weight: .semibold)
-		badge.textColor = .white
-		badge.backgroundColor = .systemRed
-		badge.textAlignment = .center
-		badge.layer.cornerRadius = 9
-		badge.clipsToBounds = true
-		badge.isUserInteractionEnabled = false
-		badge.translatesAutoresizingMaskIntoConstraints = false
-		button.addSubview(badge)
-		NSLayoutConstraint.activate([
-			badge.heightAnchor.constraint(equalToConstant: 18),
-			badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 18),
-			badge.centerXAnchor.constraint(equalTo: button.trailingAnchor, constant: -6),
-			badge.centerYAnchor.constraint(equalTo: button.topAnchor, constant: 6),
-		])
-		badges[key] = badge
-		applyBadge(item)
-		return button
 	}
 
-	private func update(_ item: PhoneTopButton) {
-		buttons[item.key]?.configuration = Self.configuration(item)
-		applyBadge(item)
-	}
-
-	private func applyBadge(_ item: PhoneTopButton) {
-		guard let badge = badges[item.key] else { return }
-		badge.isHidden = item.badge <= 0
-		badge.text = item.badge > 99 ? " 99+ " : " \(item.badge) "
-	}
-
-	private static func configuration(_ item: PhoneTopButton) -> UIButton.Configuration {
-		var config = UIButton.Configuration.glass()
-		config.image = UIImage(systemName: item.symbol)
-		config.cornerStyle = .capsule
-		if item.title.isEmpty {
-			config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
-			// 开着的状态 (在投屏) 用强调色
-			config.baseForegroundColor = item.active ? .tintColor : .label
-		} else {
-			// 胶囊 (搜索框): 放大镜与字用次一级的颜色, 同 iOS 搜索框的占位字
-			config.title = item.title
-			config.imagePadding = 8
-			config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
-			config.baseForegroundColor = .secondaryLabel
-			config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14)
-		}
-		return config
-	}
-
-	/// 只有按钮接点按, 这一行别处穿下去。
+	/// 只有按钮接点按 (导航栏里的按钮是 UIControl), 这一行别处 (导航栏的空白、透明底) 穿下去。
 	override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
 		guard let hit = super.hitTest(point, with: event) else { return nil }
 		var view: UIView? = hit
 		while let candidate = view, candidate !== self {
-			if candidate is UIButton { return hit }
+			if candidate is UIControl { return hit }
 			view = candidate.superview
 		}
 		return nil

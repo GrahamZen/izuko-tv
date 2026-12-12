@@ -9,12 +9,17 @@
 
 package me.him188.ani.app.ui.foundation.navigation
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -34,6 +39,11 @@ import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import kotlin.math.abs
 
 /**
@@ -51,6 +61,9 @@ import kotlin.math.abs
  *
  * 拖动中进度 = 拖过的距离 ÷ 页面宽。松手时拖过页面宽的 [CONTENT_SWIPE_COMPLETE_FRACTION] 或往右甩得够快
  * ([CONTENT_SWIPE_COMPLETE_VELOCITY]) 就返回, 往左甩或拖得不够就退回去 ([contentSwipeShouldComplete])。
+ * 退回由这里把进度用动画送回 0 ([CONTENT_SWIPE_SETTLE_MAX_MILLIS] 以内), 到 0 才报取消: 页面导航收到取消时已经在原位, 它自己那段
+ * 「从当前进度退回去」没有东西可退 (那段在 navigation3-ui 1.2.0-alpha02 里每帧另起协程 seekTo, 会停在半路, 页面右移一截、下面一页已撤掉露黑底)。
+ * 退回途中不起新的返回。横排那条来路在手指抬起时一定收尾 (不只等它报甩动)。
  * 只是挂上这个 Modifier 不会改别的手势: 下面的东西先拿到触摸, 这里只在没人要的拖动上起返回; 起了以后才把这次拖动吃掉。
  */
 @Composable
@@ -58,7 +71,8 @@ fun rememberContentSwipeBack(enabled: () -> Boolean): Modifier {
     val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher ?: return Modifier
     val density = LocalDensity.current
     val currentEnabled = rememberUpdatedState(enabled)
-    val swipe = remember(dispatcher) { ContentSwipeBack() }
+    val scope = rememberCoroutineScope()
+    val swipe = remember(dispatcher) { ContentSwipeBack(scope) }
     swipe.density = density
     swipe.enabled = { currentEnabled.value() }
     DisposableEffect(dispatcher, swipe) {
@@ -72,6 +86,7 @@ fun rememberContentSwipeBack(enabled: () -> Boolean): Modifier {
         Modifier
             .nestedScroll(swipe.nestedScroll)
             .pointerInput(swipe) { with(swipe) { detect() } }
+            .pointerInput(swipe) { with(swipe) { watchTouchEnd() } }
     }
 }
 
@@ -94,11 +109,17 @@ internal const val CONTENT_SWIPE_COMPLETE_FRACTION = 0.3f
 /** 松手时往右甩得比这快就返回 (每秒)。 */
 internal val CONTENT_SWIPE_COMPLETE_VELOCITY = 500.dp
 
+/** 没返回时进度退回 0 的动画最长这么久 (拖得越远越久, 至少 [CONTENT_SWIPE_SETTLE_MIN_MILLIS])。 */
+internal const val CONTENT_SWIPE_SETTLE_MAX_MILLIS = 250
+
+/** 没返回时进度退回 0 的动画最短这么久。 */
+internal const val CONTENT_SWIPE_SETTLE_MIN_MILLIS = 120
+
 /**
  * 一次整页右滑的状态。两条来路, 同一时刻只有一条在推: 手指拖在没人要的地方 ([detect], 从触摸事件直接算),
- * 或拖在最左头的横排上 ([nestedScroll], 从横排交上来的滚动量算)。
+ * 或拖在最左头的横排上 ([nestedScroll], 从横排交上来的滚动量算)。退回的动画在 [scope] 里跑。
  */
-private class ContentSwipeBack {
+private class ContentSwipeBack(private val scope: CoroutineScope) {
     var density: Density = Density(1f)
     var enabled: () -> Boolean = { false }
 
@@ -109,6 +130,9 @@ private class ContentSwipeBack {
 
     /** 正在推的那条来路; null = 没在返回 */
     private var active: Source? = null
+
+    /** 没返回、正把进度送回 0 的那段动画; 跑完才报取消 */
+    private var settling: Job? = null
     private var startX = 0f
     private var touchY = 0f
     private var dragged = 0f
@@ -147,6 +171,7 @@ private class ContentSwipeBack {
         startX = x
         touchY = y
         dragged = 0f
+        logger.info { "Content swipe back started (${source.name})" }
         input.started(event())
     }
 
@@ -156,16 +181,63 @@ private class ContentSwipeBack {
     }
 
     private fun finish(velocityX: Float) {
-        if (active == null) return
+        val source = active ?: return
         active = null
-        if (contentSwipeShouldComplete((dragged / width).coerceIn(0f, 1f), velocityX, density)) input.completed()
-        else input.cancelled()
+        val progress = (dragged / width).coerceIn(0f, 1f)
+        if (contentSwipeShouldComplete(progress, velocityX, density)) {
+            logger.info { "Content swipe back completed (${source.name}, progress $progress)" }
+            input.completed()
+        } else {
+            logger.info { "Content swipe back released at progress $progress (${source.name}), settling back" }
+            settleBack(progress)
+        }
     }
 
-    fun cancel() {
-        if (active == null) return
-        active = null
+    /** 没返回: 进度用动画送回 0 再报取消 (见 [rememberContentSwipeBack] 的说明) */
+    private fun settleBack(progress: Float) {
+        val millis = (CONTENT_SWIPE_SETTLE_MIN_MILLIS + (CONTENT_SWIPE_SETTLE_MAX_MILLIS - CONTENT_SWIPE_SETTLE_MIN_MILLIS) * progress / CONTENT_SWIPE_COMPLETE_FRACTION)
+            .toInt().coerceAtMost(CONTENT_SWIPE_SETTLE_MAX_MILLIS)
+        settling = scope.launch {
+            animate(dragged, 0f, animationSpec = tween(millis, easing = FastOutSlowInEasing)) { value, _ ->
+                dragged = value
+                input.progressed(event())
+            }
+            if (settling === coroutineContext[Job]) endSettling()
+        }
+    }
+
+    private fun endSettling() {
+        settling ?: return
+        settling = null
+        dragged = 0f
         input.cancelled()
+    }
+
+    /** 当场取消 (离开组合、触摸被打断): 推着的或退回途中的都马上报取消 */
+    fun cancel() {
+        if (active != null) {
+            active = null
+            input.cancelled()
+            return
+        }
+        val job = settling ?: return
+        job.cancel()
+        endSettling()
+    }
+
+    /** 这次触摸抬起 (或被打断) 时横排那条来路还没收尾: 等一帧让横排先报甩动, 还没收尾就按没甩处理 */
+    suspend fun PointerInputScope.watchTouchEnd() {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+            } while (event.changes.any { it.pressed })
+            if (active != Source.Nested) return@awaitEachGesture
+            scope.launch {
+                withFrameNanos { }
+                if (active == Source.Nested) finish(0f)
+            }
+        }
     }
 
     suspend fun PointerInputScope.detect() {
@@ -174,7 +246,7 @@ private class ContentSwipeBack {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // 新的一次触摸: 横排那条来路重新判
             nestedDecided = false
-            allowed = enabled() && input.hasEnabledHandlers && down.position.x >= CONTENT_SWIPE_EDGE_ZONE.toPx()
+            allowed = enabled() && input.hasEnabledHandlers && settling == null && down.position.x >= CONTENT_SWIPE_EDGE_ZONE.toPx()
             if (!allowed) return@awaitEachGesture
             val slop = viewConfiguration.touchSlop
             val velocity = VelocityTracker()
@@ -255,3 +327,5 @@ private class ContentSwipeBack {
 
 /** 半个像素以内算没动 (滚不动时报的消耗量会带一点浮点误差或 -0) */
 private fun Offset.isNegligible(): Boolean = abs(x) < 0.5f && abs(y) < 0.5f
+
+private val logger = logger<ContentSwipeBack>()

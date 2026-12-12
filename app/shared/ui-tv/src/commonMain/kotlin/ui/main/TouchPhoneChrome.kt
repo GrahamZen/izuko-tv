@@ -1,0 +1,202 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.ui.main
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import me.him188.ani.app.data.repository.subject.SetSubjectCollectionTypeOrDeleteUseCase
+import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
+import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.platform.PlatformPhoneTabBar
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.subject_collection_delete
+import me.him188.ani.app.ui.lang.subject_collection_doing
+import me.him188.ani.app.ui.lang.subject_collection_done
+import me.him188.ani.app.ui.lang.subject_collection_dropped
+import me.him188.ani.app.ui.lang.subject_collection_on_hold
+import me.him188.ani.app.ui.lang.subject_collection_wish
+import me.him188.ani.app.ui.lang.subject_details_rating_summary
+import me.him188.ani.app.ui.lang.subject_details_ratings_count
+import me.him188.ani.app.ui.lang.touch_phone_card_remove_confirm
+import me.him188.ani.app.ui.lang.touch_phone_card_remove_note
+import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
+import me.him188.ani.app.domain.profile.UserProfiles
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
+import androidx.compose.runtime.rememberUpdatedState
+import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
+import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.platform.platformPhoneTabBar
+import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBar
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.showsTouchPhoneBar
+
+/**
+ * 手机的底栏 (标签栏 + 常驻条) 与从常驻条长出来的动作面板, 画在整个应用 ([content], 导航在里面) 外面一层: 推进来的页 (详情、时间表、设置…)
+ * 上照样在, 同 iOS 的标签栏; 播放页这类整屏的页没有 (见 showsTouchPhoneBar)。iPhone (iOS 26 起) 交给系统画 (见 PlatformPhoneTabBar、
+ * [TouchPhoneNativeBarSync]), 别处画 Compose 仿的 ([TouchPhoneBottomBar])。
+ *
+ * - 点标签交给 [TouchPhoneTabStacks] (每个标签各记一叠页面); 换完几帧后清掉它的「不放转场」;
+ * - 应用那一层挂上 hazeSource (Compose 底栏的玻璃糊它) 与滚动收起 ([touchPhoneBarScroll]), 给页面 [LocalTouchPhoneBarInset];
+ * - 换了一页或换了标签, 底栏展开。
+ *
+ * 不是手机时只画 [content]: 套的几层结构不变, 窗口变宽 (转横屏) 时应用不重建。
+ */
+@Composable
+fun TouchPhoneChromeHost(navigator: AniNavigator, playback: PlaybackSessionEntry, content: @Composable () -> Unit) {
+    val phone = isTouchPhone()
+    SideEffect { TouchPhoneTabStacks.enabled = phone }
+    val hazeState = rememberHazeState()
+    val barState = remember { TouchPhoneBottomBarState() }
+    val pager = remember { TouchPhoneNowPlayingPager() }
+    // 这一层比导航栈建得早 (栈由 AniAppContent 建好后才交给 navigator): 等栈有了再读, 之后读的是栈本身, 换页跟着重组
+    val backStack by produceState<List<NavRoutes>?>(null, navigator) { value = navigator.awaitBackStack() }
+    val stack = backStack.orEmpty()
+    val top = stack.lastOrNull()
+    val barShown = phone && top != null && top.showsTouchPhoneBar()
+    val tab = TouchPhoneTabStacks.current
+
+    val instant = TouchPhoneTabStacks.instantSwitch
+    LaunchedEffect(instant) {
+        if (instant) {
+            // 导航那一帧按它定了转场之后再清
+            repeat(2) { withFrameNanos { } }
+            TouchPhoneTabStacks.settleSwitch()
+        }
+    }
+    // 换了一页 / 换了标签: 展开; 推进来的新页在顶上, 退回去或换过去的那一页不知道滚在哪
+    var lastDepth by remember { mutableIntStateOf(stack.size) }
+    LaunchedEffect(tab, top) {
+        barState.collapsed = false
+        barState.atTop = stack.size > lastDepth
+        lastDepth = stack.size
+    }
+    // 再点一下已选中的标签或点了状态栏, 页面滚回顶上: 底栏也展开
+    LaunchedEffect(barState) {
+        merge(TouchPhoneTabStacks.scrollToTop, TouchPhoneStatusBar.tapped).collect {
+            barState.collapsed = false
+            barState.atTop = true
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (phone) Modifier.hazeSource(hazeState).touchPhoneBarScroll(barState) else Modifier)) {
+            CompositionLocalProvider(LocalTouchPhoneBarInset provides if (barShown) touchPhoneBottomBarHeight() else 0.dp) {
+                content()
+            }
+        }
+        if (phone) {
+            val onSelect: (TouchPhoneTab) -> Unit = remember(navigator) { { TouchPhoneTabStacks.select(it, navigator) } }
+            val nativeBar = platformPhoneTabBar
+            if (nativeBar != null) {
+                TouchPhoneNativeBarSync(nativeBar, barShown, tab, onSelect, barState, pager, navigator, playback)
+                // 长按海报卡出系统的菜单 (见 TvWallCardSystemMenu)
+                TouchPhoneCardMenuSync(nativeBar)
+            } else if (barShown) {
+                TouchPhoneBottomBar(
+                    tab, onSelect, barState, hazeState, navigator,
+                    playback = playback,
+                    pager = pager,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+            // 从 Compose 常驻条长出来的动作面板 (压在底栏上面, 同常驻条一样糊应用那一层; 系统画的常驻条按住是系统菜单), 见 TouchPhoneMorphPanel
+            TouchPhoneMorphHostSlot(hazeState)
+        }
+    }
+}
+
+/**
+ * 手机上的配色层: 浅色主题下整个应用 (页面、底栏、根上挂的弹窗 —— 一起看、更新提示、反馈等) 用详情页那套海报墙灰 ([tvPosterWallColorScheme]),
+ * 各种面板与头像面板、设置页同一档灰。深色主题与不是手机时照原样。
+ * 窗口在手机与平板宽度之间变时只换配色, 不换组合的结构 (里面的状态不丢)。
+ */
+@Composable
+fun TouchPhoneTheme(content: @Composable () -> Unit) {
+    val base = MaterialTheme.colorScheme
+    val phone = isTouchPhone()
+    // 配色对象按底色方案记住: 配色是静态的 CompositionLocal, 每次重组换新实例会让整个应用重组
+    val scheme = remember(base, phone) { if (phone && base.surface.luminance() >= 0.5f) tvPosterWallColorScheme(base) else base }
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+/**
+ * 长按海报卡出系统的菜单: 把问卡片的那一头交给平台 (iPhone iOS 26 起), 卡片不再自己认长按; 离开组合时收回。
+ * 预览上的条目信息先看本地有没有, 没有才去取 (同进详情页那一次), 等不过 5 秒就只写卡片上的字; 只有本地用户能取消追番 (Bangumi 不能取消收藏)。
+ */
+@Composable
+private fun TouchPhoneCardMenuSync(bar: PlatformPhoneTabBar) {
+    val density = LocalDensity.current.density
+    val labels = TvWallCardSystemMenu.Labels(
+        states = listOf(
+            TvWallCardSystemMenu.Labels.State(UnifiedCollectionType.WISH, stringResource(Lang.subject_collection_wish), "heart"),
+            TvWallCardSystemMenu.Labels.State(UnifiedCollectionType.DOING, stringResource(Lang.subject_collection_doing), "play.circle"),
+            TvWallCardSystemMenu.Labels.State(UnifiedCollectionType.DONE, stringResource(Lang.subject_collection_done), "checkmark.circle"),
+            TvWallCardSystemMenu.Labels.State(UnifiedCollectionType.ON_HOLD, stringResource(Lang.subject_collection_on_hold), "pause.circle"),
+            TvWallCardSystemMenu.Labels.State(UnifiedCollectionType.DROPPED, stringResource(Lang.subject_collection_dropped), "xmark.circle"),
+        ),
+        remove = stringResource(Lang.subject_collection_delete),
+        removeConfirm = stringResource(Lang.touch_phone_card_remove_confirm),
+        removeNote = stringResource(Lang.touch_phone_card_remove_note),
+        ratingSummaryFormat = stringResource(Lang.subject_details_rating_summary),
+        ratingCountFormat = stringResource(Lang.subject_details_ratings_count),
+        status = rememberSubjectStatusStrings(),
+    )
+    val currentLabels by rememberUpdatedState(labels)
+    val scope = rememberCoroutineScope()
+    val repository = remember { GlobalKoin.get<SubjectCollectionRepository>() }
+    val setType = remember { GlobalKoin.get<SetSubjectCollectionTypeOrDeleteUseCase>() }
+    DisposableEffect(bar, density) {
+        TvWallCardSystemMenu.enabled = true
+        bar.setCardMenuSource(
+            TvWallCardSystemMenu.source(
+                density, { currentLabels }, scope,
+                subject = { id -> withTimeoutOrNull(5.seconds) { repository.subjectCollectionFlow(id).first() } },
+                collectionType = { repository.getSubjectCollectionTypeOffline(it) },
+                canRemove = { UserProfiles.current.isLocal },
+                setCollectionType = { id, type -> setType(id, type) },
+            ),
+        )
+        onDispose {
+            TvWallCardSystemMenu.enabled = false
+            bar.setCardMenuSource(null)
+        }
+    }
+}

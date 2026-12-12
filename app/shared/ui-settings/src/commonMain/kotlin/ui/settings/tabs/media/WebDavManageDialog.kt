@@ -59,6 +59,7 @@ import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_account_logout
 import me.him188.ani.app.ui.lang.touch_settings_webdav_name
@@ -387,7 +388,7 @@ private fun WebDavFolderPickDialog(service: CloudDriveService, onPick: (String) 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.canGoUp) {
                     IconButton(onClick = { state.up() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Lang.webdav_manage_folder_up))
+                        Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.webdav_manage_folder_up))
                     }
                 }
                 Text(stringResource(Lang.webdav_manage_folder_pick_title), Modifier.weight(1f))

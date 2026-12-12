@@ -134,7 +134,14 @@
 - 头像管账号：点头像进设置的账号页（用户、Bangumi 登录与账号），旁边写昵称，没登录写「登录」；聚焦时上方浮出「播放记录」。
 - 设置里不放通知的入口：通知只从这两处打开，侧边栏的「通知」与右上角的横幅。
 - 侧边栏「通知」上的红点是数字角标：红底白字写没看过的通知有几条，10 条以上写「9+」，一条没看过的都没有时不画（横幅只写第一条与「还有 N 条」，收起后这里看得到还剩几条）。
-- 手机（窄屏触屏）没有侧边栏：「通知」是首页顶栏左边那颗（铃铛带数字角标）。打开的不是弹窗而是页面导航里的一页（`NavRoutes.Notices`，内容 `TouchPhoneNoticePage`），同设置等整页推进来、退出去（iOS 上横滑，能右滑返回），底色同详情页、设置那一系：左上返回，顶上一行是签或标题与刷新，下面列表与说明分两级；左上返回、返回键与右滑返回在说明里回列表，在列表上退出这一页。开没开照旧记在 `TvNotices.dialog`（各处照旧调 `TvNotices.open` / `close`），由 `TouchPhoneNoticeRouteSync` 与返回栈对上：打开了就推进来，这一页被退掉就记成关掉，又打开了一次而上面压着别的页面时退回到这一页，别处关掉了就退掉它；进程重建后恢复出来的这一页（没打开）退掉。
+- 手机（窄屏触屏）没有侧边栏：「通知」是首页顶栏左边那颗（铃铛带数字角标）。打开的不是弹窗而是页面导航里的一页（`NavRoutes.Notices`，内容 `TouchPhoneNoticePage`），同设置等整页推进来、退出去（iOS 上横滑，能右滑返回），底色同详情页、设置那一系。开没开照旧记在 `TvNotices.dialog`（各处照旧调 `TvNotices.open` / `close`），由 `TouchPhoneNoticeRouteSync` 与返回栈对上：打开了就推进来，这一页被退掉就记成关掉，又打开了一次而上面压着别的页面时退回到这一页，别处关掉了就退掉它；进程重建后恢复出来的这一页（没打开）退掉。
+  这一页照 iOS 的标准排法，画的是与电视、平板同一份数据（「通知」签的行 `rememberTvNoticeColumnItems`、别的签 `TvNoticeTab.rememberItems`），照字段画、不认种类，加一种通知、一个签、一种正文块都不用为手机另写：
+  - 顶栏：左边返回（说明里回列表，列表上退出这一页）；列表上右边是这个签的几颗按钮。iPhone 上交给系统画（`TouchPhoneNoticeTopBar` → `TouchPhoneNativeTopBarHost`），安卓手机上 Compose 画同样的玻璃圆钮。
+  - 列表：大标题「通知」；有别的签时下面一条分段控件换签（没选中的签有没读过的，字后一个红点）；行按 `section` 分成几组圆角列表（组名写在组上面，「通知」签就是「新通知 / 之前的」，只有一种时不分），一行 = 没读过的点、类别方块（白色图标压在类别的颜色 `TvNoticeCategory.tint` 上；说的是哪一部作品的画封面）、标题（没读过的加粗）与时间、›、主色的签（状态，如「处理中」）、摘要至多两行；一行都没有时写这个签的空话。下拉刷新同电视上的刷新（冷却中弹提示）。
+  - 没有时间、只有一个操作的行（如「我的反馈」最上面的「写反馈」）不列，画成顶栏右边一颗按钮（系统图标照它给的 `symbol`，没给是「+」），它的摘要写在列表下面。「通知」签有没读过的时顶栏右边再加一颗「全部标为已读」，没读过的行左滑露出「标为已读」。
+  - 点一行（行本身就是一件事的 `rowAction` 直接做）推进它的说明：签与时间一行、大标题、是哪一个、正文、操作（一颗一行铺满宽，第一颗实心主题色，其余浅底）；正文里的来往记录画成「信息」那样的气泡（自己的靠右主题色，维护者的靠左浅底），别的块照触屏的那套画法。正文停在末尾的（来往记录）一打开就在末尾、操作钉在底下，别的操作跟在正文后面。左上返回、返回键与右滑回列表；换签回列表；说的那一行没了（做完当场处理掉、别处处理了）回列表。
+  - 打开时指定了哪一行（横幅上点的那条、反馈通知的「查看」、叠在上面的弹窗关掉回来）直接开它的说明，那个签的行取到了才开。
+  - 读过：「通知」签里没读过的说明开着满 1 秒算读过（同电视右栏），左滑「标为已读」、顶栏「全部标为已读」也算；别的签开说明时同电视右栏换成它（`TvNoticeTab.onShown`，如「我的反馈」清那张单的未读）。
 
 ### 5.4 签与右栏翻页
 
@@ -354,7 +361,8 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/notice/TvNoticeCover.kt` | 左边画的封面：`TvNoticeCover`（哪一部作品、封面地址）、交给界面的 `TvNoticeCoverImage`（带要不要打码）、框的大小、原生行里的 `TvNoticeRowCover` 与 Compose 的 `TvNoticeCoverBox`、`tvNoticeCoverColumn`（列表里有没有带封面的行） |
 | ui-tv `ui/notice/TvNotices.kt` | 种类表、列出来的通知、没看过的有几条（`freshCount`，侧边栏「通知」上的数字）、弹窗开没开（打开就把列出来的标看过；点侧边栏开在哪个签：`openFromSideRail` / `tvNoticeSideRailTab`）、开着时新来的几条（`arrivedWhileOpen`）、通知横幅弹过哪一批（`tvNoticesToBubble`）、横幅说的几条跟着列表走（`tvNoticeBannerStillListed`） |
 | ui-tv `ui/notice/TvNoticeHost.kt` | TV 根部的宿主：什么时候弹通知横幅（眼前是不是有侧边栏的页面：`onBannerPage`、`tvNoticeBannerRoute`）、横幅上写什么、短按做哪个操作（算读过）、长按开到哪、操作的往返（叠弹窗、跳页面、当场做完；通知中心本身 `TvNoticeCenter` 电视与平板上画成弹窗、跳页面时收起再打开，手机上交给页面那一页） |
-| ui-tv `ui/notice/TouchPhoneNoticeRoute.kt` | 手机上通知中心那一页：与返回栈对上（`TouchPhoneNoticeRouteSync`，见 5.3）、页面内容（`TouchPhoneNoticeRoute`，经 `LocalTouchPhoneNoticesPage` 注入 `NavRoutes.Notices`）；`TouchPhoneNoticePage.kt` 是整页的画法 |
+| ui-tv `ui/notice/TouchPhoneNoticeRoute.kt` | 手机上通知中心那一页：与返回栈对上（`TouchPhoneNoticeRouteSync`，见 5.3）、页面内容（`TouchPhoneNoticeRoute`，经 `LocalTouchPhoneNoticesPage` 注入 `NavRoutes.Notices`） |
+| ui-tv `ui/notice/TouchPhoneNoticePage.kt` | 手机整页的画法（见 5.3）：两级的切换、打开时开到哪一行、读过、顶栏写什么（`TouchPhoneNoticeTopBar`，系统画顶栏时经它推过去）、哪些行画成顶栏按钮（`phoneCommand`）；`TouchPhoneNoticeList.kt` 列表那一级（分段控件、分组圆角列表、左滑标为已读、下拉刷新），`TouchPhoneNoticeDetail.kt` 说明那一级（正文气泡、操作） |
 | ui-tv `ui/notice/TvNoticeOverlayHost.kt` | 操作开的弹窗里交给宿主的事（`LocalTvNoticeOverlayHost`）：弹窗里再跳页面（同操作本身是页面的：回来时通知弹窗重新打开），比弹窗活得久的协程 |
 | ui-tv `ui/notice/TvNoticeBubble.kt` | 右上角的通知横幅怎么画（`TvNoticeBubble` / `TvNoticeBubbleHost`）：焦点落在横幅上、方向键收起横幅、短按与长按（`tvLongPressKey`；出来 0.5 秒内的短按不算）、返回键关掉、露着 10 秒没动作淡出（`TvNoticeBannerCountdown`：窗口没有焦点、被通知弹窗盖着时停下，回来接着剩下的走）。横幅位 `TvNoticeBubbleHost` 由有侧边栏的页面各挂一个，挂在侧边栏旁边、同它一起在（首页 `TvMainScreenLayout`、搜索页 `TvSearchPage` 的结果态、详情页 `SubjectDetailsTvPage` 的首屏）；挂着哪几个记在 `TvNoticeBubbleSlots`，一个都没有时不弹，换页的过渡里两页的都在时后挂上的那一个画 |
 | ui-tv `ui/notice/TvNoticeBannerSwipe.kt` | 触屏上横幅往右 / 往上划走（`tvNoticeBannerSwipe`）：跟手、变淡、够了飞出去、不够弹回 |
@@ -468,3 +476,8 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | N61 | N55 允许了通知权限、「后台运行」关着 | 权限框收起后弹「退出后也收到通知？」，选「保持后台运行」后设置里「后台运行」是开的，通知栏多一条「后台运行」；选「不用」不开，这次运行不再问 |
 | N62 | 平板设置「界面」里开关「后台运行」 | 与 Web 控制台的「后台保持连接」同步（两边改一边，另一边跟着变）；系统限制了后台运行时打开会跳到系统里 Izuko 的设置页并提示 |
 | N63 | 横幅在场时从手机控制台打开通知弹窗，在弹窗里处理掉横幅说的其中一条（如收藏待处理里取消订阅），再关掉弹窗 | 横幅回来，焦点在它上面，只说还列着的那几条（「还有 N 条」跟着少），处理掉的那条不再出现；自己淡出的时间接着弹窗打开前剩下的计，不重新计 10 秒；横幅说的都处理掉了时，关掉弹窗后横幅不回来 |
+| N64 | 手机上打开通知（有新的也有之前的） | 整页：大标题「通知」、分段控件「通知 / 我的反馈」；「新通知」「之前的」两组圆角列表，没读过的行前面一个点、标题加粗；顶栏右边「全部标为已读」 |
+| N65 | N64 里点一条没读过的 | 推进它的说明（签与时间、大标题、正文、操作铺满宽）；停 1 秒后回列表，这一行的点没了 |
+| N66 | N64 里把一条没读过的往左滑 | 露出「标为已读」，点了点灭、行收回去；往左滑不到一半松手弹回去 |
+| N67 | 手机上换到「我的反馈」 | 「写反馈」不在列表里，是顶栏右边一颗（点了开写反馈），它的说明写在列表下面；单子按「处理中 / 已结束」分组，处理中的带主色的状态签；点一张单推进来往记录的气泡，停在最新一条，「补充说明」钉在底下 |
+| N68 | 手机上在一条通知的说明里点了当场做完的操作，这一条随之处理掉 | 回列表，那一行没了 |

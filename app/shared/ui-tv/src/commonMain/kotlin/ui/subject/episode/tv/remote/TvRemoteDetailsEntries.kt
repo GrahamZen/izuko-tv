@@ -9,13 +9,7 @@
 
 package me.him188.ani.app.ui.subject.episode.tv.remote
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
@@ -35,9 +29,6 @@ import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.session.TV_IOS_BACK_CIRCLE
 import me.him188.ani.app.ui.foundation.session.TV_IOS_BACK_TOUCH
-import me.him188.ani.app.ui.foundation.session.TV_RAIL_BACK_TOP
-import me.him188.ani.app.ui.foundation.session.TV_RAIL_ITEM_SIZE
-import me.him188.ani.app.ui.foundation.session.TV_TOUCH_BACK_START
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_details_play_on_tv
 import me.him188.ani.app.ui.lang.touch_phone_details_play_on_tv_episode
@@ -49,8 +40,8 @@ import me.him188.ani.app.ui.subject.renderEpAndSort
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 手机详情页右上角的「播放到电视」, 与左上角的返回对称 (同一行、同样大小、同底栏的玻璃圆钮, 见 TouchPhoneGlassCircle):
- * 绑定过电视才有 (没用过电视的不多出一颗, 第一台照旧从「我的」→「电视」添加); 点了开「电视」面板 (TouchPhoneTvPage),
+ * 手机详情页右上角的「播放到电视」, 与左上角的返回同一行、同样大小 (同底栏的玻璃圆钮, 见 TouchPhoneGlassCircle; 摆在哪由调用方定, 右边挨着「更多」):
+ * 绑定过电视才有 (没用过电视的不多出一颗, 第一台照旧从账户面板 → 「电视」添加); 点了开「电视」面板 (TouchPhoneTvPage),
  * 开着「播放到电视」时图标换成亮着的那颗 (主题色)。见 docs/contributing/code/tv-remote.md「播放页上的其它入口」。
  */
 @Composable
@@ -63,14 +54,10 @@ internal fun TvRemoteDetailsCastButton(modifier: Modifier = Modifier) {
     if (tvPage) TouchPhoneTvPage(onDismiss = { tvPage = false })
     val casting = target?.enabled == true
     val label = stringResource(Lang.touch_phone_remote_title)
-    // 圆 38、点按区 44 (同左上角的返回, 圆心对齐)
-    val inset = (TV_IOS_BACK_TOUCH - TV_RAIL_ITEM_SIZE) / 2
+    // 圆 38、点按区 44 (同左上角的返回)
     TouchPhoneGlassCircle(
         onClick = { tvPage = true },
-        modifier = modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-            .padding(end = TV_TOUCH_BACK_START - inset, top = TV_RAIL_BACK_TOP - inset)
-            .focusProperties { canFocus = false },
+        modifier = modifier.focusProperties { canFocus = false },
         size = TV_IOS_BACK_CIRCLE,
         touchSize = TV_IOS_BACK_TOUCH,
         onClickLabel = label,

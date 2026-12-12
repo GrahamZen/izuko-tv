@@ -15,7 +15,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import me.him188.ani.app.navigation.AniNavigator
-import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBar
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
 import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.platform.PlatformPhoneTabBar
 import me.him188.ani.app.platform.PlatformPhoneTabBarListener
@@ -31,7 +32,7 @@ private val logger = logger("TouchPhoneNativeBar")
 /**
  * 底栏交给平台画时 (iPhone iOS 26 起是系统的标签栏 + 常驻条, 见 [PlatformPhoneTabBar]) 外壳这边的同步, 取代 [TouchPhoneBottomBar]:
  *
- * - 显示: 手机主页在导航栈最上面时显示, 进了别的页面 (详情、播放、设置…) 藏起来; 外壳离开组合时也藏;
+ * - 显示: [visible] (根上的外壳按最上面那一页定, 播放页这类整屏的页没有, 见 TouchPhoneChromeHost); 冷启动的开屏盖着时也不出来; 离开组合时藏;
  * - 标签: 名字、选中哪个同步过去; 原生那边点了标签交给 [onSelect];
  * - 常驻条: 写 [rememberTouchPhoneNowPlaying] 给的 (图见 [rememberTouchPhoneNowPlayingArtwork]); 点了进播放页 (没得播时不做什么)、右边的按钮见
  *   [TouchPhoneNowPlaying.onButton]、播放键左边的投屏开关与按住出的系统菜单见 [rememberTouchPhoneAccessoryMenu] (动作面板在这里不用);
@@ -41,6 +42,7 @@ private val logger = logger("TouchPhoneNativeBar")
 @Composable
 internal fun TouchPhoneNativeBarSync(
     bar: PlatformPhoneTabBar,
+    visible: Boolean,
     selected: TouchPhoneTab,
     onSelect: (TouchPhoneTab) -> Unit,
     state: TouchPhoneBottomBarState,
@@ -83,12 +85,16 @@ internal fun TouchPhoneNativeBarSync(
 
                 override fun onAccessoryMenuShown() {
                     logger.info { "Accessory menu shown" }
-                    menu.onShown()
                 }
 
                 override fun onAccessoryMenuAction(key: String) = menu.onAction(key)
 
                 override fun onAccessoryPreviewTapped() = menu.onPreviewTapped()
+
+                override fun onStatusBarTap() {
+                    logger.info { "Status bar tapped: foreground page scrolls to top" }
+                    TouchPhoneStatusBar.tap()
+                }
             },
         )
         onDispose {
@@ -97,12 +103,11 @@ internal fun TouchPhoneNativeBarSync(
         }
     }
 
-    // 手机主页在最上面才显示 (读导航栈会跟着它变); 冷启动的开屏盖着时先不出来 (它在 Compose 上面, 开屏盖不住, 见 TouchPhoneLaunchCover)
-    val onTop = runCatching { navigator.backStack.lastOrNull() is NavRoutes.Main }.getOrDefault(false)
-    val visible = onTop && !TouchPhoneLaunch.covering
-    LaunchedEffect(bar, visible) {
-        logger.info { "Native tab bar visible=$visible (main on top=$onTop)" }
-        bar.setVisible(visible)
+    // 冷启动的开屏盖着时先不出来 (它在 Compose 上面, 开屏盖不住, 见 TouchPhoneLaunchCover)
+    val shown = visible && !TouchPhoneLaunch.covering
+    LaunchedEffect(bar, shown) {
+        logger.info { "Native tab bar visible=$shown (page has bar=$visible)" }
+        bar.setVisible(shown)
     }
 
     val labels = TouchPhoneTab.entries.map { it.iconAndLabel().second }

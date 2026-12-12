@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.datetime.TimeZone
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.UnsafeOriginalMediaAccess
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.media_selector_bt_source_count
 import me.him188.ani.app.ui.lang.media_selector_filter_alliance
@@ -85,7 +86,7 @@ internal fun SourceResourcesPage(
     Column(modifier.fillMaxSize().testTag(AutoMatchPageTestTags.SOURCE_PAGE)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             IconButton(onClick = onBack, Modifier.testTag(AutoMatchPageTestTags.SOURCE_BACK)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Lang.media_selector_manual_back))
+                Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), stringResource(Lang.media_selector_manual_back))
             }
             SourceIcon(source.iconUrl, source.name, Modifier.size(24.dp))
             Text(

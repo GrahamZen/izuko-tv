@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.main
 
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +53,7 @@ import org.jetbrains.compose.resources.stringResource
  * - 播放卡片 ([TvActionPanelPlaybackCard], 三态同电视面板): 正在播放 / 接下来播放 / 空; 点了进播放页, 右端 ✕ 关掉会话或 ▶ 在后台准备。
  * - 网络 ([TvServiceConnectivityRow], 同电视面板那一行, 占满宽度、放不下时横滑)。
  * - Web 控制台: 横排, 码在左 (点码在本机打开控制台), 右边标题与连接状态、说明、地址 (各部分同电视面板那张码卡); iOS 上没有控制台, 不画。
- * 关掉会话、在后台准备、重新检测改的是面板自己显示的东西, 不关面板; 进播放页先关面板。
+ * 关掉会话、在后台准备、重新检测改的是面板自己显示的东西, 不关面板; 进播放页先关面板, 面板里开的东西跳了页 (导航栈顶换了) 面板也收起。
  */
 @Composable
 fun TouchPhoneActionPanel(
@@ -65,6 +67,10 @@ fun TouchPhoneActionPanel(
     val refreshFocus = remember { FocusRequester() }
     // 从常驻条长出来 (长按它开的), 别处叫出来的从常驻条的位置长出来, 见 TouchPhoneMorphPanel
     TouchPhoneMorphPanel(onDismissRequest = onDismissRequest) { dismiss ->
+        // 面板里开的东西跳了页 (如「电视」页里点了 Web 控制台): 面板跟着收起, 不留在新的那一页上面
+        LaunchedEffect(navigator) {
+            snapshotFlow { runCatching { navigator.backStack.lastOrNull() }.getOrNull() }.drop(1).collect { dismiss() }
+        }
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(TOUCH_PHONE_PANEL_PADDING),
             verticalArrangement = Arrangement.spacedBy(TOUCH_PHONE_PANEL_SECTION_GAP),

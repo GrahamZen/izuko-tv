@@ -92,7 +92,7 @@ import org.jetbrains.compose.resources.stringResource
  * 顺序存在 [ThemeSettings.tvCollectionTabOrder] 与 [ThemeSettings.tvCollectionProgressTabIndex], 读取与补位与追番页共用
  * [rememberTvCollectionRailTabs] / [tvCollectionRailTabs] / [resolveSavedOrder], 两边才不会排出两个样子.
  *
- * 入口在追番页里: 长按标签, 或动作面板「自定义标签顺序」; 本页作为窗口盖在追番页上 (见 TvAdjustWindows).
+ * 入口在追番页里: 长按标签, 或动作面板「自定义标签顺序」; 本页作为窗口盖在追番页上 (见 TvAdjustWindows). 手机上开的是底下升起的排序面板 (TouchPhoneTabOrderSheet), 不是本页.
  * 调的时候只改草稿, **离开本页那一刻才写一次** ([onCommit] 在写之前报出要写的顺序): 底下那排标签不必跟着每一次放下重排.
  *
  * [initialFocus] / [initialFocusProgress]: 在追番页上长按那个分类 / 「追更」进来的 —— 进页焦点落在它上面 (不拿起), 按确认再拿起来挪;

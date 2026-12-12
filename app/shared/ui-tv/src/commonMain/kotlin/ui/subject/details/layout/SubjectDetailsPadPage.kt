@@ -123,6 +123,7 @@ import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.SyncTvTmdbSubjectText
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.tvTitle
@@ -168,6 +169,12 @@ import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
 import me.him188.ani.app.ui.subject.renderSubjectSeason
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import androidx.compose.foundation.layout.safeDrawing
+import me.him188.ani.app.ui.foundation.session.TV_TOUCH_BACK_START
+import me.him188.ani.app.ui.foundation.session.TV_RAIL_BACK_TOP
+import me.him188.ani.app.ui.foundation.session.TV_IOS_BACK_TOUCH
+import me.him188.ani.app.ui.foundation.session.TV_RAIL_ITEM_SIZE
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -254,11 +261,16 @@ fun SubjectDetailsPadPage(
         onEpisodeCollectionUpdate(SetEpisodeCollectionTypeRequest(state.subjectId, item.episodeId, type))
     }
 
-    TvPadDetailsScaffold(backdropUrl, windowInsets, modifier) { topPadding, startInset ->
+    TvPadDetailsScaffold(
+        backdropUrl, windowInsets, modifier,
+        // 手机右上角投屏右边的「更多」(分享、一起看、在 Bangumi 打开、反馈)
+        phoneTopEnd = { drawButton -> TvPhoneDetailsMoreButton(info, onClickOpenExternal, drawButton) },
+    ) { topPadding, startInset ->
         val pad = tvPadDetailsPadding()
         // 手机 (isTouchPhone): 头部是满宽封面那一版, 往下滑出顶上那条与屏底那条 (见 TvPhoneDetails.kt)
         val phone = isTouchPhone()
         val listState = rememberLazyListState()
+        TouchPhoneStatusBarScrollToTop(listState)
         val phoneChrome = remember { TvPhoneDetailsChromeState() }
         // 手机: 封面钉在列表底下不随它滚, 被内容盖住的那截羽化糊掉; 停在顶上往下拉露出整张封面, 过了停靠位停住 (见 TvPhoneDetails.kt)
         val phoneReveal = rememberTvTouchDetentOverscroll { phoneChrome.revealPx }
@@ -277,7 +289,8 @@ fun SubjectDetailsPadPage(
             contentPadding = PaddingValues(
                 start = startInset,
                 top = if (phone) 0.dp else topPadding,
-                bottom = if (phone) TV_PAD_DETAILS_PHONE_BOTTOM_PADDING else TV_PAD_DETAILS_BOTTOM_PADDING,
+                // 手机上再让开底栏 (推进来的页上照样在, 见 TouchPhoneChromeHost)
+                bottom = TV_PAD_DETAILS_BOTTOM_PADDING + if (phone) LocalTouchPhoneBarInset.current else 0.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(TV_PAD_DETAILS_SECTION_GAP),
             flingBehavior = tvTouchFlingBehavior(),
@@ -287,7 +300,7 @@ fun SubjectDetailsPadPage(
                 if (phone) {
                     TvPhoneDetailsHeader(
                         state, info, uiState, selfInfo, displaySummary, mainEpisodes.size,
-                        onPlay, onClickLogin, onClickTag, onClickOpenExternal, onClickCache, phoneChrome,
+                        onPlay, onClickLogin, onClickTag, onClickCache, phoneChrome,
                     )
                     return@item
                 }
@@ -342,9 +355,7 @@ fun SubjectDetailsPadPage(
             }
         }
         if (phone) {
-            TvPhoneDetailsChrome(listState, phoneChrome, info) {
-                TvPhoneDetailsBottomActions(state, info, uiState, selfInfo, onPlay, onClickLogin)
-            }
+            TvPhoneDetailsChrome(listState, phoneChrome, info)
         }
     }
     if (showAllEpisodes) {
@@ -449,6 +460,8 @@ private fun TvPadDetailsScaffold(
     backdropUrl: String?,
     windowInsets: WindowInsets,
     modifier: Modifier = Modifier,
+    /** 手机右上角投屏右边再放的 (参数: 自己画不画按钮; 系统画顶上那一行时为 false, 只留锚点)。 */
+    phoneTopEnd: @Composable (drawButton: Boolean) -> Unit = {},
     content: @Composable (topPadding: Dp, startInset: Dp) -> Unit,
 ) {
     val pageColor = AniThemeDefaults.pageContentBackgroundColor
@@ -477,11 +490,18 @@ private fun TvPadDetailsScaffold(
                     }
                 }
                 if (phone) {
-                    // 顶上那一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 这两颗由那边画, 这里什么都不画
-                    if (!touchPhoneNativeTopBar()) {
-                        CompositionLocalProvider(LocalTouchPhoneGlassHaze provides glassHaze) {
-                            TvTouchBackButton(onBack = { navigator.popBackStack() })
-                            TvRemoteDetailsCastButton(Modifier.align(Alignment.TopEnd))
+                    // 顶上那一行交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 按钮由那边画, 这里只留「更多」菜单的锚点
+                    val native = touchPhoneNativeTopBar()
+                    CompositionLocalProvider(LocalTouchPhoneGlassHaze provides glassHaze) {
+                        if (!native) TvTouchBackButton(onBack = { navigator.popBackStack() })
+                        // 右上: 投屏、更多, 与左上的返回同一行 (圆 38、点按区 44, 圆心对齐)
+                        Row(
+                            Modifier.align(Alignment.TopEnd)
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                .padding(end = TV_TOUCH_BACK_START - TV_PHONE_TOP_TOUCH_INSET, top = TV_RAIL_BACK_TOP - TV_PHONE_TOP_TOUCH_INSET),
+                        ) {
+                            if (!native) TvRemoteDetailsCastButton()
+                            phoneTopEnd(!native)
                         }
                     }
                 } else {
@@ -1246,11 +1266,11 @@ private val TV_PAD_DETAILS_PHONE_TOP_PADDING = 64.dp
 @Composable
 private fun tvPadDetailsPadding(): Dp = if (isTouchPhone()) 16.dp else TV_PAD_DETAILS_PADDING
 
+/** 手机右上角那几颗的点按区比圆大出的一圈 (点按区 44、圆 38): 往外让这么多, 圆与左上的返回对齐。 */
+private val TV_PHONE_TOP_TOUCH_INSET = (TV_IOS_BACK_TOUCH - TV_RAIL_ITEM_SIZE) / 2
+
 /** 内容底部留白. */
 private val TV_PAD_DETAILS_BOTTOM_PADDING = 48.dp
-
-/** 手机上内容底部留白: 再让开屏底钉着的那条 (见 TvPhoneDetailsChrome). */
-private val TV_PAD_DETAILS_PHONE_BOTTOM_PADDING = 48.dp + 72.dp
 
 /** 区块之间的间距. */
 private val TV_PAD_DETAILS_SECTION_GAP = 36.dp

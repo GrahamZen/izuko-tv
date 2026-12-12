@@ -128,6 +128,7 @@ import me.him188.ani.app.ui.foundation.icons.SubtitleGear
 import me.him188.ani.app.ui.foundation.theme.slightlyWeaken
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.episode_danmaku
 import me.him188.ani.app.ui.lang.episode_send_danmaku
@@ -448,7 +449,7 @@ private fun TabletTopBar(
 @Composable
 private fun TabletBackButton(sizes: TabletControlSizes, onBack: () -> Unit) {
     IconButton(onClick = onBack, Modifier.size(sizes.button)) {
-        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, Modifier.size(sizes.icon))
+        Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = null, Modifier.size(sizes.icon))
     }
 }
 
@@ -579,7 +580,7 @@ private fun TabletMoreMenu(
             containerColor = TabletMenuContainerColor,
         ) {
             if (aspectPage && aspect != null) {
-                TabletMenuRow(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Lang.video_player_aspect_ratio)) { aspectPage = false }
+                TabletMenuRow(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), stringResource(Lang.video_player_aspect_ratio)) { aspectPage = false }
                 TabletMenuDivider()
                 for (mode in VideoAspectRatioControllerState.Entries) {
                     TabletMenuRow(

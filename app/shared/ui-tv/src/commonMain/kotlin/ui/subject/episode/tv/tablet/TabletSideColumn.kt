@@ -77,6 +77,7 @@ import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSummaryCard
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.all_episodes_tab_specials
@@ -270,7 +271,7 @@ internal fun TabletPanelHeader(
         ) {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = null)
                 }
             }
             Column(Modifier.weight(1f)) {

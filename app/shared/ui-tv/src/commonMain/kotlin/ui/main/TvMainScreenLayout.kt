@@ -196,7 +196,7 @@ fun TvMainScreenLayout(
     pageContent: @Composable () -> Unit,
 ) {
     // 手机 (窄屏触屏): 底部标签栏的外壳, 见 TouchPhoneShell.kt
-    if (isTouchPhone()) return TouchPhoneMainScreen(page, selfInfo, navigator, onNavigateToPage, onNavigateToSettings, onNavigateToSearch, modifier, pageContent)
+    if (isTouchPhone()) return TouchPhoneMainScreen(page, selfInfo, navigator, onNavigateToPage, onNavigateToSettings, modifier, pageContent)
     // 内容区是一个独立 focusGroup, 由 contentFocus 精确定位: 进入它就落到其中第一个可聚焦项.
     // 关键: 外层 Box 用 onEnter 把"从 NavHost 外部进来的任何 enter"(尤其是全局兜底那种无方向
     // 的 requestFocus) 直接重定向到 contentFocus —— 绕开侧边栏 (侧边栏的 onEnter 对非 Left
