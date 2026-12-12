@@ -34,11 +34,13 @@ import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.MediaStats
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheStorage
 import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
+import me.him188.ani.datasources.api.CachedMedia
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.MediaCacheMetadata
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
+import me.him188.ani.datasources.api.topic.ResourceLocation
 
 class MediaDownloadManagerTest {
     private fun TestScope.manager(vararg storages: MediaCacheStorage): MediaDownloadManager =
@@ -102,6 +104,25 @@ class MediaDownloadManagerTest {
         assertEquals(listOf(testDownload(1).cacheId, testDownload(2).cacheId), downloads.map { it.id })
         assertSame(first, downloads[0].storage)
         assertSame(second, downloads[1].storage)
+    }
+
+    @Test
+    fun `two different downloads whose display ids collide are both listed and not found by that id`() = runTest {
+        // 资源 id 的哈希一样 ("Aa" 与 "BB"): 同一作品同一集的两份不同的下载算出同一个展示 id
+        fun colliding(mediaId: String) = DownloadTestCache(
+            CachedMedia(TestMediaList.first().copy(mediaId = mediaId), "test-storage", ResourceLocation.LocalFile("/$mediaId")),
+            testMetadata(1, 1),
+        )
+        val a = colliding("media-Aa")
+        val b = colliding("media-BB")
+        assertEquals(a.cacheId, b.cacheId)
+        val storage = DownloadTestStorage().apply { listFlow.value = listOf(a, b) }
+        val manager = manager(storage)
+        runCurrent()
+
+        assertEquals(listOf(a, b), manager.downloads.value.map { it.cache })
+        // 认不清是哪一份: 按这个 id 不动任何一份
+        assertNull(manager.findDownload(a.cacheId))
     }
 
     @Test
