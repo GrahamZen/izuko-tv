@@ -20,11 +20,6 @@ package me.him188.ani.datasources.dmhy.impl.protocol
 
 import me.him188.ani.datasources.api.topic.Alliance
 import me.him188.ani.datasources.api.topic.Author
-import me.him188.ani.datasources.api.topic.FileSize
-import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
-import me.him188.ani.datasources.api.topic.FileSize.Companion.gigaBytes
-import me.him188.ani.datasources.api.topic.FileSize.Companion.kiloBytes
-import me.him188.ani.datasources.api.topic.FileSize.Companion.megaBytes
 import me.him188.ani.datasources.dmhy.DmhyCategory
 import me.him188.ani.datasources.dmhy.DmhyTopic
 import me.him188.ani.datasources.dmhy.impl.cache.Cache
@@ -97,21 +92,10 @@ internal object ListParser {
                 rawTitle = title.removePrefix(allianceName ?: "").trimStart(),
                 commentsCount = commentsCount?.filter { it.isDigit() }?.toIntOrNull() ?: 0,
                 magnetLink = magnetLink,
-                size = createFileSize(size),
+                size = dmhySizeOf(size),
                 author = context.users.getOrSet(authorId) { Author(authorId, authorName) },
                 link = "https://dmhy.org/${link.removePrefix("/")}",
             )
-        }
-
-        private fun createFileSize(size: String): FileSize {
-            // 430.1 MB
-            return when {
-                size.endsWith("GB") -> size.removeSuffix("GB").toFloat().gigaBytes
-                size.endsWith("MB") -> size.removeSuffix("MB").toFloat().megaBytes
-                size.endsWith("KB") -> size.removeSuffix("KB").toFloat().kiloBytes
-                size.endsWith("B") -> size.removeSuffix("B").toFloat().bytes
-                else -> throw IllegalArgumentException("Unrecognized size pattern: $size")
-            }
         }
     }
 
