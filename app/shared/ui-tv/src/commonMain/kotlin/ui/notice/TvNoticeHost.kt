@@ -40,7 +40,6 @@ import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick_more
 import me.him188.ani.app.ui.onboarding.TvOnboardingLogin
 import me.him188.ani.app.ui.profile.TvUserProfilePicker
 import me.him188.ani.app.ui.remote.TvRemoteControl
-import me.him188.ani.app.ui.whatsnew.TvWhatsNew
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -63,7 +62,7 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         // 切语言会重建界面: 列出来的字是照之前的语言取好存着的
         TvNotices.checkLanguage()
     }
-    PrewarmTvNoticeView { onMainPage() && nothingCovering() && TvNotices.dialog.value == null }
+    PrewarmTvNoticePlatform { onMainPage() && nothingCovering() && TvNotices.dialog.value == null }
     val currentOnMainPage by rememberUpdatedState(onMainPage)
     val currentOnBannerPage by rememberUpdatedState(onBannerPage)
     val toaster = LocalToaster.current
@@ -330,7 +329,7 @@ private fun openBubbleItems(items: List<TvShownNotice>) {
 
 private fun nothingCovering(): Boolean =
     TvOnboardingLogin.request.value == null && !TvUserProfilePicker.visible.value &&
-            TvWhatsNew.launchContent.value == null && !TvRemoteControl.dialogVisible.value
+            !tvPlatformLayerCovering() && !TvRemoteControl.dialogVisible.value
 
 private val POLL_INTERVAL = 300.milliseconds
 
