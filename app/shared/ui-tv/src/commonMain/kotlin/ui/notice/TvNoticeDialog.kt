@@ -138,8 +138,8 @@ internal fun TvNoticeDialog(
         heightFraction = null,
         maxWidth = TV_NOTICE_DIALOG_MAX_WIDTH,
     ) {
-        // 安卓 (电视与平板) 上是原生视图; Compose 画法 TvNoticeDialogBody 照同一份数据画, 给没有原生视图的平台
-        TvNoticeNativeBody(items, state, tabs, onAction, onRead, onSelectTab, refreshUi = { rememberTvNoticeRefreshUi() }, onRefresh = refresh)
+        // 安卓 (电视与平板) 上是原生视图; Compose 画法 TvNoticeDialogBody 照同一份数据画, 给没有原生视图的平台 (见 TvPlatformNotices)
+        TvNoticePlatformBody(items, state, tabs, onAction, onRead, onSelectTab, refreshUi = { rememberTvNoticeRefreshUi() }, onRefresh = refresh)
     }
 }
 
