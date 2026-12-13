@@ -50,6 +50,8 @@ BT 资源由 BT 引擎处理（Anitorrent），HTTP 和 HLS 资源由下载器 `
 
 BT 服务要先收到应用送的设置（保存目录、代理、BT 配置）才建好引擎，建好之前拿下载器等跨进程调用都在等。送设置取远端对象走单独一个线程（`RemoteAnitorrentEngine.settingsRemoteScope`），不用 IO 线程池：一连上就恢复几十条缓存时，那些等着的调用能把 IO 线程占满，设置排不上就永远送不过去、两边互相等死。为了少占线程，同一个远程引擎共用一个下载器（远端对象只取一份），挂起着的远程调用（`callSuspendCancellable`）先在协程里等到远端对象再发，不在 `runBlocking` 里卡住线程干等。
 
+连 BT 服务时先起它，再等它发出「起来了」的广播（`AniTorrentServiceStarter` 经 `awaitTorrentServiceStartup`），收到才去绑。服务在独立进程里：应用在后台时只能用带死线的方式起，进程冷启动 10 秒内没变成前台服务就被系统当 ANR 杀掉，广播永远不来。所以等 30 秒没收到就当没起来，照第一次的起法再起一次（应用在前台时没有死线），之后隔 1、2、5、5 分钟各再起一次，起满就只等着不再起（`TorrentServiceStartupRetry`）。用户在通知里停了、前台服务在后台跑满了系统给的时长时，连接那边停下，等待随之取消，不再起。进程里各处起 BT 服务都经同一道门（`TorrentServiceStartGate`），20 秒内刚起过的不叠着再起。
+
 服务进程尽早变成前台服务：服务一建就挂前台通知（`AniTorrentService.onCreate` 第一件事；通知的样子等启动参数到了、引擎起来以后照常刷新）。进程起来到服务建好之间只有 Application.onCreate，这个进程的日志在后台线程配（`configureAppLogging` → `TorrentServiceLogging`），配好以前服务里要写的日志等配好再写、照样进日志文件；引擎要的网络客户端也在后台建。刚装完包、代码还没编译时，配日志（slf4j 找实现、logback 解析配置）与第一次建网络客户端（解析类型信息）各要好几秒，放在主线程上就过了 10 秒的死线。服务起来时记一行挂上通知离进程启动多少毫秒（`Foreground notification up …ms after the process started`）。
 
 同一个种子再开（删掉又建、同一个种子的另一集）时上一个会话还在关：等它关完再开新的（最多 15 秒，`AnitorrentTorrentDownloader.startDownloadIn`）。拿正在关的那个会得到一个原生种子已经移除的会话：没信息的永远等种子信息，有信息的一直不动。关会话的调用方中途被取消时照样关完（最多等 7.5 秒移除事件），会话移出会话表，不会一直算「正在关」。
