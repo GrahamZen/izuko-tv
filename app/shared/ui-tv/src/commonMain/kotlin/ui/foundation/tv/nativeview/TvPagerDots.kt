@@ -9,9 +9,6 @@
 
 package me.him188.ani.app.ui.foundation.tv.nativeview
 
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -19,7 +16,7 @@ import kotlin.math.min
 
 /*
  * 翻页圆点: 几张 (几页) 里看的是哪一个, 只是指示, 不能选中 (同 tvOS 的分页控件、Google TV 轮播的指示器: 焦点留在内容上, 换页靠内容上左右).
- * 翻页圆点都照这一份: 尺寸 [TvPagerDotsDefaults] (或调用方给的 [TvPagerDotsGeometry])、排法 [tvPagerDotsLayout]、画法 [drawTvPagerDots].
+ * 翻页圆点都照这一份: 尺寸 [TvPagerDotsDefaults] (或调用方给的 [TvPagerDotsGeometry])、排法 [tvPagerDotsLayout]、画法 drawTvPagerDots (安卓, TvPagerDotsDraw.kt).
  * 探索页轮播的指示器 ([TvNativeCarouselDotsView]; TV 用默认尺寸, 平板用小一号的) 是这样画的.
  */
 
@@ -85,14 +82,5 @@ internal fun tvPagerDotsLayout(count: Int, current: Int, g: TvPagerDotsGeometry)
     return (first..last).mapIndexed { k, i ->
         val (w, h) = sizes[k]
         TvPagerDot(i, x, w, h, current = i == at).also { x += w + g.gap }
-    }
-}
-
-/** 在 ([left], 竖直中线 [centerY]) 起画 [dots] (见 [tvPagerDotsLayout]), 每个的颜色照 [colorOf] */
-internal fun Canvas.drawTvPagerDots(dots: List<TvPagerDot>, left: Float, centerY: Float, paint: Paint, rect: RectF, colorOf: (TvPagerDot) -> Int) {
-    for (dot in dots) {
-        paint.color = colorOf(dot)
-        rect.set(left + dot.x, centerY - dot.height / 2f, left + dot.x + dot.width, centerY + dot.height / 2f)
-        drawRoundRect(rect, dot.height / 2f, dot.height / 2f, paint)
     }
 }
