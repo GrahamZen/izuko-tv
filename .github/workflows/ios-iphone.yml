@@ -1,0 +1,174 @@
+# 编 iPhone 测试包 (手机版界面, 分支 feat/iphone): 只在 ci/ios-iphone 分支上跑, 不进 main (分支 = feat/iphone + 本文件)。
+# 在本机的 Mac 虚拟机上跑 (VMware 里的 macOS Sequoia, Intel; Runner 标签 sequoia-ci, 环境见虚拟机里的 ~/mac-ci): Xcode、CocoaPods、JDK、安卓 SDK 都装在那台机器上, 编出来的东西留着下次增量用。
+# 同一个 IPA 装 iPad 与 iPhone (TARGETED_DEVICE_FAMILY 1,2), 步骤同 ci/ios-ipad-tv 的 ios-ipad-tv.yml: 编各模块 Kotlin → 链接 framework → 出未签名的 Debug IPA。
+name: iOS iPhone IPA
+
+on:
+  push:
+    branches:
+      - 'ci/ios-iphone'
+
+concurrency:
+  group: ios-iphone-sequoia
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ios:
+    name: 'iOS ${{ matrix.variant }} (${{ matrix.runner }})'
+    runs-on: [self-hosted, macOS, X64, sequoia-ci]
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 虚拟机 24 GB / 8 核: 各模块并行编 (org.gradle.parallel, 6 个 worker); kn_jvm 为空 = Kotlin/Native 在 Gradle 守护进程里跑, 用 link_heap; kn_args 为空 = 不改 framework 的编译参数
+          - runner: 'sequoia-ci'
+            variant: 'Debug'
+            dir: 'debug'
+            compile_heap: '12g'
+            link_heap: '10g'
+            kn_jvm: ''
+            kn_args: ''
+            workers: '6'
+    steps:
+      # 本机 Mac 虚拟机反复用: 留着上次编出来的东西 (只重置跟踪的文件), 各模块没改的不重编
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+
+      - name: 机器与 Xcode
+        run: |
+          sw_vers
+          echo "arch=$(uname -m) cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          df -h /
+          # 没有 sudo: 不改系统选的 Xcode, 用 DEVELOPER_DIR 指到最新的正式版 (名字带 beta / RC 的不要)
+          XCODE=$(ls -d /Applications/Xcode*.app | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          echo "选用 $XCODE"
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -version
+          pod --version
+          # JDK (JetBrains Runtime 21, 构建脚本的工具链要它) 与安卓 SDK 由 Runner 的环境给 (~/mac-ci/runner/.env)
+          java -version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: 构建参数
+        env:
+          APP_CONFIG_KEY: '${{ secrets.APP_CONFIG_KEY }}'
+        run: |
+          rm -f local.properties
+          cat > local.properties <<'EOF'
+          ani.enable.ios=true
+          ani.build.framework=true
+          kotlin.native.ignoreDisabledTargets=true
+          jvm.toolchain.version=21
+          ani.android.abis=arm64-v8a
+          ani.bangumi.oauth.client.id=${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}
+          ani.bangumi.oauth.client.secret=${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}
+          ani.bangumi.oauth.relay.client.id=${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
+          ani.bangumi.oauth.relay.client.secret=${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
+          EOF
+          # 弹弹 play 凭据、TMDB token、交流群在加密的应用配置里 (lists 分支的 app-config.txt), 编包时用这把钥匙解开当内置值 (同 fork-release.yml)
+          test -n "$APP_CONFIG_KEY" || { echo "::error::secret APP_CONFIG_KEY 没设"; exit 1; }
+          git fetch --depth=1 origin lists
+          echo "ani.config.key=$APP_CONFIG_KEY" >> local.properties
+          echo "ani.config.sealed=$(git show FETCH_HEAD:app-config.txt)" >> local.properties
+          rm -rf logs
+          mkdir -p ~/.gradle logs
+          cat > ~/.gradle/gradle.properties <<EOF
+          org.gradle.jvmargs=-Xmx${{ matrix.compile_heap }} -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
+          org.gradle.workers.max=${{ matrix.workers }}
+          org.gradle.parallel=true
+          org.gradle.java.installations.paths=$JAVA_HOME
+          kotlin.compiler.execution.strategy=in-process
+          EOF
+          cat ~/.gradle/gradle.properties
+          if [ -n "${{ matrix.kn_args }}" ]; then
+            perl -pi -e 's/^(\s*)baseName = "application"$/$&\n$1freeCompilerArgs += "${{ matrix.kn_args }}"/' app/shared/application/build.gradle.kts
+            grep -n -B2 -A2 'freeCompilerArgs += ' app/shared/application/build.gradle.kts
+            grep -q -- '${{ matrix.kn_args }}' app/shared/application/build.gradle.kts
+          fi
+
+      - name: 编译 Kotlin (iosArm64, 各模块)
+        id: compile
+        run: ./gradlew --no-scan :app:shared:application:compileKotlinIosArm64 --continue --stacktrace 2>&1 | tee logs/1-compile.log
+
+      - name: 链接 framework (${{ matrix.variant }})
+        id: link
+        run: |
+          # 编译用的守护进程还占着大堆, 先停掉再按链接的配置起
+          ./gradlew --stop
+          sed -i '' '/^org.gradle.jvmargs=/d' ~/.gradle/gradle.properties
+          echo "org.gradle.jvmargs=-Xmx${{ matrix.link_heap }} -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          if [ -n "${{ matrix.kn_jvm }}" ]; then
+            echo "kotlin.native.disableCompilerDaemon=true" >> ~/.gradle/gradle.properties
+            echo "kotlin.native.jvmArgs=${{ matrix.kn_jvm }}" >> ~/.gradle/gradle.properties
+          fi
+          cat ~/.gradle/gradle.properties
+          # 每两分钟记一次 swap 与各 Java 进程的常驻内存, 失败时看是谁吃满的
+          (
+            while true; do
+              echo "== $(date '+%H:%M:%S') swap: $(sysctl -n vm.swapusage)"
+              ps -axo rss=,command= | grep '[j]ava' | while read -r rss cmd; do
+                echo "  $((rss / 1024)) MB $(echo "$cmd" | grep -oE -- '-Xmx[0-9]+[a-zA-Z]' | head -1) $(echo "$cmd" | grep -oE 'GradleDaemon|org\.jetbrains\.kotlin\.[A-Za-z.]+' | head -1)"
+              done
+              sleep 120
+            done
+          ) > logs/mem.log 2>&1 &
+          ./gradlew --no-scan :app:shared:application:linkPod${{ matrix.variant }}FrameworkIosArm64 --stacktrace 2>&1 | tee logs/2-link.log
+
+      - name: 出未签名的 ${{ matrix.variant }} IPA
+        id: ipa
+        run: |
+          ./gradlew --no-scan :app:shared:application:generateDummyFramework --stacktrace 2>&1 | tee logs/3-ipa.log
+          ./gradlew --no-scan :app:ios:podInstall --stacktrace 2>&1 | tee -a logs/3-ipa.log
+          ./gradlew --no-scan :app:ios:patchInfoPlist --stacktrace 2>&1 | tee -a logs/3-ipa.log
+          ./gradlew --no-scan :app:ios:build${{ matrix.variant }}Ipa --stacktrace 2>&1 | tee -a logs/3-ipa.log
+          ls -la app/ios/build/archives/${{ matrix.dir }}/
+
+      - name: 上传 IPA
+        if: steps.ipa.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'ani-ios-iphone-${{ matrix.dir }}-${{ matrix.runner }}'
+          path: app/ios/build/archives/${{ matrix.dir }}/Animeko.ipa
+          if-no-files-found: error
+
+      - name: 错误汇总
+        if: always()
+        run: |
+          ROOT="$GITHUB_WORKSPACE/"
+          {
+            echo "## ${{ matrix.runner }}"
+            echo "compile=${{ steps.compile.outcome }} link=${{ steps.link.outcome }} ipa=${{ steps.ipa.outcome }}"
+            echo
+            echo '```'
+            cat logs/*.log 2>/dev/null | grep -E '^e: ' | sed "s#file://$ROOT##; s#$ROOT##" | sort -u | head -400 || true
+            echo '```'
+            echo '```'
+            cat logs/*.log 2>/dev/null | grep -E -A8 'What went wrong' | head -200 || true
+            echo '```'
+            echo '```'
+            tail -30 logs/mem.log 2>/dev/null || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY" > logs/summary.md
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'ios-iphone-logs-${{ matrix.runner }}'
+          path: logs/
+          if-no-files-found: ignore
+
+      - name: 停掉守护进程
+        if: always()
+        run: |
+          ./gradlew --stop || true
+          pkill -f KotlinCompileDaemon || true

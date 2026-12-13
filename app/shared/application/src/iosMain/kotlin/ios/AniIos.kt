@@ -142,7 +142,8 @@ class AniIosApplication(
      * @return 是否识别了这个链接
      */
     @Suppress("unused", "UNUSED_PARAMETER") // used in Swift
-    fun openUrl(url: String): Boolean = false
+    /** 从应用外面交进来的链接 (见 openIosUrl) */
+    fun openUrl(url: String): Boolean = openIosUrl(url)
 }
 
 // Called from Swift
@@ -214,6 +215,8 @@ fun startIosApp(): AniIosApplication {
     startIosDebugConsole(context.files.dataDir, context.files.logsDir) // debug 包: 开发机经局域网调试本机 (见 DebugConsole)
     startIosSystemNotices(context.files.dataDir, scope) // 系统通知与后台刷新 (见 IosSystemNotices)
     startIosTvRemoteNowPlaying(scope) // 手机遥控电视时控制中心跟着电视 (见 IosTvRemoteNowPlaying)
+    startIosLocalNowPlaying(scope) // 本机播放时控制中心与锁屏跟着这台设备的播放器 (见 IosLocalNowPlaying)
+    startIosQuickActions(scope) // 桌面图标长按的快捷操作 (见 IosQuickActions)
 
     val aniNavigator = AniNavigator()
     val onBackPressedDispatcherOwner = SkikoOnBackPressedDispatcherOwner(

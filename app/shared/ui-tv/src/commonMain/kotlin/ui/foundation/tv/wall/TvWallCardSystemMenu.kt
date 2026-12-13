@@ -18,8 +18,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -63,7 +70,7 @@ import kotlin.time.TimeSource
  * - 菜单: 想看 / 在看 / 看过 / 搁置 / 抛弃, 现在是哪种打勾, 点了改成那种; 本地用户收藏着的条目再多一项「取消追番」
  *   (Bangumi 账号取消不了收藏, 不给)。
  * - 菜单最上面一排: 播放、下载 (进这一部的缓存页)、分享。
- * - 拖出去: 这部在 Bangumi 上的链接 ([shareUrl]); 拖到常驻条上松手: 在后台播这一部 (见 PhoneCardMenuSource.dropOnAccessory)。
+ * - 拖出去: 这部在 Bangumi 上的链接 ([shareUrl]); 拖到常驻条或 iPad 的侧边栏上 (Compose 画的落点见 [CardDropTargets]) 松手: 在后台播这一部 (见 PhoneCardMenuSource.dropOnAccessory)。
  */
 internal object TvWallCardSystemMenu {
     var enabled: Boolean by mutableStateOf(false)
@@ -97,6 +104,26 @@ internal object TvWallCardSystemMenu {
     fun remove(key: String) {
         cards.remove(key)
     }
+
+    /**
+     * 盖在卡片上面的东西 (Compose 画的底栏、常驻条, 见 [cardMenuOccluder]): 按在它们上面不算按在底下的卡上 —— 列表从它们底下滚过,
+     * 只按位置找卡的话, 长按常驻条或标签会抬起底下那张卡。只认前台的 (同卡片)。
+     */
+    internal class Occluder(var foreground: State<Boolean>) {
+        var bounds: Rect = Rect.Zero
+    }
+
+    private val occluders = mutableListOf<Occluder>()
+
+    fun addOccluder(occluder: Occluder) {
+        occluders += occluder
+    }
+
+    fun removeOccluder(occluder: Occluder) {
+        occluders -= occluder
+    }
+
+    private fun occluded(point: Offset): Boolean = occluders.any { it.foreground.value && it.bounds.contains(point) }
 
     /** 这一下按住到哪了 (见 [deferClick]) */
     private sealed interface Press {
@@ -175,7 +202,7 @@ internal object TvWallCardSystemMenu {
     }
 
     /**
-     * 给系统的那一头: [density] 像素换点; 文案 [labels] (现取, 换语言后跟着换); 查条目 [subject] (查不到 null), 查本地记着的收藏 [collectionType],
+     * 给系统的那一头: [density] 像素换点 (窗口本身的, 不乘界面缩放, 见 LocalWindowDensity); 文案 [labels] (现取, 换语言后跟着换); 查条目 [subject] (查不到 null), 查本地记着的收藏 [collectionType],
      * 现在能不能取消收藏 [canRemove], 改收藏 [setCollectionType] (取消 = [UnifiedCollectionType.NOT_COLLECTED]), 播这一部 [play]
      * ([background] = 在后台播, 人留在这一页; 播哪一集由它定; 没有能播的集时提示一句并返回 false), 进这一部的缓存页 [download];
      * 都在 [scope] 里 (主线程)。分享由平台那边自己弹分享面板。
@@ -200,8 +227,18 @@ internal object TvWallCardSystemMenu {
             left.toDouble() / density, top.toDouble() / density, width.toDouble() / density, height.toDouble() / density,
         )
 
+        /** Swift 那边的点换成窗口里的像素 */
+        fun pixels(x: Double, y: Double) = Offset((x * density).toFloat(), (y * density).toFloat())
+
+        override fun hasCardAt(x: Double, y: Double): Boolean {
+            val point = pixels(x, y)
+            if (occluded(point)) return false
+            return cards.values.any { e -> e.foreground.value && e.card.subjectId != null && e.cover().contains(point) }
+        }
+
         override fun cardAt(x: Double, y: Double): PhoneCardMenu? {
-            val point = Offset((x * density).toFloat(), (y * density).toFloat())
+            val point = pixels(x, y)
+            if (occluded(point)) return null
             // 叠着的取最小的那块 (iPad 的轮播区底下压着首行的卡片: 按在卡片上是那张卡)
             val (key, entry) = cards.entries
                 .filter { (_, e) -> e.foreground.value && e.card.subjectId != null && e.cover().contains(point) }
@@ -301,8 +338,21 @@ internal object TvWallCardSystemMenu {
 
         override fun dropOnAccessory(key: String, callback: PhoneCardDropCallback) {
             val subjectId = cards[key]?.card?.subjectId ?: return callback.onResult(false)
-            logger.info { "Card dropped on the now-playing bar: subject $subjectId ($key)" }
+            logger.info { "Card dropped to play in the background: subject $subjectId ($key)" }
             scope.launch { callback.onResult(play(subjectId, true)) }
+        }
+
+        override fun dropPointAt(x: Double, y: Double): PhoneCardFrame? =
+            CardDropTargets.dropPointAt(pixels(x, y))?.let { PhoneCardFrame(it.x.toDouble() / density, it.y.toDouble() / density, 0.0, 0.0) }
+
+        override fun onDropHover(key: String?, x: Double, y: Double) {
+            val entry = key?.let { cards[it] }
+            CardDropTargets.hover = entry?.let {
+                CardDropTargets.Hover(
+                    hint = labels().accessoryDropHint.replace("%1\$s", it.card.title),
+                    finger = pixels(x, y),
+                )
+            }
         }
     }
 
@@ -358,6 +408,35 @@ private val WHITESPACE_RUN = Regex("\\s+")
 
 /** 交给预览的简介最多这么长 (预览上至多排三行) */
 internal const val CARD_SUMMARY_MAX_CHARS = 240
+
+/**
+ * 这一块盖在海报卡上面 (玻璃底栏、常驻条、顶上的玻璃按钮与分类签, 都经 touchPhoneGlass 挂上): 按在这里不抬起底下的卡
+ * (见 [TvWallCardSystemMenu.Occluder])。在树上就登记着、跟着摆放更新框, 离开时撤掉; 不经重组。
+ */
+internal fun Modifier.cardMenuOccluder(): Modifier = this then CardMenuOccluderElement
+
+private data object CardMenuOccluderElement : ModifierNodeElement<CardMenuOccluderNode>() {
+    override fun create(): CardMenuOccluderNode = CardMenuOccluderNode()
+
+    override fun update(node: CardMenuOccluderNode) {}
+}
+
+private class CardMenuOccluderNode : Modifier.Node(), GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode {
+    private val occluder = TvWallCardSystemMenu.Occluder(mutableStateOf(true))
+
+    override fun onAttach() {
+        occluder.foreground = currentValueOf(LocalPageIsForeground)
+        TvWallCardSystemMenu.addOccluder(occluder)
+    }
+
+    override fun onDetach() {
+        TvWallCardSystemMenu.removeOccluder(occluder)
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        occluder.bounds = coordinates.boundsInWindow()
+    }
+}
 
 /**
  * 一张卡登记进 [TvWallCardSystemMenu] (在组合里就登记着, 离开组合时撤掉): [cover] 现取封面在窗口里的框, 所在页在不在前台取

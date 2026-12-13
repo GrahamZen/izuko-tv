@@ -89,11 +89,17 @@ interface PlatformPhoneTabBar {
 /**
  * 长按海报卡出的系统菜单 (同 iOS 自带的 app: 卡片抬起成一张预览、背景变糊、下面一个液态玻璃菜单)。卡片是 Compose 画的, 不是一个个原生视图,
  * 系统在整个 Compose 视图上挂一个长按菜单, 长按时按位置问这里是哪张卡。坐标都是 Compose 视图里的点 (pt)。
- * 同一个视图上还挂着拖放: 按住卡片拖出去是这部的分享链接 ([PhoneCardMenu.shareUrl]); 拖到常驻条上松手是在后台播这一部 (见 [dropOnAccessory])。
+ * 同一个视图上还挂着拖放: 按住卡片拖出去是这部的分享链接 ([PhoneCardMenu.shareUrl]); 拖到常驻条或 iPad 的侧边栏 (Compose 画的落点见 [dropPointAt]) 上松手是在后台播这一部 (见 [dropOnAccessory])。
  */
 interface PhoneCardMenuSource {
     /** 点 ([x], [y]) 落在哪张卡上: 那张卡; 不在卡上 null (不出菜单、拖不出东西, 照常交给 Compose)。 */
     fun cardAt(x: Double, y: Double): PhoneCardMenu?
+
+    /**
+     * 点 ([x], [y]) 上有没有卡 (只看, 不像 [cardAt] 那样记下「这一下在等系统的菜单」): 手指按下时问, 不在卡上的这一下关掉系统的拖放,
+     * 长按 (人物、评论、选集卡这些 Compose 自己认的) 才不被拖放先接走。
+     */
+    fun hasCardAt(x: Double, y: Double): Boolean
 
     /** [key] 那张卡此刻的框; 已经不在屏上了 null。菜单收起时卡片落回这里 (列表滚过了就跟着落到新位置, 没有了就原地淡出)。 */
     fun frameOf(key: String): PhoneCardFrame?
@@ -108,10 +114,19 @@ interface PhoneCardMenuSource {
     fun onCardMenuAction(key: String, itemKey: String)
 
     /**
-     * [key] 那张卡拖到常驻条上松手了: 在后台播这一部 (播哪一集同「播放」, 开着「播放到电视」时是电视播), 人留在这一页。
+     * [key] 那张卡拖到常驻条上 (iPad 是侧边栏上) 松手了: 在后台播这一部 (播哪一集同「播放」, 开着「播放到电视」时是电视播), 人留在这一页。
      * 有能播的集交 true; 没有 (还没开播之类) 交 false 并提示一句。在主线程交给 [callback]。
      */
     fun dropOnAccessory(key: String, callback: PhoneCardDropCallback)
+
+    /**
+     * 拖着卡片时点 ([x], [y]) 落在 Compose 画的落点上 (iPad 的侧边栏、Compose 画的常驻条) 的话, 在这里松手后卡片缩到的那一点
+     * (宽高为 0 的框; 在上面松手同 [dropOnAccessory]); 不在任何落点上 null。系统画的常驻条 (iOS 26 起的 iPhone) 不经这里。
+     */
+    fun dropPointAt(x: Double, y: Double): PhoneCardFrame?
+
+    /** 拖着 [key] 那张卡悬在 Compose 画的落点上, 手指在 ([x], [y]): 那一块上画提示; [key] 为 null = 离开了、拖完了或作罢了, 撤掉提示。 */
+    fun onDropHover(key: String?, x: Double, y: Double)
 }
 
 /**

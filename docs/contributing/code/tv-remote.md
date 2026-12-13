@@ -35,7 +35,7 @@
 | `ui-tv/.../ui/main/TouchPhoneWebConsolePage.kt` | 在应用里打开当前这台电视的 Web 控制台 (`NavRoutes.TvWebConsole`; 网页视图安卓 WebView、iOS WKWebView), 见「应用里的 Web 控制台」 |
 | `ui-tv/src/androidMain/.../ui/remote/RemoteEmbed.kt` | 电视那边: 控制台网页的内嵌模式 (地址带 `embed=app` 时不画标题行与二维码横条) |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteVideo.kt` | 遥控模式的视频框 (这一集的剧照, 正中写电视此刻的情况) 与音量手势 |
-| `ui-tv/.../subject/episode/tv/remote/TvRemoteCastButton.kt` | 手机播放页右上角的投屏按钮: 点了开「电视」面板 (拨的是「播放到电视」那个开关、换电视), 见「中途切换」 |
+| `ui-tv/.../subject/episode/tv/remote/TvRemoteCastButton.kt` | 触屏 (手机与平板) 播放页右上角的投屏按钮: 点了开「电视」面板 (拨的是「播放到电视」那个开关、换电视), 见「中途切换」 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteDetailsEntries.kt` | 手机详情页上的两处: 右上角的投屏 (绑定过电视才有, 点了开「电视」面板) 与开着「播放到电视」时播放键的文字 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourcePanel.kt` | 遥控模式的「当前数据源」卡片与「选择数据源」面板 (同本机那个面板, 数据与操作照电视, 见下) |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourcesCodec.kt` | 选源面板的数据 (候选、排除原因、各数据源状态、正在播的那条) 在电视与手机之间的写法, 两边共用 |
@@ -45,7 +45,7 @@
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteManualBrowse.kt` | 遥控模式的手动查找: 数据源是电视的, 见「选择数据源」 |
 | `ui-foundation/.../lan/QrCodeScanner.android.kt` | 安卓的相机扫码 (CameraX + zxing); iOS 的在 `QrCodeScanner.ios.kt` |
 | `app/android/src/izukoTv/.../tv/TvRemoteMediaService.kt` | 安卓的系统媒体控件: 媒体播放类前台服务 + MediaSession + 媒体通知 |
-| `application/src/iosMain/.../ios/IosTvRemoteNowPlaying.kt` | iPhone 的控制中心与锁屏控件 |
+| `application/src/iosMain/.../ios/IosTvRemoteNowPlaying.kt` | iPhone 的控制中心与锁屏控件 (系统控件的公共部分见 `IosNowPlayingControls`) |
 | `app-data/.../domain/tvremote/TvRemoteNowPlayingCard.kt` | 系统媒体控件上写哪一集 (番名、集) 与封面, 两个平台共用; 封面也给应用内小窗 |
 | `shared/.../ui/subject/episode/TvRemoteFollow.kt` | 电视换了番时把手机的播放页 / 保留会话换过去 (挂在 `AniAppContent`) |
 | `ui-tv/src/androidMain/.../remote/RemotePhonePlayback.kt` | 电视那边: 「播某部某集」(`api/player/play`)、长轮询 (`api/player/wait`)、播放状态里给手机的几项 |
@@ -115,7 +115,7 @@
 - 不放 (都是这台设备的, 接到电视上要另做): 截图、左边调亮度、拖动预览画面、⋮ 里的播放信息 / 画面比例 / 外部链接 / 一起看 / 更多播放设置、
   画面右上的一起看、弹幕面板 (弹幕列表、字号等弹幕设置、导入弹幕), 以及视频下面那一排 (弹幕、下载、一起看、外部链接)。
 - 照旧是手机自己的 (不属于播放): 详情、评论、收藏、剧集列表、推荐。
-- 手机上画面右上角一颗投屏 (`TvRemoteCastButton`, 横屏全屏时也在; 平板不放): 点了开「电视」面板 (当前电视与「播放到电视」开关、
+- 触屏 (手机与平板) 画面右上角一颗投屏 (`TvRemoteCastButton`, 横屏全屏时也在; 遥控器用的电视界面不放): 点了开「电视」面板 (当前电视与「播放到电视」开关、
   绑定过的电视点一台换过去、扫码添加); 开着「播放到电视」时图标亮着 (主题色)。本机播与遥控时都在, 切换照下面「中途切换」。
 - 手机详情页 (`TvRemoteDetailsEntries`, 平板不放): 右上角一颗投屏, 与左上角的返回对称 (同一行、同样大小; iOS 上圆形半透明底),
   绑定过电视才有 (没绑定过的从账户面板 (头像) →「电视」添加), 点了开「电视」面板, 开着「播放到电视」时亮着; 开着「播放到电视」时播放键

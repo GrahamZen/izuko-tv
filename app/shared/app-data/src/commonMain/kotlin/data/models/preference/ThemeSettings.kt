@@ -440,6 +440,10 @@ data class ThemeSettings(
      * @since 1.0.9
      */
     val tvExploreLayout: TvExploreLayout = TvExploreLayout.PosterWall,
+    /**
+     * iPad: 主页 (首页 / 追番 / 下载) 的侧边栏展开成带文字的宽栏 (页面让开), 还是收成一列图标. 侧边栏左上角那颗按钮切换, 默认展开.
+     */
+    val tabletSidebarExpanded: Boolean = true,
     @Suppress("PropertyName") @Transient val _placeholder: Int = 0,
 ) {
     @Transient

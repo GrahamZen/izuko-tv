@@ -11,11 +11,11 @@ package me.him188.ani.app.ui.main
 
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalDensity
 import me.him188.ani.app.data.repository.subject.SetSubjectCollectionTypeOrDeleteUseCase
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.PhoneCardMenuSource
+import me.him188.ani.app.ui.foundation.LocalWindowDensity
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_collection_delete
@@ -48,6 +48,7 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.luminance
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.ui.adaptive.LocalAniTopAppBarExpandedHeight
 import me.him188.ani.app.navigation.EpisodeNavigationGuardRegistry
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.platform.platformPhoneTabBar
@@ -164,8 +166,12 @@ fun TouchPhoneTheme(content: @Composable () -> Unit) {
     val phone = isTouchPhone()
     // 配色对象按底色方案记住: 配色是静态的 CompositionLocal, 每次重组换新实例会让整个应用重组
     val scheme = remember(base, phone) { if (phone && base.surface.luminance() >= 0.5f) tvPosterWallColorScheme(base) else base }
-    // 点按照 iOS (不画水波纹, 列表行按下垫灰, 见 TouchPhonePressStyle)
-    MaterialTheme(colorScheme = scheme) { TouchPhonePressStyle(content) }
+    // 点按照 iOS (不画水波纹, 列表行按下垫灰, 见 TouchPhonePressStyle); 上游页面顶栏 (AniTopAppBar) 的高同首页顶上那一行,
+    // 标题与系统画的顶栏按钮、玻璃圆钮同一条中线 (见 LocalAniTopAppBarExpandedHeight). 不是手机时只换值、不换结构
+    val topBarHeight = if (phone) TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_VERTICAL_PADDING * 2 else TopAppBarDefaults.TopAppBarExpandedHeight
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalAniTopAppBarExpandedHeight provides topBarHeight) { TouchPhonePressStyle(content) }
+    }
 }
 
 /**
@@ -179,7 +185,8 @@ internal fun TouchCardMenuSync(
     navigator: AniNavigator,
     playback: PlaybackSessionEntry,
 ) {
-    val density = LocalDensity.current.density
+    // 交给系统的是点: 按窗口本身的 density 换, 不乘界面缩放
+    val density = LocalWindowDensity.current.density
     val labels = TvWallCardSystemMenu.Labels(
         states = listOf(
             TvWallCardSystemMenu.Labels.State(UnifiedCollectionType.WISH, stringResource(Lang.subject_collection_wish), "heart"),

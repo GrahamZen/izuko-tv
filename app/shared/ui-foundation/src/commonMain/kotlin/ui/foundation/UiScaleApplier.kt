@@ -10,7 +10,9 @@
 package me.him188.ani.app.ui.foundation
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalWithComputedDefaultOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
 
 /**
  * 把界面缩放落到**窗口层**的平台能力.
@@ -57,3 +59,9 @@ object NoopUiScaleApplier : UiScaleApplier {
 }
 
 val LocalUiScaleApplier = staticCompositionLocalOf<UiScaleApplier> { NoopUiScaleApplier }
+
+/**
+ * 窗口本身的 density, 即 `AniApp` 套上界面缩放之前的那个: Compose 里量到的像素交给平台视图时用它换算 (如 iOS 系统菜单与拖放要的点).
+ * [LocalDensity] 乘过界面缩放, 拿它换算的位置按缩放比例偏. 没套 `AniApp` 时 (预览、测试) 同 [LocalDensity].
+ */
+val LocalWindowDensity = compositionLocalWithComputedDefaultOf { LocalDensity.currentValue }

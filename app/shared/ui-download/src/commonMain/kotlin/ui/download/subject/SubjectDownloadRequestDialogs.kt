@@ -63,6 +63,7 @@ import me.him188.ani.app.domain.media.selector.MediaSelector
 import me.him188.ani.app.ui.download.rejectionText
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBarPadding
+import me.him188.ani.app.ui.foundation.widgets.AniBottomSheetDefaults
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniButton
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
@@ -214,6 +215,7 @@ private fun DownloadRequestSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = AniBottomSheetDefaults.sheetMaxWidth(), // 手机的排法上满宽
         modifier = Modifier.desktopTitleBarPadding().statusBarsPadding(),
         contentWindowInsets = { BottomSheetDefaults.windowInsets.add(WindowInsets.desktopTitleBar()) },
     ) {

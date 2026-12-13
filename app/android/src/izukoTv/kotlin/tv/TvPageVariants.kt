@@ -178,6 +178,7 @@ import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.profile.UserProfileManager
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.pageLayoutValues
 import me.him188.ani.app.ui.profile.TvProfileSwitchLandingHost
 import me.him188.ani.app.ui.profile.TvUserProfilePicker
 import me.him188.ani.app.ui.profile.TvUserProfilePickerHost
@@ -297,6 +298,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalTvPageRefreshHost provides pageRefresh,
         LocalTvNavKeyTracker provides navKeys,
         LocalTvTouchInputEnabled provides touchInput,
+        // 是不是手机的排法与窗口尺寸在这里算一次, 弹窗里照它 (见 pageLayoutValues)
+        *pageLayoutValues(touchInput),
         // 触屏: M3 涟漪只画按下, 不画焦点态 (见 tvTouchRipple)
         tvTouchRipple(touchInput),
         // 触屏: Compose 列表甩动照 iOS 减速、拉过头照 iOS 回弹 (见 tvTouchScroll; 原生列表见上面的 TvNativeTouchScroll)

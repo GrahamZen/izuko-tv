@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -31,6 +32,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -72,7 +74,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -397,6 +401,7 @@ private fun playbackSessionStatusSeverityOf(status: PlaybackSessionStatus?): TvR
  * @param onExitFocus 非 null 时: 条目上按返回键/右键调用它 (如详情页把焦点送回 Hero 播放按钮),
  *   并吞掉该按键; null 时不拦截 (返回键正常逐层退, 右键交给空间焦点搜索进入右侧内容).
  * @param enterRequester 非 null 时挂在 defaultFocus 标记的条目上, 即按左进入时的那个落点 (见 [LocalTvRailEnter]).
+ * @param sidebarPinnable iPad 上这一条能按左上角那颗按钮展开 (图标右边写出文字)、页面让开 (只有主页的侧边栏, 见 TvTouchSidebar); 推进来的页 (搜索、详情) 不行.
  */
 @Composable
 fun TvNavigationSideRail(
@@ -419,10 +424,60 @@ fun TvNavigationSideRail(
     scrimPainter: (DrawScope.() -> Unit)? = null,
     /** 非 null 时左上角钉一颗「返回」(触屏用: 没有返回键, 见 [TvTouchBackButton]); 不在居中的那一列里. */
     onBack: (() -> Unit)? = null,
+    sidebarPinnable: Boolean = false,
+) {
+    val column: @Composable (Modifier) -> Unit = { columnModifier ->
+        TvNavigationRailColumn(
+            selfInfo, onAvatarClick, items, columnModifier, onExitFocus, enterRequester, avatarActions,
+            scrimColor, scrimColorProvider, scrimPainter, onBack,
+        )
+    }
+    // iPad: 侧边栏只有一份, 由外壳画在各页之上 (同 iPadOS 的边栏, 换页、返回时不动, 见 TvShellSidebarHost), 这里只登记这一页要它显示什么;
+    // 返回是这一页的, 留在页面里跟着页面走
+    if (tvTouchSidebarEnabled()) {
+        RegisterTvShellSidebar(TvShellSidebarSpec(selfInfo, onAvatarClick, items, avatarActions, sidebarPinnable))
+        if (onBack != null) Box(modifier.fillMaxHeight()) { TvTouchBackButton(onBack) }
+    } else {
+        column(modifier)
+    }
+}
+
+/** 侧边栏的一列图标 (遥控器聚焦时展开出文字, 见 [TvNavigationSideRail]; iPad 的侧边栏也是它, 展开时一直写着文字, 见 TvShellSidebarHost) */
+@Composable
+internal fun TvNavigationRailColumn(
+    selfInfo: SelfInfoUiState?,
+    onAvatarClick: () -> Unit,
+    items: List<TvNavRailItem>,
+    modifier: Modifier = Modifier,
+    onExitFocus: (() -> Unit)? = null,
+    enterRequester: FocusRequester? = null,
+    /** 头像关联动作 (按登录态由调用方组装); 焦点在头像簇上时于其上方浮现这些图标+文字按钮. */
+    avatarActions: List<TvRailAvatarAction> = emptyList(),
+    /** 展开遮罩面板底色覆盖 (如详情页按封面调色板取色, 使遮罩跟随背景/主题); null 用默认 surface. */
+    scrimColor: Color? = null,
+    /** 同 [scrimColor], 在绘制阶段取, 优先于它: 页面底色逐帧在变 (海报墙进出 hero 态, 见 TvPosterWallTone) 时用. */
+    scrimColorProvider: (() -> Color)? = null,
+    /**
+     * 面板的底由调用方画 (铺满面板, 绘制阶段), 优先于上面两个: 页面底色不是一个颜色时用 (海报墙探索页的上半截是 hero 的底, 见
+     * TvPosterWallTone.drawBackground), 右缘照常羽化.
+     */
+    scrimPainter: (DrawScope.() -> Unit)? = null,
+    /** 非 null 时左上角钉一颗「返回」(触屏用: 没有返回键, 见 [TvTouchBackButton]); 不在居中的那一列里. */
+    onBack: (() -> Unit)? = null,
+    /** 一直写着文字, 不压遮罩 (iPad 展开的侧边栏, 页面让开这一列; 见 TvTouchSidebar). 文字放不下时截成省略号. */
+    showLabels: Boolean = false,
 ) {
     // hasFocus (含子节点): 任一条目聚焦即展开. 触屏上不展开: 条目点一下就是跳转 (按下不拿焦点), 焦点被兜底送进来也不出文字
     var expanded by remember { mutableStateOf(false) }
+    // 写不写文字: 聚焦展开时, 或调用方要一直写着时; 遮罩只跟聚焦展开走
+    val labelled = expanded || showLabels
     val touchInput = LocalTvTouchInputEnabled.current
+    // 文字的进度 (见 tvRailLabel): 触屏上 (iPad 展开 / 收起侧边栏) 照 iOS 的弹簧淡入、从左边滑进来一点, 收起时淡出完才撤掉;
+    // 遥控器聚焦展开时文字当场出、当场撤
+    val labelAnimation = animateFloatAsState(if (labelled) 1f else 0f, tvSidebarSpring(), label = "railLabels")
+    val labelAnimating by remember { derivedStateOf { labelAnimation.value > 0f } }
+    val labelsShown = if (touchInput) labelAnimating else labelled
+    val labelProgress: State<Float> = if (touchInput) labelAnimation else TV_RAIL_LABEL_SHOWN
     // 头像那簇浮出按钮需要的高度: 它们不占布局 (见 TvRailAvatar), 整列纯居中时会被屏幕上边界
     // 切掉 —— 条目越多整列越高, 居中后头像越靠上, 上方那簇就露不全.
     //
@@ -433,132 +488,134 @@ fun TvNavigationSideRail(
         if (selfInfo != null && avatarActions.isNotEmpty()) floatingActionsStackHeight(avatarActions.size) else 0.dp,
         if (onBack != null) TV_RAIL_BACK_RESERVE else 0.dp,
     )
-    // 垂直居中 (纵向位置由下面的 layout 自己算, 因此这里对齐到顶)
-    Box(modifier.fillMaxHeight(), contentAlignment = Alignment.TopStart) {
-        AnimatedVisibility(expanded, enter = fadeIn(), exit = fadeOut()) {
-            // 展开底衬: 纯色面板 (取 TV 全屏背景色, 与主壳背景一致, 日夜自适应)
-            // + 右缘多色标平滑羽化融入内容.
-            // 不再用"加深/变暗"的半屏遮罩 —— 那在浅色下会像一块脏阴影压暗白底与标题;
-            // 现在浅色是干净的白/浅灰面板, 深色是干净的深色面板, 都与主背景无缝衔接.
-            val panelColor = scrimColor ?: AniThemeDefaults.shellBackgroundColor
-            Box(
-                Modifier.fillMaxHeight().width(TV_RAIL_SCRIM_WIDTH)
-                    // 调用方画的底要按右缘羽化擦掉一截 (DstIn), 得先画进自己的缓冲; 面板只在展开时在
-                    .ifThen(scrimPainter != null) { graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } }
-                    .drawBehind {
-                        if (scrimPainter != null) {
-                            scrimPainter()
-                            drawRect(tvRailScrimFeather(Color.Black), blendMode = BlendMode.DstIn)
-                        } else {
-                            drawRect(tvRailScrimFeather(scrimColorProvider?.invoke() ?: panelColor))
-                        }
-                    },
-            )
-        }
-        // 进入门控: 只有"按左"才能把焦点移进侧边栏 (从上/下/右方向的空间焦点搜索一律取消,
-        // 否则详情页最上方按钮按上也会误入); 进入时焦点总是落到 defaultFocus 标记的条目
-        // (如"探索"), 不随进入位置变化.
-        val ownEnterFocus = remember { FocusRequester() }
-        val enterFocus = enterRequester ?: ownEnterFocus
-        val hasDefaultFocusItem = items.any { it.defaultFocus }
-        // 每个条目一个落点: 条目会来去 (正在播放 / 一起看), 带着焦点消失时要有人接手, 见 TvRailIconItem.
-        //
-        // 按 label 缓存, 不能用 remember(items.size): 条目增删恰恰就是 size 变化的那一刻, 按 size 记
-        // 会把整份列表重建 —— 消失的条目 onDispose 里握着的是**旧**对象, 而上一个条目此刻挂的已是新
-        // 对象, 旧对象不挂在任何节点上, requestFocus 只会打一行警告返回 false (Compose 1.11 的
-        // FocusRequester.findFocusTarget 不抛异常), 交接静默失效. 按 label 取则条目增删不影响其余
-        // 条目的落点身份. (侧边栏条目的 label 两两不同, 可以当稳定标识用.)
-        val itemAnchorCache = remember { mutableMapOf<String, FocusRequester>() }
-        val itemAnchors = items.map { itemAnchorCache.getOrPut(it.label) { FocusRequester() } }
-        val railFocusManager = LocalFocusManager.current
-        Column(
-            Modifier
-                // 居中, 但上端给头像那簇浮出按钮留够高度: 居中位置放不下时整列往下让, 让到还是
-                // 放不下 (屏幕太矮 / 条目太多) 就贴着预留位置.
-                // 在测量阶段一次算完, 不读位置状态, 因此没有"改位置→再测量"的回路.
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val top = topReserve.roundToPx()
-                    val available = if (constraints.hasBoundedHeight) {
-                        constraints.maxHeight
-                    } else {
-                        placeable.height + top
-                    }
-                    val centered = ((available - placeable.height) / 2).coerceAtLeast(0)
-                    val maxY = (available - placeable.height).coerceAtLeast(0)
-                    val y = if (maxY < top) top else centered.coerceIn(top, maxY)
-                    layout(placeable.width, placeable.height) { placeable.place(0, y) }
-                }
-                .onFocusChanged { expanded = it.hasFocus && !touchInput }
-                // 上下键在栏里自己走, 走到头也吞掉: 竖向离栏在下面的 onExit 里取消了, 但取消后这一下没人消费, 会交还给 Android 的
-                // 焦点查找, 照样按几何挑到出血到栏底下的原生视图
-                .onKeyEvent { event ->
-                    val direction = when (event.key) {
-                        Key.DirectionUp -> FocusDirection.Up
-                        Key.DirectionDown -> FocusDirection.Down
-                        else -> return@onKeyEvent false
-                    }
-                    if (event.type == KeyEventType.KeyDown) railFocusManager.moveFocus(direction)
-                    true
-                }
-                .focusProperties {
-                    onEnter = {
-                        when (requestedFocusDirection) {
-                            // 按左进入: 落到 defaultFocus 标记的条目
-                            FocusDirection.Left -> if (hasDefaultFocusItem) enterFocus.requestFocus()
-                            // 显式请求 (FocusRequester.requestFocus / moveFocus(Enter)) 也放行:
-                            // 页面丢焦点时 AniAppContent 的全局兜底就是在 NavHost 上发一次请求, 而
-                            // Compose 把这种请求按 Enter 方向找**最左**的子树 —— 在有侧边栏的页面上
-                            // 那就是本栏. 一起挡掉的话兜底会每 100ms 撞在这里一次、次次 Cancelled,
-                            // 整页方向键永远救不回来 (2026-08-05 关掉"正在播放"后丢焦点就是这么来的).
-                            FocusDirection.Enter -> if (hasDefaultFocusItem) enterFocus.requestFocus()
-                            // 上/下/右的空间搜索一律取消, 否则详情页最上方按钮按上也会误入
-                            else -> cancelFocusChange()
-                        }
-                    }
-                    // 竖向到头 (最上面的头像按上 / 最下面的设置按下) 就停在栏里, 回内容区只走右键 / 返回键. 放给空间搜索的话会按
-                    // 几何挑到内容区 —— 页面从屏幕左缘铺起, 原生页的视图就在本栏底下, 正好在它的正下方
-                    onExit = {
-                        if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
-                            cancelFocusChange()
-                        }
-                    }
-                }
-                .focusGroup()
-                .padding(start = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (selfInfo != null) {
-                TvRailAvatar(selfInfo, expanded, onExitFocus, onAvatarClick, avatarActions)
-            } else {
-                // 不显示头像时保留等高占位, 使其余按钮位置不变
-                Box(Modifier.size(TV_RAIL_ITEM_SIZE))
-            }
-            for ((index, item) in items.withIndex()) {
-                TvRailIconItem(
-                    icon = item.icon,
-                    label = item.label,
-                    iconContent = item.iconContent,
-                    expanded = expanded,
-                    onExitFocus = onExitFocus,
-                    focusRequester = if (item.defaultFocus) {
-                        enterFocus
-                    } else {
-                        item.focusRequester
-                    },
-                    keepFocusOnClick = item.keepFocusOnClick,
-                    badgeCount = item.badgeCount,
-                    badgeMax = item.badgeMax,
-                    onClick = item.onClick,
-                    anchor = itemAnchors[index],
-                    // 本条目带着焦点消失时交给上一个条目; 它是第一个就交给默认落点 (再没有就
-                    // 只能靠全局兜底了)
-                    fallbackFocus = itemAnchors.getOrNull(index - 1)
-                        ?: enterFocus.takeIf { hasDefaultFocusItem && !item.defaultFocus },
+    // 垂直居中 (纵向位置由下面的 layout 自己算, 因此这里对齐到顶). iPad 上海报卡拖到这一条上松手在后台播 (落点见 TvTouchSidebar)
+    CompositionLocalProvider(LocalTvRailLabelProgress provides labelProgress) {
+        Box(modifier.fillMaxHeight(), contentAlignment = Alignment.TopStart) {
+            AnimatedVisibility(expanded, enter = fadeIn(), exit = fadeOut()) {
+                // 展开底衬: 纯色面板 (取 TV 全屏背景色, 与主壳背景一致, 日夜自适应)
+                // + 右缘多色标平滑羽化融入内容.
+                // 不再用"加深/变暗"的半屏遮罩 —— 那在浅色下会像一块脏阴影压暗白底与标题;
+                // 现在浅色是干净的白/浅灰面板, 深色是干净的深色面板, 都与主背景无缝衔接.
+                val panelColor = scrimColor ?: AniThemeDefaults.shellBackgroundColor
+                Box(
+                    Modifier.fillMaxHeight().width(TV_RAIL_SCRIM_WIDTH)
+                        // 调用方画的底要按右缘羽化擦掉一截 (DstIn), 得先画进自己的缓冲; 面板只在展开时在
+                        .ifThen(scrimPainter != null) { graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } }
+                        .drawBehind {
+                            if (scrimPainter != null) {
+                                scrimPainter()
+                                drawRect(tvRailScrimFeather(Color.Black), blendMode = BlendMode.DstIn)
+                            } else {
+                                drawRect(tvRailScrimFeather(scrimColorProvider?.invoke() ?: panelColor))
+                            }
+                        },
                 )
             }
+            // 进入门控: 只有"按左"才能把焦点移进侧边栏 (从上/下/右方向的空间焦点搜索一律取消,
+            // 否则详情页最上方按钮按上也会误入); 进入时焦点总是落到 defaultFocus 标记的条目
+            // (如"探索"), 不随进入位置变化.
+            val ownEnterFocus = remember { FocusRequester() }
+            val enterFocus = enterRequester ?: ownEnterFocus
+            val hasDefaultFocusItem = items.any { it.defaultFocus }
+            // 每个条目一个落点: 条目会来去 (正在播放 / 一起看), 带着焦点消失时要有人接手, 见 TvRailIconItem.
+            //
+            // 按 label 缓存, 不能用 remember(items.size): 条目增删恰恰就是 size 变化的那一刻, 按 size 记
+            // 会把整份列表重建 —— 消失的条目 onDispose 里握着的是**旧**对象, 而上一个条目此刻挂的已是新
+            // 对象, 旧对象不挂在任何节点上, requestFocus 只会打一行警告返回 false (Compose 1.11 的
+            // FocusRequester.findFocusTarget 不抛异常), 交接静默失效. 按 label 取则条目增删不影响其余
+            // 条目的落点身份. (侧边栏条目的 label 两两不同, 可以当稳定标识用.)
+            val itemAnchorCache = remember { mutableMapOf<String, FocusRequester>() }
+            val itemAnchors = items.map { itemAnchorCache.getOrPut(it.label) { FocusRequester() } }
+            val railFocusManager = LocalFocusManager.current
+            Column(
+                Modifier
+                    // 居中, 但上端给头像那簇浮出按钮留够高度: 居中位置放不下时整列往下让, 让到还是
+                    // 放不下 (屏幕太矮 / 条目太多) 就贴着预留位置.
+                    // 在测量阶段一次算完, 不读位置状态, 因此没有"改位置→再测量"的回路.
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val top = topReserve.roundToPx()
+                        val available = if (constraints.hasBoundedHeight) {
+                            constraints.maxHeight
+                        } else {
+                            placeable.height + top
+                        }
+                        val centered = ((available - placeable.height) / 2).coerceAtLeast(0)
+                        val maxY = (available - placeable.height).coerceAtLeast(0)
+                        val y = if (maxY < top) top else centered.coerceIn(top, maxY)
+                        layout(placeable.width, placeable.height) { placeable.place(0, y) }
+                    }
+                    .onFocusChanged { expanded = it.hasFocus && !touchInput }
+                    // 上下键在栏里自己走, 走到头也吞掉: 竖向离栏在下面的 onExit 里取消了, 但取消后这一下没人消费, 会交还给 Android 的
+                    // 焦点查找, 照样按几何挑到出血到栏底下的原生视图
+                    .onKeyEvent { event ->
+                        val direction = when (event.key) {
+                            Key.DirectionUp -> FocusDirection.Up
+                            Key.DirectionDown -> FocusDirection.Down
+                            else -> return@onKeyEvent false
+                        }
+                        if (event.type == KeyEventType.KeyDown) railFocusManager.moveFocus(direction)
+                        true
+                    }
+                    .focusProperties {
+                        onEnter = {
+                            when (requestedFocusDirection) {
+                                // 按左进入: 落到 defaultFocus 标记的条目
+                                FocusDirection.Left -> if (hasDefaultFocusItem) enterFocus.requestFocus()
+                                // 显式请求 (FocusRequester.requestFocus / moveFocus(Enter)) 也放行:
+                                // 页面丢焦点时 AniAppContent 的全局兜底就是在 NavHost 上发一次请求, 而
+                                // Compose 把这种请求按 Enter 方向找**最左**的子树 —— 在有侧边栏的页面上
+                                // 那就是本栏. 一起挡掉的话兜底会每 100ms 撞在这里一次、次次 Cancelled,
+                                // 整页方向键永远救不回来 (2026-08-05 关掉"正在播放"后丢焦点就是这么来的).
+                                FocusDirection.Enter -> if (hasDefaultFocusItem) enterFocus.requestFocus()
+                                // 上/下/右的空间搜索一律取消, 否则详情页最上方按钮按上也会误入
+                                else -> cancelFocusChange()
+                            }
+                        }
+                        // 竖向到头 (最上面的头像按上 / 最下面的设置按下) 就停在栏里, 回内容区只走右键 / 返回键. 放给空间搜索的话会按
+                        // 几何挑到内容区 —— 页面从屏幕左缘铺起, 原生页的视图就在本栏底下, 正好在它的正下方
+                        onExit = {
+                            if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                                cancelFocusChange()
+                            }
+                        }
+                    }
+                    .focusGroup()
+                    .padding(start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (selfInfo != null) {
+                    TvRailAvatar(selfInfo, labelsShown, onExitFocus, onAvatarClick, avatarActions)
+                } else {
+                    // 不显示头像时保留等高占位, 使其余按钮位置不变
+                    Box(Modifier.size(TV_RAIL_ITEM_SIZE))
+                }
+                for ((index, item) in items.withIndex()) {
+                    TvRailIconItem(
+                        icon = item.icon,
+                        label = item.label,
+                        iconContent = item.iconContent,
+                        expanded = labelsShown,
+                        onExitFocus = onExitFocus,
+                        focusRequester = if (item.defaultFocus) {
+                            enterFocus
+                        } else {
+                            item.focusRequester
+                        },
+                        keepFocusOnClick = item.keepFocusOnClick,
+                        badgeCount = item.badgeCount,
+                        badgeMax = item.badgeMax,
+                        onClick = item.onClick,
+                        anchor = itemAnchors[index],
+                        // 本条目带着焦点消失时交给上一个条目; 它是第一个就交给默认落点 (再没有就
+                        // 只能靠全局兜底了)
+                        fallbackFocus = itemAnchors.getOrNull(index - 1)
+                            ?: enterFocus.takeIf { hasDefaultFocusItem && !item.defaultFocus },
+                    )
+                }
+            }
+            if (onBack != null) TvTouchBackButton(onBack)
         }
-        if (onBack != null) TvTouchBackButton(onBack)
     }
 }
 
@@ -582,6 +639,28 @@ internal fun TvTouchBackButton(onBack: () -> Unit, modifier: Modifier = Modifier
             .clickable(onClickLabel = stringResource(Lang.tv_rail_back), onClick = onBack),
     )
 }
+
+/** 侧边栏文字此刻的进度 (0 = 没有, 1 = 写全), 由 [TvNavigationRailColumn] 给; 见 [tvRailLabel] */
+private val LocalTvRailLabelProgress = staticCompositionLocalOf { TV_RAIL_LABEL_SHOWN }
+
+/** 文字一直写全 (遥控器形态: 聚焦展开时当场出) */
+private val TV_RAIL_LABEL_SHOWN: State<Float> = object : State<Float> {
+    override val value: Float get() = 1f
+}
+
+/** 侧边栏的文字跟着进度淡入, 从左边滑进来 [TV_RAIL_LABEL_SLIDE]; 进度在绘制阶段读, 动画途中不重组 */
+@Composable
+private fun Modifier.tvRailLabel(): Modifier {
+    val progress = LocalTvRailLabelProgress.current
+    return graphicsLayer {
+        val p = progress.value
+        alpha = p
+        translationX = -(1f - p) * TV_RAIL_LABEL_SLIDE.toPx()
+    }
+}
+
+/** 文字展开时从左边滑进来这么远 */
+private val TV_RAIL_LABEL_SLIDE = 12.dp
 
 /** 左上角「返回」离屏幕左缘多远. */
 internal val TV_TOUCH_BACK_START = 16.dp
@@ -726,6 +805,8 @@ private fun TvRailAvatar(
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelMedium,
                     softWrap = false,
+                    modifier = Modifier.tvRailLabel(),
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -766,6 +847,8 @@ private fun TvRailFloatingActionButton(
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.labelMedium,
                 softWrap = false,
+                modifier = Modifier.tvRailLabel(),
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -850,6 +933,8 @@ private fun TvRailIconItem(
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelMedium,
                     softWrap = false,
+                    modifier = Modifier.tvRailLabel(),
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

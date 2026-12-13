@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.foundation.layout
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
@@ -20,3 +21,9 @@ import androidx.compose.ui.unit.dp
  * 不在这种外壳里时为 0.
  */
 val LocalShellContentStartInset: ProvidableCompositionLocal<Dp> = staticCompositionLocalOf { 0.dp }
+
+/**
+ * 外壳盖在导航 (各页) 之上、应用级浮层 (小窗等) 之下的一层 (iPad 的侧边栏: 只有一份, 换页、返回时不跟着页面动, 见 ui-tv 的 TvShellSidebarHost);
+ * 没有时为 null.
+ */
+val LocalShellNavOverlay: ProvidableCompositionLocal<(@Composable () -> Unit)?> = staticCompositionLocalOf { null }

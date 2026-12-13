@@ -131,10 +131,10 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackProgress
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.session.TvNavigationSideRail
 import me.him188.ani.app.ui.foundation.session.TvRailAvatarAction
 import me.him188.ani.app.ui.foundation.session.buildTvRailItems
+import me.him188.ani.app.ui.foundation.session.tvShellRailInset
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.data.models.preference.TvExitBehavior
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -286,6 +286,7 @@ fun TvMainScreenLayout(
         wallPage = posterWallPage,
     )
     val railScrim: DrawScope.() -> Unit = remember(wallTone) { { wallTone.drawBackground(this) } }
+    val shellRailInset = tvShellRailInset()
     Box(
         // 全屏背景由本外层 Box 统一绘制 (第一个子项), 主壳内各页 (探索/收藏/缓存) 在 TV 上把自身 Scaffold
         // 设透明透出此色 (搜索/设置是独立页面, 不受影响); 颜色与侧边栏展开面板一致.
@@ -308,7 +309,9 @@ fun TvMainScreenLayout(
             CompositionLocalProvider(
                 LocalTvRailEnter provides railEnter,
                 LocalTvPosterWallTone provides wallTone,
-                LocalShellContentStartInset provides TvNavigationRailDefaults.CollapsedWidth,
+                // iPad 上侧边栏展开着时页面让开写着文字的那一列 (见 tvShellRailInset)
+                LocalShellContentStartInset provides shellRailInset,
+                LocalTvRailInset provides shellRailInset,
             ) {
                 pageContent()
             }
@@ -336,6 +339,7 @@ fun TvMainScreenLayout(
             ),
             modifier = Modifier.fillMaxHeight(),
             scrimPainter = railScrim,
+            sidebarPinnable = true,
         )
         TvExitHintToast(state = exitHintState, text = pressAgainText)
     }

@@ -10,16 +10,44 @@
 package me.him188.ani.app.ui.foundation.tv
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import me.him188.ani.app.ui.foundation.AniUiBehavior
+import me.him188.ani.app.ui.foundation.layout.LocalPageWindow
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastMedium
+import me.him188.ani.app.ui.foundation.layout.rememberLayerWindow
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 
 /**
  * 手机的排法: 触屏 ([LocalTvTouchInputEnabled]) 且窗口窄于中等宽度 (600dp) —— iPhone、装了电视包的安卓手机.
  * 电视、平板 (横竖都不窄于 600dp) 为 false. 手机上底部标签栏代替侧边栏, 面板弹窗从底下升起 (见 AniCenteredPanelDialog).
  */
 @Composable
-fun isTouchPhone(): Boolean = isTouchPhone(LocalTvTouchInputEnabled.current)
+fun isTouchPhone(): Boolean = LocalTouchPhoneLayout.current ?: isTouchPhone(LocalTvTouchInputEnabled.current)
+
+/** 装配根上算好的 [isTouchPhone] (见 [pageLayoutValues]); 没有算好的地方 (预览、测试) 为 null, 当场算 */
+private val LocalTouchPhoneLayout = staticCompositionLocalOf<Boolean?> { null }
+
+/**
+ * 装配根上 (界面缩放已经落到 LocalDensity 之后) 按页面那一层的窗口算一次: 是不是手机的排法 ([isTouchPhone]) 与窗口尺寸 (pageWindow),
+ * 返回的几个值放进根上那个 CompositionLocalProvider ([touchInput] 同那里给 [LocalTvTouchInputEnabled] 的), 下面所有页面、弹窗与弹层都照这一份 ——
+ * iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 在弹窗里重算的话页面是手机的排法、弹窗却按平板排 (从中间出来)。
+ * 换了排法 (转屏、分屏) 时记一行, 弹窗排得不对时对照 PageWindow 那一行 (弹窗那一层的尺寸)。
+ */
+@Composable
+fun pageLayoutValues(touchInput: Boolean): Array<ProvidedValue<*>> {
+    val window = rememberLayerWindow()
+    val phone = isTouchPhone(touchInput)
+    LaunchedEffect(phone, window) {
+        logger.info { "Page layout: phone=$phone, window ${window.containerSize} px at density ${window.density.density} (${window.width} x ${window.height})" }
+    }
+    return arrayOf(LocalTouchPhoneLayout provides phone, LocalPageWindow provides window)
+}
+
+private val logger = logger("TouchPhone")
 
 @Composable
 private fun isTouchPhone(touchInput: Boolean): Boolean = touchInput && !currentWindowAdaptiveInfo1().isWidthAtLeastMedium

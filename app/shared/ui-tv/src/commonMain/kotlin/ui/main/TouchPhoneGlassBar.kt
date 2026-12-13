@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.main
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -135,6 +136,8 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.tvTmdbSubjectTitleFilled
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
+import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
+import me.him188.ani.app.ui.foundation.tv.wall.rememberCardDropTarget
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_remote_title
 import me.him188.ani.app.ui.lang.exit_app_back_to_playback
@@ -373,6 +376,8 @@ private fun DrawScope.drawGlassEdge(outline: Outline, top: Color, bottom: Color,
  */
 internal fun Modifier.touchPhoneGlass(hazeState: HazeState?, shape: Shape, colors: TouchPhoneGlassColors, noHaze: Color = colors.fallback): Modifier =
     this
+        // 盖在海报卡上面: 长按这里不抬起底下的卡 (见 cardMenuOccluder)
+        .cardMenuOccluder()
         .dropShadow(shape, Shadow(radius = 16.dp, color = colors.shadow, offset = DpOffset(0.dp, 4.dp)))
         .clip(shape)
         .then(
@@ -969,9 +974,18 @@ private fun TouchPhoneNowPlayingAccessory(
         TouchPhoneMorphAnchor.set(placed.coordinates?.takeIf { it.isAttached }?.boundsInWindow())
         openActionPanel?.invoke()
     }
+    // 海报卡拖到这上面松手 = 在后台播这一部 (落点见 CardDropTargets; 同系统画的常驻条): 悬着时垫一层淡主题色、这一行放大一点,
+    // 标题换成「松手在后台播放「番名」」; 松手后卡片缩进左边那张图
+    val artCenterPx = with(LocalDensity.current) { (TOUCH_PHONE_ACCESSORY_START + TOUCH_PHONE_ACCESSORY_ART / 2).toPx() }
+    val drop = rememberCardDropTarget(anchor = { area, _ -> Offset(area.left + artCenterPx, area.center.y) })
+    val dropHint = drop.hint
+    val dropTint by animateColorAsState(if (dropHint != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
+    val dropScale by animateFloatAsState(if (dropHint != null) 1.05f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium))
     Box(
         modifier
             .fillMaxSize()
+            .then(drop.modifier)
+            .background(dropTint, CircleShape)
             .onGloballyPositioned { placed.coordinates = it }
             .pointerInput(pager) {
                 val velocity = VelocityTracker()
@@ -1018,6 +1032,8 @@ private fun TouchPhoneNowPlayingAccessory(
                 .graphicsLayer {
                     translationX = offset.value
                     alpha = 1f - (abs(offset.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.6f
+                    scaleX = dropScale
+                    scaleY = dropScale
                 }
                 .padding(start = TOUCH_PHONE_ACCESSORY_START, end = TOUCH_PHONE_ACCESSORY_END),
             horizontalArrangement = Arrangement.spacedBy(TOUCH_PHONE_ACCESSORY_SPACING),
@@ -1028,9 +1044,9 @@ private fun TouchPhoneNowPlayingAccessory(
                     Icon(Icons.Rounded.SpaceDashboard, contentDescription = null, Modifier.size(20.dp), tint = colors.contentSecondary)
                 }
                 Text(
-                    stringResource(Lang.playback_nothing_to_play),
+                    dropHint ?: stringResource(Lang.playback_nothing_to_play),
                     Modifier.weight(1f),
-                    color = colors.contentSecondary,
+                    color = if (dropHint != null) colors.content else colors.contentSecondary,
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1044,7 +1060,7 @@ private fun TouchPhoneNowPlayingAccessory(
             )
             Column(Modifier.weight(1f)) {
                 Text(
-                    nowPlaying.title,
+                    dropHint ?: nowPlaying.title,
                     color = colors.content,
                     fontSize = 13.sp,
                     lineHeight = 16.sp,
@@ -1052,7 +1068,8 @@ private fun TouchPhoneNowPlayingAccessory(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
+                // 拖着卡片悬在上面时只写提示 (同系统画的常驻条)
+                if (dropHint == null) Text(
                     nowPlaying.subtitle,
                     color = when (nowPlaying.severity) {
                         PlaybackSessionStatusSeverity.Attention -> MaterialTheme.colorScheme.tertiary

@@ -11,23 +11,24 @@ package me.him188.ani.app.ui.foundation.widgets
 
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.layout.pageWindow
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 
 object AniBottomSheetDefaults {
     /**
      * [ModalBottomSheet][androidx.compose.material3.ModalBottomSheet] 的最大宽度.
      *
      * 默认用 M3 的 640.dp; 声明了 [AniUiBehavior.sheetMaxWidthFraction][me.him188.ani.app.ui.foundation.AniUiBehavior.sheetMaxWidthFraction]
-     * 的设备按窗口宽度的比例算, 让自适应内容 (如详情页) 按宽布局渲染.
+     * 的设备按窗口宽度的比例算, 让自适应内容 (如详情页) 按宽布局渲染; 手机的排法上不限 (满宽).
      */
     @Composable
     fun sheetMaxWidth(): Dp {
+        // 手机的排法 (含 iPad 分屏后的窄窗口) 满宽, 同手机上的其他面板 (见 AniPhoneBottomPanel)
+        if (isTouchPhone()) return Dp.Unspecified
         val fraction = LocalAniUiBehavior.current.sheetMaxWidthFraction
             ?: return BottomSheetDefaults.SheetMaxWidth
-        val containerWidthPx = LocalWindowInfo.current.containerSize.width
-        return with(LocalDensity.current) { (containerWidthPx * fraction).toDp() }
+        return pageWindow().width * fraction
     }
 }

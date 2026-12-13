@@ -102,14 +102,30 @@ internal fun TvPadHeroLayer(
     val slidePx = with(LocalDensity.current) { TV_PAD_HERO_TEXT_SLIDE.roundToPx() }
     // 手机 ([isTouchPhone]) 屏窄: 文字块左右各留 [textStart] 铺满整宽, 简介与标题同宽; 平板按页宽的比例
     val phone = isTouchPhone()
-    val textWidth = if (phone) pageWidth - textStart * 2 else pageWidth * TV_PAD_HERO_TITLE_WIDTH_FRACTION
-    val summaryFraction = if (phone) 1f else TV_PAD_HERO_SUMMARY_WIDTH_FRACTION / TV_PAD_HERO_TITLE_WIDTH_FRACTION
-    // 图高 = 这一块的高 (横版图铺满高度)
+    // 图高 = 这一块的高 (横版图铺满高度), 图宽照 16:9 (宽不过这一块)
     var heightPx by remember { mutableIntStateOf(0) }
+    var widthPx by remember { mutableIntStateOf(0) }
+    val designTextWidth = if (phone) pageWidth - textStart * 2 else pageWidth * TV_PAD_HERO_TITLE_WIDTH_FRACTION
+    // 平板: 文字的右缘不伸进右上角横图不透明的那部分 (图的左缘羽化到 [TV_PAD_HERO_LEFT_FADE_END] 处才不透明, 压在羽化那段上读得清):
+    // iPad 侧边栏展开时文字起点右移, 宽度跟着收, 字不压到图上。收得太窄 (不到原来的 [TV_PAD_HERO_TEXT_MIN_SHARE]) 时不再收
+    val textWidth = if (phone || heightPx == 0 || widthPx == 0) {
+        designTextWidth
+    } else {
+        val artWidthPx = minOf(heightPx * 16f / 9f, widthPx.toFloat())
+        val opaqueFromPx = widthPx - artWidthPx * (1f - TV_PAD_HERO_LEFT_FADE_END)
+        val available = with(LocalDensity.current) { opaqueFromPx.toDp() } - textStart
+        available.coerceIn(designTextWidth * TV_PAD_HERO_TEXT_MIN_SHARE, designTextWidth)
+    }
+    val summaryFraction = if (phone) 1f else TV_PAD_HERO_SUMMARY_WIDTH_FRACTION / TV_PAD_HERO_TITLE_WIDTH_FRACTION
     var detailHeightPx by remember { mutableIntStateOf(0) }
     val reveal = { tvPadPullReveal(pull(), heightPx.toFloat()) }
     val leftFade = { tvPadPullLeftFade(reveal(), TV_PAD_HERO_LEFT_FADE_START, TV_PAD_HERO_LEFT_FADE_END) }
-    Box(modifier.onSizeChanged { heightPx = it.height }) {
+    Box(
+        modifier.onSizeChanged {
+            heightPx = it.height
+            widthPx = it.width
+        },
+    ) {
         AnimatedContent(
             source,
             Modifier.fillMaxSize().graphicsLayer {

@@ -135,9 +135,15 @@ import org.jetbrains.compose.resources.stringResource
  */
 
 
-/** 电视的页给收起的侧边栏让出的宽 ([TvNavigationRailDefaults.CollapsedWidth]); 手机 ([isTouchPhone]) 没有侧边栏, 为 0. */
+/**
+ * 主页给里面的页设的让位宽 (iPad 侧边栏展开着时是写着文字的那一列的宽, 见 tvShellRailInset); 不在主页里 (搜索、详情这些推进来的页) 时为 null,
+ * 照收起的那列图标让。
+ */
+internal val LocalTvRailInset = staticCompositionLocalOf<Dp?> { null }
+
+/** 电视的页给侧边栏让出的宽: 收起的那列图标 ([TvNavigationRailDefaults.CollapsedWidth]), 主页里照 [LocalTvRailInset]; 手机 ([isTouchPhone]) 没有侧边栏, 为 0. */
 @Composable
-fun tvRailInset(): Dp = if (isTouchPhone()) 0.dp else TvNavigationRailDefaults.CollapsedWidth
+fun tvRailInset(): Dp = if (isTouchPhone()) 0.dp else LocalTvRailInset.current ?: TvNavigationRailDefaults.CollapsedWidth
 
 /** 电视的页右边留的白 ([TV_PAGE_END_PAD]); 手机 ([isTouchPhone]) 屏窄, 与左边一样留 16dp. */
 @Composable

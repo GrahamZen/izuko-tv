@@ -9,10 +9,6 @@
 
 package me.him188.ani.app.domain.tvremote
 
-import io.ktor.client.request.get
-import io.ktor.client.statement.readRawBytes
-import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -25,14 +21,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.subject.SubjectNsfw
-import me.him188.ani.app.domain.foundation.HttpClientProvider
-import me.him188.ani.app.domain.foundation.get
+import me.him188.ani.app.domain.nowplaying.fetchNowPlayingImage
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.playback_history_episode_label
 import me.him188.ani.app.ui.lang.touch_phone_remote_on_tv
-import me.him188.ani.utils.logging.info
-import me.him188.ani.utils.logging.logger
 import org.jetbrains.compose.resources.StringResource
 import kotlin.time.Duration.Companion.seconds
 
@@ -45,8 +38,6 @@ class TvNowPlayingLabel(val title: String, val subtitle: String)
  * 电视上什么也没在播 (不在播放页) 时写手机播放页这一集.
  */
 object TvRemoteNowPlayingCard {
-    private val logger = logger<TvRemoteNowPlayingCard>()
-
     /**
      * 番名与第几集: 电视在播的时候是电视给的那两行 (同网页控制台); 电视上什么也没在播时是播放页交过来的 ([TvRemotePlayer.pageLabel]);
      * 都还不知道时写「正在电视上播放」. 文案经 [strings] 读 (调用方给界面层的 getStringOffMain: 不在主线程上等资源库的锁, 这一层不直接碰资源库).
@@ -97,21 +88,13 @@ object TvRemoteNowPlayingCard {
             }
     }
 
-    /** 这部番的封面 (同番剧列表那张), 经应用的网络客户端取 (Bangumi 的图照应用配的线路走); 没有封面或取不到时 null. */
-    private suspend fun cover(subjectId: Int): ByteArray? = try {
-        withTimeoutOrNull(COVER_TIMEOUT) {
-            val url = GlobalKoin.get<SubjectCollectionRepository>().subjectCollectionFlow(subjectId).first().subjectInfo.imageLarge
-            if (url.isBlank()) return@withTimeoutOrNull null
-            GlobalKoin.get<HttpClientProvider>().get().use {
-                val response = get(url)
-                if (response.status.isSuccess()) response.readRawBytes() else null
-            }
+    /** 这部番的封面 (同番剧列表那张, 见 [fetchNowPlayingImage]); 没有封面或取不到时 null. */
+    private suspend fun cover(subjectId: Int): ByteArray? {
+        val url = withTimeoutOrNull(COVER_TIMEOUT) {
+            GlobalKoin.get<SubjectCollectionRepository>().subjectCollectionFlow(subjectId).first().subjectInfo.imageLarge
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        logger.info { "Now playing cover of subject $subjectId not loaded: ${e.message}" }
-        null
+        if (url.isNullOrBlank()) return null
+        return fetchNowPlayingImage(url, COVER_TIMEOUT)
     }
 
     private suspend fun render(source: LabelSource, strings: suspend (StringResource, Array<out Any>) -> String): TvNowPlayingLabel = when (source) {

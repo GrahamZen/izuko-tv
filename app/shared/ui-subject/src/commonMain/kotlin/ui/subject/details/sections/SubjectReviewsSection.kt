@@ -77,6 +77,7 @@ import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBarPadding
 import me.him188.ani.app.ui.foundation.layout.rememberConnectedScrollState
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
+import me.him188.ani.app.ui.foundation.widgets.AniBottomSheetDefaults
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
@@ -562,6 +563,7 @@ fun SubjectCommentsSheet(
     ModalBottomSheet(
         onDismissRequest,
         modifier = modifier.windowSizeCap().desktopTitleBarPadding().statusBarsPadding(), // iOS 转屏 (见 windowSizeCap)
+        sheetMaxWidth = AniBottomSheetDefaults.sheetMaxWidth(), // 手机的排法上满宽
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         contentWindowInsets = {
             BottomSheetDefaults.windowInsets

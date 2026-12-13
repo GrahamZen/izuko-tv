@@ -31,6 +31,9 @@ internal const val TV_PAD_HERO_WALL_SUMMARY_LINES = 5
 internal const val TV_PAD_HERO_TITLE_WIDTH_FRACTION = 0.46f
 internal const val TV_PAD_HERO_SUMMARY_WIDTH_FRACTION = 0.40f
 
+/** 文字为了不压到横图收窄时 (见 TvPadHeroLayer), 至少留原来宽度的这么多 */
+internal const val TV_PAD_HERO_TEXT_MIN_SHARE = 0.6f
+
 /** 横版图左缘羽化的起止 (占图宽), 下缘从这个高度起淡到透明. */
 internal const val TV_PAD_HERO_LEFT_FADE_START = 0.02f
 internal const val TV_PAD_HERO_LEFT_FADE_END = 0.35f

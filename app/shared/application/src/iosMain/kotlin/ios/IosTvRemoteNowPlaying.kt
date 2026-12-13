@@ -27,28 +27,11 @@ import me.him188.ani.app.domain.tvremote.TvRemoteNowPlaying
 import me.him188.ani.app.domain.tvremote.TvRemoteNowPlayingCard
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.ui.foundation.getStringOffMain
-import me.him188.ani.utils.logging.info
-import me.him188.ani.utils.logging.logger
 import org.openani.mediamp.PlayerState
 import platform.AVFAudio.AVAudioPlayer
 import platform.Foundation.NSData
 import platform.Foundation.dataWithBytes
-import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
 import platform.MediaPlayer.MPMediaItemArtwork
-import platform.MediaPlayer.MPMediaItemPropertyArtist
-import platform.MediaPlayer.MPMediaItemPropertyArtwork
-import platform.MediaPlayer.MPMediaItemPropertyPlaybackDuration
-import platform.MediaPlayer.MPMediaItemPropertyTitle
-import platform.MediaPlayer.MPNowPlayingInfoCenter
-import platform.MediaPlayer.MPNowPlayingInfoPropertyElapsedPlaybackTime
-import platform.MediaPlayer.MPNowPlayingInfoPropertyPlaybackRate
-import platform.MediaPlayer.MPRemoteCommand
-import platform.MediaPlayer.MPRemoteCommandCenter
-import platform.MediaPlayer.MPRemoteCommandEvent
-import platform.MediaPlayer.MPRemoteCommandHandlerStatus
-import platform.MediaPlayer.MPRemoteCommandHandlerStatusCommandFailed
-import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
-import platform.UIKit.UIImage
 
 /**
  * 手机遥控电视 (docs/contributing/code/tv-remote.md) 在 iPhone 上的控制中心与锁屏控件: 有接着电视的播放器 ([TvRemoteNowPlaying]) 时,
@@ -76,9 +59,7 @@ internal fun startIosTvRemoteNowPlaying(scope: CoroutineScope) {
             }
             launch {
                 player.nowPlayingArt.collect { bytes ->
-                    IosTvRemoteControls.artwork = bytes?.toUIImage()?.let { image ->
-                        MPMediaItemArtwork(boundsSize = image.size, requestHandler = { _ -> image })
-                    }
+                    IosTvRemoteControls.artwork = bytes?.toNowPlayingArtwork()
                     IosTvRemoteControls.update(player, player.snapshot.value, player.state.value)
                 }
             }
@@ -97,67 +78,44 @@ internal fun startIosTvRemoteNowPlaying(scope: CoroutineScope) {
 }
 
 private const val RESYNC_MILLIS = 5_000L
-private const val SKIP_SECONDS = 10.0
 
+/** 遥控电视时的「正在播放」: 按钮发给电视, 系统控件的公共部分见 [IosNowPlayingControls] */
 private object IosTvRemoteControls {
-    private val logger = logger("IosTvRemoteControls")
     private var player: TvRemotePlayer? = null
 
-    /** 加在各个按钮上的处理, 撤的时候按它撤 */
-    private val targets = mutableListOf<Pair<MPRemoteCommand, Any>>()
-
     fun attach(p: TvRemotePlayer) {
-        detach()
+        if (player === p) return
         player = p
-        val center = MPRemoteCommandCenter.sharedCommandCenter()
-        // 无声音频当场跟上 (暂停着被挂起的应用此刻刚被叫起来, 接着放才不会又被挂起)
-        handle(center.playCommand) { play() }
-        handle(center.pauseCommand) { pause() }
-        handle(center.togglePlayPauseCommand) {
-            val current = player ?: return@handle
-            if (current.state.value.playWhenReady) pause() else play()
-        }
-        center.skipForwardCommand.preferredIntervals = listOf(SKIP_SECONDS)
-        handle(center.skipForwardCommand) { player?.skip((SKIP_SECONDS * 1000).toLong()) }
-        center.skipBackwardCommand.preferredIntervals = listOf(SKIP_SECONDS)
-        handle(center.skipBackwardCommand) { player?.skip(-(SKIP_SECONDS * 1000).toLong()) }
-        // 系统只在没有前后跳的按钮时才画上一首 / 下一首 (锁屏上是 ±10 秒), 耳机、车载上照样用得到
-        handle(center.previousTrackCommand) { player?.stepEpisode(-1) }
-        handle(center.nextTrackCommand) { player?.stepEpisode(1) }
-        addTarget(center.changePlaybackPositionCommand) { event ->
-            val seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime ?: return@addTarget MPRemoteCommandHandlerStatusCommandFailed
-            player?.seekTo((seconds * 1000).toLong())
-            MPRemoteCommandHandlerStatusSuccess
-        }
+        artwork = null
+        label = null
+        IosNowPlayingControls.attach(
+            p,
+            IosNowPlayingControls.Actions(
+                // 无声音频当场跟上 (暂停着被挂起的应用此刻刚被叫起来, 接着放才不会又被挂起)
+                play = {
+                    SilentLoop.resume()
+                    p.play()
+                },
+                pause = {
+                    SilentLoop.pause()
+                    p.pause()
+                },
+                playing = { p.state.value.playWhenReady },
+                skip = { p.skip(it) },
+                seekTo = { p.seekTo(it) },
+                stepEpisode = { p.stepEpisode(it) },
+            ),
+        )
         SilentLoop.start()
-        logger.info { "Control center now follows the TV" }
-    }
-
-    private fun play() {
-        logger.info { "Control center: play" }
-        SilentLoop.resume()
-        player?.play()
-    }
-
-    private fun pause() {
-        logger.info { "Control center: pause" }
-        SilentLoop.pause()
-        player?.pause()
     }
 
     fun detach() {
-        if (player == null && targets.isEmpty()) return
+        val p = player ?: return
         player = null
-        for ((command, target) in targets) {
-            command.removeTarget(target)
-            command.enabled = false
-        }
-        targets.clear()
         artwork = null
         label = null
-        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = null
+        IosNowPlayingControls.detach(p)
         SilentLoop.stop()
-        logger.info { "Control center released" }
     }
 
     /** 封面 ([TvRemotePlayer.nowPlayingArt]); 还没取到 / 没有时不放. */
@@ -170,25 +128,17 @@ private object IosTvRemoteControls {
         if (p !== player) return
         // 系统照应用在不在出声画播放 / 暂停键: 电视要放 (含缓冲中) 才放
         if (state.playWhenReady) SilentLoop.resume() else SilentLoop.pause()
-        val info = mutableMapOf<Any?, Any?>(
-            MPMediaItemPropertyTitle to label?.title.orEmpty(),
-            MPMediaItemPropertyArtist to label?.subtitle.orEmpty(),
-            MPNowPlayingInfoPropertyElapsedPlaybackTime to p.currentPositionMillis.value / 1000.0,
-            MPNowPlayingInfoPropertyPlaybackRate to if (state.isPlaying) (snapshot?.speed ?: 1f).toDouble() else 0.0,
+        IosNowPlayingControls.show(
+            p,
+            IosNowPlayingControls.Info(
+                title = label?.title.orEmpty(),
+                subtitle = label?.subtitle.orEmpty(),
+                positionMillis = p.currentPositionMillis.value,
+                durationMillis = p.mediaProperties.value?.durationMillis,
+                rate = if (state.isPlaying) (snapshot?.speed ?: 1f).toDouble() else 0.0,
+                artwork = artwork,
+            ),
         )
-        p.mediaProperties.value?.durationMillis?.takeIf { it > 0 }?.let { info[MPMediaItemPropertyPlaybackDuration] = it / 1000.0 }
-        artwork?.let { info[MPMediaItemPropertyArtwork] = it }
-        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = info
-    }
-
-    private fun handle(command: MPRemoteCommand, action: () -> Unit) = addTarget(command) {
-        action()
-        MPRemoteCommandHandlerStatusSuccess
-    }
-
-    private fun addTarget(command: MPRemoteCommand, handler: (MPRemoteCommandEvent?) -> MPRemoteCommandHandlerStatus) {
-        command.enabled = true
-        targets += command to command.addTargetWithHandler(handler)
     }
 }
 
@@ -253,11 +203,4 @@ private object SilentLoop {
         putInt(40, dataSize)
         return out
     }
-}
-
-/** 图片字节解成 [UIImage]; 解不出来时 null. */
-private fun ByteArray.toUIImage(): UIImage? {
-    if (isEmpty()) return null
-    val data = usePinned { NSData.dataWithBytes(it.addressOf(0), size.convert()) }
-    return UIImage.imageWithData(data)
 }

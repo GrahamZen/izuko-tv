@@ -110,6 +110,7 @@ import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
+import me.him188.ani.app.ui.foundation.layout.LocalShellNavOverlay
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -270,6 +271,8 @@ fun AniAppContent(aniNavigator: AniNavigator) {
                 )
                 // 盖在导航之上的一层 (TV: 详情页返回缩回列表页 hero, 见 TvHeroZoomHandoff.Shrink)
                 LocalSubjectDetailsPageVariant.current?.Overlay()
+                // 外壳盖在导航之上的那一层 (iPad 的侧边栏, 见 LocalShellNavOverlay)
+                LocalShellNavOverlay.current?.invoke()
                 TouchMiniPlayerHost(miniPlayer, onExpand = {
                     playbackSessionHolder?.session?.let { aniNavigator.navigateEpisodeDetails(it.subjectId, it.episodeId, force = true) }
                 })

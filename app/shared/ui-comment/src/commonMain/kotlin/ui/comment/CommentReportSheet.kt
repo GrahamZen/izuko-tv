@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.isWidthCompact
+import me.him188.ani.app.ui.foundation.widgets.AniBottomSheetDefaults
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.comment_report_cancel
@@ -116,6 +117,7 @@ fun CommentReportSheet(
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier.windowSizeCap(), // iOS 转屏 (见 windowSizeCap)
+            sheetMaxWidth = AniBottomSheetDefaults.sheetMaxWidth(), // 手机的排法上满宽
         ) {
             CommentReportSheetContent(
                 snapshotText = snapshotText,

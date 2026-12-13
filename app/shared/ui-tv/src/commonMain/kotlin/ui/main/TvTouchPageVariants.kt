@@ -50,7 +50,9 @@ import me.him188.ani.app.ui.foundation.TvBackLongPressHost
 import me.him188.ani.app.ui.foundation.TvPageActionHost
 import me.him188.ani.app.ui.foundation.TvPageAdjustHost
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.layout.LocalShellNavOverlay
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
+import me.him188.ani.app.ui.foundation.session.TvShellSidebarHost
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchTopBarStyle
@@ -68,6 +70,7 @@ import me.him188.ani.app.ui.foundation.tv.rememberTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.tvNavKeyInterceptor
 import me.him188.ani.app.ui.foundation.tv.tvTouchKeyboardMode
 import me.him188.ani.app.ui.foundation.tv.tvTouchRipple
+import me.him188.ani.app.ui.foundation.tv.pageLayoutValues
 import me.him188.ani.app.ui.notice.TvAppUpdateHost
 import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
 import me.him188.ani.app.ui.notice.TvNoticeHost
@@ -137,6 +140,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LocalTvPageRefreshHost provides pageRefresh,
         LocalTvNavKeyTracker provides navKeys,
         LocalTvTouchInputEnabled provides true,
+        // 是不是手机的排法与窗口尺寸在这里算一次, 弹窗里照它 (见 pageLayoutValues)
+        *pageLayoutValues(touchInput = true),
         // iPhone: 有上游手机写法的弹窗照上游 (见 forTouchPhone)
         LocalAniUiBehavior provides LocalAniUiBehavior.current.forTouchPhone(touchInput = true),
         // 键盘态下 M3 组件自带的焦点态层不画 (同安卓平板模式的根部)
@@ -182,6 +187,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             }
         },
         LocalSubjectDetailsPageVariant provides TvTouchSubjectDetailsPageVariant,
+        // iPad 的侧边栏只有一份, 画在各页之上 (换页、返回时不动, 见 TvShellSidebarHost)
+        LocalShellNavOverlay provides TvTouchShellNavOverlay,
         // 播放页: 电视播放器, 触摸适配打开时它自己换成平板外框 (分栏 / 全屏、触屏控件、右栏面板)
         LocalEpisodeScreenVariant provides EpisodeScreenVariant {
                 vm, page, danmakuHostState, danmakuEditorState,
@@ -282,3 +289,5 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
 
 /** 触屏的详情页, 播放器内嵌的介绍页仍用遥控器版 [TvSubjectDetailsPageVariant]. */
 private val TvTouchSubjectDetailsPageVariant = TvPadSubjectDetailsPageVariant(TvSubjectDetailsPageVariant)
+
+private val TvTouchShellNavOverlay: @Composable () -> Unit = { TvShellSidebarHost() }
