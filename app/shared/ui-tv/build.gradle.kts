@@ -26,12 +26,12 @@ plugins {
 apply(plugin = "de.mannodermaus.android-junit5")
 
 /*
- * 电视版界面 (遥控器与平板触屏两种输入).
+ * 电视版界面 (遥控器与平板触屏两种输入), Android TV 包与 iOS 共用.
  *
- * 目标只有 android, 没有 desktop, 因此不套用 `ani.kmp-compose`
+ * 目标只有 android 与 iOS (打开 `ani.enable.ios` 时), 没有 desktop, 因此不套用 `ani.kmp-compose`
  * (那个约定会配出 desktop). 页面的「大脑」(数据、落点、返回分层、菜单) 与 Compose 画面在 commonMain;
  * 只有安卓才有的东西在 androidMain: 原生 View 画面 (leanback 卡片墙、横滑行), Web 控制台, 播放器, 性能诊断等.
- * 两边分开的地方用 expect/actual 接 (commonMain 里是 expect, 安卓的实现在 androidMain).
+ * 两边分开的地方用 expect/actual 接 (安卓给原生 View, iOS 给 Compose 版).
  *
  * android target 的那部分配置 (compileSdk / 测试源集) 只能在这里重复一遍:
  * `ani.base` 的测试配置对所有含 android target 的模块都要求 androidHostTest 与
@@ -41,6 +41,10 @@ apply(plugin = "de.mannodermaus.android-junit5")
  * (Android 的 tv 变体、iOS 入口) 装配, 控件级差异只能靠 AniUiBehavior 这类数据开关表达.
  */
 kotlin {
+    if (enableIos) {
+        iosArm64()
+        iosSimulatorArm64()
+    }
     android {
         namespace = "me.him188.ani.app.tv"
         compileSdk = getIntProperty("android.compile.sdk")
