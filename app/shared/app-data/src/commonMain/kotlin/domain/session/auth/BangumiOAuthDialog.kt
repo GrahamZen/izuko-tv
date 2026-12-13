@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.domain.mediasource.web.captcha.TvWebInputMode
+import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isIos
 
 /**
  * bangumi 授权用的全屏浏览器. 挂在 app 根部 (与验证码那个对话框同一处), 消费
@@ -85,7 +88,7 @@ fun BangumiOAuthDialogHost(
                         modifier = Modifier.align(Alignment.CenterStart),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            if (currentPlatform().isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "返回",
                             tint = Color.White,
                         )

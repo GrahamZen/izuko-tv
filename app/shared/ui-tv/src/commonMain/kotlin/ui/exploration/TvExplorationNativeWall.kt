@@ -410,6 +410,7 @@ private fun tvExplorationNativeSource(
         rawSubjectId = raw?.subjectId,
         text = text,
         wall = wall,
+        cover = display?.coverUrl?.takeIf { it.isNotEmpty() }?.let { TvNativeBackdropTarget(it, display.subjectId) },
     )
 }
 

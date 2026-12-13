@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.foundation.tv.wall
 
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneScrollToTopEffect
+import me.him188.ani.app.ui.main.TouchPhoneCollectionScrollReport
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -49,6 +51,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -354,6 +358,14 @@ internal fun <T : Any> TvWallGridPage(
             targetState = gridKey,
             modifier = Modifier
                 .tvWallPlace(x = 0, y = gridTop, width = -1, height = gridHeight)
+                // 顶栏固定的页: 上出血那一截不画, 卡片滚到顶线为止
+                .then(
+                    if (metrics.clipGridTop) {
+                        Modifier.drawWithContent { clipRect(top = g.topBleedPx.toFloat()) { this@drawWithContent.drawContent() } }
+                    } else {
+                        Modifier
+                    },
+                )
                 .onGloballyPositioned { surface.gridLineInWindow = it.positionInWindow().y + g.topBleedPx }
                 .onFocusChanged {
                     // 一组一行的内容里的焦点不算网格的
@@ -419,6 +431,13 @@ internal fun <T : Any> TvWallGridPage(
             if (isCurrent) LaunchedEffect(gridState) { surface.restoreWhenLoaded(key, gridState) { currentItemCount() } }
             val shift = remember(gridState) { Animatable(0f) }
             val animator = remember(gridState, visualEffects.animatedScroll) { TvScrollAnimator(animated = visualEffects.animatedScroll) }
+            // 手机上再点一下已选中的标签: 这一份网格滚回顶上 (hero 态先退出)
+            if (isCurrent) TouchPhoneScrollToTopEffect {
+                if (surface.heroActive) surface.setHeroActive(false)
+                scope.launch { animator.animateScrollBy(gridState, -geometry.scrolledOf(gridState, columns).toFloat(), TvScrollSpring.Far) }
+            }
+            // 手机追番页: 这一份网格滚了多少报给外壳, 顶上一行后面的模糊照它淡入
+            if (isCurrent) TouchPhoneCollectionScrollReport { geometry.scrolledOf(gridState, columns) }
             val count = if (isCurrent) currentItemCount() else 0
             CompositionLocalProvider(LocalBringIntoViewSpec provides TvNoBringIntoViewSpec) {
                 LazyVerticalGrid(

@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -101,7 +102,8 @@ internal interface TvNoticeTab {
  * 两栏里列的一行 ([TvNoticeTab] 给的; 「通知」签里是一条通知) 与焦点在它上面时右栏写什么.
  *
  * @param icon 列表行左边的图标, [iconLabel] 是它的说明
- * @param atMillis 列表行上写的时间; null = 不写 (如「写新反馈」这种不是一件事的行)
+ * @param atMillis 列表行上写的时间; null = 不写 (如「写新反馈」这种不是一件事的行). 手机上没有时间、只有一个操作 ([rowAction] 或唯一的 [actions])
+ *   的行不列, 画成顶栏右边一颗按钮、[summary] 写在列表下面 (见 TouchPhoneNoticePage)
  * @param fresh 没读过: 图标右上角一个红点 (「通知」签里右栏说它说满一会儿算读过, 见 [TvNoticeColumns])
  * @param section 分段的小标题: 与上一行不同时写在这一行前面 (如「处理中」「已结束」); null = 不分段
  * @param chips 右栏大标题上面的签 (类别、状态)
@@ -133,6 +135,10 @@ internal class TvNoticeColumnItem(
     val bodyStartsAtEnd: Boolean? = null,
     /** 这一行左边画的封面 (说的是哪一部作品的通知, 见 [TvNoticeKind.cover]); null = 画类别图标 [icon] */
     val cover: TvNoticeCoverImage? = null,
+    /** 手机上图标底下那块的颜色 (照类别, 见 [TvNoticeCategory.tint]); null = 主题色 */
+    val tint: Color? = null,
+    /** 平台自己画按钮时 (iPhone 顶栏是系统按钮) 这一行画成按钮用的系统图标名 (SF Symbols), 见 [atMillis]; null = 通用的「plus」 */
+    val symbol: String? = null,
 )
 
 /** 右栏大标题上面的一个签; [accent] 用主色 (如「处理中」), 否则是淡底 (如类别). */

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.effects.featherLeftAndBottom
 import me.him188.ani.app.ui.foundation.tv.TV_OBSCURED_BACKDROP_LONG_EDGE_PX
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroSource
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroText
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -99,6 +100,10 @@ internal fun TvPadHeroLayer(
 ) {
     val animated = LocalThemeSettings.current.visualEffects.transitions
     val slidePx = with(LocalDensity.current) { TV_PAD_HERO_TEXT_SLIDE.roundToPx() }
+    // 手机 ([isTouchPhone]) 屏窄: 文字块左右各留 [textStart] 铺满整宽, 简介与标题同宽; 平板按页宽的比例
+    val phone = isTouchPhone()
+    val textWidth = if (phone) pageWidth - textStart * 2 else pageWidth * TV_PAD_HERO_TITLE_WIDTH_FRACTION
+    val summaryFraction = if (phone) 1f else TV_PAD_HERO_SUMMARY_WIDTH_FRACTION / TV_PAD_HERO_TITLE_WIDTH_FRACTION
     // 图高 = 这一块的高 (横版图铺满高度)
     var heightPx by remember { mutableIntStateOf(0) }
     var detailHeightPx by remember { mutableIntStateOf(0) }
@@ -130,7 +135,7 @@ internal fun TvPadHeroLayer(
             source?.text,
             Modifier.align(Alignment.BottomStart)
                 .padding(start = textStart, bottom = textBottom)
-                .width(pageWidth * TV_PAD_HERO_TITLE_WIDTH_FRACTION)
+                .width(textWidth)
                 .graphicsLayer {
                     alpha = textAlpha()
                     translationY = pull().coerceAtLeast(0f) + detailHeightPx * tvPadPullTitleDrop(reveal())
@@ -155,7 +160,8 @@ internal fun TvPadHeroLayer(
             if (text != null) {
                 TvPadHeroText(
                     text,
-                    pageWidth,
+                    textWidth,
+                    summaryFraction,
                     summaryMaxLines,
                     detailAlpha = { tvPadPullDetailAlpha(reveal()) },
                     onDetailHeight = { detailHeightPx = it },
@@ -237,23 +243,24 @@ private fun TvPadHeroBackdrop(source: TvNativeHeroSource, ownBlur: Boolean, left
 @Composable
 private fun TvPadHeroText(
     text: TvNativeHeroText,
-    pageWidth: Dp,
+    titleWidth: Dp,
+    summaryFraction: Float,
     summaryMaxLines: Int,
     detailAlpha: () -> Float = { 1f },
     onDetailHeight: (Int) -> Unit = {},
 ) {
     val contentColor = MaterialTheme.colorScheme.onSurface
     Column(Modifier.fillMaxWidth()) {
-        TvPadHeroTitle(text, pageWidth * TV_PAD_HERO_TITLE_WIDTH_FRACTION, contentColor)
+        TvPadHeroTitle(text, titleWidth, contentColor)
         Column(Modifier.fillMaxWidth().onSizeChanged { onDetailHeight(it.height) }.graphicsLayer { alpha = detailAlpha() }) {
-            TvPadHeroDetails(text, contentColor, summaryMaxLines)
+            TvPadHeroDetails(text, contentColor, summaryFraction, summaryMaxLines)
         }
     }
 }
 
 /** 标题以下几行 (见 [TvPadHeroText]). */
 @Composable
-private fun TvPadHeroDetails(text: TvNativeHeroText, contentColor: Color, summaryMaxLines: Int) {
+private fun TvPadHeroDetails(text: TvNativeHeroText, contentColor: Color, summaryFraction: Float, summaryMaxLines: Int) {
     val typography = MaterialTheme.typography
     if (text.infoReady && (text.rating != null || text.meta.isNotEmpty())) {
         Text(
@@ -293,7 +300,7 @@ private fun TvPadHeroDetails(text: TvNativeHeroText, contentColor: Color, summar
     if (summary.isNotEmpty()) {
         Text(
             summary,
-            Modifier.padding(top = TV_PAD_HERO_LINE_GAP).fillMaxWidth(TV_PAD_HERO_SUMMARY_WIDTH_FRACTION / TV_PAD_HERO_TITLE_WIDTH_FRACTION),
+            Modifier.padding(top = TV_PAD_HERO_LINE_GAP).fillMaxWidth(summaryFraction),
             color = contentColor.copy(alpha = TV_PAD_HERO_SECONDARY_ALPHA),
             style = typography.bodyMedium,
             maxLines = summaryMaxLines,

@@ -1,0 +1,411 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.ui.foundation.tv.wall
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
+import me.him188.ani.app.platform.PhoneAccessoryMenuItem
+import me.him188.ani.app.platform.PhoneCardDetails
+import me.him188.ani.app.platform.PhoneCardDetailsCallback
+import me.him188.ani.app.platform.PhoneCardDropCallback
+import me.him188.ani.app.platform.PhoneCardFrame
+import me.him188.ani.app.platform.PhoneCardMenu
+import me.him188.ani.app.platform.PhoneCardMenuCallback
+import me.him188.ani.app.platform.PhoneCardMenuContent
+import me.him188.ani.app.platform.PhoneCardMenuSource
+import me.him188.ani.app.platform.PhoneCardRemoveItem
+import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroText
+import me.him188.ani.app.ui.rating.renderScore
+import me.him188.ani.app.ui.subject.AiringLabelState
+import me.him188.ani.app.ui.subject.SubjectStatusStrings
+import me.him188.ani.app.ui.subject.details.sections.groupThousands
+import me.him188.ani.app.ui.subject.getSubjectSeasonText
+import me.him188.ani.app.ui.subject.renderTotalEpisodeText
+import me.him188.ani.datasources.api.PackedDate
+import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.logging.warn
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/**
+ * 海报卡长按出系统的菜单 (iPhone 与 iPad, iOS 14 起; 见 PhoneCardMenuSource): 此刻在屏上的卡把自己登记在这里 (封面在窗口里的框、卡的内容、点了怎么办,
+ * 见 [TvWallCardSystemMenuEntry]), 系统长按时按位置来问。开着 ([enabled], 由根上的手机外壳写) 时卡片自己不认长按, 不再弹 Compose 画的收藏菜单。
+ *
+ * - 预览: 先写卡片上的标题与那行小字, 条目信息查到了换成原名、季度与连载、评分, 下面几行简介 (见 [cardDetails]); 点预览本身同点卡片 (进详情页)。
+ * - 菜单: 想看 / 在看 / 看过 / 搁置 / 抛弃, 现在是哪种打勾, 点了改成那种; 本地用户收藏着的条目再多一项「取消追番」
+ *   (Bangumi 账号取消不了收藏, 不给)。
+ * - 菜单最上面一排: 播放、下载 (进这一部的缓存页)、分享。
+ * - 拖出去: 这部在 Bangumi 上的链接 ([shareUrl]); 拖到常驻条上松手: 在后台播这一部 (见 PhoneCardMenuSource.dropOnAccessory)。
+ */
+internal object TvWallCardSystemMenu {
+    var enabled: Boolean by mutableStateOf(false)
+
+    /** 有卡片抬着 (系统菜单开着或拖着): 轮播这时不自动换下一部, 免得收起时落回一张已经换掉的卡上。 */
+    var lifted: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * 一张登记着的卡: [card] 写什么, [cover] 封面此刻在窗口里的框 (像素), [cornerPx] 封面圆角, [onClick] 点卡片 (进详情页),
+     * [foreground] 卡所在的页此刻在不在前台 (见 LocalPageIsForeground)。收着的标签页、被盖住的页面里的卡照样在组合里、照样登记着,
+     * 框还停在上次摆的位置; 按位置找卡与落回时只认前台的, 不然长按会抬起别的页上同一位置的那张。
+     */
+    internal class Entry(
+        var card: TvNativeCard,
+        var cover: () -> Rect,
+        var cornerPx: Float,
+        var foreground: State<Boolean>,
+        var onClick: () -> Unit,
+    )
+
+    private val cards = mutableMapOf<String, Entry>()
+    private var nextKey = 0
+
+    fun newKey(): String = "card-${nextKey++}"
+
+    fun put(key: String, entry: Entry) {
+        cards[key] = entry
+    }
+
+    fun remove(key: String) {
+        cards.remove(key)
+    }
+
+    /** 这一下按住到哪了 (见 [deferClick]) */
+    private sealed interface Press {
+        data object None : Press
+
+        /** 系统来问过要不要出菜单, 还没结果; [click] = 这期间点了卡片, 等结果再做 */
+        class Pending(val at: TimeMark, var click: (() -> Unit)? = null) : Press
+
+        /** 菜单出来了 (或拖着): 这一下的点按不算 */
+        data object Menu : Press
+    }
+
+    private var press: Press = Press.None
+    private var clickScope: CoroutineScope? = null
+
+    /**
+     * 点了卡片 (或首页轮播画面): 同 iOS 的做法, 系统的菜单与点按不同时发生 —— 按住到菜单出来就只出菜单、松手不算点, 没等菜单出来就松手才算点。
+     * 卡片的点按由 Compose 认, 菜单由系统认, 各认各的: 恰好在菜单要出来的那一刻松手时两样都来。所以系统来问过这一下要不要出菜单 (按位置找到了卡) 之后,
+     * 这一下的点按先不做, 等系统的结果: 菜单出来了 ([LIFTED]) 丢掉; 没出菜单就结束了 ([ENDED_EARLY]) 再做; 等 [CLICK_HOLD] 还没结果照常做 (不吞点按)。
+     * 很快的轻点系统不会来问, 照常当场做。平台没接系统菜单时一律当场做。
+     */
+    fun deferClick(click: () -> Unit) {
+        when (val current = press) {
+            Press.None -> click()
+            Press.Menu -> logger.info { "Card click ignored: the system menu took this press" }
+            is Press.Pending -> {
+                // 很久以前问过、一直没结果的 (系统没报回来): 不算这一下的
+                val scope = clickScope
+                if (current.at.elapsedNow() > PRESS_STALE || scope == null) {
+                    press = Press.None
+                    click()
+                    return
+                }
+                current.click = click
+                scope.launch {
+                    delay(CLICK_HOLD)
+                    if (press === current && current.click === click) {
+                        press = Press.None
+                        click()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun onPressResult(itemKey: String) {
+        when (itemKey) {
+            LIFTED -> press = Press.Menu
+            DROPPED -> press = Press.None
+            ENDED_EARLY -> {
+                val deferred = (press as? Press.Pending)?.click
+                press = Press.None
+                deferred?.invoke()
+            }
+        }
+    }
+
+    /**
+     * 菜单与预览上的字 (在组合里取好再交进来): 最上面那一排 (播放、下载、分享) 的名字, 拖到常驻条上方时那句 ([accessoryDropHint], 一个参数: 番名), 各收藏类型的名字与图标 (按菜单里的顺序)、取消追番的三句、
+     * 排名与评分人数的格式 ([ratingSummaryFormat] 两个参数: 排名、人数; [ratingCountFormat] 一个参数: 人数)、连载状态的字 [status]。
+     */
+    class Labels(
+        val states: List<State>,
+        val remove: String,
+        val removeConfirm: String,
+        val removeNote: String,
+        val ratingSummaryFormat: String,
+        val ratingCountFormat: String,
+        val status: SubjectStatusStrings,
+        val share: String,
+        val play: String,
+        val download: String,
+        val accessoryDropHint: String,
+    ) {
+        class State(val type: UnifiedCollectionType, val title: String, val symbol: String)
+    }
+
+    /**
+     * 给系统的那一头: [density] 像素换点; 文案 [labels] (现取, 换语言后跟着换); 查条目 [subject] (查不到 null), 查本地记着的收藏 [collectionType],
+     * 现在能不能取消收藏 [canRemove], 改收藏 [setCollectionType] (取消 = [UnifiedCollectionType.NOT_COLLECTED]), 播这一部 [play]
+     * ([background] = 在后台播, 人留在这一页; 播哪一集由它定; 没有能播的集时提示一句并返回 false), 进这一部的缓存页 [download];
+     * 都在 [scope] 里 (主线程)。分享由平台那边自己弹分享面板。
+     */
+    fun source(
+        density: Float,
+        labels: () -> Labels,
+        scope: CoroutineScope,
+        subject: suspend (subjectId: Int) -> SubjectCollectionInfo?,
+        collectionType: (subjectId: Int) -> Flow<UnifiedCollectionType?>,
+        canRemove: () -> Boolean,
+        setCollectionType: suspend (subjectId: Int, type: UnifiedCollectionType) -> Unit,
+        play: suspend (subjectId: Int, background: Boolean) -> Boolean,
+        download: (subjectId: Int) -> Unit,
+    ): PhoneCardMenuSource = object : PhoneCardMenuSource {
+        init {
+            // 点按等系统的结果时在这里计时 (见 deferClick)
+            clickScope = scope
+        }
+
+        fun Rect.toFrame() = PhoneCardFrame(
+            left.toDouble() / density, top.toDouble() / density, width.toDouble() / density, height.toDouble() / density,
+        )
+
+        override fun cardAt(x: Double, y: Double): PhoneCardMenu? {
+            val point = Offset((x * density).toFloat(), (y * density).toFloat())
+            // 叠着的取最小的那块 (iPad 的轮播区底下压着首行的卡片: 按在卡片上是那张卡)
+            val (key, entry) = cards.entries
+                .filter { (_, e) -> e.foreground.value && e.card.subjectId != null && e.cover().contains(point) }
+                .minByOrNull { (_, e) -> e.cover().let { it.width * it.height } }
+                ?.toPair() ?: return null
+            val card = entry.card
+            val subjectId = card.subjectId ?: return null
+            logger.info { "Card menu for subject $subjectId ($key)" }
+            press = Press.Pending(TimeSource.Monotonic.markNow())
+            return PhoneCardMenu(
+                key = key,
+                title = card.title,
+                subtitle = card.subtitle.orEmpty(),
+                coverUrl = card.imageUrl.orEmpty(),
+                frame = entry.cover().toFrame(),
+                cornerRadius = entry.cornerPx.toDouble() / density,
+                shareUrl = shareUrl(subjectId),
+                shareText = "${card.title} ${shareUrl(subjectId)}",
+                accessoryDropHint = labels().accessoryDropHint.replace("%1\$s", card.title),
+            )
+        }
+
+        override fun frameOf(key: String): PhoneCardFrame? =
+            cards[key]?.takeIf { it.foreground.value }?.cover()?.takeIf { !it.isEmpty }?.toFrame()
+
+        override fun details(key: String, callback: PhoneCardDetailsCallback) {
+            val entry = cards[key] ?: return
+            val subjectId = entry.card.subjectId ?: return
+            scope.launch {
+                val info = runCatching { subject(subjectId) }
+                    .onFailure { logger.warn("Card menu: failed to load subject $subjectId", it) }
+                    .getOrNull() ?: return@launch
+                callback.onDetails(cardDetails(info, entry.card.title, labels()))
+            }
+        }
+
+        override fun menu(key: String, callback: PhoneCardMenuCallback) {
+            val subjectId = cards[key]?.card?.subjectId ?: return callback.onMenu(PhoneCardMenuContent(emptyList(), null))
+            scope.launch {
+                val current = runCatching { collectionType(subjectId).first() }.getOrNull()
+                val collected = current != null && current != UnifiedCollectionType.NOT_COLLECTED
+                val labels = labels()
+                callback.onMenu(
+                    PhoneCardMenuContent(
+                        actions = listOf(
+                            // 同 iOS 自带的 app: 最常用的在最左, 分享在最右
+                            PhoneAccessoryMenuItem(PhoneCardMenu.PLAY, labels.play, null, "play.fill"),
+                            PhoneAccessoryMenuItem(PhoneCardMenu.DOWNLOAD, labels.download, null, "arrow.down.circle"),
+                            PhoneAccessoryMenuItem(PhoneCardMenu.SHARE, labels.share, null, "square.and.arrow.up"),
+                        ),
+                        states = labels.states.map { state ->
+                            PhoneAccessoryMenuItem(
+                                MENU_COLLECT_PREFIX + state.type.name, state.title, null, state.symbol,
+                                checked = state.type == current,
+                            )
+                        },
+                        remove = if (collected && canRemove()) {
+                            PhoneCardRemoveItem(MENU_REMOVE, labels.remove, labels.removeConfirm, labels.removeNote)
+                        } else {
+                            null
+                        },
+                    ),
+                )
+            }
+        }
+
+        override fun onCardMenuAction(key: String, itemKey: String) {
+            if (itemKey == LIFTED || itemKey == DROPPED || itemKey == ENDED_EARLY) {
+                onPressResult(itemKey)
+                lifted = itemKey == LIFTED
+                logger.info { "Card $itemKey ($key)" }
+                return
+            }
+            val entry = cards[key] ?: return
+            val subjectId = entry.card.subjectId ?: return
+            logger.info { "Card menu action $itemKey on subject $subjectId" }
+            val type = when {
+                itemKey == PhoneCardMenu.PREVIEW -> return entry.onClick()
+                // 分享面板由平台那边自己弹, 这里只记一行
+                itemKey == PhoneCardMenu.SHARE -> return
+                itemKey == PhoneCardMenu.PLAY -> {
+                    scope.launch { play(subjectId, false) }
+                    return
+                }
+
+                itemKey == PhoneCardMenu.DOWNLOAD -> return download(subjectId)
+                itemKey == MENU_REMOVE -> UnifiedCollectionType.NOT_COLLECTED
+                itemKey.startsWith(MENU_COLLECT_PREFIX) ->
+                    UnifiedCollectionType.entries.firstOrNull { it.name == itemKey.removePrefix(MENU_COLLECT_PREFIX) } ?: return
+                else -> return
+            }
+            scope.launch {
+                runCatching { setCollectionType(subjectId, type) }
+                    .onFailure { logger.warn("Failed to set collection of subject $subjectId to $type", it) }
+            }
+        }
+
+        override fun dropOnAccessory(key: String, callback: PhoneCardDropCallback) {
+            val subjectId = cards[key]?.card?.subjectId ?: return callback.onResult(false)
+            logger.info { "Card dropped on the now-playing bar: subject $subjectId ($key)" }
+            scope.launch { callback.onResult(play(subjectId, true)) }
+        }
+    }
+
+    private fun shareUrl(subjectId: Int) = "https://bgm.tv/subject/$subjectId"
+
+    private const val MENU_COLLECT_PREFIX = "collect:"
+    private const val MENU_REMOVE = "remove"
+    private const val LIFTED = "lifted"
+    private const val DROPPED = "dropped"
+
+    /** 系统的菜单没出来就结束了 (Swift 那边在 willEnd 时菜单没显示过时报) */
+    private const val ENDED_EARLY = "menu-ended-early"
+
+    /** 点按至多等系统的结果这么久 */
+    private val CLICK_HOLD = 700.milliseconds
+
+    /** 问过之后这么久还没结果的不算这一下的 */
+    private val PRESS_STALE = 3.seconds
+    private val logger = logger<TvWallCardSystemMenu>()
+}
+
+/**
+ * 预览上的详细信息: 原名 (卡片标题是中文名时写原名, 反之写中文名; 同标题不写)、「季度 · 连载到 / 看到第几话 · 共几话」(同首页大图那一行)、
+ * 评分与「#排名 · 人数 人评分」(没人评过不写)、大图、简介 (同一份条目信息里就有, 不另查)。
+ */
+internal suspend fun cardDetails(info: SubjectCollectionInfo, cardTitle: String, labels: TvWallCardSystemMenu.Labels): PhoneCardDetails {
+    val subject = info.subjectInfo
+    val original = listOf(subject.name, subject.nameCn).firstOrNull { it.isNotBlank() && it != cardTitle }.orEmpty()
+    val season = if (subject.airDate == PackedDate.Invalid) null else getSubjectSeasonText(subject.airDate)
+    val progress = AiringLabelState(info.airingInfo, info.progressInfo).progressText(labels.status)
+    val total = renderTotalEpisodeText(info.airingInfo, labels.status)
+    val rating = subject.ratingInfo
+    val rated = rating.total > 0
+    val people = groupThousands(rating.total)
+    return PhoneCardDetails(
+        originalTitle = original,
+        meta = listOfNotNull(season, progress, total).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+        score = if (rated) renderScore(rating.score) else "",
+        ratingSummary = when {
+            !rated -> ""
+            rating.rank > 0 -> labels.ratingSummaryFormat.replace("%1\$s", rating.rank.toString()).replace("%2\$s", people)
+            else -> labels.ratingCountFormat.replace("%1\$s", people)
+        },
+        coverUrl = subject.imageLarge,
+        summary = cardSummary(subject.summary),
+    )
+}
+
+/** 预览上的简介: 只排几行, 换行与连着的空白收成一个空格, 截前 [CARD_SUMMARY_MAX_CHARS] 个字。 */
+internal fun cardSummary(summary: String): String = summary.replace(WHITESPACE_RUN, " ").trim().take(CARD_SUMMARY_MAX_CHARS)
+
+private val WHITESPACE_RUN = Regex("\\s+")
+
+/** 交给预览的简介最多这么长 (预览上至多排三行) */
+internal const val CARD_SUMMARY_MAX_CHARS = 240
+
+/**
+ * 一张卡登记进 [TvWallCardSystemMenu] (在组合里就登记着, 离开组合时撤掉): [cover] 现取封面在窗口里的框, 所在页在不在前台取
+ * LocalPageIsForeground, 其余跟着重组更新。
+ */
+@Composable
+internal fun TvWallCardSystemMenuEntry(card: TvNativeCard, cover: () -> Rect, cornerPx: Float, onClick: () -> Unit) {
+    val key = remember { TvWallCardSystemMenu.newKey() }
+    val currentClick by rememberUpdatedState(onClick)
+    val foreground = LocalPageIsForeground.current
+    val entry = remember(key) { TvWallCardSystemMenu.Entry(card, cover, cornerPx, foreground) { currentClick() } }
+    SideEffect {
+        entry.card = card
+        entry.cover = cover
+        entry.cornerPx = cornerPx
+        entry.foreground = foreground
+    }
+    DisposableEffect(key) {
+        TvWallCardSystemMenu.put(key, entry)
+        onDispose { TvWallCardSystemMenu.remove(key) }
+    }
+}
+
+/**
+ * 轮播这一部登记成一张横卡 (iPhone 的卡片轮播只登记中间那张、iPad 的整幅轮播登记整个轮播区, 都用它; 平台没接系统菜单时不登记):
+ * 横卡的预览排成横的 (见 Swift 的 PhoneCardPreviewController), 上面的大图 [imageUrl] 是轮播画着的那张横图 (竖封面裁的、要打码的给 null,
+ * 预览只用那一块的快照); 文字 [text] 是这一部 ([subjectId]) 的才用。[area] 现取那一块在窗口里的框 (轮播淡没时给空框, 不认); 点预览 = [onOpen]。
+ */
+@Composable
+internal fun TvCarouselCardMenuEntry(
+    subjectId: Int,
+    text: TvNativeHeroText?,
+    imageUrl: String?,
+    area: () -> Rect,
+    cornerPx: Float,
+    onOpen: () -> Unit,
+) {
+    if (!TvWallCardSystemMenu.enabled) return
+    val own = text?.takeIf { it.subjectId == subjectId }
+    TvWallCardSystemMenuEntry(
+        card = TvNativeCard(
+            imageUrl = imageUrl,
+            title = own?.title.orEmpty(),
+            subtitle = own?.meta?.joinToString("") { it.text }?.takeIf { it.isNotBlank() },
+            subjectId = subjectId,
+        ),
+        cover = area,
+        cornerPx = cornerPx,
+        onClick = onOpen,
+    )
+}

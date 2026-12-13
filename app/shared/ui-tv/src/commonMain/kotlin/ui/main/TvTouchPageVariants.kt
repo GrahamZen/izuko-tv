@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.main
 
+import me.him188.ani.app.navigation.LocalNavigator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,18 +52,24 @@ import me.him188.ani.app.ui.foundation.TvPageAdjustHost
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchTopBarStyle
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideTvScrollActivity
+import me.him188.ani.app.ui.foundation.tv.forTouchPhone
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.rememberTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.tvNavKeyInterceptor
 import me.him188.ani.app.ui.foundation.tv.tvTouchKeyboardMode
 import me.him188.ani.app.ui.foundation.tv.tvTouchRipple
 import me.him188.ani.app.ui.notice.TvAppUpdateHost
+import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
 import me.him188.ani.app.ui.notice.TvNoticeHost
 import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.settings.LocalSettingsScreenVariant
@@ -124,10 +131,14 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
     val adjustWindows = remember { TvAdjustWindows() }
     var showQuickMenu by remember { mutableStateOf(false) }
     CompositionLocalProvider(
+        // 根上挂的面板 (动作面板、系统顶栏 / 常驻条菜单开的「电视」页等) 不在导航页里, 也要能跳页
+        LocalNavigator provides aniNavigator,
         LocalTvBackLongPressHost provides backLongPress,
         LocalTvPageRefreshHost provides pageRefresh,
         LocalTvNavKeyTracker provides navKeys,
         LocalTvTouchInputEnabled provides true,
+        // iPhone: 有上游手机写法的弹窗照上游 (见 forTouchPhone)
+        LocalAniUiBehavior provides LocalAniUiBehavior.current.forTouchPhone(touchInput = true),
         // 键盘态下 M3 组件自带的焦点态层不画 (同安卓平板模式的根部)
         tvTouchRipple(true),
         LocalTvPageShuffleHost provides pageShuffle,
@@ -151,6 +162,12 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
                 TvPosterWallTheme { TvExplorationPage(state, modifier) }
             }
         },
+        // 手机的通知中心是页面导航里的一页 (电视、平板上是弹窗), 见 TouchPhoneNoticeRoute
+        LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
+        // 手机里打开电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
+        LocalTouchPhoneWebConsolePage provides { modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier) },
+        // 手机上上游页面与触屏设置顶栏的按钮画成同底栏的玻璃圆钮 (系统不画时, 见 TouchTopBarLeading)
+        LocalTouchTopBarStyle provides TouchPhoneGlassTopBarStyle,
         LocalSchedulePageVariant provides SchedulePageVariant { presentation, onRetry, modifier ->
             TvScheduleSlot(presentation, onRetry, onBack = { aniNavigator.popBackStack() }, modifier)
         },
@@ -188,11 +205,13 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, licenses, modifier ->
             TvDetailsTheme { TouchSettingsPage(vm, initialTab, licenses, remember { TvSettingsPlatform.None.withDebugConsole() }, modifier) }
         },
-    ) {
+    ) { TouchPhoneTheme { // 手机上页面与根上挂的弹窗同一套配色 (见 TouchPhoneTheme)
         // 动作面板顶上那张卡在没有会话时显示「接下来播放」, 它的目标由这条链算 (见 TvUpNextStore)
         LaunchedEffect(Unit) { TvUpNextStore.run() }
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
         TvSettingAdjustmentHost()
+        // 桌面图标长按的快捷操作、别处打开的 Bangumi 条目链接 (见 TouchPhoneDeepLinks)
+        TouchPhoneDeepLinkHost(aniNavigator)
         // 「标记看过后删除缓存」删了缓存时弹提示
         TvMarkedDoneCacheDeletionToasts()
         // 动作面板只在流程页以外开 (播放页、登录授权中途跳走会丢掉没做完的流程)
@@ -214,7 +233,14 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             runCatching { aniNavigator.backStack.lastOrNull() }.getOrNull() is NavRoutes.Main
         })
         LaunchedEffect(Unit) { TvNotices.startBubbles() }
-        if (showQuickMenu) {
+        // iPhone (iOS 26 起) 页面顶上那一行按钮交给系统画 (液态玻璃, 同底栏), 按最上面是哪一页同步, 见 TouchPhoneNativeTopBarHost
+        TouchPhoneNativeTopBarHost(aniNavigator)
+        // 没有系统底栏时 (iPad、iOS 26 以前的 iPhone) 长按海报卡与轮播出系统的菜单, 同 iOS 26 起的 iPhone (见 TouchPadCardMenuHost)
+        TouchPadCardMenuHost(aniNavigator, playbackEntry)
+        // 手机上是另画的一版 (正在播放、网络、控制台码, 见 TouchPhoneActionPanel.kt)
+        if (showQuickMenu && isTouchPhone()) {
+            TouchPhoneActionPanel(aniNavigator, playbackEntry, onDismissRequest = { showQuickMenu = false })
+        } else if (showQuickMenu) {
             TvQuickActionMenu(
                 navigator = aniNavigator,
                 playback = playbackEntry,
@@ -229,6 +255,7 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
                 },
                 onExitApp = {},
                 onDismissRequest = { showQuickMenu = false },
+                tvRemote = true,
             )
         }
         TvAdjustWindowHost(adjustWindows)
@@ -241,11 +268,16 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             CompositionLocalProvider(
                 LocalTvOpenActionPanel provides openActionPanel,
                 LocalAppUpdateViewModel provides appUpdate,
-            ) { content() }
+            ) {
+                // 手机上底栏画在应用外面一层, 推进来的页上照样在 (见 TouchPhoneChromeHost)
+                TouchPhoneChromeHost(aniNavigator, playbackEntry) { content() }
+            }
             TvAppUpdateHost(appUpdate, inPlayer = false)
             TouchFeedbackHost()
+            // iPhone 冷启动的开屏, 盖在最上面直到首屏好了 (见 TouchPhoneLaunchCover)
+            TouchPhoneLaunchCover(aniNavigator)
         }
-    }
+    } }
 }
 
 /** 触屏的详情页, 播放器内嵌的介绍页仍用遥控器版 [TvSubjectDetailsPageVariant]. */

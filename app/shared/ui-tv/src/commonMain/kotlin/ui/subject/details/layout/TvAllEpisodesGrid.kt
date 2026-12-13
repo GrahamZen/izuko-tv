@@ -25,12 +25,13 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 
 /**
  * 全部选集弹窗 ([TvAllEpisodesDialog]) 的选集网格: 剧照卡, 或一格一个集号 ([numbers]). 安卓上是原生网格 (TvNativeEpisodeGrid, 长番按住连翻也顺),
- * iOS 上画 Compose 版 ([TvAllEpisodesComposeGrid]).
+ * iOS 与安卓手机上画 Compose 版 ([TvAllEpisodesComposeGrid]).
  *
  * @param selectedIndex 焦点在网格外时选中、滚进来的那一格; 焦点送进网格时落在它上面.
  * @param touch 触屏: 格子不可聚焦, 点即播放, 长按开详情.
@@ -53,8 +54,8 @@ internal expect fun TvAllEpisodesGrid(
 )
 
 /**
- * [TvAllEpisodesGrid] 的 Compose 版 (iOS 用): 剧照卡同平板详情页的选集行 ([TvPadEpisodeCard]), 集号格同播放页选集面板 ([TvPadEpisodeNumberCell]);
- * 列数按宽排, 最小格宽与间距同原生版 (TvNativeEpisodeGrid, 两边改一处要同步). 换了样子或分段就滚到 [selectedIndex] 那一格 (它上面露一行),
+ * [TvAllEpisodesGrid] 的 Compose 版 (iOS 与安卓手机用): 剧照卡同平板详情页的选集行 ([TvPadEpisodeCard]), 集号格同播放页选集面板 ([TvPadEpisodeNumberCell]);
+ * 列数按宽排, 最小格宽与间距同原生版 (TvNativeEpisodeGrid, 两边改一处要同步); 手机上剧照卡固定两列. 换了样子或分段就滚到 [selectedIndex] 那一格 (它上面露一行),
  * 滚不完的那边渐隐.
  */
 @Composable
@@ -79,9 +80,18 @@ internal fun TvAllEpisodesComposeGrid(
         val span = snapshotFlow { gridState.layoutInfo.maxSpan }.first { it > 0 }
         gridState.scrollToItem(((selectedIndex / span) - 1).coerceAtLeast(0) * span)
     }
-    val gap = if (numbers) TV_ALL_EPISODES_COMPOSE_NUMBER_GAP else TV_ALL_EPISODES_COMPOSE_STILL_GAP
+    val phoneStills = !numbers && isTouchPhone()
+    val gap = when {
+        numbers -> TV_ALL_EPISODES_COMPOSE_NUMBER_GAP
+        phoneStills -> TV_ALL_EPISODES_COMPOSE_PHONE_STILL_GAP
+        else -> TV_ALL_EPISODES_COMPOSE_STILL_GAP
+    }
     LazyVerticalGrid(
-        GridCells.Adaptive(if (numbers) TV_PAD_EPISODE_NUMBER_MIN_WIDTH else TV_ALL_EPISODES_COMPOSE_STILL_MIN_WIDTH),
+        when {
+            numbers -> GridCells.Adaptive(TV_PAD_EPISODE_NUMBER_MIN_WIDTH)
+            phoneStills -> GridCells.Fixed(2)
+            else -> GridCells.Adaptive(TV_ALL_EPISODES_COMPOSE_STILL_MIN_WIDTH)
+        },
         modifier.aniVerticalScrollFade(gridState),
         state = gridState,
         horizontalArrangement = Arrangement.spacedBy(gap),
@@ -123,6 +133,9 @@ private const val TV_ALL_EPISODES_COMPOSE_STILL_RATIO = 16f / 9f
 /** 剧照卡最窄多宽、卡距 (同原生版). */
 private val TV_ALL_EPISODES_COMPOSE_STILL_MIN_WIDTH = 180.dp
 private val TV_ALL_EPISODES_COMPOSE_STILL_GAP = 16.dp
+
+/** 手机上两列剧照卡的卡距。 */
+private val TV_ALL_EPISODES_COMPOSE_PHONE_STILL_GAP = 10.dp
 
 /** 集号格的间距 (同原生版). */
 private val TV_ALL_EPISODES_COMPOSE_NUMBER_GAP = 10.dp

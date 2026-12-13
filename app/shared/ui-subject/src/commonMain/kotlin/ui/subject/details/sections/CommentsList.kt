@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,7 +59,8 @@ import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.rating.FiveRatingStars
 
 /**
- * 评论弹窗 ([CommentsGridDialog]) 的内容: 两列瀑布流 (每列各排各的, 左右不按行对齐), 同一列里条与条之间一道细线, 左右比标题多缩进 [COMMENTS_LIST_SIDE_INSET].
+ * 评论弹窗 ([CommentsGridDialog]) 的内容: 列表宽满 [COMMENTS_TWO_COLUMN_MIN_WIDTH] 时两列瀑布流 (每列各排各的, 左右不按行对齐), 窄了 (如平板竖屏的面板) 一列;
+ * 同一列里条与条之间一道细线, 左右比标题多缩进 [COMMENTS_LIST_SIDE_INSET].
  * 一条: 头像 + 昵称 / 日期竖排、评分星靠右 (与头像那一块竖直居中), 正文在下面, 折叠时最多 [COMMENT_COLLAPSED_MAX_LINES] 行, 点一下 (确认键) 展开 / 收起全文.
  * 富文本图片 / 贴纸略过 (与播放器评论面板一致).
  *
@@ -76,29 +78,32 @@ internal fun CommentsList(
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = COMMENTS_DIVIDER_ALPHA)
     val gridState = rememberLazyStaggeredGridState()
     ProvideScrollFadeFocusMargin {
-        LazyVerticalStaggeredGrid(
-            StaggeredGridCells.Fixed(COMMENTS_COLUMNS),
-            modifier.aniVerticalScrollFade({ gridState.canScrollBackward }, { gridState.canScrollForward }),
-            state = gridState,
-            contentPadding = PaddingValues(horizontal = COMMENTS_LIST_SIDE_INSET),
-            horizontalArrangement = Arrangement.spacedBy(COMMENTS_COLUMN_GAP),
-        ) {
-            items(
-                comments.itemCount,
-                key = comments.itemKey(),
-                contentType = comments.itemContentType(),
-            ) { index ->
-                comments[index]?.let { comment ->
-                    Column {
-                        // 每列的第一条上面不画线: 头几条依次排在各列顶上
-                        if (index >= COMMENTS_COLUMNS) {
-                            HorizontalDivider(Modifier.padding(horizontal = COMMENT_ITEM_PADDING), color = dividerColor)
+        BoxWithConstraints(modifier) {
+            val columns = if (maxWidth >= COMMENTS_TWO_COLUMN_MIN_WIDTH) COMMENTS_COLUMNS else 1
+            LazyVerticalStaggeredGrid(
+                StaggeredGridCells.Fixed(columns),
+                Modifier.aniVerticalScrollFade({ gridState.canScrollBackward }, { gridState.canScrollForward }),
+                state = gridState,
+                contentPadding = PaddingValues(horizontal = COMMENTS_LIST_SIDE_INSET),
+                horizontalArrangement = Arrangement.spacedBy(COMMENTS_COLUMN_GAP),
+            ) {
+                items(
+                    comments.itemCount,
+                    key = comments.itemKey(),
+                    contentType = comments.itemContentType(),
+                ) { index ->
+                    comments[index]?.let { comment ->
+                        Column {
+                            // 每列的第一条上面不画线: 头几条依次排在各列顶上
+                            if (index >= columns) {
+                                HorizontalDivider(Modifier.padding(horizontal = COMMENT_ITEM_PADDING), color = dividerColor)
+                            }
+                            CommentListItem(
+                                comment,
+                                showRating = showRating,
+                                modifier = if (index == initialFocusIndex) initialFocus else Modifier,
+                            )
                         }
-                        CommentListItem(
-                            comment,
-                            showRating = showRating,
-                            modifier = if (index == initialFocusIndex) initialFocus else Modifier,
-                        )
                     }
                 }
             }
@@ -240,8 +245,9 @@ fun commentListTextStyles(): CommentListTextStyles {
 
 // 下面的尺寸 Compose 版与电视原生版共用
 
-/** 几列, 列与列之间空多宽. */
+/** 几列, 列与列之间空多宽; 列表宽满 [COMMENTS_TWO_COLUMN_MIN_WIDTH] 才排两列, 窄了一列. */
 const val COMMENTS_COLUMNS = 2
+val COMMENTS_TWO_COLUMN_MIN_WIDTH = 600.dp
 val COMMENTS_COLUMN_GAP = 24.dp
 
 /** 列表左右比标题行多缩进多少. */

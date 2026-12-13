@@ -41,6 +41,8 @@ import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subject.details.layout.TvPadDetailsBackdrop
 import me.him188.ani.app.ui.subject.details.layout.tvPadPlayerBackdropBlur
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.main.touchPhoneTopInset
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -86,7 +88,7 @@ internal val TABLET_SIDE_MAX_WIDTH = 460.dp
  *
  * - 全屏: 视频铺满; 抽屉开着 ([sideOpen]) 时侧边槽铺满整屏 ([TabletSideMode.DRAWER]).
  * - 横屏分栏: 右栏宽 = 屏宽 × [TABLET_SIDE_FRACTION] (夹在 [sideMinPx]..[sideMaxPx], 且不超过半屏), 左边视频按 16:9 贴顶, 下面是这一部的信息.
- * - 竖屏分栏: 视频整屏宽贴顶, 下面是这一部的信息; 面板开着时盖住视频下面那一块.
+ * - 竖屏分栏: 视频整屏宽贴顶 (让开 [topInset]), 下面是这一部的信息; 面板开着时盖住视频下面那一块.
  */
 internal fun tabletPlayerGeometry(
     width: Int,
@@ -95,6 +97,8 @@ internal fun tabletPlayerGeometry(
     sideMaxPx: Int,
     fullScreen: Boolean,
     sideOpen: Boolean,
+    /** 竖屏分栏时视频上面让开的高: 手机的状态栏与灵动岛 (见 touchPhoneTopInset); 平板是 0, 状态栏只压着视频顶上那一条. */
+    topInset: Int = 0,
 ): TabletPlayerGeometry {
     val full = IntRect(0, 0, width, height)
     val landscape = width >= height
@@ -130,10 +134,10 @@ internal fun tabletPlayerGeometry(
             panelWidth = sideWidth,
         )
     }
-    val playerHeight = width * 9 / 16
-    val belowRect = IntRect(0, playerHeight, width, height)
+    val playerBottom = topInset + width * 9 / 16
+    val belowRect = IntRect(0, playerBottom, width, height)
     return TabletPlayerGeometry(
-        player = IntRect(0, 0, width, playerHeight),
+        player = IntRect(0, topInset, width, playerBottom),
         below = belowRect,
         side = if (sideOpen) belowRect else null,
         sideMode = TabletSideMode.SHEET,
@@ -179,6 +183,8 @@ internal fun TabletPlayerFrame(
                     sideMaxPx = with(density) { TABLET_SIDE_MAX_WIDTH.roundToPx() },
                     fullScreen = fullScreen,
                     sideOpen = state.shownPanel != null && !pictureInPicture,
+                    // 手机竖屏: 视频从状态栏与灵动岛下面开始
+                    topInset = if (isTouchPhone()) with(density) { touchPhoneTopInset().roundToPx() } else 0,
                 )
                 // 竖屏开着面板时面板占的就是这一块: 这一块藏起来 (还在组合里, 滚动位置不丢), 面板不铺底, 透出整页的模糊底 (同横屏右栏)
                 val belowCovered = geometry.sideMode == TabletSideMode.SHEET && geometry.side != null

@@ -226,6 +226,72 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
         sharesVersion++
     }
 
+    TabletShareAddFrame(
+        text = text,
+        onTextChange = { text = it },
+        busy = busy,
+        message = message,
+        outcomes = outcomes.map { outcome ->
+            val inspection = outcome.inspection
+            // 当前这一集认出来了列它 (几个版本); 没认出列全部视频给用户挑
+            val files = inspection?.currentFiles?.ifEmpty { inspection.files }.orEmpty()
+            TabletShareOutcomeView(
+                title = inspection?.title?.ifBlank { null } ?: outcome.link.shareId,
+                message = outcome.message,
+                ok = inspection != null && inspection.episodes.isNotEmpty(),
+                files = files.take(MAX_LISTED_FILES).map { file ->
+                    TabletShareFileRow(
+                        name = file.fileName,
+                        meta = listOfNotNull(file.folders.lastOrNull(), file.size.takeIf { it > 0 }?.bytes?.toString()).joinToString(" · "),
+                        onPlay = { play(outcome, file) },
+                    )
+                },
+                moreFiles = (files.size - MAX_LISTED_FILES).coerceAtLeast(0),
+            )
+        },
+        shares = shares.map { row ->
+            TabletAddedShareRow(title = row.title, note = row.note, driveName = row.driveName, onDelete = { delete(row) })
+        },
+        onAdd = ::add,
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+/** 一个链接打开的结果: 认出了剧集的已经记下; [inspection] 为 null 时打不开. */
+private class ShareOutcome(val driveId: String, val link: DriveShareLink, val message: String, val inspection: DriveShareInspection? = null)
+
+private class AddedShareRow(val driveId: String, val driveName: String, val shareId: String, val title: String, val note: String?)
+
+/** 分享里的一个视频: 名字、所在文件夹与大小 ([meta], 空 = 不写), 「播这个」. */
+internal class TabletShareFileRow(val name: String, val meta: String, val onPlay: () -> Unit)
+
+/** 一个链接打开的结果: [ok] = 认出了剧集 (已经记下); [files] 是列出来给人挑的视频, 另有 [moreFiles] 个没列. */
+internal class TabletShareOutcomeView(
+    val title: String,
+    val message: String,
+    val ok: Boolean,
+    val files: List<TabletShareFileRow>,
+    val moreFiles: Int,
+)
+
+/** 这部番已添加的一个分享; [note] 是最近一次打开出的问题 (红字), 没问题时写 [driveName]. */
+internal class TabletAddedShareRow(val title: String, val note: String?, val driveName: String, val onDelete: () -> Unit)
+
+/**
+ * 「添加网盘分享」的界面 (本机的见 [TabletShareAddDialog], 遥控电视时同一个界面加到电视上, 见 remote 下的 TvRemoteShareAddDialog):
+ * 说明、贴链接的框与「添加」, [message] 是这次添加的结果, [outcomes] 每个链接一张卡片, 下面是已添加的分享 ([shares], 能删).
+ */
+@Composable
+internal fun TabletShareAddFrame(
+    text: String,
+    onTextChange: (String) -> Unit,
+    busy: Boolean,
+    message: String?,
+    outcomes: List<TabletShareOutcomeView>,
+    shares: List<TabletAddedShareRow>,
+    onAdd: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
     AniCenteredPanelDialog(
         onDismissRequest = onDismissRequest,
         title = {
@@ -249,7 +315,7 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
             )
             OutlinedTextField(
                 text,
-                { text = it },
+                onTextChange,
                 Modifier.fillMaxWidth().heightIn(min = 96.dp),
                 placeholder = { Text(stringResource(Lang.tablet_drive_share_placeholder)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
@@ -261,12 +327,12 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Button(onClick = { add() }, enabled = !busy && text.isNotBlank()) {
+                Button(onClick = onAdd, enabled = !busy && text.isNotBlank()) {
                     Text(stringResource(Lang.tablet_drive_share_add_button))
                 }
             }
             for (outcome in outcomes) {
-                ShareOutcomeCard(outcome, enabled = !busy, onPlay = { play(outcome, it) })
+                ShareOutcomeCard(outcome, enabled = !busy)
             }
             if (shares.isNotEmpty()) {
                 HorizontalDivider()
@@ -281,7 +347,7 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
                                 color = if (row.note != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        TextButton(onClick = { delete(row) }, enabled = !busy) {
+                        TextButton(onClick = row.onDelete, enabled = !busy) {
                             Text(stringResource(Lang.tablet_drive_share_delete), color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -291,50 +357,34 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
     }
 }
 
-/** 一个链接打开的结果: 认出了剧集的已经记下; [inspection] 为 null 时打不开. */
-private class ShareOutcome(val driveId: String, val link: DriveShareLink, val message: String, val inspection: DriveShareInspection? = null)
-
-private class AddedShareRow(val driveId: String, val driveName: String, val shareId: String, val title: String, val note: String?)
-
 @Composable
-private fun ShareOutcomeCard(outcome: ShareOutcome, enabled: Boolean, onPlay: (DriveShareFileInfo) -> Unit) {
-    val inspection = outcome.inspection
-    val ok = inspection != null && inspection.episodes.isNotEmpty()
+private fun ShareOutcomeCard(outcome: TabletShareOutcomeView, enabled: Boolean) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            inspection?.title?.ifBlank { null } ?: outcome.link.shareId,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(outcome.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             outcome.message,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (outcome.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (inspection == null) return@Column
-        // 当前这一集认出来了列它 (几个版本); 没认出列全部视频给用户挑
-        val files = inspection.currentFiles.ifEmpty { inspection.files }
-        for (file in files.take(MAX_LISTED_FILES)) {
+        for (file in outcome.files) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(file.fileName, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val meta = listOfNotNull(file.folders.lastOrNull(), file.size.takeIf { it > 0 }?.bytes?.toString()).joinToString(" · ")
-                    if (meta.isNotEmpty()) {
-                        Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (file.meta.isNotEmpty()) {
+                        Text(file.meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                TextButton(onClick = { onPlay(file) }, enabled = enabled) { Text(stringResource(Lang.tablet_drive_play_this)) }
+                TextButton(onClick = file.onPlay, enabled = enabled) { Text(stringResource(Lang.tablet_drive_play_this)) }
             }
         }
-        if (files.size > MAX_LISTED_FILES) {
+        if (outcome.moreFiles > 0) {
             Text(
-                stringResource(Lang.tablet_drive_share_more_files, files.size - MAX_LISTED_FILES),
+                stringResource(Lang.tablet_drive_share_more_files, outcome.moreFiles),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

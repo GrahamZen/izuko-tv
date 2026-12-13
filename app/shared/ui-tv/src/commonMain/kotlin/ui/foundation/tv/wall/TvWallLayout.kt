@@ -85,19 +85,22 @@ internal fun Modifier.tvWallBlankTap(enabled: Boolean, onBlankTap: (Offset) -> U
 
 /**
  * 触屏上的左右滑一下翻一项 (同原生的 TvNativeHorizontalSwipe): 按下落在 [area] 里 (本层坐标), 先横着越过 touch slop 且横向占优才接管 ——
- * 之后的事件在祖先这一遍就消费掉, 里面的列表不滚、按钮不点; 先竖着越过的整个手势放给里面. 画面不跟手指动: 松手时横向位移过
+ * 之后的事件在祖先这一遍就消费掉, 里面的列表不滚、按钮不点; 先竖着越过的整个手势放给里面. 松手时横向位移过
  * [TV_WALL_SWIPE_DISTANCE_DP] 或横向速度过 [TV_WALL_SWIPE_VELOCITY_DP] (方向与位移一致) 就翻一项 (左滑 +1, 右滑 −1), 过渡由页面自己播.
- * [enabled] 为 false (电视) 时原样返回.
+ * 画面跟不跟手指由调用方定: 给了 [onDrag] 就在接管之后每次移动报横向位移 (px, 往左为负), 手势结束 (松手或被打断) 报 null ——
+ * 松手翻页时与 [onSwipe] 在同一帧里先后报. [enabled] 为 false (电视) 时原样返回.
  */
 @Composable
 internal fun Modifier.tvWallHorizontalSwipe(
     enabled: Boolean,
     area: (Offset) -> Boolean,
     onSwipe: (delta: Int) -> Unit,
+    onDrag: ((dx: Float?) -> Unit)? = null,
 ): Modifier {
     if (!enabled) return this
     val currentArea by rememberUpdatedState(area)
     val currentSwipe by rememberUpdatedState(onSwipe)
+    val currentDrag by rememberUpdatedState(onDrag)
     return pointerInput(Unit) {
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
@@ -120,7 +123,10 @@ internal fun Modifier.tvWallHorizontalSwipe(
                         TvWallSwipeClaim.Undecided -> {}
                     }
                 }
-                if (claimed) change.consume()
+                if (claimed) {
+                    change.consume()
+                    currentDrag?.invoke(dx)
+                }
                 if (change.changedToUpIgnoreConsumed() || !change.pressed) {
                     if (claimed) {
                         val step = tvWallSwipeStep(dx, tracker.calculateVelocity().x, density)
@@ -129,6 +135,7 @@ internal fun Modifier.tvWallHorizontalSwipe(
                     break
                 }
             }
+            if (claimed) currentDrag?.invoke(null)
         }
     }
 }

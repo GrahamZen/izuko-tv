@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.notice
 
 import androidx.compose.runtime.Composable
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.whatsnew.TvWhatsNew
 
 internal actual val tvPlatformNoticeKinds: List<TvNoticeKind>
@@ -29,7 +30,12 @@ internal actual fun TvNoticePlatformBody(
     refreshUi: @Composable () -> TvNoticeRefreshUi,
     onRefresh: () -> Unit,
 ) {
-    TvNoticeNativeBody(items, state, tabs, onAction, onRead, onSelectTab, refreshUi = refreshUi, onRefresh = onRefresh)
+    // 手机 (isTouchPhone): 画 Compose 版 (同 iOS), 列表与说明分两级
+    if (isTouchPhone()) {
+        TvNoticeDialogBody(items, state, tabs, onAction, onRead, onSelectTab, onDismiss, refreshUi = refreshUi, onRefresh = onRefresh)
+    } else {
+        TvNoticeNativeBody(items, state, tabs, onAction, onRead, onSelectTab, refreshUi = refreshUi, onRefresh = onRefresh)
+    }
 }
 
 @Composable

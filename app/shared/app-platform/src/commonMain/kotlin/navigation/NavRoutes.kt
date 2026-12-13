@@ -119,6 +119,19 @@ sealed class NavRoutes : NavKey {
      */
     @Serializable
     data object TvOnboarding : NavRoutes()
+
+    /**
+     * 手机: 通知中心 (电视与平板上是弹窗). 页面实现在 ui-tv, 经 `LocalTouchPhoneNoticesPage` 注入; 开关跟着通知的打开状态 (见 TouchPhoneNoticeRoute).
+     */
+    @Serializable
+    data object Notices : NavRoutes()
+
+    /**
+     * 手机: 当前连着的那台电视的 Web 控制台, 在应用里打开 (网页由电视提供, 地址与 token 取自手机记着的那台). 页面实现在 ui-tv,
+     * 经 `LocalTouchPhoneWebConsolePage` 注入.
+     */
+    @Serializable
+    data object TvWebConsole : NavRoutes()
 }
 
 /** Explicit entry identity; a person's asynchronously loaded careers never change their route. */

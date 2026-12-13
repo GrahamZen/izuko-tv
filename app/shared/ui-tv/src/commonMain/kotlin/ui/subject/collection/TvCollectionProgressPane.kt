@@ -47,14 +47,12 @@ import me.him188.ani.app.tools.WeekFormatter
 import me.him188.ani.app.ui.foundation.focus.TV_TRANSIT_ANCHOR_SIZE
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_FADE_DISTANCE
 import me.him188.ani.app.ui.foundation.tv.TV_GRID_START_BLEED
-import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PORTRAIT_CARD_COVER_RATIO
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BOTTOM_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_CARD_FOCUS_STYLE
@@ -77,6 +75,8 @@ import me.him188.ani.app.ui.foundation.tv.tvPosterWallSecondaryLabelAlpha
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.collection_tv_progress_empty
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.app.ui.search.LoadErrorCard
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
@@ -362,9 +362,9 @@ internal fun TvCollectionProgressPane(
     if (sections != null && sections.isEmpty()) {
         Box(
             Modifier.fillMaxSize().padding(
-                start = TvNavigationRailDefaults.CollapsedWidth + TV_COLLECTION_START_PAD,
+                start = tvRailInset() + TV_COLLECTION_START_PAD,
                 top = layout.listTop,
-                end = TV_PAGE_END_PAD,
+                end = tvPageEndPad(),
                 bottom = 48.dp,
             ),
             contentAlignment = Alignment.Center,
@@ -394,7 +394,7 @@ internal class TvCollectionProgressLayout(val metrics: TvNativeExploreMetrics, v
 @Composable
 internal fun tvCollectionProgressLayout(): TvCollectionProgressLayout {
     val density = LocalDensity.current
-    val railWidth = TvNavigationRailDefaults.CollapsedWidth
+    val railWidth = tvRailInset()
     val windowSize = LocalWindowInfo.current.containerSize
     val pageWidth = with(density) { if (windowSize.width > 0) windowSize.width.toDp() else 960.dp } - railWidth
     val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp }
@@ -428,7 +428,7 @@ internal fun tvCollectionProgressLayout(): TvCollectionProgressLayout {
             heroHeaderTopPx = wall.gridTopPx + wall.grid.heroLinePx - listTopPx - headerPx,
             // 行首停靠线 = 网格第一列的左缘 (原生视图从屏幕左缘画起, 越过停靠线的卡从侧边栏底下滑出屏)
             rowStartPx = (railWidth + TV_GRID_START_BLEED).roundToPx(),
-            endPadPx = TV_PAGE_END_PAD.roundToPx(),
+            endPadPx = tvPageEndPad().roundToPx(),
             fadeDistancePx = TV_CARD_FADE_DISTANCE.toPx(),
             // 没有轮播; 背景图与 hero 文字画在网格页里 (几何取网格的), 下面几项不用
             carouselBottomPx = 0f,

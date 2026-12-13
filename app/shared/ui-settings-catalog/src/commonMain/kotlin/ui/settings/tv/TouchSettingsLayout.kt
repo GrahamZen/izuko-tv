@@ -9,6 +9,10 @@
 
 package me.him188.ani.app.ui.settings.tv
 
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -36,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
@@ -57,6 +62,7 @@ import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Checkbox
@@ -69,7 +75,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import me.him188.ani.app.ui.foundation.tv.TouchSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -99,6 +105,7 @@ import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings
 import me.him188.ani.app.ui.lang.settings_media_source_done
+import me.him188.ani.app.ui.lang.touch_settings_close
 import me.him188.ani.app.ui.settings.rendering.P2p
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -146,8 +153,10 @@ internal fun TouchSettingsLayout(
                 )
             }
 
+            // 窄屏进了一类以后右上角一颗关闭: 直接退出整个设置, 不用一层层返回
             inCategory -> TouchSettingsDetail(
                 content, state, showBack = true, onBack = { if (!state.backInRight()) inCategory = false },
+                onClose = navigator::popBackStack,
                 embedded = embeddedHere, paneColor = AniThemeDefaults.pageContentBackgroundColor,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -179,11 +188,15 @@ private fun TouchSettingsRail(
             navigationIcon = { BackNavigationIconButton(onBack) },
             colors = AniThemeDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
+        val listState = rememberLazyListState()
+        TouchPhoneStatusBarScrollToTop(listState)
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
+            state = listState,
             contentPadding = PaddingValues(
                 start = 12.dp, end = 12.dp,
-                bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 16.dp,
+                // 手机上让开底栏 (设置页上照样在, 见 LocalTouchPhoneBarInset; 它已含底下的系统区域)
+                bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 16.dp,
             ),
         ) {
             items(content.rail, key = { it.id }) { row ->
@@ -218,6 +231,7 @@ private fun TouchSettingsDetail(
     state: TvSettingsState,
     showBack: Boolean,
     onBack: () -> Unit,
+    onClose: (() -> Unit)? = null,
     embedded: TouchSettingsEmbedded?,
     paneColor: Color,
     modifier: Modifier = Modifier,
@@ -233,6 +247,15 @@ private fun TouchSettingsDetail(
         AniTopAppBar(
             title = { AniTopAppBarDefaults.Title(screen.title ?: categoryTitle) },
             navigationIcon = { if (showBack) BackNavigationIconButton(onBack) },
+            actions = {
+                if (onClose != null) {
+                    val closeLabel = stringResource(Lang.touch_settings_close)
+                    // 手机上照 iOS 画 (iOS 26 起交给系统顶栏), 见 TouchTopBarActions
+                    TouchTopBarActions(listOf(TouchTopBarAction("close", Icons.Rounded.Close, closeLabel, onClick = onClose))) {
+                        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = closeLabel) }
+                    }
+                }
+            },
             colors = AniThemeDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
         // 进了单选 / 排序: 这一项的说明 (各选项共用的那段) 写在最上面
@@ -241,11 +264,14 @@ private fun TouchSettingsDetail(
         }?.takeIf { it.isNotEmpty() }
         key(screen.key) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                TouchPhoneStatusBarScrollToTop(listState)
                 LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 8.dp, end = 8.dp,
-                        bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 24.dp,
+                        bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 24.dp,
                     ),
                 ) {
                     screenDescription?.let { description ->
@@ -362,7 +388,7 @@ private fun TouchSettingsRowView(
         leadingContent = touchSettingsRowLeading(row, info),
         trailingContent = {
             when {
-                row.toggle != null -> Switch(checked = row.toggle == true, onCheckedChange = { onClick() })
+                row.toggle != null -> TouchSwitch(checked = row.toggle == true, onCheckedChange = { onClick() })
                 sorted -> Checkbox(checked = row.checked, onCheckedChange = { onClick() })
                 row.kind == TvSettingsRowKind.Option -> if (row.checked) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

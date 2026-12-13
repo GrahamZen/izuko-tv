@@ -37,12 +37,13 @@ fun TvNativeWallBackdropTarget.withNsfw(nsfw: NsfwPolicy): TvNativeWallBackdropT
     return if (sharp && nsfw.blurs(id)) copy(sharp = false) else this
 }
 
-/** hero 的背景按设置打码: 背景大图解成小图糊掉, 整屏模糊背景不对焦变清晰. */
+/** hero 的背景按设置打码: 背景大图与竖版封面解成小图糊掉, 整屏模糊背景不对焦变清晰. */
 fun TvNativeHeroSource.withNsfw(nsfw: NsfwPolicy): TvNativeHeroSource {
-    val id = backdrop?.subjectId ?: wall?.subjectId ?: return this
+    val id = backdrop?.subjectId ?: wall?.subjectId ?: cover?.subjectId ?: return this
     if (!nsfw.blurs(id)) return this
     return copy(
         backdrop = backdrop?.let { if (it.obscure) it else it.copy(obscure = true) },
         wall = wall?.withNsfw(nsfw),
+        cover = cover?.let { if (it.obscure) it else it.copy(obscure = true) },
     )
 }

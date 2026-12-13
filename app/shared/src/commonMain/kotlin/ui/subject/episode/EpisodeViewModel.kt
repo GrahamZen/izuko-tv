@@ -163,6 +163,7 @@ import me.him188.ani.app.domain.player.extension.UserResumedSources
 import me.him188.ani.app.domain.settings.GetDanmakuRegexFilterListFlowUseCase
 import me.him188.ani.app.domain.together.TogetherPlayerExtension
 import me.him188.ani.app.domain.together.playbackAutomationSuppressed
+import me.him188.ani.app.domain.tvremote.TvRemoteSession
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsUseCase
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.EpisodeNavigationGuardRegistry
@@ -386,7 +387,9 @@ open class EpisodeViewModel(
 
     private val tasker = SingleTaskExecutor(backgroundScope.coroutineContext)
 
-    val player: MediampPlayer = playerStateFactory
+    private val tvRemote = TvRemoteSession.open(koin, backgroundScope.coroutineContext, subjectId) // 手机遥控电视: 播放器接电视
+
+    val player: MediampPlayer = tvRemote?.player ?: playerStateFactory
         .create(context, backgroundScope.coroutineContext)
         .apply {
             if (!isMpv()) return@apply
@@ -500,7 +503,7 @@ open class EpisodeViewModel(
     @OptIn(UnsafeEpisodeSessionApi::class)
     protected val fetchPlayState = EpisodeFetchSelectPlayState(
         subjectId, initialEpisodeId, player, backgroundScope,
-        extensions = listOf(
+        extensions = tvRemote?.extensions(playbackSpeedOverride) ?: listOf(
             AnalyticsExtension,
             EpisodeExitAnalyticsExtension,
             MediaFetchAnalyticsExtension,
@@ -545,6 +548,7 @@ open class EpisodeViewModel(
                 return withContext(Dispatchers.Main) { this@EpisodeViewModel.isFullscreen }
             }
         },
+        createFetchSession = tvRemote?.let { it::emptyFetchSession },
     )
 
     val mediaResolver: MediaResolver get() = fetchPlayState.playerSession.mediaResolver
