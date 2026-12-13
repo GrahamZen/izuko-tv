@@ -93,7 +93,7 @@ import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.adaptive.AniTopAppBar
 import me.him188.ani.app.ui.adaptive.AniTopAppBarDefaults
 import me.him188.ani.app.ui.foundation.lan.QrCodeImage
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
 import me.him188.ani.app.ui.lang.Lang
@@ -125,7 +125,7 @@ internal fun TouchSettingsLayout(
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val wide = maxWidth >= TOUCH_SETTINGS_TWO_PANE_MIN_WIDTH
         var inCategory by rememberSaveable { mutableStateOf(openedAtCategory) }
-        BackHandler(enabled = drilled || (!wide && inCategory)) {
+        BackHandlerWithGesture(enabled = drilled || (!wide && inCategory)) {
             if (!state.backInRight()) inCategory = false
         }
         when {
@@ -210,7 +210,7 @@ private fun TouchSettingsRail(
 
 /**
  * 右栏: 这一屏的设置项. 点一行 = 电视上按确定 ([TvSettingsState.onRowClicked]), 同时选中它 —— 选中的行起它的焦点任务 (如网盘扫码登录要码)、
- * 画它的二维码与会话; 可挪顺序的行长按进入挪动, 用上下箭头挪. [embedded] 画在设置项上面, [paneColor] 是这一栏的底色.
+ * 画它的二维码与会话; 可挪顺序的行长按进入挪动, 用上下箭头挪. [embedded] 嵌在设置项上面 (见 [TouchSettingsEmbedded]), [paneColor] 是这一栏的底色.
  */
 @Composable
 private fun TouchSettingsDetail(
@@ -259,7 +259,7 @@ private fun TouchSettingsDetail(
                         }
                     }
                     embedded?.let { item(key = "embedded") { it.content(paneColor) } }
-                    items(screen.rows, key = { it.id }) { row ->
+                    items(if (embedded?.replacesRows == true) emptyList() else screen.rows, key = { it.id }) { row ->
                         val info = content.info[row.id]
                         val group = row.moveGroup
                         TouchSettingsRowView(
@@ -295,12 +295,14 @@ private fun TouchSettingsDetail(
 }
 
 /**
- * 某一类的右栏嵌一整块别的设置页的内容 (画在这一类剩下的设置项上面, 只在这一类的第一屏), 见 [TouchSettingsPage].
+ * 某一类的右栏嵌一整块别的设置页的内容 (只在这一类的第一屏), 见 [TouchSettingsPage].
  * [content] 的参数是右栏底色; [bottomBar] 贴在右栏底部 (如多选时的操作条).
+ * 画在这一类剩下的设置项上面; [replacesRows] 时这一类在清单里的设置项不画 (这一块已经全有).
  */
 internal class TouchSettingsEmbedded(
     val content: @Composable (paneColor: Color) -> Unit,
     val bottomBar: @Composable BoxScope.() -> Unit = {},
+    val replacesRows: Boolean = false,
 )
 
 /**

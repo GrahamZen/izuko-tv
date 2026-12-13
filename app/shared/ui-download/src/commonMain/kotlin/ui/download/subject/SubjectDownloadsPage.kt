@@ -38,7 +38,7 @@ import me.him188.ani.app.ui.download.components.DownloadItem
 import me.him188.ani.app.ui.download.components.DownloadSelectionFloatingToolbar
 import me.him188.ani.app.ui.download.components.DownloadSelectionState
 import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_management_deselect_all
 import me.him188.ani.app.ui.lang.cache_management_exit_selection
@@ -68,7 +68,7 @@ fun SubjectDownloadsPage(
             else selection.overrideSelected(remaining)
         }
     }
-    BackHandler(selection.inSelection) { selection.clear() }
+    BackHandlerWithGesture(selection.inSelection) { selection.clear() }
     var pendingDeleteIds by remember { mutableStateOf<Set<String>?>(null) }
     pendingDeleteIds?.let { ids ->
         DeleteActionDialog(

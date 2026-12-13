@@ -88,6 +88,7 @@ import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.rememberAsyncHandler
 import me.him188.ani.app.ui.foundation.rememberCurrentTopAppBarContainerColor
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
@@ -199,7 +200,7 @@ fun PlaybackHistoryScreen(
         selectedEpisodeIds = selectedEpisodeIds.filterTo(mutableSetOf()) { it in validIds }
     }
 
-    BackHandler(inSelection) {
+    BackHandlerWithGesture(inSelection) {
         selectionMode = false
         selectedEpisodeIds = emptySet()
     }

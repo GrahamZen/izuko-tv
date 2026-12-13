@@ -104,6 +104,7 @@ import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.getIcon
 import me.him188.ani.app.navigation.getText
+import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
@@ -117,6 +118,7 @@ import me.him188.ani.app.ui.lang.notification_title
 import me.him188.ani.app.ui.lang.playback_session_now_playing
 import me.him188.ani.app.ui.lang.settings
 import me.him188.ani.app.ui.user.SelfInfoUiState
+import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
 
 /** TV 可展开左侧导航栏的默认尺寸. */
@@ -562,10 +564,12 @@ fun TvNavigationSideRail(
 /**
  * 触屏上左上角的「返回」(没有返回键; 侧边栏的 onBack、没有侧边栏的页面自己摆): 与侧边栏条目同一个图标方块, 点了有涟漪, 不拿焦点.
  * 钉在左上角 (安全区之下 [TV_RAIL_BACK_TOP], 左边与侧边栏图标同一条线), 不放进侧边栏居中的那一列: 返回在哪一页都在同一个地方,
- * 放在铺满的 Box 里时按左上角对齐.
+ * 与 iPad 上各应用的返回一致. 放在铺满的 Box 里时按左上角对齐.
  */
 @Composable
 internal fun TvTouchBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    // iOS 上照 iOS 的写法 (圆形半透明底上的「‹」, 见 TvIosBackButton.kt)
+    if (LocalPlatform.current.isIos()) return TvIosBackButton(onBack, modifier)
     TvRailGlyphBox(
         focused = false,
         icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -579,13 +583,13 @@ internal fun TvTouchBackButton(onBack: () -> Unit, modifier: Modifier = Modifier
 }
 
 /** 左上角「返回」离屏幕左缘多远. */
-private val TV_TOUCH_BACK_START = 16.dp
+internal val TV_TOUCH_BACK_START = 16.dp
 
 /** 左上角「返回」的右缘离屏幕左缘多远: 同一高度上的东西 (新番时间表的日期行) 从这里往右让开. */
 internal val TV_TOUCH_BACK_END: Dp get() = TV_TOUCH_BACK_START + TV_RAIL_ITEM_SIZE
 
 /** 左上角「返回」离屏幕上缘 (安全区之下) 多远. */
-private val TV_RAIL_BACK_TOP = 24.dp
+internal val TV_RAIL_BACK_TOP = 24.dp
 
 /** 有左上角「返回」时整列至少让开这么多 (返回本身 + 上下留白), 见 topReserve. */
 private val TV_RAIL_BACK_RESERVE: Dp get() = TV_RAIL_BACK_TOP + TV_RAIL_ITEM_SIZE + 24.dp

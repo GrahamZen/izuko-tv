@@ -15,16 +15,21 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,9 +45,12 @@ import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
+import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_mediasource_cancel
+import me.him188.ani.app.ui.settings.LegacySettingsSection
+import me.him188.ani.app.ui.settings.LegacySettingsSectionContent
 import me.him188.ani.app.ui.settings.SettingsViewModel
 import me.him188.ani.app.ui.settings.UiScaleSyncEffect
 import me.him188.ani.app.ui.settings.account.ProfileViewModel
@@ -59,6 +67,7 @@ import org.jetbrains.compose.resources.stringResource
  * 左栏分类, 右栏设置项 (开关、单选进一层、动作), 说明写在每一项下面. 窄屏一次只显示一栏.
  *
  * 要打字的项 ([TvSettingItem.Form]) 电视上扫码到手机控制台去填, 这里点了弹表单 (见 [TouchSettingsFormDialog]).
+ * 设置备份与日志两类的右栏接原来设置页的那一块 ([LegacySettingsSection]: 经剪贴板导出导入、分享或复制日志), 没有 Web 控制台的端 (iOS) 只能在这里做.
  * [platform] 是这一端独有的东西 (见 [TvSettingsPlatform]): 电视包装在平板上时给电视版那一份, 用到的项照常显示.
  */
 @Composable
@@ -89,7 +98,8 @@ fun TouchSettingsPage(
             deps = deps,
             initialCategory = initialTab?.name ?: TouchSettingsLastPosition.categoryId,
             scope = scope,
-            extraKeys = listOf(TvSettingKeys.debug),
+            // 平台与控制台地址: 控制台的二维码与只能在控制台做的项按它们画 (见 consoleQr)
+            extraKeys = listOf(TvSettingKeys.debug, TvSettingKeys.platform, TvSettingKeys.consoleUrl),
             loadTemplate = { getStringOffMain(TouchSettingsTextOverrides[it] ?: it) },
         )
     }
@@ -120,11 +130,33 @@ fun TouchSettingsPage(
         )
     }
 
-    val content by state.content.collectAsStateWithLifecycle()
+    // 设置备份与日志: 右栏换成 (或接上) 原来设置页的那一块 (清单里没有, 没有 Web 控制台的端只能在这里做)
+    val legacySections = remember(vm) {
+        fun section(section: LegacySettingsSection, replacesRows: Boolean = true) = TouchSettingsEmbedded(
+            content = { LegacySettingsSectionContent(vm, section) },
+            replacesRows = replacesRows,
+        )
+        mapOf(
+            SettingsTab.SETTINGS_BACKUP.name to section(LegacySettingsSection.BACKUP),
+            SettingsTab.LOG.name to section(LegacySettingsSection.LOG, replacesRows = false),
+        )
+    }
+
+    // 换到一类时它的文案要现读 (iOS 上读得慢), 读齐之前整页是 null: 先接着画上一页, 不然左栏右栏一起没了, 看着整页闪一下
+    val built by state.content.collectAsStateWithLifecycle()
+    val lastBuilt = remember { mutableStateOf<TvSettingsContent?>(null) }
+    SideEffect { built?.let { lastBuilt.value = it } }
+    val content = built ?: lastBuilt.value
     val overlay by state.overlay.collectAsStateWithLifecycle()
     Box(modifier.fillMaxSize().background(AniThemeDefaults.pageContentBackgroundColor)) {
-        content?.let {
-            TouchSettingsLayout(it, state, initialTab != null, embedded = { id -> mediaSourcesEmbedded.takeIf { id == SettingsTab.MEDIA_SOURCE.name } })
+        if (content != null) {
+            TouchSettingsLayout(
+                content, state, initialTab != null,
+                embedded = { id -> if (id == SettingsTab.MEDIA_SOURCE.name) mediaSourcesEmbedded else legacySections[id] },
+            )
+        } else {
+            // 第一次进来、文案还没读齐: 没有返回键的设备上先给一颗返回, 不然只能对着空页等
+            BackNavigationIconButton(navigator::popBackStack, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp))
         }
         when (val current = overlay) {
             is TvSettingsOverlay.Dialog -> current.content(state::dismissOverlay)

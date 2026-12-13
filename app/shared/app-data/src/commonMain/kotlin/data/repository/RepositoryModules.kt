@@ -67,6 +67,7 @@ import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
 import me.him188.ani.app.domain.media.continuation.subjectSourceTable
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.session.auth.BangumiOAuthManager
 import me.him188.ani.app.domain.session.auth.BangumiWebLogin
 import me.him188.ani.app.platform.Context
 import me.him188.ani.app.platform.files
@@ -94,7 +95,10 @@ fun KoinApplication.repositoryModules(
             get<BangumiApiProvider>().miscApi,
             get(),
             get(),
-            beforeLogout = { get<BangumiWebLogin>().revokeOnLogout() },
+            beforeLogout = {
+                get<BangumiOAuthManager>().clearWebLoginOnLogout()
+                get<BangumiWebLogin>().revokeOnLogout()
+            },
         )
     }
 
