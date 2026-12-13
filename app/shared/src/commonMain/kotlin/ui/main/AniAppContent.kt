@@ -156,6 +156,7 @@ import me.him188.ani.app.ui.subject.episode.rememberTouchMiniPlayer
 import me.him188.ani.app.ui.lang.playback_session_sound_hint
 import me.him188.ani.app.ui.subject.episode.rememberRetainedPlaybackNoticeTexts
 import me.him188.ani.app.ui.subject.episode.rememberTvRemotePageMode
+import me.him188.ani.app.ui.subject.episode.tvRemotePageViewModel
 import me.him188.ani.app.ui.user.SelfInfoStateProducer
 import me.him188.ani.datasources.api.source.FactoryId
 import me.him188.ani.utils.analytics.Analytics
@@ -647,7 +648,7 @@ private fun AniAppContentImpl(
                             }
                         }
                     } else {
-                        viewModel<EpisodeViewModel>(key = "$route$tvRemote", initializer = initializer)
+                        tvRemotePageViewModel(route, tvRemote, onEpisode = { pageEpisodeId = it }, initializer)
                     }
                     ProvidePlayerPageLeaving { ProvideTouchPlayerUiBehavior { EpisodeScreen(vm, Modifier.fillMaxSize(), windowInsets) } }
                 }

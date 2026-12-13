@@ -92,6 +92,11 @@ class TvRemotePlayer(
     /** 电视最近一次的样子; 连上之前是 null */
     val snapshot: StateFlow<TvPlayerSnapshot?> = _snapshot.asStateFlow()
 
+    /**
+     * 在播放器这一头做一件事 (主线程, 与播放器同寿命): 发起它的界面关了也做完, 如选完资源就关掉的选源面板发的那一下; 播放器关了就不做.
+     */
+    fun launchRequest(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
     private val _reachable = MutableStateFlow<Boolean?>(null)
 
     /** 连得上电视: null = 还没读过, false = 连着几次读不到 (不在同一个网络 / 电视关了 / 码失效了) */
@@ -168,8 +173,11 @@ class TvRemotePlayer(
      */
     val tvVolume: StateFlow<TvVolume?> = _tvVolume.asStateFlow()
 
-    /** 要发给电视的音量: 拖动时一连串, 只发最新的 (一个还没发完时来的只留最后一个) */
-    private val volumeRequests = MutableStateFlow<Float?>(null)
+    /**
+     * 要发给电视的音量: 拖动时一连串, 只发最新的 (一个还没发完时来的只留最后一个). 与上一次相同的值照样发:
+     * 电视那边的音量可能已经被别处调过 (遥控器、电视自己), 手机再调回同一档也要发出去
+     */
+    private val volumeRequests = Channel<Float>(Channel.CONFLATED)
 
     /**
      * 播放页正在换集 ([beginSwitch] 到 [endSwitch] 之间, 最多 [SWITCH_HOLD]): 播放页换集前会先暂停播放器, 那一下不发给电视
@@ -229,9 +237,7 @@ class TvRemotePlayer(
         scope.launch { pollLoop() }
         scope.launch { tickLoop() }
         scope.launch {
-            volumeRequests.filterNotNull().collect { level ->
-                report("volume", console.control("volume", "v" to level.toString()))
-            }
+            for (level in volumeRequests) report("volume", console.control("volume", "v" to level.toString()))
         }
         TvRemoteNowPlaying.opened(this)
         // 播放页的 ViewModel 清掉时作用域跟着取消, 不一定调 [close]
@@ -463,7 +469,7 @@ class TvRemotePlayer(
         pendingVolume = Pending(v, pendingUntil())
         val current = _tvVolume.value
         _tvVolume.value = TvVolume(v, current?.muted == true && v == 0f, current?.step ?: DEFAULT_VOLUME_STEP)
-        volumeRequests.value = v
+        volumeRequests.trySend(v)
     }
 
     /** 电视的音量加减 [steps] 档 (系统音量键) */

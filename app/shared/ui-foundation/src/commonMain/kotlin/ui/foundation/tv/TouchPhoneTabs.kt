@@ -20,6 +20,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -138,6 +139,15 @@ object TouchPhoneTabStacks {
     }
 
     /**
+     * 进程被系统回收后重开: 恢复出来的导航栈是 [tab] 那个标签的 (主页的保存状态里记着, 见 [touchPhoneMainPage]), 只把选中的标签设回去, 栈不动。
+     */
+    internal fun restore(tab: TouchPhoneTab) {
+        if (current == tab) return
+        logger.info { "Tab restored after the process was recreated: $tab" }
+        current = tab
+    }
+
+    /**
      * 主页的页面被换成了 [page] (主页里的跳转、回主界面、遥控器回首页…): 手机上选中对应的标签, 从最上面开始 (见 [showRoot])。
      * 不是手机时不做什么。
      */
@@ -177,12 +187,17 @@ private fun MainScreenPage.touchPhoneTab(): TouchPhoneTab = when (this) {
  * 主页这一刻画哪一页 ([page] 是主页自己记着的): 手机上照选中的标签 —— 首页 = 探索、追番 = 追番、下载 = 下载, 搜索标签时照原样 (外壳另画搜索页)。
  * 照标签当场算, 从别的标签退回主页时不会先露一下上一个标签的页面。
  * 第一次进主页时反过来, 按 [page] (启动设置里的初始页) 选中标签; 只做一次 (记在主页的保存状态里, 主页被盖住再回来不重做)。
+ * 选中的标签也记在主页的保存状态里: 进程被系统回收后重开, 照它选回来 (选中的标签本身只在进程里)。
  * 不是手机时照原样。
  */
 @Composable
 fun touchPhoneMainPage(page: MainScreenPage, navigator: AniNavigator): MainScreenPage {
     if (!isTouchPhone()) return page
     var synced by rememberSaveable { mutableStateOf(false) }
+    var savedTab by rememberSaveable { mutableStateOf<String?>(null) }
+    if (synced && !TouchPhoneTabStacks.initialTabApplied) {
+        TouchPhoneTab.entries.firstOrNull { it.name == savedTab }?.let { TouchPhoneTabStacks.restore(it) }
+    }
     LaunchedEffect(Unit) {
         if (!synced) {
             synced = true
@@ -191,7 +206,9 @@ fun touchPhoneMainPage(page: MainScreenPage, navigator: AniNavigator): MainScree
         TouchPhoneTabStacks.markInitialTabApplied()
     }
     if (!synced) return page
-    return when (TouchPhoneTabStacks.current) {
+    val tab = TouchPhoneTabStacks.current
+    SideEffect { savedTab = tab.name }
+    return when (tab) {
         TouchPhoneTab.Home -> MainScreenPage.Exploration
         TouchPhoneTab.Collection -> MainScreenPage.Collection
         TouchPhoneTab.Downloads -> MainScreenPage.CacheManagement

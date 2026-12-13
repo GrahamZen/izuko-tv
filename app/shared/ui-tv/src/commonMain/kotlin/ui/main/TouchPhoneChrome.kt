@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.navigation.EpisodeNavigationGuardRegistry
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.platform.platformPhoneTabBar
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
@@ -227,6 +228,8 @@ internal fun TouchCardMenuSync(
                         toaster.toast(currentNoEpisode)
                         return@play false
                     }
+                    // 后台起别的集: 一起看跟随房主时同进播放页一样被挡 (进播放页的那一路在 navigateEpisodeDetails 里挡)
+                    if (background && !EpisodeNavigationGuardRegistry.checkOrNotifyDenied(id, episodeId)) return@play false
                     if (!background || !currentPlayback.startInBackground(id, episodeId, currentContext, BackgroundStart.Play)) {
                         currentNavigator.navigateEpisodeDetails(id, episodeId)
                     }

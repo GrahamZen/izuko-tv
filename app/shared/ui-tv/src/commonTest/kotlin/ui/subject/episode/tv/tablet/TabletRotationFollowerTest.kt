@@ -70,4 +70,17 @@ class TabletRotationFollowerTest {
         // 再竖回来: 退出
         assertEquals(Decision.EXIT, p.tilt(PORTRAIT))
     }
+
+    @Test
+    fun `android sensor degrees map to upright and sideways with a margin and keep the last one otherwise`() {
+        assertEquals(PORTRAIT, tabletTiltOfDegrees(0))
+        assertEquals(PORTRAIT, tabletTiltOfDegrees(20))
+        assertEquals(PORTRAIT, tabletTiltOfDegrees(340))
+        assertEquals(LANDSCAPE, tabletTiltOfDegrees(90))
+        assertEquals(LANDSCAPE, tabletTiltOfDegrees(270))
+        // 斜着拿、倒拿、平放 (-1): 不算, 保持上一个
+        assertEquals(null, tabletTiltOfDegrees(45))
+        assertEquals(null, tabletTiltOfDegrees(180))
+        assertEquals(null, tabletTiltOfDegrees(-1))
+    }
 }

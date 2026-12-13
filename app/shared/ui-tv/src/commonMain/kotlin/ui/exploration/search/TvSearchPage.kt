@@ -181,6 +181,7 @@ import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
 import me.him188.ani.app.ui.foundation.session.TvNavigationSideRail
 import me.him188.ani.app.ui.foundation.session.buildTvRailItems
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallBaseColorScheme
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
 import me.him188.ani.app.ui.foundation.tv.TV_BACKDROP_ASPECT_RATIO
@@ -1060,6 +1061,8 @@ internal fun TvSearchInputPane(
 
                 LazyColumn(
                     Modifier.fillMaxWidth().padding(top = TV_SEARCH_LIST_TOP_GAP).weight(1f),
+                    // 手机上底栏 (标签栏与常驻条) 盖在页面下面: 末行滚得到它上面 (见 LocalTouchPhoneBarInset)
+                    contentPadding = PaddingValues(bottom = LocalTouchPhoneBarInset.current),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     items(

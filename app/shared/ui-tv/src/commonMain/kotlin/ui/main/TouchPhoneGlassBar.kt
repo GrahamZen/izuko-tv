@@ -122,6 +122,7 @@ import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.navigation.EpisodeNavigationGuardRegistry
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.getIcon
 import me.him188.ani.app.navigation.getText
@@ -917,23 +918,24 @@ private fun touchPhoneHistoryPage(record: EpisodeHistory): TouchPhoneNowPlaying?
 }
 
 /**
- * 点常驻条: 进这一集的播放页 (同动作面板那张卡的主体)。force: 跳过一起看跟随时的导航守卫 —— 回去接着看不该被挡 (见 TvActionPanelPlaybackCard)。
+ * 点常驻条: 进这一集的播放页 (同动作面板那张卡的主体)。正在播的那个会话跳过一起看跟随时的导航守卫 —— 回去接着看不该被挡
+ * (见 TvActionPanelPlaybackCard); 翻到的播放记录与接下来播放是别的集, 跟随房主时照常被挡。
  */
 internal fun TouchPhoneNowPlaying.open(navigator: AniNavigator) {
-    navigator.navigateEpisodeDetails(subjectId, episodeId, force = true)
+    navigator.navigateEpisodeDetails(subjectId, episodeId, force = hasSession)
 }
 
 /**
  * 常驻条右边那颗按钮: 有会话时播放 / 暂停; 接下来播放时在后台把这一集起起来并播 (不进播放页; 收起过的小窗回来, 接电视的电视停在这一集上时也叫它播,
- * 见 [BackgroundStart.Play])。
+ * 见 [BackgroundStart.Play]); 不保留会话的形态 (没有后台会话) 进播放页播。
  */
-internal fun TouchPhoneNowPlaying.onButton(playback: PlaybackSessionEntry, context: Context) {
+internal fun TouchPhoneNowPlaying.onButton(playback: PlaybackSessionEntry, context: Context, navigator: AniNavigator) {
     logger.info { "Accessory play button: subject $subjectId episode $episodeId, session=$hasSession playing=$playing" }
-    if (hasSession) {
-        playback.togglePause()
-    } else {
-        playback.startInBackground(subjectId, episodeId, context, BackgroundStart.Play)
-    }
+    if (hasSession) return playback.togglePause()
+    // 起的是别的集: 一起看跟随房主时同进播放页一样被挡
+    if (!EpisodeNavigationGuardRegistry.checkOrNotifyDenied(subjectId, episodeId)) return
+    // 不保留会话的形态没有后台会话: 进播放页播
+    if (!playback.startInBackground(subjectId, episodeId, context, BackgroundStart.Play)) open(navigator)
 }
 
 /**
@@ -1071,7 +1073,7 @@ private fun TouchPhoneNowPlayingAccessory(
                     Modifier
                         .size(TOUCH_PHONE_ACCESSORY_BUTTON)
                         .clip(CircleShape)
-                        .clickable(onClickLabel = buttonLabel) { nowPlaying.onButton(playback, context) }
+                        .clickable(onClickLabel = buttonLabel) { nowPlaying.onButton(playback, context, navigator) }
                         .semantics { contentDescription = buttonLabel },
                     contentAlignment = Alignment.Center,
                 ) {

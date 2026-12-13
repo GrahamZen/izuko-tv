@@ -26,16 +26,16 @@ private val logger = logger("TabletRotateToFullScreen")
 internal enum class TabletTilt { PORTRAIT, LANDSCAPE }
 
 /**
- * 手机怎么拿着 (物理方向, 不是界面方向); 平台给不出 (安卓、iPad) 时 null, 不跟着转。
+ * 手机怎么拿着 (物理方向, 不是界面方向); 平台给不出 (平板、iPad) 时 null, 不跟着转。
  * 值为 null = 还不知道 (或此刻平放、倒扣, 那时保持上一个)。
  */
 @Composable
 internal expect fun rememberTabletDeviceTilt(): State<TabletTilt?>?
 
 /**
- * 手机 (iPhone) 上转手机进出全屏, 同 YouTube、哔哩哔哩: 在播放页把手机横过来进全屏 (界面转到手机横的那一边, 见 TabletLandscapeLock),
+ * 手机 (iPhone 与安卓手机) 上转手机进出全屏, 同 YouTube、哔哩哔哩: 在播放页把手机横过来进全屏 (界面转到手机横的那一边, 见 TabletLandscapeLock),
  * 全屏时竖回来退出。只跟「转」的那一下 ([TabletRotationFollower]): 进播放页时手机本来就横着不算; 手机还横着时自己退出了全屏 (点按钮、返回),
- * 要等手机竖回来再横过去才会再进, 不会刚退出又被转回去。控制中心开着竖屏锁定时系统不报方向, 什么也不发生。
+ * 要等手机竖回来再横过去才会再进, 不会刚退出又被转回去。控制中心开着竖屏锁定 (安卓是关着自动旋转) 时不跟, 什么也不发生。
  * [enabled] 为 false (系统小窗占着窗口) 时只记方向、不动作。
  */
 @Composable
@@ -81,4 +81,15 @@ internal class TabletRotationFollower {
             TabletTilt.PORTRAIT -> if (fullScreen) Decision.EXIT else Decision.NONE
         }
     }
+}
+
+/**
+ * 安卓的方向传感器读数 ([degrees]: 手机顶端从竖直往顺时针转了多少度, 0~359; 平放时为 -1) 换成手机怎么拿着: 竖着与左右横着各留 25° 的余量,
+ * 两者之间 (斜着拿)、倒拿、平放给 null (保持上一个, 不来回跳)。
+ */
+internal fun tabletTiltOfDegrees(degrees: Int): TabletTilt? = when {
+    degrees < 0 -> null
+    degrees <= 25 || degrees >= 335 -> TabletTilt.PORTRAIT
+    degrees in 65..115 || degrees in 245..295 -> TabletTilt.LANDSCAPE
+    else -> null
 }

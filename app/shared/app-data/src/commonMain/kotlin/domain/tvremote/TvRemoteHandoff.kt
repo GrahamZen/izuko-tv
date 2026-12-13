@@ -44,8 +44,11 @@ object TvRemoteHandoff {
         if (current === page) current = null
     }
 
-    /** 保留会话交出来的 (见 [offer]): 第 [subjectId] 部、旧播放器接的哪台 ([rootOf])、交出的进度、什么时候交的 */
-    private class Offered(val subjectId: Int, val root: String?, val progress: Progress?, val atMillis: Long)
+    /**
+     * 保留会话交出来的 (见 [offer]): 第 [subjectId] 部、旧播放器 [player] 与它接的哪台 ([rootOf])、交出的进度、什么时候交的.
+     * 播放页还开着时它的播放器就是这一个 ([takeOver] 里认出来, 用交出时记的: 交的时候已经停下, 再读是暂停的)
+     */
+    private class Offered(val subjectId: Int, val player: MediampPlayer, val root: String?, val progress: Progress?, val atMillis: Long)
 
     /** [player] 接的哪台电视 (控制台地址); 本机的播放器是 null */
     private fun rootOf(player: MediampPlayer): String? = (player as? TvRemotePlayer)?.console?.root
@@ -63,6 +66,7 @@ object TvRemoteHandoff {
         stop(player)
         offered = Offered(
             subjectId,
+            player,
             root = rootOf(player),
             progress = Progress(episodeId, position, playing).takeIf { position > 0 },
             atMillis = currentTimeMillis(),
@@ -83,6 +87,8 @@ object TvRemoteHandoff {
         val page = current?.takeIf { it.subjectId == subjectId && rootOf(it.player) != root }
             ?: return fromSession?.progress
         current = null
+        // 在场的播放页用的就是刚交出的那个播放器 (保留会话的播放页还开着): 已经停过, 用交出时记的 (再读一次是暂停的, 新的一接手就会停下)
+        if (fromSession != null && fromSession.player === page.player) return fromSession.progress
         val episodeId = page.episodeId()
         val position = page.player.currentPositionMillis.value
         val playing = page.player.state.value.playWhenReady

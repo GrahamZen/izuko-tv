@@ -317,7 +317,7 @@ fun TvEpisodeScreenContent(
     val startHeld = tablet != null && vm.player !is TvRemotePlayer && rememberTabletStartHeld(vm, page.episodePresentation.episodeId)
     // 平板模式全屏时锁横屏 (竖着拿点全屏也转成横的, 见 TabletLandscapeLock); 小窗里不锁
     if (tablet != null) TabletLandscapeLock(tablet.fullScreen && pictureInPicture?.occupiesWindow != true)
-    // iPhone 上横过手机进全屏、竖回来退出 (见 TabletRotateToFullScreen)
+    // 手机上 (iPhone 与安卓手机) 横过手机进全屏、竖回来退出 (见 TabletRotateToFullScreen)
     if (tablet != null) TabletRotateToFullScreen(tablet, enabled = pictureInPicture?.occupiesWindow != true)
     val seekFlash = remember { TvSeekFlashState() }
     val sheetsController = rememberVideoSideSheetsController<EpisodeVideoSideSheetPage>()

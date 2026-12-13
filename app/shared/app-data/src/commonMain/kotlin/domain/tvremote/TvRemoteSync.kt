@@ -168,6 +168,17 @@ class TvRemoteSync(
             logger.info { "TV sync skipped: phone profile is not signed in to Bangumi" }
             return TvSyncStatus.Failed(TvSyncFailure.SIGNED_OUT)
         }
+        val console = link.console(root)
+        // 先确认这个地址上还是那台电视, 再发观看记录与收藏: 电视换了 IP 后旧地址可能落到另一台 Izuko 上 (正式包的控制台端口都一样),
+        // 它不认这个 token. 不认时当连不上 (稍后再试), 同时按设备编号去找回 (见 TvRemoteConsole.verifyToken)
+        when (console.verifyToken()) {
+            true -> {}
+            false -> return TvSyncStatus.Failed(TvSyncFailure.UNREACHABLE)
+            null -> {
+                logger.info { "TV sync: ${console.host} unreachable" }
+                return TvSyncStatus.Failed(TvSyncFailure.UNREACHABLE)
+            }
+        }
         val peer = store.peer(root)
         // 发之前的时刻: 之后 (含正在发的这会儿) 本机再变的下次照样发
         val sentAt = store.now()
@@ -180,7 +191,6 @@ class TvRemoteSync(
             tvProfileId = peer?.tvProfileId.takeIf { peer?.down != null },
             collections = collections,
         )
-        val console = link.console(root)
         val (code, body) = console.postForStatus(
             TV_SYNC_PATH,
             TV_SYNC_FIELD to TvSyncJson.encodeToString(TvSyncRequest.serializer(), request),

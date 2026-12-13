@@ -229,6 +229,32 @@ class TvRemoteConsoleTest {
     }
 
     @Test
+    fun `a device at the address that does not take the token is reported unreachable instead of outdated`() = runTest {
+        // 电视换了 IP, 旧地址上是另一台 Izuko: 带这个 token 的路径一律 404
+        var unreachable = 0
+        val console = console(MockEngine { respond("", HttpStatusCode.NotFound) }).apply { onUnreachable = { unreachable++ } }
+        assertSame(TvRemoteResult.Unreachable, real { console.play(1, 2) })
+        assertEquals(false, console.outdated.value)
+        assertEquals(1, unreachable)
+        assertEquals(false, real { console.verifyToken() })
+        assertEquals(2, unreachable)
+    }
+
+    @Test
+    fun `a TV that takes the token but lacks a remote command is outdated and the token is checked once`() = runTest {
+        val urls = mutableListOf<String>()
+        val console = console(MockEngine { request ->
+            urls += request.url.encodedPath
+            if (request.url.encodedPath.endsWith("/api/notice")) respond("{}") else respond("", HttpStatusCode.NotFound)
+        })
+        assertIs<TvRemoteResult.Rejected>(real { console.play(1, 2) })
+        assertTrue(console.outdated.value)
+        // 刚核对过认得: 再回 404 不再核对
+        assertIs<TvRemoteResult.Rejected>(real { console.play(1, 2) })
+        assertEquals(listOf("/abcd2345ef/api/player/play", "/abcd2345ef/api/notice", "/abcd2345ef/api/player/play"), urls)
+    }
+
+    @Test
     fun `the TV app state comes from the notice poll and picks the front action`() = runTest {
         var url: String? = null
         val state = real {

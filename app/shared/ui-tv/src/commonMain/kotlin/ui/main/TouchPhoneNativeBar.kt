@@ -72,7 +72,7 @@ internal fun TouchPhoneNativeBarSync(
                 }
 
                 override fun onAccessoryButton() {
-                    currentNowPlaying?.onButton(playback, context)
+                    currentNowPlaying?.onButton(playback, context, navigator)
                 }
 
                 override fun onAccessorySwipe(older: Boolean) {

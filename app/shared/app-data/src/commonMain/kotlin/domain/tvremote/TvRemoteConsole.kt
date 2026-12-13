@@ -42,7 +42,10 @@ import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * 一台电视的 Web 控制台 ([root] = `http://IP:端口/token/`, 见 [SettingsBackupFromDevice.consoleRootOf]): 手机遥控模式读电视的播放状态、
@@ -90,8 +93,12 @@ class TvRemoteConsole(
      */
     val outdated: StateFlow<Boolean> = _outdated.asStateFlow()
 
-    /** 遥控用接口 [path] 的回应状态 [status]: 记下电视是不是太旧 (见 [outdated]); 返回 true = 太旧 */
-    private fun noteSupport(path: String, status: HttpStatusCode): Boolean {
+    /**
+     * 接口 [path] 的回应状态 [status]: 遥控用的接口记下电视是不是太旧 (见 [outdated]); 返回 true = 太旧.
+     * 回 404 也可能是 token 不认 (这个 IP 上换了一台电视, 见 [verifyToken]): 先核对一下, 不认就交给找回, 不算太旧.
+     */
+    private suspend fun noteSupport(path: String, status: HttpStatusCode): Boolean {
+        if (status == HttpStatusCode.NotFound && !tokenRecentlyVerified() && verifyToken() == false) return false
         if (!isRemoteOnly(path)) return false
         val missing = status == HttpStatusCode.MethodNotAllowed || status == HttpStatusCode.NotFound
         if (missing && !_outdated.value) logger.info { "TV console has no $path (${status.value}): the Izuko on the TV predates phone remote control" }
@@ -127,6 +134,8 @@ class TvRemoteConsole(
                 return player(previous, positionMillis)
             }
             if (status.isSuccess()) longPolling = true
+        } else {
+            noteSupport(PATH_PLAYER, status)
         }
         body ?: return null
         val json = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
@@ -255,6 +264,36 @@ class TvRemoteConsole(
     /** 发一条弹幕 (`api/player/danmaku/send`, 同网页版控制台): 电视按它此刻的进度、用它匹配的弹幕库发, 发出去马上画在电视上 */
     suspend fun sendDanmaku(text: String): TvRemoteResult = post(PATH_DANMAKU_SEND, "text" to text)
 
+    /**
+     * 这个地址上还是不是那台电视: 带 token 读 [PATH_NOTICE] (各版本都有, 不带个人数据)。正式包的控制台端口都一样, 电视换了 IP 后
+     * 旧地址可能落到另一台 Izuko 上, 它不认这个 token, 回 404 (电视重置过地址时也是)。不认时当连不上报给 [onUnreachable]
+     * (按设备编号找回, 见 TvRemoteLink), 返回 false; 认得 true; 连不上 null。发个人数据之前 (见 TvRemoteSync) 先调它。
+     */
+    suspend fun verifyToken(): Boolean? {
+        val status = request(POLL_TIMEOUT) {
+            client.get(root + PATH_NOTICE) {
+                expectSuccess = false
+                header(HttpHeaders.Connection, "close")
+                timeout { requestTimeoutMillis = POLL_TIMEOUT.inWholeMilliseconds }
+            }.status
+        } ?: return null
+        if (status == HttpStatusCode.NotFound) {
+            logger.info { "TV console at $host does not take this token: another device has the address now, or the TV reset it" }
+            tokenVerified = null
+            onUnreachable?.invoke()
+            return false
+        }
+        tokenVerified = root to TimeSource.Monotonic.markNow()
+        return true
+    }
+
+    /** 最近一次核对认得 token 的地址与时刻 (见 [verifyToken]) */
+    private var tokenVerified: Pair<String, TimeMark>? = null
+
+    /** 这个地址 [TOKEN_CHECK_VALID] 之内核对过、认得 (旧版电视的遥控接口一直回 404, 不每次都再核对) */
+    private fun tokenRecentlyVerified(): Boolean =
+        tokenVerified?.let { (at, mark) -> at == root && mark.elapsedNow() < TOKEN_CHECK_VALID } == true
+
     /** 电视上的 Izuko 此刻的样子 (`api/notice`, 网页控制台也轮询它): 在不在前台、二维码弹窗开着没有等; 连不上时 null */
     suspend fun appState(): TvAppState? = getJson(PATH_NOTICE)?.let(TvAppState::parse)
 
@@ -315,6 +354,9 @@ class TvRemoteConsole(
         private val logger = logger<TvRemoteConsole>()
 
         private val POLL_TIMEOUT = 4.seconds
+
+        /** 核对过 token 认得之后这么久内, 遥控接口回 404 不再核对 (见 noteSupport) */
+        private val TOKEN_CHECK_VALID = 1.minutes
 
         /** 电视那边长轮询最多等这么久 (同 RemotePhonePlayback.MAX_WAIT_MILLIS) */
         private val LONG_POLL_WAIT = 15.seconds

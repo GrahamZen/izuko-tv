@@ -122,13 +122,12 @@ private fun TvRemoteSourcePanel(player: TvRemotePlayer, closeOnPick: Boolean, ta
             delay(POLL_INTERVAL)
         }
     }
-    val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val captchaOnTv = stringResource(Lang.touch_phone_remote_captcha_on_tv)
 
-    /** 发一个操作; 电视没做成时弹电视给的原因; 做成了弹 [okToast], 没给时 [showOk] 弹电视的那句 */
+    /** 发一个操作; 电视没做成时弹电视给的原因; 做成了弹 [okToast], 没给时 [showOk] 弹电视的那句. 在播放器的作用域里发 (选完就关面板时也发得出去) */
     fun send(path: String, vararg fields: Pair<String, String>, showOk: Boolean = false, okToast: String? = null) {
-        scope.launch {
+        player.launchRequest {
             when (val result = console.post(path, *fields)) {
                 is TvRemoteResult.Ok -> {
                     val message = okToast ?: (result.body["message"] as? JsonPrimitive)?.contentOrNull?.takeIf { showOk }

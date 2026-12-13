@@ -117,6 +117,19 @@ class TvRemotePlayerTest {
     }
 
     @Test
+    fun `setting the TV volume to the same level again is sent again`() = runTest {
+        val posts = MutableStateFlow<List<String>>(emptyList())
+        withPlayer(thisEpisode, posts) { player ->
+            player.setTvVolume(0.5f)
+            withTimeout(5.seconds) { posts.first { it.isNotEmpty() } }
+            // 期间电视的音量可能被别处调过: 手机再调回同一档也要发
+            player.setTvVolume(0.5f)
+            withTimeout(5.seconds) { posts.first { it.size >= 2 } }
+            assertEquals(2, posts.value.count { it.startsWith("api/player/control?") && "action=volume" in it && "v=0.5" in it })
+        }
+    }
+
+    @Test
     fun `play once shown sends nothing when the TV already plays this episode`() = runTest {
         val posts = MutableStateFlow<List<String>>(emptyList())
         withPlayer(thisEpisode, posts) { player ->
