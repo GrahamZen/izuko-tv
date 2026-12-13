@@ -424,7 +424,6 @@ private fun EpisodeScreenContent(
                     LocalImageViewerHandler provides imageViewer,
                     LocalPictureInPictureController provides pictureInPictureController,
                 ) {
-                    LocalEpisodePageAttachment.current?.Content(vm, page)
                     val screenVariant = LocalEpisodeScreenVariant.current
                     if (screenVariant != null) {
                         // 播放页变体 (如遥控器形态的全屏播放器: 统一按键路由/浮出面板/详情页覆盖层)

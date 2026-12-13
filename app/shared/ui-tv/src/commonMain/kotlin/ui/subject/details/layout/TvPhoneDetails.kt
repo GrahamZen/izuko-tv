@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -234,7 +233,7 @@ internal fun TvPhoneDetailsHeader(
                     .graphicsLayer { alpha = actionsAlpha },
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).graphicsLayer { alpha = actionsAlpha }) {
-                TvPhoneCollectAction(state, info, uiState, selfInfo, onClickLogin, compact = false, Modifier.weight(1f))
+                TvPhoneCollectAction(state, info, uiState, selfInfo, onClickLogin, Modifier.weight(1f))
                 onClickCache?.let { TvPhoneSmallAction(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), it) }
             }
             TvPhoneDetailsSummary(
@@ -473,7 +472,7 @@ internal fun TvPhonePlayButton(
 
 /**
  * 收藏: 当前收藏状态 (图标 + 文字), 点开五态下拉; 设为「看过」时弹「同时标记所有剧集」(同平板版的收藏按钮)。没登录是「登录后可收藏」。
- * [compact] = 屏底那条里的样子 (只有图标的圆角块), 否则是小按钮那一排里的一格 (图标在上、字在下)。
+ * 小按钮那一排里的一格 (图标在上、字在下)。
  */
 @Composable
 internal fun TvPhoneCollectAction(
@@ -482,12 +481,11 @@ internal fun TvPhoneCollectAction(
     uiState: SubjectDetailsUiState,
     selfInfo: SelfInfoUiState,
     onClickLogin: () -> Unit,
-    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val accent = MaterialTheme.colorScheme.primary
     if (selfInfo.isSessionValid == false) {
-        TvPhoneActionBox(Icons.Rounded.FavoriteBorder, stringResource(Lang.subject_details_login_to_collect), compact, null, onClickLogin, modifier)
+        TvPhoneActionBox(Icons.Rounded.FavoriteBorder, stringResource(Lang.subject_details_login_to_collect), null, onClickLogin, modifier)
         return
     }
     val presentation = uiState.collectionTypeEdit
@@ -502,11 +500,10 @@ internal fun TvPhoneCollectAction(
         TvPhoneActionBox(
             icon = null,
             label = null,
-            compact = compact,
             tint = if (collected) accent else null,
             onClick = { if (!presentation.isPlaceholder && !presentation.isSetSelfCollectionTypeWorking) expanded = true },
-            // 小按钮那一排里与别的格子一样占满自己那一格 (图标与字居中)
-            modifier = if (compact) Modifier else Modifier.fillMaxWidth(),
+            // 与别的格子一样占满自己那一格 (图标与字居中)
+            modifier = Modifier.fillMaxWidth(),
             iconContent = {
                 when {
                     rewatch.rewatching -> TvRewatchIcon()
@@ -540,45 +537,32 @@ internal fun TvPhoneCollectAction(
 /** 小按钮那一排里的一格: 图标在上、字在下, 等分一排。 */
 @Composable
 private fun RowScope.TvPhoneSmallAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    TvPhoneActionBox(icon, label, compact = false, tint = null, onClick = onClick, modifier = Modifier.weight(1f))
+    TvPhoneActionBox(icon, label, tint = null, onClick = onClick, modifier = Modifier.weight(1f))
 }
 
 /**
- * 一颗小按钮。[compact] = 只有图标的圆角块 (屏底那条), 否则图标在上、字在下。[tint] = 强调色 (收藏了), null = 正文色。
+ * 一颗小按钮: 图标在上、字在下。[tint] = 强调色 (收藏了), null = 正文色。
  * 图标与字可以用 [iconContent] / [labelContent] 自己画 (收藏状态那颗)。
  */
 @Composable
 private fun TvPhoneActionBox(
     icon: ImageVector?,
     label: String?,
-    compact: Boolean,
     tint: Color?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    iconContent: @Composable () -> Unit = { icon?.let { Icon(it, contentDescription = if (compact) label else null) } },
+    iconContent: @Composable () -> Unit = { icon?.let { Icon(it, contentDescription = null) } },
     labelContent: @Composable () -> Unit = { label?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
 ) {
     val color = tint ?: MaterialTheme.colorScheme.onSurface
     CompositionLocalProvider(LocalContentColor provides color) {
-        if (compact) {
-            Box(
-                modifier.size(width = TV_PHONE_DETAILS_COMPACT_WIDTH, height = TV_PHONE_DETAILS_BUTTON_HEIGHT)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                    .clickable(onClick = onClick),
-                contentAlignment = Alignment.Center,
-            ) { iconContent() }
-        } else {
-            Column(
-                modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                iconContent()
-                CompositionLocalProvider(LocalContentColor provides color) {
-                    ProvideTextStyle(MaterialTheme.typography.labelMedium) { labelContent() }
-                }
-            }
+        Column(
+            modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            iconContent()
+            ProvideTextStyle(MaterialTheme.typography.labelMedium) { labelContent() }
         }
     }
 }
@@ -785,9 +769,8 @@ private val TV_PHONE_DETAILS_EXTRA_BLANK_LINES = Regex("\n\\s*\n(\\s*\n)+")
 
 private val TV_PHONE_DETAILS_TOP_SCRIM = 120.dp
 
-/** 主按钮的高; 屏底那条里只有图标的收藏块的宽。 */
+/** 主按钮的高。 */
 private val TV_PHONE_DETAILS_BUTTON_HEIGHT = 48.dp
-private val TV_PHONE_DETAILS_COMPACT_WIDTH = 56.dp
 
 /** 顶栏与屏底那条的底: 在页面底那一截上再压这么深的页面底色; 挨着内容的边羽化这么高。 */
 private const val TV_PHONE_DETAILS_BAR_DIM_ALPHA = 0.25f

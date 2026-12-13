@@ -130,6 +130,7 @@
 iPhone 常驻条上的投屏键与长按菜单里的「电视」, 每一次改动都记一行日志, 只写 IP:端口), 正在播的那一个当场换过去, 进度交过去。「接哪台」用控制台地址表示, 在手机上播是 null:
 
 - 播放页开着: 播放页的会话与 ViewModel 带上此刻接哪台 (`rememberTvRemotePageMode`, `AniAppContent` 里 EpisodeDetail 那一段), 一切换就重建。
+  没开保留会话时这一页的 ViewModel 按接哪台各放一份 (`tvRemotePageViewModel`), 换下来的那份等新页建好 (已从它接过进度) 就清掉, 旧播放器随之关掉, 不留到离开播放页。
 - 退出播放页后留在后台的会话 (小窗、常驻条、动作面板上的那个): `TvRemoteFollowEffect` 盯着 `TvRemoteLink.target`, 变了就叫
   `RetainedPlaybackSessionHolder.followRemoteMode`: 当前会话跟此刻接哪台对不上、又没有播放页在场时, 当场在后台按新模式重建同一集
   (`startInBackground`), 切换之前在播的照旧播 (`BackgroundStart.Play`), 停着的照旧停着 (`BackgroundStart.Paused`: 回手机的装好不播, 接电视的跳完让电视停下)。

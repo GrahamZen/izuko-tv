@@ -49,7 +49,6 @@ import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.ktor.createDefaultHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
-import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -68,14 +67,13 @@ data class TvRemoteTarget(
 )
 
 /**
- * 绑定过的一台电视 (手机「电视」页的列表): 控制台地址、电视报的名字 (旧版电视不报, 空)、上次连上它的时刻,
+ * 绑定过的一台电视 (手机「电视」页的列表, 最近连上的在前): 控制台地址、电视报的名字 (旧版电视不报, 空)
  * 与它的设备编号 [tvId] (电视换了 IP 时按它找回来, 见 [TvRemoteRediscovery]; 连上时问来的, 旧版电视没有, 空)。
  */
 @Serializable
 data class KnownTv(
     val root: String,
     val name: String = "",
-    val lastUsedAtMillis: Long = 0,
     val tvId: String = "",
 ) {
     /** `IP:端口` */
@@ -377,7 +375,7 @@ class TvRemoteLink(
         val host = SettingsBackupFromDevice.hostOf(root)
         val old = list.firstOrNull { it.root == root } ?: list.firstOrNull { it.host == host }
         // 设备编号沿用 (同一台换了 token 也是它); 连上后会再问一次 (见 learnId)
-        val entry = KnownTv(root, name.ifBlank { old?.name.orEmpty() }, currentTimeMillis(), tvId = old?.tvId.orEmpty())
+        val entry = KnownTv(root, name.ifBlank { old?.name.orEmpty() }, tvId = old?.tvId.orEmpty())
         return listOf(entry) + list.filterNot { it.root == root || it.host == host }
     }
 

@@ -302,12 +302,8 @@ fun TouchPhoneLaunchQrBanner(modifier: Modifier = Modifier) {
                 Text(stringResource(Lang.touch_phone_tv_qr_next_time), style = MaterialTheme.typography.bodySmall)
                 TvLaunchQrModeChooser(mode) { picked ->
                     scope.launch { link.setLaunchQrMode(picked) }
-                    when (picked) {
-                        // 选自动关闭 = 这次也顺手关 (上面的 LaunchedEffect 跟着 mode 变就会关)
-                        TvLaunchQrMode.Auto -> {}
-                        TvLaunchQrMode.Keep -> toaster.toast(keepText)
-                        TvLaunchQrMode.Ask -> {}
-                    }
+                    // 选保持显示时提示一句; 选自动关闭 = 这次也顺手关 (上面的 LaunchedEffect 跟着 mode 变就会关)
+                    if (picked == TvLaunchQrMode.Keep) toaster.toast(keepText)
                 }
             }
         }

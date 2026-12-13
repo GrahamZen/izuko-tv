@@ -147,7 +147,6 @@ import me.him188.ani.app.ui.subject.person.CharacterDetailsViewModel
 import me.him188.ani.app.ui.subject.person.PersonDetailsScreen
 import me.him188.ani.app.ui.subject.person.PersonDetailsViewModel
 import me.him188.ani.app.ui.subject.episode.ProvidePlayerPageLeaving
-import me.him188.ani.app.ui.subject.episode.ProvideTouchPlayerUiBehavior
 import me.him188.ani.app.ui.subject.episode.RetainedPlaybackNotice
 import me.him188.ani.app.ui.subject.episode.RetainedPlaybackSessionHolder
 import me.him188.ani.app.ui.subject.episode.TouchMiniPlayerHost
@@ -648,9 +647,9 @@ private fun AniAppContentImpl(
                             }
                         }
                     } else {
-                        tvRemotePageViewModel(route, tvRemote, onEpisode = { pageEpisodeId = it }, initializer)
+                        tvRemotePageViewModel(tvRemote, onEpisode = { pageEpisodeId = it }, initializer)
                     }
-                    ProvidePlayerPageLeaving { ProvideTouchPlayerUiBehavior { EpisodeScreen(vm, Modifier.fillMaxSize(), windowInsets) } }
+                    ProvidePlayerPageLeaving { EpisodeScreen(vm, Modifier.fillMaxSize(), windowInsets) }
                 }
                 entry<NavRoutes.Settings> { route ->
                     SettingsScreen(

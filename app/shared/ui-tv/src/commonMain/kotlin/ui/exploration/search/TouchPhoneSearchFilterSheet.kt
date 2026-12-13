@@ -113,7 +113,6 @@ internal fun TouchPhoneSearchFilterSheet(
     val sheet = touchPhoneFilterSheet(draft, years, filterState.chips, labels)
     val currentConfirm by rememberUpdatedState { onConfirm(draft.applyTo(query)) }
     val currentDismiss by rememberUpdatedState(onDismiss)
-    val currentChips by rememberUpdatedState(filterState.chips)
     val listener = remember(draft) {
         object : PhoneFilterSheetListener {
             override fun onFilterOption(rowKey: String, optionKey: String) = draft.select(rowKey, optionKey)

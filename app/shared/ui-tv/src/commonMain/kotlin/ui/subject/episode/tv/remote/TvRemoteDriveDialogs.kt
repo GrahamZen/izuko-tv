@@ -35,7 +35,6 @@ import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tablet_drive_pick
 import me.him188.ani.app.ui.lang.tablet_drive_pick_detach
-import me.him188.ani.app.ui.lang.tablet_drive_pick_file_note
 import me.him188.ani.app.ui.lang.tablet_drive_pick_folder_note
 import me.him188.ani.app.ui.lang.tablet_drive_pick_forget
 import me.him188.ani.app.ui.lang.tablet_drive_pick_not_logged_in

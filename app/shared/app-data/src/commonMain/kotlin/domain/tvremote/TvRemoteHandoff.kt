@@ -99,7 +99,7 @@ object TvRemoteHandoff {
     private fun stop(player: MediampPlayer) {
         if (player is TvRemotePlayer) {
             // 旧页马上就销毁 (播放器的作用域跟着取消), 暂停不排进它的队列, 直接发. 当场关掉它: 不再读电视、系统媒体控件跟新的
-            // (没开保留会话时旧页的 ViewModel 要等离开播放页才清掉).
+            // (旧页的 ViewModel 等新页建好之后才清掉, 见 tvRemotePageViewModel).
             // 先读一下那台电视, 它在放才发: 电视在后台时收到播放器操作会把自己叫到前台, 停着的 (退到后台的电视自己会停) 再发暂停
             // 只会叫醒不再用的那台; 同一台电视上装着两个 Izuko 时, 还会把刚接手的那个挤到后台
             val console = player.console

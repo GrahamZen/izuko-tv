@@ -32,7 +32,7 @@ import me.him188.ani.app.ui.subject.episode.forTouchUpstreamUi
 /**
  * 触屏设备上的电视界面 (平板装电视包、iPad, 见 [LocalTvTouchInputEnabled]) 里没有电视版的页面 ([isTouchUpstreamPage]: 缓存、人物、
  * 观看记录、数据源编辑等) 照上游的指针设备写法: 页面子树换回指针设备的界面行为 ([forTouchUpstreamUi]), 不画电视焦点框、不抢初始焦点.
- * 有电视版的页面与遥控器形态原样不动; 播放页自己换 (见 ProvideTouchPlayerUiBehavior).
+ * 有电视版的页面 (播放页也是: 用的是电视播放器) 与遥控器形态原样不动.
  *
  * 条目只带 contentKey, 路由对象从 [backStack] 里按同一个 contentKey 找回来 (同 [rememberPageForegroundNavEntryDecorator]),
  * 条目第一次组合时定下, 之后出栈途中 (返回栈里已经没有它) 也不变.
