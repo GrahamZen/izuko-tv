@@ -26,6 +26,7 @@ import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.download.DownloadOperation
 import me.him188.ani.app.domain.media.download.DownloadOperations
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.download.snapshotsOfEngine
 import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import me.him188.ani.utils.logging.info
@@ -170,7 +171,7 @@ internal data class PikPakDownloadActivity(
  * every record here is a download someone asked for.
  */
 internal fun pikPakDownloadActivity(manager: MediaDownloadManager): Flow<PikPakDownloadActivity> =
-    manager.snapshots()
+    manager.snapshotsOfEngine(MediaCacheEngineKey.PikPak)
         .map { snapshots ->
             val active = snapshots.filter {
                 it.engineKey == MediaCacheEngineKey.PikPak && it.status == MediaCacheState.IN_PROGRESS
