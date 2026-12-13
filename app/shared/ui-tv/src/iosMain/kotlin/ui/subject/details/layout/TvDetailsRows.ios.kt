@@ -17,7 +17,8 @@ import me.him188.ani.app.ui.foundation.tv.wall.TvWallPeopleStrip
 import me.him188.ani.app.ui.subject.details.sections.FocusEpisodeRowSpec
 
 /** iOS 上用选集轮播自带的 Compose 行. */
-internal actual val tvEpisodeRowContent: (@Composable (FocusEpisodeRowSpec) -> Unit)? = null
+internal actual val tvEpisodeRowContent: (@Composable (FocusEpisodeRowSpec) -> Unit)?
+    @Composable get() = null
 
 /** iOS 上画 Compose 版 (见 TvWallPeopleStrip). */
 @Composable

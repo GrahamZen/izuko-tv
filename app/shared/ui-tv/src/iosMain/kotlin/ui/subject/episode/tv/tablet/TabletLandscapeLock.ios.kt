@@ -10,8 +10,23 @@
 package me.him188.ani.app.ui.subject.episode.tv.tablet
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import me.him188.ani.app.platform.SwiftBridge
+import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
+import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPhone
 
-/** iPad 上不锁方向: 全屏照设备当前的方向铺. */
+/**
+ * iPad 上不锁方向: 全屏照设备当前的方向铺. iPhone 上全屏转成横屏 (经 Swift 外壳锁成横向, 同上游手机版的全屏),
+ * [locked] 变 false 或离开播放页时转回竖屏.
+ */
 @Composable
 internal actual fun TabletLandscapeLock(locked: Boolean) {
+    if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return
+    val window = LocalPlatformWindow.current
+    DisposableEffect(window, locked) {
+        if (!locked) return@DisposableEffect onDispose {}
+        SwiftBridge.setDeviceOrientation(window.uiViewController, fullscreen = true)
+        onDispose { SwiftBridge.setDeviceOrientation(window.uiViewController, fullscreen = false) }
+    }
 }
