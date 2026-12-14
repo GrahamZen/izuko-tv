@@ -23,6 +23,7 @@ import io.ktor.http.Url
 import io.ktor.http.contentLength
 import io.ktor.http.contentType
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.readRemaining
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
+import kotlinx.io.readByteArray
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.get
@@ -116,17 +118,18 @@ class PlatformHlsPlaybackPreparer internal constructor(
         try {
             var baseUri = data.uri
             val manifest = try {
-                val response = sessionClient.client.get(data.uri) {
+                sessionClient.client.prepareGet(data.uri) {
                     data.headers.forEach { (name, value) -> header(name, value) }
+                }.execute { response ->
+                    sessionClient.noteResponse(response)
+                    baseUri = response.call.request.url.toString()
+                    response.readPlaylistOrNull()
                 }
-                sessionClient.noteResponse(response)
-                baseUri = response.call.request.url.toString()
-                response.bodyAsText()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                return HlsPlaybackPreparerResult(data)
-            }
+                null
+            } ?: return HlsPlaybackPreparerResult(data)
 
             session = try {
                 LocalHlsProxySession.createOrNull(
@@ -498,6 +501,21 @@ private class LocalHlsProxySession private constructor(
     private suspend fun serveSegment(segment: ProxiedSegment, request: HlsProxyRequest, output: HlsProxyResponseSink) {
         val shiftTicks = segment.alignment?.shiftTicks?.await()
         val cached = segmentCache.getCompleted(segment.remoteUri) ?: segmentCache.awaitInFlight(segment.remoteUri)
+        // 伪装成图片的分片: 取整片去掉前面的图片再给播放器 (见 unwrapDisguisedTs)
+        if (options.unwrapDisguisedSegments && segment.remoteUri.isImageLikeHlsUri()) {
+            val original = cached ?: try {
+                downloadSegment(segment.remoteUri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 图床地址的参数里常带签名, 只记主机
+                logger.warn(e) { "Failed to proxy disguised HLS segment #${segment.index} from ${runCatching { Url(segment.remoteUri).host }.getOrDefault("?")}" }
+                output.write(errorResponseHeader(502, "Bad Gateway").encodeToByteArray())
+                return
+            }
+            serveBytes(rewriteWhole(segment, unwrapDisguisedTs(original), shiftTicks), request.headers["range"], output)
+            return
+        }
         if (cached != null) {
             serveBytes(rewriteWhole(segment, cached, shiftTicks), request.headers["range"], output)
             return
@@ -641,7 +659,7 @@ private class LocalHlsProxySession private constructor(
         }
         val isVod = isVodMediaPlaylist(content, baseUri)
         if (!options.filterSegments) {
-            return LocalPlaylist(rewriteMediaPlaylist(content, baseUri, options.proxySegments).content, isVod)
+            return LocalPlaylist(rewriteMediaPlaylist(content, baseUri, options.proxiesSegmentsOf(content)).content, isVod)
         }
         val mayContainAds = !analysis.isConclusive
         val proxyable = if (mayContainAds) parseProxyableMediaPlaylist(content, baseUri) else null
@@ -656,7 +674,7 @@ private class LocalHlsProxySession private constructor(
                     "removed groups: ${filterResult.removedGroups}, oversized groups: ${filterResult.oversizedGroups}"
         }
         recordHlsFilterProbe(baseUri, content, filterResult)
-        val rewritten = rewriteMediaPlaylist(filterResult.content, baseUri, options.proxySegments || mayContainAds)
+        val rewritten = rewriteMediaPlaylist(filterResult.content, baseUri, options.proxiesSegmentsOf(content) || mayContainAds)
         startPrefetch?.onPlaylistReady(rewritten.segments)
         return LocalPlaylist(rewritten.content, isVod)
     }
@@ -1042,7 +1060,7 @@ private class LocalHlsProxySession private constructor(
             // 要探测时间戳才知道有没有广告, 这里只判断"可能要过滤", 结果由 toLocalPlaylist 给出.
             // 可能要过滤的播放列表同时代理分片 (可代理时), 与 proxySegments 无关.
             val mayFilter = options.filterSegments && !analysis.isConclusive
-            val needsProxy = isMaster || mayFilter || (options.proxySegments && manifest.isProxyableMediaPlaylist(baseUri))
+            val needsProxy = isMaster || mayFilter || (options.proxiesSegmentsOf(manifest) && manifest.isProxyableMediaPlaylist(baseUri))
             if (!needsProxy) return null
 
             val session = LocalHlsProxySession(
@@ -1196,6 +1214,25 @@ private fun String.isCandidateHlsUri(): Boolean {
     val scheme = substringBefore("://", missingDelimiterValue = "").lowercase()
     return (scheme == "http" || scheme == "https") && lowercase().contains(".m3u8")
 }
+
+/**
+ * 读远端播放列表的正文. [isCandidateHlsUri] 只看地址里有没有 `.m3u8`, 查询参数里带它的普通视频文件、网页也会走到这里,
+ * 所以先看开头 [PLAYLIST_HEAD_BYTES] 字节: 去掉空白后不以 `#EXTM3U` 开头就不是播放列表, 返回 `null`;
+ * 是播放列表也最多读 [MAX_PLAYLIST_BYTES], 超过返回 `null`. 两种情况都读到判定为止, 不把整个文件读进内存.
+ */
+private suspend fun HttpResponse.readPlaylistOrNull(): String? {
+    val channel = bodyAsChannel()
+    val head = channel.readRemaining(PLAYLIST_HEAD_BYTES).readByteArray()
+    if (!head.decodeToString().trimStart().startsWith("#EXTM3U")) return null
+    val rest = channel.readRemaining(MAX_PLAYLIST_BYTES - head.size + 1).readByteArray()
+    if (head.size + rest.size > MAX_PLAYLIST_BYTES) return null
+    return (head + rest).decodeToString()
+}
+
+private const val PLAYLIST_HEAD_BYTES = 1024L
+
+/** 播放列表正文的上限: 两小时、每片一秒、每行地址几百字节的列表也只有两三 MB */
+private const val MAX_PLAYLIST_BYTES = 16L * 1024 * 1024
 
 private fun String.rewriteMediaPlaylistUris(baseUri: String): String {
     return lineSequence().joinToString("\n") { line ->

@@ -10,6 +10,8 @@
 package me.him188.ani.app.domain.feedback
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -220,6 +222,53 @@ class FeedbackTickets(
 
     // ------------------------------------------------------------------ 提交
 
+    /** 后台在交的一份: 交的是哪些字 ([sent]) 与那次提交 */
+    private class Running(val sent: List<String>, val job: Deferred<SubmitResult>)
+
+    /** 后台在交的, 按 target 记: 新工单 [NEW] 与各张单的补充 (见 [submitInBackground] / [replyInBackground]); 只在界面线程上读写 */
+    private val running = mutableMapOf<Int, Running>()
+
+    /**
+     * [target] (新工单 [NEW] 或补充那张单的号) 还在后台交的那一次; 没有时 null。提交页 (关了又打开的也算) 据此照「正在提交」画、等它的结果,
+     * 这一会儿不能再改字、再交。在界面线程调。
+     */
+    fun pending(target: Int): Deferred<SubmitResult>? = running[target]?.job?.takeIf { it.isActive }
+
+    /**
+     * 开新工单 ([submit]), 但交给本对象的作用域去做: 提交页关掉、或不再等了, 这一单照样做完 —— 服务端建好的单照样记在本机、传附件,
+     * 不会出现服务端有单、本机没有记录。在界面线程调。
+     * 上一次还在交时: 交的是同样的字就等那一次 (连点两次只建一单); 别的字排在那一次后面再交, 不把那一次的结果当成这一份的。
+     */
+    fun submitInBackground(summary: String, description: String, sources: Sources): Deferred<SubmitResult> =
+        inBackground(NEW, listOf(summary, description)) { submit(summary, description, sources) }
+
+    /** 给单 [issue] 补充 ([reply]), 同 [submitInBackground] 交给本对象的作用域去做: 提交页关掉了这一条照样发完、记在本机、传附件。 */
+    fun replyInBackground(issue: Int, text: String, sources: Sources): Deferred<SubmitResult> =
+        inBackground(issue, listOf(text)) { reply(issue, text, sources) }
+
+    private fun inBackground(target: Int, sent: List<String>, block: suspend () -> SubmitResult): Deferred<SubmitResult> {
+        val previous = running[target]?.job?.takeIf { it.isActive }
+        if (previous != null && running[target]?.sent == sent) return previous
+        return scope.async {
+            previous?.join()
+            block()
+        }.also { running[target] = Running(sent, it) }
+    }
+
+    /**
+     * 交上去以后 [target] 的草稿: 草稿里的字跟开始交时一样 ([before]; 输入框存草稿有延迟, 可能还没存进来), 或就是交上去的那些字
+     * ([sent], 按输入框), 就整份清掉; 交的这一会儿又改成了别的字 (那是下一条了) 只留改过的字, 附件已随这一次交了不留。
+     */
+    private fun List<FeedbackDraft>.afterSent(target: Int, before: Map<String, String>, sent: Map<String, String>): List<FeedbackDraft> =
+        mapNotNull { draft ->
+            when {
+                draft.target != target -> draft
+                draft.texts == before -> null
+                sent.all { (field, value) -> draft.texts[field].orEmpty().trim() == value.trim() } -> null
+                else -> FeedbackDraft(target, texts = draft.texts)
+            }
+        }
+
     /**
      * 开新工单: 草稿 0 必须有录好的现场录制. 环境取 [FeedbackDevice.environment], issue 里的时间段是日志截的那段;
      * 记下, 清掉草稿, 在后台传附件.
@@ -256,7 +305,10 @@ class FeedbackTickets(
         records.edit {
             // 同号的旧记录 (换过工单服务, 如调试时连过本机的) 换成这条
             val rest = items.filterNot { it.kind == FeedbackKind.TICKET && it.issue == record.issue }
-            copy(items = (listOf(record) + rest).take(FeedbackRecords.MAX_ITEMS), drafts = drafts.filterNot { it.target == NEW })
+            copy(
+                items = (listOf(record) + rest).take(FeedbackRecords.MAX_ITEMS),
+                drafts = drafts.afterSent(NEW, draft.texts, mapOf("summary" to summary, "description" to description)),
+            )
         }
         startUpload(record.issue, sources)
         return SubmitResult.Submitted(created.issue)
@@ -288,7 +340,7 @@ class FeedbackTickets(
                         uploads = r.uploads + uploads,
                     )
                 },
-                drafts = drafts.filterNot { it.target == issue },
+                drafts = drafts.afterSent(issue, draft.texts, mapOf("body" to text)),
             )
         }
         startUpload(issue, sources)

@@ -55,6 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.preference.TvCardFocusStyle
+import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 
 /*
@@ -113,8 +114,9 @@ val TV_POSTER_WALL_BACKGROUND_DARK: Color = Color(0xFF2C2C2E)
  * 浅色主题下海报墙页面的底色 (191, 196, 199): Apple TV App 关掉透明效果时浅色主题的实色页面底 (app.js 的
  * `AccessibilityReduceTransparencyBackground`), 同一张表里深色那一档正是 [TV_POSTER_WALL_BACKGROUND_DARK]. tvOS 平时的页面是半透明
  * 材质叠在画面上, 这是它的实色等价. 不用纯白或更浅的灰: 电视上大片亮底刺眼 (Android TV 设计指南: 除非必要不要用白底).
+ * 浅色外壳的底色也是这一档, 值放在 [AniThemeDefaults.ShellBackgroundLight].
  */
-val TV_POSTER_WALL_BACKGROUND_LIGHT: Color = Color(0xFFBFC4C7)
+val TV_POSTER_WALL_BACKGROUND_LIGHT: Color = AniThemeDefaults.ShellBackgroundLight
 
 /**
  * 海报墙卡片墙的底色: 深色主题铺 [TV_POSTER_WALL_BACKGROUND_DARK], 浅色主题铺 [TV_POSTER_WALL_BACKGROUND_LIGHT].
@@ -284,11 +286,21 @@ internal val TV_POSTER_WALL_SUBTITLE_FONT_SIZE = 11.5.sp
 internal val TV_POSTER_WALL_HEADER_FONT_SIZE = 15.5.sp
 internal val TV_POSTER_WALL_HEADER_LINE_HEIGHT = 23.sp
 
-/** 列数. [availableWidth] = 卡片区的内容宽度 (已减掉出血与两侧留白). */
+/**
+ * 列数. [availableWidth] = 卡片区的内容宽度 (已减掉出血与两侧留白). 窄屏 (手机竖屏, 卡片区不到 [TV_POSTER_WALL_NARROW_WIDTH])
+ * 最小卡宽按 [TV_POSTER_WALL_NARROW_CARD_MIN_WIDTH] 算, 一排三张 (同上游手机版的网格); 按电视的最小卡宽只排得下两张.
+ */
 fun Density.tvPosterWallColumns(availableWidth: Dp): Int {
     val spacing = TV_POSTER_WALL_COLUMN_SPACING.roundToPx()
-    return maxOf(1, (availableWidth.roundToPx() + spacing) / (TV_POSTER_WALL_CARD_MIN_WIDTH.roundToPx() + spacing))
+    val minWidth = if (availableWidth < TV_POSTER_WALL_NARROW_WIDTH) TV_POSTER_WALL_NARROW_CARD_MIN_WIDTH else TV_POSTER_WALL_CARD_MIN_WIDTH
+    return maxOf(1, (availableWidth.roundToPx() + spacing) / (minWidth.roundToPx() + spacing))
 }
+
+/** 卡片区窄于这么多算窄屏 (手机竖屏), 见 [tvPosterWallColumns]. */
+internal val TV_POSTER_WALL_NARROW_WIDTH: Dp = 480.dp
+
+/** 窄屏的最小卡宽 (见 [tvPosterWallColumns]). */
+internal val TV_POSTER_WALL_NARROW_CARD_MIN_WIDTH: Dp = 96.dp
 
 /** 卡宽: [columns] 张铺满 [availableWidth], 行尾不留余量. */
 fun tvPosterWallCardWidth(availableWidth: Dp, columns: Int): Dp =

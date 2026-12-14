@@ -91,8 +91,14 @@ internal fun tabletSourceSectionOf(
  * (还在查时按源本身归类, 候选回来后跟候选走, 见 [tabletSourceSectionOf]; 如局域网的 Jellyfin 先算在线、有结果后算本地), 类型跟着它换过去 ——
  * 不然那一类的列表里没有它、「数据源」那一排也没有它的胶囊, 列表空着又取消不了。别的情况照 [typeFilter]。[sections] 见 [tabletSourceSections]。
  */
-internal fun tabletFollowedTypeFilter(sourceFilter: String?, sections: Map<String, TabletSourceSection>, typeFilter: String?): String? {
-    if (typeFilter == null) return null
+internal fun tabletFollowedTypeFilter(
+    sourceFilter: String?,
+    sections: Map<String, TabletSourceSection>,
+    typeFilter: String?,
+    tabsVisible: Boolean,
+): String? {
+    // 选下单个源时可能只有一类。后续结果让类型栏出现后，选中来源的按钮也要继续可见。
+    if (typeFilter == null && !tabsVisible) return null
     val section = sourceFilter?.let { sections[it] } ?: return typeFilter
     return section.name
 }

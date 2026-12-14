@@ -99,9 +99,14 @@ import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.foundation.animation.AniAnimatedVisibility
 import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneScrollToTopEffect
+import me.him188.ani.app.ui.foundation.tv.touchPhoneDownloadsTabHeader
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarLeading
 import me.him188.ani.app.ui.foundation.layout.paneHorizontalPadding
 import me.him188.ani.app.ui.foundation.layout.plus
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlayingCacheInfo
 import me.him188.ani.app.ui.foundation.rememberAsyncHandler
@@ -258,6 +263,7 @@ fun DownloadManagementScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val listState = rememberLazyListState()
+    TouchPhoneScrollToTopEffect(listState)
     val cacheFilterState = rememberDownloadFilterAndSortState()
     val selectionState = rememberDownloadSelectionState()
 
@@ -507,7 +513,7 @@ fun DownloadManagementScreen(
 
         // 选择模式下导航返回应该退出选择模式.
         // 注意: 必须在 AniListDetailPaneScaffold 之后注册, 才能优先于 scaffold 的返回 (详情->列表) 处理.
-        BackHandler(selectionState.inSelection) { selectionState.clear() }
+        BackHandlerWithGesture(selectionState.inSelection) { selectionState.clear() }
     }
 }
 
@@ -747,6 +753,9 @@ private fun DownloadManagementTopBar(
     }
     val actionFocusModifier = if (focusDriven) Modifier.focusRequester(actionFocusRequester) else Modifier
 
+    // 手机「下载」标签最上面一页: 平常的顶栏由外壳画 (同首页、追番的大标题), 见 touchPhoneDownloadsTabHeader
+    if (touchPhoneDownloadsTabHeader(selectionMode || detailPaneTitle != null, hasEntries) { onEnterSelection() }) return
+
     if (!selectionMode && detailPaneTitle != null) {
         AniTopAppBar(
             title = { AniTopAppBarDefaults.Title(detailPaneTitle) },
@@ -764,19 +773,22 @@ private fun DownloadManagementTopBar(
         val selectAllText = stringResource(Lang.cache_management_select_all)
         AniTopAppBar(
             title = { AniTopAppBarDefaults.Title(selectedCountText) },
+            // 手机上照 iOS 画 (iOS 26 起交给系统顶栏), 见 TouchTopBarLeading
             navigationIcon = {
-                IconButton(onClick = onExitSelection) { Icon(Icons.Rounded.Close, exitSelectionText) }
+                TouchTopBarLeading(TouchTopBarAction("exit-selection", Icons.Rounded.Close, exitSelectionText, onClick = onExitSelection)) {
+                    IconButton(onClick = onExitSelection) { Icon(Icons.Rounded.Close, exitSelectionText) }
+                }
             },
             actions = {
-                IconButton(
-                    onClick = onToggleSelectAll,
-                    enabled = hasEntries,
-                    modifier = actionFocusModifier,
-                ) {
-                    Icon(
-                        if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
-                        selectAllText,
-                    )
+                val selectAllIcon = if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll
+                TouchTopBarActions(listOf(TouchTopBarAction("select-all", selectAllIcon, selectAllText, enabled = hasEntries, onClick = onToggleSelectAll))) {
+                    IconButton(
+                        onClick = onToggleSelectAll,
+                        enabled = hasEntries,
+                        modifier = actionFocusModifier,
+                    ) {
+                        Icon(selectAllIcon, selectAllText)
+                    }
                 }
             },
             avatar = { },
@@ -790,18 +802,21 @@ private fun DownloadManagementTopBar(
             navigationIcon = navigationIcon,
             actions = {
                 val enterSelectionModeText = stringResource(Lang.cache_management_enter_selection_mode)
-                IconButton(
-                    onClick = {
-                        enteredFromTopBar = true
-                        onEnterSelection()
-                    },
-                    enabled = hasEntries,
-                    modifier = actionFocusModifier,
-                ) {
-                    Icon(Icons.Default.Checklist, enterSelectionModeText)
+                val enter = {
+                    enteredFromTopBar = true
+                    onEnterSelection()
+                }
+                TouchTopBarActions(listOf(TouchTopBarAction("select", Icons.Default.Checklist, enterSelectionModeText, enabled = hasEntries, onClick = enter))) {
+                    IconButton(
+                        onClick = enter,
+                        enabled = hasEntries,
+                        modifier = actionFocusModifier,
+                    ) {
+                        Icon(Icons.Default.Checklist, enterSelectionModeText)
+                    }
                 }
             },
-            // 沉浸式外壳 (电视与平板模式): 头像由主页左侧边栏统一承载, 顶栏不重复画
+            // 沉浸式外壳 (电视, 平板 / iPad 上的电视界面): 头像由主页左侧边栏统一承载, 顶栏不重复画
             avatar = if (LocalAniUiBehavior.current.immersiveShell) {
                 { }
             } else {

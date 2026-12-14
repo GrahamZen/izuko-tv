@@ -31,6 +31,8 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeMonogramBadgeStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeMonogramStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeIcon
 import me.him188.ani.app.ui.foundation.tv.nativeview.toTvNativeTextStyle
+import me.him188.ani.app.ui.foundation.tv.nativeview.useComposeWalls
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallPeopleStrip
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_details_view_all
 import me.him188.ani.app.ui.subject.details.sections.FocusEpisodeRowSpec
@@ -125,7 +127,11 @@ internal fun rememberTvMonogramStyle(
     }
 }
 
-internal actual val tvEpisodeRowContent: (@Composable (FocusEpisodeRowSpec) -> Unit)? = { spec -> TvNativeEpisodeRow(spec) }
+internal actual val tvEpisodeRowContent: (@Composable (FocusEpisodeRowSpec) -> Unit)?
+    // 手机与调试开关: 用轮播自带的 Compose 行 (iOS 上那样, 见 useComposeWalls)
+    @Composable get() = if (useComposeWalls) null else nativeEpisodeRow
+
+private val nativeEpisodeRow: @Composable (FocusEpisodeRowSpec) -> Unit = { spec -> TvNativeEpisodeRow(spec) }
 
 @Composable
 internal actual fun TvDetailsPeopleStrip(
@@ -137,6 +143,11 @@ internal actual fun TvDetailsPeopleStrip(
     restoreFocus: Boolean,
     modifier: Modifier,
 ) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
+        TvWallPeopleStrip(items, onClick, onLongPress, onBind, horizontalPadding, modifier)
+        return
+    }
     TvNativeMonogramStrip(
         items = items,
         style = rememberTvMonogramStyle(),

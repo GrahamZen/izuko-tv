@@ -146,6 +146,15 @@ buildConfig {
         stringField("gitCommitTime", currentGitInfo.commitTime)
     }
 
+    // iOS: 版本号与 git 信息不编进去, 运行时从 Info.plist 读 (app/ios 的 patchInfoPlist 写进去, 见 iosMain 的 IosBundleInfo)。
+    // 同一份代码不管从哪个提交、按什么版本号编, 编出来的 framework 都一样: 发版打 tag 时全优化的链接 (要几个小时) 直接用之前编好的
+    fun BuildConfigPlatform.iosBundleFields() {
+        expressionField("versionName", "IosBundleInfo.versionName")
+        expressionField("gitBranch", "IosBundleInfo.string(IosBundleInfo.GIT_BRANCH)")
+        expressionField("gitCommitSha", "IosBundleInfo.string(IosBundleInfo.GIT_COMMIT_SHA)")
+        expressionField("gitCommitTime", "IosBundleInfo.string(IosBundleInfo.GIT_COMMIT_TIME)")
+    }
+
     platform("desktop") {
         stringField("versionName", project.version.toString())
         expressionField(
@@ -202,11 +211,19 @@ buildConfig {
     // iOS platform configuration (only if enabled)
     if (enableIos) {
         platform("ios") {
-            stringField("versionName", project.version.toString())
+            iosBundleFields()
             booleanField("isDebug", false)
             stringField("dandanplayAppId", dandanplayAppId)
             stringField("dandanplayAppSecret", dandanplayAppSecret)
             stringField("tmdbApiToken", tmdbApiToken)
+            // 交流群、应用配置的钥匙、项目与更新仓库: 同安卓 (没写的话取 AniBuildConfig 的默认值 —— 交流群为空串, 「关于」里不列)
+            stringField("chatQqGroupId", chatQqGroupId)
+            stringField("chatQqGroupLink", chatQqGroupLink)
+            stringField("chatTelegramLink", chatTelegramLink)
+            stringField("appConfigKey", appConfigKey)
+            stringField("projectRepository", projectRepository)
+            stringField("updateAssetPrefix", updateAssetPrefix)
+            stringField("updateRepository", updateRepository)
         stringField("bangumiOauthClientId", bangumiOauthClientId)
         stringField("bangumiOauthClientSecret", bangumiOauthClientSecret)
         stringField("bangumiOauthRelayClientId", bangumiOauthRelayClientId)
@@ -216,7 +233,6 @@ buildConfig {
             val sentryEnabled = (getPropertyOrNull("ani.sentry.ios") ?: "true").toBooleanStrict()
             booleanField("sentryEnabled", sentryEnabled)
             stringField("distroChannel", distroChannel)
-            gitFields()
 
             firebaseFields()
         }

@@ -93,6 +93,20 @@ class PersonDetailsRepository(
         )
     }
 
+    /** 人物的简介 (长按出的预览用): 只问 `/p1/persons/{id}` 一次, 不像 [personDetailsFlow] 那样另问参与作品与出演角色的计数 */
+    suspend fun personSummary(personId: Int): String = try {
+        withContext(defaultDispatcher) { personsApi { getPerson(personId).body() }.summary }
+    } catch (e: Exception) {
+        throw RepositoryException.wrapOrThrowCancellation(e)
+    }
+
+    /** 角色的简介 (长按出的预览用): 只问 `/p1/characters/{id}` 一次, 不像 [characterDetailsFlow] 那样另问出演条目 (取声优) */
+    suspend fun characterSummary(characterId: Int): String = try {
+        withContext(defaultDispatcher) { charactersApi { getCharacter(characterId).body() }.summary }
+    } catch (e: Exception) {
+        throw RepositoryException.wrapOrThrowCancellation(e)
+    }
+
     fun characterDetailsFlow(characterId: Int): Flow<CharacterDetailsInfo> = flow {
         val (character, casts) = try {
             withContext(defaultDispatcher) {

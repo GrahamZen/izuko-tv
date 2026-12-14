@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -616,6 +617,10 @@ actual object TvRemoteControl {
     @Volatile
     var playbackSessionProvider: (() -> RetainedPlaybackSessionInfo?)? = null
 
+    /** 关掉保留会话 (手机上「关闭」了跟着电视的会话, 见 [closePlayer]); TV 根组合登记, 在主线程调. */
+    @Volatile
+    var playbackSessionCloser: (() -> Unit)? = null
+
     /** 保留会话进行到哪一步了 (同电视侧边栏图标与动作面板顶行的判据); TV 根组合登记. 手机卡片上显示「已就绪」等. */
     @Volatile
     var playbackStatusProvider: (() -> PlaybackSessionStatus?)? = null
@@ -1002,6 +1007,7 @@ actual object TvRemoteControl {
             path == PATH_PLAYER_SELECT && post -> json(selectMedia(request))
             path == PATH_PLAYER_CACHE && post -> json(cacheCandidate(request))
             path == PATH_PLAYER_OPEN && post -> json(openPlayer())
+            path == PATH_PLAYER_CLOSE && post -> json(closePlayer(request))
             path == PATH_PLAYER_UPNEXT && post -> json(playUpNext())
             path == PATH_PLAYER_REQUEST && post -> json(updateRequest(request))
             path == PATH_PLAYER_REFETCH && post -> json(refetchSources())
@@ -1577,6 +1583,64 @@ actual object TvRemoteControl {
         return RemotePlayResult.Opened
     }
 
+    /**
+     * 手机上「关闭」了跟着电视的会话 (手机上显示的就是电视此刻的样子, 关掉就是不看了): 电视也关掉播放器 —— 在播放页就退出播放页
+     * (连同压在它上面的页面), 等它退场、会话留到后台后连后台会话一起关 (同电视动作面板上关掉后台播放)。不把 Ani 叫到前台。
+     * 手机带着它看到的那一集 (`subject` / `episode`): 电视此刻播的 (前台播放页, 没有就是后台会话) 不是这一集时什么都不动, 回不是这一集
+     * (两边一时对不上时, 别关掉别人正在看的); 动手之前在主线程上再核对一次。关完了才回: 播放页没退出、会话换了都回没关。
+     */
+    private fun closePlayer(request: LanHttpRequest): JsonObject {
+        val f = request.formFields()
+        val want = f["subject"]?.toIntOrNull()?.let { it to f["episode"]?.toIntOrNull() }
+        if (foregroundPlayer == null && playbackSessionProvider?.invoke() == null) return result(false, tr("电视上没有正在播放的内容"))
+        val nav = navigator
+        val outcome = runBlocking {
+            withContext(Dispatchers.Main) {
+                val fg = foregroundPlayer
+                val session = playbackSessionProvider?.invoke()
+                val playing = fg?.let { it.vm.subjectId to it.currentEpisodeId } ?: session?.let { it.subjectId to it.episodeId }
+                    ?: return@withContext CloseOutcome.NothingPlaying
+                if (want != null && (playing.first != want.first || (want.second != null && playing.second != want.second))) {
+                    logger.info { "Remote close: the TV is on subject ${playing.first} episode ${playing.second}, not ${want.first} ${want.second}: leaving it" }
+                    return@withContext CloseOutcome.NotThisOne
+                }
+                if (fg != null) {
+                    val page = nav?.let { n -> runCatching { n.backStack.lastOrNull { it is NavRoutes.EpisodeDetail } }.getOrNull() }
+                    if (nav == null || page == null) {
+                        logger.warn { "Remote close: the player page is not in the back stack, leaving it" }
+                        return@withContext CloseOutcome.Failed
+                    }
+                    nav.popBackStack(page, inclusive = true)
+                    // 播放页的组合退场后会话才留到后台 (见 RetainedPlaybackSessionHolder.onPageDisposed); 退场前关会拆掉它正用着的会话
+                    val left = withTimeoutOrNull(PAGE_EXIT_WAIT) {
+                        while (foregroundPlayer != null) delay(50)
+                    }
+                    if (left == null) {
+                        logger.warn { "Remote close: the player page did not leave within $PAGE_EXIT_WAIT, keeping the session" }
+                        return@withContext CloseOutcome.Failed
+                    }
+                }
+                // 等播放页退场的这一会儿后台会话可能换成了别的一集: 关之前再核对一次
+                val retained = playbackSessionProvider?.invoke()
+                if (retained != null && (retained.subjectId to retained.episodeId) != playing) {
+                    logger.info { "Remote close: the retained session is now subject ${retained.subjectId} episode ${retained.episodeId}: leaving it" }
+                    return@withContext CloseOutcome.NotThisOne
+                }
+                playbackSessionCloser?.invoke()
+                logger.info { "Remote close: closed the player (was on the player page: ${fg != null})" }
+                CloseOutcome.Closed
+            }
+        }
+        return when (outcome) {
+            CloseOutcome.Closed -> result(true, tr("已关闭电视上的播放"))
+            CloseOutcome.NothingPlaying -> result(false, tr("电视上没有正在播放的内容"))
+            CloseOutcome.NotThisOne -> result(false, tr("电视上播的已经不是这一集，没有关闭"))
+            CloseOutcome.Failed -> result(false, tr("电视上的播放页没能退出，没有关闭"))
+        }
+    }
+
+    private enum class CloseOutcome { Closed, NothingPlaying, NotThisOne, Failed }
+
     private fun openPlayer(): JsonObject {
         if (foregroundPlayer != null) return result(true, tr("电视已在播放页"))
         val session = playbackSessionProvider?.invoke() ?: return result(false, tr("电视上没有正在播放的内容"))
@@ -1622,6 +1686,8 @@ actual object TvRemoteControl {
             PlaybackSessionStatus.NoMedia -> Triple("error", tr("没有可播放的资源"), tr("可以试试修改查询条件"))
             PlaybackSessionStatus.PlayerError -> Triple("error", tr("播放出错"), tr("可以在下面换一个数据源"))
             is PlaybackSessionStatus.LoadFailed -> Triple("error", tr("加载失败"), tr("可以在下面换一个数据源"))
+            // 只在手机遥控电视的会话上有
+            is PlaybackSessionStatus.OnTv -> return null
         }
         return buildJsonObject {
             put("kind", kind)
@@ -1750,6 +1816,10 @@ actual object TvRemoteControl {
     private const val PATH_PLAYER_SELECT = "api/player/select"
     private const val PATH_PLAYER_CACHE = "api/player/cache"
     private const val PATH_PLAYER_OPEN = "api/player/open"
+    private const val PATH_PLAYER_CLOSE = "api/player/close"
+
+    /** 关掉播放器时最多等播放页退场多久 (见 closePlayer) */
+    private val PAGE_EXIT_WAIT = 3.seconds
     private const val PATH_PLAYER_UPNEXT = "api/player/upnext"
     private const val PATH_PLAYER_REQUEST = "api/player/request"
     private const val PATH_PLAYER_REFETCH = "api/player/refetch"

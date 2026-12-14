@@ -93,6 +93,7 @@ import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_details_open_link
@@ -182,10 +183,10 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
     val chipSources = sources.filter { it.kind != MediaSourceKind.LocalCache && !it.isDisabled }
     val sections = remember(sources, all, sourceTypes) { tabletSourceSections(sources, all, sourceTypes) }
     // 只看着的那个源换了类时, 选中的类型跟过去 (见 tabletFollowedTypeFilter)
-    val followedType = tabletFollowedTypeFilter(sourceFilter, sections, typeFilter)
-    LaunchedEffect(followedType) { typeFilter = followedType }
     val typeTabs = tabletSourceTypeTabs(chipSources, sections, inScope, playingSourceId = null)
-    val type = typeFilter?.let { name -> typeTabs.firstOrNull { it.section?.name == name }?.section }
+    val followedType = tabletFollowedTypeFilter(sourceFilter, sections, typeFilter, tabsVisible = typeTabs.isNotEmpty())
+    LaunchedEffect(followedType) { typeFilter = followedType }
+    val type = followedType?.let { name -> typeTabs.firstOrNull { it.section?.name == name }?.section }
     val groups = remember(candidates, sources, sourceFilter, type) {
         tabletSourceGroups(candidates, sources, sourceFilter).filter { type == null || it.section == type }
     }
@@ -582,7 +583,7 @@ private fun TabletDownloadHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Lang.downloads_episode_picker_back))
+            Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.downloads_episode_picker_back))
         }
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -139,10 +139,11 @@ class TvSyncStore(
 
     private suspend fun apply(theirs: TvSyncCollection): Boolean {
         val id = theirs.subjectId
-        // 还没有这一部 (或它的集) 时取一次: 本地用户落库时保留库里的收藏与看过 (见 upsertSubjectKeepingSelfState), 下面再写对方的
+        // 还没有这一部 (或它的集) 时取一次: 本地用户落库时保留库里的收藏与看过 (见 upsertSubjectKeepingSelfState), 下面再写对方的。
+        // 强制重取各集: 订阅只给缓存, 缓存没过期时取不到刚播的新集, 这一部会一直合不进来
         val missingEpisodes = theirs.episodes.keys - subjectDao.episodeSelfStatesOf(id).map { it.episodeId }.toSet()
         if (subjectDao.getById(id) == null || missingEpisodes.isNotEmpty()) {
-            withTimeoutOrNull(FETCH_TIMEOUT) { subjects.subjectCollectionFlow(id).first() }
+            withTimeoutOrNull(FETCH_TIMEOUT) { subjects.refreshSubjectCollection(id) }
         }
         if (subjectDao.getById(id) == null) {
             logger.info { "TV sync: subject $id not available locally, skipped this time" }

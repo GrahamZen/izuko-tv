@@ -77,6 +77,7 @@ import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
 import me.him188.ani.app.ui.foundation.focus.tvFocusAnchor
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.tv.TvHeroButton
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_about_qq_group
 import me.him188.ani.app.ui.lang.settings_help_telegram
@@ -241,6 +242,12 @@ private fun WhatsNewScaffold(
     onClose: () -> Unit,
     list: @Composable ColumnScope.() -> Unit,
 ) {
+    if (isTouchPhone()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+            WhatsNewPhoneScaffold(overline, title, description, footnote, buttonText, buttonIcon, onClose, list)
+        }
+        return
+    }
     val focus = rememberTvFocusScope()
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -342,6 +349,60 @@ private fun WhatsNewScaffold(
         }
     }
     focus.InitialFocus(WhatsNewFocus.Close)
+}
+
+/**
+ * 手机 (窄屏, 见 isTouchPhone) 上的这一页: 左右两栏排不下 (左栏 300dp 一放, 右边的新功能就没地方了), 改成一列从上往下 ——
+ * 版本与标题、说明、逐条的新功能、底注、交流群的码、关闭; 整页手指滚动, 没有电视上「按上下键翻」那一句。
+ */
+@Composable
+private fun WhatsNewPhoneScaffold(
+    overline: String,
+    title: String,
+    description: String?,
+    footnote: String?,
+    buttonText: String,
+    buttonIcon: ImageVector,
+    onClose: () -> Unit,
+    list: @Composable ColumnScope.() -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val glow = scheme.primary.copy(alpha = GLOW_ALPHA)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(glow, Color.Transparent),
+                        center = Offset.Zero,
+                        radius = size.maxDimension * GLOW_RADIUS_FRACTION,
+                    ),
+                )
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = PHONE_HORIZONTAL_PADDING, vertical = PHONE_VERTICAL_PADDING),
+    ) {
+        Text(overline, style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+        Spacer(Modifier.height(6.dp))
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        if (description != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(description, style = MaterialTheme.typography.bodyLarge, color = secondaryColor())
+        }
+        Spacer(Modifier.height(PHONE_SECTION_GAP))
+        Column(verticalArrangement = Arrangement.spacedBy(ITEM_GAP), content = list)
+        Spacer(Modifier.height(PHONE_SECTION_GAP))
+        if (footnote != null) {
+            Text(footnote, style = MaterialTheme.typography.bodyMedium, color = secondaryColor())
+            Spacer(Modifier.height(16.dp))
+        }
+        if (ChatGroups.isConfigured) {
+            ChatGroupQrCodes()
+            Spacer(Modifier.height(24.dp))
+        }
+        TvHeroButton(buttonText, buttonIcon, filled = true, onClick = onClose, onFocused = {})
+    }
 }
 
 /**
@@ -452,6 +513,9 @@ private val DOT_SIZE = 8.dp
 private val DOT_TOP_PADDING = 10.dp
 private val HINT_HEIGHT = 28.dp
 private val LIST_EDGE_PADDING = 8.dp
+private val PHONE_HORIZONTAL_PADDING = 24.dp
+private val PHONE_VERTICAL_PADDING = 28.dp
+private val PHONE_SECTION_GAP = 28.dp
 private val FADE_HEIGHT = 40.dp
 
 /** 弹窗窗口的进场动画 (系统的淡入缩放) 大约这么长; 放完才撤下面的启动页. */

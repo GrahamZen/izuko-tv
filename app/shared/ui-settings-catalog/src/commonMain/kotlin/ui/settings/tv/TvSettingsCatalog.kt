@@ -110,14 +110,18 @@ data class TvQr(
 
 /**
  * 说明栏里打开 Web 控制台的二维码, 带上 [fragment] 让网页直接停在相关的那一页 (如 `#settings/network`、`#sources`).
- * 控制台没在运行 (没连局域网、这一端没有控制台) 时只写一句不可用.
+ * 控制台没在运行 (没连局域网) 时只写一句不可用; 这一端没有控制台 (iOS, 见 [hasConsole]) 时不画.
  */
 // 放在这里而不是清单那个文件: 用到它的模型不该连带建出整份清单 (建清单要读 Koin 里的东西)
-internal fun consoleQr(values: TvSettingsValues, fragment: String): TvQr {
+internal fun consoleQr(values: TvSettingsValues, fragment: String): TvQr? {
+    if (!hasConsole(values)) return null
     val url = values[TvSettingKeys.consoleUrl]?.url
         ?: return TvQr(null, status = tvText(Lang.search_tv_remote_unavailable), console = fragment)
     return TvQr("$url$fragment", caption = tvText(Lang.tv_settings_qr_console), console = fragment)
 }
+
+/** 这一端有没有 Web 控制台 (见 [TvSettingsPlatform.hasConsole]); 没读平台的页面 (电视版设置页) 当有. */
+internal fun hasConsole(values: TvSettingsValues): Boolean = values[TvSettingKeys.platform]?.hasConsole != false
 
 /**
  * 说明栏标题上面画的图 (如开发者头像、鸣谢里各家的标志). [round] = 裁成圆形; false 时整张原样画 (TMDB 的品牌条款要求标志不改形状).
@@ -159,8 +163,8 @@ sealed interface TvSettingsOverlay {
 
 sealed class TvSettingItem(
     val id: String,
-    val keys: List<TvSettingKey<*>>,
-    val visible: (TvSettingsValues) -> Boolean,
+    keys: List<TvSettingKey<*>>,
+    visible: (TvSettingsValues) -> Boolean,
     /** 焦点在这一行时说明栏画的二维码 (手机扫了去做这一项: 打开网页、下载日志、登录网盘). */
     val qr: ((TvSettingsValues) -> TvQr?)? = null,
     /**
@@ -174,6 +178,14 @@ sealed class TvSettingItem(
      */
     val anchor: String? = null,
 ) {
+    /** 用到的值 (都读到了才算数); [TvSettingsItemsBuilder.showWhen] 会补上它的条件要读的. */
+    var keys: List<TvSettingKey<*>> = keys
+        internal set
+
+    /** 显示条件; [TvSettingsItemsBuilder.showWhen] 会叠上它的. */
+    var visible: (TvSettingsValues) -> Boolean = visible
+        internal set
+
     /** 组标题 (不可聚焦). */
     class Header(id: String, val title: TvText, visible: (TvSettingsValues) -> Boolean) : TvSettingItem(id, emptyList(), visible)
 
@@ -440,6 +452,24 @@ class TvSettingsItemsBuilder(private val prefix: String) {
 
     fun header(title: StringResource, visible: (TvSettingsValues) -> Boolean = { true }) {
         items += TvSettingItem.Header(nextId(), tvText(title), visible)
+    }
+
+    /**
+     * [block] 里加的项只在 [keys] 都读到、[condition] 成立时显示 (叠在它们各自的显示条件上). 如只有电视播放器读的项,
+     * 触屏版设置页 (那里的播放页是共享版的) 不列.
+     */
+    fun showWhen(
+        keys: List<TvSettingKey<*>>,
+        condition: (TvSettingsValues) -> Boolean,
+        block: TvSettingsItemsBuilder.() -> Unit,
+    ) {
+        val start = items.size
+        block()
+        for (item in items.subList(start, items.size)) {
+            val own = item.visible
+            item.keys = (item.keys + keys).distinct()
+            item.visible = { values -> keys.all { values.has(it) } && condition(values) && own(values) }
+        }
     }
 
     fun <S : Any> toggle(

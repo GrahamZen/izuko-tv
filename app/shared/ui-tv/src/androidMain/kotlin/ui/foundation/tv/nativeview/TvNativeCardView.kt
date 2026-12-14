@@ -10,9 +10,11 @@
 package me.him188.ani.app.ui.foundation.tv.nativeview
 
 import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.animation.StateListAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -40,6 +42,7 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -51,6 +54,8 @@ import kotlin.math.roundToInt
 import me.him188.ani.app.ui.foundation.TvNativeImages
 import me.him188.ani.app.ui.foundation.tv.TV_OBSCURED_COVER_LONG_EDGE_PX
 import kotlin.math.ceil
+import me.him188.ani.app.ui.foundation.tv.TV_TOUCH_PRESS_DIM
+import me.him188.ani.app.ui.foundation.tv.TV_TOUCH_PRESS_SCALE
 
 /** 封面上的一张图: 地址 + 是否打码 (同一地址打不打码画出来不一样). */
 internal data class TvNativeCoverKey(val url: String, val obscure: Boolean)
@@ -393,13 +398,55 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
     /** 这一下按下时按触屏的规矩走 (见 [touchTaps]), 抬起前不换. */
     private var touchGesture = false
 
+    /**
+     * 触屏上的按下态 (0..1, 同 Compose 卡片的 tvTouchPressFeedback): 封面缩到 [TV_TOUCH_PRESS_SCALE]、压暗 [TV_TOUCH_PRESS_DIM], 番名不动.
+     * 手指按住不动一小会儿 (系统的 tap timeout) 才按下去, 一滑就不按 (列表滑动时不闪); 很快点一下的补一下按下再弹回.
+     */
+    private var pressProgress = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            applyFocus()
+        }
+    private var pressAnimator: ValueAnimator? = null
+    private var pressShown = false
+
+    private fun animatePress(pressed: Boolean, then: (() -> Unit)? = null) {
+        pressAnimator?.cancel()
+        pressAnimator = ValueAnimator.ofFloat(pressProgress, if (pressed) 1f else 0f).apply {
+            duration = if (pressed) TV_NATIVE_PRESS_DOWN_MILLIS else TV_NATIVE_PRESS_UP_MILLIS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { pressProgress = it.animatedValue as Float }
+            if (then != null) {
+                addListener(object : AnimatorListenerAdapter() {
+                    private var canceled = false
+                    override fun onAnimationCancel(animation: Animator) {
+                        canceled = true
+                    }
+
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (!canceled) then()
+                    }
+                })
+            }
+            start()
+        }
+    }
+
     private val touchGestures: GestureDetector by lazy(LazyThreadSafetyMode.NONE) {
         GestureDetector(
             context,
             object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent): Boolean {
+                    pressShown = false
                     onTouchPress?.invoke()
                     return true
+                }
+
+                // 按住不动过了 tap timeout (还没滑): 按下去
+                override fun onShowPress(e: MotionEvent) {
+                    pressShown = true
+                    animatePress(true)
                 }
 
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
@@ -444,6 +491,11 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         if (event.actionMasked == MotionEvent.ACTION_DOWN) touchGesture = touch && touchTaps?.invoke() == true
         if (touchGesture) {
             touchGestures.onTouchEvent(event)
+            when (event.actionMasked) {
+                // 很快点一下 (没等到按下去): 补一下按下再弹回, 看得出点到了
+                MotionEvent.ACTION_UP -> if (pressShown) animatePress(false) else animatePress(true) { animatePress(false) }
+                MotionEvent.ACTION_CANCEL -> animatePress(false)
+            }
             return true
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN && touch && !isFocused && tapConfirmsWhileFocusing?.invoke() == true) {
@@ -486,15 +538,18 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         val focused = 1f + (style.focusScale - 1f) * p
         // 停手时聚焦那张多放大一点 (番名跟着让)
         val s = focused * cues.idleScale(p)
-        cover.scaleX = s
-        cover.scaleY = s
+        // 按下只缩封面, 番名照不按的位置排 (下面的 label 用 s)
+        val pressed = s * (1f - (1f - TV_TOUCH_PRESS_SCALE) * pressProgress)
+        cover.scaleX = pressed
+        cover.scaleY = pressed
         // 静止那圈影随聚焦淡出, 系统阴影随聚焦从 0 抬起: 两层交接, 聚焦的那张影子明显大一圈. 影子的透明度乘压暗的平方 (同系统阴影色)
         cover.elevation = style.focusedElevationPx * p
         idleShadow.alpha = (1f - p) * dim * dim
         cover.alpha = dim
         label.translationY = style.titleShiftPx * p + (s - focused) * style.cardHeightPx / 2f
         label.alpha = titleVisibility * dim * cues.labelAlpha()
-        cover.shade = cues.shade()
+        // 压暗叠上按下的那层: 两层黑叠起来的效果 (1 - 各自透过的部分相乘)
+        cover.shade = 1f - (1f - cues.shade()) * (1f - TV_TOUCH_PRESS_DIM * pressProgress)
         val labelAlpha = style.labelIdleAlpha + (1f - style.labelIdleAlpha) * p
         title.alpha = labelAlpha
         subtitle.alpha = labelAlpha
@@ -853,3 +908,7 @@ private val TV_NATIVE_FOCUS_PROGRESS = object : FloatProperty<TvNativeCardView>(
 
     override fun get(view: TvNativeCardView): Float = view.focusProgress
 }
+
+/** 触屏上按下去 / 弹回的时长 (见 TvNativeCardView 的按下态). */
+private const val TV_NATIVE_PRESS_DOWN_MILLIS = 90L
+private const val TV_NATIVE_PRESS_UP_MILLIS = 180L

@@ -349,13 +349,13 @@ internal object TvPerfDiagnostics {
     }.getOrNull() == true
 
     /** 报告列表 (新的在前): 网页的列表只要摘要. */
-    fun reports(): List<JsonObject> {
-        cachedReports?.let { return it }
+    fun reports(limit: Int = Int.MAX_VALUE): List<JsonObject> {
+        cachedReports?.let { return if (it.size <= limit) it else it.take(limit) }
         // 界面还没装上 (还不知道目录) 时不缓存: 否则装上之后一直是这份空列表
         val d = dir() ?: return emptyList()
         val files = d.listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedByDescending { it.name }
-        return files.mapNotNull { f -> runCatching { Json.parseToJsonElement(f.readText()).jsonObject }.getOrNull() }
-            .also { cachedReports = it }
+        return files.take(limit).mapNotNull { f -> runCatching { Json.parseToJsonElement(f.readText()).jsonObject }.getOrNull() }
+            .also { if (files.size <= limit) cachedReports = it }
     }
 
     fun reportFile(id: String): File? =

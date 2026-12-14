@@ -281,9 +281,22 @@ object TvNotices {
         scope.launch { notices.markRead(unread.map { it.notice }) }
     }
 
-    /** 弹窗开着时新来的 (没看过的): 记进 [arrivedWhileOpen] (列表里的「新」那一段), 当场算看过 */
+    /**
+     * 手机上通知那一页此刻不在眼前 (收在别的标签那一叠里、上面压着别的页面; 由 TouchPhoneNoticeRouteSync 报): 开着也不把新来的算看过
+     * (铃铛上的数字留着); 回到眼前时再算 (同弹窗开着时新来的).
+     */
+    private val pageHidden = MutableStateFlow(false)
+
+    internal fun setPageHidden(hidden: Boolean) {
+        if (pageHidden.value == hidden) return
+        pageHidden.value = hidden
+        if (!hidden) seeWhileOpen(_shown.value.orEmpty())
+    }
+
+    /** 弹窗开着 (手机上那一页在眼前, 见 [pageHidden]) 时新来的 (没看过的): 记进 [arrivedWhileOpen] (列表里的「新」那一段), 当场算看过 */
     private fun seeWhileOpen(list: List<TvShownNotice>) {
         val dialog = _dialog.value ?: return
+        if (pageHidden.value) return
         val arrived = list.filter { !it.entry.seen }
         if (arrived.isEmpty()) return
         val added = arrived.filter { it.kind.listed && !it.entry.read && it.key !in dialog.fresh }.map { it.key }

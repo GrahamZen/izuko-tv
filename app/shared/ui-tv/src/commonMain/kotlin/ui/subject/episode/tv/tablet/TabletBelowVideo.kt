@@ -73,6 +73,7 @@ import me.him188.ani.app.data.models.subject.preferredDisplayName
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.together.TogetherManager
 import me.him188.ani.app.domain.together.TogetherState
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.comment.UIComment
@@ -189,13 +190,14 @@ internal fun TabletBelowVideo(
             }
         }
 
-        TabletActionsRow(vm, page, overlay, tablet)
+        // 遥控模式不放这一排: 弹幕面板、下载、一起看、外部链接都是这台设备上的
+        if (vm.player !is TvRemotePlayer) TabletActionsRow(vm, page, overlay, tablet)
 
         TabletEpisodeSection(vm, tablet)
 
         // 竖屏没有右栏: 当前数据源接在这一排下面 (横屏在右栏顶上)
         if (geometry.sideMode == TabletSideMode.SHEET) {
-            TabletSourceSummaryCard(page, tablet, Modifier.fillMaxWidth())
+            TabletSourceSummaryCard(vm, page, tablet, Modifier.fillMaxWidth())
         }
 
         TabletCommentCard(vm, onClick = { tablet.toggle(TabletSidePanel.COMMENTS) })

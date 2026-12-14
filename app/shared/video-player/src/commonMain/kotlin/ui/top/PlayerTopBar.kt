@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.navigation.LocalBackDispatcher
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.utils.platform.isDesktop
 
 /**
@@ -70,7 +71,7 @@ fun PlayerTopBar(
                         }
                     },
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
+                    Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), "Back")
                 }
             }
         },

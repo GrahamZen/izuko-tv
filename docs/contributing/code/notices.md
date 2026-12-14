@@ -56,7 +56,7 @@
 2. **同一件事只有一条。** 键相同、内容变了的再发，替换旧的，时间是这一次的，算新的；内容没变的再发不动。
 3. **跟着状态的随状态走。** 在电视上、在控制台上处理掉，它都自己消失；状态又有了变化（如待处理的本地收藏又多了），时间更新，算新的。
 4. **看过与读过分两步（同手机系统与常见应用的通知中心）。** 侧边栏「通知」上的数字 = 新来的（没看过的），打开通知弹窗就清掉；列表里一行前面的点 = 没读过，焦点在它上面停一会儿（右栏把说明写出来了，同点开看了）或在它上面做了操作才灭。只是打开弹窗扫一眼，点都还在，下次打开仍在「新通知」里。两边是同一份：手机上看过、读过的，电视上也算。
-5. **进应用时的几层一个关了下一个出，不叠在一起。** 更新后第一次打开先出本版新功能页；关掉后出控制台二维码弹窗（设置里开着「启动时弹出」、连着局域网时）；再关掉后，有没看过的通知就在右上角弹通知横幅（[5.1](#51-通知横幅)），不弹通知弹窗。
+5. **进应用时的几层一个关了下一个出，不叠在一起。** 更新后第一次打开先出本版新功能页；关掉后出控制台二维码弹窗（设置里开着「启动时弹出」、连着局域网时；手机上不出，控制台从动作面板打开，设置里也不列这一项）；再关掉后，有没看过的通知就在右上角弹通知横幅（[5.1](#51-通知横幅)），不弹通知弹窗。
 6. **正在用应用时来的通知：在有侧边栏的页面才弹横幅。** 侧边栏上有「通知」的页面——首页、搜索结果、条目详情页的首屏——上面没有别的层时弹通知横幅：铃铛上的红点和横幅说的是同一件事，看得到铃铛的地方就弹。在播放、设置里，在搜索页挑关键词时（横幅会拿走输入框的焦点），在详情页翻离首屏后（侧边栏不在了）只亮红点，回到有侧边栏的页面再弹。应用开着时取到的发版后的通知（每次进应用都取一次，之后一小时左右取一次，从别的页退回首页时离上次超过 10 分钟也取，见 `remote-files.md`）、新版本（在前台时每 10 分钟看一眼、离上次超过 1 小时才查）也是这样。
 7. **按用户档。** 每个用户档有自己的通知与看没看过；整机的事（如自动下载暂停）每个档都列，各档各记看没看过。
 8. **进得来的只有「用户不在场时发生、会想知道或要做决定」的事。** 加一种通知前先对这一条。
@@ -120,9 +120,9 @@
 - 说明照文案标准写（参照苹果提醒弹窗、Windows 错误提示的写法）：怎么了 → 为什么（应用为什么没有自己处理）→ 能做什么；完整的书面句子，不用「你」「应用」作主语；按钮只写动作，不在按钮下面配解释，选哪个的条件写进说明。
 - 操作去的地方：
   - 弹窗的，叠在通知弹窗上面（通知弹窗不收起；小窗这一层不再压暗、是实底，下面的字不透上来；小窗开着时下面不画聚焦的样子，聚焦的那一行铺浅底），关掉回到下面：焦点还在打开它的地方（在右栏几颗里挑的是那一颗，如「我的反馈」里一张单的「在手机上补充」；在列表里按确定键开的是那一条）。弹窗里再跳页面的（经 `LocalTvNoticeOverlayHost`）同页面的：两层都收起，回来时通知弹窗重新打开、停在这一条。
-  - 页面的，跳过去；在那页按返回回到打开通知时的那一页（一般是首页），还有通知时弹窗重新打开，焦点在刚才那一条（它处理掉了就落在下一条）；处理掉的是最后一条就不再打开。
+  - 页面的，跳过去；在那页按返回回到打开通知时的那一页（一般是首页），还有通知时弹窗重新打开，焦点在刚才那一条（它处理掉了就落在下一条）；处理掉的是最后一条就不再打开。手机上通知中心本身是一页（见 [5.3](#53-手动打开)），去的页面压在它上面，返回就回到通知，不用收起再打开。
   - 当场做完的，做完弹一条提示，留在列表。
-- 一打开，列出来的都算看过（侧边栏「通知」上的数字清掉；开着时新来的也当场算）。右栏说一条说满 1 秒算读过，那一行前面的点灭掉；没读过的关掉后还带着点，下次打开仍在「新通知」里。按返回关掉弹窗。
+- 一打开，列出来的都算看过（侧边栏「通知」上的数字清掉；开着时新来的也当场算，手机上通知那一页不在眼前——收在别的标签里、上面压着别的页面——时不算，回到眼前时再算）。右栏说一条说满 1 秒算读过，那一行前面的点灭掉；没读过的关掉后还带着点，下次打开仍在「新通知」里。按返回关掉弹窗。
 - 没有通知时（手动打开）写「暂无通知」。
 - 通知弹窗里不放控制台的码：进应用时控制台二维码弹窗先出（规则 5），平时长按播放键在右上角调出控制台的码。
 
@@ -134,6 +134,14 @@
 - 头像管账号：点头像进设置的账号页（用户、Bangumi 登录与账号），旁边写昵称，没登录写「登录」；聚焦时上方浮出「播放记录」。
 - 设置里不放通知的入口：通知只从这两处打开，侧边栏的「通知」与右上角的横幅。
 - 侧边栏「通知」上的红点是数字角标：红底白字写没看过的通知有几条，10 条以上写「9+」，一条没看过的都没有时不画（横幅只写第一条与「还有 N 条」，收起后这里看得到还剩几条）。
+- 手机（窄屏触屏）没有侧边栏：「通知」是首页顶栏左边那颗（铃铛带数字角标）。打开的不是弹窗而是页面导航里的一页（`NavRoutes.Notices`，内容 `TouchPhoneNoticePage`），同设置等整页推进来、退出去（iOS 上横滑，能右滑返回），底色同详情页、设置那一系。开没开照旧记在 `TvNotices.dialog`（各处照旧调 `TvNotices.open` / `close`），由 `TouchPhoneNoticeRouteSync` 与返回栈对上：打开了就推进来，这一页被退掉就记成关掉，又打开了一次而上面压着别的页面时退回到这一页，别处关掉了就退掉它；进程重建后恢复出来的这一页（没打开）退掉。触屏上宽窄布局会互换（转屏、分屏拉宽到平板布局）：变宽时这一页从栈里拿掉（只拿掉它自己，压在上面的页面留着；`TouchPhoneNoticeRouteDrop`），通知改画成弹窗——它在栈顶时开着的照开着，上面压着页面时通知收起（同弹窗里跳页面）；变回窄时照开没开重新推进来。
+  这一页照 iOS 的标准排法，画的是与电视、平板同一份数据（「通知」签的行 `rememberTvNoticeColumnItems`、别的签 `TvNoticeTab.rememberItems`），照字段画、不认种类，加一种通知、一个签、一种正文块都不用为手机另写：
+  - 顶栏：左边返回（说明里回列表，列表上退出这一页）；列表上右边是这个签的几颗按钮。iPhone 上交给系统画（`TouchPhoneNoticeTopBar` → `TouchPhoneNativeTopBarHost`），安卓手机上 Compose 画同样的玻璃圆钮。
+  - 列表：大标题「通知」；有别的签时下面一条分段控件换签（没选中的签有没读过的，字后一个红点）；行按 `section` 分成几组圆角列表（组名写在组上面，「通知」签就是「新通知 / 之前的」，只有一种时不分），一行 = 没读过的点、类别方块（白色图标压在类别的颜色 `TvNoticeCategory.tint` 上；说的是哪一部作品的画封面）、标题（没读过的加粗）与时间、›、主色的签（状态，如「处理中」）、摘要至多两行；一行都没有时写这个签的空话。下拉刷新同电视上的刷新（冷却中弹提示）。
+  - 没有时间、只有一个操作的行（如「我的反馈」最上面的「写反馈」）不列，画成顶栏右边一颗按钮（系统图标照它给的 `symbol`，没给是「+」），它的摘要写在列表下面。「通知」签有没读过的时顶栏右边再加一颗「全部标为已读」，没读过的行左滑露出「标为已读」。
+  - 点一行（行本身就是一件事的 `rowAction` 直接做）推进它的说明：签与时间一行、大标题、是哪一个、正文、操作（一颗一行铺满宽，第一颗实心主题色，其余浅底）；正文里的来往记录画成「信息」那样的气泡（自己的靠右主题色，维护者的靠左浅底），别的块照触屏的那套画法。正文停在末尾的（来往记录）一打开就在末尾、操作钉在底下，别的操作跟在正文后面。左上返回、返回键与右滑回列表；换签回列表；说的那一行没了（做完当场处理掉、别处处理了）回列表。
+  - 打开时指定了哪一行（横幅上点的那条、反馈通知的「查看」、叠在上面的弹窗关掉回来）直接开它的说明，那个签的行取到了才开。
+  - 读过：「通知」签里没读过的说明开着满 1 秒算读过（同电视右栏），左滑「标为已读」、顶栏「全部标为已读」也算；别的签开说明时同电视右栏换成它（`TvNoticeTab.onShown`，如「我的反馈」清那张单的未读）。
 
 ### 5.4 签与右栏翻页
 
@@ -354,7 +362,9 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/notice/TvNoticeCategory.kt` | 类别：名字与图标 |
 | ui-tv `ui/notice/TvNoticeCover.kt` | 左边画的封面：`TvNoticeCover`（哪一部作品、封面地址）、交给界面的 `TvNoticeCoverImage`（带要不要打码）、框的大小、原生行里的 `TvNoticeRowCover` 与 Compose 的 `TvNoticeCoverBox`、`tvNoticeCoverColumn`（列表里有没有带封面的行） |
 | ui-tv `ui/notice/TvNotices.kt` | 种类表、列出来的通知、没看过的有几条（`freshCount`，侧边栏「通知」上的数字）、弹窗开没开（打开就把列出来的标看过；点侧边栏开在哪个签：`openFromSideRail` / `tvNoticeSideRailTab`）、开着时新来的几条（`arrivedWhileOpen`）、通知横幅弹过哪一批（`tvNoticesToBubble`）、横幅说的几条跟着列表走（`tvNoticeBannerStillListed`） |
-| ui-tv `ui/notice/TvNoticeHost.kt` | TV 根部的宿主：什么时候弹通知横幅（眼前是不是有侧边栏的页面：`onBannerPage`、`tvNoticeBannerRoute`）、横幅上写什么、短按做哪个操作（算读过）、长按开到哪、操作的往返（叠弹窗、跳页面、当场做完） |
+| ui-tv `ui/notice/TvNoticeHost.kt` | TV 根部的宿主：什么时候弹通知横幅（眼前是不是有侧边栏的页面：`onBannerPage`、`tvNoticeBannerRoute`）、横幅上写什么、短按做哪个操作（算读过）、长按开到哪、操作的往返（叠弹窗、跳页面、当场做完；通知中心本身 `TvNoticeCenter` 电视与平板上画成弹窗、跳页面时收起再打开，手机上交给页面那一页） |
+| ui-tv `ui/notice/TouchPhoneNoticeRoute.kt` | 手机上通知中心那一页：与返回栈对上（`TouchPhoneNoticeRouteSync`，见 5.3）、变宽时拿掉这一页（`TouchPhoneNoticeRouteDrop`）、页面内容（`TouchPhoneNoticeRoute`，经 `LocalTouchPhoneNoticesPage` 注入 `NavRoutes.Notices`） |
+| ui-tv `ui/notice/TouchPhoneNoticePage.kt` | 手机整页的画法（见 5.3）：两级的切换、打开时开到哪一行、读过、顶栏写什么（`TouchPhoneNoticeTopBar`，系统画顶栏时经它推过去）、哪些行画成顶栏按钮（`phoneCommand`）；`TouchPhoneNoticeList.kt` 列表那一级（分段控件、分组圆角列表、左滑标为已读、下拉刷新），`TouchPhoneNoticeDetail.kt` 说明那一级（正文气泡、操作） |
 | ui-tv `ui/notice/TvNoticeOverlayHost.kt` | 操作开的弹窗里交给宿主的事（`LocalTvNoticeOverlayHost`）：弹窗里再跳页面（同操作本身是页面的：回来时通知弹窗重新打开），比弹窗活得久的协程 |
 | ui-tv `ui/notice/TvNoticeBubble.kt` | 右上角的通知横幅怎么画（`TvNoticeBubble` / `TvNoticeBubbleHost`）：焦点落在横幅上、方向键收起横幅、短按与长按（`tvLongPressKey`；出来 0.5 秒内的短按不算）、返回键关掉、露着 10 秒没动作淡出（`TvNoticeBannerCountdown`：窗口没有焦点、被通知弹窗盖着时停下，回来接着剩下的走）。横幅位 `TvNoticeBubbleHost` 由有侧边栏的页面各挂一个，挂在侧边栏旁边、同它一起在（首页 `TvMainScreenLayout`、搜索页 `TvSearchPage` 的结果态、详情页 `SubjectDetailsTvPage` 的首屏）；挂着哪几个记在 `TvNoticeBubbleSlots`，一个都没有时不弹，换页的过渡里两页的都在时后挂上的那一个画 |
 | ui-tv `ui/notice/TvNoticeBannerSwipe.kt` | 触屏上横幅往右 / 往上划走（`tvNoticeBannerSwipe`）：跟手、变淡、够了飞出去、不够弹回 |
@@ -375,11 +385,13 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/notice/TvSystemNotices.kt` | 系统通知（见 7.1）：发哪些种类（`TvSystemNoticePolicy`）、哪些算新来的、发与撤（`planSystemNotices`）、点开打开通知弹窗停在那一条；后台刷新里登记取反馈回复与发通知两件活；头一次到前台要权限 |
 | app-platform `platform/SystemNotifier.kt`、`platform/BackgroundRefresh.kt` | 系统通知的平台接口（Koin 里有才发）；后台刷新的活的登记表、跑一次的先后与限时、记录 |
 | app-platform `platform/AndroidSystemNotifier.kt`、`platform/AndroidBackgroundRefresh.kt` | 安卓的本地通知（渠道、点开带回的 Intent、Activity 重建不重复打开）、按 Activity 数前后台、要权限；后台刷新的闹钟 |
+| app-platform `platform/IosSystemNotifier.kt`、`platform/IosBackgroundRefresh.kt` | iOS 的本地通知（UNUserNotificationCenter）与前后台；后台刷新（BGAppRefreshTask，Info.plist 里登记标识 `izuko.background-refresh` 与 fetch） |
 | ui-tv `ui/notice/AndroidSystemNotices.kt` | 平板模式接上系统通知（电视模式不接）、启动页收到的点开通知的 Intent |
 | ui-tv `ui/remote/TabletBackgroundRunning.kt` | 平板模式的「后台运行」：登记设置里的开关（`TvRemoteSettingsBridge.backgroundRunning`），系统通知打开时问要不要开 |
 | ui-settings-catalog `ui/settings/tv/TouchBackgroundRunningItem.kt` | 设置「后台运行」 |
 | ui-settings-catalog `ui/settings/tv/TouchSystemNotificationsItem.kt` | 设置「系统通知」：打开时要权限 |
 | ui-tv `ui/remote/RemoteDebugSystemNotices.kt` | 安卓平板的系统通知调试接口 |
+| ui-tv `ui/debugconsole/DebugConsoleSystemNotices.kt` | iPad debug 包调试接口里系统通知与后台刷新的几条 |
 | ui-settings `ui/update/UpdatePromptState.kt` | 应用更新与外面的约定：检查到的新版本（`newVersion`）、按的「自动更新」（`requestDownload`，通知里与电视设置的「检查更新」第二下都交这个；按此刻的状态开始下载、看进度或安装，见 `updateRequestStep`）；界面最外层那一份更新状态（`LocalAppUpdateViewModel`，首页、设置页与动作面板读它） |
 | ui-settings `ui/update/UpdateNotifierHost.kt` | 应用更新本身（`UpdateNotifier`）：定时查新版本、接「自动更新」开始下载、下完自动安装、安装授权与安装失败的弹窗，右下角的下载卡（电视上不画）；新版本的更新内容弹窗（`NewVersionDetails`） |
 | ui-settings `ui/update/UpdatePackages.kt` | 下载器停下来之后算什么状态（`settledUpdateState`）：取消了还是「有新版本」；下好的不是这一版的安装包（只看文件名）不算「已下载」 |
@@ -467,3 +479,8 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | N61 | N55 允许了通知权限、「后台运行」关着 | 权限框收起后弹「退出后也收到通知？」，选「保持后台运行」后设置里「后台运行」是开的，通知栏多一条「后台运行」；选「不用」不开，这次运行不再问 |
 | N62 | 平板设置「界面」里开关「后台运行」 | 与 Web 控制台的「后台保持连接」同步（两边改一边，另一边跟着变）；系统限制了后台运行时打开会跳到系统里 Izuko 的设置页并提示 |
 | N63 | 横幅在场时从手机控制台打开通知弹窗，在弹窗里处理掉横幅说的其中一条（如收藏待处理里取消订阅），再关掉弹窗 | 横幅回来，焦点在它上面，只说还列着的那几条（「还有 N 条」跟着少），处理掉的那条不再出现；自己淡出的时间接着弹窗打开前剩下的计，不重新计 10 秒；横幅说的都处理掉了时，关掉弹窗后横幅不回来 |
+| N64 | 手机上打开通知（有新的也有之前的） | 整页：大标题「通知」、分段控件「通知 / 我的反馈」；「新通知」「之前的」两组圆角列表，没读过的行前面一个点、标题加粗；顶栏右边「全部标为已读」 |
+| N65 | N64 里点一条没读过的 | 推进它的说明（签与时间、大标题、正文、操作铺满宽）；停 1 秒后回列表，这一行的点没了 |
+| N66 | N64 里把一条没读过的往左滑 | 露出「标为已读」，点了点灭、行收回去；往左滑不到一半松手弹回去 |
+| N67 | 手机上换到「我的反馈」 | 「写反馈」不在列表里，是顶栏右边一颗（点了开写反馈），它的说明写在列表下面；单子按「处理中 / 已结束」分组，处理中的带主色的状态签；点一张单推进来往记录的气泡，停在最新一条，「补充说明」钉在底下 |
+| N68 | 手机上在一条通知的说明里点了当场做完的操作，这一条随之处理掉 | 回列表，那一行没了 |

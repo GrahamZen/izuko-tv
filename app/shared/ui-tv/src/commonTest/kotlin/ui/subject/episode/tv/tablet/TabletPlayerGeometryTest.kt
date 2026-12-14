@@ -18,8 +18,8 @@ import kotlin.test.assertNull
  * [tabletPlayerGeometry]: 横屏分栏、全屏 (抽屉开 / 关)、竖屏分栏三种摆法.
  */
 class TabletPlayerGeometryTest {
-    private fun geometry(width: Int, height: Int, fullScreen: Boolean = false, sideOpen: Boolean = false) =
-        tabletPlayerGeometry(width, height, sideMinPx = 300, sideMaxPx = 460, fullScreen = fullScreen, sideOpen = sideOpen)
+    private fun geometry(width: Int, height: Int, fullScreen: Boolean = false, sideOpen: Boolean = false, topInset: Int = 0) =
+        tabletPlayerGeometry(width, height, sideMinPx = 300, sideMaxPx = 460, fullScreen = fullScreen, sideOpen = sideOpen, topInset = topInset)
 
     @Test
     fun `landscape split puts video top left and the side column on the right`() {
@@ -78,6 +78,17 @@ class TabletPlayerGeometryTest {
 
         val open = geometry(800, 1280, sideOpen = true)
         assertEquals(IntRect(0, 450, 800, 1280), open.side)
+    }
+
+    @Test
+    fun `phone portrait split starts the video below the top inset`() {
+        // 393 x 852 的手机, 顶上让开 59 (状态栏与灵动岛)
+        val closed = geometry(393, 852, topInset = 59)
+        assertEquals(IntRect(0, 59, 393, 280), closed.player) // 393 * 9 / 16 = 221
+        assertEquals(IntRect(0, 280, 393, 852), closed.below)
+        assertEquals(IntRect(0, 280, 393, 852), geometry(393, 852, sideOpen = true, topInset = 59).side)
+        // 全屏不让: 横过来铺满
+        assertEquals(IntRect(0, 0, 852, 393), geometry(852, 393, fullScreen = true, topInset = 59).player)
     }
 
     @Test

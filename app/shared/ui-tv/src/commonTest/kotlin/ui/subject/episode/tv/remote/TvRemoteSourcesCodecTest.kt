@@ -75,6 +75,18 @@ class TvRemoteSourcesCodecTest {
     }
 
     @Test
+    fun `current media outside the candidate list is display only`() {
+        val playing = media("playing", "a")
+        val candidate = MaybeExcludedMedia.Included(
+            media("candidate", "b"),
+            MatchMetadata(MatchMetadata.SubjectMatchKind.EXACT, MatchMetadata.EpisodeMatchKind.SORT, 87),
+        )
+        assertEquals("playing", roundTrip(listOf(candidate), playing, emptyList(), false).displayOnlyMediaId())
+        assertNull(roundTrip(listOf(candidate), candidate.original, emptyList(), false).displayOnlyMediaId())
+        assertNull(roundTrip(listOf(candidate), null, emptyList(), false).displayOnlyMediaId())
+    }
+
+    @Test
     fun `candidates come back as the same media with their match and exclusion`() {
         val included = MaybeExcludedMedia.Included(
             media("m1", "a"),

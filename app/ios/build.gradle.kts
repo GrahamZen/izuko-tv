@@ -73,6 +73,8 @@ tasks.register("podInstall", Exec::class) {
     description = "Builds the iOS framework"
     dependsOn(
         ":app:shared:application:podspec",
+        // Podfile 从本地目录装 onnxruntime-c (见 app/shared/application/onnxruntime-pods/README.md)
+        ":app:shared:application:fetchOnnxruntimeC",
         patchInfoPlist,
     )
 
@@ -149,6 +151,11 @@ val patchExportOptionsPlist = tasks.register("patchExportOptionsPlist", PatchExp
     outputFile = layout.buildDirectory.file("export/exportOptions.plist")
     teamId.convention(appleDeveloperTeamId)
 }
+
+// ── Xcode archive 每次都跑 ──
+// Gradle 这边只把 .xcworkspace 目录当输入: Swift 源码、Kotlin framework、Info.plist 变了也判成 UP-TO-DATE, 照旧给上一次的包
+// (CI 与本机直接编译的工作区都留着上次的产物)。增量交给 xcodebuild 自己的 DerivedData
+tasks.withType<XcodeArchiveTask>().configureEach { outputs.upToDateWhen { false } }
 
 // ── Debug 未签名 Archive ──
 // 使用 xcodebuild archive 构建 Debug 配置的 .xcarchive。
@@ -362,6 +369,11 @@ val patchInfoPlist = tasks.register("patchInfoPlist", Task::class) {
     inputs.property("version.name", versionName)
     val versionCode = getProperty("ios.version.code")
     inputs.property("version.code", versionCode)
+    // 完整版本号与 git 信息另写几项 (应用自己的键, 见 app-platform 的 IosBundleInfo): iOS 上这几样不编进 Kotlin, 运行时从这里读
+    val fullVersionName = getProperty("version.name")
+    inputs.property("version.full", fullVersionName)
+    val git = gitInfo
+    inputs.property("git", git.map { "${it.branch}|${it.commitSha}|${it.commitTime}" })
 
     val templateFile = file("Animeko/Info.plist.template.txt")
     val outputFile = file("Animeko/Info.plist")
@@ -370,6 +382,14 @@ val patchInfoPlist = tasks.register("patchInfoPlist", Task::class) {
 
     doLast {
         val text = templateFile.readText()
+        fun String.xmlEscaped() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val info = git.get()
+        val bundleKeys = linkedMapOf(
+            "AniVersionName" to fullVersionName,
+            "AniGitBranch" to info.branch,
+            "AniGitCommitSha" to info.commitSha,
+            "AniGitCommitTime" to info.commitTime,
+        ).entries.joinToString("") { (key, value) -> "\t<key>$key</key>\n\t<string>${value.xmlEscaped()}</string>\n" }
 
         // Replace CFBundleShortVersionString with versionName
         // and CFBundleVersion with versionCode using a simple regex
@@ -383,12 +403,14 @@ val patchInfoPlist = tasks.register("patchInfoPlist", Task::class) {
                 "$1$versionCode$3",
             )
 
-        if (updated != text) {
-            outputFile.writeText(updated)
-            logger.lifecycle("Patched Info.plist with versionName=$versionName and versionCode=$versionCode")
-        } else {
+        if (updated == text) {
             logger.lifecycle("No changes needed or did not match expected patterns in Info.plist.")
         }
+        // 应用自己的几项接在最外层 dict 的末尾
+        val end = updated.lastIndexOf("</dict>")
+        check(end >= 0) { "Info.plist template has no </dict>" }
+        outputFile.writeText(updated.substring(0, end) + bundleKeys + updated.substring(end))
+        logger.lifecycle("Patched Info.plist with versionName=$versionName, versionCode=$versionCode, full version $fullVersionName, commit ${info.commitSha}")
     }
 }
 

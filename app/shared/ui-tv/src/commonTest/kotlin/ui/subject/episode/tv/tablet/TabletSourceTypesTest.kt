@@ -192,12 +192,16 @@ class TabletSourceTypesTest {
     fun `the selected type follows the one source being viewed when it moves to another type`() {
         // 在「在线」里只看 Jellyfin, 局域网的结果回来后它归到「本地」: 类型跟过去, 列表不空
         val sections = mapOf("jellyfin" to TabletSourceSection.LOCAL, "web" to TabletSourceSection.WEB)
-        assertEquals("LOCAL", tabletFollowedTypeFilter("jellyfin", sections, typeFilter = "WEB"))
+        assertEquals("LOCAL", tabletFollowedTypeFilter("jellyfin", sections, typeFilter = "WEB", tabsVisible = true))
         // 没换类、没只看一个源、停在「全部」: 照原样
-        assertEquals("WEB", tabletFollowedTypeFilter("web", sections, typeFilter = "WEB"))
-        assertEquals("WEB", tabletFollowedTypeFilter(null, sections, typeFilter = "WEB"))
-        assertEquals(null, tabletFollowedTypeFilter("jellyfin", sections, typeFilter = null))
+        assertEquals("WEB", tabletFollowedTypeFilter("web", sections, typeFilter = "WEB", tabsVisible = true))
+        assertEquals("WEB", tabletFollowedTypeFilter(null, sections, typeFilter = "WEB", tabsVisible = true))
+        assertEquals(null, tabletFollowedTypeFilter("jellyfin", sections, typeFilter = null, tabsVisible = false))
+        // 搜索期间出现新的类型，原来选中的源仍有可点的按钮。
+        assertEquals("WEB", tabletFollowedTypeFilter("web", sections, typeFilter = null, tabsVisible = true))
+        assertEquals("LOCAL", tabletFollowedTypeFilter("jellyfin", sections, typeFilter = null, tabsVisible = true))
+        assertEquals(null, tabletFollowedTypeFilter(null, sections, typeFilter = null, tabsVisible = true))
         // 那个源这会儿还没归类: 照原样
-        assertEquals("WEB", tabletFollowedTypeFilter("gone", sections, typeFilter = "WEB"))
+        assertEquals("WEB", tabletFollowedTypeFilter("gone", sections, typeFilter = "WEB", tabsVisible = true))
     }
 }

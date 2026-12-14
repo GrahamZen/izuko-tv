@@ -10,6 +10,7 @@
 package me.him188.ani.android
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import me.him188.ani.android.tv.InstallTvPageVariants
 import me.him188.ani.android.tv.RemoteKeepAliveService
 import me.him188.ani.android.tv.TvHomeChannels
+import me.him188.ani.android.tv.TvRemoteMediaService
 import me.him188.ani.android.tv.TvStartupLogoPaletteMirror
 import me.him188.ani.android.tv.deleteInstallerLeftovers
 import me.him188.ani.app.domain.mediasource.web.captcha.BackgroundBrowserGate
@@ -46,8 +48,16 @@ import org.koin.android.ext.android.getKoin
 /** 遥控器设备的界面行为. */
 internal val formFactorUiBehavior: AniUiBehavior get() = TvAniUiBehavior
 
-/** 首次引导还没走完: 这时按屏幕真实大小定一次界面缩放 (盒子 densityDpi 报大时画布不够, 见 AutoUiScale). */
-internal fun formFactorAutoUiScaleEligible(context: Context): Boolean = TvOnboardingGate.isPending(context)
+/**
+ * 首次引导还没走完: 这时按屏幕真实大小定一次界面缩放 (盒子 densityDpi 报大时画布不够, 见 AutoUiScale).
+ * 手机 (不是电视、最短边不到 600dp) 不定: 手机的排法按手机本来的 density 设计 (见 isTouchPhone), 缩到电视画布那么大字就太小了.
+ */
+internal fun formFactorAutoUiScaleEligible(context: Context): Boolean {
+    val configuration = context.resources.configuration
+    val television = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+    if (!television && configuration.smallestScreenWidthDp < 600) return false
+    return TvOnboardingGate.isPending(context)
+}
 
 /**
  * 把遥控器形态的页面实现注入共享页面的变体插槽, 并换上电视端的页面底色 (浅色下整屏同海报墙的浅灰, 见 [TvPageBackgroundTheme]).
@@ -87,6 +97,8 @@ internal fun onFormFactorActivityCreated(activity: ComponentActivity) {
     BackgroundBrowserGate.autoSolveWithBrowser = false
     TvRemoteControl.keepAliveService = { on -> RemoteKeepAliveService.set(app, on) }
     TvRemoteControl.onActivityCreated(activity)
+    // 手机遥控电视: 播放页接着电视时起系统媒体控件 (通知栏、锁屏)
+    TvRemoteMediaService.follow(activity)
     // 平板模式点开系统通知进来的: 打开通知弹窗停在那一条 (电视模式不发系统通知, 不会有这种 Intent)
     attachSystemNoticeIntents(activity)
     activity.lifecycleScope.launch(Dispatchers.IO) { deleteInstallerLeftovers(app) }

@@ -70,8 +70,10 @@ import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY4
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY6_LIGHT
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvAmbientMarquee
 import me.him188.ani.app.ui.foundation.tvLongPressKey
+import me.him188.ani.app.ui.main.touchPhoneTopInsets
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -233,14 +235,17 @@ fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
     // 挑中背后原生页面的视图, 所以在这里直接吃掉
     val dismissOnArrows = focusDriven && shown
 
+    // 手机 (isTouchPhone) 屏窄: 从顶上正中落下 (同系统通知), 不挤在右上角
+    val phone = isTouchPhone()
     AniAnimatedVisibility(
         visible = shown,
         modifier = Modifier
-            .align(Alignment.TopEnd)
+            .align(if (phone) Alignment.TopCenter else Alignment.TopEnd)
             // 页面里别的层有抬高的 (详情页的侧边栏): 横幅同它一档, 盖在内容上面
             .zIndex(1f)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = TV_NOTICE_BANNER_TOP, end = TV_NOTICE_BANNER_END)
+            // 手机上让开状态栏与灵动岛 / 挖孔 (见 touchPhoneTopInsets); 别的形态照状态栏
+            .windowInsetsPadding(if (phone) touchPhoneTopInsets else WindowInsets.statusBars)
+            .padding(top = TV_NOTICE_BANNER_TOP, end = if (phone) 0.dp else TV_NOTICE_BANNER_END)
             .tvFocusNavSignal(focus)
             .onFocusChanged { bannerFocused = it.hasFocus }
             .ifThen(dismissOnArrows) {

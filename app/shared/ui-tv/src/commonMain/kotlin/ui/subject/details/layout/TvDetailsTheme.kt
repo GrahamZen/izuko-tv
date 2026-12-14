@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
+import me.him188.ani.app.ui.main.TouchPhonePressStyle
 
 /**
  * 详情页的配色层: 浅色主题下把各档底色与文字色换成海报墙那套 Apple 浅色取值 ([tvPosterWallColorScheme]) —— 页面底 #BFC4C7,
@@ -31,5 +32,6 @@ fun TvDetailsTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     // 配色对象按底色方案记住: 配色是静态的 CompositionLocal, 每次重组换新实例会让整页重组
     val scheme = remember(base) { if (base.surface.luminance() >= 0.5f) tvPosterWallColorScheme(base) else base }
-    MaterialTheme(colorScheme = scheme, content = content)
+    // 手机上点按照 iOS (见 TouchPhonePressStyle)
+    MaterialTheme(colorScheme = scheme) { TouchPhonePressStyle(content) }
 }

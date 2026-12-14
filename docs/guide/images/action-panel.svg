@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="578" viewBox="0 0 780 578" fill="none" role="img" aria-labelledby="title description">
-  <title id="title">动作面板指南</title>
-  <desc id="description">在播放器以外长按返回键或播放键打开动作面板。屏幕右上角是 Web 控制台二维码，手机扫码即可使用；播放卡片显示正在播放的一集，确认返回继续观看，关闭按钮结束播放，没有播放时显示接下来播放；服务状态显示条目、搜索、背景图和图床的连通情况；快捷按钮包括回到主界面、退出应用，中间的操作随页面变化；面板底部显示当前选中项的名称。</desc>
+  <title id="title">快捷操作面板指南</title>
+  <desc id="description">在播放器以外长按返回键或播放键打开快捷操作面板。屏幕右上角是 Web 控制台二维码，手机扫码即可使用；播放卡片显示正在播放的一集，确认返回继续观看，关闭按钮结束播放，没有播放时显示接下来播放；服务状态显示条目、搜索、背景图和图床的连通情况；快捷按钮包括回到主界面、退出应用，中间的操作随页面变化；面板底部显示当前选中项的名称。</desc>
   <defs>
     <linearGradient id="scene" x1="24" y1="112" x2="410" y2="514" gradientUnits="userSpaceOnUse">
       <stop stop-color="#343144"/><stop offset=".5" stop-color="#252333"/><stop offset="1" stop-color="#191923"/>
@@ -58,11 +58,11 @@
   <rect class="canvas" x=".5" y=".5" width="779" height="577" rx="24"/>
   <text class="eyebrow" x="28" y="31">IZUKO TV / QUICK ACTIONS</text>
   <text class="heading" x="28" y="66">常用操作，一处就够</text>
-  <text class="subheading" x="29" y="90">打开动作面板，继续观看，也能随手处理当前页面。</text>
-  <rect class="chip" x="664" y="35" width="88" height="28" rx="14"/>
-  <text class="number" x="708" y="53" font-weight="500">动作面板</text>
+  <text class="subheading" x="29" y="90">打开快捷操作面板，继续观看，也能随手处理当前页面。</text>
+  <rect class="chip" x="652" y="35" width="100" height="28" rx="14"/>
+  <text class="number" x="702" y="53" font-weight="500">快捷操作面板</text>
 
-  <!-- 屏幕布局：右上角控制台入口与下方的动作面板。 -->
+  <!-- 屏幕布局：右上角控制台入口与下方的快捷操作面板。 -->
   <g clip-path="url(#scene-clip)">
     <rect x="24" y="112" width="386" height="402" rx="28" fill="url(#scene)"/>
     <circle cx="95" cy="123" r="130" fill="#8f78ad" opacity=".09"/>

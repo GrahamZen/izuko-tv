@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import me.him188.ani.app.ui.foundation.focus.tvFocusAnchor
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvTouchFocusOnTap
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
 import me.him188.ani.app.ui.foundation.widgets.AniPanelBackButton
@@ -148,6 +150,8 @@ internal fun StorageGuideDialog(dismiss: () -> Unit) {
         onDismissRequest = { if (state?.back() != true) dismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
+        // 手机 (窄屏) 上页边收窄, 一步的版面上下排 (见 GuideHeader / GuideColumns)
+        val phone = isTouchPhone()
         val focus = rememberTvFocusScope()
         Surface(
             Modifier.windowSizeCap().fillMaxSize(), // iOS 转屏 (见 windowSizeCap)
@@ -158,7 +162,10 @@ internal fun StorageGuideDialog(dismiss: () -> Unit) {
                 Modifier
                     .fillMaxSize()
                     .tvFocusNavSignal(focus)
-                    .padding(horizontal = PAGE_HORIZONTAL_PADDING, vertical = PAGE_VERTICAL_PADDING),
+                    .padding(
+                        horizontal = if (phone) PHONE_HORIZONTAL_PADDING else PAGE_HORIZONTAL_PADDING,
+                        vertical = if (phone) PHONE_VERTICAL_PADDING else PAGE_VERTICAL_PADDING,
+                    ),
             ) {
                 if (state != null) StorageGuideContent(state, setup, locations, access, focus, dismiss)
             }
@@ -207,9 +214,7 @@ private fun GuideHeader(state: StorageGuideState, dismiss: () -> Unit) {
     val current = steps.indexOf(state.step).takeIf { it >= 0 } ?: steps.size
     val scheme = MaterialTheme.colorScheme
     val touch = LocalTvTouchInputEnabled.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (touch && state.canGoBack) AniPanelBackButton({ state.back() }, Modifier.padding(end = 16.dp))
-        Text(stringResource(state.step.title), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+    val stepLabels: @Composable () -> Unit = {
         steps.forEachIndexed { index, step ->
             if (index > 0) {
                 Box(
@@ -226,6 +231,24 @@ private fun GuideHeader(state: StorageGuideState, dismiss: () -> Unit) {
                 color = if (index <= current) scheme.primary else scheme.onSurfaceVariant,
             )
         }
+    }
+    if (isTouchPhone()) {
+        // 手机: 一行放不下标题、几步与关闭 (标题会被挤成零宽), 几步另起一行, 放不下能左右滑
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (state.canGoBack) AniPanelBackButton({ state.back() }, Modifier.padding(end = 12.dp))
+                Text(stringResource(state.step.title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                AniPanelCloseButton(dismiss, Modifier.padding(start = 12.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { stepLabels() }
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (touch && state.canGoBack) AniPanelBackButton({ state.back() }, Modifier.padding(end = 16.dp))
+        Text(stringResource(state.step.title), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+        stepLabels()
         if (touch) AniPanelCloseButton(dismiss, Modifier.padding(start = 24.dp))
     }
 }
@@ -499,6 +522,19 @@ private fun GuideColumns(
     details: (@Composable () -> Unit)? = null,
     options: @Composable () -> Unit,
 ) {
+    if (isTouchPhone()) {
+        // 手机: 左右两栏排不下 (右栏固定 460dp, 左边的说明会剩零宽、确认时看不到要搬什么), 说明在上、选项在下, 整页滚
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (details != null) {
+                Spacer(Modifier.height(SECTION_GAP))
+                details()
+            }
+            Spacer(Modifier.height(SECTION_GAP))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(OPTION_GAP)) { options() }
+        }
+        return
+    }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
         Column(Modifier.weight(1f)) {
             Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -550,21 +586,24 @@ private fun GuideOption(
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (recommended) {
-                    Spacer(Modifier.width(8.dp))
-                    val badgeColor = if (focused) LocalContentColor.current else scheme.primary
-                    Text(
-                        stringResource(Lang.tv_onboarding_recommended),
-                        modifier = Modifier
-                            .background(badgeColor.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = badgeColor,
-                    )
+                // 名字与推荐标签占住打勾前面的整段 (名字只在真放不下时截): 不跟打勾前的空白平分, 不然窄屏上名字只拿到一半
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (recommended) {
+                        Spacer(Modifier.width(8.dp))
+                        val badgeColor = if (focused) LocalContentColor.current else scheme.primary
+                        Text(
+                            stringResource(Lang.tv_onboarding_recommended),
+                            modifier = Modifier
+                                .background(badgeColor.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = badgeColor,
+                        )
+                    }
                 }
                 if (selected) {
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
                     Text("✓", style = MaterialTheme.typography.titleMedium, color = if (focused) LocalContentColor.current else scheme.primary)
                 }
             }
@@ -622,5 +661,7 @@ private val PAGE_VERTICAL_PADDING = 32.dp
 private val SECTION_GAP = 28.dp
 private val COLUMN_GAP = 40.dp
 private val OPTIONS_WIDTH = 460.dp
+private val PHONE_HORIZONTAL_PADDING = 20.dp
+private val PHONE_VERTICAL_PADDING = 16.dp
 private val OPTION_GAP = 8.dp
 private const val DISABLED_ALPHA = 0.38f

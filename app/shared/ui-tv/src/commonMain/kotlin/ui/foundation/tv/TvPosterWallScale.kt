@@ -20,9 +20,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.data.models.preference.ThemeSettings
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import kotlin.math.abs
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.tvRailInset
 
 /**
  * 海报墙三页 (探索 / 追番 / 搜索结果) 卡片的缩放系数 ([ThemeSettings.tvPosterWallScale]), 1 = 与其余界面一样大. 在 [TvPosterWallScaled] 里面才不是 1.
@@ -62,7 +63,7 @@ fun Density.tvPosterWallGrid(availableWidth: Dp, scale: Float): TvPosterWallGrid
 fun tvGridPageWallContentWidth(): Dp {
     val width = LocalWindowInfo.current.containerSize.width
     val windowWidth = with(LocalDensity.current) { if (width > 0) width.toDp() else 960.dp }
-    return windowWidth - TvNavigationRailDefaults.CollapsedWidth - TV_GRID_START_BLEED - TV_PAGE_END_PAD
+    return windowWidth - tvRailInset() - TV_GRID_START_BLEED - tvPageEndPad()
 }
 
 /**

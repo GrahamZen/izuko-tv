@@ -1,0 +1,209 @@
+# 手机与 iPad 接系统的几处
+
+触屏的手机 / 平板外壳里, 跟系统打交道的几样: 本机播放在锁屏与控制中心上的「正在播放」、桌面图标长按的快捷操作与从外面打开的链接、
+追番页与时间表的下拉刷新、播放器的隔空播放 (AirPlay)、几处触感反馈。遥控电视时的系统控件见 `tv-remote.md`「系统媒体控件」。
+
+## 代码地图
+
+| 位置 | 职责 |
+|---|---|
+| `shared/.../ui/subject/episode/LocalNowPlaying.kt` | 根上的会话持有者 (`RetainedPlaybackSessionHolder`) 登记在这里, 给系统的「正在播放」用 |
+| `application/src/iosMain/.../ios/IosLocalNowPlaying.kt` | iPhone / iPad 本机播放的锁屏与控制中心 |
+| `application/src/iosMain/.../ios/IosNowPlayingControls.kt` | 锁屏与控制中心的公共部分 (系统的 MPNowPlayingInfoCenter / MPRemoteCommandCenter): 本机播放与遥控电视都经它, 只给写什么、按钮按下去做什么; 同一时刻只有一个在用 |
+| `app-data/.../domain/nowplaying/NowPlayingImage.kt` | 系统「正在播放」控件上那张图的下载 (本机播放、遥控电视、安卓的媒体通知共用) |
+| `ui-tv/.../ui/main/TouchPhoneDeepLinks.kt` | 从应用外面打开的地方: 认链接 (`parse`)、记着等主页起好再跳 (`TouchPhoneDeepLinkHost`, 挂在触屏外壳的根上) |
+| `application/src/iosMain/.../ios/IosQuickActions.kt` | 桌面图标长按的快捷操作 (跟着播放记录换) 与 Swift 调的 `openIosUrl` |
+| `app/ios/Animeko/iOSApp.swift` | `PhoneQuickActions`: 照 Kotlin 给的字建快捷操作; 场景代理 `QuickActionSceneDelegate`: 接快捷操作 (冷启动与开着时), 转成链接交给 `openIosUrl`; `onOpenURL` 同样交过去 |
+| `ui-tv/.../ui/main/TouchPhonePullRefresh.kt` | 手机上列表页的下拉刷新 (追番页、新番时间表用) |
+| `ui-tv/.../ui/subject/episode/tv/tablet/TabletAirPlayButton.kt` | 播放器右上角的隔空播放按钮 (iOS 是系统的 `AVRoutePickerView`, 安卓不画) |
+| `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
+| `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
+| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
+
+## 锁屏与控制中心 (本机播放)
+
+根上的会话持有者建起来时登记进 `LocalNowPlaying`, 销毁时撤掉; iOS 这一头 (`startIosLocalNowPlaying`, 应用启动时开) 跟着持有者此刻的会话
+(播放页、退出播放页后保留着的那一个, 换集就地换) 写系统的「正在播放」, 接系统的按钮。播放器 (AVPlayer) 自己在出声, 系统本来就把应用当作在播的那个, 不另放无声音频。
+
+| 项 | 写什么 / 做什么 |
+|---|---|
+| 标题 | 番名 (会话记着的) |
+| 第二行 | 「第 N 集」; 还不知道集号时空着 |
+| 图 | 同遥控电视时那张: 这一集的 TMDB 剧照, 没有就整部的横图 (都只查本机缓存, 播放页、详情页会查进去); 两样都还没有时先放这部番的封面, 每 10 秒再查一次, 至多 4 次。经应用的网络客户端取 (每张最多等 15 秒); 同一部番换集时新图到之前留着上一张; NSFW 作品照本机设置, 不是「显示」就不放 |
+| 进度、时长、倍速 | 照播放器; 系统按倍速往前推, 播放 / 暂停 / 时长变了当场写, 另外每 5 秒校一次 |
+| 播放 / 暂停 (含耳机、车载的播放键) | 经持有者 (`setPlayingFromSystem`): 播放时同常驻条的播放键, 记一次 `resumeRequests`, 收起的会话出来, 不会被当成「不在眼前的播放」按回暂停 |
+| 前后跳 | ±10 秒 |
+| 拖进度条 | 跳到那里 |
+
+不归这里的: 遥控电视的会话 (播放器是 `TvRemotePlayer`) 与有接着电视的播放器时 (`TvRemoteNowPlaying` 不为空) —— 那时系统控件跟着电视, 这里撤掉按钮、清掉「正在播放」。
+没有会话 (关掉了小窗) 时同样撤掉。上一集 / 下一集不接 (系统在有前后跳的按钮时不画它们)。安卓没有本机播放的媒体通知。
+
+## 桌面快捷操作与从外面打开
+
+长按桌面上的 Izuko 图标出来的快捷操作 (`startIosQuickActions`, 跟随常驻条第一页的目标，剧名或集号补齐时同步更新)。Kotlin 只给几行字, 快捷操作的对象由 Swift 建
+(`IosQuickActionsHost`, iOSApp.swift 的 `PhoneQuickActions`): Kotlin/Native 直接建 `UIApplicationShortcutItem` 时偶尔拿到坏的参数, 冷启动时在主线程崩掉。
+
+| 快捷操作 | 什么时候列 | 点了 |
+|---|---|---|
+| 「继续播放」, 副标题「番名 · 第 N 集」 | 有保留播放会话或可播目标时 | 有会话就回到它，否则打开常驻条的续播集或已播出的下一集。没有目标时回首页 (手机切到首页标签, iPad 回首页) |
+| 「搜索」 | 一直 | 手机切到搜索标签; iPad 没有那排标签, 同侧边栏的「搜索」推进搜索页, 下面开着的页面不动 |
+
+系统把点了的快捷操作交给场景代理 (冷启动时在 `configurationForConnecting` 的 `options.shortcutItem` 里, 开着时在 `performActionFor`),
+转成 `ani://shortcut/<类型>` 交给 `openIosUrl`。`onOpenURL` 收到的链接也交给它。
+
+`TouchPhoneDeepLinks.parse` 认的链接:
+
+| 链接 | 去哪 |
+|---|---|
+| `ani://shortcut/search`、`ani://shortcut/continue` | 上表 |
+| `https://bgm.tv/subject/<编号>` (也认 `bangumi.tv`、`chii.in`, 前面带 `www.`、后面带路径 / 查询 / 锚点的) 与 `ani://subject/<编号>` | 这部的详情页 |
+| 别的 | 不认 (`openUrl` 返回 false) |
+
+认出来的先记着 (后来的顶替先到还没跳的), 根上的 `TouchPhoneDeepLinkHost` 等导航栈里有主页 (不在首次引导、选人页上) 再跳: 冷启动时链接比界面先到也行。
+「继续播放」等待触屏端确认播放目标后再消费请求。等待期间切换布局会由新的界面继续处理，后来的链接可以替换尚未执行的请求。没有可播目标时就停在首页。
+
+## 下拉刷新
+
+手机上 (`isTouchPhone`) 的追番页与新番时间表 (首页那份接在轮播的拉过头上, 见 `TvExplorationPhoneRefresh`): 列表停在最上面时往下拉, 顶上出转圈,
+拉过触发距离时轻震一下, 这时松手就刷新, 没拉够松手弹回去。刷的是这一页本来的「刷新本页」(动作面板那颗, 见 `TvPageRefreshHandler`):
+
+| 页面 | 刷什么 | 什么时候收 |
+|---|---|---|
+| 追番 | 重拉选中的分类 (「追更」是同步在看与想看两类) | 列表重拉完 |
+| 新番时间表 | 重拉整张时间表 | 时间表不再是占位 |
+
+至少转 0.8 秒 (太快收回像是没刷), 最多转 10 秒 (刷新接着在后台做)。转圈画在页面顶上正中 (时间表在标题那一行下面)。不是手机时都不加。
+
+## 隔空播放 (AirPlay)
+
+iPhone / iPad 播放器右上角那一组里, 投屏 (「播放到电视」) 左边: 系统的选设备按钮, 点了出系统的设备列表, 选了 Apple TV 等设备画面就投过去,
+按钮跟着投没投换颜色 (投着时是主题色), 都是系统管。遥控电视时不放 (画面本来就在电视上)。安卓不画。
+
+经本机代理播的资源 (网盘多连接、改写过的 HLS) 地址是这台设备上的 127.0.0.1, 投过去的设备取不到, 放不了; 系统不让应用挑哪些能投, 照样列。
+
+## 系统的半屏面板
+
+iPhone 上搜索的筛选、追番标签的排序 iOS 15 起由系统画 (半屏 sheet, 两档高度、顶上拖动条, 排序时拖起来的抬起与震动是系统的), 有没有系统底栏都一样
+(`PhoneSheetsHost` 在建 Compose 页面之前装好, 从窗口的根视图控制器弹出来); 开着时点外面只关面板 (`PhoneSheetShield`: 透明挡板放进窗口, 插在这次弹出的那一层正下方 —— 不压暗的半屏面板把面板外面的点按直接放给后面, 放进它的容器里接不到, 放在应用根视图 (SwiftUI 宿主) 上也接不到; 从长按菜单里点出来的面板系统要等菜单收起才弹, 挡板每 50 毫秒再看一次、至多等一秒半; 面板不在了就撤。长按卡片的「分享」面板同样盖, 盖上与点到各记一行日志 `share-shield` / `share-shield-tap`)。
+安卓手机与 iOS 15 以前的 iPhone 用 Compose 照着画同一份内容 (`TouchPhoneFilterSheetPanel` 与排序面板的 Compose 版)。
+
+## 提示 (toast)
+
+iPhone 与 iPad 上应用里的提示交给系统样子的顶部胶囊 (iPhone 底下是标签栏与常驻条, 画在底部会被盖住; iPad 跟着一样, 照系统的习惯): 从灵动岛 / 刘海下面带回弹滑下来, iOS 26 起是系统的液态玻璃 (`UIGlassEffect`, 同系统底栏, 按住有系统的反馈),
+更早是系统的毛玻璃加一圈很淡的描边与投影 (都跟窗口的深浅色), 中间一到三行字 (副标题字号、半粗, 跟系统字号设置), 带点按动作的 (如后台播放出了问题、点了回到播放页) 末尾一个 ›。
+`PhoneToastHost` 在建 Compose 页面之前设好 (`platformToast`), 根上见它在就用 `PlatformToaster` 当 `LocalToaster`, 应用各处照旧调 `toast` / `toastWithAction`。
+
+| 情况 | 做法 |
+|---|---|
+| 没在显示时来一条 | 滑下来, 显示 2.5~6 秒 (按字数: 1.5 秒 + 每字 0.08 秒) 后收回去 |
+| 正显示着又来一条 | 原地淡入换字、重新计时, 不再滑一次 |
+| 点了带动作的 | 先收起再做那个动作 |
+| 点了不带动作的 | 收起 |
+| 往上一划 | 提前收起 |
+| 读屏开着 | 出现时把字念出来 |
+| Compose 视图还不在窗口里 (启动最早那一下) | 这条不显示 |
+
+胶囊画在 Compose 视图所在窗口的最上面 (iPad 分屏、台前调度时是 Izuko 那个窗口的顶上): 盖住页面、Compose 弹窗与系统底栏, 只有胶囊本身接点按。安卓照旧是系统 Toast。
+
+## 海报卡拖到常驻条
+
+iPhone (系统画底栏时, iOS 26 起) 按住海报卡拖起来, 拖到常驻条上松手 = 在后台播这一部, 人留在这一页 (`PhoneCardDropTarget` 接, 交给 `PhoneCardMenuSource.dropOnAccessory`):
+
+| 时候 | 怎样 |
+|---|---|
+| 拖到常驻条上方 | 常驻条里那一行放大一点、垫一层主题色, 写「松手在后台播放「番名」」, 轻震一下; 拖走了回到原来那两行 |
+| 松手 | 卡片缩进常驻条左边那张图的位置; 播哪一集同卡片菜单的「播放」 (看了一半的接着播, 否则下一集没看的), 已经在播别的直接换成这一部; 开着「播放到电视」时是电视播 |
+| 开播了 | 轻震一下, 常驻条随后变成这一部 (正在准备 → 正在播放) |
+| 没有能播的集 | 常驻条左右晃一下并提示「这部还没有能播的集」 |
+
+只认应用里拖起来的卡 (拖动项带着 `PhoneCardDrag`); 拖到别处、别的 App 照旧是这部的链接。常驻条收起成小条时同样接得住。
+系统的拖放挂在整个 Compose 视图上, 按住半秒就先把触摸收走 (之后才问拖什么): 手指按下时不在登记了的卡上 (`PhoneCardMenuSource.hasCardAt`; 海报卡、轮播、角色与制作人员那一格), 这一下就关掉拖放,
+评论、选集卡这些 Compose 自己认的长按才接得到。
+iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compose 画的, 同样接得住 (落点见下面「Compose 画的落点」), 悬在上面时的样子同上 (淡主题色、放大一点、写提示),
+松手后卡片缩进左边那张图。安卓上没有系统的拖放菜单, 不接。长按菜单最上面一排是 播放、下载 (进这一部的缓存页)、分享。
+
+盖在卡片上面的玻璃 (底栏、常驻条、顶上的玻璃按钮与分类签, 都经 `touchPhoneGlass` 画) 挂着 `cardMenuOccluder`: 按位置找卡 (`cardAt` / `hasCardAt`) 时
+落在它们上面的不算按在底下的卡上, 长按常驻条或标签不会抬起列表里从它们底下滚过的那张卡。
+iPad 首页轮播的按钮那一排 (「新番时间表」) 同样挂着: 轮播区整块登记成一张横卡, 按钮压在上面, 长按按钮不出轮播的预览。框在按的时候现取
+(按钮跟着列表用图层平移挪动, 摆放回调不报这种挪动, 记下的框会停在原处)。
+
+长按抬起后的预览是一个公共组件 (Swift 的 `PhoneCardPreviewController`: 图、标题、原名、一行信息、评分、简介), 写什么由登记的那一块给 (`CardPreview`, 登记用 `TvWallCardSystemMenuEntry`):
+
+| 那一块 | 一开始写 | 预览出来后补上 | 菜单 / 拖放 |
+|---|---|---|---|
+| 海报卡、轮播 (一部番) | 卡上的标题、那行小字、封面 | 查条目: 原名、季度与连载、评分、简介、大图 | 有 (收藏、播放、下载、分享; 拖出链接, 拖到常驻条 / 侧边栏后台播) |
+| iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `rememberPeopleCellPreview`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
+| iPad 与 iPhone 详情页的制作人员 | 名字、职位、大图 | 原名、简介 (只问 `/p1/persons/{id}` 一次) | 同上 (链接 `bgm.tv/person/…`) |
+
+点预览都同点那一块 (角色、制作人员进各自的页); 电视的详情页不接。登记了的那一块自己不认长按, 点按等系统的结果 (`TvWallCardSystemMenu.deferClick`)。
+菜单只有分享那一项时照普通的一行排 (不排成图标在上的那一排)。
+「分享」弹系统的分享面板, 分享的是那一页在 Bangumi 上的链接 (`PhoneCardShareItem`, 不是一段字): 面板顶上出链接预览 (标题是名字, 图是预览取过的封面 / 头像,
+没有就用卡片的快照), 「拷贝」拷的是链接, 多出「添加到阅读列表」这类只有链接才有的项, 邮件的主题写名字; 外加「在 Safari 中打开」(`PhoneOpenInSafariActivity`:
+系统不给别的应用这一项, 自己加, 文案 `touch_phone_card_open_in_safari` 随卡片交过去)。拖出去带三样: 链接、链接的名字 (`public.url-name`, 同 Safari 拖出的链接,
+备忘录、提醒事项、邮件里照名字显示)、只收文字的地方用的「名字 链接」。
+
+### Compose 画的落点
+
+Compose 画的、接得住卡片的地方 (iPad 的侧边栏、Compose 画的常驻条) 共用 `CardDropTargets` (ui-tv): 各处调 `rememberCardDropTarget` 登记自己那一块
+(接得住的范围、松手后卡片缩到哪), 卡片悬在上面时拿到提示语自己画。iOS 上接拖放的是挂在整个 Compose 视图上的 `ComposeCardDropTarget` (`ContentView.swift`),
+每挪一下按位置问 `PhoneCardMenuSource.dropPointAt`, 在落点上才接、报 `onDropHover`, 松手后卡片缩到问来的那一点。系统画的常驻条 (iOS 26 起的 iPhone) 是原生的 `PhoneCardDropTarget`,
+两边取拖着的是哪张卡都用 `PhoneCardDrag.of`。
+
+## iPad 的侧边栏
+
+iPad 上主页 (首页 / 追番 / 下载) 的侧边栏能展开出文字 (`TvTouchSidebar`, 只在 iPad 上开, 见 `tvTouchSidebarEnabled`; 安卓平板与电视照旧是一列图标):
+
+| 样子 | 怎样 |
+|---|---|
+| 展开 (默认) | 还是电视版那一列图标, 每个图标右边写出文字 (头像旁是昵称, 同电视版聚焦时的样子), 不压遮罩、不垫面板、不标当前页; 字至多 96dp 宽, 再长截成省略号。页面往右让开这一列 (176dp; `tvShellRailInset` 经 `LocalTvRailInset` / `LocalShellContentStartInset` 交给各页) |
+| 收起 | 电视版那列图标 (原样), 页面照收起的宽让 |
+| 页面跟着让 | 首页轮播与海报墙顶上那块的文字起点跟着右移、宽度跟着收: 右缘不伸进右上角横图不透明的那部分 (图左缘羽化到 35% 处才不透明, `TvPadHeroLayer`), 字不压到图上。过渡途中文字一开始就照过渡完的起点与页宽排 (`tvRailInsetPending` = 过渡完的让位宽 − 此刻的, 主页经 `LocalTvRailInsetTarget` 给出终点), 换行与截断当场是最终的样子, 只有位置跟着挪 (同 iOS: 排版一次排到终态, 动画只动位置); 收起时字块比此刻能放的宽, 过渡那一下右缘会压到图上一点 |
+| 切换 | 左上角一颗按钮 (同 iOS 返回的圆形半透明底, 字形是边栏符号, 位置同返回, 展开收起时不动), 记在设置里 (`ThemeSettings.tabletSidebarExpanded`)。展开 / 收起照 iOS 默认的平滑弹簧 (`tvSidebarSpring`: 不回弹, 响应 0.4 秒) 过渡: 页面让开的宽跟着过去, 文字淡入、从左边滑进来 12dp (收起时反过来, 淡出完才撤); 遥控器聚焦展开照旧当场出字 |
+| 推进来的页 (搜索、详情) | 一律只有图标: 进这些页时文字当场撤, 不淡出 (那一页按收起的样子排, 淡出的字会压在滑进来的页上; 同 iOS 推页时藏起的标签栏跟着页面走), 回到主页时文字从没有淡入, 跟着主页回来 (文字的过渡按前台那一页重新开始, 见 `TvNavigationRailColumn` 的 `labelsPage`); 左上角的返回是页面的, 跟着页面走 |
+| 页面里没有侧边栏的 (播放页、设置等) | 淡出 |
+
+整个应用只有一份侧边栏, 由外壳画在各页之上、应用级浮层 (小窗等) 之下 (`TvShellSidebarHost`, 经 `LocalShellNavOverlay` 挂在 AniAppContent 的导航之上):
+换页、返回、右滑时它不动, 只有页面在动 (同 iPadOS)。各页照旧调 `TvNavigationSideRail`, iPad 上那里只登记这一页要它显示什么 (`RegisterTvShellSidebar`),
+外壳画前台那一页登记的; 换页那一刻中间空着的一两帧照旧画上一份。
+
+iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点见上面「Compose 画的落点」; iPad 窄窗口里是手机布局, 拖到常驻条上):
+
+| 时候 | 怎样 |
+|---|---|
+| 拖着卡片离左缘 160dp 以内 (展开着时是写着文字的那一列以内) | 侧边栏临时展开 (不写设置, 文字同样弹簧过渡), 后面垫一块同宽的玻璃面板 (176dp 连同四周 8dp 的空, 一圈细描边): 底下是糊开的主页 (半径 30dp; 主页整页挂着 `rememberTvSidebarBackdropSource`, 面板在各页之上另起的那一层里, 糊得到主页又不会糊到自己), 垫一层 tvOS 中档材质颜色的六成透明底; 没有可糊的 (推进来的页上) 时同应用的玻璃弹窗 (接近实底的中性底色), 盖在页面上面 (页面不动, 拖动中重排会让手指下的卡片跳走); 落点变成展开的那一列, 手指还在里面就一直展开着 |
+| 悬在上面 | 面板底部写主题色的 ▶ 与「松手在后台播放「番名」」 |
+| 拖出去 / 拖完 / 作罢 | 面板淡出, 侧边栏回到原来的样子 (收起的收回去) |
+| 松手 | 卡片缩进面板中线、手指那一高度; 播哪一集同 iPhone |
+| 开播了 | 侧边栏多出「正在播放」, 右下角出应用内小窗 (收起过的也回来) |
+| 没有能播的集 | 提示「这部还没有能播的集」 |
+
+面板离屏幕左缘有一截, 不用拖到屏幕边上: 拖到屏幕边并停住是系统的分屏 (拖着的卡片带着 Bangumi 链接, 系统提供用浏览器分屏打开)。
+只有前台那一页的侧边栏认 (被盖住的页上的还在组合里, 框停在原处)。
+卡片与侧边栏的框按窗口本身的 density 换成点 (`LocalWindowDensity`, 不乘界面缩放): 界面缩放不是 100% 时, 用 `LocalDensity` 换出的位置按缩放比例偏。
+
+## 顶栏按钮、点按与开关照 iOS
+
+手机上不是电视版的页 (上游的播放记录、下载、某一部的缓存、下载详情、人物与角色、编辑数据源, 以及触屏设置) 的顶栏按钮统一由 ui-foundation 的 `TouchTopBar.kt` 接:
+页面把左边那一颗 (返回, 或多选时的「退出」) 与右边几颗当数据交上来 (`TouchTopBarLeading` / `TouchTopBarActions`, 原来的写法留作不是手机时的画法), 只有前台那一页登记得上。
+
+| 形态 | 怎么画 |
+|---|---|
+| iPhone iOS 26 起 | 系统顶栏画成液态玻璃 (`TouchPhoneNativeTopBarHost` 照 `TouchTopBarItems` 推过去; 返回键长按照旧列出往回的几页); 图标照 Material 图标名字换成 SF Symbols (`sfSymbolOf`), 表里没有的那颗页面自己画 |
+| 安卓手机、iOS 26 以前的 iPhone | 同底栏的玻璃圆钮 (`TouchPhoneGlassTopBarStyle`, 38 的圆、44 的点按区), 灰着的变淡 |
+| 电视、平板 | 照原来的 Material 按钮 |
+
+返回键都经 `BackNavigationIconButton`, 不用每页改; 右边的按钮要页面改成登记的写法 (播放记录、下载页、某一部的缓存页、触屏设置已改)。
+整屏的页 (播放页、授权、首次引导、Web 控制台) 顶上没有这一行; 详情页、时间表、通知、各标签最上面一页各有自己的那一套。
+
+点按: 手机上各层配色 (`TouchPhoneTheme`、`TvDetailsTheme`) 与上游的页 (`ProvideTouchUpstreamUi`) 里, 默认的点按效果 (列表行、设置项这类直接用 clickable 的) 换成
+`TouchRowHighlight` (按下整行垫灰、松手淡掉, 同 iOS 的列表; 见 `TouchPhonePressStyle`); Material 的按钮、卡片自带的水波纹不动。开关在手机上是 `TouchSwitch` (iOS 的绿底白圆钮), 别处是 Material 的。
+
+## 触感反馈
+
+| 时机 | 震法 |
+|---|---|
+| 下拉刷新拉过触发距离 (往回推再拉过去再震) | 手势过阈值 (`GestureThresholdActivate`) |
+| 常驻条左右滑翻到另一条播放记录 | 选择变化: 系统画的常驻条 `UISelectionFeedbackGenerator`, Compose 画的 (安卓、iOS 26 以前) `SegmentTick` |
+| 再点已选中的标签、页面滚回顶上 (只在外壳里收一份, 不随列表数震几下; 点状态栏回顶不震) | `SegmentTick` |
+
+长按卡片出菜单、长按复制地址这些本来就有的照旧 (系统菜单自带)。

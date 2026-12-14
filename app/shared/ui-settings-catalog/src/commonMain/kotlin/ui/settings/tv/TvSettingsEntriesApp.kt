@@ -31,6 +31,10 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.MeteredNetworkDetector
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.lang.touch_profile_export
+import me.him188.ani.app.ui.lang.touch_profile_export_description
+import me.him188.ani.app.ui.lang.touch_profile_import
+import me.him188.ani.app.ui.lang.touch_profile_import_description
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed
 import me.him188.ani.app.ui.lang.oauth_bangumi_help_activation_failed_content
@@ -105,10 +109,6 @@ import me.him188.ani.app.ui.lang.settings_update_type
 import me.him188.ani.app.ui.lang.settings_update_type_stable_short
 import me.him188.ani.app.ui.lang.settings_update_up_to_date
 import me.him188.ani.app.ui.lang.settings_update_view_changelog
-import me.him188.ani.app.ui.lang.touch_profile_export
-import me.him188.ani.app.ui.lang.touch_profile_export_description
-import me.him188.ani.app.ui.lang.touch_profile_import
-import me.him188.ani.app.ui.lang.touch_profile_import_description
 import me.him188.ani.app.ui.lang.touch_settings_login
 import me.him188.ani.app.ui.lang.touch_settings_login_description
 import me.him188.ani.app.ui.lang.tv_perf_diag_dialog_hint
@@ -123,6 +123,10 @@ import me.him188.ani.app.ui.lang.tv_settings_danmaku_rule_hint
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rules_add
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rules_add_description
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rules_delete
+import me.him188.ani.app.ui.lang.tv_settings_debug_console
+import me.him188.ani.app.ui.lang.tv_settings_debug_console_copied
+import me.him188.ani.app.ui.lang.tv_settings_debug_console_description
+import me.him188.ani.app.ui.lang.tv_settings_debug_console_off
 import me.him188.ani.app.ui.lang.tv_settings_debug_crash
 import me.him188.ani.app.ui.lang.tv_settings_debug_refresh_failed
 import me.him188.ani.app.ui.lang.tv_settings_debug_refresh_ok
@@ -192,6 +196,11 @@ internal object TvAppSettingKeys {
 
     /** 性能诊断此刻在做什么 (录制时每半秒更新剩余秒数). */
     val perfStatus = TvSettingKey.Live("perfStatus") { deps -> deps.platform.perfStatus?.map { TvOptionalText(it) } ?: emptyFlow() }
+
+    /** debug 包调试接口的地址; 没有调试接口的端一直没有值 (那一行不显示). */
+    val debugConsoleUrl = TvSettingKey.Live("debugConsoleUrl") { deps ->
+        deps.platform.debugConsole?.url?.map { TvConsoleUrl(it) } ?: emptyFlow()
+    }
 }
 
 /** 可能没有的一段字 (实时值不能是 null). */
@@ -371,7 +380,7 @@ private fun loginStatus(state: BangumiOAuthManager.State?): TvText? = when (stat
     else -> null
 }
 
-private fun loginQr(v: TvSettingsValues): TvQr {
+private fun loginQr(v: TvSettingsValues): TvQr? {
     // 不走官方 / 自建时授权走不通: 码换成控制台的账号页 (加密直连填账号密码, 镜像用个人令牌)
     if (v[TvAppSettingKeys.loginPath] != BangumiLoginPath.BROWSER) return consoleQr(v, "#settings/account")
     val relay = v[TvAppSettingKeys.loginRelay] ?: TvLoginRelay()
@@ -668,6 +677,23 @@ private fun logShareQr(state: LogLanShareState?): TvQr = when (state) {
 internal fun TvSettingsItemsBuilder.debugItems() {
     val debug = TvSettingKeys.debug
     toggle(debug, Lang.settings_debug_mode, Lang.settings_debug_mode_description, read = { it.enabled }, write = { copy(enabled = it) })
+    val consoleUrl = TvAppSettingKeys.debugConsoleUrl
+    action(
+        Lang.tv_settings_debug_console,
+        keys = listOf(consoleUrl),
+        details = { values ->
+            values[consoleUrl]?.url?.let { tvText(Lang.tv_settings_debug_console_description, it) }
+                ?: tvText(Lang.tv_settings_debug_console_off)
+        },
+    ) { values ->
+        val url = values[consoleUrl]?.url ?: return@action emptyList()
+        listOf(
+            TvSettingsEdit.Run { env ->
+                env.deps.platform.debugConsole?.copy(url)
+                env.toast(getStringOffMain(Lang.tv_settings_debug_console_copied))
+            },
+        )
+    }
     toggle(
         debug, Lang.settings_debug_show_all_episodes, Lang.settings_debug_show_all_episodes_description,
         read = { it.showAllEpisodes },

@@ -15,11 +15,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -38,7 +44,10 @@ import me.him188.ani.app.ui.download.components.DownloadItem
 import me.him188.ani.app.ui.download.components.DownloadSelectionFloatingToolbar
 import me.him188.ani.app.ui.download.components.DownloadSelectionState
 import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarLeading
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_management_deselect_all
 import me.him188.ani.app.ui.lang.cache_management_exit_selection
@@ -68,7 +77,7 @@ fun SubjectDownloadsPage(
             else selection.overrideSelected(remaining)
         }
     }
-    BackHandler(selection.inSelection) { selection.clear() }
+    BackHandlerWithGesture(selection.inSelection) { selection.clear() }
     var pendingDeleteIds by remember { mutableStateOf<Set<String>?>(null) }
     pendingDeleteIds?.let { ids ->
         DeleteActionDialog(
@@ -91,20 +100,35 @@ fun SubjectDownloadsPage(
                         else state.title.orEmpty(),
                     )
                 },
+                // 手机上照 iOS 画 (iOS 26 起交给系统顶栏), 见 TouchTopBarLeading
                 navigationIcon = {
                     if (selection.inSelection) {
-                        IconButton(onClick = { selection.clear() }) { Icon(Icons.Rounded.Close, stringResource(Lang.cache_management_exit_selection)) }
+                        val exitText = stringResource(Lang.cache_management_exit_selection)
+                        TouchTopBarLeading(TouchTopBarAction("exit-selection", Icons.Rounded.Close, exitText, onClick = { selection.clear() })) {
+                            IconButton(onClick = { selection.clear() }) { Icon(Icons.Rounded.Close, exitText) }
+                        }
                     } else navigationIcon()
                 },
                 actions = {
                     if (selection.inSelection) {
                         val allSelected = state.downloads.isNotEmpty() && selected.size == state.downloads.size
-                        TextButton(onClick = {
+                        val toggleAll = {
                             selection.overrideSelected(
                                 if (allSelected) emptySet() else state.downloads.mapTo(hashSetOf()) { it.id },
                             )
-                        }) {
-                            Text(stringResource(if (allSelected) Lang.cache_management_deselect_all else Lang.cache_management_select_all_action))
+                        }
+                        val toggleText = stringResource(if (allSelected) Lang.cache_management_deselect_all else Lang.cache_management_select_all_action)
+                        TouchTopBarActions(
+                            listOf(
+                                TouchTopBarAction(
+                                    "select-all",
+                                    if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
+                                    toggleText,
+                                    onClick = toggleAll,
+                                ),
+                            ),
+                        ) {
+                            TextButton(onClick = toggleAll) { Text(toggleText) }
                         }
                     }
                 },
@@ -124,7 +148,17 @@ fun SubjectDownloadsPage(
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().wrapContentWidth().widthIn(max = 1300.dp)) {
+        // 底部让开的那一截 (系统区域, 手机上连同底栏) 放进列表里: 列表铺到屏底, 末行滚得出来, 不在底栏上面留一块空白
+        val layoutDirection = LocalLayoutDirection.current
+        Column(
+            Modifier
+                .padding(
+                    start = padding.calculateStartPadding(layoutDirection),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(layoutDirection),
+                )
+                .fillMaxSize().wrapContentWidth().widthIn(max = 1300.dp),
+        ) {
             SubjectDownloadsSummaryRow(
                 downloads = state.downloads,
                 totalEpisodeCount = state.totalEpisodes,
@@ -141,6 +175,7 @@ fun SubjectDownloadsPage(
                 onPlay = onPlay,
                 onViewDetail = onViewDetail,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
             )
         }
     }
