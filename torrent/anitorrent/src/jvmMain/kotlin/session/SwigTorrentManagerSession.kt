@@ -25,7 +25,7 @@ internal class SwigTorrentManagerSession(
         native.start_download(handle.native, addInfo.native, saveDir.toNioPath().absolutePathString())
 
     override fun releaseHandle(handle: SwigTorrentHandle) {
-        native.release_handle(handle.native)
+        handle.release { native.release_handle(it) }
     }
 
     override fun createTorrentHandle(): SwigTorrentHandle = SwigTorrentHandle(torrent_handle_t())

@@ -477,7 +477,13 @@ class AnitorrentDownloadSession(
         val metadataReady = state?.isMetadataReady() == true
         if (actualTorrentInfo.isActive && handleIsValid && metadataReady) {
             logger.info { "[$handleId] reloadFiles" }
-            val info = handle.reloadFile() // split to multiple lines for debugging
+            val info = try {
+                handle.reloadFile() // split to multiple lines for debugging
+            } catch (_: TorrentHandleReleasedException) {
+                // 刚看过还有效, 读文件信息前会话关了、句柄释放了: 不再读
+                logger.info { "[$handleId] reloadFiles: the handle was released meanwhile" }
+                return false
+            }
             if (info.fileCount == 0 && !force) {
                 logger.debug { "[$handleId] reloadFiles fileCount is 0, actualTorrentInfo=$actualTorrentInfo handleIsValid=$handleIsValid, state=$state, metadataReady=$metadataReady" }
                 return false

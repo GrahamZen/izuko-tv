@@ -73,6 +73,9 @@ interface TorrentHandle {
     fun hasDiscardableData(index: Int): Boolean = false
 }
 
+/** 句柄已经释放 ([TorrentManagerSession.releaseHandle]) 以后还要读它的文件信息 ([TorrentHandle.reloadFile]) */
+class TorrentHandleReleasedException(id: HandleId) : IllegalStateException("Torrent handle $id has been released")
+
 
 interface TorrentAddInfo {
     fun setMagnetUri(uri: String)
