@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.media.hls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import me.him188.ani.app.domain.foundation.DefaultHttpClientProvider
 import me.him188.ani.app.domain.settings.NoProxyProvider
 import org.openani.mediamp.source.UriMediaData
@@ -29,7 +30,9 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 这些测试只关心地址改写. 开启过滤是为了让媒体播放列表也经过本地代理; 播放列表含拼接点, 分片也经代理,
@@ -176,6 +179,27 @@ class PlatformHlsPlaybackPreparerTest {
         }
     }
 
+    @Test
+    fun `leaves a non-playlist file whose url mentions m3u8 untouched without reading it whole`() = runTest {
+        // 地址的查询参数里带 .m3u8, 回的却是一个读不完的视频文件
+        val server = StaticManifestServer(content = "", endlessPath = "/video/raw?name=ep01.m3u8")
+        val provider = DefaultHttpClientProvider(NoProxyProvider, backgroundScope)
+        val preparer = PlatformHlsPlaybackPreparer(provider)
+
+        val uri = "${server.baseUrl}/video/raw?name=ep01.m3u8"
+        // 时限按真实时间计 (同文件顶上的 prepare)
+        val result = withContext(Dispatchers.Default) { withTimeout(10.seconds) { preparer.prepare(UriMediaData(uri)) } }
+
+        try {
+            assertEquals(uri, result.data.uri)
+            assertNull(result.session)
+        } finally {
+            result.session?.close()
+            provider.forceReleaseAll()
+            server.close()
+        }
+    }
+
     /**
      * 经代理取本地播放列表里第 [index] 个分片. 不取首片: 过滤时首片会被预先下载, 请求路径里分不出是谁取的.
      */
@@ -190,6 +214,8 @@ class PlatformHlsPlaybackPreparerTest {
         private val contentByPath: Map<String, String> = emptyMap(),
         private val redirectFrom: String? = null,
         private val redirectTo: String? = null,
+        /** 这个路径回一个读不完的「视频」: 声明 1 GB, 一直写到对方断开 */
+        private val endlessPath: String? = null,
     ) : AutoCloseable {
         private val closed = AtomicBoolean(false)
         private val bytes = content.toByteArray(StandardCharsets.UTF_8)
@@ -229,6 +255,10 @@ class PlatformHlsPlaybackPreparerTest {
                             requestPath?.let { synchronized(mutablePaths) { mutablePaths += it } }
                             if (requestPath == redirectFrom && redirectTo != null) {
                                 output.write(redirectHeader("$baseUrl$redirectTo").toByteArray(StandardCharsets.US_ASCII))
+                            } else if (requestPath == endlessPath) {
+                                output.write(videoHeader().toByteArray(StandardCharsets.US_ASCII))
+                                val chunk = ByteArray(64 * 1024) { 0x47 }
+                                while (!closed.get()) output.write(chunk)
                             } else {
                                 val responseBytes = contentByPath[requestPath]
                                     ?.toByteArray(StandardCharsets.UTF_8)
@@ -259,6 +289,16 @@ class PlatformHlsPlaybackPreparerTest {
                 append("HTTP/1.1 200 OK\r\n")
                 append("Content-Type: application/vnd.apple.mpegurl; charset=utf-8\r\n")
                 append("Content-Length: ").append(contentLength).append("\r\n")
+                append("Connection: close\r\n")
+                append("\r\n")
+            }
+        }
+
+        private fun videoHeader(): String {
+            return buildString {
+                append("HTTP/1.1 200 OK\r\n")
+                append("Content-Type: video/mp2t\r\n")
+                append("Content-Length: ").append(1L shl 30).append("\r\n")
                 append("Connection: close\r\n")
                 append("\r\n")
             }

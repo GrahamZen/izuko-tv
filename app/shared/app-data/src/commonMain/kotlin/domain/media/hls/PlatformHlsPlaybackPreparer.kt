@@ -23,6 +23,7 @@ import io.ktor.http.Url
 import io.ktor.http.contentLength
 import io.ktor.http.contentType
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.readRemaining
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
+import kotlinx.io.readByteArray
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.get
@@ -116,17 +118,18 @@ class PlatformHlsPlaybackPreparer internal constructor(
         try {
             var baseUri = data.uri
             val manifest = try {
-                val response = sessionClient.client.get(data.uri) {
+                sessionClient.client.prepareGet(data.uri) {
                     data.headers.forEach { (name, value) -> header(name, value) }
+                }.execute { response ->
+                    sessionClient.noteResponse(response)
+                    baseUri = response.call.request.url.toString()
+                    response.readPlaylistOrNull()
                 }
-                sessionClient.noteResponse(response)
-                baseUri = response.call.request.url.toString()
-                response.bodyAsText()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                return HlsPlaybackPreparerResult(data)
-            }
+                null
+            } ?: return HlsPlaybackPreparerResult(data)
 
             session = try {
                 LocalHlsProxySession.createOrNull(
@@ -1196,6 +1199,25 @@ private fun String.isCandidateHlsUri(): Boolean {
     val scheme = substringBefore("://", missingDelimiterValue = "").lowercase()
     return (scheme == "http" || scheme == "https") && lowercase().contains(".m3u8")
 }
+
+/**
+ * 读远端播放列表的正文. [isCandidateHlsUri] 只看地址里有没有 `.m3u8`, 查询参数里带它的普通视频文件、网页也会走到这里,
+ * 所以先看开头 [PLAYLIST_HEAD_BYTES] 字节: 去掉空白后不以 `#EXTM3U` 开头就不是播放列表, 返回 `null`;
+ * 是播放列表也最多读 [MAX_PLAYLIST_BYTES], 超过返回 `null`. 两种情况都读到判定为止, 不把整个文件读进内存.
+ */
+private suspend fun HttpResponse.readPlaylistOrNull(): String? {
+    val channel = bodyAsChannel()
+    val head = channel.readRemaining(PLAYLIST_HEAD_BYTES).readByteArray()
+    if (!head.decodeToString().trimStart().startsWith("#EXTM3U")) return null
+    val rest = channel.readRemaining(MAX_PLAYLIST_BYTES - head.size + 1).readByteArray()
+    if (head.size + rest.size > MAX_PLAYLIST_BYTES) return null
+    return (head + rest).decodeToString()
+}
+
+private const val PLAYLIST_HEAD_BYTES = 1024L
+
+/** 播放列表正文的上限: 两小时、每片一秒、每行地址几百字节的列表也只有两三 MB */
+private const val MAX_PLAYLIST_BYTES = 16L * 1024 * 1024
 
 private fun String.rewriteMediaPlaylistUris(baseUri: String): String {
     return lineSequence().joinToString("\n") { line ->
