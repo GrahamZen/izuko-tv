@@ -21,12 +21,13 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
 /**
- * 在看条目的分集过了缓存期是否照用库里的 ([inProgressEpisodesUnchanged]): 收藏没变、看到第几集对得上、正片播完了才照用,
- * 其余一律重取.
+ * 在看条目的分集过了缓存期是否照用库里的 ([inProgressEpisodesUnchanged]): 收藏没变、看到第几集对得上时照用 (播完的 7 天、
+ * 可能还在播的 1 天以内取过的), 其余一律重取.
  */
 class InProgressEpisodesUnchangedTest {
     @Test
@@ -46,9 +47,23 @@ class InProgressEpisodesUnchangedTest {
     }
 
     @Test
-    fun `subject that may still air refetches`() {
+    fun `airing subject fetched within a day keeps its episodes`() {
+        // 两小时前取的、收藏没变: 在播的也照用库里的 (每小时的刷新不再每部重取)
+        assertTrue(unchanged(cached = episodes(lastAirDate = "2026-10-12")))
+        assertTrue(unchanged(cached = episodes(lastAirDate = "2026-10-12", fetchedAgo = 23.hours)))
+    }
+
+    @Test
+    fun `airing subject refetches after a day`() {
+        assertFalse(unchanged(cached = episodes(lastAirDate = "2026-10-12", fetchedAgo = 1.days)))
+    }
+
+    @Test
+    fun `airing subject whose collection changed refetches at once`() {
         val airing = episodes(lastAirDate = "2026-10-12")
-        assertFalse(unchanged(cached = airing))
+        assertFalse(unchanged(cached = airing, current = subject(lastUpdated = UPDATED + 60_000)))
+        assertFalse(unchanged(cached = airing, epStatus = 4))
+        assertFalse(unchanged(cached = airing, current = subject(totalEpisodes = 13)))
     }
 
     @Test
@@ -75,15 +90,15 @@ class InProgressEpisodesUnchangedTest {
         epStatus: Int? = 3,
     ) = inProgressEpisodesUnchanged(cached, previous, current, epStatus, NOW, TODAY)
 
-    /** 12 集正片, 前 3 集看过, 最后一集 [lastAirDate] 播出, 两小时前取的. */
+    /** 12 集正片, 前 3 集看过, 最后一集 [lastAirDate] 播出, [fetchedAgo] 以前取的. */
     @Suppress("DEPRECATION")
-    private fun episodes(lastAirDate: String = "2026-06-28") = (1..12).map { n ->
+    private fun episodes(lastAirDate: String = "2026-06-28", fetchedAgo: Duration = 2.hours) = (1..12).map { n ->
         EpisodeCollectionEntity(
             subjectId = SUBJECT, episodeId = n, episodeType = EpisodeType.MainStory, name = "", nameCn = "",
             airDate = PackedDate.parseFromDate(if (n == 12) lastAirDate else "2026-04-${n + 5}"), comment = 0, desc = "",
             sort = EpisodeSort(n), sortNumber = n.toFloat(),
             selfCollectionType = if (n <= 3) UnifiedCollectionType.DONE else UnifiedCollectionType.WISH,
-            lastFetched = NOW - 2.hours.inWholeMilliseconds,
+            lastFetched = NOW - fetchedAgo.inWholeMilliseconds,
         )
     }
 
