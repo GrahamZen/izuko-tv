@@ -67,7 +67,7 @@
     <string name="tv_service_probe_tmdb">背景圖</string>
     <string name="tv_service_probe_tmdb_image">圖床</string>
     <string name="settings_theme_tv_retain_playback_session">退出播放頁後保留播放狀態</string>
-    <string name="settings_theme_tv_retain_playback_session_description">退出後保留播放器狀態（在動作面板裡顯示），可以播放時會有氣泡提示。關閉則不保留</string>
+    <string name="settings_theme_tv_retain_playback_session_description">退出後保留播放器狀態（在快速動作面板裡顯示），可以播放時會有氣泡提示。關閉則不保留</string>
     <string name="settings_theme_tv_hide_navigation_bar">藏起導航欄</string>
     <string name="settings_theme_tv_hide_navigation_bar_description">平板、手機上，除了播放頁，其他頁面也把底部導航欄藏起來，從屏幕邊緣滑一下能暫時叫出來。播放頁兩條欄一直都藏</string>
     <string name="tv_settings_interface_mode">介面模式</string>
@@ -87,13 +87,13 @@
     <string name="settings_theme_tv_exit_behavior">在探索頁輪播區按返回</string>
     <string name="settings_theme_tv_exit_behavior_description">主頁上最後一次按返回執行的操作</string>
     <string name="settings_theme_tv_exit_direct">直接退出</string>
-    <string name="settings_theme_tv_exit_panel">彈出動作面板</string>
+    <string name="settings_theme_tv_exit_panel">彈出快速動作面板</string>
     <string name="settings_theme_tv_exit_double">連按兩次退出</string>
     <string name="settings_theme_tv_back_long_press">播放器外長按返回鍵</string>
-    <string name="settings_theme_tv_back_long_press_description">沒有播放鍵的遙控器只能靠它喚出動作面板</string>
+    <string name="settings_theme_tv_back_long_press_description">沒有播放鍵的遙控器只能靠它喚出快速動作面板</string>
     <string name="settings_theme_tv_play_long_press">播放器外長按播放鍵</string>
     <string name="settings_theme_tv_play_long_press_description">設成「直接回到正在播放」可與返回鍵分工：一個開面板，一個直接回去</string>
-    <string name="settings_theme_tv_long_press_panel">開啟動作面板</string>
+    <string name="settings_theme_tv_long_press_panel">開啟快速動作面板</string>
     <string name="settings_theme_tv_long_press_resume">直接回到正在播放</string>
     <string name="settings_theme_tv_long_press_none">不做任何事</string>
     <string name="tv_exit_press_again">再按一次返回鍵退出 Izuko TV</string>
@@ -709,7 +709,7 @@
     <string name="storage_guide_existing_library">片庫裏的 %1$d 個 · %2$s</string>
     <string name="storage_guide_existing_cross_drive">其中 %1$s 要從別的磁碟複製過來</string>
     <string name="storage_guide_existing_space">這個磁碟可用 %1$s，可能放不下全部，放滿時會停下</string>
-    <string name="storage_guide_existing_note">在背景逐個移，動作面板頂部可看到進度；正在播放的番播完再移。</string>
+    <string name="storage_guide_existing_note">在背景逐個移，快速動作面板頂部可看到進度；正在播放的番播完再移。</string>
     <string name="storage_guide_existing_move">全部移過去</string>
     <string name="storage_guide_existing_move_description">移完之後都在新的位置，照常能播放</string>
     <string name="storage_guide_existing_only_new">只放新的</string>
@@ -722,7 +722,7 @@
     <string name="storage_guide_done_description">按「完成」後生效。</string>
     <string name="storage_guide_done_where">緩存位置：%1$s · %2$s</string>
     <string name="storage_guide_done_where_drive">緩存位置：%1$s</string>
-    <string name="storage_guide_done_move">在背景移動 %1$d 個（%2$s），動作面板頂部可看到進度</string>
+    <string name="storage_guide_done_move">在背景移動 %1$d 個（%2$s），快速動作面板頂部可看到進度</string>
     <string name="storage_guide_done_keep_existing">已有的緩存留在原處</string>
     <string name="storage_guide_done_nothing_to_move">沒有要移的緩存</string>
     <string name="storage_guide_done_finish">完成</string>
@@ -992,7 +992,7 @@
     <string name="search_tv_filter_season">季度</string>
     <string name="tv_remote_control_title">Web 控制台</string>
     <string name="tv_remote_control_close">關閉</string>
-    <string name="tv_rail_action_panel">動作面板</string>
+    <string name="tv_rail_action_panel">快速動作</string>
     <string name="settings_theme_tv_remote_show_on_launch">啟動時彈出 Web 控制台</string>
     <string name="settings_theme_tv_remote_show_on_launch_description">每次開啟應用時彈出二維碼，方便用手機掃碼或在電腦上開啟；也可以在彈窗裡關掉</string>
     <string name="tv_remote_control_dont_show_on_launch">啟動時不再顯示</string>
@@ -1145,7 +1145,7 @@
     <string name="foundation_browser_open_failed_scan_hint">目前裝置沒有可用的瀏覽器，請用手機掃碼打開，或手動輸入下方連結</string>
     <string name="foundation_browser_open_failed_close">關閉</string>
     <string name="foundation_qr_open_link">打開連結</string>
-    <string name="settings_watch_together_entry_hint_tv">。入口在長按返回鍵彈出的選單裡</string>
+    <string name="settings_watch_together_entry_hint_tv">。入口在長按返回鍵彈出的快速動作面板裡</string>
     <!-- 一起看 (docs/contributing/code/together.md): 弹窗、提示; 句子里的功能名用 watch_together_title 填 -->
     <string name="tv_together_intro">與朋友同步觀看同一集，由房主控制播放。</string>
     <string name="tv_together_create">開啟房間</string>
