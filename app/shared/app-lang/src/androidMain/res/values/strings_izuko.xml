@@ -374,7 +374,7 @@
     <string name="search_tv_remote_host_changed">This device’s IP changed (was %1$s). Scan the code again or update your bookmark</string>
     <string name="tv_remote_control_title">Web console</string>
     <string name="tv_remote_control_close">Close</string>
-    <string name="tv_rail_action_panel">Actions</string>
+    <string name="tv_rail_action_panel">Quick Actions</string>
     <string name="settings_theme_tv_remote_show_on_launch">Show web console on startup</string>
     <string name="settings_theme_tv_remote_show_on_launch_description">Show the QR code each time the app starts, ready to scan with your phone or open on a computer. It can also be turned off in the popup.</string>
     <string name="tv_remote_control_dont_show_on_launch">Do not show on startup</string>
@@ -526,7 +526,7 @@
     <string name="settings_theme_tv_ui_scale">Interface scale</string>
     <string name="settings_theme_tv_ui_scale_description">Scale the whole interface up or down. Use this when your TV or box reports a wrong screen density and everything looks too large or too small. 100% follows the system. The interface reloads once when you leave settings so that dialogs and menus match</string>
     <string name="settings_theme_tv_retain_playback_session">Keep playback session after leaving</string>
-    <string name="settings_theme_tv_retain_playback_session_description">Keeps the player alive after you leave (shown in the action panel), with a toast once it is ready to play. Off: nothing is kept</string>
+    <string name="settings_theme_tv_retain_playback_session_description">Keeps the player alive after you leave (shown in the Quick Actions panel), with a toast once it is ready to play. Off: nothing is kept</string>
     <string name="settings_theme_tv_hide_navigation_bar">Hide navigation bar</string>
     <string name="settings_theme_tv_hide_navigation_bar_description">Tablets and phones: hide the bottom navigation bar on every page, not just in the player. Swipe in from the screen edge to show it briefly. The player always hides both bars</string>
     <string name="tv_settings_interface_mode">Interface mode</string>
@@ -544,13 +544,13 @@
     <string name="settings_theme_tv_exit_behavior">Back on the Explore carousel</string>
     <string name="settings_theme_tv_exit_behavior_description">What the last Back press on the home screen does</string>
     <string name="settings_theme_tv_exit_direct">Quit immediately</string>
-    <string name="settings_theme_tv_exit_panel">Open the action panel</string>
+    <string name="settings_theme_tv_exit_panel">Open the Quick Actions panel</string>
     <string name="settings_theme_tv_exit_double">Press Back twice</string>
     <string name="settings_theme_tv_back_long_press">Hold Back outside the player</string>
-    <string name="settings_theme_tv_back_long_press_description">A remote without a Play key can only reach the action panel this way</string>
+    <string name="settings_theme_tv_back_long_press_description">A remote without a Play key can only reach the Quick Actions panel this way</string>
     <string name="settings_theme_tv_play_long_press">Hold Play outside the player</string>
     <string name="settings_theme_tv_play_long_press_description">Set this to jump straight back and let Hold Back open the panel, so the two keys do different jobs</string>
-    <string name="settings_theme_tv_long_press_panel">Open the action panel</string>
+    <string name="settings_theme_tv_long_press_panel">Open the Quick Actions panel</string>
     <string name="settings_theme_tv_long_press_resume">Jump back to what is playing</string>
     <string name="settings_theme_tv_long_press_none">Nothing</string>
     <string name="tv_exit_press_again">Press Back again to quit Izuko TV</string>
@@ -903,7 +903,7 @@
     <string name="storage_guide_existing_library">In the library: %1$d · %2$s</string>
     <string name="storage_guide_existing_cross_drive">%1$s of it is copied from another drive</string>
     <string name="storage_guide_existing_space">%1$s free on this drive, which may not fit everything; moving stops when it is full</string>
-    <string name="storage_guide_existing_note">Moved one at a time in the background; the action panel shows the progress. Shows that are playing move after playback ends.</string>
+    <string name="storage_guide_existing_note">Moved one at a time in the background; the Quick Actions panel shows the progress. Shows that are playing move after playback ends.</string>
     <string name="storage_guide_existing_move">Move them all</string>
     <string name="storage_guide_existing_move_description">Afterwards everything is in the new place and plays as usual</string>
     <string name="storage_guide_existing_only_new">Only new downloads</string>
@@ -916,7 +916,7 @@
     <string name="storage_guide_done_description">Takes effect when you press Done.</string>
     <string name="storage_guide_done_where">Downloads: %1$s · %2$s</string>
     <string name="storage_guide_done_where_drive">Downloads: %1$s</string>
-    <string name="storage_guide_done_move">Moving %1$d (%2$s) in the background; the action panel shows the progress</string>
+    <string name="storage_guide_done_move">Moving %1$d (%2$s) in the background; the Quick Actions panel shows the progress</string>
     <string name="storage_guide_done_keep_existing">Existing downloads stay where they are</string>
     <string name="storage_guide_done_nothing_to_move">Nothing to move</string>
     <string name="storage_guide_done_finish">Done</string>
@@ -1193,7 +1193,7 @@
     <string name="foundation_browser_open_failed_scan_hint">No browser is available on this device. Scan the code with your phone, or type the link below</string>
     <string name="foundation_browser_open_failed_close">Close</string>
     <string name="foundation_qr_open_link">Open link</string>
-    <string name="settings_watch_together_entry_hint_tv">. Long-press Back to open the action panel, where it lives</string>
+    <string name="settings_watch_together_entry_hint_tv">. Long-press Back to open the Quick Actions panel, where it lives</string>
     <!-- 一起看 (docs/contributing/code/together.md): 弹窗、提示; 句子里的功能名用 watch_together_title 填 -->
     <string name="tv_together_intro">Watch the same episode in sync with friends. The host controls playback.</string>
     <string name="tv_together_create">Open room</string>
