@@ -374,7 +374,7 @@
     <string name="search_tv_remote_host_changed">这台设备的 IP 已变化（原 %1$s），请重新扫码或更新书签</string>
     <string name="tv_remote_control_title">Web 控制台</string>
     <string name="tv_remote_control_close">关闭</string>
-    <string name="tv_rail_action_panel">动作面板</string>
+    <string name="tv_rail_action_panel">快捷操作</string>
     <string name="settings_theme_tv_remote_show_on_launch">启动时弹出 Web 控制台</string>
     <string name="settings_theme_tv_remote_show_on_launch_description">每次打开应用时弹出二维码，方便用手机扫码或在电脑上打开；也可以在弹窗里关掉</string>
     <string name="tv_remote_control_dont_show_on_launch">启动时不再显示</string>
@@ -526,7 +526,7 @@
     <string name="settings_theme_tv_ui_scale">界面缩放</string>
     <string name="settings_theme_tv_ui_scale_description">整体放大或缩小界面。电视 / 盒子上报的屏幕密度不准、导致界面过大或过小时可用此项校正，100% 为跟随系统。离开设置页时界面会重载一次，使弹窗与菜单一并生效</string>
     <string name="settings_theme_tv_retain_playback_session">退出播放页后保留播放状态</string>
-    <string name="settings_theme_tv_retain_playback_session_description">退出后保留播放器状态（在动作面板里显示），可以播放时会有气泡提示。关闭则不保留</string>
+    <string name="settings_theme_tv_retain_playback_session_description">退出后保留播放器状态（在快捷操作面板里显示），可以播放时会有气泡提示。关闭则不保留</string>
     <string name="settings_theme_tv_hide_navigation_bar">藏起导航栏</string>
     <string name="settings_theme_tv_hide_navigation_bar_description">平板、手机上，除了播放页，其他页面也把底部导航栏藏起来，从屏幕边缘滑一下能临时叫出来。播放页两条栏一直都藏</string>
     <string name="tv_settings_interface_mode">界面模式</string>
@@ -544,13 +544,13 @@
     <string name="settings_theme_tv_exit_behavior">在探索页轮播区按返回</string>
     <string name="settings_theme_tv_exit_behavior_description">主页上最后一次按返回执行的操作</string>
     <string name="settings_theme_tv_exit_direct">直接退出</string>
-    <string name="settings_theme_tv_exit_panel">弹出动作面板</string>
+    <string name="settings_theme_tv_exit_panel">弹出快捷操作面板</string>
     <string name="settings_theme_tv_exit_double">连按两次退出</string>
     <string name="settings_theme_tv_back_long_press">播放器外长按返回键</string>
-    <string name="settings_theme_tv_back_long_press_description">没有播放键的遥控器只能靠它唤出动作面板</string>
+    <string name="settings_theme_tv_back_long_press_description">没有播放键的遥控器只能靠它唤出快捷操作面板</string>
     <string name="settings_theme_tv_play_long_press">播放器外长按播放键</string>
     <string name="settings_theme_tv_play_long_press_description">设成「直接回到正在播放」可与返回键分工：一个开面板，一个直接回去</string>
-    <string name="settings_theme_tv_long_press_panel">打开动作面板</string>
+    <string name="settings_theme_tv_long_press_panel">打开快捷操作面板</string>
     <string name="settings_theme_tv_long_press_resume">直接回到正在播放</string>
     <string name="settings_theme_tv_long_press_none">不做任何事</string>
     <string name="tv_exit_press_again">再按一次返回键退出 Izuko TV</string>
@@ -903,7 +903,7 @@
     <string name="storage_guide_existing_library">片库里的 %1$d 条 · %2$s</string>
     <string name="storage_guide_existing_cross_drive">其中 %1$s 要从别的盘复制过来</string>
     <string name="storage_guide_existing_space">这块盘可用 %1$s，可能放不下全部，放满时会停下</string>
-    <string name="storage_guide_existing_note">在后台一条一条移，动作面板顶上能看到进度；正在播的番播完再移。</string>
+    <string name="storage_guide_existing_note">在后台一条一条移，快捷操作面板顶上能看到进度；正在播的番播完再移。</string>
     <string name="storage_guide_existing_move">都移过去</string>
     <string name="storage_guide_existing_move_description">移完之后都在新的位置，照常能播</string>
     <string name="storage_guide_existing_only_new">只放新的</string>
@@ -916,7 +916,7 @@
     <string name="storage_guide_done_description">按「完成」后生效。</string>
     <string name="storage_guide_done_where">缓存位置：%1$s · %2$s</string>
     <string name="storage_guide_done_where_drive">缓存位置：%1$s</string>
-    <string name="storage_guide_done_move">在后台移动 %1$d 条（%2$s），动作面板顶上能看到进度</string>
+    <string name="storage_guide_done_move">在后台移动 %1$d 条（%2$s），快捷操作面板顶上能看到进度</string>
     <string name="storage_guide_done_keep_existing">已有的缓存留在原处</string>
     <string name="storage_guide_done_nothing_to_move">没有要移的缓存</string>
     <string name="storage_guide_done_finish">完成</string>
@@ -1193,7 +1193,7 @@
     <string name="foundation_browser_open_failed_scan_hint">当前设备没有可用的浏览器，请用手机扫码打开，或手动输入下方链接</string>
     <string name="foundation_browser_open_failed_close">关闭</string>
     <string name="foundation_qr_open_link">打开链接</string>
-    <string name="settings_watch_together_entry_hint_tv">。入口在长按返回键弹出的菜单里</string>
+    <string name="settings_watch_together_entry_hint_tv">。入口在长按返回键弹出的快捷操作面板里</string>
     <!-- 一起看 (docs/contributing/code/together.md): 弹窗、提示; 句子里的功能名用 watch_together_title 填 -->
     <string name="tv_together_intro">与朋友同步观看同一集，由房主控制播放。</string>
     <string name="tv_together_create">开启房间</string>
