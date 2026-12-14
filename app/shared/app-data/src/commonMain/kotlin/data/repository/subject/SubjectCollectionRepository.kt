@@ -738,8 +738,8 @@ class SubjectCollectionRepositoryImpl(
      * 只有它们用得上; 看过/想看的卡片在没有分集时会走 [toSubjectCollectionInfo] 里的降级路径 (用条目
      * 自带的总集数与收藏状态), 进过一次详情页之后分集自然就齐了.
      *
-     * 已经有新鲜分集的跳过; 过了缓存期但收藏没变、正片也播完了的照用库里的 (见 [inProgressEpisodesUnchanged]),
-     * 所以稳态下这里只取正在播或别处改过的几部.
+     * 已经有新鲜分集的跳过; 过了缓存期但收藏没变的照用库里的 (播完的 7 天、可能还在播的 1 天以内取过的, 见 [inProgressEpisodesUnchanged]),
+     * 所以稳态下这里只取别处改过的与一天没取过的在播的几部.
      *
      * @param previous 这次写库之前库里的条目行
      * @param epStatus 收藏列表里每部的看到第几集
@@ -764,7 +764,7 @@ class SubjectCollectionRepositoryImpl(
             )
         }
         if (doing.size > stale.size) {
-            logger.info { "bgm-direct: 在看/搁置 ${doing.size} 部, 要补分集 ${stale.size} 部 (其余分集还新鲜或收藏没变且已播完)" }
+            logger.info { "bgm-direct: 在看/搁置 ${doing.size} 部, 要补分集 ${stale.size} 部 (其余分集还新鲜或收藏没变)" }
         }
         backfillEpisodesConcurrently(
             stale.map { it.subjectId },
