@@ -577,7 +577,8 @@ internal fun tabletSourceGroups(
     val byId = candidates.groupBy { it.original.mediaSourceId }
     val order = buildList {
         addAll(byId.keys.filter { id -> byId.getValue(id).first().original.kind == MediaSourceKind.LocalCache })
-        addAll(sources.map { it.mediaSourceId }.filter { it in byId && it !in this })
+        // 同一种源配了几个实例 (如两台媒体服务器) 时它们报同一个来源编号: 去重, 一个编号只成一组 (列表的行键按编号, 重了一画就抛异常)
+        addAll(sources.map { it.mediaSourceId }.distinct().filter { it in byId && it !in this })
         addAll(byId.keys.filter { it !in this })
     }
     return order.filter { only == null || it == only }.map { id ->
