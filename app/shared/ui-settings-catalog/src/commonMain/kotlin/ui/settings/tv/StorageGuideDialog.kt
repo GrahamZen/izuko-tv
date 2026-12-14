@@ -44,8 +44,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.media.cache.library.MediaLibraryAccess
@@ -65,13 +63,13 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvTouchFocusOnTap
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
+import me.him188.ani.app.ui.foundation.widgets.AniFullScreenDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelBackButton
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_storage_cache_location_fat32
 import me.him188.ani.app.ui.lang.settings_storage_cache_location_internal
@@ -146,29 +144,20 @@ internal fun StorageGuideDialog(dismiss: () -> Unit) {
     val access = remember { GlobalKoin.getOrNull<MediaLibraryAccess>() }
     val initial by produceState<MediaStorageSetup.Choice?>(null) { value = setup.current() }
     val state = initial?.let { remember(it) { StorageGuideState(it, access?.isSupported == true) } }
-    Dialog(
-        onDismissRequest = { if (state?.back() != true) dismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
-    ) {
+    AniFullScreenDialog(onDismissRequest = { if (state?.back() != true) dismiss() }) {
         // 手机 (窄屏) 上页边收窄, 一步的版面上下排 (见 GuideHeader / GuideColumns)
         val phone = isTouchPhone()
         val focus = rememberTvFocusScope()
-        Surface(
-            Modifier.windowSizeCap().fillMaxSize(), // iOS 转屏 (见 windowSizeCap)
-            color = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
+        Box(
+            Modifier
+                .fillMaxSize()
+                .tvFocusNavSignal(focus)
+                .padding(
+                    horizontal = if (phone) PHONE_HORIZONTAL_PADDING else PAGE_HORIZONTAL_PADDING,
+                    vertical = if (phone) PHONE_VERTICAL_PADDING else PAGE_VERTICAL_PADDING,
+                ),
         ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .tvFocusNavSignal(focus)
-                    .padding(
-                        horizontal = if (phone) PHONE_HORIZONTAL_PADDING else PAGE_HORIZONTAL_PADDING,
-                        vertical = if (phone) PHONE_VERTICAL_PADDING else PAGE_VERTICAL_PADDING,
-                    ),
-            ) {
-                if (state != null) StorageGuideContent(state, setup, locations, access, focus, dismiss)
-            }
+            if (state != null) StorageGuideContent(state, setup, locations, access, focus, dismiss)
         }
     }
 }
