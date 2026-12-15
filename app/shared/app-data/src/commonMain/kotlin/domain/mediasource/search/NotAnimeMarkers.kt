@@ -19,10 +19,14 @@ import me.him188.ani.app.domain.mediasource.clouddrive.DriveNameParser
  * (「【2019日影】辉夜大小姐想让我告白」「【23年日剧】重启人生」): 标题本身也可能有这些字 (《电影少女》).
  */
 internal object NotAnimeMarkers {
-    fun isLiveAction(name: String): Boolean =
-        LIVE_ACTION_VERSION.containsMatchIn(name) || TAG.findAll(name).any { LIVE_ACTION_CATEGORY.containsMatchIn(it.groupValues[1]) }
+    // 先看有没有那几个字 (绝大多数标题都没有), 有才跑正则
+    fun isLiveAction(name: String): Boolean {
+        val lower = name.lowercase()
+        return (LIVE_ACTION_WORDS.any { it in lower } && LIVE_ACTION_VERSION.containsMatchIn(name)) ||
+            (CATEGORY_WORDS.any { it in name } && TAG.findAll(name).any { LIVE_ACTION_CATEGORY.containsMatchIn(it.groupValues[1]) })
+    }
 
-    fun isShortDrama(name: String): Boolean = SHORT_DRAMA.containsMatchIn(name)
+    fun isShortDrama(name: String): Boolean = "短剧" in name || "短劇" in name
 
     /** 真人作品或短剧 */
     fun isNotAnime(name: String): Boolean = isLiveAction(name) || isShortDrama(name)
@@ -36,5 +40,9 @@ internal object NotAnimeMarkers {
     /** 标签里写的分类: 日剧、日影、某年的电影 (动画电影写「剧场版」「映画」) */
     private val LIVE_ACTION_CATEGORY = Regex("""日剧|日劇|日影|(?:19|20)\d\d\s*年?\s*[电電]影""")
 
-    private val SHORT_DRAMA = Regex("""短剧|短劇""")
+    /** [LIVE_ACTION_VERSION] 能匹配上时名字 (转成小写后) 里一定有的字 */
+    private val LIVE_ACTION_WORDS = listOf("真人", "实写", "實寫", "実写", "live")
+
+    /** [LIVE_ACTION_CATEGORY] 能匹配上时名字里一定有的字 */
+    private val CATEGORY_WORDS = listOf("日剧", "日劇", "日影", "电影", "電影")
 }

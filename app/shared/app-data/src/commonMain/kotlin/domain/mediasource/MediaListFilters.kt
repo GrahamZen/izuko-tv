@@ -195,6 +195,7 @@ object MediaListFilters {
         replaceNumbers: Boolean,
         removeMarkers: Boolean = false,
     ): String {
+        NormalizedTitles.cached(string, removeWhitespace, replaceNumbers, removeMarkers)?.let { return it }
         // 1. 将 keepWords 替换成掩码
         var result = keepWords.fold(string) { acc, keepWord ->
             acc.replace(keepWord.originalWord, keepWord.mask)
@@ -223,7 +224,7 @@ object MediaListFilters {
         val processed = applyConditionalRules(sb.toString())
 
         // 4. 如果需要，把中文数字(以及定义的罗马数字)替换成阿拉伯数字
-        val afterNumberReplace = if (replaceNumbers) {
+        val afterNumberReplace = if (replaceNumbers && NormalizedTitles.mayHaveNumbers(processed)) {
             StringBuilder(processed).replaceMatches(allNumbersRegex) { match ->
                 replaceNumberConditional(processed, match)
             }.toString()
@@ -244,7 +245,7 @@ object MediaListFilters {
             acc.replace(keepWord.mask, keepWord.originalWord)
         }
 
-        return result
+        return result.also { NormalizedTitles.put(string, removeWhitespace, replaceNumbers, removeMarkers, it) }
     }
 
     /**
