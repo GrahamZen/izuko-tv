@@ -147,9 +147,9 @@ internal fun subtitleMimeTypeOf(extension: String): String? = when (extension) {
     else -> null
 }
 
-/** 删掉片库里的一个视频连同说明文件与外挂字幕; 条目文件夹空了也删 */
+/** 删掉片库里的一个视频连同说明文件与外挂字幕 (同基名还有别的视频时字幕留着, 见 [librarySubtitlesOwnedBy]); 条目文件夹空了也删 */
 internal fun deleteLibraryFile(video: SystemPath) {
-    librarySubtitleFilesOf(video).forEach { it.delete() }
+    librarySubtitlesOwnedBy(video).forEach { it.delete() }
     video.delete()
     librarySidecarOf(video).delete()
     Path(video.absolutePath).parent?.inSystem?.let { removeIfEmptySubjectDir(it) }
