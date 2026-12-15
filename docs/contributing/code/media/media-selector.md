@@ -137,6 +137,11 @@ Bangumi 对同一季各段的 `sort` 连续编号，所以 `sort` 减去季首�
 > 这里说“主要是”，是因为 `MediaSource` 自身可以进行一些非常保守的过滤（例如按集号）。
 > 数据源返回整个条目的资源，不按当前剧集裁剪；按剧集筛选是 `MediaSelector` 的第 0 条规则。
 
+> 过滤时每条资源的标题、条目的几个名字要反复规范化（`MediaListFilters.removeSpecials`），算过的照原文与开关记在全局一份里（`NormalizedTitles`，
+> 至多 8192 条，算的时候不拿锁），同一个标题只算一次。作品类别、真人、短剧这几条标题规则（`WorkKinds`、`NotAnimeMarkers`）先在转成小写的标题里
+> 找它们一定有的字，找不到就不跑正则；数字替换也先看有没有那几个数字字。安卓上每跑一次正则都要开一个匹配器、把标题拷进去，这几处省的就是这个；
+> 认法跟逐条跑正则一样。
+
 > [!TIP]
 >
 > 所有的过滤和排序算法的代码入口点位于 [MediaSelectorFilterSortAlgorithm][MediaSelectorFilterSortAlgorithm]。
