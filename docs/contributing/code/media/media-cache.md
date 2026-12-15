@@ -52,6 +52,8 @@ BT 服务要先收到应用送的设置（保存目录、代理、BT 配置）�
 
 连 BT 服务时先起它，再等它发出「起来了」的广播（`AniTorrentServiceStarter` 经 `awaitTorrentServiceStartup`），收到才去绑。服务在独立进程里：应用在后台时只能用带死线的方式起，进程冷启动 10 秒内没变成前台服务就被系统当 ANR 杀掉，广播永远不来。所以等 30 秒没收到就当没起来，照第一次的起法再起一次（应用在前台时没有死线），之后隔 1、2、5、5 分钟各再起一次，起满就只等着不再起（`TorrentServiceStartupRetry`）。用户在通知里停了、前台服务在后台跑满了系统给的时长时，连接那边停下，等待随之取消，不再起。进程里各处起 BT 服务都经同一道门（`TorrentServiceStartGate`），20 秒内刚起过的不叠着再起。
 
+服务进程尽早变成前台服务：服务一建就挂前台通知（`AniTorrentService.onCreate` 第一件事；通知的样子等启动参数到了、引擎起来以后照常刷新）。进程起来到服务建好之间只有 Application.onCreate，这个进程的日志在后台线程配（`configureAppLogging` → `TorrentServiceLogging`），配好以前服务里要写的日志等配好再写、照样进日志文件；引擎要的网络客户端也在后台建。刚装完包、代码还没编译时，配日志（slf4j 找实现、logback 解析配置）与第一次建网络客户端（解析类型信息）各要好几秒，放在主线程上就过了 10 秒的死线。服务起来时记一行挂上通知离进程启动多少毫秒（`Foreground notification up …ms after the process started`）。
+
 同一个种子再开（删掉又建、同一个种子的另一集）时上一个会话还在关：等它关完再开新的（最多 15 秒，`AnitorrentTorrentDownloader.startDownloadIn`）。拿正在关的那个会得到一个原生种子已经移除的会话：没信息的永远等种子信息，有信息的一直不动。关会话的调用方中途被取消时照样关完（最多等 7.5 秒移除事件），会话移出会话表，不会一直算「正在关」。
 
 关会话时先让原生层移除种子，会话自己的状态刷新、续传数据保存、读文件信息要等移除事件到了才停；libtorrent 在自己的线程上、不定的时刻才真正释放种子，这期间落在「看过句柄有效」与「真正调用」之间的调用会抛 C++ 异常、没人接，整个 BT 服务 abort。所以每个句柄调用都过一道读写门（`TorrentHandleGate`，在 `SwigTorrentHandle` 里）：释放句柄（`releaseHandle`）等在途的调用做完再移除种子，之后的调用不进原生层，照「句柄已无效」答（无效、没有状态、没有 peers、读文件信息抛 `TorrentHandleReleasedException`，其余什么都不做）。
