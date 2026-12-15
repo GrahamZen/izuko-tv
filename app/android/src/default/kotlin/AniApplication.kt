@@ -44,12 +44,10 @@ import me.him188.ani.app.domain.media.fetch.AndroidSearchDispatcher
 import me.him188.ani.app.domain.torrent.service.AniTorrentService
 import me.him188.ani.app.domain.torrent.service.PikPakCacheServiceController
 import me.him188.ani.app.domain.torrent.service.TorrentServiceConnectionManager
-import me.him188.ani.app.platform.AndroidLoggingConfigurator
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.DevSwitchesAndroid
 import me.him188.ani.app.platform.PreviousExits
 import me.him188.ani.app.videoplayer.media.SeekPreviewCrashMarker
-import me.him188.ani.app.platform.AppStartupTasks
 import me.him188.ani.app.platform.JvmLogHelper
 import me.him188.ani.app.platform.StartupTimeMonitor
 import me.him188.ani.app.platform.StepName
@@ -70,7 +68,6 @@ import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.openani.mediamp.ffmpeg.FFmpegKit
-import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import kotlin.time.TimeSource
@@ -121,9 +118,7 @@ class AniApplication : Application() {
         if (currentProcess.contains(ProfileRestartActivity.PROCESS_SUFFIX)) return
         val startupTimeMonitor = StartupTimeMonitor()
 
-        val logsDir = applicationContext.getLogsDir().absolutePath
-        AndroidLoggingConfigurator.configure(logsDir)
-        AppStartupTasks.printVersions()
+        applicationContext.configureAppLogging(inTorrentService = currentProcess.contains("torrent_service"))
         if (currentProcess == packageName) PreviousExits.log(this)
         if (currentProcess == packageName) SeekPreviewCrashMarker.checkPreviousRun(this)
         startupTimeMonitor.mark(StepName.Logging)
@@ -176,7 +171,7 @@ class AniApplication : Application() {
 
         scope.launch(Dispatchers.IO_) {
             runCatching {
-                JvmLogHelper.deleteOldLogs(File(logsDir))
+                JvmLogHelper.deleteOldLogs(applicationContext.getLogsDir())
             }.onFailure {
                 Log.e("AniApplication", "Failed to delete old logs", it)
             }
