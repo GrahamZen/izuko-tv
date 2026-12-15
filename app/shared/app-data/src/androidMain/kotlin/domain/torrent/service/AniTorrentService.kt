@@ -68,7 +68,8 @@ sealed class AniTorrentService : LifecycleService() {
                 SupervisorJob(lifecycleScope.coroutineContext[Job]),
     )
 
-    private val logger = logger<AniTorrentService>()
+    // 第一次拿 logger 会初始化日志, 挂前台通知以前不拿 (见 TorrentServiceLogging)
+    private val logger by lazy { logger<AniTorrentService>() }
 
     // config flow for constructing torrent engine.
     private val saveDirDeferred: CompletableDeferred<String> = CompletableDeferred()
@@ -100,13 +101,16 @@ sealed class AniTorrentService : LifecycleService() {
     private var notificationUpdates: Job? = null
     private val alarmService: AlarmManager by lazy { getSystemService(Context.ALARM_SERVICE) as AlarmManager }
 
-    private val httpClientProvider = DefaultHttpClientProvider(FlowProxyProvider(proxyConfig), scope)
-    private val httpClient = httpClientProvider.get()
-
     override fun onCreate() {
         super.onCreate()
+        // 先挂前台通知: 系统要服务启动后 10 秒内挂上; 配日志、建网络客户端刚装完包时慢, 都在后台做 (见 TorrentServiceLogging)
+        notification.createNotification(this)
+        val notifiedAfter = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+        TorrentServiceLogging.afterConfigured(scope) { logger.info { "Foreground notification up ${notifiedAfter}ms after the process started" } }
 
         scope.launch {
+            TorrentServiceLogging.awaitConfigured()
+            val httpClient = DefaultHttpClientProvider(FlowProxyProvider(proxyConfig), scope).get()
             // try to initialize anitorrent engine.
             anitorrent.complete(
                 AnitorrentEngine(
@@ -165,7 +169,7 @@ sealed class AniTorrentService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val stopping = intent?.getBooleanExtra(INTENT_STOP_EXTRA, false) == true
-        logger.info { "onStartCommand: startId=$startId, flags=$flags, stop=$stopping" }
+        TorrentServiceLogging.afterConfigured(scope) { logger.info { "onStartCommand: startId=$startId, flags=$flags, stop=$stopping" } }
         if (intent != null && stopping) {
             // 冷启动的那几秒里可能还排着一次 startForegroundService (系统等它调 startForeground, 有死线): 先满足它再停,
             // 不然停的那一刻系统以「没等到 startForeground」把服务进程杀掉 (RemoteServiceException)
@@ -191,7 +195,7 @@ sealed class AniTorrentService : LifecycleService() {
 
     override fun onBind(intent: Intent): IBinder {
         super.onBind(intent)
-        logger.info { "client bind anitorrent." }
+        TorrentServiceLogging.afterConfigured(scope) { logger.info { "client bind anitorrent." } }
         isClientBound.value = true
         return binder
     }
