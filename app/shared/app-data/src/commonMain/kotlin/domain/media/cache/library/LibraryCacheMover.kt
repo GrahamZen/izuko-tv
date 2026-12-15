@@ -37,7 +37,8 @@ internal fun libraryMoveKey(entry: MediaLibraryIndexEntry): String = "library:${
 
 /**
  * 片库里的视频的搬法: 一个视频 (连说明文件与外挂字幕) 是一份, 按同样的相对路径搬进目标位置的片库 —— 公开的还是应用目录里的按
- * [MediaCacheMoveTarget.libraryPublic] (`null` = 照旧). 目标处已经有同名的别的文件时用 ` (2)`、` (3)`.
+ * [MediaCacheMoveTarget.libraryPublic] (`null` = 照旧). 目标处这个基名已经被占着时 (同基名任何扩展名的视频、字幕、说明文件) 用 ` (2)`、` (3)`
+ * ([freeLibraryRelativePath]); 以前留下的同基名几个视频共用的外挂字幕复制过去、原处的留着 ([librarySubtitlesOwnedBy]).
  *
  * 视频先复制到以 `.` 开头的临时名字 (片库扫描不认), 说明文件与字幕写好后改成正式名字, 改本机索引; 原处的视频随即改成以 `.` 开头的名字,
  * 搬家重新恢复时扫描只看到新的那份, 原处的由搬家最后删掉, 条目文件夹空了随即删掉. 改名之前出错时目标处写了的都清掉, 原处不动.
@@ -71,7 +72,9 @@ class LibraryCacheMover internal constructor(private val storage: LibraryMediaCa
         return withContext(Dispatchers.IO_) {
             val video = sourceRoot.resolve(entry.relativePath)
             val companions = companionsOf(video)
-            val relativePath = freeRelativePath(targetRoot, entry.relativePath)
+            val relativePath = freeLibraryRelativePath(targetRoot, entry.relativePath)
+            // 原处跟着删的: 同基名还有别的视频时 (以前留下的) 字幕不算它的, 留着
+            val leftBehind = (librarySubtitleFilesOf(video) - librarySubtitlesOwnedBy(video).toSet()).toSet()
             val targetVideo = targetRoot.resolve(relativePath)
             val tmp = targetVideo.resolveSibling(".${targetVideo.name}$MOVING_SUFFIX")
             val written = mutableListOf(tmp)
@@ -93,7 +96,7 @@ class LibraryCacheMover internal constructor(private val storage: LibraryMediaCa
             // 原处的视频藏起来: 重新恢复时扫描只认新的那份
             val hidden = video.resolveSibling(".${video.name}$MOVING_SUFFIX")
             val source = if (runCatching { video.moveTo(hidden) }.isSuccess) hidden else video
-            (listOf(source) + companions).map { Path(it.absolutePath) }
+            (listOf(source) + companions.filterNot { it in leftBehind }).map { Path(it.absolutePath) }
         }
     }
 
@@ -108,21 +111,6 @@ class LibraryCacheMover internal constructor(private val storage: LibraryMediaCa
         /** 视频旁边跟着它走的文件: 说明文件与外挂字幕 */
         fun companionsOf(video: SystemPath): List<SystemPath> =
             listOfNotNull(librarySidecarOf(video).takeIf { it.exists() }) + librarySubtitleFilesOf(video)
-
-        /** [relativePath] 在 [root] 下没被占用时就用它, 否则在扩展名前加 ` (2)`、` (3)` */
-        fun freeRelativePath(root: SystemPath, relativePath: String): String {
-            if (!root.resolve(relativePath).exists()) return relativePath
-            val dir = relativePath.substringBeforeLast('/', "")
-            val name = relativePath.substringAfterLast('/')
-            val base = name.substringBeforeLast('.')
-            val extension = name.substringAfterLast('.', "")
-            var copy = 2
-            while (true) {
-                val candidate = (if (dir.isEmpty()) "" else "$dir/") + "$base ($copy).$extension"
-                if (!root.resolve(candidate).exists()) return candidate
-                copy++
-            }
-        }
 
         fun MediaCache.isEntry(entry: MediaLibraryIndexEntry): Boolean =
             origin.mediaId == entry.mediaId && metadata.subjectId == entry.subjectId && metadata.episodeId == entry.episodeId
