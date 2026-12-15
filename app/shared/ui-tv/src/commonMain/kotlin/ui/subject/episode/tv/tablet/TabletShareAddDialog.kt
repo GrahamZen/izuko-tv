@@ -161,8 +161,10 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
             message = getStringOffMain(Lang.tablet_drive_loading)
             return@launch
         }
+        // 处理的是这一刻框里的字; 处理期间又粘了新的, 做完只清掉处理过的那份
+        val sent = text
         val found = shareDrives.firstNotNullOfOrNull { drive ->
-            drive.shareLinks.parse(text).takeIf { it.isNotEmpty() }?.let { drive to it }
+            drive.shareLinks.parse(sent).takeIf { it.isNotEmpty() }?.let { drive to it }
         } ?: run {
             message = getStringOffMain(
                 Lang.tablet_drive_share_no_links,
@@ -186,7 +188,7 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
                 line,
                 getStringOffMain(if (researched) Lang.tablet_drive_researching else Lang.tablet_drive_share_added_to_list),
             ).joinToString("\n")
-            text = ""
+            if (text == sent) text = ""
             sharesVersion++
         }
         message = line
