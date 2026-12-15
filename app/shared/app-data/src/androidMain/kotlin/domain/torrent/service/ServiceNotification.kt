@@ -222,7 +222,8 @@ class ServiceNotification(
         private const val TORRENT_NOTIFICATION_ID = 114
         private const val TORRENT_NOTIFICATION_CHANNEL_ID =
             "me.him188.ani.app.domain.torrent.service.AniTorrentService"
-        private val logger = logger<ServiceNotification>()
+        // 建通知 (挂前台通知) 时不拿 logger: 第一次拿会初始化日志 (见 TorrentServiceLogging)
+        private val logger by lazy { logger<ServiceNotification>() }
 
         private val defaultNotificationAppearance = NotificationAppearance(
             name = "Izuko TV BT 引擎服务",
