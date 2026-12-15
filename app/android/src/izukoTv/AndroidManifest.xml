@@ -57,6 +57,11 @@
                 android:exported="true"
                 tools:node="merge"
                 android:windowSoftInputMode="adjustNothing">
+            <!-- 雷鸟电视桌面的应用卡片图: 桌面读启动入口上的这一项, 按文件名取 assets/ 里的整张图铺满卡片 (640x412);
+                 没有这一项时卡片只画图标和应用名 -->
+            <meta-data
+                    android:name="beidouui_icon"
+                    android:value="tv_launcher.png" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
