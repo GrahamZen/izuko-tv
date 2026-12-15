@@ -1671,26 +1671,7 @@ private fun TvSearchResultsPane(
     // 已选筛选项 (标签 / 最低评分 / 非默认排序): 顶部行下方一行胶囊, 点击取消该项.
     // remember: 只在查询变化时重建 (列表传给筛选行, 也被顶部行与原生网格的回调捕获)
     val currentSortLabel = tvSearchSortLabel(state.query.sort)
-    val activeFilters = remember(state.query, currentSortLabel) {
-        buildList {
-            // 年份/季度排在最前: 它最容易被忘在那儿 —— 按季度浏览完再搜作品名, 季度还挂着, 搜什么都是空,
-            // 而这一行原先只有标签/评分/排序, 屏幕上没有一处能看出年份还开着 (2026-09-28 用户实测:
-            // 同一部番换了三个名字都搜不到, 八分钟后才发现是季度筛选). 季度从属年份, 一起清.
-            state.query.year?.let { year ->
-                val label = state.query.season?.let { "$year Q${it.quarterNumber}" } ?: year.toString()
-                add(label to state.query.copy(year = null, season = null))
-            }
-            state.query.tags.orEmpty().forEach { tag ->
-                add(tag to state.query.copy(tags = (state.query.tags.orEmpty() - tag).ifEmpty { null }))
-            }
-            state.query.rating?.min?.let { min ->
-                add("≥$min" to state.query.copy(rating = null))
-            }
-            if (state.query.sort != SearchSort.MATCH) {
-                add(currentSortLabel to state.query.copy(sort = SearchSort.MATCH))
-            }
-        }
-    }
+    val activeFilters = remember(state.query, currentSortLabel) { tvSearchActiveFilters(state.query, currentSortLabel) }
     val chipsFocusRequester = remember { FocusRequester() }
 
     // 从上方 (顶部行/筛选行) 把焦点送进网格: 主走落点解析器聚焦当前视口首行行首 (到位
@@ -2066,7 +2047,7 @@ internal fun TvSearchTopRow(
  */
 @Composable
 private fun TvSearchActiveFiltersRow(
-    filters: List<Pair<String, SubjectSearchQuery>>,
+    filters: List<TvSearchActiveFilter>,
     onRemove: (SubjectSearchQuery) -> Unit,
     entryFocusRequester: FocusRequester,
     onNavigateUp: () -> Boolean,
@@ -2124,14 +2105,14 @@ private fun TvSearchActiveFiltersRow(
         ) {
             items(
                 count = filters.size,
-                key = { filters[it].first },
+                key = { filters[it].key },
             ) { index ->
-                val (label, removedQuery) = filters[index]
+                val filter = filters[index]
                 TvSearchActiveFilterChip(
-                    label = label,
+                    label = filter.label,
                     onClick = {
                         if (filters.size == 1) onEmptied() else refocusAfterRemove = index
-                        onRemove(removedQuery)
+                        onRemove(filter.removedQuery)
                     },
                     onFocused = { focusedChip = index },
                     modifier = Modifier
