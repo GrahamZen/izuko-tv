@@ -326,6 +326,41 @@ class MediaLibraryPublisherTest {
         assertEquals(2, library.listFlow.first().size)
     }
 
+    // 外部审查 #51: 同一集已有 MP4 与它的外挂字幕, 再搬进一份 MKV: 视频、字幕、说明文件整套用一个没人占着的基名, 原来那份的字幕不被覆盖
+    @Test
+    fun `a release in another container takes a base name no file of the episode uses`() = runTest {
+        val episodeDir = File(libraryRoot, "番 [bgm-1]").apply { mkdirs() }
+        File(episodeDir, "番 - 01 [bgmep-11].mp4").writeBytes(ByteArray(8))
+        val otherSubtitle = File(episodeDir, "番 - 01 [bgmep-11].chs.ass").apply { writeText("sub-other") }
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache(subtitles = listOf(subtitleFile("0.ass")))
+
+        publisher(library).publishCompleted()
+
+        assertTrue(File(episodeDir, "番 - 01 [bgmep-11] (2).mkv").exists())
+        assertTrue(File(episodeDir, "番 - 01 [bgmep-11] (2).chs.ass").exists())
+        assertEquals("sub-other", otherSubtitle.readText(), "the other release keeps its own subtitle")
+    }
+
+    // 外部审查 #51: 以前留下的同基名、扩展名不同的两个视频分不出字幕是谁的: 删一个时字幕留着; 对照: 只有它自己时连字幕一起删
+    @Test
+    fun `deleting a video keeps the subtitles another video of the same base name still uses`() {
+        val episodeDir = File(libraryRoot, "番 [bgm-1]").apply { mkdirs() }
+        val mp4 = File(episodeDir, "番 - 01 [bgmep-11].mp4").apply { writeBytes(ByteArray(8)) }
+        val mkv = File(episodeDir, "番 - 01 [bgmep-11].mkv").apply { writeBytes(ByteArray(8)) }
+        val shared = File(episodeDir, "番 - 01 [bgmep-11].chs.ass").apply { writeText("sub") }
+        deleteLibraryFile(mkv.toKtPath().inSystem)
+        assertFalse(mkv.exists())
+        assertTrue(mp4.exists())
+        assertTrue(shared.exists(), "the mp4 still uses it")
+        // 对照
+        val alone = File(episodeDir, "番 - 02 [bgmep-12].mkv").apply { writeBytes(ByteArray(8)) }
+        val own = File(episodeDir, "番 - 02 [bgmep-12].chs.ass").apply { writeText("sub") }
+        deleteLibraryFile(alone.toKtPath().inSystem)
+        assertFalse(own.exists())
+    }
+
     @Test
     fun `an unfinished copy left by a crash is cleaned up`() = runTest {
         val leftover = File(libraryRoot, "番 [bgm-1]/.番 - 01 [bgmep-11].mkv.izuko-moving").apply {

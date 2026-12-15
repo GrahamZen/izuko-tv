@@ -308,7 +308,7 @@ class MediaLibraryPublisher(
 
         /**
          * 复制进片库, 返回相对片库根目录的路径. 视频先复制到以 `.` 开头的临时名字 (扫描不认), 说明文件与字幕写好后最后改成正式的名字.
-         * 同一集已经有别的文件占着名字时用 ` (2)`、` (3)`.
+         * 同一集已经有别的视频 (任何扩展名) 或它的字幕、说明文件占着这个基名时用 ` (2)`、` (3)` (见 [freeLibraryBase]).
          */
         private suspend fun copyIntoLibrary(
             root: SystemPath,
@@ -321,9 +321,7 @@ class MediaLibraryPublisher(
         ): String {
             val dir = root.resolve(MediaLibraryLayout.subjectDirName(metadata))
             dir.createDirectories()
-            var copy = 1
-            while (dir.resolve("${MediaLibraryLayout.episodeBaseName(metadata, copy)}.$extension").exists()) copy++
-            val base = MediaLibraryLayout.episodeBaseName(metadata, copy)
+            val base = freeLibraryBase(dir) { MediaLibraryLayout.episodeBaseName(metadata, it) }
             val video = dir.resolve("$base.$extension")
             val tmp = dir.resolve(".${video.name}$MOVING_SUFFIX")
             var done = 0L
