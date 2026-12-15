@@ -149,6 +149,9 @@ RSS 源配置的 `titleToLink`（`RssTitleToLink`）在解析出条目之后、�
 站点搜索结果的内存记忆（`SiteSearchMemory`）存原样的条目，同系列各季共用一份、各自按自己的名字认。资源的 `download` 是剧集页（`WebVideo`），
 播放时 `WebVideoDirectResolver.resolveDirectly` 执行播放段；取不到或要求嗅探时，先看这一集手上有没有不用嗅探的资源可换（`WebViewDeferral`，
 见 [MediaSelector](media-selector.md)），没有才由播放器按 `matchVideo` 用 WebView 打开剧集页。
+嗅探时页面发出的请求先照源的 `matchVideo` 认，认上了再核一次是不是视频（`VideoUrlCheck`，挂在 `SelectorMediaSourceEngine.matchWebVideo`，选择器源与规则源都经过它），不算的接着等下一个请求：
+路径（查询串、片段之前）的扩展名是 .js、.css、.html、.htm、.json 的一律不算，不管规则怎么写 —— 播放页常先加载名字里带 m3u8 的播放器脚本（如 `dyttm3u8.js`）再由它请求真的播放列表，
+只认「地址里有 m3u8」会停在脚本上；源用的是默认规则时，规则里的 mp4 / mkv / m3u8 还要是路径的扩展名（规则里 akamaized、bilivideo.com 两种照旧）。
 播放段最后一次请求回来的 JSON 里提示字段（`message` / `msg` / `error` 等）明确说要登录时（`RuleLoginRequired`）不开 WebView，
 这次解析直接失败、换下一个资源，数据源画像记一次开播失败。
 GET 请求被站点验证挡住时改由 `WebSessionManager` 加载，与 `SelectorMediaSource` 共用验证码会话。
