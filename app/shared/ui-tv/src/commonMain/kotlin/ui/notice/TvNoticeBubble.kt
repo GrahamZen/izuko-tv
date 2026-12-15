@@ -68,6 +68,7 @@ import me.him188.ani.app.ui.foundation.focus.tvFocusAnchor
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY4
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY6_LIGHT
 import me.him188.ani.app.ui.foundation.tv.tvAmbientMarquee
@@ -173,6 +174,7 @@ internal val TV_NOTICE_BANNER_CONFIRM_GUARD = 500.milliseconds
  * 横幅位: 画 [TvNoticeBubbles.current], 在页面内容区的右上角, 盖在页面上面 (见 docs/contributing/code/notices.md). 有侧边栏的页面各挂一个,
  * 挂在侧边栏旁边、同它一起在 (侧边栏不画的时候这里也不挂): 眼前有横幅位才弹横幅 ([TvNoticeBubbles.canShow]). [enabled] 为 false 时
  * 这一页此刻不弹 (搜索页挑关键词时: 横幅会拿走输入框的焦点).
+ * 遥控器上横幅出来时拿焦点, 收起时 (按返回、方向键、到时候自己走) 焦点还给页面上原来那一颗 ([TvNoticeFocusReturn]; 挂横幅位的页面不用另接).
  */
 @Composable
 fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
@@ -192,9 +194,22 @@ fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
     val focusDriven = LocalAniUiBehavior.current.focusDrivenNavigation
 
     // 遥控器上: 横幅出现时把焦点送到它身上. 动画尚未组合出横幅时请求会悬挂, 等锚点真正附着后由 Resolver 送达, 不再逐帧重发 requestFocus.
+    // 送之前记下页面上此刻持焦的那一颗 (横幅已经拿着焦点、又换了一条的不重记), 收起时还回去 (见下面, TvNoticeFocusReturn)
     val focus = rememberTvFocusScope()
+    val focusReturn = rememberTvNoticeFocusReturn()
+    var bannerFocused by remember { mutableStateOf(false) }
     LaunchedEffect(focusDriven, bubble) {
-        if (focusDriven && bubble != null) focus.request(TvNoticeBubbleFocus.Banner)
+        if (focusDriven && bubble != null) {
+            if (!bannerFocused) focusReturn.capture()
+            focus.request(TvNoticeBubbleFocus.Banner)
+        }
+    }
+    // 收起时先把焦点还给原来那一颗, 再撤横幅: 淡出的那几帧里横幅还在、焦点还在它身上, 这时送回去, 页面一直有焦点, 不走页面自己的补救
+    // (那条只认区块, 详情页会落「开始观看」). 横幅的操作去了别的页 (这一页不在前台) 的不还, 焦点归那一页管
+    val pageForeground = LocalPageIsForeground.current
+    LaunchedEffect(shown) {
+        if (shown) return@LaunchedEffect
+        if (tvNoticeReturnsFocus(bannerFocused, pageForeground.value)) focusReturn.restore() else focusReturn.forget()
     }
 
     // 没动作自己淡出 (同按返回), 不一直挡着右上角. 窗口没有焦点时停下、有了接着剩下的走 (见 TvNoticeBannerCountdown): 启动时弹出的
@@ -224,7 +239,6 @@ fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
     //
     // 横幅出来时才组合这个返回处理 (不是一直挂着、只切开关): 返回处理按注册先后、后注册的先接, 切过标签页的话那一页自己的处理
     // 比一直挂着的更晚注册, 会抢在前面
-    var bannerFocused by remember { mutableStateOf(false) }
     if (shown && (focusDriven || bannerFocused)) BackHandler { bubble?.onDismiss() }
 
     // 焦点导航设备: 横幅在场时按方向键 = 收起横幅 (同按返回, 焦点回到页面上原来那一项), 这一下不往页面里传; 再按才在页面上走.
