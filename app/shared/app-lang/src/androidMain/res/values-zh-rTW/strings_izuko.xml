@@ -1531,7 +1531,7 @@
     <string name="tv_feedback_new_scan">用手機掃碼</string>
     <string name="tv_feedback_new_scan_target">開啟控制台「設定 → 回饋」</string>
     <string name="tv_feedback_new_hint_write">寫下遇到了什麼、怎麼重現，可以附照片和效能報告。</string>
-    <string name="tv_feedback_new_hint_record">新回報要附一段現場錄製：在手機上點「＋」選「現場錄製」，在電視上把問題重現一遍再結束。</string>
+    <string name="tv_feedback_new_hint_record">新回報要附上日誌：問題剛發生過就選「剛才的日誌」，能再重現就選「現場錄製」，在電視上重現一遍。</string>
     <string name="tv_feedback_new_hint_after">提交後這裡會多一張單，有回覆時會亮紅點。</string>
     <string name="tv_feedback_action_install">安裝測試包</string>
     <string name="tv_feedback_action_cancel">取消下載</string>

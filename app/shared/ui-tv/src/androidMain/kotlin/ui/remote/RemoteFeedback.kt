@@ -50,12 +50,13 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Web 控制台「设置 → 反馈」: 写反馈 (故障工单) 与这台电视提交过的反馈 (故障工单、详情页里的标题 logo / 对应作品修正请求).
  * 规则见 [FeedbackTickets]: 一条反馈的附件攒在草稿里 (新工单与每张单的补充各一份, target 0 = 新工单, 其余 = issue 号) —
- * 现场录制 (日志按录制期间截, 可以往前多截几分钟)、控制台「维护 → 性能诊断」里已有的报告 ([FeedbackPerfReport])、照片 ([FeedbackPhotoStore]).
- * 新工单必须带现场录制. 列表一条一行, 点开是会话式的详情, 能接着补充 (同样能带附件).
+ * 刚才的日志 (附上的那一刻往前几分钟) 或现场录制 (日志按录制期间截, 可以往前多截几分钟)、控制台「维护 → 性能诊断」里已有的报告 ([FeedbackPerfReport])、照片 ([FeedbackPhotoStore]).
+ * 新工单必须带日志 (刚才的日志或现场录制). 列表一条一行, 点开是会话式的详情, 能接着补充 (同样能带附件).
  *
  * - `GET api/feedback`: 本机反馈编号、工单服务开没开、各项上限、正在录的那段、各份草稿的附件、可附的性能报告、记录列表.
  * - `POST api/feedback/record` (`target`, `action` = `start` / `stop` / `cancel` / `remove`): 现场录制 开始 / 结束 / 放弃 / 去掉录好的.
  * - `POST api/feedback/lead` (`target`, `minutes`): 日志从录制开始前几分钟截起.
+ * - `POST api/feedback/recent` (`target`, `action` = `attach` / `range` / `remove`, `minutes`): 刚才的日志 附上 (截到此刻) / 换往前多少分钟 / 去掉.
  * - `POST api/feedback/attach` (`target`, `report`, `on` = 1 / 0): 附上 / 去掉一份性能报告.
  * - `POST api/feedback/photo?target=` (请求体是图片): 附上一张照片 (手机上压缩好, 不超过 [FeedbackPhotoStore.MAX_BYTES]);
  *   `GET api/feedback/photo/<id>`: 照片原图 (网页上的缩略); `POST api/feedback/photo/remove` (`target`, `id`): 去掉.
@@ -98,7 +99,7 @@ internal object RemoteFeedback {
             if (dir == null && reports.isEmpty()) return@withContext null
             val preface = reports.takeIf { it.isNotEmpty() }
                 ?.joinToString("\n", postfix = "\n# ---- 应用日志 ----") { "# ---- 性能诊断报告 ${it.id} ----\n${it.text}" }
-            val windows = listOfNotNull(spec.recorded).map { w -> localTime(w.from - spec.leadMinutes * 60_000L) to localTime(w.to) }
+            val windows = listOfNotNull(spec.window).map { w -> localTime(w.from) to localTime(w.to) }
             val bundle = ReproLogBundle.build(dir ?: File("missing"), windows, header, preface = preface)
             logger.info { "ticket log: ${reports.size} reports, ${bundle.lines} log lines, ${bundle.gzip.size} bytes gzipped, truncated=${bundle.truncated}" }
             bundle.gzip
@@ -135,6 +136,7 @@ internal object RemoteFeedback {
         return when (request.path) {
             "api/feedback/record" -> record(target, fields["action"])
             "api/feedback/lead" -> ok { tickets.setLogLead(target, fields["minutes"]?.toIntOrNull() ?: 0) }
+            "api/feedback/recent" -> recentLog(target, fields["action"], fields["minutes"]?.toIntOrNull())
             "api/feedback/text" -> ok { tickets.setText(target, fields["field"].orEmpty(), fields["value"].orEmpty()) }
             "api/feedback/attach" -> attach(target, fields["report"].orEmpty(), fields["on"] == "1")
             "api/feedback/photo/remove" -> fields["id"].orEmpty().let { id ->
@@ -165,6 +167,16 @@ internal object RemoteFeedback {
             else -> return result(false, "")
         }
         return result(true, "")
+    }
+
+    private fun recentLog(target: Int, action: String?, minutes: Int?): JsonObject {
+        if (!tickets.available) return result(false, tr("故障反馈还没开放"))
+        return when (action) {
+            "attach" -> if (blocking(5.seconds) { tickets.attachRecentLog(target) } == true) result(true, "") else result(false, tr("还在现场录制，先点「结束」"))
+            "range" -> ok { tickets.setRecentLogMinutes(target, minutes ?: 0) }
+            "remove" -> ok { tickets.removeRecentLog(target) }
+            else -> result(false, "")
+        }
     }
 
     private fun attach(target: Int, reportId: String, on: Boolean): JsonObject {
@@ -219,7 +231,7 @@ internal object RemoteFeedback {
     private fun failure(result: SubmitResult?): String = when (result) {
         null -> tr("连不上工单服务，检查电视的网络后再试")
         is SubmitResult.Submitted -> ""
-        SubmitResult.NoRecording -> tr("新反馈要带一段现场录制：点「＋」选「现场录制」，在电视上把问题复现一遍再结束")
+        SubmitResult.NoLog -> tr("新反馈要附上日志：问题刚发生过选「刚才的日志」，能再复现选「现场录制」")
         SubmitResult.StillRecording -> tr("还在现场录制，先点「结束」")
         SubmitResult.Empty -> tr("先写点什么，或者附上东西")
         is SubmitResult.NotSent -> when (result.outcome) {
@@ -281,7 +293,7 @@ internal object RemoteFeedback {
             tickets.pruneDrafts(
                 reportExists = { TvPerfDiagnostics.reportFile(it) != null },
                 photoExists = { FeedbackPhotoStore.file(it) != null },
-                recordingGone = { w -> earliestLogDay != null && localTime(w.to).toLocalDate().isBefore(earliestLogDay) },
+                logGone = { w -> earliestLogDay != null && localTime(w.to).toLocalDate().isBefore(earliestLogDay) },
             )
         }
         val all = blocking(3.seconds) { records.current() } ?: FeedbackRecords.Empty
@@ -301,6 +313,8 @@ internal object RemoteFeedback {
             putJsonObject("limits") {
                 put("recordMs", FeedbackTickets.MAX_RECORDING.inWholeMilliseconds)
                 put("maxLead", FeedbackTickets.MAX_LOG_LEAD_MINUTES)
+                putJsonArray("recentMinutes") { FeedbackTickets.RECENT_LOG_MINUTES.forEach { add(it) } }
+                put("recentDefault", FeedbackTickets.DEFAULT_RECENT_LOG_MINUTES)
                 put("maxPhotos", FeedbackTickets.MAX_PHOTOS)
                 put("photoBytes", FeedbackPhotoStore.MAX_BYTES)
                 put("minSummary", MIN_SUMMARY)
@@ -321,6 +335,12 @@ internal object RemoteFeedback {
                         }
                     }
                     put("lead", d.logLeadMinutes)
+                    d.recentLog?.let { r ->
+                        putJsonObject("recent") {
+                            put("at", r.at)
+                            put("minutes", r.minutes)
+                        }
+                    }
                     putJsonArray("reports") {
                         for (r in d.perfReports.mapNotNull(FeedbackPerfReport::read)) addJsonObject { putReport(r) }
                     }
@@ -443,6 +463,10 @@ internal val FEEDBACK_STYLE = """
 .fb-chip.photo { padding-left: 2px; }
 .fb-chip.photo img { width: 26px; height: 26px; border-radius: 13px; object-fit: cover; }
 .fb-atts select { height: 30px; font: inherit; font-size: 13px; border-radius: 15px; padding: 0 8px; border: 1px solid var(--outline); background: var(--field); color: var(--fg); max-width: 100%; }
+/* 新反馈还没附日志时的两个选项 */
+.fb-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-ways button { flex: 1 1 200px; min-width: 0; text-align: left; padding: 10px 14px; border-radius: 14px; background: var(--chip); color: var(--on-chip); font-size: 15px; font-weight: 600; }
+.fb-ways small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--sub); }
 .fb-bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .fb-plus { flex: none; width: 42px; height: 42px; border-radius: 21px; background: var(--chip); color: var(--on-chip); font-size: 26px; font-weight: 400; line-height: 1; padding: 0; }
 .fb-bar small { flex: 1; min-width: 0; font-size: 12px; color: var(--mute); }
@@ -487,7 +511,7 @@ internal val FEEDBACK_STYLE = """
 """.trimIndent()
 
 /**
- * 「反馈」那一组: 写反馈 (文字 + 「＋」里的附件: 现场录制、性能报告、照片) 与「我的反馈」列表 (一条一行, 点开是会话式的详情页,
+ * 「反馈」那一组: 写反馈 (文字 + 日志 (刚才的日志或现场录制, 新反馈必须有, 没附时两个选项直接列在卡片上) + 「＋」里的性能报告、照片) 与「我的反馈」列表 (一条一行, 点开是会话式的详情页,
  * 能接着补充). 现场录制时底部浮一条录制条, 切到别的标签也在, 录满上限自动结束. 照片在手机上压缩后再传, 太大的提示传不了.
  * 从哪个标签都能进: 顶栏铃铛与「?」之间的「反馈」按钮 (有新回复时带红点), 或设置分类列表里「反馈」那一行.
  * 进这一组时读一次 (`window.loadFeedback`, 由 SETTINGS_SCRIPT 调), 读完清掉「有新回复」; 页面打开时也读一次 (顶栏的红点、分类行的提示、录制条);
@@ -524,6 +548,8 @@ internal val FEEDBACK_SCRIPT = """
   function pad(n) { return ('0' + n).slice(-2); }
   function day(ms) { var d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function clock(ms) { var d = new Date(ms); return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  /** 日志截到的时刻: 今天的只写几点几分 */
+  function until(ms) { return day(ms) === day(Date.now()) ? clock(ms).slice(-5) : clock(ms); }
   function mmss(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + pad(s % 60); }
   function size(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
   function linkify(s) {
@@ -566,6 +592,12 @@ internal val FEEDBACK_SCRIPT = """
             (n ? T('日志：再加录制前 {0} 分钟', n) : T('日志：只要录制期间')) + '</option>';
         }).join('') + '</select>';
     }
+    if (dr.recent) {
+      h += chip(T('{0} 为止的日志', until(dr.recent.at)), 'unrecent', target) +
+        '<select data-recent="' + target + '" aria-label="' + T('日志范围') + '">' + ((d.limits || {}).recentMinutes || [dr.recent.minutes]).map(function (n) {
+          return '<option value="' + n + '"' + (n === dr.recent.minutes ? ' selected' : '') + '>' + T('往前 {0} 分钟', n) + '</option>';
+        }).join('') + '</select>';
+    }
     dr.reports.forEach(function (r) { h += chip(reportLabel(r), 'detach', target, r.id); });
     dr.photos.forEach(function (p) {
       h += '<span class="fb-chip photo"><img src="api/feedback/photo/' + esc(p.id) + '" alt=""><span>' + size(p.size) + '</span>' +
@@ -573,6 +605,8 @@ internal val FEEDBACK_SCRIPT = """
     });
     return h ? '<div class="fb-atts">' + h + '</div>' : '';
   }
+  /** 点「刚才的日志」会截多久: 附着过就照选好的长短 */
+  function recentHint(d, dr) { return T('问题刚发生过时选它：附上最近 {0} 分钟的日志', dr.recent ? dr.recent.minutes : (d.limits || {}).recentDefault || 10); }
   function composer(d, target) {
     var isNew = target == 0, dr = draftOf(d, target), recHere = !!(d.recording && d.recording.target == target);
     var h = isNew
@@ -582,11 +616,14 @@ internal val FEEDBACK_SCRIPT = """
         T('怎么操作会出问题、出问题时看到了什么、是不是每次都这样') + '"></textarea></label>'
       : '<textarea rows="3" maxlength="4000" data-text="' + target + '.body" placeholder="' + T('补充说明：试过的办法、新发现的情况…') + '"></textarea>';
     h += attachments(d, target);
-    if (isNew && !dr.recorded && !recHere) {
-      h += '<p class="hint">' + T('新反馈要带一段现场录制：点「＋」选「现场录制」，在电视上把问题复现一遍再结束。') + '</p>';
+    if (isNew && !dr.recorded && !dr.recent && !recHere) {
+      h += '<p class="hint">' + T('新反馈要附上日志，选一种：') + '</p><div class="fb-ways">' +
+        '<button type="button" data-act="recent" data-target="0">' + T('刚才的日志') + '<small>' + recentHint(d, dr) + '</small></button>' +
+        '<button type="button" data-act="rec-start" data-target="0"' + (d.recording ? ' disabled' : '') + '>' + T('现场录制') +
+        '<small>' + T('能再复现一次时选它：在电视上把问题复现一遍') + '</small></button></div>';
     }
     return h + '<div class="fb-bar"><button type="button" class="fb-plus" data-act="plus" data-target="' + target + '" aria-label="' + T('附上') + '">+</button>' +
-      '<small>' + T('现场录制、性能报告、照片') + '</small>' +
+      '<small>' + T('日志、性能报告、照片') + '</small>' +
       '<button type="button" class="primary" data-act="send" data-target="' + target + '"' + (recHere ? ' disabled' : '') + '>' +
       (isNew ? T('提交') : T('发送')) + '</button></div>';
   }
@@ -614,7 +651,7 @@ internal val FEEDBACK_SCRIPT = """
   function mainHtml(d) {
     var items = d.items || [], tickets = items.some(function (x) { return x.kind === 'TICKET' ? d.tickets : x.state === 'OPEN'; });
     var h = '<div class="card set-card"><div class="set-title">' + T('写反馈') + '</div><p class="hint">' +
-      T('遇到闪退、播放出错、卡顿这类问题时，写清楚问题，附上一段现场录制（还可以附性能报告和照片）交给维护者；回复会出现在下面「我的反馈」里。') + '</p>';
+      T('遇到闪退、播放出错、卡顿这类问题时，写清楚问题，附上出问题时的日志（还可以附性能报告和照片）交给维护者；回复会出现在下面「我的反馈」里。') + '</p>';
     h += d.tickets ? composer(d, 0)
       : '<div class="row"><button type="button" class="primary" disabled>' + T('提交故障反馈') + '</button></div><p class="hint">' + T('即将开放') + '</p>';
     h += '</div><div class="card set-card"><div class="fb-head"><div class="set-title">' + T('我的反馈') + '</div>' +
@@ -696,6 +733,7 @@ internal val FEEDBACK_SCRIPT = """
           (sub ? '<small>' + sub + '</small>' : '') + '</span>' + (extra ? '<b>' + extra + '</b>' : '') + '</button>';
       };
       return '<div class="fb-menu-card">' + head(T('附上')) +
+        item('recent', T('刚才的日志'), recentHint(d, dr), dr.recent ? T('重新截到现在') : '', !!(d.recording && d.recording.target == t)) +
         item('rec-start', T('现场录制'), T('最长 {0} 分钟：开始后在电视上把问题复现一遍，再点「结束」', Math.round((lim.recordMs || 300000) / 60000)),
           dr.recorded ? T('重新录') : '', !!d.recording) +
         item('view-health', T('设备体检报告'), T('「维护 → 性能诊断」里做过的体检'), String(count('health'))) +
@@ -845,7 +883,7 @@ internal val FEEDBACK_SCRIPT = """
       var minS = lim.minSummary || 4, minD = lim.minDescription || 5;
       if (s.length < minS) { window.toast(T('问题至少写 {0} 个字', minS)); return; }
       if (Array.from(desc).length < minD) { window.toast(T('描述至少写 {0} 个字：怎么操作会出问题、出问题时看到了什么', minD)); return; }
-      if (!dr.recorded) { window.toast(T('新反馈要带一段现场录制：点「＋」选「现场录制」，在电视上把问题复现一遍再结束')); return; }
+      if (!dr.recorded && !dr.recent) { window.toast(T('新反馈要附上日志：问题刚发生过选「刚才的日志」，能再复现选「现场录制」')); return; }
       btn.disabled = true;
       window.post('api/feedback/ticket', { summary: s, description: desc }).then(function (r) {
         btn.disabled = false;
@@ -873,16 +911,18 @@ internal val FEEDBACK_SCRIPT = """
     else if (act === 'menu-back') { menu.view = 'root'; menuEl.innerHTML = menuHtml(last); }
     else if (act === 'view-health' || act === 'view-network' || act === 'view-record') { menu.view = act.substring(5); menuEl.innerHTML = menuHtml(last); }
     else if (act === 'toggle-report') call('api/feedback/attach', { target: menu.target, report: el.getAttribute('data-id'), on: el.getAttribute('data-on') });
-    else if (act === 'rec-start') {
-      var to = menu.target;
+    else if (act === 'rec-start' || act === 'recent') {
+      // 卡片上的选项自己带着是哪一份, 「＋」菜单里的照菜单
+      var to = target != null ? target : menu.target;
       closeMenu();
-      call('api/feedback/record', { target: to, action: 'start' });
+      call('api/feedback/' + (act === 'recent' ? 'recent' : 'record'), { target: to, action: act === 'recent' ? 'attach' : 'start' });
     } else if (act === 'photo') {
       pickTarget = menu.target;
       closeMenu();
       picker.click();
     } else if (act === 'rec-stop' || act === 'rec-cancel') call('api/feedback/record', { action: act === 'rec-stop' ? 'stop' : 'cancel' });
     else if (act === 'unrec') call('api/feedback/record', { target: target, action: 'remove' });
+    else if (act === 'unrecent') call('api/feedback/recent', { target: target, action: 'remove' });
     else if (act === 'detach') call('api/feedback/attach', { target: target, report: el.getAttribute('data-id'), on: '0' });
     else if (act === 'unphoto') call('api/feedback/photo/remove', { target: target, id: el.getAttribute('data-id') });
     else if (act === 'send') send(target, el);
@@ -937,6 +977,8 @@ internal val FEEDBACK_SCRIPT = """
     root.addEventListener('change', function (e) {
       var target = e.target.getAttribute && e.target.getAttribute('data-lead');
       if (target != null) window.post('api/feedback/lead', { target: target, minutes: e.target.value }).then(after).catch(function () { window.fail(); });
+      var recent = e.target.getAttribute && e.target.getAttribute('data-recent');
+      if (recent != null) window.post('api/feedback/recent', { target: recent, action: 'range', minutes: e.target.value }).then(after).catch(function () { window.fail(); });
     });
     root.addEventListener('keydown', function (e) {
       var el = e.target;
@@ -1000,10 +1042,10 @@ internal fun feedbackTexts() = listOf(
     // 写反馈
     RemoteText("写反馈", "Report a problem", "寫反饋", "寫回饋"),
     RemoteText(
-        "遇到闪退、播放出错、卡顿这类问题时，写清楚问题，附上一段现场录制（还可以附性能报告和照片）交给维护者；回复会出现在下面「我的反馈」里。",
-        "When the app crashes, playback fails or things stutter, describe the problem and attach a live recording (performance reports and photos too, if useful) for the maintainer. Replies show up under My feedback below.",
-        "遇到閃退、播放出錯、卡頓這類問題時，寫清楚問題，附上一段現場錄製（還可以附性能報告和照片）交給維護者；回覆會出現在下面「我的反饋」裡。",
-        "遇到閃退、播放出錯、卡頓這類問題時，寫清楚問題，附上一段現場錄製（還可以附效能報告和照片）交給維護者；回覆會出現在下面「我的回饋」裡。",
+        "遇到闪退、播放出错、卡顿这类问题时，写清楚问题，附上出问题时的日志（还可以附性能报告和照片）交给维护者；回复会出现在下面「我的反馈」里。",
+        "When the app crashes, playback fails or things stutter, describe the problem and attach the log from when it happened (performance reports and photos too, if useful) for the maintainer. Replies show up under My feedback below.",
+        "遇到閃退、播放出錯、卡頓這類問題時，寫清楚問題，附上出問題時的日誌（還可以附性能報告和照片）交給維護者；回覆會出現在下面「我的反饋」裡。",
+        "遇到閃退、播放出錯、卡頓這類問題時，寫清楚問題，附上出問題時的日誌（還可以附效能報告和照片）交給維護者；回覆會出現在下面「我的回饋」裡。",
     ),
     RemoteText("提交故障反馈", "Report a bug", "提交故障反饋", "提交故障回饋"),
     RemoteText("即将开放", "Coming soon", "即將開放", "即將開放"),
@@ -1016,18 +1058,28 @@ internal fun feedbackTexts() = listOf(
         "怎麼操作會出問題、出問題時看到了什麼、是不是每次都這樣",
     ),
     RemoteText("补充说明：试过的办法、新发现的情况…", "Add a note: what you tried, anything new you noticed…", "補充說明：試過的辦法、新發現的情況…", "補充說明：試過的辦法、新發現的情況…"),
+    RemoteText("新反馈要附上日志，选一种：", "A new report needs a log. Choose one:", "新反饋要附上日誌，選一種：", "新回饋要附上日誌，選一種："),
+    RemoteText("刚才的日志", "Recent log", "剛才的日誌", "剛才的日誌"),
     RemoteText(
-        "新反馈要带一段现场录制：点「＋」选「现场录制」，在电视上把问题复现一遍再结束。",
-        "A new report needs a live recording: tap “+”, choose Live recording, reproduce the problem on the TV, then stop.",
-        "新反饋要帶一段現場錄製：點「＋」選「現場錄製」，在電視上把問題重現一遍再結束。",
-        "新回饋要帶一段現場錄製：點「＋」選「現場錄製」，在電視上把問題重現一遍再結束。",
+        "问题刚发生过时选它：附上最近 {0} 分钟的日志",
+        "If it just happened: attaches the log of the last {0} minutes",
+        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌",
+        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌",
+    ),
+    RemoteText(
+        "能再复现一次时选它：在电视上把问题复现一遍",
+        "If you can make it happen again: reproduce it on the TV",
+        "能再重現一次時選它：在電視上把問題重現一遍",
+        "能再重現一次時選它：在電視上把問題重現一遍",
     ),
     RemoteText("附上", "Attach", "附上", "附上"),
-    RemoteText("现场录制、性能报告、照片", "Live recording, performance reports, photos", "現場錄製、性能報告、照片", "現場錄製、效能報告、照片"),
+    RemoteText("日志、性能报告、照片", "Log, performance reports, photos", "日誌、性能報告、照片", "日誌、效能報告、照片"),
     RemoteText("提交", "Submit", "提交", "提交"),
     RemoteText("去掉", "Remove", "去掉", "移除"),
     RemoteText("现场录制中", "Recording", "現場錄製中", "現場錄製中"),
     RemoteText("现场录制 {0}", "Live recording {0}", "現場錄製 {0}", "現場錄製 {0}"),
+    RemoteText("{0} 为止的日志", "Log up to {0}", "{0} 為止的日誌", "{0} 為止的日誌"),
+    RemoteText("往前 {0} 分钟", "Last {0} min", "往前 {0} 分鐘", "往前 {0} 分鐘"),
     RemoteText("日志范围", "Log range", "日誌範圍", "日誌範圍"),
     RemoteText("日志：只要录制期间", "Log: recording only", "日誌：只要錄製期間", "日誌：只要錄製期間"),
     RemoteText("日志：再加录制前 {0} 分钟", "Log: plus {0} min before", "日誌：再加錄製前 {0} 分鐘", "日誌：再加錄製前 {0} 分鐘"),
@@ -1036,6 +1088,7 @@ internal fun feedbackTexts() = listOf(
     RemoteText("现场录制", "Live recording", "現場錄製", "現場錄製"),
     RemoteText("最长 {0} 分钟：开始后在电视上把问题复现一遍，再点「结束」", "Up to {0} min: after it starts, reproduce the problem on the TV, then tap “Stop”", "最長 {0} 分鐘：開始後在電視上把問題重現一遍，再點「結束」", "最長 {0} 分鐘：開始後在電視上把問題重現一遍，再點「結束」"),
     RemoteText("重新录", "Record again", "重新錄", "重新錄"),
+    RemoteText("重新截到现在", "Take again up to now", "重新截到現在", "重新截到現在"),
     RemoteText("设备体检报告", "Device check reports", "設備體檢報告", "裝置體檢報告"),
     RemoteText("「维护 → 性能诊断」里做过的体检", "Checks run under Maintenance → Performance diagnostics", "「維護 → 性能診斷」裡做過的體檢", "「維護 → 效能診斷」裡做過的體檢"),
     RemoteText("性能录制报告", "Performance recordings", "性能錄製報告", "效能錄製報告"),
@@ -1097,10 +1150,10 @@ internal fun feedbackTexts() = listOf(
     RemoteText("连不上工单服务，检查电视的网络后再试", "Can't reach the ticket service. Check the TV's network and try again", "連不上工單服務，檢查電視的網絡後再試", "連不上工單服務，檢查電視的網路後再試"),
     RemoteText("有的处理结果没查到，检查电视的网络后再试", "Some results couldn't be checked. Check the TV's network and try again", "有的處理結果沒查到，檢查電視的網絡後再試", "有的處理結果沒查到，檢查電視的網路後再試"),
     RemoteText(
-        "新反馈要带一段现场录制：点「＋」选「现场录制」，在电视上把问题复现一遍再结束",
-        "A new report needs a live recording: tap “+”, choose Live recording, reproduce the problem on the TV, then stop",
-        "新反饋要帶一段現場錄製：點「＋」選「現場錄製」，在電視上把問題重現一遍再結束",
-        "新回饋要帶一段現場錄製：點「＋」選「現場錄製」，在電視上把問題重現一遍再結束",
+        "新反馈要附上日志：问题刚发生过选「刚才的日志」，能再复现选「现场录制」",
+        "A new report needs a log: choose Recent log if it just happened, or Live recording if you can reproduce it",
+        "新反饋要附上日誌：問題剛發生過選「剛才的日誌」，能再重現選「現場錄製」",
+        "新回饋要附上日誌：問題剛發生過選「剛才的日誌」，能再重現選「現場錄製」",
     ),
     RemoteText("还在现场录制，先点「结束」", "Still recording. Tap “Stop” first", "還在現場錄製，先點「結束」", "還在現場錄製，先點「結束」"),
     RemoteText("先写点什么，或者附上东西", "Write something or attach something first", "先寫點甚麼，或者附上東西", "先寫點什麼，或者附上東西"),
