@@ -1579,7 +1579,7 @@
     <string name="tv_feedback_new_scan">Scan with your phone</string>
     <string name="tv_feedback_new_scan_target">Opens Settings → Feedback in the console</string>
     <string name="tv_feedback_new_hint_write">Describe what happened and how to reproduce it. You can attach photos and performance reports.</string>
-    <string name="tv_feedback_new_hint_record">A new report needs a live recording: on your phone tap “+”, choose Live recording, reproduce the problem on the TV, then stop.</string>
+    <string name="tv_feedback_new_hint_record">A new report needs a log: choose Recent log if the problem just happened, or Live recording to reproduce it on the TV.</string>
     <string name="tv_feedback_new_hint_after">Your ticket shows up here after you submit; new replies get a red dot.</string>
     <string name="tv_feedback_action_install">Install test build</string>
     <string name="tv_feedback_action_cancel">Cancel download</string>
