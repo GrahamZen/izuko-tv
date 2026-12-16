@@ -13,7 +13,7 @@ permissions:
 jobs:
   create-release:
     name: 'Create Release'
-    runs-on: 'ubuntu-latest'
+    runs-on: izuko-wsl-release
     if: github.repository != 'open-ani/animeko'
     outputs:
       uploadUrl: '${{ steps.step-4.outputs.upload_url }}'
@@ -48,8 +48,8 @@ jobs:
           FILE_PATH="ci-helper/release-template.md"
           file_content=$(cat "$FILE_PATH")
           modified_content="$file_content"
-          modified_content="${modified_content//\$GIT_TAG/${{ steps.step-1.outputs.tag }}}"
-          modified_content="${modified_content//\$TAG_VERSION/${{ steps.step-2.outputs.substring }}}"
+          modified_content="${modified_content//\$GIT_TAG/${GITHUB_REF_NAME}}"
+          modified_content="${modified_content//\$TAG_VERSION/${GITHUB_REF_NAME#v}}"
           modified_content="${modified_content//\$REPO_OWNER/${{ github.repository_owner }}}"
           modified_content="${modified_content//\$ASSET_PREFIX/${{ steps.prefix.outputs.prefix }}}"
           echo "result<<EOF" >> $GITHUB_OUTPUT
@@ -69,8 +69,7 @@ jobs:
           GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
   release_android:
     name: 'Android Release (Ubuntu 24.04)'
-    runs-on:
-    - 'ubuntu-24.04'
+    runs-on: izuko-wsl-release
     needs:
     - 'create-release'
     steps:
@@ -87,26 +86,9 @@ jobs:
           value: '${{ steps.step-1.outputs.tag }}'
           index_of_str: 'v'
           default_return_value: '${{ steps.step-1.outputs.tag }}'
-      - id: 'step-3'
-        name: 'Free space for Ubuntu'
-        uses: 'jlumbroso/free-disk-space@v1.3.1'
-        with:
-          android: 'false'
-          large-packages: 'false'
-          tool-cache: 'false'
-      - id: 'step-4'
-        name: 'Enable Swap'
-        run: |-
-          sudo fallocate -l 10G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-      - id: 'step-5'
-        continue-on-error: true
-        run: 'rm local.properties'
       - id: 'step-6'
-        continue-on-error: true
         run: |-
+          : > local.properties
           echo "ani.android.abis=all" >> local.properties
           echo "ani.bangumi.oauth.client.id=${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}" >> local.properties
           echo "ani.bangumi.oauth.client.secret=${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}" >> local.properties
@@ -150,7 +132,7 @@ jobs:
           JBR_URL: 'https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-21.0.5-linux-x64-b750.29.tar.gz'
           JBR_CHECKSUM_URL: 'https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-21.0.5-linux-x64-b750.29.tar.gz.checksum'
         shell: 'bash'
-        run: 'python .github/workflows/download_jbr.py'
+        run: 'python3 .github/workflows/download_jbr.py'
       - id: 'step-9'
         name: 'Setup JBR 21 for Ubuntu'
         uses: 'gmitch215/setup-java@6d2c5e1f82f180ae79f799f0ed6e3e5efb4e664d'
@@ -164,7 +146,7 @@ jobs:
         name: 'Dump Local Properties'
         run: 'echo "jvm.toolchain.version=21" >> local.properties'
       - id: 'step-11'
-        run: 'chmod -R 777 .'
+        run: 'chmod +x scripts/gradle-lock.sh gradlew'
       - id: 'step-12'
         name: 'Setup Gradle'
         uses: 'gradle/actions/setup-gradle@v3'
@@ -173,7 +155,7 @@ jobs:
       - id: 'step-13'
         name: 'Clean and download dependencies'
         timeout-minutes: 180
-        run: './gradlew --scan "--stacktrace" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
+        run: './scripts/gradle-lock.sh --scan "--stacktrace" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
       - id: 'step-14'
         name: 'Update Release Version Name'
         env:
@@ -182,7 +164,7 @@ jobs:
           CI_RELEASE_ID: '${{ needs.create-release.outputs.id }}'
           CI_TAG: '${{ steps.step-1.outputs.tag }}'
         timeout-minutes: 180
-        run: './gradlew updateReleaseVersionNameFromGit "--no-configuration-cache" "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
+        run: './scripts/gradle-lock.sh updateReleaseVersionNameFromGit "--no-configuration-cache" "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
       - id: 'step-15'
         name: 'Prepare signing key'
         continue-on-error: true
@@ -203,7 +185,7 @@ jobs:
           signing_release_keyAlias: '${{ secrets.SIGNING_RELEASE_KEYALIAS }}'
           signing_release_keyPassword: '${{ secrets.SIGNING_RELEASE_KEYPASSWORD }}'
         timeout-minutes: 180
-        run: './gradlew assembleDefaultTvRelease "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
+        run: './scripts/gradle-lock.sh assembleDefaultTvRelease "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
       - id: 'step-18'
         name: 'Upload Android Release APK arm64-v8a'
         uses: 'actions/upload-artifact@v4'
@@ -246,7 +228,7 @@ jobs:
           AWS_REGION: '${{ secrets.AWS_REGION }}'
           AWS_BUCKET: '${{ secrets.AWS_BUCKET }}'
         timeout-minutes: 180
-        run: './gradlew :ci-helper:uploadAndroidApk "--no-configuration-cache" "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
+        run: './scripts/gradle-lock.sh :ci-helper:uploadAndroidApk "--no-configuration-cache" "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
       # 兼容包 (Android 7.1 / API 25): 单独再构建一次, 与正式包完全隔离.
       # 必须排在正式包上传之后 —— 它会覆盖同样的输出路径.
       # minSdk 25 + core library desugaring 只在这一次构建里生效, 正式包一行字节码都不受影响.
@@ -258,14 +240,14 @@ jobs:
           signing_release_keyAlias: '${{ secrets.SIGNING_RELEASE_KEYALIAS }}'
           signing_release_keyPassword: '${{ secrets.SIGNING_RELEASE_KEYPASSWORD }}'
         timeout-minutes: 180
-        run: './gradlew assembleDefaultTvRelease "-Pani.android.legacy=true" "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
+        run: './scripts/gradle-lock.sh assembleDefaultTvRelease "-Pani.android.legacy=true" "--scan" "-Porg.gradle.daemon.idletimeout=60000" "-Dfile.encoding=UTF-8" "-Dorg.gradle.jvmargs=-Xmx6g -Dkotlin.daemon.jvm.options=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"'
       - id: 'step-24'
         name: 'Upload Android Legacy (API 25) APK for Release'
         env:
           GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
         run: |
           set -euo pipefail
-          version='${{ steps.step-2.outputs.substring }}'
+          version="${GITHUB_REF_NAME#v}"
           prefix='${{ needs.create-release.outputs.prefix }}'
           out='app/android/build/outputs/apk/defaultTv/release'
           mkdir -p legacy-apks
@@ -277,4 +259,7 @@ jobs:
             fi
             cp "$src" "legacy-apks/$prefix-$version-legacy-$abi.apk"
           done
-          gh release upload '${{ steps.step-1.outputs.tag }}' legacy-apks/*.apk --clobber
+          gh release upload "$GITHUB_REF_NAME" legacy-apks/*.apk --clobber
+      - name: Remove release credentials
+        if: always()
+        run: rm -f -- local.properties android_signing_key

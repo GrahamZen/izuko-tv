@@ -4,17 +4,6 @@
 
 name: 'Build'
 on:
-  push:
-    branches:
-    - 'main'
-    - 'release/**'
-    paths-ignore:
-    - '**/*.md'
-    - '.idea/**'
-    - '.junie/**'
-    - '.readme/**'
-    - '.run/**'
-    - 'scripts/*'
   pull_request:
     paths-ignore:
     - '**/*.md'
