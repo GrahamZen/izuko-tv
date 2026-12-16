@@ -1579,7 +1579,7 @@
     <string name="tv_feedback_new_scan">用手机扫码</string>
     <string name="tv_feedback_new_scan_target">打开控制台「设置 → 反馈」</string>
     <string name="tv_feedback_new_hint_write">写下遇到了什么、怎么复现，可以附照片和性能报告。</string>
-    <string name="tv_feedback_new_hint_record">新反馈要带一段现场录制：在手机上点「＋」选「现场录制」，在电视上把问题复现一遍再结束。</string>
+    <string name="tv_feedback_new_hint_record">新反馈要附上日志：问题刚发生过就选「刚才的日志」，能再复现就选「现场录制」，在电视上复现一遍。</string>
     <string name="tv_feedback_new_hint_after">提交后这里多一张单，有回复时会亮红点。</string>
     <string name="tv_feedback_action_install">安装测试包</string>
     <string name="tv_feedback_action_cancel">取消下载</string>

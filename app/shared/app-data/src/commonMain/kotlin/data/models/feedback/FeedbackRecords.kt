@@ -49,6 +49,12 @@ data class FeedbackRecording(val target: Int, val since: Long)
 @Serializable
 data class FeedbackWindow(val from: Long, val to: Long)
 
+/** 问题刚发生过时附上的日志: 附上的那一刻 [at] (毫秒) 往前 [minutes] 分钟. */
+@Serializable
+data class FeedbackRecentLog(val at: Long, val minutes: Int) {
+    val window: FeedbackWindow get() = FeedbackWindow(at - minutes * 60_000L, at)
+}
+
 /**
  * 写到一半的一条反馈的附件: [target] = 0 是新工单, 其余是给那张单 (issue 号) 的补充.
  * 文字在控制台网页上 (没提交前不存电视).
@@ -60,6 +66,8 @@ data class FeedbackDraft(
     val recorded: FeedbackWindow? = null,
     /** 日志从录制开始前多少分钟截起 (0 = 只要录制期间). */
     val logLeadMinutes: Int = 0,
+    /** 附上的「刚才的日志」; 与 [recorded] 只留一样, 后选的替掉先选的. */
+    val recentLog: FeedbackRecentLog? = null,
     /** 附上的性能诊断报告 (控制台「维护 → 性能诊断」里的), 报告编号. */
     val perfReports: List<String> = emptyList(),
     /** 附上的照片 (存在电视上, 见控制台那边的照片存储). */
@@ -67,8 +75,16 @@ data class FeedbackDraft(
     /** 写到一半的文字, 按输入框: 新工单 `summary` / `description`, 补充 `body`. 只存非空的; 离开控制台再回来、换手机打开都接得上. */
     val texts: Map<String, String> = emptyMap(),
 ) {
-    /** 带了附件 (现场录制、性能报告、照片). */
-    val hasAttachments: Boolean get() = recorded != null || perfReports.isNotEmpty() || photos.isNotEmpty()
+    /** 要打包的日志; 既没有选日志也没有附报告为 `null`. */
+    val logSpec: FeedbackLogSpec?
+        get() = when {
+            recentLog != null -> FeedbackLogSpec(recentLog.window, perfReports = perfReports)
+            recorded != null || perfReports.isNotEmpty() -> FeedbackLogSpec(recorded, logLeadMinutes, perfReports)
+            else -> null
+        }
+
+    /** 带了附件 (日志、性能报告、照片). */
+    val hasAttachments: Boolean get() = logSpec != null || photos.isNotEmpty()
 
     val isEmpty: Boolean get() = !hasAttachments && texts.isEmpty()
 }
@@ -88,13 +104,17 @@ data class FeedbackUpload(
     val log: FeedbackLogSpec? = null,
 )
 
-/** 一份日志附件的内容: 录好的那段 (往前 [leadMinutes] 分钟) 的应用日志, 前面放附上的性能报告原文. */
+/** 一份日志附件的内容: [window] 里的应用日志 (现场录制的那段或刚才的日志), 前面放附上的性能报告原文. */
 @Serializable
 data class FeedbackLogSpec(
     val recorded: FeedbackWindow? = null,
+    /** 从 [recorded] 开始前多少分钟截起. */
     val leadMinutes: Int = 0,
     val perfReports: List<String> = emptyList(),
-)
+) {
+    /** 应用日志截哪一段; 只附了性能报告时为 `null`. */
+    val window: FeedbackWindow? get() = recorded?.let { it.copy(from = it.from - leadMinutes * 60_000L) }
+}
 
 @Serializable
 data class FeedbackRecord(
