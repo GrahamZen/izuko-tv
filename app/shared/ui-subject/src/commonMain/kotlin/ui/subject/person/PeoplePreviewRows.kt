@@ -58,6 +58,8 @@ data class PeopleRowItem(
     val subtitle: String,
     /** 压在圆下缘的小标签 (角色的「主角」); null = 不画. 只有「查看全部」的人物画廊画, 见 ViewAllGalleries. */
     val badge: String? = null,
+    /** 长按出的预览 (iPad 的「查看全部」画廊, 见 [PeopleCardPreview]); null = 不出. */
+    val preview: PeopleCardPreview? = null,
 )
 
 /** 海报行的一张: 海报, 名字, 下面一行小字 (null = 名字占两行). */
@@ -68,6 +70,8 @@ data class PosterRowItem(
     val subtitle: String?,
     /** 作品的条目 id: 原生行按它处理 NSFW (见 NsfwPolicy); null = 不认. */
     val subjectId: Int? = null,
+    /** 同 [PeopleRowItem.preview]. */
+    val preview: PeopleCardPreview? = null,
 )
 
 /** 见 [PeoplePreviewRows]; null = 用 Compose 的行. */

@@ -334,14 +334,17 @@ internal fun PeopleSubjectCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     width: Dp = 96.dp,
+    /** 长按出的预览 (iPhone / iPad, 见 [PeopleCardPreview]); null = 不出 */
+    preview: PeopleCardPreview? = null,
 ) {
+    val previewed = rememberPeopleCardPreview(preview, MaterialTheme.shapes.small, onClick)
     // 描边、内缩与"关掉涟漪焦点层"都只为遥控器示焦服务, 必须一起跟着形态走 —— 见 tvFocusableCard
     val textInset = tvCardTextInset()
     Column(
-        modifier.width(width).tvFocusableCard(onClick),
+        modifier.width(width).tvFocusableCard(previewed.onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO).clip(MaterialTheme.shapes.small)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO).clip(MaterialTheme.shapes.small).then(previewed.imageModifier)) {
             AvatarImage(subject.imageLarge, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
         Text(
@@ -381,16 +384,19 @@ internal fun PeoplePortraitCard(
     modifier: Modifier = Modifier,
     width: Dp = PersonCastCardWidth,
     circleCrop: Boolean = false,
+    /** 长按出的预览 (iPhone / iPad, 见 [PeopleCardPreview]); null = 不出 */
+    preview: PeopleCardPreview? = null,
 ) {
+    val previewed = rememberPeopleCardPreview(preview, if (circleCrop) CircleShape else MaterialTheme.shapes.small, onClick)
     // 描边与文字内缩一起跟着形态走, 同 [PeopleSubjectCard]
     val textInset = tvCardTextInset()
     Column(
-        modifier.width(width).tvFocusableCard(onClick),
+        modifier.width(width).tvFocusableCard(previewed.onClick),
         horizontalAlignment = if (circleCrop) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (circleCrop) {
-            Box(Modifier.size(width).clip(CircleShape)) {
+            Box(Modifier.size(width).clip(CircleShape).then(previewed.imageModifier)) {
                 AvatarImage(
                     imageUrl,
                     Modifier.matchParentSize(),
@@ -399,7 +405,7 @@ internal fun PeoplePortraitCard(
                 )
             }
         } else {
-            Box(Modifier.size(width, width * 4 / 3).clip(MaterialTheme.shapes.small)) {
+            Box(Modifier.size(width, width * 4 / 3).clip(MaterialTheme.shapes.small).then(previewed.imageModifier)) {
                 AvatarImage(
                     imageUrl,
                     Modifier.matchParentSize(),

@@ -35,7 +35,7 @@ internal fun TouchPadCardMenuHost(navigator: AniNavigator, playback: PlaybackSes
     LaunchedEffect(host, accent) { host.setAccentColor(accent.toArgb()) }
     val darkMode = LocalThemeSettings.current.darkMode
     LaunchedEffect(host, darkMode) { host.setInterfaceStyle(platformInterfaceStyleOf(darkMode)) }
-    TouchCardMenuSync(host, host::setCardMenuSource, navigator, playback)
+    TouchCardMenuSync(host, host::setCardMenuSource, navigator, playback, setLayerSource = host::setLayerCardMenuSource)
 }
 
 /** 应用的深浅色设置换成交给 iOS 的取值 (跟随系统时不改窗口; 见 PlatformPhoneTabBar.setInterfaceStyle、PlatformCardMenu.setInterfaceStyle) */

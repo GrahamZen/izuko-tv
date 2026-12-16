@@ -25,12 +25,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +63,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -80,6 +86,10 @@ internal fun AniPhoneBottomPanel(
     title: (@Composable () -> Unit)?,
     background: (@Composable BoxScope.() -> Unit)?,
     dismissOnClickOutside: Boolean,
+    /** 面板最宽 (横过来时居中, 不铺满); Unspecified = 铺满宽 */
+    maxWidth: Dp = Dp.Unspecified,
+    /** true = 面板高到状态栏下面 (整页盖住, 不露出下面页面的一截); false = 跟着内容, 最高屏高的 [PHONE_PANEL_MAX_HEIGHT_FRACTION] */
+    coverPage: Boolean = false,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -157,8 +167,15 @@ internal fun AniPhoneBottomPanel(
         Surface(
             Modifier
                 .windowSizeCap()
+                .then(if (maxWidth != Dp.Unspecified) Modifier.widthIn(max = maxWidth) else Modifier)
                 .fillMaxWidth()
-                .fillMaxHeightAtMost(PHONE_PANEL_MAX_HEIGHT_FRACTION)
+                .then(
+                    if (coverPage) {
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).fillMaxHeight()
+                    } else {
+                        Modifier.fillMaxHeightAtMost(PHONE_PANEL_MAX_HEIGHT_FRACTION)
+                    },
+                )
                 .graphicsLayer { translationY = dragPx + hidden.value * size.height }
                 .nestedScroll(nestedScroll)
                 // 不能滚的地方 (拖动条、标题、按钮之间) 直接拖面板

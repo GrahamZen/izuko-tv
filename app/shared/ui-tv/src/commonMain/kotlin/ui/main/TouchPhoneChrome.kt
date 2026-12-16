@@ -18,6 +18,7 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.PhoneCardMenuSource
 import me.him188.ani.app.ui.foundation.LocalWindowDensity
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
+import me.him188.ani.app.ui.foundation.tv.wall.cardMenuSurface
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_collection_delete
 import me.him188.ani.app.ui.lang.subject_collection_doing
@@ -181,6 +182,7 @@ fun TouchPhoneTheme(content: @Composable () -> Unit) {
 
 /**
  * 长按海报卡出系统的菜单: 把问卡片的那一头交给平台 ([setSource]; iPhone 经系统底栏, iPad 经 PlatformCardMenu, 都是 iOS 26 起), 卡片不再自己认长按; 离开组合时收回。
+ * [setLayerSource] = 弹窗那一层 (「查看全部」的画廊) 也挂一份 (见 PlatformCardMenu.setLayerCardMenuSource); null = 平台只有主界面那一份 (iPhone, 画廊是底部面板)。
  * 预览上的条目信息先看本地有没有, 没有才去取 (同进详情页那一次), 等不过 5 秒就只写卡片上的字; 只有本地用户能取消追番 (Bangumi 不能取消收藏)。
  */
 @Composable
@@ -189,6 +191,7 @@ internal fun TouchCardMenuSync(
     setSource: (PhoneCardMenuSource?) -> Unit,
     navigator: AniNavigator,
     playback: PlaybackSessionEntry,
+    setLayerSource: ((layerView: Any, source: PhoneCardMenuSource?) -> Unit)? = null,
 ) {
     // 交给系统的是点: 按窗口本身的 density 换, 不乘界面缩放
     val density = LocalWindowDensity.current.density
@@ -226,58 +229,64 @@ internal fun TouchCardMenuSync(
     val currentContext by rememberUpdatedState(context)
     val currentNoEpisode by rememberUpdatedState(noEpisode)
     val currentPlayFailed by rememberUpdatedState(playFailed)
-    DisposableEffect(host, density) {
+    val page = cardMenuSurface()
+    DisposableEffect(host, density, page) {
         TvWallCardSystemMenu.enabled = true
-        setSource(
-            TvWallCardSystemMenu.source(
-                density, { currentLabels }, scope,
-                subject = { id -> withTimeoutOrNull(5.seconds) { repository.subjectCollectionFlow(id).first() } },
-                collectionType = { repository.getSubjectCollectionTypeOffline(it) },
-                canRemove = { UserProfiles.current.isLocal },
-                setCollectionType = { id, type -> setType(id, type) },
-                // 播哪一集同追番页卡片上的播放键 (playKeyEpisodeId); 后台播放 (卡片拖到常驻条上) 同常驻条上的播放键, 人留在这一页
-                // (不保留播放会话的形态没有后台会话, 照「播放」进播放页)
-                play = play@{ id, background ->
-                    // 读不到 (超时、条目删了或没权限看): 说读取失败, 不当成没有能播的集
-                    val info = try {
-                        withTimeoutOrNull(5.seconds) { repository.subjectCollectionFlow(id).first() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
+        TvWallCardSystemMenu.pageSurface = page
+        fun sourceOf(layer: Any?): PhoneCardMenuSource = TvWallCardSystemMenu.source(
+            density, { currentLabels }, scope,
+            layer = layer,
+            subject = { id -> withTimeoutOrNull(5.seconds) { repository.subjectCollectionFlow(id).first() } },
+            collectionType = { repository.getSubjectCollectionTypeOffline(it) },
+            canRemove = { UserProfiles.current.isLocal },
+            setCollectionType = { id, type -> setType(id, type) },
+            // 播哪一集同追番页卡片上的播放键 (playKeyEpisodeId); 后台播放 (卡片拖到常驻条上) 同常驻条上的播放键, 人留在这一页
+            // (不保留播放会话的形态没有后台会话, 照「播放」进播放页)
+            play = play@{ id, background ->
+                // 读不到 (超时、条目删了或没权限看): 说读取失败, 不当成没有能播的集
+                val info = try {
+                    withTimeoutOrNull(5.seconds) { repository.subjectCollectionFlow(id).first() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (info == null) {
+                    toaster.toast(currentPlayFailed)
+                    return@play false
+                }
+                val episodeId = info.playKeyEpisodeId()
+                if (episodeId == null) {
+                    toaster.toast(currentNoEpisode)
+                    return@play false
+                }
+                // 后台起别的集: 一起看跟随房主时同进播放页一样被挡 (进播放页的那一路在 navigateEpisodeDetails 里挡)
+                if (background && !EpisodeNavigationGuardRegistry.checkOrNotifyDenied(id, episodeId)) return@play false
+                if (!background || !currentPlayback.startInBackground(id, episodeId, currentContext, BackgroundStart.Play)) {
+                    currentNavigator.navigateEpisodeDetails(id, episodeId)
+                }
+                true
+            },
+            // 同详情页的「下载」: 进这一部的缓存页
+            download = { id -> currentNavigator.navigateSubjectCaches(id) },
+            // 角色、制作人员长按的预览上的简介 (只问人物 / 角色本身, 不问详情页另要的那几个计数)
+            peopleSummary = { target ->
+                withTimeoutOrNull(5.seconds) {
+                    when (target) {
+                        is PeoplePreviewTarget.Person -> people.personSummary(target.personId)
+                        is PeoplePreviewTarget.Character -> people.characterSummary(target.characterId)
                     }
-                    if (info == null) {
-                        toaster.toast(currentPlayFailed)
-                        return@play false
-                    }
-                    val episodeId = info.playKeyEpisodeId()
-                    if (episodeId == null) {
-                        toaster.toast(currentNoEpisode)
-                        return@play false
-                    }
-                    // 后台起别的集: 一起看跟随房主时同进播放页一样被挡 (进播放页的那一路在 navigateEpisodeDetails 里挡)
-                    if (background && !EpisodeNavigationGuardRegistry.checkOrNotifyDenied(id, episodeId)) return@play false
-                    if (!background || !currentPlayback.startInBackground(id, episodeId, currentContext, BackgroundStart.Play)) {
-                        currentNavigator.navigateEpisodeDetails(id, episodeId)
-                    }
-                    true
-                },
-                // 同详情页的「下载」: 进这一部的缓存页
-                download = { id -> currentNavigator.navigateSubjectCaches(id) },
-                // 角色、制作人员长按的预览上的简介 (只问人物 / 角色本身, 不问详情页另要的那几个计数)
-                peopleSummary = { target ->
-                    withTimeoutOrNull(5.seconds) {
-                        when (target) {
-                            is PeoplePreviewTarget.Person -> people.personSummary(target.personId)
-                            is PeoplePreviewTarget.Character -> people.characterSummary(target.characterId)
-                        }
-                    }
-                },
-            ),
+                }
+            },
         )
+        setSource(sourceOf(null))
+        val layers = mutableSetOf<Any>()
+        TvWallCardSystemMenu.attachLayer = setLayerSource?.let { set -> { layer -> if (layers.add(layer)) set(layer, sourceOf(layer)) } }
         onDispose {
             TvWallCardSystemMenu.enabled = false
+            TvWallCardSystemMenu.attachLayer = null
             setSource(null)
+            layers.forEach { setLayerSource?.invoke(it, null) }
         }
     }
 }

@@ -19,6 +19,12 @@ interface PlatformCardMenu {
     /** 长按海报卡出的系统菜单从哪问; null = 不出 (卡片自己认长按)。 */
     fun setCardMenuSource(source: PhoneCardMenuSource?)
 
+    /**
+     * 弹窗画在主界面上面另一层, 主界面上挂的菜单收不到那里的长按: 弹窗里有卡片时在那一层 ([layerView], iOS 的 UIView) 也挂一份,
+     * 卡片从 [source] 问; null = 收回。同一层再给一次换成新的 [source]。
+     */
+    fun setLayerCardMenuSource(layerView: Any, source: PhoneCardMenuSource?)
+
     /** 应用的主题色 (ARGB): 预览上的评分用它。主题色、深浅色变了就再推一次。 */
     fun setAccentColor(argb: Int)
 

@@ -76,6 +76,12 @@ import kotlin.time.TimeSource
 internal object TvWallCardSystemMenu {
     var enabled: Boolean by mutableStateOf(false)
 
+    /** 主界面画在哪一层 (见 [cardMenuSurface]), 由 TouchCardMenuSync 写: 不在这一层上的卡片在弹窗里 */
+    var pageSurface: Any? by mutableStateOf(null)
+
+    /** 给弹窗那一层也挂上菜单 (挂过的不再挂), 由 TouchCardMenuSync 写; null = 平台只有主界面那一份 */
+    var attachLayer: ((layer: Any) -> Unit)? by mutableStateOf(null)
+
     /** 有卡片抬着 (系统菜单开着或拖着): 轮播这时不自动换下一部, 免得收起时落回一张已经换掉的卡上。 */
     var lifted: Boolean by mutableStateOf(false)
         private set
@@ -84,12 +90,14 @@ internal object TvWallCardSystemMenu {
      * 一块登记着的 (海报卡、轮播、角色 / 制作人员那一格): [preview] 预览写什么, [cover] 那一块此刻在窗口里的框 (像素), [cornerPx] 圆角,
      * [onClick] 点那一块 (点预览同点它), [foreground] 所在的页此刻在不在前台 (见 LocalPageIsForeground)。收着的标签页、被盖住的页面里的照样在组合里、
      * 照样登记着, 框还停在上次摆的位置; 按位置找与落回时只认前台的, 不然长按会抬起别的页上同一位置的那块。
+     * [layer] = 在哪个弹窗层上 (null = 主界面): 弹窗盖着的那一页仍是前台的, 两层的卡位置重叠, 各层的长按只认自己那层的卡。
      */
     internal class Entry(
         var preview: CardPreview,
         var cover: () -> Rect,
         var cornerPx: Float,
         var foreground: State<Boolean>,
+        var layer: Any?,
         var onClick: () -> Unit,
     ) {
         /** 是一部番时它的条目 (有菜单、拖得出去); 角色、人物为 null */
@@ -214,6 +222,7 @@ internal object TvWallCardSystemMenu {
      * 现在能不能取消收藏 [canRemove], 改收藏 [setCollectionType] (取消 = [UnifiedCollectionType.NOT_COLLECTED]), 播这一部 [play]
      * ([background] = 在后台播, 人留在这一页; 播哪一集由它定; 没有能播的集时提示一句并返回 false), 进这一部的缓存页 [download],
      * 查角色 / 人物的简介 [peopleSummary] (查不到 null); 都在 [scope] 里 (主线程)。分享由平台那边自己弹分享面板。
+     * [layer] = 这一头管哪个弹窗层上的卡 (null = 主界面, 见 [Entry])。
      */
     fun source(
         density: Float,
@@ -226,6 +235,7 @@ internal object TvWallCardSystemMenu {
         play: suspend (subjectId: Int, background: Boolean) -> Boolean,
         download: (subjectId: Int) -> Unit,
         peopleSummary: suspend (target: PeoplePreviewTarget) -> String?,
+        layer: Any? = null,
     ): PhoneCardMenuSource = object : PhoneCardMenuSource {
         init {
             // 点按等系统的结果时在这里计时 (见 deferClick)
@@ -241,16 +251,19 @@ internal object TvWallCardSystemMenu {
 
         override fun hasCardAt(x: Double, y: Double): Boolean {
             val point = pixels(x, y)
-            if (occluded(point)) return false
-            return cards.values.any { e -> e.foreground.value && e.cover().contains(point) }
+            // 盖着卡片的底栏、常驻条在主界面上, 弹窗在它们上面
+            if (layer == null && occluded(point)) return false
+            return cards.values.any { isAt(it, point) }
         }
+
+        fun isAt(entry: Entry, point: Offset): Boolean = entry.layer == layer && entry.foreground.value && entry.cover().contains(point)
 
         override fun cardAt(x: Double, y: Double): PhoneCardMenu? {
             val point = pixels(x, y)
-            if (occluded(point)) return null
+            if (layer == null && occluded(point)) return null
             // 叠着的取最小的那块 (iPad 的轮播区底下压着首行的卡片: 按在卡片上是那张卡)
             val (key, entry) = cards.entries
-                .filter { (_, e) -> e.foreground.value && e.cover().contains(point) }
+                .filter { (_, e) -> isAt(e, point) }
                 .minByOrNull { (_, e) -> e.cover().let { it.width * it.height } }
                 ?.toPair() ?: return null
             val preview = entry.preview
@@ -481,7 +494,8 @@ private class CardMenuOccluderNode : Modifier.Node(), GlobalPositionAwareModifie
 /**
  * 这一块长按出系统的预览 (公共的那一个, 写 [preview], 见 [CardPreview]; 一部番的再带菜单与拖放): 登记进 [TvWallCardSystemMenu]
  * (在组合里就登记着, 离开组合时撤掉)。[cover] 现取那一块在窗口里的框 (像素), [cornerPx] 圆角, [onClick] 点预览 (同点那一块);
- * 所在页在不在前台取 LocalPageIsForeground, 其余跟着重组更新。平台没接系统菜单时 (见 [TvWallCardSystemMenu.enabled]) 调用方不调。
+ * 所在页在不在前台取 LocalPageIsForeground, 其余跟着重组更新。在弹窗里的 (画在另一层, 见 [cardMenuSurface]) 给那一层也挂上菜单。
+ * 平台没接系统菜单时 (见 [TvWallCardSystemMenu.enabled]) 调用方不调。
  * 调了它的那一块自己不认长按 (系统认), 点按经 [TvWallCardSystemMenu.deferClick]。
  */
 @Composable
@@ -489,12 +503,20 @@ internal fun TvWallCardSystemMenuEntry(preview: CardPreview, cover: () -> Rect, 
     val key = remember { TvWallCardSystemMenu.newKey() }
     val currentClick by rememberUpdatedState(onClick)
     val foreground = LocalPageIsForeground.current
-    val entry = remember(key) { TvWallCardSystemMenu.Entry(preview, cover, cornerPx, foreground) { currentClick() } }
+    val surface = cardMenuSurface()
+    val layer = surface?.takeIf { it != TvWallCardSystemMenu.pageSurface }
+    val entry = remember(key) { TvWallCardSystemMenu.Entry(preview, cover, cornerPx, foreground, layer) { currentClick() } }
     SideEffect {
         entry.preview = preview
         entry.cover = cover
         entry.cornerPx = cornerPx
         entry.foreground = foreground
+        entry.layer = layer
+    }
+    val attachLayer = TvWallCardSystemMenu.attachLayer
+    if (layer != null && attachLayer != null) DisposableEffect(layer, attachLayer) {
+        attachLayer(layer)
+        onDispose { }
     }
     DisposableEffect(key) {
         TvWallCardSystemMenu.put(key, entry)

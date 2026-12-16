@@ -1131,6 +1131,8 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 	/// 卡片抬起来了 (菜单出来了或拖着): true 时外面停掉页面上那颗收底栏用的拖动手势 (它不在页面的父视图里, 系统不会替它停,
 	/// 手指一挪它就当成滚动, 把菜单打断、拖不出去); 收回来了 false 时恢复。
 	var onLift: ((Bool) -> Void)?
+	/// 菜单开着时点别处只收菜单, 不再传给底下 (系统照样会传): 挂在弹窗那一层的用, 不然点弹窗外面时弹窗跟着一起关
+	var blocksTouchesUnderMenu = false
 
 	/// 菜单收回时交给系统落回卡片的那张快照: 收的过程中手指又拖起来 (列表滚了), 当场藏掉, 不在原处留影子 (底下的真卡片跟着列表走)
 	private weak var dismissShot: UIView?
@@ -1197,12 +1199,11 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 	private lazy var touchEndWatch: PhoneTouchEndWatch = {
 		let watch = PhoneTouchEndWatch(target: nil, action: nil)
 		// 按下时先摘一遍 Compose 自带的拖放 (离长按成立还有半秒): 它的视图可能比 attach 那几次摘晚建, iPad 上拖放默认开着, 会先接走长按, 菜单与预览都出不来。
-		// 不在海报卡上的这一下关掉自己的拖放: 系统的拖放按住半秒就先把触摸收走 (之后才问拖什么), Compose 自己认的长按 (人物、评论、选集卡) 就等不到了;
-		// 按在卡上照旧能拖。问的是不留痕迹的 hasCardAt (cardAt 会把这一下记成在等系统的菜单, 点卡片要多等一会儿)
 		watch.onBegan = { [weak self] location in
 			guard let self else { return }
 			_ = self.removeComposeDragAndDrop()
-			self.ownDrag?.isEnabled = self.source?.hasCardAt(x: Double(location.x), y: Double(location.y)) ?? false
+			// 后来加进来的视图盖在上面时问不到它, 挪回最上面
+			if let host = self.hostView, host.subviews.last !== self.dragProbe { host.bringSubviewToFront(self.dragProbe) }
 		}
 		watch.onEnded = { [weak self] in
 			guard let self, !self.menuShown else { return }
@@ -1210,6 +1211,24 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 		}
 		watch.delegate = self
 		return watch
+	}()
+
+	/// 没按在海报卡上的这一下关掉系统的拖放: 拖放按住一小会儿就先认下这一下 (之后才问拖什么), Compose 见别的手势认下了就不再管这一下,
+	/// 它自己认的长按 (人物、评论、选集卡) 就等不到了。按在卡上照旧能拖。
+	/// 关 (UIDragInteraction.isEnabled) 对已经开始的这一下不起作用, 等手指按下的回调再关就晚了, 到下一次按才见效; 让它等别的手势不成立
+	/// (require(toFail:) 那一类) 也拦不住。所以在系统问「点在哪个视图上」时关, 那时这一下还没派给任何手势 (见 PhoneTouchProbe)。
+	/// 问的是不留痕迹的 hasCardAt (cardAt 会把这一下记成在等系统的菜单, 点卡片要多等一会儿)。
+	/// 菜单开着时的这一下由它接住 ([blocksTouchesUnderMenu]), 不再传下去
+	private lazy var dragProbe: PhoneTouchProbe = {
+		let probe = PhoneTouchProbe()
+		probe.onHit = { [weak self] location in
+			guard let self, let drag = self.ownDrag else { return false }
+			if self.lifted || self.dragging { return self.blocksTouchesUnderMenu && !self.dragging }
+			let onCard = self.source?.hasCardAt(x: Double(location.x), y: Double(location.y)) ?? false
+			if drag.isEnabled != onCard { drag.isEnabled = onCard }
+			return false
+		}
+		return probe
 	}()
 
 	/// 挂着菜单与拖放的那个视图 (Compose 视图)
@@ -1246,6 +1265,9 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 		drag.isEnabled = true
 		view.addInteraction(drag)
 		ownDrag = drag
+		dragProbe.frame = view.bounds
+		dragProbe.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		view.addSubview(dragProbe)
 		view.addInteraction(UIContextMenuInteraction(delegate: self))
 		// Compose 自己的视图建得比这里晚: 隔几下各摘一次, 之后每次长按再看一眼 (见 removeComposeDragAndDrop)
 		for delay in [0.0, 0.5, 2.0, 5.0] {
@@ -1736,6 +1758,18 @@ final class PhoneTouchEndWatch: UIGestureRecognizer {
 	}
 }
 
+/// 透明的一层, 盖在最上面: 系统派触摸之前先问各个视图「点在哪个上」, 借这时知道手指要落在哪 ([onHit], 父视图里的位置; 同一下可能问好几次)。
+/// [onHit] 返回 true = 这一下由它接住 (底下的视图收不到), 平时是 false, 什么都不接。见 PhoneCardMenuPresenter.dragProbe。
+final class PhoneTouchProbe: UIView {
+	var onHit: ((CGPoint) -> Bool)?
+
+	override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+		// 指针悬停也来问, 那不是按下
+		guard event?.type == .touches, let onHit, onHit(convert(point, to: superview)) else { return nil }
+		return self
+	}
+}
+
 /// 没有系统底栏时 (iPad、iOS 26 以前的 iPhone) 长按海报卡与首页轮播出系统的菜单, 同 iOS 26 起 iPhone 的 [PhoneCardMenuPresenter] (那时它挂在系统底栏那一层; 这里单独挂在 Compose 视图上)。
 /// 卡片从哪问、应用的主题色与深浅色由 Kotlin 经 PlatformCardMenu 给 (见 ui-tv 的 TouchPadCardMenuHost)。
 final class PadCardMenuHost: NSObject, PlatformCardMenu {
@@ -1752,8 +1786,27 @@ final class PadCardMenuHost: NSObject, PlatformCardMenu {
 		presenter.source = source
 	}
 
+	/// 弹窗那一层 (Compose 把弹窗都画在主界面上面的另一个视图里) 各自的一份, 同主界面那份, 只是卡片从自己的 source 问
+	private let layerPresenters = NSMapTable<UIView, PhoneCardMenuPresenter>.weakToStrongObjects()
+
+	func setLayerCardMenuSource(layerView: Any, source: PhoneCardMenuSource?) {
+		guard let view = layerView as? UIView else { return }
+		if let attached = layerPresenters.object(forKey: view) {
+			attached.source = source
+			return
+		}
+		guard source != nil else { return }
+		let layer = PhoneCardMenuPresenter()
+		layer.accent = presenter.accent
+		layer.source = source
+		layer.blocksTouchesUnderMenu = true
+		layer.attach(to: view)
+		layerPresenters.setObject(layer, forKey: view)
+	}
+
 	func setAccentColor(argb: Int32) {
 		presenter.accent = UIColor(argb: argb)
+		for case let layer as PhoneCardMenuPresenter in layerPresenters.objectEnumerator() ?? NSEnumerator() { layer.accent = presenter.accent }
 	}
 
 	/// 系统画的预览与菜单从窗口继承深浅色 (见 applyAppInterfaceStyle)

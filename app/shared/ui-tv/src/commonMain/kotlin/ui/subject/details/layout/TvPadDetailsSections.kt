@@ -97,6 +97,8 @@ import me.him188.ani.app.ui.foundation.tv.tvRowPastStartDim
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
+import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
+import me.him188.ani.app.ui.foundation.tv.wall.rememberCoverCardPreview
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.aniGlassButtonColor
 import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
@@ -310,6 +312,7 @@ internal fun TvPadEpisodesSection(
                 if (index >= 0) scope.launch { rowState.animateScrollToItem((index - 1).coerceAtLeast(0)) }
             },
             stillUrl = stills[target.episodeId],
+            reserveStill = stills.isNotEmpty(),
             runtime = runtimes[target.episodeId],
             overview = overviews[target.episodeId],
             names = names,
@@ -811,8 +814,17 @@ private fun UIRichText.plainText(): String =
 // 关联作品
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** 关联作品 / 播放页「系列」那张封面的长按预览: 番名下面写关系 ([relation]: 前传、续集……); [obscured] = 封面打着码, 不给原图 (见 [CardPreview]). */
+internal fun relatedSubjectPreview(info: RelatedSubjectInfo, title: String, relation: String?, obscured: Boolean): CardPreview = CardPreview(
+    CardPreviewTarget.Subject(info.subjectId),
+    title = title,
+    subtitle = relation.orEmpty(),
+    imageUrl = info.image.takeIf { !obscured },
+    obscured = obscured,
+)
+
 /**
- * 关联作品区: 海报卡横滑行 (海报 + 标题 + 关系), 点卡进那一部的详情页. NSFW 打码同各页 (见 NsfwPolicy).
+ * 关联作品区: 海报卡横滑行 (海报 + 标题 + 关系), 点卡进那一部的详情页, iPad 与 iPhone 上长按出系统的预览 (同海报卡). NSFW 打码同各页 (见 NsfwPolicy).
  * [startBleed] 同选集区 ([TvPadEpisodesSection]).
  */
 @Composable
@@ -841,32 +853,41 @@ internal fun TvPadRelatedSection(
         ) {
             items(related.itemCount) { index ->
                 val info = related[index] ?: return@items
+                val title = tmdbTitles[info.subjectId] ?: info.preferredDisplayName(useOriginalTitle)
+                val relation = info.relation?.let { renderSubjectRelation(it) }
+                val open = { navigateToRelated(info) }
+                val preview = rememberCoverCardPreview(
+                    relatedSubjectPreview(info, title, relation, obscured = nsfw.blurs(info.subjectId)),
+                    RoundedCornerShape(TV_PAD_CARD_CORNER),
+                    onClick = open,
+                )
                 Column(
                     Modifier.width(TV_PAD_POSTER_WIDTH)
                         .tvRowPastStartDim(rowState, index)
                         .clip(RoundedCornerShape(TV_PAD_CARD_CORNER))
-                        .clickable { navigateToRelated(info) },
+                        .clickable(onClick = preview?.onClick ?: open),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AsyncImage(
                         info.image,
                         contentDescription = null,
                         Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
+                            .then(preview?.imageModifier ?: Modifier)
                             .clip(RoundedCornerShape(TV_PAD_CARD_CORNER))
                             .background(glassContainerColor()),
                         contentScale = ContentScale.Crop,
                         downsampleLongEdgePx = nsfw.coverDownsample(info.subjectId),
                     )
                     Text(
-                        tmdbTitles[info.subjectId] ?: info.preferredDisplayName(useOriginalTitle),
+                        title,
                         Modifier.padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    info.relation?.let {
+                    relation?.let {
                         Text(
-                            renderSubjectRelation(it),
+                            it,
                             Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

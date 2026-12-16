@@ -83,6 +83,7 @@ import me.him188.ani.app.ui.subject.collection.CollectionPageVariant
 import me.him188.ani.app.ui.subject.collection.LocalCollectionPageVariant
 import me.him188.ani.app.ui.subject.collection.TvCollectionPage
 import me.him188.ani.app.ui.subject.details.LocalSubjectDetailsPageVariant
+import me.him188.ani.app.ui.subject.details.layout.TouchPeopleCardPreviewHost
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subject.details.layout.TvPadSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.details.layout.TvSubjectDetailsPageVariant
@@ -94,6 +95,7 @@ import me.him188.ani.app.ui.subject.episode.tv.TvEpisodeScreenContent
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadEpisodePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadSourcePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TvEpisodeScreenPlaceholder
+import me.him188.ani.app.ui.subject.person.LocalPeopleCardPreviewHost
 import me.him188.ani.app.ui.together.TvTogetherHost
 import me.him188.ani.app.ui.tv.TvAniUiBehavior
 import me.him188.ani.app.ui.tv.withTouchNavigation
@@ -208,6 +210,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         },
         // 登录页不挂手机控制台码 (没有 Web 控制台), 登录页自己给输入框
         LocalTvLoginSidePanel provides null,
+        // 人物页 / 角色页 (上游的页面) 那几排卡片长按出系统预览, 同详情页 (见 TouchPeopleCardPreviewHost)
+        LocalPeopleCardPreviewHost provides TouchPeopleCardPreviewHost,
         // 设置页: 触屏版 (分类与设置项同电视版), 浅色下的底色与底板同详情页 (同安卓平板, 见 TvSettingsPage); 电视独有的项 (控制台、首次引导等) 这里没有
         LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, licenses, modifier ->
             TvDetailsTheme { TouchSettingsPage(vm, initialTab, licenses, remember { TvSettingsPlatform.None.withDebugConsole() }, modifier) }

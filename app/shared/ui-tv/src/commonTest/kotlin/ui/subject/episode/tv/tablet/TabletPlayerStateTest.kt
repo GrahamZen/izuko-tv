@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.subject.episode.tv.tablet
 
+import androidx.compose.runtime.saveable.SaverScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -141,5 +142,50 @@ class TabletPlayerStateTest {
         state.closeShown()
         assertNull(state.drawer)
         assertEquals(listOf(TabletSidePanel.EPISODES), state.panels)
+    }
+
+    @Test
+    fun `episode details stack on the episodes panel and move within the long pressed row`() {
+        val state = TabletPlayerState()
+        state.toggle(TabletSidePanel.EPISODES)
+        state.openEpisodeDetails(12, listOf(11, 12, 13))
+        assertEquals(listOf(TabletSidePanel.EPISODES, TabletSidePanel.EPISODE_DETAILS), state.panels)
+        state.moveEpisodeDetails(1)
+        assertEquals(13, state.episodeDetails?.episodeId)
+        state.moveEpisodeDetails(1)
+        assertEquals(13, state.episodeDetails?.episodeId)
+        state.moveEpisodeDetails(-1)
+        state.moveEpisodeDetails(-1)
+        state.moveEpisodeDetails(-1)
+        assertEquals(11, state.episodeDetails?.episodeId)
+        assertTrue(state.back())
+        assertEquals(TabletSidePanel.EPISODES, state.shownPanel)
+        assertNull(state.episodeDetails)
+    }
+
+    @Test
+    fun `episode details in the full screen drawer go back to the episodes`() {
+        val state = TabletPlayerState()
+        state.enterFullScreen()
+        state.toggle(TabletSidePanel.EPISODES)
+        state.openEpisodeDetails(5, listOf(5, 6))
+        assertEquals(TabletSidePanel.EPISODE_DETAILS, state.drawer)
+        state.pop()
+        assertEquals(TabletSidePanel.EPISODES, state.drawer)
+        assertNull(state.episodeDetails)
+    }
+
+    @Test
+    fun `closing the panel forgets the episode and restoring does not bring the details back`() {
+        val state = TabletPlayerState()
+        state.openEpisodeDetails(1, listOf(1))
+        assertEquals(listOf(TabletSidePanel.EPISODE_DETAILS), state.panels)
+        val scope = SaverScope { true }
+        val saved = with(TabletPlayerState.Saver) { scope.save(state) }
+        val restored = TabletPlayerState.Saver.restore(saved!!)!!
+        assertTrue(restored.panels.isEmpty())
+        state.closeShown()
+        assertNull(state.shownPanel)
+        assertNull(state.episodeDetails)
     }
 }

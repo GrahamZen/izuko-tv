@@ -20,12 +20,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import me.him188.ani.app.data.models.subject.RelatedCharacterInfo
 import me.him188.ani.app.data.models.subject.RelatedPersonInfo
-import me.him188.ani.app.data.models.subject.nameCn
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
-import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenuEntry
-import me.him188.ani.app.ui.subject.person.PeoplePreviewTarget
+import me.him188.ani.app.ui.subject.person.cardPreview
 
 /*
  * iPad 与 iPhone 详情页的角色 / 制作人员那一格 (GalleryPeopleCell, 见 TvPadPeopleSection) 长按出系统的预览 —— 同海报卡那一个公共的预览
@@ -34,34 +32,11 @@ import me.him188.ani.app.ui.subject.person.PeoplePreviewTarget
  * 图先给中图 (同那一格的头像; Bangumi 的中图是原图缩到 400 宽, 构图一样), 补简介时换原图 ([CardPreviewTarget.People.largeImageUrl]), 换上只是变清楚。
  */
 
-/** 角色那一格的预览; [voiceActorLabel] = 「CV」那几个字 */
-internal fun characterCardPreview(info: RelatedCharacterInfo, voiceActorLabel: String): CardPreview {
-    val character = info.character
-    val name = character.displayName
-    val actor = character.actors.firstOrNull()?.displayName
-    return CardPreview(
-        CardPreviewTarget.People(PeoplePreviewTarget.Character(character.id), originalName(character.name, name), character.imageLarge),
-        title = name,
-        subtitle = listOfNotNull(info.role.nameCn.takeIf { it.isNotBlank() }, actor?.let { "$voiceActorLabel $it" }).joinToString(" · "),
-        imageUrl = character.imageMedium.ifBlank { character.imageLarge },
-    )
-}
+/** 角色那一格的预览 (同「查看全部」画廊里的那一格); [voiceActorLabel] = 「CV」那几个字 */
+internal fun characterCardPreview(info: RelatedCharacterInfo, voiceActorLabel: String): CardPreview = info.cardPreview(voiceActorLabel).toCardPreview()
 
-/** 制作人员那一格的预览 */
-internal fun staffCardPreview(info: RelatedPersonInfo): CardPreview {
-    val person = info.personInfo
-    val name = person.displayName
-    return CardPreview(
-        CardPreviewTarget.People(PeoplePreviewTarget.Person(person.id), originalName(person.name, name), person.imageLarge),
-        title = name,
-        subtitle = info.position.nameCn.orEmpty(),
-        imageUrl = person.imageMedium.ifBlank { person.imageLarge },
-    )
-}
-
-/** 预览上的原名: [original] 跟显示名 [displayName] 一样 (没有中文名) 或是空的就不写 */
-private fun originalName(original: String, displayName: String): String =
-    original.takeIf { it.isNotBlank() && it != displayName }.orEmpty()
+/** 制作人员那一格的预览 (同「查看全部」画廊里的那一格) */
+internal fun staffCardPreview(info: RelatedPersonInfo): CardPreview = info.cardPreview().toCardPreview()
 
 /** 一格登记成系统预览后的样子: [modifier] 挂在那一格上 (记下它的位置), 点那一格用 [onClick] (等系统的结果, 见 TvWallCardSystemMenu.deferClick) */
 internal class PeopleCellPreview(val modifier: Modifier, val onClick: () -> Unit)

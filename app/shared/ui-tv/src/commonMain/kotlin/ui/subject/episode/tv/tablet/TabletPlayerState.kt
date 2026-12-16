@@ -44,6 +44,12 @@ internal enum class TabletSidePanel {
      * (同电视选源面板的「手动查找」, 用上游的手动查找页). 栏顶 ← 回数据源.
      */
     MANUAL_SEARCH,
+
+    /**
+     * 一集的详情 (长按选集里的一集推进的那一层, 哪一集见 [TabletPlayerState.episodeDetails]): 剧照、集名、时长与播出日期、
+     * 完整简介, 底下换集与标记看过. 占的是侧边那一块 (分栏的右栏、竖屏视频下面、全屏的抽屉), 视频一直露着; 面板定高, 换集不跳.
+     */
+    EPISODE_DETAILS,
     ;
 
     /** 往里推的那几层退回哪一页 (栏顶 ←、系统返回); null = 顶层的页, 退了就关. */
@@ -51,9 +57,13 @@ internal enum class TabletSidePanel {
         get() = when (this) {
             THREAD -> COMMENTS
             MANUAL_SEARCH -> SOURCES
+            EPISODE_DETAILS -> EPISODES
             else -> null
         }
 }
+
+/** [TabletSidePanel.EPISODE_DETAILS] 看的那一集 [episodeId]; [order] 是左右换集的次序 (长按时那一排的集). */
+internal data class TabletEpisodeDetails(val episodeId: Int, val order: List<Int>)
 
 /**
  * 平板模式播放页 (分栏 / 全屏两态) 的界面状态. 只在平板模式 (`LocalTvTouchInputEnabled`) 下创建, 电视上没有这一层.
@@ -124,6 +134,7 @@ internal class TabletPlayerState(
             panels = if (topPanel == panel) emptyList() else listOf(panel)
             thread = null
         }
+        episodeDetails = null
     }
 
     /** 关掉此刻显示的那一页 (栏顶的 ✕, 点抽屉外面): 全屏收抽屉; 分栏清空面板, 右栏回到推荐. */
@@ -134,6 +145,33 @@ internal class TabletPlayerState(
             panels = emptyList()
             thread = null
         }
+        episodeDetails = null
+    }
+
+    /** [TabletSidePanel.EPISODE_DETAILS] 的内容. 不存进 [Saver] (同 [thread]), 回来时这一层收着. */
+    var episodeDetails: TabletEpisodeDetails? by mutableStateOf(null)
+        private set
+
+    /**
+     * 长按一集: 侧边推进这一集的详情 —— 分栏叠在右栏那一页上面 (竖屏是视频下面那块), 全屏换掉抽屉 (← 回选集).
+     * [order] 是左右换集的次序 (长按时那一排的集).
+     */
+    fun openEpisodeDetails(episodeId: Int, order: List<Int>) {
+        episodeDetails = TabletEpisodeDetails(episodeId, order)
+        if (fullScreen) {
+            drawer = TabletSidePanel.EPISODE_DETAILS
+        } else {
+            panels = panels.filter { it != TabletSidePanel.EPISODE_DETAILS } + TabletSidePanel.EPISODE_DETAILS
+        }
+    }
+
+    /** 详情里换到相邻那一集 ([delta] = -1 / +1, 按 [TabletEpisodeDetails.order]); 到头那一侧不动. */
+    fun moveEpisodeDetails(delta: Int) {
+        val details = episodeDetails ?: return
+        val index = details.order.indexOf(details.episodeId)
+        if (index < 0) return
+        val next = details.order.getOrNull(index + delta) ?: return
+        episodeDetails = details.copy(episodeId = next)
     }
 
     /**
@@ -160,12 +198,14 @@ internal class TabletPlayerState(
     /** 栏顶的 ←: 退一层 (全屏抽屉退回它的上一页). */
     fun pop() {
         if (fullScreen) {
+            if (drawer == TabletSidePanel.EPISODE_DETAILS) episodeDetails = null
             drawer = drawer?.parent
             return
         }
         val top = topPanel ?: return
         panels = panels.dropLast(1)
         if (top == TabletSidePanel.THREAD) thread = null
+        if (top == TabletSidePanel.EPISODE_DETAILS) episodeDetails = null
     }
 
     /**
@@ -210,9 +250,9 @@ internal class TabletPlayerState(
                 val names = saved[1] as List<*>
                 TabletPlayerState(
                     fullScreen = saved[0] as Boolean,
-                    // 那一楼没存, 回来时不恢复这一层
+                    // 那一楼、那一集的详情没存, 回来时不恢复这两层
                     panels = names.mapNotNull { name -> TabletSidePanel.entries.firstOrNull { it.name == name } }
-                        .filter { it != TabletSidePanel.THREAD },
+                        .filter { it != TabletSidePanel.THREAD && it != TabletSidePanel.EPISODE_DETAILS },
                 )
             },
         )

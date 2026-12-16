@@ -274,6 +274,7 @@ internal fun TvAllEpisodesDialog(
             episodes = all,
             onNavigate = { detailsTarget = it },
             stillUrl = stills[target.episodeId],
+            reserveStill = stills.isNotEmpty(),
             runtime = runtimes[target.episodeId],
             overview = overviews[target.episodeId],
             names = names,
@@ -298,10 +299,12 @@ internal fun TvEpisodeDetailsDialog(
     names: Map<Int, String>,
     onSetCollectionType: (UnifiedCollectionType) -> Unit,
     onDismiss: () -> Unit,
+    /** 这一部有剧照 (手机上每集都留出剧照那一块, 换集时面板不跳, 见 TvPhoneEpisodeDetailsSheet) */
+    reserveStill: Boolean = stillUrl != null,
 ) {
     // 手机上剧照照原比例摆在面板顶上 (满幅铺进竖长的底部面板会放大好几倍), 见 TvPhoneEpisodeDetails.kt
     if (isTouchPhone()) {
-        return TvPhoneEpisodeDetailsSheet(target, episodes, onNavigate, stillUrl, runtime, overview, names, onSetCollectionType, onDismiss)
+        return TvPhoneEpisodeDetailsSheet(target, episodes, onNavigate, stillUrl, runtime, overview, names, onSetCollectionType, onDismiss, reserveStill)
     }
     val watched = target.isDoneOrDropped
     val index = episodes.indexOfFirst { it.episodeId == target.episodeId }

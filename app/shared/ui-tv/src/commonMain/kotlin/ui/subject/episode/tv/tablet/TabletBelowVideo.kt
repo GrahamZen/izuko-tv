@@ -89,6 +89,7 @@ import me.him188.ani.app.ui.foundation.tv.rememberTvTmdbTitles
 import me.him188.ani.app.ui.foundation.tv.tvGridBleed
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
+import me.him188.ani.app.ui.foundation.tv.wall.rememberCoverCardPreview
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
@@ -118,6 +119,7 @@ import me.him188.ani.app.ui.subject.details.components.rememberNavigateToRelated
 import me.him188.ani.app.ui.subject.details.components.renderSubjectRelation
 import me.him188.ani.app.ui.subject.details.layout.TvRewatchIcon
 import me.him188.ani.app.ui.subject.details.layout.TvRewatchMenuItem
+import me.him188.ani.app.ui.subject.details.layout.relatedSubjectPreview
 import me.him188.ani.app.ui.subject.details.layout.rememberTvSubjectRewatch
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
@@ -414,7 +416,8 @@ internal fun UIRichText.tabletPlainText(): String =
 /**
  * 系列: 关联作品 (前传、续集、番外、剧场版……) 的封面卡片, 一排横滑; 没有关联作品时整块不显示.
  * 点卡片: 那一部看过、下一集已播出 ([ContinueWatchingStatus.Continue]) 就接着播下一集 (压一个新的播放页, 返回回到这一部);
- * 别的情况 (没开始看、追平了、看完了、没开播, 或进度没在 [TABLET_SERIES_PROGRESS_BUDGET_MILLIS] 内取到) 进那一部的详情页. 长按一律进详情页.
+ * 别的情况 (没开始看、追平了、看完了、没开播, 或进度没在 [TABLET_SERIES_PROGRESS_BUDGET_MILLIS] 内取到) 进那一部的详情页.
+ * 长按: iPad 与 iPhone 上出系统的预览 (同海报卡), 点预览进详情页; 安卓上直接进详情页.
  */
 @Composable
 private fun TabletSeriesRow(related: LazyPagingItems<RelatedSubjectInfo>) {
@@ -463,12 +466,11 @@ private fun TabletSeriesRow(related: LazyPagingItems<RelatedSubjectInfo>) {
             items(related.itemCount) { index ->
                 val info = related[index] ?: return@items
                 TabletSeriesCard(
-                    subjectId = info.subjectId,
-                    coverUrl = info.image,
+                    info,
                     title = tmdbTitles[info.subjectId] ?: info.preferredDisplayName(useOriginalTitle),
                     relation = info.relation?.let { renderSubjectRelation(it) },
                     onClick = { openRelated(info) },
-                    onLongClick = { navigateToRelated(info) },
+                    onOpenDetails = { navigateToRelated(info) },
                 )
             }
         }
@@ -480,30 +482,37 @@ private const val TABLET_SERIES_PROGRESS_BUDGET_MILLIS = 1_500L
 
 /**
  * 系列的卡片, 同平板详情页的相关条目 (TvPadRelatedSection): Bangumi 的竖版封面 + 标题 + 关系 (前传、续集、剧场版……).
+ * 点卡片 [onClick]; 长按见 [TabletSeriesRow], 进详情页是 [onOpenDetails].
  * 用封面不用 TMDB 的横版背景图: 那张挂在整部剧上, 同一部的几季拿到的是同一张, 前作与这一部分不出来; 封面每一部各有一张.
  */
 @Composable
 private fun TabletSeriesCard(
-    subjectId: Int,
-    coverUrl: String?,
+    info: RelatedSubjectInfo,
     title: String,
     relation: String?,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onOpenDetails: () -> Unit,
 ) {
     val nsfw = rememberNsfwPolicy()
+    val shape = RoundedCornerShape(8.dp)
+    val preview = rememberCoverCardPreview(
+        relatedSubjectPreview(info, title, relation, obscured = nsfw.blurs(info.subjectId)),
+        shape,
+        onClick = onClick,
+        onOpen = onOpenDetails,
+    )
     Column(
-        Modifier.width(TABLET_SERIES_COVER_WIDTH).clip(RoundedCornerShape(8.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        Modifier.width(TABLET_SERIES_COVER_WIDTH).clip(shape)
+            .combinedClickable(onClick = preview?.onClick ?: onClick, onLongClick = onOpenDetails.takeIf { preview == null }),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AsyncImage(
-            coverUrl,
+            info.image,
             contentDescription = null,
-            Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO).clip(RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO).then(preview?.imageModifier ?: Modifier).clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentScale = ContentScale.Crop,
-            downsampleLongEdgePx = nsfw.coverDownsample(subjectId),
+            downsampleLongEdgePx = nsfw.coverDownsample(info.subjectId),
         )
         Text(
             title,

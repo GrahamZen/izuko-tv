@@ -72,6 +72,10 @@ fun AniCenteredPanelDialog(
      * 光靠比例, 窗口越宽两边就越松.
      */
     maxWidth: Dp = Dp.Unspecified,
+    /** 手机上底部面板的最宽 (横过来时居中, 不铺满); 平板与电视上不起作用 */
+    phoneMaxWidth: Dp = Dp.Unspecified,
+    /** 手机上底部面板高到状态栏下面 (整页盖住, 不露出下面页面的一截); 默认跟着内容、最高屏高的九成. 平板与电视上不起作用 */
+    phoneCoversPage: Boolean = false,
     /**
      * 满幅铺在面板里的背景 (如剧照), 上方自动压一层遮罩保证正文可读.
      *
@@ -100,7 +104,7 @@ fun AniCenteredPanelDialog(
         // 0.35 接近 M3 给模态遮罩的 32%, 面板边界照样分得清, 下层页面/视频还透得出来
         DialogWindowDimAmount(CENTERED_PANEL_WINDOW_DIM)
         // 手机: 从底下升起的面板, 见 AniPhoneBottomPanel.kt
-        if (isTouchPhone()) return@Dialog AniPhoneBottomPanel(onDismissRequest, title, background, dismissOnClickOutside) { content() }
+        if (isTouchPhone()) return@Dialog AniPhoneBottomPanel(onDismissRequest, title, background, dismissOnClickOutside, phoneMaxWidth, phoneCoversPage) { content() }
         if (sideNav == null || !LocalTvTouchInputEnabled.current) {
             CenteredPanel(onDismissRequest, title, widthFraction, heightFraction, aspectRatio, maxWidth, background, content)
         } else {
