@@ -49,10 +49,13 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -88,17 +91,19 @@ import me.him188.ani.app.ui.foundation.tv.tvAnimatedScroll
 internal val TV_DOWNLOAD_FOLLOW_DELAY = 250.milliseconds
 
 /**
- * 进页时左栏的卡还没组合出来, 最多等这么久. 等不到 (卡在列表可视范围外) 就放行默认进组, 免得焦点哪都落不下.
+ * 进页时焦点停到占位上以后, 最多等这么久它真的拿到焦点; 拿不到 (请求被拒) 就不再占着, 照默认进组.
  */
-internal val TV_DOWNLOAD_ENTRY_WAIT = 1.seconds
+private val TV_DOWNLOAD_HOLD_ARRIVAL = 1.seconds
 
 /**
  * 缓存总页在电视上的两栏焦点 (fork): 遥控器从侧边栏到播放一集是「右 → 右 → 确定」.
  *
  * - **进页**落在左栏正在看的那一部 (被筛选掉了就是列表第一部), 不经过上面的总体统计与筛选栏, 筛选往上按.
  *   侧边栏按右 / 返回、从播放页回来、焦点丢了被全局兜底拉回来, 都是从页面外进来, 一律走这里.
- *   刚切到本页的头几帧左栏的卡还没组合出来: 有条目 (或还在加载) 时先拦下这次进组, 卡出来再送焦, 不先落到按钮上;
- *   没有条目才默认进组.
+ *   左栏的卡还没组合出来 (列表还在加载, 或刚切到本页的头几帧) 时, 焦点先停在页面上一个看不见的占位上 ([holding]):
+ *   不画焦点框、按确定什么也不做, 也不放给全局兜底 (页面空着时兜底会把焦点放到侧边栏上, 侧边栏跟着展开). 卡第一次出来时从占位送到左栏的落点;
+ *   加载完了一部都没有时从占位照默认进组 (落到页面本来的落点上). 等的时候用户按左照常进侧边栏, 焦点离开了占位就不再管.
+ *   没有条目也不在加载时直接默认进组.
  * - **右栏跟着左栏焦点**: 焦点在一部上停 [TV_DOWNLOAD_FOLLOW_DELAY] 右栏才换. 右栏每换一部要新建 presenter、查一次库,
  *   条目信息过期还会请求一次 Bangumi, 按住上下扫过的那些部不该一部一部建; 等待期间右栏保持原样.
  * - **左栏的选中底色跟着焦点走** ([highlightedGroupKey]): 同右栏的行, 焦点到哪张卡底色就到哪张, 不等右栏换好;
@@ -138,12 +143,15 @@ internal class TvDownloadPanes(
     /** 已经组合出来的左栏卡片. */
     private val attachedCards = mutableStateListOf<String>()
 
-    /** 进页时卡还没出来, 拦下了那次进组, 在等卡 (见 [rememberTvDownloadPanes]). */
-    var awaitingListEntry: Boolean by mutableStateOf(false)
+    /** 进页时卡还没出来, 焦点停在占位 [placeholder] 上等卡 (见 [holdEntry]). 只在这时占位能拿焦点. */
+    var holding: Boolean by mutableStateOf(false)
         private set
 
-    /** 上一次等卡没等到: 下次进页直接默认进组, 直到有卡拿到焦点. */
-    private var listEntryWaitExpired = false
+    /** 页面上看不见的占位 (整页那一层, 见 [tvDownloadPage]). */
+    internal val placeholder = FocusRequester()
+
+    /** 焦点此刻在占位本身上 (不是页面里的哪一项). */
+    internal var placeholderFocused: Boolean by mutableStateOf(false)
 
     internal var onSelect: (String) -> Unit = {}
 
@@ -174,7 +182,6 @@ internal class TvDownloadPanes(
     internal fun onCardFocusChanged(group: SubjectDownloadGroup, focused: Boolean) {
         if (focused) {
             focusedGroupKey = group.key
-            listEntryWaitExpired = false
         } else if (focusedGroupKey == group.key) {
             focusedGroupKey = null
         }
@@ -251,21 +258,29 @@ internal class TvDownloadPanes(
     internal fun enterList(): Boolean = entryGroupKey in attachedCards && listEntry.tryFocus()
 
     /**
-     * 进页时卡还没组合出来: 有条目或还在加载时返回 true, 由调用方拦下这次进组, 卡出来后由 [awaitListEntry] 送焦.
+     * 进页时卡还没组合出来: 有条目或还在加载时让占位能拿焦点并返回 true, 由调用方把焦点送到占位上, [awaitHeldEntry] 等卡;
+     * 没有条目也不在加载时返回 false (照默认进组).
      */
-    internal fun deferListEntry(): Boolean {
-        if (listEntryWaitExpired || (entryGroupKey == null && !loading)) return false
-        awaitingListEntry = true
+    internal fun holdEntry(): Boolean {
+        if (entryGroupKey == null && !loading) return false
+        holding = true
         return true
     }
 
-    internal suspend fun awaitListEntry() {
-        val entered = withTimeoutOrNull(TV_DOWNLOAD_ENTRY_WAIT) {
-            snapshotFlow { entryGroupKey?.let { it in attachedCards } == true }.first { it }
-            listEntry.tryFocus()
-        } == true
-        if (!entered) listEntryWaitExpired = true
-        awaitingListEntry = false
+    /**
+     * 焦点停在占位上时等: 卡出来送到左栏的落点; 加载完了一部都没有, 从占位照默认进组 ([enterPage]); 焦点离开了占位 (用户按左进了侧边栏之类)
+     * 就作罢. 占位没拿到焦点 (请求被拒) 也作罢. 结束时占位不再能拿焦点.
+     */
+    internal suspend fun awaitHeldEntry(enterPage: () -> Boolean) {
+        try {
+            withTimeoutOrNull(TV_DOWNLOAD_HOLD_ARRIVAL) { snapshotFlow { placeholderFocused }.first { it } } ?: return
+            snapshotFlow { Triple(placeholderFocused, entryGroupKey?.let { it in attachedCards } == true, entryGroupKey == null && !loading) }
+                .first { (held, ready, empty) -> !held || ready || empty }
+            if (!placeholderFocused) return
+            if (!listEntry.tryFocus()) enterPage()
+        } finally {
+            holding = false
+        }
     }
 
     internal fun attachCard(key: String) {
@@ -323,9 +338,11 @@ internal fun rememberTvDownloadPanes(
     panes.loading = loading
     panes.currentGroup = currentGroup
     panes.onSelect = onSelect
+    // 占位上按 Enter 方向进它里面 = 照默认进组 (占位是整页那一层, 页面的各项都在它里面)
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(panes) {
-        snapshotFlow { panes.awaitingListEntry }.collectLatest { awaiting ->
-            if (awaiting) panes.awaitListEntry()
+        snapshotFlow { panes.holding }.collectLatest { holding ->
+            if (holding) panes.awaitHeldEntry { focusManager.moveFocus(FocusDirection.Enter) }
         }
     }
     LaunchedEffect(panes) {
@@ -396,7 +413,8 @@ private val LastRowsSaver = listSaver<SnapshotStateMap<Int, String>, Any>(
 )
 
 /**
- * 页面根: 从页面外进来的焦点落到左栏正在看的那一部.
+ * 页面根: 从页面外进来的焦点落到左栏正在看的那一部; 卡还没出来时先停在整页那一层占位上 (见 [TvDownloadPanes]).
+ * 占位只在 [TvDownloadPanes.holding] 时能拿焦点, 别的时候它只是个焦点组, 进它照常进里面的各项.
  */
 internal fun Modifier.tvDownloadPage(panes: TvDownloadPanes?): Modifier =
     if (panes == null) {
@@ -404,10 +422,14 @@ internal fun Modifier.tvDownloadPage(panes: TvDownloadPanes?): Modifier =
     } else {
         focusProperties {
             onEnter = {
-                // 卡还没出来时拦下, 不让默认进组先落到右上角或筛选栏的按钮上; 没有条目时放行默认进组
-                if (!panes.enterList() && panes.deferListEntry()) cancelFocusChange()
+                // 卡还没出来时停到占位上, 不让默认进组先落到右上角或筛选栏的按钮上, 也不交给全局兜底; 没有条目时照默认进组
+                if (!panes.enterList() && panes.holdEntry() && !panes.placeholder.tryFocus()) cancelFocusChange()
             }
         }.focusGroup()
+            .focusRequester(panes.placeholder)
+            .onFocusChanged { panes.placeholderFocused = it.isFocused }
+            .focusProperties { canFocus = panes.holding }
+            .focusTarget()
     }
 
 /**

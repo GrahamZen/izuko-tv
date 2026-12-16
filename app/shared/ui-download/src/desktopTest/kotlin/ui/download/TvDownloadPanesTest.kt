@@ -27,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -36,6 +38,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
@@ -113,6 +117,8 @@ class TvDownloadPanesTest {
         EpisodeDownloadItem(id, EpisodeSort(sort), "Episode $sort", UnifiedCollectionType.WISH, hasPublished = true)
 
     private val content = FocusRequester()
+    private val shell = FocusRequester()
+    private var shellHasFocus by mutableStateOf(false)
     private lateinit var focusManager: FocusManager
     private var shownSubject by mutableStateOf<Int?>(null)
     private val played = mutableListOf<DownloadItem>()
@@ -140,8 +146,15 @@ class TvDownloadPanesTest {
                     LocalAniUiBehavior provides AniUiBehavior(focusDrivenNavigation = true),
                     LocalBringIntoViewSpec provides (bringIntoViewSpec ?: LocalBringIntoViewSpec.current),
                 ) {
-                    Row(if (pageSize != null) Modifier.size(pageSize) else Modifier.fillMaxSize()) {
-                        Box(Modifier.size(48.dp).focusable())
+                    // 同主壳 (TvMainScreenLayout): 进壳的焦点先送进内容区, 送不进时照默认落到最左边的侧边栏
+                    Row(
+                        (if (pageSize != null) Modifier.size(pageSize) else Modifier.fillMaxSize())
+                            .focusRequester(shell)
+                            .onFocusChanged { shellHasFocus = it.hasFocus }
+                            .focusProperties { onEnter = { content.requestFocus() } }
+                            .focusGroup(),
+                    ) {
+                        Box(Modifier.size(48.dp).testTag("rail").focusable())
                         Box(Modifier.weight(1f).focusRequester(content).focusGroup()) {
                             DownloadManagementScreen(
                                 state = pageState,
@@ -222,6 +235,52 @@ class TvDownloadPanesTest {
         runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
         mainClock.advanceTimeBy(100)
         onNodeWithText("Group A").assertIsFocused()
+    }
+
+    @Test
+    fun `while the list loads the focus waits inside the page and never visits the side rail`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        // 列表加载了好一阵: 焦点停在页面里看不见的占位上, 侧边栏一次都没拿到焦点, 页面里也没有哪一项亮着.
+        // 全局兜底照常在跑 (哪都没有焦点时把焦点送进壳), 它一直没有出手的理由
+        repeat(30) {
+            mainClock.advanceTimeBy(100)
+            if (!shellHasFocus) runOnIdle { shell.requestFocus() }
+            onNodeWithTag("rail").assertIsNotFocused()
+            onAllNodes(isFocused()).assertCountEquals(0)
+        }
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Group A").assertIsFocused()
+    }
+
+    @Test
+    fun `pressing left while the list loads goes to the side rail and stays there`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(300)
+        press(Key.DirectionLeft)
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag("rail").assertIsFocused()
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(300)
+        onNodeWithTag("rail").assertIsFocused()
+        onNodeWithText("Group A").assertIsNotFocused()
+    }
+
+    @Test
+    fun `a list that loads empty moves the focus from the placeholder to where the page puts it`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(300)
+        // 加载完了一部都没有: 焦点照页面本来的落点 (页面里的某一项), 不留在看不见的占位上, 也不去侧边栏
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, emptyList()) }
+        mainClock.advanceTimeBy(300)
+        onNodeWithTag("rail").assertIsNotFocused()
+        onAllNodes(isFocused()).assertCountEquals(1)
     }
 
     @Test
