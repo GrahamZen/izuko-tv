@@ -887,6 +887,22 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
     // downloader status
     ///////////////////////////////////////////////////////////////////////////
 
+    // 标题没写集数的包里只有一个视频 (演唱会): 第 2 集报下载失败
+    @Test
+    fun `a cache of a whole season pack without the episode fails`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        downloader.native.descriptor = {
+            TestTorrentDescriptor("live", numPieces = 90, lastPieceSize = 1L shl 20, pieceLength = 1L shl 20).apply {
+                files.add(TestTorrentFileInfo("Show Band LIVE.mkv", "Show Band LIVE.mkv", 40L shl 20))
+            }
+        }
+        val pack = testMedia.copy(episodeRange = EpisodeRange.unknownSeason())
+        val cache = storage.cache(pack, mediaCacheMetadata().copy(mainEpisodeCount = 12), resume = true)
+        advanceUntilIdle()
+        assertEquals(MediaCacheState.FAILED, cache.state.first())
+    }
+
     @Test
     fun `downloader status reports the engine state and connected peers`() = runTest {
         val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))

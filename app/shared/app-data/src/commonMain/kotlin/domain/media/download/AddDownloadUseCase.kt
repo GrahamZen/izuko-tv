@@ -65,7 +65,11 @@ class AddDownloadUseCaseImpl(
     ): MediaCache {
         require(metadata.subjectId == subject.subjectId.toString()) { "metadata.subjectId does not match subject" }
         require(metadata.episodeId == episode.episodeId.toString()) { "metadata.episodeId does not match episode" }
-        val cache = downloadManager.createDownload(media, metadata, episode.toEpisodeMetadata())
+        val cache = downloadManager.createDownload(
+            media,
+            metadata.copy(mainEpisodeCount = subject.totalEpisodes),
+            episode.toEpisodeMetadata(subject.totalEpisodes),
+        )
 
         // 后台附带工作, 失败只记录日志.
         downloadManager.backgroundScope.launch {

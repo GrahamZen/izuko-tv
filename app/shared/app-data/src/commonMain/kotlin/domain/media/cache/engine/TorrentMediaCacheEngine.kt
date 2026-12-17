@@ -63,6 +63,7 @@ import me.him188.ani.app.domain.media.cache.location.isConnected
 import me.him188.ani.app.domain.media.cache.storage.MediaSaveDirProvider
 import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
 import me.him188.ani.app.domain.media.resolver.TorrentMediaResolver
+import me.him188.ani.app.domain.media.resolver.WholeSeasonPack
 import me.him188.ani.app.domain.media.resolver.TorrentSidecarSubtitles
 import me.him188.ani.app.domain.torrent.TorrentEngine
 import me.him188.ani.app.tools.toProgress
@@ -202,6 +203,8 @@ class TorrentMediaCacheEngine(
             val entry: TorrentFileEntry?,
             val handle: TorrentFileHandle?,
             val sidecars: TorrentSidecarSubtitles.Prefetch? = null,
+            /** 种子的文件都列出来了, 里面没有这一集的 (网盘引擎还没列全的不算, 等列全) */
+            val episodeMissing: Boolean = false,
         )
     }
 
@@ -354,6 +357,7 @@ class TorrentMediaCacheEngine(
                 when {
                     // 还在等种子信息不算失败 (见 TorrentFileStartup)
                     phase is TorrentFileStartup.Phase.Failed -> MediaCacheState.FAILED
+                    phase is TorrentFileStartup.Phase.Started && phase.state.episodeMissing -> MediaCacheState.FAILED
                     stats.isDownloadFinished -> MediaCacheState.COMPLETED
                     currentState == MediaCacheState.PAUSED -> MediaCacheState.PAUSED
                     else -> MediaCacheState.IN_PROGRESS
@@ -725,7 +729,7 @@ class TorrentMediaCacheEngine(
                                     origin = origin,
                                     initialMetadata = metadata,
                                     fileHandle = getFileHandle(
-                                        origin.mediaId,
+                                        origin,
                                         EncodedTorrentInfo.createRaw(data),
                                         metadata,
                                         coroutineContext,
@@ -759,7 +763,7 @@ class TorrentMediaCacheEngine(
                 origin = origin,
                 initialMetadata = metadata,
                 fileHandle = getFileHandle(
-                    origin.mediaId, EncodedTorrentInfo.createRaw(data), metadata, parentContext,
+                    origin, EncodedTorrentInfo.createRaw(data), metadata, parentContext,
                     saveDir = saveDirArgOf(torrent),
                 ),
                 relativeDir = torrent.relativeDir,
@@ -833,7 +837,7 @@ class TorrentMediaCacheEngine(
     }
 
     private suspend fun getFileHandle(
-        mediaId: String,
+        origin: Media,
         encoded: EncodedTorrentInfo,
         metadata: MediaCacheMetadata,
         parentContext: CoroutineContext,
@@ -842,7 +846,8 @@ class TorrentMediaCacheEngine(
     ): FileHandle {
         // The record already knows which file is this episode's; re-deriving it from the title can pick
         // another one after the torrent's file list changes.
-        val recordedPath = dao.getEpisode(mediaId, metadata.episodeId)?.pathInTorrent?.takeIf { it.isNotEmpty() }
+        val recordedPath = dao.getEpisode(origin.mediaId, metadata.episodeId)?.pathInTorrent?.takeIf { it.isNotEmpty() }
+        val expectedVideos = WholeSeasonPack.expectedVideos(origin.episodeRange, metadata.episodeSort, metadata.episodeEp, metadata.mainEpisodeCount)
         val startup = TorrentFileStartup()
         // 同一个种子同一个键 (同下载器的会话表); 没人再等它的种子信息时关掉会话, 有人在等时别的缓存关文件等它们打开了再关, 见 TorrentSessionWaiters
         val torrentKey = encoded.data.contentHashCode().toString()
@@ -855,7 +860,7 @@ class TorrentMediaCacheEngine(
         val starting = CoroutineScope(parentContext + blocking).launch {
             val result = try {
                 TorrentFileStartup.Phase.Started(
-                    startFile(encoded, metadata, recordedPath, parentContext, saveDir) { session ->
+                    startFile(encoded, metadata, recordedPath, expectedVideos, parentContext, saveDir) { session ->
                         sessionWaiters.sessionStarted(torrentKey, session)
                     },
                 )
@@ -879,6 +884,8 @@ class TorrentMediaCacheEngine(
         encoded: EncodedTorrentInfo,
         metadata: MediaCacheMetadata,
         recordedPath: String?,
+        /** 见 [WholeSeasonPack.expectedVideos] */
+        expectedVideos: Int,
         parentContext: CoroutineContext,
         saveDir: SystemPath?,
         onSessionStarted: suspend (TorrentSession) -> Boolean,
@@ -897,6 +904,7 @@ class TorrentMediaCacheEngine(
         onDownloadStarted(session)
 
         val files = session.getFiles()
+        val listingComplete = (session as? PartialListing)?.listingComplete ?: true
 
         val selectedFile = recordedPath
             ?.let { path -> files.firstOrNull { it.pathInTorrent == path } }
@@ -906,8 +914,9 @@ class TorrentMediaCacheEngine(
                 listOf(metadata.episodeName),
                 episodeSort = metadata.episodeSort,
                 episodeEp = metadata.episodeEp,
-                listingComplete = (session as? PartialListing)?.listingComplete ?: true,
+                listingComplete = listingComplete,
                 getSize = { length },
+                expectedVideos = expectedVideos,
             )
 
         if (selectedFile == null) {
@@ -930,7 +939,7 @@ class TorrentMediaCacheEngine(
             session.closeIfNotInUse()
         }
         val sidecars = handle?.let { TorrentSidecarSubtitles.prefetch(CoroutineScope(parentContext), it.entry, files) }
-        return FileHandle.State(session, selectedFile, handle, sidecars)
+        return FileHandle.State(session, selectedFile, handle, sidecars, episodeMissing = selectedFile == null && listingComplete && files.isNotEmpty())
     }
 
     @OptIn(ExperimentalStdlibApi::class)
@@ -987,7 +996,7 @@ class TorrentMediaCacheEngine(
             return TorrentMediaCache(
                 origin = origin,
                 initialMetadata = metadata,
-                fileHandle = getFileHandle(origin.mediaId, data, metadata, parentContext, saveDir = saveDirArgOf(torrent)),
+                fileHandle = getFileHandle(origin, data, metadata, parentContext, saveDir = saveDirArgOf(torrent)),
                 relativeDir = relativeDir,
                 locationId = torrent.location,
             )

@@ -102,6 +102,16 @@ class TorrentMediaResolverFallbackTest {
         assertEquals("https://example.com", assertIs<UriMediaData>(data).uri)
     }
 
+    // 标题没写集数的包里只有一个视频 (演唱会): 播第 2 集报没有匹配的文件, 不放它
+    @Test
+    fun `a whole season pack with a single video does not play as an episode`() = runTest {
+        val pack = media.copy(originalTitle = "[Group] Show Band LIVE", episodeRange = EpisodeRange.unknownSeason())
+        val concert = FakeCloudEntry("[Group] Show Band LIVE.mkv") {}
+        val second = EpisodeMetadata("second", EpisodeSort(2), EpisodeSort(2), mainEpisodeCount = 12)
+        val provider = resolver(FakeTorrentEngine { FakeDownloader { FakeSessionOf(concert) } }).resolve(pack, second)
+        assertEquals(OpenFailures.NO_MATCHING_FILE, assertFailsWith<MediaSourceOpenException> { provider.open(this) }.reason)
+    }
+
     @Test
     fun `does not fall back when no file matches`() = runTest {
         val provider = resolver(FakeTorrentEngine { FakeDownloader { FakeSession } })

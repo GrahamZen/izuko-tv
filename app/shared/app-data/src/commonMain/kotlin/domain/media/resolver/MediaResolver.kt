@@ -74,10 +74,13 @@ data class EpisodeMetadata(
     val title: String,
     val ep: EpisodeSort?,
     val sort: EpisodeSort,
+    /** 这部作品的正片集数, 不知道为 0. 没写集数的 BT 整包照它核对种子里的视频够不够 (见 [WholeSeasonPack]) */
+    val mainEpisodeCount: Int = 0,
 )
 
-fun EpisodeInfo.toEpisodeMetadata(): EpisodeMetadata {
-    return EpisodeMetadata(nameCn, ep, sort)
+/** @param mainEpisodeCount 见 [EpisodeMetadata.mainEpisodeCount] */
+fun EpisodeInfo.toEpisodeMetadata(mainEpisodeCount: Int = 0): EpisodeMetadata {
+    return EpisodeMetadata(nameCn, ep, sort, mainEpisodeCount = mainEpisodeCount)
 }
 
 class UnsupportedMediaException(
