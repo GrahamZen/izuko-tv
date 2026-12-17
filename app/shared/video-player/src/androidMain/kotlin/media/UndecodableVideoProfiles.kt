@@ -65,7 +65,8 @@ internal object UndecodableVideoProfiles {
  * 根本没有解码器的画面格式则在 supportsFormat 里报成超出能力照样选上, 同样在开解码器时报错 (见 [UnplayableVideoTrack]).
  *
  * 另外按 [VideoDecoderParking.MSG_PARK] 停用解码器: 画面不在眼前、内存紧时释放, 画面回来再建; 解码器离开画面就坏的设备上
- * 画面一离开就释放, 离开画面时坏了报成 [OffScreenDecoderException] (见 [OffScreenDecoderFault]);
+ * 画面一离开就释放, 离开画面时坏了报成 [OffScreenDecoderException] (见 [OffScreenDecoderFault]). 画面离开时的释放总在输出面拆下来之后做
+ * (见 [releaseAfterDetach]);
  * 按 [SeekPreviewDecoderRebuild.MSG_REBUILD_ON_NEXT_OUTPUT] 在下一次换输出面时重建解码器.
  */
 @OptIn(UnstableApi::class)
@@ -114,6 +115,15 @@ internal class UndecodableProfileGuardingVideoRenderer(
     private var decoderParked = false
     private var hasDisplaySurface = false
 
+    /**
+     * 输出面已经拆下来, 解码器暂挂在占位输出面上, 下一轮渲染 ([render]) 时释放.
+     *
+     * 拆输出面时主线程在等这条线程处理完 [MSG_SET_VIDEO_OUTPUT], 等满 3 秒就报错、停止播放 (见 [LibassExoPlayerMediampPlayer]).
+     * 释放解码器要等系统的解码服务停下来, 有的设备上要好几秒; 切到占位输出面只要几毫秒, 切完主线程就放行了, 再释放多久都不碍事.
+     */
+    private var releaseAfterDetach = false
+    private val trace = DecoderTrace()
+
     // 拖动预览换输出时重建解码器 (见 SeekPreviewDecoderRebuild). 只在播放线程上读写
     private var rebuildOnNextOutput = false
 
@@ -128,6 +138,9 @@ internal class UndecodableProfileGuardingVideoRenderer(
                         return
                     }
                 }
+                trace.outputChange(message, { if (codec == null) null else codecInfo?.name }) { super.handleMessage(messageType, message) }
+                releaseAfterDetach = !hasDisplaySurface && codec != null && (decoderParked || OffScreenDecoderFault.known)
+                return
             }
 
             SeekPreviewDecoderRebuild.MSG_REBUILD_ON_NEXT_OUTPUT -> {
@@ -137,7 +150,7 @@ internal class UndecodableProfileGuardingVideoRenderer(
 
             VideoDecoderParking.MSG_PARK -> {
                 decoderParked = message == true
-                // 已经没有真的输出面 (解码器挂在占位输出面上) 就现在释放; 停用期间没有真的输出面不再建解码器
+                // 已经没有真的输出面 (解码器挂在占位输出面上) 就现在释放; 停用期间不建解码器 (见 shouldInitCodec)
                 if (decoderParked && !hasDisplaySurface && codec != null) releaseCodec()
                 return
             }
@@ -155,15 +168,48 @@ internal class UndecodableProfileGuardingVideoRenderer(
         logger.info { "[SeekPreview] Rebuilt video decoder $name for the new output in ${(System.nanoTime() - startedAt) / 1_000_000}ms" }
     }
 
-    // 没有真的输出面时不留解码器: 停放着, 或这台设备上解码器离开画面就坏 (见 OffScreenDecoderFault)
-    override fun shouldUsePlaceholderSurface(codecInfo: MediaCodecInfo): Boolean =
-        !decoderParked && !OffScreenDecoderFault.known && super.shouldUsePlaceholderSurface(codecInfo)
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        if (releaseAfterDetach) {
+            releaseAfterDetach = false
+            if (!hasDisplaySurface && codec != null) releaseCodec()
+        }
+        super.render(positionUs, elapsedRealtimeUs)
+    }
 
-    override fun shouldUseDetachedSurface(codecInfo: MediaCodecInfo): Boolean =
-        !decoderParked && !OffScreenDecoderFault.known && super.shouldUseDetachedSurface(codecInfo)
+    /**
+     * 停放着 (见 [VideoDecoderParking]) 不建解码器, 输出面回来了也等到恢复; 没有真的输出面时, 解码器离开画面就坏的设备上也不建
+     * (见 [OffScreenDecoderFault]). 手上已有的不归这里管: 照常切到占位输出面, 随后释放 (见 [releaseAfterDetach]).
+     */
+    override fun shouldInitCodec(codecInfo: MediaCodecInfo): Boolean =
+        !decoderParked && (hasDisplaySurface || !OffScreenDecoderFault.known) && super.shouldInitCodec(codecInfo)
+
+    // 下面几处只为留记录 (见 DecoderTrace)
+    override fun setOutputSurfaceV23(codec: MediaCodecAdapter, surface: Surface) =
+        trace.surfaceSwitch(codecInfo?.name, surface) { super.setOutputSurfaceV23(codec, surface) }
+
+    override fun releaseCodec() {
+        val name = if (codec == null) null else codecInfo?.name
+        if (name == null) super.releaseCodec() else trace.release(name) { super.releaseCodec() }
+    }
+
+    override fun onCodecInitialized(
+        name: String,
+        configuration: MediaCodecAdapter.Configuration,
+        initializedTimestampMs: Long,
+        initializationDurationMs: Long,
+    ) {
+        super.onCodecInitialized(name, configuration, initializedTimestampMs, initializationDurationMs)
+        trace.created(name, initializationDurationMs)
+    }
+
+    override fun onCodecError(codecError: Exception) {
+        trace.error(codecInfo?.name, codecError)
+        super.onCodecError(codecError)
+    }
 
     override fun createDecoderException(cause: Throwable, codecInfo: MediaCodecInfo?): MediaCodecDecoderException {
-        if (hasDisplaySurface) return super.createDecoderException(cause, codecInfo)
+        // 被系统收回的解码器照常报, 出错处理认得 (isDecoderPreempted), 不说明它离开画面会坏
+        if (hasDisplaySurface || !OffScreenDecoderFault.isFault(cause)) return super.createDecoderException(cause, codecInfo)
         OffScreenDecoderFault.record(codecInfo?.name)
         return OffScreenDecoderException(cause, codecInfo)
     }

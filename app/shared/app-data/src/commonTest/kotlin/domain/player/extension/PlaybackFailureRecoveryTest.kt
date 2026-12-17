@@ -32,15 +32,23 @@ import me.him188.ani.app.domain.episode.UnsafeEpisodeSessionApi
 import me.him188.ani.app.domain.episode.mediaSelectorFlow
 import me.him188.ani.app.domain.episode.player
 import me.him188.ani.app.domain.media.TestMediaList
+import me.him188.ani.app.domain.media.player.data.MediaDataProvider
+import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
 import me.him188.ani.app.domain.media.resolver.MediaResolver
 import me.him188.ani.app.domain.media.resolver.TestUniversalMediaResolver
 import me.him188.ani.app.domain.player.VideoLoadingState
 import me.him188.ani.app.platform.NetworkStatus
 import me.him188.ani.app.videoplayer.link.PlaybackLinks
+import me.him188.ani.datasources.api.Media
 import me.him188.ani.utils.coroutines.childScope
+import org.openani.mediamp.ExperimentalMediampApi
 import org.openani.mediamp.PlaybackErrorCode
 import org.openani.mediamp.PlaybackException
+import org.openani.mediamp.io.SeekableInput
+import org.openani.mediamp.source.MediaExtraFiles
+import org.openani.mediamp.source.SeekableInputMediaData
 import org.openani.mediamp.test.TestMediampPlayer
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -133,7 +141,15 @@ class PlaybackFailureRecoveryTest : AbstractPlayerExtensionTest() {
         networkDown: Boolean = false,
         unreachable: Boolean = false,
         handingOver: Boolean = false,
-    ) = decidePlaybackFailure(error, PlaybackFailureFacts(canRefreshLink, canReloadDecoder, networkDown, unreachable, handingOver))
+        reopenedByPlayer: Boolean = true,
+    ) = decidePlaybackFailure(error, PlaybackFailureFacts(canRefreshLink, canReloadDecoder, networkDown, unreachable, handingOver, reopenedByPlayer))
+
+    /** 主线程等播放线程拆输出面等到超时, 播放器就此停下 */
+    private fun detachTimeout() = PlaybackException(
+        PlaybackErrorCode.INTERNAL,
+        "ExoPlayer playback failed: ERROR_CODE_TIMEOUT (1003): Unexpected runtime error",
+        FakeThrowable("Detaching surface timed out."),
+    )
 
     private fun failure(cause: Throwable) = PlayerLoadError("code=IO", cause)
 
@@ -159,8 +175,13 @@ class PlaybackFailureRecoveryTest : AbstractPlayerExtensionTest() {
     }
 
     @Test
-    fun `a surface timeout on leaving the page is ignored`() {
-        assertEquals(PlaybackFailureAction.IGNORE, decide(failure(FakeThrowable("Detaching surface timed out."))))
+    fun `a surface timeout is left to the player when it reopens the media itself and reloaded in place otherwise`() {
+        assertEquals(PlaybackFailureAction.IGNORE, decide(failure(detachTimeout()), reopenedByPlayer = true))
+        // 断没断网、重载过没有都一样: 与资源无关
+        assertEquals(
+            PlaybackFailureAction.RELOAD_AFTER_LIFECYCLE_ERROR,
+            decide(failure(detachTimeout()), reopenedByPlayer = false, networkDown = true, canReloadDecoder = false),
+        )
     }
 
     @Test
@@ -313,11 +334,12 @@ class PlaybackFailureRecoveryTest : AbstractPlayerExtensionTest() {
         rememberedPositionMillis: Long? = null,
         /** 接不上时能不能自动换 (见 PlaybackFailureRecovery.trackPlayback 的 canSwitch) */
         canSwitch: Boolean = true,
+        resolver: MediaResolver = TestUniversalMediaResolver,
     ): Case {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val scope = childScope()
         val suite = EpisodePlayerTestSuite(this, scope)
-        suite.registerComponent<MediaResolver> { TestUniversalMediaResolver }
+        suite.registerComponent<MediaResolver> { resolver }
         lateinit var context: PlayerExtensionContext
         val state = suite.createState(
             listOf(
@@ -367,6 +389,64 @@ class PlaybackFailureRecoveryTest : AbstractPlayerExtensionTest() {
         assertEquals(315_000L, case.player.currentPositionMillis.value)
         assertTrue(case.player.state.value.playWhenReady)
         assertEquals(case.media, case.state.mediaSelectorFlow.filterNotNull().first().selected.value)
+        case.scope.cancel()
+    }
+
+    /** 把资源都解析成本机文件 */
+    @OptIn(ExperimentalMediampApi::class)
+    private object FileMediaResolver : MediaResolver {
+        override fun supports(media: Media): Boolean = true
+
+        override suspend fun resolve(media: Media, episode: EpisodeMetadata): MediaDataProvider<*> =
+            object : MediaDataProvider<SeekableInputMediaData> {
+                override val extraFiles: MediaExtraFiles get() = MediaExtraFiles.EMPTY
+                override suspend fun open(scopeForCleanup: CoroutineScope): SeekableInputMediaData = object : SeekableInputMediaData {
+                    override val uri: String get() = "file:///episode.mkv"
+                    override val extraFiles: MediaExtraFiles get() = MediaExtraFiles.EMPTY
+                    override val options: List<String> get() = emptyList()
+                    override fun fileLength(): Long = 1_000
+                    override suspend fun createInput(coroutineContext: CoroutineContext): SeekableInput = error("not read in this test")
+                    override fun close() {}
+                }
+            }
+    }
+
+    @Test
+    fun `a paused local file is reloaded in place after every surface timeout`() = runTest {
+        val case = createCase(resolver = FileMediaResolver)
+        loadAndPlay(case)
+        case.player.pause()
+        advanceUntilIdle()
+
+        repeat(3) {
+            val opens = case.player.openCallCount
+            val error = detachTimeout()
+            case.player.injectError(error)
+            runCurrent()
+            assertTrue(case.recovery.recover(failure(error), case.media))
+            advanceUntilIdle()
+
+            assertEquals(opens + 1, case.player.openCallCount)
+            assertEquals(315_000L, case.player.currentPositionMillis.value)
+            assertFalse(case.player.state.value.playWhenReady)
+        }
+        assertEquals(case.media, case.state.mediaSelectorFlow.filterNotNull().first().selected.value)
+        case.scope.cancel()
+    }
+
+    @Test
+    fun `a link is not reloaded after a surface timeout because the player reopens it`() = runTest {
+        val case = createCase()
+        loadAndPlay(case)
+        val opens = case.player.openCallCount
+
+        val error = detachTimeout()
+        case.player.injectError(error)
+        runCurrent()
+        assertTrue(case.recovery.recover(failure(error), case.media))
+        advanceUntilIdle()
+
+        assertEquals(opens, case.player.openCallCount)
         case.scope.cancel()
     }
 

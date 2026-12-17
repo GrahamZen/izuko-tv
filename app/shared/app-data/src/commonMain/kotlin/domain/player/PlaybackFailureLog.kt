@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import me.him188.ani.app.domain.media.player.data.MediaDataProvider
 import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
 import me.him188.ani.app.domain.media.resolver.MediaResolver
+import me.him188.ani.app.platform.PlaybackTrace
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.utils.platform.currentTimeMillis
@@ -71,7 +72,26 @@ object PlaybackFailureLog {
         val stackTrace: String?,
         /** 视频时长 (毫秒), 只在 [Reason.TOO_SHORT] 时有. */
         val mediaDurationMillis: Long? = null,
-    )
+        /** 出错前播放器与画面的经过 (见 [PlaybackTrace]), 旧的在前. */
+        private val eventsBefore: List<PlaybackTrace.Event> = emptyList(),
+    ) {
+        /**
+         * 出错前后的经过: 出错前最近的 [EVENTS_BEFORE] 条, 加上之后 [EVENTS_AFTER_MILLIS] 内还留着的 (比如解码器过了几秒才释放完).
+         * 几条带着同一份调用栈的 (一直卡在一处) 只在最后一条上留着, 免得占满反馈的字数.
+         */
+        fun events(recent: List<PlaybackTrace.Event> = PlaybackTrace.recent()): List<PlaybackTrace.Event> {
+            val last = eventsBefore.lastOrNull()
+            // 按对象认: 同一毫秒里可能有几条. 已经滚动掉了就按时间
+            val after = if (last in recent) recent.drop(recent.indexOf(last) + 1) else recent.filter { it.timeMillis > timeMillis }
+            val all = eventsBefore + after.filter { it.timeMillis <= timeMillis + EVENTS_AFTER_MILLIS }.take(EVENTS_AFTER)
+            val stacks = mutableSetOf<String>()
+            return all.asReversed().map { event ->
+                val stack = event.text.substringAfter('\n', "")
+                if (stack.isEmpty() || stacks.add(stack)) event
+                else PlaybackTrace.Event(event.timeMillis, event.text.substringBefore('\n') + " (same stack as a later event)")
+            }.asReversed()
+        }
+    }
 
     class Report(val subjectId: Int, val episodeId: Int, val entries: List<Entry>)
 
@@ -124,6 +144,7 @@ object PlaybackFailureLog {
             causes = error?.let(::causeLines).orEmpty(),
             stackTrace = error?.let { redact(it.stackTraceToString()).take(MAX_STACK_CHARS) },
             mediaDurationMillis = mediaDurationMillis,
+            eventsBefore = PlaybackTrace.recent().takeLast(EVENTS_BEFORE),
         )
         synchronized(lock) {
             val report = _report.value
@@ -187,6 +208,9 @@ object PlaybackFailureLog {
     private val URL_IN_TEXT = Regex("""\bhttps?://(?:[^@/?#\s]*@)?([^/?#:\s"]+)""")
 
     private const val MAX_ENTRIES = 30
+    private const val EVENTS_BEFORE = 20
+    private const val EVENTS_AFTER = 10
+    private const val EVENTS_AFTER_MILLIS = 60_000L
     private const val MAX_CAUSE_DEPTH = 8
     private const val MAX_MESSAGE_CHARS = 500
     private const val MAX_STACK_CHARS = 12_000
