@@ -66,6 +66,11 @@ data class MediaCacheMetadata(
      */
     val paused: Boolean = false,
 
+    /**
+     * 这部作品的正片集数, 不知道为 0. 没写集数的 BT 整包建缓存、恢复缓存时照它核对种子里的视频够不够.
+     */
+    val mainEpisodeCount: Int = 0,
+
     @Transient @Suppress("unused") private val _primaryConstructorMarker: Byte = 0, // avoid compiler error
 ) {
     constructor(

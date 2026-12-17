@@ -57,7 +57,8 @@ class AddDownloadUseCaseTest {
         val storage = DownloadTestStorage().apply {
             create = { actualMedia, actualMetadata, episodeMetadata ->
                 assertSame(media, actualMedia)
-                assertEquals(metadata, actualMetadata)
+                // 正片集数照条目记上: 没写集数的 BT 整包照它核对种子里的视频够不够
+                assertEquals(metadata.copy(mainEpisodeCount = subject.totalEpisodes), actualMetadata)
                 assertEquals(episode.toEpisodeMetadata(), episodeMetadata)
                 persisted = true
                 cache

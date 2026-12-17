@@ -380,10 +380,11 @@ class EpisodeFetchSelectPlayState(
                         // `filterNotNull()` is needed. Even when media is unselect, we should not stop the player.
                         fetchSelect.mediaSelector.selected.filterNotNull().collectLatest { media ->
                             PlayTimeline.mark("t_sel_got")
-                            val episodeInfo = episodeSession.infoBundleFlow
+                            val infoBundle = episodeSession.infoBundleFlow
                                 .filterNotNull()
                                 .first()
-                                .episodeInfo
+                            val episodeInfo = infoBundle.episodeInfo
+                            val episodeMetadata = episodeInfo.toEpisodeMetadata(infoBundle.subjectInfo.totalEpisodes)
 
                             if (!playerSession.isPlayingFine(media)) {
                                 callOnBeforeLoadMedia(episodeSession)
@@ -391,7 +392,7 @@ class EpisodeFetchSelectPlayState(
                                 val startPositionMillis = extensionManager.startPositionMillis(episodeInfo.episodeId) ?: 0L
                                 PlayTimeline.mark("t_start_pos")
                                 playerSession.loadMedia(
-                                    media, episodeInfo.toEpisodeMetadata(), startPositionMillis,
+                                    media, episodeMetadata, startPositionMillis,
                                     // 在后台换源时旧的接着放, 换下来那一刻再问一次
                                     positionAtHandover = { extensionManager.startPositionMillis(episodeInfo.episodeId) },
                                 )
@@ -409,7 +410,7 @@ class EpisodeFetchSelectPlayState(
                                 // 先让记忆进度的扩展知道这次要回到哪里, 再装: 从这个位置打开, 开播时它据此确认已经回到这里
                                 onReloadMedia(episodeInfo.episodeId, positionMillis)
                                 playerSession.loadMedia(
-                                    media, episodeInfo.toEpisodeMetadata(), positionMillis, request.playWhenReady,
+                                    media, episodeMetadata, positionMillis, request.playWhenReady,
                                     // 地址被拒时在后台重新解析, 旧的接着放 (见 PlaybackHandover), 换下来那一刻再问一次
                                     positionAtHandover = { extensionManager.startPositionMillis(episodeInfo.episodeId) },
                                 )
