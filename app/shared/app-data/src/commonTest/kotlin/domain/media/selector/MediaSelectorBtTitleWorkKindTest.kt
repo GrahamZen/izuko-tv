@@ -41,6 +41,20 @@ class MediaSelectorBtTitleWorkKindTest {
     }
 
     @Test
+    fun `theatrical compilations are movies`() {
+        for (title in listOf(
+            "[7³ACG] 剧场总集篇 孤独摇滚！Re:Re:/Bocchi the Rock Re Re 2024 [简繁字幕] BDrip 1080p AV1 OPUS 2.0",
+            "[DBD-Raws][孤独摇滚！剧场总集篇/Gekijou Soushuuhen Bocchi the Rock!][正片+SP][1080P][BDRip][HEVC-10bit][FLAC+AC3][MKV](劇場総集編ぼっち・ざ・ろっく!)",
+            "[字幕组] 劇場總集篇 孤獨搖滾！ Re: [BDRip][1080p]",
+            "[Group] Gekijou Soushuuhen Bocchi the Rock! Re: [BD 1080p]",
+        )) assertEquals(setOf(WorkKind.MOVIE), BtTitleRules.workKindsOf(title), title)
+        // 跟正片放在一起的合集不算; 没写剧场的总集篇可能是 TV 里的一集, 「迷你动画剧场」也不是剧场版
+        assertEquals(emptySet(), BtTitleRules.workKindsOf("[字幕组] 孤独摇滚！ TV+剧场总集篇 [01-12][1080P]"))
+        assertEquals(emptySet(), BtTitleRules.workKindsOf("[字幕组] 孤独摇滚！ 总集篇 [06.5][1080P]"))
+        assertEquals(emptySet(), BtTitleRules.workKindsOf("[字幕组] 黑暗召唤师在地下恋爱中 迷你动画剧场 [01][1080P]"))
+    }
+
+    @Test
     fun `packs bundling other kinds with the series name none`() {
         assertEquals(emptySet(), BtTitleRules.workKindsOf("[FFF] DATE A LIVE [BD][1080p-FLAC] 约会大作战 第一季 含OVA [内封英文字幕]"))
         assertEquals(emptySet(), BtTitleRules.workKindsOf("【日漫】约会大作战 全5季+剧场版+外传 简日双语 爱恋字幕组 1080P"))
@@ -80,6 +94,16 @@ class MediaSelectorBtTitleWorkKindTest {
         assertEquals("excluded SubjectNameMismatch", describe(movie))
         assertEquals("excluded SubjectNameMismatch", describe(movieByGroup))
         assertEquals("excluded SubjectNameMismatch", describe(ova))
+    }
+
+    @Test
+    fun `theatrical compilations are not episodes of the TV series`() = runSimpleMediaSelectorTestSuite {
+        initSubject("孤独摇滚！", episodes = 12)
+        val compilation = bt("[7³ACG] 剧场总集篇 孤独摇滚！Re:Re:/Bocchi the Rock Re Re 2024 [简繁字幕] BDrip 1080p AV1 OPUS 2.0", EpisodeRange.range(EpisodeSort(1), EpisodeSort(12)))
+        val plain = bt("[喵萌奶茶屋] 孤独摇滚！ [01][1080P][简体]")
+
+        assertEquals("excluded SubjectNameMismatch", describe(compilation))
+        assertEquals(true, describe(plain).startsWith("included"), describe(plain))
     }
 
     @Test
