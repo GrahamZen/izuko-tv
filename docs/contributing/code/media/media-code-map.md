@@ -195,8 +195,8 @@
     画面离开时解码器挂在占位输出面上坏了（`OffScreenDecoderException`，有的联发科电视切过去约一秒就坏），由 `isDecoderPreempted` 认出，
     `PlaybackFailureRecovery` 按出错前的进度原地重装同一资源一次、不拉黑；出错前暂停着就重装完照样停着。
     （播放器一进入出错状态就把进度清零、播放意图清成不播，所以进度与播放意图要在出错前记下。）
-    解码器在占位输出面上坏过的设备记在本机（`OffScreenDecoderFault`，按系统版本记）：之后画面一离开就释放解码器
-    （同 `VideoDecoderParking` 的停放），回来再建，seek 到离当前位置差 1 毫秒处从关键帧解起（seek 到当前位置会被 media3 当成不用做，暂停时就是这样）；别的设备照旧留着解码器，回来马上有画面，内存紧时才释放。
+    解码器在占位输出面上坏过的设备记在本机（`OffScreenDecoderFault`，按系统版本记；被系统收回的不算）：之后画面一离开就释放解码器
+    （同 `VideoDecoderParking` 的停放）——先切到占位输出面让主线程的等待结束，下一轮渲染再释放，释放要好几秒也不会等到超时，回来时先 seek 到离当前位置差 1 毫秒处再建，从关键帧解起（刚建好就被 seek 冲刷的话，有的联发科解码器从此不出帧；seek 到当前位置会被 media3 当成不用做，暂停时就是这样）；别的设备照旧留着解码器，回来马上有画面，内存紧时才释放。
     播放失败后怎么办的完整判断见[播放失败与重试](playback-recovery.md)；数据源确认正在播的接不上了时，旧的接着放缓冲、新的在后台装好再换下来
     （`PlaybackHandover`，同一篇「确认接不上时换源」）。
     mkv 最后 1 MiB 内的解析错误当作文件读完（`MkvTailTolerantExtractor`，建 `DefaultMediaSourceFactory` 时包在 mkv 提取器外）：

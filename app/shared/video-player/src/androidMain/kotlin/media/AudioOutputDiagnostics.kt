@@ -115,7 +115,7 @@ internal class AudioOutputDiagnostics(
         "media volume ${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}$muted"
     }.getOrElse { "media volume unknown" }
 
-    private companion object {
+    internal companion object {
         private val logger = logger<AudioOutputDiagnostics>()
 
         /** 设备型号每个进程只记一次. */
