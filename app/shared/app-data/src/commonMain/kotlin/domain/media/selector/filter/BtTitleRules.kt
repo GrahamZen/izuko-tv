@@ -47,6 +47,6 @@ internal object BtTitleRules {
 
     private val COLLECTION = Regex("""合集|全集|全季|系列|全\s*[0-9一二三四五六七八九十]+\s*[季部]|[0-9]\s*[-~～至]\s*[0-9]+\s*季""")
 
-    private const val KINDS = """(?:剧场版|劇場版|外传|外傳|OVA|OAD)"""
+    private const val KINDS = """(?:剧场版|劇場版|(?:剧场|劇場)[总總総]集[篇编編]|外传|外傳|OVA|OAD)"""
     private val KIND_JOINED = Regex("""(?:[+＋&＆]|含|附)\s*$KINDS|$KINDS\s*[+＋&＆]""", RegexOption.IGNORE_CASE)
 }

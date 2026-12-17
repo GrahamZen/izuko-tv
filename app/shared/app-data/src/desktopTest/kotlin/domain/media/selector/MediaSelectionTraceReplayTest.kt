@@ -115,11 +115,11 @@ class MediaSelectionTraceReplayTest {
         replay("fresh-bocchi-01", Scenario.ExactBeforeFuzzy)
 
     @Test
-    fun `recorded fuzzy candidates wait until the fifteen second boundary behind a rate limited source`() =
+    fun `recorded theatrical compilations are not taken for the episode behind a rate limited source`() =
         replay("fresh-bocchi-01", Scenario.FuzzyOnly)
 
     @Test
-    fun `recorded fuzzy candidates are selected once every source finishes`() =
+    fun `recorded theatrical compilations are not taken for the episode once every source finishes`() =
         replay("fresh-bocchi-01", Scenario.FuzzyFinished)
 
     @Test
@@ -269,20 +269,28 @@ class MediaSelectionTraceReplayTest {
                 settings = if (scenario == Scenario.FastDisabled) frame.settings.copy(fastSelectWebKind = false) else frame.settings,
             )
         }
+        val replayed = MediaSelectionTrace(
+            capturedAt = trace.capturedAt, applicationVersion = trace.applicationVersion,
+            acquisition = trace.acquisition, durationMillis = trace.durationMillis, searchCacheCleared = trace.searchCacheCleared,
+            request = trace.request,
+            preferredSourceId = if (scenario == Scenario.PreferredXifan) xifan else trace.preferredSourceId,
+            sources = indexes.map { trace.sources[it] }, frames = frames,
+        )
+        // 只剩剧场总集篇的候选 (片名带「剧场总集篇」, 照作品类型是剧场版): TV 版的这一集不选它, 第 15 秒与各源都查完时都不选.
+        // 模糊候选等到第 15 秒、各源查完就选的时机见 MediaAutoSelectorWebTest
+        if (scenario == Scenario.FuzzyOnly || scenario == Scenario.FuzzyFinished) {
+            return case.copy(expectedMediaId = null, expectedSourceName = null) to replayed
+        }
         val expected = frames.last().sources.flatMap { it.results }.single { media ->
             when (scenario) {
                 Scenario.PreferredXifan -> media.mediaSourceId == xifan && media.properties.subjectName == "孤独摇滚！"
                 Scenario.ExactBeforeFuzzy -> media.properties.subjectName == "孤独摇滚！"
-                Scenario.FuzzyOnly, Scenario.FuzzyFinished ->
-                    media.properties.subjectName == "剧场总集篇孤独摇滚！ Re:" && media.properties.alliance == "播放Ⅱ"
                 Scenario.FastDisabled -> media.mediaId == case.expectedMediaId
-                Scenario.Recorded -> error("Handled above")
+                Scenario.Recorded, Scenario.FuzzyOnly, Scenario.FuzzyFinished -> error("Handled above")
             }
         }
         val expectedAt = when (scenario) {
             Scenario.ExactBeforeFuzzy -> 5_000L
-            Scenario.FuzzyOnly -> 15_000L
-            Scenario.FuzzyFinished -> frames.first { frame -> frame.sources.single().state == "Succeed" }.elapsedMillis
             // 记住的源还在查, 交出这条精确匹配时就选它 (不等它查完, 也不选别的源更早的)
             Scenario.PreferredXifan -> frames.first { frame -> frame.sources.any { it.id == xifan && it.results.any { r -> r.mediaId == expected.mediaId } } }.elapsedMillis
             else -> frames.first { frame -> frame.sources.any { it.id == xifan && it.state == "Succeed" } }.elapsedMillis
@@ -290,21 +298,14 @@ class MediaSelectionTraceReplayTest {
         val expectedName = trace.sources.single { it.id == expected.mediaSourceId }.name
         val expectedTier = when (scenario) {
             Scenario.ExactBeforeFuzzy -> 6
-            Scenario.PreferredXifan, Scenario.FuzzyOnly, Scenario.FuzzyFinished -> 1
+            Scenario.PreferredXifan -> 1
             else -> 0
         }
         return case.copy(
             expectedMediaId = expected.mediaId, expectedSourceName = expectedName,
             earliestMillis = expectedAt, latestMillis = expectedAt,
-            expectedMatch = if (scenario == Scenario.FuzzyOnly || scenario == Scenario.FuzzyFinished) "FUZZY" else "EXACT",
             expectedTier = expectedTier,
-        ) to MediaSelectionTrace(
-            capturedAt = trace.capturedAt, applicationVersion = trace.applicationVersion,
-            acquisition = trace.acquisition, durationMillis = trace.durationMillis, searchCacheCleared = trace.searchCacheCleared,
-            request = trace.request,
-            preferredSourceId = if (scenario == Scenario.PreferredXifan) xifan else trace.preferredSourceId,
-            sources = indexes.map { trace.sources[it] }, frames = frames,
-        )
+        ) to replayed
     }
 
     private fun resource(name: String): String = checkNotNull(javaClass.getResourceAsStream("/media-selector-traces/$name")) {

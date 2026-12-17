@@ -52,12 +52,16 @@ object WorkKinds {
     /** 合集的名字 (「TV+剧场版」「1-4季全」「XX 系列合集」): 写着剧场版也可能装着正片. */
     fun isCollectionName(name: String): Boolean = COLLECTION.containsMatchIn(name)
 
-    private val MOVIE_MARKER = Regex("""剧场版|劇場版|电影版|電影版|映画|gekijou-?ban|(?<![A-Za-z])movie(?![A-Za-z])""", RegexOption.IGNORE_CASE)
+    /** 剧场上映的总集篇 (「剧场总集篇 孤独摇滚！ Re:Re:」「劇場総集編」) 名字里不写「剧场版」, 也是剧场版; 只写「总集篇」的可能是 TV 里的一集, 不算 */
+    private val MOVIE_MARKER = Regex(
+        """剧场版|劇場版|电影版|電影版|映画|(?:剧场|劇場)[总總総]集[篇编編]|gekijou-?ban|gekijou[ -]?soushuuhen|(?<![A-Za-z])movie(?![A-Za-z])""",
+        RegexOption.IGNORE_CASE,
+    )
     private val SPIN_OFF_MARKER = Regex("""外传|外傳|(?<![A-Za-z])gaiden(?![A-Za-z])""", RegexOption.IGNORE_CASE)
     private val OVA_MARKER = Regex("""(?<![A-Za-z])(?:OVA|OAD)(?![A-Za-z])""", RegexOption.IGNORE_CASE)
     private val OBFUSCATION = Regex("""(?<=\p{L})[丨｜](?=\p{L})""")
     /** 下面几个正则能匹配上时标题 (转成小写后) 里一定有的字: 没有就不用跑正则 */
-    private val MOVIE_WORDS = listOf("剧场版", "劇場版", "电影版", "電影版", "映画", "gekijou", "movie")
+    private val MOVIE_WORDS = listOf("剧场", "劇場", "电影版", "電影版", "映画", "gekijou", "movie")
     private val SPIN_OFF_WORDS = listOf("外传", "外傳", "gaiden")
     private val OVA_WORDS = listOf("ova", "oad")
     private val COLLECTION = Regex("""合集|全集|全季|系列|[+＋&＆]|附|\d\s*[-~～至]\s*\d""")
