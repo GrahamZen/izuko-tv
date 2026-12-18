@@ -311,7 +311,7 @@ class MediaSelectorFilterSortAlgorithm {
             return include() // 本地缓存总是要显示
         }
 
-        if (episodeMatch != null && isPublishedLongBeforeAiring(media.publishedTime, context.episodeInfo?.airDate)) {
+        if (episodeMatch != null && isPublishedLongBeforeAiring(media.publishedTime, context.episodeInfo?.airDate, context.subjectInfo?.airDate)) {
             return exclude(MediaExclusionReason.PublishedBeforeAiring)
         }
 
