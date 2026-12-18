@@ -85,4 +85,19 @@ class MediaSelectorPublishedBeforeAiringTest {
         assertFalse(isPublishedLongBeforeAiring(relativeToAiring((-6).days), airDate))
         assertTrue(isPublishedLongBeforeAiring(relativeToAiring((-8).days), airDate))
     }
+
+    @Test
+    fun `a resource from after the premiere is not from an earlier season however early it is`() {
+        // 这一集 bangumi 上 12 月才播, 平台 10 月首播时一次放完: 首播以后发的都可能是它
+        val episode = PackedDate(2026, 12, 10)
+        val premiere = PackedDate(2026, 10, 8)
+        fun at(year: Int, month: Int, day: Int) = LocalDate(year, month, day).atStartOfDayIn(UTC9).toEpochMilliseconds()
+        assertFalse(isPublishedLongBeforeAiring(at(2026, 10, 23), episode, premiere))
+        assertTrue(isPublishedLongBeforeAiring(at(2026, 10, 23), episode), "不知道首播日期的只看这一集")
+        // 上一季紧挨着这一季首播收尾的同号集、老番照样排除
+        assertTrue(isPublishedLongBeforeAiring(at(2026, 10, 5), episode, premiere))
+        assertTrue(isPublishedLongBeforeAiring(at(2019, 3, 9), episode, premiere))
+        // 第 1 集提前几天上线的先行配信照旧不排除
+        assertFalse(isPublishedLongBeforeAiring(at(2026, 10, 2), premiere, premiere))
+    }
 }
