@@ -18,7 +18,7 @@ import me.him188.ani.app.ui.foundation.tv.tvPosterWallToneGate
 
 /**
  * hero 舞台: 原生海报墙 hero 态里「显示什么、透明到什么程度」的那一份, 网格页 ([TvNativeGridPageView]) 与行式海报墙 ([TvNativeRowWallView],
- * 探索页、追番页「追更」) 共用. 摆在哪里、卡片怎么挪由宿主管 —— 视图由宿主加进自己、量、排, 本类不碰布局.
+ * 探索页) 各建一份. 摆在哪里、卡片怎么挪由宿主管 —— 视图由宿主加进自己、量、排, 本类不碰布局.
  *
  * - [backdrop]: 背景图 (贴右上角那张); [heroText]: hero 文字 (标题、简介等, 宿主装进自己的文字块里);
  * - [wallBackdrop]: 整屏背景, 画在宿主最底下 ([enableWallBackdrop] 建). 新番时间表的卡片墙常铺; 开了 [heroBlur] 的 hero 态铺聚焦那部的模糊版;
@@ -55,6 +55,9 @@ internal class TvNativeHeroStage(
 
         /** 对焦到位, 这就进第 [index] 张的详情页. */
         fun onOpened(index: Int)
+
+        /** 整屏背景最上面露着的那张换了 (新图解好、淡入了). */
+        fun onWallBackdropShown() {}
     }
 
     val backdrop = TvNativeBackdropView(hostView.context, sketch, scope)
@@ -172,7 +175,10 @@ internal class TvNativeHeroStage(
         wallBackdrop ?: TvNativeWallBackdropView(hostView.context, sketch, scope).also { view ->
             view.composeRoot = composeRoot
             view.onSharpReady = { wallFocus.onSharpReady() }
-            view.onShownChanged = { heroText.logoBackdropChanged() }
+            view.onShownChanged = {
+                heroText.logoBackdropChanged()
+                host.onWallBackdropShown()
+            }
             hostView.addView(view, 0)
             wallBackdrop = view
         }

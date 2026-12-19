@@ -32,6 +32,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.data.models.preference.TvPlayerChromeItem
 import me.him188.ani.app.data.models.preference.TvPlayerChromePresets
+import me.him188.ani.app.ui.downloads.TvSubscribeTab
+import me.him188.ani.app.ui.downloads.TvSubscribeTabOrderPage
 import me.him188.ani.app.ui.foundation.TvPageAdjustAction
 import me.him188.ani.app.ui.foundation.TvPageAdjustActions
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
@@ -78,11 +80,10 @@ sealed interface TvAdjustWindow {
     ) : TvAdjustWindow
 
     /**
-     * 追番页标签顺序; [focused] / [focusedProgress] = 进页焦点落在哪个分类 / 落在「追更」上 (长按它进来的; 不拿起). [onClosed] 带着改没改.
+     * 追番页标签顺序; [focused] = 进页焦点落在哪个分类 (长按它进来的; 不拿起). [onClosed] 带着改没改.
      */
     class TabOrder(
         val focused: UnifiedCollectionType?,
-        val focusedProgress: Boolean = false,
         val onClosed: (changed: Boolean) -> Unit = {},
     ) : TvAdjustWindow
 
@@ -95,6 +96,12 @@ sealed interface TvAdjustWindow {
         val onClosed: (committed: TvPlayerChromePresets?) -> Unit = {},
     ) : TvAdjustWindow
 }
+
+/** 订阅页标签顺序 (订阅页的几格只在本模块里认, 窗口也只在本模块里开); [focused] = 进页焦点落在哪一格 (长按它进来的; 不拿起). [onClosed] 带着改没改. */
+internal class TvSubscribeTabOrderWindow(
+    val focused: TvSubscribeTab?,
+    val onClosed: (changed: Boolean) -> Unit = {},
+) : TvAdjustWindow
 
 val LocalTvAdjustWindows: ProvidableCompositionLocal<TvAdjustWindows?> = staticCompositionLocalOf { null }
 
@@ -135,7 +142,15 @@ fun TvAdjustWindowHost(windows: TvAdjustWindows) {
                                 window.onClosed(committed != null)
                             },
                             initialFocus = window.focused,
-                            initialFocusProgress = window.focusedProgress,
+                            onCommit = { committed = it },
+                        )
+
+                        is TvSubscribeTabOrderWindow -> TvSubscribeTabOrderPage(
+                            onNavigateBack = {
+                                windows.dismiss()
+                                window.onClosed(committed != null)
+                            },
+                            initialFocus = window.focused,
                             onCommit = { committed = it },
                         )
 

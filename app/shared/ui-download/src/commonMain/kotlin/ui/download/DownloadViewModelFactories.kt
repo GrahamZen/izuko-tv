@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.download
 
+import me.him188.ani.app.domain.media.download.supervisor.DownloadSupervisor
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsPresenterFactory
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsViewModel
 import org.koin.core.Koin
@@ -16,7 +17,10 @@ import org.koin.mp.KoinPlatform
 
 fun createDownloadManagementViewModel(): DownloadManagementViewModel {
     val koin = KoinPlatform.getKoin()
-    return DownloadManagementViewModel(koin.get(), koin.get(), koin.get(), koin.get(), subjectDownloadsPresenterFactory(koin))
+    return DownloadManagementViewModel(
+        koin.get(), koin.get(), koin.get(), koin.get(), subjectDownloadsPresenterFactory(koin),
+        problems = koin.get<DownloadSupervisor>().problems,
+    )
 }
 
 fun createSubjectDownloadsViewModel(subjectId: Int): SubjectDownloadsViewModel {
@@ -27,4 +31,5 @@ fun createSubjectDownloadsViewModel(subjectId: Int): SubjectDownloadsViewModel {
 private fun subjectDownloadsPresenterFactory(koin: Koin) = SubjectDownloadsPresenterFactory(
     koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get(),
     koin.get(), koin.get(), koin.get(),
+    problems = koin.get<DownloadSupervisor>().problems,
 )

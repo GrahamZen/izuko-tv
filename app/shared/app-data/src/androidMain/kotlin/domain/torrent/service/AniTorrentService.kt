@@ -171,6 +171,7 @@ sealed class AniTorrentService : LifecycleService() {
         val stopping = intent?.getBooleanExtra(INTENT_STOP_EXTRA, false) == true
         TorrentServiceLogging.afterConfigured(scope) { logger.info { "onStartCommand: startId=$startId, flags=$flags, stop=$stopping" } }
         if (intent != null && stopping) {
+            if (intent.getBooleanExtra(INTENT_STOP_BY_USER_EXTRA, false)) TorrentServiceUserStop(this).mark()
             // 冷启动的那几秒里可能还排着一次 startForegroundService (系统等它调 startForeground, 有死线): 先满足它再停,
             // 不然停的那一刻系统以「没等到 startForeground」把服务进程杀掉 (RemoteServiceException)
             notification.createNotification(this)
@@ -281,6 +282,9 @@ sealed class AniTorrentService : LifecycleService() {
         const val INTENT_STARTUP_EXTRA = "success"
 
         const val INTENT_STOP_EXTRA = "stopService"
+
+        /** 同 [INTENT_STOP_EXTRA], 是用户在通知里按的停止 (见 [TorrentServiceUserStop]) */
+        const val INTENT_STOP_BY_USER_EXTRA = "stopServiceByUser"
 
         const val INTENT_BACKGROUND_TIMEOUT = "me.him188.ani.android.ANI_TORRENT_SERVICE_BACKGROUND_TIMEOUT"
 

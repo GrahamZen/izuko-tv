@@ -39,6 +39,7 @@ import me.him188.ani.datasources.api.source.MediaSourceConfig
 import me.him188.ani.datasources.api.source.MediaSourceFactory
 import me.him188.ani.datasources.api.source.MediaSourceInfo
 import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.datasources.api.source.SiteWideFeedMediaSource
 import me.him188.ani.datasources.api.source.toOnlineMedia
 import me.him188.ani.datasources.api.topic.FileSize.Companion.Zero
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
@@ -135,10 +136,12 @@ abstract class AbstractMikanMediaSource(
     baseUrl: String,
     private val indexCacheProvider: MikanIndexCacheProvider,
     private val client: ScopedHttpClient,
-) : HttpMediaSource() {
+) : HttpMediaSource(), SiteWideFeedMediaSource {
     override val kind: MediaSourceKind get() = MediaSourceKind.BitTorrent
 
     private val baseUrl = baseUrl.removeSuffix("/")
+
+    override val siteWideFeedUrl: String get() = "$baseUrl/RSS/Classic"
 
     override suspend fun checkConnection(): ConnectionStatus {
         return try {

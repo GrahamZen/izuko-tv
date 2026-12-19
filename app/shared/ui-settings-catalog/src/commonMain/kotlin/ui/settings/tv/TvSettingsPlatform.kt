@@ -37,6 +37,12 @@ interface TvSettingsPlatform {
     /** 「本版新功能」整页 (盖在设置页上); null = 没有. */
     val whatsNewPage: (@Composable (dismiss: () -> Unit) -> Unit)? get() = null
 
+    /** 导入收藏的列表 (「导入收藏」, 盖在设置页上, 订上或关掉都回设置); null = 没有. */
+    val subscribeImport: (@Composable (dismiss: () -> Unit) -> Unit)? get() = null
+
+    /** 订阅的版本偏好弹窗 (「版本偏好」, 盖在设置页上, 改了当场存, 关掉回设置); null = 没有. */
+    val subscribePrefs: (@Composable (dismiss: () -> Unit) -> Unit)? get() = null
+
     /** 打开选人页 (切换用户, 见多用户); null = 没有. */
     val showProfilePicker: (() -> Unit)? get() = null
 

@@ -14,17 +14,24 @@ import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
+import me.him188.ani.app.ui.foundation.widgets.aniGlassButtonColor
+import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
 import me.him188.ani.app.ui.foundation.widgets.aniPanelItemColor
 
 /**
  * 弹窗面板里原生视图共用的配色 (ARGB) 与触屏, 由 [rememberTvNativePanelStyle] 按主题取; 面板自己的样式带着它, 尺寸与字另记.
- * - 字: 正文色 [onSurface]、淡一档 [onSurfaceVariant]、主色 [primary]、出错的红 [error]、描边两档 [outline] / [outlineVariant];
+ * - 字: 正文色 [onSurface]、淡一档 [onSurfaceVariant]、主色 [primary] 与压在它上面的字 [onPrimary]、出错的红 [error] 与压在它上面的字
+ *   [onError]、描边两档 [outline] / [outlineVariant];
  * - 示焦: 聚焦的实底 [focusBg] 与字 [focusFg] ([touch] 时不画聚焦); 行与按钮平时的淡底 [itemBg] (随面板: 玻璃面板是玻璃的格子色);
  *   选中 (右栏说的是它) 的底 [selectedBg] 与字 [selectedFg]; 触屏按下时罩的一层 [pressedOverlay];
+ * - 弹窗的动作按钮 (同 AniFocusActionButton): 没聚焦时的玻璃底 [buttonBg] 与那圈细描边 [buttonEdge] ([buttonEdgePx] 宽);
  * - 二维码的底与码 [qr]、进度条的轨道 [progressTrack].
  */
 @Immutable
@@ -33,7 +40,9 @@ internal data class TvNativePanelStyle(
     val onSurface: Int,
     val onSurfaceVariant: Int,
     val primary: Int,
+    val onPrimary: Int,
     val error: Int,
+    val onError: Int,
     val outline: Int,
     val outlineVariant: Int,
     val focusBg: Int,
@@ -42,6 +51,9 @@ internal data class TvNativePanelStyle(
     val selectedBg: Int,
     val selectedFg: Int,
     val pressedOverlay: Int,
+    val buttonBg: Int,
+    val buttonEdge: Int,
+    val buttonEdgePx: Float,
     val qr: TvNativeQrColors,
     val progressTrack: Int,
 )
@@ -55,13 +67,18 @@ internal fun rememberTvNativePanelStyle(): TvNativePanelStyle {
     val focusFg = aniFocusContentColor()
     val itemBg = aniPanelItemColor(colors.surfaceContainerHighest)
     val track = ProgressIndicatorDefaults.linearTrackColor
-    return remember(colors, touch, focusBg, focusFg, itemBg, track) {
+    val buttonBg = aniGlassButtonColor()
+    val edge = aniGlassEdge()
+    val density = LocalDensity.current
+    return remember(colors, touch, focusBg, focusFg, itemBg, track, buttonBg, edge, density) {
         TvNativePanelStyle(
             touch = touch,
             onSurface = colors.onSurface.toArgb(),
             onSurfaceVariant = colors.onSurfaceVariant.toArgb(),
             primary = colors.primary.toArgb(),
+            onPrimary = colors.onPrimary.toArgb(),
             error = colors.error.toArgb(),
+            onError = colors.onError.toArgb(),
             outline = colors.outline.toArgb(),
             outlineVariant = colors.outlineVariant.toArgb(),
             focusBg = focusBg.toArgb(),
@@ -70,6 +87,9 @@ internal fun rememberTvNativePanelStyle(): TvNativePanelStyle {
             selectedBg = colors.secondaryContainer.toArgb(),
             selectedFg = colors.onSecondaryContainer.toArgb(),
             pressedOverlay = colors.onSurface.copy(alpha = TV_NATIVE_PANEL_PRESSED_ALPHA).toArgb(),
+            buttonBg = buttonBg.toArgb(),
+            buttonEdge = ((edge.brush as? SolidColor)?.value ?: Color.Transparent).toArgb(),
+            buttonEdgePx = with(density) { edge.width.toPx() },
             qr = tvNativeQrColors(colors),
             progressTrack = track.toArgb(),
         )

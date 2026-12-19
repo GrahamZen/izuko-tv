@@ -60,6 +60,9 @@ class TvBackgroundTaskSlotTest {
     private var cardFocused = false
     private var cardEndFocused = false
     private var opened = 0
+
+    /** 长按打开了一个之后的回调 (面板用它关掉自己) 跑了几次, 跑的那一刻打开过几次 */
+    private val afterOpen = mutableListOf<Int>()
     private var stopped = 0
     private var resumed = 0
 
@@ -94,6 +97,7 @@ class TvBackgroundTaskSlotTest {
                         },
                         onFocusedRowGone = { card.requestFocus() },
                         partModifier = Modifier.focusProperties { down = card },
+                        onOpened = { afterOpen += opened },
                     )
                     // 同面板里的播放卡片: 与格子同宽, 在它正下方; 主体之外右端还有一块能聚焦的 (面板里是关掉会话 / 在后台准备)
                     Row(Modifier.fillMaxWidth().height(80.dp)) {
@@ -135,6 +139,16 @@ class TvBackgroundTaskSlotTest {
         longPressConfirm()
         host.waitUntil("长按打开任务") { opened == 1 }
         assertShown("搬缓存")
+        assertEquals(listOf(1), host.onMain { afterOpen.toList() }, "打开之后接着回调一次 (面板关掉自己)")
+    }
+
+    @Test
+    fun `holding confirm on a task that cannot open does not call back`() {
+        setTasks(import)
+        focusPart(TV_BACKGROUND_TASK_TAG_BODY)
+        longPressConfirm()
+        host.instrumentation.waitForIdleSync()
+        assertEquals(emptyList(), host.onMain { afterOpen.toList() }, "打不开的长按不回调, 面板不关")
     }
 
     @Test

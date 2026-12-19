@@ -30,6 +30,9 @@ import me.him188.ani.app.data.models.preference.UISettings
 import me.him188.ani.app.data.models.preference.UpdateSettings
 import me.him188.ani.app.data.models.preference.VideoResolverSettings
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
+import me.him188.ani.app.domain.subscription.SubscribeConfirms
+import me.him188.ani.app.domain.subscription.SubscribeDefaults
+import me.him188.ani.app.domain.subscription.SubscriptionBindings
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSubscription
@@ -395,6 +398,10 @@ class TvSettingsModelTest {
                 TvNetworkSettingKeys.pikpak to PikPakConfig.Default.copy(enabled = true),
                 TvNetworkSettingKeys.pikpakUsage to PikPakDriveUsagePresentation.Idle,
                 TvNetworkSettingKeys.mediaCache to MediaCacheSettings.Default,
+                subscriptionsEnabledKey to true,
+                subscribeDefaultsKey to SubscribeDefaults(),
+                subscriptionBindingsKey to SubscriptionBindings(),
+                subscribeConfirmsKey to SubscribeConfirms(),
                 TvAboutSettingKeys.openSourceLibraries to TvOpenSourceLibraries(
                     listOf(
                         OpenSourceLibraryInfo(

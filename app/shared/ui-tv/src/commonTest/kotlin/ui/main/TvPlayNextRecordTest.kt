@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.main
 
+import me.him188.ani.app.data.models.preference.TvPlayNextAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -105,5 +106,35 @@ class TvPlayNextRecordTest {
         ) { it == 20L }
 
         assertEquals(mapOf(21L to 201), detection.changes.added)
+    }
+
+    @Test
+    fun `removing a card with the subscribe action unsubscribes only the show on the card`() {
+        // 第二季 (2) 是看完的第一季 (1) 接上来的: 只取消第二季, 第一季照样订阅着
+        assertEquals(TvPlayNextRemoval.Unsubscribe(2), tvPlayNextRemoval(2, TvPlayNextAction.Subscribe))
+        assertEquals(TvPlayNextRemoval.Unsubscribe(5), tvPlayNextRemoval(5, TvPlayNextAction.Subscribe))
+    }
+
+    @Test
+    fun `removing a card with the collection action puts it on hold`() {
+        assertEquals(TvPlayNextRemoval.Hold(2), tvPlayNextRemoval(2, TvPlayNextAction.Doing))
+        assertEquals(TvPlayNextRemoval.Hold(7), tvPlayNextRemoval(7, TvPlayNextAction.Doing))
+    }
+
+    @Test
+    fun `home screen actions change the collection while subscriptions are off`() {
+        assertEquals(TvPlayNextAction.Subscribe, tvPlayNextAction(TvPlayNextAction.Subscribe, subscriptionsOn = true))
+        assertEquals(TvPlayNextAction.Doing, tvPlayNextAction(TvPlayNextAction.Subscribe, subscriptionsOn = false))
+        assertEquals(TvPlayNextAction.Doing, tvPlayNextAction(TvPlayNextAction.Doing, subscriptionsOn = true))
+    }
+
+    @Test
+    fun `a removed card stays hidden until it shows another episode or leaves the row`() {
+        // 移除时: 1 停在分集 11, 2 是进详情页的卡, 3 停在分集 31
+        val dismissed = mapOf(1 to 11, 2 to 0, 3 to 31)
+        // 这一轮: 1 还是那一集 (取消订阅了还在看), 2 有了接着看的一集, 3 不在这一行里了
+        val cards = mapOf(1 to 11, 2 to 21, 4 to 41)
+        assertEquals(mapOf(1 to 11), tvPlayNextStillDismissed(dismissed, cards))
+        assertEquals(emptyMap(), tvPlayNextStillDismissed(emptyMap(), cards))
     }
 }

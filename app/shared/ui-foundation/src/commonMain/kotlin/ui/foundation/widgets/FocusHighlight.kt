@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
@@ -96,7 +98,8 @@ private fun ColorScheme.isDarkScheme(): Boolean = surface.luminance() < 0.5f
  * 提交中不要用可聚焦性挡重复点击: 不可聚焦的按钮会让焦点当场丢在弹窗里 (遥控器上表现为方向键全失效).
  * 传 [loading] 换成转圈, 重复点击由 [onClick] 自己挡; [enabled] 为 false 时照样可聚焦, 只是字变淡、按了不响应.
  *
- * [accentColor] 给表示特殊语义的按钮 (「删除」的红字): 常态与聚焦都用它做字色, 不传就是正文色.
+ * [accentColor] 给表示特殊语义的按钮 (「删除」「取消订阅」的红色): 常态用它做字色, 聚焦时用它做底色、字反白 (同菜单里的删除项),
+ * 不传就是正文色.
  *
  * 焦点请求器 / [androidx.compose.ui.focus.focusProperties] 这类导航配置由调用方经 [modifier] 给.
  */
@@ -113,8 +116,10 @@ fun AniFocusActionButton(
     var focused by remember { mutableStateOf(false) }
     // 触屏上没人按方向键: 弹窗打开时初始焦点落在按钮上也不画聚焦实底 (否则一打开就是一颗亮着的按钮), 按下有涟漪
     val showFocus = focused && !LocalTvTouchInputEnabled.current
+    val accent = accentColor.isSpecified
     val contentColor = when {
-        accentColor.isSpecified -> accentColor
+        showFocus && accent -> colorScheme.contentColorFor(accentColor).takeOrElse { aniFocusContentColor() }
+        accent -> accentColor
         showFocus -> aniFocusContentColor()
         else -> colorScheme.onSurface
     }
@@ -123,7 +128,11 @@ fun AniFocusActionButton(
         modifier = modifier.onFocusChanged { focused = it.isFocused },
         shape = CircleShape,
         // 未聚焦是玻璃按钮 (比面板深 / 浅一档的底 + 细描边, 见 aniGlassButtonColor), 叠在玻璃面板或剧照上都看得出是按钮
-        color = if (showFocus) aniFocusContainerColor() else aniGlassButtonColor(),
+        color = when {
+            showFocus && accent -> accentColor
+            showFocus -> aniFocusContainerColor()
+            else -> aniGlassButtonColor()
+        },
         contentColor = if (enabled) contentColor else contentColor.copy(alpha = DISABLED_ALPHA),
         border = if (showFocus) null else aniGlassEdge(),
     ) {

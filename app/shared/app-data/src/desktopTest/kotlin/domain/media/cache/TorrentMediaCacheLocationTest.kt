@@ -373,6 +373,7 @@ class TorrentMediaCacheLocationTest : AbstractTorrentMediaCacheEngineTest() {
         return result.await()
     }
 
+    // 验收 A52 (订阅的各份都有记录)
     @Test
     fun `the startup sweep keeps the directories of records on external drives`() = runTest {
         locations.connect("usb", usbRoot.toKtPath().inSystem)

@@ -13,12 +13,12 @@ import kotlinx.datetime.TimeZone
 import me.him188.ani.app.domain.media.createTestDefaultMedia
 import me.him188.ani.app.domain.media.createTestMediaProperties
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
+import me.him188.ani.app.domain.media.fetch.SiteCoolingException
 import me.him188.ani.app.domain.media.selector.MatchMetadata
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
 import me.him188.ani.app.domain.media.selector.TestMatchMetadata
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveAuthException
-import me.him188.ani.app.domain.mediasource.rule.SiteIpBlockedException
 import me.him188.ani.app.ui.media.MediaDetailsStrings
 import me.him188.ani.app.ui.mediafetch.MediaPreferenceItemState
 import me.him188.ani.app.ui.mediafetch.MediaSelectorState
@@ -641,6 +641,17 @@ class TvSourcePanelModelTest {
     }
 
     @Test
+    fun `a volume without episode numbers is listed as excluded and can be picked`() {
+        val volume = BtRow(btOther, BtRowExclusion.Reason(MediaExclusionReason.UnknownVolumeEpisodes), false)
+        val input = input(bt = bt(listOf(BtRow(btDmhy, null, false)), listOf(volume)))
+        val shown = buildTvSourcePanel(input, TvSourceNav(railKey = TvSourceRailKeys.BT, showExcluded = true), strings)
+        assertEquals(listOf("bt:" + btGroupKey(btDmhy), "bt:excluded-toggle", "bt:" + btGroupKey(btOther)), shown.right.rows.map { it.id })
+        val row = shown.right.rows.last()
+        assertTrue(row.meta.startsWith("reasonVolumeEpisodesUnknown"), row.meta)
+        assertEquals(TvSourceAction.Play(btOther), row.action)
+    }
+
+    @Test
     fun `rows hidden by the filter get their own count row that opens the filter`() {
         val belowFilter = BtRow(btMikan, BtRowExclusion.BelowPreference, false)
         val excluded = BtRow(btOther, BtRowExclusion.Reason(MediaExclusionReason.MediaWithoutSubtitle), false)
@@ -706,15 +717,15 @@ class TvSourcePanelModelTest {
     }
 
     @Test
-    fun `a source the site blocked says until when instead of retry`() {
+    fun `a source whose site is cooling down says until when`() {
         val blocked = sourceResult(
             "web-c", MediaSourceKind.WEB,
-            MediaSourceFetchState.Failed(SiteIpBlockedException("blocked.example.com", untilMillis = 0), 1),
+            MediaSourceFetchState.Failed(SiteCoolingException("blocked.example.com", untilMillis = 0), 1),
         )
         val input = input(sources = MediaSourceResultListPresentation(sources.list.filter { it.instanceId != "web-c" } + blocked))
         val row = buildTvSourcePanel(input, TvSourceNav(railKey = TvSourceRailKeys.FAILED), strings).right.rows.single()
-        assertTrue(row.meta.startsWith("siteIpBlocked "), row.meta)
-        assertTrue(row.details!!.fields.any { it.value.startsWith("siteIpBlocked ") })
+        assertTrue(row.meta.startsWith("siteCooling "), row.meta)
+        assertTrue(row.details!!.fields.any { it.value.startsWith("siteCooling ") })
     }
 
     @Test
@@ -1197,7 +1208,7 @@ class TvSourcePanelModelTest {
         driveNotLoggedIn = "driveNotLoggedIn",
         driveLoginAction = "driveLoginAction",
         driveLoginHint = "driveLoginHint",
-        siteIpBlocked = "siteIpBlocked %1\$s",
+        siteCooling = "siteCooling %1\$s",
         groupLocal = "groupLocal",
         groupDrive = "groupDrive",
         groupOnline = "groupOnline",
@@ -1231,7 +1242,9 @@ class TvSourcePanelModelTest {
         reasonTitleMismatch = "reasonTitleMismatch",
         reasonCacheNotReady = "reasonCacheNotReady",
         reasonExcludedAlliance = "reasonExcludedAlliance",
+        reasonExcludedTitle = "reasonExcludedTitle",
         reasonPublishedBeforeAiring = "reasonPublishedBeforeAiring",
+        reasonVolumeEpisodesUnknown = "reasonVolumeEpisodesUnknown",
         details = MediaDetailsStrings("e", "c", "ep", "ed", "ced", "unknown", "yue", "chs", "cht", "jp", "en"),
         timeZone = TimeZone.UTC,
     )

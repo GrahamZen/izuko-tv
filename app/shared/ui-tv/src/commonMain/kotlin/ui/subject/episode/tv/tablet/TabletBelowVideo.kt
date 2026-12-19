@@ -77,6 +77,7 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.comment.UIRichText
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.icons.AniIcons
@@ -126,6 +127,8 @@ import me.him188.ani.app.ui.together.TvTogetherEntry
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 /**
  * 视频下面那一块 (分栏与竖屏): 正在看的这一部、这一集, 往下滑.
@@ -278,11 +281,14 @@ internal fun TabletCollectionButton(
         }
         val scope = rememberCoroutineScope()
         val toaster = LocalToaster.current
+        val hereFlow = LocalTvSubscribeFlow.current
         EditCollectionTypeDropDown(
             currentType = presentation.selfCollectionType.takeUnless { rewatch.rewatching },
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            onClick = { scope.launch { state.setSelfCollectionType(it.type)?.let(toaster::showLoadError) } },
+            onClick = { scope.launch { hereFlow.changeCollectionHere(vm.subjectId, "", toaster) { state.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) } },
+            // 第一项「订阅 / 取消订阅」, 同电视播放器的收藏钮
+            leadingItems = { TvSubscribeMenuItem(vm.subjectId, null, onDismissRequest = { expanded = false }) },
             trailingItems = {
                 TvRewatchMenuItem(rewatch, presentation.selfCollectionType, onDismissRequest = { expanded = false })
             },

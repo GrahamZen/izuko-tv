@@ -99,6 +99,9 @@ class TvNativeCardAdapter(
     /** 第 [index] 张是哪个条目 (见 [TvNativeCard.subjectId]); 越界 / 占位 / 没给时 null. */
     fun subjectIdAt(index: Int): Int? = cards.getOrNull(index)?.subjectId
 
+    /** 第 [index] 张的数据; 越界或占位为 null. */
+    fun cardAt(index: Int): TvNativeCard? = cards.getOrNull(index)
+
     /** 换数据. 内容没变就不动 (稳定 id 让持焦的卡原样留着). */
     fun submit(cards: List<TvNativeCard?>, keyOf: (Int) -> Long) {
         if (cards == this.cards) return

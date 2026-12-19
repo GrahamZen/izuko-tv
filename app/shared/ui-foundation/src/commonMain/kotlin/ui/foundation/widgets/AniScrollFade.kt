@@ -125,6 +125,38 @@ fun Modifier.aniVerticalScrollFade(state: LazyListState, fade: Dp = ANI_SCROLL_F
 fun Modifier.aniVerticalScrollFade(state: ScrollState, fade: Dp = ANI_SCROLL_FADE): Modifier =
     aniVerticalScrollFadeByHidden({ state.value.toFloat() }, { (state.maxValue - state.value).toFloat() }, fade)
 
+/**
+ * 横着滚的 [aniVerticalScrollFadeByHidden]: 左边还藏着内容就左边 [fade] 之内渐隐, 右边同理, 渐隐跟着那一边藏着多少滑进来.
+ * 用在一行放不下、横着滚的胶囊上 (订阅弹窗「同系列」那一行); 挂在 horizontalScroll 之前.
+ */
+fun Modifier.aniHorizontalScrollFade(state: ScrollState, fade: Dp = ANI_SCROLL_FADE): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val f = fade.toPx().coerceAtMost(size.width / 2)
+        val startOut = edgeFadeOutside(state.value.toFloat(), f)
+        if (startOut < f) {
+            // 整条往左挪出去 startOut
+            val end = f - startOut
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = -startOut, endX = end),
+                size = Size(end, size.height),
+                blendMode = BlendMode.DstOut,
+            )
+        }
+        val endOut = edgeFadeOutside((state.maxValue - state.value).toFloat(), f)
+        if (endOut < f) {
+            // 整条往右挪出去 endOut
+            val start = size.width - f + endOut
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = start, endX = start + f),
+                topLeft = Offset(start, 0f),
+                size = Size(size.width - start, size.height),
+                blendMode = BlendMode.DstOut,
+            )
+        }
+    }
+
 // 懒加载列表只排了看得见的几项: 首项 (末项) 不在视野里时不知道藏着多少, 当作很多
 private fun LazyGridState.hiddenAbove(): Float = when {
     !canScrollBackward -> 0f

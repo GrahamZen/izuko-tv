@@ -35,6 +35,7 @@ internal data class LibraryPlace(val location: String?, val public: Boolean)
  *
  * @property location 片库所在的位置 (见 MediaCacheLocations), `null` = 内部存储
  * @property public 在公开的片库里; `false` = 应用目录里的片库
+ * @property pathInTorrent 从 BT 缓存搬进来时它在种子里的完整路径 (照说明文件, 见 [LibrarySidecar]); 不是从种子来的、没记的为 `null`
  */
 @Serializable
 internal data class MediaLibraryIndexEntry(
@@ -44,6 +45,7 @@ internal data class MediaLibraryIndexEntry(
     val location: String?,
     val relativePath: String,
     val public: Boolean = true,
+    val pathInTorrent: String? = null,
 ) {
     val place: LibraryPlace get() = LibraryPlace(location, public)
 }

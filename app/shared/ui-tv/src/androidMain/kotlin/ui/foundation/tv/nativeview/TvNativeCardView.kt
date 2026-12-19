@@ -229,6 +229,8 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         )
         style.title.applyTo(title)
         style.subtitle.applyTo(subtitle)
+        // 小字只一行: 折行的话第二行落在番名块外面被裁掉, 截在字中间又没有省略号
+        subtitle.maxLines = 1
         if (style.labelVibrancy) {
             // 字色加在底下的背景上 (见 TvNativeWallStyle.labelVibrancy): 番名块与两行字都不开离屏层, 透明度直接乘在画笔上
             title.setTvVibrancy(true)
@@ -276,6 +278,16 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
     /** 测试用: 封面上此刻显示着的那张图. */
     internal val shownCoverUrl: String? get() = shownCover?.url
 
+    /** 最后一次要的那张解不出来 (完整加载失败): 算有了结果, 不再等它. */
+    private var failedCover: TvNativeCoverKey? = null
+
+    /** 封面有了结果: 最后要的那张已上屏、解不出来, 或这张卡没有封面. 等封面的 (hero 海报的淡开) 看它. */
+    internal val coverReady: Boolean
+        get() = requestedCover == null || requestedCover == shownCover || requestedCover == failedCover
+
+    /** 最后要的那张封面有了结果 (上了屏或解不出来) 时调, 见 [coverReady]. */
+    internal var onCoverSettled: (() -> Unit)? = null
+
     /**
      * 封面上已经是 [card] 那张图, 绑回来不用再请求. 最后一次请求也得是它: 换过别的图 (连走时只查内存那次) 而没上屏的话, 重新挂上窗口时
      * Sketch 会重跑那次请求把封面换走.
@@ -308,7 +320,10 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
             obscureLongEdgePx = if (card.obscure) TV_OBSCURED_COVER_LONG_EDGE_PX else null,
             memoryOnly = memoryOnly,
             onResult = { ok ->
-                if (ok && key == requestedCover) shownCover = key
+                if (key == requestedCover) {
+                    if (ok) shownCover = key else if (!memoryOnly) failedCover = key
+                    if (ok || !memoryOnly) onCoverSettled?.invoke()
+                }
                 onResult?.invoke(ok)
             },
         )
@@ -470,11 +485,17 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         if (gainFocus) TvNativeFocusCues.onCardFocused(this)
     }
 
-    /** 带副标题的卡番名只有一行, 聚焦时放不下就跑马灯 (同 tvOS 聚焦单元里截断的标签); 流畅档不滚. */
+    /**
+     * 带副标题的卡番名与小字各只有一行, 聚焦时放不下的那行跑马灯 (同 tvOS 聚焦单元里截断的标签); 流畅档不滚.
+     * 跑马灯要整行横着排开 (不折行) 才滚得起来; 不跑时照宽折行, 只留一行、末尾省略号.
+     */
     private fun updateMarquee() {
         val run = marquee && isFocused
-        title.ellipsize = if (run) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
-        title.isSelected = run
+        for (line in arrayOf(title, subtitle)) {
+            line.setHorizontallyScrolling(run)
+            line.ellipsize = if (run) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
+            line.isSelected = run
+        }
     }
 
     private fun applyFocus() {

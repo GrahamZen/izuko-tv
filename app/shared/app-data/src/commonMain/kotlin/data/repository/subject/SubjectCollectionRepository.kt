@@ -123,6 +123,9 @@ abstract class SubjectCollectionRepository(
      */
     abstract fun subjectCollectionCountsFlow(): Flow<SubjectCollectionCounts?>
 
+    /** 这一次登录里从服务端取过收藏没有 (见 [CollectionFetchMark]); 订阅的收藏联动照它分「还没同步」与「真没有收藏」 */
+    open val collectionsFetched: Flow<Boolean> get() = flowOf(false)
+
     abstract fun subjectCollectionFlow(subjectId: Int): Flow<SubjectCollectionInfo>
 
     /**
@@ -133,6 +136,12 @@ abstract class SubjectCollectionRepository(
     open suspend fun subjectCollectionOffline(subjectId: Int): SubjectCollectionInfo? = null
 
     /**
+     * 本地库里这几部 (连同分集), **不发请求**, 库一变就重发; 本地没有的不在结果里, 顺序不定. 订了的番 (不一定收藏了) 的「继续观看」用,
+     * 新鲜度靠别处 (订阅页、订阅下载) 取过的.
+     */
+    open fun subjectCollectionsOfflineFlow(subjectIds: Collection<Int>): Flow<List<SubjectCollectionInfo>> = flowOf(emptyList())
+
+    /**
      * **无视新鲜度**重取一个条目 (条目本身 + 分集 + 收藏状态/评分).
      *
      * 缓存按一小时算, 这期间进详情页都直接用本地那份 —— 在 bgm 网页或另一台设备上改了评分/收藏
@@ -140,6 +149,22 @@ abstract class SubjectCollectionRepository(
      * 「刷新本页」上 (见 `SubjectDetailsTvPage`).
      */
     abstract suspend fun refreshSubjectCollection(subjectId: Int)
+
+    /**
+     * 只重取这一部的分集与自己的看过状态 (一次请求, 条目本身不取): 在别处看了的集对过来. 本地还没有这个条目时同 [refreshSubjectCollection].
+     *
+     * @return 取成了
+     */
+    open suspend fun refreshEpisodeProgress(subjectId: Int): Boolean {
+        refreshSubjectCollection(subjectId)
+        return true
+    }
+
+    /** 只重取这一部的条目 (收藏状态、评分、集数等, 一次请求), 分集不取 (重温中的连分集一起取, 同 [refreshSubjectCollection]) */
+    open suspend fun refreshSubjectOnly(subjectId: Int) = refreshSubjectCollection(subjectId)
+
+    /** 本地库里这一部上次从服务端取到条目与分集的时刻, **不发请求**; 本地没有这个条目时为 `null` */
+    open suspend fun collectionFetchedAtOffline(subjectId: Int): CollectionFetchedAt? = null
 
     /**
      * 收藏页刷新这一类收藏 ([type] 为 `null` 时是全部收藏) 的那一步, 收藏页下拉刷新走的就是它; 另给调试接口直接调.
@@ -341,11 +366,16 @@ class SubjectCollectionRepositoryImpl(
      * 一定排在它之后落库.
      */
     private val loginGeneration = atomic(0)
+    private val fetchMark = CollectionFetchMark()
+
+    override val collectionsFetched: Flow<Boolean>
+        get() = if (localProfile) flowOf(true) else fetchMark.fetchedFlow { loginGeneration.value }
 
     init {
         scope.launch {
             sessionManager.eventFlow.filterIsInstance<SessionEvent.NewLogin>().collect {
                 loginGeneration.incrementAndGet()
+                fetchMark.newLogin()
                 rewatch?.dropAll()
             }
         }
@@ -378,6 +408,22 @@ class SubjectCollectionRepositoryImpl(
             fetchAndSaveSubjectCollection(subjectId, forceEpisodes = true)
             episodesFetchAttemptedLock.withLock { episodesFetchAttempted.add(subjectId) }
         }
+    }
+
+    override suspend fun refreshSubjectOnly(subjectId: Int) {
+        withContext(defaultDispatcher) { fetchAndSaveSubjectCollection(subjectId, skipEpisodes = true) }
+    }
+
+    override suspend fun collectionFetchedAtOffline(subjectId: Int): CollectionFetchedAt? = withContext(defaultDispatcher) {
+        val subject = subjectCollectionDao.findById(subjectId).first() ?: return@withContext null
+        CollectionFetchedAt(subject.lastFetched, episodeCollectionDao.filterBySubjectId(subjectId).first().minOfOrNull { it.lastFetched })
+    }
+
+    override suspend fun refreshEpisodeProgress(subjectId: Int): Boolean = withContext(defaultDispatcher) {
+        val row = subjectCollectionDao.findById(subjectId).first()
+        if (row != null) return@withContext fetchAndSaveEpisodesOnly(row)
+        refreshSubjectCollection(subjectId)
+        true
     }
 
     private suspend fun fetchSubjectCollectionIfStale(subjectId: Int) {
@@ -442,13 +488,15 @@ class SubjectCollectionRepositoryImpl(
     private suspend fun fetchAndSaveSubjectCollection(
         subjectId: Int,
         forceEpisodes: Boolean = false,
+        skipEpisodes: Boolean = false,
     ): Boolean = coroutineScope {
         val lastFetched = currentTimeMillis()
         val generation = loginGeneration.value
         // 分集单独按 cacheExpiry 判: 强制刷新会连着重取条目, 每次都跟着把分集也拉一遍不值当
         // —— 分集变化远比收藏状态慢
         // 重温中连分集一起取: Bangumi 上在别处改了收藏类型时重温作废, 分集当场换成 Bangumi 的 (见 SubjectRewatch.keepsSelfState)
-        val fetchEpisodes = forceEpisodes || episodesExpired(subjectId) || rewatch?.isActive(subjectId) == true
+        // [skipEpisodes]: 只要条目 (分集刚取过, 见 refreshSubjectOnly)
+        val fetchEpisodes = !skipEpisodes && (forceEpisodes || episodesExpired(subjectId)) || rewatch?.isActive(subjectId) == true
         // 分集与条目是并发取的, 分集的失败**不能**直接抛出来: 它会顺着 coroutineScope 立刻取消条目那一路,
         // 于是"这个条目取不到"的结论变成了分集接口的那条异常 —— 同一个不存在/没权限的条目, 谁先回来就报谁,
         // 详情页一会儿说"账号看不到这个条目"、一会儿甩出 collections/{id}/episodes 的 404 原文 (2026-09-27 真机实测).
@@ -513,10 +561,10 @@ class SubjectCollectionRepositoryImpl(
     }
 
     /**
-     * 条目行还新鲜、只缺分集 (收藏列表只给条目不给分集) 时只取分集, 条目行原样写回, 落库同 [fetchAndSaveSubjectCollection].
-     * 分集取失败时不写库, 结论交给 [episodesFetchTracker].
+     * 只取分集 (条目行还新鲜、只缺分集时: 收藏列表只给条目不给分集; 只对看过进度时, 见 [refreshEpisodeProgress]), 条目行原样写回,
+     * 落库同 [fetchAndSaveSubjectCollection]. 分集取失败时不写库, 结论交给 [episodesFetchTracker]; 返回分集取成了没有.
      */
-    private suspend fun fetchAndSaveEpisodesOnly(subject: SubjectCollectionEntity) {
+    private suspend fun fetchAndSaveEpisodesOnly(subject: SubjectCollectionEntity): Boolean {
         val subjectId = subject.subjectId
         val generation = loginGeneration.value
         val episodes = try {
@@ -538,6 +586,7 @@ class SubjectCollectionRepositoryImpl(
             logger.info { "bgm-direct: fetched ${episodes.size} episodes of subject $subjectId (条目还新鲜, 只取分集)" }
         }
         episodesFetchTracker.recordFetched(subjectId, episodes, getEpisodeTypeFiltersUseCase().first())
+        return episodes != null
     }
 
     override suspend fun subjectCollectionOffline(subjectId: Int): SubjectCollectionInfo? = withContext(defaultDispatcher) {
@@ -552,6 +601,23 @@ class SubjectCollectionRepositoryImpl(
             nsfwModeSettings = nsfwModeSettingsFlow.first(),
         )
     }
+
+    override fun subjectCollectionsOfflineFlow(subjectIds: Collection<Int>): Flow<List<SubjectCollectionInfo>> =
+        if (subjectIds.isEmpty()) {
+            flowOf(emptyList())
+        } else {
+            combine(
+                subjectCollectionDao.findByIdsWithEpisodes(subjectIds.toList()).restartOnNewLogin(sessionManager),
+                nsfwModeSettingsFlow,
+                getEpisodeTypeFiltersUseCase(),
+            ) { list, nsfwModeSettings, epTypes ->
+                val currentDate = getCurrentDate()
+                list.map { it.toSubjectCollectionInfo(epTypes, currentDate, nsfwModeSettings) }
+            }
+                // 同 mostRecentlyUpdatedSubjectCollectionsFlow: 表一失效就重发, 内容没变不往下传
+                .distinctUntilChanged()
+                .flowOn(defaultDispatcher)
+        }
 
     override fun subjectCollectionFlow(
         subjectId: Int
@@ -700,6 +766,7 @@ class SubjectCollectionRepositoryImpl(
         require(limit > 0) { "limit must be positive" }
 
         // 执行网络请求查询好需要的 subject 和 episodes
+        val generation = loginGeneration.value
         val page = subjectService.getSubjectCollectionsPage(
             type = type?.toSubjectCollectionType(),
             offset = offset,
@@ -728,6 +795,7 @@ class SubjectCollectionRepositoryImpl(
             val old = existing[new.subjectId]
             old == null || old.collectionType != new.collectionType || old.lastUpdated != new.lastUpdated
         }
+        fetchMark.fetched(generation)
         return CollectionListPage(subjects, page.total, changed)
     }
 

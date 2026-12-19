@@ -922,7 +922,7 @@ private fun CheckStep(
                     TvHeroButton(
                         stringResource(Lang.tv_onboarding_proxy),
                         Icons.Rounded.VpnKey,
-                        filled = false,
+                        filled = true,
                         onClick = onOpenProxy,
                         onFocused = {},
                         modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Proxy),
@@ -930,7 +930,7 @@ private fun CheckStep(
                     TvHeroButton(
                         stringResource(Lang.tv_onboarding_recheck),
                         Icons.Rounded.Refresh,
-                        filled = false,
+                        filled = true,
                         onClick = onRecheck,
                         onFocused = {},
                         modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Recheck),
@@ -1139,7 +1139,7 @@ private fun SkipOrLocal(
             TvHeroButton(
                 stringResource(Lang.tv_onboarding_login_local),
                 Icons.Rounded.Tv,
-                filled = false,
+                filled = true,
                 onClick = {
                     scope.launch {
                         val records = vm.leftoverRecords()
@@ -1177,7 +1177,7 @@ private fun SkipButton(focus: TvFocusScope, onNext: () -> Unit) {
     TvHeroButton(
         stringResource(Lang.tv_onboarding_login_skip),
         Icons.AutoMirrored.Rounded.ArrowForward,
-        filled = false,
+        filled = true,
         onClick = onNext,
         onFocused = {},
         modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.Skip),
@@ -1449,7 +1449,7 @@ private fun DrawScope.drawDetailsSketch(ink: Color, accent: Color, image: Brush)
 }
 
 /** 一条圆头横条, 坐标与尺寸都是画布的比例. */
-private fun DrawScope.sketchBar(x: Float, y: Float, width: Float, height: Float, color: Color) {
+internal fun DrawScope.sketchBar(x: Float, y: Float, width: Float, height: Float, color: Color) {
     drawRoundRect(
         color,
         Offset(size.width * x, size.height * y),
@@ -1459,7 +1459,7 @@ private fun DrawScope.sketchBar(x: Float, y: Float, width: Float, height: Float,
 }
 
 /** 一排卡片 (坐标与尺寸是画布的比例): 第一张有图、带聚焦框, 其余是空卡. 超出右缘的被画布裁掉. */
-private fun DrawScope.sketchCardRow(x: Float, y: Float, width: Float, height: Float, count: Int, ink: Color, image: Brush) {
+internal fun DrawScope.sketchCardRow(x: Float, y: Float, width: Float, height: Float, count: Int, ink: Color, image: Brush) {
     val gap = 0.025f
     val corner = CornerRadius(size.height * 0.025f)
     val cardSize = Size(size.width * width, size.height * height)
@@ -1499,26 +1499,30 @@ private fun <T> ChoiceGroup(
 private val ThemeSettings.backdropBlurOn: Boolean
     get() = tvWallBackdropBlur != TvBackdropBlurLevel.None || tvDetailsBackdropBlur != TvBackdropBlurLevel.None
 
-/** 胶囊选项: 示焦同 [ModeOption]; 选中的前面打勾 (勾的位置一直留着, 换了选中宽度不变). */
+/**
+ * 胶囊选项: 示焦同 [ModeOption]; 选中的前面打勾 (勾的位置一直留着, 换了选中宽度不变). 订阅的引导也用它.
+ * 平板模式 (触屏) 没有焦点可看, 铺色跟选中走: 不然只有最后点过的那一颗变色, 别的几组选中的看不出来.
+ */
 @Composable
-private fun ChoiceChip(text: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun ChoiceChip(text: String, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val lit = if (LocalTvTouchInputEnabled.current) selected else focused
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier
+        modifier = modifier
             .selectedSemantics(selected)
             .onFocusChanged { focused = it.isFocused }
             .tvTouchFocusOnTap(),
         shape = CircleShape,
         color = when {
-            focused -> scheme.primary
+            lit -> scheme.primary
             dark -> OPTION_COLOR_DARK
             else -> OPTION_COLOR_LIGHT
         },
-        contentColor = if (focused) scheme.onPrimary else scheme.onSurface,
+        contentColor = if (lit) scheme.onPrimary else scheme.onSurface,
     ) {
         Row(
             Modifier.padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
@@ -1528,7 +1532,7 @@ private fun ChoiceChip(text: String, selected: Boolean, enabled: Boolean, onClic
                 Icons.Rounded.Check,
                 contentDescription = null,
                 Modifier.size(18.dp).alpha(if (selected) 1f else 0f),
-                tint = if (focused) scheme.onPrimary else scheme.primary,
+                tint = if (lit) scheme.onPrimary else scheme.primary,
             )
             Spacer(Modifier.width(4.dp))
             Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -1538,13 +1542,22 @@ private fun ChoiceChip(text: String, selected: Boolean, enabled: Boolean, onClic
 
 /** 标题 (左) 与四步的进度 (右, [step] 从 0 起; `null` = 不显示进度), 下面一行说明占满整宽. */
 @Composable
-private fun StepHeader(title: String, description: String, step: Int?) {
+internal fun StepHeader(title: String, description: String, step: Int?) {
     val labels = listOf(
         stringResource(Lang.tv_onboarding_step_network),
         stringResource(Lang.tv_onboarding_step_remote),
         stringResource(Lang.tv_onboarding_step_login),
         stringResource(Lang.tv_onboarding_step_theme),
     )
+    StepHeader(title, description, step, labels)
+}
+
+/**
+ * 同上, 各步的名字是 [labels] (别的分步引导用, 如订阅的引导). 多于四步时一行放不下每一步的名字: 只给这一步写名字, 连线短一些.
+ */
+@Composable
+internal fun StepHeader(title: String, description: String, step: Int?, labels: List<String>) {
+    val compact = labels.size > STEP_HEADER_FULL_LABELS
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
@@ -1553,13 +1566,13 @@ private fun StepHeader(title: String, description: String, step: Int?) {
                 if (index > 0) {
                     Box(
                         Modifier
-                            .padding(horizontal = 12.dp)
-                            .width(28.dp)
+                            .padding(horizontal = if (compact) 6.dp else 12.dp)
+                            .width(if (compact) 14.dp else 28.dp)
                             .height(1.dp)
                             .background(MaterialTheme.colorScheme.outlineVariant),
                     )
                 }
-                StepMarker(index + 1, label, active = index == step, done = index < step)
+                StepMarker(index + 1, label.takeIf { !compact || index == step }, active = index == step, done = index < step)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1572,7 +1585,7 @@ private fun StepHeader(title: String, description: String, step: Int?) {
 }
 
 @Composable
-private fun StepMarker(number: Int, label: String, active: Boolean, done: Boolean) {
+private fun StepMarker(number: Int, label: String?, active: Boolean, done: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val lit = active || done
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1592,12 +1605,14 @@ private fun StepMarker(number: Int, label: String, active: Boolean, done: Boolea
                 )
             }
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (active) scheme.onSurface else scheme.onSurfaceVariant,
-        )
+        if (label != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) scheme.onSurface else scheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -1842,3 +1857,17 @@ private const val DISABLED_ALPHA = 0.38f
 /** 选项未聚焦时的底色: 与 TvHeroButton 主按钮同一档中性灰 (深 / 浅主题各一). */
 private val OPTION_COLOR_DARK = Color(0xFF31363D)
 private val OPTION_COLOR_LIGHT = Color(0xFFDBE0E6)
+
+/** 选项卡片的底色: 聚焦铺主题色, 不然中性灰 (同 [ModeOption]; 订阅的引导的路线卡也用) */
+@Composable
+internal fun onboardingOptionColor(focused: Boolean): Color {
+    val scheme = MaterialTheme.colorScheme
+    return when {
+        focused -> scheme.primary
+        scheme.surface.luminance() < 0.5f -> OPTION_COLOR_DARK
+        else -> OPTION_COLOR_LIGHT
+    }
+}
+
+/** [StepHeader] 每一步都写名字的上限: 再多一行放不下 */
+private const val STEP_HEADER_FULL_LABELS = 4

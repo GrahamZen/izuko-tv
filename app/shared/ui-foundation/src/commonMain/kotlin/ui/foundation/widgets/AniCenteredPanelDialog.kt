@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +26,14 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
@@ -34,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
+import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import kotlin.math.roundToInt
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
@@ -50,6 +59,9 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
  * 决定.
  *
  * 返回键由 [Dialog] 自行消费 (独立窗口), 调用方无需再装 BackHandler.
+ *
+ * 叠在另一个面板里开的 (内容里再开的面板弹窗) 是实底; 下面那层给了 [stackSameFrame] 时照它的框定宽高 (同宽同位置), [confirm] 的确认框照自己的大小.
+ * 规矩见 AniPanelStack.kt.
  */
 @Composable
 fun AniCenteredPanelDialog(
@@ -84,9 +96,17 @@ fun AniCenteredPanelDialog(
     sideNav: AniPanelSideNav? = null,
     /** 点面板外面算不算 [onDismissRequest]; false = 点外面不响应 (有输入或有设置要提交的流程, 平板上免得一碰外面就丢了进度). */
     dismissOnClickOutside: Boolean = true,
+    /** 内容里再开的面板弹窗与这一层同框 (宽高、位置一样, 见 [LocalAniPanelFrame]); false = 照它们各自的大小 */
+    stackSameFrame: Boolean = false,
+    /** 确认框 (删除、取消订阅这类): 叠在给了 [stackSameFrame] 的面板上时也照自己的大小 */
+    confirm: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    Dialog(
+    // 在哪个面板里开的 (照调用处): 叠在面板里的是实底; 下面那层要同框时照它的框
+    val stacked = LocalAniGlassPanel.current
+    val frame = LocalAniPanelFrame.current.takeIf { !confirm }
+    val panel = PanelStackLayout(frame, stacked, stackSameFrame)
+    AniDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside),
     ) {
@@ -94,13 +114,21 @@ fun AniCenteredPanelDialog(
         // 0.35 接近 M3 给模态遮罩的 32%, 面板边界照样分得清, 下层页面/视频还透得出来
         DialogWindowDimAmount(CENTERED_PANEL_WINDOW_DIM)
         if (sideNav == null || !LocalTvTouchInputEnabled.current) {
-            CenteredPanel(onDismissRequest, title, widthFraction, heightFraction, aspectRatio, maxWidth, background, content)
+            CenteredPanel(onDismissRequest, title, widthFraction, heightFraction, aspectRatio, maxWidth, background, panel, content)
         } else {
             AniPanelSideNavHost(sideNav, onDismissRequest) {
-                CenteredPanel(onDismissRequest, title, widthFraction, heightFraction, aspectRatio, maxWidth, background, content)
+                CenteredPanel(onDismissRequest, title, widthFraction, heightFraction, aspectRatio, maxWidth, background, panel, content)
             }
         }
     }
+}
+
+/**
+ * 一层面板叠在哪 (见 AniPanelStack.kt): 照下面那层的框 [frame] 定宽高 (null = 照自己的); 叠在面板里开的 [stacked] (实底);
+ * 把自己的框交给内容 [providesFrame] (给了 stackSameFrame, 或自己就是照下面那层定框的: 再往上叠的同框).
+ */
+private class PanelStackLayout(val frame: AniPanelFrame?, val stacked: Boolean, stackSameFrame: Boolean) {
+    val providesFrame = stackSameFrame || frame != null
 }
 
 /** [AniCenteredPanelDialog] 的面板本身. */
@@ -113,8 +141,13 @@ private fun CenteredPanel(
     aspectRatio: Float?,
     maxWidth: Dp,
     background: (@Composable BoxScope.() -> Unit)?,
+    layout: PanelStackLayout,
     content: @Composable () -> Unit,
 ) {
+    val density = LocalDensity.current
+    // 交给内容的框: 量出来的这一层面板 (照下面那层定框的就是那个框)
+    var measured by remember { mutableStateOf(layout.frame) }
+    val frame = layout.frame
     Surface(
         // maxWidth 必须**在外层**: widthIn 会先服从传进来的约束, 而 fillMaxWidth 给的是
         // min = max = 比例宽度, 放在它后面等于没写 (实测宽度仍是整整那个比例)
@@ -125,21 +158,30 @@ private fun CenteredPanel(
             // 不超过窗口: iOS 转屏时弹窗拿到不限的约束, 按比例定的宽高不起作用, 里面可滚的会抛异常 (见 windowSizeCap)
             .windowSizeCap()
             .then(
-                if (maxWidth != Dp.Unspecified) {
-                    Modifier.widthIn(max = maxWidth).fillMaxWidth()
-                } else {
-                    Modifier.fillMaxWidth(widthFraction)
+                when {
+                    // 叠在要同框的面板上: 同宽同高 (同位置)
+                    frame != null -> Modifier.size(frame.width, frame.height)
+                    maxWidth != Dp.Unspecified -> Modifier.widthIn(max = maxWidth).fillMaxWidth()
+                    else -> Modifier.fillMaxWidth(widthFraction)
                 },
             )
             .then(
                 when {
+                    frame != null -> Modifier
                     aspectRatio != null -> Modifier.aspectRatio(aspectRatio)
                     heightFraction != null -> Modifier.fillMaxHeightAtMost(heightFraction)
                     else -> Modifier
                 },
+            )
+            .then(
+                if (layout.providesFrame && frame == null) {
+                    Modifier.onSizeChanged { size -> measured = with(density) { AniPanelFrame(size.width.toDp(), size.height.toDp()) } }
+                } else {
+                    Modifier
+                },
             ),
         shape = ANI_GLASS_PANEL_SHAPE,
-        color = if (background != null) Color.Transparent else aniGlassPanelColor(),
+        color = if (background != null) Color.Transparent else aniGlassPanelColor(stacked = layout.stacked),
         border = aniGlassEdge(),
         // 必须显式给: Surface 默认用 contentColorFor(color) 推内容色, 而这里的底色带了 alpha,
         // 在配色表里查不到对应的 "on" 色 -> 退回 LocalContentColor, 而它的**默认值是纯黑**
@@ -147,25 +189,27 @@ private fun CenteredPanel(
         // (如 EditableRatingDialogsHost), 于是深色主题下标题/正文全是黑字压深底.
         contentColor = if (background != null) Color.White else MaterialTheme.colorScheme.onSurface,
     ) {
-        // 面板里的项目换成玻璃底、对话框按钮画成动作按钮, 见 ProvideAniGlassPanelContent
-        ProvideAniGlassPanelContent {
-            Box {
-                if (background != null) {
-                    background()
-                    // 遮罩: 背景图的亮度/花色不可控, 压到足够暗才能保证任意图上正文都读得清
-                    Box(
-                        Modifier.matchParentSize()
-                            .background(Color.Black.copy(alpha = CENTERED_PANEL_SCRIM_ALPHA)),
-                    )
-                }
-                // 内容色由上面 Surface 的 contentColor 供给 (背景图时为白, 否则 onSurface)
-                Column(Modifier.padding(CENTERED_PANEL_CONTENT_PADDING)) {
-                    title?.let {
-                        ProvideTextStyle(aniPanelTitleStyle) {
-                            Row(Modifier.fillMaxWidth().padding(bottom = CENTERED_PANEL_TITLE_GAP)) { it() }
-                        }
+        // 面板里的项目换成玻璃底、对话框按钮画成动作按钮, 见 ProvideAniGlassPanelContent; 内容里再开的面板照这一层的框 (要同框时)
+        CompositionLocalProvider(LocalAniPanelFrame provides measured.takeIf { layout.providesFrame }) {
+            ProvideAniGlassPanelContent {
+                Box {
+                    if (background != null) {
+                        background()
+                        // 遮罩: 背景图的亮度/花色不可控, 压到足够暗才能保证任意图上正文都读得清
+                        Box(
+                            Modifier.matchParentSize()
+                                .background(Color.Black.copy(alpha = CENTERED_PANEL_SCRIM_ALPHA)),
+                        )
                     }
-                    content()
+                    // 内容色由上面 Surface 的 contentColor 供给 (背景图时为白, 否则 onSurface)
+                    Column(Modifier.padding(CENTERED_PANEL_CONTENT_PADDING)) {
+                        title?.let {
+                            ProvideTextStyle(aniPanelTitleStyle) {
+                                Row(Modifier.fillMaxWidth().padding(bottom = CENTERED_PANEL_TITLE_GAP)) { it() }
+                            }
+                        }
+                        content()
+                    }
                 }
             }
         }

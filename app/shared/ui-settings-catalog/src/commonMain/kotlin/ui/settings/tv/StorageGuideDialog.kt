@@ -136,7 +136,7 @@ import kotlin.time.Duration.Companion.seconds
  * 返回键退回上一步, 在第一步关掉引导. 步骤逻辑在 [StorageGuideState].
  */
 @Composable
-internal fun StorageGuideDialog(dismiss: () -> Unit) {
+fun StorageGuideDialog(dismiss: () -> Unit) {
     val setup = remember { GlobalKoin.get<MediaStorageSetup>() }
     val locations = remember { GlobalKoin.get<MediaCacheLocations>() }
     val access = remember { GlobalKoin.getOrNull<MediaLibraryAccess>() }

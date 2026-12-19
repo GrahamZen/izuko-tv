@@ -45,7 +45,9 @@ import me.him188.ani.app.ui.lang.media_selector_filter_subtitle
 import me.him188.ani.app.ui.lang.media_selector_full_search
 import me.him188.ani.app.ui.lang.media_selector_item_cache_not_ready
 import me.him188.ani.app.ui.lang.media_selector_item_excluded_alliance
+import me.him188.ani.app.ui.lang.media_selector_item_excluded_title
 import me.him188.ani.app.ui.lang.media_selector_item_published_before_airing
+import me.him188.ani.app.ui.lang.media_selector_item_volume_episodes_unknown
 import me.him188.ani.app.ui.lang.media_selector_item_no_subtitle
 import me.him188.ani.app.ui.lang.media_selector_item_season_mismatch
 import me.him188.ani.app.ui.lang.media_selector_item_single_episode_resource
@@ -159,7 +161,7 @@ import me.him188.ani.app.ui.lang.tv_source_search_paused
 import me.him188.ani.app.ui.lang.tv_source_settings
 import me.him188.ani.app.ui.lang.tv_source_show_excluded
 import me.him188.ani.app.ui.lang.tv_source_show_others
-import me.him188.ani.app.ui.lang.tv_source_site_ip_blocked
+import me.him188.ani.app.ui.lang.tv_source_site_cooling
 import me.him188.ani.app.ui.lang.tv_source_source
 import me.him188.ani.app.ui.lang.tv_source_sources_count
 import me.him188.ani.app.ui.lang.tv_source_status_done
@@ -389,7 +391,9 @@ private val TV_SOURCE_STRING_RESOURCES: List<StringResource> = listOf(
     Lang.media_selector_item_subject_title_mismatch,
     Lang.media_selector_item_cache_not_ready,
     Lang.media_selector_item_excluded_alliance,
+    Lang.media_selector_item_excluded_title,
     Lang.media_selector_item_published_before_airing,
+    Lang.media_selector_item_volume_episodes_unknown,
     Lang.subject_episode_cache,
     Lang.tv_source_downloads_open,
     Lang.tv_source_download_caching,
@@ -407,7 +411,7 @@ private val TV_SOURCE_STRING_RESOURCES: List<StringResource> = listOf(
     Lang.tv_settings_drive_not_logged_in,
     Lang.tv_source_drive_login_action,
     Lang.tv_source_drive_login_hint,
-    Lang.tv_source_site_ip_blocked,
+    Lang.tv_source_site_cooling,
     Lang.tv_source_group_local,
     Lang.tv_source_group_drive,
     Lang.tv_source_group_online,
@@ -519,7 +523,9 @@ fun rememberTvSourceStrings(): TvSourceStrings {
             reasonTitleMismatch = next(),
             reasonCacheNotReady = next(),
             reasonExcludedAlliance = next(),
+            reasonExcludedTitle = next(),
             reasonPublishedBeforeAiring = next(),
+            reasonVolumeEpisodesUnknown = next(),
             downloads = next(),
             downloadsOpen = next(),
             downloadCaching = next(),
@@ -537,7 +543,7 @@ fun rememberTvSourceStrings(): TvSourceStrings {
             driveNotLoggedIn = next(),
             driveLoginAction = next(),
             driveLoginHint = next(),
-            siteIpBlocked = next(),
+            siteCooling = next(),
             groupLocal = next(),
             groupDrive = next(),
             groupOnline = next(),

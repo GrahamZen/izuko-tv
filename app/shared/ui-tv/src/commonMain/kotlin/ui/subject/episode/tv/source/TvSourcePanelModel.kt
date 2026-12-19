@@ -14,6 +14,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
 import me.him188.ani.app.domain.media.selection.torrentHashOf
+import me.him188.ani.app.domain.media.fetch.SiteCoolingException
+import me.him188.ani.app.domain.media.selection.torrentHashOf
 import me.him188.ani.app.domain.media.selector.MatchMetadata
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
@@ -29,7 +31,6 @@ import me.him188.ani.app.domain.mediasource.directapi.DirectApiMediaSource
 import me.him188.ani.app.domain.mediasource.jsonapi.JsonApiMediaSource
 import me.him188.ani.app.domain.mediasource.rss.RssMediaSource
 import me.him188.ani.app.domain.mediasource.rule.RuleMediaSource
-import me.him188.ani.app.domain.mediasource.rule.SiteIpBlockedException
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSource
 import me.him188.ani.app.ui.foundation.tv.tvFormat
 import me.him188.ani.app.ui.media.MediaDetailsRenderer
@@ -589,7 +590,9 @@ data class TvSourceStrings(
     val reasonTitleMismatch: String,
     val reasonCacheNotReady: String,
     val reasonExcludedAlliance: String,
+    val reasonExcludedTitle: String,
     val reasonPublishedBeforeAiring: String,
+    val reasonVolumeEpisodesUnknown: String,
     val downloads: String,
     val downloadsOpen: String,
     val downloadCaching: String,
@@ -608,8 +611,8 @@ data class TvSourceStrings(
     val driveNotLoggedIn: String,
     val driveLoginAction: String,
     val driveLoginHint: String,
-    /** 站点拉黑了这个网络 (查询失败那一组), 参数是解封前不再查的时刻. */
-    val siteIpBlocked: String,
+    /** 站点在拦请求、冷却中 (查询失败那一组, 见 SiteCoolingException), 参数是冷却到的时刻: 「网站在拦请求，%1$s 前先不查；按确定照查」 */
+    val siteCooling: String,
     /** 在线源各组的名字 (见 [tvSourceGroupKey]; 其余类型用类型名). */
     val groupLocal: String,
     val groupDrive: String,
@@ -645,7 +648,9 @@ data class TvSourceStrings(
             MediaExclusionReason.SubjectNameMismatch -> reasonTitleMismatch
             MediaExclusionReason.CacheNotReady -> reasonCacheNotReady
             MediaExclusionReason.ExcludedAlliance -> reasonExcludedAlliance
+            MediaExclusionReason.ExcludedTitle -> reasonExcludedTitle
             MediaExclusionReason.PublishedBeforeAiring -> reasonPublishedBeforeAiring
+            MediaExclusionReason.UnknownVolumeEpisodes -> reasonVolumeEpisodesUnknown
         }
     }
 }
@@ -1543,7 +1548,7 @@ private fun lineDetails(source: WebSource, line: String, media: Media, input: Tv
  * 一条资源的各项信息. 取值只有几个字的六项 (类型、分辨率、字幕、大小、日期、集数) 总是都给, 缺的写「—」占住格子 —— 弹窗里排成固定的
  * 两行表格, 左右换一条时形状不变, 高度基本不跳; 字幕组、数据源、链接长短不定, 排在下面.
  */
-private fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: List<String>): List<TvSourceDetailField> = buildList {
+internal fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: List<String>): List<TvSourceDetailField> = buildList {
     fun cell(label: String, value: String?) = add(TvSourceDetailField(label, value?.takeIf { it.isNotBlank() } ?: MISSING_VALUE, short = true))
     val kind = when (media.kind) {
         MediaSourceKind.WEB -> strings.kindWeb
@@ -1876,14 +1881,14 @@ private val MediaSourceResultListPresentation.pausedSourceCount: Int
 private fun failedPane(failed: List<MediaSourceResultPresentation>, strings: TvSourceStrings): TvSourceRight = TvSourceRight(
     key = TvSourceRailKeys.FAILED,
     rows = failed.map { source ->
-        // 站点拉黑了这个网络: 写明几点前不再查 (重试也只是直接失败), 不写「按确定重试」
-        val ipBlocked = ((source.state as? MediaSourceFetchState.Failed)?.cause as? SiteIpBlockedException)
-            ?.let { strings.siteIpBlocked.tvFormat(formatClock(it.untilMillis, strings.timeZone)) }
+        // 站点在拦请求: 写明几点前先不查 (按确定照查), 不只写「按确定重试」
+        val cooling = ((source.state as? MediaSourceFetchState.Failed)?.cause as? SiteCoolingException)
+            ?.let { strings.siteCooling.tvFormat(formatClock(it.untilMillis, strings.timeZone)) }
         TvSourceRow(
             id = "failed:" + source.instanceId,
             style = TvSourceRowStyle.Line,
             title = source.info.displayName,
-            meta = ipBlocked ?: strings.retryHint,
+            meta = cooling ?: strings.retryHint,
             icon = TvSourceRowIcon.Source,
             iconUrl = source.info.iconUrl,
             loading = source.isWorking,
@@ -1894,7 +1899,7 @@ private fun failedPane(failed: List<MediaSourceResultPresentation>, strings: TvS
                 fields = buildList {
                     add(TvSourceDetailField(strings.labelStatus, strings.failedState, short = true))
                     (source.state as? MediaSourceFetchState.Failed)?.cause?.let { cause ->
-                        add(TvSourceDetailField(strings.labelError, ipBlocked ?: cause.message?.takeIf { it.isNotBlank() } ?: cause::class.simpleName.orEmpty()))
+                        add(TvSourceDetailField(strings.labelError, cooling ?: cause.message?.takeIf { it.isNotBlank() } ?: cause::class.simpleName.orEmpty()))
                     }
                     source.info.websiteUrl?.takeIf { it.isNotBlank() }?.let { add(TvSourceDetailField(strings.labelLink, it, maxLines = 1)) }
                 },

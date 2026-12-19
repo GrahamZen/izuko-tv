@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.remote
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -30,6 +31,7 @@ import me.him188.ani.app.data.network.FeedbackTicketService.Outcome
 import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.domain.feedback.FeedbackTickets
 import me.him188.ani.app.domain.feedback.FeedbackTickets.SubmitResult
+import me.him188.ani.app.domain.subscription.SubscriptionRecordStore
 import me.him188.ani.app.ui.diagnostics.TvPerfDiagnostics
 import me.him188.ani.app.ui.feedback.FeedbackPerfReport
 import me.him188.ani.app.ui.feedback.FeedbackPhotoStore
@@ -38,6 +40,7 @@ import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.foundation.lan.LanHttpResponse
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.logging.warn
 import org.koin.mp.KoinPlatform
 import java.io.File
 import java.net.URLDecoder
@@ -97,8 +100,10 @@ internal object RemoteFeedback {
             val reports = spec.perfReports.mapNotNull(FeedbackPerfReport::read)
             val dir = TvRemoteControl.logsDir()
             if (dir == null && reports.isEmpty()) return@withContext null
-            val preface = reports.takeIf { it.isNotEmpty() }
-                ?.joinToString("\n", postfix = "\n# ---- 应用日志 ----") { "# ---- 性能诊断报告 ${it.id} ----\n${it.text}" }
+            // 截了日志的都带上此刻的订阅记录 (网页上的说明写了): 订阅的问题常是过了一阵才发现, 要对着记录看日志
+            val subscriptions = spec.window?.let { subscriptionRecords() }
+            val parts = reports.map { "# ---- 性能诊断报告 ${it.id} ----\n${it.text}" } + listOfNotNull(subscriptions?.let { "# ---- 订阅记录 ----\n$it" })
+            val preface = parts.takeIf { it.isNotEmpty() }?.joinToString("\n", postfix = "\n# ---- 应用日志 ----")
             val windows = listOfNotNull(spec.window).map { w -> localTime(w.from) to localTime(w.to) }
             val bundle = ReproLogBundle.build(dir ?: File("missing"), windows, header, preface = preface)
             logger.info { "ticket log: ${reports.size} reports, ${bundle.lines} log lines, ${bundle.gzip.size} bytes gzipped, truncated=${bundle.truncated}" }
@@ -106,6 +111,16 @@ internal object RemoteFeedback {
         }
 
         override suspend fun photo(id: String): ByteArray? = withContext(Dispatchers.IO) { FeedbackPhotoStore.read(id) }
+
+        /** 此刻的订阅记录 (见 [SubscriptionRecordStore.feedbackText]); 读不出来记一行、不附 */
+        private suspend fun subscriptionRecords(): String? = try {
+            KoinPlatform.getKoin().getOrNull<SubscriptionRecordStore>()?.feedbackText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn(e) { "ticket log: reading subscription records failed" }
+            null
+        }
 
         override fun deletePhoto(id: String) = FeedbackPhotoStore.delete(id)
     }
@@ -595,7 +610,7 @@ internal val FEEDBACK_SCRIPT = """
     if (dr.recent) {
       h += chip(T('{0} 为止的日志', until(dr.recent.at)), 'unrecent', target) +
         '<select data-recent="' + target + '" aria-label="' + T('日志范围') + '">' + ((d.limits || {}).recentMinutes || [dr.recent.minutes]).map(function (n) {
-          return '<option value="' + n + '"' + (n === dr.recent.minutes ? ' selected' : '') + '>' + T('往前 {0} 分钟', n) + '</option>';
+          return '<option value="' + n + '"' + (n === dr.recent.minutes ? ' selected' : '') + '>' + (n < 60 ? T('往前 {0} 分钟', n) : T('往前 {0} 小时', n / 60)) + '</option>';
         }).join('') + '</select>';
     }
     dr.reports.forEach(function (r) { h += chip(reportLabel(r), 'detach', target, r.id); });
@@ -605,8 +620,11 @@ internal val FEEDBACK_SCRIPT = """
     });
     return h ? '<div class="fb-atts">' + h + '</div>' : '';
   }
-  /** 点「刚才的日志」会截多久: 附着过就照选好的长短 */
-  function recentHint(d, dr) { return T('问题刚发生过时选它：附上最近 {0} 分钟的日志', dr.recent ? dr.recent.minutes : (d.limits || {}).recentDefault || 10); }
+  /** 点「刚才的日志」会截多久: 附着过就照选好的长短; 日志里都带着订阅记录 */
+  function recentHint(d, dr) {
+    var m = dr.recent ? dr.recent.minutes : (d.limits || {}).recentDefault || 10;
+    return m < 60 ? T('问题刚发生过时选它：附上最近 {0} 分钟的日志和订阅记录', m) : T('问题刚发生过时选它：附上最近 {0} 小时的日志和订阅记录', m / 60);
+  }
   function composer(d, target) {
     var isNew = target == 0, dr = draftOf(d, target), recHere = !!(d.recording && d.recording.target == target);
     var h = isNew
@@ -620,7 +638,7 @@ internal val FEEDBACK_SCRIPT = """
       h += '<p class="hint">' + T('新反馈要附上日志，选一种：') + '</p><div class="fb-ways">' +
         '<button type="button" data-act="recent" data-target="0">' + T('刚才的日志') + '<small>' + recentHint(d, dr) + '</small></button>' +
         '<button type="button" data-act="rec-start" data-target="0"' + (d.recording ? ' disabled' : '') + '>' + T('现场录制') +
-        '<small>' + T('能再复现一次时选它：在电视上把问题复现一遍') + '</small></button></div>';
+        '<small>' + T('能再复现一次时选它：在电视上把问题复现一遍，附上这段日志和订阅记录') + '</small></button></div>';
     }
     return h + '<div class="fb-bar"><button type="button" class="fb-plus" data-act="plus" data-target="' + target + '" aria-label="' + T('附上') + '">+</button>' +
       '<small>' + T('日志、性能报告、照片') + '</small>' +
@@ -1061,16 +1079,22 @@ internal fun feedbackTexts() = listOf(
     RemoteText("新反馈要附上日志，选一种：", "A new report needs a log. Choose one:", "新反饋要附上日誌，選一種：", "新回饋要附上日誌，選一種："),
     RemoteText("刚才的日志", "Recent log", "剛才的日誌", "剛才的日誌"),
     RemoteText(
-        "问题刚发生过时选它：附上最近 {0} 分钟的日志",
-        "If it just happened: attaches the log of the last {0} minutes",
-        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌",
-        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌",
+        "问题刚发生过时选它：附上最近 {0} 分钟的日志和订阅记录",
+        "If it just happened: attaches the log of the last {0} minutes and your subscription records",
+        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌和訂閱記錄",
+        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌和訂閱記錄",
     ),
     RemoteText(
-        "能再复现一次时选它：在电视上把问题复现一遍",
-        "If you can make it happen again: reproduce it on the TV",
-        "能再重現一次時選它：在電視上把問題重現一遍",
-        "能再重現一次時選它：在電視上把問題重現一遍",
+        "问题刚发生过时选它：附上最近 {0} 小时的日志和订阅记录",
+        "If it just happened: attaches the log of the last {0} hours and your subscription records",
+        "問題剛發生過時選它：附上最近 {0} 小時的日誌和訂閱記錄",
+        "問題剛發生過時選它：附上最近 {0} 小時的日誌和訂閱記錄",
+    ),
+    RemoteText(
+        "能再复现一次时选它：在电视上把问题复现一遍，附上这段日志和订阅记录",
+        "If you can make it happen again: reproduce it on the TV. Attaches that log and your subscription records",
+        "能再重現一次時選它：在電視上把問題重現一遍，附上這段日誌和訂閱記錄",
+        "能再重現一次時選它：在電視上把問題重現一遍，附上這段日誌和訂閱記錄",
     ),
     RemoteText("附上", "Attach", "附上", "附上"),
     RemoteText("日志、性能报告、照片", "Log, performance reports, photos", "日誌、性能報告、照片", "日誌、效能報告、照片"),
@@ -1080,6 +1104,7 @@ internal fun feedbackTexts() = listOf(
     RemoteText("现场录制 {0}", "Live recording {0}", "現場錄製 {0}", "現場錄製 {0}"),
     RemoteText("{0} 为止的日志", "Log up to {0}", "{0} 為止的日誌", "{0} 為止的日誌"),
     RemoteText("往前 {0} 分钟", "Last {0} min", "往前 {0} 分鐘", "往前 {0} 分鐘"),
+    RemoteText("往前 {0} 小时", "Last {0} h", "往前 {0} 小時", "往前 {0} 小時"),
     RemoteText("日志范围", "Log range", "日誌範圍", "日誌範圍"),
     RemoteText("日志：只要录制期间", "Log: recording only", "日誌：只要錄製期間", "日誌：只要錄製期間"),
     RemoteText("日志：再加录制前 {0} 分钟", "Log: plus {0} min before", "日誌：再加錄製前 {0} 分鐘", "日誌：再加錄製前 {0} 分鐘"),

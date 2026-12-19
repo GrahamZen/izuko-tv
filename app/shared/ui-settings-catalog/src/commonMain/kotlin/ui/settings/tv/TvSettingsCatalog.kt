@@ -610,7 +610,9 @@ class TvSettingsItemsBuilder(private val prefix: String) {
         block: suspend (TvSettingsEnv) -> Unit,
     ) = action(title, description, keys, value, null, confirm, chevron, visible, qr, anchor = anchor) { listOf(TvSettingsEdit.Run(block)) }
 
-    /** 进一层的一组设置项 (见 [TvSettingItem.Group]), 里面的项照分类里的写法写. */
+    /**
+     * 进一层的一组设置项 (见 [TvSettingItem.Group]), 里面的项照分类里的写法写. [details] 给了时说明栏写它 (按此刻的值), 否则写 [description].
+     */
     fun group(
         title: StringResource,
         description: StringResource? = null,
@@ -620,13 +622,15 @@ class TvSettingsItemsBuilder(private val prefix: String) {
         qr: ((TvSettingsValues) -> TvQr?)? = null,
         onOpen: ((TvSettingsEnv) -> Unit)? = null,
         anchor: String? = null,
+        details: ((TvSettingsValues) -> TvText?)? = null,
         items: TvSettingsItemsBuilder.() -> Unit,
     ) {
         val id = nextId()
+        val static = staticText(description)
         this.items += TvSettingItem.Group(
             id = id,
             title = tvText(title),
-            description = staticText(description),
+            description = { values -> details?.invoke(values) ?: static(values) },
             value = value ?: { null },
             items = TvSettingsItemsBuilder(id).apply(items).build(),
             onOpen = onOpen,

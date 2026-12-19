@@ -306,7 +306,10 @@ internal object TvSettingsForms {
 
     // ---- 观看偏好 ----
 
-    /** 偏好的字幕组: 越靠前优先级越高 (设置页那一条用逗号分隔, 两种都认). */
+    /**
+     * 偏好的字幕组: 越靠前优先级越高 (设置页那一条用逗号分隔, 两种都认). 选版本时当正则用 (播放与订阅下载两套都用这一份),
+     * 每一条都要编译得过, 有一条不行整次不存, 说是哪一条.
+     */
     val preferredAlliances = linesForm(
         key = "preferredAlliances",
         page = TvFormPage.Play,
@@ -315,6 +318,8 @@ internal object TvSettingsForms {
         write = { copy(alliancePatterns = it) },
         placeholder = tvText(Lang.settings_media_any),
         splitCommas = true,
+        accepts = ::isRegex,
+        invalid = Lang.tv_settings_form_invalid_regex,
     )
 
     val excludedAlliances = linesForm(
@@ -324,6 +329,28 @@ internal object TvSettingsForms {
         read = { it.excludedAlliancePatterns.orEmpty() },
         write = { copy(excludedAlliancePatterns = it) },
         placeholder = tvText(Lang.settings_media_excluded_alliance_none),
+        splitCommas = true,
+    )
+
+    /** 排除的标题关键词: 标题或线路名匹配到任意一条的不自动选 (见 MediaPreference.excludedTitlePatterns). */
+    val excludedTitles = linesForm(
+        key = "excludedTitles",
+        page = TvFormPage.Play,
+        settings = { defaultMediaPreference },
+        read = { it.excludedTitlePatterns.orEmpty() },
+        write = { copy(excludedTitlePatterns = it) },
+        placeholder = tvText(Lang.settings_media_excluded_alliance_none),
+        splitCommas = true,
+    )
+
+    /** 标题须包含: 写了以后一条都没匹配到的不自动选 (见 MediaPreference.requiredTitlePatterns). */
+    val requiredTitles = linesForm(
+        key = "requiredTitles",
+        page = TvFormPage.Play,
+        settings = { defaultMediaPreference },
+        read = { it.requiredTitlePatterns.orEmpty() },
+        write = { copy(requiredTitlePatterns = it) },
+        placeholder = tvText(Lang.settings_media_any),
         splitCommas = true,
     )
 
@@ -502,7 +529,7 @@ internal object TvSettingsForms {
     /** 清单里全部表单 (控制台与测试按它找). */
     val all: List<TvSettingsForm> by lazy {
         listOf(
-            proxy, tmdbImages, bangumiMirror, danmakuRule, preferredAlliances, excludedAlliances,
+            proxy, tmdbImages, bangumiMirror, danmakuRule, preferredAlliances, excludedAlliances, excludedTitles, requiredTitles,
             extraTrackers, trackerSubscriptions, peerIpBlackList, peerIpRules, peerIdRules, peerClientRules, pikpak,
         )
     }

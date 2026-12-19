@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Web 控制台「退出 Ani 后保留」(网页设置里的开关, 默认关) 的常驻前台服务, 见 RemoteKeepAliveService -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 开着后台运行的, 开机后把常驻服务起回来 (订阅、Web 控制台), 见 SubscriptionWakeReceiver -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 播放中卡住缓冲时日志里记 Wi-Fi 信号与协商速率 (普通权限, 安装时自动授予), 见 RebufferDiagnostics -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- 片库 (设置「存储 → 片库」, 默认关) 放在各盘根目录下 Izuko/, 要「所有文件访问」: 只声明不会生效, 用户在系统设置里给
@@ -89,6 +91,18 @@
                     android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                     android:value="Keeps the LAN web remote control reachable after the TV app is closed (user opt-in)." />
         </service>
+
+        <!-- 订阅的唤醒闹钟: 进程被系统收掉、常驻服务的重启又被系统撤掉时, 由它把应用叫起来、补起常驻服务; 开机后同样由它起 (见 SubscriptionWakeReceiver) -->
+        <receiver
+                android:name=".tv.SubscriptionWakeReceiver"
+                android:exported="false">
+            <intent-filter>
+                <action android:name="${applicationId}.SUBSCRIPTION_WAKE" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

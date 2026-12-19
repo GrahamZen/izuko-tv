@@ -11,6 +11,7 @@
 
 package me.him188.ani.app.domain.player.extension
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +95,7 @@ class PlaybackLineageExtensionTest : AbstractPlayerExtensionTest() {
 
     @Test
     fun `with BT preferred - an automatically selected web media is not recorded as the lineage`() = runTest {
-        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(preferKind = MediaSourceKind.BitTorrent)
+        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
         val (case, source) = createCase("web1", MediaSourceKind.WEB)
         play(case, source, "web1", MediaSourceKind.WEB, manual = false)
         assertNull(repository.lineageOf(subjectId))
@@ -103,7 +104,7 @@ class PlaybackLineageExtensionTest : AbstractPlayerExtensionTest() {
 
     @Test
     fun `an automatically selected media of the preferred kind becomes the lineage`() = runTest {
-        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(preferKind = MediaSourceKind.WEB)
+        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.WEB))
         val (case, source) = createCase("web1", MediaSourceKind.WEB)
         play(case, source, "web1", MediaSourceKind.WEB, manual = false)
         assertEquals(WebSourceLineage("web1", "条目", ""), repository.lineageOf(subjectId))
@@ -112,7 +113,7 @@ class PlaybackLineageExtensionTest : AbstractPlayerExtensionTest() {
 
     @Test
     fun `a manual pick becomes the lineage whatever its kind`() = runTest {
-        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(preferKind = MediaSourceKind.BitTorrent)
+        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
         val (case, source) = createCase("web1", MediaSourceKind.WEB)
         play(case, source, "web1", MediaSourceKind.WEB, manual = true)
         assertEquals(WebSourceLineage("web1", "条目", ""), repository.lineageOf(subjectId))

@@ -59,6 +59,11 @@ interface TvNoticeKind {
      * 气泡上按「查看」开到那个签的那一行.
      */
     val tab: String? get() = null
+
+    /**
+     * [notice] 没看过时弹通知气泡 (横幅); 不弹的照样列在通知弹窗里、算侧边栏「通知」的数字 (如订阅这边只有还没有版本、等用户定要不要下的那一条).
+     */
+    fun bubbles(notice: Notice): Boolean = true
 }
 
 /** 在「通知」签里列 (见 [TvNoticeKind.tab]). */
@@ -127,10 +132,10 @@ data class TvNoticeQr(
 ) : TvNoticeBlock
 
 /**
- * 一个操作: 按钮上的字 [label] (只写动作, 如「自动更新」) 与按了去哪.
+ * 一个操作: 按钮上的字 [label] (只写动作, 如「更换资源」) 与按了去哪.
  *
  * [quick] 给了 = 它是这一条的第一个操作时, 通知横幅上短按直接做它, 横幅第二行写「按确定键[quick]」
- * (短的动作名, 如「查看」). null = 一按就做不合适 (开始下载安装这类事先要看说明的), 短按照旧打开通知弹窗.
+ * (短的动作名, 如「播放」, 不带集号). null = 一按就做不合适 (开始下载安装、取消订阅、不下载这几集这类事先要看说明的), 短按照旧打开通知弹窗.
  */
 @Immutable
 class TvNoticeAction(val label: String, val destination: TvNoticeDestination, val quick: String? = null)
@@ -140,7 +145,7 @@ sealed interface TvNoticeDestination {
     /** 跳到一个页面; 在那页按返回回到首页时通知弹窗重新打开. */
     class Page(val navigate: (AniNavigator) -> Unit) : TvNoticeDestination
 
-    /** 在通知弹窗上叠一个弹窗, 关掉回到列表. */
+    /** 换成一个弹窗 (通知弹窗收起, 换窗口不播动画), 关掉回到列表. */
     class Dialog(val content: @Composable (onDismiss: () -> Unit) -> Unit) : TvNoticeDestination
 
     /** 当场做完的一件事 (如重新搜索): 做完弹一条提示, 留在列表. */

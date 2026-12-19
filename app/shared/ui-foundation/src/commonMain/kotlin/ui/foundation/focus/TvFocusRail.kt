@@ -188,6 +188,7 @@ fun Modifier.tvFocusRailKeys(
     onNavigateUp: () -> Boolean = { false },
     onLeftEdge: (() -> Unit)? = null,
     preSwallow: (KeyEvent) -> Boolean = { false },
+    onRightEdge: (() -> Unit)? = null,
 ): Modifier = onPreviewKeyEvent { event ->
     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
     if (preSwallow(event)) return@onPreviewKeyEvent true
@@ -225,6 +226,8 @@ fun Modifier.tvFocusRailKeys(
                 state.moveTo(index + 1)
                 true
             } else {
+                // 末项走右出口 (同左出口), 没有出口就不动
+                if (index == itemCount() - 1) onRightEdge?.invoke()
                 true
             }
 

@@ -24,7 +24,6 @@ import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companio
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companion.SELF_INFO
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companion.TOKENS
 import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
-import me.him188.ani.app.domain.media.continuation.SubjectSourcesState
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfileRegistry
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -57,10 +56,10 @@ class DeviceMigrationImporter(
     /** 库文件的位置 (同 [openDatabase] 的名字). */
     private val databaseFile: (fileName: String) -> SystemPath,
     private val stores: DeviceMigrationStores,
+    /** 各功能登记的数据目录里的文件怎么搬 (见 [DataFileRule]); 登记了合并的并进这台的那份. */
+    private val fileRules: DeviceMigrationFileRules,
     /** 数据目录: 搬来的文件暂存在这里, 重启时换上 (见 [DeviceMigrationDataFiles]). null = 不写 (测试). */
     private val dataDir: SystemPath? = null,
-    /** 这台的番 × 源的表 (搬来的并进去). */
-    private val subjectSources: suspend () -> SubjectSourcesState = { SubjectSourcesState() },
 ) {
     /** 这台的库版本. 旧电视的库比它新时打不开 (见 [DeviceMigrationManifest.databaseVersion]). */
     suspend fun databaseVersion(): Int = DeviceMigrationDatabases.userVersion(currentDatabase)
@@ -129,7 +128,7 @@ class DeviceMigrationImporter(
     /**
      * 数据目录里按文件搬的 (见 [DeviceMigrationDataFiles]) 暂存起来, 重启时换上. 用户都写进来之后调 ([profiles]: 搬来的 → 这台上的).
      * - 整机的照搬: 这台同名的换成旧电视的 (同设置);
-     * - 番 × 源的表: 并进这台的表 ([DeviceMigrationMerge.subjectSources]);
+     * - 登记了合并的 ([DataFileRule.Merged]): 并进这台的那份, 合并读不懂旧电视那份时这台的不动;
      * - 每个用户的: 按这台上的编号改名.
      * 名字带路径的不写. 中途出错时暂存的都删掉.
      */
@@ -139,7 +138,8 @@ class DeviceMigrationImporter(
             try {
                 for (file in shared.files) {
                     if (!file.isPlainName()) continue
-                    val bytes = if (file.name == SubjectSourceTable.FILE_NAME) mergedSubjectSources(file) ?: continue else file.bytes
+                    val rule = fileRules.merged[file.name]
+                    val bytes = if (rule == null) file.bytes else rule.merge(file.bytes) ?: continue
                     DeviceMigrationDataFiles.stage(dir, file.name, bytes)
                 }
                 for ((incoming, target) in profiles) {
@@ -153,17 +153,6 @@ class DeviceMigrationImporter(
             }
         }
         logger.info { "Device migration: staged ${shared.files.size} device files and ${profiles.sumOf { it.first.files.size }} profile files" }
-    }
-
-    private suspend fun mergedSubjectSources(file: DeviceMigrationFile): ByteArray? {
-        val incoming = try {
-            DeviceMigrationJson.decodeFromString(SubjectSourcesState.serializer(), file.bytes.decodeToString())
-        } catch (e: Exception) {
-            logger.warn { "Device migration: failed to read ${file.name}: ${e::class.simpleName}" }
-            return null
-        }
-        val merged = DeviceMigrationMerge.subjectSources(incoming, subjectSources())
-        return DeviceMigrationJson.encodeToString(SubjectSourcesState.serializer(), merged).encodeToByteArray()
     }
 
     private fun DeviceMigrationFile.isPlainName() = name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\\' !in name

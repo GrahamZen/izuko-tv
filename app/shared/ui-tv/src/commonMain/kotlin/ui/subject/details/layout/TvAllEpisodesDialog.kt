@@ -75,6 +75,7 @@ import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.exploration_schedule_view_details
 import me.him188.ani.app.ui.lang.all_episodes_hint_remote
 import me.him188.ani.app.ui.lang.all_episodes_hint_touch
 import me.him188.ani.app.ui.lang.all_episodes_tab_all
@@ -289,6 +290,7 @@ internal fun TvEpisodeDetailsDialog(
     names: Map<Int, String>,
     onSetCollectionType: (UnifiedCollectionType) -> Unit,
     onDismiss: () -> Unit,
+    onOpenDetails: (() -> Unit)? = null,
 ) {
     val watched = target.isDoneOrDropped
     val index = episodes.indexOfFirst { it.episodeId == target.episodeId }
@@ -315,10 +317,24 @@ internal fun TvEpisodeDetailsDialog(
         background = background,
         meta = episodeMetaText(runtime, target.airDate),
         aspectRatio = TV_EPISODE_STILL_RATIO,
+        // 不在详情页里开的 (继续观看横版卡长按): 看过按钮上面一颗「查看详情」, 进这部的详情页
+        topAction = onOpenDetails?.let { open ->
+            { modifier ->
+                AniFocusActionButton(
+                    onClick = {
+                        onDismiss()
+                        open()
+                    },
+                    modifier = modifier,
+                ) {
+                    Text(stringResource(Lang.exploration_schedule_view_details), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        },
         action = { modifier ->
             AniFocusActionButton(
                 onClick = {
-                    onSetCollectionType(if (watched) UnifiedCollectionType.NOT_COLLECTED else UnifiedCollectionType.DONE)
+                    onSetCollectionType(target.toggledCollectionType())
                     onDismiss()
                 },
                 modifier = modifier,

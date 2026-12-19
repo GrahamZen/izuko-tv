@@ -231,7 +231,7 @@ data class TvNativeCardCountBadgeStyle(
  * [columnSpacing] = 卡格之间的距离 (不含卡格里的聚焦框空隙). [cardHeight] = 卡格高 (含聚焦框空隙); null = 按卡宽与封面比例
  * [TV_PORTRAIT_CARD_COVER_RATIO] 算. [labelVibrancy] 见 [TvNativeWallStyle.labelVibrancy] (浅色主题下不生效). [countBadge] = 卡片的 [TvNativeCard.count]
  * 画成数字角标 (白底黑字, 照 tvOS 灰阶: 深浅主题一样, 压在封面图上). [fixedAnchor] = 钉死锚点版式 (探索页, 聚焦由固定聚焦框表达):
- * 卡片聚焦不放大, 不画高光、不停手压暗 (见 [TvNativeFocusCueStyle.None]).
+ * 卡片聚焦不放大, 不画高光、不停手压暗 (见 [TvNativeFocusCueStyle.None]). [corner] = 封面圆角, 默认海报墙的 (继续观看的横版卡传详情页选集卡的).
  *
  * 在海报墙大小 ([LocalTvPosterWallScale]) 里面时, 卡宽卡高之外的卡片尺寸 (番名字号与块高、行距与列距、聚焦框空隙、圆角、投影、进度条) 一起按它缩放.
  */
@@ -245,6 +245,7 @@ fun rememberTvNativeWallStyle(
     labelVibrancy: Boolean = false,
     countBadge: Boolean = false,
     fixedAnchor: Boolean = false,
+    corner: Dp = TV_PORTRAIT_CARD_CORNER,
 ): TvNativeWallStyle {
     val density = LocalDensity.current
     val colors = MaterialTheme.colorScheme
@@ -266,7 +267,7 @@ fun rememberTvNativeWallStyle(
     val subtitleStyle = tvPosterWallSubtitleStyle()
     val labelHeight = tvPosterWallLabelHeight()
     val cardScale = LocalTvPosterWallScale.current
-    return remember(density, cardScale, colors, light, visualEffects, crossfade, titleColor, titleStyle, subtitleStyle, labelHeight, cardWidth, columns, badge, columnSpacing, cardHeight, labelVibrancy, countBadge, fixedAnchor) {
+    return remember(density, cardScale, colors, light, visualEffects, crossfade, titleColor, titleStyle, subtitleStyle, labelHeight, cardWidth, columns, badge, columnSpacing, cardHeight, labelVibrancy, countBadge, fixedAnchor, corner) {
         val cardWidthPx = with(density) { cardWidth.roundToPx() }
         val cardHeightPx = with(density) { (cardHeight ?: (cardWidth / TV_PORTRAIT_CARD_COVER_RATIO)).roundToPx() }
         // 卡片自己的尺寸按海报墙大小换算 (卡宽卡高已经由调用方按它算好)
@@ -274,7 +275,7 @@ fun rememberTvNativeWallStyle(
         with(cardDensity) {
             val focusScale = if (fixedAnchor) 1f else TV_POSTER_WALL_CARD_FOCUS_STYLE.focusScale
             val gapPx = TvFocusRing.Gap.roundToPx()
-            val cornerPx = TV_PORTRAIT_CARD_CORNER.toPx()
+            val cornerPx = corner.toPx()
             TvNativeWallStyle(
                 cardWidthPx = cardWidthPx,
                 cardHeightPx = cardHeightPx,

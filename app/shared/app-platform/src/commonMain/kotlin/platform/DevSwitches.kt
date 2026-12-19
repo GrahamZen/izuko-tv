@@ -91,6 +91,17 @@ class ChoiceSwitch(
     override fun parse(raw: String): String? = raw.takeIf { it in choices }
 }
 
+/** 一行文字 (地址等), 去掉两头空白; 空着是默认. */
+class TextSwitch(
+    key: String,
+    title: String,
+    default: String = "",
+    description: String? = null,
+    persistent: Boolean = false,
+) : DevSwitch<String>(key, title, default, description, persistent) {
+    override fun parse(raw: String): String = raw.trim()
+}
+
 /**
  * 调试开关登记处: 在本对象最下面声明, 例如
  * ```
@@ -144,6 +155,14 @@ object DevSwitches {
         persistent: Boolean = false,
     ): ChoiceSwitch = add(ChoiceSwitch(key, title, choices, default, description, persistent))
 
+    fun text(
+        key: String,
+        title: String,
+        default: String = "",
+        description: String? = null,
+        persistent: Boolean = false,
+    ): TextSwitch = add(TextSwitch(key, title, default, description, persistent))
+
     private fun <S : DevSwitch<*>> add(switch: S): S {
         require(list.none { it.key == switch.key }) { "DevSwitch key 重复: ${switch.key}" }
         list += switch
@@ -158,6 +177,14 @@ object DevSwitches {
         "故障工单服务",
         listOf("正式", "本机 127.0.0.1:8787"),
         description = "本机: 电脑上在 tools/ticket-worker 跑 wrangler dev --env dev (假 GitHub), 再 adb reverse tcp:8787 tcp:8787",
+    )
+
+    /** 应用发的请求都转给这个地址上的假服务器 (见 DebugFakeServer). 存在设备上: 重启、被系统叫醒后还走它 */
+    val fakeServer = text(
+        "fakeServer",
+        "测试: 请求转给假服务器",
+        description = "地址如 http://127.0.0.1:8899 (电脑上起假服务器, 再 adb reverse tcp:8899 tcp:8899), 空着照常联网",
+        persistent = true,
     )
 
     // 开播与搜索的可调项; 默认值是真机上量过选定的取值. 存在设备上, 冷启动也生效

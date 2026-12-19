@@ -11,6 +11,7 @@
 
 package me.him188.ani.app.domain.player.extension
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -76,7 +77,7 @@ import kotlin.test.assertNull
  */
 class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
     private val defaultSettings = MediaSelectorSettings.AllVisible.copy(
-        preferKind = null,
+        kindOrder = emptyList(),
         hideSingleEpisodeForCompleted = false,
         preferSeasons = true,
         autoEnableLastSelected = false,
@@ -289,7 +290,7 @@ class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
             suite,
             mediaSelectorSettings = defaultSettings.copy(
                 fastSelectWebKind = true,
-                preferKind = MediaSourceKind.BitTorrent,
+                kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent),
             ),
         ) // NOTE: settings disabled
         startMediaFetcher(state, testScope)
@@ -317,7 +318,7 @@ class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
 
         initializeTest(
             suite,
-            mediaSelectorSettings = defaultSettings.copy(fastSelectWebKind = true, preferKind = MediaSourceKind.WEB),
+            mediaSelectorSettings = defaultSettings.copy(fastSelectWebKind = true, kindOrder = KindOrder.fromLegacy(MediaSourceKind.WEB)),
         ) // NOTE: settings ENABLED
         startMediaFetcher(state, testScope)
 
@@ -661,7 +662,7 @@ class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
     private suspend fun TestScope.initializeTest(
         suite: EpisodePlayerTestSuite,
         mediaSelectorSettings: MediaSelectorSettings =
-            defaultSettings.copy(preferKind = null),
+            defaultSettings.copy(kindOrder = emptyList()),
         preference: MediaPreference = MediaPreference.Any,
     ) {
         this@SourceSelectionExtensionTest.mediaSelectorSettings.value = mediaSelectorSettings

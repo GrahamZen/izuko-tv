@@ -14,27 +14,40 @@ import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.preference.MediaPreference.Companion.ANY_FILTER
 import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.datasources.api.Media
-import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.hasSeason
 
 /** Pure preference matching shared by [MediaSelector] operations and [MediaAutoSelector]. */
 internal object MediaSelectionDecider {
+    /** 按偏好挑 ([findPreferred]); 挑不出时在类别允许的里随便挑一个 ([anyOf]) */
     fun findByPreference(
         candidates: List<MaybeExcludedMedia.Included>,
         mergedPreference: MediaPreference,
         availableAlliances: List<String>,
         mediaSelectorContext: MediaSelectorContext,
         mediaSelectorSettings: MediaSelectorSettings,
+    ): Media? = findPreferred(candidates, mergedPreference, availableAlliances, mediaSelectorContext, mediaSelectorSettings)
+        ?: anyOf(
+            candidates.filter { KindOrder.allows(it.result, mediaSelectorSettings, mediaSelectorContext) }.map { it.result },
+            preferSeasons = mediaSelectorContext.subjectFinished == true && mediaSelectorSettings.preferSeasons,
+        )
+
+    /** 只按偏好挑: 分辨率、字幕语言都对不上, 或类别都不在「数据源类型的先后」里时为 null */
+    fun findPreferred(
+        candidates: List<MaybeExcludedMedia.Included>,
+        mergedPreference: MediaPreference,
+        availableAlliances: List<String>,
+        mediaSelectorContext: MediaSelectorContext,
+        mediaSelectorSettings: MediaSelectorSettings,
     ): Media? {
+        // 类别不在「数据源类型的先后」里的不选 (见 KindOrder)
+        val candidates = candidates.filter { KindOrder.allows(it.result, mediaSelectorSettings, mediaSelectorContext) }
         val selectedSubtitleLanguageId = mergedPreference.subtitleLanguageId
         val selectedResolution = mergedPreference.resolution
         val selectedAlliance = mergedPreference.alliance
         val selectedMediaSource = mergedPreference.mediaSourceId
-        val allianceRegexes = mergedPreference.alliancePatterns.orEmpty().map { it.toRegex() }
+        val allianceRegexes = preferredAllianceRegexes(mergedPreference.alliancePatterns)
         val shouldPreferSeasons = mediaSelectorContext.subjectFinished == true
                 && mediaSelectorSettings.preferSeasons
-
-        val preferKind = mediaSelectorSettings.preferKind
 
         val languageIds = sequence {
             selectedSubtitleLanguageId?.let {
@@ -93,19 +106,7 @@ internal object MediaSelectionDecider {
         // 实际上这些 loop 都只需要跑一次, 除了分辨率. 而这也只需要多遍历两次 list 而已.
         // 例如: 4K (无匹配) -> 2K (无匹配) -> 1080P -> 简中 -> 桜都 -> Mikan
 
-        fun selectAny(list: List<Media>): Media? {
-            if (list.isEmpty()) {
-                return null
-            }
-            if (shouldPreferSeasons) {
-                return list.fastFirstOrNull { it.episodeRange?.hasSeason() == null }
-                    ?: list.first()
-            }
-            return list.first()
-        }
-
-        fun selectAny(candidates: List<MaybeExcludedMedia.Included>) =
-            selectAny(candidates.map { it.result })
+        fun selectAny(list: List<Media>): Media? = anyOf(list, shouldPreferSeasons)
 
         // TODO: too complex, should refactor
 
@@ -161,18 +162,11 @@ internal object MediaSelectionDecider {
         fun selectImpl(maybeExcludedMedia: List<MaybeExcludedMedia.Included>) =
             selectImpl(maybeExcludedMedia.map { it.result })
 
-        if (preferKind != null) {
-            val preferred = candidates.filter { it.result.kind == preferKind }
-            if (preferKind == MediaSourceKind.WEB) {
-                // 如果用户倾向于 WEB, 优先从相似度足够高的项目中选择.
-                //  否则会导致快速选择数据源时选择了高优先数据源中的错误资源, 而放弃了低优先数据源中的正确资源. #1521
-                selectImpl(preferred.filter { it.similarity > 80 })?.let {
-                    return it
-                }
-            }
-            selectImpl(preferred)?.let {
-                return it
-            }
+        // 「数据源类型的先后」(KindOrder): 先在第一类里挑, 不看季度全集; 再挑季度全集; 再按先后挑其余几类.
+        // 在线一类先在条目名相似度高的里挑 (#1521)
+        val order = mediaSelectorSettings.effectiveKindOrder
+        order.firstOrNull()?.let { first ->
+            KindOrder.selectFrom(first, candidates, mediaSelectorContext) { selectImpl(it) }?.let { return it }
         }
 
         if (shouldPreferSeasons) {
@@ -181,7 +175,20 @@ internal object MediaSelectionDecider {
                 return it
             }
         }
-        selectImpl(candidates)?.let { return it }
-        return selectAny(candidates)
+        for (category in order.drop(1)) {
+            KindOrder.selectFrom(category, candidates, mediaSelectorContext) { selectImpl(it) }?.let { return it }
+        }
+        return selectImpl(candidates)
+    }
+
+    private fun anyOf(list: List<Media>, preferSeasons: Boolean): Media? {
+        if (list.isEmpty()) {
+            return null
+        }
+        if (preferSeasons) {
+            return list.fastFirstOrNull { it.episodeRange?.hasSeason() == null }
+                ?: list.first()
+        }
+        return list.first()
     }
 }

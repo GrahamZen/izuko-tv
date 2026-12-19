@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.DisplaySettings
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Info
@@ -482,15 +483,16 @@ private fun TouchSettingsBubbles(bubbles: List<TvSettingsBubble>) {
     }
 }
 
-/** 分类的图标 (同原来的设置页). */
+/** 分类的图标 (同原来的设置页; 「订阅」占了 Subscriptions, 「数据源」用播放器里数据源按钮的图标). */
 private fun touchSettingsTabIcon(tab: SettingsTab): ImageVector = when (tab) {
     SettingsTab.PROFILE -> Icons.Outlined.AccountCircle
     SettingsTab.APPEARANCE -> Icons.Outlined.SettingsApplications
     SettingsTab.THEME -> Icons.Outlined.Palette
     SettingsTab.UPDATE -> Icons.Outlined.Update
     SettingsTab.PLAYER -> Icons.Outlined.SmartDisplay
-    SettingsTab.MEDIA_SOURCE -> Icons.Outlined.Subscriptions
+    SettingsTab.MEDIA_SOURCE -> Icons.Outlined.DisplaySettings
     SettingsTab.MEDIA_SELECTOR -> Icons.Outlined.FilterList
+    SettingsTab.SUBSCRIPTION -> Icons.Outlined.Subscriptions
     SettingsTab.PROXY -> Icons.Outlined.VpnKey
     SettingsTab.BT -> Icons.Filled.P2p
     SettingsTab.STORAGE -> Icons.Outlined.Storage

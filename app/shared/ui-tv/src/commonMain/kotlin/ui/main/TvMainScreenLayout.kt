@@ -265,11 +265,11 @@ fun TvMainScreenLayout(
             }
         }
     }
-    // 整屏底色: 不是海报墙的页铺 hero 的底 (深色近黑, 浅色是海报墙那档浅灰, 见 tvPosterWallHeroBackground); 海报墙页 (探索 / 追番)
+    // 整屏底色: 不是海报墙的页铺 hero 的底 (深色近黑, 浅色是海报墙那档浅灰, 见 tvPosterWallHeroBackground); 海报墙页 (探索 / 追番 / 订阅)
     // 卡片墙铺 Apple 灰阶的 Gray 5, 深色下 hero 态与探索页的热门轮播回到 hero 的底, 页面把自己此刻的黑度登记进来
     // (见 TvPosterWallTone); 侧边栏展开面板同色. 换页时从上一页的值交接过去
     val posterWallPage = when (page) {
-        MainScreenPage.Exploration, MainScreenPage.Collection -> true
+        MainScreenPage.Exploration, MainScreenPage.Collection, MainScreenPage.Subscriptions -> true
         MainScreenPage.CacheManagement -> false
     }
     val shellBackground = AniThemeDefaults.shellBackgroundColor
@@ -630,7 +630,10 @@ private fun TvActionPanelDialog(
     // 只补卡片内容, 落点不动 (卡片仍能按"上"聚上去).
     val cardActionableAtOpen = remember { session != null || TvUpNextStore.target != null }
     // 后台任务那一格, 面板上下都读它 (落点、渲染); 「继续」(搬缓存等停播时) 关的就是这里的会话
-    val backgroundTasks = rememberTvBackgroundTasks(closePlayer = if (session != null) ({ playback.close() }) else null)
+    val backgroundTasks = rememberTvBackgroundTasks(
+        closePlayer = if (session != null) ({ playback.close() }) else null,
+        openSubscriptions = { navigator.navigateMain(MainScreenPage.Subscriptions) },
+    )
     val tasksAtOpen = remember { backgroundTasks.isNotEmpty() }
     val tasksAreDefault = defaultFocus == TvActionPanelDefaultFocus.TASKS && tasksAtOpen
     val cardIsDefault = (defaultFocus == TvActionPanelDefaultFocus.CARD || defaultFocus == TvActionPanelDefaultFocus.TASKS && !tasksAtOpen) &&
@@ -750,6 +753,7 @@ private fun TvActionPanelDialog(
                     // 每一块按「下」都回卡片主体: ✕ 正下方是卡片的 ✕, 空间搜索会落到它上面
                     partModifier = Modifier.tvFocusLink(focus, down = TvActionPanelFocus.Card),
                     bodyModifier = Modifier.tvFocusAnchor(focus, TvActionPanelFocus.Task),
+                    onOpened = onDismissRequest,
                 )
                 // 顶上这一块**三态**, 三者同宽同高同圆角 —— 面板尺寸恒定, 圆钮那排的位置不随
                 // 上面是什么上下跳 (遥控器上位置就是肌肉记忆):

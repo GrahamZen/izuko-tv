@@ -105,6 +105,7 @@ import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeRequest
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.AsyncImage
@@ -160,6 +161,8 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 /**
  * 触屏 (平板模式) 的条目详情页 (版式见设计稿方案 A): 整页铺着这部背景图的模糊版 (同遥控器版翻离首屏后那一层), 没有首屏大图,
@@ -195,12 +198,15 @@ fun SubjectDetailsPadPage(
     val uiState by state.uiState.collectAsStateWithLifecycle()
     // 选集行用全量列表, 特别篇按设置摆放 (同遥控器版与播放器选集条); 全部分集弹窗仍分正片 / 特别篇
     val specialsPlacement = LocalThemeSettings.current.tvEpisodeSpecials
-    val episodes = remember(uiState.episodeListUiState, specialsPlacement) {
-        uiState.episodeListUiState.allEpisodes.arrangeSpecials(specialsPlacement)
+    // 看过的并上本机记的 (没收藏的作品, 同电视版, 见 TvEpisodeWatchedHere.kt)
+    val watchedHere = rememberTvWatchedHere(state.subjectId)
+    val episodeList = remember(uiState.episodeListUiState, watchedHere) { uiState.episodeListUiState.withWatchedHere(watchedHere) }
+    val episodes = remember(episodeList, specialsPlacement) {
+        episodeList.allEpisodes.arrangeSpecials(specialsPlacement)
     }
-    val mainEpisodes = uiState.episodeListUiState.mainEpisodes
-    val specialEpisodes = remember(uiState.episodeListUiState, specialsPlacement) {
-        uiState.episodeListUiState.gridSpecialEpisodes(specialsPlacement)
+    val mainEpisodes = episodeList.mainEpisodes
+    val specialEpisodes = remember(episodeList, specialsPlacement) {
+        episodeList.gridSpecialEpisodes(specialsPlacement)
     }
     // "当前集"只在正片里找: 特别篇通常一直是未看状态
     val currentEpisodeId = remember(mainEpisodes) { mainEpisodes.firstOrNull { !it.isDoneOrDropped }?.episodeId }
@@ -1139,6 +1145,7 @@ private fun TvPadCollectionButton(
         }
         val scope = rememberCoroutineScope()
         val toaster = LocalToaster.current
+        val hereFlow = LocalTvSubscribeFlow.current
         // 菜单用上游平板的样子 (M3 菜单, 当前值是主题色字): 电视那套是「聚焦项铺色」, 触屏上菜单一打开第一项就拿到焦点, 一直亮着
         CompositionLocalProvider(LocalAniUiBehavior provides LocalAniUiBehavior.current.copy(focusDrivenNavigation = false)) {
             EditCollectionTypeDropDown(
@@ -1146,8 +1153,10 @@ private fun TvPadCollectionButton(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 onClick = {
-                    scope.launch { actions.setSelfCollectionType(it.type)?.let(toaster::showLoadError) }
+                    scope.launch { hereFlow.changeCollectionHere(subjectId, "", toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
                 },
+                // 第一项「订阅 / 取消订阅」, 同电视详情页与长按海报的收藏菜单 (番名订阅时从本地条目读)
+                leadingItems = { TvSubscribeMenuItem(subjectId, null, onDismissRequest = { expanded = false }) },
                 trailingItems = { TvRewatchMenuItem(rewatch, type, onDismissRequest = { expanded = false }) },
             )
         }
