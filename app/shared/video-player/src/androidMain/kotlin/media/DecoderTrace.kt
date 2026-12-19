@@ -72,6 +72,11 @@ internal class DecoderTrace {
         }
     }
 
+    /** 画面不在时释放解码器出了错 (见 UndecodableProfileGuardingVideoRenderer.releaseOffScreen): 解码器已经释放了, 播放照常. */
+    fun releaseFailedOffScreen(error: Exception) {
+        PlaybackTrace.warn("$tag releasing the decoder off screen failed, it is released anyway and playback goes on: $error")
+    }
+
     fun created(decoder: String, durationMillis: Long) {
         PlaybackTrace.note("$tag created $decoder in $durationMillis ms on output $output")
     }
