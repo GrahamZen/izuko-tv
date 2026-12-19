@@ -10,6 +10,7 @@
 package me.him188.ani.app.videoplayer.media
 
 import android.content.Context
+import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
@@ -66,7 +67,7 @@ internal object UndecodableVideoProfiles {
  *
  * 另外按 [VideoDecoderParking.MSG_PARK] 停用解码器: 画面不在眼前、内存紧时释放, 画面回来再建; 解码器离开画面就坏的设备上
  * 画面一离开就释放, 离开画面时坏了报成 [OffScreenDecoderException] (见 [OffScreenDecoderFault]). 画面离开时的释放总在输出面拆下来之后做
- * (见 [releaseAfterDetach]);
+ * (见 [releaseAfterDetach]), 释放时出错不算播放失败 (见 [releaseOffScreen]);
  * 按 [SeekPreviewDecoderRebuild.MSG_REBUILD_ON_NEXT_OUTPUT] 在下一次换输出面时重建解码器.
  */
 @OptIn(UnstableApi::class)
@@ -151,7 +152,7 @@ internal class UndecodableProfileGuardingVideoRenderer(
             VideoDecoderParking.MSG_PARK -> {
                 decoderParked = message == true
                 // 已经没有真的输出面 (解码器挂在占位输出面上) 就现在释放; 停用期间不建解码器 (见 shouldInitCodec)
-                if (decoderParked && !hasDisplaySurface && codec != null) releaseCodec()
+                if (decoderParked && !hasDisplaySurface && codec != null) releaseOffScreen()
                 return
             }
         }
@@ -171,9 +172,25 @@ internal class UndecodableProfileGuardingVideoRenderer(
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
         if (releaseAfterDetach) {
             releaseAfterDetach = false
-            if (!hasDisplaySurface && codec != null) releaseCodec()
+            if (!hasDisplaySurface && codec != null) releaseOffScreen()
         }
         super.render(positionUs, elapsedRealtimeUs)
+    }
+
+    /**
+     * 画面不在时释放解码器 (离开画面之后的 [releaseAfterDetach]、停放的 [VideoDecoderParking.MSG_PARK]).
+     *
+     * 应用离开画面时电视可能把硬解收走 (`OMX_ErrorResourcesPreempted`, 工单 #79 那台 TCL 上的 `OMX.MS.HEVC.Decoder`):
+     * 安卓 11~12L 上 media3 释放前先 `stop()`, 这一步就抛 [MediaCodec.CodecException] (是 [IllegalStateException]).
+     * 抛了 media3 照样把解码器释放掉、清好渲染器的状态 (`MediaCodecRenderer.releaseCodec` 的 finally), 所以只记下, 不让它变成播放失败;
+     * 画面回来时照常重建 (见 [VideoDecoderParking.onOutputAvailable]).
+     */
+    private fun releaseOffScreen() {
+        try {
+            releaseCodec()
+        } catch (e: IllegalStateException) {
+            trace.releaseFailedOffScreen(e)
+        }
     }
 
     /**
