@@ -36,7 +36,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -118,6 +117,7 @@ import me.him188.ani.app.ui.lang.playback_session_now_playing
 import me.him188.ani.app.ui.lang.settings
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 /** TV 可展开左侧导航栏的默认尺寸. */
 object TvNavigationRailDefaults {
@@ -334,7 +334,7 @@ private fun TvNowPlayingRailGlyph(focused: Boolean, status: () -> PlaybackSessio
             // 动画**只在 busy 时才注册**: infiniteRepeatable 一挂上就每帧推进一次, 而这颗图标
             // 绝大多数时间是静止的 (会话退到后台就绪之后), 常挂着等于白烧一条帧回调
             val fraction = if (busy) {
-                val animated by transition.animateFloat(
+                transition.animateFloat(
                     initialValue = TV_RAIL_EQUALIZER_MIN,
                     targetValue = TV_RAIL_EQUALIZER_MAX,
                     animationSpec = infiniteRepeatable(
@@ -342,18 +342,22 @@ private fun TvNowPlayingRailGlyph(focused: Boolean, status: () -> PlaybackSessio
                         repeatMode = RepeatMode.Reverse,
                     ),
                 )
-                animated
-            } else {
-                // 静止态: 中间那根高、两边矮 —— 一个"停住的均衡条"的形状, 而不是三根等高的方块
-                // (那会读成进度条或别的什么)
-                TV_RAIL_EQUALIZER_IDLE[index]
-            }
+            } else null
             Box(
                 Modifier
                     .width(TV_RAIL_EQUALIZER_BAR_WIDTH)
-                    .fillMaxHeight(fraction)
-                    .clip(RoundedCornerShape(TV_RAIL_EQUALIZER_BAR_WIDTH / 2))
-                    .background(color),
+                    .fillMaxHeight()
+                    .drawBehind {
+                        // 只在绘制时读动画值。静止时中间一根高、两边矮。
+                        val ratio = fraction?.value ?: TV_RAIL_EQUALIZER_IDLE[index]
+                        val height = (size.height * ratio).roundToInt().toFloat()
+                        drawRoundRect(
+                            color,
+                            topLeft = Offset(0f, size.height - height),
+                            size = Size(size.width, height),
+                            cornerRadius = CornerRadius(TV_RAIL_EQUALIZER_BAR_WIDTH.toPx() / 2f),
+                        )
+                    },
             )
         }
     }
@@ -606,7 +610,7 @@ private fun TvRailGlyphBox(
         if (focused) MaterialTheme.colorScheme.primary else Color.Transparent,
     )
     Box(
-        modifier.size(TV_RAIL_ITEM_SIZE).clip(RoundedCornerShape(TV_RAIL_ITEM_CORNER)).background(background),
+        modifier.size(TV_RAIL_ITEM_SIZE).clip(RoundedCornerShape(TV_RAIL_ITEM_CORNER)).drawBehind { drawRect(background) },
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(

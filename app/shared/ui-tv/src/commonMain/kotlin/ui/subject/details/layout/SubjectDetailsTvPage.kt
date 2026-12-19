@@ -2955,7 +2955,7 @@ private fun TvShowMoreTagsButton(
             .then(modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
-            .background(containerColor)
+            .drawBehind { drawRect(containerColor) }
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(

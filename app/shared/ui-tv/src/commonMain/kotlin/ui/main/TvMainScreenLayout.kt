@@ -1097,7 +1097,7 @@ private fun TvPlaybackCard(
                     .weight(1f)
                     .fillMaxHeight()
                     .then(mainModifier)
-                    .background(mainContainer)
+                    .drawBehind { drawRect(mainContainer) }
                     .onFocusChanged {
                         mainFocused = it.isFocused
                         if (it.isFocused) onFocusLabel(mainLabel, false)
@@ -1184,7 +1184,7 @@ private fun TvPlaybackCard(
                         .width(TV_NOW_PLAYING_CLOSE_WIDTH)
                         .fillMaxHeight()
                         .then(closeModifier)
-                        .background(trailingContainer)
+                        .drawBehind { drawRect(trailingContainer) }
                         .onFocusChanged {
                             trailingFocused = it.isFocused
                             if (it.isFocused) onFocusLabel(trailingLabel, trailingDanger)
@@ -1299,7 +1299,7 @@ private fun TvNowPlayingPlaceholderCard(
             }
             .tvTouchFocusOnTap()
             .focusable()
-            .background(container),
+            .drawBehind { drawRect(container) },
         contentAlignment = Alignment.Center,
     ) {
         Row(
