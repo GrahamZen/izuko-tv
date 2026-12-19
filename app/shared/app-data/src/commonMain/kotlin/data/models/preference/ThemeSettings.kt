@@ -325,6 +325,11 @@ data class ThemeSettings(
      */
     val tvCollectionProgressTabIndex: Int = 0,
     /**
+     * TV: 订阅页顶部那排标签的先后顺序, 存标签的名字 (订阅页的几格在界面层定义). **空 = 没排过**, 用页面的默认顺序;
+     * 读取经 [resolveSavedOrder] 对齐到当前那几格 (缺的按默认位置补回, 不认识的丢掉).
+     */
+    val tvSubscribeTabOrder: List<String> = emptyList(),
+    /**
      * TV: 退出播放页后保留播放会话 (播放器与整条"搜索数据源 → 选源 → 起播"的流水线),
      * 由侧边栏"正在播放"条目回去; 数据源在后台就绪时弹一次提示.
      *
@@ -440,6 +445,12 @@ data class ThemeSettings(
      * @since 1.0.9
      */
     val tvExploreLayout: TvExploreLayout = TvExploreLayout.PosterWall,
+    /**
+     * TV: 「继续观看」放什么 (在看 / 订阅 / 订阅的下一集, 见 [TvContinueWatching]). 默认在看; 在设置「主题与色彩」里改.
+     *
+     * @since 1.0.9
+     */
+    val tvContinueWatching: TvContinueWatching = TvContinueWatching.Doing,
     @Suppress("PropertyName") @Transient val _placeholder: Int = 0,
 ) {
     @Transient

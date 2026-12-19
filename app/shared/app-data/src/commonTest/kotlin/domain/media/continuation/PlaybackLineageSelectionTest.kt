@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.media.continuation
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -67,7 +68,7 @@ class PlaybackLineageSelectionTest {
         initSubject("Example Series")
         preferenceApi.savedUserPreference.value = MediaPreference.Any
         preferenceApi.mediaSelectorSettings.value = MediaSelectorSettings.AllVisible.copy(
-            preferKind = WEB, preferSeasons = false, hideSingleEpisodeForCompleted = false,
+            kindOrder = KindOrder.fromLegacy(WEB), preferSeasons = false, hideSingleEpisodeForCompleted = false,
         )
     }
 
@@ -501,6 +502,71 @@ class PlaybackLineageSelectionTest {
         assertFalse(select(repository, continuation, session))
         assertNull(selector.selected.value)
         assertEquals(0, continuation.resolves)
+    }
+
+    @Test
+    fun `without an own lineage the borrowed one is followed and not recorded`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val repository = createTestLineageRepository()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web { tier = 3 }
+            }
+        }
+        sources.drive.complete(
+            media(kind = WEB, subjectName = "Example Series", alliance = "别的版本"),
+            media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE),
+        )
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        val selection = PlaybackLineageSelection(repository, FakeContinuation(), borrowed = { if (it == SUBJECT_ID) lineage else null })
+
+        assertTrue(selection.select(SUBJECT_ID, episode, session, selector))
+        assertEquals(ON_LINEAGE, selector.selected.value?.properties?.alliance)
+        assertNull(repository.lineageOf(SUBJECT_ID), "借来的不记进线索表")
+    }
+
+    // 验收 B5
+    @Test
+    fun `an own lineage wins and the borrowed one is not asked`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val repository = createTestLineageRepository().apply { setLineage(SUBJECT_ID, ownLineage) }
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+            }
+        }
+        sources.drive.complete(media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE))
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        var asked = 0
+        val selection = PlaybackLineageSelection(repository, FakeContinuation(), borrowed = { asked++; lineage })
+
+        assertTrue(selection.select(SUBJECT_ID, episode, session, selector))
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun `a borrowed lineage that is gone forgets nothing`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val repository = createTestLineageRepository()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val other by web()
+            }
+        }
+        sources.other.complete(media(kind = WEB, subjectName = "Example Series", alliance = "线路"))
+        testScope().runCurrent()
+        val remembered = mutableMapOf(SUBJECT_ID to lineage.mediaSourceId)
+        val forgetter = RememberedSourceForgetter { subjectId, mediaSourceId ->
+            if (remembered[subjectId] == mediaSourceId) remembered.remove(subjectId)
+        }
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+
+        assertFalse(PlaybackLineageSelection(repository, FakeContinuation(LineageResolution.Gone), forgetter, borrowed = { lineage }).select(SUBJECT_ID, episode, session, selector))
+        assertNull(selector.selected.value)
+        assertNull(repository.lineageOf(SUBJECT_ID))
+        assertEquals(lineage.mediaSourceId, remembered[SUBJECT_ID], "借来的失效了不忘记住的源")
     }
 
     @Test

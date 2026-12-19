@@ -213,10 +213,23 @@ private suspend fun AwaitPointerEventScope.awaitTapOutcome(down: PointerInputCha
  * 不消费任何事件. 开关关闭时原样返回.
  */
 @Composable
-fun Modifier.tvTouchHorizontalSwipe(onSwipe: (delta: Int) -> Unit): Modifier {
+fun Modifier.tvTouchHorizontalSwipe(onSwipe: (delta: Int) -> Unit): Modifier = tvTouchSwipe(vertical = false, onSwipe)
+
+/**
+ * 触屏竖滑 = 遥控器上下键翻页 (详情弹窗换上一条 / 下一条): 松手时纵向位移够 [TV_TOUCH_SWIPE_MIN_DISTANCE] 且明显是纵向的, 回调一次.
+ * [onSwipe] 的参数与上下键同一套号: 上滑 (看下一条) = +1, 下滑 (看上一条) = -1.
+ *
+ * 同 [tvTouchHorizontalSwipe]: 子节点吃过的手势不算, 不消费任何事件, 开关关闭时原样返回.
+ */
+@Composable
+fun Modifier.tvTouchVerticalSwipe(onSwipe: (delta: Int) -> Unit): Modifier = tvTouchSwipe(vertical = true, onSwipe)
+
+/** [tvTouchHorizontalSwipe] / [tvTouchVerticalSwipe] 共用: 往左 (横滑) / 往上 (竖滑) = +1, 反过来 = -1. */
+@Composable
+private fun Modifier.tvTouchSwipe(vertical: Boolean, onSwipe: (delta: Int) -> Unit): Modifier {
     if (!LocalTvTouchInputEnabled.current) return this
     val current = rememberUpdatedState(onSwipe)
-    return pointerInput(Unit) {
+    return pointerInput(vertical) {
         val minPx = TV_TOUCH_SWIPE_MIN_DISTANCE.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -227,8 +240,10 @@ fun Modifier.tvTouchHorizontalSwipe(onSwipe: (delta: Int) -> Unit): Modifier {
                 if (change.changedToUpIgnoreConsumed()) {
                     val dx = change.position.x - down.position.x
                     val dy = change.position.y - down.position.y
-                    if (!childConsumed && abs(dx) >= minPx && abs(dx) > abs(dy) * 2f) {
-                        current.value(if (dx < 0f) 1 else -1)
+                    val along = if (vertical) dy else dx
+                    val across = if (vertical) dx else dy
+                    if (!childConsumed && abs(along) >= minPx && abs(along) > abs(across) * 2f) {
+                        current.value(if (along < 0f) 1 else -1)
                     }
                     return@awaitEachGesture
                 }

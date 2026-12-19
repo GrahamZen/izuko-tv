@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.tools.Progress
@@ -100,6 +101,26 @@ interface MediaCache {
      * **纯展示用**, 同 [isMerging]: 这段时间进度一动不动, 界面据此说明在等什么.
      */
     val isAwaitingTorrentService: Flow<Boolean>
+        get() = flowOf(false)
+
+    /**
+     * BT 还在获取种子信息 (文件列表), 还不知道下哪个文件; 没人做种时一直这样. 其余恒为 false.
+     * **纯展示用**, 同 [isAwaitingTorrentService].
+     */
+    val isAwaitingTorrentInfo: Flow<Boolean>
+        get() = flowOf(false)
+
+    /**
+     * BT: 种子里没有这一集的文件, [state] 报失败. 其余恒为 false. 下载监督照它写原因 ([me.him188.ani.app.domain.media.download.supervisor.DownloadProblem.Failed]).
+     */
+    val isEpisodeMissing: Flow<Boolean>
+        get() = flowOf(false)
+
+    /**
+     * 正给播放让路, 文件停着 (见 [me.him188.ani.app.domain.media.download.TorrentPlaybackYield]); 不算暂停, [state] 照「下载中」. 只有 BT 缓存会这样, 其余恒为 false.
+     * 下载监督照它不把这段计进没进度.
+     */
+    val isYieldingForPlayback: Flow<Boolean>
         get() = flowOf(false)
 
     /** 缓存所在的盘没接上 (见 [me.him188.ani.app.domain.media.cache.location.UnavailableMediaCache]) */
@@ -306,7 +327,8 @@ interface MediaCache {
  * 缓存条目的内部稳定身份. 与面向日志/UI 的 [MediaCache.cacheId] 不同, 本类型不经过哈希或字符串拼接,
  * 可安全用于恢复去重、并发所有权和任务索引.
  */
-internal data class MediaCacheKey(
+@Serializable
+data class MediaCacheKey(
     val mediaId: String,
     val subjectId: String,
     val episodeId: String,
@@ -318,7 +340,7 @@ internal data class MediaCacheKey(
     )
 }
 
-internal val MediaCache.mediaCacheKey: MediaCacheKey
+val MediaCache.mediaCacheKey: MediaCacheKey
     get() = MediaCacheKey(origin.mediaId, metadata)
 
 suspend inline fun MediaCache.isFinished(): Boolean = state.first() == MediaCacheState.COMPLETED

@@ -11,12 +11,16 @@ package me.him188.ani.app.ui.subject.episode
 
 import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
 import me.him188.ani.app.data.models.episode.EpisodeInfo
+import me.him188.ani.app.domain.episode.EpisodeTimeline
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class EpisodePresentationTest {
+    private val timeline = EpisodeTimeline.of(emptyList(), recurrence = null, SubjectTimeHints.None)
+
     private fun episode(name: String, nameCn: String) = EpisodeCollectionInfo(
         episodeInfo = EpisodeInfo(episodeId = 1, type = EpisodeType.MainStory, name = name, nameCn = nameCn),
         collectionType = UnifiedCollectionType.WISH,
@@ -24,14 +28,14 @@ class EpisodePresentationTest {
 
     @Test
     fun `toPresentation_sets_title_and_originalTitle_from_displayName_and_name`() {
-        val presentation = episode("Bocchi the Rock!", "孤独摇滚！").toPresentation(recurrence = null)
+        val presentation = episode("Bocchi the Rock!", "孤独摇滚！").toPresentation(timeline)
         assertEquals("孤独摇滚！", presentation.title)
         assertEquals("Bocchi the Rock!", presentation.originalTitle)
     }
 
     @Test
     fun `originalTitle_falls_back_to_title_when_name_is_blank`() {
-        val presentation = episode("", "孤独摇滚！").toPresentation(recurrence = null)
+        val presentation = episode("", "孤独摇滚！").toPresentation(timeline)
         assertEquals("孤独摇滚！", presentation.title)
         assertEquals("孤独摇滚！", presentation.originalTitle)
     }

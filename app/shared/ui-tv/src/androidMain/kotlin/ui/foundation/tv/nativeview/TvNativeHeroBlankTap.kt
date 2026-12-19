@@ -24,6 +24,9 @@ import kotlin.math.abs
  * (hero 态里卡片只认封面, 四周留白与番名那块不算, 见 [TvNativeCardView.touchTargetVisibleRect]) 或别的可点视图 (hero 按钮等) 上.
  * 页面在 dispatchTouchEvent 里先喂给它, 只看不拦, 卡片的点击与列表滚动照常; 按下时没有子视图接 (hero 区底下没有列表) 就由页面在
  * onTouchEvent 里按 [tracking] 接住, 抬起才派发得到. 只在触屏设备上装, 电视上没有这一层.
+ *
+ * 墙不动的 hero 态 ([posterHero], 订阅详情): 卡片墙与标签行淡没了不算, 点在海报 ([isPoster])、别的可点视图 (按钮、列表行) 以外的任何地方
+ * (标题、信息、空白处) 都算空白处.
  */
 internal class TvNativeHeroBlankTap(
     private val page: ViewGroup,
@@ -32,6 +35,10 @@ internal class TvNativeHeroBlankTap(
     /** hero 区下缘在窗口里的纵坐标. */
     private val heroAreaBottom: () -> Int,
     private val onHeroTap: () -> Unit,
+    /** 此刻是墙不动的 hero 态 (见类说明) */
+    private val posterHero: () -> Boolean = { false },
+    /** 墙不动的 hero 态里的那张海报 */
+    private val isPoster: (View) -> Boolean = { false },
     private val onBlankTap: () -> Unit,
 ) {
     private val touchSlop = ViewConfiguration.get(page.context).scaledTouchSlop
@@ -53,7 +60,13 @@ internal class TvNativeHeroBlankTap(
                 downY = ev.rawY
                 downTime = ev.eventTime
                 page.getLocationInWindow(pageXY)
-                target = if (active()) targetAt((pageXY[0] + ev.x).toInt(), (pageXY[1] + ev.y).toInt()) else null
+                val x = (pageXY[0] + ev.x).toInt()
+                val y = (pageXY[1] + ev.y).toInt()
+                target = when {
+                    !active() -> null
+                    posterHero() -> posterTargetAt(x, y)
+                    else -> targetAt(x, y)
+                }
             }
 
             MotionEvent.ACTION_MOVE ->
@@ -75,6 +88,26 @@ internal class TvNativeHeroBlankTap(
     }
 
     private enum class Target { Hero, Blank }
+
+    /** 墙不动的 hero 态里窗口坐标 ([x], [y]) 落在哪: 海报或别的可点视图上为 null, 别处都是空白处. 淡没了的 (卡片墙、标签行) 不算. */
+    private fun posterTargetAt(x: Int, y: Int): Target? {
+        var onContent = false
+        fun visit(group: ViewGroup) {
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (child.visibility != View.VISIBLE || child.alpha < POSTER_HERO_VISIBLE_ALPHA) continue
+                when {
+                    child is TvNativeCardView -> if (isPoster(child) && child.getGlobalVisibleRect(rect) && rect.contains(x, y)) onContent = true
+                    child.isClickable || child.isLongClickable ->
+                        if (child.getGlobalVisibleRect(rect) && rect.contains(x, y)) onContent = true
+
+                    child is ViewGroup -> visit(child)
+                }
+            }
+        }
+        visit(page)
+        return if (onContent) null else Target.Blank
+    }
 
     /** 窗口坐标 ([x], [y]) 不在卡片封面或别的可点视图上时: 在 hero 区里, 或落在卡片墙范围里 (空白处); 都不是时 null. */
     private fun targetAt(x: Int, y: Int): Target? {
@@ -107,3 +140,6 @@ internal class TvNativeHeroBlankTap(
         }
     }
 }
+
+/** 墙不动的 hero 态里透明度低于这个的 (淡没了的卡片墙、标签行) 当看不见 */
+private const val POSTER_HERO_VISIBLE_ALPHA = 0.5f

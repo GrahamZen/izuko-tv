@@ -81,6 +81,7 @@ import me.him188.ani.app.platform.navigation.LocalBrowserNavigator
 import me.him188.ani.app.shared.loadOpenSourceLibrariesJsons
 import me.him188.ani.app.ui.adaptive.navigation.AniNavigationSuiteDefaults
 import me.him188.ani.app.ui.download.DownloadManagementScreen
+import me.him188.ani.app.ui.download.SubscriptionDetailPageSlot
 import me.him188.ani.app.ui.download.createDownloadManagementViewModel
 import me.him188.ani.app.ui.download.createSubjectDownloadsViewModel
 import me.him188.ani.app.ui.download.details.MediaCacheDetailsPageViewModel
@@ -674,6 +675,9 @@ private fun AniAppContentImpl(
                     } else {
                         onboarding.Page(onFinished = onFinished, modifier = Modifier.fillMaxSize())
                     }
+                }
+                entry<NavRoutes.SubscriptionDetail> { route ->
+                    SubscriptionDetailPageSlot(route.subjectId, onBack = { aniNavigator.popBackStack(route, inclusive = true) }, Modifier.fillMaxSize())
                 }
                 entry<NavRoutes.Caches> { route ->
                     val selfInfo by remember { SelfInfoStateProducer() }.flow.collectAsState(null)

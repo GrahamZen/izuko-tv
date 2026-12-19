@@ -48,6 +48,7 @@ class RemoteControlPageSettingsTest {
             mapOf(
                 "account" to listOf("set-profiles", "set-account", "set-history"),
                 "play" to listOf("set-forms-play", "set-dmservers"),
+                "subscribe" to listOf("set-subscribe"),
                 "network" to listOf("set-forms-network"),
                 "device" to listOf("set-look", "set-front", "set-keep"),
                 "feedback" to listOf("set-feedback"),
@@ -137,6 +138,20 @@ class RemoteControlPageSettingsTest {
         for (t in Regex("""(?<![\w.])T\('([^']+)'""").findAll(SETTINGS_RECENT_SCRIPT).map { it.groupValues[1] }) {
             assertTrue(t in keys, "没有译文：$t")
         }
+    }
+
+    /**
+     * 停在「订阅」组时刷新页面 (地址 `#settings/subscribe`): 开页按地址落进这一组的那段, 切完标签后读一次订阅设置
+     * (进「设置」标签时那批加载不含它, 平时只在点进这一组时读), 不然这一组是空的.
+     * 测的是渲染出来的页面脚本这一层 (落组那段里有这一句、在切标签之后): 测试里没有 JS 引擎, 脚本没在这里跑.
+     */
+    @Test
+    fun `landing on the subscribe group by address loads its settings`() {
+        val landing = page.substring(page.indexOf("if (h0.indexOf('settings/') === 0) {"))
+        val switched = landing.indexOf("show(TABS.indexOf(h0) >= 0 ? h0 : INITIAL_TAB);")
+        val loads = landing.indexOf("if (cur === 'settings' && setGroup === 'subscribe' && window.loadSubscribeSettings) window.loadSubscribeSettings();")
+        assertTrue(switched >= 0, "开页落组那段要在切标签")
+        assertTrue(loads > switched, "落进「订阅」组时要在切完标签后读订阅设置 (读的函数是后面的脚本登记的)")
     }
 }
 

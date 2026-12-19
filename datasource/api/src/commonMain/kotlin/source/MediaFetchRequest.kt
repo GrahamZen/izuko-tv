@@ -99,6 +99,11 @@ data class MediaFetchRequest(
     val catalogSubjectName: String? = null,
     /** 认站点条目用的名字, 见 [MediaFetchNameHints]. */
     val nameHints: MediaFetchNameHints = MediaFetchNameHints.Empty,
+    /**
+     * 结果要晚于这个时刻 (毫秒): 源里的内容缓存 (条目页上的分集列表等) 早于它时重开记住的那个位置取, 不从缓存出;
+     * 位置 (记住的条目页、搜索结果) 照用, 不重新搜索. 为 null 时照源自己的缓存规矩. 查询中心按查询的 fetchedAfter 设.
+     */
+    val fetchedAfter: Long? = null,
 ) {
     /**
      * 两个请求是否查询同一个条目: 条目 ID, 名称与剧集列表相同, 忽略仅作提示的当前剧集字段.

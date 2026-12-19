@@ -11,6 +11,15 @@ package me.him188.ani.android.tv
 
 import android.content.pm.PackageManager
 import me.him188.ani.app.ui.diagnostics.TraceSection
+import me.him188.ani.app.ui.download.LocalSubscriptionDetailPage
+import me.him188.ani.app.ui.download.LocalSubscriptionsPage
+import me.him188.ani.app.ui.download.SubscriptionDetailPage
+import me.him188.ani.app.ui.download.SubscriptionsPage
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.TvSubscriptionDetailPage
+import me.him188.ani.app.ui.downloads.TvSubscriptionsPage
+import me.him188.ani.app.ui.downloads.TvSubscribeFlowEffects
+import me.him188.ani.app.ui.downloads.rememberTvSubscribeFlow
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -228,6 +237,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     val pageAdjust = remember { TvPageAdjustHost() }
     // 页面里的调整入口打开的编辑页 (盖在页面上的全屏窗口, 见 TvAdjustWindows)
     val adjustWindows = remember { TvAdjustWindows() }
+    // 长按海报的「订阅」与它的弹窗 (见 TvSubscribeFlow)
+    val subscribeFlow = rememberTvSubscribeFlow()
     // 触屏设备 (平板装了 TV 包) 才打开触摸适配; 电视上为 false, 相关 modifier 一个节点都不装 (见 TvTouchInput.kt).
     // 有触摸屏时用户可在设置里换成电视模式 (见 TvInterfaceModeGate), 那样也为 false
     val appContext = LocalContext.current
@@ -291,6 +302,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     // Ani 退到后台 (屏保 / 别的应用 / 息屏) 时 Web 控制台顶上一条提示: 操作照样生效, 只是电视上看不到
     TrackTvRemoteForeground()
     CompositionLocalProvider(
+        LocalTvSubscribeFlow provides subscribeFlow,
         LocalTvBackLongPressHost provides backLongPress,
         LocalTvNativeMenuPresenter provides nativeMenus,
         // 下发播放键宿主只为让独立窗口的桥接够得着 (处理器仍只有下面那一个)
@@ -370,6 +382,18 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalViewAllGalleries provides TvViewAllGalleries,
         // 「查看全部」评论列表也用原生 (长按连翻不卡)
         LocalViewAllCommentsList provides TvViewAllCommentsList,
+        // 主页「订阅」: 订了的番的海报墙, 按更新分几个标签 (下载页是共用的那一页原样)
+        LocalSubscriptionsPage provides SubscriptionsPage { modifier ->
+            ProvideTvScrollActivity {
+                TvPosterWallTheme { TvSubscriptionsPage(modifier) }
+            }
+        },
+        // 一部作品的订阅详情 (收藏菜单里的「订阅详情」): 同订阅页里的订阅详情, 单独一页
+        LocalSubscriptionDetailPage provides SubscriptionDetailPage { subjectId, onBack, modifier ->
+            ProvideTvScrollActivity {
+                TvPosterWallTheme { TvSubscriptionDetailPage(subjectId, onBack, modifier) }
+            }
+        },
         // 缓存页的选源: 与播放器同一块选源面板; 平板模式是全屏的「下载第 N 话」(同播放页的选择数据源), 选集也是全屏那一页
         LocalTvDownloadMediaPickerVariant provides if (touchInput) {
             TvDownloadMediaPickerVariant { TabletDownloadSourcePage(it) }
@@ -501,11 +525,13 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 面板打开时才现算的话, 数据晚到就会把落点挪走 —— 见 TvUpNextStore 的文档
         LaunchedEffect(Unit) { TvUpNextStore.run() }
         TvKeyLongPressHandler(playLongPress) { performLongPress(playLongPressAction) }
-        // 首次启动引导的登录那一步: 盖在主页上, 做完 (登录或跳过) 才算引导做完; 返回 = 回到检测网络那一页
+        // 首次启动引导的登录那一步: 盖在主页上, 做完 (登录或跳过) 才算引导做完; 返回 = 回到检测网络那一页.
+        // 做完接订阅的引导 (它盖上了这一层才撤)
         TvOnboardingLoginHost(
             onFinished = { TvOnboardingGate.markDone(appContext) },
             onBack = { aniNavigator.navigate(NavRoutes.TvOnboarding) },
             onNewUserFinished = { rootScope.launch { profileManager.finishPendingLogin() } },
+            next = { subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) } },
         )
         // 选人页 (启动时或设置账号页里的「切换用户」打开)
         TvUserProfilePickerHost(aniNavigator)
@@ -515,8 +541,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         TvRemoteControlDialogHost()
         // 手机在局域网里找到这台设备、第一次连接时问要不要允许 (见 RemotePairing)
         TvRemotePairingHost()
-        // 更新后第一次打开时的「本版新功能」页 / 发版后补的通知 (见 TvWhatsNew)
-        TvWhatsNewHost()
+        // 更新后第一次打开时的「本版新功能」页 / 发版后补的通知 (见 TvWhatsNew); 关掉时接订阅的「要用订阅吗」(每个档一次), 它盖上了才撤
+        TvWhatsNewHost(beforeClose = subscribeFlow::introAfterWhatsNew)
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
         TvSettingAdjustmentHost()
         // 应用内通知 (反馈回复、待处理的本地收藏、发版后的通知等): 进应用时有新的就在首页打开通知弹窗 (见 TvNoticeHost)
@@ -545,6 +571,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 这次启动走了引导页也不弹 —— 引导的登录那一步刚给过同一个码; 先选人或新用户先登录时同理;
         // 应用为换人 / 改成本地用户自己重启进来的也不弹 —— 那不是用户打开应用
         // 进应用时的几层一个关了下一个出 (docs/contributing/code/notices.md 规则 5): 本版新功能页 (更新后第一次打开) →
+        // 订阅的引导 (本版新功能关掉时接上的; 首次引导里改成本地用户、重启过来的这时接上) →
         // 控制台二维码弹窗 → 有没看过的通知就在右下角弹通知气泡 (TvNotices.startBubbles, 由 TvNoticeHost 弹)
         LaunchedEffect(Unit) {
             TvWhatsNew.prepare(appContext, onboardingPending)
@@ -552,6 +579,11 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
             if (startupLogo != null) snapshotFlow { startupLogo.visible }.first { !it }
             // 冷启动进首页时启动页撤之前已经决定过, 这里拿同一个结果; 先选人的这时才决定. 盖了就等它关掉
             if (TvWhatsNew.showOnLaunch(appContext, whatsNewAllowed)) TvWhatsNew.launchContent.first { it == null }
+            // 首次引导走完而订阅的引导还没接上 (见 TvOnboardingGate.subscribeGuideDue): 这时接上
+            if (!onboardingPending && TvOnboardingGate.subscribeGuideDue(appContext)) {
+                subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) }
+            }
+            subscribeFlow.awaitOnboardingClosed()
             TvRemoteControl.showDialogOnLaunch {
                 !onboardingPending && !pickerOnLaunch && !newUserLoginPending && !profileRestart &&
                         runCatching { aniNavigator.backStack.lastOrNull() }.getOrNull() is NavRoutes.Main
@@ -597,6 +629,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 不带上某一页自己的配色与局部状态
         TvAdjustWindowHost(adjustWindows)
         TvNativeMenuLayer(nativeMenus)
+        TvSubscribeFlowEffects(subscribeFlow, aniNavigator)
         Box(
             Modifier
                 // 首次启动引导的后两步盖在主页上 (独立窗口): 那个窗口刚出现的零点几秒还没接管按键, 这时按的键会落到
@@ -716,7 +749,6 @@ private object TvSubjectDetailsPageVariant : SubjectDetailsPageVariant {
                 showTopBar = showTopBar,
                 windowInsets = windowInsets,
                 backgroundPalette = backgroundPalette,
-                onClickOpenExternal = onClickOpenExternal,
                 onCoverImageSuccess = onCoverImageSuccess,
                 onClickCache = onClickCache,
                 videoBackground = videoBackground,

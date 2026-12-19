@@ -41,8 +41,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,11 +104,27 @@ import kotlin.coroutines.resume
 /**
  * 启动时的「本版新功能」页 ([TvWhatsNew.launchContent]): 装在 TV 根部, 盖在主页上的独立窗口. 确定或返回关掉.
  * 冷启动时它盖在启动页上出现 (见 [TvWhatsNew.showOnLaunch]): 窗口画出来、进场动画放完才告诉启动页撤, 主页一直不露出来.
+ * 关掉时先等 [beforeClose] 做完再撤这一页: 下一层 (订阅的「要用订阅吗」) 要接着盖上时它等那一层画出来才返回, 中间同样不露出主页.
  */
 @Composable
-fun TvWhatsNewHost() {
+fun TvWhatsNewHost(beforeClose: suspend () -> Unit = {}) {
     val content = TvWhatsNew.launchContent.collectAsState().value ?: return
-    val close = { TvWhatsNew.launchContent.value = null }
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    // 交接期间再按确定 / 返回 (下一层的窗口刚出来那一下不接按键, 键还落在这一页) 不重复关
+    val close: () -> Unit = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                try {
+                    beforeClose()
+                } finally {
+                    TvWhatsNew.launchContent.value = null
+                    closing = false
+                }
+            }
+        }
+    }
     // 下面是启动页 (或主页), 整页不透明地盖上去, 进场时从启动页直接淡到这一页 (AniFullScreenDialog 不压暗下层)
     AniFullScreenDialog(onDismissRequest = close) {
         WhatsNewPage(content, onClose = close)
@@ -120,7 +138,7 @@ fun TvWhatsNewHost() {
 }
 
 /** 等这个视图所在的窗口下一次绘制 (先让它重画一次, 已经画过也等得到). */
-private suspend fun View.awaitPreDraw() = suspendCancellableCoroutine { cont ->
+internal suspend fun View.awaitPreDraw() = suspendCancellableCoroutine { cont ->
     val listener = object : ViewTreeObserver.OnPreDrawListener {
         override fun onPreDraw(): Boolean {
             if (viewTreeObserver.isAlive) viewTreeObserver.removeOnPreDrawListener(this)
@@ -439,7 +457,7 @@ private val LIST_EDGE_PADDING = 8.dp
 private val FADE_HEIGHT = 40.dp
 
 /** 弹窗窗口的进场动画 (系统的淡入缩放) 大约这么长; 放完才撤下面的启动页. */
-private const val DIALOG_ENTER_MILLIS = 300L
+internal const val DIALOG_ENTER_MILLIS = 300L
 
 /** 交流群的码: 边长与四周留白, 两个并排放进左栏. */
 private val CHAT_QR_SIZE = 88.dp

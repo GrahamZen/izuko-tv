@@ -11,9 +11,10 @@ package me.him188.ani.app.ui.notice
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import me.him188.ani.app.domain.feedback.FeedbackNotices
 
 /**
- * 系统通知发哪些、撤哪些 ([planSystemNotices]) 与记录的存取.
+ * 系统通知发哪几种 ([TvSystemNoticePolicy])、发哪些、撤哪些 ([planSystemNotices]) 与记录的存取.
  */
 class TvSystemNoticesTest {
     private val kinds = setOf("feedback.reply")
@@ -51,6 +52,25 @@ class TvSystemNoticesTest {
         assertEquals(listOf(SystemNoticeRecord("a@1", false), SystemNoticeRecord("b@1", false)), plan.records)
         // 撤过的不再撤
         assertEquals(emptyList(), planSystemNotices(listOf(c("a@1", seen = true)), plan.records, kinds, postNew = true).remove)
+    }
+
+    @Test
+    fun `feedback replies new episodes and new works go to the system and the rest stay in the app`() {
+        val policy = TvSystemNoticePolicy.kinds
+        assertEquals(setOf(FeedbackNotices.KIND, TvSubscribeNewEpisodeNotice.id, TvSubscribeNewWorksNotice.id), policy)
+        // 在后台新来的几种: 只发这三种, 要处理的订阅事务与新版本只在应用里列
+        val plan = planSystemNotices(
+            listOf(
+                c("reply@1", kind = FeedbackNotices.KIND),
+                c("episode@1", kind = TvSubscribeNewEpisodeNotice.id),
+                c("works@1", kind = TvSubscribeNewWorksNotice.id),
+                c("review@1", kind = TvSubscribeReviewNotice.id),
+                c("attention@1", kind = TvSubscribeAttentionNotice.id),
+                c("release@1", kind = TvReleaseNotice.id),
+            ),
+            emptyList(), policy, postNew = true,
+        )
+        assertEquals(listOf("reply@1", "episode@1", "works@1"), plan.post)
     }
 
     @Test

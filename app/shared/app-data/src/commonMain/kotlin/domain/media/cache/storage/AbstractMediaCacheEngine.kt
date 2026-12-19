@@ -237,6 +237,15 @@ abstract class AbstractDataStoreMediaCacheStorage(
         }
     }
 
+    /** 持久层里本引擎的记录去掉 [remove] 这几条、加上 [add] (认集一次改几集, 列表由调用方改) */
+    protected suspend fun editSaves(add: List<MediaCacheSave>, remove: Set<MediaCacheKey>) {
+        withContext(Dispatchers.IO_) {
+            datastore.updateData { list ->
+                list.filterNot { it.engine == engine.engineKey && MediaCacheKey(it.origin.mediaId, it.metadata) in remove } + add
+            }
+        }
+    }
+
     override suspend fun delete(cache: MediaCache): Boolean {
         return deleteFirst { isSameMediaAndEpisode(it, cache.origin, cache.metadata) }
     }

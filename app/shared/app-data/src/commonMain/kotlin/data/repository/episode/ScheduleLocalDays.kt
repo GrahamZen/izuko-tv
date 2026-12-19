@@ -14,6 +14,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.subject.LightEpisodeInfo
@@ -23,11 +24,14 @@ import me.him188.ani.app.data.network.schedule.BroadcastRule
 import me.him188.ani.app.data.network.schedule.ScheduleEpisode
 import me.him188.ani.app.data.network.schedule.ScheduleSubject
 import me.him188.ani.app.domain.episode.EpisodeCompletionContext
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
 import me.him188.ani.app.domain.episode.EpisodeWithAiringTime
+import me.him188.ani.app.domain.episode.isRecordedAWeekLate
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.UTC9
+import me.him188.ani.datasources.api.toLocalDateOrNull
 import me.him188.ani.utils.serialization.BigNum
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
@@ -63,7 +67,9 @@ internal fun scheduleItemsOn(
     // 逐集解析 (没定档的空串还要抛异常) 在弱电视上一屏就是零点几秒, 而时间表加载时取到一部就重算一屏
     val nearby = (-2..2).mapTo(HashSet()) { date.plus(it, DateTimeUnit.DAY).toString() }
     return candidates.flatMap { subject ->
-        val nearbyEpisodes = episodes[subject.id].orEmpty().filter { it.airDate in nearby }
+        val recorded = episodes[subject.id].orEmpty()
+        val listed = if (EpisodeTimeHints.of(subject.id).doublePremiere) recorded.doublePremiereCorrected() else recorded
+        val nearbyEpisodes = listed.filter { it.airDate in nearby }
         if (nearbyEpisodes.isEmpty()) return@flatMap emptyList()
         val recurrence = rules[subject.id]?.toRecurrenceOrNull()
         nearbyEpisodes.mapNotNull { episode ->
@@ -77,6 +83,18 @@ internal fun scheduleItemsOn(
             }
         }
     }.sortedBy { it.airingTime }
+}
+
+/** 首周连播两集的作品: 第 2 集起记晚了一周的, 日期都提前一周 (同 [me.him188.ani.app.domain.episode.EpisodeTimeline]) */
+internal fun List<ScheduleEpisode>.doublePremiereCorrected(): List<ScheduleEpisode> {
+    fun ScheduleEpisode.date(): LocalDate? = PackedDate.parseFromDate(airDate).toLocalDateOrNull()
+    val sorted = sortedBy { it.sort.toFloatOrNull() ?: Float.MAX_VALUE }
+    val first = sorted.firstOrNull() ?: return this
+    if (!isRecordedAWeekLate(first.date(), sorted.getOrNull(1)?.date())) return this
+    return map { episode ->
+        val date = episode.date()
+        if (episode.id == first.id || date == null) episode else episode.copy(airDate = date.minus(7, DateTimeUnit.DAY).toString())
+    }
 }
 
 private fun BroadcastRule.toRecurrenceOrNull(): SubjectRecurrence? {

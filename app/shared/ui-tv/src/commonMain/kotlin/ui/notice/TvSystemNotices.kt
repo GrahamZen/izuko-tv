@@ -213,10 +213,11 @@ object TvSystemNotices {
 
 /**
  * 发不发系统通知的种类: 在这里加一行就接上一种. 只放「用户不在应用里时也想马上知道」的事 (见通知设计 7.1):
- * 现在只有反馈的回复与处理结果; 公告、新版本、待处理的收藏只在应用里列.
+ * 反馈的回复与处理结果、订阅的新剧集更新了、系列有新作 (用户为这个系列开了新作通知).
+ * 要处理的订阅事务 (已查到版本、出了问题、下载被挡着等)、公告、新版本、待处理的收藏只在应用里列.
  */
 internal object TvSystemNoticePolicy {
-    val kinds: Set<String> = setOf(FeedbackNotices.KIND)
+    val kinds: Set<String> = setOf(FeedbackNotices.KIND, TvSubscribeNewEpisodeNotice.id, TvSubscribeNewWorksNotice.id)
 }
 
 /** 一条通知的系统通知 id: 键与时间 (同一件事有了新的一次算新的一条, 同通知气泡). */

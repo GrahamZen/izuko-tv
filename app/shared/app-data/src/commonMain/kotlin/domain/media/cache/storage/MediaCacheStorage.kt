@@ -83,6 +83,12 @@ interface MediaCacheStorage : AutoCloseable {
      */
     val listFlow: Flow<List<MediaCache>>
 
+    /**
+     * 启动时还在从持久记录里恢复: 恢复完以前 [listFlow] 缺着记录里有的那几份 (BT 要等服务连上才恢复得出来). 不是读不到 (盘拔着).
+     * 一次就恢复完的存储恒为 false.
+     */
+    val restoring: Flow<Boolean> get() = flowOf(false)
+
     /** Whether this storage owns a record, including persisted records awaiting restoration. */
     suspend fun hasRecordForMedia(mediaId: String): Boolean =
         listFlow.first().any { it.origin.mediaId == mediaId }

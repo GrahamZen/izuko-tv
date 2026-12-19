@@ -14,12 +14,14 @@ import kotlinx.coroutines.CoroutineScope
 
 /**
  * 一条通知的操作开的弹窗 ([TvNoticeDestination.Dialog]) 里要交给 [TvNoticeHost] 做的事:
- * - [openPage]: 弹窗里再跳一个页面, 同操作本身是页面的 —— 弹窗与通知弹窗收起, 在那页按返回回到打开通知时的那一页时
- *   通知弹窗重新打开、停在这一条; 弹窗是横幅上短按直接开的, 只是关掉弹窗跳过去;
- * - [scope]: 比弹窗活得久的协程 (按下去弹窗当场关、写入还要做完的, 如标记看过).
+ * - [openPage]: 弹窗里再跳一个页面 (如单集介绍上的「查看详情」), 同操作本身是页面的 —— 弹窗与通知弹窗收起, 在那页按返回回到打开通知时的那一页时
+ *   通知弹窗重新打开、停在这一条; 弹窗是横幅上短按、从别处处理一条直接开的, 只是关掉弹窗跳过去;
+ * - [scope]: 比弹窗活得久的协程 (按下去弹窗当场关、写入还要做完的, 如标记看过);
+ * - [close]: 关掉弹窗、不回到那一条 (通知弹窗也关上): 弹窗里自己跳了页面、又从那页去了别处 (如订阅确认弹窗简介里的「查看详情」), 免得在别的页面上冒出来.
  */
 internal class TvNoticeOverlayHost(
     val scope: CoroutineScope,
+    val close: () -> Unit,
     val openPage: (TvNoticeDestination.Page) -> Unit,
 )
 

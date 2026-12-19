@@ -610,7 +610,7 @@ internal val TV_GLASS_FOCUS_BLEED = 16.dp
 
 internal val TV_GLASS_EDGE_WIDTH = 1.dp
 
-/** 玻璃标签栏 (追番页的分类、新番时间表的日期; Compose 版与原生版共用): 胶囊两头的内边距、签与签的间距 */
+/** 玻璃标签栏 (追番页的分类、新番时间表的日期、通知弹窗的签; Compose 版与原生版共用): 胶囊两头的内边距、签与签的间距 */
 internal val TV_GLASS_TAB_BAR_PADDING = 4.dp
 internal val TV_GLASS_TAB_GAP = 2.dp
 

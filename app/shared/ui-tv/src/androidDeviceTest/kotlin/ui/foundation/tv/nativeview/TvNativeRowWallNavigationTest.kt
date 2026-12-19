@@ -18,7 +18,6 @@ import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -27,10 +26,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 行式海报墙 ([TvNativeRowWallView]) 照追番页「追更」那样用 (没有顶部区域) 时的导航: 上下落到屏上同一列 (行短了落最后一张)、
+ * 行式海报墙 ([TvNativeRowWallView]) 没有顶部区域时的导航: 上下落到屏上同一列 (行短了落最后一张)、
  * 首行按上交给页面、行首按左 / 行尾按右出页面、卡片墙上确定进 hero 态 (hero 态里确定交给页面, 首行整片下推到 hero 线)、长按交给页面、远跳回首卡与途中的确认、
  * 行内回首卡半路被停掉、
- * 聚焦那一行被数据拿掉时交给下一行、从页面外进来回到上次那张 / 按屏上高度就近接住.
+ * 聚焦那一行被数据拿掉时交给下一行、从页面外进来回到上次那张.
  *
  * 列表: [有新集] 10 张 [今天] 3 张 [本周] 12 张 [已追平] 12 张. 1080p, 一屏完整放得下 6 张.
  */
@@ -191,44 +190,6 @@ class TvNativeRowWallNavigationTest {
     }
 
     @Test
-    fun `coming in from outside near a height lands on the nearest row at its right end`() {
-        press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
-        waitCard(WEEK, 3)
-        // 聚焦卡的中线就是它那一行卡片块的中线 (差一两个像素的取整)
-        val focusedY = host.onMain { view.focusedCardCenterYInWindow() }!!
-        assertTrue(abs(focusedY - host.onMain { view.rowCenterYInWindow(WEEK) }!!) <= 2)
-        host.onMain { outside.requestFocus() }
-        host.waitUntil("焦点到页面外") { outside.isFocused && !view.cardAreaHasFocus }
-        assertEquals(null, host.onMain { view.focusedCardCenterYInWindow() })
-        // 从右边标签的网格换过来时那边聚焦卡的高度 = 此刻「今天」那一行的中线附近: 落在那一行屏上最右边那张 (只有 3 张, 落最后一张)
-        host.onMain {
-            view.enterNearRow(view.rowCenterYInWindow(TODAY)!! + 5)
-            view.requestFocus()
-        }
-        waitCard(TODAY, 2)
-        // 用一次就复位: 再出去再进来回上次那张
-        host.onMain { outside.requestFocus() }
-        host.waitUntil("焦点到页面外") { outside.isFocused && !view.cardAreaHasFocus }
-        host.onMain { view.requestFocus() }
-        waitCard(TODAY, 2)
-    }
-
-    @Test
-    fun `the nearest row on a long row lands on the right end of what is on screen`() {
-        press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
-        waitCard(WEEK, 0)
-        host.onMain { outside.requestFocus() }
-        host.waitUntil("焦点到页面外") { outside.isFocused && !view.cardAreaHasFocus }
-        // 「有新集」10 张, 屏上完整放得下 6 张, 行首在第 0 张: 落第 5 张
-        host.onMain {
-            view.enterNearRow(view.rowCenterYInWindow(NEW)!!)
-            view.requestFocus()
-        }
-        waitCard(NEW, 5)
-    }
-
-    @Test
     fun `confirm on a card enters the hero state and confirm in it is handed to the page`() {
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         waitCard(NEW, 1)
@@ -278,13 +239,21 @@ class TvNativeRowWallNavigationTest {
 
     @Test
     fun `the first row in the hero state is pushed down onto the hero line and comes back after`() {
-        val wallY = host.onMain { view.rowCenterYInWindow(NEW)!! }
+        val wallY = host.onMain { rowTopInWindow(NEW)!! }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         host.waitUntil("进了 hero 态") { view.heroActive }
         // 列表停在顶也滚不到 hero 线: 整片往下推那一截, 首组标题落在 hero 线上 (卡片墙上它在列表顶)
-        host.waitUntil("首行推到 hero 线") { view.rowCenterYInWindow(NEW)!! - wallY == metrics.heroHeaderTopPx }
+        host.waitUntil("首行推到 hero 线") { rowTopInWindow(NEW)!! - wallY == metrics.heroHeaderTopPx }
         host.onMain { view.setHeroActive(false) }
-        host.waitUntil("首行回原处") { view.rowCenterYInWindow(NEW) == wallY }
+        host.waitUntil("首行回原处") { rowTopInWindow(NEW) == wallY }
+    }
+
+    /** [rowKey] 那一行 (行视图的 tag 是行键) 此刻在窗口里的顶; 没排出来时 null. 在主线程调. */
+    private fun rowTopInWindow(rowKey: String): Int? {
+        val row = view.findViewWithTag<View>(rowKey) ?: return null
+        val xy = IntArray(2)
+        row.getLocationInWindow(xy)
+        return xy[1]
     }
 
     @Test
@@ -308,32 +277,6 @@ class TvNativeRowWallNavigationTest {
         SystemClock.sleep(450)
         host.keyDown(KeyEvent.KEYCODE_DPAD_CENTER, repeatCount = 1)
         host.keyUp(KeyEvent.KEYCODE_DPAD_CENTER)
-    }
-
-    @Test
-    fun `coming in at a row number lands on that row at its right end and past the end on the last row`() {
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        waitCard(TODAY, 0)
-        // 只数行不数组标题
-        assertEquals(1, host.onMain { view.focusedRowNumber() })
-        press(KeyEvent.KEYCODE_DPAD_CENTER)
-        host.waitUntil("进了 hero 态") { view.heroActive }
-        host.onMain { outside.requestFocus() }
-        host.waitUntil("焦点到页面外") { outside.isFocused && !view.cardAreaHasFocus }
-        // 从右边标签的网格第 3 行 (从 0 数第 2 行) 换过来: 落「本周」屏上最右边那张 (一屏完整放得下 6 张)
-        host.onMain {
-            view.enterRow(2)
-            view.requestFocus()
-        }
-        waitCard(WEEK, 5)
-        assertTrue(host.onMain { view.heroActive })
-        host.onMain { outside.requestFocus() }
-        host.waitUntil("焦点到页面外") { outside.isFocused && !view.cardAreaHasFocus }
-        host.onMain {
-            view.enterRow(10)
-            view.requestFocus()
-        }
-        waitCard(CAUGHT, 5)
     }
 
     /** 换成 10 行、每行 12 张 (第一行离得远, 回首卡要远跳), 停在最后一行第 10 张; 之后的滚动带动画. */

@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.media.cache.library
 
 import androidx.datastore.core.DataStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
@@ -94,12 +95,26 @@ class LibraryMediaCacheStorage internal constructor(
         refreshCache()
     }
 
-    override suspend fun refreshCache(): List<MediaCache> = refreshLock.withLock {
+    override suspend fun refreshCache(): List<MediaCache> = refreshLock.withLock { refreshLocked() }
+
+    private suspend fun refreshLocked(): List<MediaCache> {
         rescan()
         // 片库的缓存都是本地文件, 每次都按刚扫的结果重新恢复 (平时恢复过的本地文件不再管, 这里要跟着文件夹变)
         forgetRestoredLocalFiles { true }
-        super.refreshCache()
+        return super.refreshCache()
     }
+
+    /** 拿着刷新锁改片库里的文件 ([block], 认集见 [reassignCopies]), 改完照文件夹重新扫描恢复 */
+    internal suspend fun <T> withRescan(block: suspend () -> T): T = refreshLock.withLock {
+        try {
+            block()
+        } finally {
+            withContext(NonCancellable) { refreshLocked() }
+        }
+    }
+
+    /** [entry] 正在搬 (见 [LibraryCacheMover]) */
+    internal fun isMoving(entry: MediaLibraryIndexEntry): Boolean = libraryMoveKey(entry) in locations.moving.value
 
     /** 此刻扫描的片库: 各接着的位置上应用目录里的片库, 打开了片库且有权限时加上公开的 */
     internal suspend fun availableRoots(): Map<LibraryPlace, SystemPath> =
@@ -127,12 +142,12 @@ class LibraryMediaCacheStorage internal constructor(
     /** 这一集这个资源在片库里的那份 (发布时片库认下了、原缓存还没删, 两边都有; 见 [MediaLibraryPublisher]) */
     internal fun publishedEntry(mediaId: String, metadata: MediaCacheMetadata): MediaLibraryIndexEntry? = index.find(mediaId, metadata)
 
-    /** 收下发布进来的视频: [relativePath] 在 [place] 的片库里, 说明文件已经写好. 记进索引与缓存元数据, 恢复出来 */
-    internal suspend fun adopt(place: LibraryPlace, relativePath: String, save: MediaCacheSave) {
+    /** 收下发布进来的视频: [relativePath] 在 [place] 的片库里, 说明文件已经写好. 记进索引 (连同它在种子里的路径 [pathInTorrent]) 与缓存元数据, 恢复出来 */
+    internal suspend fun adopt(place: LibraryPlace, relativePath: String, save: MediaCacheSave, pathInTorrent: String? = null) {
         refreshLock.withLock {
             updateEngine()
             val metadata = save.metadata
-            index.add(MediaLibraryIndexEntry(save.origin.mediaId, metadata.subjectId, metadata.episodeId, place.location, relativePath, place.public))
+            index.add(MediaLibraryIndexEntry(save.origin.mediaId, metadata.subjectId, metadata.episodeId, place.location, relativePath, place.public, pathInTorrent))
             withContext(Dispatchers.IO_) {
                 datastore.updateData { list ->
                     list.filterNot {

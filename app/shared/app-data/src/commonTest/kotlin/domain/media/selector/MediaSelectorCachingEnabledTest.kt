@@ -305,7 +305,7 @@ class MediaSelectorCachingEnabledTest {
         preferenceApi.mediaSelectorSettings.value = MediaSelectorSettings.AllVisible.copy(
             autoEnableLastSelected = false,
             fastSelectWebKind = true,
-            preferKind = WEB,
+            kindOrder = KindOrder.fromLegacy(WEB),
             fastSelectWebLowTierToleranceDuration = 5.seconds,
             hideSingleEpisodeForCompleted = false,
             preferSeasons = false,

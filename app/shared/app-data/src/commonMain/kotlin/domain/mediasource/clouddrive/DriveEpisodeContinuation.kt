@@ -58,30 +58,46 @@ class DriveEpisodeContinuation(
     }
 
     override suspend fun resolve(lineage: PlaybackLineage, request: MediaFetchRequest): LineageResolution {
+        val listing = listingOf(lineage) ?: return LineageResolution.NotFound
+        val medias = listing(request) ?: return LineageResolution.Gone
+        val media = medias.firstOrNull { it.coversEpisodeOf(request) } ?: return LineageResolution.NotFound
+        return LineageResolution.Found(media)
+    }
+
+    /** 列线索里的那一个文件夹 (分享或自己网盘) 认出的资源; 线索没了为空 */
+    override suspend fun mediaAt(lineage: PlaybackLineage, request: MediaFetchRequest): List<Media>? {
+        val listing = listingOf(lineage) ?: return null
+        return listing(request).orEmpty()
+    }
+
+    override suspend fun canOpen(lineage: PlaybackLineage): Boolean = listingOf(lineage) != null
+
+    /**
+     * 照请求列 [lineage] 那一个文件夹 (分享或自己网盘) 的办法; 不是网盘线索、能列它的数据源都停用了为 null.
+     * 列出来为 null 表示线索没了 (分享取消、文件夹删了).
+     */
+    private suspend fun listingOf(lineage: PlaybackLineage): (suspend (MediaFetchRequest) -> List<Media>?)? {
         val sources = instances.first().filter { it.isEnabled }.map { it.source }
-        val medias = when (lineage) {
+        return when (lineage) {
             is DriveShareLineage -> {
                 // 记下线索的源停用了: 同一个网盘的分享搜索源都打得开这个分享
                 val source = sources.firstOrNull { it.mediaSourceId == lineage.mediaSourceId }
                     ?.takeIf { it is CloudDriveAddedShareMediaSource || it is CloudDriveShareSearchMediaSource }
                     ?: sources.filterIsInstance<CloudDriveShareSearchMediaSource>().firstOrNull { it.driveId == lineage.driveId }
                 when (source) {
-                    is CloudDriveAddedShareMediaSource -> source.lineageMatches(request, lineage.share)
-                    is CloudDriveShareSearchMediaSource -> source.lineageMatches(request, lineage.share)
-                    else -> return LineageResolution.NotFound
+                    is CloudDriveAddedShareMediaSource -> ({ request -> source.lineageMatches(request, lineage.share) })
+                    is CloudDriveShareSearchMediaSource -> ({ request -> source.lineageMatches(request, lineage.share) })
+                    else -> null
                 }
             }
 
             is DriveFolderLineage -> {
-                val source = sources.filterIsInstance<CloudDriveMediaSource>().firstOrNull { it.driveId == lineage.driveId }
-                    ?: return LineageResolution.NotFound
-                source.lineageMatches(request, lineage.folder)
+                val source = sources.filterIsInstance<CloudDriveMediaSource>().firstOrNull { it.driveId == lineage.driveId } ?: return null
+                { request -> source.lineageMatches(request, lineage.folder) }
             }
 
-            else -> return LineageResolution.NotFound
-        } ?: return LineageResolution.Gone
-        val media = medias.firstOrNull { it.coversEpisodeOf(request) } ?: return LineageResolution.NotFound
-        return LineageResolution.Found(media)
+            else -> null
+        }
     }
 
     /** 只列线索里的那一个文件夹 (分享或自己网盘), 一两秒. */

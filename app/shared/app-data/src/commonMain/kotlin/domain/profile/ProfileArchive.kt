@@ -24,6 +24,7 @@ import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.math.max
 import me.him188.ani.app.data.repository.subject.readSubjectRewatches
 import me.him188.ani.utils.io.SystemPath
+import me.him188.ani.app.domain.subscription.noteInAppCollectionChange
 
 /**
  * 一个本地用户 (见 [UserProfileKind.LOCAL]) 导出成的文件: 收藏 (类型、评分、短评、标签、看过的集) 与播放进度.
@@ -171,6 +172,8 @@ class ProfileArchiver(
             if (watched.any { it !in cached }) loadEpisodes(item.subjectId)
         }
 
+        // 放回档案里的收藏: 不是别的设备上改的, 也不是用户改收藏 (不发通知、不触发收藏联动)
+        noteInAppCollectionChange(item.subjectId, type)
         setLocalCollectionType(item.subjectId, type)
         // 收藏时间用文件里的: 收藏列表按它排, 导进来的与原来先后一致
         subjects.updateType(item.subjectId, type, lastUpdated = item.updatedAt.takeIf { it > 0 } ?: clock())

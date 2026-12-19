@@ -30,8 +30,17 @@ class TvNoticeBubbleTest {
         override fun destination(notice: Notice): TvNoticeDestination? = null
     }
 
-    private fun shown(key: String, at: Long, seen: Boolean) =
-        TvShownNotice(NoticeEntry(Notice(TestKind.id, key, at), pending = false, seen = seen), key, TestKind)
+    /** 键以 quiet 开头的不弹气泡 */
+    private object QuietKind : TvNoticeKind {
+        override val id: String = "quiet"
+        override val category: TvNoticeCategory = TvNoticeCategory.Announcement
+        override suspend fun title(notice: Notice): String = notice.key
+        override fun destination(notice: Notice): TvNoticeDestination? = null
+        override fun bubbles(notice: Notice): Boolean = !notice.key.startsWith("quiet")
+    }
+
+    private fun shown(key: String, at: Long, seen: Boolean, kind: TvNoticeKind = TestKind) =
+        TvShownNotice(NoticeEntry(Notice(kind.id, key, at), pending = false, seen = seen), key, kind)
 
     @Test
     fun `nothing pops when every notice was seen`() {
@@ -45,6 +54,12 @@ class TvNoticeBubbleTest {
         assertEquals(listOf("a", "b"), tvNoticesToBubble(list, emptySet()).map { it.key })
         val handled = list.filter { !it.entry.seen }.map(::tvNoticeBubbleKey).toSet()
         assertTrue(tvNoticesToBubble(list, handled).isEmpty())
+    }
+
+    @Test
+    fun `a notice its kind keeps quiet stays in the list without popping`() {
+        val list = listOf(shown("quiet-a", 3, seen = false, QuietKind), shown("b", 2, seen = false, QuietKind), shown("c", 1, seen = false))
+        assertEquals(listOf("b", "c"), tvNoticesToBubble(list, emptySet()).map { it.key })
     }
 
     @Test

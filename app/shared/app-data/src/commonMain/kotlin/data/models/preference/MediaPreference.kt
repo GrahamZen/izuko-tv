@@ -43,6 +43,12 @@ constructor(
      * 只看默认偏好 (过滤只用默认偏好).
      */
     val excludedAlliancePatterns: List<String>? = null,
+    /**
+     * 标题的排除 / 包含 (写法同 [excludedAlliancePatterns]): 标题或线路名匹配到任意一条排除的、或者写了包含而一条都没匹配到的,
+     * 归到被排除的资源中 (见 [me.him188.ani.app.domain.media.selector.TitlePatterns]). 本地缓存不受影响. 只看默认偏好.
+     */
+    val excludedTitlePatterns: List<String>? = null,
+    val requiredTitlePatterns: List<String>? = null,
 
     val resolution: String? = null,
     val fallbackResolutions: List<String>? = listOf(
@@ -119,6 +125,8 @@ constructor(
             alliance = other.alliance ?: alliance,
             alliancePatterns = other.alliancePatterns ?: alliancePatterns,
             excludedAlliancePatterns = other.excludedAlliancePatterns ?: excludedAlliancePatterns,
+            excludedTitlePatterns = other.excludedTitlePatterns ?: excludedTitlePatterns,
+            requiredTitlePatterns = other.requiredTitlePatterns ?: requiredTitlePatterns,
             resolution = other.resolution ?: resolution,
             subtitleLanguageId = other.subtitleLanguageId ?: subtitleLanguageId,
             fallbackSubtitleLanguageIds = other.fallbackSubtitleLanguageIds ?: fallbackSubtitleLanguageIds,

@@ -126,6 +126,8 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackProgress
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
+import me.him188.ani.app.ui.foundation.session.LocalTvShellBack
+import me.him188.ani.app.ui.foundation.session.TvShellBack
 import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.session.TvNavigationSideRail
 import me.him188.ani.app.ui.foundation.session.TvRailAvatarAction
@@ -200,6 +202,7 @@ fun TvMainScreenLayout(
     val contentFocus = remember { FocusRequester() }
     // 侧边栏的入口 (按左进入时的落点), 经 LocalTvRailEnter 交给内容区里的页面
     val railEnter = remember { FocusRequester() }
+    val shellBack = remember { TvShellBack() }
     // TV 返回键: 收藏/缓存等其它页按返回统一回到探索页; 探索页上的"最后一次返回"三选一
     // (设置-界面, 见 [TvExitBehavior]). 只有焦点在 hero 按钮行时才走得到这里 —— 卡片区的
     // 返回被探索页自己的分层 BackHandler 拦下 (注册更深, 优先), 侧边栏把返回消费成回内容区.
@@ -265,11 +268,11 @@ fun TvMainScreenLayout(
             }
         }
     }
-    // 整屏底色: 不是海报墙的页铺 hero 的底 (深色近黑, 浅色是海报墙那档浅灰, 见 tvPosterWallHeroBackground); 海报墙页 (探索 / 追番)
+    // 整屏底色: 不是海报墙的页铺 hero 的底 (深色近黑, 浅色是海报墙那档浅灰, 见 tvPosterWallHeroBackground); 海报墙页 (探索 / 追番 / 订阅)
     // 卡片墙铺 Apple 灰阶的 Gray 5, 深色下 hero 态与探索页的热门轮播回到 hero 的底, 页面把自己此刻的黑度登记进来
     // (见 TvPosterWallTone); 侧边栏展开面板同色. 换页时从上一页的值交接过去
     val posterWallPage = when (page) {
-        MainScreenPage.Exploration, MainScreenPage.Collection -> true
+        MainScreenPage.Exploration, MainScreenPage.Collection, MainScreenPage.Subscriptions -> true
         MainScreenPage.CacheManagement -> false
     }
     val shellBackground = AniThemeDefaults.shellBackgroundColor
@@ -300,6 +303,7 @@ fun TvMainScreenLayout(
         ) {
             CompositionLocalProvider(
                 LocalTvRailEnter provides railEnter,
+                LocalTvShellBack provides shellBack,
                 LocalTvPosterWallTone provides wallTone,
                 LocalShellContentStartInset provides TvNavigationRailDefaults.CollapsedWidth,
             ) {
@@ -324,11 +328,15 @@ fun TvMainScreenLayout(
             enterRequester = railEnter,
             items = buildTvRailItems(
                 onSearch = onNavigateToSearch,
-                onNavigateToPage = onNavigateToPage,
+                // 触屏: 本页里开着一层 (订阅详情, 见 TvShellBack) 时点本页那一项 = 退回本页 (同左上角的返回)
+                onNavigateToPage = { target -> shellBack.onBack?.takeIf { target == page }?.invoke() ?: onNavigateToPage(target) },
                 onSettings = { onNavigateToSettings(null) },
+                currentPage = page,
             ),
             modifier = Modifier.fillMaxHeight(),
             scrimPainter = railScrim,
+            // 触屏: 页面里有一层要退的 (订阅详情) 时左上角给「返回」, 见 TvShellBack
+            onBack = shellBack.onBack,
         )
         TvExitHintToast(state = exitHintState, text = pressAgainText)
     }
@@ -630,7 +638,10 @@ private fun TvActionPanelDialog(
     // 只补卡片内容, 落点不动 (卡片仍能按"上"聚上去).
     val cardActionableAtOpen = remember { session != null || TvUpNextStore.target != null }
     // 后台任务那一格, 面板上下都读它 (落点、渲染); 「继续」(搬缓存等停播时) 关的就是这里的会话
-    val backgroundTasks = rememberTvBackgroundTasks(closePlayer = if (session != null) ({ playback.close() }) else null)
+    val backgroundTasks = rememberTvBackgroundTasks(
+        closePlayer = if (session != null) ({ playback.close() }) else null,
+        openSubscriptions = { navigator.navigateMain(MainScreenPage.Subscriptions) },
+    )
     val tasksAtOpen = remember { backgroundTasks.isNotEmpty() }
     val tasksAreDefault = defaultFocus == TvActionPanelDefaultFocus.TASKS && tasksAtOpen
     val cardIsDefault = (defaultFocus == TvActionPanelDefaultFocus.CARD || defaultFocus == TvActionPanelDefaultFocus.TASKS && !tasksAtOpen) &&
@@ -750,6 +761,7 @@ private fun TvActionPanelDialog(
                     // 每一块按「下」都回卡片主体: ✕ 正下方是卡片的 ✕, 空间搜索会落到它上面
                     partModifier = Modifier.tvFocusLink(focus, down = TvActionPanelFocus.Card),
                     bodyModifier = Modifier.tvFocusAnchor(focus, TvActionPanelFocus.Task),
+                    onOpened = onDismissRequest,
                 )
                 // 顶上这一块**三态**, 三者同宽同高同圆角 —— 面板尺寸恒定, 圆钮那排的位置不随
                 // 上面是什么上下跳 (遥控器上位置就是肌肉记忆):

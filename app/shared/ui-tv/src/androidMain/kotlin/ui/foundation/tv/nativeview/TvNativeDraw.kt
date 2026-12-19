@@ -13,6 +13,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
@@ -25,6 +26,21 @@ internal fun Canvas.drawTvNativePlate(rect: RectF, width: Int, height: Int, corn
     rect.set(0f, 0f, width.toFloat(), height.toFloat())
     paint.color = color
     drawRoundRect(rect, corner, corner, paint)
+}
+
+/**
+ * 勾 (同 Icons.Rounded.Check 的折线, 按 24 格的坐标缩放), 画在 ([left], [top]) 起 [size] 见方的格子里. [paint] 是圆头圆角的描边画笔、
+ * [path] 由视图备着复用, 颜色与线宽在这里设.
+ */
+internal fun Canvas.drawTvNativeCheckMark(left: Float, top: Float, size: Float, color: Int, paint: Paint, path: Path) {
+    val unit = size / 24f
+    path.reset()
+    path.moveTo(left + 5f * unit, top + 12.5f * unit)
+    path.lineTo(left + 9.5f * unit, top + 17f * unit)
+    path.lineTo(left + 19f * unit, top + 7.5f * unit)
+    paint.color = color
+    paint.strokeWidth = 2.2f * unit
+    drawPath(path, paint)
 }
 
 /** 白色位图图标按 [color] 着色, 画在 ([left], [top]) 起 [size] 见方的格子里; 没有图标或格子为空时不画. */

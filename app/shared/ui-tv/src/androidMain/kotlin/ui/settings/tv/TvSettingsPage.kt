@@ -74,6 +74,7 @@ import me.him188.ani.utils.logging.warn
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.getDrawableResourceBytes
 import org.jetbrains.compose.resources.getSystemResourceEnvironment
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -269,6 +270,11 @@ internal fun TvText.resolve(): String = when (this) {
     is TvText.Res -> {
         val resolvedArgs = args.map { if (it is TvText) it.resolve() else it }
         stringResource(res, *resolvedArgs.toTypedArray())
+    }
+
+    is TvText.Plural -> {
+        val resolvedArgs = args.map { if (it is TvText) it.resolve() else it }
+        pluralStringResource(res, quantity, *resolvedArgs.toTypedArray())
     }
 
     is TvText.Join -> parts.map { it.resolve() }.joinToString(separator)

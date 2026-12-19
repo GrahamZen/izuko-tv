@@ -10,7 +10,6 @@
 package me.him188.ani.app.domain.usecase
 
 import kotlinx.coroutines.flow.first
-import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.repository.episode.EpisodeCollectionRepository
 import me.him188.ani.app.data.repository.episode.EpisodeSubjectRepository
 import me.him188.ani.app.data.repository.media.SelectorMediaSourceEpisodeCacheRepository
@@ -29,7 +28,6 @@ import me.him188.ani.app.domain.episode.CreateMediaFetchSelectBundleFlowUseCaseI
 import kotlinx.coroutines.flow.map
 import me.him188.ani.app.domain.media.fetch.MediaFetchSessionRefresh
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
-import me.him188.ani.app.domain.media.fetch.withRegionalNames
 import me.him188.ani.app.domain.episode.GetAnimeScheduleFlowUseCase
 import me.him188.ani.app.domain.episode.GetAnimeScheduleFlowUseCaseImpl
 import me.him188.ani.app.domain.episode.GetAnimeSeasonIdsFlowUseCase
@@ -56,6 +54,7 @@ import me.him188.ani.app.domain.media.download.AddDownloadUseCase
 import me.him188.ani.app.domain.media.download.AddDownloadUseCaseImpl
 import me.him188.ani.app.domain.media.download.DownloadRequestSessionFactory
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeCacheSelection
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuations
@@ -64,6 +63,8 @@ import me.him188.ani.app.domain.media.continuation.PreferencesRememberedSourceFo
 import me.him188.ani.app.domain.media.continuation.TorrentContinuation
 import me.him188.ani.app.domain.media.continuation.WebSourceContinuation
 import me.him188.ani.app.domain.media.continuation.finishedCacheMediaIds
+import me.him188.ani.app.domain.media.selection.SourceSelectionService
+import me.him188.ani.app.domain.media.selection.sourceSelectionServiceOf
 import me.him188.ani.app.domain.media.selector.GetPreferredMediaSourceSortingUseCase
 import me.him188.ani.app.domain.media.selector.GetPreferredMediaSourceSortingUseCaseImpl
 import me.him188.ani.app.domain.media.selector.MediaSelectorAutoSelectUseCase
@@ -138,7 +139,7 @@ fun KoinApplication.useCaseModules() = module {
         DownloadRequestSessionFactory(
             get(), get(), get(), MediaSelectorFactory.withKoin(koin), get(), get(),
             seriesInfo = { get<SubjectRelationsRepository>().seriesInfoForFetchOrNull(it) },
-            withRegionalNames = { request, series -> withRegionalNames(get<TmdbSubjectMapRepository>(), request, series) },
+            regionalNames = getOrNull(),
         )
     }
     single<GetPreferredWebMediaSourceUseCase> { GetPreferredWebMediaSourceUseCaseImpl(get()) }
@@ -158,7 +159,8 @@ fun KoinApplication.useCaseModules() = module {
             ),
         )
     }
-    single<PlaybackLineageSelection> { PlaybackLineageSelection(get(), get(), PreferencesRememberedSourceForgetter(get())) }
+    single<PlaybackLineageSelection> { PlaybackLineageSelection(get(), get(), PreferencesRememberedSourceForgetter(get()), getOrNull() ?: BorrowedLineages.None) }
+    single<SourceSelectionService> { sourceSelectionServiceOf(getKoin()) }
     single<EpisodeCacheSelection> {
         val koin = getKoin()
         EpisodeCacheSelection(

@@ -19,8 +19,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
 import me.him188.ani.app.ui.foundation.effects.DialogSystemBarsAppearance
@@ -42,7 +42,8 @@ fun AniFullScreenDialog(
     content: @Composable () -> Unit,
 ) {
     val touch = LocalTvTouchInputEnabled.current
-    Dialog(
+    // 弹窗换弹窗时不播窗口动画 (见 AniDialogSwitch: 通知中心里打开本版新功能)
+    AniDialog(
         onDismissRequest = onDismissRequest,
         properties = if (touch) {
             PlatformDialogProperties(

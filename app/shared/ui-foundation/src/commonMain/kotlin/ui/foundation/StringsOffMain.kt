@@ -11,8 +11,10 @@ package me.him188.ani.app.ui.foundation
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.ResourceEnvironment
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 
 /**
@@ -33,4 +35,16 @@ suspend fun getStringOffMain(resource: StringResource, vararg formatArgs: Any): 
 suspend fun getStringOffMain(environment: ResourceEnvironment, resource: StringResource, vararg formatArgs: Any): String =
     withContext(Dispatchers.Default) {
         if (formatArgs.isEmpty()) getString(environment, resource) else getString(environment, resource, *formatArgs)
+    }
+
+/** 同 [getStringOffMain], 读分单复数的文案 ([getPluralString]: 照 [quantity] 选这种语言的写法). */
+suspend fun getPluralStringOffMain(resource: PluralStringResource, quantity: Int, vararg formatArgs: Any): String =
+    withContext(Dispatchers.Default) {
+        if (formatArgs.isEmpty()) getPluralString(resource, quantity) else getPluralString(resource, quantity, *formatArgs)
+    }
+
+/** 同 [getPluralStringOffMain], 按 [environment] (界面的语言等) 读. */
+suspend fun getPluralStringOffMain(environment: ResourceEnvironment, resource: PluralStringResource, quantity: Int, vararg formatArgs: Any): String =
+    withContext(Dispatchers.Default) {
+        if (formatArgs.isEmpty()) getPluralString(environment, resource, quantity) else getPluralString(environment, resource, quantity, *formatArgs)
     }

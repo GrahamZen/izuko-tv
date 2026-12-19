@@ -29,14 +29,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.NavRoutes
-import me.him188.ani.app.ui.foundation.dialogs.LocalStackedDialog
+import me.him188.ani.app.ui.foundation.dialogs.AniDialogSwitch
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint_more
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_more_touch
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick_more
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick_more_touch
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_quick_touch
+import me.him188.ani.app.ui.lang.tv_notice_banner_hint_touch
 import me.him188.ani.app.ui.onboarding.TvOnboardingLogin
 import me.him188.ani.app.ui.profile.TvUserProfilePicker
 import me.him188.ani.app.ui.remote.TvRemoteControl
@@ -52,8 +57,9 @@ import kotlin.time.Duration.Companion.seconds
  *   短按确定做第一条能一按就做的那个操作 ([TvShownNotice.quick], 这一条算读过; 没有的打开通知弹窗), 长按打开通知弹窗 (开到哪见 [openBubbleItems]),
  *   横幅都收起; 按返回、露着 10 秒没动作收起 (被通知弹窗盖着时停, 回来接着剩下的走). 收起都记下这一批弹过了 (不算看过);
  *   说的那几条里处理掉的随即拿掉 ([tvNoticeBannerStillListed]), 一条不剩就收起;
- * - 一条的操作 (只有一个时在列表里按确定键, 几个时在右栏挑): 弹窗的叠在通知弹窗上 (通知弹窗不收起; 小窗不再压暗一层、实底, 关掉回到下面, 焦点还在打开它的那一行或那颗按钮上); 页面的跳过去,
- *   回到打开通知时的那一页 (一般是首页) 时还有通知就重新打开列表; 当场做完的在这里跑, 留在列表;
+ * - 一条的操作 (只有一个时在列表里按确定键, 几个时在右栏挑): 弹窗的开着时通知弹窗收起 (同一时刻只有一层面板), 关掉它重新打开通知弹窗、停在那一条、
+ *   焦点回到那颗操作上 (按字认, 见 TvNoticeReopen.kt); 页面的跳过去, 回到打开通知时的那一页 (一般是首页) 时还有通知就重新打开列表; 当场做完的在这里跑, 留在列表;
+ * - 从别处处理一条 ([TvNotices.handle]): 只有一个操作的直接做 (弹窗直接叠在当时的页面上), 几个的打开列表、焦点在它的第一个操作上.
  */
 @Composable
 fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPage: () -> Boolean = onMainPage) {
@@ -67,7 +73,7 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
     val currentOnBannerPage by rememberUpdatedState(onBannerPage)
     val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
-    // 直接做一条的操作时开的弹窗 (横幅上短按): 叠在当时的页面上, 不开列表, 关掉回到原处
+    // 直接做一条的操作时开的弹窗 (横幅上短按、从别处处理一条): 叠在当时的页面上, 不开列表, 关掉回到原处
     var direct by remember { mutableStateOf<TvNoticeDestination.Dialog?>(null) }
 
     // 直接做一个操作 (不经通知弹窗): 弹窗的叠在当时的页面上, 页面的跳过去, 当场做完的在这里跑 (提示由它自己给)
@@ -155,11 +161,15 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         // 第一条有能一按就做的操作时, 提示写短按做什么、长按看更多; 没有的短按、长按都打开通知弹窗, 只写按确定键查看
         val quickLabel = first.quick?.quick
         val more = items.size - 1
+        // 平板模式 (触屏) 没有确定键: 写「点按」
+        val touch = LocalTvTouchInputEnabled.current
         val hint = when {
-            quickLabel != null && more == 0 -> stringResource(Lang.tv_notice_banner_hint_quick, quickLabel)
-            quickLabel != null -> stringResource(Lang.tv_notice_banner_hint_quick_more, quickLabel, more)
-            more == 0 -> stringResource(Lang.tv_notice_banner_hint)
-            else -> stringResource(Lang.tv_notice_banner_hint_more, more)
+            quickLabel != null && more == 0 ->
+                stringResource(if (touch) Lang.tv_notice_banner_hint_quick_touch else Lang.tv_notice_banner_hint_quick, quickLabel)
+            quickLabel != null ->
+                stringResource(if (touch) Lang.tv_notice_banner_hint_quick_more_touch else Lang.tv_notice_banner_hint_quick_more, quickLabel, more)
+            more == 0 -> stringResource(if (touch) Lang.tv_notice_banner_hint_touch else Lang.tv_notice_banner_hint)
+            else -> stringResource(if (touch) Lang.tv_notice_banner_hint_more_touch else Lang.tv_notice_banner_hint_more, more)
         }
         // 按下去时做的是此刻的那一条 (列出来的通知重算时操作对象会换新, 横幅不跟着重建)
         val latestItems by rememberUpdatedState(items)
@@ -212,7 +222,7 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         }
     }
 
-    // 跳去处页面时通知弹窗开在哪一页上 (一般是首页)
+    // 跳去处页面时通知弹窗开在哪一页上 (一般是首页; 从别处处理一条时是当时那一页)
     var returnOrigin by remember { mutableStateOf<NavRoutes?>(null) }
     val returning by TvNotices.returnTo.collectAsState()
     LaunchedEffect(returning) {
@@ -238,15 +248,32 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
 
     val state by TvNotices.dialog.collectAsState()
     val items by TvNotices.shown.collectAsState()
-    // 叠在通知弹窗上的弹窗 (一条的操作开的) 与开它的那一条 (列表里第几条、键)
+    // 一条的操作开的弹窗 (开着时通知弹窗收起) 与开它的那一条、那颗操作
     var overlay by remember { mutableStateOf<TvNoticeDestination.Dialog?>(null) }
-    var overlayFrom by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var overlayFrom by remember { mutableStateOf<TvNoticeOverlayFrom?>(null) }
 
+    // 从别处处理一条 (TvNotices.handle): 只有一个操作的直接做, 几个的打开列表、焦点在它的第一个操作上
+    val handleRequest by TvNotices.handleRequest.collectAsState()
+    LaunchedEffect(handleRequest, items) {
+        val key = handleRequest ?: return@LaunchedEffect
+        val list = items ?: return@LaunchedEffect
+        TvNotices.handleRequest.value = null
+        val index = list.indexOfFirst { it.key == key }
+        val item = list.getOrNull(index)
+        val single = item?.actions?.singleOrNull()
+        if (single == null) {
+            // 几个操作的进右栏第一颗; 这一条已经不在了 (刚处理掉) 打开列表, 焦点照常
+            TvNotices.open(focusKey = key, focusIndex = index.coerceAtLeast(0), focusAction = if (item != null && item.actions.size > 1) 0 else null)
+            return@LaunchedEffect
+        }
+        TvNotices.close()
+        perform(single.destination)
+    }
     val shownDirect = direct
     if (shownDirect != null) {
         // 直接开的弹窗里再跳页面: 关掉它跳过去 (没开着通知弹窗, 回来不用重新打开)
         val directHost = remember(shownDirect) {
-            TvNoticeOverlayHost(scope) { page ->
+            TvNoticeOverlayHost(scope, close = { direct = null }) { page ->
                 direct = null
                 page.navigate(navigator)
             }
@@ -269,50 +296,65 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         TvNotices.returnTo.value = TvNoticeDialogState(current.fresh, key, index, tab = current.tab)
         destination.navigate(navigator)
     }
-    TvNoticeDialog(
-        items.orEmpty(),
-        current,
-        tabs = TvNotices.tabs,
-        onAction = { index, item, action ->
-            // 在这一条上做了操作: 算读过
-            TvNotices.markReadKeys(listOf(item.key))
-            when (val destination = action.destination) {
-                is TvNoticeDestination.Dialog -> {
-                    overlay = destination
-                    overlayFrom = index to item.key
-                }
-
-                is TvNoticeDestination.Page -> openPageFromDialog(destination, item.key, index)
-
-                // 当场做完, 留在列表 (做完弹的提示由它自己给)
-                is TvNoticeDestination.Run -> scope.launch { destination.run(toaster) }
-            }
-        },
-        onRead = { key -> TvNotices.markReadKeys(listOf(key)) },
-        onSelectTab = { id, intoList, focusKey -> TvNotices.selectTab(id, intoList, focusKey) },
-        onDismiss = { TvNotices.close() },
-    )
-    // 叠在通知弹窗上面 (另一个窗口, 后建的在上): 通知弹窗不收起, 焦点留在打开它的那一行或那颗按钮上, 关掉就回到下面接着用.
-    // 下面那层已经压暗过, 这一层不再压暗; 实底, 下面的字不透上来
+    // 一条的操作开的弹窗换掉通知弹窗 (去做另一件事: 换窗口时两边都不播动画、不空一下, 见 AniDialogSwitch), 关掉它照 tvNoticeReopenAt 换回通知弹窗
+    // (那一条刚处理掉了的落回原来的位置; 刚处理掉的是最后一条通知时不再打开空列表, 照常关掉).
     // 里面再跳页面同操作本身是页面的: 回来时通知弹窗重新打开、停在打开这个弹窗的那一条
-    overlay?.let { shown ->
-        val from = overlayFrom
-        val overlayHost = remember(shown, from, current) {
-            TvNoticeOverlayHost(scope) { page ->
-                overlay = null
-                if (from != null) {
-                    openPageFromDialog(page, from.second, from.first)
-                } else {
-                    TvNotices.close()
-                    page.navigate(navigator)
+    AniDialogSwitch(overlay ?: TvNoticeListWindow) { shown ->
+        if (shown is TvNoticeDestination.Dialog) {
+            val from = overlayFrom
+            val overlayHost = remember(shown, from, current) {
+                TvNoticeOverlayHost(
+                    scope,
+                    close = {
+                        overlay = null
+                        TvNotices.close()
+                    },
+                ) { page ->
+                    overlay = null
+                    if (from != null) {
+                        openPageFromDialog(page, from.key, from.index)
+                    } else {
+                        TvNotices.close()
+                        page.navigate(navigator)
+                    }
                 }
             }
-        }
-        CompositionLocalProvider(LocalStackedDialog provides true, LocalTvNoticeOverlayHost provides overlayHost) {
-            shown.content { overlay = null }
+            CompositionLocalProvider(LocalTvNoticeOverlayHost provides overlayHost) {
+                shown.content {
+                    overlay = null
+                    tvNoticeReopenAt(from, current)
+                }
+            }
+        } else {
+            TvNoticeDialog(
+                items.orEmpty(),
+                current,
+                tabs = TvNotices.tabs,
+                onAction = { index, item, action ->
+                    // 在这一条上做了操作: 算读过
+                    TvNotices.markReadKeys(listOf(item.key))
+                    when (val destination = action.destination) {
+                        is TvNoticeDestination.Dialog -> {
+                            overlay = destination
+                            overlayFrom = TvNoticeOverlayFrom(index, item.key, action.label)
+                        }
+
+                        is TvNoticeDestination.Page -> openPageFromDialog(destination, item.key, index)
+
+                        // 当场做完, 留在列表 (做完弹的提示由它自己给)
+                        is TvNoticeDestination.Run -> scope.launch { destination.run(toaster) }
+                    }
+                },
+                onRead = { key -> TvNotices.markReadKeys(listOf(key)) },
+                onSelectTab = { id, intoList, focusKey -> TvNotices.selectTab(id, intoList, focusKey) },
+                onDismiss = { TvNotices.close() },
+            )
         }
     }
 }
+
+/** [AniDialogSwitch] 里通知弹窗本身那一个 (另一个是一条的操作开的弹窗) */
+private object TvNoticeListWindow
 
 /**
  * 横幅上按确定: 这一批都在同一个签里看 (只有一条, 或都是反馈回复这种在别的签里看的, 见 [TvNoticeKind.tab]) 时开到那个签、焦点在第一条那一行;

@@ -14,13 +14,17 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.ui.graphics.vector.ImageVector
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_notice_category_announcement
 import me.him188.ani.app.ui.lang.tv_notice_category_collection
+import me.him188.ani.app.ui.lang.tv_notice_category_download
 import me.him188.ani.app.ui.lang.tv_notice_category_feedback
 import me.him188.ani.app.ui.lang.tv_notice_category_service
+import me.him188.ani.app.ui.lang.tv_notice_category_subscription
 import me.him188.ani.app.ui.lang.tv_notice_category_update
 import org.jetbrains.compose.resources.StringResource
 
@@ -42,4 +46,10 @@ enum class TvNoticeCategory(val label: StringResource, val icon: ImageVector) {
 
     /** 服务状态 (如 Bangumi 服务器故障) */
     Service(Lang.tv_notice_category_service, Icons.Rounded.CloudOff),
+
+    /** 订阅 (新作已自动订阅、续作公布、收藏改成了联动清单里的状态): 图标同侧边栏的「订阅」 */
+    Subscription(Lang.tv_notice_category_subscription, Icons.Rounded.Subscriptions),
+
+    /** 下载 (订阅下载遇到的问题、被设备的事挡着): 图标同侧边栏的「下载」 */
+    Download(Lang.tv_notice_category_download, Icons.Rounded.DownloadDone),
 }

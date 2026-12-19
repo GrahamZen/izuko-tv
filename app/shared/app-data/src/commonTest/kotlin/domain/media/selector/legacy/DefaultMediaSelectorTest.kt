@@ -11,6 +11,7 @@
 
 package me.him188.ani.app.domain.media.selector.legacy
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1157,7 +1158,7 @@ class DefaultMediaSelectorTest : AbstractDefaultMediaSelectorTest() {
             subjectInfo = SubjectInfo.Companion.Empty.copy(nameCn = "孤独摇滚", name = "Bocchi The Rock!"),
             episodeInfo = EpisodeInfo.Companion.Empty.copy(sort = EpisodeSort(1)),
         )
-        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(preferKind = MediaSourceKind.WEB)
+        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.WEB))
         savedUserPreference.value = MediaPreference.Companion.Any
         savedDefaultPreference.value = MediaPreference.Companion.Any
         val media1 = media(
@@ -1191,7 +1192,7 @@ class DefaultMediaSelectorTest : AbstractDefaultMediaSelectorTest() {
             subjectInfo = SubjectInfo.Companion.Empty.copy(nameCn = "日常", name = "Nichijou"),
             episodeInfo = EpisodeInfo.Companion.Empty.copy(sort = EpisodeSort(1)),
         )
-        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(preferKind = MediaSourceKind.WEB)
+        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.WEB))
         savedUserPreference.value = MediaPreference.Companion.Any
         savedDefaultPreference.value = MediaPreference.Companion.Any
         val media1 = media(
@@ -1272,7 +1273,7 @@ class DefaultMediaSelectorTest : AbstractDefaultMediaSelectorTest() {
         val target: DefaultMedia
         mediaSelectorContext.value = createMediaSelectorContextFromEmpty(false)
         mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(
-            preferKind = null,
+            kindOrder = emptyList(),
         )
         addMedia(
             media(alliance = "字幕组1", episodeRange = EpisodeRange.Companion.single("1")).also { target = it },
@@ -1293,7 +1294,7 @@ class DefaultMediaSelectorTest : AbstractDefaultMediaSelectorTest() {
         val target: DefaultMedia
         mediaSelectorContext.value = createMediaSelectorContextFromEmpty(false)
         mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(
-            preferKind = MediaSourceKind.BitTorrent,
+            kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent),
         )
         addMedia(
             media(alliance = "字幕组1", episodeRange = EpisodeRange.Companion.single("1"), kind = MediaSourceKind.WEB),
@@ -1314,7 +1315,7 @@ class DefaultMediaSelectorTest : AbstractDefaultMediaSelectorTest() {
         val target: DefaultMedia
         mediaSelectorContext.value = createMediaSelectorContextFromEmpty(false)
         mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(
-            preferKind = MediaSourceKind.WEB,
+            kindOrder = KindOrder.fromLegacy(MediaSourceKind.WEB),
         )
         addMedia(
             media(alliance = "字幕组1", episodeRange = EpisodeRange.Companion.single("1")),

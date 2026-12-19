@@ -193,13 +193,25 @@ open class TestTorrentHandle(
         filePriorities[index] = priority
     }
 
-    override fun getState(): TorrentHandleState? = state
+    /** [getState] 被调了几次 (同步查 BT 任务状态) */
+    var getStateCalls: Int = 0
+        private set
+
+    override fun getState(): TorrentHandleState? {
+        getStateCalls++
+        return state
+    }
 
     override fun reloadFile(): TorrentDescriptor {
         return descriptor
     }
 
+    /** [getPeers] 被调了几次 (同步查节点) */
+    var getPeersCalls: Int = 0
+        private set
+
     override fun getPeers(): List<PeerInfo> {
+        getPeersCalls++
         return emptyList()
     }
 

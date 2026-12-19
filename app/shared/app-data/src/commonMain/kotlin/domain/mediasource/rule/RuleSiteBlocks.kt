@@ -10,56 +10,22 @@
 package me.him188.ani.app.domain.mediasource.rule
 
 import io.ktor.http.Url
-import kotlinx.atomicfu.locks.SynchronizedObject
-import kotlinx.atomicfu.locks.synchronized
 import kotlinx.io.IOException
-import me.him188.ani.utils.logging.logger
-import me.him188.ani.utils.logging.warn
-import me.him188.ani.utils.platform.currentTimeMillis
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 
 /**
- * 站点把这个网络的 IP 拉黑了 (封禁页, 见 [isIpBlockPage]): 这一轮搜索就此停下, 剩下的名字不再试; [untilMillis] 前不再请求这个站点.
- * 没有验证可过, 不是验证码; 也不是规则写错.
- */
-class SiteIpBlockedException(val host: String, val untilMillis: Long) :
-    IOException("$host blocked this network's IP, not requesting it until $untilMillis")
-
-/**
- * 拉黑了这个网络的站点 (按主机名) 与解封前不再请求的时刻. 只在内存: 应用重启后再请求一次, 还在封就再等一轮.
+ * 站点把这个网络的 IP 拉黑了 (封禁页, 见 [isIpBlockPage]): 这一轮搜索就此停下, 剩下的名字不再试. 没有验证可过, 不是验证码; 也不是规则写错.
+ * 之后多久不再请求这个站由查源的冷却管 (`SiteCooling`: 封禁页 6 小时起).
  *
  * 规则源搜一集要按几个名字各请求一次, 换集、完整搜索再来一轮; 站点的防火墙会把这种连续请求它资源接口的流量当采集, 拉黑整个网络出口
  * (实测 HTTP 456 「您的 IP 地址已被列入黑名单」, 连首页也打不开). 被拦之后还接着请求只会延长封禁.
  */
-internal object RuleSiteBlocks {
-    val COOLDOWN: Duration = 6.hours
+class SiteIpBlockedException(val host: String) :
+    IOException("$host blocked this network's IP")
 
-    private val logger = logger<RuleSiteBlocks>()
-    private val lock = SynchronizedObject()
-    private val blockedUntil = HashMap<String, Long>()
-
-    /** [url] 的站点还在冷却期: 不发请求, 直接抛 [SiteIpBlockedException]. */
-    fun throwIfBlocked(url: String, now: Long = currentTimeMillis()) {
-        val host = hostOf(url) ?: return
-        val until = synchronized(lock) { blockedUntil[host]?.takeIf { it > now } } ?: return
-        throw SiteIpBlockedException(host, until)
-    }
-
-    /** 这次响应是封禁页: 记下这个站点, 抛 [SiteIpBlockedException]. */
-    fun checkResponse(url: String, status: Int, body: String, now: Long = currentTimeMillis()) {
-        if (!isIpBlockPage(status, body)) return
-        val host = hostOf(url) ?: return
-        val until = now + COOLDOWN.inWholeMilliseconds
-        synchronized(lock) { blockedUntil[host] = until }
-        logger.warn { "$host blocked this network's IP (HTTP $status), not requesting it for $COOLDOWN" }
-        throw SiteIpBlockedException(host, until)
-    }
-
-    /** 测试用. */
-    fun clear() = synchronized(lock) { blockedUntil.clear() }
-
-    private fun hostOf(url: String): String? = runCatching { Url(url).host }.getOrNull()?.takeIf { it.isNotBlank() }
+/** 这次响应 ([url] 的 [status] 与 [body]) 是封禁页时抛 [SiteIpBlockedException]. */
+internal fun throwIfIpBlockPage(url: String, status: Int, body: String) {
+    if (!isIpBlockPage(status, body)) return
+    throw SiteIpBlockedException(runCatching { Url(url).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: url)
 }
 
 /**

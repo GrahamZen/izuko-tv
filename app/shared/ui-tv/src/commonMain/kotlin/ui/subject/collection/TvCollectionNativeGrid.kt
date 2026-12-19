@@ -16,7 +16,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -36,6 +35,7 @@ import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.preferredDisplayName
 import me.him188.ani.app.tools.WeekFormatter
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
+import me.him188.ani.app.ui.foundation.tv.nativeview.TvGridPageExtension
 import me.him188.ani.app.ui.foundation.tv.nativeview.withNsfw
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.focus.TvGridFocusState
@@ -48,7 +48,6 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageCallbacks
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageHost
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageMetrics
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageRows
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageState
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroSource
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroStatus
@@ -86,24 +85,23 @@ import me.him188.ani.datasources.api.toLocalDateOrNull
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * 追番页海报墙的原生视图: 页面 (TvCollectionPage) 管标签行、数据、hero 媒体流水线、网格送焦框架 (TvGridFocusState)、
+ * 追番页海报墙的原生视图: 页面 (TvCollectionPage, 骨架是共用的 TvTabWallPage) 管标签行、数据、hero 媒体流水线、网格送焦框架 (TvGridFocusState)、
  * 返回键分层、导航; 背景图 / hero 文字 / 网格在 TvNativeGridPageView (接线见 TvNativeGridPageHost). 本文件只放追番页自己的那部分:
  * 卡片 (进度条)、hero 文字 (个人观看状态行)、空分类提示、按标签换网格.
  */
 
 /**
- * 追番页的原生海报墙: 选中标签 [selectedTab] (存储下标) 的网格显示 [items] (本页唯一的收集者), 换标签时
- * 新旧两份按显示顺序 ([tabOrderIndex]) 水平滑过. [landingIndex] 见 [TvNativeGridPageHost].
+ * 追番页的原生海报墙: [gridKey] 那份网格 (分类的存储下标) 显示 [items] (本页唯一的收集者), 换标签时
+ * 新旧两份按 [slideDirection] (标签的显示顺序) 水平滑过. [landingIndex] 见 [TvNativeGridPageHost].
  */
 @Composable
 internal fun TvCollectionNativeGrid(
     state: TvNativeGridPageState,
     metrics: TvNativeGridPageMetrics,
     cardWidth: Dp,
-    selectedTab: Int,
-    tabOrderIndex: (tab: Int) -> Int,
+    gridKey: Int,
+    slideDirection: (from: Int, to: Int) -> Int,
     items: LazyPagingItems<SubjectCollectionInfo>,
-    countSaysEmpty: Boolean,
     playHistories: () -> List<EpisodeHistory>,
     heroRaw: () -> SubjectCollectionInfo?,
     heroDisplay: () -> SubjectCollectionInfo?,
@@ -119,12 +117,10 @@ internal fun TvCollectionNativeGrid(
     menuFor: (SubjectCollectionInfo) -> @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     landingIndex: Int = -1,
-    rows: TvNativeGridPageRows? = null,
+    extensions: List<TvGridPageExtension> = emptyList(),
 ) {
     val density = LocalDensity.current
     val tabItems = items.collectWithLifecycle()
-    // 「追更」(一组一行的内容) 显示着: 网格这一类的空提示与送焦取消都不管
-    val gridShown = rows == null || selectedTab != rows.key
     val histories = playHistories()
     val useOriginalTitle = tvUseOriginalTitle()
     // 非中文界面: 查到过 TMDB 标题的番用它 (见 SubjectInfo.tvTitle); 看过的番从持久缓存补
@@ -135,8 +131,8 @@ internal fun TvCollectionNativeGrid(
         state = state,
         metrics = metrics,
         cardWidth = cardWidth,
-        gridKey = selectedTab,
-        slideDirection = { from, to -> if (tabOrderIndex(to) > tabOrderIndex(from)) 1 else -1 },
+        gridKey = gridKey,
+        slideDirection = slideDirection,
         items = tabItems,
         cardsKey = Triple(histories, useOriginalTitle, tmdbTitles),
         cardOf = { info ->
@@ -159,10 +155,10 @@ internal fun TvCollectionNativeGrid(
         menuFor = menuFor,
         modifier = modifier,
         landingIndex = landingIndex,
-        rows = rows,
+        extensions = extensions,
     ) {
         // 空分类提示: 在网格可见的那一段里居中
-        if (gridShown && tabItems.itemCount == 0 && !tabItems.isLoadingFirstPageOrRefreshing && !tabItems.loadState.hasError) {
+        if (tabItems.itemCount == 0 && !tabItems.isLoadingFirstPageOrRefreshing && !tabItems.loadState.hasError) {
             Box(
                 Modifier.fillMaxSize().padding(
                     top = with(density) { metrics.gridTopPx.toDp() },
@@ -177,12 +173,6 @@ internal fun TvCollectionNativeGrid(
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
-        }
-    }
-    // 数据到了但这个标签是空的, 目标卡永远不会出现: 取消在途的送焦请求
-    LaunchedEffect(tabItems.itemCount, tabItems.isLoadingFirstPageOrRefreshing, countSaysEmpty, gridFocus.switching, gridShown) {
-        if (gridShown && tabItems.itemCount == 0 && (countSaysEmpty || !tabItems.isLoadingFirstPageOrRefreshing) && gridFocus.switching) {
-            gridFocus.cancel()
         }
     }
     TvCollectionNativeSource(

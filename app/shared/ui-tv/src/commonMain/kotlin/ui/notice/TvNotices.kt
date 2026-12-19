@@ -75,7 +75,8 @@ internal fun tvNoticeQuickAction(actions: List<TvNoticeAction>): TvNoticeAction?
  * @param fresh 打开时还没读过的那几条 (排在「新」那一段; 前面的点画到读了为止, 见 [TvShownNotice.entry] 的 read); 打开就都算看过了,
  *   这里留着打开那一刻的样子, 读了一条它也不挪位置. 弹窗开着时新来的见 [TvNotices.arrivedWhileOpen]
  * @param focusKey 一打开焦点落在哪条; 那条没了 (处理掉了) 落在原来的位置 [focusIndex] 上
- * @param focusAction 一打开焦点落在 [focusKey] 那一条的第几个操作上 (那一条画了按钮时); 没给落在那一行上
+ * @param focusAction 一打开焦点落在 [focusKey] 那一条的第几个操作上 (那一条画了按钮时): 从别处处理一条 ([TvNotices.handle]) 是第一个;
+ *   没给落在那一行上
  * @param tab 开在哪个签上 ([TvNoticeTab.NOTICES] 或 [TvNotices.tabs] 里一个的 id); [focusKey] 是这个签里的一行
  * @param focusOnTabs 焦点不挪进列表 (触屏上点签换的签)
  */
@@ -102,6 +103,13 @@ object TvNotices {
         TvUpdateNotice,
         TvBangumiOutageNotice,
         TvBangumiRecoveredNotice,
+        TvSubscribeNewWorksNotice,
+        TvSubscribeReviewNotice,
+        TvSubscribeMissingNotice,
+        TvSubscribeCollectionNotice,
+        TvSubscribeAttentionNotice,
+        TvSubscribePausedNotice,
+        TvSubscribeNewEpisodeNotice,
     )
 
     /** 通知弹窗顶上「通知」之后的签 (见 [TvNoticeTab]): 加一个签在这里登记一行. 一个都没有时不画签, 照旧写标题. */
@@ -248,6 +256,18 @@ object TvNotices {
         }
     }
 
+    /** 等 [TvNoticeHost] 处理的那一条 (见 [handle]). */
+    internal val handleRequest = MutableStateFlow<String?>(null)
+
+    /**
+     * 从别处处理一条 (订阅详情最上面那一行): 只有一个操作的直接做, 不打开通知列表 (弹窗叠在当时的页面上, 关掉回到原处);
+     * 几个操作的打开通知列表、焦点在它的第一个操作上. 由 TV 根部的 [TvNoticeHost] 做 (要导航与提示).
+     * 手机控制台的「在电视上打开」不走这里: 列表上没写会做什么, 只打开通知弹窗、停在这一条 ([open]).
+     */
+    fun handle(key: String) {
+        handleRequest.value = key
+    }
+
     fun close() {
         _dialog.value = null
     }
@@ -316,11 +336,11 @@ internal fun tvNoticeSideRailTab(shown: List<TvShownNotice>?, touch: Boolean, ta
 internal fun tvNoticeBubbleKey(notice: TvShownNotice): String = "${notice.key}@${notice.notice.atMillis}"
 
 /**
- * 通知气泡要说的那几条 (docs/contributing/code/notices.md 5.1): 没看过的 (气泡上写有几条与它们的标题);
+ * 通知气泡要说的那几条 (docs/contributing/code/notices.md 5.1): 没看过的 (气泡上写有几条与它们的标题; 种类说不弹的不算, [TvNoticeKind.bubbles]);
  * 都已经在 [bubbled] 里 (这一批弹过了) 或一条没看过的都没有时为空, 不弹.
  */
 internal fun tvNoticesToBubble(shown: List<TvShownNotice>, bubbled: Set<String>): List<TvShownNotice> {
-    val fresh = shown.filter { !it.entry.seen }
+    val fresh = shown.filter { !it.entry.seen && it.kind.bubbles(it.notice) }
     return if (fresh.any { tvNoticeBubbleKey(it) !in bubbled }) fresh else emptyList()
 }
 

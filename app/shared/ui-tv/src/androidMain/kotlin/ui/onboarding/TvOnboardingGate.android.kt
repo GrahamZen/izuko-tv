@@ -21,12 +21,13 @@ import android.content.Context
 actual object TvOnboardingGate {
     private const val PREFS = "tv_onboarding"
     private const val KEY_DONE = "done"
+    private const val KEY_SUBSCRIBE_GUIDE_DUE = "subscribe_guide_due"
 
     actual fun isPending(context: Context): Boolean =
         !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DONE, false)
 
     actual fun markDone(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DONE, true).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DONE, true).putBoolean(KEY_SUBSCRIBE_GUIDE_DUE, true).apply()
     }
 
     /** 同 [markDone], 同步写盘: 换电视搬完设置后紧接着重启进程. */
@@ -37,5 +38,12 @@ actual object TvOnboardingGate {
     /** 下次启动重新走引导. 紧接着要重启进程, 所以同步写盘. */
     actual fun reset(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DONE, false).commit()
+    }
+
+    actual fun subscribeGuideDue(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SUBSCRIBE_GUIDE_DUE, false)
+
+    actual fun clearSubscribeGuideDue(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SUBSCRIBE_GUIDE_DUE, false).apply()
     }
 }

@@ -27,8 +27,6 @@ import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.leanback.widget.BaseGridView
-import androidx.leanback.widget.VerticalGridView
 import androidx.recyclerview.widget.RecyclerView
 import com.github.panpf.sketch.Sketch
 import me.him188.ani.app.ui.foundation.tv.nativeview.TV_NATIVE_UNSPECIFIED
@@ -40,9 +38,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeKeyedDiff
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeKeyedListAdapter
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeProgressView
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeQrView
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeSpringScroll
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTextView
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTouchScroll
 import me.him188.ani.app.ui.foundation.tv.nativeview.drawTvNativeIcon
 import me.him188.ani.app.ui.foundation.tv.nativeview.drawTvNativePlate
 import me.him188.ani.app.ui.foundation.tv.nativeview.measureWithin
@@ -55,7 +51,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.tvNativeWithAlpha
 import kotlin.math.max
 import kotlin.math.min
 
-// 通知弹窗 (原生, 见 TvNoticeView) 的各个小视图: 刷新、列表行、右栏与正文块; 按钮与操作那一排、二维码、气泡与进度条用公共的原生部件
+// 通知弹窗 (原生, 见 TvNoticeView) 的各个小视图: 刷新、列表行、右栏与正文块; 列表 (TvNativePanelGridView)、按钮与操作那一排、二维码、气泡与进度条用公共的原生部件
 // (foundation/tv/nativeview). 尺寸与配色都从 TvNoticeStyle 取, 自己不记数值.
 
 // ---- 顶栏 ----
@@ -514,49 +510,6 @@ private fun sameTvNoticeEntry(oldItem: TvNoticeListEntry, newItem: TvNoticeListE
     }
 
     else -> false
-}
-
-/**
- * 一个签的列表: 聚焦行停在离顶 1/3 处, 两头贴边 (短的不滚). 比两栏的高长时被截住的那一头渐隐 —— leanback 的竖列表没有渐隐,
- * 借 View 自带的渐隐边, 强度按头尾那一行露没露全自己算 (同选源面板).
- *
- * 行只画在列表自己的框里 (见 [draw]): 弹窗那一层不裁子视图, 滚出框的行在这里裁掉, 不压到上面的签与刷新按钮上.
- * leanback 的列表默认跳过自己那一遍绘制 (willNotDraw), 渐隐边与这里的裁剪都在那一遍里, 所以打开.
- */
-internal class TvNoticeGrid(context: Context) : VerticalGridView(context) {
-    init {
-        setWillNotDraw(false)
-        clipToPadding = false
-        isFocusable = false
-        itemAnimator = null
-        windowAlignment = BaseGridView.WINDOW_ALIGN_BOTH_EDGE
-        windowAlignmentOffsetPercent = 33f
-        itemAlignmentOffsetPercent = 50f
-        setSmoothScrollByBehavior(TvNativeSpringScroll())
-        isVerticalFadingEdgeEnabled = true
-        overScrollMode = OVER_SCROLL_NEVER
-        TvNativeTouchScroll.install(this)
-    }
-
-    override fun draw(canvas: Canvas) {
-        val save = canvas.save()
-        canvas.clipRect(0, 0, width, height)
-        super.draw(canvas)
-        canvas.restoreToCount(save)
-    }
-
-    override fun getTopFadingEdgeStrength(): Float {
-        if (childCount == 0) return 0f
-        val first = findViewHolderForAdapterPosition(0)?.itemView ?: return 1f
-        return if (first.top + first.translationY < paddingTop - 1) 1f else 0f
-    }
-
-    override fun getBottomFadingEdgeStrength(): Float {
-        val count = adapter?.itemCount ?: 0
-        if (count == 0 || childCount == 0) return 0f
-        val last = findViewHolderForAdapterPosition(count - 1)?.itemView ?: return 1f
-        return if (last.bottom + last.translationY > height - paddingBottom + 1) 1f else 0f
-    }
 }
 
 // ---- 右栏 ----

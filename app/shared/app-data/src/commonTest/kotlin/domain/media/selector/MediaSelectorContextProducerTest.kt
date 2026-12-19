@@ -9,12 +9,16 @@
 
 package me.him188.ani.app.domain.media.selector
 
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
 import me.him188.ani.app.data.models.subject.SubjectInfo
@@ -69,6 +73,30 @@ class MediaSelectorContextProducerTest {
             .toList()
         assertNull(emissions.first().unplayableCacheMediaIds)
         assertEquals(ids, emissions.last { it.unplayableCacheMediaIds != null }.unplayableCacheMediaIds)
+    }
+
+    @Test
+    fun `a context is not loaded before the source categories arrive`() = runTest {
+        // 别的都当场有了, 类别晚到 (数据源列表到了、类别那一路还没进来)
+        val categories = MutableSharedFlow<Map<String, SourceCategory>?>()
+        val emitted = mutableListOf<MediaSelectorContext>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            MediaSelectorContextFlowProducer(
+                subjectCompleted = flowOf(false),
+                mediaSourcePrecedence = flowOf(listOf("dmhy", "drive")),
+                subjectSeriesInfo = flowOf(SubjectSeriesInfo.Fallback),
+                subjectInfoFlow = flowOf(SubjectInfo.Empty),
+                episodeInfoFlow = flowOf(EpisodeInfo.Empty),
+                mediaSourceTiersFlow = flowOf(MediaSelectorSourceTiers.Empty),
+                sourceCategories = categories,
+            ).flow.collect { emitted += it }
+        }
+        runCurrent()
+        assertTrue(emitted.none { it.allFieldsLoaded() }, "类别没到之前不算加载完, 免得照资源的 kind 认错")
+        val map = mapOf("dmhy" to SourceCategory.BT, "drive" to SourceCategory.DRIVE)
+        categories.emit(map)
+        runCurrent()
+        assertEquals(map, emitted.first { it.allFieldsLoaded() }.sourceCategories)
     }
 
     @Test

@@ -284,6 +284,36 @@ class SubjectSeriesIndexService(
             }
         }
 
+    /** 每个条目那一页关联 (见 [relatedNodesOf]), 按 subjectId 缓存 */
+    private val relatedLock = Mutex()
+    private val relatedCache = LinkedHashMap<Int, List<Pair<Int, SeriesNode>>>()
+
+    /**
+     * 一个条目那一页关联里的动画: 关系 id 与精简条目, 照接口的顺序 (同 [fetchEdges] 取的那一页, 不止前传 / 续集). 「同系列作品」从主线每一部往外走一层用
+     * (见 `seriesWorksFlow`). 按 subjectId 缓存在内存里: 订阅详情里左右换番, 同一个系列的几部常问到同样的条目.
+     */
+    suspend fun relatedNodesOf(subjectId: Int): List<Pair<Int, SeriesNode>> {
+        relatedLock.withLock { relatedCache[subjectId] }?.let { return it }
+        val fetched = withContext(ioDispatcher) {
+            try {
+                bangumiSubjectApi {
+                    getSubjectRelations(
+                        subjectID = subjectId,
+                        type = BangumiNextSubjectType.Anime,
+                        limit = SERIES_RELATIONS_PAGE_SIZE,
+                    ).body().data.map { it.relation.id to it.subject.toSeriesNode() }
+                }
+            } catch (e: Exception) {
+                throw RepositoryException.wrapOrThrowCancellation(e)
+            }
+        }
+        relatedLock.withLock {
+            relatedCache[subjectId] = fetched
+            while (relatedCache.size > EDGES_CACHE_SIZE) relatedCache.remove(relatedCache.keys.first())
+        }
+        return fetched
+    }
+
     /**
      * TMDB 匹配找系列主条目名的候选, 同 [SubjectRelationIndex.seriesRootNames], 只走用得上的那部分:
      * 祖先沿前传走完; 本传只看自己的**直接**续集 (前导篇的本传就是它的直接续集), 自己那一页关系里就有, 续集方向不再往下走.

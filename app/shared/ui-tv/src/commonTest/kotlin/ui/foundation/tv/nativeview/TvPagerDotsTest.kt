@@ -67,6 +67,18 @@ class TvPagerDotsTest {
     }
 
     @Test
+    fun `a narrow row shows fewer dots and keeps within its width`() {
+        assertEquals(20, tvPagerDotsFit(available = 1000f, extra = 0f, g), "放得下: 照上限")
+        // 20 + 8 * 14 = 132, 再加一个要 146
+        assertEquals(9, tvPagerDotsFit(available = 140f, extra = 0f, g))
+        assertEquals(9, tvPagerDotsFit(available = 190f, extra = 50f, g), "右边那句另占的宽先扣掉")
+        assertEquals(5, tvPagerDotsFit(available = 30f, extra = 0f, g), "再窄也留 5 个")
+        val narrow = g.copy(maxShown = tvPagerDotsFit(available = 140f, extra = 0f, g))
+        assertTrue(narrow.width(29) <= 140f)
+        assertEquals(9, tvPagerDotsLayout(count = 29, current = 14, narrow).size)
+    }
+
+    @Test
     fun `an out of range current falls on the nearest end`() {
         assertEquals(4, tvPagerDotsLayout(count = 5, current = 9, g).single { it.current }.index)
         assertEquals(0, tvPagerDotsLayout(count = 5, current = -1, g).single { it.current }.index)

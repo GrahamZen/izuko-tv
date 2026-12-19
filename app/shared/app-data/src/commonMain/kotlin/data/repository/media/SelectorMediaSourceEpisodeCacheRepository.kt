@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.persistent.database.dao.WebSearchSessionCacheDao
 import me.him188.ani.app.data.persistent.database.dao.WebSearchSessionCacheEntity
 import me.him188.ani.app.data.repository.Repository
+import me.him188.ani.app.domain.foundation.SourcePageCache
 import me.him188.ani.app.domain.mediasource.search.SiteSearchMemory
 import me.him188.ani.app.domain.mediasource.web.WebSearchEpisodeInfo
 import me.him188.ani.app.domain.mediasource.web.WebSearchSubjectInfo
@@ -53,6 +54,9 @@ class SelectorMediaSourceEpisodeCacheRepository(
 
     /** 跨条目共用的站点回应记忆, 有效期同缓存行, 随手动重新查询清空 (见 [SiteSearchMemory]). */
     val siteMemory = SiteSearchMemory { sourceTtl -> minOf(sourceTtl, userTtl()) }
+
+    /** 数据源页面的短时共用 (各数据源的 client 用它, 见 [SourcePageCache]), 有效期不超过缓存行, 随手动重新查询清空 */
+    val pageCache = SourcePageCache({ minOf(SourcePageCache.MAX_TTL, userTtl()) })
 
     suspend fun addCache(
         requesterSubjectId: Int?,
@@ -98,6 +102,7 @@ class SelectorMediaSourceEpisodeCacheRepository(
      */
     suspend fun clearByRequestedSubject(requesterSubjectId: Int) = withContext(defaultDispatcher) {
         siteMemory.clear()
+        pageCache.clear()
         dao.deleteByRequestedSubject(requesterSubjectId)
     }
 
@@ -109,6 +114,7 @@ class SelectorMediaSourceEpisodeCacheRepository(
         mediaSourceId: String,
     ) = withContext(defaultDispatcher) {
         siteMemory.clear()
+        pageCache.clear()
         dao.deleteByRequestedSubjectAndSource(requesterSubjectId, mediaSourceId)
     }
 

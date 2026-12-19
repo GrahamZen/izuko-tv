@@ -36,6 +36,7 @@ import me.him188.ani.app.domain.foundation.DebugNetworkHooks
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.MainScreenPage
+import me.him188.ani.app.ui.downloads.TvSubscribeNoticeSources
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.utils.logging.info
@@ -55,7 +56,7 @@ import kotlin.time.Duration.Companion.seconds
  *   用来造「条目 / 分集过期」「缺分集」这类状态, 正式包名也行 (不像 run-as 只能对 debug 包).
  * - `POST api/debug/collections/refresh` `type=WISH|DOING|DONE|ON_HOLD|DROPPED|ALL`: 收藏页下拉刷新的那一步
  *   ([SubjectCollectionRepository.refreshCollectionList]), 返回本地是否已与服务端一致.
- * - `POST api/debug/nav` `page=Exploration|Collection|CacheManagement`: 电视回到主界面并切到这一页 (同侧边栏切页, 不另开一个主页).
+ * - `POST api/debug/nav` `page=Exploration|Collection|Subscriptions|CacheManagement`: 电视回到主界面并切到这一页 (同侧边栏切页, 不另开一个主页).
  * - `GET / POST api/debug/net/block` `rules=api.bgm.tv,api.bangumi.vip` `hang=20`: 网址里含这些片段的请求直接失败 (同连不上;
  *   `hang` 秒后才失败 = 模拟超时), `rules` 空 = 全部放行, 见 [DebugNetworkHooks]. 只在内存里, 重启就没了.
  * - `POST api/debug/requests/reset` 从现在起记录请求, `GET api/debug/requests[?raw=1]` 按接口数次数 (另给逐条),
@@ -67,6 +68,10 @@ import kotlin.time.Duration.Companion.seconds
  * - `api/debug/ui...`: 读屏上的界面与焦点、按遥控器的键、按文字点、等文字出现, 哪一页都能用, 见 [RemoteDebugUi].
  * - `api/debug/notices...`: 造通知、看通知、打开通知弹窗, 见 [RemoteDebugNotices].
  * - `api/debug/system-notices...`: 平板模式的系统通知与后台刷新 (看状态、发测试通知、要权限、马上跑一遍), 见 [RemoteDebugSystemNotices].
+ * - `api/debug/queries...`: 对查询中心提交查询、看排队与额度、模拟全局挡, 见 [RemoteDebugQueries].
+ * - `GET api/debug/downloads`: 下载监督眼里的各份下载 (归属、在不在、问题) 与整机的挡, 见 [RemoteDebugDownloads].
+ * - `GET api/debug/selection/versions`: 播放器当前这一集的结果分成哪些版本 (选源服务), 要读播放器, 由 TvRemoteControl 直接转给 [RemoteDebugSelection].
+ * - `POST api/debug/whatsnew` `notes=<更新说明>`: 存成当前版本的更新说明, 下次冷启动出「本版新功能」(自己编的包发布页上没有这一版), 见 [RemoteDebugWhatsNew].
  */
 internal object RemoteDebugActions {
     private val logger = logger<RemoteDebugActions>()
@@ -112,6 +117,14 @@ internal object RemoteDebugActions {
                 request.path == "api/debug/notices" || request.path.startsWith("api/debug/notices/") -> RemoteDebugNotices.handle(request, scope)
                 request.path == "api/debug/system-notices" || request.path.startsWith("api/debug/system-notices/") ->
                     RemoteDebugSystemNotices.handle(request, scope)
+                RemoteDebugQueries.handles(request.path) -> RemoteDebugQueries.handle(request)
+                request.path == RemoteDebugDownloads.PATH -> RemoteDebugDownloads.handle(request)
+                request.path == RemoteDebugSubjectPreference.PATH -> RemoteDebugSubjectPreference.handle(request)
+                request.path == "api/debug/subscribe/stage" -> RemoteDebugSubscribeStage.handle(request)
+                request.path == "api/debug/whatsnew" -> RemoteDebugWhatsNew.handle(request)
+                request.path.startsWith("api/debug/subscribe") -> RemoteDebugSubscribeFlow.handle(request)
+                remoteDebugSubscribeSeriesPath(request.path) -> RemoteDebugSubscribeSeries.handle(request) { TvSubscribeNoticeSources.model }
+                request.path == "api/debug/prep" || request.path.startsWith("api/debug/prep/") -> RemoteDebugSubscriptionSchedule.handle(request)
                 else -> null
             }
         }.getOrElse {
@@ -177,6 +190,7 @@ internal object RemoteDebugActions {
         if (subjectId == null) {
             execute("DELETE FROM web_search_session_cache")
             searchCache.siteMemory.clear()
+            searchCache.pageCache.clear()
         }
         runBlocking {
             if (subjectId != null) searchCache.clearByRequestedSubject(subjectId)

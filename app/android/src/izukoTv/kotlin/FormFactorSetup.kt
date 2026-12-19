@@ -24,6 +24,7 @@ import me.him188.ani.android.tv.RemoteKeepAliveService
 import me.him188.ani.android.tv.TvHomeChannels
 import me.him188.ani.android.tv.TvStartupLogoPaletteMirror
 import me.him188.ani.android.tv.deleteInstallerLeftovers
+import me.him188.ani.android.tv.installTorrentServiceRevive
 import me.him188.ani.app.domain.mediasource.web.captcha.BackgroundBrowserGate
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.ui.foundation.AniUiBehavior
@@ -86,6 +87,7 @@ internal fun onFormFactorActivityCreated(activity: ComponentActivity) {
     // 电视上自动解验证码不开 WebView: 主线程一卡几秒, 又几乎解不出来 (见 BackgroundBrowserGate)
     BackgroundBrowserGate.autoSolveWithBrowser = false
     TvRemoteControl.keepAliveService = { on -> RemoteKeepAliveService.set(app, on) }
+    installTorrentServiceRevive(app)
     TvRemoteControl.onActivityCreated(activity)
     // 平板模式点开系统通知进来的: 打开通知弹窗停在那一条 (电视模式不发系统通知, 不会有这种 Intent)
     attachSystemNoticeIntents(activity)

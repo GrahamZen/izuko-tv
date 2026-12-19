@@ -87,6 +87,8 @@ class EpisodeCollectionRepository(
     private val localProfile: Boolean = false,
     /** 重温 (见 [SubjectRewatch]): 重温中的条目看过状态同本地档, 只在本地库. null = 没有这个功能 (测试). */
     private val rewatch: SubjectRewatch? = null,
+    /** 单集看过状态改了告诉订阅 (本机记没收藏作品的看过, 见 [EpisodeWatchedSink]). null = 没有这个功能 (测试). */
+    private val watchedSink: EpisodeWatchedSink? = null,
 ) : Repository(defaultDispatcher), EpisodeCollectionPendingOpSource {
 
     /** 这一部的看过状态只在本地库: 本地档, 或这一部正在重温. */
@@ -209,6 +211,7 @@ class EpisodeCollectionRepository(
             subjectEpisodeCollectionInfosFlow(subjectId).first().map { it.episodeId }
         }
         if (episodeIds.isEmpty()) return@withContext
+        watchedSink?.edited(subjectId, episodeIds, UnifiedCollectionType.DONE, subjectDao.findById(subjectId).first()?.collectionType != UnifiedCollectionType.NOT_COLLECTED)
 
         val now = nowMillis()
         episodeCollectionDao.setAllEpisodesWatched(subjectId)
@@ -239,7 +242,9 @@ class EpisodeCollectionRepository(
     ) = withContext(defaultDispatcher) {
         // 本地缓存里明确没收藏的条目不记 (Bangumi 拒收没收藏的条目的单集进度, 发了也是白发); 只看本地缓存, 不为此拉网络,
         // 缓存里没有这部时照常入队, 由服务端定
-        if (subjectDao.findById(subjectId).first()?.collectionType == UnifiedCollectionType.NOT_COLLECTED) {
+        val collected = subjectDao.findById(subjectId).first()?.collectionType != UnifiedCollectionType.NOT_COLLECTED
+        watchedSink?.edited(subjectId, listOf(episodeId), collectionType, collected)
+        if (!collected) {
             logger.info { "Subject $subjectId is not collected, not recording episode $episodeId as $collectionType" }
             return@withContext
         }

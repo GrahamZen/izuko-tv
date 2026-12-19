@@ -21,6 +21,7 @@ import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.domain.media.download.selectTorrentStorage
 import me.him188.ani.app.domain.media.fetch.create
+import me.him188.ani.app.domain.media.player.data.TorrentMediaData
 import me.him188.ani.app.domain.media.resolver.toEpisodeMetadata
 import me.him188.ani.app.domain.player.VideoLoadingState
 import me.him188.ani.datasources.api.CachedMedia
@@ -91,7 +92,9 @@ class CacheOnBtPlayExtension(
                         val metadata =
                             // 查询会话按条目共用, 其请求中的当前剧集是首次打开的那一集; 记录要用本集自己的信息.
                             MediaCacheMetadata(MediaFetchRequest.create(info.subjectInfo, info.episodeInfo), autoCached = true)
-                        val cache = downloadManager.createDownload(media, metadata, episodeMetadata, storage)
+                        // 指定播放器正在放的那个文件, 缓存取同一个
+                        val playing = (context.player.mediaData.value as? TorrentMediaData)?.pathInTorrent
+                        val cache = downloadManager.createDownload(media, metadata, episodeMetadata.copy(fileInTorrent = playing), storage)
                         if (cache.metadata.autoCached) {
                             autoCaches += cache
                         }

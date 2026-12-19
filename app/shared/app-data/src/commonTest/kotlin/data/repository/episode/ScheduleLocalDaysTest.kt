@@ -84,6 +84,15 @@ class ScheduleLocalDaysTest {
         assertEquals(listOf(2, 3, 4), scheduleCandidates(calendar, LocalDate(2026, 10, 17)).map { it.id })
     }
 
+    @Test
+    fun `a double premiere recorded a week late moves every later episode a week earlier`() {
+        fun episode(sort: String, airDate: String) = ScheduleEpisode(id = sort.toInt(), name = "", nameCn = "", sort = sort, ep = sort, airDate = airDate)
+        val late = listOf(episode("3", "2026-10-17"), episode("1", "2026-10-03"), episode("2", "2026-10-10"), episode("4", ""))
+        assertEquals(listOf("2026-10-10", "2026-10-03", "2026-10-03", ""), late.doublePremiereCorrected().map { it.airDate })
+        val right = listOf(episode("1", "2026-10-03"), episode("2", "2026-10-03"), episode("3", "2026-10-10"))
+        assertEquals(right, right.doublePremiereCorrected(), "记对了的不动")
+    }
+
     private companion object {
         const val MORNING = 1
         const val TV_DAY = 2

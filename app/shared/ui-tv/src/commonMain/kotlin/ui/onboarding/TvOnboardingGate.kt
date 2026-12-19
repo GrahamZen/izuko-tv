@@ -28,4 +28,12 @@ expect object TvOnboardingGate {
 
     /** 下次启动重新走引导. 紧接着要重启进程, 所以同步写盘. */
     fun reset(context: Context)
+
+    /**
+     * 首次引导走完以后还没接上订阅的引导 ([markDone] 时记下, 接上的那一次关掉、或用不着接时 [clearSubscribeGuideDue]):
+     * 登录那一步改成本地用户要重启应用, 重启以后照它接上. 换电视搬过来的 ([markDoneNow]) 不记.
+     */
+    fun subscribeGuideDue(context: Context): Boolean
+
+    fun clearSubscribeGuideDue(context: Context)
 }

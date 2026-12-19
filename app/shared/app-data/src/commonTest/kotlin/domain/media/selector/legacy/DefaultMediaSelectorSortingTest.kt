@@ -11,6 +11,7 @@
 
 package me.him188.ani.app.domain.media.selector.legacy
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.data.models.episode.EpisodeInfo
@@ -92,7 +93,7 @@ class DefaultMediaSelectorSortingTest : AbstractDefaultMediaSelectorTest() {
     @Test
     fun `preferKind is null - keep original order`() = runTest {
         preferAnyMedia()
-        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(preferKind = null)
+        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(kindOrder = emptyList())
         val expectedSort = listOf(
             media(kind = MediaSourceKind.WEB),
             media(kind = MediaSourceKind.BitTorrent),
@@ -120,7 +121,7 @@ class DefaultMediaSelectorSortingTest : AbstractDefaultMediaSelectorTest() {
     @Test
     fun `preferKind is null - cache always on top`() = runTest {
         preferAnyMedia()
-        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(preferKind = null)
+        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(kindOrder = emptyList())
         PreferKindMedias().run {
             addMedia(web1, bt1, cache1)
             assertEquals(
@@ -134,7 +135,7 @@ class DefaultMediaSelectorSortingTest : AbstractDefaultMediaSelectorTest() {
     fun `preferKind is BT - BT first`() = runTest {
         preferAnyMedia()
         mediaSelectorSettings.value =
-            MediaSelectorSettings.Companion.Default.copy(preferKind = MediaSourceKind.BitTorrent)
+            MediaSelectorSettings.Companion.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
         PreferKindMedias().run {
             addMedia(web1, bt1, web2, bt2)
             assertEquals(
@@ -148,7 +149,7 @@ class DefaultMediaSelectorSortingTest : AbstractDefaultMediaSelectorTest() {
     fun `preferKind is BT - cache on top`() = runTest {
         preferAnyMedia()
         mediaSelectorSettings.value =
-            MediaSelectorSettings.Companion.Default.copy(preferKind = MediaSourceKind.BitTorrent)
+            MediaSelectorSettings.Companion.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
         PreferKindMedias().run {
             addMedia(web1, bt1, web2, bt2, cache1)
             assertEquals(
@@ -161,7 +162,7 @@ class DefaultMediaSelectorSortingTest : AbstractDefaultMediaSelectorTest() {
     @Test
     fun `preferKind is WEB - WEB first`() = runTest {
         preferAnyMedia()
-        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(preferKind = MediaSourceKind.WEB)
+        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.WEB))
         PreferKindMedias().run {
             addMedia(web1, bt1, web2, bt2)
             assertEquals(
@@ -174,7 +175,7 @@ class DefaultMediaSelectorSortingTest : AbstractDefaultMediaSelectorTest() {
     @Test
     fun `preferKind is WEB - cache on top`() = runTest {
         preferAnyMedia()
-        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(preferKind = MediaSourceKind.WEB)
+        mediaSelectorSettings.value = MediaSelectorSettings.Companion.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.WEB))
         PreferKindMedias().run {
             addMedia(web1, bt1, web2, bt2)
             assertEquals(

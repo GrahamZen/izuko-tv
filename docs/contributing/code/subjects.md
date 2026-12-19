@@ -113,6 +113,26 @@ UI 位于 `ui/subject/relations`：窄屏为纵向时间线，宽屏为横向的
 > [!TIP]
 > 本文档总是会使用全称“系列序号”和“条目内序号”区分两种序号。
 
+### 一集的播出与首发时刻
+
+一集什么时候播、什么时候算播出了、什么时候首发，全应用只在 `EpisodeTimeline`（app-data `domain/episode/EpisodeTimeline.kt`）里算；
+界面、订阅、通知、定时提醒都读 `SubjectCollectionInfo.episodeTimeline()`，不自己拿日期推。存着的只有原始的几样，时刻都现算。
+
+| 时刻 | 怎么算 | 用在 |
+| --- | --- | --- |
+| 电视播出 `EpisodeTimes.tvAir` | Bangumi 的分集日期加每周的播出时刻（`EpisodeCompletionContext.resolveEpisodeAirTime`）；没有播出时刻的只有日期 | 写钟点、按日分组 |
+| 算播出了 `airedAtMillis` | 有播出时刻的就是那一刻；只有日期的是日本时间那天 24 点（当天的深夜档多半还没播） | 订阅里照电视算的几条（断更、打开下载以后播出的） |
+| 首发 `releaseMillis` | 有平台比电视早上线的（bangumi-data 写明的，`SubjectTimeHints.streamLead`）往前那么久，否则同上 | 界面写的「未播出」「已播出」「已完结」（`EpisodeTimeline.isReleased` / `isUpcoming`、`AiringProgress`），什么时候去找资源 |
+| 资源大概出来 `ResourceTimes.dueAt` | 首发又过了这部平常晚的那么久（`ReleaseLag`）：记着的各集在全站最新列表里的发布时刻，不够 2 集时照各站点的开播时刻（`EpisodeTimes.siteLag`） | 不查资源的新集通知、手机的定时提醒（[订阅设计](media/subscription-design.md) T2a、11.1a） |
+
+没写日期的集没有时刻：不当成播了，也不当成没播，所以 `isReleased` 与 `isUpcoming` 都为假，要哪个用哪个，不能取反。
+
+**首周连播**：第 1、2 集同一天播的作品，Bangumi 常把第 2 集记在一周后，之后每集跟着晚记一周。数据仓库 `bangumi-sequel-seasons` 的
+`premiere.tsv`（番組維基的排期算出，`DoublePremiereTableRepository`）列着这些作品；在表里、Bangumi 记的第 2 集又正好晚 7 天时，
+第 2 集起的正片都提前一周。Bangumi 改对了就照它写的。
+
+各站点与电视差多少（`SiteTimes`，照 bangumi-data 每个站点的开播时刻）与首周连播这两样放在 `EpisodeTimeHints`（进程里一份，启动时接上），各处默认从那里取；订阅引擎自己等表读好了再传进去。
+
 ## 条目和剧集类型
 
 上文只考虑了正片，现在我们考虑 OVA 和剧场版等类型。

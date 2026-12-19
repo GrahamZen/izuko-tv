@@ -72,6 +72,7 @@ import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.exploration.schedule.AiringScheduleColumnItem
 import me.him188.ani.app.ui.exploration.schedule.AiringScheduleItemPresentation
 import me.him188.ani.app.ui.exploration.schedule.ScheduleDay
@@ -163,6 +164,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 /**
  * TV 新番时间表: 顶上一排日期 (玻璃胶囊, 15 天: 上周同日 ~ 下周同日) + 选中那天从早到晚的海报墙 (原生, 同追番页的卡片墙: 聚焦只放大加投影,
@@ -535,19 +538,21 @@ fun TvScheduleGridPage(
             { expanded, onDismiss ->
                 val type = collectionTypes[item.subjectId] ?: UnifiedCollectionType.NOT_COLLECTED
                 val rewatch = rewatches.of(item.subjectId)
+                val hereFlow = LocalTvSubscribeFlow.current
                 EditCollectionTypeDropDown(
                     currentType = type.takeUnless { rewatch.rewatching },
                     expanded = expanded,
                     onDismissRequest = onDismiss,
                     onClick = { action ->
                         scope.launch {
-                            runCatching { setCollectionTypeUseCase(item.subjectId, action.type) }
+                            runCatching { hereFlow.changeCollectionHere(item.subjectId, item.subjectTitle, toaster) { setCollectionTypeUseCase(item.subjectId, action.type) } }
                                 .onFailure { toaster.showLoadError(LoadError.fromException(it)) }
                         }
                     },
                     modifier = Modifier.consumeHeldConfirmKey(),
                     positionProvider = rememberTvBesideAnchorPositionProvider(),
                     trailingItems = { TvRewatchMenuItem(rewatch, type, onDismiss) },
+                    leadingItems = { TvSubscribeMenuItem(item.subjectId, item.subjectTitle, onDismiss) },
                 )
             }
         }

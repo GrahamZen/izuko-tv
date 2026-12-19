@@ -376,6 +376,14 @@ class SelectorMediaSource(
             for (cache in caches) {
                 // 写缓存时名字表可能还没读进来, 那时认不出的别的作品的页也开了: 按现在的认部再判一次, 在线搜也不会开它
                 if (plan.identify(cache.webSubjectInfo.name) == SubjectMatch.OTHER) continue
+                // 要新的 (查询中心的 fetchedAfter) 而这一页记下得更早: 重开记住的这一页, 不从缓存出, 也不重新搜索
+                val refreshAfter = query.fetchedAfter
+                if (refreshAfter != null && cache.cachedAt < refreshAfter) {
+                    val page = loadPage(searchConfig, query, cache.webSubjectInfo, probe, plan, mediaSourceId, subjectId, scope = null, notBefore = refreshAfter)
+                        ?: return null
+                    addAll(page.media)
+                    continue
+                }
                 val episodes = cache.webEpisodeInfos.asEpisodesOf(query)
                 val fresh = freshPages?.contains(cache.webSubjectInfo.fullUrl)
                     ?: (episodes.findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) != null)
@@ -481,11 +489,14 @@ class SelectorMediaSource(
         mediaSourceId: String,
         subjectId: Int?,
         scope: KeywordSearchScope?,
+        /** 站点回应记忆里早于这一刻的这一页不用, 重新打开 (见 [SelectorSearchQuery.fetchedAfter]) */
+        notBefore: Long? = null,
     ): OpenedSubjectPage? {
         val episodes = try {
             repository.siteMemory.page(
                 mediaSourceId, subjectInfo.fullUrl, searchConfig.searchCacheTtl,
                 isFresh = { it.findMatchingEpisodeOrNull(probe.episodeSort, probe.episodeEp, probe.episodeName) != null },
+                notBefore = notBefore,
             ) {
                 fetchPageOrThrow(
                     subjectInfo.fullUrl,

@@ -121,11 +121,18 @@ class TvNativeExploreView(
     // 页面给的数据
     // ------------------------------------------------------------------
 
-    fun update(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics, heroTextStyle: TvNativeHeroTextStyle, buttonStyle: TvNativeHeroButtonStyle) {
+    /** [wideStyle] = 横版行 (继续观看的下一集剧照) 的卡片样式, 见 [TvNativeExploreItem.Row.wide]. */
+    fun update(
+        style: TvNativeWallStyle,
+        metrics: TvNativeExploreMetrics,
+        heroTextStyle: TvNativeHeroTextStyle,
+        buttonStyle: TvNativeHeroButtonStyle,
+        wideStyle: TvNativeWallStyle? = null,
+    ) {
         primaryButton.style = buttonStyle
         scheduleButton.style = buttonStyle
         (scheduleButton.layoutParams as LinearLayout.LayoutParams).topMargin = metrics.buttonGapPx
-        update(style, metrics, heroTextStyle)
+        update(style, metrics, heroTextStyle, wideStyle)
         applyDotsGeometry(padHero)
     }
 

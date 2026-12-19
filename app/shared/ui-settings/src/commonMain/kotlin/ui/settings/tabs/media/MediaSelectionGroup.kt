@@ -111,6 +111,7 @@ import me.him188.ani.app.ui.settings.framework.components.SorterItem
 import me.him188.ani.app.ui.settings.framework.components.SwitchItem
 import me.him188.ani.app.ui.settings.framework.components.TextFieldItem
 import me.him188.ani.app.ui.settings.rendering.MediaSourceIcons
+import me.him188.ani.app.domain.media.selector.KindOrder
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.FileSize.Companion.megaBytes
 import me.him188.ani.datasources.api.topic.Resolution
@@ -318,7 +319,7 @@ internal fun SettingsScope.MediaSelectionGroup(
                         )
                     },
                     onSelect = {
-                        state.mediaSelectorSettingsState.update(mediaSelectorSettings.copy(preferKind = it))
+                        state.mediaSelectorSettingsState.update(mediaSelectorSettings.withKindOrder(KindOrder.fromLegacy(it)))
                     },
                     itemIcon = {
                         it?.let {

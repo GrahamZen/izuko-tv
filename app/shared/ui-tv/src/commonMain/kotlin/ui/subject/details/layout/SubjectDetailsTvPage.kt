@@ -61,7 +61,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -193,6 +192,9 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
 import me.him188.ani.app.tools.ColorUtils
 import me.him188.ani.app.ui.comment.UIComment
+import me.him188.ani.app.ui.downloads.TvSubscribeDetailCapsule
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
+import me.him188.ani.app.ui.downloads.rememberTvSubscribeDetailReturn
 import me.him188.ani.app.ui.foundation.AniDisplayTier
 import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.AsyncImage
@@ -341,6 +343,8 @@ import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import org.jetbrains.compose.resources.stringResource
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 /**
  * [SubjectDetailsTvPage] 的首屏占位: 详情数据还在路上时, 先用**手上已有的东西**按目标页的
@@ -553,7 +557,6 @@ fun SubjectDetailsTvPage(
     showTopBar: Boolean = true,
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     backgroundPalette: Palette? = null,
-    onClickOpenExternal: () -> Unit = {},
     onCoverImageSuccess: (AniImageLoadSuccess) -> Unit = {},
     onClickCache: (() -> Unit)? = null,
     /**
@@ -583,12 +586,15 @@ fun SubjectDetailsTvPage(
     // 剧照/简介/时长本来就已按全量分集匹配好 (SubjectDetailsStateFactory 传的是 collection.episodes).
     // 选集网格仍要正片/特别篇分组, 故两份都留着.
     val specialsPlacement = LocalThemeSettings.current.tvEpisodeSpecials
-    val episodes = remember(uiState.episodeListUiState, specialsPlacement) {
-        uiState.episodeListUiState.allEpisodes.arrangeSpecials(specialsPlacement)
+    // 看过的并上本机记的 (没收藏的作品, 见 TvEpisodeWatchedHere.kt): 卡片、全部选集与长按的「看过 / 取消看过」照它
+    val watchedHere = rememberTvWatchedHere(state.subjectId)
+    val episodeList = remember(uiState.episodeListUiState, watchedHere) { uiState.episodeListUiState.withWatchedHere(watchedHere) }
+    val episodes = remember(episodeList, specialsPlacement) {
+        episodeList.allEpisodes.arrangeSpecials(specialsPlacement)
     }
-    val mainEpisodes = uiState.episodeListUiState.mainEpisodes
-    val specialEpisodes = remember(uiState.episodeListUiState, specialsPlacement) {
-        uiState.episodeListUiState.gridSpecialEpisodes(specialsPlacement)
+    val mainEpisodes = episodeList.mainEpisodes
+    val specialEpisodes = remember(episodeList, specialsPlacement) {
+        episodeList.gridSpecialEpisodes(specialsPlacement)
     }
     // "当前集"只在正片里找: 特别篇通常一直是未看状态, 算进来会让看完正片的条目
     // 把 SP 当成"下一集要看的", 进页面直接滚到那里
@@ -829,6 +835,8 @@ fun SubjectDetailsTvPage(
     // 统一事件式焦点调度器: 进页 / 返回分层 / 弹层关闭 / 跨页恢复都只登记目标 key;
     // 节点未组合时请求悬挂到锚点 attach, 用户导航则在页面根取消在途请求.
     val anchors = rememberTvFocusScope()
+    // 从「订阅详情」圆钮离开的, 回来焦点还给它 (进页、返回本页两处落点都先问它)
+    val subscribeDetailReturn = rememberTvSubscribeDetailReturn(state.subjectId, anchors)
     // 只在本页还是前台时才兑现"回选集条" (内嵌变体的前台信号 = 播放器在栈顶且 layer 是详情层,
     // 见 TvEpisodeScreen): 详情层退场还要淡出 500ms, 期间子树若仍持焦, 每个上键都会再唤一次
     // 选集条 (2026-08-28 真机日志: 选集条收起后又自己弹出). 消费掉即可 —— 焦点落点由播放器侧
@@ -936,7 +944,7 @@ fun SubjectDetailsTvPage(
     LaunchedEffect(Unit) {
         // 标签菜单开着离开的: 菜单重新展开后自理初始焦点 (Popup 独立焦点域)
         if (tagsRestorePending && tagsBrowseMode) return@LaunchedEffect
-        val target = when {
+        val target = subscribeDetailReturn.landing() ?: when {
             tagRestoreIndex >= 0 -> TvDetailsFocusAnchor.TAG_WALL
 
             // 返回本页且离开前在海报页以外的区块: 焦点回那个区块.
@@ -967,7 +975,7 @@ fun SubjectDetailsTvPage(
     // 把焦点送往 EPISODES_SUMMARY 这种"只在没分集时存在"的锚点, 悬挂到被全局兜底抢先
     // (2026-08-26 真机日志: 补落点 EPISODES_SUMMARY 时 episodes 明明已经 12 了).
     val currentFocusAnchor by rememberUpdatedState {
-        when {
+        subscribeDetailReturn.landing() ?: when {
             // 从标签跳搜索页回来的那一次: 与进页落点同一个判据, 回到离开前那个标签而不是播放按钮
             // (只在还没离开海报区块时算数; 人往下走过就按区块来)
             tagRestoreIndex >= 0 && backLevelOrdinal == TvDetailsSection.HERO.ordinal ->
@@ -1183,7 +1191,8 @@ fun SubjectDetailsTvPage(
     }
 
     BoxWithConstraints(
-        modifier.graphicsLayer { alpha = abortFade.value }.tvSwallowKeysWhenLeaving { fadingOut }.tvImageZoomKeys(imageZoom).tvFocusNavSignal(anchors)
+        modifier.graphicsLayer { alpha = abortFade.value }.tvSwallowKeysWhenLeaving { fadingOut }.tvImageZoomKeys(imageZoom)
+            .tvFocusNavSignal(anchors)
             // 见上方"整页焦点丢了就立刻自己补"
             .onFocusChanged { pageHasFocus = it.hasFocus },
     ) {
@@ -1367,7 +1376,6 @@ fun SubjectDetailsTvPage(
                 selfInfo = selfInfo,
                 onPlay = onPlay,
                 onClickLogin = onClickLogin,
-                onClickOpenExternal = onClickOpenExternal,
                 horizontalPadding = pad,
                 // 放大转场 (见 zoomFrom): 标题从列表页的位置平移过来, 其余到位后一次性出现
                 titleModifier = Modifier.tvHeroZoomTitleShift(zoomSession),
@@ -1434,6 +1442,8 @@ fun SubjectDetailsTvPage(
                 onCoverImageSuccess = onCoverImageSuccess,
                 displaySummary = displaySummary,
                 // 收藏钮右侧的"选集"圆钮, 按了开全部选集弹窗 (同平板)
+                subscribeDetailCapsule = { TvSubscribeDetailCapsule(info.subjectId, subscribeDetailReturn) },
+                feedbackModifier = subscribeDetailReturn.successorAnchor(),
                 episodeGridCapsule = {
                     val touch = LocalTvTouchInputEnabled.current
                     Box {
@@ -4938,13 +4948,14 @@ private fun tvGlassColor(alpha: Float = TV_GLASS_ALPHA): Color = glassContainerC
 
 /**
  * 收藏圆钮: 平时只显示当前收藏状态的图标, 聚焦时横向展开状态文字.
- * 点击弹出五态收藏菜单 (DropdownMenu); 设为"看过"时弹出"同时标记所有剧集"对话框.
+ * 点击弹出五态收藏菜单 (DropdownMenu), 第一项同长按海报的菜单是「订阅 / 取消订阅」; 设为"看过"时弹出"同时标记所有剧集"对话框.
  */
 @Composable
 private fun TvCollectionCapsule(
     presentation: EditableSubjectCollectionTypeState.Presentation,
     actions: SubjectCollectionTypeEditActions,
     subjectId: Int,
+    title: String,
     modifier: Modifier = Modifier,
 ) {
     EditableSubjectCollectionTypeDialogsHost(presentation, actions)
@@ -4971,15 +4982,18 @@ private fun TvCollectionCapsule(
         )
         val scope = rememberCoroutineScope()
         val toaster = LocalToaster.current
+        val hereFlow = LocalTvSubscribeFlow.current
         EditCollectionTypeDropDown(
             currentType = if (rewatch.rewatching) null else type,
             expanded = dropdownExpanded,
             onDismissRequest = { dropdownExpanded = false },
             onClick = {
                 scope.launch {
-                    actions.setSelfCollectionType(it.type)?.let(toaster::showLoadError)
+                    hereFlow.changeCollectionHere(subjectId, title, toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError)
                 }
             },
+            // 订阅详情 (单独一页) 只从这里进 (长按海报、播放器的收藏钮不出)
+            leadingItems = { TvSubscribeMenuItem(subjectId, title, onDismissRequest = { dropdownExpanded = false }) },
             trailingItems = { TvRewatchMenuItem(rewatch, type, onDismissRequest = { dropdownExpanded = false }) },
         )
     }
@@ -5115,7 +5129,6 @@ private fun TvHeroBlock(
     selfInfo: SelfInfoUiState,
     onPlay: (episodeId: Int) -> Unit,
     onClickLogin: () -> Unit,
-    onClickOpenExternal: () -> Unit,
     horizontalPadding: Dp,
     /** 作用于 Hero 区主操作按钮 (播放) 本体: 页面挂 HERO_PLAY 锚点请求器与到位确认. */
     primaryButtonModifier: Modifier,
@@ -5131,6 +5144,10 @@ private fun TvHeroBlock(
     onLongPressPlay: (() -> Unit)? = null,
     /** 收藏钮右侧的"选集"圆钮 (含锚定其下的网格菜单), 由调用方注入. */
     episodeGridCapsule: @Composable () -> Unit = {},
+    /** 选集之后的「订阅详情」圆钮 (订阅着时出), 由调用方注入 (回程落点挂在页面的调度器上). */
+    subscribeDetailCapsule: @Composable () -> Unit = {},
+    /** 作用于「反馈」圆钮: 「订阅详情」圆钮不在了时它接替那个位置, 回程落点挂在页面的调度器上. */
+    feedbackModifier: Modifier = Modifier,
     /** 展示用简介 (Bangumi 全外文时已替换为 TMDB 中文); 默认用原文. */
     displaySummary: String = info.summary,
     /** 作用于大标题本体: 放大转场时从列表页的位置平移过来 (见 tvHeroZoomTitleShift). */
@@ -5240,7 +5257,7 @@ private fun TvHeroBlock(
                 Modifier.zIndex(1f).width(IntrinsicSize.Max),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 上: 圆钮行 — 收藏 + 选集 + 在 Bangumi 打开 (原右上角按钮; TV 上仅详情页有该操作).
+                // 上: 圆钮行 — 收藏 + 选集 + 订阅详情 (订阅着时) + 反馈.
                 // 间距 8dp: M3 图标按钮排布的标准相邻间距 (容器即聚焦填充, 不会互相贴上)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -5256,15 +5273,11 @@ private fun TvHeroBlock(
                             },
                         )
                     } else {
-                        TvCollectionCapsule(uiState.collectionTypeEdit, state, state.subjectId)
+                        TvCollectionCapsule(uiState.collectionTypeEdit, state, state.subjectId, uiState.displayName)
                     }
                     // 选集快速跳转 (圆钮 + 下拉网格), 样式与相邻圆钮一致
                     episodeGridCapsule()
-                    TvCapsuleButton(
-                        onClick = onClickOpenExternal,
-                        icon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                        label = { Text("Bangumi", softWrap = false) },
-                    )
+                    subscribeDetailCapsule()
                     // 反馈: 标题 logo 不对 / 对应的作品不对 (见 TvSubjectFeedbackDialog)
                     var feedbackOpen by remember { mutableStateOf(false) }
                     TvCapsuleButton(
@@ -5272,7 +5285,7 @@ private fun TvHeroBlock(
                         icon = { Icon(Icons.Outlined.Feedback, contentDescription = null) },
                         label = { Text(stringResource(Lang.subject_details_tv_feedback), softWrap = false) },
                         // 弹窗是独立窗口, 关掉后焦点还回这颗钮
-                        modifier = Modifier.restoreFocusAfter(feedbackOpen),
+                        modifier = Modifier.restoreFocusAfter(feedbackOpen).then(feedbackModifier),
                     )
                     if (feedbackOpen) {
                         TvSubjectFeedbackDialog(info.subjectId, info.displayName, info.name) { feedbackOpen = false }

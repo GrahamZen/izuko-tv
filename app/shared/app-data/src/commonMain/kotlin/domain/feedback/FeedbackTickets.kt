@@ -663,8 +663,11 @@ class FeedbackTickets(
         /** 日志最多从录制开始前多少分钟截起. */
         const val MAX_LOG_LEAD_MINUTES = 5
 
-        /** 刚才的日志可以选往前多少分钟. 出了问题到拿起手机、打开反馈往往已经过去两三分钟, 默认给到 [DEFAULT_RECENT_LOG_MINUTES]. */
-        val RECENT_LOG_MINUTES = listOf(5, 10, 30)
+        /**
+         * 刚才的日志可以选往前多少分钟. 出了问题到拿起手机、打开反馈往往已经过去两三分钟, 默认给到 [DEFAULT_RECENT_LOG_MINUTES];
+         * 订阅这类过了一阵才发现的 (昨晚该出的通知没出) 选 3 小时或 24 小时 (日志按天滚动、留几天, 打包时超出上限丢最早的).
+         */
+        val RECENT_LOG_MINUTES = listOf(5, 10, 30, 180, 1440)
         const val DEFAULT_RECENT_LOG_MINUTES = 10
 
         /** 一条最多几张照片 (同服务端). */

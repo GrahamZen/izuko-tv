@@ -75,6 +75,7 @@ data class EpisodeListItem(
             isBroadcast: Boolean,
 //            cacheStatus: EpisodeCacheStatus?,
             playProgress: Float? = null,
+            airDate: PackedDate = collection.episodeInfo.airDate,
         ): EpisodeListItem {
             return EpisodeListItem(
                 episodeId = collection.episodeId,
@@ -90,7 +91,7 @@ data class EpisodeListItem(
                 imageLarge = collection.episodeInfo.imageLarge,
                 playProgress = playProgress,
                 desc = collection.episodeInfo.desc,
-                airDate = collection.episodeInfo.airDate,
+                airDate = airDate,
             )
         }
     }

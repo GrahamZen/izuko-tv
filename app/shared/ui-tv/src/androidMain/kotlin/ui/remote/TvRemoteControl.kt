@@ -68,6 +68,7 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
 import me.him188.ani.app.ui.foundation.playback.PlayingCacheInfo
 import me.him188.ani.app.ui.foundation.playback.RetainedPlaybackSessionInfo
 import me.him188.ani.app.ui.main.TvUpNextStore
+import me.him188.ani.app.ui.notice.attachBackgroundNotices
 import me.him188.ani.app.ui.notice.attachTabletSystemNotices
 import me.him188.ani.app.ui.subject.episode.tvRemoteSessionCode
 import me.him188.ani.utils.logging.info
@@ -781,7 +782,9 @@ actual object TvRemoteControl {
         }
         RemoteAppUpdate.attach(context)
         attachTabletSystemNotices(context)
+        attachBackgroundNotices()
         attachTabletBackgroundRunning(context)
+        attachSubscriptionWakeup(context)
         // 启动时的二维码弹窗关掉时, 看看有没有欠着的授权页要打开 (它开着时先不打开, 免得叠在一起; 见 scheduleFrontAuth)
         scope.launch { _dialogVisible.collect { if (!it) scheduleFrontAuth() } }
         scope.launch {
@@ -1063,6 +1066,9 @@ actual object TvRemoteControl {
                 RemoteAccount.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 「设置 → 维护 → 换电视」, 见 RemoteDeviceMigration
             path.startsWith("api/migrate/") -> RemoteDeviceMigration.handle(request) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            // 「设置 → 订阅」: 默认设置、字幕组和关键词, 见 RemoteSubscribeSettings
+            path == "api/subscribe-settings" || path.startsWith("api/subscribe-settings/") ->
+                RemoteSubscribeSettings.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 「设置」标签: 代理 / BT tracker 等要打字的设置, 见 RemoteSettings
             path == "api/settings" || path.startsWith("api/settings/") ->
                 RemoteSettings.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
@@ -1106,6 +1112,7 @@ actual object TvRemoteControl {
             // 一起看: 进房间 / 离开 / 看状态, 见 RemoteTogether
             path == "api/together" || path.startsWith("api/together/") ->
                 RemoteTogether.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            path == RemoteDebugSelection.PATH -> RemoteDebugSelection.handle(player, request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 测试用的调试操作 (查改库、刷新收藏、切主页面), 有调试区的包才收, 见 RemoteDebugActions
             path.startsWith("api/debug/") ->
                 RemoteDebugActions.handle(request, navigator, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")

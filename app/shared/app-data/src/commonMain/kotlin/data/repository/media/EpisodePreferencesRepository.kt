@@ -44,6 +44,9 @@ interface EpisodePreferencesRepository : KoinComponent {
     fun mediaPreferenceFlow(subjectId: Int): Flow<MediaPreference>
     suspend fun setMediaPreference(subjectId: Int, mediaPreference: MediaPreference)
 
+    /** 忘掉这个条目记的设置, 之后 [mediaPreferenceFlow] 照全局默认设置 */
+    suspend fun removeMediaPreference(subjectId: Int)
+
     suspend fun setPreferredWebMediaSource(subjectId: Int, webSourceId: String)
 
     fun getPreferredWebMediaSource(subjectId: Int): Flow<String?>
@@ -93,6 +96,11 @@ class EpisodePreferencesRepositoryImpl(
             it[stringPreferencesKey(subjectId.toString())] =
                 json.encodeToString(MediaPreference.serializer(), mediaPreference)
         }
+    }
+
+    override suspend fun removeMediaPreference(subjectId: Int) {
+        logger.info { "Removed user MediaPreference for subject $subjectId" }
+        store.edit { it.remove(stringPreferencesKey(subjectId.toString())) }
     }
 
     override suspend fun setPreferredWebMediaSource(subjectId: Int, webSourceId: String) {

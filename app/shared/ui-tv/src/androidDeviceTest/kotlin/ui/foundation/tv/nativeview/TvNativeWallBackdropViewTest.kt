@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.mixArgb
 import java.io.File
@@ -185,6 +186,51 @@ class TvNativeWallBackdropViewTest {
         // 换了条目: 登记撤掉 (新那张的清晰图还没解)
         host.onMain { backdrop.show(TvNativeWallBackdropTarget(host.testImage("other"), subjectId = 43, sharp = true)) }
         assertTrue(TvHeroZoomHandoff.sourceDebug().startsWith("source=null"), TvHeroZoomHandoff.sourceDebug())
+    }
+
+    @Test
+    fun `with a focus blur level the sharp layer is that level blurred and registers no zoom`() {
+        val focus = tvBackdropBlurSpec(TvBackdropBlurLevel.Light)
+        val loaded = mutableListOf<TvBackdropBlurSpec>()
+        host.onMain {
+            backdrop.focusMaskColor = 0x40000000
+            backdrop.onBlurLoaded = { _, spec, _ -> loaded += spec }
+            backdrop.focusBlur = focus
+            backdrop.show(TvNativeWallBackdropTarget(host.testImage("focus-blur"), subjectId = 44, sharp = true))
+            backdrop.prepareSharp()
+        }
+        host.waitUntil("那一档解好") { backdrop.sharpReady }
+        host.onMain {
+            val width = renderDrawable(sharp())!!.width
+            assertTrue(width <= focus.longEdgePx * 2, "清晰层解的是这一档的小图 (宽 $width)")
+            assertTrue(focus in loaded, "解好的这一档交出去给详情页接着铺")
+            backdrop.sharpness = 1f
+            // 满了照详情页那一层压暗, 不撤
+            assertNotNull(sharp().colorFilter)
+        }
+        assertTrue(TvHeroZoomHandoff.sourceDebug().startsWith("source=null"), TvHeroZoomHandoff.sourceDebug())
+    }
+
+    @Test
+    fun `with a focus blur level a cached image shows at once and each level that fills the screen is reported`() {
+        val focus = tvBackdropBlurSpec(TvBackdropBlurLevel.Light)
+        val cached = Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val reported = mutableListOf<TvBackdropBlurSpec>()
+        host.onMain {
+            backdrop.focusBitmapOf = { _, spec -> cached.takeIf { spec == focus } }
+            backdrop.onLevelShown = { _, spec -> reported += spec }
+            backdrop.focusBlur = focus
+            backdrop.show(TvNativeWallBackdropTarget(host.testImage("focus-cached"), subjectId = 45, sharp = true))
+            backdrop.prepareSharp()
+            // 现成的当场铺上, 不等解
+            assertTrue(backdrop.sharpReady)
+            backdrop.sharpness = 0.5f
+            backdrop.sharpness = 1f
+            backdrop.sharpness = 0.5f
+            backdrop.sharpness = 0f
+            // 对焦到位报这一档, 倒放回去报模糊层那一档; 途中不报
+            assertEquals(listOf(focus, backdrop.blur), reported)
+        }
     }
 
     /** 整张 [color] 的图. */

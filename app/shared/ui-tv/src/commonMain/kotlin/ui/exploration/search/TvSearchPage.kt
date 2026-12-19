@@ -136,6 +136,7 @@ import me.him188.ani.app.domain.search.SearchSort
 import me.him188.ani.app.domain.search.SubjectSearchQuery
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.tv.tvImeVisible
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
@@ -291,6 +292,8 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import org.jetbrains.compose.resources.stringResource
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 /**
  * `railExitRestore` 的结果. 布尔不够用: "没送成"要分成**两种**, 否则调用方只能一律退到搜索框 ——
@@ -1534,13 +1537,14 @@ private fun TvSearchResultsPane(
             { expanded, onDismiss ->
                 val type = collectionTypeCache[subjectId] ?: UnifiedCollectionType.NOT_COLLECTED
                 val rewatch = rewatches.of(subjectId)
+                val hereFlow = LocalTvSubscribeFlow.current
                 EditCollectionTypeDropDown(
                     currentType = type.takeUnless { rewatch.rewatching },
                     expanded = expanded,
                     onDismissRequest = onDismiss,
                     onClick = { action ->
                         scope.launch {
-                            runCatching { setCollectionTypeUseCase(subjectId, action.type) }
+                            runCatching { hereFlow.changeCollectionHere(subjectId, "", toaster) { setCollectionTypeUseCase(subjectId, action.type) } }
                                 .onSuccess { collectionTypeCache[subjectId] = action.type }
                                 .onFailure { toaster.showLoadError(LoadError.fromException(it)) }
                         }
@@ -1550,6 +1554,7 @@ private fun TvSearchResultsPane(
                     // 摆在长按的那张卡旁边 (右边放得下放右边, 否则左边), 不压住封面
                     positionProvider = rememberTvBesideAnchorPositionProvider(),
                     trailingItems = { TvRewatchMenuItem(rewatch, type, onDismiss) },
+                    leadingItems = { TvSubscribeMenuItem(subjectId, title = null, onDismiss) },
                 )
             }
         }

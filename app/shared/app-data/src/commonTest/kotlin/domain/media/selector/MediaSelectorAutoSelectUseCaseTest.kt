@@ -800,7 +800,7 @@ class MediaSelectorAutoSelectUseCaseTest {
     ): MediaSelectorSettings = MediaSelectorSettings.AllVisible.copy(
         autoEnableLastSelected = autoEnableLastSelected,
         fastSelectWebKind = fastSelectWebKind,
-        preferKind = preferKind,
+        kindOrder = KindOrder.fromLegacy(preferKind),
         fastSelectWebLowTierToleranceDuration = lowTierToleranceDuration,
         hideSingleEpisodeForCompleted = false,
         preferSeasons = false,

@@ -11,8 +11,11 @@ package me.him188.ani.app.data.models.preference
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import me.him188.ani.app.domain.media.selector.KindOrder
+import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -45,11 +48,11 @@ constructor(
      */
     val autoEnableLastSelected: Boolean = true,
     /**
-     * 优先选择在线数据源
-     * @see MediaSourceKind.WEB
+     * 已发布版本存的「优先选择数据源类型」, 只在 [kindOrder] 没存过时用来推出先后 ([KindOrder.fromLegacy]); 新的设置不写它.
      * @since 3.5
      */
-    val preferKind: MediaSourceKind? = null, // 旧用户不 prefer
+    @SerialName("preferKind")
+    val legacyPreferKind: MediaSourceKind? = null,
     /**
      * 快速选择在线数据源 [MediaSourceKind.WEB]
      * @since 4.1
@@ -97,15 +100,35 @@ constructor(
      * 数据源的配置照常随订阅更新, 启用 / 停用一直保留 (见 `MediaSourceSubscriptionUpdater`).
      */
     val restoreSubscriptionOrder: Boolean = false,
+    /**
+     * 「数据源类型的先后」(见 [KindOrder]): 自动选源只选列表里的类别, 按先后一类一类挑; 空列表为不限.
+     * 为 null 是已发布版本的设置, 照 [legacyPreferKind] 推 (见 [effectiveKindOrder]).
+     */
+    val kindOrder: List<SourceCategory>? = null,
     @Suppress("PropertyName") @Transient val _placeholder: Int = 0,
 ) {
+    /** 生效的「数据源类型的先后」, 空列表为不限 */
+    val effectiveKindOrder: List<SourceCategory>
+        get() = kindOrder ?: KindOrder.fromLegacy(legacyPreferKind)
+
+    /**
+     * 先后里第一类的 [MediaSourceKind] (网盘的源是 [MediaSourceKind.WEB]); 不限为 null.
+     * 选源器里「先等哪一类查完」「在线源的截止时间」与在线源那几项设置照它.
+     */
+    val preferKind: MediaSourceKind?
+        get() = effectiveKindOrder.firstOrNull()?.mediaSourceKind
+
+    /** 改「数据源类型的先后」([order] 为空 = 不限) */
+    fun withKindOrder(order: List<SourceCategory>): MediaSelectorSettings =
+        copy(kindOrder = order.distinct(), legacyPreferKind = null)
+
     companion object {
 
         // 新用户会使用的默认设置
         @Stable
         @Suppress("DEPRECATION_ERROR")
         val Default = MediaSelectorSettings(
-            preferKind = MediaSourceKind.WEB, // 新用户
+            kindOrder = KindOrder.DEFAULT, // 新用户
         )
 
         /**

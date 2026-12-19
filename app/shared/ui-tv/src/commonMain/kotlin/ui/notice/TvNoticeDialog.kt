@@ -498,7 +498,7 @@ internal fun TvNoticeColumns(
             ?: items.firstOrNull()?.key
     }
     val now = remember(opening) { Clock.System.now().toEpochMilliseconds() }
-    // 指定了操作: 一打开焦点在右栏那颗按钮上, 不在行上. 只这一次: 之后回到这一行照常落在行上
+    // 指定了操作 (从别处处理一条、叠在列表上的弹窗关掉): 一打开焦点在右栏那颗按钮上, 不在行上. 只这一次: 之后回到这一行照常落在行上
     val focusActionIndex = remember(opening) {
         val item = items.firstOrNull { it.key == initialKey }
         val count = item?.actions?.size ?: 0

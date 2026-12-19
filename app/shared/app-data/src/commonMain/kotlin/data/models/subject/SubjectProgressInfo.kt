@@ -12,9 +12,9 @@ package me.him188.ani.app.data.models.subject
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
-import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.subject.SubjectProgressInfo.Companion.compute
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownCompleted
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
+import me.him188.ani.app.domain.episode.EpisodeTimeline
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.ifInvalid
@@ -48,7 +48,7 @@ data class SubjectProgressInfo(
         val airDate: PackedDate,
         /**
          * 是否一定已经播出了
-         * @see EpisodeInfo.isKnownCompleted
+         * @see EpisodeTimeline.isReleased
          */
         val isKnownCompleted: Boolean,
     )
@@ -66,6 +66,7 @@ data class SubjectProgressInfo(
             currentDate: PackedDate,
             recurrence: SubjectRecurrence?,
         ): SubjectProgressInfo {
+            val timeline = EpisodeTimeline.of(episodes.map { it.episodeInfo }, recurrence, EpisodeTimeHints.of(subjectInfo.subjectId))
             return compute(
                 subjectStarted = currentDate > subjectInfo.airDate,
                 episodes = episodes.map {
@@ -74,8 +75,8 @@ data class SubjectProgressInfo(
                         it.collectionType,
                         it.episodeInfo.ep,
                         it.episodeInfo.sort,
-                        it.episodeInfo.airDate,
-                        it.episodeInfo.isKnownCompleted(recurrence),
+                        timeline.airDateOf(it.episodeInfo),
+                        timeline.isReleased(it.episodeId),
                     )
                 },
                 subjectAirDate = subjectInfo.airDate,

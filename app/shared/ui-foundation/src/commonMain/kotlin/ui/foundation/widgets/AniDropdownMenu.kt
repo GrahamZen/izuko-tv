@@ -269,6 +269,9 @@ fun rememberTvBesideAnchorPositionProvider(gap: Dp = 20.dp, margin: Dp = 24.dp):
  *
  * 其余平台是 M3 [DropdownMenuItem], [selected] 按手机端原有的写法把文字与图标染成主题色.
  *
+ * [danger]: 取消、删除这类动作 (取消收藏、取消订阅): 字与图标是错误色; 聚焦时底填错误色、字与图标反白 (同 TvCapsuleButton 的 danger),
+ *   红字压在聚焦底色 (主色或详情页取的颜色) 上读不清.
+ *
  * 焦点按 onFocusChanged 记: M3 菜单项靠 ripple 收交互事件画焦点, 菜单一打开焦点就落在第一项上,
  * 那次事件可能早于收集开始, 于是"焦点在、高亮不在" (见 FocusHighlight.kt 开头).
  */
@@ -281,6 +284,7 @@ fun AniDropdownMenuItem(
     trailingIcon: @Composable (() -> Unit)? = null,
     selected: Boolean = false,
     enabled: Boolean = true,
+    danger: Boolean = false,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     if (!LocalAniUiBehavior.current.focusDrivenNavigation) {
@@ -291,7 +295,13 @@ fun AniDropdownMenuItem(
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             enabled = enabled,
-            colors = if (selected) {
+            colors = if (danger) {
+                MenuDefaults.itemColors(
+                    textColor = colorScheme.error,
+                    leadingIconColor = colorScheme.error,
+                    trailingIconColor = colorScheme.error,
+                )
+            } else if (selected) {
                 MenuDefaults.itemColors(
                     textColor = colorScheme.primary,
                     leadingIconColor = colorScheme.primary,
@@ -306,8 +316,16 @@ fun AniDropdownMenuItem(
     var focused by remember { mutableStateOf(false) }
     // 触屏 (平板模式) 不画聚焦底, 同 AniFocusActionButton: 菜单一打开初始焦点就落在一项上, 铺着底看着像选中了它 (当前值只打勾)
     val showFocus = focused && !LocalTvTouchInputEnabled.current
-    val container = if (showFocus) aniFocusContainerColor() else Color.Transparent
-    val contentColor = (if (showFocus) aniFocusContentColor() else colorScheme.onSurface)
+    val container = when {
+        !showFocus -> Color.Transparent
+        danger -> colorScheme.error
+        else -> aniFocusContainerColor()
+    }
+    val contentColor = when {
+        danger -> if (showFocus) colorScheme.onError else colorScheme.error
+        showFocus -> aniFocusContentColor()
+        else -> colorScheme.onSurface
+    }
         .let { if (enabled) it else it.copy(alpha = DISABLED_CONTENT_ALPHA) }
     Row(
         modifier

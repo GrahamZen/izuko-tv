@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import me.him188.ani.app.ui.foundation.navigation.LocalNavEntryContentKey
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
+import me.him188.ani.app.ui.foundation.navigation.NavEntriesOnScreen
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_NAV_HOLD_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 
@@ -65,6 +66,8 @@ fun <T : Any> rememberPageForegroundNavEntryDecorator(backStack: List<T>): NavEn
             if (k != null && k != top) TvHeroZoomHandoff.coverEntryKey = null
         }
     }
+    // 返回栈里各条目的 contentKey 接给 NavEntriesOnScreen (出栈还在画的条目由它看出来)
+    NavEntriesOnScreen.bindStack(remember { derivedStateOf { currentBackStack.value.map { NavEntry(it) {}.contentKey }.toSet() } })
     // 放大进来的详情页条目记录 (TvHeroZoomHandoff.isZoomEntry) 只留还在栈里的
     LaunchedEffect(Unit) {
         snapshotFlow { currentBackStack.value.map { NavEntry(it) {}.contentKey }.toSet() }.collect { TvHeroZoomHandoff.retainEntries(it) }
@@ -94,6 +97,7 @@ fun <T : Any> rememberPageForegroundNavEntryDecorator(backStack: List<T>): NavEn
                 LocalPageIsForeground provides isForeground,
                 LocalNavEntryContentKey provides entry.contentKey,
             ) {
+                NavEntriesOnScreen.Track(entry.contentKey)
                 // 返回缩回时出栈的详情页: 移出组合之前一直不画 (见 TvHeroZoomHandoff.shrinkHiddenKey), 销毁时清掉标记
                 DisposableEffect(entry.contentKey) {
                     onDispose {

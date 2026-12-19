@@ -160,6 +160,12 @@ internal class DownloadRequestFixture(
 
     val queried = mutableListOf<Int>()
 
+    /** 查询用的请求, 按顺序 */
+    val queriedRequests = mutableListOf<MediaFetchRequest>()
+
+    /** 用户为这部改过的搜索名; null = 没改过 */
+    var searchKeywords: SubjectSearchKeywords? = null
+
     /**
      * 查询已被取消的剧集, 按顺序.
      */
@@ -310,13 +316,14 @@ internal class DownloadRequestFixture(
     }
 
     private inner class Preferences : EpisodePreferencesRepository {
-        // fork 往这个接口上加过"数据源搜索名按条目记住", 本 fixture 不涉及
-        override fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?> = flowOf(null)
+        override fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?> = flowOf(searchKeywords)
 
         override suspend fun setSearchKeywords(subjectId: Int, keywords: SubjectSearchKeywords?) =
             throw UnsupportedOperationException()
 
         override fun mediaPreferenceFlow(subjectId: Int): Flow<MediaPreference> = flowOf(MediaPreference.Empty)
+
+        override suspend fun removeMediaPreference(subjectId: Int) = throw UnsupportedOperationException()
 
         override suspend fun setMediaPreference(subjectId: Int, mediaPreference: MediaPreference) {
             check(currentEpisodeId != preferenceFailure) { "save failed" }
@@ -377,8 +384,10 @@ internal class DownloadRequestFixture(
         override val mediaSourceResults: List<MediaSourceFetchResult> = emptyList()
 
         override val cumulativeResults: Flow<List<Media>> = flow {
-            val episodeId = request.first().episodeId.toInt()
+            val request = request.first()
+            val episodeId = request.episodeId.toInt()
             queried += episodeId
+            queriedRequests += request
             try {
                 emit(mediaListFor(episodeId))
                 awaitCancellation()

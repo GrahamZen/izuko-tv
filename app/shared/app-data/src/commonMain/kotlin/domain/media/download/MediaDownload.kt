@@ -81,10 +81,16 @@ data class DownloadSnapshot(
      * 传输停着在等 BT 服务连上. 见 [MediaCache.isAwaitingTorrentService].
      */
     val awaitingTorrentService: Boolean = false,
+    /** BT 还在获取种子信息. 见 [MediaCache.isAwaitingTorrentInfo] */
+    val awaitingTorrentInfo: Boolean = false,
+    /** BT 种子里没有这一集的文件. 见 [MediaCache.isEpisodeMissing] */
+    val episodeMissing: Boolean = false,
     /**
      * 正在播放同一集, 停着等播放结束再接着下. 见 [MediaDownloadManager.waitingForPlayback].
      */
     val waitingForPlayback: Boolean = false,
+    /** 正给播放让路, 文件停着 (见 [MediaCache.isYieldingForPlayback]); 状态照「下载中」 */
+    val yieldingForPlayback: Boolean = false,
     /** 所在的盘没接上 (见 [MediaCache.isLocationUnavailable]): 记录还在, 盘插回来接着用 */
     val locationUnavailable: Boolean = false,
     /** 盘已经接回来, 正在重新恢复 (见 [UnavailableMediaCache.reconnected]) */
@@ -94,6 +100,9 @@ data class DownloadSnapshot(
     /** 没有权限读那里了 (见 [UnavailableMediaCache.accessLost]) */
     val locationAccessLost: Boolean = false,
 ) {
+    /** 所在的盘没接上、在搬、没权限、刚接回来正在恢复: 这一份下到哪了看不到 (状态报失败也不是下坏了) */
+    val locationUnreadable: Boolean get() = locationUnavailable || locationMoving || locationAccessLost || locationReconnected
+
     val isBusy: Boolean get() = operation != null
     val isMerging: Boolean get() = mergeProgress != null
 }
@@ -104,8 +113,11 @@ data class DownloadSnapshot(
 private data class DownloadPhase(
     val mergeProgress: Progress?,
     val awaitingTorrentService: Boolean,
+    val awaitingTorrentInfo: Boolean,
+    val episodeMissing: Boolean,
     val waitingForPlayback: Boolean,
     val locationReconnected: Boolean,
+    val yieldingForPlayback: Boolean,
 )
 
 /**
@@ -148,10 +160,15 @@ class MediaDownload internal constructor(
             val phase = combine(
                 cache.mergeProgress,
                 cache.isAwaitingTorrentService,
+                cache.isAwaitingTorrentInfo,
                 waitingForPlayback.map { id in it }.distinctUntilChanged(),
-                (cache as? UnavailableMediaCache)?.reconnected ?: flowOf(false),
-            ) { mergeProgress, awaitingService, waiting, reconnected ->
-                DownloadPhase(mergeProgress, awaitingService, waiting, reconnected)
+                combine(
+                    (cache as? UnavailableMediaCache)?.reconnected ?: flowOf(false),
+                    cache.isYieldingForPlayback,
+                    cache.isEpisodeMissing,
+                ) { reconnected, yielding, missing -> Triple(reconnected, yielding, missing) },
+            ) { mergeProgress, awaitingService, awaitingInfo, waiting, (reconnected, yielding, missing) ->
+                DownloadPhase(mergeProgress, awaitingService, awaitingInfo, missing, waiting, reconnected, yielding)
             }
             emitAll(
                 combine(
@@ -174,7 +191,10 @@ class MediaDownload internal constructor(
                         operation = operation,
                         mergeProgress = phase.mergeProgress,
                         awaitingTorrentService = phase.awaitingTorrentService,
+                        awaitingTorrentInfo = phase.awaitingTorrentInfo,
+                        episodeMissing = phase.episodeMissing,
                         waitingForPlayback = phase.waitingForPlayback,
+                        yieldingForPlayback = phase.yieldingForPlayback,
                         locationUnavailable = cache.isLocationUnavailable,
                         locationReconnected = phase.locationReconnected,
                         locationMoving = (cache as? UnavailableMediaCache)?.moving == true,

@@ -43,7 +43,11 @@ class ServiceNotification(
     private val channelId: String = TORRENT_NOTIFICATION_CHANNEL_ID,
     private val buildStopServiceIntent: (Context) -> Intent = { ctx ->
         Intent(ctx, AniTorrentService.actualServiceClass)
-            .apply { putExtra(AniTorrentService.INTENT_STOP_EXTRA, true) }
+            .apply {
+                putExtra(AniTorrentService.INTENT_STOP_EXTRA, true)
+                // 应用自己不用服务时发的停止不带它, 见 TorrentServiceUserStop
+                putExtra(AniTorrentService.INTENT_STOP_BY_USER_EXTRA, true)
+            }
     },
 ) {
     private val notificationService by lazy { context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager }

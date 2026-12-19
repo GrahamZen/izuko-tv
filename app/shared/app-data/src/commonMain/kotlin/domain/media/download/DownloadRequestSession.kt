@@ -35,12 +35,14 @@ import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.subject.SplitSeason
 import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
+import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.repository.media.EpisodePreferencesRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.create
 import me.him188.ani.app.domain.media.fetch.createFetchFetchSession
+import me.him188.ani.app.domain.media.fetch.episodeFetchRequest
 import me.him188.ani.app.domain.media.selector.MediaSelector
 import me.him188.ani.app.domain.media.selector.MediaSelectorFactory
 import me.him188.ani.datasources.api.EpisodeSort
@@ -173,8 +175,8 @@ class DownloadRequestSession internal constructor(
     parentScope: CoroutineScope,
     /** 查询用的系列信息 (回退搜索关键词、拆分季的整季序号), 同开播; 取不到为 `null`. */
     private val seriesInfo: suspend (subjectId: Int) -> SubjectSeriesInfo? = { null },
-    /** 给查询请求加上港台译名, 同开播 (见 `withRegionalNames`) */
-    private val withRegionalNames: suspend (MediaFetchRequest, SubjectSeriesInfo?) -> MediaFetchRequest = { request, _ -> request },
+    /** 港台译名对应表, 同开播; 没有时不加译名 */
+    private val regionalNames: TmdbSubjectMapRepository? = null,
 ) {
     val episodeIds: List<Int> = episodeIds.distinct().also {
         require(it.isNotEmpty()) { "episodeIds must not be empty" }
@@ -344,8 +346,8 @@ class DownloadRequestSession internal constructor(
         episodes: List<EpisodeInfo>,
         existing: List<ExistingDownload>,
     ): List<Pair<EpisodeInfo, Media>> = coroutineScope {
-        val series = seriesInfo(subjectId)
-        val request = withRegionalNames(MediaFetchRequest.create(subject, episode, episodes, series), series)
+        // 同开播: 港台译名、用户为这部改过的搜索名都带上
+        val request = episodeFetchRequest(subject, episode, episodes, seriesInfo(subjectId), regionalNames, preferences)
         val fetchSession = sources.createFetchFetchSession(flowOf(request))
         val selector = selectors.create(subjectId, episodeId, fetchSession.cumulativeResults, fetchRequest = fetchSession.latestRequest)
         // 保持查询进行, 与弹窗是否可见无关.
@@ -465,7 +467,7 @@ class DownloadRequestSessionFactory(
     /** 见 [DownloadRequestSession] 的同名参数. */
     private val seriesInfo: suspend (subjectId: Int) -> SubjectSeriesInfo? = { null },
     /** 见 [DownloadRequestSession] 的同名参数. */
-    private val withRegionalNames: suspend (MediaFetchRequest, SubjectSeriesInfo?) -> MediaFetchRequest = { request, _ -> request },
+    private val regionalNames: TmdbSubjectMapRepository? = null,
 ) {
     /**
      * 创建会话但不开始处理.
@@ -474,6 +476,6 @@ class DownloadRequestSessionFactory(
         DownloadRequestSession(
             subjectId, episodeIds,
             subjects, preferences, sources, selectors, downloadManager, addDownload,
-            parentScope, seriesInfo, withRegionalNames,
+            parentScope, seriesInfo, regionalNames,
         )
 }

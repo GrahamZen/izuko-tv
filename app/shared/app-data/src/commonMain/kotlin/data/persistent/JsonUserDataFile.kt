@@ -48,6 +48,9 @@ internal class JsonUserDataFile<T>(
     @Volatile
     private var writable = true
 
+    /** 上一次 [read] 读出了 IO 错 (当没有返回, 文件原样留着, 读成以前不写); 读成了、没有文件、内容读不懂的为 false */
+    val readFailed: Boolean get() = !writable
+
     suspend fun read(): T? {
         var failure: Exception? = null
         repeat(READ_ATTEMPTS) { attempt ->

@@ -148,7 +148,7 @@ internal fun DriveShareMatch.toShareMedia(
     subjectName: String?,
 ): Media {
     val ref = DriveShareFileRef(share.shareId, share.passcode, file.fid, file.shareToken, file.fileName, file.size, file.parentFid)
-    val details = RawTitleParser.getDefault().parse((listOf(share.siteTitle) + folders + file.fileName).joinToString(" "))
+    val details = RawTitleParser.getDefault().parse((listOf(share.siteTitle) + folders + file.fileName).joinToString(" ").withoutAudioMarkers())
     val mediaId = "$mediaSourceId.${share.shareId}.${file.fid}"
     DriveVideoBitrates.record(mediaId, file)
     ProbedMediaAvFeatures.recordDriveFile(mediaId, file.fileName, file.avFeatures)

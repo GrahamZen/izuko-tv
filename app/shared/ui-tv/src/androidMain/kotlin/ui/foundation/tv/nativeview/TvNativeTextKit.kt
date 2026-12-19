@@ -59,8 +59,8 @@ internal fun TvNativeTextView.measureWithin(room: Int) {
     }
 }
 
-/** [measureWithin] 多给的宽 (px). */
-private const val TV_NATIVE_TEXT_SLACK_PX = 2
+/** [measureWithin] 多给的宽 (px); 照几种字留宽的 (按钮) 也多留这么多, 才跟量出来的一样宽. */
+internal const val TV_NATIVE_TEXT_SLACK_PX = 2
 
 /** 字变了才换 (换字会让它重新排版). 带样式的字 (粗体) 每次都换. */
 internal fun TvNativeTextView.setTextIfChanged(value: CharSequence) {

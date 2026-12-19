@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import me.him188.ani.app.domain.media.TestMediaList
+import me.him188.ani.app.domain.media.cache.DownloaderStatus
 import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.TestMediaCache
 import me.him188.ani.app.domain.media.cache.engine.DummyMediaCacheEngine
@@ -41,6 +42,18 @@ internal class DownloadTestCache(
     override val canPlay = MutableStateFlow(true)
     override val mergeProgress = MutableStateFlow<Progress?>(null)
     override val isAwaitingTorrentService = MutableStateFlow(false)
+    override val isAwaitingTorrentInfo = MutableStateFlow(false)
+    override val isEpisodeMissing = MutableStateFlow(false)
+    override val isYieldingForPlayback = MutableStateFlow(false)
+
+    /** 引擎内部状态 (真引擎里 BT 任务起来以后每秒查一次 BT 服务); 收集了几次记在 [downloaderStatusCollections] */
+    val downloaderStatusValue = MutableStateFlow<DownloaderStatus?>(null)
+    var downloaderStatusCollections = 0
+        private set
+    override val downloaderStatus: Flow<DownloaderStatus?> = flow {
+        downloaderStatusCollections++
+        emitAll(downloaderStatusValue)
+    }
 
     var pauseCalls = 0
         private set
@@ -126,6 +139,10 @@ internal class DownloadTestStorage(
     override val cacheMediaSource: MediaSource get() = error("Not used")
     override val listFlow = MutableStateFlow<List<MediaCache>>(emptyList())
     override val stats = MutableStateFlow(MediaStats.Zero)
+
+    /** 启动时还在从记录里恢复 (见 [MediaCacheStorage.restoring]) */
+    val restoringFlow = MutableStateFlow(false)
+    override val restoring: MutableStateFlow<Boolean> get() = restoringFlow
 
     var create: suspend (Media, MediaCacheMetadata, EpisodeMetadata) -> MediaCache = { _, _, _ -> error("Not used") }
     var onDelete: suspend (MediaCache) -> Unit = {}

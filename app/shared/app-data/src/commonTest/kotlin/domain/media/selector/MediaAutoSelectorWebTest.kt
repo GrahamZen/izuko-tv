@@ -597,7 +597,7 @@ class MediaAutoSelectorWebTest {
             initSubject("Example Series")
             preferenceApi.savedUserPreference.value = MediaPreference.Any
             preferenceApi.mediaSelectorSettings.value = MediaSelectorSettings.AllVisible.copy(
-                preferKind = BitTorrent, preferSeasons = false, hideSingleEpisodeForCompleted = false,
+                kindOrder = KindOrder.fromLegacy(BitTorrent), preferSeasons = false, hideSingleEpisodeForCompleted = false,
             )
             val (_, session, sources) = configureFetchSession {
                 object {
@@ -701,7 +701,7 @@ class MediaAutoSelectorWebTest {
         initSubject("Example Series")
         preferenceApi.savedUserPreference.value = MediaPreference.Any
         preferenceApi.mediaSelectorSettings.value = MediaSelectorSettings.AllVisible.copy(
-            preferKind = WEB, preferSeasons = false, hideSingleEpisodeForCompleted = false,
+            kindOrder = KindOrder.fromLegacy(WEB), preferSeasons = false, hideSingleEpisodeForCompleted = false,
         )
     }
 

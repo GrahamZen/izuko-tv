@@ -10,7 +10,9 @@
 package me.him188.ani.app.ui.settings.tv
 
 import androidx.compose.runtime.Immutable
+import me.him188.ani.app.ui.foundation.getPluralStringOffMain
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.StringResource
 
 /**
@@ -22,6 +24,9 @@ sealed interface TvText {
     /** 文案资源; [args] 按位置填进 `%1$s` / `%1$d`, 可以是字、数字或另一段 [TvText]. */
     data class Res(val res: StringResource, val args: List<Any> = emptyList()) : TvText
 
+    /** 分单复数的文案资源: 照 [quantity] 选这种语言的写法 (英文 1 与其余不同), [args] 同 [Res]. */
+    data class Plural(val res: PluralStringResource, val quantity: Int, val args: List<Any> = emptyList()) : TvText
+
     data class Plain(val text: String) : TvText
 
     /** 几段字接起来, 中间夹 [separator] (如反馈详情: 状态行与一条条回复). */
@@ -32,12 +37,18 @@ fun tvText(res: StringResource, vararg args: Any): TvText = TvText.Res(res, args
 
 fun tvText(text: String): TvText = TvText.Plain(text)
 
+fun tvPluralText(res: PluralStringResource, quantity: Int, vararg args: Any): TvText = TvText.Plural(res, quantity, args.toList())
+
 /**
- * 把 [TvText] 换成字. 文案模板由 [template] 给 (页面状态里是读过的资源缓存); 没有的记进 [missing] 并先给空字 ——
- * 调用方读完缺的那些再建一次 (见 TvSettingsState).
+ * 把 [TvText] 换成字. 文案模板由 [template] 给, 分单复数的由 [plural] 按数量给 (页面状态里是读过的资源缓存); 没有的记进 [missing] /
+ * [missingPlurals] 并先给空字 —— 调用方读完缺的那些再建一次 (见 TvSettingsState).
  */
-class TvTextResolver(private val template: (StringResource) -> String?) {
+class TvTextResolver(
+    private val plural: (PluralStringResource, Int) -> String? = { _, _ -> null },
+    private val template: (StringResource) -> String?,
+) {
     val missing: MutableSet<StringResource> = LinkedHashSet()
+    val missingPlurals: MutableSet<Pair<PluralStringResource, Int>> = LinkedHashSet()
 
     fun resolve(text: TvText): String = when (text) {
         is TvText.Plain -> text.text
@@ -45,6 +56,16 @@ class TvTextResolver(private val template: (StringResource) -> String?) {
             val t = template(text.res)
             if (t == null) {
                 missing += text.res
+                ""
+            } else {
+                formatTvTemplate(unescapeQuotes(t), text.args.map { arg -> if (arg is TvText) resolve(arg) else arg.toString() })
+            }
+        }
+
+        is TvText.Plural -> {
+            val t = plural(text.res, text.quantity)
+            if (t == null) {
+                missingPlurals += text.res to text.quantity
                 ""
             } else {
                 formatTvTemplate(unescapeQuotes(t), text.args.map { arg -> if (arg is TvText) resolve(arg) else arg.toString() })
@@ -60,6 +81,11 @@ suspend fun resolveTvText(text: TvText): String = when (text) {
     is TvText.Plain -> text.text
     is TvText.Res -> formatTvTemplate(
         unescapeQuotes(getStringOffMain(text.res)),
+        text.args.map { arg -> if (arg is TvText) resolveTvText(arg) else arg.toString() },
+    )
+
+    is TvText.Plural -> formatTvTemplate(
+        unescapeQuotes(getPluralStringOffMain(text.res, text.quantity)),
         text.args.map { arg -> if (arg is TvText) resolveTvText(arg) else arg.toString() },
     )
 

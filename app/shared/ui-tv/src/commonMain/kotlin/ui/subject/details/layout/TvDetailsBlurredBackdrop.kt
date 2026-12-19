@@ -247,7 +247,23 @@ private object TvRecentBlurredBackdrops {
         val key = Key(url, spec, size)
         if (shown?.key == key) shown = Shown(key, null, TimeSource.Monotonic.markNow())
     }
+
+    /** 别处 (平板订阅详情的海报墙) 整屏铺满了 [url] 的 [spec] 这一档: 记成此刻铺着的那一张. */
+    fun shownElsewhere(url: String, spec: TvBackdropBlurSpec, size: IntSize) {
+        shown = Shown(Key(url, spec, size), null, TimeSource.Monotonic.markNow())
+    }
 }
+
+/** 平板模式最近解过的 [url] 的 [spec] 这一档 (窗口 [size]); 没有为 null. 平板订阅详情对焦、返回时恢复点开的样子拿它当场铺上. */
+internal fun tvTouchBlurredBackdropCached(url: String, spec: TvBackdropBlurSpec, size: IntSize): ImageBitmap? =
+    TvRecentBlurredBackdrops.get(url, spec, size)?.bitmap
+
+/**
+ * 平板订阅详情的海报墙整屏铺满了 [url] 的 [spec] 这一档 (对焦到位 / 倒放回来, 窗口 [size]): 接着进的详情页、播放页从这一档接
+ * (见 TvRecentBlurredBackdrops.begin), 不照更早铺过的那一页渐变.
+ */
+internal fun tvTouchBlurredBackdropShown(url: String, spec: TvBackdropBlurSpec, size: IntSize) =
+    TvRecentBlurredBackdrops.shownElsewhere(url, spec, size)
 
 /**
  * 海报墙 (hero 态) 已经解好的一张整屏模糊小图 (量好了亮度) 放进平板模式的最近几张里 (见 TvRecentBlurredBackdrops): 从 hero 点进详情页时

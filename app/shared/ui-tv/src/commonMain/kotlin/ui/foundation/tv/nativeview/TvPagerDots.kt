@@ -27,6 +27,9 @@ internal object TvPagerDotsDefaults {
     val Gap = 8.dp
     const val INACTIVE_ALPHA = 0.4f
     const val MAX_SHOWN = 20
+
+    /** 宽不够时至少还画几个 (见 [tvPagerDotsFit]) */
+    const val MIN_SHOWN = 5
 }
 
 /** 至多画 [TvPagerDotsGeometry.maxShown] 个时, 外面还有的那一头最外两个缩成多大 (最外那个、挨着它的那个; 乘在圆点边长上) */
@@ -53,6 +56,16 @@ data class TvPagerDotsGeometry(
             TvPagerDotsGeometry(TvPagerDotsDefaults.DotSize.toPx(), TvPagerDotsDefaults.SelectedWidth.toPx(), TvPagerDotsDefaults.Gap.toPx())
         }
     }
+}
+
+/**
+ * [available] 宽里 (连同右边另占的 [extra], 如「第几 / 共几」) 至多画得下几个圆点: 都画得下为 [TvPagerDotsGeometry.maxShown],
+ * 再窄也留 [TvPagerDotsDefaults.MIN_SHOWN] 个. 照 [TvPagerDotsGeometry.width] 的算法 (当前那个算胶囊宽).
+ */
+internal fun tvPagerDotsFit(available: Float, extra: Float, g: TvPagerDotsGeometry): Int {
+    val room = available - extra - g.selected
+    if (room < 0f) return TvPagerDotsDefaults.MIN_SHOWN.coerceAtMost(g.maxShown)
+    return ((room / (g.dot + g.gap)).toInt() + 1).coerceIn(TvPagerDotsDefaults.MIN_SHOWN.coerceAtMost(g.maxShown), g.maxShown)
 }
 
 /** 一排里画出来的一个点: 第 [index] 个 (从 0 数), 左边 [x] (从这一排的左边算), 宽 [width]、高 [height] (外面还有的那一头最外两个缩小); 是不是当前那个 [current] */

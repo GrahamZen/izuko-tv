@@ -9,9 +9,7 @@
 
 package me.him188.ani.app.ui.foundation.tv.nativeview
 
-import android.animation.ValueAnimator
 import android.content.Context
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.View.MeasureSpec
@@ -19,7 +17,6 @@ import android.widget.FrameLayout
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -31,7 +28,7 @@ import kotlin.test.assertTrue
  * 海报墙的扩展 ([TvNativeWallExtension]) 挂在两种墙上, 墙对它做的事一样: 视图量好排好、每帧都跟、进出 hero 态告诉它; hero 态里聚焦卡上的上下键 /
  * 确认键先给扩展, 扩展接了墙就不换行、不进详情页; 焦点在扩展里时方向键给扩展; 焦点进出时告诉扩展, 扩展要按住聚焦态时那张卡一直画成聚焦态,
  * 送回卡上接得上; 扩展退出 hero 态.
- * 网格页另测只留一张的 hero 态: 别的卡淡没, 聚焦那张横移到第一列, 左右按顺序翻 (跨行).
+ * 网格页另测墙不动、换成海报的 hero 态: 卡片墙原地淡没, 海报画聚焦那张, 左右翻只换海报 (跨行), 退出时墙挪到翻到的那张.
  */
 class TvNativeWallExtensionTest {
     private val host = TvNativeTestHost()
@@ -66,16 +63,18 @@ class TvNativeWallExtensionTest {
 
     private lateinit var page: TvNativeGridPageView
     private val pageClicks = mutableListOf<Int>()
+    private val pageFocused = mutableListOf<Int>()
 
-    private fun setUpGrid() {
+    private fun setUpGrid(poster: Boolean = false) {
         host.onMain {
-            // 聚焦动画放慢: 翻卡时测得出有没有先缩回再放大
-            page = TvNativeGridPageView(host.activity, host.sketch, scope, testWallStyle().copy(focusMillis = 300L), testGridPageMetrics(), testHeroTextStyle())
+            page = TvNativeGridPageView(host.activity, host.sketch, scope, testWallStyle(), testGridPageMetrics(), testHeroTextStyle())
             page.transitions = false
             page.animatedScroll = false
-            page.heroSingleCard = true
+            if (poster) page.heroPosterTopPx = 40
             page.listener = object : TvNativeGridPageListener {
-                override fun onFocused(index: Int) = Unit
+                override fun onFocused(index: Int) {
+                    pageFocused += index
+                }
                 override fun onClick(index: Int) {
                     pageClicks += index
                 }
@@ -138,44 +137,92 @@ class TvNativeWallExtensionTest {
     }
 
     @Test
-    fun `grid single card hero keeps the focused card in the first column and flips in order`() {
-        setUpGrid()
-        val pitch = testWallStyle().let { it.cardWidthPx + it.columnSpacingPx }.toFloat()
+    fun `grid poster hero fades the wall in place and flips only the poster`() {
+        setUpGrid(poster = true)
         focusGridCard(7)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         host.waitUntil("进了 hero 态") { page.heroActive }
-        host.waitUntil("只留聚焦那张, 挪到第一列") { shown(7) && hidden(6) && hidden(13) && shiftIs(7, -pitch) }
-        assertTrue(ValueAnimator.areAnimatorsEnabled(), "要开着系统动画跑: 关着时状态动画当场到位, 测不出翻卡时的放大")
-        // 翻卡不带动画: 在主线程上当场派发这一下, 处理完的那一刻 (还没到下一帧) 新那张就是聚焦到位的样子 (没有先小后大)
-        val (progress, held) = host.onMain {
-            val now = SystemClock.uptimeMillis()
-            page.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
-            page.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
-            gridCard(8)?.focusProgress to gridCard(8)?.focusLookHeld
+        host.waitUntil("墙淡没、海报画第 7 张") { posterShows(7) && page.wallAlpha == 0f }
+        // 墙不动: 不平移, 焦点还在原来那张上
+        host.onMain {
+            assertEquals(0f, page.grid!!.translationY)
+            assertEquals(0f, gridCard(7)!!.translationX)
         }
-        assertEquals(1f, progress, "翻过去那张还在放大")
-        assertEquals(false, held)
-        host.waitUntil("翻到下一张") { gridFocused() == 8 && shown(8) && shiftIs(8, -2 * pitch) && hidden(7) && shiftIs(7, 0f) }
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
-        host.waitUntil("到行尾") { gridFocused() == 11 }
-        // 行尾按右接下一行行首, 按左回来
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        host.waitUntil("接下一行行首") { gridFocused() == 12 && page.heroActive && shown(12) && shiftIs(12, 0f) }
-        press(KeyEvent.KEYCODE_DPAD_LEFT)
-        host.waitUntil("回到上一行行尾") { gridFocused() == 11 && shiftIs(11, -5 * pitch) }
-        // 退回卡片墙: 都回来, 那张回到自己那一列
+        // 只换海报, 墙不动; 跨行接着换, 两头不动
+        assertTrue(host.onMain { page.flipHero(1) })
+        host.waitUntil("海报换到第 8 张") { posterShows(8) }
+        assertEquals(7, gridFocused())
+        host.onMain { repeat(4) { page.flipHero(1) } }
+        host.waitUntil("跨到下一行行首") { posterShows(12) }
+        host.onMain { page.flipHero(-1) }
+        host.waitUntil("回到上一行行尾") { posterShows(11) }
+        assertEquals(7, gridFocused())
+        host.onMain { repeat(11) { page.flipHero(-1) } }
+        host.waitUntil("到头") { posterShows(0) }
+        assertFalse(host.onMain { page.flipHero(-1) })
+        // 退回卡片墙: 墙当场挪到海报那张、焦点跟过去, 再淡回来
+        host.onMain { page.flipHero(1) }
         host.onMain { page.setHeroActive(false, animated = false) }
-        host.waitUntil("都回来") { shown(6) && shown(11) && shiftIs(11, 0f) }
+        host.waitUntil("落在换到的那张") { gridFocused() == 1 && page.wallAlpha == 1f && page.heroPoster?.visibility != View.VISIBLE }
+    }
+
+    @Test
+    fun `grid poster hero flips past the end onto another grid behind the faded wall`() {
+        setUpGrid(poster = true)
+        focusGridCard(23)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        host.waitUntil("进了 hero 态") { page.heroActive }
+        host.waitUntil("海报画最后一张") { posterShows(23) && page.wallAlpha == 0f }
+        assertFalse(host.onMain { page.flipHero(1) })
+        // 页面换到另一份网格的第一张: 墙看不见, 背后换, 海报跟上, 卡到了报一次聚焦
+        host.onMain {
+            pageFocused.clear()
+            assertTrue(page.flipHeroTo(1, 0))
+            page.showGrid(1, direction = 1, animated = false)
+            page.setCards(1, testCards(5, prefix = "乙"))
+        }
+        host.waitUntil("海报换到另一份的第一张") { page.currentKey == 1 && posterShows(0) }
+        assertEquals(listOf(0), host.onMain { pageFocused.toList() })
+        assertEquals(0f, host.onMain { page.wallAlpha })
+        assertTrue(host.onMain { page.heroActive })
+        // 往回翻过头: 落在原来那份的最后一张
+        host.onMain {
+            assertTrue(page.flipHeroTo(0, 23))
+            page.showGrid(0, direction = -1, animated = false)
+            page.setCards(0, testCards(24))
+        }
+        host.waitUntil("回到原来那份的最后一张") { page.currentKey == 0 && posterShows(23) }
+        // 退回卡片墙: 墙停在翻到的那张; 扩展把焦点送回卡上 (订阅页 hero 态里焦点一直在扩展里, 换网格时卡上没有焦点) 就落在它上面
+        host.onMain { page.setHeroActive(false, animated = false) }
+        assertEquals(23, host.onMain { page.grid?.selectedPosition })
+        host.onMain { page.focusCurrentCard() }
+        host.waitUntil("落在翻到的那张") { gridFocused() == 23 && page.wallAlpha == 1f }
+        // 不在 hero 态时不认
+        assertFalse(host.onMain { page.flipHeroTo(1, 0) })
+    }
+
+    @Test
+    fun `grid poster hero fades the poster through the card dim and keeps the view opaque`() {
+        setUpGrid(poster = true)
+        host.onMain { page.transitions = true }
+        focusGridCard(7)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // 淡入途中: 卡自己淡 (dim), 视图不半透明 —— 半透明的视图先画进自己大小的离屏层, 聚焦放大伸出去的那截与投影都被裁掉
+        host.waitUntil("海报淡入途中") { page.heroPoster?.let { it.visibility == View.VISIBLE && it.dim > 0f && it.dim < 1f } == true }
+        host.onMain { assertEquals(1f, page.heroPoster!!.alpha) }
+        host.waitUntil("海报淡满") { page.heroPoster?.dim == 1f }
+        host.onMain { assertEquals(1f, page.heroPoster!!.alpha) }
     }
 
     /** 第 [index] 张卡 (在主线程上读, 用在 waitUntil 里). */
     private fun gridCard(index: Int): TvNativeCardView? = page.grid?.findViewHolderForAdapterPosition(index)?.itemView as? TvNativeCardView
 
-    private fun shown(index: Int): Boolean = (gridCard(index)?.dim ?: 0f) > 0.99f
-
-    private fun hidden(index: Int): Boolean = gridCard(index)?.dim == 0f
-
-    private fun shiftIs(index: Int, px: Float): Boolean = gridCard(index)?.let { abs(it.translationX - px) < 1f } == true
+    /** hero 的海报画的是第 [index] 张 (画成聚焦态, 看得见) */
+    private fun posterShows(index: Int): Boolean {
+        val poster = page.heroPoster ?: return false
+        return page.heroPosterIndex == index && poster.visibility == View.VISIBLE && poster.focusLookHeld &&
+            poster.contentDescription == page.grid?.cards?.cardAt(index)?.title
+    }
 
     // ---- 行式海报墙 ----
 

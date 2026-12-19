@@ -28,6 +28,3 @@ internal expect fun tvLanguageDisplayName(language: String, uiLanguageTag: Strin
 
 /** 先把标题 logo 解好放进内存缓存 (邻居预取), 按 [widthPx] × [heightPx] 解. */
 internal expect fun tvPreloadTitleLogo(sketch: Sketch, context: PlatformContext, url: String, widthPx: Int, heightPx: Int)
-
-/** 追番页有没有「追更」页 (它的画面只有安卓的原生版, 见 TvCollectionProgressPane). */
-internal expect val tvCollectionProgressAvailable: Boolean

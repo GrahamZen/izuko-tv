@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.foundation.tv.nativeview
 
 import android.graphics.Rect
+import android.view.View
 import android.widget.FrameLayout
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -21,7 +22,7 @@ import kotlin.test.assertEquals
 
 /**
  * 网格页 ([TvNativeGridPageView.setCards]) 换数据时焦点那一格换成了别的作品 (刷新拿掉了聚焦的那部): 卡原地重绑、焦点没动,
- * 也要再报一次聚焦, 页面的 hero 才跟得上; 数据没变就不报.
+ * 也要再报一次聚焦, 页面的 hero 才跟得上; 数据没变就不报. 持焦的那份被摘空了 (没有前一张可交) 告诉页面, 焦点已在网格外的不报.
  */
 class TvNativeGridPageFocusFollowTest {
     private val host = TvNativeTestHost()
@@ -31,6 +32,9 @@ class TvNativeGridPageFocusFollowTest {
 
     private class Listener : TvNativeGridPageListener {
         val focused: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+
+        @Volatile
+        var emptied = 0
 
         override fun onFocused(index: Int) {
             focused += index
@@ -44,6 +48,9 @@ class TvNativeGridPageFocusFollowTest {
         override fun onScrollingChanged(scrolling: Boolean) = Unit
         override fun onGridFocusChanged(hasFocus: Boolean) = Unit
         override fun onFocusParkedChanged(parked: Boolean) = Unit
+        override fun onFocusedGridEmptied() {
+            emptied++
+        }
     }
 
     private fun cards(subjects: List<Int>) = subjects.map { TvNativeCard(imageUrl = null, title = "卡 $it", subjectId = it) }
@@ -117,5 +124,27 @@ class TvNativeGridPageFocusFollowTest {
         host.onMain { }
 
         assertEquals(before, listener.focused.size)
+    }
+
+    @Test
+    fun `the page is told when the focused grid is emptied`() {
+        host.onMain { page.setCards(0, emptyList()) }
+
+        host.waitUntil("报过网格摘空") { listener.emptied == 1 }
+    }
+
+    @Test
+    fun `the page is not told when the grid is emptied after focus left it`() {
+        val outside = host.onMain {
+            View(host.activity).apply { isFocusable = true }.also { host.root.addView(it, FrameLayout.LayoutParams(10, 10)) }
+        }
+        host.onMain { outside.requestFocus() }
+        host.waitUntil("焦点到网格外") { outside.isFocused }
+        host.onMain { page.setCards(0, emptyList()) }
+        // 给 post 出去的判断留一轮机会
+        host.onMain { }
+        host.onMain { }
+
+        assertEquals(0, listener.emptied)
     }
 }

@@ -112,17 +112,20 @@ internal class TvBackgroundTask(
 )
 
 /**
- * 正在后台跑的任务 (下载新版本、把缓存搬到别的盘、下完的缓存放入片库、导入收藏、换电视): 各功能自己跑、自己出进度, 这里汇成一个列表给动作面板顶上显示,
+ * 正在后台跑的任务 (下载新版本、把缓存搬到别的盘、下完的缓存放入片库、导入收藏、换电视、订阅排着查找版本): 各功能自己跑、自己出进度, 这里汇成一个列表给动作面板顶上显示,
  * 用户离开那一页也看得到还在不在跑、跑到哪了. 结束时各功能照旧弹提示. 加一种任务: 在这里加一个来源.
  * 能停的给 ✕ (搬缓存; 换电视在下载阶段), 停的结果同那个功能自己停下时一样提示; 导入收藏停不了, 不给.
  *
  * 搬缓存有一部分因为在播先不搬时, 那一批搬完后这一条照样留着, 进度停在已经搬好的地方 ([MediaCacheMover.waiting]):
  * 「继续」关掉播放器 (停播后自己接着搬), ✕ 取消 (剩下的留在原处).
  *
+ * 动作面板是导航外面的弹窗, 组合里没有导航器 (读 LocalNavigator 会抛): 要换页的任务由调用的人传进来.
+ *
  * @param closePlayer 关掉后台保留着的播放器; `null` = 此刻没有 (「继续」画成按不了)
+ * @param openSubscriptions 去订阅页 (「正在为订阅查找版本」长按做的); `null` = 去不了
  */
 @Composable
-internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?): List<TvBackgroundTask> {
+internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?, openSubscriptions: (() -> Unit)? = null): List<TvBackgroundTask> {
     val mover = remember { GlobalKoin.getOrNull<MediaCacheMover>() }
     // 搬家每写 256 KB 报一次进度, 面板上半秒更新一次就够
     val moveFlow = remember { mover?.progress?.atMostEvery(500.milliseconds) ?: flowOf(null) }
@@ -181,6 +184,7 @@ internal fun rememberTvBackgroundTasks(closePlayer: (() -> Unit)?): List<TvBackg
     }
     // 导入收藏、换电视: 只有安卓上有 (见 rememberPlatformBackgroundTasks)
     tasks += rememberPlatformBackgroundTasks()
+    rememberTvSubscribeVersionsTask(openSubscriptions)?.let { tasks += it }
     return tasks
 }
 
@@ -212,6 +216,7 @@ internal fun <T> Flow<T>.atMostEvery(period: Duration): Flow<T> = conflate().tra
  * @param onFocusedRowGone 聚焦着时任务都结束了 (整格没了): 节点没了 Compose 不会自动改派焦点, 由面板接回卡片上
  * @param partModifier 加在每一块能聚焦的上面: 面板用它把「下」接到卡片
  * @param bodyModifier 只加在任务本身上: 面板用它把打开时的焦点送到这里 (开始移动缓存之后自动弹出面板时)
+ * @param onOpened 长按打开了一个任务之后 (面板用它把自己关掉, 露出打开的那一页)
  */
 @Composable
 internal fun TvBackgroundTaskSlot(
@@ -221,6 +226,7 @@ internal fun TvBackgroundTaskSlot(
     modifier: Modifier = Modifier,
     partModifier: Modifier = Modifier,
     bodyModifier: Modifier = Modifier,
+    onOpened: () -> Unit = {},
 ) {
     // 显示的是哪个 (key), 和它当时排第几 (它结束时按位置找邻居)
     var shownKey by remember { mutableStateOf<String?>(null) }
@@ -291,6 +297,12 @@ internal fun TvBackgroundTaskSlot(
                 shownIndex = next
             }
         }
+        val open = task.open?.let { action ->
+            {
+                action()
+                onOpened()
+            }
+        }
         // 任务本身: 同播放卡片的主体, 玻璃底, 聚焦时半透明主题色
         val bodyContainer by animateColorAsState(
             if (focusedPart == TvBackgroundTaskPart.Body) {
@@ -311,13 +323,13 @@ internal fun TvBackgroundTaskSlot(
                 }
                 .background(bodyContainer)
                 // 遥控器: 短按换下一个, 按住打开; 确认键由它认领, 不落到下面的 combinedClickable 上
-                .tvLongPressKey(onLongPress = { task.open?.invoke() }, onShortPress = showNext)
+                .tvLongPressKey(onLongPress = { open?.invoke() }, onShortPress = showNext)
                 .tvTouchFocusOnTap()
                 // 触屏: 点一下换下一个, 长按打开
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onLongClick = task.open,
+                    onLongClick = open,
                     onClick = showNext,
                 )
                 .padding(horizontal = 16.dp, vertical = 12.dp),

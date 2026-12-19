@@ -12,8 +12,8 @@ package me.him188.ani.app.data.models.subject
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import me.him188.ani.app.data.models.episode.EpisodeInfo
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownCompleted
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
+import me.him188.ani.app.domain.episode.EpisodeTimeline
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.PackedDate
@@ -112,18 +112,20 @@ data class SubjectAiringInfo(
             list: List<EpisodeInfo>,
             airDate: PackedDate,
             recurrence: SubjectRecurrence?,
+            hints: SubjectTimeHints = SubjectTimeHints.None,
         ): SubjectAiringInfo {
             // See test SubjectAiringInfoTest
             // Change with care!
 
             // 仅保留正片
             val mainStoryEpisodes = list.filter { it.type == EpisodeType.MainStory }
+            val timeline = EpisodeTimeline.of(list, recurrence, hints)
 
             val kind = when {
                 mainStoryEpisodes.isEmpty() -> SubjectAiringKind.UPCOMING
-                mainStoryEpisodes.all { it.isKnownCompleted(recurrence) } -> SubjectAiringKind.COMPLETED
-                mainStoryEpisodes.all { it.isKnownOnAir(recurrence) } -> SubjectAiringKind.UPCOMING
-                mainStoryEpisodes.any { it.isKnownCompleted(recurrence) } -> SubjectAiringKind.ON_AIR
+                mainStoryEpisodes.all { timeline.isReleased(it.episodeId) } -> SubjectAiringKind.COMPLETED
+                mainStoryEpisodes.all { timeline.isUpcoming(it.episodeId) } -> SubjectAiringKind.UPCOMING
+                mainStoryEpisodes.any { timeline.isReleased(it.episodeId) } -> SubjectAiringKind.ON_AIR
                 // airDate 有效且不晚于当前时间 => 已完结; 否则即将开播.
                 // (原先此处还有一条"播出 10 年后判完结"的分支, 但 `airDate <= now()` 已覆盖所有过去日期,
                 //  且其 `10 * 30 * 365.days` ≈ 300 年与注释不符, 属不可达死代码, 已删除.)
@@ -137,12 +139,12 @@ data class SubjectAiringInfo(
                 mainEpisodeCount = mainStoryEpisodes.size,
                 airDate = airDate.ifInvalid { mainStoryEpisodes.firstOrNull()?.airDate ?: PackedDate.Invalid },
                 firstSort = mainStoryEpisodes.firstOrNull()?.sort,
-                latestEp = mainStoryEpisodes.lastOrNull { it.isKnownCompleted(recurrence) }?.sort,
-                latestSort = mainStoryEpisodes.lastOrNull { it.isKnownCompleted(recurrence) }?.sort,
+                latestEp = mainStoryEpisodes.lastOrNull { timeline.isReleased(it.episodeId) }?.sort,
+                latestSort = mainStoryEpisodes.lastOrNull { timeline.isReleased(it.episodeId) }?.sort,
                 upcomingSort = if (kind == SubjectAiringKind.COMPLETED) {
                     null
                 } else {
-                    mainStoryEpisodes.firstOrNull { it.isKnownOnAir(recurrence) }?.sort
+                    mainStoryEpisodes.firstOrNull { timeline.isUpcoming(it.episodeId) }?.sort
                         ?: mainStoryEpisodes.firstOrNull { it.airDate.isInvalid }?.sort
                 },
             )

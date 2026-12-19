@@ -109,5 +109,5 @@ object DebugNetworkHooks {
 
 /** 见 [DebugNetworkHooks]; 要在别的 [HttpSend] 拦截器 (日志、线路改写) 之后装, 才能看到实际要发的地址. */
 fun HttpClient.installDebugNetworkHooks() {
-    plugin(HttpSend).intercept { request -> DebugNetworkHooks.intercept(request) { execute(it) } }
+    plugin(HttpSend).intercept { request -> DebugNetworkHooks.intercept(request) { DebugFakeServer.send(it) { redirected -> execute(redirected) } } }
 }

@@ -43,6 +43,7 @@ import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
+import me.him188.ani.app.domain.subscription.noteInAppCollectionChange
 
 /** 开始重温的结果, 见 [SubjectRewatch.start]. */
 enum class RewatchStartResult {
@@ -118,6 +119,8 @@ class SubjectRewatch(
             .associate { it.episodeId to it.selfCollectionType }
         val now = clock()
         update { it + (subjectId to SubjectRewatchEntry(subjectId, startedAt = now, lastUpdated = subject.lastUpdated, episodes = watched)) }
+        // 库里这一行改成在看: 是这台电视上的重温, 不当成别的设备上改的收藏
+        noteInAppCollectionChange(subjectId, UnifiedCollectionType.DOING)
         if (!database.subjectRewatch().beginRewatch(subjectId, now)) {
             // 读完之后收藏类型被改了
             remove(subjectId)

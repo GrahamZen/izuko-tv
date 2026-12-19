@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.media.selector.testFramework
 
+import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -172,7 +173,7 @@ sealed class MediaSelectorTestSuite {
 
         fun preferKind(kind: MediaSourceKind?) {
             mediaSelectorSettings.value = mediaSelectorSettings.value.copy(
-                preferKind = kind,
+                kindOrder = KindOrder.fromLegacy(kind),
             )
         }
     }

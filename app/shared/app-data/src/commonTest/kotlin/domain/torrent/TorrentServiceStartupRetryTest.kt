@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** 验收 A120: BT 服务起了等不到「起来了」的广播时再起, 越隔越长, 起满不再起; 广播来了、被取消 (用户停了) 都不再起 */
+/** 验收 A140: BT 服务起了等不到「起来了」的广播时再起, 越隔越长, 起满不再起; 广播来了、被取消 (用户停了) 都不再起 */
 class TorrentServiceStartupRetryTest {
     private fun TestScope.retry(gate: TorrentServiceStartGate = TorrentServiceStartGate()) =
         TorrentServiceStartupRetry(gate = gate, clock = { testScheduler.currentTime })

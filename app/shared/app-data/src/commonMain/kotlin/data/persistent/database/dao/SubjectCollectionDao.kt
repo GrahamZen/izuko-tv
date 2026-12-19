@@ -413,6 +413,10 @@ interface SubjectCollectionDao {
         offset: Int = 0,
     ): Flow<List<SubjectCollectionEntity>>
 
+    /** 全部收藏的编号、名字与状态, 最近改的在前 (导入收藏列它, 不设上限) */
+    @Query("SELECT subjectId, name, nameCn, collectionType FROM subject_collection WHERE collectionType IS NOT NULL ORDER BY lastUpdated DESC")
+    fun collectedNames(): Flow<List<CollectedSubjectRow>>
+
     /**
      * 同 [filterMostRecentUpdated], 但一次查询就把每个条目的剧集一起取出.
      *
@@ -474,6 +478,11 @@ interface SubjectCollectionDao {
         collectionType: UnifiedCollectionType? = null,
         includeNsfw: Boolean,
     ): PagingSource<Int, SubjectCollectionAndEpisodes>
+
+    /** 这几部的条目连同分集 (同 [filterMostRecentUpdatedWithEpisodes] 一次查出), 不看收藏类型; 库里没有的不在结果里 */
+    @Query("""SELECT * FROM subject_collection WHERE subjectId IN (:subjectIds)""")
+    @Transaction
+    fun findByIdsWithEpisodes(subjectIds: List<Int>): Flow<List<SubjectCollectionAndEpisodes>>
 
     @Query("""SELECT * FROM subject_collection WHERE subjectId = :subjectId""")
     fun findById(subjectId: Int): Flow<SubjectCollectionEntity?>
