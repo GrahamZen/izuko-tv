@@ -171,3 +171,11 @@
 # CMP 1.10.0-alpha01
 # Caused by: java.lang.NoSuchMethodError: Method androidx.sqlite.driver.bundled.BundledSQLiteDriverKt.nativeThreadSafeMode()I not found
 -keep class androidx.sqlite.driver.bundled.** { *; }
+
+# 加密直连 (ConscryptEchTransport): Conscrypt 按方法名反射找信任管理器上的 getNetworkSecurityPolicy() 决定用不用 ECH,
+# 代码里没有调用方, 不留着 ECH 一律不开; Conscrypt 的原生库按类名与成员名回调 Java
+-keepclassmembers class me.him188.ani.app.domain.foundation.EchRequiredTrustManager {
+    public org.conscrypt.NetworkSecurityPolicy getNetworkSecurityPolicy();
+}
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**

@@ -105,8 +105,7 @@ internal fun TabletEpisodeDetailsPanel(
     val hasPrevious = index > 0
     val hasNext = index >= 0 && index < details.order.lastIndex
     val swipePx = with(LocalDensity.current) { TABLET_EPISODE_DETAILS_SWIPE.toPx() }
-    val scope = rememberCoroutineScope()
-    val toaster = LocalToaster.current
+    val toggleWatched = rememberTabletEpisodeWatchedToggle(vm)
 
     Column(Modifier.fillMaxSize()) {
         TabletPanelHeader(
@@ -190,15 +189,7 @@ internal fun TabletEpisodeDetailsPanel(
             TabletEpisodeDetailsNavButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, enabled = hasPrevious) { onNavigate(-1) }
             val watched = item?.isDoneOrDropped == true
             FilledTonalButton(
-                onClick = {
-                    val target = item ?: return@FilledTonalButton
-                    val type = if (watched) UnifiedCollectionType.NOT_COLLECTED else UnifiedCollectionType.DONE
-                    scope.launch {
-                        vm.setEpisodeCollectionType.invokeSafe(
-                            SetEpisodeCollectionTypeRequest(vm.subjectId, target.episodeId, type),
-                        )?.let { toaster.showLoadError(it) }
-                    }
-                },
+                onClick = { item?.let { toggleWatched(it.episodeId, watched) } },
                 enabled = item != null,
                 modifier = Modifier.weight(1f).height(TABLET_EPISODE_DETAILS_CONTROL),
             ) {
@@ -208,6 +199,24 @@ internal fun TabletEpisodeDetailsPanel(
                 )
             }
             TabletEpisodeDetailsNavButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, enabled = hasNext) { onNavigate(1) }
+        }
+    }
+}
+
+/**
+ * 把一集标成看过 / 取消看过 ([watched] = 现在算看过, 点了取消); 写不进去时提示. 侧边的本集详情与电脑版选集卡的右键菜单共用.
+ */
+@Composable
+internal fun rememberTabletEpisodeWatchedToggle(vm: EpisodeViewModel): (episodeId: Int, watched: Boolean) -> Unit {
+    val scope = rememberCoroutineScope()
+    val toaster = LocalToaster.current
+    return remember(vm, scope, toaster) {
+        { episodeId, watched ->
+            val type = if (watched) UnifiedCollectionType.NOT_COLLECTED else UnifiedCollectionType.DONE
+            scope.launch {
+                vm.setEpisodeCollectionType.invokeSafe(SetEpisodeCollectionTypeRequest(vm.subjectId, episodeId, type))
+                    ?.let { toaster.showLoadError(it) }
+            }
         }
     }
 }

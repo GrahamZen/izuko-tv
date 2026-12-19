@@ -42,6 +42,7 @@ import me.him188.ani.app.data.models.subject.SubjectAiringKind
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalTvPointerUi
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.video_player_select_episode
@@ -86,6 +87,8 @@ internal fun TabletEpisodeSection(vm: EpisodeViewModel, tablet: TabletPlayerStat
     val playProgress by remember(details) { details?.playProgressFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
     val names by remember(details) { details?.tmdbEpisodeNamesFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
     val navigator = LocalNavigator.current
+    val listState = rememberLazyListState()
+    val pointer = LocalTvPointerUi.current
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -113,9 +116,10 @@ internal fun TabletEpisodeSection(vm: EpisodeViewModel, tablet: TabletPlayerStat
                 Modifier.size(18.dp),
                 tint = if (tablet.shownPanel == TabletSidePanel.EPISODES) tabletAccent else LocalContentColor.current,
             )
+            pointer.RowHeaderActions(listState)
         }
 
-        val listState = rememberLazyListState()
+        val toggleWatched = rememberTabletEpisodeWatchedToggle(vm)
         val currentIndex = shown.indexOfFirst { it.episodeId == currentEpisodeId }
         var aligned by remember { mutableStateOf(false) }
         LaunchedEffect(currentIndex, shown.size) {
@@ -134,26 +138,34 @@ internal fun TabletEpisodeSection(vm: EpisodeViewModel, tablet: TabletPlayerStat
             if (!fullyVisible) listState.animateScrollToItem(target)
         }
         LazyRow(
-            Modifier.tabletRowBleed(),
+            Modifier.tabletRowBleed().then(pointer.rowModifier(listState)),
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = TABLET_BELOW_VIDEO_SIDE_PADDING),
             flingBehavior = tvTouchFlingBehavior(),
         ) {
             items(shown, key = { it.episodeId }) { item ->
-                TvPadEpisodeCard(
-                    item,
-                    stillUrl = null,
-                    isCurrent = item.episodeId == currentEpisodeId,
-                    progress = playProgress[item.episodeId],
-                    names = names,
-                    onClick = { pickTabletEpisode(vm, navigator, item.episodeId) },
-                    onLongClick = { tablet.openEpisodeDetails(item.episodeId, shown.map { it.episodeId }) },
-                    modifier = Modifier.width(TABLET_EPISODE_CHIP_WIDTH).height(TABLET_EPISODE_CHIP_HEIGHT),
-                    centerText = true,
-                )
+                val showDetails = { tablet.openEpisodeDetails(item.episodeId, shown.map { it.episodeId }) }
+                pointer.EpisodeCard(
+                    watched = item.isDoneOrDropped,
+                    onShowDetails = showDetails,
+                    onToggleWatched = { toggleWatched(item.episodeId, item.isDoneOrDropped) },
+                ) {
+                    TvPadEpisodeCard(
+                        item,
+                        stillUrl = null,
+                        isCurrent = item.episodeId == currentEpisodeId,
+                        progress = playProgress[item.episodeId],
+                        names = names,
+                        onClick = { pickTabletEpisode(vm, navigator, item.episodeId) },
+                        onLongClick = showDetails,
+                        modifier = pointer.cardModifier().width(TABLET_EPISODE_CHIP_WIDTH).height(TABLET_EPISODE_CHIP_HEIGHT),
+                        centerText = true,
+                    )
+                }
             }
         }
+        pointer.RowFooter(listState)
     }
 }
 

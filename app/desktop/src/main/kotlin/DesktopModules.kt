@@ -19,6 +19,8 @@ import me.him188.ani.app.data.repository.WindowStateRepository
 import me.him188.ani.app.data.repository.WindowStateRepositoryImpl
 import me.him188.ani.app.data.repository.torrent.TrackerSubscriptionRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
+import me.him188.ani.app.domain.foundation.BangumiEchTransport
+import me.him188.ani.app.domain.foundation.ConscryptEchTransport
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.get
@@ -81,6 +83,7 @@ internal fun isWindowsArm64(): Boolean {
 
 fun getDesktopModules(getContext: () -> DesktopContext, scope: CoroutineScope) = module {
     single<TorrentEngineAccess> { AlwaysUseTorrentEngineAccess }
+    single<BangumiEchTransport> { ConscryptEchTransport(get(), lazy { get() }) } // bangumi 加密直连
 
     single<MediaSaveDirProvider> {
         val settings = get<SettingsRepository>().mediaCacheSettings

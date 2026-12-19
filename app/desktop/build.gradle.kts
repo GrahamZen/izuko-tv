@@ -26,6 +26,7 @@ plugins {
 dependencies {
     implementation(projects.app.shared)
     implementation(projects.app.shared.uiFoundation)
+    implementation(projects.app.shared.uiTv) // 电脑版的界面用平板那套 (见 ui-tv 的 desktopMain)
     implementation(projects.app.shared.application)
     implementation(projects.utils.videoEnhancementShaderProvider)
     implementation(libs.compose.components.resources)

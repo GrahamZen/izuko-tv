@@ -26,24 +26,36 @@ plugins {
 apply(plugin = "de.mannodermaus.android-junit5")
 
 /*
- * 电视版界面 (遥控器与平板触屏两种输入), Android TV 包与 iOS 共用.
+ * 电视版界面 (遥控器与平板触屏两种输入), Android TV 包、iOS 与电脑版共用.
  *
- * 目标只有 android 与 iOS (打开 `ani.enable.ios` 时), 没有 desktop, 因此不套用 `ani.kmp-compose`
- * (那个约定会配出 desktop). 页面的「大脑」(数据、落点、返回分层、菜单) 与 Compose 画面在 commonMain;
+ * 目标是 android、电脑 (desktop) 与 iOS (打开 `ani.enable.ios` 时), 目标与 android 配置在本文件里写, 不套用 `ani.kmp-compose`.
+ * 页面的「大脑」(数据、落点、返回分层、菜单) 与 Compose 画面在 commonMain;
  * 只有安卓才有的东西在 androidMain: 原生 View 画面 (leanback 卡片墙、横滑行), Web 控制台, 播放器, 性能诊断等.
- * 两边分开的地方用 expect/actual 接 (安卓给原生 View, iOS 给 Compose 版).
+ * 平台分开的地方用 expect/actual 接: 安卓给原生 View; iOS 与电脑版画 Compose 版, 两边一样的放 skikoMain,
+ * 要调系统的各放 iosMain / desktopMain. 电脑版用的就是平板这套界面, 电脑版自己的部分放 desktopMain,
+ * 鼠标与窗口在共用组件上多画、多认的东西经 LocalTvPointerUi 接上 (见 docs/contributing/code/desktop-ui.md).
  *
  * android target 的那部分配置 (compileSdk / 测试源集) 只能在这里重复一遍:
  * `ani.base` 的测试配置对所有含 android target 的模块都要求 androidHostTest 与
  * androidDeviceTest 存在.
  *
  * 依赖方向: ui-tv -> 各共享界面模块, 共享模块不得反向依赖本模块: 电视版页面只能由应用入口
- * (Android 的 tv 变体、iOS 入口) 装配, 控件级差异只能靠 AniUiBehavior 这类数据开关表达.
+ * (Android 的 tv 变体、iOS 入口、电脑版入口) 装配, 控件级差异只能靠 AniUiBehavior 这类数据开关表达.
  */
 kotlin {
     if (enableIos) {
         iosArm64()
         iosSimulatorArm64()
+    }
+    jvm("desktop")
+    // iOS 与电脑版都画 Compose 版, 两边一样的 actual 放 skikoMain (同 ani.kmp-library 的分组)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("skiko") {
+                withJvm()
+                withNative()
+            }
+        }
     }
     android {
         namespace = "me.him188.ani.app.tv"
@@ -120,5 +132,9 @@ kotlin {
     sourceSets.commonTest.dependencies {
         implementation(projects.utils.testing)
         implementation(libs.ktor.client.mock) // 遥控接口的测试里假装电视
+    }
+    // 电脑版的界面测试 (合成输入, 见 runAniComposeUiTest)
+    sourceSets.named("desktopTest").dependencies {
+        implementation(projects.utils.uiTesting)
     }
 }
