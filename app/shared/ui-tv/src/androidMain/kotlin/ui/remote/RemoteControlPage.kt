@@ -1411,7 +1411,7 @@ private val LOGS_SCRIPT = """
   function render(d) {
     if (!d.supported) { box.innerHTML = ''; return; }
     box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('日志') + '</div>' +
-      '<p class="hint">' + T('遇到问题时下载下来发给开发者。app.log 是今天的，其余按天保存。') + '</p>' +
+      '<p class="hint">' + T('遇到问题时下载下来发给开发者。app.log 是今天的，app-torrent 开头的是 BT 下载服务的，带日期的是以前的。') + '</p>' +
       (d.items.length ? '<div class="log-list">' + d.items.map(function (x) {
         return '<a class="log-item" href="api/logs/' + encodeURIComponent(x.name) + '" download="' + esc(x.name) + '">' +
           '<span class="log-name">' + esc(x.name) + '</span><span class="log-meta">' + esc(x.size) + ' · ' + esc(x.time) + '</span></a>';
