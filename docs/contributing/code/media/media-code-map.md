@@ -24,6 +24,10 @@
   聚合各存储的持久化视频下载，为每条记录维持稳定的 `MediaDownload` 实例（共享的进度快照与互斥的操作槽），
   提供快照观察、剧集下载状态、默认存储选择、创建与删除入口。添加下载的选源会话 `DownloadRequestSession`
   与批量操作 `DownloadOperations` 建立在它之上，详见 [下载管理](media-downloads.md)。
+- `DownloadSupervisor`（`app/shared/app-data/.../domain/media/download/supervisor/`）收要下载的人（订阅）的请求，排队（`DownloadQueue`）、建，
+  按份停、删，下好后替掉旧的；给出每条请求的结果、每一份的归属（请求与归属存 `download_requests.json`，`DownloadRequests`）、在不在、
+  问题（`DownloadProblems`）与整机的挡，
+  详见 [下载管理 · 下载监督](media-downloads.md#下载监督)。
 - `MediaSourceManagerImpl`（`app/shared/app-data/.../domain/media/fetch/MediaSourceManager.kt`）
   加载所有 factory，从 `MediaSourceInstanceRepository` 恢复持久化的实例，注入本地缓存数据源，
   创建真正的 `MediaSourceInstance`。
@@ -290,7 +294,7 @@
       以及手动查找打开线路时的默认预选。
 - 播放线索（`app/shared/app-data/src/commonMain/kotlin/`）：
     - `domain/media/continuation/PlaybackLineage.kt`：线索类型；`EpisodeContinuation.kt`：每类资源的接口与汇总；
-      `PlaybackLineageSelection.kt`：切集时的第一步；线索那一步没选上时与自动选源一起接着看别的站（`followUntilSelected`）。
+      `PlaybackLineageSelection.kt`：切集时的第一步；线索那一步没选上时与自动选源一起接着看别的站（`followUntilSelected`）；`BorrowedLineages.kt`：本机没记线索时借来的那条（订阅在用的版本，`domain/subscription/SubscriptionBorrowedLineages.kt`）。
     - `domain/media/selection/TorrentHash.kt`：BT 资源是哪个种子（infohash）；`TorrentInfoEase.kt`：同一个种子几个站都有时取最好拿种子信息的那条（带 .torrent > 磁力带 tracker > 裸磁力）。
     - `domain/player/extension/BareMagnetSwapExtension.kt`：选上的裸磁力还在取种子信息时，别的站交回同一个种子带 .torrent / tracker 的就当场换。
     - `data/repository/media/PlaybackLineageRepository.kt`：按条目读写线索，存在 `domain/media/continuation/SubjectSourceTable.kt`（每部番一行，整机一份，带上限；
@@ -300,11 +304,29 @@
     - `domain/player/extension/PlaybackLineageExtension.kt`：开播时记下或保留线索。
     - `domain/mediasource/clouddrive/DriveEpisodeContinuation.kt`：网盘的实现（分享文件夹、自己网盘的文件夹）；
       `domain/media/continuation/SourceContinuations.kt`：BT 与其余在线类的实现。
+- 选源服务（`app/shared/app-data/src/commonMain/kotlin/domain/media/selection/`，见 [MediaSelector · 选源服务](media-selector.md#选源服务)）：
+    - `SourceSelectionService.kt`：不联网，对一批结果分版本、只按偏好挑、兜底挑、顺着线索找；`SelectionPreferences` / `SelectionInput`。
+    - `VersionGroupingCache.kt`：分好的版本记在内存里（`GroupingKey` 认同一份），后台挑版本与版本列表、预览共用。
+    - `Versions.kt`：版本与它的名字、类别、每集大小；`SelectorContexts.kt`：选源器的上下文（播放会话共用这一份）；
+      `TorrentHash.kt`：BT 资源是哪个种子（选源面板与版本合并共用）。
+    - 控制台调试接口：`ui-tv/.../ui/remote/RemoteDebugSelection.kt`。
+- 查询中心（`app/shared/app-data/src/commonMain/kotlin/domain/media/query/`，见 [查询中心](query-center.md)）：
+    - `QueryCenter.kt`：提交、合并、照存着的答、按站排队、位置失效当场重搜；`Query.kt`：查询、合并键、档。
+    - `QueryHolds.kt` / `SiteQueue.kt` / `SiteBudget.kt`：全局挡 / 按站排队 / 每站每小时的额度（播放的 `CoolingFetch` 也记账）。
+    - `QueryResultStore.kt`：存在缓存目录的结果；`LatestFeeds.kt`：全站最新列表；`QueryExecution.kt`：真发一次。
+    - `domain/media/fetch/FetchRequests.kt`：这一集的查询请求（播放会话与查询中心共用）。
+    - 控制台调试接口：`ui-tv/.../ui/remote/RemoteDebugQueries.kt`。
 
 ## 播放时使用的 Resolver
 
 - `TorrentMediaResolver`：解析磁力/种子资源，并在种子内选择具体视频文件（`selectVideoFileEntry`，播放与缓存共用）。挑的先后在 `TorrentVideoOrder`：名字带 SP / OVA / PV / NCOP / NCED / OP / ED / CM、菜单、预告、特典的往后放，同一档大的在前 —— BD 合集的菜单「[menu][D1][01]」也解析成第 1 集，而且排在正片前面。
-  认不出这一集时退到第一个视频；标题没写集数的整包例外（`WholeSeasonPack`，同包）：种子里的正片视频比这部的正片集数（`EpisodeMetadata.mainEpisodeCount`、`MediaCacheMetadata.mainEpisodeCount`，取自 `SubjectInfo.totalEpisodes`，0 = 不知道、不核对）少时就是没有这一集，返回 null —— 同一部作品的演唱会、总集篇只有一个视频，退了每一集都是它；播放报 `NO_MATCHING_FILE`，缓存报下载失败。
+  认不出这一集时退到第一个视频，播放与建缓存同一套；标题没写集数的整包例外（`WholeSeasonPack`，同包）：种子里的正片视频比这部的正片集数（`EpisodeMetadata.mainEpisodeCount`、`MediaCacheMetadata.mainEpisodeCount`，取自 `SubjectInfo.totalEpisodes`，0 = 不知道、不核对）少时就是没有这一集，返回 null —— 同一部作品的演唱会、总集篇只有一个视频，退了每一集都是它；播放报 `NO_MATCHING_FILE`，缓存报下载失败。建缓存时指定了文件的（`EpisodeMetadata.fileInTorrent`：边播边缓存是播放器正在放的那个，「更换资源」长按换的是用户挑的那个；建缓存时记进这一集的记录 `TorrentCacheEpisodeEntity.pathInTorrent`）先照它取，不在这个种子里时照平常的挑法；`AddDownloadUseCase` 带 `fileInTorrent` 的重载把它交给引擎。
+  长按看一条 BT 资源种子里的文件：`TorrentFileListing`（`cache/engine/TorrentFileListing.kt`，Koin 单例）只取种子信息、不下载 —— 引擎的 `torrentFilesOf` 照库里存着的或新取的种子开会话（本机种子目录里有这个种子的一份时 —— 别的站列出的同一个种子也算，`torrentHeldHereOf` —— 照那一份存着的种子信息，不到这一行的站取）（放在建缓存会放的目录，`playbackSaveDirOf`；新种子默认不下载任何文件），至多等 `FETCH_TIMEOUT`（2 分钟），取到、超时、取消都照 `TorrentSessionWaiters.closeIfNoneWaiting` 收会话（有缓存在等这个种子、有文件开着的不收；不登记成等种子信息的缓存，别的缓存关文件、删除不等它）；结果按资源记在内存里（`known` 不联网读），标出建缓存会取的那个（`TorrentMediaResolver.selectVideoFileEntry`）与对得上这一集的那几个。资源名下面的小字照标题认出的集数（`TitleEpisodes`，`selection/TitleEpisodes.kt`）。
+  换文件（都经认集的命令 `MediaDownloadManager.changeEpisodeFiles`，见下一段；没有换下来要问的就是只改这一集）：种子目录里那一份的集记录改指种子里的另一个文件、清掉下完的标记，照新记录恢复一份在列表里换下旧的（身份不变），旧的只关文件；原来那个文件没有别的集取着时引擎当场在自己的后台丢它的数据（`discardUnusedFilesOf`：照只拿种子信息的会话 `discardFilesExcept(filesInUse)`；这条资源的记录都没了时整个目录由启动清扫回收）。没有哪一集取着的文件一律丢：启动清扫（`discardFilesWithoutRecords`）与删一集（`releaseDeletedEpisodeFile`）只看数据库里的记录。
+  认集（订阅设计 O10b，`download/EpisodeFileChain.kt`）：换文件时换下来的那一份是下好的，问用户它其实是哪一集，一环接一环。读法给弹窗：`displacedCopyOf(key, incoming, claimed)`（这一集改取 `incoming` 时换下来要问的那一份：种子目录里的 `InTorrent(path)`、片库里的 `InLibrary(path)`、网盘的 `CloudOnly`；没下完的（看文件下完没有，`TorrentMediaCacheEngine.fileStateOf`：下完了还在做种的算下好的；记录的完成标记要做种结束才写，不拿它判）、取的就是 `incoming` 或链里已经有主的文件（`claimed`：一开始那一集挑的文件与往下认出去的路径）的、文件还有别的集取着的不问）、`handoverChoices`（去掉链里的集；`asksNext` 那一集有这条资源下好的一份、选了接着问；`blocked` 网盘那份不能选；`namedLikeIt` 照长按列表里的 `TitleEpisodes`；问的是片库里的一份、记下的路径就是一开始那一集挑的文件时最前面多一项 `backToStart`：认回给一开始那一集）。片库那份是种子里的哪个文件只照搬进片库时记下的路径（`torrentPathOf`）；没记的（片库里原有的、外面放进去的）当外面放进去的，认不出，为 null。命令 `changeEpisodeFiles(EpisodeFileChain(key, newFile, handovers, deleteLast, lastToStart))` 一次办完（`lastToStart`：最后换下来的片库那一份认回给一开始那一集，改名给它，种子目录里它原来那份的记录去掉，不从种子取新文件，`assigned` 里它排最后；最后那一份记下的路径不是新文件时为 `STALE`）。被认上的每一份照的都是原来那个文件，建立时刻（`MediaCacheMetadata.creationTime`）与记下的种子里的路径都照它原来的：先照现在的本机重算这一串（每一集原来那一份、换下来要问的那一份），对不上为 `STALE`、链里一集在播（`PlaybackActivity.current`，含保留着的播放会话）为 `PLAYING`，都什么都不动；一开始那一集那份在网盘、或在片库而不认就删为 `NEEDS_DELETE`（调用方照「删除并下载」删）。然后片库那几份先改名（`LibraryMediaCacheStorage.reassignCopies`：涉及的视频连说明文件、只有它用的字幕先都改成以 `.` 开头、`.izuko-reassign` 结尾的临时名字，再逐个改到那一集的名字（那一集的基名被占着 —— 同基名任何扩展名的视频、字幕、说明文件 —— 照 `freeLibraryBase` 加序号），写改认后的说明文件；同基名几个视频共用的字幕原处留着，改认的那份复制一份带走（没办成时删掉），删掉的那份不带；删的那几份留在临时名字，整串办成才删，出错倒着改回去；改完照文件夹重新扫描），再一次改完种子目录那几集的记录（`TorrentMediaCacheStorage.changeEpisodeRecords`：先写记录 —— 被认上的照上一环那份的记录、下好的当场就是下好的，一开始那一集改指新文件（这条资源别的集已经下好那个文件时照那条记录带上下好与大小，当场就是下好的，`finishedRecordOf`）—— 都恢复出来了才改元数据与列表；哪一份恢复不出来记录还原、片库改的名改回去，为 `FAILED`），换下来没有记录取着的文件丢数据。那一集原来那份没下完的丢掉（`dropped`），别的资源的那几份不动。断电、拔盘留下的临时名字的文件扫描不认，不另清。
+  「本机有没有这条资源的一份」照种子认（`download/SameTorrentCopies.kt`）：`isSameResource` 同一个资源编号或同一个种子（`torrentHashOf`，几个站列出的同一个种子编号不同；认不出种子的只照编号）；`localCopyOf(media, subjectId, episodeId)` 这一集本机这条资源的那一份（先照编号再照种子），`localCopyKeyOf` 给它的身份，`localCopiesOf` 这一集本机的每一份（更换资源列表照它补这次没查到的那几行，`origin` 是当初那条资源）。只改「是不是同一条」：每一份下载的身份照旧是它自己的编号，改记录、丢数据照那一份自己的种子文件夹办 —— 种子文件夹名取自种子链接编码后的哈希（`getSaveDirForTorrent`），两个站给的链接写法不同就是两个文件夹、数据不共用。所以长按别的站那一行认出本机那份取的文件、在那一行上换文件改的是本机那一份；认集里某一集的那份在同一个种子的别的文件夹里时照问它，认给它的照原来那份的编号记（`EpisodeRecordChange.origin`），它那份记录去掉；链里已经有主的文件（`claimed`）与改取的（`incoming`）只对同一个文件夹里的算数。
+  一份此刻取的种子里的文件与它下完没有：`copyFileStateOf(key)`（`download/CopyFileState.kt`，给 `CopyFileState(path, downloaded)`）—— BT 缓存照记录的路径，下完照记录的完成标记，或打开的正是那个文件、照下载进度报下完了（做种没结束也算）；片库照搬进来时记下的路径，算下完；网盘、认不出的为 null。下载监督照它给钉了文件的请求那几集的各份填 `SupervisedDownload.file`，订阅照它认你指定的文件到手没有（E7、R6.1a，`pinnedFileHere`）。
+  长按列表里本机那一份取的哪个文件（`TorrentFileSource.copyFileOf`）：BT 缓存照记录；搬进片库的照搬进来时记下的路径（`libraryPathInTorrentOf`）；没记的（片库里原有的、外面放进去的）认不出，不标。同一条资源正在取时后来要的等那一次、不另开会话（按资源 `shareIn`，等的都走了再过 `LINGER` 2 秒停下、收会话）。
 - `HttpStreamingMediaResolver`：解析直接 HTTP 流媒体文件。
 - `ApiVideoMediaResolver`：解析 `WebVideo.isResolvedByApi` 的资源，向产生它的数据源
   （`ApiVideoResolver`，目前是 `JsonApiMediaSource`）当场签发播放地址，不打开页面。
