@@ -16,6 +16,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -49,6 +50,9 @@ interface TvNativeGridPageListener : TvNativeGridListener {
 
     /** 整屏黑度 (hero 态进度) 变了: 交给画整屏底色的那一层. */
     fun onToneChanged(tone: Float)
+
+    /** 卡片墙在 hero 态里淡没了多少 ([TvNativeGridPageView.heroAbove]) 变了: 页面上跟着墙一起淡的部件读它. */
+    fun onHeroAboveChanged(above: Float) {}
 
     /** 网格滚动在不在挪 (hero 文字滚动期间藏起来). */
     fun onScrollingChanged(scrolling: Boolean)
@@ -86,9 +90,6 @@ interface TvNativeGridPageListener : TvNativeGridListener {
  *
  * 新番时间表 (没有 hero 态) 在最底下另铺一层整屏背景 ([enableWallBackdrop]): 聚焦那部的模糊版, 点按 / 长按时对焦 (见 [TvNativeWallFocus]).
  * 开了 [heroBlur] 的追番 / 搜索页, hero 态也在底下铺这一层 (背景图与 hero 文字照旧画在它上面; 按确定对焦变清晰再进详情页).
- *
- * 除了网格, 还能放一份一组一行的内容 ([rows], 追番页「追更」, 行式海报墙的宾客模式): 占一个 key, 与各份网格同样水平滑着换; hero 态、
- * 背景图与文字、点开对焦都是本页这一份, 跨标签时 hero 态留着, 进详情页同网格.
  *
  * 页面自己的原生视图经扩展挂上来 ([addExtension], 见 [TvNativeWallExtension]): 画在网格上面, 不随换标签滑动.
  */
@@ -182,8 +183,7 @@ class TvNativeGridPageView(
         }
 
     /**
-     * 按触屏的规矩走时网格的卡片墙上不画聚焦效果、焦点不带着滚动 (见 [touchMode]; 一组一行的内容自己管). 进出 hero 态、换网格与换输入方式时
-     * 对一次.
+     * 按触屏的规矩走时网格的卡片墙上不画聚焦效果、焦点不带着滚动 (见 [touchMode]). 进出 hero 态、换网格与换输入方式时对一次.
      */
     private fun applyTouchLook() {
         current?.let {
@@ -213,29 +213,25 @@ class TvNativeGridPageView(
         if (timeline.active) setHeroActive(false, animated = true) else touchPark()
     }
 
-    /** 原地退回卡片墙 (按触屏的规矩走时): hero 背景与文字照常淡出, 网格 / 一组一行的内容停在原地. */
+    /** 原地退回卡片墙 (按触屏的规矩走时): hero 背景与文字照常淡出, 网格停在原地. */
     private fun exitHeroInPlace(animated: Boolean) {
         timeline.setActive(false, animated)
         applyTouchLook()
         TvNativeFocusCues.setSpotlight(this, false, animated)
         current?.exitHeroInPlace(animated && animatedScroll)
-        rowsShown()?.onHostHeroChanged(animated)
         listener?.onHeroActiveChanged(false)
     }
 
+    private val windowXY = IntArray(2)
+
     /** hero 区 (背景图与文字, hero 态聚焦行行顶以上) 下缘在窗口里的纵坐标. */
     private fun heroAreaBottomInWindow(): Int {
-        rowsShown()?.let { return it.heroAreaBottomInWindow() }
         getLocationInWindow(windowXY)
         return windowXY[1] + metrics.gridTopPx + metrics.grid.heroLinePx
     }
 
     /** 触屏上 hero 态里点 hero 区 (背景图、文字, 及淡没在那里的上面几行): 同点聚焦的那张. */
     private fun openFocusedCard() {
-        rowsShown()?.let {
-            it.openFocusedCard()
-            return
-        }
         val grid = current ?: return
         if (timeline.active && grid.selectedPosition >= 0) GridListener(grid).onClick(grid.selectedPosition)
     }
@@ -247,15 +243,10 @@ class TvNativeGridPageView(
     }
 
     var transitions: Boolean = true
-        set(value) {
-            field = value
-            rows?.transitions = value
-        }
     var animatedScroll: Boolean = true
         set(value) {
             field = value
             grids.forEach { it.animatedScroll = value }
-            rows?.animatedScroll = value
         }
 
     /**
@@ -270,6 +261,7 @@ class TvNativeGridPageView(
             override fun onHeroFrame() {
                 applyHero()
                 listener?.onToneChanged(stage.tone)
+                listener?.onHeroAboveChanged(timeline.above)
             }
 
             override fun onHeroBlurChanged(enabled: Boolean) {
@@ -284,10 +276,10 @@ class TvNativeGridPageView(
                     g.pullKeepIndex = keep
                     g.pullFade = fade
                 }
-                // 一组一行的内容: 点开时各行跟着淡没 (见 TvNativeRowWallView.applyItemFades)
-                rowsShown()?.onHostHeroFrame()
                 // 点开: 背景图与 hero 文字里标题以外的几行跟着卡片淡没 (标题留着, 交给详情页的标题接着画), 顶栏由页面跟着淡
                 applyHeroAlpha()
+                // 墙不动的 hero 态: 海报与扩展 (信息、按钮、列表) 也跟着淡没
+                applyPoster()
                 if (chrome) chromeFade = fade
                 extensions.frame()
                 if (chrome) listener?.onWallFade(fade)
@@ -297,10 +289,11 @@ class TvNativeGridPageView(
                 listener?.onWallOpeningChanged(opening)
             }
 
+            override fun onWallBackdropShown() = applyPoster()
+
             override fun onOpened(index: Int) {
                 listener?.onWallOpened(index)
-                val rows = rowsShown()
-                if (rows != null) rows.onHostWallOpened(index) else listener?.onClick(index)
+                listener?.onClick(index)
             }
         },
     )
@@ -352,27 +345,13 @@ class TvNativeGridPageView(
     private val heroBox = object : FrameLayout(context) {
         override fun hasOverlappingRendering(): Boolean = false
     }
-    private val gridBox = object : FrameLayout(context) {
-        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-            super.onLayout(changed, left, top, right, bottom)
-            // 一组一行的内容按整页的坐标排 (它的几何从页顶算, 见 TvNativeExploreMetrics): 往上挪到页顶, 同样只在框里画
-            rows?.let { it.layout(0, -top, it.measuredWidth, -top + it.measuredHeight) }
-        }
-    }
+    private val gridBox = FrameLayout(context)
 
     /** 网格框的裁剪框 (框自己的坐标, 见 init). */
     private val gridClip = Rect()
     private val grids = ArrayList<TvNativeGridView>(2)
     private val gridKeys = HashMap<TvNativeGridView, Any>()
     private var current: TvNativeGridView? = null
-
-    /** 此刻显示的那份内容: 网格 ([current]) 或一组一行的内容 ([rows]). */
-    private var shown: View? = null
-
-    /** 一组一行的内容 (见类说明), 页面要了才建 ([ensureRows]); 宾客模式的行式海报墙, 焦点与列表在它那里. */
-    var rows: TvNativeRowWallView? = null
-        private set
-    private var rowsKey: Any? = null
     private var slideAnimator: ValueAnimator? = null
     private val savedPosition = HashMap<Any, Int>()
 
@@ -416,6 +395,10 @@ class TvNativeGridPageView(
     }
 
     fun update(style: TvNativeWallStyle, metrics: TvNativeGridPageMetrics, heroTextStyle: TvNativeHeroTextStyle) {
+        if (style != this.style) {
+            poster?.let { removeView(it) }
+            poster = null
+        }
         val changed = this.metrics != metrics || this.style != style
         this.style = style
         this.metrics = metrics
@@ -462,95 +445,245 @@ class TvNativeGridPageView(
     /** 此刻显示的那份网格. */
     val grid: TvNativeGridView? get() = current
 
-    /** hero 态只留聚焦那一张、挪到第一列 (见 [TvNativeGridView.heroSingleCard]); 一组一行的内容不管它. */
-    var heroSingleCard: Boolean = false
+    /**
+     * hero 态墙不动、换成一张海报 (订阅页: 海报右边与下面是页面挂的扩展): 卡片墙原地整片淡没 (不换停位、不平移), 聚焦那张的海报 (同一张卡的数据,
+     * 画成聚焦的样子) 在第一列、封面顶在这里 (px, 页面坐标) 淡入; 左右翻只换海报 ([flipHero], 翻过这一份的头由页面换到别的 key, 见 [flipHeroTo]), 退出时趁墙还看不见当场挪到翻到的那张, 再淡回来.
+     * null = 照常 (聚焦行顶到 hero 线, 卡片墙跟着平移).
+     */
+    var heroPosterTopPx: Int? = null
         set(value) {
+            if (field == value) return
             field = value
-            grids.forEach { it.heroSingleCard = value }
+            requestLayout()
+            applyHero()
         }
 
     override val columns: Int get() = grid?.metrics?.columns ?: 1
 
+    /** hero 海报 (见 [heroPosterTopPx]); 头一回进这种 hero 态时建, 换样式时重建. */
+    private var poster: TvNativeCardView? = null
+
+    /**
+     * 海报露不露 (0..1): 进 hero 态时先关着, 等这部番的模糊背景露出来 (没铺模糊背景、没图、或等了 [TV_HERO_POSTER_WAIT_MILLIS] 还没出来就不等)
+     * 再淡开 ([TV_HERO_POSTER_IN_MILLIS]); hero 态里左右翻不再等. 海报的透明度 = hero 文字的进度 × 它.
+     */
+    private var posterGate = 0f
+    /** 海报淡开的逐帧回调 (见 [openPosterGate]); null = 没在淡开 */
+    private var posterGateFrame: Choreographer.FrameCallback? = null
+    private var posterGateLastFrameNanos = 0L
+
+    /** 要离开这一页 (见 [fadeOutHeroContent]): 海报与扩展口的内容在淡没, 不再按「齐了」淡开 */
+    private var heroLeaving = false
+    private var posterWaitedOut = false
+    private val posterWaitTimeout = Runnable {
+        posterWaitedOut = true
+        applyPoster()
+    }
+
+    /** hero 海报画的是此刻那份网格的第几张 (左右翻只改它); 没进过这种 hero 态为 -1. */
+    internal var heroPosterIndex: Int = -1
+        private set
+
+    /** 测试用: hero 海报 */
+    internal val heroPoster: TvNativeCardView? get() = poster
+
+    /** 测试用: 卡片墙整片的透明度 (墙不动的 hero 态里跟着淡) */
+    internal val wallAlpha: Float get() = gridBox.alpha
+
+    /** 此刻是墙不动、换成海报的 hero 态 (开了 [heroPosterTopPx]). */
+    private val posterMode: Boolean get() = heroPosterTopPx != null
+
+    /** hero 海报换成第 [index] 张 (数据还没到时先空着, 到了 [setCards] 再绑). 封面先查图片内存缓存, 墙上那张加载过的第一帧就有图. */
+    private fun showPoster(index: Int) {
+        heroPosterIndex = index
+        val view = poster ?: TvNativeCardView(context, style).also {
+            it.isFocusable = false
+            it.isFocusableInTouchMode = false
+            it.titleVisibility = 0f
+            it.setFocusLookHeld(true, animate = false)
+            it.visibility = INVISIBLE
+            // 封面上了屏 (或解不出来): 等着它的海报闸门可能能开了
+            it.onCoverSettled = { applyPoster() }
+            addView(it, indexOfChild(gridBox) + 1)
+            poster = it
+        }
+        current?.cards?.cardAt(index)?.let { view.bind(it, sketch) }
+        // 挂上时可能赶上卡片墙的停手压暗 (见 TvNativeFocusCues): 海报算聚焦那张, 不压暗
+        view.cues.setIdleFocused(true, animate = false)
+        applyPoster()
+    }
+
+    /**
+     * 卡片墙跟着 hero 时间线淡没 / 淡回 ([TvNativeHeroTimeline.above]); 海报同右边的信息一样跟着 hero 文字的进度 ([TvNativeHeroTimeline.text]),
+     * 进的时候还要等模糊背景露出来 ([posterGate]). 不在这种 hero 态时墙照常、海报收起.
+     */
+    private fun applyPoster() {
+        val view = poster
+        if (!posterMode) {
+            gridBox.alpha = 1f
+            view?.visibility = INVISIBLE
+            return
+        }
+        gridBox.alpha = 1f - timeline.above
+        if (view == null) return
+        if (timeline.active && !heroLeaving && posterGate < 1f && posterGateFrame == null && (posterWaitedOut || heroContentShown())) openPosterGate()
+        val alpha = timeline.text * posterGate * (1f - stage.openFade)
+        // 用卡自己的淡化 (同墙上的卡), 不调整个视图的透明度: 视图半透明时先画进自己大小的离屏层, 聚焦放大伸出去的那截与投影都被裁掉,
+        // 淡入途中画成小一圈、没投影, 淡满才弹成放大的样子
+        view.dim = alpha
+        val bound = current?.cards?.cardAt(heroPosterIndex) != null
+        view.visibility = if (alpha > 0f && bound) VISIBLE else INVISIBLE
+    }
+
+    /**
+     * 模糊背景露出来了: 没铺 (关了模糊背景), 或最上面露着的已经是这一部的图. 背景还没有目标时不算 —— 页面的内容还没到、背景图地址还没查到
+     * (横版图要等查, 查不到才退回封面) 都是这样, 当成没图就是海报与按钮先露在空底上; 真没有图的等到 [TV_HERO_POSTER_WAIT_MILLIS] 照样露出来.
+     */
+    private fun blurShown(): Boolean {
+        val wall = wallBackdrop ?: return true
+        if (!heroBlur) return true
+        val target = wall.currentTarget ?: return false
+        return wall.shownTarget == target
+    }
+
+    /**
+     * 进 hero 态时海报与右边、下面的可以淡开了: 模糊背景露出来了 ([blurShown])、海报的封面上了屏 (或解不出来)、扩展口要画的画过了
+     * (订阅详情的剧集列表, 见 [TvNativeWallExtension.heroContentReady]). 单独一页的订阅详情是现建的, 等齐了再淡开, 不在建的时候露出半截.
+     */
+    private fun heroContentShown(): Boolean = blurShown() && poster?.coverReady != false && extensions.heroContentReady()
+
+    /** 扩展口要画的齐了 (见 [heroContentShown]) */
+    override fun heroContentChanged() = applyPoster()
+
+    /**
+     * 只有 hero 态的一页 (单独一页的订阅详情) 按返回离开前: 海报与扩展口的内容 (信息、按钮、列表) 先淡没 ([TV_HERO_POSTER_OUT_MILLIS],
+     * 进来时淡开的反过来, 同样逐帧走), 留着模糊背景, 淡完调 [onDone] 出栈, 背后的页面从模糊背景上交叉淡入. 不是墙不动的 hero 态、关了过渡、
+     * 内容还没露出来时当场 [onDone]; 淡没途中再按返回不再叫一次.
+     */
+    override fun fadeOutHeroContent(onDone: () -> Unit) {
+        if (heroLeaving) return
+        if (!posterMode || !transitions || posterGate <= 0f) {
+            onDone()
+            return
+        }
+        heroLeaving = true
+        removeCallbacks(posterWaitTimeout)
+        posterGateFrame?.let { Choreographer.getInstance().removeFrameCallback(it) }
+        posterGateLastFrameNanos = 0L
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (posterGateFrame !== this) return
+                val last = posterGateLastFrameNanos
+                posterGateLastFrameNanos = frameTimeNanos
+                val stepMillis = if (last == 0L) 0L else ((frameTimeNanos - last) / 1_000_000).coerceIn(0L, TV_HERO_POSTER_MAX_STEP_MILLIS)
+                posterGate = (posterGate - stepMillis.toFloat() / TV_HERO_POSTER_OUT_MILLIS).coerceAtLeast(0f)
+                applyPoster()
+                extensions.frame()
+                if (posterGate > 0f) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    posterGateFrame = null
+                    onDone()
+                }
+            }
+        }
+        posterGateFrame = callback
+        Choreographer.getInstance().postFrameCallback(callback)
+    }
+
+    /** 进 hero 态: 海报先关着, 等模糊背景与要画的都齐了 (至多 [TV_HERO_POSTER_WAIT_MILLIS]). 退出途中又进来、海报还露着的不重新等. */
+    private fun closePosterGate() {
+        if (poster?.visibility == VISIBLE) return
+        posterGateFrame?.let { Choreographer.getInstance().removeFrameCallback(it) }
+        posterGateFrame = null
+        posterGate = 0f
+        posterWaitedOut = false
+        removeCallbacks(posterWaitTimeout)
+        postDelayed(posterWaitTimeout, TV_HERO_POSTER_WAIT_MILLIS)
+    }
+
+    private fun openPosterGate() {
+        removeCallbacks(posterWaitTimeout)
+        if (!transitions) {
+            posterGate = 1f
+            extensions.frame()
+            return
+        }
+        // 从下一帧起逐帧往上加, 一帧最多走 [TV_HERO_POSTER_MAX_STEP_MILLIS]: 主线程卡一下 (页面刚建好时排版、建视图) 淡开接着走,
+        // 不按墙上时间一下跳满 (那样就成了海报与按钮一下冒出来)
+        posterGateLastFrameNanos = 0L
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (posterGateFrame !== this) return
+                val last = posterGateLastFrameNanos
+                posterGateLastFrameNanos = frameTimeNanos
+                val stepMillis = if (last == 0L) 0L else ((frameTimeNanos - last) / 1_000_000).coerceIn(0L, TV_HERO_POSTER_MAX_STEP_MILLIS)
+                posterGate = (posterGate + stepMillis.toFloat() / TV_HERO_POSTER_IN_MILLIS).coerceAtMost(1f)
+                applyPoster()
+                // 扩展口画的信息、按钮、列表跟着海报淡开 (见 heroShown)
+                extensions.frame()
+                if (posterGate < 1f) Choreographer.getInstance().postFrameCallback(this) else posterGateFrame = null
+            }
+        }
+        posterGateFrame = callback
+        Choreographer.getInstance().postFrameCallback(callback)
+    }
+
     /** 网格的几何: 起点加上侧边栏底下那一截 (见 [TvNativeGridPageMetrics.bleedLeftPx]). */
     private fun gridMetrics(): TvNativeGridMetrics = metrics.grid.let { it.copy(startPx = it.startPx + metrics.bleedLeftPx) }
 
-    /** 此刻显示的那份内容的 key (网格的, 或一组一行的内容的). */
-    override val currentKey: Any? get() = shown?.let { if (it === rows) rowsKey else gridKeys[it] }
+    /** 此刻显示的那份网格的 key. */
+    override val currentKey: Any? get() = current?.let { gridKeys[it] }
 
     /**
      * 换成 [key] 那份网格 (追番页的标签; 搜索页只有一份). [direction] = 新网格从哪边滑进来 (+1 右边, −1 左边, 0 不滑);
      * 流畅档 / [animated] = false 直接换. 新网格停在这个 key 上次的位置.
      */
     fun showGrid(key: Any, direction: Int, animated: Boolean) {
-        val cur = shown
-        if (cur != null && cur === current && gridKeys[cur] == key) return
+        val cur = current
+        if (cur != null && gridKeys[cur] == key) return
         beginSwitch()
         val next = grids.firstOrNull { it !== cur } ?: newGrid()
         gridKeys[next] = key
         next.cards.submit(emptyList()) { it.toLong() }
         next.translationX = 0f
         next.visibility = VISIBLE
-        next.setHeroActive(timeline.active, animated = false)
-        next.heroAbove = timeline.above
-        next.heroTransitioning = timeline.content < 1f && timeline.above > 0f
-        next.cards.setTitleVisibility(next, 1f - timeline.above)
+        // 墙不动的 hero 态 (见 heroPosterTopPx): 网格自己不进 hero 态, 只接 hero 态的上下键
+        val posterHero = heroPosterTopPx != null
+        next.setHeroActive(timeline.active && !posterHero, animated = false)
+        next.heroKeys = timeline.active && posterHero
+        if (!posterHero) {
+            next.heroAbove = timeline.above
+            next.heroTransitioning = timeline.content < 1f && timeline.above > 0f
+            next.cards.setTitleVisibility(next, 1f - timeline.above)
+        }
         next.pullFade = wallFocus.fade
         next.pullKeepIndex = wallFocus.keep
-        // 没记过位置的 (头一回显示 / 被 forgetPosition 忘掉的) 从第一张排起: 复用的那份网格还停在上一个 key 的位置上
-        next.selectedPosition = savedPosition[key] ?: 0
+        // 没记过位置的 (头一回显示 / 被 forgetPosition 忘掉的) 从第一张排起: 复用的那份网格还停在上一个 key 的位置上.
+        // hero 态里跨标签翻过来的 (见 flipHeroTo) 停在翻到的那张
+        next.selectedPosition = heroFlip?.takeIf { it.first == key }?.second ?: savedPosition[key] ?: 0
         current = next
         applyTouchLook()
+        // 墙不动的 hero 态里换上 (返回本页时先套上 hero 态、网格后建): 海报跟上这份网格停的那张
+        if (posterHero && timeline.active) showPoster(next.selectedPosition)
         // 进页恢复的那一张只属于建视图后的第一份网格; 换了标签就作废
         if (cur == null && landingHeld >= 0) next.cards.setFocusLookHeld(next, landingHeld) else landingHeld = -1
-        slideIn(cur, next, direction, animated)
-    }
-
-    /**
-     * 建出一组一行的内容 (已建过就换样式与几何): 宾客模式的行式海报墙, 占 [showRows] 给的那个 key. 列表与焦点的接线 (数据、事件) 由页面对
-     * 返回的视图做.
-     */
-    fun ensureRows(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics, headerStyle: TvNativeTextStyle): TvNativeRowWallView {
-        rows?.let {
-            it.updateContent(style, metrics)
-            return it
-        }
-        val view = TvNativeRowWallView(context, sketch, scope, style, metrics, headerStyle, RowsGuest())
-        view.transitions = transitions
-        view.animatedScroll = animatedScroll
-        view.visibility = INVISIBLE
-        gridBox.addView(view, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        rows = view
-        return view
-    }
-
-    /** 换成一组一行的内容 ([ensureRows] 建的), 占 [key]; 滑动同 [showGrid]. 没建过时不换. */
-    fun showRows(key: Any, direction: Int, animated: Boolean) {
-        val next = rows ?: return
-        val cur = shown
-        if (cur === next && rowsKey == key) return
-        beginSwitch()
-        rowsKey = key
-        next.translationX = 0f
-        next.visibility = VISIBLE
-        // 跟上此刻的 hero 态 (换过来时当场到位, 同网格)
-        next.onHostHeroChanged(animated = false)
-        current = null
-        landingHeld = -1
         slideIn(cur, next, direction, animated)
     }
 
     /** 换内容之前: 焦点还在要换下去的那份上就先停放 (见类说明), 记下网格的位置, 上一次的滑动收尾. */
     private fun beginSwitch() {
         if (gridBox.hasFocus()) parkFocus()
-        current?.let { g -> gridKeys[g]?.let { savedPosition[it] = g.selectedPosition } }
+        // 墙不动的 hero 态里记海报翻到的那张 (同 savedPositions)
+        current?.let { g ->
+            val position = if (posterMode && timeline.active && heroPosterIndex >= 0) heroPosterIndex else g.selectedPosition
+            gridKeys[g]?.let { savedPosition[it] = position }
+        }
         slideAnimator?.end()
     }
 
-    private fun rowsShown(): TvNativeRowWallView? = rows?.takeIf { shown === it }
-
     /** 新那份 [next] 从 [direction] 那边滑进来、旧的 [cur] 滑出去 (不滑时当场换). */
-    private fun slideIn(cur: View?, next: View, direction: Int, animated: Boolean) {
-        shown = next
+    private fun slideIn(cur: TvNativeGridView?, next: TvNativeGridView, direction: Int, animated: Boolean) {
         val width = gridBox.width.toFloat()
         val slide = cur != null && direction != 0 && animated && transitions && width > 0f
         // 顶栏跟着滚走的量 (见 emitContentScroll): 滑动的话从换之前报出去的值起步, 跟着滑动进度滑到新那份网格的; 不滑动当场换
@@ -563,9 +696,8 @@ class TvNativeGridPageView(
             return
         }
         next.translationX = width * direction
-        // 扫过屏幕的边: 新那份从右边进来时是它的左边, 旧那份往左出去时是它的右边
-        beginLane(next, width.toInt(), edge = -direction)
-        beginLane(cur, width.toInt(), edge = direction)
+        beginLane(next, width.toInt())
+        beginLane(cur, width.toInt())
         slideAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = TV_TAB_CONTENT_SLIDE_MILLIS.toLong()
             interpolator = TV_NATIVE_FAST_OUT_SLOW_IN
@@ -580,9 +712,9 @@ class TvNativeGridPageView(
                 override fun onAnimationEnd(animation: Animator) {
                     slideAnimator = null
                     contentScrollSliding = false
-                    endLane(next, fadeIn = true)
+                    endLane(next)
                     emitContentScroll()
-                    if (shown !== cur) retire(cur) else endLane(cur, fadeIn = true)
+                    if (current !== cur) retire(cur) else endLane(cur)
                 }
             })
             start()
@@ -590,29 +722,25 @@ class TvNativeGridPageView(
     }
 
     /**
-     * 滑动途中 [view] 只在自己那一屏宽 ([width], 车道) 里画, 裁剪框跟着它平移: 一组一行的内容在屏外两侧预排着卡 (见 TvNativeStripView),
-     * 框 ([gridClip]) 是固定在屏上的, 那些卡跟着整片平移进框里就叠在另一份上. 一组一行的内容还把扫过屏幕的那条边上跨出去的卡
-     * 先藏起来、停稳后淡回 (见 [TvNativeRowWallView.beginLane]), 车道边上没有被切开的卡; 网格车道外没有卡, 只裁.
+     * 滑动途中 [view] 只在自己那一屏宽 ([width], 车道) 里画, 裁剪框跟着它平移 (框 [gridClip] 是固定在屏上的).
      * 竖向不裁: hero 态里网格整片上抬, 下面几排画在它自己的边界外.
      */
-    private fun beginLane(view: View, width: Int, edge: Int) {
-        val rows = rows
-        if (rows != null && view === rows) rows.beginLane(width, edge) else view.clipBounds = Rect(0, Short.MIN_VALUE.toInt(), width, Short.MAX_VALUE.toInt())
+    private fun beginLane(view: View, width: Int) {
+        view.clipBounds = Rect(0, Short.MIN_VALUE.toInt(), width, Short.MAX_VALUE.toInt())
     }
 
-    /** 滑动停下 / 收起: 撤掉裁剪; 一组一行的内容藏起来的卡 [fadeIn] 时淡回来 (收起的那份当场复原). */
-    private fun endLane(view: View, fadeIn: Boolean) {
-        val rows = rows
-        if (rows != null && view === rows) rows.endLane(fadeIn) else view.clipBounds = null
+    /** 滑动停下 / 收起: 撤掉裁剪. */
+    private fun endLane(view: View) {
+        view.clipBounds = null
     }
 
-    /** 退场的那份 (网格 / 一组一行的内容): 不画、不收焦点, 网格下次换标签时拿来复用. */
+    /** 退场的那份网格: 不画、不收焦点, 下次换标签时拿来复用. */
     private fun retire(view: View) {
         // 还持着焦点就先停放: 收起时系统会清掉焦点, 全局兜底把它塞给首个标签
         if (view.hasFocus()) parkFocus()
         view.visibility = INVISIBLE
         view.translationX = 0f
-        endLane(view, fadeIn = false)
+        endLane(view)
     }
 
     /**
@@ -627,6 +755,14 @@ class TvNativeGridPageView(
         val focused = grid.focusedCardIndex()
         val before = focused?.let { grid.cards.subjectIdAt(it) }
         grid.cards.submit(cards) { it.toLong() }
+        if (grid === current && posterMode && timeline.active && cards.isNotEmpty()) {
+            showPoster(heroPosterIndex.coerceIn(0, cards.lastIndex))
+            // 跨标签翻过来的 (见 flipHeroTo): 这一份的卡到了, 报一次聚焦, 页面的 hero 跟上翻到的那部
+            if (heroFlip?.first == key) {
+                heroFlip = null
+                listener?.onFocused(heroPosterIndex)
+            }
+        }
         val after = focused?.let { grid.cards.subjectIdAt(it) } ?: return
         if (after == before) return
         post { if (grid === current && grid.focusedCardIndex() == focused) grid.listener?.onFocused(focused) }
@@ -638,7 +774,6 @@ class TvNativeGridPageView(
     private fun newGrid(): TvNativeGridView {
         val grid = TvNativeGridView(context, style, sketch, gridMetrics())
         grid.animatedScroll = animatedScroll
-        grid.heroSingleCard = heroSingleCard
         grid.listener = GridListener(grid)
         grid.onTouchDragStart = { onGridDragStart(grid) }
         grid.cards.onBind = { index -> if (grid === current) onBindCard?.invoke(index) }
@@ -744,40 +879,6 @@ class TvNativeGridPageView(
     /** 此刻那份网格顶线以下第一张 (见 [TvNativeGridView.firstIndexBelowTopLine]). */
     override fun firstIndexBelowTopLine(): Int? = current?.firstIndexBelowTopLine()
 
-    private val windowXY = IntArray(2)
-
-    /** 此刻那份网格里聚焦那张卡的中线在窗口里的纵坐标 (换到别的标签时就近找行用); 焦点不在网格的卡上时 null. */
-    override fun focusedCardCenterYInWindow(): Int? {
-        rowsShown()?.let { return it.focusedCardCenterYInWindow() }
-        val grid = current ?: return null
-        val card = grid.findFocus()?.takeIf { it !== grid } ?: return null
-        card.getLocationInWindow(windowXY)
-        return windowXY[1] + card.height / 2
-    }
-
-    /**
-     * 此刻那份网格已排出来的卡里, 中线离 [windowY] (窗口坐标) 最近的那一行 (行号); 一张都没排出来时 null. 从别的版式的标签 (追番页「追更」的
-     * 一组一行) 换过来时按屏上的高度就近接住.
-     */
-    override fun rowNearestWindowY(windowY: Int): Int? {
-        val grid = current ?: return null
-        val columns = metrics.grid.columns.coerceAtLeast(1)
-        var best: Int? = null
-        var bestDistance = Int.MAX_VALUE
-        for (i in 0 until grid.childCount) {
-            val child = grid.getChildAt(i)
-            val position = grid.getChildAdapterPosition(child)
-            if (position == RecyclerView.NO_POSITION) continue
-            child.getLocationInWindow(windowXY)
-            val distance = abs(windowXY[1] + child.height / 2 - windowY)
-            if (distance < bestDistance) {
-                bestDistance = distance
-                best = position / columns
-            }
-        }
-        return best
-    }
-
     /** 远跳到第 [index] 张 (返回键回首卡), 见 [TvNativeGridView.farJumpTo]. */
     fun farJumpTo(index: Int) {
         current?.farJumpTo(index)
@@ -788,7 +889,10 @@ class TvNativeGridPageView(
 
     /** 各份网格此刻的选中位置 (页面重建时恢复用). */
     override fun savedPositions(): Map<Any, Int> {
-        current?.let { g -> gridKeys[g]?.let { savedPosition[it] = g.selectedPosition } }
+        current?.let { g ->
+            val position = if (posterMode && timeline.active && heroPosterIndex >= 0) heroPosterIndex else g.selectedPosition
+            gridKeys[g]?.let { savedPosition[it] = position }
+        }
         return savedPosition
     }
 
@@ -852,7 +956,6 @@ class TvNativeGridPageView(
     override fun onRequestFocusInDescendants(direction: Int, previouslyFocusedRect: Rect?): Boolean {
         // 扩展记着页面要它拿的焦点 (新进页落到选中的签上): 照它给, 不落到卡上
         if (extensions.entryFocus()) return true
-        rowsShown()?.let { return it.requestFocus(direction, previouslyFocusedRect) }
         val g = current ?: return false
         val count = g.cards.itemCount
         if (count == 0) return false
@@ -865,7 +968,6 @@ class TvNativeGridPageView(
         // 停放的焦点落地了 (新那份网格的卡拿到焦点)
         touchParked = false
         unparkFocus()
-        // 一组一行的内容拿到焦点不算 (它自己报卡片区的焦点)
         setGridFocus(child === gridBox && current?.hasFocus() == true)
         extensions.focusChanged(focused)
     }
@@ -937,10 +1039,10 @@ class TvNativeGridPageView(
             val columns = metrics.grid.columns.coerceAtLeast(1)
             val target = grid?.indexNearestViewportCenter(grid.selectedPosition.coerceAtLeast(0) % columns)
             unparkFocus()
-            if (grid != null && target != null) grid.focusItem(target) else rowsShown()?.requestFocus()
+            if (grid != null && target != null) grid.focusItem(target)
             return true
         }
-        // 焦点在扩展的视图里 (如标签栏): 方向键与确认键先给扩展
+        // 焦点在扩展的视图里 (标签栏、订阅页 hero 态的按钮与列表): 方向键与确认键先给扩展
         if ((direction || tvNativeIsConfirmKey(code)) && extensions.keyEvent(findFocus(), event)) return true
         if (!isFocused || parkedAt < 0 || !(direction || tvNativeIsConfirmKey(code))) return super.dispatchKeyEvent(event)
         if (direction && event.action == KeyEvent.ACTION_DOWN) {
@@ -983,21 +1085,37 @@ class TvNativeGridPageView(
      */
     override fun setHeroActive(active: Boolean, animated: Boolean) {
         if (timeline.active == active || active && !heroEnabled) return
-        // 按触屏的规矩走时退出 (按返回、点空白处、拖动): 停在原地; 网格上的焦点停放 (一组一行的内容自己停放)
-        if (!active && touchMode) {
+        val g = current
+        if (!active) heroFlip = null
+        if (posterMode) {
+            // 墙不动 (见 heroPosterTopPx): 进的时候海报换成聚焦那张; 退出时墙还看不见, 当场挪到翻到的那张 (焦点在墙上就跟过去)
+            if (active) {
+                closePosterGate()
+                showPoster(g?.selectedPosition ?: -1)
+            } else if (g != null && heroPosterIndex >= 0 && heroPosterIndex != g.selectedPosition) {
+                g.jumpTo(heroPosterIndex)
+            }
+            g?.heroKeys = active
+        } else if (!active && touchMode) {
+            // 按触屏的规矩走时退出 (按返回、点空白处、拖动): 停在原地, 网格上的焦点停放
             exitHeroInPlace(animated)
-            if (rowsShown() == null) touchPark()
+            touchPark()
             return
         }
         timeline.setActive(active, animated)
         applyTouchLook()
-        TvNativeFocusCues.setSpotlight(this, active, animated)
-        current?.setHeroActive(active, animated = animated && animatedScroll)
-        rowsShown()?.onHostHeroChanged(animated)
+        if (!posterMode) {
+            TvNativeFocusCues.setSpotlight(this, active, animated)
+            g?.setHeroActive(active, animated = animated && animatedScroll)
+        }
         listener?.onHeroActiveChanged(active)
         extensions.heroActiveChanged(active)
         // 退出途中又进来 (内容还在屏上): 退出时内容定格没跟着导航换 (见 applySource), 这里对上此刻的
         if (active) applySource()
+    }
+
+    override fun postToView(action: () -> Unit) {
+        post(action)
     }
 
     /** hero 的内容 (停稳后的背景图、文字; 页面按 rememberTvSettledHeroProvider / rememberTvScrollHiddenProvider 算好). */
@@ -1032,7 +1150,7 @@ class TvNativeGridPageView(
     private fun showEnteringContent() {
         val src = source ?: return
         val grid = current
-        val focusedSubject = if (grid != null) grid.cards.subjectIdAt(grid.selectedPosition) else rowsShown()?.focusedSubjectId
+        val focusedSubject = grid?.cards?.subjectIdAt(grid.selectedPosition)
         if (focusedSubject != null && (src.rawSubjectId != focusedSubject || src.dimming)) return
         enteringPending = false
         backdrop.show(src.backdrop, crossfade = false)
@@ -1057,12 +1175,15 @@ class TvNativeGridPageView(
         applyHeroAlpha()
         heroBox.alpha = timeline.text
         backdrop.publishZoom()
-        current?.let { g ->
-            g.heroAbove = timeline.above
-            g.heroTransitioning = timeline.content < 1f && timeline.above > 0f
-            g.cards.setTitleVisibility(g, 1f - timeline.above)
+        // 墙不动的 hero 态: 网格自己不进 hero 态, 整片跟着淡 (见 applyPoster)
+        if (!posterMode) {
+            current?.let { g ->
+                g.heroAbove = timeline.above
+                g.heroTransitioning = timeline.content < 1f && timeline.above > 0f
+                g.cards.setTitleVisibility(g, 1f - timeline.above)
+            }
         }
-        rowsShown()?.onHostHeroFrame()
+        applyPoster()
         extensions.frame()
     }
 
@@ -1101,37 +1222,15 @@ class TvNativeGridPageView(
     fun setWallTarget(target: TvNativeWallBackdropTarget?) {
         stage.showWall(target) {
             val grid = current
-            if (grid != null) {
-                wallMatches(grid, wallFocus.keep)
-            } else {
-                rowsShown()?.openingSubjectId(wallFocus.keep)?.let { wallMatchesSubject(it) } == true
-            }
+            grid != null && wallMatches(grid, wallFocus.keep)
         }
     }
 
     /** 背景此刻是 [grid] 第 [index] 张卡的、能变清晰. */
     private fun wallMatches(grid: TvNativeGridView, index: Int): Boolean {
         val subject = grid.cards.subjectIdAt(index) ?: return false
-        return wallMatchesSubject(subject)
-    }
-
-    /** 背景此刻是 [subjectId] 那部的、能变清晰. */
-    private fun wallMatchesSubject(subjectId: Int): Boolean {
         val t = wallBackdrop?.currentTarget ?: return false
-        return t.sharp && t.subjectId == subjectId
-    }
-
-    /** 一组一行的内容 ([rows]) 用本页的 hero: 进出 hero 态、点开前核对模糊背景都交给本页. */
-    private inner class RowsGuest : TvNativeRowWallGuest {
-        override val stage: TvNativeHeroStage get() = this@TvNativeGridPageView.stage
-
-        override fun requestHeroActive(active: Boolean) = setHeroActive(active)
-
-        override fun wallMatches(subjectId: Int): Boolean = wallMatchesSubject(subjectId)
-
-        override fun heroVerticalKey(down: Boolean): Boolean = extensions.heroVerticalKey(down)
-
-        override fun heroConfirm(): Boolean = extensions.heroConfirm()
+        return t.sharp && t.subjectId == subject
     }
 
     /** 点开途中按了返回: 不进了, 倒放. */
@@ -1145,6 +1244,17 @@ class TvNativeGridPageView(
 
     /** 长按的菜单关了 (或没弹出来): 倒放. */
     fun endWallPeek() = wallFocus.endPeek()
+
+    /**
+     * 墙不动的 hero 态里进海报那部的详情页 (页面的按钮发起, 如订阅页的「详情」): 同 hero 态里按确定 —— 先对焦 (海报与扩展跟着淡没、模糊背景变清晰),
+     * 到位再交给 [Listener.onClick]; 背景不是这部能变清晰的图 (没有横版图、还没铺上) 时当场交. 不在这种 hero 态里时什么都不做.
+     */
+    override fun openHeroPoster() {
+        val grid = current ?: return
+        val index = heroPosterIndex
+        if (!posterMode || !timeline.active || index < 0) return
+        if (!confirmFocusesWall || !wallFocus.open(index, wallMatches(grid, index))) listener?.onClick(index)
+    }
 
     // ------------------------------------------------------------------
     // 扩展 (见 TvNativeWallExtension)
@@ -1160,10 +1270,12 @@ class TvNativeGridPageView(
     override val pageHeightPx: Int get() = metrics.pageHeightPx
     override val cardsStartPx: Int get() = metrics.bleedLeftPx + metrics.grid.startPx
     override val cardsEndPx: Int get() = metrics.bleedLeftPx + metrics.pageWidthPx - metrics.grid.endPx
-    override val heroShown: Float get() = timeline.text
+    // 墙不动的 hero 态: 右边与下面的 (扩展口画的信息、按钮、列表) 同海报一起等模糊背景露出来再淡开 (见 posterGate), 先出底再出别的
+    override val heroShown: Float get() = timeline.text * (if (posterMode) posterGate else 1f) * (1f - stage.openFade)
 
     override fun focusCurrentCard(): Boolean {
-        rowsShown()?.let { return it.focusCurrentCard() }
+        // 墙不动的 hero 态里墙看不见, 卡上不落焦点 (退出时 setHeroActive 先挪到海报那张, 再送)
+        if (posterMode && timeline.active) return false
         val g = current ?: return false
         val count = g.cards.itemCount
         if (count == 0) return false
@@ -1173,8 +1285,30 @@ class TvNativeGridPageView(
 
     override fun exitHero() = setHeroActive(false)
 
+    override fun flipHero(direction: Int): Boolean {
+        if (!posterMode || !timeline.active) return false
+        val count = current?.cards?.itemCount ?: return false
+        val target = heroPosterIndex + direction
+        if (target !in 0 until count) return false
+        showPoster(target)
+        listener?.onFocused(target)
+        return true
+    }
+
+    /** 跨标签翻 ([flipHeroTo]) 要落的那份网格与那一张; 那一份的卡到了 ([setCards]) 就清掉. */
+    private var heroFlip: Pair<Any, Int>? = null
+
+    /**
+     * 墙不动的 hero 态里翻过了这一份的头, 换到 [key] 那份网格的第 [index] 张 (订阅页的订阅详情: 左右翻到旁边那一格). 页面随后照常换 key ([showGrid]):
+     * 新那份停在这一张、海报跟上, 卡到了 ([setCards]) 报一次聚焦 (页面的 hero 跟着它). 墙看不见, 背后换网格看不出来. 不在这种 hero 态时 false.
+     */
+    override fun flipHeroTo(key: Any, index: Int): Boolean {
+        if (!posterMode || !timeline.active) return false
+        heroFlip = key to index
+        return true
+    }
+
     override fun holdCardLook(hold: Boolean) {
-        rowsShown()?.let { return it.holdCardLook(hold) }
         val g = current ?: return
         if (hold) g.cards.setFocusLookHeld(g, g.selectedPosition) else if (!g.hasFocus()) g.cards.setFocusLookHeld(g, -1)
     }
@@ -1200,6 +1334,7 @@ class TvNativeGridPageView(
         val g = m.grid
         val gridHeight = m.pageHeightPx - m.gridTopPx + g.topBleedPx + g.bottomBleedPx
         gridBox.measure(exactly(m.bleedLeftPx + m.pageWidthPx), exactly(gridHeight))
+        poster?.measure(exactly(style.cardWidthPx), exactly(style.cardHeightPx + style.labelHeightPx))
         extensions.measure()
         setMeasuredDimension(m.bleedLeftPx + m.pageWidthPx, m.pageHeightPx)
     }
@@ -1215,6 +1350,11 @@ class TvNativeGridPageView(
         gridBox.layout(0, gy, gridBox.measuredWidth, gy + gridBox.measuredHeight)
         gridClip.set(0, 0, gridBox.measuredWidth, gridBox.measuredHeight)
         gridBox.clipBounds = gridClip
+        poster?.let { view ->
+            val x = m.bleedLeftPx + m.grid.startPx
+            val y = heroPosterTopPx ?: 0
+            view.layout(x, y, x + view.measuredWidth, y + view.measuredHeight)
+        }
         extensions.layout()
         extensions.frame()
         backdrop.publishZoom()
@@ -1234,3 +1374,15 @@ class TvNativeGridPageView(
         }
     }
 }
+
+/** 墙不动的 hero 态里海报等模糊背景露出来至多等这么久 (解不出来 / 很慢时照样露) */
+private const val TV_HERO_POSTER_WAIT_MILLIS = 700L
+
+/** 海报等到模糊背景后淡开的时长 */
+private const val TV_HERO_POSTER_IN_MILLIS = 200L
+
+/** 只有 hero 态的一页按返回离开前, 海报与右边、下面的淡没的时长 (见 TvNativeGridPageView.fadeOutHeroContent) */
+private const val TV_HERO_POSTER_OUT_MILLIS = 150L
+
+/** 海报淡开一帧最多走多少毫秒的进度 (两帧): 卡顿之后接着走, 不跳满 */
+private const val TV_HERO_POSTER_MAX_STEP_MILLIS = 33L

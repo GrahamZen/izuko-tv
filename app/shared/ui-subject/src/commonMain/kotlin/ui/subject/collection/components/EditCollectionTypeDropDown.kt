@@ -84,6 +84,8 @@ fun EditCollectionTypeDropDown(
     positionProvider: PopupPositionProvider? = null,
     /** 收藏类型之后另加的菜单项 (TV 详情页的「重温」). */
     trailingItems: @Composable ColumnScope.() -> Unit = {},
+    /** 收藏类型之前另加的菜单项 (TV 长按海报的「订阅」). */
+    leadingItems: @Composable ColumnScope.() -> Unit = {},
 ) {
     var showConfirmDeleteDialog by rememberSaveable { mutableStateOf(false) }
     AniDropdownMenu(
@@ -93,6 +95,7 @@ fun EditCollectionTypeDropDown(
         positionProvider = positionProvider,
         modifier = modifier,
     ) {
+        leadingItems()
         for (action in actions) {
             // 取消收藏只在收藏了的时候有: 它的类型就是 NOT_COLLECTED, 没收藏时会被当成当前项打上勾
             if (action == SubjectCollectionActions.DeleteCollection &&
@@ -105,6 +108,7 @@ fun EditCollectionTypeDropDown(
                 text = { action.title() },
                 leadingIcon = { action.icon() },
                 selected = currentType == action.type,
+                danger = action == SubjectCollectionActions.DeleteCollection,
                 onClick = {
                     if (action == SubjectCollectionActions.DeleteCollection) {
                         showConfirmDeleteDialog = true

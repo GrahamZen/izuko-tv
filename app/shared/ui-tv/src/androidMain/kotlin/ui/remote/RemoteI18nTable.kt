@@ -15,7 +15,7 @@ package me.him188.ani.app.ui.remote
  * 按块分成几个函数, 免得单个方法的字节码超过 JVM 64KB 上限.
  */
 internal val REMOTE_I18N_TABLE: List<RemoteText>
-    get() = part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() + part9() + part10() + part11() + part12() + part13() + part14() + part15() + part16() + part17() + deviceMigrationTexts() + mirrorTexts() + webDavTexts() + localFolderTexts() + webLoginTexts() + feedbackTexts() + pendingCollectionsTexts() + sourcesTabTexts() + settingsRecentTexts() + togetherTexts() + danmakuServerTexts() + noticeTexts() + networkDiagnosisTexts() + sourceTypeTexts()
+    get() = part1() + part2() + part3() + part4() + part5() + part6() + part7() + part8() + part9() + part10() + part11() + part12() + part13() + part14() + part15() + part16() + part17() + deviceMigrationTexts() + mirrorTexts() + webDavTexts() + localFolderTexts() + webLoginTexts() + feedbackTexts() + pendingCollectionsTexts() + sourcesTabTexts() + settingsRecentTexts() + togetherTexts() + danmakuServerTexts() + noticeTexts() + networkDiagnosisTexts() + sourceTypeTexts() + subscribeSettingsTexts()
 
 private fun part1() = listOf(
     RemoteText("这个地址没换到登录凭据，多半是过期了或者已经用过一次。请重新开始一次。", "That address did not yield login credentials, most likely because it expired or was already used. Please start over.", "這個地址沒換到登錄憑據，多半是過期了或者已經用過一次。請重新開始一次。", "這個網址沒換到登入憑證，多半是過期了或者已經用過一次。請重新開始一次。"),
@@ -910,6 +910,10 @@ private fun part5() = listOf(
     RemoteText("次要搜索名（每行一个）", "Secondary search names (one per line)", "次要搜尋名稱（每行一個）", "次要搜尋名稱（每行一個）"),
     RemoteText("数据源按这些名字搜索。改过的名字会记住，这部番以后缓存和播放都用它。", "Sources search with these names. Edited names are remembered and used for this anime's caching and playback from now on.", "數據源按這些名字搜尋。改過的名字會記住，這部番以後緩存和播放都用它。", "資料源按這些名字搜尋。改過的名字會記住，這部番以後快取和播放都用它。"),
     RemoteText("恢复默认", "Restore defaults", "恢復默認", "恢復預設"),
+    RemoteText("适用于播放和未开启自动下载的订阅。", "For playback and subscriptions without automatic download.", "適用於播放和未開啟自動下載的訂閱。", "適用於播放和未開啟自動下載的訂閱。"),
+    RemoteText("适用于已开启自动下载的订阅。", "For subscriptions with automatic download on.", "適用於已開啟自動下載的訂閱。", "適用於已開啟自動下載的訂閱。"),
+    RemoteText("已单独设置。", "Set separately.", "已單獨設定。", "已單獨設定。"),
+    RemoteText("默认同「播放」，但 BT、网盘优先。", "By default the same as “Play”, but with BT and cloud drive first.", "默認同「播放」，但 BT、網盤優先。", "預設同「播放」，但 BT、網盤優先。"),
     RemoteText("保存并刷新", "Save and refresh", "儲存並重新整理", "儲存並重新整理"),
     RemoteText("已保存，这部番以后缓存和播放都用这个搜索名，正在重新搜索", "Saved. This anime will use these names for caching and playback. Searching again.", "已儲存，這部番以後緩存和播放都用這個搜尋名稱，正在重新搜尋", "已儲存，這部番以後快取和播放都用這個搜尋名稱，正在重新搜尋"),
     RemoteText("搜索名与集数", "Search names and episode", "搜尋名稱與集數", "搜尋名稱與集數"),

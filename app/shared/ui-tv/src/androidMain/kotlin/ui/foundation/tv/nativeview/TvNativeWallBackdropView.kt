@@ -244,6 +244,9 @@ class TvNativeWallBackdropView(
 
     val currentTarget: TvNativeWallBackdropTarget? get() = target
 
+    /** 模糊层最上面露着的那张 (解好了、不在淡出) 的目标; 一张都还没露出来为 null. */
+    val shownTarget: TvNativeWallBackdropTarget? get() = slots.lastOrNull { it.shown && !it.leaving }?.target
+
     /** 当前目标的清晰图已解好. */
     val sharpReady: Boolean get() = target?.let { it.sharp && it.url == sharpUrl } == true
 

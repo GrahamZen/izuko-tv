@@ -139,7 +139,7 @@ class TorrentMediaResolver(
     companion object {
         private val logger = logger<TorrentMediaResolver>()
 
-        private val DEFAULT_VIDEO_EXTENSIONS =
+        internal val DEFAULT_VIDEO_EXTENSIONS =
             setOf("mp4", "mkv", "avi", "mpeg", "mov", "flv", "wmv", "webm", "rm", "rmvb")
 
         /**
@@ -148,7 +148,7 @@ class TorrentMediaResolver(
          * 黑名单也有顺序, 在黑名单中的越靠前越容易被选择.
          */
         @Suppress("RegExpRedundantEscape")
-        private val BLACKLIST_WORDS = // 性能还可以, regex 只是让 70ms 变成了 150ms (不过它可能在指数的复杂度)
+        internal val BLACKLIST_WORDS = // 性能还可以, regex 只是让 70ms 变成了 150ms (不过它可能在指数的复杂度)
             setOf(
                 Regex("""\[SP[0-9]*\]"""),
                 Regex("""\[OVA[0-9]*\]"""),

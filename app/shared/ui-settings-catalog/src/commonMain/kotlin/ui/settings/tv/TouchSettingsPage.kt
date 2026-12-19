@@ -52,6 +52,7 @@ import me.him188.ani.app.ui.settings.tabs.media.SelectionBar
 import me.him188.ani.app.ui.settings.tabs.media.rememberMediaSourceSettingsSection
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -171,6 +172,11 @@ internal fun rememberTvText(text: TvText): String = when (text) {
     is TvText.Res -> {
         val args = text.args.map { if (it is TvText) rememberTvText(it) else it }
         stringResource(TouchSettingsTextOverrides[text.res] ?: text.res, *args.toTypedArray())
+    }
+
+    is TvText.Plural -> {
+        val args = text.args.map { if (it is TvText) rememberTvText(it) else it }
+        pluralStringResource(text.res, text.quantity, *args.toTypedArray())
     }
 
     is TvText.Join -> text.parts.map { rememberTvText(it) }.joinToString(text.separator)

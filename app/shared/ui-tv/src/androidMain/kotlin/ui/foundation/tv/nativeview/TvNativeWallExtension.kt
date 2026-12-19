@@ -62,12 +62,21 @@ interface TvNativeWallExtension : TvGridPageExtension {
      * 返回 true —— 不然墙先把焦点落到第一张卡上, 记着的那一下再来就抢不过 (或抢回来时卡已经报过聚焦).
      */
     fun onEntryFocus(wall: TvNativeWallHost): Boolean = false
+
+    /**
+     * hero 态里要画的都画过了 (订阅详情的剧集列表给了内容、排好画过一帧): 墙不动的 hero 态里海报与扩展口的内容等它齐了再一起淡开
+     * (现建的一页不先露出半截, 见 TvNativeGridPageView.heroContentShown); 齐了调 [TvNativeWallHost.heroContentChanged].
+     */
+    fun heroContentReady(wall: TvNativeWallHost): Boolean = true
 }
 
 /** 墙给扩展的那一面: 几何 (px, 墙的坐标)、hero 态、焦点. */
 interface TvNativeWallHost {
     /** 页面左缘 (侧边栏底下那一截的宽). */
     val pageLeftPx: Int
+
+    /** 扩展口要画的齐了 (见 [TvNativeWallExtension.heroContentReady]): 等着它的墙再看一眼能不能淡开 */
+    fun heroContentChanged() {}
     val pageWidthPx: Int
     val pageHeightPx: Int
 
@@ -84,7 +93,7 @@ interface TvNativeWallHost {
     /** 点开进详情页时页面的顶栏 (标签行、搜索栏) 跟着卡片淡没了多少 (0..1). */
     val chromeFade: Float get() = 0f
 
-    /** 聚焦卡的 hero 内容此刻显示到什么程度 (0..1, 同 hero 文字那一层; 显示的是别的内容时为 0, 如探索页的轮播). */
+    /** 聚焦卡的 hero 内容此刻显示到什么程度 (0..1, 同 hero 文字那一层; 显示的是别的内容时为 0, 如探索页的轮播; 点开进详情页时跟着淡没). */
     val heroShown: Float
 
     /** 焦点送回聚焦的那张卡 (hero 态里就是 hero 那张); 没有卡时 false. */
@@ -95,6 +104,12 @@ interface TvNativeWallHost {
 
     /** 焦点不在卡上时聚焦的那张卡仍画成聚焦态 ([hold] = false 放开; 卡重新拿到焦点时自然接上). */
     fun holdCardLook(hold: Boolean)
+
+    /**
+     * 墙不动、换成一张海报的 hero 态 (见 TvNativeGridPageView.heroPosterTopPx) 里换到上一张 / 下一张 ([direction] −1 / +1): 只换海报,
+     * 墙不动 (退出时再挪过去), 页面照聚焦换卡那样换内容; 焦点留在扩展里. 不是这种 hero 态、或两头没有可换的返回 false.
+     */
+    fun flipHero(direction: Int): Boolean
 }
 
 /** 一面墙挂着的扩展: 两种墙共用的簿记 (加视图、转发各回调、记焦点在哪个扩展里). */
@@ -128,6 +143,9 @@ internal class TvNativeWallExtensions(private val wall: ViewGroup, private val h
     fun layout() = items.forEach { it.onLayout(host) }
 
     fun frame() = items.forEach { it.onFrame(host) }
+
+    /** 各扩展 hero 态里要画的都画过了 (见 [TvNativeWallExtension.heroContentReady]) */
+    fun heroContentReady(): Boolean = items.all { it.heroContentReady(host) }
 
     fun heroActiveChanged(active: Boolean) = items.forEach { it.onHeroActiveChanged(host, active) }
 

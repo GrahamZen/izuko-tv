@@ -21,6 +21,7 @@ import me.him188.ani.app.platform.ChoiceSwitch
 import me.him188.ani.app.platform.DevSwitch
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.NumberSwitch
+import me.him188.ani.app.platform.TextSwitch
 import me.him188.ani.app.platform.ToggleSwitch
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.ui.lang.Lang
@@ -79,6 +80,11 @@ internal object RemoteDebugSettings {
                 put("min", switch.min)
                 put("max", switch.max)
                 put("step", "any")
+            }
+
+            is TextSwitch -> {
+                put("editor", "text")
+                put("value", switch.value)
             }
 
             is ChoiceSwitch -> {

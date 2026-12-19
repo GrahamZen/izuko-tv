@@ -87,6 +87,14 @@ internal class TorrentSessionWaiters {
     }
 
     /**
+     * 只拿种子信息开的会话 [session] (长按列文件、丢没有记录取着的文件) 用完了 (见 withTorrentInfoSession): 没有缓存在等 [key] 这个种子时关掉 (有文件开着的不关, 见 [TorrentSession.closeIfNotInUse]).
+     * 在锁里关: 同一时刻开始等这个种子的缓存 ([begin]) 要么先登记上 (这里不关), 要么等它关完再开会话, 不会拿到一个正在关的会话
+     */
+    suspend fun closeIfNoneWaiting(key: String, session: TorrentSession) = lock.withLock {
+        if (waiting[key] == null) session.closeIfNotInUse()
+    }
+
+    /**
      * 一份缓存不再等了: 等到了种子信息或启动出错 ([abandoned] 为 false), 或还没等到就不要了 (true). 不是最后一份为 null.
      * 是最后一份时给出等的时候记下要关的文件, 而且是不要了时给出该关掉的会话 (会话还没开好时为 null, 开好时由 [sessionStarted] 告诉调用方).
      */

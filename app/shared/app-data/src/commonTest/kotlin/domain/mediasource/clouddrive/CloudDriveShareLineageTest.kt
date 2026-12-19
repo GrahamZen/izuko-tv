@@ -26,6 +26,7 @@ import me.him188.ani.utils.ktor.asScopedHttpClient
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -125,6 +126,9 @@ class CloudDriveShareLineageTest {
                 lineage,
             )
             assertTrue(continuation.continues(lineage!!, first.last()))
+            // 能列这个分享的源启用着就打得开 (不联网); 一个都没有时打不开
+            assertTrue(continuation.canOpen(lineage!!))
+            assertFalse(DriveEpisodeContinuation(test.registry, flowOf(emptyList())).canOpen(lineage!!))
             val ref = assertNotNull(service.placeholders.parseShareFile(first.first().download.uri))
             val playback = service.resolveSharePlayback(ref)
             assertEquals("https://dl.drive.test/saved1", playback.url)

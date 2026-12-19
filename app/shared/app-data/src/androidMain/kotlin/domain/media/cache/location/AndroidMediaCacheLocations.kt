@@ -22,7 +22,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -106,6 +111,15 @@ class AndroidMediaCacheLocations(
             }
         }
     }
+
+    override suspend fun selectedLocationReady(): Boolean =
+        selectedCacheLocationState(selectedLocation.first(), locations.value) == SelectedCacheLocationState.READY
+
+    // 收的时候才读 locations (第一次读要列盘), 列盘放在 IO 线程上
+    override val selectedLocationState: Flow<SelectedCacheLocationState>
+        get() = flow { emitAll(combine(selectedLocation, locations, ::selectedCacheLocationState)) }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
 
     override suspend fun locationForNewCache(): String? {
         val id = selectedLocation.first() ?: return null

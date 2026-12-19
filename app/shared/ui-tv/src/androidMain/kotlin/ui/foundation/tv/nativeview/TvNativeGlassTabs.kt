@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_GLASS_EDGE_WIDTH
@@ -43,6 +44,8 @@ import me.him188.ani.app.ui.foundation.tv.TV_GLASS_UNFOCUS_MILLIS
 import me.him188.ani.app.ui.foundation.tv.tvContentSwapAnimated
 import me.him188.ani.app.ui.foundation.tv.tvGlassColors
 import me.him188.ani.app.ui.foundation.tv.tvGlassLabelStyle
+import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
+import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import kotlin.math.max
 
 /**
@@ -52,6 +55,7 @@ import kotlin.math.max
  * 得焦按 [focusMillis] 过渡, 失焦按更短的 [unfocusMillis], 投影当场撤 (照 tvOS: 焦点离开的那个先落回去); [animated] 为 false (视觉效果的流畅档) 直接到位.
  * 签上可以跟一段小字 ([detail], 数量、日期), 没看过的东西在字的右上角画一个红点 ([dot]).
  * [pills] = 每个签各自是一枚玻璃胶囊 (新番时间表的日期: 签自己画底, 高 [barHeightPx], 签与签之间隔 [gapPx]), 不画整条胶囊.
+ * [oneHighlight] = 一排里只画一个高亮: 这一排有焦点时选中的那个不垫片、字同没选中的 (弹窗里的平签, 见 [rememberTvNativePickTabStyle]).
  */
 @Immutable
 internal data class TvNativeGlassTabStyle(
@@ -82,6 +86,7 @@ internal data class TvNativeGlassTabStyle(
     /** 触屏 (平板模式): 签不可聚焦、不画聚焦的样子, 点了换签 */
     val touch: Boolean,
     val pills: Boolean = false,
+    val oneHighlight: Boolean = false,
 )
 
 /** 当前主题、界面缩放与视觉效果档下的 [TvNativeGlassTabStyle]; 红点用 [dot] (默认主题的 error 色). */
@@ -126,14 +131,56 @@ internal fun rememberTvNativeGlassTabStyle(dot: Color = MaterialTheme.colorSchem
     }
 }
 
-/** 标签栏上的一个签: 键 [id]、字 [label]、跟在后面的小字 [detail] (数量、日期)、有没看过的 ([fresh], 选中的不画红点). */
-@Immutable
-internal data class TvNativeGlassTab(
-    val id: String,
-    val label: String,
-    val detail: String? = null,
-    val fresh: Boolean = false,
-)
+/**
+ * 弹窗里的平签 (版本列表的类别这类一排筛选): 没有整条底与描边、不放大、不投影、不做过渡; 聚焦铺主题色实底 ([aniFocusContainerColor]),
+ * 这一排没焦点时选着的那个铺 secondaryContainer, 其余不铺底、字淡一档 ([TV_NATIVE_PICK_TAB_IDLE_ALPHA]); 这一排有焦点时只画聚焦的那个
+ * ([TvNativeGlassTabStyle.oneHighlight]). 字 titleSmall 中粗, 后面小字写个数. 版本列表、批量勾选、同系列列表的签都是它.
+ */
+@Composable
+internal fun rememberTvNativePickTabStyle(): TvNativeGlassTabStyle {
+    val density = LocalDensity.current
+    val typography: Typography = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    val touch = LocalTvTouchInputEnabled.current
+    val focusBg = aniFocusContainerColor()
+    val focusFg = aniFocusContentColor()
+    return remember(density, typography, colors, touch, focusBg, focusFg) {
+        with(density) {
+            val onSurface = colors.onSurface
+            TvNativeGlassTabStyle(
+                label = typography.titleSmall.copy(fontWeight = FontWeight.Medium).toTvNativeTextStyle(density, onSurface),
+                detail = typography.labelMedium.toTvNativeTextStyle(density, onSurface),
+                barHeightPx = 0,
+                barPaddingPx = 0,
+                gapPx = 6.dp.roundToPx(),
+                paddingHPx = 14.dp.roundToPx(),
+                paddingVPx = 5.dp.roundToPx(),
+                detailGapPx = 6.dp.roundToPx(),
+                edgePx = 0f,
+                dotPx = TV_GLASS_TAB_DOT_SIZE.roundToPx(),
+                dotOffsetPx = TV_GLASS_TAB_DOT_OFFSET.roundToPx(),
+                fill = 0,
+                edge = 0,
+                idleContent = onSurface.copy(alpha = TV_NATIVE_PICK_TAB_IDLE_ALPHA).toArgb(),
+                selectedPlatter = colors.secondaryContainer.toArgb(),
+                selectedContent = colors.onSecondaryContainer.toArgb(),
+                focusedPlatter = focusBg.toArgb(),
+                focusedContent = focusFg.toArgb(),
+                dot = colors.error.toArgb(),
+                focusScale = 1f,
+                focusElevationPx = 0f,
+                focusMillis = 0L,
+                unfocusMillis = 0L,
+                animated = false,
+                touch = touch,
+                oneHighlight = true,
+            )
+        }
+    }
+}
+
+/** 平签没聚焦、没选着时的字 (同弹窗里别的次要字). */
+internal const val TV_NATIVE_PICK_TAB_IDLE_ALPHA = 0.7f
 
 /**
  * 一个签 (见 [TvNativeGlassTabStyle]). 电视上可以聚焦, 方向键由装它的页面视图判 (见 [TvNativeGlassTabBar]); 触屏上不可聚焦、点了换签.
@@ -149,6 +196,18 @@ internal class TvNativeGlassTabView(context: Context, private var style: TvNativ
     private val rect = RectF()
     private val edgeRect = RectF()
     private var selectedTab = false
+
+    /** 所在那一排有焦点 (见 [TvNativeGlassTabStyle.oneHighlight]); 由 [TvNativeGlassTabBar] 设 */
+    internal var barFocused = false
+        set(value) {
+            if (field == value) return
+            field = value
+            applyColors()
+            invalidate()
+        }
+
+    /** 画成选中的样子: 选中的, 且不是「一排只画一个高亮」里这一排正有焦点 */
+    private fun selectedLook(): Boolean = selectedTab && !(style.oneHighlight && barFocused)
 
     /** 聚焦的程度 (0..1): 片、字色与放大都跟它走 */
     private var lift = 0f
@@ -196,6 +255,8 @@ internal class TvNativeGlassTabView(context: Context, private var style: TvNativ
         detail.visibility = if (tab.detail.isNullOrEmpty()) GONE else VISIBLE
         if (old?.label != tab.label || old.detail != tab.detail) requestLayout()
         selectedTab = selected
+        // 控制台读屏 (api/debug/ui) 照它认选中的签
+        isSelected = selected
         applyColors()
         invalidate()
     }
@@ -240,7 +301,7 @@ internal class TvNativeGlassTabView(context: Context, private var style: TvNativ
     }
 
     private fun applyColors() {
-        val base = if (selectedTab) style.selectedContent else style.idleContent
+        val base = if (selectedLook()) style.selectedContent else style.idleContent
         val color = tvNativeLerpColor(base, style.focusedContent, lift)
         label.setTextColor(color)
         detail.setTextColor(tvNativeWithAlpha(color, TV_GLASS_TAB_DETAIL_ALPHA))
@@ -294,7 +355,7 @@ internal class TvNativeGlassTabView(context: Context, private var style: TvNativ
             }
         }
         // 选中片只在没聚焦时露出, 与聚焦片交叉淡入淡出 (两层各自只动透明度: 从「没有片」淡入不经过半透明的黑)
-        val selectLayer = if (selectedTab) 1f - lift else 0f
+        val selectLayer = if (selectedLook()) 1f - lift else 0f
         if (selectLayer > 0f) {
             paint.color = tvNativeWithAlpha(s.selectedPlatter, selectLayer)
             canvas.drawRoundRect(rect, radius, radius, paint)
@@ -374,7 +435,10 @@ internal class TvNativeGlassTabBar(context: Context, style: TvNativeGlassTabStyl
                 handler(index)
                 true
             }
-            view.setOnFocusChangeListener { _, focused -> onTabFocusChanged?.invoke(index, focused) }
+            view.setOnFocusChangeListener { _, focused ->
+                syncBarFocused()
+                onTabFocusChanged?.invoke(index, focused)
+            }
             view.covered = covered
             views += view
             addView(view)
@@ -382,6 +446,12 @@ internal class TvNativeGlassTabBar(context: Context, style: TvNativeGlassTabStyl
         this.tabs = tabs
         selectedIndex = selected
         tabs.forEachIndexed { i, tab -> views[i].bind(tab, i == selected, style) }
+    }
+
+    /** 各个签记下这一排有没有焦点 (见 [TvNativeGlassTabStyle.oneHighlight]) */
+    private fun syncBarFocused() {
+        val focused = views.any { it.isFocused }
+        views.forEach { it.barFocused = focused }
     }
 
     /** 只换选中的那一个 (聚焦即选中时每移一格调一次; 不重绑字). */

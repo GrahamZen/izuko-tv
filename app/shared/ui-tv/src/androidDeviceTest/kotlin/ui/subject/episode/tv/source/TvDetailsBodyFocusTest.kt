@@ -66,7 +66,7 @@ class TvDetailsBodyFocusTest {
                             fields = if (item == 0) TALL_FIELDS else emptyList(),
                             note = "",
                             buttons = buttonsOf(item),
-                            onNavigate = { item = (item + it).coerceIn(0, ITEMS.lastIndex) },
+                            onNavigate = { delta, _ -> item = (item + delta).coerceIn(0, ITEMS.lastIndex) },
                             modifier = Modifier.onSizeChanged { bodyHeight = it.height },
                         )
                     }

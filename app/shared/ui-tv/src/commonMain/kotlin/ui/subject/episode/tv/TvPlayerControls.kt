@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.diagnostics.TraceSection
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.TvZoomedImageOverlay
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
@@ -211,6 +212,8 @@ import org.openani.mediamp.features.audioTracks
 import org.openani.mediamp.features.subtitleTracks
 import kotlin.math.roundToInt
 import kotlin.time.Duration
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 // ---- 布局调参 ----
 
@@ -1856,13 +1859,16 @@ private fun TvPlayerCollectionButton(
         val rewatch = rememberTvSubjectRewatch(vm.subjectId)
         val scope = rememberCoroutineScope()
         val toaster = LocalToaster.current
+        val hereFlow = LocalTvSubscribeFlow.current
         EditCollectionTypeDropDown(
             currentType = presentation.selfCollectionType.takeUnless { rewatch.rewatching },
             expanded = dropdownExpanded,
             onDismissRequest = { dropdownExpanded = false },
             onClick = {
-                scope.launch { state.setSelfCollectionType(it.type)?.let(toaster::showLoadError) }
+                scope.launch { hereFlow.changeCollectionHere(vm.subjectId, "", toaster) { state.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
             },
+            // 第一项「订阅 / 取消订阅」, 同长按海报与详情页的收藏菜单 (番名订阅时从本地条目读)
+            leadingItems = { TvSubscribeMenuItem(vm.subjectId, null, onDismissRequest = { dropdownExpanded = false }) },
             trailingItems = {
                 TvRewatchMenuItem(rewatch, presentation.selfCollectionType, onDismissRequest = { dropdownExpanded = false })
             },

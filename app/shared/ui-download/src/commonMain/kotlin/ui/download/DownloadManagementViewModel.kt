@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.download
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,9 +28,11 @@ import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.media.download.DownloadOperation
 import me.him188.ani.app.domain.media.download.DownloadOperations
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.download.supervisor.DownloadProblem
 import me.him188.ani.app.ui.download.components.DownloadItem
 import me.him188.ani.app.ui.download.components.SubjectDownloadGroup
 import me.him188.ani.app.ui.download.components.toDownloadItem
+import me.him188.ani.app.ui.download.components.toItemProblem
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsPresenter
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsPresenterFactory
 import me.him188.ani.app.ui.foundation.AbstractViewModel
@@ -40,6 +43,7 @@ import me.him188.ani.utils.coroutines.sampleWithInitial
  * 全局下载管理页面: 所有存储中的下载按条目分组展示.
  *
  * @param coroutineContext [backgroundScope] 的额外 context, 测试时传入测试调度器.
+ * @param problems 各份下载 (按 cacheId) 的问题 (见 DownloadSupervisor.problems); 不给时都没有
  */
 class DownloadManagementViewModel(
     downloadManager: MediaDownloadManager,
@@ -48,6 +52,7 @@ class DownloadManagementViewModel(
     operations: DownloadOperations,
     private val presenters: SubjectDownloadsPresenterFactory,
     coroutineContext: CoroutineContext = EmptyCoroutineContext,
+    problems: Flow<Map<String, DownloadProblem>> = flowOf(emptyMap()),
 ) : AbstractViewModel(coroutineContext) {
     private val operationRunner = DownloadOperationRunner(operations, backgroundScope)
 
@@ -92,13 +97,13 @@ class DownloadManagementViewModel(
         }
     private val overallStats = downloadManager.overallStats.sampleWithInitial(1.seconds)
 
-    val uiState = combine(downloads, subjectMetadata, histories.flow, overallStats) { downloads, metadata, histories, stats ->
+    val uiState = combine(downloads, subjectMetadata, histories.flow, overallStats, problems) { downloads, metadata, histories, stats, problems ->
         val historyByEpisode = histories.associateBy { it.episodeId }
         val groups = downloads.groupBy { it.metadata.subjectId.toIntOrNull() ?: 0 }.map { (subjectId, snapshots) ->
             val subject = metadata[subjectId]
             val entries = snapshots.map { snapshot ->
                 val history = snapshot.metadata.episodeId.toIntOrNull()?.let { historyByEpisode[it] }
-                snapshot.toDownloadItem(subject?.type, history)
+                snapshot.toDownloadItem(subject?.type, history, problems[snapshot.id]?.toItemProblem())
             }
             SubjectDownloadGroup(
                 subjectId = subjectId,

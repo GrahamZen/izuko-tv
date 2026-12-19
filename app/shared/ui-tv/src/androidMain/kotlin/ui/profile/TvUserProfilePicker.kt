@@ -139,6 +139,7 @@ import me.him188.ani.app.platform.ProfileSwitchFrame
 import me.him188.ani.app.platform.ProfileSwitchFrameDrawable
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
+import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.TvFocusScope
@@ -1114,7 +1115,7 @@ internal fun ProfileDialogSurface(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.(focus: TvFocusScope) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AniDialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val focus = rememberTvFocusScope()
         Surface(
             Modifier.width(DIALOG_WIDTH).tvOverlayWindowKeys(onDismissRequest),

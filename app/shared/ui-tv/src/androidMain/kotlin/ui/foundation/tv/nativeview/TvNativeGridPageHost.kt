@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -75,17 +74,6 @@ import me.him188.ani.app.ui.subject.details.layout.tvRememberTouchBlurredBackdro
 /** 安卓上画面就是原生视图. */
 internal val TvNativeGridPageState.view: TvNativeGridPageView? get() = surface as? TvNativeGridPageView
 
-/**
- * 安卓上一组一行的内容 ([TvNativeGridPageRows]) 的卡片、几何 (从页顶算) 与组标题.
- */
-@Immutable
-internal class TvNativeGridPageRowsSpec(
-    override val key: Int,
-    val style: TvNativeWallStyle,
-    val metrics: TvNativeExploreMetrics,
-    val headerStyle: TvNativeTextStyle,
-) : TvNativeGridPageRows
-
 @Composable
 internal actual fun <T : Any> TvNativeGridPageHostContent(
     state: TvNativeGridPageState,
@@ -114,9 +102,9 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     columnSpacing: Dp,
     cardHeight: Dp?,
     labelVibrancy: Boolean,
-    rows: TvNativeGridPageRows?,
+    countBadge: Boolean,
     extensions: List<TvGridPageExtension>,
-    heroSingleCard: Boolean,
+    heroPosterTop: Dp?,
     emptyContent: @Composable BoxScope.() -> Unit,
 ) {
     val sketch = LocalSketch.current
@@ -127,13 +115,14 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     val windowSize = LocalWindowInfo.current.containerSize
     // 触屏上 (平板) hero 态用平板版画法 (见 TvPadHeroGeometry)
     val padHero = heroEnabled && touchInput
+    val posterTopPx = heroPosterTop?.let { with(density) { it.roundToPx() } }
     // hero 态在整页底下铺模糊背景, 按确定对焦变清晰再进详情页 (设置里的开关, 见 TvNativeGridPageView.heroBlur; 平板版画法一直铺);
     // 没有 hero 态的新番时间表不管它
     val heroBlur = heroEnabled && (padHero || LocalThemeSettings.current.tvWallBackdropBlur != TvBackdropBlurLevel.None)
     // 新番时间表的模糊背景恒铺, 海报墙选了不模糊时按中 (见 ThemeSettings.tvScheduleBlurLevel); 开着 hero 模糊时两者同一档
     val blurSpec = tvBackdropBlurSpec(LocalThemeSettings.current.tvScheduleBlurLevel)
     // 铺着模糊背景时卡片的字也照 vibrancy 画 (深色主题, 见 TvNativeWallStyle.labelVibrancy)
-    val style = rememberTvNativeWallStyle(cardWidth, metrics.grid.columns, badge, columnSpacing, cardHeight, labelVibrancy || heroBlur)
+    val style = rememberTvNativeWallStyle(cardWidth, metrics.grid.columns, badge, columnSpacing, cardHeight, labelVibrancy || heroBlur, countBadge)
     val textStyle = rememberTvNativeHeroTextStyle(titleMaxLines = 2, lineSpacing = 8.dp)
     val visualEffects = LocalThemeSettings.current.visualEffects
     // 「海报上按确定」(见 TvPosterConfirmAction): 直接播放时按确定当场交给页面播 (新番时间表不先对焦)
@@ -173,6 +162,18 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
                     if (landingIndex >= 0) view.holdLandingLook(landingIndex)
                     view.heroText.onShownSubjectChanged = { state.titleSubjectId = it }
                     extensions.forEach { if (it is TvNativeWallExtension) view.addExtension(it) }
+                    // 返回本页时存着的 hero 态当场套上, 不等下面的 LaunchedEffect: 重建的这一帧网格排出来、进页送焦落到卡上就会按视图记一次状态
+                    // (capture), 视图还没进 hero 态的话存着的就被盖成 false, 再也恢复不了
+                    view.heroEnabled = heroEnabled
+                    view.heroPosterTopPx = posterTopPx
+                    // 进 hero 态之前先定好铺不铺模糊背景与过渡档 (下面 update 里照常再设): 海报与右边的要等模糊背景露出来再淡开
+                    // (见 TvNativeGridPageView.blurShown), 这时还按默认的没铺模糊背景算就当场露出来, 先于背景闪一下
+                    view.heroBlur = heroBlur
+                    view.transitions = visualEffects.transitions
+                    if (heroEnabled && state.heroActive) {
+                        view.setHeroActive(true, animated = false)
+                        state.heroAbove = view.heroAbove
+                    }
                     state.surface = view
                 }
             },
@@ -203,6 +204,11 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
 
                     override fun onHeroActiveChanged(active: Boolean) {
                         state.heroActive = active
+                    }
+
+                    override fun onHeroAboveChanged(above: Float) {
+                        // 跟着墙淡的部件与墙同一帧变: 写完当场派发
+                        if (state.heroAbove != above) tvNativeWriteSnapshot { state.heroAbove = above }
                     }
 
                     override fun onToneChanged(tone: Float) {
@@ -243,7 +249,7 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
                 }
                 view.onBindCard = { index -> currentOnBind(index) }
                 view.heroEnabled = heroEnabled
-                view.heroSingleCard = heroSingleCard
+                view.heroPosterTopPx = posterTopPx
                 view.onTouchSwipe = if (touchInput && callbacks.onSwipe != null) { delta -> currentCallbacks.onSwipe?.invoke(delta) } else null
                 view.touchInput = touchInput
                 view.confirmFocusesWall = !(posterConfirm == TvPosterConfirmAction.Play && callbacks.onCardPlay != null)
@@ -305,17 +311,10 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     val view = state.view
     SideEffect {
         if (view != null) {
-            // 一组一行的内容: 建出来 (样式与几何跟着换), 交给页面接数据
-            val rowsView = (rows as TvNativeGridPageRowsSpec?)?.let { view.ensureRows(it.style, it.metrics, it.headerStyle) }
-            if (state.rows !== rowsView) state.rows = rowsView
             val previous = view.currentKey as? Int
             val direction = if (previous == null || previous == gridKey) 0 else slideDirection(previous, gridKey)
-            if (rows != null && gridKey == rows.key) {
-                view.showRows(gridKey, direction, animated = visualEffects.transitions)
-            } else {
-                view.showGrid(gridKey, direction, animated = visualEffects.transitions)
-                view.setCards(gridKey, shownCards)
-            }
+            view.showGrid(gridKey, direction, animated = visualEffects.transitions)
+            view.setCards(gridKey, shownCards)
             shownSource?.let { view.setSource(it) }
         }
     }

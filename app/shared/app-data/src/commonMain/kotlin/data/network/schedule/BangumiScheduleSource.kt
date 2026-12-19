@@ -43,6 +43,7 @@ import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 /**
@@ -219,29 +220,43 @@ class BangumiScheduleSource(
     }
 
     /**
+     * 配信站点比电视首播早多久 ([BangumiDataItem.streamLead]); 不在 bangumi-data 里的为 0.
+     *
+     * [firstAirDate] 同 [recurrenceOf].
+     */
+    suspend fun streamLeadOf(subjectId: Int, firstAirDate: String?): Duration {
+        cached { it.streamLeads[subjectId] }?.let { return it.milliseconds }
+        val month = firstAirDate?.toYearMonthOrNull() ?: return Duration.ZERO
+        loadBangumiDataMonth(month)
+        return store.data.first().streamLeads[subjectId]?.milliseconds ?: Duration.ZERO
+    }
+
+    /**
      * 把 bangumi-data 一个月的文件读进缓存. 月文件不大 (季度首月 ~150 KB, 其余几 KB),
      * 而且几乎不变, 所以 TTL 给得很长.
      */
     private suspend fun loadBangumiDataMonth(month: YearMonth) {
         val key = month.key
-        cached { cache -> cache.bangumiDataMonths[key]?.takeIf { !it.isStale(BANGUMI_DATA_TTL) } }?.let { return }
+        cached { cache -> cache.bangumiDataMonths[key]?.takeIf { !it.isStale(BANGUMI_DATA_TTL) && key in cache.streamLeadMonths } }?.let { return }
 
         // jsDelivr 各节点与 raw 依次试 (原来只有一个节点, 它不通时整月的放送时刻都没有)
         val items = RemoteFetch.firstSuccessful("bangumi-data $key", month.bangumiDataUrls(), { client }) { body ->
             runCatching { json.decodeFromString(ListSerializer(BangumiDataItem.serializer()), body) }.getOrNull()
         }?.value ?: return
 
-        val rules = buildMap {
-            for (item in items) {
-                val id = item.sites.firstOrNull { it.site == "bangumi" }?.id?.toIntOrNull() ?: continue
-                val rule = item.broadcast?.toBroadcastRuleOrNull() ?: continue
-                put(id, rule)
-            }
+        val rules = HashMap<Int, BroadcastRule>()
+        val leads = HashMap<Int, Long>()
+        for (item in items) {
+            val id = item.sites.firstOrNull { it.site == "bangumi" }?.id?.toIntOrNull() ?: continue
+            leads[id] = item.streamLead().inWholeMilliseconds
+            rules[id] = item.broadcast?.toBroadcastRuleOrNull() ?: continue
         }
-        logger.info { "Loaded ${rules.size} broadcast rules from bangumi-data $key" }
+        logger.info { "Loaded ${rules.size} broadcast rules from bangumi-data $key, ${leads.count { it.value > 0 }} streamed earlier than TV" }
         update {
             it.copy(
                 broadcastRules = it.broadcastRules + rules,
+                streamLeads = it.streamLeads + leads,
+                streamLeadMonths = it.streamLeadMonths + key,
                 bangumiDataMonths = it.bangumiDataMonths + (key to currentTimeMillis()),
             )
         }
@@ -286,6 +301,10 @@ data class AnimeScheduleCache(
     val broadcastRules: Map<Int, BroadcastRule> = emptyMap(),
     /** bangumi-data 已经读过的月份 -> 读取时间, 键是 `"2026-07"`. */
     val bangumiDataMonths: Map<String, Long> = emptyMap(),
+    /** 条目 -> 配信站点比电视首播早多少毫秒 ([BangumiDataItem.streamLead]); 没有更早的站点为 0. */
+    val streamLeads: Map<Int, Long> = emptyMap(),
+    /** 已经记了 [streamLeads] 的月份. 只有 [bangumiDataMonths] 的月份是早先的版本读的, 没记领先量, 要再读一次. */
+    val streamLeadMonths: Set<String> = emptySet(),
 ) {
     companion object {
         val Empty = AnimeScheduleCache()
@@ -377,12 +396,15 @@ internal fun Double.toSortString(): String =
 
 @Serializable
 internal class BangumiDataItem(
+    /** 电视首播时刻 (ISO 8601) */
+    val begin: String? = null,
     val broadcast: String? = null,
     val sites: List<BangumiDataSite> = emptyList(),
 )
 
+/** @property begin 这个站点开始配信的时刻 (ISO 8601); 资料站、资源站没有 */
 @Serializable
-internal class BangumiDataSite(val site: String = "", val id: String = "")
+internal class BangumiDataSite(val site: String = "", val id: String = "", val begin: String? = null)
 
 // endregion
 

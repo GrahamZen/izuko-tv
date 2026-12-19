@@ -244,7 +244,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `360070_Xrip_Mirai_Nikki_BDrip_Vol_01_09_1080P_x264_10bit_flac`() {
     kotlin.run {
     val r = parse("【Xrip】[未來日記][Mirai Nikki][BDrip][Vol.01_09][1080P][x264_10bit_flac]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(null, r.subtitleKind)
@@ -470,7 +470,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `306036_Mirai_Nikki_BDRIP_Vol_1_9_BIG5_GB_720P_MKV`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.1-9][BIG5_GB][720P_MKV][全集]（附特典）")
-    assertEquals("01..09", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("720P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -481,7 +481,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `272715_Mirai_Nikki_BDRIP_Vol_1_9_BIG5_GB_1080P_MKV`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.1-9][BIG5_GB][1080P_MKV][全集]（附特典）")
-    assertEquals("01..09", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -547,7 +547,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `262990_Mirai_Nikki_BDRIP_Vol_7_BIG5_GB_1080P_MKV_OST`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.7][BIG5_GB][1080P_MKV]（附OST特典）")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -558,7 +558,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `262989_Mirai_Nikki_BDRIP_Vol_6_BIG5_GB_1080P_MKV_OST`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.6][BIG5_GB][1080P_MKV]（附OST特典）")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -569,7 +569,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `262988_Mirai_Nikki_BDRIP_Vol_5_BIG5_GB_1080P_MKV_OST`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.5][BIG5_GB][1080P_MKV]（附OST特典）")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -580,7 +580,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `262987_Mirai_Nikki_BDRIP_Vol_4_BIG5_GB_1080P_MKV_OST`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.4][BIG5_GB][1080P_MKV]（附OST特典）")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -591,7 +591,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `261984_ReinForce_Mirai_Nikki___Vol_6_BDRip_1920x1080_x264_FLAC`() {
     kotlin.run {
     val r = parse("[ReinForce] 未来日记 Mirai Nikki - Vol.6 (BDRip 1920x1080 x264 FLAC)")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(null, r.subtitleKind)
@@ -1064,7 +1064,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `250662_Mirai_Nikki_BDRIP_Vol_3_BIG5_GB_1080P_MKV_OST`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.3][BIG5_GB][1080P_MKV]（附OST特典）")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -1075,7 +1075,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `250661_Mirai_Nikki_BDRIP_Vol_2_BIG5_GB_1080P_MKV_OST`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.2][BIG5_GB][1080P_MKV]（附OST特典）")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -1086,7 +1086,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `250660_Mirai_Nikki_BDRIP_Vol_1_BIG5_GB_1080P_MKV_OST`() {
     kotlin.run {
     val r = parse("【四魂制作组】[Mirai Nikki 未来日记][BDRIP][Vol.1][BIG5_GB][1080P_MKV]（附OST特典）")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.CLOSED, r.subtitleKind)
@@ -1152,7 +1152,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `250353_Drei_Raws_Mirai_Nikki_Vol_3_Vol_4_BDRip_1920x1080_AVC_Hi10p_FLACx2`() {
     kotlin.run {
     val r = parse("[Drei-Raws][未来日记_Mirai_Nikki][Vol.3-Vol.4][BDRip][1920x1080][AVC_Hi10p_FLACx2]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(null, r.subtitleKind)
@@ -3121,7 +3121,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `242233_Drei_Raws_Mirai_Nikki_Vol_1_Vol_2_BDRip_1920x1080_AVC_Hi10p_FLACx2`() {
     kotlin.run {
     val r = parse("[Drei-Raws][未来日记_Mirai_Nikki][Vol.1-Vol.2][BDRip][1920x1080][AVC_Hi10p_FLACx2]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(null, r.subtitleKind)
@@ -4398,7 +4398,7 @@ public class PatternTitleParserTest未来日记 : PatternBasedTitleParserTestSui
   public fun `237726_Dymy_ANK_Mirai_Nikki_BDrip_1080P_Vol_1_Hi10p`() {
     kotlin.run {
     val r = parse("【Dymy字幕組&ANK壓片組】[Mirai_Nikki_未來日記][BDrip][1080P][Vol.1][Hi10p][簡繁外掛]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS, CHT, JPN", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EXTERNAL_DISCOVER, r.subtitleKind)

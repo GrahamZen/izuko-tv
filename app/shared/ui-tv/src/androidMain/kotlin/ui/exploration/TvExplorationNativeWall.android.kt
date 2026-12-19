@@ -82,6 +82,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_schedule
 import me.him188.ani.app.ui.lang.exploration_tv_watch_now
 import me.him188.ani.app.ui.subject.details.layout.tvRememberTouchBlurredBackdrop
+import me.him188.ani.app.ui.subject.details.sections.EPISODE_CARD_CORNER
 import org.jetbrains.compose.resources.stringResource
 
 /** 安卓上画面就是原生视图. */
@@ -134,6 +135,19 @@ internal actual fun TvExplorationNativeWall(
         labelVibrancy = heroBlur,
         countBadge = true,
         fixedAnchor = fixedAnchor,
+    )
+    // 继续观看的横版卡 (订阅的下一集剧照, 见 TvNativeExploreItem.Row.wide 与 tvExploreWideCardSize); 那一行的行高在几何里 (wideRowPx).
+    // 聚焦放大同竖海报的倍数: 邻卡不放大, 聚焦那张每边伸进列距约 12 dp, 碰不到邻卡 (列距 20 dp; tvOS 也只放大进卡与卡之间的空隙).
+    // 圆角同详情页选集卡 (都是分集剧照), 不跟竖海报
+    val wideCard = tvExploreWideCardSize(cardWidth, metrics.columns, TvFocusRing.Gap * LocalTvPosterWallScale.current)
+    val wideStyle = rememberTvNativeWallStyle(
+        wideCard.width,
+        tvExploreWideColumns(metrics.columns),
+        columnSpacing = if (fixedAnchor) TV_EXPLORE_FIXED_ANCHOR_COLUMN_SPACING else TV_POSTER_WALL_COLUMN_SPACING,
+        cardHeight = wideCard.height,
+        labelVibrancy = heroBlur,
+        fixedAnchor = fixedAnchor,
+        corner = EPISODE_CARD_CORNER,
     )
     val ringStyle = rememberTvNativeAnchorRingStyle(style)
     val textStyle = rememberTvNativeHeroTextStyle(titleMaxLines = 1, lineSpacing = 10.dp)
@@ -241,7 +255,7 @@ internal actual fun TvExplorationNativeWall(
                     wb.coverHeightPx = style.coverHeightPx
                     wb.crossfade = visualEffects.transitions
                 }
-                view.update(style, metrics, textStyle, buttonStyle)
+                view.update(style, metrics, textStyle, buttonStyle, wideStyle)
                 // 平板版画法的按钮只有字
                 view.setButtons(watchNow, playIcon.takeUnless { padHero }, schedule, scheduleIcon.takeUnless { padHero })
                 view.setItems(items)

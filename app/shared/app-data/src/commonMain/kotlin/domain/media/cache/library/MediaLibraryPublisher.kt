@@ -91,6 +91,8 @@ class MediaLibraryPublisher(
     /** 正在把缓存搬到别的位置 (MediaCacheMover) */
     private val isMoving: () -> Boolean,
     private val freeBytes: (SystemPath) -> Long? = { it.usableSpace() },
+    /** [cache] (在 [MediaCacheStorage] 里) 取的种子里的完整路径, 记进说明文件 (见 [LibrarySidecar]); 不是 BT 缓存的为 `null` */
+    private val pathInTorrentOf: suspend (MediaCacheStorage, MediaCache) -> String? = ::recordedPathInTorrent,
 ) {
     /** 一遍发布的结果 */
     data class Result(val published: Int, val failed: Int, val skipped: Int)
@@ -227,11 +229,12 @@ class MediaLibraryPublisher(
         }
 
         val save = MediaCacheSave(withoutLocalSubtitles(cache.origin), metadata, LibraryEngineKey)
+        val pathInTorrent = pathInTorrentOf(storage, cache)
         val localSubtitles = cached.extraFiles.subtitles.filter { it.uri.startsWith(FILE_SCHEME) }
         try {
             _progress.value = Progress("${MediaLibraryLayout.displayName(metadata)} - ${MediaLibraryLayout.sortText(metadata.episodeSort)}", size, 0)
             val relativePath = withContext(Dispatchers.IO_) {
-                copyIntoLibrary(root, metadata, source, extension, localSubtitles, save) { done ->
+                copyIntoLibrary(root, metadata, source, extension, localSubtitles, save, pathInTorrent) { done ->
                     _progress.value = _progress.value?.copy(bytesDone = done)
                 }
             }
@@ -241,7 +244,7 @@ class MediaLibraryPublisher(
                 logger.info { "${cache.cacheId} was deleted while it was copied into the media library, the copy is dropped" }
                 return Outcome.NOT_CANDIDATE
             }
-            library.adopt(place, relativePath, save)
+            library.adopt(place, relativePath, save, pathInTorrent)
             logger.info { "Published ${cache.cacheId} into the media library as $relativePath" }
         } catch (e: CancellationException) {
             throw e
@@ -307,7 +310,7 @@ class MediaLibraryPublisher(
         }
 
         /**
-         * 复制进片库, 返回相对片库根目录的路径. 视频先复制到以 `.` 开头的临时名字 (扫描不认), 说明文件与字幕写好后最后改成正式的名字.
+         * 复制进片库, 返回相对片库根目录的路径. 视频先复制到以 `.` 开头的临时名字 (扫描不认), 说明文件 (连同它在种子里的路径 [pathInTorrent]) 与字幕写好后最后改成正式的名字.
          * 同一集已经有别的视频 (任何扩展名) 或它的字幕、说明文件占着这个基名时用 ` (2)`、` (3)` (见 [freeLibraryBase]).
          */
         private suspend fun copyIntoLibrary(
@@ -317,6 +320,7 @@ class MediaLibraryPublisher(
             extension: String,
             subtitles: List<Subtitle>,
             save: MediaCacheSave,
+            pathInTorrent: String?,
             onCopied: (done: Long) -> Unit,
         ): String {
             val dir = root.resolve(MediaLibraryLayout.subjectDirName(metadata))
@@ -332,7 +336,7 @@ class MediaLibraryPublisher(
                     done += bytes
                     onCopied(done)
                 }
-                writeLibrarySidecar(video, save)
+                writeLibrarySidecar(video, save, pathInTorrent)
                 subtitles.forEachIndexed { index, subtitle ->
                     val file = Path(subtitle.uri.removePrefix(FILE_SCHEME))
                     if (!SystemFileSystem.exists(file)) return@forEachIndexed

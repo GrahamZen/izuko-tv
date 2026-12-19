@@ -44,6 +44,8 @@ class DeviceMigrationExporter(
     private val appVersion: String,
     /** 某个用户的重温记录 (见 `SubjectRewatch`): 快照里重温中的番按开始时的看过算, 重温不跟去新电视. null = 不看重温 (测试). */
     private val rewatchFile: (UserProfile) -> SystemPath? = { null },
+    /** 各功能登记的数据目录里的文件怎么搬 (见 [DataFileRule]). */
+    private val fileRules: DeviceMigrationFileRules,
     /** 数据目录: 顶层的文件按 [DeviceMigrationDataFiles] 搬. null = 不搬 (测试). */
     private val dataDir: SystemPath? = null,
 ) {
@@ -79,7 +81,7 @@ class DeviceMigrationExporter(
             danmakuFilters = stores.danmakuFilters.data.first(),
             manualBrowseMemories = stores.manualBrowseMemories.data.first(),
             nsfwSubjects = stores.nsfwSubjects.data.first(),
-            files = dataDir?.let(DeviceMigrationDataFiles::deviceFiles).orEmpty(),
+            files = dataDir?.let { DeviceMigrationDataFiles.deviceFiles(it, fileRules) }.orEmpty(),
         )
     }
 
@@ -91,7 +93,7 @@ class DeviceMigrationExporter(
             scopedStores = UserProfile.SCOPED_DATASTORE_NAMES.mapNotNull { name ->
                 readScoped(profile, name)?.let { name to it }
             }.toMap(),
-            files = dataDir?.let { DeviceMigrationDataFiles.profileFiles(it, profile.id) }.orEmpty(),
+            files = dataDir?.let { DeviceMigrationDataFiles.profileFiles(it, profile.id, fileRules) }.orEmpty(),
         )
     }
 

@@ -17,7 +17,7 @@ import android.view.KeyEvent
 import android.view.View
 
 /**
- * 网格页顶上的玻璃标签栏 (如新番时间表的日期行; 样子见 [TvNativeGlassTabBar]) 挂成网格页的扩展 ([TvNativeWallExtension]):
+ * 网格页顶上的玻璃标签栏 (追番页的分类、订阅页的格、新番时间表的日期行; 样子见 [TvNativeGlassTabBar]) 挂成网格页的扩展 ([TvNativeWallExtension]):
  * 签与网格在同一个原生根里, 方向键都在原生里判 —— 首行按上由页面直接送回选中的签, 签上按下由页面送进网格, 不经 Compose 的焦点搜索
  * (Compose 与原生之间的焦点接缝最容易出错).
  *
@@ -66,7 +66,7 @@ internal class TvNativeTabBarExtension(context: Context, style: TvNativeGlassTab
 
     var callbacks: Callbacks? = null
 
-    /** 长按做不做事 (如长按签打开排序); false 时按住同短按 */
+    /** 长按做不做事 (追番页: 排标签顺序); false 时按住同短按 */
     var longClickable: Boolean = false
 
     /** 签那一排此刻的透明度 (hero 态里、点开进详情页时跟着卡片淡没); 每帧问一次 */

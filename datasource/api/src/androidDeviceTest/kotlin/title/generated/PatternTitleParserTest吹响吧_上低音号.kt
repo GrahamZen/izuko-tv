@@ -2078,7 +2078,7 @@ public class PatternTitleParserTest吹响吧_上低音号 : PatternBasedTitlePar
     kotlin.run {
     val r =
         parse("【极影字幕社】吹响吧！上低音号-Hibike! Euphonium - Vol.1-[简体内嵌] [BDRip 1920x1080 x264 AC-3][MP4]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("CHS", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(SubtitleKind.EMBEDDED, r.subtitleKind)
@@ -2117,7 +2117,7 @@ public class PatternTitleParserTest吹响吧_上低音号 : PatternBasedTitlePar
     }
     kotlin.run {
     val r = parse("【Xrip】[吹響吧！上低音號][Sound!Euphonium][BDrip][Vol.01_07][1080P][x264_10bit_flac]")
-    assertEquals("S?", r.episodeRange.toString())
+    assertEquals("null", r.episodeRange.toString())
     assertEquals("", r.subtitleLanguages.sortedBy { it.id }.joinToString { it.id })
     assertEquals("1080P", r.resolution.toString())
     assertEquals(null, r.subtitleKind)

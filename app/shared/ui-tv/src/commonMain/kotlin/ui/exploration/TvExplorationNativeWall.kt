@@ -29,7 +29,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
-import androidx.paging.compose.LazyPagingItems
+import androidx.compose.ui.unit.DpSize
 import kotlinx.datetime.TimeZone
 import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.data.models.preference.TvExploreLayout
@@ -44,6 +44,7 @@ import me.him188.ani.app.data.models.subject.subjectInfo
 import me.him188.ani.app.data.recommendation.RecommendationGroup
 import me.him188.ani.app.data.recommendation.RecommendationGroupKind
 import me.him188.ani.app.tools.WeekFormatter
+import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvExploreSurface
 import me.him188.ani.app.ui.foundation.tv.nativeview.withNsfwCards
 import me.him188.ani.app.ui.foundation.tv.nativeview.withNsfw
@@ -84,6 +85,7 @@ import me.him188.ani.app.ui.lang.exploration_tv_next_episode
 import me.him188.ani.app.ui.lang.exploration_tv_watched_latest
 import me.him188.ani.app.ui.lang.playback_history_episode_label
 import me.him188.ani.app.ui.lang.subject_progress_updates_on
+import me.him188.ani.app.ui.lang.tv_continue_episode
 import me.him188.ani.app.ui.subject.AiringLabelState
 import me.him188.ani.app.ui.subject.collection.rememberTvProgressNow
 import me.him188.ani.app.ui.subject.collection.rememberTvProgressStrings
@@ -91,6 +93,7 @@ import me.him188.ani.app.ui.subject.collection.tvProgressCardLine
 import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
 import me.him188.ani.datasources.api.toLocalDateOrNull
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 /*
  * 探索页海报墙: 页面 (TvExplorationPage) 管数据、hero 媒体流水线、换挡规则、焦点簿记、返回键分层、导航;
@@ -219,6 +222,29 @@ private const val TV_REC_AUTO_LOAD_PLACEHOLDERS = 2
 /** 循环行 (见 TvNativeExploreItem.Row.loopPeriod) 把这一行重复多少遍: 一直按住右键也要走一分钟多才到头. */
 private const val TV_EXPLORE_LOOP_COPIES = 100
 
+/** 继续观看横版卡 (订阅的下一集剧照) 剧照的宽高比, 同详情页选集卡 */
+private const val TV_EXPLORE_WIDE_CARD_RATIO = 16f / 9f
+
+/** 继续观看横版卡大约是竖海报的几倍宽 (定一排几张, 见 [tvExploreWideColumns]) */
+private const val TV_EXPLORE_WIDE_CARD_WIDTH_SCALE = 1.5f
+
+/** 继续观看横版卡一排几张: 竖海报一排 [columns] 张 ÷ 1.5 取最近的整数 (6 张 → 4 张, 7 → 5, 5 → 3). */
+internal fun tvExploreWideColumns(columns: Int): Int =
+    (columns / TV_EXPLORE_WIDE_CARD_WIDTH_SCALE).roundToInt().coerceAtLeast(1)
+
+/**
+ * 继续观看横版卡 (订阅的下一集剧照) 的卡格宽高: 一排 [tvExploreWideColumns] 张正好铺满竖海报那一排 ([columns] 张 [cardWidth], 列距同竖海报),
+ * 两种行的左右两边对齐. 卡格四边含聚焦框的空隙 [focusGap] (卡片样式的 gapPx, 海报墙大小缩放过), 剧照是卡格减去它, 正好 16:9
+ * (同详情页的选集卡), 比竖海报矮. 照 tvOS 的网格 (一排 6 张竖版 260pt、4 张横版 410pt, 都铺满同一宽度): 1080p 默认 6 列时
+ * 横版约是竖海报的 1.58 倍宽, 一屏四张, 同 Infuse「接下来」. 卡片样式与几何里那一行的行高都按它.
+ */
+internal fun tvExploreWideCardSize(cardWidth: Dp, columns: Int, focusGap: Dp): DpSize {
+    val wideColumns = tvExploreWideColumns(columns)
+    val rowWidth = cardWidth * columns + TV_POSTER_WALL_COLUMN_SPACING * (columns - 1)
+    val width = (rowWidth - TV_POSTER_WALL_COLUMN_SPACING * (wideColumns - 1)) / wideColumns
+    return DpSize(width, (width - focusGap * 2) / TV_EXPLORE_WIDE_CARD_RATIO + focusGap * 2)
+}
+
 /** [base] 重复 [copies] 遍的只读列表 (循环行), 不另存元素. */
 private class TvLoopedCards(private val base: List<TvNativeCard?>, private val copies: Int) : AbstractList<TvNativeCard?>() {
     override val size: Int get() = base.size * copies
@@ -227,30 +253,34 @@ private class TvLoopedCards(private val base: List<TvNativeCard?>, private val c
 
 /**
  * 原生海报墙的列表项 (结构见 TvNativeExploreList.kt): hero 占位 + 继续观看 (标题 + 一行) + 各组推荐 (标题 + 行).
- * 继续观看行按分页快照给 (没到的是占位), 卡上带集数观看进度条 (见 followedCardProgress), 番名下面写追更信息、有新集的画没看几集的角标
- * (同追番页「追更」, 见 tvProgressCardLine).
+ * 继续观看行放什么见 [TvContinueWatchingRow] (没有就没有这一行). 竖海报的卡上带集数观看进度条 (见 followedCardProgress), 番名下面写放送进度、
+ * 有新集的画没看几集的角标 (见 tvProgressCardLine); 横版的 (订阅的下一集) 画那一集的剧照 ([continueImages], 取到之前空着),
+ * 番名下面写第几集 · 集名, 进度条是那一集看到哪.
  * 还能接着推荐的组 ([RecommendationGroup.extendable]) 行尾多 [TV_REC_AUTO_LOAD_PLACEHOLDERS] 张占位: 往右翻快到头时页面自动接下一批
  * (见 TvExplorationPage), 接上的新卡顶掉它们.
  * 钉死锚点版式 ([tvExploreFixedAnchor]) 下未登录时的整份推荐 ([RecommendationGroupKind.FEED], 切成定长的几行) 按右循环: 行里是这几张重复很多遍.
  */
 @Composable
 internal fun rememberTvExplorationNativeItems(
-    hasFollowed: Boolean,
-    followedItems: LazyPagingItems<FollowedSubjectInfo>,
+    continueRow: TvContinueWatchingRow,
+    continueImages: Map<Int, String>,
     recRows: List<TvRecRow>,
     recFlat: List<RecommendedSubjectInfo>,
     playHistories: List<EpisodeHistory>,
 ): List<TvNativeExploreItem> {
     val followedTitle = stringResource(Lang.exploration_continue_watching)
     val groupTitles = recRows.map { if (it.header) tvRecGroupTitle(it.group) else "" }
-    val followed: List<FollowedSubjectInfo?>? = if (hasFollowed) followedItems.itemSnapshotList else null
+    val followed: List<FollowedSubjectInfo?>? = continueRow.items.takeIf { it.isNotEmpty() }
+    val wide = continueRow.wide
+    val episodeFormat = stringResource(Lang.tv_continue_episode)
+    val episodeUnnamedFormat = stringResource(Lang.playback_history_episode_label)
     // NSFW 设为模糊时封面打码 (见 withNsfwCards; 隐藏的在数据那头已经去掉了, 见 SubjectNsfw)
     val nsfw = rememberNsfwPolicy()
     val fixedAnchor = tvExploreFixedAnchor()
     val useOriginalTitle = tvUseOriginalTitle()
     // 非中文界面: 查到过 TMDB 标题的番用它 (见 SubjectInfo.tvTitle)
     val tmdbTitles = rememberTvTmdbTitles()
-    // 继续观看各卡的追更信息 (按卡的位置): 每分钟重算, 算出来没变 (List 按内容比) 下面整份列表就不重建
+    // 继续观看各卡的放送进度 (按卡的位置): 每分钟重算, 算出来没变 (List 按内容比) 下面整份列表就不重建
     val progressStrings = rememberTvProgressStrings()
     val now = rememberTvProgressNow()
     val timeZone = remember { TimeZone.currentSystemDefault() }
@@ -258,8 +288,8 @@ internal fun rememberTvExplorationNativeItems(
         followed?.map { item -> item?.let { tvProgressCardLine(it.subjectCollectionInfo, progressStrings, now, timeZone) } }
     }
     return remember(
-        hasFollowed, followed, recRows, recFlat, playHistories, followedTitle, groupTitles,
-        nsfw.snapshot, useOriginalTitle, tmdbTitles, followedLines, fixedAnchor,
+        continueRow, continueImages, recRows, recFlat, playHistories, followedTitle, groupTitles,
+        nsfw.snapshot, useOriginalTitle, tmdbTitles, followedLines, fixedAnchor, episodeFormat, episodeUnnamedFormat,
     ) {
         val result = ArrayList<TvNativeExploreItem>()
         val loopRows = HashSet<String>()
@@ -267,19 +297,36 @@ internal fun rememberTvExplorationNativeItems(
         if (followed != null) {
             val followedCards: List<TvNativeCard?> = followed.mapIndexed { index, item: FollowedSubjectInfo? ->
                 item?.subjectInfo?.let { subject ->
-                    val line = followedLines?.getOrNull(index)
-                    TvNativeCard(
-                        imageUrl = subject.imageLarge,
-                        title = tmdbTitles[subject.subjectId] ?: subject.preferredDisplayName(useOriginalTitle),
-                        subtitle = line?.subtitle,
-                        progress = followedCardProgress(item, playHistories),
-                        subjectId = subject.subjectId,
-                        count = line?.count,
-                    )
+                    val title = tmdbTitles[subject.subjectId] ?: subject.preferredDisplayName(useOriginalTitle)
+                    val pick = continueRow.picks.getOrNull(index)
+                    if (wide && pick?.episode != null) {
+                        val episode = pick.episode
+                        val sort = episode.episodeInfo.sort.toString()
+                        val name = episode.episodeInfo.preferredDisplayName(useOriginalTitle)
+                        TvNativeCard(
+                            imageUrl = continueImages[subject.subjectId],
+                            title = title,
+                            subtitle = if (name.isBlank()) episodeUnnamedFormat.format(sort) else episodeFormat.format(sort, name),
+                            progress = pick.resume?.let { resume ->
+                                resume.durationMillis?.takeIf { it > 0 }?.let { (resume.positionMillis.toFloat() / it).coerceIn(0f, 1f) }
+                            },
+                            subjectId = subject.subjectId,
+                        )
+                    } else {
+                        val line = followedLines?.getOrNull(index)
+                        TvNativeCard(
+                            imageUrl = subject.imageLarge,
+                            title = title,
+                            subtitle = line?.subtitle,
+                            progress = followedCardProgress(item, playHistories),
+                            subjectId = subject.subjectId,
+                            count = line?.count,
+                        )
+                    }
                 }
             }
             result.add(TvNativeExploreItem.Header(TV_FOLLOWED_HEADER_KEY, followedTitle))
-            result.add(TvNativeExploreItem.Row(TV_FOLLOWED_ROW_KEY, followedCards))
+            result.add(TvNativeExploreItem.Row(TV_FOLLOWED_ROW_KEY, followedCards, wide = wide))
         }
         recRows.forEachIndexed { recRow, row ->
             if (row.header) result.add(TvNativeExploreItem.Header(tvRecHeaderKey(recRow), groupTitles[recRow]))

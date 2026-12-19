@@ -76,6 +76,14 @@ internal class TvNativeAnchorRingView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** 框套着的那种卡的外圆角 (封面圆角 + 聚焦框空隙, 宿主按聚焦行的卡片样式给); 负数 = 用 [ringStyle] 的. 横版卡与竖海报圆角不同时用它. */
+    var cardCornerPx: Float = -1f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     init {
         isFocusable = false
         isClickable = false
@@ -101,7 +109,7 @@ internal class TvNativeAnchorRingView(context: Context) : View(context) {
         if (w != builtWidth || h != builtHeight) build(s, w, h)
         val half = s.strokePx / 2f
         rect.set(half, half, w - half, h - half)
-        val r = (s.cornerPx - half).coerceAtLeast(0f)
+        val r = ((if (cardCornerPx >= 0f) cardCornerPx else s.cornerPx) - half).coerceAtLeast(0f)
         canvas.drawRoundRect(rect, r, r, paint)
     }
 

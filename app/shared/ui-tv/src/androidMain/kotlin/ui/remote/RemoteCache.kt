@@ -41,6 +41,7 @@ import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.nameCnOrName
+import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.repository.media.EpisodePreferencesRepository
 import me.him188.ani.app.data.repository.media.SelectorMediaSourceEpisodeCacheRepository
 import me.him188.ani.app.data.repository.media.rememberSearchNames
@@ -64,6 +65,8 @@ import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.awaitCompletion
 import me.him188.ani.app.domain.media.fetch.create
 import me.him188.ani.app.domain.media.fetch.createFetchFetchSession
+import me.him188.ani.app.domain.media.fetch.defaultEpisodeFetchRequest
+import me.him188.ani.app.domain.media.fetch.episodeFetchRequest
 import me.him188.ani.app.domain.media.resolver.toEpisodeMetadata
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
@@ -432,12 +435,14 @@ internal object RemoteCache {
         // 自己开 fetch session 与 selector, 用户点选之后才由 [start] 调 AddDownloadUseCase 落库。
         // 系列信息同开播: 回退搜索关键词与拆分季的整季序号
         val seriesInfo = runBlocking { relationsRepository.seriesInfoForFetchOrNull(subjectId) }
-        val request = MediaFetchRequest.create(info.subjectInfo, ep.episodeInfo, info.episodes.map { it.episodeInfo }, seriesInfo)
-        val fetchSession = runBlocking {
+        val episodes = info.episodes.map { it.episodeInfo }
+        // 同开播: 港台译名、用户为这部改过的搜索名都带上; 不带搜索名的那份用来认改没改、「恢复默认」
+        val regionalNames = KoinPlatform.getKoin().getOrNull<TmdbSubjectMapRepository>()
+        val (request, fetchSession) = runBlocking {
             withTimeoutOrNull(REQUEST_TIMEOUT) {
-                // 搜索名同缓存页: 用户为这部番改过的条目搜索名, 缓存也照用
-                val applied = episodePreferences.searchKeywordsFlow(subjectId).first()?.applyTo(request) ?: request
-                sourceManager.createFetchFetchSession(flowOf(applied))
+                val default = defaultEpisodeFetchRequest(info.subjectInfo, ep.episodeInfo, episodes, seriesInfo, regionalNames)
+                val applied = episodeFetchRequest(info.subjectInfo, ep.episodeInfo, episodes, seriesInfo, regionalNames, episodePreferences)
+                default to sourceManager.createFetchFetchSession(flowOf(applied))
             }
         } ?: return null
         val selector = MediaSelectorFactory.withKoin()
@@ -538,20 +543,21 @@ internal object RemoteCache {
     @OptIn(UnsafeTorrentEngineAccessApi::class)
     private fun prewarm(on: Boolean) {
         if (!prewarming.compareAndSet(!on, on)) return
-        engineAccess.requestService(PREWARM_TOKEN, on)
+        // 电视不在前台时也起 (在手机上点下载的多半就是这时); 建好的缓存没下完, 服务在后台接着跑 (见 TorrentServiceKeepAlive)
+        engineAccess.requestServiceInBackground(PREWARM_TOKEN, on)
         logger.info {
             if (on) "Cache panel opened, prewarming torrent service" else "Cache panel idle, releasing torrent service"
         }
     }
 
     /**
-     * 电视上没打开 Ani 时 BT 服务根本不会起 (上游的省电策略), 点了缓存只会排队. 面板上那条提示要等下一轮轮询,
-     * 所以点下去的那一刻先在 toast 里说一句 —— 否则只看到「已开始缓存」, 然后什么都不动.
+     * 电视上没打开 Ani、BT 服务在后台也起不来时 (安卓 12 起没开「退出后保留」、用户在通知里停了, 见 TorrentServiceKeepAlive), 点了缓存只会排队.
+     * 面板上那条提示要等下一轮轮询, 所以点下去的那一刻先在 toast 里说一句 —— 否则只看到「已开始缓存」, 然后什么都不动.
      */
     private fun tvBackgroundNote(kind: MediaSourceKind?): String {
-        if (TvRemoteControl.isTvForeground()) return ""
+        if (TvRemoteControl.isTvForeground() || engineAccess.isServiceConnected.value || engineAccess.connectsInBackground.value) return ""
         return when (kind) {
-            // 只有 BT 会被挡住: 服务跑在独立进程里, 而上游只在 Ani 前台时才起它
+            // 只有 BT 会被挡住: 服务跑在独立进程里
             MediaSourceKind.BitTorrent -> tr("。电视上没有打开 Izuko，要打开后才会开始下载")
             // 自动挑资源时还不知道会挑到什么, 挑到在线源就不受影响, 所以说得留余地
             null -> tr("。电视上没有打开 Izuko，挑到 BT 资源的话要打开后才会开始下载")

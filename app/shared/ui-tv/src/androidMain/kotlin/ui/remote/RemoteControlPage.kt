@@ -115,6 +115,7 @@ internal fun renderRemoteControlPage(
     </div>
     <div class="card set-nav">
     <button type="button" class="set-nav-row" data-group="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12zm-5-6-7 4V7z"/></svg><span class="set-nav-txt"><b>播放与弹幕</b><small>字幕组偏好、弹幕屏蔽词</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
+    """.trimIndent() + "\n" + SUBSCRIBE_SET_ROW + "\n" + """
     <button type="button" class="set-nav-row" data-group="network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></svg><span class="set-nav-txt"><b>网络</b><small>代理、Bangumi 连接方式、TMDB 图片</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
     <button type="button" class="set-nav-row" data-group="device"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg><span class="set-nav-txt"><b>这台手机</b><small>主题、音量控件、从手机打开 Izuko、后台保持连接</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
     </div>
@@ -138,6 +139,7 @@ internal fun renderRemoteControlPage(
     <div id="set-forms-play"></div>
     <div id="set-dmservers"></div>
     </div>
+    """.trimIndent() + "\n" + SUBSCRIBE_SET_GROUP + "\n" + """
     <div class="set-group" data-group="network" hidden>
     <h2 class="set-group-h">网络</h2>
     <div id="set-forms-network"></div>
@@ -197,7 +199,7 @@ internal fun renderRemoteControlPage(
     </nav>
     <script>
     var INITIAL_TAB = '$initialTab';
-    """.trimIndent() + "\n" + SCRIPT + "\n" + REQUEST_SCRIPT + "\n" + CONTROL_SCRIPT + "\n" + DANMAKU_SCRIPT + "\n" + DANMAKU_EXTRAS_SCRIPT + "\n" + REVIEW_SCRIPT + "\n" + CACHE_SCRIPT + "\n" + CACHE_LIST_SCRIPT + "\n" + SOURCES_SCRIPT + "\n" + SOURCES_TAB_SCRIPT + "\n" + SOURCE_PROFILE_SCRIPT + "\n" + SUBS_SCRIPT + "\n" + CLOUD_DRIVE_SCRIPT + "\n" + SETTINGS_SCRIPT + "\n" + SETTINGS_EXTRAS_SCRIPT + "\n" + SETTINGS_RECENT_SCRIPT + "\n" + DEVICE_MIGRATION_SCRIPT + "\n" +LOOK_SCRIPT + "\n" + LOGS_SCRIPT + "\n" + PERF_SCRIPT + "\n" + PROFILES_SCRIPT + "\n" + ACCOUNT_SCRIPT + "\n" + HISTORY_SCRIPT + "\n" + HELP_SCRIPT + "\n" + NOTICE_SCRIPT + "\n" + PICK_SCRIPT + "\n" + UPDATE_SCRIPT + "\n" + SHARES_SCRIPT + "\n" + DRIVE_SCRIPT + "\n" + SHOT_SCRIPT + "\n" + MIRROR_SCRIPT + "\n" + FAIL_SCRIPT + "\n" + FEEDBACK_SCRIPT + "\n" + TOGETHER_SCRIPT + "\n" + """
+    """.trimIndent() + "\n" + SCRIPT + "\n" + REQUEST_SCRIPT + "\n" + CONTROL_SCRIPT + "\n" + DANMAKU_SCRIPT + "\n" + DANMAKU_EXTRAS_SCRIPT + "\n" + REVIEW_SCRIPT + "\n" + CACHE_SCRIPT + "\n" + CACHE_LIST_SCRIPT + "\n" + SOURCES_SCRIPT + "\n" + SOURCES_TAB_SCRIPT + "\n" + SOURCE_PROFILE_SCRIPT + "\n" + SUBS_SCRIPT + "\n" + CLOUD_DRIVE_SCRIPT + "\n" + SETTINGS_SCRIPT + "\n" + SETTINGS_EXTRAS_SCRIPT + "\n" + SETTINGS_RECENT_SCRIPT + "\n" + DEVICE_MIGRATION_SCRIPT + "\n" +LOOK_SCRIPT + "\n" + LOGS_SCRIPT + "\n" + PERF_SCRIPT + "\n" + PROFILES_SCRIPT + "\n" + ACCOUNT_SCRIPT + "\n" + HISTORY_SCRIPT + "\n" + HELP_SCRIPT + "\n" + NOTICE_SCRIPT + "\n" + PICK_SCRIPT + "\n" + UPDATE_SCRIPT + "\n" + SHARES_SCRIPT + "\n" + DRIVE_SCRIPT + "\n" + SHOT_SCRIPT + "\n" + MIRROR_SCRIPT + "\n" + FAIL_SCRIPT + "\n" + FEEDBACK_SCRIPT + "\n" + TOGETHER_SCRIPT + "\n" + SUBSCRIBE_SETTINGS_SCRIPT + "\n" + """
     </script>
     </body>
     </html>
@@ -1668,7 +1670,7 @@ private val SCRIPT = """
         noticeSeq = n.seq;
         // 新通知 (见 RemoteNotices 的 NOTICE_SCRIPT)
         if (window.onNoticePoll) window.onNoticePoll(n);
-        // BT 服务没在运行、又有没下完的缓存时补一句: 服务只在 Ani 前台时才起, 这会儿下载是停着的 (见 TvRemoteControl.noticeState);
+        // BT 服务没在运行、后台也起不来, 又有没下完的缓存时补一句: 这会儿下载是停着的 (见 TvRemoteControl.noticeState);
         // 系统限制了 Ani 后台运行的话, 服务连着也只能再下 1 分钟左右, 把原因说出来
         var cacheHalted = !n.cachePending ? '' : n.bgRestricted
           ? T('电视系统限制了 Izuko 在后台运行，缓存离开 Izuko 约 1 分钟后就会停下，要等电视上打开 Izuko 才会继续。')
@@ -1943,6 +1945,7 @@ private val SCRIPT = """
       if (window.loadPerf) window.loadPerf();
     }
     if (g === 'feedback' && window.loadFeedback) window.loadFeedback();
+    if (g === 'subscribe' && window.loadSubscribeSettings) window.loadSubscribeSettings();
   }
   window.openSetGroup = openSetGroup;
   // 顶栏的「反馈」按钮 (见 FEEDBACK_SCRIPT) 用: 从哪个标签都直接进设置里的这一组, 搜着的字清掉. 进组压的那条历史记录接在原来的标签后面
@@ -2659,7 +2662,7 @@ private val SCRIPT = """
       return;
     }
     var ids = Object.keys(sel.ids);
-    if (!ids.length || !confirm(o.ask(ids.length))) return;
+    if (!ids.length || !confirm(o.ask(ids.length, ids))) return;
     b.disabled = true;
     o.del(ids).then(function (ok) {
       if (ok) selEnd(); else b.disabled = false;
@@ -3432,6 +3435,8 @@ private val SCRIPT = """
   // 直接切的话从 #cache / #settings 书签打开时那一页是空的
   setTimeout(function () {
     show(TABS.indexOf(h0) >= 0 ? h0 : INITIAL_TAB);
+    // 按地址落在「订阅」组 (在这一组里刷新了页面、书签): 进标签时那批加载不含订阅设置 (平时点进这一组才读, 见 openSetGroup), 这里读一次
+    if (cur === 'settings' && setGroup === 'subscribe' && window.loadSubscribeSettings) window.loadSubscribeSettings();
   }, 0);
 })();
 """.trimIndent()
@@ -7439,7 +7444,8 @@ private val CACHE_LIST_SCRIPT = """
             return window.swRow(
               '<button type="button" class="sw-btn cache" data-cache="' + g.id + '" data-title="' + esc(g.title) + '">' + window.ICONS.download + T('缓存') + '</button>',
               '<button type="button" class="sw-btn del" data-cdelall="' + g.id + '" data-title="' + esc(g.title) +
-              '" data-count="' + g.items.length + '"' + (playingItem ? ' data-playing="' + esc(playingItem.label) + '"' : '') + '>' +
+              '" data-count="' + g.episodes + '"' + ' data-cids="' + esc(g.items.map(function (x) { return x.cid; }).join(',')) + '"' +
+              (playingItem ? ' data-playing="' + esc(playingItem.label) + '"' : '') + '>' +
               window.ICONS.trash + T('全部删除') + '</button>', top, 'flat cl-top-sw');
           })();
         g.items.forEach(function (x) { h += item(g, x); });
@@ -7481,7 +7487,7 @@ private val CACHE_LIST_SCRIPT = """
       : x.st === 'paused' ? '<button type="button" class="icb" data-cact="resume" data-cid="' + esc(x.cid) + '" aria-label="' + T('继续下载') + '" title="' + T('继续下载') + '">' + I.play + '</button>' : '';
     var del = '<button type="button" class="sw-btn del" data-cact="delete" data-cid="' + esc(x.cid) + '" data-label="' + esc(g.title + ' ' + x.label) + '"' +
       (x.packShare ? ' data-share="' + x.packShare + '"' : '') + (x.playing ? ' data-playing="1"' : '') + '>' + I.trash + T('删除') + '</button>';
-    return window.swRow('', del, '<div class="cl-ep sw-row" data-play="' + esc(x.cid) + '" data-lp="' + esc(x.cid) + '">' +
+    return window.swRow('', del, '<div class="cl-ep sw-row" data-play="' + esc(x.cid) + '" data-lp="' + esc(x.cid) + '" data-cep="' + esc(x.ep) + '">' +
       '<span class="sel-mark" aria-hidden="true"></span><div class="n"><span class="cl-go">' + I.play + '</span>' + esc(x.label) +
       (x.playing ? '<span class="cl-tag play">' + T('正在播放') + '</span>' : '') + (x.pack ? '<span class="cl-tag">' + T('合集') + '</span>' : '') +
       '<div class="cl-st">' + bits.join(' · ') + '</div>' +
@@ -7499,7 +7505,8 @@ private val CACHE_LIST_SCRIPT = """
       // 不删了 / 删失败: 滑到底时番名那块已经滑出去, 放回来
       if (!confirm(m)) { window.swClose(all.closest('.sw')); return; }
       all.disabled = true;
-      post('api/caches/delete-subject', { subject: all.getAttribute('data-cdelall') }).then(function (r) {
+      // 只交确认框打开时列着的那几份 (data-cids): 确认框开着时新下好、新开始下的那几集电视不删
+      post('api/caches/delete-subject', { subject: all.getAttribute('data-cdelall'), ids: all.getAttribute('data-cids') }).then(function (r) {
         toast(r.message);
         load();
       }).catch(function () { all.disabled = false; window.swClose(all.closest('.sw')); fail(); });
@@ -7555,11 +7562,20 @@ private val CACHE_LIST_SCRIPT = """
       load();
     }).catch(function () { b.disabled = false; window.swClose(b.closest('.sw')); fail(); });
   });
+  // 选中的几份一共是几集 (一集的几份算一集, 见 RemoteCacheEpisodes.kt): 多选删除的确认只数集
+  function episodesOf(ids) {
+    var seen = {}, n = 0;
+    ids.forEach(function (id) {
+      var row = listBox.querySelector('[data-lp="' + CSS.escape(id) + '"]'), ep = row ? row.getAttribute('data-cep') : id;
+      if (!seen[ep]) { seen[ep] = true; n++; }
+    });
+    return n;
+  }
   // 长按一集: 进多选 (那一集先勾上), 底部操作栏一次删几集 / 一次暂停或继续几集; 可以跨番勾
   listBox.addEventListener('longpress', function (e) {
     window.selStart({
       box: listBox,
-      ask: function (n) { return T('删除选中的 {0} 集缓存？删除后需要重新缓存。', n); },
+      ask: function (n, ids) { return T('删除选中的 {0} 集缓存？删除后需要重新缓存。', episodesOf(ids)); },
       del: function (ids) {
         return post('api/caches/delete', { ids: ids.join(',') }).then(function (r) {
           toast(r.message);

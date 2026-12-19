@@ -47,6 +47,8 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.video_player_select_episode
 import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
 import me.him188.ani.app.ui.subject.details.layout.TvPadEpisodeCard
+import me.him188.ani.app.ui.subject.details.layout.rememberTvWatchedHere
+import me.him188.ani.app.ui.subject.details.layout.withWatchedHere
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsState
 import me.him188.ani.app.ui.subject.details.state.rememberTmdbAiringInfo
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
@@ -70,7 +72,10 @@ import org.jetbrains.compose.resources.stringResource
 internal fun TabletEpisodeSection(vm: EpisodeViewModel, tablet: TabletPlayerState, modifier: Modifier = Modifier) {
     val loadState by vm.episodeDetailsState.subjectDetailsStateLoader.state.collectAsStateWithLifecycle()
     val details = (loadState as? SubjectDetailsLoadState.Ok)?.value
-    val episodeList by vm.episodeListUiStateFlow.collectAsStateWithLifecycle()
+    val loadedEpisodes by vm.episodeListUiStateFlow.collectAsStateWithLifecycle()
+    // 看过的并上本机记的 (没收藏的作品, 同详情页, 见 TvEpisodeWatchedHere.kt): 卡片与长按的「看过 / 取消看过」照它
+    val watchedHere = rememberTvWatchedHere(vm.subjectId)
+    val episodeList = remember(loadedEpisodes, watchedHere) { loadedEpisodes?.withWatchedHere(watchedHere) }
     val specialsPlacement = LocalThemeSettings.current.tvEpisodeSpecials
     val main = episodeList?.mainEpisodes.orEmpty()
     val specials = remember(episodeList, specialsPlacement) { episodeList?.gridSpecialEpisodes(specialsPlacement).orEmpty() }

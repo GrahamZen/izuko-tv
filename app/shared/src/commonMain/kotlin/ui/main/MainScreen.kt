@@ -66,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.foundation.VersionExpiryService
+import me.him188.ani.app.domain.media.cache.CachePlayRequests
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.SettingsTab
@@ -78,6 +79,7 @@ import me.him188.ani.app.ui.adaptive.navigation.AniNavigationSuiteLayout
 import me.him188.ani.app.ui.exploration.ExplorationPageViewModel
 import me.him188.ani.app.ui.download.DownloadManagementScreen
 import me.him188.ani.app.ui.download.DownloadManagementViewModel
+import me.him188.ani.app.ui.download.SubscriptionsPageSlot
 import me.him188.ani.app.ui.download.createDownloadManagementViewModel
 import me.him188.ani.app.ui.exploration.ExplorationScreen
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
@@ -341,7 +343,7 @@ private fun MainScreenNavigationLayout(
                         DownloadManagementScreen(
                             downloadManagementViewModel,
                             selfInfo = selfInfo,
-                            onPlay = { navigator.navigateEpisodeDetails(it.subjectId, it.episodeId) },
+                            onPlay = { CachePlayRequests.mark(it.subjectId, it.episodeId); navigator.navigateEpisodeDetails(it.subjectId, it.episodeId) },
                             onNavigateCacheDetail = { navigator.navigateCacheDetails(it) },
                             onClickLogin = onLogin,
                             // 外壳的侧边栏盖在页面上时让开它 (见 LocalShellContentStartInset), 其余形态是 0
@@ -350,6 +352,8 @@ private fun MainScreenNavigationLayout(
                             windowInsets = pageWindowInsets,
                         )
                     }
+
+                    MainScreenPage.Subscriptions -> SubscriptionsPageSlot(Modifier.fillMaxSize())
                 }
                 }
             }
@@ -430,6 +434,8 @@ private fun MainScreenNavigationLayout(
                                     MainScreenPage.CacheManagement -> {
                                         // downloadManagementViewModel.lazyGridState.animateScrollToItem(0)
                                     }
+
+                                    MainScreenPage.Subscriptions -> Unit
                                 }
                             }
                         },

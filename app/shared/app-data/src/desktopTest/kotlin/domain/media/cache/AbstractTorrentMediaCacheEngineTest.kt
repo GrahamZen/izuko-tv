@@ -104,6 +104,7 @@ abstract class AbstractTorrentMediaCacheEngineTest {
         engine: TorrentEngine = createTestAnitorrentEngine(coroutineContext),
         onDownloadStarted: suspend (session: AnitorrentDownloadSession) -> Unit = {},
         locations: MediaCacheLocations? = null,
+        engineKey: MediaCacheEngineKey = CacheEngineKey,
     ): TorrentMediaCacheEngine {
         this.coroutineContext.job.invokeOnCompletion {
             client.close()
@@ -113,7 +114,7 @@ abstract class AbstractTorrentMediaCacheEngineTest {
         }
         return TorrentMediaCacheEngine(
             CACHE_MEDIA_SOURCE_ID,
-            CacheEngineKey,
+            engineKey,
             engine.also { torrentEngine = it },
             engineAccess = AlwaysUseTorrentEngineAccess,
             dao = torrentInfoDatabase,

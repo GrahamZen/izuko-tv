@@ -21,6 +21,7 @@ import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_settings_form_danmaku_rule_disabled
 import me.him188.ani.app.ui.lang.tv_settings_form_danmaku_rule_status
+import me.him188.ani.app.ui.lang.tv_settings_form_invalid_regex
 import me.him188.ani.app.ui.lang.tv_settings_form_pikpak_status_disabled
 import me.him188.ani.app.ui.lang.tv_settings_form_pikpak_status_no_password
 import me.him188.ani.app.ui.lang.tv_settings_form_pikpak_status_signed_in
@@ -100,6 +101,28 @@ class TvSettingsFormsTest {
     fun `alliance lists accept commas as separators`() = runTest {
         assertTrue(TvSettingsForms.preferredAlliances.save(mapOf("lines" to "A, B，C\nD")).ok)
         assertEquals(listOf("A", "B", "C", "D"), repository.defaultMediaPreference.flow.first().alliancePatterns)
+    }
+
+    /**
+     * 偏好的字幕组选版本时当正则用 (审查第 41 条: 写错的一条让每一部都选不出版本): 每一条都要编译得过, 有一条不行整次不存, 说是哪一条.
+     * 逗号分开写在一行里的也逐条查.
+     */
+    @Test
+    fun `preferred subtitle groups must be valid regular expressions`() = runTest {
+        val form = TvSettingsForms.preferredAlliances
+        assertTrue(form.save(mapOf("lines" to "ANi\nLoliHouse|喵萌")).ok)
+        val bad = form.save(mapOf("lines" to "ANi, *\n北宇治"))
+        assertFalse(bad.ok)
+        assertEquals(tvText(Lang.tv_settings_form_invalid_regex, "*"), bad.message)
+        assertFalse(form.save(mapOf("lines" to "(unclosed")).ok)
+        assertEquals(listOf("ANi", "LoliHouse|喵萌"), repository.defaultMediaPreference.flow.first().alliancePatterns, "写错的那一次一条都没存")
+    }
+
+    /** 排除的字幕组选版本时编译不了的照字面认 (compileUserPatterns), 不查 */
+    @Test
+    fun `excluded subtitle groups are not checked as regular expressions`() = runTest {
+        assertTrue(TvSettingsForms.excludedAlliances.save(mapOf("lines" to "*\n(")).ok)
+        assertEquals(listOf("*", "("), repository.defaultMediaPreference.flow.first().excludedAlliancePatterns)
     }
 
     @Test

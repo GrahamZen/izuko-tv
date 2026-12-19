@@ -41,4 +41,5 @@ internal fun MediaFetchRequest.selectorSearchQuery(name: String) = SelectorSearc
     subjectEpisodeCount = mainEpisodeCountOrNull(),
     ovaSubject = isOvaSubject(),
     hostWork = nameHints.hostWork,
+    fetchedAfter = fetchedAfter,
 )

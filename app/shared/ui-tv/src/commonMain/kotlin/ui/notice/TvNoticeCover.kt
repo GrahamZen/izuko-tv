@@ -36,7 +36,7 @@ import me.him188.ani.app.ui.foundation.NsfwPolicy
 data class TvNoticeCover(val subjectId: Int, val url: String, val name: String? = null)
 
 /**
- * 交给界面画的封面: 地址, 要不要打码. 通知说的是用户自己收藏的作品: NSFW 设置为隐藏或模糊时都只打码、不换回图标
+ * 交给界面画的封面: 地址, 要不要打码. 通知说的是用户自己订阅、收藏的作品: NSFW 设置为隐藏或模糊时都只打码、不换回图标
  * (同缓存管理、观看历史, 见 [NsfwPolicy.obscuresOwned]).
  */
 @Immutable

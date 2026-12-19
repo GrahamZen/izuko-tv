@@ -148,6 +148,8 @@ internal object TvRemoteSourcesCodec {
             MediaExclusionReason.PublishedBeforeAiring -> "early" to null
             MediaExclusionReason.SubjectNameMismatch -> "name" to null
             MediaExclusionReason.CacheNotReady -> "cache" to null
+            MediaExclusionReason.ExcludedTitle -> "title" to null
+            MediaExclusionReason.UnknownVolumeEpisodes -> "volume" to null
         }
         put("type", type)
         range?.let { put("range", json.encodeToJsonElement(EpisodeRange.serializer(), it)) }
@@ -166,6 +168,8 @@ internal object TvRemoteSourcesCodec {
             "early" -> MediaExclusionReason.PublishedBeforeAiring
             "name" -> MediaExclusionReason.SubjectNameMismatch
             "cache" -> MediaExclusionReason.CacheNotReady
+            "title" -> MediaExclusionReason.ExcludedTitle
+            "volume" -> MediaExclusionReason.UnknownVolumeEpisodes
             else -> null
         }
     }

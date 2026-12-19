@@ -33,8 +33,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
@@ -81,6 +79,8 @@ class TorrentServiceConnectionManager(
     // Only rows the service must download; PikPak runs in-process and is filtered out by the caller.
     private val serviceTorrentsFlow: StateFlow<Flow<List<TorrentCacheInfoEntity>>?>,
     private val serviceEpisodesFlow: StateFlow<Flow<List<TorrentCacheEpisodeEntity>>?>,
+    // 这些任务的缓存记录暂停着没有 (见 TorrentServiceKeepAlive: 不在前台时只为在下的连服务)
+    private val serviceSavesFlow: StateFlow<Flow<List<TorrentSaveState>>?>,
     private val mediaCacheLocationsFlow: StateFlow<MediaCacheLocations?>,
     startServiceImpl: () -> ComponentName?,
     private val stopServiceImpl: () -> Unit,
@@ -103,9 +103,12 @@ class TorrentServiceConnectionManager(
         true
     }
 
+    // 应用不在前台时连不连 (没下完的任务、后台请求、用户在通知里停了、反复被杀), 状态怎么定全在它里面
+    private val keepAlive = TorrentServiceKeepAlive(TorrentServiceUserStop(context))
+
     private val serviceStarter = AniTorrentServiceStarter(
         context = context,
-        startServiceImpl = startServiceImpl,
+        startServiceImpl = { keepAlive.watchStart({ processLifecycle.currentState }, startServiceImpl) },
         onServiceDisconnected = ::onServiceDisconnected,
     )
 
@@ -120,6 +123,7 @@ class TorrentServiceConnectionManager(
 
     private val serviceTimeLimitObserver = ForegroundServiceTimeLimitObserver(context) {
         logger.warn { "Service background time exceeded." }
+        keepAlive.onTimeLimit(processLifecycle.currentState)?.let { serviceLifecycleRegistry.currentState = it }
         _connection.onServiceDisconnected()
     }
 
@@ -161,6 +165,14 @@ class TorrentServiceConnectionManager(
         return true
     }
 
+    @UnsafeTorrentEngineAccessApi
+    override fun requestServiceInBackground(token: Any, use: Boolean): Boolean {
+        keepAlive.requestInBackground(token, use)
+        return true
+    }
+
+    override val connectsInBackground: StateFlow<Boolean> get() = keepAlive.connectsInBackground
+
     /**
      * 启动监控服务生命周期的协程。
      * 通过组合多个数据流来决定服务的运行状态：
@@ -169,32 +181,22 @@ class TorrentServiceConnectionManager(
      * 3. 服务当前是否已连接
      * 4. 应用程序当前的生命周期状态
      *
-     * 根据这些因素决定是否将服务生命周期保持在 RESUMED 状态 (保持连接) 或 STARTED 状态 (允许断开连接).
+     * 状态怎么定见 [TorrentServiceKeepAlive]: RESUMED 保持连接 (随后 LifecycleAwareTorrentServiceConnection 会监听到状态并启动 service), 低于它时允许断开.
      */
     private fun startObserveServiceLifecycle() {
         scope.launch {
             combine(
-                combine(serviceTorrentsFlow, serviceEpisodesFlow, ::Pair).flatMapLatest { (torrents, episodes) ->
-                    if (torrents == null || episodes == null) emptyFlow()
-                    else combine(torrents, episodes, ::allTorrentMediaCacheCompleted)
-                },
-                requestQueue.map { it.isNotEmpty() },
+                keepAlive.decisions(
+                    tasks = torrentTasksFlow(serviceTorrentsFlow, serviceEpisodesFlow, serviceSavesFlow, ::allTorrentMediaCacheCompleted),
+                    requested = requestQueue.map { it.isNotEmpty() },
+                    process = processLifecycle.currentStateFlow,
+                ),
                 isServiceConnected,
-                processLifecycle.currentStateFlow,
-            ) { allCompleted, keep, connected, currentState ->
-                Triple(currentState, keep || !allCompleted, connected)
-            }
+            ) { decision, connected -> Triple(decision.state, decision.useEngine, connected) }
                 .distinctUntilChanged()
-                .map { (currentState, shouldMoveToResumed, connected) ->
+                .map { (state, shouldMoveToResumed, connected) ->
                     withContext(Dispatchers.Main) {
-                        serviceLifecycleRegistry.currentState = when {
-                            // 应用不在前台时始终不保持服务连接, 用户可以随时点通知消息的停止来停止服务
-                            currentState != Lifecycle.State.RESUMED -> currentState
-                            // 应用在前台并且需要服务时 (requestUseEngine(true) 或有未完成的 BT 任务), 必须保持服务的连接
-                            shouldMoveToResumed -> Lifecycle.State.RESUMED // 随后 LifecycleAwareTorrentServiceConnection 会监听到状态并启动 service
-                            // 所有 BT 任务都完成了并且 requestUseEngine(false) 则不保持服务连接
-                            else -> Lifecycle.State.STARTED
-                        }
+                        serviceLifecycleRegistry.currentState = state
 
                         // 手动停止不需要的 service, 因为 LifecycleAwareTorrentServiceConnection 只会启动 service, 不会停止.
                         if (!shouldMoveToResumed && connected) {
@@ -246,6 +248,7 @@ class TorrentServiceConnectionManager(
     }
 
     private fun onServiceDisconnected() {
+        keepAlive.onDisconnected(processLifecycle.currentState)?.let { serviceLifecycleRegistry.currentState = it }
         _connection.onServiceDisconnected()
     }
 }

@@ -210,6 +210,21 @@ class AniFocusControlsTest {
         assertCenterColor(TAG, colors.error)
     }
 
+    @Test
+    fun `focused error action button fills with the error color and its content turns onError`() = runAniComposeUiTest {
+        setTvContent {
+            FocusOnFirstLayout { focus ->
+                AniFocusActionButton(onClick = {}, modifier = focus.testTag(TAG_SECOND), accentColor = MaterialTheme.colorScheme.error) {
+                    // 按钮正中落在空白上 (取底色), 内容色看右边的色块
+                    Spacer(Modifier.width(48.dp))
+                    ContentColorSwatch(Modifier.testTag(TAG))
+                }
+            }
+        }
+        assertCenterColor(TAG_SECOND, colors.error, FOCUS_TOLERANCE)
+        assertCenterColor(TAG, colors.onError, FOCUS_TOLERANCE)
+    }
+
     private fun ComposeUiTest.setTvContent(touchInput: Boolean = false, content: @Composable () -> Unit) {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {

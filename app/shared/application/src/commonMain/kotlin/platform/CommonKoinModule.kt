@@ -74,6 +74,7 @@ import me.him188.ani.app.data.repository.episode.EpisodeCollectionSyncer
 import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
 import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
+import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeCacheRecords
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.domain.feedback.FeedbackTickets
@@ -120,11 +121,14 @@ import me.him188.ani.app.domain.foundation.GlobalHttpEvents
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.MaxRequestsPerHostFeatureHandler
 import me.him188.ani.app.domain.foundation.RepoHostedListFile
+import me.him188.ani.app.domain.foundation.SourcePageCacheFeatureHandler
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.ServerListFeature
 import me.him188.ani.app.domain.foundation.ServerListFeatureConfig
 import me.him188.ani.app.domain.foundation.SseFeatureHandler
 import me.him188.ani.app.domain.notice.Notices
+import me.him188.ani.app.domain.notice.profileNoticeLog
+import me.him188.ani.app.domain.notice.profileNoticesFile
 import me.him188.ani.app.domain.together.TogetherWebSocketsFeatureHandler
 import me.him188.ani.app.domain.foundation.UseBangumiTokenFeatureHandler
 import me.him188.ani.app.domain.foundation.UserAgentFeature
@@ -140,6 +144,7 @@ import me.him188.ani.app.domain.media.cache.engine.HttpMediaCacheEngine
 import me.him188.ani.app.domain.media.cache.engine.KtorPersistentHttpDownloader
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.PlaybackYieldingGate
+import me.him188.ani.app.domain.media.cache.engine.TorrentFileListing
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
 import me.him188.ani.app.domain.media.cache.engine.createCacheDownloadDispatcher
 import me.him188.ani.app.domain.media.cache.storage.HttpMediaCacheStorage
@@ -148,9 +153,11 @@ import me.him188.ani.app.domain.media.cache.storage.TorrentMediaCacheStorage
 import me.him188.ani.app.domain.media.download.DownloadOperations
 import me.him188.ani.app.domain.media.download.DownloadSpaceGuard
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.download.supervisor.downloadSupervisorModule
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.MediaSourceManagerImpl
 import me.him188.ani.app.domain.media.player.PlaybackActivity
+import me.him188.ani.app.domain.media.query.queryCenterModule
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceCodecManager
 import me.him188.ani.app.data.repository.media.MediaSourceInstanceRepository
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
@@ -191,11 +198,14 @@ import me.him188.ani.app.domain.settings.SettingAdjustment
 import me.him188.ani.app.domain.settings.SettingAdjustmentChoice
 import me.him188.ani.app.domain.settings.SettingAdjustments
 import me.him188.ani.app.domain.settings.SettingsBasedProxyProvider
+import me.him188.ani.app.domain.subscription.subscriptionProfileFile
 import me.him188.ani.app.domain.torrent.TorrentEngineType
 import me.him188.ani.app.domain.torrent.TorrentManager
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
 import me.him188.ani.app.domain.update.UpdateManager
 import me.him188.ani.app.domain.usecase.useCaseModules
+import me.him188.ani.app.domain.subscription.schedule.startSubscriptions
+import me.him188.ani.app.domain.subscription.schedule.subscriptionModule
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.recoveries
 import me.him188.ani.app.ui.subject.details.state.DefaultSubjectDetailsStateFactory
@@ -240,7 +250,10 @@ fun KoinApplication.getCommonKoinModule(
 ) = listOf(
     useCaseModules(),
     repositoryModules(getContext, coroutineScope),
+    queryCenterModule(getContext, coroutineScope),
+    downloadSupervisorModule(getContext, coroutineScope) { mediaCacheLocations() },
     otherModules(getContext, coroutineScope, enableMediaCache),
+    subscriptionModule(getContext, coroutineScope),
 )
 
 private fun KoinApplication.otherModules(
@@ -320,7 +333,7 @@ private fun KoinApplication.otherModules(
         )
     }
     single<FeedbackRecordRepository> { FeedbackRecordRepository(get<SettingsRepository>().feedbackRecords) }
-    single<Notices> { Notices(get<SettingsRepository>().notices, coroutineScope) }
+    single<Notices> { Notices(profileNoticeLog(getContext(), UserProfiles.current), coroutineScope) }
     single<FeedbackDevice> { FeedbackDevice(getContext().feedbackDeviceId(), getContext().feedbackEnvironment()) }
     single<LowRamDevice> { LowRamDevice(getContext().isLowRamDevice()) }
     single<NetworkStatus>(createdAtStart = true) {
@@ -451,6 +464,7 @@ private fun KoinApplication.otherModules(
                 CookieJarFeatureHandler, // web 数据源统一 cookie jar (构造时注入)
                 WebSourceIdentityFeatureHandler, // web 数据源 per-host UA 对齐
                 MaxRequestsPerHostFeatureHandler,
+                SourcePageCacheFeatureHandler, // 数据源页面短时共用
             ),
         )
     }
@@ -862,6 +876,7 @@ private fun KoinApplication.otherModules(
             )
         }
     }
+    single<TorrentFileListing> { TorrentFileListing.of { get<MediaDownloadManager>() } }
 
     // Media source services
     single<MediaSourceCodecManager> {
@@ -881,7 +896,7 @@ private fun KoinApplication.otherModules(
             parentCoroutineContext = coroutineScope.childScopeContext(),
             seriesGraph = get<SeriesGraphTableRepository>(),
             shareIndexStore = DriveShareIndexFileStore(getContext().files.cacheDir.resolve("drive-share-indexes.json"), coroutineScope.childScopeContext()),
-            playbackLineages = { get<PlaybackLineageRepository>().lineageOf(it) },
+            playbackLineages = { get<PlaybackLineageRepository>().lineageOf(it) ?: getOrNull<BorrowedLineages>()?.lineageOf(it) },
             localFolderRoots = localFolderRoots(),
         )
     }
@@ -972,6 +987,8 @@ fun KoinApplication.startCommonKoinModule(
         }
     }
 
+    startSubscriptions(koin, coroutineScope)
+
     coroutineScope.launch {
         SourceProfiles.load(koin.get<SettingsRepository>())
         BundledSubscriptions.reconcile(
@@ -1034,7 +1051,7 @@ private fun buildAniDatabase(context: Context, fileName: String): AniDatabase =
         .setQueryCoroutineContext(Dispatchers.IO_)
         .build()
 
-/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、与电视同步的账本. */
+/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录、与电视同步的账本. */
 private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfile) = withContext(Dispatchers.IO_) {
     for (suffix in listOf("", "-wal", "-shm", "-journal", ".lck")) {
         context.databaseFile(profile.databaseFileName + suffix).delete()
@@ -1046,6 +1063,8 @@ private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfil
     pendingLocalCollectionsFile(context, profile).delete()
     subjectRewatchFile(context, profile).delete()
     tvSyncLedgerFile(context, profile).delete()
+    profileNoticesFile(context, profile).delete()
+    subscriptionProfileFile(context, profile).delete()
 }
 
 /**

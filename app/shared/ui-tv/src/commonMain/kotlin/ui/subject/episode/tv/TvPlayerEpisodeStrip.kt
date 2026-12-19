@@ -58,10 +58,11 @@ import me.him188.ani.app.ui.lang.video_player_tv_episodes
 import me.him188.ani.app.ui.lang.video_player_tv_up_next_in
 import me.him188.ani.app.ui.lang.playback_up_next_start
 import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
+import me.him188.ani.app.ui.subject.details.layout.rememberTvWatchedHere
+import me.him188.ani.app.ui.subject.details.layout.tvPlayerStripEpisodes
 import me.him188.ani.app.ui.subject.details.sections.FocusEpisodeCarousel
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
-import me.him188.ani.app.ui.subject.episode.list.arrangeSpecials
 import org.jetbrains.compose.resources.stringResource
 
 // ---- 调参 ----
@@ -152,8 +153,10 @@ internal fun TvPlayerEpisodeStrip(
     // 同一个 FocusEpisodeCarousel, 列表不同的话同一个条目在两处的卡片就对不上. 带上正在播的集:
     // 隐藏特别篇时正在播的若是特别篇, 照常列出
     val specialsPlacement = LocalThemeSettings.current.tvEpisodeSpecials
-    val episodes = remember(episodeList, specialsPlacement, currentEpisodeId) {
-        episodeList?.allEpisodes.orEmpty().arrangeSpecials(specialsPlacement, currentEpisodeId)
+    // 看过的并上本机记的 (没收藏的作品, 同详情页, 见 TvEpisodeWatchedHere.kt): 长按的「看过 / 取消看过」照它
+    val watchedHere = rememberTvWatchedHere(vm.subjectId)
+    val episodes = remember(episodeList, watchedHere, specialsPlacement, currentEpisodeId) {
+        tvPlayerStripEpisodes(episodeList, watchedHere, specialsPlacement, currentEpisodeId)
     }
     val uiState by detailsState.subjectDetailsStateLoader.state.collectAsStateWithLifecycle()
     val state = (uiState as? SubjectDetailsLoadState.Ok)?.value

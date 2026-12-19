@@ -24,6 +24,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.lang.tv_rail_action_panel
+import me.him188.ani.app.ui.lang.tv_rail_downloads
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.rememberTvSubscribeRailCount
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import androidx.compose.material.icons.rounded.Apps
@@ -73,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -162,8 +166,8 @@ data class TvNavRailItem(
      */
     val keepFocusOnClick: Boolean = false,
     /**
-     * 返回大于 0 时图标右上角画红底的数字 (这一项有几件新东西, 如「通知」有几条没看过的), 超过 [badgeMax] 写「[badgeMax]+」
-     * (见 [tvRailBadgeText]). 同 [iconContent], 状态读在这个 lambda 里面, 变了只重组这一项.
+     * 返回大于 0 时图标右上角画红底的数字 (这一项有几件新东西: 「通知」有几条没看过的, 「订阅」连载中有几集能看而没看),
+     * 超过 [badgeMax] 写「[badgeMax]+」(见 [tvRailBadgeText]). 同 [iconContent], 状态读在这个 lambda 里面, 变了只重组这一项.
      */
     val badgeCount: (@Composable () -> Int)? = null,
     val badgeMax: Int = TV_RAIL_BADGE_MAX,
@@ -215,11 +219,19 @@ fun buildTvRailItems(
             onClick = onSearch,
         ),
     )
-    for (entry in MainScreenPage.visibleEntries) {
+    // 电视上多一页「订阅」, 排在追番后面 (见 TvSubscriptionsPage); 「订阅」总开关关着时不列
+    val subscriptionsOn = LocalTvSubscribeFlow.current?.enabled?.collectAsState()?.value != false
+    for (entry in TV_RAIL_PAGES) {
+        if (entry == MainScreenPage.Subscriptions && !subscriptionsOn) continue
+        val icon = entry.getIcon()
         add(
             TvNavRailItem(
-                icon = entry.getIcon(),
-                label = entry.getText(),
+                icon = icon,
+                // 电视上「缓存」那一页叫「下载」
+                label = if (entry == MainScreenPage.CacheManagement) stringResource(Lang.tv_rail_downloads) else entry.getText(),
+                // 「订阅」: 连载中的作品里能看而没看的集数 (见 rememberTvSubscribeRailCount); 要处理的事是通知, 不在这里
+                badgeCount = if (entry == MainScreenPage.Subscriptions) ({ rememberTvSubscribeRailCount() }) else null,
+                badgeMax = TV_RAIL_BADGE_MAX_EPISODES,
                 defaultFocus = entry == MainScreenPage.Exploration,
                 onClick = { onNavigateToPage(entry) },
             ),
@@ -289,6 +301,14 @@ fun buildTvRailItems(
         )
     }
 }
+
+/** 侧边栏里主页各页的先后 (电视比别的形态多一页「订阅」, 放在追番后面). */
+private val TV_RAIL_PAGES = listOf(
+    MainScreenPage.Exploration,
+    MainScreenPage.Collection,
+    MainScreenPage.Subscriptions,
+    MainScreenPage.CacheManagement,
+)
 
 /**
  * **"正在播放"条目的字形**: 三根竖条的均衡条 —— 后台还在忙 (找源/缓冲) 时跳动, 就绪后静止,
@@ -833,8 +853,10 @@ private fun TvRailIconItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // 平板模式 (触屏) 不画焦点: 点了条目清掉焦点后, 页面里没有能接焦点的 (空的订阅页) 时兜底会落到「探索」上,
+            // 画出来像是停在探索 (同 tvTouchRipple 触屏不画焦点态)
             TvRailGlyphBox(
-                focused,
+                focused && !LocalTvTouchInputEnabled.current,
                 icon,
                 Modifier.railCountBadge(badgeCount?.invoke() ?: 0, badgeMax),
                 iconContent = iconContent,
@@ -931,15 +953,16 @@ private fun Modifier.railBadge(show: Boolean, color: Color): Modifier = if (!sho
     drawCircle(color, radius, Offset(size.width - radius, radius))
 }
 
-/** 数字角标默认至多写到几 (见 [tvRailBadgeText]): 一位数. */
+/** 数字角标至多写到几 (见 [tvRailBadgeText]): 一般的一位数; 集数写到两位. */
 const val TV_RAIL_BADGE_MAX = 9
+const val TV_RAIL_BADGE_MAX_EPISODES = 99
 
 /** 数字角标的高 (一位数时是个圆)、字两边的留白、往方块外面探出多少 (少压一点字形). */
 private val TV_RAIL_COUNT_BADGE_HEIGHT = 16.dp
 private val TV_RAIL_COUNT_BADGE_PADDING = 4.dp
 private val TV_RAIL_COUNT_BADGE_OVERHANG = 6.dp
 
-/** 数字角标上写的字: [count] 本身, 超过 [max] 写「[max]+」(如「9+」). */
+/** 数字角标上写的字: [count] 本身, 超过 [max] 写「[max]+」(「9+」「99+」). */
 internal fun tvRailBadgeText(count: Int, max: Int): String = if (count > max) "$max+" else count.toString()
 
 /**

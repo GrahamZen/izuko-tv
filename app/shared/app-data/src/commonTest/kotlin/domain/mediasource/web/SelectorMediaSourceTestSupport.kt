@@ -11,6 +11,8 @@ package me.him188.ani.app.domain.mediasource.web
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import me.him188.ani.app.data.persistent.database.dao.WebSearchCachePageRowCount
@@ -73,14 +75,18 @@ internal class InMemoryWebSearchSessionCacheDao : WebSearchSessionCacheDao {
     val rows = mutableListOf<WebSearchSessionCacheEntity>()
     private var nextId = 1L
 
-    override suspend fun subjectUrlOf(mediaSourceId: String, playUrl: String): String? =
-        rows.filter { it.mediaSourceId == mediaSourceId && it.playUrl == playUrl }.maxByOrNull { it.cachedAt }?.subjectUrl
+    /** 几个条目页同时取、同时写缓存: 同 Room 一样一次一个 (可重入: 几个查询互相调用) */
+    private val lock = SynchronizedObject()
 
-    override suspend fun insertAll(items: List<WebSearchSessionCacheEntity>) {
+    override suspend fun subjectUrlOf(mediaSourceId: String, playUrl: String): String? = synchronized(lock) {
+        rows.filter { it.mediaSourceId == mediaSourceId && it.playUrl == playUrl }.maxByOrNull { it.cachedAt }?.subjectUrl
+    }
+
+    override suspend fun insertAll(items: List<WebSearchSessionCacheEntity>) = synchronized(lock) {
         items.forEach { rows += it.copy(id = nextId++) }
     }
 
-    override suspend fun markRoundComplete(requesterSubjectId: Int?, mediaSourceId: String, subjectName: String) {
+    override suspend fun markRoundComplete(requesterSubjectId: Int?, mediaSourceId: String, subjectName: String) = synchronized(lock) {
         rows.replaceAll {
             if (it.requesterSubjectId == requesterSubjectId && it.mediaSourceId == mediaSourceId && it.subjectName == subjectName) {
                 it.copy(roundComplete = true)
@@ -95,11 +101,12 @@ internal class InMemoryWebSearchSessionCacheDao : WebSearchSessionCacheDao {
         mediaSourceId: String,
         subjectName: String,
         subjectUrl: String,
-    ) {
+    ) = synchronized(lock) {
         rows.removeAll {
             it.requesterSubjectId == requesterSubjectId && it.mediaSourceId == mediaSourceId &&
                     it.subjectName == subjectName && it.subjectUrl == subjectUrl
         }
+        Unit
     }
 
     override suspend fun filterBySubjectName(
@@ -107,18 +114,22 @@ internal class InMemoryWebSearchSessionCacheDao : WebSearchSessionCacheDao {
         mediaSourceId: String,
         subjectName: String,
         now: Long,
-    ): List<WebSearchSessionCacheEntity> = rows.filter {
-        it.requesterSubjectId == requesterSubjectId && it.mediaSourceId == mediaSourceId &&
-                it.subjectName == subjectName && it.expiresAt > now
-    }.sortedBy { it.id }
+    ): List<WebSearchSessionCacheEntity> = synchronized(lock) {
+        rows.filter {
+            it.requesterSubjectId == requesterSubjectId && it.mediaSourceId == mediaSourceId &&
+                    it.subjectName == subjectName && it.expiresAt > now
+        }.sortedBy { it.id }
+    }
 
     override suspend fun subjectNamesWithCache(
         requesterSubjectId: Int?,
         mediaSourceId: String,
         now: Long,
-    ): List<String> = rows.filter {
-        it.requesterSubjectId == requesterSubjectId && it.mediaSourceId == mediaSourceId && it.expiresAt > now
-    }.map { it.subjectName }.distinct()
+    ): List<String> = synchronized(lock) {
+        rows.filter {
+            it.requesterSubjectId == requesterSubjectId && it.mediaSourceId == mediaSourceId && it.expiresAt > now
+        }.map { it.subjectName }.distinct()
+    }
 
     // 与 DAO 里的 SQL 同一判据: 集号就是 sort / ep 的, 以及不是纯数字的 (没有集号、特殊剧集、解析不出的)
     override suspend fun filterForEpisode(
@@ -151,16 +162,19 @@ internal class InMemoryWebSearchSessionCacheDao : WebSearchSessionCacheDao {
     ): List<WebSearchSessionCacheEntity> =
         filterBySubjectName(requesterSubjectId, mediaSourceId, subjectName, now).filter { it.subjectUrl == subjectUrl }
 
-    override suspend fun deleteExpired(now: Long) {
+    override suspend fun deleteExpired(now: Long) = synchronized(lock) {
         rows.removeAll { it.expiresAt <= now }
+        Unit
     }
 
-    override suspend fun deleteByRequestedSubject(requesterSubjectId: Int?) {
+    override suspend fun deleteByRequestedSubject(requesterSubjectId: Int?) = synchronized(lock) {
         rows.removeAll { it.requesterSubjectId == requesterSubjectId }
+        Unit
     }
 
-    override suspend fun deleteByRequestedSubjectAndSource(requesterSubjectId: Int?, mediaSourceId: String) {
+    override suspend fun deleteByRequestedSubjectAndSource(requesterSubjectId: Int?, mediaSourceId: String) = synchronized(lock) {
         rows.removeAll { it.requesterSubjectId == requesterSubjectId && it.mediaSourceId == mediaSourceId }
+        Unit
     }
 }
 

@@ -18,7 +18,6 @@ import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.domain.mediasource.MediaListFilters
 import me.him188.ani.app.domain.mediasource.toSimplifiedChinese
 import me.him188.ani.datasources.api.source.MediaFetchRequest
-import org.koin.core.component.KoinComponent
 
 /*
  * 港台译名: 对应表 (bangumi-tmdb-map) 的 names 列, 取自 TMDB 条目的 zh-TW / zh-HK 翻译 (见 [TmdbSubjectMapEntry.regionalNames]).
@@ -37,16 +36,9 @@ import org.koin.core.component.KoinComponent
  * 表里没有这个条目 (或设置里关了 TMDB 图片、表从没下载过) 时什么都不加.
  */
 
-/** 查询请求的回退关键词末尾接上港台译名 (见 [regionalSearchName]), 认部用的名字带上港台的本季与别季名字. */
-internal suspend fun KoinComponent.withRegionalNames(request: MediaFetchRequest, seriesInfo: SubjectSeriesInfo?): MediaFetchRequest {
-    val entry = lookupMapEntry(request.subjectId.toIntOrNull() ?: return request) ?: return request
-    return withRegionalNames(request, entry, seriesInfo)
-}
-
-/** 同上, 对应表 [map] 由调用方给 (缓存选资源的会话 `DownloadRequestSession` 不经 Koin). */
-internal suspend fun withRegionalNames(map: TmdbSubjectMapRepository, request: MediaFetchRequest, seriesInfo: SubjectSeriesInfo?): MediaFetchRequest {
-    val subjectId = request.subjectId.toIntOrNull()?.takeIf { it > 0 } ?: return request
-    val entry = map.lookup(subjectId)?.takeIf { it.regionalNames.isNotEmpty() } ?: return request
+/** 查询请求的回退关键词末尾接上港台译名 (见 [regionalSearchName]), 认部用的名字带上港台的本季与别季名字; 没有对应表 [map] 时原样. */
+internal suspend fun withRegionalNames(map: TmdbSubjectMapRepository?, request: MediaFetchRequest, seriesInfo: SubjectSeriesInfo?): MediaFetchRequest {
+    val entry = map.entryOf(request.subjectId.toIntOrNull() ?: return request) ?: return request
     return withRegionalNames(request, entry, seriesInfo)
 }
 
@@ -67,17 +59,17 @@ internal fun withRegionalNames(request: MediaFetchRequest, entry: TmdbSubjectMap
     return withHints.copy(fallbackSearchKeywords = request.fallbackSearchKeywords + name)
 }
 
-/** 交给选择器的条目信息带上港台译名作别名 (见 [regionalSubjectAliases]). */
-internal suspend fun KoinComponent.withRegionalAliases(subject: SubjectInfo, seriesInfo: SubjectSeriesInfo): SubjectInfo {
-    val entry = lookupMapEntry(subject.subjectId) ?: return subject
+/** 交给选择器的条目信息带上港台译名作别名 (见 [regionalSubjectAliases]); 没有对应表 [map] 时原样. */
+internal suspend fun withRegionalAliases(map: TmdbSubjectMapRepository?, subject: SubjectInfo, seriesInfo: SubjectSeriesInfo): SubjectInfo {
+    val entry = map.entryOf(subject.subjectId) ?: return subject
     val aliases = regionalSubjectAliases(entry, subject.allNames, seriesInfo.seasonSort)
         .filter { alias -> subject.allNames.none { it == alias } }
     return if (aliases.isEmpty()) subject else subject.copy(aliases = subject.aliases + aliases)
 }
 
-/** 交给选择器的系列信息带上别的季的港台名字 (见 [regionalSeriesNames]). */
-internal suspend fun KoinComponent.withRegionalSeriesNames(seriesInfo: SubjectSeriesInfo, subject: SubjectInfo): SubjectSeriesInfo {
-    val entry = lookupMapEntry(subject.subjectId) ?: return seriesInfo
+/** 交给选择器的系列信息带上别的季的港台名字 (见 [regionalSeriesNames]); 没有对应表 [map] 时原样. */
+internal suspend fun withRegionalSeriesNames(map: TmdbSubjectMapRepository?, seriesInfo: SubjectSeriesInfo, subject: SubjectInfo): SubjectSeriesInfo {
+    val entry = map.entryOf(subject.subjectId) ?: return seriesInfo
     val names = regionalSeriesNames(entry, subject.allNames, seriesInfo)
     if (names.series.isEmpty() && names.sequels.isEmpty()) return seriesInfo
     return seriesInfo.copy(
@@ -127,10 +119,10 @@ private fun chineseSeasonMarker(season: Int): String =
 
 private val CHINESE_NUMBERS = listOf("一", "二", "三", "四", "五", "六", "七", "八", "九", "十")
 
-private suspend fun KoinComponent.lookupMapEntry(subjectId: Int): TmdbSubjectMapEntry? {
-    if (subjectId <= 0) return null
-    val map = getKoin().getOrNull<TmdbSubjectMapRepository>() ?: return null
-    return map.lookup(subjectId)?.takeIf { it.regionalNames.isNotEmpty() }
+/** 对应表里这个条目带港台译名的那一行; 没有表或没有译名为 null */
+private suspend fun TmdbSubjectMapRepository?.entryOf(subjectId: Int): TmdbSubjectMapEntry? {
+    if (this == null || subjectId <= 0) return null
+    return lookup(subjectId)?.takeIf { it.regionalNames.isNotEmpty() }
 }
 
 /**

@@ -17,15 +17,15 @@ class TvRailBadgeTextTest {
     fun `a count within the limit is written as it is`() {
         assertEquals("1", tvRailBadgeText(1, TV_RAIL_BADGE_MAX))
         assertEquals("9", tvRailBadgeText(9, TV_RAIL_BADGE_MAX))
-        assertEquals("23", tvRailBadgeText(23, 99))
-        assertEquals("99", tvRailBadgeText(99, 99))
+        assertEquals("23", tvRailBadgeText(23, TV_RAIL_BADGE_MAX_EPISODES))
+        assertEquals("99", tvRailBadgeText(99, TV_RAIL_BADGE_MAX_EPISODES))
     }
 
     @Test
     fun `a count over the limit is written as the limit with a plus`() {
-        // 默认至多一位数: 10 条以上写「9+」; 至多两位数时 100 以上写「99+」
+        // 通知: 10 条以上写「9+」; 集数: 100 集以上写「99+」
         assertEquals("9+", tvRailBadgeText(10, TV_RAIL_BADGE_MAX))
         assertEquals("9+", tvRailBadgeText(120, TV_RAIL_BADGE_MAX))
-        assertEquals("99+", tvRailBadgeText(100, 99))
+        assertEquals("99+", tvRailBadgeText(100, TV_RAIL_BADGE_MAX_EPISODES))
     }
 }

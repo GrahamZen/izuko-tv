@@ -30,9 +30,12 @@ import kotlinx.coroutines.sync.withLock
 import me.him188.ani.app.data.models.preference.NoticeSoundKind
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.navigation.BrowserNavigator
+import me.him188.ani.app.navigation.SettingsTab
+import me.him188.ani.app.ui.foundation.getPluralStringOffMain
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.logger
+import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.StringResource
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -66,6 +69,8 @@ class TvSettingsState(
     /** 一直要读的值 (分类的显示条件、说明栏二维码用到的, 如调试、Web 控制台地址). */
     extraKeys: List<TvSettingKey<*>> = emptyList(),
     private val loadTemplate: suspend (StringResource) -> String = { getStringOffMain(it) },
+    /** 分单复数的文案按数量读模板 (不填参数, 占位原样留着). */
+    private val loadPluralTemplate: suspend (PluralStringResource, Int) -> String = { res, quantity -> getPluralStringOffMain(res, quantity) },
 ) {
     val nav = MutableStateFlow(TvSettingsNav(categoryId = initialCategory))
 
@@ -85,6 +90,8 @@ class TvSettingsState(
     private val liveValues = MutableStateFlow<Map<TvSettingKey<*>, Any>>(emptyMap())
     private val templates = MutableStateFlow<Map<StringResource, String>>(emptyMap())
     private val loadingTemplates = HashSet<StringResource>()
+    private val pluralTemplates = MutableStateFlow<Map<Pair<PluralStringResource, Int>, String>>(emptyMap())
+    private val loadingPluralTemplates = HashSet<Pair<PluralStringResource, Int>>()
 
     private var env: TvSettingsEnv? = null
 
@@ -103,11 +110,12 @@ class TvSettingsState(
     }.stateIn(scope, SharingStarted.Eagerly, TvSettingsValues(emptyMap()))
 
     /** 建好的整页; 文案还没读齐时为 null. */
-    val content: StateFlow<TvSettingsContent?> = combine(values, nav, templates) { values, nav, templates ->
-        val resolver = TvTextResolver { templates[it] }
+    val content: StateFlow<TvSettingsContent?> = combine(values, nav, templates, pluralTemplates) { values, nav, templates, plurals ->
+        val resolver = TvTextResolver(plural = { res, quantity -> plurals[res to quantity] }) { templates[it] }
         val built = buildTvSettingsPage(catalog, values, nav, resolver)
-        if (resolver.missing.isEmpty()) built else {
+        if (resolver.missing.isEmpty() && resolver.missingPlurals.isEmpty()) built else {
             requestTemplates(resolver.missing)
+            requestPluralTemplates(resolver.missingPlurals)
             null
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -162,6 +170,18 @@ class TvSettingsState(
                 runCatching { loadTemplate(res) }.getOrElse { "" }
             }
             templates.update { it + loaded }
+        }
+    }
+
+    private fun requestPluralTemplates(resources: Set<Pair<PluralStringResource, Int>>) {
+        val toLoad = resources.filter { it !in loadingPluralTemplates }
+        if (toLoad.isEmpty()) return
+        loadingPluralTemplates += toLoad
+        scope.launch {
+            val loaded = toLoad.associateWith { (res, quantity) ->
+                runCatching { loadPluralTemplate(res, quantity) }.getOrElse { "" }
+            }
+            pluralTemplates.update { it + loaded }
         }
     }
 

@@ -26,6 +26,7 @@ import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvEpisodeSpecialsPlacement
 import me.him188.ani.app.data.models.preference.TvExitBehavior
+import me.him188.ani.app.data.models.preference.TvContinueWatching
 import me.him188.ani.app.data.models.preference.TvExploreLayout
 import me.him188.ani.app.data.models.preference.TvLongPressAction
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
@@ -46,6 +47,7 @@ import me.him188.ani.app.ui.lang.SupportedLocales
 import me.him188.ani.app.ui.lang.main_screen_page_cache_management
 import me.him188.ani.app.ui.lang.main_screen_page_collection
 import me.him188.ani.app.ui.lang.main_screen_page_exploration
+import me.him188.ani.app.ui.lang.main_screen_page_subscriptions
 import me.him188.ani.app.ui.lang.search_tv_remote_reset
 import me.him188.ani.app.ui.lang.settings_app_danmaku_refresh_rate
 import me.him188.ani.app.ui.lang.settings_app_danmaku_refresh_rate_description
@@ -63,6 +65,11 @@ import me.him188.ani.app.ui.lang.settings_app_nsfw_hide
 import me.him188.ani.app.ui.lang.settings_app_search
 import me.him188.ani.app.ui.lang.settings_app_subject_title
 import me.him188.ani.app.ui.lang.settings_app_use_original_title
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_description
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_doing
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_next_episodes
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching_subscriptions
+import me.him188.ani.app.ui.lang.settings_theme_tv_continue_watching
 import me.him188.ani.app.ui.lang.settings_category_app_ui
 import me.him188.ani.app.ui.lang.settings_category_data_playback
 import me.him188.ani.app.ui.lang.settings_category_network_storage
@@ -156,6 +163,7 @@ import me.him188.ani.app.ui.lang.settings_tab_player
 import me.him188.ani.app.ui.lang.settings_tab_proxy
 import me.him188.ani.app.ui.lang.settings_tab_settings_backup
 import me.him188.ani.app.ui.lang.settings_tab_storage
+import me.him188.ani.app.ui.lang.settings_tab_subscription
 import me.him188.ani.app.ui.lang.settings_tab_theme
 import me.him188.ani.app.ui.lang.settings_tab_update
 import me.him188.ani.app.ui.lang.settings_theme_dynamic_colors
@@ -315,6 +323,8 @@ val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.PLAYER, Lang.settings_tab_player) { playerItems() }
     category(SettingsTab.MEDIA_SOURCE, Lang.settings_tab_media_source) { mediaSourceItems() }
     category(SettingsTab.MEDIA_SELECTOR, Lang.settings_tab_media_selector) { mediaSelectorItems() }
+    // 有订阅下载 (读得到它的配置) 才列: 没有时这一类一行都没有
+    category(SettingsTab.SUBSCRIPTION, Lang.settings_tab_subscription, visible = { it[subscriptionsEnabledKey] != null }) { subscriptionItems() }
 
     section(Lang.settings_category_network_storage)
     category(SettingsTab.PROXY, Lang.settings_tab_proxy) { networkItems() }
@@ -460,13 +470,15 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
     )
     choice(
         ui, Lang.settings_app_initial_page, Lang.settings_app_initial_page_description,
-        options = { MainScreenPage.visibleEntries },
+        // 电视上多一页「订阅」(见 TvSubscriptionsPage)
+        options = { MainScreenPage.entries },
         label = {
             tvText(
                 when (it) {
                     MainScreenPage.Exploration -> Lang.main_screen_page_exploration
                     MainScreenPage.Collection -> Lang.main_screen_page_collection
                     MainScreenPage.CacheManagement -> Lang.main_screen_page_cache_management
+                    MainScreenPage.Subscriptions -> Lang.main_screen_page_subscriptions
                 },
             )
         },
@@ -574,6 +586,21 @@ private fun TvSettingsItemsBuilder.themeItems() {
         },
         read = { it.tvExploreLayout },
         write = { copy(tvExploreLayout = it) },
+    )
+    choice(
+        theme, Lang.settings_theme_tv_continue_watching, Lang.settings_theme_tv_continue_watching_description,
+        options = { TvContinueWatching.entries },
+        label = {
+            tvText(
+                when (it) {
+                    TvContinueWatching.Doing -> Lang.settings_theme_tv_continue_watching_doing
+                    TvContinueWatching.Subscriptions -> Lang.settings_theme_tv_continue_watching_subscriptions
+                    TvContinueWatching.NextEpisodes -> Lang.settings_theme_tv_continue_watching_next_episodes
+                },
+            )
+        },
+        read = { it.tvContinueWatching },
+        write = { copy(tvContinueWatching = it) },
     )
     toggle(
         theme, Lang.settings_theme_tv_poster_idle_dim, Lang.settings_theme_tv_poster_idle_dim_description,

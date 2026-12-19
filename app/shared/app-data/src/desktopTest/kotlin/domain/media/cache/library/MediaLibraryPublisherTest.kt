@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.media.cache.library
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest as runCoroutineTest
+import me.him188.ani.app.data.persistent.DataStoreJson
 import me.him188.ani.app.data.persistent.MemoryDataStore
 import me.him188.ani.app.domain.media.cache.LocalFileMediaCache
 import me.him188.ani.app.domain.media.cache.MediaCache
@@ -20,6 +21,7 @@ import me.him188.ani.app.domain.media.cache.TestMediaCache
 import me.him188.ani.app.domain.media.cache.location.MediaCacheLocation
 import me.him188.ani.app.domain.media.cache.location.TestMediaCacheLocations
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheSave
+import me.him188.ani.app.domain.media.cache.storage.MediaCacheStorage
 import me.him188.ani.app.domain.media.download.DownloadSpaceGuard
 import me.him188.ani.app.domain.media.download.DownloadTestStorage
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
@@ -44,6 +46,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -97,7 +101,10 @@ class MediaLibraryPublisherTest {
     /** 看剩余空间时调用, 紧接着就开始复制 */
     private var beforeCopy: () -> Unit = {}
 
-    private fun publisher(library: LibraryMediaCacheStorage) = MediaLibraryPublisher(
+    private fun publisher(
+        library: LibraryMediaCacheStorage,
+        pathInTorrentOf: suspend (MediaCacheStorage, MediaCache) -> String? = ::recordedPathInTorrent,
+    ) = MediaLibraryPublisher(
         library = library,
         storages = { listOf(downloads, library) },
         locations = locations,
@@ -110,6 +117,7 @@ class MediaLibraryPublisherTest {
             beforeCopy()
             free
         },
+        pathInTorrentOf = pathInTorrentOf,
     )
 
     /** 用户从下载列表删掉 [cache] */
@@ -166,6 +174,67 @@ class MediaLibraryPublisherTest {
         assertEquals(cache.cacheId, published.cacheId, "the library keeps the cache id")
         assertEquals("dmhy.11", readLibrarySidecar(video.toKtPath().inSystem)?.origin?.mediaId)
         assertEquals(listOf(LibraryEngineKey), datastore.data.first().map { it.engine })
+    }
+
+    // 用户定「记下原路径」: 合集里简繁两个文件常常一样大, 片库那份只照大小认不出是哪个文件
+    @Test
+    fun `a copy published from a torrent records its path in the torrent`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache()
+        val path = "Show [01~06]/Show [02][JPN_CHS].mp4"
+
+        assertEquals(1, publisher(library, pathInTorrentOf = { _, _ -> path }).publishCompleted().published)
+
+        val video = File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").toKtPath().inSystem
+        assertEquals(path, readLibrarySidecarFile(video)?.pathInTorrent)
+        assertEquals(path, library.entries.single().pathInTorrent)
+        assertEquals(path, MediaDownloadManager(listOf(library), backgroundScope).libraryPathInTorrentOf("dmhy.11", "11"))
+        // 片库重扫 (换了索引文件) 照说明文件记回来
+        File(dir, "index.json").delete()
+        val rescanned = createLibrary()
+        rescanned.restorePersistedCaches()
+        assertEquals(path, rescanned.entries.single().pathInTorrent)
+    }
+
+    @Test
+    fun `a copy not from a torrent records no path`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache()
+
+        assertEquals(1, publisher(library).publishCompleted().published)
+
+        val video = File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").toKtPath().inSystem
+        assertNull(readLibrarySidecarFile(video)?.pathInTorrent)
+        assertNull(library.entries.single().pathInTorrent)
+        assertNull(MediaDownloadManager(listOf(library), backgroundScope).libraryPathInTorrentOf("dmhy.11", "11"))
+    }
+
+    @Test
+    fun `a sidecar with the path still reads as a plain save and one without reads with no path`() {
+        val video = File(dir, "番 - 01 [bgmep-11].mkv").apply { writeBytes(ByteArray(8)) }.toKtPath().inSystem
+        // 建的时刻固定 (缺省值是「此刻」, 同一毫秒里写出读回会被当成缺省值省掉)
+        val save = MediaCacheSave(originMedia("dmhy.11"), metadata("1", "11").copy(creationTime = 1_000), LibraryEngineKey)
+        writeLibrarySidecar(video, save, pathInTorrent = "Show/Show [01].mp4")
+        val text = File(dir, "番 - 01 [bgmep-11].mkv" + MediaLibraryLayout.SIDECAR_SUFFIX).readText()
+        assertSameSave(save, DataStoreJson.decodeFromString(MediaCacheSave.serializer(), text))
+        val withPath = assertNotNull(readLibrarySidecarFile(video))
+        assertSameSave(save, withPath.save)
+        assertEquals("Show/Show [01].mp4", withPath.pathInTorrent)
+        // 只有 MediaCacheSave 那几项的说明文件 (片库里已有的旧文件): 读出来没有路径
+        File(dir, "番 - 01 [bgmep-11].mkv" + MediaLibraryLayout.SIDECAR_SUFFIX).writeText(DataStoreJson.encodeToString(MediaCacheSave.serializer(), save))
+        val withoutPath = assertNotNull(readLibrarySidecarFile(video))
+        assertSameSave(save, withoutPath.save)
+        assertNull(withoutPath.pathInTorrent)
+        assertSameSave(save, assertNotNull(readLibrarySidecar(video)))
+    }
+
+    /** 说明文件读出来的与写进去的是同一份 (资源 [Media] 里的附加文件不是数据类, 不整个比) */
+    private fun assertSameSave(expected: MediaCacheSave, actual: MediaCacheSave) {
+        assertEquals(expected.origin.mediaId, actual.origin.mediaId)
+        assertEquals(expected.metadata, actual.metadata)
+        assertEquals(expected.engine, actual.engine)
     }
 
     @Test
