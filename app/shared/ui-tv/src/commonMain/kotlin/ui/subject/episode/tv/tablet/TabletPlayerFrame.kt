@@ -19,6 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -38,6 +42,7 @@ import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.ui.foundation.theme.AniTheme
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalTvPointerUi
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subject.details.layout.TvPadDetailsBackdrop
 import me.him188.ani.app.ui.subject.details.layout.tvPadPlayerBackdropBlur
@@ -83,11 +88,18 @@ internal const val TABLET_PLAYER_MAX_HEIGHT_FRACTION = 0.7f
 internal val TABLET_SIDE_MIN_WIDTH = 300.dp
 internal val TABLET_SIDE_MAX_WIDTH = 460.dp
 
+/** 横屏分栏时右栏拖到最宽占屏宽的多少 (拖过的宽, 见 [tabletPlayerGeometry] 的 sideWidthPx). */
+internal const val TABLET_SIDE_DRAG_MAX_FRACTION = 0.46f
+
+/** 分栏把手 (见 TvPointerUi.PlayerSplitHandle) 的宽, 骑在视频与右栏的分界上. */
+internal val TABLET_SPLIT_HANDLE_WIDTH = 10.dp
+
 /**
  * 按屏幕大小与状态算三块的位置. 纯函数, 见 TabletPlayerGeometryTest.
  *
  * - 全屏: 视频铺满; 抽屉开着 ([sideOpen]) 时侧边槽铺满整屏 ([TabletSideMode.DRAWER]).
  * - 横屏分栏: 右栏宽 = 屏宽 × [TABLET_SIDE_FRACTION] (夹在 [sideMinPx]..[sideMaxPx], 且不超过半屏), 左边视频按 16:9 贴顶, 下面是这一部的信息.
+ *   拖过分栏把手时 (电脑版) 右栏宽取 [sideWidthPx], 夹在 [sideMinPx]..屏宽 × [TABLET_SIDE_DRAG_MAX_FRACTION].
  * - 竖屏分栏: 视频整屏宽贴顶 (让开 [topInset]), 下面是这一部的信息; 面板开着时盖住视频下面那一块.
  */
 internal fun tabletPlayerGeometry(
@@ -99,6 +111,8 @@ internal fun tabletPlayerGeometry(
     sideOpen: Boolean,
     /** 竖屏分栏时视频上面让开的高: 手机的状态栏与灵动岛 (见 touchPhoneTopInset); 平板是 0, 状态栏只压着视频顶上那一条. */
     topInset: Int = 0,
+    /** 横屏分栏时拖过的右栏宽 (电脑版的分栏把手, 见 TvPointerUi.PlayerSplitHandle); null = 按比例. 全屏抽屉不受它影响. */
+    sideWidthPx: Int? = null,
 ): TabletPlayerGeometry {
     val full = IntRect(0, 0, width, height)
     val landscape = width >= height
@@ -123,7 +137,10 @@ internal fun tabletPlayerGeometry(
         )
     }
     if (landscape) {
-        val sideWidth = clampSide(width * TABLET_SIDE_FRACTION)
+        val sideWidth = sideWidthPx?.let { dragged ->
+            val lo = min(sideMinPx, width / 2)
+            dragged.coerceIn(lo, (width * TABLET_SIDE_DRAG_MAX_FRACTION).roundToInt().coerceAtLeast(lo))
+        } ?: clampSide(width * TABLET_SIDE_FRACTION)
         val left = width - sideWidth
         val playerHeight = (left * 9 / 16).coerceAtMost((height * TABLET_PLAYER_MAX_HEIGHT_FRACTION).roundToInt())
         return TabletPlayerGeometry(
@@ -154,6 +171,7 @@ internal fun tabletPlayerGeometry(
  * 配色同上游播放页: 视频下面与侧边跟 [pageTheme] (用户主题; 设置「播放页始终使用深色」打开时它就是深色;
  * 设置「条目详情页使用动态主题」打开时主色换成这一部封面取的色, 同详情页, 见 rememberTabletSubjectTheme);
  * 视频与全屏时盖在画面上的抽屉恒深色. 每块都按自己的配色给内容色 (LocalContentColor), 不吃外层的.
+ * 横屏分栏时视频与右栏之间放 [TvPointerUi.PlayerSplitHandle] (电脑版拖它改右栏宽, 记成占屏宽的比例; 平板上没有把手).
  * 分栏时的底同平板详情页: 页面底色上铺这一部的模糊底 ([backdropUrl], 同一张图、同样的压暗算法), 糊得比详情页重 (同海报墙那一档,
  * 见 tvPadPlayerBackdropBlur), 进出时在两档之间渐变 (见 TvTouchBlurredBackdrop); 全屏是黑底.
  */
@@ -171,6 +189,8 @@ internal fun TabletPlayerFrame(
     modifier: Modifier = Modifier,
 ) {
     val fullScreen = state.fullScreen || pictureInPicture
+    // 拖过分栏把手后右栏占屏宽的比例; 0 = 没拖过, 按 TABLET_SIDE_FRACTION
+    var draggedSideFraction by rememberSaveable { mutableFloatStateOf(0f) }
     CompositionLocalProvider(LocalThemeSettings provides pageTheme) {
         TabletRegionTheme(dark = fullScreen) {
             BoxWithConstraints(modifier.fillMaxSize().background(if (fullScreen) Color.Black else AniThemeDefaults.pageContentBackgroundColor)) {
@@ -185,6 +205,7 @@ internal fun TabletPlayerFrame(
                     sideOpen = state.shownPanel != null && !pictureInPicture,
                     // 手机竖屏: 视频从状态栏与灵动岛下面开始
                     topInset = if (isTouchPhone()) with(density) { touchPhoneTopInset().roundToPx() } else 0,
+                    sideWidthPx = if (draggedSideFraction > 0f) (constraints.maxWidth * draggedSideFraction).roundToInt() else null,
                 )
                 // 竖屏开着面板时面板占的就是这一块: 这一块藏起来 (还在组合里, 滚动位置不丢), 面板不铺底, 透出整页的模糊底 (同横屏右栏)
                 val belowCovered = geometry.sideMode == TabletSideMode.SHEET && geometry.side != null
@@ -199,6 +220,20 @@ internal fun TabletPlayerFrame(
                 Box(Modifier.placeAt(geometry.side)) {
                     CompositionLocalProvider(LocalTabletTopInset provides topInset) {
                         TabletRegionTheme(dark = geometry.sideMode == TabletSideMode.DRAWER) { side(geometry) }
+                    }
+                }
+                val split = geometry.side?.takeIf { geometry.sideMode == TabletSideMode.COLUMN }
+                if (split != null) {
+                    val half = with(density) { TABLET_SPLIT_HANDLE_WIDTH.roundToPx() } / 2
+                    val width = constraints.maxWidth.toFloat()
+                    // 同 tabletPlayerGeometry 的夹法: 比例本身也夹住, 拖过头后往回拖当场有反应
+                    val minFraction = min(with(density) { TABLET_SIDE_MIN_WIDTH.toPx() }, width / 2) / width
+                    Box(Modifier.placeAt(IntRect(split.left - half, split.top, split.left + half, split.bottom))) {
+                        LocalTvPointerUi.current.PlayerSplitHandle(onDrag = { dx ->
+                            // 往左拖 = 右栏变宽. 从状态里现取当前宽: 一帧里可能来好几下
+                            val current = if (draggedSideFraction > 0f) draggedSideFraction else split.width / width
+                            draggedSideFraction = (current - dx / width).coerceIn(minFraction, TABLET_SIDE_DRAG_MAX_FRACTION.coerceAtLeast(minFraction))
+                        })
                     }
                 }
             }

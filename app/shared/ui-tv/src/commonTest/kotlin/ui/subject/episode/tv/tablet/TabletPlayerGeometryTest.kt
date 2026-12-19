@@ -39,6 +39,22 @@ class TabletPlayerGeometryTest {
     }
 
     @Test
+    fun `a dragged side width is used beyond the usual maximum and clamped to its own range`() {
+        fun dragged(px: Int) = tabletPlayerGeometry(2000, 1200, 300, 460, fullScreen = false, sideOpen = false, sideWidthPx = px)
+        // 拖宽可以超过平时的 460, 上限 2000 * 0.46 = 920
+        assertEquals(700, dragged(700).panelWidth)
+        assertEquals(IntRect(1300, 0, 2000, 1200), dragged(700).side)
+        assertEquals(920, dragged(1500).panelWidth)
+        assertEquals(300, dragged(100).panelWidth)
+    }
+
+    @Test
+    fun `a dragged side width does not change the full screen drawer`() {
+        val g = tabletPlayerGeometry(1280, 800, 300, 460, fullScreen = true, sideOpen = true, sideWidthPx = 600)
+        assertEquals(448, g.panelWidth)
+    }
+
+    @Test
     fun `side column never takes more than half the screen`() {
         assertEquals(250, geometry(500, 400).panelWidth)
     }

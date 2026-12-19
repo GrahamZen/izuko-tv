@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,6 +90,7 @@ import me.him188.ani.app.ui.foundation.icons.SubtitleGear
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
+import me.him188.ani.app.ui.foundation.tv.LocalTvPointerUi
 import me.him188.ani.app.ui.foundation.tv.rememberTvTmdbTitles
 import me.him188.ani.app.ui.foundation.tv.tvGridBleed
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
@@ -517,10 +519,16 @@ private fun TabletSeriesRow(related: LazyPagingItems<RelatedSubjectInfo>) {
     val tmdbTitles = rememberTvTmdbTitles()
     val snapshot = related.itemSnapshotList
     FillTvTmdbTextsFromCache(remember(snapshot) { snapshot.mapNotNull { it?.subjectId } })
+    val listState = rememberLazyListState()
+    val pointer = LocalTvPointerUi.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(Lang.tablet_player_series), style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Lang.tablet_player_series), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            pointer.RowHeaderActions(listState)
+        }
         LazyRow(
-            Modifier.tabletRowBleed(),
+            Modifier.tabletRowBleed().then(pointer.rowModifier(listState)),
+            state = listState,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = TABLET_BELOW_VIDEO_SIDE_PADDING),
             flingBehavior = tvTouchFlingBehavior(),
@@ -533,9 +541,11 @@ private fun TabletSeriesRow(related: LazyPagingItems<RelatedSubjectInfo>) {
                     relation = info.relation?.let { renderSubjectRelation(it) },
                     onClick = { openRelated(info) },
                     onOpenDetails = { navigateToRelated(info) },
+                    modifier = pointer.cardModifier(),
                 )
             }
         }
+        pointer.RowFooter(listState)
     }
 }
 
@@ -554,6 +564,7 @@ private fun TabletSeriesCard(
     relation: String?,
     onClick: () -> Unit,
     onOpenDetails: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val nsfw = rememberNsfwPolicy()
     val shape = RoundedCornerShape(8.dp)
@@ -564,7 +575,7 @@ private fun TabletSeriesCard(
         onOpen = onOpenDetails,
     )
     Column(
-        Modifier.width(TABLET_SERIES_COVER_WIDTH).clip(shape)
+        modifier.width(TABLET_SERIES_COVER_WIDTH).clip(shape)
             .combinedClickable(onClick = preview?.onClick ?: onClick, onLongClick = onOpenDetails.takeIf { preview == null }),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

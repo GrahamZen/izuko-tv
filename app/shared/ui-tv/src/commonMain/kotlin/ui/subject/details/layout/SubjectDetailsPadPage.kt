@@ -107,6 +107,7 @@ import me.him188.ani.app.ui.foundation.TvPageRefreshHandler
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.ui.foundation.ifThen
+import me.him188.ani.app.ui.foundation.tv.LocalTvPointerUi
 import me.him188.ani.app.ui.main.LocalTouchPhoneGlassHaze
 import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
@@ -353,6 +354,8 @@ fun SubjectDetailsPadPage(
         }
         if (phone) {
             TvPhoneDetailsChrome(listState, phoneChrome, info)
+        } else {
+            LocalTvPointerUi.current.DetailsListOverlay(listState)
         }
     }
     if (showAllEpisodes) {
@@ -479,11 +482,13 @@ private fun TvPadDetailsScaffold(
                 val phone = isTouchPhone()
                 // 手机: 左上的返回与右上的投屏是同底栏的玻璃, 糊内容这一层 (按钮画在它外面, 见 LocalTouchPhoneGlassHaze)
                 val glassHaze = rememberHazeState()
+                // 左边那一栏: 平板是侧边栏; 电脑版换成自己的 (见 TvPointerUi)
+                val pointer = LocalTvPointerUi.current
                 Box(Modifier.fillMaxSize().focusRequester(pageFocus).focusable().ifThen(phone) { hazeSource(glassHaze) }) {
                     if (phone) {
                         content(topInset + TV_PAD_DETAILS_PHONE_TOP_PADDING, 0.dp)
                     } else {
-                        content(topInset + TV_PAD_DETAILS_TOP_PADDING, TV_PAD_DETAILS_RAIL_WIDTH)
+                        content(topInset + TV_PAD_DETAILS_TOP_PADDING, pointer.detailsRailWidth)
                     }
                 }
                 if (phone) {
@@ -503,11 +508,11 @@ private fun TvPadDetailsScaffold(
                     }
                 } else {
                     Box(
-                        Modifier.width(TV_PAD_DETAILS_RAIL_WIDTH).fillMaxHeight().padding(top = topInset)
+                        Modifier.width(pointer.detailsRailWidth).fillMaxHeight().padding(top = topInset)
                             .focusProperties { onEnter = { runCatching { pageFocus.requestFocus() } } }
                             .focusGroup(),
                     ) {
-                        TvDetailsSideRail(onExitToHero = {}, onBack = { navigator.popBackStack() })
+                        pointer.DetailsRail(onBack = { navigator.popBackStack() })
                     }
                 }
             }
@@ -1208,7 +1213,7 @@ private fun TvPadCollectionButton(
 }
 
 /** 侧边栏那一列的宽度 (栏里图标 32dp + 两侧各 16dp). */
-private val TV_PAD_DETAILS_RAIL_WIDTH = 64.dp
+internal val TV_PAD_DETAILS_RAIL_WIDTH = 64.dp
 
 /** 内容左右留白 (横滑行两端也留这么多, 滑动时卡片画到页面右缘). */
 private val TV_PAD_DETAILS_PADDING = 32.dp

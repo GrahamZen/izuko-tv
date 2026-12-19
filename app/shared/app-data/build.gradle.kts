@@ -87,6 +87,7 @@ kotlin {
     sourceSets.desktopMain {
         dependencies {
             implementation(libs.onnxruntime)
+            implementation(libs.conscrypt.openjdk.uber) // 加密直连 (ConscryptEchTransport); 没有 Windows ARM64 的原生库, 见 ConscryptEch.bundled
             // 判断的是构建主机, 所以 Windows ARM64 包必须在 ARM64 机器上原生构建, 无法从 x64 交叉打包.
             if (getOs() == Os.Windows && getArch() == Arch.AARCH64) {
                 // AndroidX sqlite-bundled-jvm 没有 Windows ARM64 native 库, 这里补上本机编译的 sqliteJni.dll.
