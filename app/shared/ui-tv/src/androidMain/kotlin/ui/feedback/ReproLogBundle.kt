@@ -20,8 +20,10 @@ import java.util.zip.GZIPOutputStream
 /**
  * 故障工单的附件: 附上的性能诊断报告原文 (调用方给的 preface) 加上几段时间里的应用日志, 前面几行设备与版本信息, gzip 压缩.
  *
- * - 日志在 [logsDir] 下: 当天的 `app.log` 与按天滚动的 `app.<yyyy-MM-dd>.log` (保留几天); 每行以本地时间 `yyyy-MM-dd HH:mm:ss` 开头,
- *   堆栈之类不带时间的续行跟着上一行走 (上一行在时间段里它就在).
+ * - 日志在 [logsDir] 下, 每个进程一份 (见 `AndroidLoggingConfigurator`): 主进程 `app`, BT 服务进程 `app-torrent`; 每份是当天的 `<名字>.log`
+ *   与按天滚动的 `<名字>.<yyyy-MM-dd>.log` (保留几天). 每行以本地时间 `yyyy-MM-dd HH:mm:ss` 开头, 堆栈之类不带时间的续行跟着上一行走
+ *   (上一行在时间段里它就在).
+ * - 几个进程的按时间合成一份; 同一秒里的先放主进程的.
  * - 时间段可以有好几段 (复现录制、各份性能报告各一段), 重叠的合并; 只按时间截, 不扫也不改内容 (日志本身已去掉 Cookie 之类).
  * - 截出来超过 [MAX_BYTES] 时丢前面的、留后面的: 离出问题的那一刻最近的最有用.
  */
@@ -33,7 +35,15 @@ object ReproLogBundle {
     const val MAX_BYTES = 16 * 1024 * 1024
 
     private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-    private val ROLLED = Regex("""app\.(\d{4}-\d{2}-\d{2})\.log""")
+
+    /** 主进程的日志名; 别的进程是 `app-<进程>` */
+    private const val MAIN = "app"
+
+    /** 一份日志文件: 名字 (组 1) 与滚动的日期 (组 2, 当天的那份没有) */
+    private val LOG_FILE = Regex("""(app(?:-[\w-]+)?)(?:\.(\d{4}-\d{2}-\d{2}))?\.log""")
+
+    /** 一条日志: 带时间的一行加后面的续行. */
+    private class Entry(val time: LocalDateTime, val lines: List<String>)
 
     /** 截 [from]..[to] 一段, 见另一个 [build]. */
     fun build(
@@ -61,19 +71,15 @@ object ReproLogBundle {
         var size = 0L
         var truncated = false
         if (merged.isNotEmpty()) {
-            for (file in filesCovering(logsDir, merged.first().first.toLocalDate(), merged.last().second.toLocalDate())) {
-                var inWindow = false
-                file.bufferedReader().useLines { lines ->
-                    for (line in lines) {
-                        val time = timeOf(line)
-                        if (time != null) inWindow = merged.any { (from, to) -> !time.isBefore(from) && !time.isAfter(to) }
-                        if (!inWindow) continue
-                        kept.addLast(line)
-                        size += line.length + 1
-                        while (size > maxBytes && kept.isNotEmpty()) {
-                            size -= kept.removeFirst().length + 1
-                            truncated = true
-                        }
+            val inWindow = { time: LocalDateTime -> merged.any { (from, to) -> !time.isBefore(from) && !time.isAfter(to) } }
+            val processes = filesCovering(logsDir, merged.first().first.toLocalDate(), merged.last().second.toLocalDate())
+            for (entry in mergeByTime(processes.map { files -> entriesOf(files, inWindow) })) {
+                for (line in entry.lines) {
+                    kept.addLast(line)
+                    size += line.length + 1
+                    while (size > maxBytes && kept.isNotEmpty()) {
+                        size -= kept.removeFirst().length + 1
+                        truncated = true
                     }
                 }
             }
@@ -103,19 +109,64 @@ object ReproLogBundle {
         return result
     }
 
-    /** 还留着的滚动日志里最早的一天; 只有当天的 `app.log` 时为 `null`. 早于这一天的时间段已经截不到了. */
+    /** 主进程还留着的滚动日志里最早的一天; 只有当天的 `app.log` 时为 `null`. 早于这一天的时间段已经截不到了. */
     fun earliestRolledDay(logsDir: File): LocalDate? =
         logsDir.listFiles().orEmpty()
-            .mapNotNull { f -> ROLLED.matchEntire(f.name)?.groupValues?.get(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+            .mapNotNull { f -> LOG_FILE.matchEntire(f.name)?.takeIf { it.groupValues[1] == MAIN }?.let { dayOf(it) } }
             .minOrNull()
 
-    /** 时间段涉及的日志文件, 按时间先后: 日期落在 [fromDay]..[toDay] 的滚动文件, 最后是 `app.log` (当天的). */
-    private fun filesCovering(dir: File, fromDay: LocalDate, toDay: LocalDate): List<File> {
-        val rolled = dir.listFiles().orEmpty().mapNotNull { f ->
-            val day = ROLLED.matchEntire(f.name)?.groupValues?.get(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            if (day == null || day.isBefore(fromDay) || day.isAfter(toDay)) null else day to f
-        }.sortedBy { it.first }.map { it.second }
-        return rolled + listOfNotNull(File(dir, "app.log").takeIf { it.isFile })
+    /**
+     * 时间段涉及的日志文件, 每个进程一组 (主进程在前), 组里按时间先后: 日期落在 [fromDay]..[toDay] 的滚动文件, 最后是当天的那份.
+     */
+    private fun filesCovering(dir: File, fromDay: LocalDate, toDay: LocalDate): List<List<File>> {
+        val byProcess = sortedMapOf<String, MutableList<Pair<LocalDate?, File>>>(compareBy<String>({ it != MAIN }, { it }))
+        for (file in dir.listFiles().orEmpty()) {
+            val match = (if (file.isFile) LOG_FILE.matchEntire(file.name) else null) ?: continue
+            val day = if (match.groupValues[2].isEmpty()) null else dayOf(match) ?: continue
+            if (day != null && (day.isBefore(fromDay) || day.isAfter(toDay))) continue
+            byProcess.getOrPut(match.groupValues[1]) { mutableListOf() } += day to file
+        }
+        // 当天的那份 (没有日期) 排在最后
+        return byProcess.values.map { files -> files.sortedWith(compareBy<Pair<LocalDate?, File>> { it.first == null }.thenBy { it.first }).map { it.second } }
+    }
+
+    private fun dayOf(match: MatchResult): LocalDate? = runCatching { LocalDate.parse(match.groupValues[2]) }.getOrNull()
+
+    /** 一个进程的日志文件 [files] (按时间先后) 里时间合 [keep] 的各条. 文件开头接着上一份的续行算上一份最后那条的. */
+    private fun entriesOf(files: List<File>, keep: (LocalDateTime) -> Boolean): Sequence<Entry> = sequence {
+        var time: LocalDateTime? = null
+        var lines: MutableList<String>? = null
+        for (file in files) {
+            file.bufferedReader().use { reader ->
+                for (line in reader.lineSequence()) {
+                    val lineTime = timeOf(line)
+                    if (lineTime == null) {
+                        lines?.add(line)
+                        continue
+                    }
+                    lines?.let { yield(Entry(time!!, it)) }
+                    time = lineTime
+                    lines = if (keep(lineTime)) mutableListOf(line) else null
+                }
+            }
+        }
+        lines?.let { yield(Entry(time!!, it)) }
+    }
+
+    /** 几个进程的日志按时间合成一串: 各自本来就按时间排着, 每次取最早的那条; 同一秒的取排在前面的进程. */
+    private fun mergeByTime(processes: List<Sequence<Entry>>): Sequence<Entry> = sequence {
+        val iterators = processes.map { it.iterator() }
+        val heads = iterators.map { if (it.hasNext()) it.next() else null }.toMutableList()
+        while (true) {
+            var next = -1
+            for (i in heads.indices) {
+                val head = heads[i] ?: continue
+                if (next < 0 || head.time.isBefore(heads[next]!!.time)) next = i
+            }
+            if (next < 0) break
+            yield(heads[next]!!)
+            heads[next] = iterators[next].let { if (it.hasNext()) it.next() else null }
+        }
     }
 
     private fun timeOf(line: String): LocalDateTime? {
