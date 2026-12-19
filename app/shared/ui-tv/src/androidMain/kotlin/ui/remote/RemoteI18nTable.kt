@@ -415,7 +415,7 @@ private fun part3() = listOf(
     RemoteText("滑动条", "Slider", "滑動條", "滑桿"),
     RemoteText("不显示", "Hidden", "不顯示", "不顯示"),
     RemoteText("日志", "Logs", "日誌", "日誌"),
-    RemoteText("遇到问题时下载下来发给开发者。app.log 是今天的，其余按天保存。", "Download and send them to the developers when something goes wrong. app.log is today's; others are kept per day.", "遇到問題時下載下來發給開發者。app.log 是今天的，其餘按天保存。", "遇到問題時下載下來發給開發者。app.log 是今天的，其餘按天儲存。"),
+    RemoteText("遇到问题时下载下来发给开发者。app.log 是今天的，app-torrent 开头的是 BT 下载服务的，带日期的是以前的。", "Download and send them to the developers when something goes wrong. app.log is today's, files starting with app-torrent come from the BT download service, and dated files are from earlier days.", "遇到問題時下載下來發給開發者。app.log 是今天的，app-torrent 開頭的是 BT 下載服務的，帶日期的是以前的。", "遇到問題時下載下來發給開發者。app.log 是今天的，app-torrent 開頭的是 BT 下載服務的，帶日期的是以前的。"),
     RemoteText("还没有日志文件", "No log files yet", "還沒有日誌文件", "還沒有日誌檔案"),
     RemoteText("点了没开始下载的话，换系统浏览器打开本页再试。", "If nothing downloads, open this page in your system browser and try again.", "點了沒開始下載的話，換系統瀏覽器打開本頁再試。", "點了沒開始下載的話，換系統瀏覽器開啟本頁再試。"),
     RemoteText("缓存这部番的剧集", "Cache episodes of this anime", "緩存這部番的劇集", "快取這部番的劇集"),
