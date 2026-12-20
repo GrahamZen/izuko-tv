@@ -56,7 +56,15 @@ internal fun interface RangeOpener {
  * 每块的连接只在下这一块的线程上读和关; [close] 只是告诉各块别再下了. 读到一半的连接关掉就断了, 不能再用; 预计 [drainMillis] 内能下完的块
  * 接着下完再关, 连接回到连接池 (见 [drainForReuse]), 跳转后接着发的请求不用重新建连.
  *
- * 日志: 读的一方等数据每满 [SLOW_WAIT_LOG_MILLIS] 记一次 (带这一块的进度和下载线程的栈); 每次下载失败、
+ * 被压慢的连接换掉: 网盘偶尔把个别连接压到每秒十几 KB (同一段换个新连接就恢复正常), 这个连接上的块迟迟下不完, 读的一方按顺序读,
+ * 就卡在它上面, 其余连接下完手上的块也只能闲着. 所以读的一方在最前面那块上累计等了 [crawlAfterMillis] 以后, 看窗口里每块此刻的速度,
+ * 不到它们中位数的 1/[CRAWL_RATIO] 的, 让它断开、从下到的地方换新连接接着下 (每块最多 [MAX_CRAWL_RECONNECTS] 次, 不算失败).
+ * 一块此刻的速度: 下完了取它最后那个连接的速度 (读够 [minRateSampleBytes] 的才算, 开头几十 KB 常一下就到, 不代表限速后的速度),
+ * 正在下取当前连接下了 [crawlAfterMillis] 以上的速度; 少于 [MIN_RATE_PEERS] 块有速度时不判断.
+ * 只跟此刻的别的块比, 不跟以前的比: 所有连接一起变慢 (非会员每路本来就只有几十 KB/s, 或者网络本身变差) 时中位数也慢, 不会换;
+ * 跟以前的速度比的话, 网络变差时会把几十个连接一起断开重连, 雪上加霜.
+ *
+ * 日志: 读的一方等数据每满 [SLOW_WAIT_LOG_MILLIS] 记一次 (带这一块的进度和下载线程的栈); 每次下载失败、换掉慢连接、
  * 下得特别慢的块 ([SLOW_CHUNK_LOG_MILLIS])、关得慢的 [close] 也记.
  */
 internal class ParallelRangeReader(
@@ -71,6 +79,10 @@ internal class ParallelRangeReader(
     private val minPartBytes: Long = MIN_PART_BYTES,
     /** 不要了的块预计这么久内能下完就下完再关 (见 [drainForReuse]); 0 表示一律当场关. */
     private val drainMillis: Long = DRAIN_MILLIS,
+    /** 读的一方等数据多久、一个连接下了多久之后才看它是不是被压慢了 (见类说明). */
+    private val crawlAfterMillis: Long = CRAWL_AFTER_MILLIS,
+    /** 下完的块在最后那个连接上读了这么多, 它的速度才算数 (见类说明). */
+    private val minRateSampleBytes: Long = MIN_RATE_SAMPLE_BYTES,
     private val retryable: (IOException) -> Boolean = { true },
 ) {
     private class Chunk(val start: Long, val length: Int, val data: ByteArray) {
@@ -97,6 +109,26 @@ internal class ParallelRangeReader(
         @Volatile
         var cancelled = false
             private set
+
+        /** 当前连接什么时候开始读 ([System.nanoTime]), 没有连接 (正在打开) 时为 0; 与 [readOnConnection] 一起由下载线程写, 读的一方看. */
+        @Volatile
+        var connectionSince = 0L
+
+        /** 当前连接上读了多少字节. */
+        @Volatile
+        var readOnConnection = 0L
+
+        /** 读的一方判定当前连接被压慢了, 下载线程读完手上这一次就断开、换新连接 (见 [ParallelRangeReader.reconnectCrawling]). */
+        @Volatile
+        var reconnectRequested = false
+
+        /** 因为慢换过几次连接. */
+        @Volatile
+        var crawlReconnects = 0
+
+        /** 下完时最后那个连接的速度 (字节每秒); 没下完, 或者那个连接读得太少不算数时为 -1. */
+        @Volatile
+        var finishedRate = -1L
 
         val isComplete: Boolean get() = synchronized(lock) { filled >= length }
 
@@ -149,22 +181,26 @@ internal class ParallelRangeReader(
         }
 
         /**
-         * 等到 [offset] 之后有数据可读, 返回可读的字节数. 每等满 [SLOW_WAIT_LOG_MILLIS] 调一次 [onSlow] (参数是已等的毫秒数).
+         * 等到 [offset] 之后有数据可读, 返回可读的字节数. 每等 [sliceMillis] 调一次 [onWaiting], 每等满 [SLOW_WAIT_LOG_MILLIS] 调一次 [onSlow]
+         * (参数都是已等的毫秒数).
          */
-        fun awaitAvailable(offset: Int, onSlow: (Long) -> Unit): Int = synchronized(lock) {
+        fun awaitAvailable(offset: Int, sliceMillis: Long, onWaiting: (Long) -> Unit, onSlow: (Long) -> Unit): Int = synchronized(lock) {
             val startedAt = System.nanoTime()
             var nextReport = SLOW_WAIT_LOG_MILLIS
             while (filled <= offset && error == null && !cancelled) {
                 try {
-                    lock.wait(WAIT_SLICE_MILLIS)
+                    lock.wait(sliceMillis)
                 } catch (e: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw InterruptedIOException("Interrupted while waiting for data")
                 }
                 val waited = millisSince(startedAt)
-                if (waited >= nextReport && filled <= offset && error == null && !cancelled) {
-                    onSlow(waited)
-                    nextReport += SLOW_WAIT_LOG_MILLIS
+                if (filled <= offset && error == null && !cancelled) {
+                    onWaiting(waited)
+                    if (waited >= nextReport) {
+                        onSlow(waited)
+                        nextReport += SLOW_WAIT_LOG_MILLIS
+                    }
                 }
             }
             if (filled > offset) return filled - offset
@@ -203,6 +239,18 @@ internal class ParallelRangeReader(
     private val completedChunks = AtomicInteger()
     private val completedChunkBytes = AtomicLong()
     private val completedChunkNanos = AtomicLong()
+
+    private val crawlReconnects = AtomicInteger()
+
+    /**
+     * 读的一方在 [waitedChunk] (窗口最前面那块) 上累计等了多久: 被压慢的连接也一点点给数据, 每次只等一小会儿就有,
+     * 要累计着看 (见 [reconnectCrawling]).
+     */
+    private var waitedChunk: Chunk? = null
+    private var waitedOnChunkMillis = 0L
+
+    /** 读的一方等数据时多久醒一次看各连接的速度. */
+    private val waitSliceMillis = (crawlAfterMillis / 4).coerceIn(10, WAIT_SLICE_MILLIS)
 
     @Volatile
     private var closed = false
@@ -282,9 +330,21 @@ internal class ParallelRangeReader(
         if (remaining == 0L) return -1
         topUp()
         val chunk = window.first()
+        if (chunk !== waitedChunk) {
+            waitedChunk = chunk
+            waitedOnChunkMillis = 0
+        }
+        val waitedBefore = waitedOnChunkMillis
         val waitStartedAt = System.nanoTime()
-        val available = chunk.awaitAvailable(readOffset) { waited -> logSlowWait(chunk, waited) }
+        val available = chunk.awaitAvailable(
+            readOffset,
+            waitSliceMillis,
+            onWaiting = { waited -> if (waitedBefore + waited >= crawlAfterMillis) reconnectCrawling() },
+            onSlow = { waited -> logSlowWait(chunk, waited) },
+        )
         val waited = millisSince(waitStartedAt)
+        waitedOnChunkMillis += waited
+        if (waited > 0 && waitedOnChunkMillis >= crawlAfterMillis) reconnectCrawling()
         if (waited >= SLOW_WAIT_LOG_MILLIS) {
             logger.info { "Got bytes at ${chunk.start + readOffset} after waiting ${waited}ms (chunk at ${chunk.start}, ${chunk.failures} failures)" }
         }
@@ -310,8 +370,41 @@ internal class ParallelRangeReader(
         val bytes = downloadedBytes.get()
         val chunkNanos = completedChunkNanos.get()
         val perConnection = if (chunkNanos > 0) "${completedChunkBytes.get() * 1_000_000_000L / chunkNanos / 1024} KiB/s" else "unknown"
+        val reconnects = crawlReconnects.get()
         return "downloaded ${bytes / 1024} KiB at ${if (elapsedMillis > 0) bytes * 1000 / elapsedMillis / 1024 else 0} KiB/s, " +
-                "$perConnection per connection over ${completedChunks.get()} chunks"
+                "$perConnection per connection over ${completedChunks.get()} chunks" +
+                if (reconnects > 0) ", $reconnects slow connections replaced" else ""
+    }
+
+    /** [chunk] 此刻的速度 (字节每秒, 见类说明), 还说不准时为 null. */
+    private fun rateOf(chunk: Chunk, now: Long): Long? {
+        chunk.finishedRate.takeIf { it >= 0 }?.let { return it }
+        val since = chunk.connectionSince
+        if (since == 0L) return null
+        val elapsed = now - since
+        if (elapsed < crawlAfterMillis * 1_000_000) return null
+        return chunk.readOnConnection * 1_000_000_000L / elapsed
+    }
+
+    /**
+     * 读的一方在最前面那块上累计等了 [crawlAfterMillis] 以上时调: 窗口里正在下、速度不到各块此刻速度中位数 1/[CRAWL_RATIO] 的块,
+     * 让下载线程换个连接接着下 (见类说明).
+     */
+    private fun reconnectCrawling() {
+        val now = System.nanoTime()
+        val rates = window.mapNotNull { rateOf(it, now) }
+        if (rates.size < MIN_RATE_PEERS) return
+        val median = rates.sorted()[rates.size / 2]
+        for (chunk in window) {
+            if (chunk.finishedRate >= 0 || chunk.reconnectRequested || chunk.crawlReconnects >= MAX_CRAWL_RECONNECTS) continue
+            val rate = rateOf(chunk, now) ?: continue
+            if (rate * CRAWL_RATIO >= median) continue
+            chunk.reconnectRequested = true
+            logger.info {
+                "Chunk at ${chunk.start}: its connection gets ${rate / 1024} KiB/s while chunks in the window get ${median / 1024} KiB/s " +
+                        "(median of ${rates.size}), reconnecting (${chunk.readOnConnection} bytes on it)"
+            }
+        }
     }
 
     fun close() {
@@ -323,6 +416,7 @@ internal class ParallelRangeReader(
         direct = null
         window.forEach { it.cancel() }
         window.clear()
+        waitedChunk = null
         freeBuffers.clear()
         val took = millisSince(startedAt)
         if (took >= SLOW_CLOSE_LOG_MILLIS) logger.warn { "Closing took ${took}ms" }
@@ -394,6 +488,7 @@ internal class ParallelRangeReader(
         // 当前连接从什么时候开始读、读了多少: 不要这一块时估还要多久下完 (见 drainForReuse)
         var connectionSince = System.nanoTime()
         var readOnConnection = 0L
+        if (initial != null) chunk.connectionSince = connectionSince
         chunk.startDownload()
         try {
             while (!chunk.isComplete && !chunk.cancelled && !closed) {
@@ -411,15 +506,28 @@ internal class ParallelRangeReader(
                         connection = it
                         connectionSince = System.nanoTime()
                         readOnConnection = 0
+                        chunk.readOnConnection = 0
+                        chunk.connectionSince = connectionSince
                     }
                     val count = current.read(chunk.data, filled, chunk.length - filled)
                     if (count < 0) throw IOException("Connection ended early at ${chunk.start + filled}")
                     chunk.advance(count)
                     downloadedBytes.addAndGet(count.toLong())
                     readOnConnection += count
+                    chunk.readOnConnection = readOnConnection
+                    if (chunk.reconnectRequested && !chunk.isComplete) {
+                        // 被压慢的连接 (见 reconnectCrawling): 读到一半关掉就不会回连接池, 下一轮从下到的地方开新连接
+                        runCatching { current.close() }
+                        connection = null
+                        chunk.connectionSince = 0
+                        chunk.crawlReconnects++
+                        chunk.reconnectRequested = false
+                        crawlReconnects.incrementAndGet()
+                    }
                 } catch (e: IOException) {
                     connection?.let { runCatching { it.close() } }
                     connection = null
+                    chunk.connectionSince = 0
                     if (chunk.cancelled || closed) return
                     chunk.failures = ++failures
                     logger.warn { "Chunk at ${chunk.start} failed at ${chunk.filledCount()}/${chunk.length} (failure $failures): $e" }
@@ -440,6 +548,9 @@ internal class ParallelRangeReader(
                 completedChunks.incrementAndGet()
                 completedChunkBytes.addAndGet(chunk.length.toLong())
                 completedChunkNanos.addAndGet(System.nanoTime() - chunk.scheduledAt)
+                if (readOnConnection >= minRateSampleBytes) {
+                    chunk.finishedRate = readOnConnection * 1_000_000_000L / (System.nanoTime() - connectionSince).coerceAtLeast(1)
+                }
             }
             if (chunk.isComplete && took >= SLOW_CHUNK_LOG_MILLIS) {
                 logger.info { "Chunk at ${chunk.start} (${chunk.length} bytes) took ${took}ms, $failures failures" }
@@ -480,6 +591,21 @@ internal class ParallelRangeReader(
 
         /** 不要了的块预计这么久内能下完就下完, 连接留着用 (见 [drainForReuse]). */
         const val DRAIN_MILLIS = 1_500L
+
+        /** 读的一方等数据这么久、一个连接下了这么久之后, 才看它是不是被压慢了 (见类说明). */
+        const val CRAWL_AFTER_MILLIS = 2_000L
+
+        /** 连接速度不到各连接平均的这么多分之一就算被压慢了: 被压的连接每秒十几 KB, 正常的几百 KB 到 1 MB 多. */
+        const val CRAWL_RATIO = 8
+
+        /** 一块最多因为慢换几次连接, 再慢就由它下完. */
+        const val MAX_CRAWL_RECONNECTS = 3
+
+        /** 下完的块在最后那个连接上读了这么多, 它的速度才算数. */
+        const val MIN_RATE_SAMPLE_BYTES = 256L * 1024
+
+        /** 窗口里至少这么多块有速度才判断哪个连接被压慢了. */
+        const val MIN_RATE_PEERS = 3
 
         /** 块大小最多翻几轮 (防移位溢出; 实际几轮就到 chunkSize 了). */
         private const val MAX_RAMP_ROUNDS = 16

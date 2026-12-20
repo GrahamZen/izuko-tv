@@ -57,6 +57,14 @@ class ParallelRangeReaderTest {
         val ignoresRangePastEnd: Boolean = false,
         /** 打开时一直等着不回响应头 (像排在 OkHttp 的队列里), 被打断才抛 InterruptedIOException; 被打断的次数记进 [interruptedOpens] */
         val hangOpens: Boolean = false,
+        /** 第几次打开 (从 1 数) 的连接被压慢: 每次读等 [crawlDelayMillis]、只给 [crawlPerRead] 个字节 */
+        val crawlingOpens: Set<Int> = emptySet(),
+        /** 所有连接都这样慢 (像非会员每路都被限速) */
+        val allCrawling: Boolean = false,
+        /** 从第几次打开起所有连接都这样慢 (像网络本身变差) */
+        val crawlingFromOpen: Int = Int.MAX_VALUE,
+        val crawlDelayMillis: Long = 40,
+        val crawlPerRead: Int = 10,
     ) : RangeOpener {
         val opened = mutableListOf<Pair<Long, Long>>()
         val openThreads = mutableListOf<Thread>()
@@ -97,6 +105,7 @@ class ParallelRangeReaderTest {
             val from = if (ranged || pastEnd) start else 0L
             val until = if (!ranged || length < 0) content.size.toLong() else minOf(content.size.toLong(), start + length)
             maxActive.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+            val crawling = allCrawling || count in crawlingOpens || count >= crawlingFromOpen
             val connection = object : RangeConnection {
                 var position = from
 
@@ -107,7 +116,7 @@ class ParallelRangeReaderTest {
                     if (position >= until) return -1
                     reading = true
                     try {
-                        Thread.sleep(1)
+                        Thread.sleep(if (crawling) crawlDelayMillis else 1)
                         synchronized(failAt) {
                             val hit = failAt.firstOrNull { it in position until position + perRead }
                             if (hit != null) {
@@ -115,7 +124,7 @@ class ParallelRangeReaderTest {
                                 throw IOException("connection reset at $hit")
                             }
                         }
-                        val count = minOf(length, perRead, (until - position).toInt())
+                        val count = minOf(length, if (crawling) crawlPerRead else perRead, (until - position).toInt())
                         System.arraycopy(content, position.toInt(), buffer, offset, count)
                         position += count
                         served.addAndGet(count.toLong())
@@ -164,6 +173,51 @@ class ParallelRangeReaderTest {
         // 每块一次请求, 第一块就是打开时那次 (从头读时封口, 不然不带 Range 头、整个文件回来就分不了块)
         assertEquals(11, server.opened.size)
         assertEquals(0L to 1000L, server.opened.first())
+    }
+
+    @Test
+    fun `a chunk whose connection crawls continues on a new connection`() {
+        // 第 2 次打开的连接被压到每 40 ms 10 个字节: 那一块 1000 字节要 4 秒, 其余连接几毫秒就下完
+        val server = FakeServer(crawlingOpens = setOf(2))
+        val reader = ParallelRangeReader(server, executor, connections = 4, chunkSize = 1000, crawlAfterMillis = 100, minRateSampleBytes = 500)
+        val startedAt = System.nanoTime()
+        assertEquals(content.size.toLong(), reader.open(0, -1))
+        assertContentEquals(content, reader.readAll())
+        val tookMillis = (System.nanoTime() - startedAt) / 1_000_000
+        val summary = reader.throughputSummary(tookMillis)
+        reader.close()
+
+        assertTrue(tookMillis < 2_500, "the crawling chunk should not hold the read for its full 4 seconds, took ${tookMillis}ms")
+        val reopened = synchronized(server.opened) { server.opened.filter { it.first % 1000 != 0L } }
+        assertEquals(1, reopened.size, "the rest of the crawling chunk is requested again from where it got to: ${server.opened}")
+        assertTrue(summary!!.endsWith("1 slow connections replaced"), summary)
+    }
+
+    @Test
+    fun `connections that are all equally slow are left alone`() {
+        val server = FakeServer(allCrawling = true, crawlDelayMillis = 2, crawlPerRead = 50)
+        val reader = ParallelRangeReader(server, executor, connections = 4, chunkSize = 1000, crawlAfterMillis = 20, minRateSampleBytes = 500)
+        assertEquals(content.size.toLong(), reader.open(0, -1))
+        assertContentEquals(content, reader.readAll())
+        val summary = reader.throughputSummary(1)
+        reader.close()
+
+        assertEquals(emptyList(), synchronized(server.opened) { server.opened.filter { it.first % 1000 != 0L } })
+        assertTrue(!summary!!.contains("replaced"), summary)
+    }
+
+    @Test
+    fun `connections that slow down together are left alone`() {
+        // 前几块很快, 之后所有连接一起变慢 (网络本身变差): 跟此刻的别的块比都一样慢, 不该一起断开重连
+        val server = FakeServer(crawlingFromOpen = 5, crawlDelayMillis = 2, crawlPerRead = 20)
+        val reader = ParallelRangeReader(server, executor, connections = 4, chunkSize = 1000, crawlAfterMillis = 20, minRateSampleBytes = 500)
+        assertEquals(content.size.toLong(), reader.open(0, -1))
+        assertContentEquals(content, reader.readAll())
+        val summary = reader.throughputSummary(1)
+        reader.close()
+
+        assertEquals(emptyList(), synchronized(server.opened) { server.opened.filter { it.first % 1000 != 0L } })
+        assertTrue(!summary!!.contains("replaced"), summary)
     }
 
     @Test
