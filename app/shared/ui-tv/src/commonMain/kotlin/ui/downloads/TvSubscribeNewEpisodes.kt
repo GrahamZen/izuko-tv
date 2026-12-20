@@ -109,6 +109,8 @@ internal fun tvSubscribeNewEpisodesDecision(
     val finishedAt = if (subscribed.progressSynced) tvSubscribeFinishedAt(subscribed, progress) else null
     val notice = newEpisodeNoticeOf(
         subscribed.subjectId, progress, watchables, tracked, subscribed.newEpisodeMark, sortText = { it.compact() }, finishedAtMillis = finishedAt,
+        // 照「播出后」通知的 (基础订阅总是): 每集播出就提醒, 不要求追平 (11.1a)
+        everyEpisode = subscribed.airedOnly,
     )
     if (notice == null) {
         val sortOf = progress.mains.associate { it.episodeInfo.episodeId to it.episodeInfo.sort.compact() }

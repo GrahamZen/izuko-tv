@@ -461,14 +461,15 @@ internal class TvNativeOptionPanelView(context: Context, private var style: TvNa
         val o = style.option
         var buttonsWidth = 0
         var height = 0
-        if (dotsView.visibility != GONE) {
-            dotsView.measure(tvNativeAtMost(inner), TV_NATIVE_UNSPECIFIED)
-            height = dotsView.measuredHeight
-        }
         if (buttons.visibility != GONE) {
             buttons.measure(tvNativeAtMost(inner), TV_NATIVE_UNSPECIFIED)
             buttonsWidth = buttons.measuredWidth + o.footerGapPx
-            height = max(height, buttons.measuredHeight)
+            height = buttons.measuredHeight
+        }
+        // 圆点照整个面板居中, 右边是按钮: 两边各让开按钮那么宽, 放不下时少画几个
+        if (dotsView.visibility != GONE) {
+            dotsView.measure(tvNativeAtMost((inner - buttonsWidth * 2).coerceAtLeast(0)), TV_NATIVE_UNSPECIFIED)
+            height = max(height, dotsView.measuredHeight)
         }
         if (belowInFooter()) {
             below.measure(tvNativeAtMost((inner - buttonsWidth).coerceAtLeast(0)), TV_NATIVE_UNSPECIFIED)

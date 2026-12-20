@@ -324,7 +324,7 @@ val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.MEDIA_SOURCE, Lang.settings_tab_media_source) { mediaSourceItems() }
     category(SettingsTab.MEDIA_SELECTOR, Lang.settings_tab_media_selector) { mediaSelectorItems() }
     // 有订阅下载 (读得到它的配置) 才列: 没有时这一类一行都没有
-    category(SettingsTab.SUBSCRIPTION, Lang.settings_tab_subscription, visible = { it[subscriptionsEnabledKey] != null }) { subscriptionItems() }
+    category(SettingsTab.SUBSCRIPTION, Lang.settings_tab_subscription, visible = { it[subscribeStyleKey] != null }) { subscriptionItems() }
 
     section(Lang.settings_category_network_storage)
     category(SettingsTab.PROXY, Lang.settings_tab_proxy) { networkItems() }

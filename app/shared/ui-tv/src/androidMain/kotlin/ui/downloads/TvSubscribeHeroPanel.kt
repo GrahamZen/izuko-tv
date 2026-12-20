@@ -56,6 +56,7 @@ import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeIcon
 import me.him188.ani.app.ui.foundation.tv.nativeview.toTvNativeTextStyle
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
@@ -66,6 +67,7 @@ import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_subscribe_settings_title
 import me.him188.ani.app.ui.lang.tv_subscribe_dl_button
+import me.him188.ani.app.ui.lang.tv_subscribe_basic_line
 import me.him188.ani.app.ui.lang.tv_subscribe_details
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe
 import me.him188.ani.app.ui.lang.tv_subscribe_version_row
@@ -163,9 +165,13 @@ private fun TvSubscribeHeroPanelContent(
     // 「版本偏好」那一行写这一部照的那一套 (已完结的照已完结那套; 开关了下载跟着换): 换番那一帧照手上的写, 不先空一下
     val prefsFlow = remember(cardId) { cardId?.let(model::mediaPrefsFor) ?: model.mediaPrefs }
     val prefs by key(cardId) { prefsFlow.collectAsState(remember { cardId?.let(model::mediaPrefsNow) ?: model.mediaPrefs.value }) }
+    // 基础订阅 (产品设计 4a): 不列「已查到版本」, 版本那一行写「每集播出后提醒」, 按钮只留播放、作品详情、取消订阅
+    val basic = model.rememberBasicSubscription()
+    val basicLine = stringResource(Lang.tv_subscribe_basic_line)
     // 版本整机一份, 下不下载都有: 照是哪一种写用的那一路
     val versionLine = when {
         cardInput == null -> TvSubscribeLine("")
+        basic -> TvSubscribeLine(basicLine)
         autoDownload || follow -> tvSubscribeVersionLine(cardInput, texts)
         else -> TvSubscribeLine("")
     }
@@ -199,7 +205,7 @@ private fun TvSubscribeHeroPanelContent(
     val attention = subscribed?.let { tvSubscribeAttention(it) }
     val attentionRow = rememberTvSubscribeAttentionRow(attention)
     // 这一部在「已查到版本」里还没看过: 按确定开逐部查看
-    val reviewRow = rememberTvSubscribeReviewRow(cardId != null && snapshot?.news?.containsKey(cardId) == true)
+    val reviewRow = rememberTvSubscribeReviewRow(!basic && cardId != null && snapshot?.news?.containsKey(cardId) == true)
     val pause by model.pause.collectAsState()
     val pauseRow = rememberTvSubscribePauseRow(pause?.takeIf { subscribed != null && tvSubscribeHeldBy(it, subscribed) })
     val rows = when {
@@ -250,14 +256,14 @@ private fun TvSubscribeHeroPanelContent(
         buttons.setIcon(TvSubscribeButton.DETAILS, detailsIcon)
         buttons.setIcon(TvSubscribeButton.VERSION, versionIcon)
         buttons.setLabel(TvSubscribeButton.VERSION, versionLabel)
-        buttons.setShown(TvSubscribeButton.VERSION, follow)
+        buttons.setShown(TvSubscribeButton.VERSION, follow && !basic)
         buttons.setIcon(TvSubscribeButton.DOWNLOAD, downloadIcon)
         buttons.setLabel(TvSubscribeButton.DOWNLOAD, downloadLabel)
         // 挂载位置 1: 「下载管理」(见 TvSubscribeDownloadHero.kt)
-        buttons.setShown(TvSubscribeButton.DOWNLOAD, tvSubscribeDownloadButtonShown(follow))
+        buttons.setShown(TvSubscribeButton.DOWNLOAD, tvSubscribeDownloadButtonShown(follow) && !basic)
         buttons.setIcon(TvSubscribeButton.SETTINGS, settingsIcon)
         buttons.setLabel(TvSubscribeButton.SETTINGS, settingsLabel)
-        buttons.setShown(TvSubscribeButton.SETTINGS, follow)
+        buttons.setShown(TvSubscribeButton.SETTINGS, follow && !basic)
         buttons.setIcon(TvSubscribeButton.UNSUBSCRIBE, unsubscribeIcon)
         buttons.setLabel(TvSubscribeButton.UNSUBSCRIBE, unsubscribeLabel)
         buttons.setShown(TvSubscribeButton.UNSUBSCRIBE, follow)
@@ -353,7 +359,8 @@ private fun rememberTvSubscribePanelStyle(heroBlur: Boolean): TvSubscribePanelSt
     val error = MaterialTheme.colorScheme.error
     val onError = MaterialTheme.colorScheme.onError
     val header = tvPosterWallHeaderStyle()
-    return remember(density, content, typography, focusContainer, focusContent, error, onError, header) {
+    val touch = LocalTvTouchInputEnabled.current
+    return remember(density, content, typography, focusContainer, focusContent, error, onError, header, touch) {
         TvSubscribePanelStyle(
             density = density.density,
             title = typography.headlineSmall.copy(fontWeight = FontWeight.Bold).toTvNativeTextStyle(density, content),
@@ -372,6 +379,7 @@ private fun rememberTvSubscribePanelStyle(heroBlur: Boolean): TvSubscribePanelSt
             // 进度条灰阶 (同 tvOS): 底淡、填充用正文色
             track = content.copy(alpha = 0.16f).toArgb(),
             progress = content.toArgb(),
+            touch = touch,
         )
     }
 }

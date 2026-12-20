@@ -347,3 +347,11 @@ data class SearchAnswer(val fetchedAfter: Long, val media: Media?, val answered:
 
 /** 7.1b 取回当前请求那条 (你挑的、替你挑的) 到头了: 那一次的「要晚于」[fetchedAfter], 取回来了没有 [got] (没答上来、答了没有它都算没取回来) */
 data class PickAnswer(val fetchedAfter: Long, val got: Boolean)
+
+/**
+ * 这部订阅照「播出后」通知、每集播出就提醒 (产品设计 11.1a; 基础订阅总是这样, 4a): 「不下载作品的新集通知」选了「播出后」([settings] 照这一档实际办的)、
+ * 下载关着、没有你亲手要下的集 (有的整部照「找到资源后」). 同 [RuleInput.airedOnly] 且不 [RuleInput.askedAny], 也同 [SubjectStatus.airedOnly]
+ */
+internal fun everyEpisodeOf(settings: SubscriptionSettings, subject: RecordedSubject): Boolean =
+    settings.noDownloadNotice == NoDownloadNotice.AIRED && !subject.download.on &&
+        subject.episodes.values.none { it.state == EpisodeState.WANT || it.state == EpisodeState.REPLACE }

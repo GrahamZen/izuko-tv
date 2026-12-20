@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +56,8 @@ import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.subscription.DownloadMode
 import me.him188.ani.app.domain.subscription.VersionMode
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY4
+import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY6_LIGHT
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.Res
 import me.him188.ani.app.ui.lang.cache_episode_download_failed
@@ -112,6 +115,8 @@ import me.him188.ani.app.ui.lang.tv_subscribe_tab_airing
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_finished
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_new_works
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_upcoming
+import me.him188.ani.app.ui.lang.tv_subscribe_toast_aired
+import me.him188.ani.app.ui.lang.tv_subscribe_toast_subscribed_named
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_delete_check
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_note_keep
@@ -120,7 +125,9 @@ import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_stops
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title
 import me.him188.ani.app.ui.lang.tv_subscribe_versions_subscribed_tag
 import me.him188.ani.app.ui.lang.tv_subscribe_watched
+import me.him188.ani.app.ui.settings.tv.subscribeBindingLabel
 import me.him188.ani.app.ui.settings.tv.subscribeDownloadModeLabel
+import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -514,33 +521,56 @@ internal fun TvGuideReviewMock() {
     }
 }
 
-/** 新集横幅: 第几集已更新、作品名、按确定键播放 */
+/**
+ * 新集横幅, 照真横幅画 (通知中心的 TvNoticeBanner): 底色同首页没聚焦的按钮 ([dark] 那档; null = 照主题), 左边方形封面 [thumb];
+ * 第一行作品名 [title], 第二行这一集怎样了 (「第 N 集已更新」, [aired] 时「第 N 集已播出」) 后面接淡一档的按键提示, 放不下时截的是按键提示.
+ * 宽跟着字走, 至多 [maxWidth].
+ */
 @Composable
 private fun MockBanner(
     episode: String,
     title: String,
-    background: Color,
-    text: Color,
-    muted: Color,
-    width: Dp,
+    thumb: Color,
+    maxWidth: Dp,
     modifier: Modifier = Modifier,
-    thumb: Color? = null,
+    dark: Boolean? = null,
     aired: Boolean = false,
 ) {
+    val isDark = dark ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+    val text = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+    val muted = if (isDark) TV_GUIDE_MOCK_BANNER_SECONDARY_DARK else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = RoundedCornerShape(8.dp)
     Row(
-        modifier.width(width).shadow(6.dp, RoundedCornerShape(10.dp)).background(background, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier.widthIn(max = maxWidth).shadow(5.dp, shape, clip = false).background(if (isDark) TV_POSTER_WALL_GRAY4 else TV_POSTER_WALL_GRAY6_LIGHT, shape)
+            .padding(7.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        if (thumb != null) {
-            Box(Modifier.size(22.dp, 30.dp).background(thumb, RoundedCornerShape(4.dp)))
-            Spacer(Modifier.width(8.dp))
-        }
-        Column {
-            MockText(stringResource(if (aired) Lang.tv_notice_subscribe_new_episode_aired_title else Lang.tv_notice_subscribe_new_episode, episode), 11.sp, text, bold = true)
-            MockText(title, 8.5.sp, muted)
+        Box(Modifier.size(26.dp).background(thumb, RoundedCornerShape(5.dp)))
+        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            MockText(title, 10.sp, text, bold = true)
+            val event = stringResource(if (aired) Lang.tv_notice_subscribe_new_episode_aired_title else Lang.tv_notice_subscribe_new_episode, episode)
             val hint = if (LocalTvTouchInputEnabled.current) Lang.tv_notice_banner_hint_quick_touch else Lang.tv_notice_banner_hint_quick
-            MockText(stringResource(hint, stringResource(Lang.tv_subscribe_action_play)), 8.sp, muted)
+            Row {
+                MockText(event, 8.sp, text)
+                MockText(" · " + stringResource(hint, stringResource(Lang.tv_subscribe_action_play)), 8.sp, muted, Modifier.weight(1f, fill = false))
+            }
+        }
+    }
+}
+
+/** 深色横幅上第二行的灰 (同真横幅) */
+private val TV_GUIDE_MOCK_BANNER_SECONDARY_DARK = Color(0xFFB9B9BD)
+
+/** 侧边栏上带红底数字的一格 (订阅、通知) */
+@Composable
+private fun MockRailCount(colors: TvGuideMockColors, count: String) {
+    Box(Modifier.size(14.dp).background(colors.text, RoundedCornerShape(3.dp))) {
+        Box(
+            Modifier.offset(8.dp, (-7).dp).size(13.dp).background(MaterialTheme.colorScheme.error, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(count, color = MaterialTheme.colorScheme.onError, fontSize = 8.sp, lineHeight = 8.sp)
         }
     }
 }
@@ -578,20 +608,11 @@ internal fun TvGuideSubscriptionsPageMock(aired: Boolean = false) {
         // 侧边栏: 第四格是「订阅」, 带红底数字 (画在海报后面: 标号 ③ 伸到海报上不被盖住)
         Column(Modifier.offset(10.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(3) { Box(Modifier.size(14.dp).background(colors.placeholder, CircleShape)) }
-            Callout(3, Alignment.CenterEnd, dx = 26.dp) {
-                Box(Modifier.size(14.dp).background(colors.text, RoundedCornerShape(3.dp))) {
-                    Box(
-                        Modifier.offset(8.dp, (-7).dp).size(13.dp).background(MaterialTheme.colorScheme.error, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("1", color = MaterialTheme.colorScheme.onError, fontSize = 8.sp, lineHeight = 8.sp)
-                    }
-                }
-            }
+            Callout(3, Alignment.CenterEnd, dx = 26.dp) { MockRailCount(colors, "1") }
             Box(Modifier.size(14.dp).background(colors.placeholder, CircleShape))
         }
         Callout(2, Alignment.CenterStart, dx = (-14).dp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp)) {
-            MockBanner("84", samples.rezero, colors.panel, colors.text, colors.muted, 178.dp, thumb = colors.posterB, aired = aired)
+            MockBanner("84", samples.rezero, thumb = colors.posterB, maxWidth = 230.dp, aired = aired)
         }
     }
 }
@@ -638,7 +659,7 @@ internal fun TvGuideSubscriptionDetailsMock() {
             }
         }
         Callout(1, Alignment.TopStart, dx = (-10).dp, dy = (-6).dp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp)) {
-            MockBanner("83", samples.rezero, Color(0xF5ECE8F3), Color(0xFF1C2026), Color(0xFF4A4F57), 150.dp)
+            MockBanner("83", samples.rezero, thumb = Color(0xFF5C6670), maxWidth = 170.dp, dark = true)
         }
     }
 }
@@ -718,6 +739,82 @@ internal fun TvGuideUnsubscribeMock() {
                     MockPill(stringResource(Lang.tv_subscribe_unsubscribe), colors.accent, colors.onAccent, 11.sp, horizontal = 16.dp, vertical = 5.dp, ring = colors.text)
                 }
             }
+        }
+    }
+}
+
+/** 播出提醒第 2 步: 海报墙上长按开的收藏菜单与订上后的提示. ① 菜单里的「订阅」(焦点在它上面), ② 提示 */
+@Composable
+internal fun TvGuideAiredSubscribeMock() {
+    val colors = rememberTvGuideMockColors()
+    val samples = rememberTvGuideSamples()
+    MockFrame(colors.frame) {
+        Box(Modifier.offset(14.dp, 14.dp).size(150.dp, 10.dp).background(colors.placeholder, RoundedCornerShape(5.dp)))
+        Row(Modifier.offset(14.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(5) { index ->
+                val poster = Modifier.size(74.dp, 106.dp)
+                if (index == 1) {
+                    Box(poster.border(2.dp, colors.text, RoundedCornerShape(8.dp)).padding(2.dp).background(colors.posterA, RoundedCornerShape(6.dp)))
+                } else {
+                    Box(poster.background(colors.placeholder, RoundedCornerShape(8.dp)))
+                }
+            }
+        }
+        Row(Modifier.offset(14.dp, 156.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(5) { Box(Modifier.size(74.dp, 96.dp).background(colors.placeholder, RoundedCornerShape(8.dp))) }
+        }
+        // 收藏菜单: 最上面「订阅」(焦点在它上面), 下面几个收藏状态
+        val menuShape = RoundedCornerShape(10.dp)
+        Column(
+            Modifier.offset(182.dp, 40.dp).width(118.dp).shadow(6.dp, menuShape, clip = false).background(colors.panel, menuShape).padding(5.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Callout(1, Alignment.CenterEnd, dx = 24.dp) {
+                Box(Modifier.width(108.dp).background(colors.accent, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    MockText(stringResource(Lang.tv_subscribe_subscribe), 10.sp, colors.onAccent)
+                }
+            }
+            for (type in TV_GUIDE_MOCK_MENU_TYPES) {
+                MockText(stringResource(subscribeBindingLabel(type)), 10.sp, colors.text, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            }
+        }
+        // 订上后的提示 (底下居中)
+        Callout(2, Alignment.CenterStart, dx = (-14).dp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)) {
+            MockText(
+                stringResource(Lang.tv_subscribe_toast_subscribed_named, samples.frieren, stringResource(Lang.tv_subscribe_toast_aired)), 9.sp, Color.White,
+                Modifier.background(TV_GUIDE_MOCK_TOAST, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
+    }
+}
+
+/** 示意图里收藏菜单列的几个收藏状态 */
+private val TV_GUIDE_MOCK_MENU_TYPES = listOf(
+    UnifiedCollectionType.WISH, UnifiedCollectionType.DOING, UnifiedCollectionType.DONE, UnifiedCollectionType.ON_HOLD, UnifiedCollectionType.DROPPED,
+)
+
+/** 示意图里提示条的底色 */
+private val TV_GUIDE_MOCK_TOAST = Color(0xFF2C2F35)
+
+/** 播出提醒第 3 步: 一页海报墙与右上角的新集横幅. ① 横幅「第 N 集已播出」, ② 侧边栏「通知」上的数字 */
+@Composable
+internal fun TvGuideAiredBannerMock() {
+    val colors = rememberTvGuideMockColors()
+    val samples = rememberTvGuideSamples()
+    MockFrame(colors.page) {
+        Box(Modifier.offset(50.dp, 60.dp).size(150.dp, 12.dp).background(colors.placeholder, RoundedCornerShape(6.dp)))
+        Box(Modifier.offset(50.dp, 84.dp).size(230.dp, 8.dp).background(colors.placeholder, RoundedCornerShape(4.dp)))
+        Row(Modifier.offset(50.dp, 160.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(5) { Box(Modifier.size(70.dp, 92.dp).background(colors.placeholder, RoundedCornerShape(8.dp))) }
+        }
+        // 侧边栏: 第二格是「通知」, 带红底数字 (画在页面后面: 标号 ② 伸到页面上不被盖住)
+        Column(Modifier.offset(10.dp, 56.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(14.dp).background(colors.placeholder, CircleShape))
+            Callout(2, Alignment.CenterEnd, dx = 26.dp) { MockRailCount(colors, "1") }
+            repeat(3) { Box(Modifier.size(14.dp).background(colors.placeholder, CircleShape)) }
+        }
+        Callout(1, Alignment.CenterStart, dx = (-14).dp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp)) {
+            MockBanner("5", samples.frieren, thumb = colors.posterA, maxWidth = 250.dp, aired = true)
         }
     }
 }

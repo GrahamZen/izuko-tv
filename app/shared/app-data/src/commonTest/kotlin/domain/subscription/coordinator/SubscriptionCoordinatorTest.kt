@@ -354,31 +354,6 @@ class SubscriptionCoordinatorTest {
     }
 
     @Test
-    fun `J1_3 a preference changed while the subscription is off is kept and handled once it is on`() = runTest {
-        // 一开始两个组都排除了: 查完没有满足偏好的 (还没有版本)
-        var preferences = CoordinatorBench.btOnly.copy(default = CoordinatorBench.btOnly.default.copy(excludedTitlePatterns = listOf("喵萌", "桜都")))
-        val changes = MutableSharedFlow<VersionPreferenceKind>(extraBufferCapacity = 4)
-        val file = CoordinatorBench.MemoryFile()
-        val bench = coordinatorBench(subject(), preferences = { preferences }, preferenceChanges = changes, memoryFile = file)
-        bench.fixture.results = listOf(media("m2"), media("s2", alliance = "桜都"))
-        bench.coordinator.start()
-        until { bench.records.subject.version.miss != null }
-        advanceTimeBy(1.minutes)
-        bench.records.settings = bench.records.settings.copy(enabled = false)
-        bench.records.changesFlow.tryEmit(Unit)
-        advanceTimeBy(1.minutes)
-        preferences = CoordinatorBench.btOnly.copy(default = CoordinatorBench.btOnly.default.copy(excludedTitlePatterns = listOf("喵萌")))
-        changes.emit(VersionPreferenceKind.DOWNLOAD)
-        advanceTimeBy(1.minutes)
-        // 变的那一刻存进协调器记的文件 (进程结束、重启以后照它补)
-        assertNotNull(file.saved?.preferenceChanges?.get(VersionPreferenceKind.DOWNLOAD))
-        assertNull(bench.records.subject.version.auto)
-        bench.records.settings = bench.records.settings.copy(enabled = true)
-        bench.records.changesFlow.tryEmit(Unit)
-        until { (bench.records.subject.version.auto?.lineage as? TorrentLineage)?.alliance == "桜都" }
-    }
-
-    @Test
     fun `A5 J1_3 a changed preference picks a show without a version from the stored results without trying a site that just failed again`() = runTest {
         // 一开始两个组都排除了: 查完没有满足偏好的 (还没有版本)
         var preferences = CoordinatorBench.btOnly.copy(default = CoordinatorBench.btOnly.default.copy(excludedTitlePatterns = listOf("喵萌", "桜都")))

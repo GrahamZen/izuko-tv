@@ -25,7 +25,7 @@ import kotlin.random.Random
  *
  * @property salt 每台设备固定的数, 算错峰 (见 rules.LookTimes.offsetOf)
  * @property subjects 各部记的 (见 [SubjectMemory])
- * @property preferenceChanges J1.3 两套版本偏好各自最近一次变的时刻: 变的那一刻存下 (订阅关着、进程结束都不丢), 各部照
+ * @property preferenceChanges J1.3 两套版本偏好各自最近一次变的时刻: 变的那一刻存下 (进程结束不丢), 各部照
  *   [SubjectMemory.preferenceSeenAt] 补 (那一轮读不出来的作品下一轮再补)
  * @property failingSince J3a 各源从几点起一直没答上来 (长期不通的站, 见 [SourceOutages])
  * @property deniedLines J6.7 这台设备上被视频服务器拒了的在线线路 (源 + 线路, 见 [DeniedLine])

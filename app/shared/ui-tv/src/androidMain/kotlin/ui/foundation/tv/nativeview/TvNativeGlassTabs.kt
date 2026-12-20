@@ -17,6 +17,7 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -389,6 +390,10 @@ internal class TvNativeGlassTabBar(context: Context, style: TvNativeGlassTabStyl
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
 
+    // 淡没了 (hero 态里、点开进详情页时, 见 TvNativeTabBarExtension.alphaOf) 只是看不见, 手指点不着: 否则点 hero 文字旁边会点到藏着的签换格
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        if (alpha < TV_GLASS_TAB_BAR_TOUCH_ALPHA) false else super.dispatchTouchEvent(ev)
+
     /** 此刻的签, 照显示顺序 */
     var tabs: List<TvNativeGlassTab> = emptyList()
         private set
@@ -523,3 +528,6 @@ private const val TV_GLASS_TAB_DETAIL_ALPHA = 0.7f
 private val TV_GLASS_TAB_DETAIL_GAP = 6.dp
 private val TV_GLASS_TAB_DOT_SIZE = 8.dp
 private val TV_GLASS_TAB_DOT_OFFSET = 8.dp
+
+/** 标签栏透明度低于这个就不接手指 (淡没了的标签栏) */
+private const val TV_GLASS_TAB_BAR_TOUCH_ALPHA = 0.5f

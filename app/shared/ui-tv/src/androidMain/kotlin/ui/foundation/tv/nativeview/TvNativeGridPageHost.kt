@@ -52,6 +52,7 @@ import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.focus.NativeSendFocusEffect
 import me.him188.ani.app.ui.foundation.focus.TvGridFocusState
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
+import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
@@ -65,6 +66,8 @@ import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
 import me.him188.ani.app.ui.foundation.tv.wall.tvPadBackdropTreatment
 import me.him188.ani.app.ui.subject.details.layout.tvRememberTouchBlurredBackdrop
+import me.him188.ani.app.ui.subject.details.layout.tvTouchBlurredBackdropBitmap
+import me.him188.ani.app.ui.subject.details.layout.tvTouchBlurredBackdropShown
 
 /*
  * 网格页 (追番 / 搜索) 原生海报墙在 Compose 这一侧的接线, 两页共用: 建视图、换数据、把页面的网格送焦请求 (TvGridFocusState) 转给原生、
@@ -121,6 +124,10 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     val heroBlur = heroEnabled && (padHero || LocalThemeSettings.current.tvWallBackdropBlur != TvBackdropBlurLevel.None)
     // 新番时间表的模糊背景恒铺, 海报墙选了不模糊时按中 (见 ThemeSettings.tvScheduleBlurLevel); 开着 hero 模糊时两者同一档
     val blurSpec = tvBackdropBlurSpec(LocalThemeSettings.current.tvScheduleBlurLevel)
+    // 平板详情页那一层模糊底 (TvPadDetailsBackdrop): 糊到哪一档、压暗的底色与文字色
+    val detailsBlur = tvBackdropBlurSpec(LocalThemeSettings.current.tvDetailsBackdropBlur)
+    val detailsMask = AniThemeDefaults.pageContentBackgroundColor.copy(alpha = TV_FULLSCREEN_BACKDROP_DIM_ALPHA)
+    val detailsText = MaterialTheme.colorScheme.onSurfaceVariant
     // 铺着模糊背景时卡片的字也照 vibrancy 画 (深色主题, 见 TvNativeWallStyle.labelVibrancy)
     val style = rememberTvNativeWallStyle(cardWidth, metrics.grid.columns, badge, columnSpacing, cardHeight, labelVibrancy || heroBlur, countBadge)
     val textStyle = rememberTvNativeHeroTextStyle(titleMaxLines = 2, lineSpacing = 8.dp)
@@ -223,6 +230,8 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
 
                     override fun onGridFocusChanged(hasFocus: Boolean) = currentCallbacks.onGridFocusChanged(hasFocus)
 
+                    override fun onFocusedGridEmptied() = currentCallbacks.onFocusedGridEmptied()
+
                     override fun onFocusParkedChanged(parked: Boolean) {
                         gridFocus.onNativeFocusParked(parked)
                         nativeParked = parked
@@ -251,6 +260,7 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
                 view.heroEnabled = heroEnabled
                 view.heroPosterTopPx = posterTopPx
                 view.onTouchSwipe = if (touchInput && callbacks.onSwipe != null) { delta -> currentCallbacks.onSwipe?.invoke(delta) } else null
+                view.onHeroDismissTap = if (touchInput && callbacks.onHeroDismissTap != null) ({ currentCallbacks.onHeroDismissTap?.invoke() }) else null
                 view.touchInput = touchInput
                 view.confirmFocusesWall = !(posterConfirm == TvPosterConfirmAction.Play && callbacks.onCardPlay != null)
                 view.contentScrollLimitPx = topBarScrollAwayPx
@@ -282,6 +292,18 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
                     wb.coverWidthPx = style.coverWidthPx
                     wb.coverHeightPx = style.coverHeightPx
                     wb.crossfade = visualEffects.transitions
+                    // 平板上墙不动的 hero 态 (订阅详情): 对焦的终点是详情页那一档模糊, 压暗同详情页那一层 (见 TvNativeWallBackdropView.focusBlur)
+                    if (touchInput && posterTopPx != null) {
+                        wb.focusMaskColor = detailsMask.toArgb()
+                        wb.focusTextColor = detailsText.toArgb()
+                        wb.focusBitmapOf = { url, spec -> tvTouchBlurredBackdropBitmap(url, spec, windowSize) }
+                        wb.onLevelShown = { url, spec -> tvTouchBlurredBackdropShown(url, spec, windowSize) }
+                        wb.focusBlur = detailsBlur
+                    } else {
+                        wb.focusBlur = null
+                        wb.focusBitmapOf = null
+                        wb.onLevelShown = null
+                    }
                 }
                 view.update(style, metrics, textStyle)
             },

@@ -366,10 +366,8 @@ internal fun RuleInput.expectedAt(episode: ScheduledEpisode, version: PickedVers
  *   R6.4 那一条同理 ([NeedKey.Picked]).
  * - **查所有来源** (J3.2): 替你挑、另找 (见 [searchNeeds]).
  * - **选版本**: 正在选的那一次对它的各源 (后台的 [Urgency.Bulk], 有人要的 [Urgency.Interactive]).
- * 订阅总开关关着时什么都不要.
  */
 internal fun needsOf(input: RuleInput, now: Long): List<Need> {
-    if (!input.settings.enabled) return emptyList()
     val sources = input.sources.associateBy { it.id }
     val needs = ArrayList<Need>()
     for (view in input.episodeViews(now)) {
@@ -506,7 +504,7 @@ private fun pickedNeed(input: RuleInput, view: EpisodeView, now: Long): Need? {
  * 正在选的、没有到了时候的集的为 null.
  */
 internal fun selectionWantOf(input: RuleInput, now: Long, preferencesChangedAt: Long = input.memory.preferenceChangedAt): SelectionWant? {
-    if (!input.settings.enabled || input.memory.selection != null) return null
+    if (input.memory.selection != null) return null
     val version = input.subject.version
     if (version.mode != VersionMode.AUTO) return null
     // 「播出后」通知的不下载作品不在后台选版本 (你按的 R9 也不选: 不下载时用不着版本); 有你亲手要下的集时照旧选
@@ -594,7 +592,6 @@ internal fun selectionSourcesOf(input: RuleInput, want: SelectionWant): Set<Stri
  * 刚建的过了落盘的时限. 没有为 null. 在下的下载不排 (P1: 它们由下载那边的事件叫醒协调器).
  */
 internal fun nextWakeAt(input: RuleInput, now: Long): Long? {
-    if (!input.settings.enabled) return null
     var wake = Long.MAX_VALUE
     fun at(time: Long?) {
         if (time != null && time > now) wake = minOf(wake, time)
@@ -638,7 +635,7 @@ internal fun nextWakeAt(input: RuleInput, now: Long): Long? {
  */
 internal fun versionWaitOf(input: RuleInput, now: Long): ScheduledEpisode? {
     val version = input.subject.version
-    if (!input.settings.enabled || version.mode != VersionMode.AUTO || version.auto != null || input.memory.selection != null) return null
+    if (version.mode != VersionMode.AUTO || version.auto != null || input.memory.selection != null) return null
     if (input.airedOnly && !input.askedAny) return null
     return newestReleasedEpisodeOf(input.episodes)
         ?.takeIf { it.releaseMillis != 0L && now - it.releaseMillis <= RuleTimes.MISS_RECHECKS.last().inWholeMilliseconds }
@@ -649,7 +646,7 @@ internal fun versionWaitOf(input: RuleInput, now: Long): ScheduledEpisode? {
  * 首周连播两集而 Bangumi 把第 2 集记在下一周、先行配信). 列表里提到了就算能看 (见 [RuleInput.airedAt]); 已经提到过的不再等
  */
 internal fun airedFeedWaitsOf(input: RuleInput, now: Long): List<ScheduledEpisode> {
-    if (!input.settings.enabled || !input.airedOnly) return emptyList()
+    if (!input.airedOnly) return emptyList()
     return input.episodes.filter {
         it.tracked && !it.released && it.releaseMillis - now <= AIRED_FEED_AHEAD.inWholeMilliseconds && it.episodeId !in input.feedHits
     }

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flowOf
 import me.him188.ani.app.ui.diagnostics.TvPerfDiagnostics
 import me.him188.ani.app.ui.downloads.TvSubscribeImportFromSettings
 import me.him188.ani.app.ui.downloads.TvSubscribePrefsFromSettings
+import me.him188.ani.app.ui.downloads.tvSubscribeIntroAdvanced
 import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_perf_diag_checking
@@ -73,6 +74,8 @@ internal object TvSettingsTvPlatform : TvSettingsPlatform {
 
     override val subscribePrefs: @Composable (dismiss: () -> Unit) -> Unit
         get() = { dismiss -> TvSubscribePrefsFromSettings(onDismiss = dismiss) }
+
+    override val introAdvancedSubscription: () -> Unit get() = { tvSubscribeIntroAdvanced() }
 
     override val showProfilePicker: () -> Unit get() = { TvUserProfilePicker.show() }
 

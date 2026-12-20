@@ -398,7 +398,7 @@ class TvSettingsModelTest {
                 TvNetworkSettingKeys.pikpak to PikPakConfig.Default.copy(enabled = true),
                 TvNetworkSettingKeys.pikpakUsage to PikPakDriveUsagePresentation.Idle,
                 TvNetworkSettingKeys.mediaCache to MediaCacheSettings.Default,
-                subscriptionsEnabledKey to true,
+                subscribeStyleKey to SubscribeStyle.TRACKED,
                 subscribeDefaultsKey to SubscribeDefaults(),
                 subscriptionBindingsKey to SubscriptionBindings(),
                 subscribeConfirmsKey to SubscribeConfirms(),

@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.subscription.coordinator
 
 import kotlin.time.Duration.Companion.days
 import me.him188.ani.app.data.repository.subject.CollectionFetchedAt
+import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.rules.ScheduledEpisode
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.app.domain.subscription.rules.RuleInput
@@ -60,6 +61,16 @@ internal fun mayNotifyNewEpisodes(input: RuleInput, now: Long): Boolean = input.
     val onRoute = episode.inRange && (view.found != null || view.userPicked != null || view.appPicked != null || view.finishedCopy != null)
     val byAiring = input.airedOnly && !view.wanted && input.airedAt(episode) != null
     episode.tracked && !episode.watched && (onRoute || byAiring)
+}
+
+/**
+ * 这一部此刻可能发已完结通知 (产品设计 11.2): 播完不久 ([finishedLately])、完结前订上的、还有当前用户档没看过的集. 没追平的这种作品不在盯新剧集
+ * ([mayNotifyNewEpisodes] 不认), 也要在这个进程里从 bgm 对一次进度, 不然通知那边照「这个进程里还没对过」一直不判, 完结了也不发.
+ */
+internal fun mayNotifyFinished(input: RuleInput, now: Long): Boolean {
+    val episodes = input.episodes
+    if (input.airing != AiringState.FINISHED || !finishedLately(episodes, now)) return false
+    return input.subject.subscribedAtMillis < episodes.maxOf { it.airMillis } && episodes.any { !it.watched }
 }
 
 /**

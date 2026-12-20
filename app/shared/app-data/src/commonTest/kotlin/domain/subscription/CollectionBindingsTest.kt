@@ -219,26 +219,6 @@ class CollectionBindingsTest {
         assertEquals(emptyMap(), tv.reads.subscriptions())
     }
 
-    // 验收 B23
-    @Test
-    fun `with subscriptions turned off a collection change is only recorded as seen`() = runTest {
-        val tv = tv()
-        ready(tv)
-        tv.commands.updateSettings { it.copy(enabled = false) }
-        advanceTimeBy(1.seconds)
-        tv.bindings.applyBindings(listOf(status(2, UnifiedCollectionType.DOING)))
-        tv.bindings.collectionChanged(3, UnifiedCollectionType.DOING)
-        assertEquals(emptyMap(), files.profile(A).asks)
-        assertEquals(UnifiedCollectionType.DOING, files.profile(A).seen.at[2]?.type)
-        assertEquals(UnifiedCollectionType.DOING, files.profile(A).seen.at[3]?.type)
-        // 打开以后不补问关着时的改动 (已经看到过)
-        tv.commands.updateSettings { it.copy(enabled = true) }
-        tv.bindings.applyBindings(listOf(status(2, UnifiedCollectionType.DOING)))
-        assertEquals(emptyMap(), tv.asks())
-    }
-
-    // ---- 本应用里改的
-
     @Test
     fun `the one line hooks in the collection use cases reach the bindings of the app`() = runTest {
         val tv = tv(names = mapOf(2 to "two"))
@@ -297,6 +277,22 @@ class CollectionBindingsTest {
         } finally {
             stopKoin()
         }
+    }
+
+    // 验收 A253 (基础订阅里收藏联动照样问)
+    @Test
+    fun `the basic subscription asks about collection changes like the advanced one`() = runTest {
+        val tv = tv()
+        assertTrue(tv.commands.setAdvanced(false))
+        ready(tv)
+        // 别处改的进收藏通知
+        tv.bindings.applyBindings(listOf(status(2, UnifiedCollectionType.DOING)))
+        assertEquals(mapOf(2 to SUBSCRIBE), tv.actions())
+        // 这台设备上改的交回界面 (基础订阅里一按就订), 不进通知
+        advanceTimeBy(1.seconds)
+        val (_, here) = tv.bindings.askHere(3) { tv.bindings.collectionChanged(3, UnifiedCollectionType.DOING) }
+        assertEquals(SUBSCRIBE, here?.action)
+        assertEquals(setOf(2), tv.asks().keys)
     }
 
     // 验收 B14a / B14 (这台设备上改的)

@@ -24,6 +24,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -63,6 +64,8 @@ internal data class TvSubscribePanelStyle(
     val progress: Int,
     /** 填了 [warn] 的底上的字 (聚焦的「取消订阅」) */
     val onWarn: Int = 0xFFFFFFFF.toInt(),
+    /** 触屏设备: 不画焦点样式, 按住时才亮 (见 [tvSubscribeLit]); 行尾不显示按键提示 */
+    val touch: Boolean = false,
 )
 
 /**
@@ -350,6 +353,18 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
 
     /** 一行一个落点: 聚焦铺实底、字换成聚焦色 (同菜单的聚焦), 靠右那句换成按确定会做什么; 确定 = 行的动作. */
     private inner class LineRowView(context: Context) : LinearLayout(context) {
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            focusOnTvSubscribeTouchDown(event)
+            return super.onTouchEvent(event)
+        }
+
+        override fun setPressed(pressed: Boolean) {
+            val changed = pressed != isPressed
+            super.setPressed(pressed)
+            if (changed && style.touch) applyState()
+        }
+
         private var row: TvSubscribePanelRow.Line? = null
         private val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         private val cells = ArrayList<TextView>()
@@ -363,7 +378,7 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            isFocusable = true
+            setTvSubscribeFocusable(true)
             isClickable = true
             setOnClickListener { row?.let { onAction?.invoke(it.action) } }
             // 长按确定: 这一行的详情 (有的话)
@@ -423,11 +438,11 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
 
         private fun applyState() {
             val row = row ?: return
-            val focused = isFocused
+            val focused = tvSubscribeLit(style.touch)
             background = rounded(if (focused) style.focusContainer else Color.TRANSPARENT, TV_SUBSCRIBE_PANEL_ROW_RADIUS_DP)
             row.cells.forEachIndexed { i, cell -> cells[i].setTextColor(toneColor(cell.tone, focused)) }
             icon.colorFilter = PorterDuffColorFilter(toneColor(row.iconTone, focused), PorterDuff.Mode.SRC_IN)
-            val hint = row.focusHint.takeIf { focused }
+            val hint = row.focusHint.takeIf { focused && !style.touch }
             tag.text = hint ?: row.tag?.text.orEmpty()
             tag.setTextColor(toneColor(row.tag?.tone ?: TvPanelTone.Muted, focused))
             bar.colors(if (focused) withAlpha(style.focusContent, 0.3f) else style.track, if (focused) style.focusContent else style.progress)
@@ -469,6 +484,18 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
     /** 说明 (还在列时前面转圈) */
     /** 说明 (还在列、还没读出来时前面转圈); 能聚焦的 ([TvSubscribePanelRow.Message.focusable]) 聚焦时同别的行铺实底 */
     private inner class MessageRowView(context: Context) : LinearLayout(context) {
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            focusOnTvSubscribeTouchDown(event)
+            return super.onTouchEvent(event)
+        }
+
+        override fun setPressed(pressed: Boolean) {
+            val changed = pressed != isPressed
+            super.setPressed(pressed)
+            if (changed && style.touch) applyState()
+        }
+
         // 同选源面板的转圈 (默认样式在这个主题里画不出来)
         private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleSmall).apply { isIndeterminate = true }
         private val text = TextView(context)
@@ -487,7 +514,7 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         fun bind(row: TvSubscribePanelRow.Message) {
             minimumHeight = dp(TV_SUBSCRIBE_PANEL_ROW_HEIGHT_DP)
             setPadding(dp(TV_SUBSCRIBE_PANEL_ROW_PAD_DP), 0, dp(TV_SUBSCRIBE_PANEL_ROW_PAD_DP), 0)
-            isFocusable = row.focusable
+            setTvSubscribeFocusable(row.focusable)
             progress.layoutParams = LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) }
             progress.visibility = if (row.loading) VISIBLE else GONE
             style.small.applyTo(text)
@@ -496,7 +523,7 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         }
 
         private fun applyState() {
-            val focused = isFocused
+            val focused = tvSubscribeLit(style.touch)
             background = rounded(if (focused) style.focusContainer else Color.TRANSPARENT, TV_SUBSCRIBE_PANEL_ROW_RADIUS_DP)
             val color = if (focused) style.focusContent else style.muted
             text.setTextColor(color)

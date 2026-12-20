@@ -38,9 +38,9 @@ class TvSettingsSubscriptionBtStallTest {
     /** 文案解析成 key; 分单复数的写成「key:数量」 */
     private val resolver get() = TvTextResolver(plural = { res, quantity -> "${res.key}:$quantity" }) { it.key }
 
-    private fun rows(stall: SubscribeBtStall, enabled: Boolean = true, path: List<String> = emptyList()) = buildTvSettingsPage(
+    private fun rows(stall: SubscribeBtStall, style: SubscribeStyle = SubscribeStyle.TRACKED, path: List<String> = emptyList()) = buildTvSettingsPage(
         TvSettingsCatalogEntries,
-        TvSettingsValues(mapOf(subscriptionsEnabledKey to enabled, subscribeBtStallKey to stall)),
+        TvSettingsValues(mapOf(subscribeStyleKey to style, subscribeBtStallKey to stall)),
         TvSettingsNav("SUBSCRIPTION", path),
         resolver,
     ).right.rows
@@ -77,8 +77,8 @@ class TvSettingsSubscriptionBtStallTest {
     }
 
     @Test
-    fun `the row is not listed with subscriptions off`() {
-        assertTrue(rows(SubscribeBtStall(2), enabled = false).none { it.title == "settings_subscribe_bt_stall" })
+    fun `the row is not listed with airing alerts`() {
+        assertTrue(rows(SubscribeBtStall(2), style = SubscribeStyle.AIRED).none { it.title == "settings_subscribe_bt_stall" })
     }
 }
 

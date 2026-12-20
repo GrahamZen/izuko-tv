@@ -44,7 +44,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /*
  * 收藏通知 (产品设计基本规则 2、12, 「通知」): 收藏改成收藏联动清单里的状态的几部, 这个用户档一条通知 (TvSubscribeCollectionNotice), 两侧:
- * - 订阅那一侧: 「订阅…」开导入收藏 ([TvSubscribeImportFromNotice]), 这几部预先勾好, 照导入收藏订上;
+ * - 订阅那一侧: 「订阅这 N 部作品」当场照导入收藏订上 ([tvSubscribeSubscribeAsked]), 或「订阅…」开导入收藏 ([TvSubscribeImportFromNotice]), 这几部预先勾好, 照导入收藏订上;
  * - 取消那一侧: 「取消订阅…」开勾选弹窗 ([TvSubscribeLeavePickDialog]), 或「取消这 N 部作品的订阅」([tvSubscribeUnsubscribeAsked]); 都保留下载、不再确认.
  * 弹窗按确定后没勾的那几部当成不处理 ([tvCollectionAskOutcome]); 通知里的「忽略」对列着的全部不处理 ([tvSubscribeDismissAsked]).
  * 命令只回记没记下: 没记下提示稍后重试 (不处理的那一份没记下时只记日志, 那几部留在通知里).
@@ -103,6 +103,23 @@ internal suspend fun tvSubscribeUnsubscribeAsked(model: TvSubscribeModel, subjec
     }
     if (subjectIds.isNotEmpty()) toaster.toast(getStringOffMain(Lang.tv_subscribe_leave_toast, subjectIds.size))
     return true
+}
+
+/**
+ * 订阅那一侧的「订阅这 N 部作品」: 照导入收藏当场订上这几部 [subjectIds] (同「订阅…」里不改勾选按「订阅 N 部」, 新作通知不开), 提示同导入收藏
+ * ([tvSubscribeImportToast]); 订上的由数据层从通知里拿掉. 订不进提示稍后重试, 那几部留在通知里.
+ */
+internal suspend fun tvSubscribeSubscribeAsked(model: TvSubscribeModel, subjectIds: Collection<Int>, toaster: Toaster) {
+    val result = try {
+        model.importCollections(subjectIds.toSet())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.warn(e) { "Collection asks: subscribing $subjectIds failed" }
+        toaster.toast(getStringOffMain(Lang.tv_subscribe_review_toast_failed))
+        return
+    }
+    toaster.toast(tvSubscribeImportToast(result, model.nothingToLookForAmong(result.subjectIds), model.airedOnlyCount(result.subjectIds)))
 }
 
 /** 「忽略」: 列着的这几部 [subjectIds] (两侧都算) 都不处理, 从收藏通知里拿掉 (见 [CollectionBindings.dismissAsked]); 没记下提示稍后重试 */

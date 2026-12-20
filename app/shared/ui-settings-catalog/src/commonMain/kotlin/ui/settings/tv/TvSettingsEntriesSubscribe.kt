@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import me.him188.ani.app.domain.subscription.CollectionBindings
 import me.him188.ani.app.domain.subscription.SubscriptionCommands
 import me.him188.ani.app.domain.subscription.SubscriptionReads
-import kotlinx.coroutines.flow.map
 import me.him188.ani.app.data.models.preference.TvPlayNextAction
 import me.him188.ani.app.domain.subscription.SubscriptionSettings
 import me.him188.ani.app.domain.subscription.SubscribeConfirmKind
@@ -26,6 +25,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_none
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc
+import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc_aired
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_uncollect
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe_desc
@@ -39,8 +39,6 @@ import me.him188.ani.app.ui.lang.settings_subscribe_confirm_restore
 import me.him188.ani.app.ui.lang.settings_subscribe_confirm_restore_description
 import me.him188.ani.app.ui.lang.settings_subscribe_confirm_unsubscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_confirm_unsubscribe_desc
-import me.him188.ani.app.ui.lang.settings_subscribe_enabled
-import me.him188.ani.app.ui.lang.settings_subscribe_enabled_description
 import me.him188.ani.app.ui.lang.settings_subscribe_import
 import me.him188.ani.app.ui.lang.settings_subscribe_import_description
 import me.him188.ani.app.ui.lang.settings_subscribe_play_next_subscribe_desc
@@ -59,22 +57,14 @@ import me.him188.ani.app.ui.lang.tv_subscribe_prefs_title
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.StringResource
 
-/** 「订阅」总开关 (见 [SubscriptionSettings.enabled]): 存在订阅下载的配置里 (整机一份), 跟着它的流读. */
-internal val subscriptionsEnabledKey = TvSettingKey.Live<Boolean>("subscriptionsEnabled") {
-    GlobalKoin.getOrNull<SubscriptionReads>()?.settingsFlow?.map { it.enabled } ?: emptyFlow()
-}
-
-/** 「订阅」开着 (订阅的其他设置项只在这时列出) */
-internal fun subscriptionsOn(values: TvSettingsValues): Boolean = values[subscriptionsEnabledKey] == true
-
 /**
- * 左栏「订阅」这一类 (产品设计 §15「设置与引导」): 订阅的设置都在这里, 从上到下 —— 总开关、两类作品的默认设置
+ * 左栏「订阅」这一类 (产品设计 §15「设置与引导」): 订阅的设置都在这里 (订阅一直开着, 没有总开关), 从上到下 —— 订阅方式 (播出提醒 / 跟踪版本, 见 TvSettingsEntriesSubscribeStyle.kt)、两类作品的默认设置
  * (未完结作品 / 已完结作品: 不下载 / 自动下载) 与新集通知时间 (见 TvSettingsEntriesSubscribeDownloads.kt)、
  * 收藏联动两张清单、主屏操作、操作前确认 (点进去一类一个开关)、版本偏好、断更等待时间 (点进去 BT、网盘、在线各一行, 见 TvSettingsEntriesSubscribeLateWait.kt)、
- * BT 下载停滞时限 (见 TvSettingsEntriesSubscribeBtStall.kt)、导入收藏. 总开关关着时只剩它一行.
+ * BT 下载停滞时限 (见 TvSettingsEntriesSubscribeBtStall.kt)、导入收藏. 「播出提醒」时只列订阅方式、收藏联动两张清单、主屏操作、操作前确认与导入收藏.
  */
 internal fun TvSettingsItemsBuilder.subscriptionItems() {
-    subscriptionsSwitchItem()
+    subscribeStyleItem()
     subscribeDefaultItems()
     subscribeBindingItems()
     subscribePlayNextItem()
@@ -83,19 +73,6 @@ internal fun TvSettingsItemsBuilder.subscriptionItems() {
     subscribeLateWaitItem()
     subscribeBtStallItem()
     subscribeImportItem()
-}
-
-/**
- * 「订阅」总开关: 关掉后侧边栏与菜单里都不出现「订阅」, 后台不跑, 订阅的其他设置项也不列; 订了的作品留着, 打开后原样回来.
- * 订阅的引导里「关闭订阅功能」就是关它.
- */
-internal fun TvSettingsItemsBuilder.subscriptionsSwitchItem() {
-    toggleOf(
-        listOf(subscriptionsEnabledKey), Lang.settings_subscribe_enabled,
-        description = { tvText(Lang.settings_subscribe_enabled_description) },
-        read = { values -> subscriptionsOn(values) },
-        write = { on -> listOf(TvSettingsEdit.Run { GlobalKoin.get<SubscriptionCommands>().updateSettings { it.copy(enabled = on) } }) },
-    )
 }
 
 /** 订阅的默认设置 (整机一份, 见 [SubscriptionReads.defaultsFlow]): 存在订阅设置里, 跟着它的流读. */
@@ -113,13 +90,13 @@ internal val subscribePlayNextKey = TvSettingKey.Live<TvPlayNextAction>("subscri
 }
 
 /**
- * 「主屏操作」: 在系统主屏「继续观看」里添加、移除作品时改收藏还是订阅 (整机一份, 见 [TvPlayNextAction]). 订阅关着时照收藏办, 这一行跟着藏.
+ * 「主屏操作」: 在系统主屏「继续观看」里添加、移除作品时改收藏还是订阅 (整机一份, 见 [TvPlayNextAction]).
  * 有触摸屏的 (平板装了 TV 包) 没有电视主屏的「继续观看」, 不列.
  */
 internal fun TvSettingsItemsBuilder.subscribePlayNextItem() {
     val key = subscribePlayNextKey
     choiceOf(
-        listOf(key, subscriptionsEnabledKey, TvSettingKeys.touchscreen), Lang.settings_theme_tv_play_next_action, Lang.settings_theme_tv_play_next_action_description,
+        listOf(key, TvSettingKeys.touchscreen), Lang.settings_theme_tv_play_next_action, Lang.settings_theme_tv_play_next_action_description,
         options = { TvPlayNextAction.entries },
         label = {
             tvText(
@@ -139,7 +116,7 @@ internal fun TvSettingsItemsBuilder.subscribePlayNextItem() {
         },
         read = { values -> values[key] },
         write = { action -> listOf(TvSettingsEdit.Run { GlobalKoin.get<SubscriptionCommands>().setPlayNextAction(action) }) },
-        visible = { values -> values.has(key) && subscriptionsOn(values) && values[TvSettingKeys.touchscreen] != true },
+        visible = { values -> values.has(key) && values[TvSettingKeys.touchscreen] != true },
     )
 }
 
@@ -177,7 +154,7 @@ internal fun TvSettingsItemsBuilder.subscribeConfirmItem() {
     group(
         Lang.settings_subscribe_confirm,
         details = { tvText(Lang.settings_subscribe_confirm_desc) },
-        visible = { values -> values.has(key) && subscriptionsOn(values) },
+        visible = { values -> values.has(key) },
         value = { values -> values[key]?.let(::subscribeConfirmSummary) },
     ) {
         for (kind in SubscribeConfirmKind.entries) {
@@ -202,7 +179,7 @@ internal fun TvSettingsItemsBuilder.subscribePrefsItem() {
         Lang.tv_subscribe_prefs_title,
         keys = listOf(TvSettingKeys.platform),
         details = { tvText(Lang.settings_subscribe_prefs_description) },
-        visible = { subscriptionsOn(it) && it[TvSettingKeys.platform]?.subscribePrefs != null },
+        visible = { subscriptionsAdvanced(it) && it[TvSettingKeys.platform]?.subscribePrefs != null },
     ) {
         listOf(
             TvSettingsEdit.Run { env ->
@@ -218,7 +195,7 @@ internal fun TvSettingsItemsBuilder.subscribeImportItem() {
     run(
         Lang.settings_subscribe_import, Lang.settings_subscribe_import_description,
         keys = listOf(TvSettingKeys.platform),
-        visible = { subscriptionsOn(it) && it[TvSettingKeys.platform]?.subscribeImport != null },
+        visible = { it[TvSettingKeys.platform]?.subscribeImport != null },
     ) { env ->
         val page = env.deps.platform.subscribeImport ?: return@run
         env.show(TvSettingsOverlay.Dialog { dismiss -> page(dismiss) })
@@ -250,19 +227,28 @@ fun subscribeBindingLabel(type: UnifiedCollectionType): StringResource = when (t
 }
 
 /**
- * 收藏联动: 两组 (提示订阅的收藏状态 / 提示取消订阅的收藏状态), 每组里一个状态一个开关, 可多选. 两组互斥: 一边勾上的状态另一边不列.
- * 收藏改成勾上的状态时 (在哪里改的都一样) 只记进收藏通知, 订不订由用户在通知里定; 只对勾上之后改的生效.
+ * 收藏联动: 两组 (提示订阅的收藏状态 / 提示取消订阅的收藏状态), 每组里一个状态一个开关, 可多选. 两组互斥: 一边勾上的状态另一边不列. 播出提醒、跟踪版本都列
+ * (播出提醒里这台设备上改成提示订阅的状态直接订上, 小字跟着换).
+ * 收藏改成勾上的状态时: 这台设备上改的当场接上 (跟踪版本弹订阅弹窗、播出提醒直接订上; 取消那一侧弹确认), 别处改的记进收藏通知, 订不订由用户在通知里定;
+ * 只对勾上之后改的生效.
  */
 internal fun TvSettingsItemsBuilder.subscribeBindingItems() {
     val key = subscriptionBindingsKey
     for (subscribe in listOf(true, false)) {
         val checked: (SubscriptionBindings) -> Map<UnifiedCollectionType, Long> = { if (subscribe) it.subscribeOn else it.unsubscribeOn }
         val other: (SubscriptionBindings) -> Map<UnifiedCollectionType, Long> = { if (subscribe) it.unsubscribeOn else it.subscribeOn }
-        val description = if (subscribe) Lang.settings_subscribe_bind_subscribe_desc else Lang.settings_subscribe_bind_unsubscribe_desc
+        // 提示订阅那张: 播出提醒里这台设备上改的直接订上 (一按就订), 跟踪版本里打开订阅弹窗
+        val description: (TvSettingsValues) -> StringResource = { values ->
+            when {
+                !subscribe -> Lang.settings_subscribe_bind_unsubscribe_desc
+                values[subscribeStyleKey] == SubscribeStyle.AIRED -> Lang.settings_subscribe_bind_subscribe_desc_aired
+                else -> Lang.settings_subscribe_bind_subscribe_desc
+            }
+        }
         group(
             if (subscribe) Lang.settings_subscribe_bind_subscribe else Lang.settings_subscribe_bind_unsubscribe,
-            description = description,
-            visible = ::subscriptionsOn,
+            details = { values -> tvText(description(values)) },
+            visible = { values -> values.has(key) },
             value = { values ->
                 val types = values[key]?.let(checked)?.keys.orEmpty()
                 val listed = subscribeBindableTypes(UserProfiles.current.isLocal, subscribe).filter { it in types }
@@ -272,7 +258,7 @@ internal fun TvSettingsItemsBuilder.subscribeBindingItems() {
             for (type in subscribeBindableTypes(UserProfiles.current.isLocal, subscribe)) {
                 toggleOf(
                     listOf(key), subscribeBindingLabel(type),
-                    description = { tvText(description) },
+                    description = { values -> tvText(description(values)) },
                     visible = { values -> values[key]?.let { type !in other(it) } == true },
                     read = { values -> values[key]?.let { type in checked(it) } == true },
                     write = { on -> listOf(TvSettingsEdit.Run { GlobalKoin.get<CollectionBindings>().setBinding(type, subscribe, on) }) },

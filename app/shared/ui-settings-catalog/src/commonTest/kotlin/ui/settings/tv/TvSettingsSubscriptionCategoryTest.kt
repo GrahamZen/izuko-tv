@@ -50,11 +50,11 @@ class TvSettingsSubscriptionCategoryTest {
         bindings: SubscriptionBindings = SubscriptionBindings(),
         theme: ThemeSettings = ThemeSettings.Default,
         playNext: TvPlayNextAction = TvPlayNextAction.Doing,
-        enabled: Boolean = true,
+        style: SubscribeStyle = SubscribeStyle.TRACKED,
         btStall: SubscribeBtStall = SubscribeBtStall(2),
         lateWait: LateWaits = LateWaits(),
     ): Map<TvSettingKey<*>, Any> = mapOf(
-        subscriptionsEnabledKey to enabled,
+        subscribeStyleKey to style,
         subscribeDefaultsKey to defaults,
         subscribeConfirmsKey to confirms,
         subscriptionBindingsKey to bindings,
@@ -71,15 +71,9 @@ class TvSettingsSubscriptionCategoryTest {
 
     @Test
     fun `subscription settings have their own category`() {
-        val content = page(TvSettingsValues(mapOf(subscriptionsEnabledKey to true)))
+        val content = page(TvSettingsValues(values()))
         assertEquals(categoryRow, content.railKey)
         assertTrue(content.right.rows.count { it.focusable } > 1)
-    }
-
-    @Test
-    fun `with subscriptions off only the switch is listed`() {
-        val rows = keyRows(values(enabled = false))
-        assertEquals(listOf(ENABLED), rows.map { it.title })
     }
 
     @Test
@@ -91,15 +85,33 @@ class TvSettingsSubscriptionCategoryTest {
     fun `the category lists the items of the design in order`() {
         assertEquals(
             listOf(
-                ENABLED, UNFINISHED, FINISHED,
+                STYLE, UNFINISHED, FINISHED,
                 "settings_subscribe_bind_subscribe", "settings_subscribe_bind_unsubscribe",
                 PLAY_NEXT, CONFIRM, LATE_WAIT, BT_STALL,
             ),
             keyRows(values()).map { it.title },
         )
         // 读出来之前不列
-        val unread = keyRows(mapOf(subscriptionsEnabledKey to true))
+        val unread = keyRows(mapOf(subscribeStyleKey to SubscribeStyle.TRACKED))
         assertTrue(unread.none { it.title == UNFINISHED || it.title == FINISHED || it.title == CONFIRM || it.title == PLAY_NEXT || it.title == BT_STALL || it.title == LATE_WAIT })
+    }
+
+    @Test
+    fun `airing alerts list only the rows that apply to them`() {
+        // 产品设计 4a B0.8: 「播出提醒」时默认下载、新集通知时间、断更等待、BT 停滞不列; 收藏联动照列 (导入收藏要电视版的列表, 这里没有)
+        val rows = keyRows(values(style = SubscribeStyle.AIRED))
+        assertEquals(listOf(STYLE, "settings_subscribe_bind_subscribe", "settings_subscribe_bind_unsubscribe", PLAY_NEXT, CONFIRM), rows.map { it.title })
+        assertEquals("settings_subscribe_style_aired", rows.single { it.title == STYLE }.value)
+        assertEquals("settings_subscribe_style_tracked", keyRows(values()).single { it.title == STYLE }.value)
+        // 订阅方式读出来之前这一类不列
+        assertTrue(page(TvSettingsValues(values() - subscribeStyleKey)).rail.none { it.id == categoryRow })
+    }
+
+    @Test
+    fun `the subscription mode offers airing alerts and tracking a release`() {
+        val values = values(style = SubscribeStyle.AIRED)
+        val row = keyRows(values).single { it.title == STYLE }
+        assertEquals(listOf("settings_subscribe_style_aired", "settings_subscribe_style_tracked"), keyRows(values, listOf(row.id)).map { it.title })
     }
 
     @Test
@@ -201,15 +213,8 @@ class TvSettingsSubscriptionCategoryTest {
         assertTrue(theme.none { it.title == PLAY_NEXT })
     }
 
-    @Test
-    fun `storage does not change with the subscription switch`() {
-        val on = page(TvSettingsValues(mapOf(subscriptionsEnabledKey to true)), categoryId = "STORAGE").right.rows
-        val off = page(TvSettingsValues(mapOf(subscriptionsEnabledKey to false)), categoryId = "STORAGE").right.rows
-        assertEquals(off.map { it.id }, on.map { it.id })
-    }
-
     private companion object {
-        const val ENABLED = "settings_subscribe_enabled"
+        const val STYLE = "settings_subscribe_style"
         const val UNFINISHED = "settings_subscribe_unfinished"
         const val FINISHED = "settings_subscribe_finished"
         const val PLAY_NEXT = "settings_theme_tv_play_next_action"

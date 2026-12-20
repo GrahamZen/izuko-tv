@@ -247,7 +247,7 @@ internal class SubscriptionFactsImpl(
     private fun reasonOf(e: Throwable): String = (e.message?.takeIf { it.isNotBlank() }?.take(120) ?: e::class.simpleName).orEmpty()
 
     private companion object {
-        /** 有条目没分集的 (多半还没开播) 上次取过这么久以后才再补取 (总开关、首播、刷新间隔由协调器与每天的刷新管) */
+        /** 有条目没分集的 (多半还没开播) 上次取过这么久以后才再补取 (首播、刷新间隔由协调器与每天的刷新管) */
         val BACKFILL_AGAIN: Duration = 1.days
 
         private val logger = logger<SubscriptionFactsImpl>()

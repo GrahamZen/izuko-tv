@@ -227,13 +227,8 @@ object TvHomeChannels {
     ) {
         val collections = koin.get<SubjectCollectionRepository>()
         val subscriptions = koin.get<SubscriptionReads>()
-        // 放什么同探索页「继续观看」那一行 (设置「继续观看」; 「订阅」关着时照在看)
-        val mode = combine(
-            settingsRepository.themeSettings.flow.map { it.tvContinueWatching },
-            subscriptions.settingsFlow.map { it.enabled },
-        ) { setting, subscriptionsOn ->
-            if (setting != TvContinueWatching.Doing && !subscriptionsOn) TvContinueWatching.Doing else setting
-        }.distinctUntilChanged()
+        // 放什么同探索页「继续观看」那一行 (设置「继续观看」)
+        val mode = settingsRepository.themeSettings.flow.map { it.tvContinueWatching }.distinctUntilChanged()
         val nextSeasons = TvContinueWatchingNextSeasons(collections, koin.get<SeriesGraphTableRepository>())
         val sources = mode.flatMapLatest { m ->
             val list = when (m) {

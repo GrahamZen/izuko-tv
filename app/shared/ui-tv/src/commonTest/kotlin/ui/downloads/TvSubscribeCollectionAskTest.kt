@@ -18,6 +18,7 @@ import me.him188.ani.app.domain.subscription.CollectionAsk
 import me.him188.ani.app.domain.subscription.SubscriptionBindingAction
 import me.him188.ani.app.ui.notice.TvCollectionAskAction.DISMISS
 import me.him188.ani.app.ui.notice.TvCollectionAskAction.SUBSCRIBE
+import me.him188.ani.app.ui.notice.TvCollectionAskAction.SUBSCRIBE_ALL
 import me.him188.ani.app.ui.notice.TvCollectionAskAction.UNSUBSCRIBE
 import me.him188.ani.app.ui.notice.TvCollectionAskAction.UNSUBSCRIBE_ALL
 import me.him188.ani.app.ui.notice.TvSubscribeCollectionNotice
@@ -100,10 +101,10 @@ class TvSubscribeCollectionAskTest {
 
     @Test
     fun `actions follow the sides in the notice and ignore comes last`() {
-        assertEquals(listOf(SUBSCRIBE, DISMISS), tvCollectionAskPlanOf(listOf(item(1, subscribe))).actions)
+        assertEquals(listOf(SUBSCRIBE_ALL, SUBSCRIBE, DISMISS), tvCollectionAskPlanOf(listOf(item(1, subscribe))).actions)
         assertEquals(listOf(UNSUBSCRIBE, UNSUBSCRIBE_ALL, DISMISS), tvCollectionAskPlanOf(listOf(item(1, unsubscribe))).actions)
         assertEquals(
-            // 两侧都有: 没有「取消这 N 部作品的订阅」(四颗一排放不下), 全部取消在勾选弹窗里
+            // 两侧都有: 没有「订阅这 N 部作品」「取消这 N 部作品的订阅」(一排放不下), 全部订上、全部取消在两边的弹窗里
             listOf(SUBSCRIBE, UNSUBSCRIBE, DISMISS),
             tvCollectionAskPlanOf(listOf(item(1, unsubscribe), item(2, subscribe))).actions,
         )

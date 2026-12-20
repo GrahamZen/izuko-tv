@@ -23,6 +23,9 @@ import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
  * [TV_WALL_BACKDROP_CARDS_MILLIS], 背景变清晰更慢 ([TV_WALL_BACKDROP_SHARPEN_MILLIS], 两头慢的缓动): 卡片先让开, 图再慢慢对上焦;
  * 点开时背景走完才进.
  *
+ * 平板的订阅详情 (详情页没有首屏大图, 铺的是整屏模糊底) 照同一套走, 只是对焦的终点换成详情页那一档模糊 ([TvNativeWallBackdropView.focusBlur]):
+ * 进去时背景从海报墙那一档渐变到详情页那一档、到位再进, 详情页第一帧就是同一张; 回来时恢复成那一档再倒放.
+ *
  * 点开时背景还不是这张卡的 (停下来之前就按了) / 没有清晰图 (竖版封面、打码) 就不对焦 ([open] 返回 false, 调用方当场进). 清晰图还没解好:
  * 卡片照样当场开始淡 (按下的反馈), 背景等它最多 [TV_WALL_BACKDROP_OPEN_WAIT_MILLIS], 等不到就不对焦直接进 (状态照旧停在点开, 回来倒放).
  * 点开 (卡片淡没、背景对焦) 三档都走过渡: 流畅档当场到位的话这些活挤进同一帧, 反而比摊开掉得多; 长按窥视与倒放流畅档 ([Host.transitions] = false)
@@ -91,8 +94,9 @@ internal class TvNativeWallFocus(private val view: View, private val host: Host)
      */
     fun open(index: Int, matches: Boolean): Boolean {
         val wall = host.wall ?: return false
-        // 详情页没有首屏大图 (触屏的详情页一直铺模糊底): 不对焦, 直接进
-        if (state != State.None || !matches || !TvHeroZoomHandoff.detailsHasHero) return false
+        // 详情页没有首屏大图 (触屏的详情页一直铺模糊底): 对焦到清晰图接不上, 直接进; 背景对焦的终点是详情页那一档模糊 (平板的订阅详情,
+        // 见 TvNativeWallBackdropView.focusBlur) 时照常对焦
+        if (state != State.None || !matches || !(TvHeroZoomHandoff.detailsHasHero || wall.focusBlur != null)) return false
         state = State.Open
         keep = -1
         chrome = true

@@ -17,6 +17,7 @@ import me.him188.ani.app.domain.episode.AiringProgress
 import me.him188.ani.app.domain.episode.EpisodeAirTime
 import me.him188.ani.app.domain.subscription.schedule.firstUnwatchedBatch
 import me.him188.ani.app.domain.subscription.subscriptionAiredIndex
+import me.him188.ani.app.domain.subscription.schedule.latestAndNextBatches
 import me.him188.ani.app.domain.subscription.subscriptionAiringProgress
 import me.him188.ani.datasources.api.toLocalDateOrNull
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -33,7 +34,7 @@ import kotlin.time.Instant
  * @property aired 播出了 (过了 [airMillis])
  * @property inRange 播出了, 或到了开始看的时候 ([lookFromMillis])
  * @property watched 当前用户档看过 (追平、新剧集、在盯的那一批照它; 不影响要下的)
- * @property tracked 在盯的那一批: 最早没看的那一批 (新剧集通知照它)
+ * @property tracked 在盯的那一批: 最早没看的那一批 (新剧集通知照它); 每集播出就提醒的作品是最近播出的那一批与下一批 (见 [scheduledEpisodesOf] 的 everyEpisode)
  * @property releaseMillis 实际首发 (J3.2, 见 [releaseMillisOf]): 有平台比电视早上线的是平台上线的那一刻, 否则同 [airMillis]. 首次选版本、查完没有的补查、
  *   为一集在所有来源里找、唤醒都照它; 只有已经有版本时顺着这一路看 ([lookFromMillis]) 再多提前一点
  * @property released 首发了 (过了 [releaseMillis])
@@ -54,6 +55,7 @@ internal data class ScheduledEpisode(
 /**
  * 一部订阅着的作品的每一集正片 (T1b), 当前用户档的进度照 [info] 的收藏读; 要不要下照每集记录现算 (J2, 见 [wantOf]):
  * - 盯着 ([ScheduledEpisode.tracked]): 最早没看的那一批 (T14a) 里 [sinceMillis] (订阅那天 0 点) 起播出的 (T14b); 没追平 (T14; 这一批之后还有已播出的) 时不盯;
+ *   [everyEpisode] (每集播出就提醒, 「播出后」通知的不下载作品, 产品设计 11.1a) 时换成最近播出的那一批与下一批里 [sinceMillis] 起播出的, 不论追没追平;
  * - 没写播出日期的正片当早就播出了: 只在已完结 ([finished]) 或后面已经有集播出了时算.
  * 本地还没有分集时为空.
  */
@@ -63,11 +65,15 @@ internal fun scheduledEpisodesOf(
     now: Instant,
     streamLead: Duration = Duration.ZERO,
     finished: Boolean = false,
+    everyEpisode: Boolean = false,
 ): List<ScheduledEpisode> {
     val progress = info.subscriptionAiringProgress(now) ?: return emptyList()
     val nowMillis = now.toEpochMilliseconds()
     val airedIndex = progress.subscriptionAiredIndex(now)
-    val batch = progress.firstUnwatchedBatch().takeUnless { it.isEmpty() || it.last < airedIndex } ?: IntRange.EMPTY
+    val batch = when {
+        everyEpisode -> progress.latestAndNextBatches(airedIndex)
+        else -> progress.firstUnwatchedBatch().takeUnless { it.isEmpty() || it.last < airedIndex } ?: IntRange.EMPTY
+    }
     return progress.mains.indices.mapNotNull { index ->
         val main = progress.mains[index]
         val episodeId = main.episodeInfo.episodeId

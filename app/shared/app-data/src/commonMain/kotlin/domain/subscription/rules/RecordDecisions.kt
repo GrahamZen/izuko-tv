@@ -93,7 +93,7 @@ internal fun SubscriptionsState.subscribed(
     origin: SubscriptionOrigin,
     now: Long,
     profileId: Int,
-    defaults: SubscribeDefaults = device.settings.defaults,
+    defaults: SubscribeDefaults = device.settings.applied().defaults,
     downloadWatched: Boolean = device.settings.downloadWatched,
 ): SubscriptionsState = subjectIds.filter { it !in device.subjects }.fold(this) { next, id ->
     val facts = read[id] ?: SubscribeRead(finished = false, aired = null)
@@ -465,6 +465,3 @@ internal fun Subscription.migrated(ownFinished: Set<Int>): Subscription =
         it.copy(state = EpisodeState.WANT)
     }
 
-/** 用户打开下载时顺带打开「订阅」总开关: 要下载就是要它跑 (只给用户的命令用) */
-internal fun SubscriptionsState.enabledIf(downloading: Boolean): SubscriptionsState =
-    if (!downloading) this else withDevice { if (it.settings.enabled) it else it.copy(settings = it.settings.copy(enabled = true)) }

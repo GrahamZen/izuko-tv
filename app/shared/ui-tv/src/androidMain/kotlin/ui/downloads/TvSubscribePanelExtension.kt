@@ -132,8 +132,8 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
     private var preferenceLine = TvSubscribeLine("")
 
     init {
-        // 「剧集」焦点在列表里时全亮, 否则淡一档 (同探索页的组标题)
-        panel.onFocusWithinChanged = { inside -> headerView.alpha = if (inside) 1f else TV_SUBSCRIBE_HEADER_IDLE_ALPHA }
+        // 「剧集」焦点在列表里时全亮, 否则淡一档 (同探索页的组标题); 触屏上不画焦点效果, 一直淡一档
+        panel.onFocusWithinChanged = { inside -> headerView.alpha = if (inside && !style.touch) 1f else TV_SUBSCRIBE_HEADER_IDLE_ALPHA }
         applyStyle()
     }
 
@@ -290,7 +290,9 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
         val il = infoLeft(wall)
         info.layout(il, heroTopPx, il + info.measuredWidth, heroTopPx + info.measuredHeight)
         val by = heroTopPx + cardHeightPx - buttons.measuredHeight
-        buttons.layout(il, by, il + buttons.measuredWidth, by + buttons.measuredHeight)
+        // 按钮底下的名字画在这一排外面 (不占高); 触屏上这一排往下排到「剧集」那行的顶, 名字落在它里面才点得着 (点名字同点按钮)
+        val labelsBelow = if (style.touch) dp(TV_SUBSCRIBE_HEADER_TOP_GAP_DP) else 0
+        buttons.layout(il, by, il + buttons.measuredWidth, by + buttons.measuredHeight + labelsBelow)
         val hy = headerTop()
         header.layout(wall.cardsStartPx, hy, wall.cardsStartPx + header.measuredWidth, hy + header.measuredHeight)
         val listLeft = wall.cardsStartPx - insetPx

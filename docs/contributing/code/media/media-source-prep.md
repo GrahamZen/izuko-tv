@@ -99,7 +99,7 @@
 
 后台：闹钟与唤醒锁（`SubscriptionWakeup`，安卓的在 ui-tv 的 `AndroidSubscriptionWakeup`；只为下一次要查的事排，P1），回到前台时调 `foregrounded`。订阅有没下完的 BT 而开着后台运行时一直要着 BT 服务（`SubscriptionScheduleModule.followUnfinishedBt`）；要着却一直没连上时照 `BtRevivePolicy`（1、2、5 分钟，之后每 5 分钟）经平台给的 `TorrentServiceRevive` 再起一次服务（P2）。
 
-从 bgm 取的（循环外 `syncCollections`，`CollectionRefreshes.kt`）：订阅着的在播作品的条目与分集照「继续观看」的频率重读（`episodeRefreshesDue`，一小时内本机取过的不发，下一次从本机分集取的那一刻算、重启后也一样，见 `episodesReadAtOf`）；可能发新剧集通知的作品（`mayNotifyNewEpisodes`；「播出后」通知的不下的集到了首发时刻或在全站列表里出现了也算）这个进程里先对一次进度（`SubscriptionFacts.refreshProgress`），对过之前界面不发新剧集通知（`SubjectStatus.progressSynced`）；还没首播的只在系列关系表上的首播日期跟本机对不上时读一次（`premiereChangesOf`）。
+从 bgm 取的（循环外 `syncCollections`，`CollectionRefreshes.kt`）：订阅着的在播作品的条目与分集照「继续观看」的频率重读（`episodeRefreshesDue`，一小时内本机取过的不发，下一次从本机分集取的那一刻算、重启后也一样，见 `episodesReadAtOf`）；可能发新剧集通知的作品（`mayNotifyNewEpisodes`；「播出后」通知的不下的集到了首发时刻或在全站列表里出现了也算）与可能发已完结通知的作品（`mayNotifyFinished`：播完两周内、完结前订上、还有没看的集，没追平的也算）这个进程里先对一次进度（`SubscriptionFacts.refreshProgress`），对过之前界面不发新剧集通知（`SubjectStatus.progressSynced`）；还没首播的只在系列关系表上的首播日期跟本机对不上时读一次（`premiereChangesOf`）。
 
 ## 规则
 
@@ -141,7 +141,7 @@
 
 - **交什么**：J2 说要下的集，照 R6.4 那一条，没有的照 R6.6 用的那一路上查到的。记录是要（换）的照样只交这一条（R6.1a：再下一份，本机已有的不动）；你挑的那条带着指定的文件的带上 `fileInTorrent`。要起网页内核的标着 `webView`。资源手里还没有的（重启后、查到的那条还没认回来）先不交。J1.2 重挑没挑定（`regroupPending`）时新的自动下载先不交。你挑的那一条下不成（J6.4）时照旧交着，那一份留着接着等。
 - **撤回**（D2）：J2 说不下的集；此刻没有可交的（版本换了还没查到、那一条失效了）时，在下的那一份、资源没失效的接着下（O7 换版本不动在下的），别的撤回。
-- **整机的挡**（缓存位置用不了、空间不够）与建的时候报的挡（`CreateHolds`）由下载那边报，规则照它出 J7.4 的原因（`StatusOf.kt`）与整机通知（`devicePauseOf`，N6）。名额照设置「同时下几集」经 `DownloadRequestPolicy` 给下载那边，「订阅」关着时下载那边不建。
+- **整机的挡**（缓存位置用不了、空间不够）与建的时候报的挡（`CreateHolds`）由下载那边报，规则照它出 J7.4 的原因（`StatusOf.kt`）与整机通知（`devicePauseOf`，N6）。名额照设置「同时下几集」经 `DownloadRequestPolicy` 给下载那边。
 - **别处删到订阅下的那几份**（D7 / D8）：照删，交给订阅照 O12 办，不重下、这部的下载开关不变（见[下载监督](media-downloads.md#下载监督)）。
 - **同一个种子**（`SameRelease`）：下不成的那条，同一个种子的别的那几条也不要。
 
@@ -159,7 +159,7 @@
 
 ### 通知
 
-新剧集通知（`newEpisodeNoticeOf`，N4）与整机挡着下载的那一条（`devicePauseOf`，N6）照规则判，界面照协调器的 `status` 算，记录只存留着的那几条（`NewEpisodeMark`）。N1 的「自动下载 N 集」是 `SubjectStatus.toDownload`（记了要、还没交付、已经播出）。N3 照每集的问题（`EpisodeProblem`）写。见[通知](../notices.md)。
+新剧集通知（`newEpisodeNoticeOf`，N4）与整机挡着下载的那一条（`devicePauseOf`，N6）照规则判，界面照协调器的 `status` 算，记录只存留着的那几条（`NewEpisodeMark`）。照「播出后」通知的不下载作品（基础订阅总是，`everyEpisodeOf`）每集播出就提醒：盯最近播出的那一批与下一批（`scheduledEpisodesOf` 的 `everyEpisode`、`latestAndNextBatches`），新剧集通知照 `newEpisodeNoticeOf` 的 `everyEpisode`。基础 / 高级订阅（`SubscriptionSettings.advancedOn`）：订上时的下载开关、导入、协调器都照 `applied()`（基础订阅不下载、照「播出后」），切换走 `SubscriptionCommands.setAdvanced`（切到基础时打开了自动下载的照 O4 关掉）。手机与 iPad 的定时提醒照 `BasicReminders.plan`（`schedule/BasicReminders.kt`：接下来 3 周以内、每部至多 3 条；看过了的已发提醒的编号）。N1 的「自动下载 N 集」是 `SubjectStatus.toDownload`（记了要、还没交付、已经播出）。N3 照每集的问题（`EpisodeProblem`）写。见[通知](../notices.md)。
 
 ## 每集到哪一步（J7）
 

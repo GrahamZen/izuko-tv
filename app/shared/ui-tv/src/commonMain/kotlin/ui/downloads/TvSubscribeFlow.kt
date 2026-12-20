@@ -67,7 +67,6 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_subscribe_subscribe
 import me.him188.ani.app.ui.lang.tv_subscribe_toast_new_works_turned_off
 import me.him188.ani.app.ui.lang.tv_subscribe_toast_onboarding_later
-import me.him188.ani.app.ui.lang.tv_subscribe_toast_turned_off
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -108,7 +107,10 @@ internal data class TvSubscribeLoading(
 
 /** 订阅的引导从哪进来的 (点「订阅」不进引导, 直接开订阅弹窗) */
 internal enum class TvSubscribeOnboardingEntry {
-    /** 更新后「本版新功能」关掉时 (每个档一次): 第一页多一颗「关闭订阅功能」 */
+    /** 首次引导走完时 (登录那一步改成本地用户要重启应用的, 重启以后) */
+    FIRST_RUN,
+
+    /** 更新后「本版新功能」关掉时 (每个档一次) */
     WHATS_NEW,
 
     /** 第一次打开订阅页 (这个档没看过引导第一页): 引导自己出现一次 */
@@ -116,17 +118,14 @@ internal enum class TvSubscribeOnboardingEntry {
 
     /** 订阅页空页的「开始使用」 */
     PAGE,
+
+    /** 设置「订阅方式」从「播出提醒」改成「跟踪版本」(没走完过跟踪版本的引导; 第 1 页选着跟踪版本的一张卡) */
+    ADVANCED,
 }
 
 /**
- * 第一页给不给「关闭订阅功能」: 只有「本版新功能」之后接上的那一次 ([TvSubscribeOnboardingEntry.WHATS_NEW]). 在订阅页上出现的
- * 是冲着订阅来的, 不在这里关 (在订阅页上关掉, 人还停在侧边栏已经没有了的那一页); 要关在设置「订阅」里.
- */
-internal val TvSubscribeOnboardingEntry.offersTurnOff: Boolean get() = this == TvSubscribeOnboardingEntry.WHATS_NEW
-
-/**
- * 跳过 (第一页上的「跳过」、按返回, 什么都没设) 后要不要提示之后去哪设置: 引导自己出现的那两次 ([TvSubscribeOnboardingEntry.WHATS_NEW]、
- * [TvSubscribeOnboardingEntry.VISIT]), 之后不会再自己来. 在订阅页上点「开始使用」进来的不提示: 那颗按钮还在原处, 再点就是这一页.
+ * 跳过 (第一页上的「跳过」、按返回, 什么都没设) 后要不要提示之后去哪设置: 引导自己出现的那几次 ([TvSubscribeOnboardingEntry.FIRST_RUN]、
+ * [TvSubscribeOnboardingEntry.WHATS_NEW]、[TvSubscribeOnboardingEntry.VISIT]、[TvSubscribeOnboardingEntry.ADVANCED]), 之后不会再自己来. 在订阅页上点「开始使用」进来的不提示: 那颗按钮还在原处, 再点就是这一页.
  */
 internal val TvSubscribeOnboardingEntry.remindsLater: Boolean get() = this != TvSubscribeOnboardingEntry.PAGE
 
@@ -142,9 +141,14 @@ internal data class TvSubscribeOnboardingRequest(val entry: TvSubscribeOnboardin
 class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
     internal val model: TvSubscribeModel by lazy { TvSubscribeModel(scope) }
 
-    /** 「订阅」总开关 (见 [SubscriptionSettings.enabled]): 关着时侧边栏「订阅」与菜单里的「订阅」不出现; 读出来之前照开着 */
-    internal val enabled: StateFlow<Boolean> by lazy {
-        model.config.map { it?.enabled != false }.stateIn(scope, SharingStarted.Eagerly, true)
+    /**
+     * 侧边栏列不列「订阅」(产品设计 4a、15): 高级订阅 (「跟踪版本」) 总列; 基础订阅 (「播出提醒」) 订着作品或开着新作通知时才列, 一部都没有时同没有这一页.
+     * 设置与订阅读出来之前不列 (读出来再加上, 不先列再撤).
+     */
+    internal val shownInRail: StateFlow<Boolean> by lazy {
+        combine(model.config, model.subscriptions, model.newWorks) { config, subscriptions, newWorks ->
+            config != null && (config.advancedOn || !subscriptions.isNullOrEmpty() || !newWorks.isNullOrEmpty())
+        }.stateIn(scope, SharingStarted.Eagerly, false)
     }
 
     /**
@@ -396,6 +400,8 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
      */
     internal fun subscribe(subjectId: Int, title: String, toaster: Toaster): Job = scope.launch {
         if (model.isSubscribed(subjectId) != false) return@launch
+        // 基础订阅一按就订, 不弹订阅弹窗 (产品设计 4a)
+        if (tvSubscribeBasicSubscribe(model, subjectId, title, toaster)) return@launch
         val (facts, downloads) = reading(subjectId, TvSubscribeDialogUse.SUBSCRIBE, { title.ifEmpty { model.titleOf(subjectId) } }) {
             val series = async { prefetchSeries(subjectId) }
             val facts = readFacts(subjectId)
@@ -597,19 +603,56 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
         if (onboarding == null) onboarding = TvSubscribeOnboardingRequest(TvSubscribeOnboardingEntry.VISIT)
     }
 
-    /** 「本版新功能」接手时在等引导的窗口画出来 (见 [introAfterWhatsNew]) */
+    /** 设置「订阅方式」刚改成「跟踪版本」: 没走完过跟踪版本的引导 (走完播出提醒那条不算) 的接上引导 (产品设计 15); 已经开着的不再开 */
+    internal fun introOnAdvanced() {
+        scope.launch {
+            if (model.onboarded.filterNotNull().first()) return@launch
+            if (onboarding == null) onboarding = TvSubscribeOnboardingRequest(TvSubscribeOnboardingEntry.ADVANCED)
+        }
+    }
+
+    /** 前一层 (「本版新功能」、首次引导) 接手时在等引导的窗口画出来 (见 [openCovering]) */
     private var onboardingCovered: CompletableDeferred<Unit>? = null
 
+    /** 从首次引导接过来的那一次引导关掉时叫 (见 [introAfterFirstRun]) */
+    private var firstRunSettled: (() -> Unit)? = null
+
+    /** 这个档没看过引导第 1 页、也没走过引导 (引导该自己出现一次) */
+    private suspend fun introDue(): Boolean = !model.introduced.filterNotNull().first() && !model.onboarded.filterNotNull().first()
+
     /**
-     * 更新后「本版新功能」要关了: 「订阅」开着、这个档没看过「要用订阅吗」也没走过引导时接上它, 等它的窗口画出来才返回
-     * (「本版新功能」那一页一直盖着, 中间不露出主页; 至多等 [TV_SUBSCRIBE_INTRO_COVER_WAIT]).
+     * 更新后「本版新功能」要关了: 这个档没看过引导第 1 页也没走过引导时接上它 (两种订阅方式都是), 等它的窗口画出来才返回
+     * (「本版新功能」那一页一直盖着, 中间不露出主页; 见 [openCovering]).
      */
     suspend fun introAfterWhatsNew() {
-        if (!model.config.filterNotNull().first().enabled) return
-        if (model.introduced.filterNotNull().first() || model.onboarded.filterNotNull().first()) return
+        // 已经开着 (首次引导刚接上的) 不再开一次
+        if (introDue() && onboarding == null) openCovering(TvSubscribeOnboardingEntry.WHATS_NEW)
+    }
+
+    /**
+     * 首次引导走完了 (登录那一步改成本地用户、重启过来的, 在重启以后): 这个档没看过引导第 1 页也没走过引导时接上它 (两种订阅方式都是),
+     * 等它的窗口画出来才返回 (首次引导那一层一直盖着, 中间不露出主页; 见 [openCovering]). 接上的引导关掉、或用不着接时叫 [settled]
+     * (记下接过了, 之后不再接).
+     */
+    suspend fun introAfterFirstRun(settled: () -> Unit) {
+        if (!introDue() || onboarding != null) {
+            settled()
+            return
+        }
+        firstRunSettled = settled
+        openCovering(TvSubscribeOnboardingEntry.FIRST_RUN)
+    }
+
+    /** 等开着的引导关掉 (没开着的直接返回): 进应用时排在它后面的几层 (控制台二维码弹窗、通知横幅) 等它 */
+    suspend fun awaitOnboardingClosed() {
+        snapshotFlow { onboarding }.first { it == null }
+    }
+
+    /** 开引导 (从 [entry] 进来), 等它的窗口画出来才返回 (前一层一直盖着, 中间不露出主页; 至多等 [TV_SUBSCRIBE_INTRO_COVER_WAIT]) */
+    private suspend fun openCovering(entry: TvSubscribeOnboardingEntry) {
         val covered = CompletableDeferred<Unit>()
         onboardingCovered = covered
-        onboarding = TvSubscribeOnboardingRequest(TvSubscribeOnboardingEntry.WHATS_NEW)
+        onboarding = TvSubscribeOnboardingRequest(entry)
         withTimeoutOrNull(TV_SUBSCRIBE_INTRO_COVER_WAIT) { covered.await() }
         onboardingCovered = null
     }
@@ -625,11 +668,14 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
      */
     internal fun onboardingDone(request: TvSubscribeOnboardingRequest, outcome: TvSubscribeOnboardingOutcome, toaster: Toaster) {
         onboarding = null
+        if (request.entry == TvSubscribeOnboardingEntry.FIRST_RUN) {
+            firstRunSettled?.invoke()
+            firstRunSettled = null
+        }
         scope.launch {
             when (outcome) {
                 TvSubscribeOnboardingOutcome.FINISHED -> Unit
                 TvSubscribeOnboardingOutcome.LATER -> if (request.entry.remindsLater) toaster.toast(getStringOffMain(Lang.tv_subscribe_toast_onboarding_later))
-                TvSubscribeOnboardingOutcome.TURNED_OFF -> toaster.toast(getStringOffMain(Lang.tv_subscribe_toast_turned_off))
             }
         }
     }
@@ -676,13 +722,11 @@ fun TvSubscribeFlowEffects(flow: TvSubscribeFlow, navigator: AniNavigator? = nul
  * 收藏菜单 (长按海报、详情页的收藏钮) 最前面的「订阅」(产品设计「入口」), 这部作品订阅着时后面打勾 (菜单画选中的那个勾, 同收藏状态):
  * 没订阅时点了开订阅弹窗 (见 [TvSubscribeFlow.subscribe]); 订阅着时点了取消订阅 ([TvSubscribeFlow.unsubscribe], 确认照设置) —— 按错了再点一下就回去了.
  * 进订阅详情不在菜单里: 电视详情页圆钮行里的「订阅详情」([TvSubscribeDetailCapsule]), 海报墙上订阅页的卡就是它.
- * 订阅还没读出来时、「订阅」总开关关着时都不出 (前者免得把订阅着的当成没订的再订一次). 选了先动作再收起菜单 ([onDismissRequest]).
+ * 订阅还没读出来时不出 (免得把订阅着的当成没订的再订一次). 选了先动作再收起菜单 ([onDismissRequest]).
  */
 @Composable
 internal fun TvSubscribeMenuItem(subjectId: Int, title: String?, onDismissRequest: () -> Unit) {
     val flow = LocalTvSubscribeFlow.current ?: return
-    // 「订阅」关着时不出
-    if (!flow.enabled.collectAsState().value) return
     // 订阅文件里的条目变了都重看一次
     val entries by flow.model.subscriptions.collectAsState()
     val subscribed = remember(subjectId, entries) { flow.model.subscribedNow(subjectId) } ?: return
@@ -711,7 +755,7 @@ fun rememberTvSubscribeRailCount(): Int {
 
 private val tvSubscribeFlowLogger = logger<TvSubscribeFlow>()
 
-/** 「本版新功能」等引导的窗口画出来至多这么久 (画不出来也不能一直盖着) */
+/** 前一层 (「本版新功能」、首次引导) 等引导的窗口画出来至多这么久 (画不出来也不能一直盖着) */
 private val TV_SUBSCRIBE_INTRO_COVER_WAIT = 3.seconds
 
 /**

@@ -148,6 +148,7 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
         set(value) {
             if (field == value) return
             field = value
+            updateMarquee()
             if (!value && isFocused && focusProgress >= 1f) {
                 ObjectAnimator.ofFloat(this, TV_NATIVE_FOCUS_PROGRESS, 0f, 1f).apply {
                     duration = style.focusMillis
@@ -487,10 +488,10 @@ class TvNativeCardView(context: Context, private val style: TvNativeWallStyle) :
 
     /**
      * 带副标题的卡番名与小字各只有一行, 聚焦时放不下的那行跑马灯 (同 tvOS 聚焦单元里截断的标签); 流畅档不滚.
-     * 跑马灯要整行横着排开 (不折行) 才滚得起来; 不跑时照宽折行, 只留一行、末尾省略号.
+     * 跑马灯要整行横着排开 (不折行) 才滚得起来; 不跑时照宽折行, 只留一行、末尾省略号. 触屏上卡片墙不画聚焦效果 ([touchLookHidden]) 时也不滚.
      */
     private fun updateMarquee() {
-        val run = marquee && isFocused
+        val run = marquee && isFocused && !touchLookHidden
         for (line in arrayOf(title, subtitle)) {
             line.setHorizontallyScrolling(run)
             line.ellipsize = if (run) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END

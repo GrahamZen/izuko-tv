@@ -32,18 +32,17 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * 电视详情页圆钮行里的「订阅详情」(产品设计「入口」; 收藏、选集之后, 反馈之前): 这部作品 [subjectId] 订阅着时出, 按了进它的订阅详情
- * (单独一页, 见 TvSubscriptionDetailPage; [TvSubscribeFlow.openDetail]). 「订阅」总开关关着、订阅还没读出来时不出 ([tvSubscribeDetailCapsuleShown]).
+ * (单独一页, 见 TvSubscriptionDetailPage; [TvSubscribeFlow.openDetail]). 订阅还没读出来时不出 ([tvSubscribeDetailCapsuleShown]).
  * 在收藏钮的菜单里订上 / 取消订阅时它跟着出现 / 消失, 不抢焦点 (焦点照旧在收藏钮上). 平板、iPad 的详情页没有它.
  * 按了先记下 ([back], 见 [TvSubscribeDetailReturn]), 从订阅详情回到详情页时焦点回到这颗圆钮 (它不在了时落「反馈」).
  */
 @Composable
 internal fun TvSubscribeDetailCapsule(subjectId: Int, back: TvSubscribeDetailReturn? = null) {
     val flow = LocalTvSubscribeFlow.current ?: return
-    val enabled by flow.enabled.collectAsState()
     // 订阅文件里的条目变了都重看一次
     val entries by flow.model.subscriptions.collectAsState()
     val subscribed = remember(subjectId, entries) { flow.model.subscribedNow(subjectId) }
-    if (!tvSubscribeDetailCapsuleShown(enabled, subscribed)) return
+    if (!tvSubscribeDetailCapsuleShown(subscribed)) return
     TvCapsuleButton(
         onClick = {
             back?.left()
@@ -55,8 +54,8 @@ internal fun TvSubscribeDetailCapsule(subjectId: Int, back: TvSubscribeDetailRet
     )
 }
 
-/** 「订阅详情」圆钮出不出: 「订阅」开着 ([enabled]) 且这部订阅着 ([subscribed]; 还没读出来为 null, 不出) */
-internal fun tvSubscribeDetailCapsuleShown(enabled: Boolean, subscribed: Boolean?): Boolean = enabled && subscribed == true
+/** 「订阅详情」圆钮出不出: 这部订阅着 ([subscribed]; 还没读出来为 null, 不出) */
+internal fun tvSubscribeDetailCapsuleShown(subscribed: Boolean?): Boolean = subscribed == true
 
 /**
  * 详情页上「订阅详情」圆钮的回程落点: 按它进了订阅详情, 回到详情页时焦点还给这颗圆钮, 不落「开始观看」.
@@ -107,7 +106,7 @@ internal fun rememberTvSubscribeDetailReturn(subjectId: Int, focus: TvFocusScope
     val flow = LocalTvSubscribeFlow.current
     return remember(subjectId, focus, flow) {
         TvSubscribeDetailReturn(pending, focus) {
-            flow != null && tvSubscribeDetailCapsuleShown(flow.enabled.value, flow.model.subscribedNow(subjectId))
+            flow != null && tvSubscribeDetailCapsuleShown(flow.model.subscribedNow(subjectId))
         }
     }
 }

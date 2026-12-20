@@ -43,7 +43,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * ([tvSubscribeReviewNoticeTime]: 查完再弹一次横幅). 右栏一部一行写订成了什么样 ([tvSubscribeReviewLine]). 操作:
  * - 「逐部查看」(第一个, 横幅上短按就是它): 逐部查看弹窗 (一部一页改版本与下载, 保存算看过);
  * - 「全部标为已读」: 列着的几部都算看过、去掉, 下不下照各自的开关; 存不进时提示一句.
- * 每一部看过才去掉 (逐部查看里保存、全部标为已读、在订阅详情里改了版本或下载), 都去掉了才消失. 「订阅」总开关关着时不列 (来源给空的).
+ * 每一部看过才去掉 (逐部查看里保存、全部标为已读、在订阅详情里改了版本或下载), 都去掉了才消失. 基础订阅里不列 (来源给空的).
  * 控制台上没有逐部查看弹窗, 在电视上打开.
  */
 internal object TvSubscribeReviewNotice : TvNoticeKind {

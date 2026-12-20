@@ -13,6 +13,14 @@ import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.subscription.DownloadMode
 import me.him188.ani.app.domain.subscription.SubscribeDefaults
 import me.him188.ani.app.domain.subscription.SubscriptionBindings
+import me.him188.ani.app.domain.subscription.SubscriptionSettings
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_title
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_done_subtitle
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_reminders_title
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_step_add
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_step_done
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_step_start
 import me.him188.ani.app.ui.settings.tv.subscribeLateWaitDefault
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DOING
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DONE
@@ -26,37 +34,60 @@ import kotlin.test.assertNull
 
 /** 订阅引导里不画界面的几处判法 (产品设计 §15「引导」) */
 class TvSubscribeOnboardingTest {
+    // 验收 A259
     @Test
-    fun `the guide opens on stream only unless a kind of show downloads by default`() {
-        assertEquals(TvSubscribeGuideRoute.ONLINE, tvSubscribeGuideRouteOf(SubscribeDefaults()))
-        assertEquals(TvSubscribeGuideRoute.DOWNLOAD, tvSubscribeGuideRouteOf(SubscribeDefaults(airing = DownloadMode.AUTO)))
-        assertEquals(TvSubscribeGuideRoute.DOWNLOAD, tvSubscribeGuideRouteOf(SubscribeDefaults(finished = DownloadMode.AUTO)))
+    fun `the guide opens on airing alerts in the basic subscription`() {
+        assertEquals(TvSubscribeGuideRoute.AIRED, tvSubscribeGuideRouteOf(SubscriptionSettings()))
+        assertEquals(TvSubscribeGuideRoute.AIRED, tvSubscribeGuideRouteOf(SubscriptionSettings(advanced = false, defaults = SubscribeDefaults(airing = DownloadMode.AUTO))))
     }
 
     @Test
-    fun `only the guide after whats new offers not using subscriptions`() {
-        // 在订阅页上出现的是冲着订阅来的: 关掉以后人还停在侧边栏没有了的那一页
-        assertEquals(TvSubscribeGuideRoute.entries, tvSubscribeGuideRoutes(TvSubscribeOnboardingEntry.WHATS_NEW))
-        val withoutOff = listOf(TvSubscribeGuideRoute.ONLINE, TvSubscribeGuideRoute.DOWNLOAD)
-        assertEquals(withoutOff, tvSubscribeGuideRoutes(TvSubscribeOnboardingEntry.VISIT))
-        assertEquals(withoutOff, tvSubscribeGuideRoutes(TvSubscribeOnboardingEntry.PAGE))
+    fun `the tracked subscription opens on stream only unless a kind of show downloads by default`() {
+        assertEquals(TvSubscribeGuideRoute.ONLINE, tvSubscribeGuideRouteOf(SubscriptionSettings(advanced = true)))
+        assertEquals(TvSubscribeGuideRoute.DOWNLOAD, tvSubscribeGuideRouteOf(SubscriptionSettings(advanced = true, defaults = SubscribeDefaults(airing = DownloadMode.AUTO))))
+        assertEquals(TvSubscribeGuideRoute.DOWNLOAD, tvSubscribeGuideRouteOf(SubscriptionSettings(advanced = true, defaults = SubscribeDefaults(finished = DownloadMode.AUTO))))
+    }
+
+    @Test
+    fun `the first page offers airing alerts and the two ways to track a release`() {
+        // 订阅一直开着: 没有「不使用订阅」那张卡; 后两张是跟踪版本
+        assertEquals(listOf(TvSubscribeGuideRoute.AIRED, TvSubscribeGuideRoute.ONLINE, TvSubscribeGuideRoute.DOWNLOAD), TvSubscribeGuideRoute.entries)
+        assertEquals(listOf(false, true, true), TvSubscribeGuideRoute.entries.map { it.advanced })
+    }
+
+    @Test
+    fun `airing alerts walk four steps with their own names`() {
+        val route = TvSubscribeGuideRoute.AIRED
+        assertEquals(listOf(TvSubscribeGuideStep.START, TvSubscribeGuideStep.ADD, TvSubscribeGuideStep.UPDATES, TvSubscribeGuideStep.DONE), route.steps)
+        assertEquals(TvSubscribeGuideStep.UPDATES, route.next(TvSubscribeGuideStep.ADD))
+        assertEquals(TvSubscribeGuideStep.ADD, route.previous(TvSubscribeGuideStep.UPDATES))
+        assertNull(route.next(TvSubscribeGuideStep.DONE))
+        assertEquals(
+            listOf(Lang.tv_subscribe_guide_step_start, Lang.tv_subscribe_guide_add_title, Lang.tv_subscribe_guide_aired_reminders_title, Lang.tv_subscribe_guide_step_done),
+            route.steps.map { it.labelOn(route) },
+        )
+        assertEquals(Lang.tv_subscribe_guide_step_add, TvSubscribeGuideStep.ADD.labelOn(TvSubscribeGuideRoute.ONLINE))
+        assertEquals(Lang.tv_subscribe_guide_aired_done_subtitle, tvSubscribeGuideHeader(TvSubscribeGuideStep.DONE, route).second)
     }
 
     @Test
     fun `leaving the guide opened from the empty page says nothing`() {
-        // 订阅页空页上的「开始使用」还在原处, 再点就是引导: 跳过后不用提示去哪再设置; 引导自己出现的两次 (本版新功能之后、第一次打开订阅页) 才提示
+        // 订阅页空页上的「开始使用」还在原处, 再点就是引导: 跳过后不用提示去哪再设置; 引导自己出现的几次 (首次引导之后、本版新功能之后、
+        // 第一次打开订阅页、设置里改成「跟踪版本」) 才提示
         assertEquals(
-            listOf(TvSubscribeOnboardingEntry.WHATS_NEW, TvSubscribeOnboardingEntry.VISIT),
+            listOf(TvSubscribeOnboardingEntry.FIRST_RUN, TvSubscribeOnboardingEntry.WHATS_NEW, TvSubscribeOnboardingEntry.VISIT, TvSubscribeOnboardingEntry.ADVANCED),
             TvSubscribeOnboardingEntry.entries.filter { it.remindsLater },
         )
     }
 
     @Test
-    fun `the steps go one by one and only the middle three depend on the route`() {
-        assertEquals(TvSubscribeGuideStep.ADD, TvSubscribeGuideStep.START.next())
-        assertNull(TvSubscribeGuideStep.DONE.next())
-        assertNull(TvSubscribeGuideStep.START.previous())
-        assertEquals(TvSubscribeGuideStep.UNSUBSCRIBE, TvSubscribeGuideStep.DONE.previous())
+    fun `the tracked steps go one by one and only the middle three depend on the route`() {
+        val route = TvSubscribeGuideRoute.ONLINE
+        assertEquals(TvSubscribeGuideStep.entries, route.steps)
+        assertEquals(TvSubscribeGuideStep.ADD, route.next(TvSubscribeGuideStep.START))
+        assertNull(route.next(TvSubscribeGuideStep.DONE))
+        assertNull(route.previous(TvSubscribeGuideStep.START))
+        assertEquals(TvSubscribeGuideStep.UNSUBSCRIBE, route.previous(TvSubscribeGuideStep.DONE))
         val differ = TvSubscribeGuideStep.entries.filter {
             tvSubscribeGuideHeader(it, TvSubscribeGuideRoute.ONLINE) != tvSubscribeGuideHeader(it, TvSubscribeGuideRoute.DOWNLOAD)
         }

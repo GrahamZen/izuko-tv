@@ -66,7 +66,10 @@ import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.navigation.OnReturnToForeground
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
+import me.him188.ani.app.ui.foundation.session.TvShellBackEffect
+import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
 import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallTone
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_LOCK_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
@@ -480,7 +483,7 @@ internal fun <T, I : Any> TvTabWallPage(
     // hero 态 (见 TvNativeGridPageState): 卡片上按确定先切到 hero 态, 再按确定才放大进详情页 (从详情页返回仍停在 hero 态); 按返回变回卡片墙.
     // 排在网格返回规则 (回首卡) 之后登记, 优先级更高: hero 态里按返回先回卡片墙. 网格页自己的 (点开途中按返回倒放) 登记在后, 更优先
     val currentHeroOnly by rememberUpdatedState(heroOnly)
-    BackHandler(enabled = nativeState.heroActive) {
+    fun heroBack() {
         val leave = currentHeroOnly
         when {
             // 只有 hero 态的一页: 海报、信息、列表先淡没 (留着模糊背景) 再离开, 背后的页面从背景上淡回来
@@ -488,6 +491,9 @@ internal fun <T, I : Any> TvTabWallPage(
             else -> nativeState.exitHero()
         }
     }
+    BackHandler(enabled = nativeState.heroActive) { heroBack() }
+    // 触屏没有返回键: 订阅页的订阅详情在侧边栏左上角给「返回」(只有 hero 态的一页自己在左上角摆, 见下方根上)
+    TvShellBackEffect(enabled = nativeState.heroActive && heroOnly == null && heroLanding != null) { heroBack() }
     val playKeyModifier = tvPlayKeyShortPress(
         onPlay = {
             val info = lastFocusedCard.takeIf { it >= 0 }?.let { items.peek(it) }
@@ -530,6 +536,26 @@ internal fun <T, I : Any> TvTabWallPage(
         val wallLayout = tvCollectionWallLayout(
             errorTopPx = (if (notice != null) noticeHeightPx else 0) + if (items.error != null) errorCardHeightPx else 0,
         )
+        // hero 态里往左右 (−1 / +1) 换格时落到哪一格: 那一边下一个有条目的格 (空的格里没有 hero 可显示, 跳过); 那一边没有了 null
+        fun heroTabTarget(direction: Int): T? {
+            val tabsNow = currentTabs
+            val start = tabsNow.indexOf(currentGridTab())
+            return generateSequence(start + direction) { it + direction }
+                .takeWhile { start >= 0 && it in tabsNow.indices }
+                .map { tabsNow[it] }
+                .firstOrNull { (currentCounts(it) ?: 0) > 0 }
+        }
+
+        // 墙不动的 hero 态里翻过了这一格的头 (订阅页的订阅详情): 换到 [heroTabTarget], 落在它的最后一张 (往左) / 第一张 (往右).
+        // 墙看不见, 背后跟着换 (原生网格页先记下要落的那张, 见 TvNativeGridPageView.flipHeroTo); 标签行上的选中跟着走, 回到卡片墙时对得上
+        fun flipHeroTab(direction: Int): Boolean {
+            val target = heroTabTarget(direction) ?: return false
+            val index = if (direction > 0) 0 else (currentCounts(target) ?: 1) - 1
+            if (nativeState.surface?.flipHeroTo(gridKeyOf(target), index) != true) return false
+            selection.select(target, fromRail = false)
+            return true
+        }
+
         val callbacks = TvNativeGridPageCallbacks<I>(
             onCardFocused = { index, info ->
                 info?.let {
@@ -548,6 +574,8 @@ internal fun <T, I : Any> TvTabWallPage(
             onCardClick = { _, info -> open(info) },
             onCardPlay = if (confirmPlays) ({ _: Int, info: I -> play(info) }) else null,
             onTopRowUp = { focusSelectedTab() },
+            // 这一格最后一张在菜单 / 确认弹窗开着时没了 (取消订阅、关了新作通知): 焦点悬空, 落回选中的标签
+            onFocusedGridEmptied = { focusSelectedTab() },
             onRowEdge = { direction, row ->
                 // 行缘换标签 (当场换): 行末按右 → 右边标签同一行行首, 行首按左对称
                 val index = currentTabs.indexOf(currentGridTab())
@@ -572,14 +600,24 @@ internal fun <T, I : Any> TvTabWallPage(
                     }
                 }
             },
-            // 触屏左右滑换标签: 落点同行缘按左右 (新标签同一行的行缘), 只是两头不往外走 (第一个标签往右滑不进侧边栏)
+            // 触屏左右滑换标签: 落点同行缘按左右 (新标签同一行的行缘), 只是两头不往外走 (第一个标签往右滑不进侧边栏).
+            // hero 态里跳过空的格 (见 heroTabTarget); 墙不动的 hero 态 (订阅详情) 里左右滑先由原生页换上一部 / 下一部, 翻过这一格的头才到这里,
+            // 同遥控器在列表里翻过头 (flipHeroTab), 海报与内容跟着换
             onSwipe = { delta ->
-                val index = currentTabs.indexOf(currentGridTab())
-                val target = index + delta
-                if (index >= 0 && target in currentTabs.indices) {
-                    val row = if (gridRegionFocused && lastFocusedCard >= 0) lastFocusedCard / wallLayout.columns else 0
-                    gridFocus.focusRowEdge(row, direction = delta)
-                    selection.select(currentTabs[target], fromRail = false)
+                if (!nativeState.heroActive) {
+                    val index = currentTabs.indexOf(currentGridTab())
+                    val target = index + delta
+                    if (index >= 0 && target in currentTabs.indices) {
+                        val row = if (gridRegionFocused && lastFocusedCard >= 0) lastFocusedCard / wallLayout.columns else 0
+                        gridFocus.focusRowEdge(row, direction = delta)
+                        selection.select(currentTabs[target], fromRail = false)
+                    }
+                } else if (!flipHeroTab(delta)) {
+                    heroTabTarget(delta)?.let { target ->
+                        val row = if (lastFocusedCard >= 0) lastFocusedCard / wallLayout.columns else 0
+                        gridFocus.focusRowEdge(row, direction = delta)
+                        selection.select(target, fromRail = false)
+                    }
                 }
             },
             onGridFocusChanged = { has ->
@@ -587,6 +625,8 @@ internal fun <T, I : Any> TvTabWallPage(
                 if (!has) gridRegionFocused = false
             },
             onScrollingChanged = { nativeScrollReporter?.setScrolling(it) },
+            // 墙不动的 hero 态 (订阅详情) 里点标题、空白处: 同返回
+            onHeroDismissTap = { heroBack() },
         )
         TvTabWallScope(
             nativeState = nativeState,
@@ -627,23 +667,7 @@ internal fun <T, I : Any> TvTabWallPage(
                     gridFocus.focusItem(lastFocusedCard.coerceAtLeast(0))
                 }
             },
-            flipHeroTab = { direction ->
-                // 墙不动的 hero 态里翻过了这一格的头 (订阅页的订阅详情): 换到那一边下一个有条目的格 (跳过空的), 落在它的最后一张 (往左) / 第一张 (往右).
-                // 墙看不见, 背后跟着换 (原生网格页先记下要落的那张, 见 TvNativeGridPageView.flipHeroTo); 标签行上的选中跟着走, 回到卡片墙时对得上
-                val tabsNow = currentTabs
-                val start = tabsNow.indexOf(currentGridTab())
-                val target = generateSequence(start + direction) { it + direction }
-                    .takeWhile { start >= 0 && it in tabsNow.indices }
-                    .map { tabsNow[it] }
-                    .firstOrNull { (currentCounts(it) ?: 0) > 0 }
-                val index = if (direction > 0) 0 else (target?.let { currentCounts(it) } ?: 1) - 1
-                if (target != null && nativeState.surface?.flipHeroTo(gridKeyOf(target), index) == true) {
-                    selection.select(target, fromRail = false)
-                    true
-                } else {
-                    false
-                }
-            },
+            flipHeroTab = ::flipHeroTab,
         ).grid()
         TvTabWallEmptyCancel(
             items = items,
@@ -780,6 +804,8 @@ internal fun <T, I : Any> TvTabWallPage(
                 )
             }
         }
+        // 只有 hero 态的一页 (单独一页的订阅详情, 没有侧边栏) 在触屏上自己在左上角摆「返回」
+        if (heroOnly != null && LocalTvTouchInputEnabled.current) TvTouchBackButton(::heroBack)
     }
 }
 

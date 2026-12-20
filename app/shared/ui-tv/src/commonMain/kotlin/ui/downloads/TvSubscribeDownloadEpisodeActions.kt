@@ -149,7 +149,7 @@ internal fun tvSubscribeDownloadEpisodeButtons(
     val episodeId = episode.id
     // 最右那一格: 按了弹窗不关, 这一集的状态一变这一格就换字
     val toggleLabels = listOf(downloadLabel, cancelLabel, deleteLabel)
-    val actions = tvSubscribeDownloadEpisodeActions(episode, status.kind)
+    val actions = tvSubscribeBasicEpisodeActions(tvSubscribeDownloadEpisodeActions(episode, status.kind), model.rememberBasicSubscription())
     return actions.map { action ->
         val key = tvEpisodeDownloadActionKey(action, actions)
         when (action) {

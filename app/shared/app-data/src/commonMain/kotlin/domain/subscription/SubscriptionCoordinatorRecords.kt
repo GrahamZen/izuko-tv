@@ -34,7 +34,8 @@ internal class SubscriptionCoordinatorRecords(
     override suspend fun snapshot(): RecordSnapshot {
         val state = store.state()
         return RecordSnapshot(
-            state.device.settings,
+            // 照这一档实际办的 (基础订阅不下载、照「播出后」, 产品设计 4a)
+            state.device.settings.applied(),
             state.subjects.mapValues { (id, subject) ->
                 RecordedSubject(
                     subjectId = id,

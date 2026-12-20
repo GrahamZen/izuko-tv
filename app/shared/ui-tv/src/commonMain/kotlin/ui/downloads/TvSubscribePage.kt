@@ -71,6 +71,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_empty
 import me.him188.ani.app.ui.lang.tv_subscribe_onboarding_start
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_empty
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_new_works_empty
+import me.him188.ani.app.ui.lang.tv_subscribe_tab_new_works_empty_aired
 import me.him188.ani.app.ui.subject.collection.TvTabWallScope
 import me.him188.ani.app.ui.subject.collection.components.EditCollectionTypeDropDown
 import me.him188.ani.app.ui.subject.collection.tvCollectionWallLayout
@@ -310,7 +311,8 @@ internal fun TvSubscribeWall(
     val onboarded by model.onboarded.collectAsState()
     val introduced by model.introduced.collectAsState()
     val subscribeFlow = LocalTvSubscribeFlow.current
-    // 这个档没看过引导第一页: 第一次打开订阅页时引导自己出现一次 (可以跳过; 看过第一页就记下, 之后空页上还有「开始使用」)
+    // 这个档没看过引导第一页: 第一次打开订阅页时引导自己出现一次 (两种订阅方式都是, 产品设计 4a B0.7; 可以跳过; 看过第一页就记下,
+    // 之后空页上还有「开始使用」). 读出来之前 null, 不出
     LaunchedEffect(introduced, onboarded, subscribeFlow) {
         if (introduced == false && onboarded == false) subscribeFlow?.introOnFirstVisit()
     }
@@ -397,8 +399,10 @@ internal fun TvSubscribeWall(
         countBadge = true,
     ) {
         if (tvSubscribeShowsEmpty(loaded, tabCards, heroActive)) {
-            // 一张卡都没有而还没走过引导: 底下一个按钮开引导 (同没登录时别的页上的登录按钮)
+            // 一张卡都没有而还没走完过跟踪版本的引导: 底下一个按钮开引导 (同没登录时别的页上的登录按钮)
             val startOnboarding = empty && onboarded == false
+            // 播出提醒里订阅不弹订阅弹窗, 新作通知只在导入收藏里能开
+            val basic = model.rememberBasicSubscription()
             Column(
                 Modifier.fillMaxSize().padding(horizontal = TV_SUBSCRIBE_EMPTY_PAD),
                 verticalArrangement = Arrangement.spacedBy(TV_SUBSCRIBE_EMPTY_GAP, Alignment.CenterVertically),
@@ -409,6 +413,7 @@ internal fun TvSubscribeWall(
                     stringResource(
                         when {
                             empty -> Lang.tv_subscribe_empty
+                            tab == TvSubscribeTab.NewWorks && basic -> Lang.tv_subscribe_tab_new_works_empty_aired
                             tab == TvSubscribeTab.NewWorks -> Lang.tv_subscribe_tab_new_works_empty
                             else -> Lang.tv_subscribe_tab_empty
                         },

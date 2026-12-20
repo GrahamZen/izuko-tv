@@ -38,7 +38,6 @@ import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.subscription.SubscriptionReads
-import me.him188.ani.app.domain.subscription.SubscriptionSettings
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.AbstractViewModel
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -77,10 +76,6 @@ internal class TvContinueWatchingViewModel : AbstractViewModel(Dispatchers.Main)
     private val reads = GlobalKoin.get<SubscriptionReads>()
     private val collections = GlobalKoin.get<SubjectCollectionRepository>()
 
-    /** 订阅设置 (「订阅」总开关); 读出来之前为 null */
-    val config: StateFlow<SubscriptionSettings?> = reads.settingsFlow
-        .stateIn(backgroundScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
-
     /** 播放记录 (含墓碑), 按分集 id; 读出来之前为 null */
     val historyByEpisode: StateFlow<Map<Int, EpisodeHistory>?> = GlobalKoin.get<EpisodePlayHistoryRepository>().allHistoriesFlow
         .map { histories -> histories.associateBy { it.episodeId } }
@@ -115,15 +110,13 @@ internal class TvContinueWatchingViewModel : AbstractViewModel(Dispatchers.Main)
 
 /**
  * 按设置给出「继续观看」那一行: 在看的取 [followed] (探索页原来那份, 刷新照旧), 订阅的取这个用户档订了的番在本地库里的条目
- * (见 [TvContinueWatchingViewModel]). 「订阅」关着时照在看. 播放记录给接着看的那一集续播的位置; 每分钟按此刻重算 (新集到点播出).
+ * (见 [TvContinueWatchingViewModel]). 播放记录给接着看的那一集续播的位置; 每分钟按此刻重算 (新集到点播出).
  */
 @Composable
 internal fun rememberTvContinueWatchingRow(followed: List<FollowedSubjectInfo?>): TvContinueWatchingRow {
     val vm = viewModel { TvContinueWatchingViewModel() }
     val setting = LocalThemeSettings.current.tvContinueWatching
-    val config by vm.config.collectAsStateWithLifecycle()
-    // 读出来之前照开着 (默认开): 先显示订阅的、再换成在看, 比反过来闪一下少见
-    val mode = if (setting != TvContinueWatching.Doing && config?.enabled == false) TvContinueWatching.Doing else setting
+    val mode = setting
     val historyByEpisode by vm.historyByEpisode.collectAsStateWithLifecycle()
     val subscribed = when (mode) {
         TvContinueWatching.Doing -> null

@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * TV 探索页「继续观看」那一行与系统主屏「继续观看」频道放什么 (设置「继续观看」), 见 [ThemeSettings.tvContinueWatching].
- * 三种都按接着看的那一集的播出时刻排, 新的在前. 「订阅」关着时后两种照 [Doing].
+ * 三种都按接着看的那一集的播出时刻排, 新的在前.
  */
 @Serializable
 enum class TvContinueWatching {

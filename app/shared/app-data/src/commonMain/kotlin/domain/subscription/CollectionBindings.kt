@@ -40,7 +40,7 @@ import kotlin.time.Duration.Companion.minutes
  *
  * - 本应用里改的 ([collectionChanged], 改收藏的用例里一行钩子 [withInAppCollectionChange]): 改成了当场记; 后台盯收藏的那边看到同一改动不再记.
  * - 同步进来的 ([applyBindings]): 只办新的改动 ([SeenCollections.changes]: 比上次看到的改得晚、状态又不一样); 第一次 (头一回、换了账号) 只记下看到的.
- * - 「订阅」关着时只记下看到的. 照此刻的订阅不用问的不记 (改成订阅那一侧的状态而已经订着、改成取消那一侧的而没订着).
+ * - 照此刻的订阅不用问的不记 (改成订阅那一侧的状态而已经订着、改成取消那一侧的而没订着). 基础订阅与高级订阅一样问 (基础订阅里订阅那一侧当场一按就订, 见产品设计 4a B0.9).
  *   一部作品又改了收藏 (不论改成什么、在哪改的), 先前记的那一条作废, 照新的状态再定.
  * - 上次看到的收藏与收藏通知都记在这个档自己的数据里 ([SubscriptionProfileState]); 一个操作一次写 ([SubscriptionRecordStore.write]), 在锁里照当时的订阅定.
  *   本应用里改的记成 [SubscriptionOrigin.User], 同步进来的记成 [SubscriptionOrigin.UserElsewhere].
@@ -66,7 +66,7 @@ class CollectionBindings internal constructor(
 
     /**
      * 这台设备的界面上改 [subjectId] 的收藏 ([change], 改收藏的用例; 产品设计规则 12): 联动照旧算该问什么, 但不记进收藏通知, 交回来由界面当场问
-     * (订阅弹窗 / 取消订阅的确认; 按返回就当没发生). 返回 [change] 的结果与该问的那一条; 不用问 (没改状态、没勾、照此刻的订阅不用问、订阅关着、
+     * (订阅弹窗 / 取消订阅的确认; 按返回就当没发生). 返回 [change] 的结果与该问的那一条; 不用问 (没改状态、没勾、照此刻的订阅不用问、基础订阅、
      * 改收藏出错) 为 null. 改的这一会儿别处同步进来同一部的改动照常办 (几乎碰不上, 不另处理).
      */
     suspend fun <T> askHere(subjectId: Int, change: suspend () -> T): Pair<T, CollectionAsk?> {
@@ -79,9 +79,6 @@ class CollectionBindings internal constructor(
             here.update { if (it[subjectId] === claim) it - subjectId else it }
         }
     }
-
-    /** 「订阅」总开关开着 */
-    private suspend fun enabled(): Boolean = reads.settings().enabled
 
     /** 开始盯着收藏 (服务起来时调一次) */
     internal fun start(scope: CoroutineScope) {
@@ -147,12 +144,11 @@ class CollectionBindings internal constructor(
         // 本应用里正在改的那几部先不看: 库里那一刻是先改的本地, 改不成会改回
         val skipped = changing.value.keys
         val statuses = if (skipped.isEmpty()) synced else synced.filter { it.subjectId !in skipped }
-        val enabled = enabled()
         val names = statuses.filter { it.name.isNotEmpty() }.associate { it.subjectId to it.name }
         store.write(SubscriptionOrigin.UserElsewhere) { state, now ->
             val seen = state.profile.seen
             val changed = statuses.filter { seen.changes(it) }
-            val asked = if (!enabled) emptyMap() else changed.mapNotNull { status -> state.askFor(status, seen, now)?.let { status.subjectId to it } }.toMap()
+            val asked = changed.mapNotNull { status -> state.askFor(status, seen, now)?.let { status.subjectId to it } }.toMap()
             for ((subjectId, ask) in asked) logger.info { "Subscriptions: synced collection of subject $subjectId changed to ${ask.type}: asking ${ask.action}" }
             val kept = (state.profile.asks - changed.mapTo(HashSet()) { it.subjectId }).mapValues { (subjectId, ask) ->
                 if (ask.name.isEmpty()) names[subjectId]?.let { ask.copy(name = it) } ?: ask else ask
@@ -225,12 +221,11 @@ class CollectionBindings internal constructor(
 
     /**
      * 本应用里把 [subjectId] 的收藏改成了 [type] (改成了以后调, 见 [withInAppCollectionChange]): 记下看到的状态 (后台盯收藏的那边不再当成新的改动),
-     * 照收藏联动记进收藏通知 (名字照本地收藏里记着的), 先前记的那一条作废. 跟上次看到的一样 (没改状态) 时不动; 「订阅」关着时只记下看到的;
+     * 照收藏联动记进收藏通知 (名字照本地收藏里记着的), 先前记的那一条作废. 跟上次看到的一样 (没改状态) 时不动;
      * 两张清单都空时不记 (那时不盯收藏).
      */
     suspend fun collectionChanged(subjectId: Int, type: UnifiedCollectionType) {
-        val enabled = enabled()
-        val name = if (enabled) subjectName(subjectId).orEmpty() else ""
+        val name = subjectName(subjectId).orEmpty()
         // 这台设备的界面上改的 (见 [askHere]): 不记进收藏通知, 交回界面
         val claim = here.value[subjectId]
         var asked: CollectionAsk? = null
@@ -238,7 +233,7 @@ class CollectionBindings internal constructor(
             asked = null
             val seen = state.profile.seen
             if (state.device.bindings.isEmpty || seen.at[subjectId]?.type == type) return@write state
-            val ask = if (enabled) state.askFor(CollectionStatus(subjectId, type, now, name), seen, now, inApp = true) else null
+            val ask = state.askFor(CollectionStatus(subjectId, type, now, name), seen, now, inApp = true)
             asked = ask
             if (ask != null) logger.info { "Subscriptions: collection of subject $subjectId changed here to $type: asking ${ask.action}" + if (claim != null) " on the spot" else "" }
             val asks = (state.profile.asks - subjectId).let { if (ask == null || claim != null) it else it + (subjectId to ask) }

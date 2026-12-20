@@ -9,13 +9,9 @@
 
 package me.him188.ani.app.ui.notice
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import me.him188.ani.app.data.models.notice.Notice
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.subject.staticSubjectImageLargeUrl
-import me.him188.ani.app.domain.subscription.SubscriptionReads
 import me.him188.ani.app.domain.subscription.rules.DevicePause
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.downloads.TvSubscribeAttention
@@ -41,16 +37,6 @@ internal fun tvSubscribePausedConsoleHref(pause: DevicePause): String? = when (p
     DevicePause.UNREACHABLE, DevicePause.DRIVE_LOGIN, DevicePause.DRIVE_SPACE -> "#sources"
     DevicePause.STORAGE_MISSING, DevicePause.STORAGE_UNUSABLE, DevicePause.BT_SERVICE -> null
 }
-
-/** 「订阅」总开关关着 (应用没起来时照开着): 这时没有订阅的入口, 新作通知也不列 */
-internal suspend fun tvSubscriptionsOff(): Boolean = GlobalKoin.getOrNull<SubscriptionReads>()?.settings()?.enabled == false
-
-/**
- * 新作通知看的状态 (见 [TvNoticeKind.textChanges]): 「订阅」总开关 ([tvSubscriptionsOff]), 开关一关就不列.
- * 说的事办了 (新作订上了、关了这个系列的通知、过了时候) 由来源去掉 (见 [me.him188.ani.app.domain.subscription.SubscriptionNotices]).
- */
-internal fun tvSubscribeNoticeTextChanges(): Flow<*>? =
-    GlobalKoin.getOrNull<SubscriptionReads>()?.settingsFlow?.map { it.enabled }?.distinctUntilChanged()
 
 /**
  * 通知左边画的封面 (见 [TvNoticeKind.cover]): 这部作品 (参数 [subjectArg]) 本地条目里的竖版封面; 本地没有这部 (刚公布的新作)、

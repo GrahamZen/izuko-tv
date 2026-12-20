@@ -38,7 +38,7 @@ internal class EpisodeRequests(val submit: List<WantRequest>, val withdraw: Set<
  * 资源手里还没有的 (重启后、查到的那条还没认回来) 先不交, 等认回来 (见 [needsOf]); 交过同一条的照旧.
  */
 internal fun requestsOf(input: RuleInput, now: Long): EpisodeRequests {
-    if (!input.settings.enabled || !input.downloadsRead) return EpisodeRequests(emptyList(), emptySet())
+    if (!input.downloadsRead) return EpisodeRequests(emptyList(), emptySet())
     val submit = ArrayList<WantRequest>()
     val withdraw = HashSet<Int>()
     for (view in input.episodeViews(now)) {

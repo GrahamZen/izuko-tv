@@ -167,19 +167,6 @@ class SubscriptionAutomationTest {
     }
 
     @Test
-    fun `nothing is checked while subscriptions are off and the works that appeared then are found once on`() = runTest {
-        val lookup = SwitchableLookup(chain(node(1, FINISHED)))
-        val subscriptions = subscriptions(lookup)
-        val automation = automation(subscriptions, lookup)
-        subscriptions.newWorks.turnOn(1, "fallback", User)
-        lookup.current = chain(node(1, FINISHED), node(2, FUTURE))
-        subscriptions.commands.updateSettings { it.copy(enabled = false) }
-        assertTrue(automation.checkSeries().isEmpty())
-        subscriptions.commands.updateSettings { it.copy(enabled = true) }
-        assertEquals(listOf(2), automation.checkSeries().single().works.map { it.subjectId })
-    }
-
-    @Test
     fun `a watch not known when turned on only notes the main line on the first check`() = runTest {
         val lookup = chain(node(1, FINISHED), node(2, FUTURE))
         // 开的时候表还答不了这个系列: 名字用调用方给的

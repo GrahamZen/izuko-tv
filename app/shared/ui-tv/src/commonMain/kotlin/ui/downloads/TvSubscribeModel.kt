@@ -280,8 +280,12 @@ internal class TvSubscribeModel(
     fun versionPreviewNow(subjectId: Int, kind: VersionPreferenceKind): VersionPreviewState? =
         selectionPreferencesNow.getValue(kind).value?.let { liveView.versionPreviewNow(subjectId, it) }
 
-    /** 订阅的默认设置: 确认版本与下载时一打开照它、「全部确认」照它 (见 [SubscribeDefaults]); 读出来之前为 null */
-    val subscribeDefaults: StateFlow<SubscribeDefaults?> = reads.defaultsFlow.stateIn(work, SharingStarted.Eagerly, null)
+    /**
+     * 订阅的默认设置: 确认版本与下载时一打开照它、「全部确认」照它、导入收藏底下预告几部会下载照它 (见 [SubscribeDefaults]);
+     * 照此刻的订阅方式实际办的 (播出提醒两类都不下载, 见 [SubscriptionSettings.applied]); 读出来之前为 null
+     */
+    val subscribeDefaults: StateFlow<SubscribeDefaults?> =
+        reads.settingsFlow.map { it.applied().defaults }.distinctUntilChanged().stateIn(work, SharingStarted.Eagerly, null)
 
     /** 当前用户档留着的新剧集通知; 读出来之前为 null */
     val newEpisodeMarks: StateFlow<Map<Int, NewEpisodeMark>?> = reads.newEpisodeMarksFlow.stateIn(work, SharingStarted.Eagerly, null)
@@ -487,7 +491,7 @@ internal class TvSubscribeModel(
                 val missing = subscribed.keys - loadedSubjects.value.orEmpty().keys
                 val read = missing.associateWith { id -> runCatchingNonCancel { collections.subjectCollectionOffline(id) }?.toSubscribeSubject() }
                 // 并进去, 不整个换: 读库的这一阵别处可能已经写进来了.
-                // 只读本地: 本地没有条目、有条目没分集的由调度补取 (订阅总开关、首播时刻、多久取一次归它管), 取到后照每分钟的重读跟上 ([reloadSubjects]);
+                // 只读本地: 本地没有条目、有条目没分集的由调度补取 (首播时刻、多久取一次归它管), 取到后照每分钟的重读跟上 ([reloadSubjects]);
                 // 用户进订阅详情、刚订上的那一次各自取 ([infoFetched]、订阅流程读的 [subscribeFacts])
                 loadedSubjects.update { old -> old.orEmpty() + read.mapNotNull { (id, subject) -> subject?.let { id to it } } }
             }
@@ -685,7 +689,8 @@ internal class TvSubscribeModel(
      * 订完的提示照它写 (都是的写「新集播出后会通知你」, 有一部分的不写查版本). 读不出来为 0
      */
     suspend fun airedOnlyCount(subjectIds: Collection<Int>): Int {
-        if (subjectIds.isEmpty() || config.value?.noDownloadNotice != NoDownloadNotice.AIRED) return 0
+        // 照此刻的订阅方式实际办的: 播出提醒都照「播出后」
+        if (subjectIds.isEmpty() || config.value?.applied()?.noDownloadNotice != NoDownloadNotice.AIRED) return 0
         val subjects = runCatchingNonCancel { reads.subscriptions() } ?: return 0
         return subjectIds.count { id -> subjects[id]?.autoDownload == false }
     }
@@ -699,8 +704,11 @@ internal class TvSubscribeModel(
     /** 看过引导的第 1 页 (见 [SubscriptionOnboarding.markIntroduced]). */
     suspend fun markIntroduced() = onboardingApi.markIntroduced()
 
-    /** 引导第 1 页选了「不使用订阅」(见 [SubscriptionOnboarding.turnOff]) */
-    suspend fun turnOffFromOnboarding() = onboardingApi.turnOff()
+    /** 改订阅方式: 跟踪版本 ([on]) / 播出提醒 (见 [SubscriptionCommands.setAdvanced]; 改成播出提醒前先照 [autoDownloadingCount] 确认) */
+    suspend fun setAdvanced(on: Boolean) = commands.setAdvanced(on)
+
+    /** 打开了自动下载的订阅有几部 (见 [SubscriptionCommands.autoDownloadingCount]) */
+    suspend fun autoDownloadingCount(): Int = commands.autoDownloadingCount()
 
     /** 改默认设置 (见 [SubscriptionCommands.updateDefaults]) */
     suspend fun updateDefaults(transform: (SubscribeDefaults) -> SubscribeDefaults) = commands.updateDefaults(transform)

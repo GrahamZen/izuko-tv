@@ -192,13 +192,14 @@ data class TvRailAvatarAction(
 
 /**
  * 组装主页与详情页侧边栏共用的条目列表 (通知 + 搜索 + 主页各 tab + 设置), 两处只差点击行为
- * (主页直接切 tab, 详情页先弹回主页再切). 焦点进入侧边栏时总是落到"探索"上.
+ * (主页直接切 tab, 详情页先弹回主页再切). 焦点进入侧边栏时总是落到"探索"上. [currentPage] = 主页此刻在哪一页 (别处为 null).
  */
 @Composable
 fun buildTvRailItems(
     onSearch: () -> Unit,
     onNavigateToPage: (MainScreenPage) -> Unit,
     onSettings: () -> Unit,
+    currentPage: MainScreenPage? = null,
 ): List<TvNavRailItem> = buildList {
     // 「通知」: 打开通知中心 (见 TvNotices), 有没看过的通知时带红底的数字 (几条). 常驻在头像下、搜索上, 有没有通知位置都不变;
     // 弹窗就地打开, 关了焦点回到这一项
@@ -219,10 +220,11 @@ fun buildTvRailItems(
             onClick = onSearch,
         ),
     )
-    // 电视上多一页「订阅」, 排在追番后面 (见 TvSubscriptionsPage); 「订阅」总开关关着时不列
-    val subscriptionsOn = LocalTvSubscribeFlow.current?.enabled?.collectAsState()?.value != false
+    // 电视上多一页「订阅」, 排在追番后面 (见 TvSubscriptionsPage): 基础订阅一部都没订时不列 (见 TvSubscribeFlow.shownInRail);
+    // 人在订阅页上时照列 (取消了最后一部也不从脚下撤掉, 离开后才不列)
+    val subscriptionsShown = LocalTvSubscribeFlow.current?.shownInRail?.collectAsState()?.value == true
     for (entry in TV_RAIL_PAGES) {
-        if (entry == MainScreenPage.Subscriptions && !subscriptionsOn) continue
+        if (entry == MainScreenPage.Subscriptions && !subscriptionsShown && currentPage != MainScreenPage.Subscriptions) continue
         val icon = entry.getIcon()
         add(
             TvNavRailItem(

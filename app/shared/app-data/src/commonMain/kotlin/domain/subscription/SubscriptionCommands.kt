@@ -40,7 +40,6 @@ import me.him188.ani.app.domain.subscription.rules.cancelled
 import me.him188.ani.app.domain.subscription.rules.chosenAtOf
 import me.him188.ani.app.domain.subscription.rules.deleted
 import me.him188.ani.app.domain.subscription.rules.downloadSet
-import me.him188.ani.app.domain.subscription.rules.enabledIf
 import me.him188.ani.app.domain.subscription.rules.otherVersionOnly
 import me.him188.ani.app.domain.subscription.rules.preferredListed
 import me.him188.ani.app.domain.subscription.rules.replaced
@@ -165,7 +164,7 @@ class SubscriptionCommands internal constructor(
     suspend fun subscribeDownloadPreview(subjectId: Int): SubscribeDownloadPreview? {
         val state = store.state()
         if (subjectId in state.subjects) return null
-        val settings = state.device.settings
+        val settings = state.device.settings.applied()
         val finished = subjectId in airing.finishedAmong(listOf(subjectId))
         val auto = settings.defaults.of(finished) == DownloadMode.AUTO
         val episodes = if (!auto) null else airedOf(subjectId)?.let { facts -> facts.toWant(settings.downloadWatched) - facts.local }
@@ -235,7 +234,7 @@ class SubscriptionCommands internal constructor(
                 }
                 else -> state.downloadSet(subjectId, download, aired, origin, now, profileId()).let { next -> version?.let { next.versionChosen(subjectId, it, origin, now) } ?: next }
             }
-            switched.enabledIf(download is DownloadChoice.Auto)
+            switched
         }
         val ok = written.written && subjectId in written.after.subjects
         if (ok) afterDownloadChange(subjectId, written)
@@ -250,7 +249,7 @@ class SubscriptionCommands internal constructor(
      */
     suspend fun setDownload(subjectId: Int, choice: DownloadChoice, origin: SubscriptionOrigin): Boolean {
         val aired = if (choice is DownloadChoice.Auto) airedChoicesOf(subjectId) else null
-        val written = store.write(origin) { state, now -> state.downloadSet(subjectId, choice, aired, origin, now, profileId()).enabledIf(choice is DownloadChoice.Auto) }
+        val written = store.write(origin) { state, now -> state.downloadSet(subjectId, choice, aired, origin, now, profileId()) }
         val ok = written.written && subjectId in written.after.subjects
         if (ok) afterDownloadChange(subjectId, written)
         return ok
@@ -550,6 +549,24 @@ class SubscriptionCommands internal constructor(
     suspend fun updateSettings(transform: (SubscriptionSettings) -> SubscriptionSettings): Boolean {
         val written = store.write(SubscriptionOrigin.User) { state, _ -> state.withDevice { it.copy(settings = transform(it.settings)) } }
         return written.written && written.after.device.settings != written.before.device.settings
+    }
+
+    /** 打开了自动下载的订阅有几部 (从高级订阅切到基础订阅前的确认里写, 产品设计 4a) */
+    suspend fun autoDownloadingCount(): Int = store.state().subjects.values.count { it.autoDownload }
+
+    /**
+     * 切换基础 / 高级订阅 (产品设计 4a): 切到基础 ([on] = false) 时打开了自动下载的订阅照 O4 关掉下载 (还没交付的「要」清掉、没下完的停下, 本机已有的不动),
+     * 与开关写在同一次里; 界面先照 [autoDownloadingCount] 确认. 切到高级只改开关, 订阅都不动. 返回改了没有
+     */
+    suspend fun setAdvanced(on: Boolean): Boolean {
+        val written = store.write(SubscriptionOrigin.User) { state, now ->
+            val downloading = if (on) emptyList() else state.subjects.filterValues { it.autoDownload }.keys.toList()
+            val off = downloading.fold(state) { next, id -> next.downloadSet(id, DownloadChoice.Off, null, SubscriptionOrigin.User, now, profileId()) }
+            off.withDevice { it.copy(settings = it.settings.copy(advanced = on)) }
+        }
+        if (!written.written) return false
+        for (subjectId in written.before.subjects.keys) afterDownloadChange(subjectId, written)
+        return written.after.device.settings != written.before.device.settings
     }
 
     /** O13 改默认设置 (只影响之后订上的作品). 返回改了没有 */

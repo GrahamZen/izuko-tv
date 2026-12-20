@@ -146,6 +146,16 @@ class TvNativeGridPageCallbacks<T : Any>(
     val onCardPlay: ((index: Int, item: T) -> Unit)? = null,
     /** 触屏设备上海报墙左右滑 (左滑 +1, 右滑 −1, 见 TvNativeGridPageView.onTouchSwipe); null = 不认 (搜索页只有一份网格). */
     val onSwipe: ((delta: Int) -> Unit)? = null,
+    /**
+     * 触屏设备上墙不动的 hero 态 (订阅详情) 里点了海报、按钮、列表行以外的地方 (标题、空白处; 见 TvNativeHeroBlankTap): 页面退出这一层 (同返回键);
+     * null = 不认.
+     */
+    val onHeroDismissTap: (() -> Unit)? = null,
+    /**
+     * 持焦的那份网格被摘空了 (最后一张卡没了, 多是长按菜单、确认弹窗开着时拿掉了它): 焦点悬空, 页面送到别处 (标签页落选中的标签).
+     * 拿掉的不是最后一张时网格自己把焦点交给前一张, 不报.
+     */
+    val onFocusedGridEmptied: () -> Unit = {},
 )
 
 /**

@@ -51,7 +51,7 @@ internal fun subscribeBtStallSelected(stored: SubscribeBtStall): SubscribeBtStal
 internal fun subscribeBtStallLabel(option: SubscribeBtStall): TvText =
     option.hours?.let { tvPluralText(Res.plurals.settings_subscribe_bt_stall_hours, it, it) } ?: tvText(Lang.settings_subscribe_bt_stall_never)
 
-/** 「BT 下载停滞时限」一行: 单选, 行尾写选着的那档, 「不限」下面一句说明; 改了当场存. 「订阅」关着时不列 */
+/** 「BT 下载停滞时限」一行: 单选, 行尾写选着的那档, 「不限」下面一句说明; 改了当场存. 「播出提醒」时不列 */
 internal fun TvSettingsItemsBuilder.subscribeBtStallItem() {
     val key = subscribeBtStallKey
     choiceOf(
@@ -62,6 +62,6 @@ internal fun TvSettingsItemsBuilder.subscribeBtStallItem() {
         optionDescription = { option -> if (option.hours == null) tvText(Lang.settings_subscribe_bt_stall_never_description) else null },
         read = { values -> values[key]?.let(::subscribeBtStallSelected) },
         write = { option -> listOf(TvSettingsEdit.Run { GlobalKoin.get<SubscriptionCommands>().updateSettings { it.copy(btStallHours = option.hours) } }) },
-        visible = { values -> subscriptionsOn(values) },
+        visible = { values -> subscriptionsAdvanced(values) },
     )
 }

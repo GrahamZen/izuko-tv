@@ -38,7 +38,7 @@ class TvSettingsSubscriptionDownloadsTest {
 
     /** 订阅的各份值都读到了: 连载中的自动下载, 已完结的不下载, 「删除下载」的确认关着 */
     private fun values(): Map<TvSettingKey<*>, Any> = mapOf(
-        subscriptionsEnabledKey to true,
+        subscribeStyleKey to SubscribeStyle.TRACKED,
         subscribeDefaultsKey to SubscribeDefaults(
             airing = DownloadMode.AUTO,
             finished = DownloadMode.OFF,
@@ -66,7 +66,7 @@ class TvSettingsSubscriptionDownloadsTest {
     @Test
     fun `the defaults pick one of two`() {
         assertEquals(
-            listOf(ENABLED, UNFINISHED, FINISHED, "settings_subscribe_bind_subscribe", "settings_subscribe_bind_unsubscribe", PLAY_NEXT, CONFIRM),
+            listOf("settings_subscribe_style", UNFINISHED, FINISHED, "settings_subscribe_bind_subscribe", "settings_subscribe_bind_unsubscribe", PLAY_NEXT, CONFIRM),
             rows().map { it.title },
         )
         assertEquals("settings_subscribe_mode_auto", rows().single { it.title == UNFINISHED }.value)
@@ -111,7 +111,6 @@ class TvSettingsSubscriptionDownloadsTest {
     }
 
     private companion object {
-        const val ENABLED = "settings_subscribe_enabled"
         const val UNFINISHED = "settings_subscribe_unfinished"
         const val FINISHED = "settings_subscribe_finished"
         const val PLAY_NEXT = "settings_theme_tv_play_next_action"

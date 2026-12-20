@@ -10,6 +10,8 @@
 package me.him188.ani.app.ui.notice
 
 import androidx.compose.runtime.Immutable
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -22,35 +24,37 @@ import me.him188.ani.app.ui.downloads.TvSubscribeLeavePickDialog
 import me.him188.ani.app.ui.downloads.TvSubscribeNoticeSources
 import me.him188.ani.app.ui.downloads.importTypeLabel
 import me.him188.ani.app.ui.downloads.tvSubscribeDismissAsked
+import me.him188.ani.app.ui.downloads.tvSubscribeSubscribeAsked
 import me.him188.ani.app.ui.downloads.tvSubscribeUnsubscribeAsked
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_dismiss
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_mixed
-import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_uncollected
-import me.him188.ani.app.ui.lang.tv_subscribe_collection_uncollected
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_more_subscribe
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_more_unsubscribe
+import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_pick
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_row
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_subscribe
+import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_subscribe_all
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_subscribe_body
+import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_uncollected
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_unsubscribe
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_unsubscribe_all
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_unsubscribe_body
+import me.him188.ani.app.ui.lang.tv_subscribe_collection_uncollected
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.StringResource
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * 收藏通知 (跟着状态, 产品设计「通知」): 收藏改成收藏联动清单里的状态的几部 (在哪里改的都一样), 这个用户档合成一条 (一个进程只有一个档, 键就是种类);
  * 两侧: 照设置该订阅的、该取消订阅的 (见 TvSubscribeCollectionAsk.kt). 标题「N 部作品已标为在看」(几部改成的状态不一样时「N 部作品的收藏状态已更改」),
  * 摘要是这几部的名字; 时间是最晚改的那一部的时刻 (又多一部算新的).
- * 右栏一侧一段: 一句说明, 下面一部一行写改成了什么 (两侧合计至多 [MAX_ROWS] 行, 见 [tvCollectionAskPlanOf]). 操作 (有哪侧出哪侧): 「订阅…」(导入收藏, 这几部预先勾好)、
+ * 右栏一侧一段: 一句说明, 下面一部一行写改成了什么 (两侧合计至多 [MAX_ROWS] 行, 见 [tvCollectionAskPlanOf]). 操作 (有哪侧出哪侧): 「订阅这 N 部作品」(照导入收藏当场订上; 只有订阅那一侧时才有,
+ * 两侧都有时一排放不下)、「订阅…」(导入收藏, 这几部预先勾好)、
  * 「取消订阅…」(勾选弹窗, 一打开全勾着)、「取消这 N 部作品的订阅」(当场做完, 保留下载; 只有取消那一侧时才有, 两侧都有时一排放不下)、
  * 「忽略」(列着的全部不处理, 排在最后).
- * 操作不止一个, 没有默认的 (不给 quick): 横幅上按确定键打开通知弹窗, 停在这一条. 两侧都空了时消失; 「订阅」总开关关着时不列 (来源给空的). 控制台上没有这些弹窗, 在电视上打开.
+ * 操作不止一个, 没有默认的 (不给 quick): 横幅上按确定键打开通知弹窗, 停在这一条. 两侧都空了时消失; 基础订阅、高级订阅都列. 控制台上没有这些弹窗, 在电视上打开.
  */
 internal object TvSubscribeCollectionNotice : TvNoticeKind {
     override val id: String = "subscription.collection"
@@ -119,16 +123,27 @@ internal object TvSubscribeCollectionNotice : TvNoticeKind {
             side(plan.leaving, plan.leavingRows, Lang.tv_notice_subscribe_collection_unsubscribe_body, Lang.tv_notice_subscribe_collection_more_unsubscribe)
         }
         val model = TvSubscribeNoticeSources.model
+        val subscribingIds = plan.subscribing.map { it.subjectId }
         val leavingIds = plan.leaving.map { it.subjectId }
         val actions = plan.actions.map { action ->
             when (action) {
+                TvCollectionAskAction.SUBSCRIBE_ALL -> TvNoticeAction(
+                    getStringOffMain(Lang.tv_notice_subscribe_collection_subscribe_all, subscribingIds.size),
+                    TvNoticeDestination.Run { toaster -> tvSubscribeSubscribeAsked(model, subscribingIds, toaster) },
+                )
+
+                // 旁边有「订阅这 N 部作品」时这一颗是挑几部的: 写「选择作品…」, 两侧都有时照旧写动作
                 TvCollectionAskAction.SUBSCRIBE -> TvNoticeAction(
-                    getStringOffMain(Lang.tv_notice_subscribe_collection_subscribe),
+                    getStringOffMain(
+                        if (TvCollectionAskAction.SUBSCRIBE_ALL in plan.actions) Lang.tv_notice_subscribe_collection_pick else Lang.tv_notice_subscribe_collection_subscribe,
+                    ),
                     TvNoticeDestination.Dialog { onDismiss -> TvSubscribeImportFromNotice(plan.subscribing, onDismiss) },
                 )
 
                 TvCollectionAskAction.UNSUBSCRIBE -> TvNoticeAction(
-                    getStringOffMain(Lang.tv_notice_subscribe_collection_unsubscribe),
+                    getStringOffMain(
+                        if (TvCollectionAskAction.UNSUBSCRIBE_ALL in plan.actions) Lang.tv_notice_subscribe_collection_pick else Lang.tv_notice_subscribe_collection_unsubscribe,
+                    ),
                     TvNoticeDestination.Dialog { onDismiss -> TvSubscribeLeavePickDialog(plan.leaving, onDismiss) },
                 )
 
@@ -158,6 +173,9 @@ private const val MAX_ROWS = 8
 
 /** 收藏通知的操作 (见 [TvSubscribeCollectionNotice]) */
 internal enum class TvCollectionAskAction {
+    /** 「订阅这 N 部作品」: 照导入收藏当场订上 */
+    SUBSCRIBE_ALL,
+
     /** 「订阅…」: 导入收藏, 订阅那一侧预先勾好 */
     SUBSCRIBE,
 
@@ -194,7 +212,11 @@ internal fun tvCollectionAskPlanOf(items: List<TvSubscribeCollectionAskItem>, ma
     val subscribingRows = min(subscribing.size, max(maxRows - leaving.size, maxRows / 2))
     val leavingRows = min(leaving.size, maxRows - subscribingRows)
     val actions = buildList {
-        if (subscribing.isNotEmpty()) add(TvCollectionAskAction.SUBSCRIBE)
+        if (subscribing.isNotEmpty()) {
+            // 两侧都有时一排放不下: 全部订上就是「订阅…」(预先勾好) 里按确定
+            if (leaving.isEmpty()) add(TvCollectionAskAction.SUBSCRIBE_ALL)
+            add(TvCollectionAskAction.SUBSCRIBE)
+        }
         if (leaving.isNotEmpty()) {
             add(TvCollectionAskAction.UNSUBSCRIBE)
             // 两侧都有时四颗一排放不下: 全部取消就是勾选弹窗 (一打开全勾着) 里按确定

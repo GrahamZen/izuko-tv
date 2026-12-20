@@ -89,14 +89,14 @@ internal fun subscribeLateWaitSummary(waits: LateWaits): TvText =
 
 /**
  * 「断更等待时间」: 行尾写三类各是哪一档 ([subscribeLateWaitSummary]), 点进去 BT、网盘、在线各一行单选 (行尾写选着的那档);
- * 「按以往的更新速度」下面一句说明 (还不知道时照那一类出厂的一档). 改了当场存; 「订阅」关着时不列.
+ * 「按以往的更新速度」下面一句说明 (还不知道时照那一类出厂的一档). 改了当场存; 「播出提醒」时不列.
  */
 internal fun TvSettingsItemsBuilder.subscribeLateWaitItem() {
     val key = subscribeLateWaitKey
     group(
         Lang.settings_subscribe_late_wait,
         details = { tvText(Lang.settings_subscribe_late_wait_description) },
-        visible = { values -> values.has(key) && subscriptionsOn(values) },
+        visible = { values -> values.has(key) && subscriptionsAdvanced(values) },
         value = { values -> values[key]?.let(::subscribeLateWaitSummary) },
     ) {
         for (category in subscribeLateWaitCategories) {

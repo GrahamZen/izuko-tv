@@ -32,8 +32,5 @@ class SubscriptionBorrowedLineagesTest {
         commands.setVersion(1, VersionChoice.Pinned(lineage, "group 1080P"), User)
         assertEquals(lineage, borrowed.lineageOf(1))
         assertNull(borrowed.lineageOf(2), "没订阅的不借")
-
-        commands.updateSettings { it.copy(enabled = false) }
-        assertNull(borrowed.lineageOf(1), "订阅关着时不借")
     }
 }

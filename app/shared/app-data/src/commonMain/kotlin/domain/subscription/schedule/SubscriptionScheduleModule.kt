@@ -90,16 +90,18 @@ fun KoinApplication.subscriptionModule(getContext: () -> Context, scope: Corouti
     }
 
     /**
-     * 订阅交给下载那边的请求怎么排队: 网盘与在线同时下几集照设置, 订阅关着时暂停; 订阅建的 BT 多久没进度算下不成照设置
+     * 订阅交给下载那边的请求怎么排队: 网盘与在线同时下几集照设置; 订阅建的 BT 多久没进度算下不成照设置
      */
     single<DownloadRequestPolicy> {
         val reads = get<SubscriptionReads>()
         DownloadRequestPolicy(
             maxActiveOthers = reads.settingsFlow.map { it.maxActiveDownloads }.distinctUntilChanged(),
-            paused = reads.settingsFlow.map { !it.enabled }.distinctUntilChanged(),
             btStalledAfter = reads.settingsFlow.map { it.btStalledAfter }.distinctUntilChanged(),
         )
     }
+
+    /** 手机与 iPad 的基础订阅提醒: 该排、该清的定时通知 (产品设计 4a) */
+    single { BasicReminders(get(), get()) }
 
     /** 订阅要的事实: 条目与分集、看过的集、提前量、能查的源、查一集的请求 */
     single<SubscriptionFacts> {

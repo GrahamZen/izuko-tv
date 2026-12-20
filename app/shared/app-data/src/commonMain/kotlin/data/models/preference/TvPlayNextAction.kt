@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * 用户在系统主屏「继续观看」里添加 / 移除一张卡时改什么 (设置「订阅」里的「主屏操作」, 按用户档存在订阅文件里, 默认 [Doing]).
- * 在用户做这个操作时读, 改了设置只影响之后的操作, 已有的收藏与订阅不动. 「订阅」关着时照 [Doing].
+ * 在用户做这个操作时读, 改了设置只影响之后的操作, 已有的收藏与订阅不动.
  */
 @Serializable
 enum class TvPlayNextAction {

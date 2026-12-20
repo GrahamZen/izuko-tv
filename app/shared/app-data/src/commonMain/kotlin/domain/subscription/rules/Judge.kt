@@ -260,7 +260,6 @@ sealed interface Verdict {
  * 照这一部此刻查到的与下载的样子给结论. 同样的输入 (协调器写回了上一次的结论以后) 不再给出同样的结论.
  */
 internal fun judge(input: RuleInput, now: Long): List<Verdict> {
-    if (!input.settings.enabled) return emptyList()
     val verdicts = ArrayList<Verdict>()
     val views = input.episodeViews(now)
     val enabled = input.sources.mapTo(HashSet()) { it.id }

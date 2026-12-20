@@ -51,7 +51,7 @@ private fun TvSettingsItemsBuilder.subscribeDefaultItem(finished: Boolean) {
         optionDescription = { tvText(subscribeDownloadModeDescription(it)) },
         read = { values -> values[key]?.of(finished) },
         write = { mode -> listOf(TvSettingsEdit.Run { updateSubscribeDefaults { it.with(finished, mode) } }) },
-        visible = { values -> values.has(key) && subscriptionsOn(values) },
+        visible = { values -> values.has(key) && subscriptionsAdvanced(values) },
     )
 }
 
@@ -67,14 +67,14 @@ internal val subscribeNewEpisodeNoticeTimingKey = TvSettingKey.Live<NewEpisodeNo
 private fun TvSettingsItemsBuilder.subscribeNewEpisodeNoticeTimingItem() {
     val key = subscribeNewEpisodeNoticeTimingKey
     choiceOf(
-        listOf(key, subscriptionsEnabledKey), Lang.settings_subscribe_new_episode_notice_timing,
+        listOf(key, subscribeStyleKey), Lang.settings_subscribe_new_episode_notice_timing,
         description = Lang.settings_subscribe_new_episode_notice_timing_description,
         options = { NewEpisodeNoticeTiming.entries },
         label = { tvText(subscribeNoticeTimingLabel(it)) },
         optionDescription = { tvText(subscribeNoticeTimingDescription(it)) },
         read = { values -> values[key] },
         write = { timing -> listOf(TvSettingsEdit.Run { GlobalKoin.get<SubscriptionCommands>().updateSettings { it.copy(newEpisodeNoticeTiming = timing) } }) },
-        visible = { values -> subscriptionsOn(values) },
+        visible = { values -> subscriptionsAdvanced(values) },
     )
 }
 
@@ -90,13 +90,13 @@ internal val subscribeNoDownloadNoticeKey = TvSettingKey.Live<NoDownloadNotice>(
 private fun TvSettingsItemsBuilder.subscribeNoDownloadNoticeItem() {
     val key = subscribeNoDownloadNoticeKey
     choiceOf(
-        listOf(key, subscriptionsEnabledKey), Lang.settings_subscribe_no_download_notice,
+        listOf(key, subscribeStyleKey), Lang.settings_subscribe_no_download_notice,
         description = Lang.settings_subscribe_no_download_notice_description,
         options = { NoDownloadNotice.entries },
         label = { tvText(subscribeNoDownloadNoticeLabel(it)) },
         optionDescription = { tvText(subscribeNoDownloadNoticeDescription(it)) },
         read = { values -> values[key] },
         write = { notice -> listOf(TvSettingsEdit.Run { GlobalKoin.get<SubscriptionCommands>().updateSettings { it.copy(noDownloadNotice = notice) } }) },
-        visible = { values -> subscriptionsOn(values) },
+        visible = { values -> subscriptionsAdvanced(values) },
     )
 }

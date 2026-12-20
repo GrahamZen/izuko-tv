@@ -19,52 +19,55 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import me.him188.ani.app.domain.media.selector.SourceCategory
-import me.him188.ani.app.domain.subscription.DownloadMode
-import me.him188.ani.app.domain.subscription.LateWaits
-import me.him188.ani.app.domain.subscription.SUBSCRIPTION_BT_STALL_HOURS
-import me.him188.ani.app.domain.subscription.SUBSCRIPTION_LATE_WAIT_HOURS
 import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.repository.user.SettingsRepository
+import me.him188.ani.app.domain.media.selector.SourceCategory
+import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.subscription.CollectionBindings
+import me.him188.ani.app.domain.subscription.DownloadMode
+import me.him188.ani.app.domain.subscription.LateWaits
+import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
+import me.him188.ani.app.domain.subscription.NoDownloadNotice
+import me.him188.ani.app.domain.subscription.SUBSCRIPTION_BT_STALL_HOURS
+import me.him188.ani.app.domain.subscription.SUBSCRIPTION_LATE_WAIT_HOURS
+import me.him188.ani.app.domain.subscription.SubscribeConfirmKind
 import me.him188.ani.app.domain.subscription.SubscriptionCommands
 import me.him188.ani.app.domain.subscription.SubscriptionReads
 import me.him188.ani.app.domain.subscription.SubscriptionSettings
-import me.him188.ani.app.domain.subscription.SubscribeConfirmKind
 import me.him188.ani.app.domain.subscription.schedule.SubscriptionVersionPreferences
-import me.him188.ani.app.domain.profile.UserProfiles
-import me.him188.ani.app.ui.foundation.getPluralStringOffMain
-import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.downloads.TV_SUBSCRIBE_SUBTITLE_LANGUAGES
 import me.him188.ani.app.ui.downloads.withSubtitle
+import me.him188.ani.app.ui.foundation.getPluralStringOffMain
+import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.Res
+import me.him188.ani.app.ui.lang.settings_media_subtitle_language
+import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe
+import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc
+import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc_aired
+import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe
+import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe_desc
 import me.him188.ani.app.ui.lang.settings_subscribe_bt_stall
 import me.him188.ani.app.ui.lang.settings_subscribe_bt_stall_description
 import me.him188.ani.app.ui.lang.settings_subscribe_bt_stall_hours
 import me.him188.ani.app.ui.lang.settings_subscribe_bt_stall_never
 import me.him188.ani.app.ui.lang.settings_subscribe_bt_stall_never_description
-import me.him188.ani.app.ui.lang.settings_media_subtitle_language
-import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe
-import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc
-import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe
-import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe_desc
 import me.him188.ani.app.ui.lang.settings_subscribe_confirm
 import me.him188.ani.app.ui.lang.settings_subscribe_confirm_delete
 import me.him188.ani.app.ui.lang.settings_subscribe_confirm_desc
 import me.him188.ani.app.ui.lang.settings_subscribe_confirm_unsubscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_finished_description
-import me.him188.ani.app.ui.lang.settings_subscribe_new_episode_notice_timing
-import me.him188.ani.app.ui.lang.settings_subscribe_new_episode_notice_timing_description
-import me.him188.ani.app.ui.lang.settings_subscribe_no_download_notice
-import me.him188.ani.app.ui.lang.settings_subscribe_no_download_notice_description
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_days
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_description
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_hours
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_pace
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_pace_description
+import me.him188.ani.app.ui.lang.settings_subscribe_new_episode_notice_timing
+import me.him188.ani.app.ui.lang.settings_subscribe_new_episode_notice_timing_description
+import me.him188.ani.app.ui.lang.settings_subscribe_no_download_notice
+import me.him188.ani.app.ui.lang.settings_subscribe_no_download_notice_description
 import me.him188.ani.app.ui.lang.settings_subscribe_unfinished_description
 import me.him188.ani.app.ui.lang.tv_subscribe_prefs_subtitles_info
 import me.him188.ani.app.ui.settings.tv.subscribeBindableTypes
@@ -76,12 +79,10 @@ import me.him188.ani.app.ui.settings.tv.subscribeDownloadModes
 import me.him188.ani.app.ui.settings.tv.subscribeLateWaitCategories
 import me.him188.ani.app.ui.settings.tv.subscribeLateWaitCategoryLabel
 import me.him188.ani.app.ui.settings.tv.subscribeLateWaitDefault
-import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
-import me.him188.ani.app.domain.subscription.NoDownloadNotice
-import me.him188.ani.app.ui.settings.tv.subscribeNoticeTimingLabel
-import me.him188.ani.app.ui.settings.tv.subscribeNoticeTimingDescription
 import me.him188.ani.app.ui.settings.tv.subscribeNoDownloadNoticeDescription
 import me.him188.ani.app.ui.settings.tv.subscribeNoDownloadNoticeLabel
+import me.him188.ani.app.ui.settings.tv.subscribeNoticeTimingDescription
+import me.him188.ani.app.ui.settings.tv.subscribeNoticeTimingLabel
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.StringResource
 import org.koin.mp.KoinPlatform
@@ -267,7 +268,9 @@ internal object RemoteSubscribeSettings {
             "noDownloadNoticeDesc" to Lang.settings_subscribe_no_download_notice_description,
             "confirm" to Lang.settings_subscribe_confirm, "confirmDesc" to Lang.settings_subscribe_confirm_desc,
             "confirmUnsubscribe" to Lang.settings_subscribe_confirm_unsubscribe, "confirmDelete" to Lang.settings_subscribe_confirm_delete,
-            "bindSubscribe" to Lang.settings_subscribe_bind_subscribe, "bindSubscribeDesc" to Lang.settings_subscribe_bind_subscribe_desc,
+            "bindSubscribe" to Lang.settings_subscribe_bind_subscribe,
+            // 播出提醒时在这台设备上改收藏直接订上, 不弹订阅弹窗
+            "bindSubscribeDesc" to if (stored.advancedOn) Lang.settings_subscribe_bind_subscribe_desc else Lang.settings_subscribe_bind_subscribe_desc_aired,
             "bindUnsubscribe" to Lang.settings_subscribe_bind_unsubscribe, "bindUnsubscribeDesc" to Lang.settings_subscribe_bind_unsubscribe_desc,
             "subtitles" to Lang.settings_media_subtitle_language, "subtitlesDesc" to Lang.tv_subscribe_prefs_subtitles_info,
             "btStall" to Lang.settings_subscribe_bt_stall, "btStallDesc" to Lang.settings_subscribe_bt_stall_description,

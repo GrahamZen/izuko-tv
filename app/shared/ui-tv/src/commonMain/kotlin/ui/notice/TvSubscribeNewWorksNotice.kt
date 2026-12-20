@@ -12,7 +12,6 @@ package me.him188.ani.app.ui.notice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import me.him188.ani.app.data.models.notice.Notice
@@ -43,21 +42,18 @@ import kotlin.time.Clock
  * 一个系列一条 ([SubscriptionNotices.newWorksKey]). 标题写系列名 (几部时写几部), 摘要是这几部的名字; 时间是最晚发现的那一部的时刻.
  * 右栏每部一行写播到哪 (照系列关系表里的类型与首播推算; 表里没有的只写名字), 再写一句不会自动订阅; 操作「订阅「B」」(每部一个, 至多
  * [MAX_ACTIONS] 部; 第一个是横幅上短按做的): 开 B 的订阅弹窗, 关了回到列表. 列的是发现以后一个月内、此刻没订阅着的几部 (订上了的、过了时候的、
- * 关了通知的由来源去掉). 「订阅」总开关关着时不列; 设置为隐藏 NSFW 时此刻算 NSFW 的那几部不列, 都不剩就不列. 控制台上在电视上打开.
+ * 关了通知的由来源去掉). 设置为隐藏 NSFW 时此刻算 NSFW 的那几部不列, 都不剩就不列. 控制台上在电视上打开.
  */
 internal object TvSubscribeNewWorksNotice : TvNoticeKind {
     override val id: String = SubscriptionNotices.KIND_NEW_WORKS
 
     override val category: TvNoticeCategory = TvNoticeCategory.Subscription
 
-    /** 「订阅」总开关, 与隐藏 NSFW 时登记为 NSFW 的作品 ([SubjectNsfw]; 不隐藏时不看登记表) */
-    override fun textChanges(): Flow<*> = combine(
-        tvSubscribeNoticeTextChanges() ?: flowOf(null),
-        combine(SubjectNsfw.mode, SubjectNsfw.ids) { mode, ids -> ids.takeIf { mode == NsfwMode.HIDE } }.distinctUntilChanged(),
-    ) { enabled, hidden -> enabled to hidden }
+    /** 隐藏 NSFW 时登记为 NSFW 的作品 ([SubjectNsfw]; 不隐藏时不看登记表). 说的事办了 (新作订上了、关了这个系列的通知、过了时候) 由来源去掉 */
+    override fun textChanges(): Flow<*> =
+        combine(SubjectNsfw.mode, SubjectNsfw.ids) { mode, ids -> ids.takeIf { mode == NsfwMode.HIDE } }.distinctUntilChanged()
 
     override suspend fun title(notice: Notice): String? {
-        if (tvSubscriptionsOff()) return null
         val works = tvSubscribeNewWorksShown(notice).ifEmpty { return null }
         val series = notice.args[SubscriptionNotices.ARG_SERIES_TITLE].orEmpty()
         return if (works.size == 1) getStringOffMain(Lang.tv_notice_subscribe_new_works, series)

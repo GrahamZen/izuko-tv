@@ -96,7 +96,6 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
     internal fun firstEpisodeOf(notice: Notice): Int? = notice.args[ARG_EPISODES]?.split(SEPARATOR)?.firstOrNull()?.toIntOrNull()
 
     override suspend fun title(notice: Notice): String? {
-        if (tvSubscriptionsOff()) return null
         val sorts = sortsOf(notice).ifEmpty { return null }
         finishedTotalOf(notice)?.let { return getStringOffMain(Lang.tv_notice_subscribe_finished, it) }
         val title = if (airedOf(notice)) Lang.tv_notice_subscribe_new_episode_aired_title else Lang.tv_notice_subscribe_new_episode

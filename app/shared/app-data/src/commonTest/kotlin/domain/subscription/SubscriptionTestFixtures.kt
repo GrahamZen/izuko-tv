@@ -52,7 +52,10 @@ import kotlin.coroutines.EmptyCoroutineContext
  * 订阅记录测试用的文件 (内存里的, 见 [RecordFile] 为什么): 整机一份与 1~[PROFILES] 号用户档各一份. [hold] 以后写文件停在那里
  * (模拟写得慢、一直占着锁), [release] 时接着写.
  */
-internal class TestRecordFiles {
+/**
+ * 测订阅记录用的内存文件. [advanced]: 整机那份一开始打开着高级订阅 (这里的用例多半测的是高级订阅那一整套, 产品设计 4a); null = 整机那份没有文件 (出厂)
+ */
+internal class TestRecordFiles(advanced: Boolean? = true) {
     private var gate: CompletableDeferred<Unit>? = null
 
     inner class MemoryFile<T> : RecordFile<T> {
@@ -85,7 +88,8 @@ internal class TestRecordFiles {
         }
     }
 
-    val deviceFile = MemoryFile<SubscriptionStoreState>()
+    /** 整机那份: 照 [advanced] 一开始有没有文件、开没开高级订阅 */
+    val deviceFile = MemoryFile<SubscriptionStoreState>().apply { saved = advanced?.let { SubscriptionStoreState(settings = SubscriptionSettings(advanced = it)) } }
     private val profileFiles = (1..PROFILES).associateWith { MemoryFile<SubscriptionProfileState>() }
 
     /** 第 [profile] 号用户档的那份 */

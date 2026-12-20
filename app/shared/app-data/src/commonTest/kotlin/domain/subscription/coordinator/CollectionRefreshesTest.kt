@@ -14,6 +14,8 @@ import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.app.domain.subscription.DownloadSwitch
 import me.him188.ani.app.domain.subscription.EpisodeRecord
 import me.him188.ani.app.domain.subscription.FoundMedia
+import me.him188.ani.app.domain.subscription.rules.RuleFixtures.airOf
+import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.rules.RuleFixtures.copy
 import me.him188.ani.app.domain.subscription.rules.RuleFixtures.episode
 import me.him188.ani.app.domain.subscription.rules.RuleFixtures.input
@@ -126,5 +128,18 @@ class CollectionRefreshesTest {
         assertFalse(mayNotifyNewEpisodes(watchingSecond(watched = true), now))
         assertFalse(mayNotifyNewEpisodes(watchingSecond(tracked = false), now))
         assertFalse(mayNotifyNewEpisodes(watchingSecond(found = false), now))
+    }
+
+    @Test
+    fun `a work that just finished with unwatched episodes asks for the watched progress even when not caught up`() {
+        val afterLast = airOf(3) + hour
+        val behind = input(episodes = (1..3).map { episode(it, at = afterLast) }, airing = AiringState.FINISHED)
+        assertTrue(mayNotifyFinished(behind, afterLast))
+        assertFalse(mayNotifyNewEpisodes(behind, afterLast), "没追平的不在盯新剧集")
+        // 全看过了、还在播、播完两周以后、完结以后才订上的都不会发已完结通知
+        assertFalse(mayNotifyFinished(input(episodes = (1..3).map { episode(it, at = afterLast, watched = true) }, airing = AiringState.FINISHED), afterLast))
+        assertFalse(mayNotifyFinished(behind.copy(airing = AiringState.AIRING), afterLast))
+        assertFalse(mayNotifyFinished(behind, airOf(3) + 15 * 24 * hour))
+        assertFalse(mayNotifyFinished(behind.copy(subject = subject().copy(subscribedAtMillis = afterLast)), afterLast))
     }
 }

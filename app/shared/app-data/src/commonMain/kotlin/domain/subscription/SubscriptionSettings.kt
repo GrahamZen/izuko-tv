@@ -20,7 +20,6 @@ import kotlin.time.Duration.Companion.hours
 /**
  * 订阅这一层的设置 (整台电视一份, 只在订阅里用; 找哪种资源、要什么分辨率与字幕之类的数据源偏好在 main, 播放与订阅同一份).
  *
- * @property enabled 「订阅」总开关: 关着时侧边栏「订阅」、菜单里的「订阅」、设置里订阅那几项都不出现, 后台不跑; 订阅与下载计划留着, 打开后原样回来
  * @property defaults 两类作品的默认 (见 [SubscribeDefaults])
  * @property downloadWatched 「下载已看剧集」(出厂不勾): 勾上时打开下载 (O1、O3) 那一刻已播出、当前用户档看过的集也记「要」
  * @property newEpisodeNoticeTiming 「新集通知时间」(出厂「下载完成后」): 自动下载的作品什么时候算新集能看、发新剧集通知 (产品设计 11.1,
@@ -36,10 +35,10 @@ import kotlin.time.Duration.Companion.hours
  * @property btStallHours 订阅下的 BT 多少小时没进度算下不成 ([SUBSCRIPTION_BT_STALL_HOURS] 里的一档, 出厂 2); null = 不限 (BT 没进度就一直等).
  *   只管订阅那一回建的 BT: 拿不到种子信息 (30 分钟)、网盘与在线 (30 分钟)、手动下载与播放时缓存的 BT (2 小时) 不照它. 见 [btStalledAfter]
  * @property lateWait 「断更等待时间」(T10、S2): BT、网盘、在线各一档 (见 [LateWaits])
+ * @property advanced 高级订阅 (产品设计 4a; 设置「订阅方式」里叫「跟踪版本」, 基础订阅叫「播出提醒」): true 开、false 关 (基础订阅); null = 没切过, 照看没看过引导 (见 [advancedOn])
  */
 @Serializable
 data class SubscriptionSettings(
-    val enabled: Boolean = true,
     val defaults: SubscribeDefaults = SubscribeDefaults(),
     val downloadWatched: Boolean = false,
     val newEpisodeNoticeTiming: NewEpisodeNoticeTiming = NewEpisodeNoticeTiming.DOWNLOADED,
@@ -53,7 +52,20 @@ data class SubscriptionSettings(
     val introduced: Boolean = false,
     val btStallHours: Int? = DEFAULT_BT_STALL_HOURS,
     val lateWait: LateWaits = LateWaits(),
+    val advanced: Boolean? = null,
 ) {
+    /**
+     * 此刻是不是高级订阅 (产品设计 4a): 切过的照你选的; 没切过的, 这台设备上看过引导第 1 页或走完过引导的算高级 (升级上来已经在用这一套), 别的 (新装) 是基础订阅
+     */
+    val advancedOn: Boolean get() = advanced ?: (onboarded || introduced)
+
+    /**
+     * 照这一档实际办的设置 (B0.9): 高级订阅就是存着的; 基础订阅两类作品都不下载、不下载作品的新集通知照「播出后」. 存着的值不改, 切回高级订阅照旧.
+     * 订上时的下载开关、导入、协调器 (选不选版本、通知怎么判) 都照它
+     */
+    fun applied(): SubscriptionSettings =
+        if (advancedOn) this else copy(defaults = SubscribeDefaults(), noDownloadNotice = NoDownloadNotice.AIRED)
+
     /** 订阅下的 BT 多久没进度算下不成; null = 不限. 存的不是 [SUBSCRIPTION_BT_STALL_HOURS] 里的一档时照出厂的 */
     val btStalledAfter: Duration?
         get() = when (val hours = btStallHours) {

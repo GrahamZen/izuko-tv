@@ -56,6 +56,8 @@ import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_SETTLE_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TvNavigationSettle
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.tvTouchVerticalSwipe
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
@@ -63,6 +65,7 @@ import me.him188.ani.app.ui.foundation.widgets.CENTERED_PANEL_TITLE_GAP
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_source_detail_nav_hint
+import me.him188.ani.app.ui.lang.tv_source_detail_nav_hint_touch
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -196,7 +199,7 @@ internal fun TvDetailsDialog(
 /**
  * 详情弹窗的正文: 标题 (右上角 [position]) 下面信息分两段 —— 取值只有几个字的 ([TvSourceDetailField.short]) 排成四列的表格 (名称在上、取值在下),
  * 长短不定的一项一行排在下面; 最底下一行左边是提示, 右边是按钮 ([TvDetailsButtonRow]). 上下键换上一条 / 下一条 ([onNavigate]: 往后几条, 带上是不是按住的连发),
- * 左右键在按钮之间走.
+ * 左右键在按钮之间走. 触屏上上下滑换 (上滑看下一条, 同下键), 左下角的提示照触屏写.
  * 标题与信息那一块至少有一条完整信息那么高 ([TV_DETAILS_INFO_MIN_HEIGHT]), 更长的撑高以后只长不缩 (换到信息少的一条时下面空着),
  * 底下一行照按钮的高 (没有按钮的一条也是): 换一条、信息后补上时弹窗都不变形状, 按钮不跟着上下挪.
  */
@@ -225,7 +228,7 @@ internal fun TvDetailsBody(
 
                 else -> false
             }
-        },
+        }.tvTouchVerticalSwipe { delta -> onNavigate(delta, false) },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.tvGrowOnlyHeight().heightIn(min = TV_DETAILS_INFO_MIN_HEIGHT), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -270,7 +273,7 @@ internal fun TvDetailsBody(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(Lang.tv_source_detail_nav_hint),
+                stringResource(if (LocalTvTouchInputEnabled.current) Lang.tv_source_detail_nav_hint_touch else Lang.tv_source_detail_nav_hint),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium,
                 color = secondary,

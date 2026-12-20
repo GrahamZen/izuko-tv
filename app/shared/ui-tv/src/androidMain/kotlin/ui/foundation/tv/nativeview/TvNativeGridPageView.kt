@@ -74,6 +74,12 @@ interface TvNativeGridPageListener : TvNativeGridListener {
 
     /** 网格内容从页顶往上滚了多少 (px, 见 [TvNativeGridPageView.contentScrollLimitPx]): 页面让顶栏跟着一起滚走. */
     fun onContentScrolled(offsetPx: Int) {}
+
+    /**
+     * 持焦的那份网格被摘空了 (最后一张卡没了, 没有前一张可交; 多是长按菜单、确认弹窗开着时在别的窗口里拿掉了它): 焦点悬空, 页面送到别处.
+     * 拿掉的不是最后一张时 RecyclerView 把焦点交给前一张, 不报; 焦点已经在网格以外的不报.
+     */
+    fun onFocusedGridEmptied() {}
 }
 
 /**
@@ -129,12 +135,15 @@ class TvNativeGridPageView(
     /**
      * 触屏设备上海报墙左右滑 (左滑 +1, 右滑 −1; 追番页换标签、新番时间表换天), 宿主在触摸开关打开且页面要时给; 电视上为 null, 不装.
      * hero 态里照样认 (同遥控器在行缘按左右跨标签, 新那份网格接着在 hero 态, 见 [showGrid]); 点开途中 (对焦进详情页) 不认.
+     * 墙不动的 hero 态 (订阅详情) 里先换到上一部 / 下一部 ([flipHero], 同遥控器在列表里按左右), 翻过这一格的头才交给页面.
      */
     var onTouchSwipe: ((delta: Int) -> Unit)? = null
         set(value) {
             if ((field == null) != (value == null)) {
                 touchSwipe = value?.let {
-                    TvNativeHorizontalSwipe(context, this, { _, _ -> !wallFocus.opening }) { delta -> onTouchSwipe?.invoke(delta) }
+                    TvNativeHorizontalSwipe(context, this, { _, _ -> !wallFocus.opening }) { delta ->
+                        if (!flipHero(delta)) onTouchSwipe?.invoke(delta)
+                    }
                 }
             }
             field = value
@@ -158,8 +167,16 @@ class TvNativeGridPageView(
             if (field == value) return
             field = value
             heroBlankTap = if (value) {
-                TvNativeHeroBlankTap(this, { timeline.active && !wallFocus.opening }, ::heroAreaBottomInWindow, ::openFocusedCard) {
-                    setHeroActive(false)
+                // 墙不动的 hero 态 (订阅详情): 墙看不见, 海报、按钮、列表行以外点到哪都是退出, 交给页面 ([onHeroDismissTap]; 不给就不认)
+                TvNativeHeroBlankTap(
+                    this,
+                    active = { timeline.active && !wallFocus.opening && (!posterMode || onHeroDismissTap != null) },
+                    heroAreaBottom = ::heroAreaBottomInWindow,
+                    onHeroTap = ::openFocusedCard,
+                    posterHero = { posterMode },
+                    isPoster = { it === poster },
+                ) {
+                    if (posterMode) onHeroDismissTap?.invoke() else setHeroActive(false)
                 }
             } else {
                 null
@@ -167,6 +184,9 @@ class TvNativeGridPageView(
             applyTouchLook()
         }
     private var heroBlankTap: TvNativeHeroBlankTap? = null
+
+    /** 触屏上墙不动的 hero 态里点了海报、按钮、列表行以外的地方: 页面退出这一层 (见 TvNativeGridPageCallbacks.onHeroDismissTap); null = 不认 */
+    var onHeroDismissTap: (() -> Unit)? = null
 
     /**
      * 此刻按触屏的规矩走: 触屏设备上最近一次输入是手指 (见 [lastInputTouch]). 手指点卡片按
@@ -184,10 +204,11 @@ class TvNativeGridPageView(
 
     /**
      * 按触屏的规矩走时网格的卡片墙上不画聚焦效果、焦点不带着滚动 (见 [touchMode]). 进出 hero 态、换网格与换输入方式时对一次.
+     * hero 态里照画 (聚焦那张就是 hero 那部); 墙不动的 hero 态 (订阅详情) 不画: 墙淡没、换成海报, 淡没途中原来聚焦的那张 (返回时落到的第一张) 不该放大.
      */
     private fun applyTouchLook() {
         current?.let {
-            it.cards.setTouchLookHidden(it, touchMode && !timeline.active)
+            it.cards.setTouchLookHidden(it, touchMode && (!timeline.active || posterMode))
             it.touchFree = touchMode
         }
     }
@@ -763,6 +784,11 @@ class TvNativeGridPageView(
                 listener?.onFocused(heroPosterIndex)
             }
         }
+        // 持焦的那一份摘空了: 没有前一张可交, 焦点悬空 (见 [TvNativeGridPageListener.onFocusedGridEmptied])
+        if (focused != null && cards.isEmpty()) {
+            post { if (grid === current && grid.adapter?.itemCount == 0 && !focusOutsideGrid()) listener?.onFocusedGridEmptied() }
+            return
+        }
         val after = focused?.let { grid.cards.subjectIdAt(it) } ?: return
         if (after == before) return
         post { if (grid === current && grid.focusedCardIndex() == focused) grid.listener?.onFocused(focused) }
@@ -770,6 +796,12 @@ class TvNativeGridPageView(
 
     private fun TvNativeGridView.focusedCardIndex(): Int? =
         focusedChild?.let { getChildAdapterPosition(it) }?.takeIf { it >= 0 }
+
+    /** 窗口里此刻有焦点、而且不在网格里 (也不是停放在本视图上) */
+    private fun focusOutsideGrid(): Boolean {
+        val focus = rootView.findFocus() ?: return false
+        return focus !== this && !tvNativeIsInside(focus, gridBox)
+    }
 
     private fun newGrid(): TvNativeGridView {
         val grid = TvNativeGridView(context, style, sketch, gridMetrics())

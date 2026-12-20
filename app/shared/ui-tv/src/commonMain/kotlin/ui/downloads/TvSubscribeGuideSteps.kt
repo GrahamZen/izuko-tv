@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -62,6 +62,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,8 @@ import me.him188.ani.app.ui.lang.settings_subscribe_import
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait
 import me.him188.ani.app.ui.lang.settings_subscribe_new_episode_notice_timing
 import me.him188.ani.app.ui.lang.settings_subscribe_no_download_notice
+import me.him188.ani.app.ui.lang.settings_subscribe_style_aired
+import me.him188.ani.app.ui.lang.settings_subscribe_style_tracked
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_after
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_after_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_after_head
@@ -121,21 +124,24 @@ import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_download_manual
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_download_manual_head
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_download_tip
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_download_tip_title
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_tip
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_tip_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_aired_head
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_tip
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_tip_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_wait
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_wait_head
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_when
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_issues_online_when_head
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_aired_desc
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_aired_note
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_aired_note_title
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_default
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_download
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_download_desc
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_off
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_off_desc
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online_default
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online_desc
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online_desc_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online_note
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online_note_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_tip
@@ -152,16 +158,17 @@ import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_download_timing_note
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_download_tip
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_download_tip_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_download_tip_touch
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_notice_note
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_page
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_page_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_page_head
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_tip
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_tip_title
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_tip_touch
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_notice_note
-import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_page_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_tip_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_tip_aired_touch
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_tip_title
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_tip_touch
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_when
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_when_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_updates_online_when_head
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_versions_download_auto
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_versions_download_auto_head
@@ -200,8 +207,9 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * 订阅引导各步的内容 (产品设计 §15「引导」的步骤表), 照设计稿 960×540 排 (见 TvSubscribeOnboarding.kt 的 TvGuideCanvas).
- * 第 1 步三张卡; 第 2～6 步左边示意图 (TvSubscribeGuideMocks.kt)、一句在哪找、提示, 右边标题、几段说明与这一步能改的设置; 第 7 步左边四步小结、右边各项设置一行.
+ * 订阅引导各步的内容 (产品设计 §15「引导」的步骤表), 照设计稿 960×540 排.
+ * 第 1 步三张卡; 中间几步左边示意图 (TvSubscribeGuideMocks.kt) 与提示, 右边几段说明与这一步能改的设置; 最后一步左边小结、右边各项设置一行.
+ * 播出提醒那条只有订阅作品、新集提醒、完成三步 (TvSubscribeGuideAiredSteps.kt).
  * 设置改了当场存 (同设置页), 按钮开的弹窗由外面那一层画 ([TvGuideOverlay]).
  */
 
@@ -211,12 +219,19 @@ internal fun TvSubscribeGuideStepContent(
     data: TvGuideData,
     step: TvSubscribeGuideStep,
     route: TvSubscribeGuideRoute,
-    routes: List<TvSubscribeGuideRoute>,
     actions: TvGuideActions,
 ) {
+    if (step == TvSubscribeGuideStep.START) {
+        TvGuideStartStep(data.settings, route, actions)
+        return
+    }
+    if (!route.advanced) {
+        TvGuideAiredStepContent(data, step, actions)
+        return
+    }
     val download = route == TvSubscribeGuideRoute.DOWNLOAD
     when (step) {
-        TvSubscribeGuideStep.START -> TvGuideStartStep(data.settings, route, routes, actions)
+        TvSubscribeGuideStep.START -> Unit
         TvSubscribeGuideStep.ADD -> TvGuideAddStep(data, actions)
         TvSubscribeGuideStep.VERSIONS -> if (download) TvGuideReviewStep(data, actions) else TvGuideVersionsStep(data)
         TvSubscribeGuideStep.UPDATES -> if (download) TvGuideDownloadsStep(data, actions) else TvGuideUpdatesStep(data, actions)
@@ -242,15 +257,14 @@ private const val TV_GUIDE_CALLOUT_MARKS = "①②③④⑤⑥⑦⑧⑨"
 // ---- 第 1 步: 你想怎样使用订阅
 
 /**
- * 第 1 步 (标题与说明在页头): 几张路线卡 ([routes]: 只在线播放 / 需要自动下载 / 不使用订阅), 在卡上按确定选中它 ([TvGuideActions.route]);
- * 「需要自动下载」卡里两行「未完结作品 / 已完结作品」的默认下载方式 (首次引导的胶囊 [ChoiceChip]), 按了当场存并选中这张卡
- * ([TvGuideActions.defaultMode]). 落点在选中的那张卡上.
+ * 第 1 步 (标题与说明在页头): 三张路线卡 (播出提醒 / 只在线播放 / 需要自动下载; 后两张是「跟踪版本」), 在卡上按确定选中它
+ * ([TvGuideActions.route], 当场改订阅方式); 「需要自动下载」卡里两行「未完结作品 / 已完结作品」的默认下载方式 (首次引导的胶囊 [ChoiceChip]),
+ * 按了当场存并选中这张卡 ([TvGuideActions.defaultMode]). 落点在选中的那张卡上.
  */
 @Composable
 private fun TvGuideStartStep(
     settings: SubscriptionSettings,
     route: TvSubscribeGuideRoute,
-    routes: List<TvSubscribeGuideRoute>,
     actions: TvGuideActions,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -259,34 +273,40 @@ private fun TvGuideStartStep(
     Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(TV_GUIDE_CARD_GAP)) {
         val downloadCard = remember { FocusRequester() }
         val airingChip = remember { FocusRequester() }
-        for (each in routes) {
+        for (each in TvSubscribeGuideRoute.entries) {
             val weight = when (each) {
-                TvSubscribeGuideRoute.ONLINE -> 0.82f
-                TvSubscribeGuideRoute.DOWNLOAD -> if (routes.size > 2) 1.04f else 1.18f
-                TvSubscribeGuideRoute.OFF -> 0.78f
+                TvSubscribeGuideRoute.AIRED -> 0.9f
+                TvSubscribeGuideRoute.ONLINE -> 1f
+                TvSubscribeGuideRoute.DOWNLOAD -> 1.1f
             }
             val selected = each == route
             val cardModifier = Modifier.weight(weight).fillMaxHeight().tvWindowInitialFocus(enabled = selected)
+            val tracked = stringResource(Lang.settings_subscribe_style_tracked)
             when (each) {
-                TvSubscribeGuideRoute.ONLINE -> TvGuideRouteCard(Icons.Rounded.LiveTv, Lang.tv_subscribe_guide_route_online, selected, { actions.route(each) }, cardModifier) {
-                    TvGuideCardText(Lang.tv_subscribe_guide_route_online_desc)
+                TvSubscribeGuideRoute.AIRED -> TvGuideRouteCard(
+                    Icons.Rounded.NotificationsActive, Lang.settings_subscribe_style_aired, selected, { actions.route(each) }, cardModifier,
+                    badge = stringResource(Lang.tv_subscribe_guide_route_default),
+                ) {
+                    TvGuideCardText(Lang.tv_subscribe_guide_route_aired_desc)
                     Spacer(Modifier.weight(1f))
-                    Row(
-                        Modifier.fillMaxWidth().background(scheme.primaryContainer, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(Icons.Rounded.Info, null, Modifier.size(20.dp), tint = scheme.onPrimaryContainer)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(Lang.tv_subscribe_guide_route_online_note_title), color = scheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
-                            Text(stringResource(Lang.tv_subscribe_guide_route_online_note), color = scheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+                    TvGuideCardNote(Lang.tv_subscribe_guide_route_aired_note_title, Lang.tv_subscribe_guide_route_aired_note)
+                }
+
+                TvSubscribeGuideRoute.ONLINE -> TvGuideRouteCard(
+                    Icons.Rounded.LiveTv, Lang.tv_subscribe_guide_route_online, selected, { actions.route(each) }, cardModifier, tag = tracked,
+                ) {
+                    // 「不下载作品的新集通知」选了「播出后」: 播出后提醒、播放时查找资源, 不说所选版本更新后提醒
+                    TvGuideCardText(
+                        if (settings.noDownloadNotice == NoDownloadNotice.AIRED) Lang.tv_subscribe_guide_route_online_desc_aired else Lang.tv_subscribe_guide_route_online_desc,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TvGuideCardNote(Lang.tv_subscribe_guide_route_online_note_title, Lang.tv_subscribe_guide_route_online_note)
                     TvGuideNote(stringResource(Lang.tv_subscribe_guide_route_online_default))
                 }
 
                 TvSubscribeGuideRoute.DOWNLOAD -> TvGuideRouteCard(
                     Icons.Rounded.Download, Lang.tv_subscribe_guide_route_download, selected, { actions.route(each) },
-                    cardModifier.focusRequester(downloadCard).focusProperties { down = airingChip },
+                    cardModifier.focusRequester(downloadCard).focusProperties { down = airingChip }, tag = tracked,
                 ) {
                     TvGuideCardText(Lang.tv_subscribe_guide_route_download_desc)
                     Spacer(Modifier.weight(1f))
@@ -314,17 +334,14 @@ private fun TvGuideStartStep(
                         }
                     }
                 }
-
-                TvSubscribeGuideRoute.OFF -> TvGuideRouteCard(Icons.Rounded.PowerSettingsNew, Lang.tv_subscribe_guide_route_off, selected, { actions.route(each) }, cardModifier) {
-                    TvGuideCardText(Lang.tv_subscribe_guide_route_off_desc)
-                }
             }
         }
     }
 }
 
 /**
- * 一张路线卡, 示焦同首次引导的选项卡: 中性灰底, 聚焦铺主题色、字反色 ([onboardingOptionColor]); 图标与名字, 选中的名字后面打勾; 下面 [content].
+ * 一张路线卡, 示焦同首次引导的选项卡: 中性灰底, 聚焦铺主题色、字反色 ([onboardingOptionColor]); 图标与名字, 名字后面一颗小标签
+ * ([badge]「默认」, 或 [tag] 这张卡属于哪种订阅方式; 同一行放不下时换到下一行), 选中的右上角打勾; 下面 [content].
  * 按确定选中它. 平板模式 (触屏) 没有焦点可看, 铺色跟选中走 (同 [ChoiceChip]).
  */
 @Composable
@@ -334,6 +351,8 @@ private fun TvGuideRouteCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
+    badge: String? = null,
+    tag: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -347,14 +366,49 @@ private fun TvGuideRouteCard(
         contentColor = if (lit) scheme.onPrimary else scheme.onSurface,
     ) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(icon, null, Modifier.size(28.dp), tint = if (lit) scheme.onPrimary else scheme.primary)
-                Text(stringResource(title), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = if (lit) scheme.onPrimary else scheme.primary)
+            Box(Modifier.fillMaxWidth()) {
+                // 右边留出打勾的地方 (没选中也留, 换选中时名字不挪)
+                FlowRow(
+                    Modifier.padding(end = TV_GUIDE_CARD_CHECK_SPACE),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(Modifier.height(TV_GUIDE_CARD_TITLE_HEIGHT), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(icon, null, Modifier.size(28.dp), tint = if (lit) scheme.onPrimary else scheme.primary)
+                        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    val label = badge ?: tag
+                    if (label != null) {
+                        Box(Modifier.height(TV_GUIDE_CARD_TITLE_HEIGHT), contentAlignment = Alignment.CenterStart) {
+                            TvGuideCardTag(label, lit, emphasized = badge != null)
+                        }
+                    }
+                }
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.Check, null, Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(20.dp),
+                        tint = if (lit) scheme.onPrimary else scheme.primary,
+                    )
+                }
             }
             content()
         }
     }
+}
+
+/** 路线卡上的一颗小标签: 名字后面的「默认」([emphasized], 主题色一档的底) 与名字下面的订阅方式; 卡聚焦 ([lit]) 时照反色的字压一层淡底 */
+@Composable
+private fun TvGuideCardTag(text: String, lit: Boolean, emphasized: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val (background, color) = when {
+        lit -> scheme.onPrimary.copy(alpha = 0.18f) to scheme.onPrimary
+        emphasized -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        else -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+    }
+    Text(
+        text, Modifier.background(background, RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 2.dp),
+        color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+    )
 }
 
 @Composable
@@ -362,9 +416,25 @@ private fun TvGuideCardText(text: StringResource) {
     Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.78f))
 }
 
+/** 路线卡下半截的一块说明 (主题色一档的底, 左边一个提示图标): 小标题 [title] 与一句 [body] */
+@Composable
+private fun TvGuideCardNote(title: StringResource, body: StringResource) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().background(scheme.primaryContainer, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.Info, null, Modifier.size(20.dp), tint = scheme.onPrimaryContainer)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), color = scheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(body), color = scheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 /** 一句小字 (在哪改、默认是什么); 默认照所在那一块的字色压淡 */
 @Composable
-private fun TvGuideNote(text: String, modifier: Modifier = Modifier, color: Color = LocalContentColor.current.copy(alpha = 0.72f)) {
+internal fun TvGuideNote(text: String, modifier: Modifier = Modifier, color: Color = LocalContentColor.current.copy(alpha = 0.72f)) {
     Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = color)
 }
 
@@ -372,17 +442,20 @@ private fun TvGuideNote(text: String, modifier: Modifier = Modifier, color: Colo
 
 /** 一段说明: 小标题 [head] (主题色; null = 不写, 只一句时) 与正文 [body] (里面的 ①②③ 上色) */
 @Immutable
-private data class TvGuideSection(val head: StringResource?, val body: StringResource)
+internal data class TvGuideSection(val head: StringResource?, val body: StringResource)
+
+/** 示意图下面的一块提示: 「提示 · [title]」与一句 [body] */
+@Immutable
+internal data class TvGuideTip(val title: StringResource, val body: StringResource)
 
 /**
- * 第 2～6 步的版式 (标题与在哪找在页头): 左边一栏 —— 示意图 [mock] (照剩下的高缩放, [TvGuideMockStage])、提示 (「提示 · [tipTitle]」与 [tip]);
+ * 中间几步的版式 (标题与在哪找在页头): 左边一栏 —— 示意图 [mock] (照剩下的高缩放, [TvGuideMockStage])、提示 [tip] (null = 不写);
  * 右边几段说明 [sections] 与这一步能改的 [footer], 放不下时右边这一栏能滚 (焦点到哪滚到哪).
  */
 @Composable
-private fun TvGuideStepLayout(
+internal fun TvGuideStepLayout(
     mock: @Composable () -> Unit,
-    tipTitle: StringResource,
-    tip: StringResource,
+    tip: TvGuideTip?,
     sections: List<TvGuideSection>,
     footer: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -391,19 +464,21 @@ private fun TvGuideStepLayout(
         Column(Modifier.width(TV_GUIDE_LEFT_WIDTH).fillMaxHeight()) {
             // 示意图照剩下的高缩放, 提示紧跟在它下面
             TvGuideMockStage(Modifier.fillMaxWidth().weight(1f, fill = false)) { mock() }
-            Spacer(Modifier.height(12.dp))
-            Column(
-                Modifier.fillMaxWidth().background(scheme.secondaryContainer, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Lightbulb, null, Modifier.size(16.dp), tint = scheme.onSecondaryContainer)
-                    Text(
-                        stringResource(Lang.tv_subscribe_guide_tip, stringResource(tipTitle)),
-                        color = scheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge,
-                    )
+            if (tip != null) {
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier.fillMaxWidth().background(scheme.secondaryContainer, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Lightbulb, null, Modifier.size(16.dp), tint = scheme.onSecondaryContainer)
+                        Text(
+                            stringResource(Lang.tv_subscribe_guide_tip, stringResource(tip.title)),
+                            color = scheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    Text(tvGuideCalloutText(stringResource(tip.body)), color = scheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(tvGuideCalloutText(stringResource(tip)), color = scheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
             }
         }
         TvGuideScrollColumn(Modifier.weight(1f).fillMaxHeight()) {
@@ -436,7 +511,7 @@ private fun TvGuideScrollColumn(modifier: Modifier, content: @Composable ColumnS
 
 /** 右下那一块设置 (浅一档的底) */
 @Composable
-private fun TvGuideBox(content: @Composable ColumnScope.() -> Unit) {
+internal fun TvGuideBox(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -445,7 +520,7 @@ private fun TvGuideBox(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun TvGuideBoxTitle(text: String) {
+internal fun TvGuideBoxTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
 }
 
@@ -463,7 +538,7 @@ private fun TvGuideBindingChips(bindings: SubscriptionBindings, subscribe: Boole
 
 /** 开一个弹窗的按钮 (字后面「›」) */
 @Composable
-private fun TvGuideOpens(label: StringResource, onClick: () -> Unit) {
+internal fun TvGuideOpens(label: StringResource, onClick: () -> Unit) {
     TvSubscribeChip(stringResource(label), selected = false, role = TvSubscribeChipRole.OPENS, onClick = onClick)
 }
 
@@ -473,8 +548,7 @@ private fun TvGuideOpens(label: StringResource, onClick: () -> Unit) {
 private fun TvGuideAddStep(data: TvGuideData, actions: TvGuideActions) {
     TvGuideStepLayout(
         mock = { TvGuideSubscribeDialogMock(tvSubscribeReviewNoteOf(data.settings) ?: Lang.tv_subscribe_review_note) },
-        tipTitle = Lang.tv_subscribe_guide_add_tip_title,
-        tip = if (LocalTvTouchInputEnabled.current) Lang.tv_subscribe_guide_add_tip_touch else Lang.tv_subscribe_guide_add_tip,
+        tip = TvGuideTip(Lang.tv_subscribe_guide_add_tip_title, if (LocalTvTouchInputEnabled.current) Lang.tv_subscribe_guide_add_tip_touch else Lang.tv_subscribe_guide_add_tip),
         sections = listOf(
             // 同系列与新作通知一句话讲完 (对着示意图的 ①②), 不写小标题
             TvGuideSection(null, Lang.tv_subscribe_guide_add_series),
@@ -489,15 +563,27 @@ private fun TvGuideAddStep(data: TvGuideData, actions: TvGuideActions) {
             ),
         ),
     ) {
-        TvGuideBox {
-            TvGuideBoxTitle(stringResource(Lang.tv_subscribe_guide_bind_subscribe_label))
-            data.bindings?.let { TvGuideBindingChips(it, subscribe = true, data.local, actions) }
-            TvGuideNote(stringResource(Lang.tv_subscribe_guide_bind_subscribe_note))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvGuideOpens(Lang.settings_subscribe_import) { actions.overlay(TvGuideOverlay.IMPORT) }
-                TvGuideNote(stringResource(Lang.tv_subscribe_guide_import_note))
-            }
-        }
+        TvGuideSubscribeBindingBox(data, actions, Lang.tv_subscribe_guide_bind_subscribe_note)
+    }
+}
+
+/** 订阅作品那一步右下: 提示订阅的收藏状态 (多选胶囊, 下面一句 [note] 写改了收藏会怎样) 与「导入收藏 ›」 */
+@Composable
+internal fun TvGuideSubscribeBindingBox(data: TvGuideData, actions: TvGuideActions, note: StringResource) {
+    TvGuideBox {
+        TvGuideBoxTitle(stringResource(Lang.tv_subscribe_guide_bind_subscribe_label))
+        data.bindings?.let { TvGuideBindingChips(it, subscribe = true, data.local, actions) }
+        TvGuideNote(stringResource(note))
+        TvGuideImportRow(actions)
+    }
+}
+
+/** 「导入收藏 ›」与后面一句 */
+@Composable
+internal fun TvGuideImportRow(actions: TvGuideActions) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TvGuideOpens(Lang.settings_subscribe_import) { actions.overlay(TvGuideOverlay.IMPORT) }
+        TvGuideNote(stringResource(Lang.tv_subscribe_guide_import_note))
     }
 }
 
@@ -509,8 +595,11 @@ private fun TvGuideVersionsStep(data: TvGuideData) {
     val aired = data.settings.noDownloadNotice == NoDownloadNotice.AIRED
     TvGuideStepLayout(
         mock = { TvGuideVersionsNoticeMock() },
-        tipTitle = if (aired) Lang.tv_subscribe_guide_versions_online_tip_title_aired else Lang.tv_subscribe_guide_versions_online_tip_title,
-        tip = if (aired) Lang.tv_subscribe_guide_versions_online_tip_aired else Lang.tv_subscribe_guide_versions_online_tip,
+        tip = if (aired) {
+            TvGuideTip(Lang.tv_subscribe_guide_versions_online_tip_title_aired, Lang.tv_subscribe_guide_versions_online_tip_aired)
+        } else {
+            TvGuideTip(Lang.tv_subscribe_guide_versions_online_tip_title, Lang.tv_subscribe_guide_versions_online_tip)
+        },
         sections = listOfNotNull(
             TvGuideSection(
                 Lang.tv_subscribe_guide_versions_online_info_head,
@@ -526,8 +615,7 @@ private fun TvGuideVersionsStep(data: TvGuideData) {
 private fun TvGuideReviewStep(data: TvGuideData, actions: TvGuideActions) {
     TvGuideStepLayout(
         mock = { TvGuideReviewMock() },
-        tipTitle = Lang.tv_subscribe_guide_versions_download_tip_title,
-        tip = Lang.tv_subscribe_guide_versions_download_tip,
+        tip = TvGuideTip(Lang.tv_subscribe_guide_versions_download_tip_title, Lang.tv_subscribe_guide_versions_download_tip),
         sections = listOf(
             TvGuideSection(
                 Lang.tv_subscribe_guide_versions_download_auto_head,
@@ -579,19 +667,25 @@ private fun TvGuideUpdatesStep(data: TvGuideData, actions: TvGuideActions) {
     val touch = LocalTvTouchInputEnabled.current
     TvGuideStepLayout(
         mock = { TvGuideSubscriptionsPageMock(aired) },
-        tipTitle = Lang.tv_subscribe_guide_updates_online_tip_title,
-        tip = when {
-            aired && touch -> Lang.tv_subscribe_guide_updates_online_tip_aired_touch
-            aired -> Lang.tv_subscribe_guide_updates_online_tip_aired
-            touch -> Lang.tv_subscribe_guide_updates_online_tip_touch
-            else -> Lang.tv_subscribe_guide_updates_online_tip
-        },
+        tip = TvGuideTip(
+            Lang.tv_subscribe_guide_updates_online_tip_title,
+            when {
+                aired && touch -> Lang.tv_subscribe_guide_updates_online_tip_aired_touch
+                aired -> Lang.tv_subscribe_guide_updates_online_tip_aired
+                touch -> Lang.tv_subscribe_guide_updates_online_tip_touch
+                else -> Lang.tv_subscribe_guide_updates_online_tip
+            },
+        ),
         sections = listOf(
             TvGuideSection(
                 Lang.tv_subscribe_guide_updates_online_page_head,
                 if (aired) Lang.tv_subscribe_guide_updates_online_page_aired else Lang.tv_subscribe_guide_updates_online_page,
             ),
-            TvGuideSection(Lang.tv_subscribe_guide_updates_online_when_head, Lang.tv_subscribe_guide_updates_online_when),
+            // 「播出后」每集播出就通知, 不要求看完前面的剧集
+            TvGuideSection(
+                Lang.tv_subscribe_guide_updates_online_when_head,
+                if (aired) Lang.tv_subscribe_guide_updates_online_when_aired else Lang.tv_subscribe_guide_updates_online_when,
+            ),
         ),
     ) {
         TvGuideBox {
@@ -613,8 +707,7 @@ private fun TvGuideUpdatesStep(data: TvGuideData, actions: TvGuideActions) {
 private fun TvGuideDownloadsStep(data: TvGuideData, actions: TvGuideActions) {
     TvGuideStepLayout(
         mock = { TvGuideSubscriptionDetailsMock() },
-        tipTitle = Lang.tv_subscribe_guide_updates_download_tip_title,
-        tip = if (LocalTvTouchInputEnabled.current) Lang.tv_subscribe_guide_updates_download_tip_touch else Lang.tv_subscribe_guide_updates_download_tip,
+        tip = TvGuideTip(Lang.tv_subscribe_guide_updates_download_tip_title, if (LocalTvTouchInputEnabled.current) Lang.tv_subscribe_guide_updates_download_tip_touch else Lang.tv_subscribe_guide_updates_download_tip),
         sections = listOf(
             TvGuideSection(Lang.tv_subscribe_guide_updates_download_progress_head, Lang.tv_subscribe_guide_updates_download_progress),
             TvGuideSection(Lang.tv_subscribe_guide_updates_download_behind_head, Lang.tv_subscribe_guide_updates_download_behind),
@@ -642,8 +735,11 @@ private fun TvGuideDownloadsStep(data: TvGuideData, actions: TvGuideActions) {
 private fun TvGuideIssuesStep(download: Boolean, actions: TvGuideActions) {
     TvGuideStepLayout(
         mock = { TvGuideLateNoticeMock(download) },
-        tipTitle = if (download) Lang.tv_subscribe_guide_issues_download_tip_title else Lang.tv_subscribe_guide_issues_online_tip_title,
-        tip = if (download) Lang.tv_subscribe_guide_issues_download_tip else Lang.tv_subscribe_guide_issues_online_tip,
+        tip = if (download) {
+            TvGuideTip(Lang.tv_subscribe_guide_issues_download_tip_title, Lang.tv_subscribe_guide_issues_download_tip)
+        } else {
+            TvGuideTip(Lang.tv_subscribe_guide_issues_online_tip_title, Lang.tv_subscribe_guide_issues_online_tip)
+        },
         sections = if (download) {
             listOf(
                 TvGuideSection(Lang.tv_subscribe_guide_issues_download_auto_head, Lang.tv_subscribe_guide_issues_download_auto),
@@ -670,8 +766,7 @@ private fun TvGuideIssuesStep(download: Boolean, actions: TvGuideActions) {
 private fun TvGuideUnsubscribeStep(data: TvGuideData, actions: TvGuideActions) {
     TvGuideStepLayout(
         mock = { TvGuideUnsubscribeMock() },
-        tipTitle = Lang.tv_subscribe_guide_unsubscribe_tip_title,
-        tip = if (LocalTvTouchInputEnabled.current) Lang.tv_subscribe_guide_unsubscribe_tip_touch else Lang.tv_subscribe_guide_unsubscribe_tip,
+        tip = TvGuideTip(Lang.tv_subscribe_guide_unsubscribe_tip_title, if (LocalTvTouchInputEnabled.current) Lang.tv_subscribe_guide_unsubscribe_tip_touch else Lang.tv_subscribe_guide_unsubscribe_tip),
         sections = listOf(TvGuideSection(Lang.tv_subscribe_guide_unsubscribe_after_head, Lang.tv_subscribe_guide_unsubscribe_after)),
     ) {
         TvGuideBox {
@@ -691,8 +786,63 @@ private fun TvGuideUnsubscribeStep(data: TvGuideData, actions: TvGuideActions) {
  */
 @Composable
 private fun TvGuideDoneStep(data: TvGuideData, download: Boolean, actions: TvGuideActions) {
-    val scheme = MaterialTheme.colorScheme
     val settings = data.settings
+    // 平板模式 (触屏) 没有确定键: 第 1、3 条换成点按的说法. 第 2–4 条跟着右边的设置换: 只在线播放选了「播出后」写播出后通知、不查版本、不提醒更新延迟;
+    // 需要自动下载选了「开始下载时」写开始下载就通知
+    val touch = LocalTvTouchInputEnabled.current
+    // 两类作品默认都不下载、选了「播出后」(两条路线都看此刻的设置, 见 tvSubscribeNewAiredOnly)
+    val aired = tvSubscribeNewAiredOnly(settings) == true
+    val started = download && settings.newEpisodeNoticeTiming == NewEpisodeNoticeTiming.DOWNLOAD_STARTED
+    val steps = listOf(
+        if (touch) Lang.tv_subscribe_guide_done_step1_touch else Lang.tv_subscribe_guide_done_step1,
+        if (aired) Lang.tv_subscribe_guide_done_step2_aired else Lang.tv_subscribe_guide_done_step2,
+        when {
+            aired -> Lang.tv_subscribe_guide_done_step3_aired
+            started -> Lang.tv_subscribe_guide_done_step3_started
+            touch -> Lang.tv_subscribe_guide_done_step3_touch
+            else -> Lang.tv_subscribe_guide_done_step3
+        },
+        if (aired) Lang.tv_subscribe_guide_done_step4_aired else Lang.tv_subscribe_guide_done_step4,
+    )
+    TvGuideDoneLayout(steps, extra = Lang.tv_subscribe_guide_done_new_works, footer = { TvGuideNote(stringResource(Lang.tv_subscribe_guide_done_note)) }) {
+        for (finished in listOf(false, true)) {
+            TvGuideChoiceRow(
+                stringResource(subscribeDefaultClassLabel(finished)), subscribeDownloadModes, settings.defaults.of(finished),
+                label = { stringResource(subscribeDownloadModeLabel(it)) },
+            ) { mode -> actions.defaultMode(finished, mode) }
+        }
+        if (download) {
+            TvGuideSettingRow(
+                stringResource(Lang.tv_subscribe_guide_done_download_prefs),
+                data.downloadMedia?.let { tvGuidePrefsSummary(it) }.orEmpty(),
+            ) { actions.overlay(TvGuideOverlay.PREFS) }
+            TvGuideChoiceRow(
+                stringResource(Lang.settings_subscribe_new_episode_notice_timing), NewEpisodeNoticeTiming.entries, settings.newEpisodeNoticeTiming,
+                label = { stringResource(subscribeNoticeTimingLabel(it)) },
+            ) { timing -> actions.noticeTiming(timing) }
+        } else {
+            TvGuideChoiceRow(
+                stringResource(Lang.settings_subscribe_no_download_notice), NoDownloadNotice.entries, settings.noDownloadNotice,
+                label = { stringResource(subscribeNoDownloadNoticeLabel(it)) },
+            ) { notice -> actions.noDownloadNotice(notice) }
+        }
+        TvGuideSettingRow(stringResource(Lang.settings_subscribe_late_wait), tvGuideLateWaitSummary(settings)) { actions.overlay(TvGuideOverlay.LATE_WAIT) }
+        TvGuideBindingRows(data, actions)
+    }
+}
+
+/**
+ * 最后一步的版式: 左边「订阅一部作品的流程」小结 [summary] (一条一个序号; [extra] 不为 null 时最后多一条「+」), 右边设置各一行 [rows]
+ * (垫一块底, 放不下时能滚), 下面 [footer].
+ */
+@Composable
+internal fun TvGuideDoneLayout(
+    summary: List<StringResource>,
+    extra: StringResource?,
+    footer: @Composable ColumnScope.() -> Unit,
+    rows: @Composable ColumnScope.() -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(TV_GUIDE_COLUMN_GAP)) {
         // 左边小结: 电视上撑满一栏高; 平板 (触屏) 照内容高, 不然下面空一大截
         val summaryHeight = if (LocalTvTouchInputEnabled.current) Modifier else Modifier.fillMaxHeight()
@@ -701,60 +851,25 @@ private fun TvGuideDoneStep(data: TvGuideData, download: Boolean, actions: TvGui
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(Lang.tv_subscribe_guide_done_summary_head), style = MaterialTheme.typography.titleMedium)
-            // 平板模式 (触屏) 没有确定键: 第 1、3 条换成点按的说法. 第 2–4 条跟着右边的设置换: 只在线播放选了「播出后」写播出后通知、不查版本、不提醒更新延迟;
-            // 需要自动下载选了「开始下载时」写开始下载就通知
-            val touch = LocalTvTouchInputEnabled.current
-            // 两类作品默认都不下载、选了「播出后」(两条路线都看此刻的设置, 见 tvSubscribeNewAiredOnly)
-            val aired = tvSubscribeNewAiredOnly(settings) == true
-            val started = download && settings.newEpisodeNoticeTiming == NewEpisodeNoticeTiming.DOWNLOAD_STARTED
-            val steps = listOf(
-                if (touch) Lang.tv_subscribe_guide_done_step1_touch else Lang.tv_subscribe_guide_done_step1,
-                if (aired) Lang.tv_subscribe_guide_done_step2_aired else Lang.tv_subscribe_guide_done_step2,
-                when {
-                    aired -> Lang.tv_subscribe_guide_done_step3_aired
-                    started -> Lang.tv_subscribe_guide_done_step3_started
-                    touch -> Lang.tv_subscribe_guide_done_step3_touch
-                    else -> Lang.tv_subscribe_guide_done_step3
-                },
-                if (aired) Lang.tv_subscribe_guide_done_step4_aired else Lang.tv_subscribe_guide_done_step4,
-            )
-            steps.forEachIndexed { index, text -> TvGuideSummaryLine((index + 1).toString(), stringResource(text), scheme.primary, scheme.onPrimary) }
-            TvGuideSummaryLine("+", stringResource(Lang.tv_subscribe_guide_done_new_works), scheme.outline, scheme.surface)
+            summary.forEachIndexed { index, text -> TvGuideSummaryLine((index + 1).toString(), stringResource(text), scheme.primary, scheme.onPrimary) }
+            extra?.let { TvGuideSummaryLine("+", stringResource(it), scheme.outline, scheme.surface) }
         }
         TvGuideScrollColumn(Modifier.weight(1f).fillMaxHeight()) {
             // 底色比下拉菜单 (surfaceContainerHigh, 不画阴影) 暗一档: 同色时菜单与这一块融成一片, 菜单项像直接压在各行上
-            Column(Modifier.fillMaxWidth().background(scheme.surfaceContainer, RoundedCornerShape(10.dp)).padding(4.dp)) {
-                for (finished in listOf(false, true)) {
-                    TvGuideChoiceRow(
-                        stringResource(subscribeDefaultClassLabel(finished)), subscribeDownloadModes, settings.defaults.of(finished),
-                        label = { stringResource(subscribeDownloadModeLabel(it)) },
-                    ) { mode -> actions.defaultMode(finished, mode) }
-                }
-                if (download) {
-                    TvGuideSettingRow(
-                        stringResource(Lang.tv_subscribe_guide_done_download_prefs),
-                        data.downloadMedia?.let { tvGuidePrefsSummary(it) }.orEmpty(),
-                    ) { actions.overlay(TvGuideOverlay.PREFS) }
-                    TvGuideChoiceRow(
-                        stringResource(Lang.settings_subscribe_new_episode_notice_timing), NewEpisodeNoticeTiming.entries, settings.newEpisodeNoticeTiming,
-                        label = { stringResource(subscribeNoticeTimingLabel(it)) },
-                    ) { timing -> actions.noticeTiming(timing) }
-                } else {
-                    TvGuideChoiceRow(
-                        stringResource(Lang.settings_subscribe_no_download_notice), NoDownloadNotice.entries, settings.noDownloadNotice,
-                        label = { stringResource(subscribeNoDownloadNoticeLabel(it)) },
-                    ) { notice -> actions.noDownloadNotice(notice) }
-                }
-                TvGuideSettingRow(stringResource(Lang.settings_subscribe_late_wait), tvGuideLateWaitSummary(settings)) { actions.overlay(TvGuideOverlay.LATE_WAIT) }
-                for (subscribe in listOf(true, false)) {
-                    TvGuideSettingRow(
-                        stringResource(if (subscribe) Lang.settings_subscribe_bind_subscribe else Lang.settings_subscribe_bind_unsubscribe),
-                        data.bindings?.let { tvGuideBindingSummary(it, subscribe, data.local) }.orEmpty(),
-                    ) { actions.overlay(if (subscribe) TvGuideOverlay.BIND_SUBSCRIBE else TvGuideOverlay.BIND_UNSUBSCRIBE) }
-                }
-            }
-            TvGuideNote(stringResource(Lang.tv_subscribe_guide_done_note))
+            Column(Modifier.fillMaxWidth().background(scheme.surfaceContainer, RoundedCornerShape(10.dp)).padding(4.dp), content = rows)
+            footer()
         }
+    }
+}
+
+/** 最后一步两张收藏状态清单各一行 (行尾写勾着的, 按确定开勾选弹窗) */
+@Composable
+internal fun TvGuideBindingRows(data: TvGuideData, actions: TvGuideActions) {
+    for (subscribe in listOf(true, false)) {
+        TvGuideSettingRow(
+            stringResource(if (subscribe) Lang.settings_subscribe_bind_subscribe else Lang.settings_subscribe_bind_unsubscribe),
+            data.bindings?.let { tvGuideBindingSummary(it, subscribe, data.local) }.orEmpty(),
+        ) { actions.overlay(if (subscribe) TvGuideOverlay.BIND_SUBSCRIBE else TvGuideOverlay.BIND_UNSUBSCRIBE) }
     }
 }
 
@@ -850,6 +965,10 @@ private val TV_GUIDE_COLUMN_GAP: Dp = 40.dp
 
 /** 第 1 步路线卡之间 */
 private val TV_GUIDE_CARD_GAP: Dp = 16.dp
+
+/** 路线卡名字那一行多高 (同图标), 右边给打勾留多宽 */
+private val TV_GUIDE_CARD_TITLE_HEIGHT: Dp = 28.dp
+private val TV_GUIDE_CARD_CHECK_SPACE: Dp = 26.dp
 
 /** 右边一栏放不下时底边渐隐多高 */
 private val TV_GUIDE_FADE_HEIGHT: Dp = 28.dp

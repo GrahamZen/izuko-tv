@@ -287,6 +287,9 @@ class TvNativeGridView(
 
     private val scrollSpeed = TvNativeScrollSpeed().also { addOnScrollListener(it) }
 
+    // 墙不动的 hero 态 ([heroKeys]) 里卡片墙淡没了, 手指点不着、拖不动 (点到藏着的卡会把 hero 换成那一部); 页面自己的左右滑照常 (在网格页上判)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = if (heroKeys) false else super.dispatchTouchEvent(ev)
+
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         // 网格还在滚时按下去先停住; 滑得慢时这一下交给卡片, 甩得快时只停住 (见 stopScrollOnTouchDown)
         val caught = touchFree && stopScrollOnTouchDown(e, scrollSpeed)

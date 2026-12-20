@@ -40,6 +40,7 @@ import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTestHost
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_subscribe_mode_auto
+import me.him188.ani.app.ui.lang.settings_subscribe_style_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_next
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_download
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online
@@ -57,6 +58,7 @@ import kotlin.test.assertTrue
  */
 class TvSubscribeOnboardingFocusTest {
     private val host = TvNativeTestHost()
+    private val airedLabel = runBlocking { getString(Lang.settings_subscribe_style_aired) }
     private val onlineLabel = runBlocking { getString(Lang.tv_subscribe_guide_route_online) }
     private val downloadLabel = runBlocking { getString(Lang.tv_subscribe_guide_route_download) }
     private val autoLabel = runBlocking { getString(Lang.settings_subscribe_mode_auto) }
@@ -96,6 +98,14 @@ class TvSubscribeOnboardingFocusTest {
     }
 
     @Test
+    fun `the basic subscription opens the guide on the airing alerts card`() {
+        showGuide(SubscribeDefaults(), advanced = false)
+        host.waitUntil("一打开焦点在「$airedLabel」卡上 (现在在 ${host.onMain { focusedOnMain() }})", timeoutMillis = 5000) {
+            focusedOnMain()?.contains(airedLabel) == true
+        }
+    }
+
+    @Test
     fun `moving down from the download card reaches its default download modes`() {
         showGuide(SubscribeDefaults(airing = DownloadMode.AUTO))
         host.waitUntil("一打开焦点在「$downloadLabel」卡上 (现在在 ${host.onMain { focusedOnMain() }})", timeoutMillis = 5000) {
@@ -131,8 +141,9 @@ class TvSubscribeOnboardingFocusTest {
         assertEquals(listOf(TvSubscribeGuideStep.START, TvSubscribeGuideStep.ADD, TvSubscribeGuideStep.START), steps.distinctConsecutive())
     }
 
-    /** 在弹窗窗口里画引导页 (默认下载方式 [defaults]), 换步照按钮与返回键; 返回走过的每一步 (主线程上记) */
-    private fun showGuide(defaults: SubscribeDefaults): List<TvSubscribeGuideStep> {
+    /** 在弹窗窗口里画引导页 (默认下载方式 [defaults], 订阅方式 [advanced]), 换步照按钮与返回键; 返回走过的每一步 (主线程上记) */
+    private fun showGuide(defaults: SubscribeDefaults, advanced: Boolean = true): List<TvSubscribeGuideStep> {
+        val settings = SubscriptionSettings(defaults = defaults, advanced = advanced)
         val steps = mutableListOf<TvSubscribeGuideStep>()
         host.onMain {
             val compose = ComposeView(host.activity)
@@ -140,7 +151,7 @@ class TvSubscribeOnboardingFocusTest {
             compose.setContent {
                 CompositionLocalProvider(LocalThemeSettings provides ThemeSettings.Default) {
                     var step by remember { mutableStateOf(TvSubscribeGuideStep.START) }
-                    var picked by remember { mutableStateOf(tvSubscribeGuideRouteOf(defaults)) }
+                    var picked by remember { mutableStateOf(tvSubscribeGuideRouteOf(settings)) }
                     steps += step
                     val actions = object : TvGuideActions {
                         override fun route(route: TvSubscribeGuideRoute) {
@@ -154,16 +165,16 @@ class TvSubscribeOnboardingFocusTest {
                         override fun overlay(overlay: TvGuideOverlay) {}
                         override fun skip() {}
                         override fun previous() {
-                            step.previous()?.let { step = it }
+                            picked.previous(step)?.let { step = it }
                         }
 
                         override fun primary() {
-                            step.next()?.let { step = it }
+                            picked.next(step)?.let { step = it }
                         }
                     }
                     Dialog(onDismissRequest = actions::previous, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                        val data = TvGuideData(SubscriptionSettings(defaults = defaults), SubscriptionBindings(), TvSubscribeMediaPrefs(), local = false)
-                        TvSubscribeGuidePage(data, step, picked, tvSubscribeGuideRoutes(TvSubscribeOnboardingEntry.VISIT), actions)
+                        val data = TvGuideData(settings, SubscriptionBindings(), TvSubscribeMediaPrefs(), local = false)
+                        TvSubscribeGuidePage(data, step, picked, actions)
                     }
                 }
             }

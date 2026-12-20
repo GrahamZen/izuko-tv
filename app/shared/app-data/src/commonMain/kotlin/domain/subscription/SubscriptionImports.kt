@@ -68,7 +68,7 @@ internal class SubscriptionImports(
             state.withDevice { device ->
                 val queued = device.imports.mapTo(HashSet()) { it.subjectId }
                 val added = subjectIds.distinct().filter { it !in state.subjects && it !in queued }.map {
-                    PendingImport(it, origin, now, profileId, device.settings.defaults, device.settings.downloadWatched)
+                    PendingImport(it, origin, now, profileId, device.settings.applied().defaults, device.settings.downloadWatched)
                 }
                 if (added.isEmpty()) device else device.copy(imports = device.imports + added)
             }

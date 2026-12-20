@@ -29,6 +29,7 @@ import me.him188.ani.app.domain.subscription.SubscriptionCoordinatorRecords
 import me.him188.ani.app.domain.subscription.SubscriptionOrigin
 import me.him188.ani.app.domain.subscription.SubscriptionRecordStore
 import me.him188.ani.app.domain.subscription.SubscriptionStoreState
+import me.him188.ani.app.domain.subscription.SubscriptionSettings
 import me.him188.ani.app.domain.subscription.TestRecordFiles
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
@@ -92,6 +93,7 @@ class DownloadSwitchRepickTest {
         files.deviceFile.saved = SubscriptionStoreState(
             subjects = mapOf(1 to Subscription(createdAt, download = switch)),
             selections = mapOf(1 to SubjectSelection(SubscribedVersion(createdAtMillis = createdAt))),
+            settings = SubscriptionSettings(advanced = true),
         )
         val store = files.store(1) { testScheduler.currentTime }
         val airing = SubscriptionAiring({ ids -> ids.associateWith { AiringState.AIRING } }, { null }, { testScheduler.currentTime })

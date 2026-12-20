@@ -73,7 +73,7 @@
 | `fixedAnchor` / `anchorRingStyle` | 钉死锚点版式 (探索页「固定焦点」) 与固定聚焦框的样子; `fixedAnchor` 在有行之前设, 之后不改 |
 | `headerIdleAlpha` | 焦点不在那一组时组标题的不透明度 |
 | `hideRowsBelowInHero` | hero 态里聚焦行下面的项也跟着淡没 (下面要让给扩展时开; 网格那边对应的是 `heroPosterTopPx`) |
-| `touchInput` | 触屏设备 (平板装 TV 包) 才为 true: hero 态里点空白退回卡片墙 |
+| `touchInput` | 触屏设备 (平板装 TV 包) 才为 true: hero 态里点空白退回卡片墙; 墙不动的 hero 态里点海报、可点视图以外的地方交给页面 (`onHeroDismissTap`), 左右滑先 `flipHero` |
 | `dark` / `fadeColor` / `wallColor` / `treatmentFor` | 深色主题 (决定压不压黑)、背景图遮罩色、卡片墙底色 (开了 `heroBlur` 才用)、背景图遮罩 (参数 `mode` 0 = 轮播、1 = 聚焦卡, 基类恒按 1 取) |
 | `composeRoot` / `backdropNavigating` | Compose 根视图 (放大转场的框按它的坐标登记); 此刻在不在导航 (滚动 / 方向键按住, 剧照升档等它为 false) |
 
@@ -206,7 +206,8 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
 - 换内容那一刻焦点还在换下去的那份上: 先停放在本视图自己身上, 新那份的卡拿到焦点解除。停放期间方向键与确认键吞掉; 按上、或停放超过 `TV_TRANSIT_PARK_KEY_GRACE_MILLIS` 后新按下的方向键交给 `onTopRowUp`。
 - 滑动途中两份各在自己那一屏宽里画 (`clipBounds` 车道)。
 - 监听 `TvNativeGridPageListener` (继承 `TvNativeGridListener`: `onFocused` / `onClick` / `onLongPress` / `onTopRowUp` / `onRowEdge` / `onHeroVerticalKey`), 另有 `onHeroActiveChanged`、`onToneChanged`、
-  `onScrollingChanged`、`onGridFocusChanged`、`onFocusParkedChanged`、`onWallOpeningChanged`、`onWallOpened`、`onWallFade`、`onContentScrolled`。
+  `onScrollingChanged`、`onGridFocusChanged`、`onFocusParkedChanged`、`onWallOpeningChanged`、`onWallOpened`、`onWallFade`、`onContentScrolled`、`onFocusedGridEmptied`
+  (持焦的那份被摘空: 最后一张卡没了、没有前一张可交, 多是长按菜单、确认弹窗开着时拿掉的; 拿掉的不是最后一张时 RecyclerView 把焦点交给前一张; 焦点已在网格外不报)。
 
 `TvNativeGridPageHost` (Compose, 两个入口: 分页 `LazyPagingItems` / 现成列表) 建视图、把 `TvGridFocusState` 的送焦请求转给原生 (`NativeSendFocusEffect`)、
 接长按菜单锚点、恢复 hero 态、接整屏背景与点开、标题交接。页面给 `TvNativeGridPageState` (`rememberTvNativeGridPageState()`, 跨导航存 hero 态、各份网格位置、点开那张)
@@ -289,7 +290,7 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
 ### 进出
 
 - 进: 卡片墙上按确定 (`heroEnabled` 时视图自己进, 不回调); 钉死锚点版式焦点一落到卡上就进; `restore(heroActive = true)` 直接到位。
-- 出: 页面的返回键调 `setHeroActive(false)`; `heroEnabled` 设 false; 探索页焦点回到轮播按钮; 触屏 hero 态里点空白处。
+- 出: 页面的返回键调 `setHeroActive(false)`; `heroEnabled` 设 false; 探索页焦点回到轮播按钮; 触屏 hero 态里点空白处 (墙不动的 hero 态由页面退, 见 `onHeroDismissTap`)。
 - 进出时报 `onHeroActiveChanged` (`restore` 不报)。停位换成 hero 线 / 视口正中, 按 `TvScrollSpring.Far` 滚。不是钉死锚点版式时同时开关聚光 (`TvNativeFocusCues.setSpotlight`)。
 
 ### 时间线
@@ -344,6 +345,10 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
 - 点开: hero 态里按确定 → 按住这张的聚焦态 → 背景此刻是这张卡的、能变清晰 (目标 `sharp`、条目对得上、没在压暗) 就 `TvNativeWallFocus.open`:
   卡片、背景图、hero 文字里标题以外的几行淡没 (`TV_WALL_BACKDROP_CARDS_MILLIS`), 背景变清晰 (`TV_WALL_BACKDROP_SHARPEN_MILLIS`), 到位报 `onWallOpened`, 再 `onCardClick`。
   清晰图最多等 `TV_WALL_BACKDROP_OPEN_WAIT_MILLIS`, 等不到就直接进。对不上就当场 `onCardClick`。点开途中方向键与确认键吞掉。
+- 平板的详情页没有首屏大图 (`TvHeroZoomHandoff.detailsHasHero` 为假), 对焦到清晰图接不上, 点开不对焦直接进; 墙不动的 hero 态 (订阅详情, `heroPosterTop`) 除外:
+  宿主给整屏背景设 `focusBlur` = 平板详情页那一档, 对焦的终点换成这一档模糊 (清晰层照它解, 压暗同详情页那一层, 不登记放大、不取色), 到位再进, 详情页第一帧接着铺同一张;
+  返回时 `restoreWallOpen` 先铺回这一档再倒放。整屏铺满的换了一档 (对焦到位 / 倒放回来) 经 `onLevelShown` 记成平板模式此刻铺着的那一张 (`tvTouchBlurredBackdropShown`),
+  接着进的详情页、播放页从这一档接。
 - Compose 侧 `TvNativeWallOpenEffects(view, opened, opening, left, markLeft, clear)`: 点开途中按返回取消; 进了详情页、回到前台且缩回结束后倒放 (`endWallOpen`);
   页面重建时先 `restoreWallOpen`。点开的记录由页面跨重建保存。
 - 放大转场: 铺着模糊背景时从整屏清晰图起 (背景图 `zoomSource = false`), 否则从背景图起。标题交接: 页面按 `heroText.onShownSubjectChanged` 报的条目观察 `TvHeroZoomHandoff`,
@@ -474,7 +479,8 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
 
 - 标签栏、新进 / 返回本页的落点、行缘换格、返回分层、播放键与追番页是同一套骨架 (`ui/subject/collection/TvTabWallPage.kt`, 页面只给五格、卡片、标签上的字与几样开关:
   `hideTabsInHero` 订阅详情里标签栏跟着卡片墙淡, `confirmPlays = false` 卡上按确定恒进订阅详情, `heroLanding` 返回本页时订阅详情里落按钮; 返回本页重新组合时 hero 第一帧就是要恢复焦点的那张, 不等网格建好、焦点落到卡上报回来); 每格一份网格 (`gridKey` = 格的序号, 换格时水平滑过),
-  旁边那一格是空的, 骨架的判空取消让焦点落在它的标签上 (空网格的送焦请求等不来卡)。
+  旁边那一格是空的, 骨架的判空取消让焦点落在它的标签上 (空网格的送焦请求等不来卡); 这一格最后一张在长按菜单、确认弹窗开着时没了 (取消订阅、关了新作通知),
+  网格报 `onFocusedGridEmptied`, 焦点落回选中的标签 (不然弹窗一关焦点悬空, 遥控器按什么都没反应)。
 - 单独一页的订阅详情 (收藏菜单的「订阅详情」进, `TvSubscriptionDetailPage`) 用同一套骨架与同一个订阅详情扩展: 墙上只有那一部, `heroOnly` 让海报墙一建好就在 hero 态
   (`rememberTvNativeGridPageState(heroActive = true)`, 进页照「从别的页返回、恢复 hero 态」那条路落焦点), hero 态里按返回离开这一页而不回卡片墙。
 - 网格就是追番页的那套 (`TvNativeGridPageHost` 现成列表入口, 几何取 `tvCollectionWallLayout()`, 只把 hero 线改成卡片顶到页面顶留白处; `countBadge` 画没看几集), 下面的列表是扩展

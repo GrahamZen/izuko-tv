@@ -50,7 +50,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_versions_edit_prefs
  * - 「更改版本偏好」;
  * - 只有没有能查的集的几部时 (挑版本、改偏好都没用) 只有「查看详情」: 开右栏第一部的详情页 (看 Bangumi 上的条目; 打开时也照常刷新它的分集).
  * 看过不去掉; 一部有了用的那一路 (后台之后查到、用户指定了一个) 时从这里拿掉、进「已查到版本」, 都拿掉了这一条消失; 取消订阅的拿掉.
- * 「订阅」总开关关着时不列 (来源给空的). 控制台上没有这几个弹窗, 在电视上打开.
+ * 基础订阅里不列 (来源给空的). 控制台上没有这几个弹窗, 在电视上打开.
  */
 internal object TvSubscribeMissingNotice : TvNoticeKind {
     override val id: String = "subscription.missing"

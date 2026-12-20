@@ -525,11 +525,13 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 面板打开时才现算的话, 数据晚到就会把落点挪走 —— 见 TvUpNextStore 的文档
         LaunchedEffect(Unit) { TvUpNextStore.run() }
         TvKeyLongPressHandler(playLongPress) { performLongPress(playLongPressAction) }
-        // 首次启动引导的登录那一步: 盖在主页上, 做完 (登录或跳过) 才算引导做完; 返回 = 回到检测网络那一页
+        // 首次启动引导的登录那一步: 盖在主页上, 做完 (登录或跳过) 才算引导做完; 返回 = 回到检测网络那一页.
+        // 做完接订阅的引导 (它盖上了这一层才撤)
         TvOnboardingLoginHost(
             onFinished = { TvOnboardingGate.markDone(appContext) },
             onBack = { aniNavigator.navigate(NavRoutes.TvOnboarding) },
             onNewUserFinished = { rootScope.launch { profileManager.finishPendingLogin() } },
+            next = { subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) } },
         )
         // 选人页 (启动时或设置账号页里的「切换用户」打开)
         TvUserProfilePickerHost(aniNavigator)
@@ -569,6 +571,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 这次启动走了引导页也不弹 —— 引导的登录那一步刚给过同一个码; 先选人或新用户先登录时同理;
         // 应用为换人 / 改成本地用户自己重启进来的也不弹 —— 那不是用户打开应用
         // 进应用时的几层一个关了下一个出 (docs/contributing/code/notices.md 规则 5): 本版新功能页 (更新后第一次打开) →
+        // 订阅的引导 (本版新功能关掉时接上的; 首次引导里改成本地用户、重启过来的这时接上) →
         // 控制台二维码弹窗 → 有没看过的通知就在右下角弹通知气泡 (TvNotices.startBubbles, 由 TvNoticeHost 弹)
         LaunchedEffect(Unit) {
             TvWhatsNew.prepare(appContext, onboardingPending)
@@ -576,6 +579,11 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
             if (startupLogo != null) snapshotFlow { startupLogo.visible }.first { !it }
             // 冷启动进首页时启动页撤之前已经决定过, 这里拿同一个结果; 先选人的这时才决定. 盖了就等它关掉
             if (TvWhatsNew.showOnLaunch(appContext, whatsNewAllowed)) TvWhatsNew.launchContent.first { it == null }
+            // 首次引导走完而订阅的引导还没接上 (见 TvOnboardingGate.subscribeGuideDue): 这时接上
+            if (!onboardingPending && TvOnboardingGate.subscribeGuideDue(appContext)) {
+                subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) }
+            }
+            subscribeFlow.awaitOnboardingClosed()
             TvRemoteControl.showDialogOnLaunch {
                 !onboardingPending && !pickerOnLaunch && !newUserLoginPending && !profileRestart &&
                         runCatching { aniNavigator.backStack.lastOrNull() }.getOrNull() is NavRoutes.Main

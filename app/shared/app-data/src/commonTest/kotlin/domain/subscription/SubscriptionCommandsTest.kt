@@ -407,6 +407,38 @@ class SubscriptionCommandsTest {
         assertFalse(tv.entry(1).autoDownload)
     }
 
+    // 验收 A244、A252: 基础订阅 (新装) 一按就订, 不下载; 存着的「自动下载」不照
+    @Test
+    fun `A244 the basic subscription subscribes without a download whatever the stored defaults say`() = runTest {
+        val tv = tv()
+        tv.commands.updateSettings { it.copy(advanced = false, defaults = it.defaults.with(false, DownloadMode.AUTO)) }
+        aired = mapOf(2 to listOf(21 to false, 22 to false))
+        val result = tv.commands.subscribe(2, User)
+        assertTrue(result.subscribed)
+        assertFalse(result.downloading)
+        assertFalse(tv.entry(2).autoDownload)
+        assertTrue(tv.entry(2).episodes.isEmpty())
+        assertEquals(DownloadMode.AUTO, files.device().settings.defaults.airing, "存着的值不改 (B0.9)")
+    }
+
+    // 验收 A250、A251: 切到基础时打开了自动下载的照 O4 关掉; 切回高级订阅都不动
+    @Test
+    fun `A250 switching to the basic subscription turns off the automatic downloads in the same write`() = runTest {
+        val tv = tv()
+        tv.commands.updateDefaults { it.with(false, DownloadMode.AUTO) }
+        aired = mapOf(2 to listOf(21 to false), 3 to listOf(31 to false))
+        tv.commands.subscribe(2, User)
+        tv.commands.subscribe(3, User)
+        assertEquals(2, tv.commands.autoDownloadingCount())
+        assertTrue(tv.commands.setAdvanced(false))
+        assertFalse(tv.entry(2).autoDownload)
+        assertFalse(tv.entry(3).autoDownload)
+        assertTrue(tv.entry(2).episodes.values.none { it.state == EpisodeState.WANT }, "还没下好的不再下")
+        assertEquals(false, files.device().settings.advanced)
+        assertTrue(tv.commands.setAdvanced(true))
+        assertFalse(tv.entry(2).autoDownload, "切回高级订阅不动订阅")
+    }
+
     @Test
     fun `A51 downloading the watched episodes too marks them wanted as well`() = runTest {
         val tv = tv()
@@ -1371,7 +1403,6 @@ class SubscriptionCommandsTest {
         aired = mapOf(2 to listOf(21 to false, 22 to false))
         tv.commands.subscribe(2, User)
         tv.commands.setDownload(2, DownloadChoice.Auto(chosen = setOf(21), unchosen = setOf(22)), User)
-        tv.commands.updateSettings { it.copy(enabled = false) }
         tv.decide(2)
         val downloading = tv.disk.copy(2, 21, owner2)
         assertTrue(tv.commands.save(2, VersionChoice.Pinned(lineage("b"), "group b"), null, User))
@@ -1384,7 +1415,6 @@ class SubscriptionCommandsTest {
         assertNull(entry.subscription.episode(22).state)
         assertTrue(downloading in tv.disk.cacheIds())
         assertNull(entry.news, "保存算看过")
-        assertFalse(tv.reads.settings().enabled, "没动下载就不开订阅总开关")
     }
 
     @Test
@@ -1528,15 +1558,6 @@ class SubscriptionCommandsTest {
     }
 
     @Test
-    fun `new works are not found while subscriptions are off and are found once they are on again`() = runTest {
-        val a = tv(A)
-        a.commands.updateSettings { it.copy(enabled = false) }
-        assertEquals(emptyList(), a.findNewWorks(3))
-        a.commands.updateSettings { it.copy(enabled = true) }
-        assertEquals(listOf(3), a.findNewWorks(3))
-    }
-
-    @Test
     fun `settings changed together keep both changes`() = runTest {
         val tv = tv()
         val changes = changesOf(tv)
@@ -1560,7 +1581,7 @@ class SubscriptionCommandsTest {
     @Test
     fun `the factory settings and the small switches are kept for the whole device`() = runTest {
         val tv = tv()
-        assertEquals(SubscriptionSettings(), tv.reads.settings())
+        assertEquals(SubscriptionSettings(advanced = true), tv.reads.settings(), "出厂的, 这里打开着高级订阅 (见 TestRecordFiles)")
         assertEquals(LateWaits(bt = 24, drive = 24, web = 6), tv.reads.settings().lateWait)
         assertEquals(TvPlayNextAction.Doing, tv.reads.playNextAction())
         tv.commands.setPlayNextAction(TvPlayNextAction.Subscribe)
@@ -1577,28 +1598,32 @@ class SubscriptionCommandsTest {
     }
 
     @Test
-    fun `finishing the guide turns subscriptions on and keeps the settings changed on the way`() = runTest {
+    fun `finishing the guide keeps the settings changed on the way`() = runTest {
         val tv = tv()
-        tv.commands.updateSettings { it.copy(enabled = false) }
         // 引导里各步改的当场就存了
         val defaults = SubscribeDefaults(airing = DownloadMode.AUTO)
         tv.commands.updateDefaults { defaults }
         tv.onboarding.finishOnboarding()
         val settings = tv.reads.settings()
         assertEquals(defaults, settings.defaults)
-        assertTrue(settings.onboarded && settings.introduced && settings.enabled)
+        assertTrue(settings.onboarded && settings.introduced)
     }
 
+    // 验收 A262
     @Test
-    fun `turning subscriptions off from the guide keeps the shows and only hides them`() = runTest {
+    fun `leaving the guide keeps the subscription style it had`() = runTest {
         val tv = tv()
-        tv.onboarding.importCollections(setOf(1))
-        tv.onboarding.turnOff()
-        val settings = tv.reads.settings()
-        assertFalse(settings.enabled)
-        assertTrue(settings.introduced)
-        assertFalse(settings.onboarded)
-        assertTrue(1 in tv.reads.subscriptionsFlow.first())
+        // 新装: 没切过订阅方式, 照基础订阅
+        tv.commands.updateSettings { it.copy(advanced = null) }
+        tv.onboarding.markIntroduced()
+        val skipped = tv.reads.settings()
+        assertTrue(skipped.introduced)
+        assertEquals(false, skipped.advanced, "看过第 1 页不换成高级订阅")
+        assertFalse(skipped.advancedOn)
+        // 升级上来、看过第 1 页的 (没切过) 照旧是高级订阅
+        tv.commands.updateSettings { it.copy(advanced = null, introduced = true) }
+        tv.onboarding.finishOnboarding()
+        assertEquals(true, tv.reads.settings().advanced)
     }
 
     @Test

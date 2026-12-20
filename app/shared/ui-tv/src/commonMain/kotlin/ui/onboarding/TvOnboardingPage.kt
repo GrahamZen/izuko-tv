@@ -434,12 +434,16 @@ object TvOnboardingLogin {
 /**
  * 引导的后三步 (手机遥控、登录、外观与操作): 全屏盖在主页上 (独立窗口, 焦点与按键都在它里面). 装在 TV 根部 —— 引导页那一页已经出栈了.
  *
- * [onFinished]: 外观与操作那一步按了「开始使用」. [onBack]: 首次引导里的返回键, 回到检测网络那一步.
+ * [onFinished]: 外观与操作那一步按了「开始使用」. [next]: 接着出的那一层 (订阅的引导), 它盖上了才返回, 这一层这时才撤 (中间不露出主页);
+ * 改成本地用户要重启应用的那一次不接 (重启以后由外面接). [onBack]: 首次引导里的返回键, 回到检测网络那一步.
  * [onNewUserFinished]: 新用户那一步 ([TvOnboardingLogin.loginOnly]) 登录完或跳过 (返回键也算跳过).
  */
 @Composable
-fun TvOnboardingLoginHost(onFinished: () -> Unit, onBack: () -> Unit, onNewUserFinished: () -> Unit) {
+fun TvOnboardingLoginHost(onFinished: () -> Unit, onBack: () -> Unit, onNewUserFinished: () -> Unit, next: suspend () -> Unit = {}) {
     val assumeViaMirror = TvOnboardingLogin.request.collectAsState().value ?: return
+    val scope = rememberCoroutineScope()
+    // 「开始使用」按过了, 在等接着那一层盖上: 再按不重复接
+    var finishing by remember { mutableStateOf(false) }
     val loginOnly = TvOnboardingLogin.loginOnly
     val finishNewUser = {
         TvOnboardingLogin.request.value = null
@@ -505,8 +509,14 @@ fun TvOnboardingLoginHost(onFinished: () -> Unit, onBack: () -> Unit, onNewUserF
                     onFinished = {
                         val clearRecords = pendingLocal
                         if (clearRecords == null) {
-                            TvOnboardingLogin.request.value = null
-                            onFinished()
+                            if (!finishing) {
+                                finishing = true
+                                onFinished()
+                                scope.launch {
+                                    next()
+                                    TvOnboardingLogin.request.value = null
+                                }
+                            }
                         } else {
                             // 改成本地用户会重启应用: 先记下引导走完 (不撤登录层, 免得重启前露出主页一下); 没改成就回到登录那一步看原因
                             onFinished()

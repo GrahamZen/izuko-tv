@@ -97,7 +97,7 @@ internal enum class CancelOutcome {
 data class CreateHold(val hold: DeviceHold, val sinceMillis: Long, val retryAtMillis: Long)
 
 /**
- * 要下载的人给的排队规矩 (订阅给): [Subscription][DownloadOwner.Subscription] 的请求里网盘与在线同时至多下几集 ([maxActiveOthers]), 此刻暂不暂停 ([paused]: 订阅关着),
+ * 要下载的人给的排队规矩 (订阅给): [Subscription][DownloadOwner.Subscription] 的请求里网盘与在线同时至多下几集 ([maxActiveOthers]), 此刻暂不暂停 ([paused]),
  * 它建的 BT 多久没进度算卡住 ([btStalledAfter]; null = 不限, 一直等; 见 [DownloadProblems.problemOf]). BT 照种子数, 至多 [DownloadQueue.MAX_ACTIVE_TORRENTS] 个.
  */
 class DownloadRequestPolicy(

@@ -157,7 +157,7 @@ class SubscriptionReads internal constructor(
     val confirmsFlow: Flow<SubscribeConfirms>
         get() = settingsFlow.map { it.confirms }.distinctUntilChanged()
 
-    /** 「主屏操作」([SubscriptionSettings.playNextAction]): 系统主屏上添加、移除一张卡时读它 (「订阅」关着时由调用方照收藏办) */
+    /** 「主屏操作」([SubscriptionSettings.playNextAction]): 系统主屏上添加、移除一张卡时读它 */
     val playNextActionFlow: Flow<TvPlayNextAction>
         get() = settingsFlow.map { it.playNextAction }.distinctUntilChanged()
 

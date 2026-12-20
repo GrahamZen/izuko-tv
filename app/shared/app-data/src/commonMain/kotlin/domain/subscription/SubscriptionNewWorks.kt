@@ -100,12 +100,11 @@ class SubscriptionNewWorks internal constructor(
     /**
      * 后台对 [seriesId] 那一份新作通知 (见 [SubscriptionAutomation.checkSeries]): 在写锁里照锁内的那一份对 ([check], 见 [checkNewWorks]) ——
      * 这期间关了的不记. 新出现的记进 [NewWorksWatch.found] (此刻已经订阅着的只算见过, 不通知), 见过的主线作品记下.
-     * 「订阅」总开关关着时不记 (再打开时照样发现). 返回这一次发现、要通知的 (按 [NewWorksCheck.due] 的先后).
+     * 返回这一次发现、要通知的 (按 [NewWorksCheck.due] 的先后).
      */
     internal suspend fun recordFound(seriesId: Int, check: (NewWorksWatch) -> NewWorksCheck?): List<NewWork> {
         var added: List<NewWork> = emptyList()
         store.write(SubscriptionOrigin.Automatic) { state, now ->
-            if (!state.device.settings.enabled) return@write state
             state.withDevice { device ->
                 val index = device.newWorks.indexOfFirst { it.seriesId == seriesId }
                 if (index < 0) return@withDevice device

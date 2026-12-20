@@ -35,9 +35,9 @@ class TvSettingsSubscriptionLateWaitTest {
     /** 文案解析成 key; 分单复数的写成「key:数量」 */
     private val resolver get() = TvTextResolver(plural = { res, quantity -> "${res.key}:$quantity" }) { it.key }
 
-    private fun rows(waits: LateWaits, enabled: Boolean = true, path: List<String> = emptyList()) = buildTvSettingsPage(
+    private fun rows(waits: LateWaits, style: SubscribeStyle = SubscribeStyle.TRACKED, path: List<String> = emptyList()) = buildTvSettingsPage(
         TvSettingsCatalogEntries,
-        TvSettingsValues(mapOf(subscriptionsEnabledKey to enabled, subscribeLateWaitKey to waits)),
+        TvSettingsValues(mapOf(subscribeStyleKey to style, subscribeLateWaitKey to waits)),
         TvSettingsNav("SUBSCRIPTION", path),
         resolver,
     ).right.rows
@@ -76,8 +76,8 @@ class TvSettingsSubscriptionLateWaitTest {
     }
 
     @Test
-    fun `the row is not listed with subscriptions off`() {
-        assertTrue(rows(LateWaits(), enabled = false).none { it.title == LATE_WAIT })
+    fun `the row is not listed with airing alerts`() {
+        assertTrue(rows(LateWaits(), style = SubscribeStyle.AIRED).none { it.title == LATE_WAIT })
     }
 
     private companion object {

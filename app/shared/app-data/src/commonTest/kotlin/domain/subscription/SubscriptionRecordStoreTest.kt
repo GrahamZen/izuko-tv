@@ -60,7 +60,7 @@ import kotlin.test.assertTrue
  */
 class SubscriptionRecordStoreTest {
     /** 内存里的订阅记录文件: 锁、事件、两层的读法与过滤都用它 */
-    private val files = TestRecordFiles()
+    private val files = TestRecordFiles(advanced = null)
 
     /** 临时目录里真的文件: 往返、读不懂、读出 IO 错、按用户档的文件、换电视用它 */
     private val tempDirectory = SystemPaths.createTempDirectory("subscription-record-store-test")
@@ -235,7 +235,6 @@ class SubscriptionRecordStoreTest {
                 ),
             ),
             settings = SubscriptionSettings(
-                enabled = false,
                 defaults = SubscribeDefaults().with(true, DownloadMode.AUTO),
                 downloadWatched = true,
                 downloadPreference = DownloadVersionPreference(
@@ -295,7 +294,6 @@ class SubscriptionRecordStoreTest {
         for (finished in listOf(false, true)) {
             assertEquals(DownloadMode.OFF, state.settings.defaults.of(finished))
         }
-        assertTrue(state.settings.enabled)
         assertFalse(state.settings.onboarded)
         assertEquals(emptyList(), state.newWorks)
         assertTrue(state.bindings.isEmpty)
@@ -396,7 +394,7 @@ class SubscriptionRecordStoreTest {
         val existing = SubscriptionStoreState(
             subjects = mapOf(2 to Subscription(subscribedAtMillis = 99), 3 to Subscription(subscribedAtMillis = 12)),
             selections = mapOf(3 to SubjectSelection(SubscribedVersion(createdAtMillis = 12))),
-            settings = SubscriptionSettings(enabled = false),
+            settings = SubscriptionSettings(maxActiveDownloads = 5),
             bindings = SubscriptionBindings(unsubscribeOn = mapOf(UnifiedCollectionType.DROPPED to 50L)),
             newWorks = listOf(NewWorksWatch(7, "这台的", 5), NewWorksWatch(9, "这台的", 35)),
             ended = mapOf(8 to Ended(6, PickedVersion(torrent, "这台")), 9 to Ended(7, PickedVersion(torrent, "这台"))),

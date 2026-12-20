@@ -71,11 +71,11 @@ import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.EpisodeMedia
 import me.him188.ani.app.domain.subscription.EpisodeState
 import me.him188.ani.app.domain.subscription.MissReason
-import me.him188.ani.app.domain.subscription.NoDownloadNotice
 import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.SubscriptionAiring
 import me.him188.ani.app.domain.subscription.TroubleKind
 import me.him188.ani.app.domain.subscription.facts.SubscriptionFacts
+import me.him188.ani.app.domain.subscription.rules.everyEpisodeOf
 import me.him188.ani.app.domain.subscription.rules.PickAnswer
 import me.him188.ani.app.domain.subscription.rules.RequestRef
 import me.him188.ani.app.domain.subscription.rules.airedFeedSourcesOf
@@ -347,7 +347,7 @@ class SubscriptionCoordinator internal constructor(
         }
         scope.launch {
             preferenceChanges.collect { kind ->
-                // 变的那一刻存下 (订阅关着、这一轮读不出来的作品、进程结束都不丢), 各部在之后的一轮里补
+                // 变的那一刻存下 (这一轮读不出来的作品、进程结束都不丢), 各部在之后的一轮里补
                 val at = clock()
                 memory.update { it.copy(preferenceChanges = it.preferenceChanges + (kind to at)) }
                 wake()
@@ -463,7 +463,7 @@ class SubscriptionCoordinator internal constructor(
             logger.warn { "Subscription coordinator: the records did not read, doing nothing until they read again" }
             return Pass(changed = false, wakeAt = now + RECORDS_REREAD.inWholeMilliseconds)
         }
-        if (!snapshot.settings.enabled || snapshot.subjects.isEmpty()) {
+        if (snapshot.subjects.isEmpty()) {
             alignNeeds(emptyList())
             withdrawOrphans(snapshot)
             synchronized(lock) { batches = emptyMap() }
@@ -537,6 +537,8 @@ class SubscriptionCoordinator internal constructor(
                     now = Instant.fromEpochMilliseconds(now),
                     streamLead = facts.streamLead(subjectId, info),
                     finished = finished,
+                    // 「播出后」通知的不下载作品每集播出就提醒 (11.1a): 盯最近播出的那一批与下一批, 不论追没追平
+                    everyEpisode = everyEpisodeOf(snapshot.settings, subject),
                 )
                 val unlisted = unlistedOf(info, episodes, facts.unread(subjectId))
                 val owner = DownloadOwner.Subscription(subjectId, subject.subscribedAtMillis)
@@ -610,9 +612,7 @@ class SubscriptionCoordinator internal constructor(
             for (subjectId in unreadSubjects) {
                 val subject = snapshot.subjects.getValue(subjectId)
                 // 「播出后」通知的不下载作品不选版本, 也就不记没有能查的集 (同 judge)
-                val airedOnly = snapshot.settings.noDownloadNotice == NoDownloadNotice.AIRED && !subject.download.on &&
-                    subject.episodes.values.none { it.state == EpisodeState.WANT || it.state == EpisodeState.REPLACE }
-                if (airedOnly) continue
+                if (everyEpisodeOf(snapshot.settings, subject)) continue
                 val due = listingDueOf(null, MissReason.UNREAD, subject.subscribedAtMillis)
                 val toasted = subject.request?.userAsked == true
                 unlistedToldAtOf(due, subject.subscribedAtMillis, toasted)?.takeIf { it > now }?.let { unreadToldAt = minOf(unreadToldAt ?: it, it) }
@@ -1637,8 +1637,8 @@ class SubscriptionCoordinator internal constructor(
             val lookHold = queries.holds.holdOf(Urgency.Periodic, null)?.let { LookHold.Busy(it.toString()) }
             subjects[id] = statusOf(input, now, lookHold).copy(progressSynced = id in synced)
         }
-        // 可能发新剧集通知的, 与当前用户档还留着新剧集通知的 (完结了的也算, 11.1): 这个进程里还没对过进度的对一次
-        progressWanted.value = (inputs.filter { (_, input) -> mayNotifyNewEpisodes(input, now) }.keys + noticed.filter { it in subscribed }) - synced
+        // 可能发新剧集通知的、可能发已完结通知的 (没追平也算, 11.2), 与当前用户档还留着新剧集通知的 (完结了的也算, 11.1): 这个进程里还没对过进度的对一次
+        progressWanted.value = (inputs.filter { (_, input) -> mayNotifyNewEpisodes(input, now) || mayNotifyFinished(input, now) }.keys + noticed.filter { it in subscribed }) - synced
         // E11 数据源都连不上: 有要查的 (在问的, 与没答上来、隔一会儿再查的: 选版本、所有来源里另找), 而这个进程起来以后一小时里没有一个外站答上来过
         // (从那一刻起算; J3a 本机缓存、设备上的文件夹的答复不算)
         val retrying = wants.values.any { it.retryAtMillis > now } ||
@@ -1732,7 +1732,8 @@ class SubscriptionCoordinator internal constructor(
      * ([collectionKicks]), 办了的办完一批叫醒循环 (状态与通知照新的):
      * - 在播的、没有能查的集的 ([liveSubjects]) 照「继续观看」的频率重读 (这个进程里一次、之后每小时, 见 [episodeRefreshesDue]), 本地够新的不刷
      *   或只刷条目 (见 [episodeRefreshOf]); 播完不久的每天一次 ([finishedSubjects]); 还没首播的、早已完结的不读. 可能发新剧集通知的排在前面. 刷成了的、本地分集在这个进程里取过的都算对过进度;
-     * - 对进度: 可能发新剧集通知 (见 [mayNotifyNewEpisodes])、当前用户档还留着新剧集通知 (完结了的也算) 而这个进程里还没对过的那几部 ([progressWanted]) 从 bgm 只取一次分集与看过进度,
+     * - 对进度: 可能发新剧集通知 (见 [mayNotifyNewEpisodes])、可能发已完结通知 (见 [mayNotifyFinished])、当前用户档还留着新剧集通知 (完结了的也算)
+     *   而这个进程里还没对过的那几部 ([progressWanted]) 从 bgm 只取一次分集与看过进度,
      *   取不成的照本机的; 本地分集在这个进程里已经有人取过的 ([progressFetchedSince]) 不再发请求. 每对完 [PROGRESS_SYNC_AT_ONCE] 部叫醒一次循环.
      */
     private suspend fun syncCollections() {

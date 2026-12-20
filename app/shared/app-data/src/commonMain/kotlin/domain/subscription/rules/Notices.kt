@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.subscription.rules
 
+import me.him188.ani.app.domain.subscription.schedule.NEW_EPISODE_BATCH_WINDOW
 import me.him188.ani.app.domain.episode.AiringProgress
 import me.him188.ani.app.domain.media.cache.location.SelectedCacheLocationState
 import me.him188.ani.app.domain.media.download.supervisor.DeviceHold
@@ -62,6 +63,8 @@ data class NewEpisodeNotice(
  * @param watchables 能看了的集 (用的那一路上找到了的, 见 [WatchableEpisode])
  * @param sortText 集号怎么写 (留着的那一批里此刻不能看的集照它写, 同 [WatchableEpisode.sort])
  * @param finishedAtMillis 这部作品照已完结通知算完结了的时刻 (最后一集正片播出; 完结以前订上的、这个进程里对过进度的才给), 不算为 null
+ * @param everyEpisode 每集播出就提醒 (「播出后」通知的不下载作品、基础订阅, 产品设计 11.1a): 新剧集通知换成 [everyEpisodeNoticeOf] 的判法 (不要求追平),
+ *   [tracked] 是最近播出的那一批与下一批; 已完结通知照旧
  */
 fun newEpisodeNoticeOf(
     subjectId: Int,
@@ -71,6 +74,7 @@ fun newEpisodeNoticeOf(
     mark: NewEpisodeMark?,
     sortText: (EpisodeSort) -> String = { it.toString() },
     finishedAtMillis: Long? = null,
+    everyEpisode: Boolean = false,
 ): NewEpisodeNotice? {
     // 已完结通知: 此刻没看的全部正片 (都看完了没有)
     fun finishedNotice(atMillis: Long): NewEpisodeNotice? {
@@ -82,13 +86,37 @@ fun newEpisodeNoticeOf(
         return if (unwatched.isEmpty()) null else NewEpisodeNotice(subjectId, unwatched, atMillis, downloaded = false, finished = true)
     }
     if (mark?.finished == true) return finishedNotice(mark.atMillis)
-    val regular = regularNoticeOf(subjectId, progress, watchables, tracked, mark, sortText)
+    val regular = if (everyEpisode) everyEpisodeNoticeOf(subjectId, watchables, tracked, mark) else regularNoticeOf(subjectId, progress, watchables, tracked, mark, sortText)
     if (finishedAtMillis == null) return regular
     val batch = progress.firstUnwatchedBatch()
     if (batch.isEmpty() || progress.mains.lastIndex !in batch) return finishedNotice(finishedAtMillis)
     // 追平了: 最后一批能看了 (新剧集通知那一条包含最后一集) 才换成已完结通知
     val last = progress.mains.last().episodeInfo.episodeId
     return if (regular != null && regular.episodes.any { it.first == last }) finishedNotice(regular.atMillis) else regular
+}
+
+/**
+ * 每集播出就提醒 (产品设计 11.1a「通知」) 的新剧集通知: 能看了的、该盯的集 ([tracked]: 最近播出的那一批与下一批里订上那天起播出的) 里, 最晚能看的那一集
+ * 与它之前 [NEW_EPISODE_BATCH_WINDOW] 以内能看的算这一批, 这一批里没看的发一条, 不要求追平.
+ * - 留着的那一条 ([mark]) 是这一批的 (记着的集里有这一批的): 照这一批此刻没看的, 时间不变 (同一批后来能看的并进来); 都看过了没有;
+ * - 留着的是更早那一批的: 换成这一批的 (时间是这一批最早那一集能看的时刻), 旧的那条不留;
+ * - 这一批都看过了 (别处先看了) 不发; 隔了几批才算: 只有最晚的那一批.
+ */
+private fun everyEpisodeNoticeOf(
+    subjectId: Int,
+    watchables: List<WatchableEpisode>,
+    tracked: Set<Int>,
+    mark: NewEpisodeMark?,
+): NewEpisodeNotice? {
+    val fresh = watchables.filter { it.episodeId in tracked }
+    if (fresh.isEmpty()) return null
+    val latest = fresh.maxOf { it.atMillis }
+    val batch = fresh.filter { latest - it.atMillis < NEW_EPISODE_BATCH_WINDOW.inWholeMilliseconds }
+    val unwatched = batch.filter { !it.watched }
+    if (unwatched.isEmpty()) return null
+    val sameBatch = mark != null && mark.episodeIds.any { id -> batch.any { it.episodeId == id } }
+    val atMillis = if (sameBatch) checkNotNull(mark).atMillis else unwatched.minOf { it.atMillis }
+    return NewEpisodeNotice(subjectId, unwatched.map { it.episodeId to it.sort }, atMillis, downloaded = unwatched.all { it.downloaded })
 }
 
 /** 新剧集通知 (N4) 本身的判法, 见 [newEpisodeNoticeOf] */

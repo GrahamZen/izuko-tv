@@ -68,6 +68,7 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
 import me.him188.ani.app.ui.foundation.playback.PlayingCacheInfo
 import me.him188.ani.app.ui.foundation.playback.RetainedPlaybackSessionInfo
 import me.him188.ani.app.ui.main.TvUpNextStore
+import me.him188.ani.app.ui.notice.attachBackgroundNotices
 import me.him188.ani.app.ui.notice.attachTabletSystemNotices
 import me.him188.ani.app.ui.subject.episode.tvRemoteSessionCode
 import me.him188.ani.utils.logging.info
@@ -781,6 +782,7 @@ actual object TvRemoteControl {
         }
         RemoteAppUpdate.attach(context)
         attachTabletSystemNotices(context)
+        attachBackgroundNotices()
         attachTabletBackgroundRunning(context)
         attachSubscriptionWakeup(context)
         // 启动时的二维码弹窗关掉时, 看看有没有欠着的授权页要打开 (它开着时先不打开, 免得叠在一起; 见 scheduleFrontAuth)

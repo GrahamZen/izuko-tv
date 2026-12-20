@@ -95,13 +95,6 @@ fun detectPlayNextChanges(
     return TvPlayNextDetection(TvPlayNextChanges(removed.values.toSet(), added), remaining, externalReset)
 }
 
-/**
- * 这会儿主屏上的操作改什么: 设置「主屏操作」[setting]; 「订阅」关着 ([subscriptionsOn] = false) 时改收藏.
- * 在用户做这个操作时取, 改了设置只影响之后的操作.
- */
-fun tvPlayNextAction(setting: TvPlayNextAction, subscriptionsOn: Boolean): TvPlayNextAction =
-    if (subscriptionsOn) setting else TvPlayNextAction.Doing
-
 /** 用户在主屏「继续观看」里移除了一张卡要做什么 (见 [tvPlayNextRemoval]) */
 sealed interface TvPlayNextRemoval {
     /** 改收藏: 把这部标成搁置 (只改在看的) */

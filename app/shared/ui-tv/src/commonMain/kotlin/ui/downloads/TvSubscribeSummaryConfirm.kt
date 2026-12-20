@@ -50,8 +50,8 @@ import me.him188.ani.app.ui.lang.tv_subscribe_cancel
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * 做之前的汇总确认 (下载弹窗里删掉或重新下载下好的集, 见 TvSubscribeDownloadsDialog; 订阅详情里删除一集, 见 TvSubscribeDeleteEpisodeDialog;
- * 引导里关闭订阅功能, 见 TvSubscribeOnboarding): 写清会怎样, 按一下就办, 另一颗「取消」. 取消订阅的确认 (TvSubscribeUnsubscribe.kt) 多了勾选,
+ * 做之前的汇总确认 (下载弹窗里删掉或重新下载下好的集, 见 TvSubscribeDownloadsDialog; 订阅详情里删除一集, 见 TvSubscribeDeleteEpisodeDialog):
+ * 写清会怎样, 按一下就办, 另一颗「取消」. 取消订阅的确认 (TvSubscribeUnsubscribe.kt) 多了勾选,
  * 自己拼内容, 排法同这里.
  */
 

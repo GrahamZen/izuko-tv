@@ -64,7 +64,7 @@ internal data class TvSubscribePendingWork(val subjectId: Int, val title: String
  * 要处理的作品 [pending] (照订阅着的先后, 一部作品一种原因一项) 与下载被设备、账号或网络的事挡着的原因 [pause] (整机的事; 没有为 null)
  * 及它挡着这个档的几部几集 [held], 再加追平的作品新出的剧集 [newEpisodes] (一部作品至多一条, 见 [tvSubscribeNewEpisodes]);
  * 一次订上的这一批还有没查完的 [reviewHeld] (「已查到版本」都有了首轮结论再算新的, 见 [tvSubscribeReviewHeld])、查完了也没有满足版本偏好的各部 [missing].
- * 「订阅」总开关关着时都空.
+ * 基础订阅只有 [newEpisodes] 与 [asks] (产品设计 4a B0.6).
  */
 @Immutable
 internal data class TvSubscribeNoticeState(
@@ -229,12 +229,14 @@ internal object TvSubscribeNoticeSources {
                 missing = tvSubscribeMissingItems(snapshot, missing, aired),
             )
         }
-        val enabled = model.config.map { it?.enabled != false }
-        val base = combine(enabled, decided, pending, pause, newEpisodes) { on, (reviews, asks), works, (paused, held), fresh ->
-            if (on) TvSubscribeNoticeState(reviews, asks, works, paused, held, fresh) else TvSubscribeNoticeState()
+        val base = combine(decided, pending, pause, newEpisodes) { (reviews, asks), works, (paused, held), fresh ->
+            TvSubscribeNoticeState(reviews, asks, works, paused, held, fresh)
         }
-        return combine(enabled, base, extras) { on, state, more ->
-            if (on) state.copy(reviewHeld = more.reviewHeld, missing = more.missing) else state
+        // 基础订阅 (产品设计 4a B0.6) 只列新剧集 (含已完结) 与收藏通知; 已查到版本、尚未选定版本、要处理的事、下载被挡着都不列
+        val basic = model.config.map { it.basicSubscription() }.distinctUntilChanged()
+        return combine(base, extras, basic) { state, more, basicNow ->
+            if (basicNow) TvSubscribeNoticeState(asks = state.asks, newEpisodes = state.newEpisodes)
+            else state.copy(reviewHeld = more.reviewHeld, missing = more.missing)
         }.distinctUntilChanged()
     }
 }

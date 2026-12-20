@@ -245,7 +245,7 @@ internal fun tvSubscribeWaitingSorts(subscribed: TvSubscribed, now: Instant, tim
 internal fun tvSubscribeTrackedIds(subscribed: TvSubscribed, now: Instant, timeZone: TimeZone): Set<Int> {
     val info = subscribed.info?.takeIf { subscribed.follow } ?: return emptySet()
     val engine = (subscribed.tracked + subscribed.download.episodes).filterValues { it.tracked }.keys
-    return trackedEpisodeIdsOf(info, subscribed.subscribedAtMillis, now, timeZone) + engine
+    return trackedEpisodeIdsOf(info, subscribed.subscribedAtMillis, now, timeZone, everyEpisode = subscribed.airedOnly) + engine
 }
 
 /**

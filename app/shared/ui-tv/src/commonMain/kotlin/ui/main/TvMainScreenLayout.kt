@@ -126,6 +126,8 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackProgress
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
+import me.him188.ani.app.ui.foundation.session.LocalTvShellBack
+import me.him188.ani.app.ui.foundation.session.TvShellBack
 import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.session.TvNavigationSideRail
 import me.him188.ani.app.ui.foundation.session.TvRailAvatarAction
@@ -200,6 +202,7 @@ fun TvMainScreenLayout(
     val contentFocus = remember { FocusRequester() }
     // 侧边栏的入口 (按左进入时的落点), 经 LocalTvRailEnter 交给内容区里的页面
     val railEnter = remember { FocusRequester() }
+    val shellBack = remember { TvShellBack() }
     // TV 返回键: 收藏/缓存等其它页按返回统一回到探索页; 探索页上的"最后一次返回"三选一
     // (设置-界面, 见 [TvExitBehavior]). 只有焦点在 hero 按钮行时才走得到这里 —— 卡片区的
     // 返回被探索页自己的分层 BackHandler 拦下 (注册更深, 优先), 侧边栏把返回消费成回内容区.
@@ -300,6 +303,7 @@ fun TvMainScreenLayout(
         ) {
             CompositionLocalProvider(
                 LocalTvRailEnter provides railEnter,
+                LocalTvShellBack provides shellBack,
                 LocalTvPosterWallTone provides wallTone,
                 LocalShellContentStartInset provides TvNavigationRailDefaults.CollapsedWidth,
             ) {
@@ -324,11 +328,15 @@ fun TvMainScreenLayout(
             enterRequester = railEnter,
             items = buildTvRailItems(
                 onSearch = onNavigateToSearch,
-                onNavigateToPage = onNavigateToPage,
+                // 触屏: 本页里开着一层 (订阅详情, 见 TvShellBack) 时点本页那一项 = 退回本页 (同左上角的返回)
+                onNavigateToPage = { target -> shellBack.onBack?.takeIf { target == page }?.invoke() ?: onNavigateToPage(target) },
                 onSettings = { onNavigateToSettings(null) },
+                currentPage = page,
             ),
             modifier = Modifier.fillMaxHeight(),
             scrimPainter = railScrim,
+            // 触屏: 页面里有一层要退的 (订阅详情) 时左上角给「返回」, 见 TvShellBack
+            onBack = shellBack.onBack,
         )
         TvExitHintToast(state = exitHintState, text = pressAgainText)
     }

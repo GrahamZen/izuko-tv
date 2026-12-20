@@ -21,6 +21,7 @@ import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -57,7 +58,7 @@ internal class TvSubscribeButtonRow(context: Context, style: TvSubscribePanelSty
                 it.applyLayout()
                 it.applyState()
             }
-            labels.forEach { (button, label) -> applyLabelStyle(label, button, buttons.getValue(button).isFocused) }
+            labels.forEach { (button, label) -> applyLabelStyle(label, button, buttons.getValue(button).tvSubscribeLit(value.touch)) }
             applyNoteStyle()
             requestLayout()
         }
@@ -85,12 +86,19 @@ internal class TvSubscribeButtonRow(context: Context, style: TvSubscribePanelSty
                 val label = TextView(context).apply {
                     maxLines = 1
                     applyLabelStyle(this, button, focused = false)
+                    // 触屏上点名字同点按钮 (订阅详情里点按钮、列表行以外的地方是退出, 名字算按钮的一部分)
+                    setOnClickListener { view.performClick() }
+                    // 可点的视图默认能拿焦点 (安卓 8 起): 电视上方向键不能停在名字上
+                    isFocusable = false
                 }
                 labels[button] = label
                 addView(label)
             }
         }
         applyNoteStyle()
+        // 「播放」底下那行小字同上
+        note.setOnClickListener { buttons.getValue(TvSubscribeButton.PLAY).performClick() }
+        note.isFocusable = false
         addView(note)
     }
 
@@ -219,17 +227,18 @@ internal class TvSubscribeButtonRow(context: Context, style: TvSubscribePanelSty
         setMeasuredDimension(resolveSize(width, widthMeasureSpec), height)
     }
 
-    /** 一颗占多宽: 只有图标的占它与底下名字里宽的那个, 带字的照它自己 */
+    /** 一颗占多宽: 只有图标的占它与底下名字里宽的那个; 带字的 (播放) 占到它与底下小字右缘里靠右的那个, 后面的按钮往右让, 小字不压着下一颗的名字 */
     private fun slotWidth(view: ButtonView): Int =
-        if (view.iconOnly) maxOf(view.measuredWidth, labels[view.button]?.measuredWidth ?: 0) else view.measuredWidth
+        if (view.iconOnly) maxOf(view.measuredWidth, labels[view.button]?.measuredWidth ?: 0)
+        else maxOf(view.measuredWidth, view.paddingStart + note.measuredWidth)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         var slotX = 0
         for ((button, view) in buttons) {
             if (view.visibility == GONE) continue
             val slot = slotWidth(view)
-            // 按钮在它那一格里居中 (名字比按钮宽时两边留出来)
-            val x = slotX + (slot - view.measuredWidth) / 2
+            // 只有图标的在它那一格里居中 (名字比按钮宽时两边留出来); 带字的靠左 (小字从它的图标底下往右写)
+            val x = if (view.iconOnly) slotX + (slot - view.measuredWidth) / 2 else slotX
             view.layout(x, 0, x + view.measuredWidth, view.measuredHeight)
             if (!view.iconOnly) {
                 // 播放那颗的小字左缘对齐按钮里的图标, 画在这一排外面 (不占布局)
@@ -249,6 +258,21 @@ internal class TvSubscribeButtonRow(context: Context, style: TvSubscribePanelSty
 
     /** 一颗按钮: 聚焦铺实底 (同菜单的聚焦) 并稍放大, 字与图标换成聚焦色; 按不了的字与图标压淡. */
     private inner class ButtonView(context: Context, val button: TvSubscribeButton, val iconOnly: Boolean) : LinearLayout(context) {
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            focusOnTvSubscribeTouchDown(event)
+            return super.onTouchEvent(event)
+        }
+
+        override fun setPressed(pressed: Boolean) {
+            val changed = pressed != isPressed
+            super.setPressed(pressed)
+            if (changed && style.touch) {
+                labels[button]?.let { applyLabelStyle(it, button, pressed) }
+                applyState()
+            }
+        }
+
         val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         var iconBitmap: Bitmap? = null
         val label = TextView(context).apply {
@@ -275,7 +299,7 @@ internal class TvSubscribeButtonRow(context: Context, style: TvSubscribePanelSty
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
-            isFocusable = true
+            setTvSubscribeFocusable(true)
             isClickable = true
             clipChildren = false
             setWillNotDraw(false)
@@ -289,9 +313,10 @@ internal class TvSubscribeButtonRow(context: Context, style: TvSubscribePanelSty
                     lastFocused = button
                     onFocused?.invoke(button)
                 }
-                labels[button]?.let { applyLabelStyle(it, button, focused) }
+                labels[button]?.let { applyLabelStyle(it, button, tvSubscribeLit(style.touch)) }
                 applyState()
-                val scale = if (focused) TV_SUBSCRIBE_BUTTON_FOCUS_SCALE else 1f
+                // 触屏上焦点不放大 (按住只变色)
+                val scale = if (focused && !style.touch) TV_SUBSCRIBE_BUTTON_FOCUS_SCALE else 1f
                 animate().cancel()
                 if (instantFocus) {
                     scaleX = scale
@@ -318,7 +343,7 @@ internal class TvSubscribeButtonRow(context: Context, style: TvSubscribePanelSty
 
         fun applyState() {
             val s = style
-            val focused = isFocused
+            val focused = tvSubscribeLit(s.touch)
             // 取消订阅: 图标是错误色, 聚焦时底填错误色、图标反白 (同菜单与弹窗里的取消、删除; 红图标压在聚焦底色上看不清)
             plate.setColor(if (!focused) s.buttonIdle else if (button.danger) s.warn else s.focusContainer)
             val content = when {

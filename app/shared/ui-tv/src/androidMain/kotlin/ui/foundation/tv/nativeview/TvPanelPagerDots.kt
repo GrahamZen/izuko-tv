@@ -66,7 +66,7 @@ internal fun tvNativePagerDotsStyle(density: Density, panel: TvNativePanelStyle)
 /**
  * 面板底部正中那一排翻页圆点 (原生; 数据见 [TvPagerDots], 样子见 [TvNativePagerDotsStyle]): 只是指示, 遥控器上不能聚焦 (换部靠各行左右到头,
  * 见 [TvNativeEdgeStepView]). 多于 [TvPanelPagerDotsDefaults.COUNTER_ABOVE] 部时右边接「第几 / 共几」([tvPagerDotsCounter]). 宽照画得出的最多个数
- * (与最长的那句「第几 / 共几」) 定, 换部不变宽, 整排在自己的宽里居中. 读屏的描述是「第几 / 共几」. 触屏上点别的点报 [onPage] (第几个).
+ * (与最长的那句「第几 / 共几」) 定, 换部不变宽, 整排在自己的宽里居中; 宿主给的宽 (AT_MOST) 放不下时少画几个 (只画当前附近的, 见 [tvPagerDotsFit]). 读屏的描述是「第几 / 共几」. 触屏上点别的点报 [onPage] (第几个).
  * 少于 2 个时不占地方 (宿主不给).
  */
 @SuppressLint("ViewConstructor")
@@ -81,6 +81,13 @@ internal class TvNativePagerDotsView(context: Context, private var style: TvNati
     private val rect = RectF()
     private var laid: List<TvPagerDot> = emptyList()
     private var counter: String? = null
+
+    /** 宿主给的宽里至多画几个 (见 [fitShown]); 不限时为样式里的 [TvPagerDotsGeometry.maxShown] */
+    private var fitted: Int = Int.MAX_VALUE
+
+    /** 此刻用的尺寸: 样式的, 至多画的个数按宿主给的宽收紧 */
+    private val geometry: TvPagerDotsGeometry
+        get() = style.geometry.let { if (fitted < it.maxShown) it.copy(maxShown = fitted) else it }
 
     init {
         isFocusable = false
@@ -100,7 +107,7 @@ internal class TvNativePagerDotsView(context: Context, private var style: TvNati
             applyStyle()
         }
         this.dots = dots
-        laid = tvPagerDotsLayout(dots.count, dots.current, style.geometry)
+        laid = tvPagerDotsLayout(dots.count, dots.current, geometry)
         counter = tvPagerDotsCounter(dots.count, dots.current)
         contentDescription = "${dots.current + 1} / ${dots.count}"
         if (resize) requestLayout()
@@ -114,10 +121,19 @@ internal class TvNativePagerDotsView(context: Context, private var style: TvNati
         return style.counterGapPx + textPaint.measureText("$count / $count")
     }
 
-    private fun contentWidth(): Float = style.geometry.width(dots?.count ?: 0) + counterWidth()
+    private fun contentWidth(): Float = geometry.width(dots?.count ?: 0) + counterWidth()
+
+    /** [available] 宽里至多画得下几个圆点 (连同右边那句, 见 [tvPagerDotsFit]) */
+    private fun fitShown(available: Int): Int = tvPagerDotsFit(available.toFloat(), counterWidth(), style.geometry)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val s = style
+        val limit = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) MeasureSpec.getSize(widthMeasureSpec) else null
+        val shown = limit?.let { fitShown(it) } ?: Int.MAX_VALUE
+        if (shown != fitted) {
+            fitted = shown
+            dots?.let { laid = tvPagerDotsLayout(it.count, it.current, geometry) }
+        }
         val textHeight = ceil(textPaint.fontMetrics.let { it.descent - it.ascent }).toInt()
         val height = max(s.geometry.dot.toInt(), if (counter != null) textHeight else 0).let { if (s.touch) max(it, s.touchHeightPx) else it }
         setMeasuredDimension(resolveSize(ceil(contentWidth()).toInt(), widthMeasureSpec), height)
@@ -142,7 +158,7 @@ internal class TvNativePagerDotsView(context: Context, private var style: TvNati
         val text = counter ?: return
         val metrics = textPaint.fontMetrics
         val baseline = centerY - (metrics.ascent + metrics.descent) / 2f
-        canvas.drawText(text, left + s.geometry.width(d.count) + s.counterGapPx, baseline, textPaint)
+        canvas.drawText(text, left + geometry.width(d.count) + s.counterGapPx, baseline, textPaint)
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -30,6 +30,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.Res
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc
+import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc_aired
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe_desc
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait
@@ -131,7 +132,7 @@ internal fun tvGuideBound(bindings: SubscriptionBindings, subscribe: Boolean): S
 
 /**
  * 收藏联动的一张清单 ([subscribe]: 提示订阅的收藏状态 / 提示取消订阅的收藏状态): 一行, 一个状态一颗, 可多选; 按了当场勾上或去掉
- * ([TvSubscribeModel.setBinding]). 右边写这一张的意思 (同设置里那一项的小字).
+ * ([TvSubscribeModel.setBinding]). 右边写这一张的意思 (同设置里那一项的小字; 播出提醒时提示订阅那张写在这台设备上直接订阅).
  */
 @Composable
 internal fun TvSubscribeBindingDialog(model: TvSubscribeModel, subscribe: Boolean, onDismiss: () -> Unit) {
@@ -142,7 +143,14 @@ internal fun TvSubscribeBindingDialog(model: TvSubscribeModel, subscribe: Boolea
     val local = UserProfiles.current.isLocal
     val bound = tvGuideBound(current, subscribe)
     val title = stringResource(if (subscribe) Lang.settings_subscribe_bind_subscribe else Lang.settings_subscribe_bind_unsubscribe)
-    val description = stringResource(if (subscribe) Lang.settings_subscribe_bind_subscribe_desc else Lang.settings_subscribe_bind_unsubscribe_desc)
+    val basic = model.rememberBasicSubscription()
+    val description = stringResource(
+        when {
+            !subscribe -> Lang.settings_subscribe_bind_unsubscribe_desc
+            basic -> Lang.settings_subscribe_bind_subscribe_desc_aired
+            else -> Lang.settings_subscribe_bind_subscribe_desc
+        },
+    )
     val types = tvGuideBindableTypes(current, subscribe, local)
     val chips = types.map { type -> TvNativeChip(tvGuideBindingId(type), stringResource(subscribeBindingLabel(type)), selected = type in bound) }
     val content = TvNativeOptionPanelContent(

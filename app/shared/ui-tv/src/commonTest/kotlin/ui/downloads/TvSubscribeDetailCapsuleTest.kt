@@ -17,28 +17,23 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 电视详情页圆钮行里的「订阅详情」(用户 12-14 定, 换掉「Bangumi」那颗): 这部订阅着才出; 「订阅」总开关关着、订阅还没读出来时不出.
+ * 电视详情页圆钮行里的「订阅详情」(用户 12-14 定, 换掉「Bangumi」那颗): 这部订阅着才出; 订阅还没读出来时不出.
  * 从它进订阅详情再返回, 焦点回到它 (用户 12-14 定), 不落「开始观看」; 在订阅详情里取消了订阅、它不在了, 落在圆钮行里接替它位置的那一颗 (「反馈」).
  */
 class TvSubscribeDetailCapsuleTest {
     @Test
     fun `the button shows for a subscribed work`() {
-        assertTrue(tvSubscribeDetailCapsuleShown(enabled = true, subscribed = true))
+        assertTrue(tvSubscribeDetailCapsuleShown(subscribed = true))
     }
 
     @Test
     fun `the button is hidden for a work not subscribed`() {
-        assertFalse(tvSubscribeDetailCapsuleShown(enabled = true, subscribed = false))
+        assertFalse(tvSubscribeDetailCapsuleShown(subscribed = false))
     }
 
     @Test
     fun `the button is hidden while the subscriptions are not read yet`() {
-        assertFalse(tvSubscribeDetailCapsuleShown(enabled = true, subscribed = null))
-    }
-
-    @Test
-    fun `the button is hidden when subscriptions are turned off`() {
-        assertFalse(tvSubscribeDetailCapsuleShown(enabled = false, subscribed = true))
+        assertFalse(tvSubscribeDetailCapsuleShown(subscribed = null))
     }
 
     @Test

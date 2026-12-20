@@ -251,4 +251,49 @@ class NoticesTest {
         assertEquals(true, done.downloaded)
         assertEquals(emptyMap(), newEpisodeMarkChanges(mapOf(1 to sent.mark), mapOf(1 to done)))
     }
+
+    // 验收 A245: 每集播出就提醒, 不要求追平
+    @Test
+    fun `every episode mode notices a new episode even when earlier ones are unwatched`() {
+        val progress = airing(count = 12, watched = 6, aired = 8)
+        val notice = newEpisodeNoticeOf(1, progress, listOf(watchable(7), watchable(8)), tracked = setOf(1008, 1009), mark = null, everyEpisode = true)
+        assertEquals(listOf(1008 to "8"), notice?.episodes)
+        assertEquals(at(8), notice?.atMillis)
+        // 对照: 追平才发的判法同一情况不发
+        assertEquals(null, newEpisodeNoticeOf(1, progress, listOf(watchable(7), watchable(8)), tracked = emptySet(), mark = null))
+    }
+
+    // 验收 A246: 下一批播出了换成它, 时间是它的; 这一批看过了就没有
+    @Test
+    fun `every episode mode replaces the standing notice when the next batch airs and clears it once watched`() {
+        val progress = airing(count = 12, watched = 6, aired = 9)
+        val standing = NewEpisodeMark(listOf(1008), at(8))
+        val replaced = newEpisodeNoticeOf(1, progress, listOf(watchable(8), watchable(9)), tracked = setOf(1009, 1010), mark = standing, everyEpisode = true)
+        assertEquals(listOf(1009 to "9"), replaced?.episodes)
+        assertEquals(at(9), replaced?.atMillis)
+        // 同一批的那一条: 时间不变
+        val same = newEpisodeNoticeOf(1, progress, listOf(watchable(9)), tracked = setOf(1009, 1010), mark = NewEpisodeMark(listOf(1009), at(9) - 1), everyEpisode = true)
+        assertEquals(at(9) - 1, same?.atMillis)
+        // 第 9 集看过了: 第 8 集没看也没有
+        assertEquals(null, newEpisodeNoticeOf(1, progress, listOf(watchable(8), watchable(9, watched = true)), tracked = setOf(1009, 1010), mark = NewEpisodeMark(listOf(1009), at(9)), everyEpisode = true))
+    }
+
+    // 验收 A247、A248: 隔了几批只发最晚那一批; 那一批别处先看过了不发
+    @Test
+    fun `every episode mode only tells the latest batch and skips one already watched`() {
+        val progress = airing(count = 12, watched = 7, aired = 9)
+        val late = newEpisodeNoticeOf(1, progress, listOf(watchable(8), watchable(9)), tracked = setOf(1009, 1010), mark = null, everyEpisode = true)
+        assertEquals(listOf(1009 to "9"), late?.episodes)
+        assertEquals(null, newEpisodeNoticeOf(1, progress, listOf(watchable(8), watchable(9, watched = true)), tracked = setOf(1009, 1010), mark = null, everyEpisode = true))
+    }
+
+    // 验收 A255: 最后一批播出时换成已完结通知, 没追平也是
+    @Test
+    fun `every episode mode still turns into the finished notice when the last episode airs`() {
+        val progress = airing(count = 4, watched = 1, aired = 4)
+        val notice = newEpisodeNoticeOf(1, progress, listOf(watchable(4)), tracked = setOf(1004), mark = null, finishedAtMillis = at(4), everyEpisode = true)!!
+        assertEquals(true, notice.finished)
+        assertEquals(listOf(1002 to "02", 1003 to "03", 1004 to "4"), notice.episodes)
+    }
 }
+

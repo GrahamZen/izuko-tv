@@ -122,13 +122,6 @@ class TvPlayNextRecordTest {
     }
 
     @Test
-    fun `home screen actions change the collection while subscriptions are off`() {
-        assertEquals(TvPlayNextAction.Subscribe, tvPlayNextAction(TvPlayNextAction.Subscribe, subscriptionsOn = true))
-        assertEquals(TvPlayNextAction.Doing, tvPlayNextAction(TvPlayNextAction.Subscribe, subscriptionsOn = false))
-        assertEquals(TvPlayNextAction.Doing, tvPlayNextAction(TvPlayNextAction.Doing, subscriptionsOn = true))
-    }
-
-    @Test
     fun `a removed card stays hidden until it shows another episode or leaves the row`() {
         // 移除时: 1 停在分集 11, 2 是进详情页的卡, 3 停在分集 31
         val dismissed = mapOf(1 to 11, 2 to 0, 3 to 31)

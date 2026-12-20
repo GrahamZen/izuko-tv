@@ -38,7 +38,6 @@ import me.him188.ani.app.ui.main.TvPlayNextRecord
 import me.him188.ani.app.ui.main.TvPlayNextRemoval
 import me.him188.ani.app.ui.main.TvPlayNextRow
 import me.him188.ani.app.ui.main.detectPlayNextChangesWithManual
-import me.him188.ani.app.ui.main.tvPlayNextAction
 import me.him188.ani.app.ui.main.tvPlayNextManualRemoval
 import me.him188.ani.app.ui.main.tvPlayNextRemoval
 import me.him188.ani.app.ui.main.tvPlayNextStillDismissed
@@ -228,13 +227,8 @@ internal class TvPlayNextSync(context: Context, private val koin: Koin) {
         saveDismissed(all + (profileId to all[profileId].orEmpty() + added))
     }
 
-    /** 这会儿当前用户档的「主屏操作」(订阅关着时改收藏, 见 [tvPlayNextAction]) */
-    private suspend fun currentAction(): TvPlayNextAction {
-        val subscriptions = koin.get<SubscriptionReads>()
-        val setting = subscriptions.playNextAction()
-        val subscriptionsOn = subscriptions.settings().enabled
-        return tvPlayNextAction(setting, subscriptionsOn)
-    }
+    /** 这会儿的「主屏操作」: 在用户做这个操作时取, 改了设置只影响之后的操作 */
+    private suspend fun currentAction(): TvPlayNextAction = koin.get<SubscriptionReads>().playNextAction()
 
     /** 我们重写这一行时自己删掉了手动卡 [rowId] (换成按集画的那张、这一行是别人写的): 不再登记, 不当成用户移除. 要在调用方的锁里. */
     fun forgetManual(rowId: Long) = manualCards.forget(listOf(rowId))

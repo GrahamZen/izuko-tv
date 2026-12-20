@@ -24,6 +24,7 @@ val NEW_EPISODE_BATCH_WINDOW: Duration = 6.days
 /**
  * 在盯新剧集的那一批 (界面判「能看」「第 N 集等待更新」、新剧集通知的范围): 照当前用户档的进度, 最早没看的那一批里订上那天 ([subscribedAtMillis],
  * 设备时区 [timeZone] 的 0 点) 起播出、已播出或到了开始看的时候的正片; 没追平 (这一批之后还有已播出的) 时为空. 同 [EpisodeStatus.tracked].
+ * [everyEpisode] = 每集播出就提醒 (「播出后」通知, 产品设计 11.1a): 换成最近播出的那一批与下一批 (见 [latestAndNextBatches]), 不论追没追平.
  */
 fun trackedEpisodeIdsOf(
     info: SubjectCollectionInfo,
@@ -31,7 +32,8 @@ fun trackedEpisodeIdsOf(
     now: Instant,
     timeZone: TimeZone,
     streamLead: Duration = Duration.ZERO,
-): Set<Int> = scheduledEpisodesOf(info, sinceMillis = startOfDayMillis(subscribedAtMillis, timeZone), now = now, streamLead = streamLead)
+    everyEpisode: Boolean = false,
+): Set<Int> = scheduledEpisodesOf(info, sinceMillis = startOfDayMillis(subscribedAtMillis, timeZone), now = now, streamLead = streamLead, everyEpisode = everyEpisode)
     .filter { it.tracked && it.inRange }
     .mapTo(LinkedHashSet()) { it.episodeId }
 
@@ -40,6 +42,19 @@ fun trackedEpisodeIdsOf(
  * [NEW_EPISODE_BATCH_WINDOW] 以内的. 都看过了、那一集没写播出日期时为空.
  */
 fun AiringProgress.firstUnwatchedBatch(): IntRange = batchFrom(watchedIndex + 1)
+
+/**
+ * 每集播出就提醒 (「播出后」通知, 产品设计 11.1a) 盯的几集在 [mains][AiringProgress.mains] 里的下标: 最近播出的那一批 (第 [airedIndex] 集 —— 最晚播出的那一集 ——
+ * 与它之前 [NEW_EPISODE_BATCH_WINDOW] 以内播出的) 与下一批 (它后面那一集起的一批), 不论追没追平. 一集都没播出 ([airedIndex] < 0) 时只有第一集起的一批.
+ */
+fun AiringProgress.latestAndNextBatches(airedIndex: Int): IntRange {
+    val next = batchFrom(airedIndex + 1)
+    if (airedIndex < 0) return next
+    val latest = airTimes.getOrNull(airedIndex)?.instant ?: return next
+    var first = airedIndex
+    while (airTimes.getOrNull(first - 1)?.let { latest - it.instant < NEW_EPISODE_BATCH_WINDOW } == true) first--
+    return first..(if (next.isEmpty()) airedIndex else next.last)
+}
 
 /** 从 [first] 那一集起的一批 ([mains][AiringProgress.mains] 里的下标); 那一集没有或没写播出日期时为空 */
 fun AiringProgress.batchFrom(first: Int): IntRange {
