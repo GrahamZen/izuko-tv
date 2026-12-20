@@ -29,6 +29,7 @@ import me.him188.ani.app.data.persistent.database.dao.EpisodeCollectionEntity
 import me.him188.ani.app.data.repository.episode.AnimeScheduleRepository
 import me.him188.ani.app.data.repository.realTimeTest
 import me.him188.ani.app.data.repository.testSubjectCollectionEntity
+import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.PackedDate
@@ -151,7 +152,8 @@ class SubjectRecurrenceFillerTest {
         filler().fillLater(SUBJECT, "2026-07-05", listOf(episode(1, "2026-07-05"), episode(13, "2026-09-27")))
         awaitBackground()
 
-        assertEquals(listOf("https://cdn.jsdelivr.net/gh/bangumi-data/bangumi-data@master/data/items/2026/07.json"), requests)
+        // 月文件照 GitHub 文件的入口表取, 第一个入口答了就不再问别的
+        assertEquals(listOf(GitHubFileSources.urls("bangumi-data/bangumi-data", "data/items/2026/07.json", branch = "master").first()), requests)
         assertEquals(saved.copy(recurrence = RECURRENCE), dao.findById(SUBJECT).first())
     }
 
