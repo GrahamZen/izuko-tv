@@ -26,6 +26,14 @@ object PlaybackRequestHints {
      */
     const val CACHE_KEY_HEADER = "X-Izuko-Cache-Key"
 
+    /**
+     * 只给缓存下载看: 同时下几段, 值是起始路数 (之后照实际速度调). 播放器照旧单连接读这个地址.
+     *
+     * 网盘的转码流也是按连接限速的单个大文件, 缓存时几路一起下才快; 播放转码流本来够快 (码率低), 不必改走分块读.
+     */
+    const val PARALLEL_DOWNLOAD_HEADER = "X-Izuko-Parallel-Download"
+
     /** 去掉 [headers] 里的全部提示, 剩下的才是发给服务器的请求头. */
-    fun strip(headers: Map<String, String>): Map<String, String> = headers - listOf(PARALLEL_RANGE_HEADER, CACHE_KEY_HEADER)
+    fun strip(headers: Map<String, String>): Map<String, String> =
+        headers - listOf(PARALLEL_RANGE_HEADER, CACHE_KEY_HEADER, PARALLEL_DOWNLOAD_HEADER)
 }

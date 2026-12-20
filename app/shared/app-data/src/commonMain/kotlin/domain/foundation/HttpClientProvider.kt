@@ -106,6 +106,7 @@ fun HttpClientProvider.get(
     identityRegistry: WebSourceIdentityRegistry? = null,
     maxRequestsPerHost: Int? = null,
     pageCache: SourcePageCache? = null,
+    separateConnections: Boolean = false,
 ): ScopedHttpClient = get(
     buildSet {
         add(UserAgentFeature.withValue(userAgent))
@@ -126,6 +127,7 @@ fun HttpClientProvider.get(
         if (identityRegistry != null) add(WebSourceIdentityFeature.withValue(identityRegistry))
         if (maxRequestsPerHost != null) add(MaxRequestsPerHostFeature.withValue(maxRequestsPerHost))
         if (pageCache != null) add(SourcePageCacheFeature.withValue(pageCache))
+        if (separateConnections) add(SeparateConnectionsFeature.withValue(true))
     },
 )
 

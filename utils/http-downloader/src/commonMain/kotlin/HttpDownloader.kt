@@ -304,6 +304,11 @@ data class DownloadOptions(
     val maxBytesPerSecond: Long? = null,
     /** 新任务的文件放在哪个位置, 见 [DownloadState.location]; 只在新建任务时用, 已有任务沿用记下的位置 */
     val location: String? = null,
+    /**
+     * 同时下几段照实际速度自己调 ([SegmentConcurrency]), 从 [maxConcurrentSegments] 开始. 给按连接限速的下载 (网盘直链) 用:
+     * 能开几路因设备与网络而异. 设了 [maxBytesPerSecond] 时不调.
+     */
+    val adaptiveConcurrency: Boolean = false,
 )
 
 /**
