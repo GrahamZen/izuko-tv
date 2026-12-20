@@ -283,6 +283,58 @@ class TvDownloadPanesTest {
         onAllNodes(isFocused()).assertCountEquals(1)
     }
 
+    /** 加载时占位卡左边空白处的颜色. */
+    private fun AniComposeUiTest.loadingCardColor(): Color {
+        val image = onNodeWithTag(TV_DOWNLOAD_LOADING_CARD_TAG).captureToImage()
+        return image.toPixelMap()[8, image.height / 2]
+    }
+
+    /** 同 Android: 确定键没人接时框架把它当「进入」移动焦点. */
+    private fun AniComposeUiTest.pressConfirm() {
+        val consumed = onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
+        if (!consumed) runOnIdle { focusManager.moveFocus(FocusDirection.Enter) }
+        onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
+    }
+
+    @Test
+    fun `while the list loads the placeholder card shows the waiting focus`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(1000)
+        val waiting = loadingCardColor()
+        press(Key.DirectionLeft)
+        mainClock.advanceTimeBy(1000)
+        onNodeWithTag("rail").assertIsFocused()
+        val idle = loadingCardColor()
+        assertNotEquals(idle, waiting, "the placeholder card looks focused only while the focus waits on it")
+
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(1000)
+        onNodeWithTag(TV_DOWNLOAD_LOADING_CARD_TAG).assertDoesNotExist()
+        // 焦点在侧边栏: 左栏正在看的那一部铺选中色 (不叠焦点态层), 另一部是普通卡
+        assertSameColor(waiting, cardColor("Group A"), "waiting placeholder card vs the viewed card")
+        assertSameColor(idle, cardColor("Group B"), "idle placeholder card vs a plain card")
+    }
+
+    @Test
+    fun `confirm and arrow keys while the list loads keep the focus waiting for the first card`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(300)
+        pressConfirm()
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        mainClock.advanceTimeBy(300)
+        onAllNodes(isFocused()).assertCountEquals(0)
+        onNodeWithTag("rail").assertIsNotFocused()
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(300)
+        onNodeWithText("Group A").assertIsFocused()
+    }
+
     @Test
     fun `the detail pane follows list focus only after it rests`() = runAniComposeUiTest {
         setPage()

@@ -592,7 +592,7 @@ private fun PaneScope.DownloadGroupCardsList(
         items(filteredGroups, key = { it.key }) { group ->
             SubjectDownloadGroupCard(
                 group = group,
-                selected = group.key == tvPanes.highlightedGroupKey(highlightSelectedGroupKey), // TV (fork): 选中底色跟着左栏焦点走
+                selected = group.key == tvPanes.highlightedGroupKey(highlightSelectedGroupKey, isSinglePane), // TV (fork): 选中底色跟着左栏焦点走
                 selectionMode = selectionState.inSelection,
                 allEntriesSelected = group.entries.all { it.id in selectionState.selectedIds },
                 onToggleGroupSelection = { onToggleGroupSelection(group) },
@@ -614,6 +614,7 @@ private fun PaneScope.DownloadGroupCardsList(
                 shape = if (isSinglePane) RectangleShape else MaterialTheme.shapes.large,
             )
         }
+        tvDownloadLoadingCard(tvPanes) // TV (fork): 加载时的占位卡
     }
 }
 
