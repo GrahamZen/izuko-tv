@@ -64,6 +64,7 @@ import me.him188.ani.app.ui.lang.comment_reply_to
 import me.him188.ani.app.ui.lang.tv_comment_replies_total
 import me.him188.ani.app.ui.lang.video_player_tv_comment_deleted
 import me.him188.ani.app.ui.subject.details.sections.COMMENTS_COLUMNS
+import me.him188.ani.app.ui.subject.details.sections.COMMENTS_TWO_COLUMN_MIN_WIDTH
 import me.him188.ani.app.ui.subject.details.sections.COMMENTS_COLUMN_GAP
 import me.him188.ani.app.ui.subject.details.sections.COMMENTS_DIVIDER_ALPHA
 import me.him188.ani.app.ui.subject.details.sections.COMMENTS_LIST_SIDE_INSET
@@ -203,7 +204,7 @@ private fun BoxScope.TvCommentsListPane(
     // 安卓视图那层也挡住 (见 TvNativeCommentListController.focusBlocked)
     SideEffect { list.focusBlocked = focusBlocked }
     BoxWithConstraints(Modifier.matchParentSize()) {
-        val columns = if (maxWidth >= TV_COMMENTS_TWO_COLUMN_MIN_WIDTH) COMMENTS_COLUMNS else 1
+        val columns = if (maxWidth >= COMMENTS_TWO_COLUMN_MIN_WIDTH) COMMENTS_COLUMNS else 1
         TvNativeCommentList(
             items = rememberTvNativeComments(comments, showRating),
             style = rememberTvThemeCommentStyle(columns),
@@ -429,9 +430,6 @@ private fun stickerPx(style: TvNativeTextStyle): Int {
     val size = (style.sizePx * TV_COMMENT_STICKER_SCALE).toInt()
     return if (style.lineHeightPx > 0) minOf(size, style.lineHeightPx) else size
 }
-
-/** 给的宽度够这么宽才排两列. */
-private val TV_COMMENTS_TWO_COLUMN_MIN_WIDTH = 600.dp
 
 /** 弹窗里一整楼从顶上让出多少 (上面是标题行). */
 private val TV_COMMENT_THREAD_TOP_PADDING = 8.dp

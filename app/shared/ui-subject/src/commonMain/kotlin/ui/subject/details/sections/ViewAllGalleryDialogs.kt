@@ -20,6 +20,7 @@ import me.him188.ani.app.data.models.person.PersonWorkInfo
 import me.him188.ani.app.data.models.subject.RelatedCharacterInfo
 import me.him188.ani.app.data.models.subject.RelatedPersonInfo
 import me.him188.ani.app.data.models.subject.nameCn
+import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.rememberTvImageZoomState
 import me.him188.ani.app.ui.lang.Lang
@@ -33,6 +34,7 @@ import me.him188.ani.app.ui.subject.person.PeopleDetailsNavigation
 import me.him188.ani.app.ui.subject.person.PeoplePreviewTarget
 import me.him188.ani.app.ui.subject.person.PeopleRowItem
 import me.him188.ani.app.ui.subject.person.PosterRowItem
+import me.him188.ani.app.ui.subject.person.cardPreview
 import me.him188.ani.app.ui.subject.person.rememberPeopleClickHandler
 import org.jetbrains.compose.resources.stringResource
 
@@ -117,6 +119,7 @@ fun rememberCharacterGalleryItems(allCharacters: LazyPagingItems<RelatedCharacte
                     name = it.character.displayName,
                     subtitle = it.character.actors.firstOrNull()?.let { actor -> "$voiceActor ${actor.displayName}" }.orEmpty(),
                     badge = it.role.nameCn.takeIf { _ -> it.isMainCharacter() },
+                    preview = it.cardPreview(voiceActor),
                 )
             }
         }
@@ -129,7 +132,9 @@ fun rememberStaffGalleryItems(allStaff: LazyPagingItems<RelatedPersonInfo>): Lis
     val snapshot = allStaff.itemSnapshotList
     return remember(snapshot) {
         snapshot.map { info ->
-            info?.let { PeopleRowItem(it.personInfo.imageMedium, it.personInfo.displayName, it.position.nameCn.orEmpty()) }
+            info?.let {
+                PeopleRowItem(it.personInfo.imageMedium, it.personInfo.displayName, it.position.nameCn.orEmpty(), preview = it.cardPreview())
+            }
         }
     }
 }
@@ -145,7 +150,16 @@ internal fun PersonCastsGalleryDialog(
     val keepOpen = LocalViewAllPanelHost.current != null
     val snapshot = casts.itemSnapshotList
     val items = remember(snapshot) {
-        snapshot.map { cast -> cast?.let { PeopleRowItem(it.character.imageMedium, it.character.displayName, it.subject.displayName) } }
+        snapshot.map { cast ->
+            cast?.let {
+                PeopleRowItem(
+                    it.character.imageMedium,
+                    it.character.displayName,
+                    it.subject.displayName,
+                    preview = it.character.cardPreview(it.subject.displayName),
+                )
+            }
+        }
     }
     PeopleGalleryDialog(
         title = stringResource(Lang.person_details_casts),
@@ -169,15 +183,18 @@ internal fun PersonWorksGalleryDialog(
     navigation: PeopleDetailsNavigation,
     onDismissRequest: () -> Unit,
 ) {
+    val nsfw = rememberNsfwPolicy()
     val snapshot = works.itemSnapshotList
-    val items = remember(snapshot) {
+    val items = remember(snapshot, nsfw) {
         snapshot.map { work ->
             work?.let {
+                val positions = it.positions.mapNotNull { p -> p.nameCn }.distinct().joinToString("、")
                 PosterRowItem(
                     it.subject.imageLarge,
                     it.subject.displayName,
-                    it.positions.mapNotNull { p -> p.nameCn }.distinct().joinToString("、"),
+                    positions,
                     subjectId = it.subject.subjectId,
+                    preview = it.subject.cardPreview(positions, nsfw.blurs(it.subject.subjectId)),
                 )
             }
         }
@@ -203,10 +220,19 @@ internal fun CharacterSubjectsGalleryDialog(
     navigation: PeopleDetailsNavigation,
     onDismissRequest: () -> Unit,
 ) {
+    val nsfw = rememberNsfwPolicy()
     val snapshot = subjects.itemSnapshotList
-    val items = remember(snapshot) {
+    val items = remember(snapshot, nsfw) {
         snapshot.map { item ->
-            item?.let { PosterRowItem(it.subject.imageLarge, it.subject.displayName, it.role.nameCn, subjectId = it.subject.subjectId) }
+            item?.let {
+                PosterRowItem(
+                    it.subject.imageLarge,
+                    it.subject.displayName,
+                    it.role.nameCn,
+                    subjectId = it.subject.subjectId,
+                    preview = it.subject.cardPreview(it.role.nameCn, nsfw.blurs(it.subject.subjectId)),
+                )
+            }
         }
     }
     PosterGalleryDialog(

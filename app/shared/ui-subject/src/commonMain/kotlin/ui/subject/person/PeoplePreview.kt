@@ -57,6 +57,7 @@ import me.him188.ani.app.ui.foundation.ImageViewerHandler
 import me.him188.ani.app.ui.foundation.rememberImageViewerHandler
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tv.LocalTvReadableBlocks
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.foundation.ifThen
@@ -132,11 +133,11 @@ fun rememberPeopleClickHandler(): (PeoplePreviewTarget) -> Unit {
  * 在 [content] 范围内启用人物/角色侧边预览: 提供 [LocalPeoplePreviewHandler],
  * 并在有目标时渲染右侧 modal side sheet. 仅应在中大屏布局使用.
  *
- * 电视与平板 (居中弹窗形态) 上不开预览, 原样交给外层: 点人物直接进整页. 电视播放器里的人物页是它自己的叠层 (ui-tv 的 TvPlayerDetailLayers), 不经过这里.
+ * 电视与平板 (居中弹窗形态)、手机上的电视界面 (见 isTouchPhone) 上不开预览, 原样交给外层: 点人物直接进整页. 电视播放器里的人物页是它自己的叠层 (ui-tv 的 TvPlayerDetailLayers), 不经过这里.
  */
 @Composable
 fun PeoplePreviewHost(content: @Composable () -> Unit) {
-    if (LocalAniUiBehavior.current.panelsAsCenteredDialogs) return content()
+    if (LocalAniUiBehavior.current.panelsAsCenteredDialogs || isTouchPhone()) return content()
     // 跨导航保留: 见 [PeoplePreviewTargetSaver]
     var target by rememberSaveable(stateSaver = PeoplePreviewTargetSaver) {
         mutableStateOf<PeoplePreviewTarget?>(null)

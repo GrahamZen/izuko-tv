@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.Layout
 import kotlinx.coroutines.launch
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import kotlin.math.ceil
@@ -168,7 +169,7 @@ fun AniScrollableTextDialog(
     AniCenteredPanelDialog(
         onDismissRequest = onDismissRequest,
         title = {
-            Text(title, style = aniPanelTitleStyle.copy(shadow = titleShadow))
+            AniSelectionContainer { Text(title, style = aniPanelTitleStyle.copy(shadow = titleShadow)) }
         },
         background = background,
         aspectRatio = aspectRatio,
@@ -184,12 +185,14 @@ fun AniScrollableTextDialog(
                 // 正文: 视口高是整几行 (下面量的时候定), 方向键按行滚
                 Box(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxSize().verticalScroll(textScroll)) {
-                        Text(
-                            text,
-                            Modifier.fillMaxWidth().padding(end = SCROLLBAR_RESERVE),
-                            style = bodyStyle,
-                            onTextLayout = { layout = it },
-                        )
+                        AniSelectionContainer {
+                            Text(
+                                text,
+                                Modifier.fillMaxWidth().padding(end = SCROLLBAR_RESERVE),
+                                style = bodyStyle,
+                                onTextLayout = { layout = it },
+                            )
+                        }
                     }
                     // 右侧滚动条: 轨道与视口同高, 滑块位置/长度按滚动进度与视口占比算
                     if (textScroll.maxValue > 0) {

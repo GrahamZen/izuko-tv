@@ -32,6 +32,7 @@ internal expect fun TvNoticePlatformBody(
     onAction: (index: Int, item: TvNoticeColumnItem, action: TvNoticeAction) -> Unit,
     onRead: (key: String) -> Unit,
     onSelectTab: (id: String, intoList: Boolean, focusKey: String?) -> Unit,
+    onDismiss: () -> Unit,
     refreshUi: @Composable () -> TvNoticeRefreshUi,
     onRefresh: () -> Unit,
 )
@@ -39,3 +40,6 @@ internal expect fun TvNoticePlatformBody(
 /** 在首页先把通知弹窗的原生视图排一遍, 第一次打开不卡 (安卓, 见 PrewarmTvNoticeView); 没有原生视图的平台不做. */
 @Composable
 internal expect fun PrewarmTvNoticePlatform(canPrewarmNow: () -> Boolean)
+
+/** 这台设备有 Web 控制台: 没有的 (iOS 与电脑版) 不画控制台的码 ([TvNoticeQr.console]). */
+internal expect val tvNoticeHasConsole: Boolean

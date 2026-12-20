@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.downloads
 
+import me.him188.ani.app.ui.foundation.isAutoRepeat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -183,7 +184,7 @@ internal fun TvWorkIntroDialog(
                     Key.DirectionUp, Key.DirectionDown -> {
                         if (pager == null) return@onPreviewKeyEvent false
                         if (event.type == KeyEventType.KeyDown) {
-                            pager.onStep(if (event.key == Key.DirectionDown) 1 else -1, event.nativeKeyEvent.repeatCount > 0)
+                            pager.onStep(if (event.key == Key.DirectionDown) 1 else -1, event.isAutoRepeat == true)
                         }
                         true
                     }

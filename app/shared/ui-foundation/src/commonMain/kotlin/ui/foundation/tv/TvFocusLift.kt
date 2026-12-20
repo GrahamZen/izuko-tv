@@ -12,18 +12,15 @@ package me.him188.ani.app.ui.foundation.tv
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /**
  * **抬起式示焦**的取值: 聚焦的卡片封面放大 [TV_FOCUS_LIFT_SCALE] 并抬起一大片软影 ([TV_FOCUS_LIFT_ELEVATION]), 不画描边.
  *
- * 海报墙的卡片 (电视与平板一样) 聚焦就是这个样子. 平板 (触屏) 上别处的卡片聚焦也照这一套, 不画电视的描边 / 细环:
- * 「查看全部」画廊的作品卡 (Compose 版用 [tvFocusLift], 原生版就是海报墙卡) 与人物圆头像 (原生版按同一高度投影).
+ * 海报墙的卡片聚焦就是这个样子; 安卓平板上「查看全部」画廊 (原生版) 的作品卡就是海报墙卡, 人物圆头像按同一高度投影, 都不画电视的描边 / 细环.
+ * Compose 画的卡片在触屏上不画聚焦.
  */
 const val TV_FOCUS_LIFT_SCALE = 1.12f
 
@@ -38,24 +35,3 @@ val TV_FOCUS_LIFT_SHADOW_LIGHT = Color.Black.copy(alpha = 0.5f)
 @ReadOnlyComposable
 fun tvFocusLiftShadowColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() >= 0.5f) TV_FOCUS_LIFT_SHADOW_LIGHT else Color.Black
-
-/**
- * 按聚焦程度 [progress] (0..1, 只在绘制阶段读) 把这一块放大并抬起: 挂在封面上 (定尺寸之后), 按 [shape] 裁剪并投影.
- * 只动图层属性, 不占布局, 邻居不动; 封面下面的字要让开放大多伸出的那截 (封面高 × ([scale] − 1) / 2), 由卡片自己挪.
- */
-fun Modifier.tvFocusLift(
-    progress: () -> Float,
-    shape: Shape,
-    shadowColor: Color,
-    scale: Float = TV_FOCUS_LIFT_SCALE,
-): Modifier = graphicsLayer {
-    val p = progress()
-    val s = 1f + (scale - 1f) * p
-    scaleX = s
-    scaleY = s
-    this.shape = shape
-    clip = true
-    shadowElevation = TV_FOCUS_LIFT_ELEVATION.toPx() * p
-    ambientShadowColor = shadowColor
-    spotShadowColor = shadowColor
-}

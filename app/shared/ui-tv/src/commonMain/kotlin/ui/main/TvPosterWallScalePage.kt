@@ -70,7 +70,7 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.exploration.TvExplorationWallPreview
 import me.him188.ani.app.ui.exploration.search.TvSearchWallPreview
 import me.him188.ani.app.ui.exploration.tvExplorationWallContentWidth
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
 import me.him188.ani.app.ui.foundation.session.TV_RAIL_ITEM_SIZE
 import me.him188.ani.app.ui.foundation.session.tvRailScrimFeather
@@ -173,7 +173,7 @@ fun TvPosterWallScalePage(
     }
 
     // 最先登记, 优先级最低: 焦点在假页面里时由假页面自己的返回规则先接 (hero 态回卡片墙, 否则回滑块)
-    BackHandler {
+    BackHandlerWithGesture {
         commit()
         onNavigateBack()
     }

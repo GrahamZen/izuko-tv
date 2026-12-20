@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.exploration
 
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
+import androidx.compose.runtime.key
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -84,6 +87,7 @@ import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.tv.tvTmdbTitleOr
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
@@ -98,7 +102,6 @@ import me.him188.ani.app.ui.foundation.isAutoRepeat
 import me.him188.ani.app.ui.foundation.focus.TvFocusRestoreClaim
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_HERO_TUNING
@@ -129,7 +132,6 @@ import me.him188.ani.app.ui.foundation.tv.tvHeroBackdropUrl
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_LOCK_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_READY_BUDGET
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
-import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PAGE_HINT_BOTTOM_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PORTRAIT_CARD_COVER_RATIO
 import me.him188.ani.app.ui.foundation.tv.tvHeroSecondaryContentColor
@@ -152,6 +154,9 @@ import me.him188.ani.app.ui.lang.exploration_rec_top_rated
 import me.him188.ani.app.ui.lang.exploration_rec_trending
 import me.him188.ani.app.ui.lang.exploration_recommendations
 import me.him188.ani.app.ui.main.TvWallScaleEntry
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.tvRailInset
+import me.him188.ani.app.ui.main.tvRailInsetCollapsed
 import me.him188.ani.app.ui.subject.collection.components.EditCollectionTypeDropDown
 import me.him188.ani.app.ui.main.TvContinueWatchingPick
 import me.him188.ani.app.ui.subject.details.layout.TvRewatchMenuItem
@@ -557,6 +562,8 @@ private fun TvExplorationPageContent(
     // 用户静止一段时间后自动轮播下一个.
     val trending = state.trendingSubjectInfoPager
     val carouselSize = minOf(trending.itemCount, TV_CAROUSEL_MAX_DOTS)
+    // 手机上轮播首尾相接 (两边都露着卡), 第一部往回翻到最后一部; 别处第一部按左交给侧边栏
+    val carouselWraps = isTouchPhone()
     var carouselIndex by rememberSaveable { mutableIntStateOf(0) }
     // 每次用户手动切换 +1, 用作自动轮播 LaunchedEffect 的 key: 手动操作即重置计时
     var carouselInteraction by remember { mutableIntStateOf(0) }
@@ -571,7 +578,8 @@ private fun TvExplorationPageContent(
     val switchCarousel: (Int) -> Unit = { delta ->
         if (carouselSize > 0) {
             carouselAutoAdvanced = false
-            carouselIndex = ((carouselIndex + delta) % carouselSize + carouselSize) % carouselSize
+            // 从此刻画着的那一部翻 (热门变少了时记着的位置可能超出, 同 carouselItem 夹住)
+            carouselIndex = ((carouselIndex.coerceIn(0, carouselSize - 1) + delta) % carouselSize + carouselSize) % carouselSize
             carouselInteraction++
         }
     }
@@ -918,15 +926,17 @@ private fun TvExplorationPageContent(
         // 退出面板这类对话框盖在上面, 或应用在后台) 时不计时: 换图会连带 hero 媒体解析 / 预取 / 解码大图 / 重组, 全是白做.
         // 回到前台后**重新计时** —— 不能"等满 6 秒再等前台", 那样停久了一回来就立刻换图: 缩回刚落地画面就跳, hero 地址也对不上缩回那张
         // (撤层要等到就绪超时). 2026-09-15 审查
-        // 轮播上按「立即观看」正在对焦 / 停在点开的样子 (见 TvNativeExploreView.heroBlur) 时也不计时: 换图会把对焦的背景换走
+        // 轮播上按「立即观看」正在对焦 / 停在点开的样子 (见 TvNativeExploreView.heroBlur) 时也不计时: 换图会把对焦的背景换走;
+        // 卡片长按抬着 (系统菜单开着、拖着) 时也不计时, 收起时要落回原来那一部 (见 TvWallCardSystemMenu.lifted)
         snapshotFlow {
-            pageForeground.value && windowInfo.isWindowFocused && !nativeState.wallOpening && !nativeState.wallOpened
+            pageForeground.value && windowInfo.isWindowFocused && !nativeState.wallOpening && !nativeState.wallOpened &&
+                !TvWallCardSystemMenu.lifted
         }.collectLatest { active ->
             if (!active) return@collectLatest
             while (true) {
                 delay(TV_CAROUSEL_AUTO_ADVANCE_MILLIS)
                 carouselAutoAdvanced = true
-                carouselIndex = (carouselIndex + 1) % carouselSize
+                carouselIndex = (carouselIndex.coerceIn(0, carouselSize - 1) + 1) % carouselSize
             }
         }
     }
@@ -1174,8 +1184,8 @@ private fun TvExplorationPageContent(
         }
 
         override fun onSwitchCarousel(delta: Int): Boolean {
-            // 第一个条目按左不翻: 交给侧边栏
-            if (delta < 0 && carouselIndex <= 0) return false
+            // 第一个条目按左不翻: 交给侧边栏 (手机上首尾相接, 照翻)
+            if (delta < 0 && carouselIndex <= 0 && !carouselWraps) return false
             switchCarousel(delta)
             return true
         }
@@ -1302,9 +1312,24 @@ private fun TvExplorationPageContent(
             summaryFallbackCache = summaryFallbackCache,
             playHistories = { playHistories },
         )
-        TvExplorationNativeWall(
+        // 手机上热门取不到时不留轮播那一块 (见 rememberPhoneNoCarousel); 海报墙的几何建好就不再变, 两种之间换时重建它
+        val phoneNoCarousel = rememberPhoneNoCarousel(trending)
+        val phoneStrip = rememberPhoneCarouselStrip(trending, carouselSize) { carouselIndex }
+        // 手机首页下拉刷新 = 动作面板的「刷新本页」+「换一批」(手机没有动作面板, 见 TvExplorationPhoneRefresh.kt)
+        val phoneRefresh = rememberPhoneHomeRefresh(
+            onRefresh = {
+                state.refreshFollowedSubjects()
+                shuffleRequestedAt.value = TimeSource.Monotonic.markNow()
+                state.shuffleRecommendations()
+            },
+            busy = { recRecomputing },
+        ).takeIf { isTouchPhone() }
+        key(phoneNoCarousel) { CompositionLocalProvider(
+            LocalPhoneCarouselStrip provides phoneStrip,
+            LocalPhoneHomeRefresh provides phoneRefresh,
+        ) { TvExplorationNativeWall(
             state = nativeState,
-            metrics = wallLayout.metrics,
+            metrics = if (phoneNoCarousel) phoneMetricsWithoutCarousel(wallLayout.metrics) else wallLayout.metrics,
             cardWidth = wallLayout.cardWidth,
             items = nativeItems,
             carouselCount = carouselSize,
@@ -1321,7 +1346,7 @@ private fun TvExplorationPageContent(
             menuFor = collectionMenuFor,
             rowsRestart = recRowsRestart,
             modifier = nativePlayKeyModifier,
-        )
+        ) } }
 
         // 推荐区空着、又真的在重算时, 左下角说进行到哪了; 已经有内容时的后台重算不打扰人
         val recProgress by recProgressState
@@ -1330,7 +1355,7 @@ private fun TvExplorationPageContent(
                 progress,
                 // 页面从屏幕左缘铺起 (侧边栏盖在上面, 见 TvMainScreenLayout), 左边让开侧边栏
                 Modifier.align(Alignment.BottomStart)
-                    .padding(start = TvNavigationRailDefaults.CollapsedWidth + TV_EXPLORATION_START_PAD, bottom = TV_PAGE_HINT_BOTTOM_PAD),
+                    .padding(start = tvRailInset() + TV_EXPLORATION_START_PAD, bottom = TV_PAGE_HINT_BOTTOM_PAD),
             )
         }
     }
@@ -1754,7 +1779,7 @@ internal class TvExplorationWallLayout(
  */
 @Composable
 internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
-    val railWidth = TvNavigationRailDefaults.CollapsedWidth
+    val railWidth = tvRailInset()
     val cardScale = LocalTvPosterWallScale.current
     val pageWindowSize = with(LocalDensity.current) {
         val size = LocalWindowInfo.current.containerSize
@@ -1776,7 +1801,7 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
     val wallRowSpacing = TV_POSTER_WALL_ROW_SPACING * cardScale
     val metrics = with(LocalDensity.current) {
         val pageWidth = pageWindowSize.width - railWidth
-        val heroContentWidth = pageWidth - TV_EXPLORATION_START_PAD - TV_PAGE_END_PAD
+        val heroContentWidth = pageWidth - TV_EXPLORATION_START_PAD - tvPageEndPad()
         val backdropHeightPx = (pageWindowSize.height * TV_WALL_BACKDROP_HEIGHT).roundToPx()
         val cardHeight = wallCardWidth / TV_PORTRAIT_CARD_COVER_RATIO
         // 页面比参照高高 (界面缩放调小) 时背景图跟着变大, 图下面的东西一起下移 (见 tvHeroScaleShift), 挪出来的高度给简介, 100% 时都是 0:
@@ -1812,7 +1837,7 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
                 heroShiftPx,
             // 横滑行行首停靠线 = 内容区左缘: 原生视图从屏幕左缘画起, 越过停靠线的卡从侧边栏底下可见地滑出屏幕
             rowStartPx = (railWidth + TV_EXPLORATION_START_PAD).roundToPx(),
-            endPadPx = TV_PAGE_END_PAD.roundToPx(),
+            endPadPx = tvPageEndPad().roundToPx(),
             fadeDistancePx = TV_CARD_FADE_DISTANCE.toPx(),
             carouselBottomPx = carouselBottomPx,
             overhangPx = overhangPx,
@@ -1821,7 +1846,7 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
             cardBackdropScale = TV_CARD_HERO_TUNING.backdropHeight / TV_WALL_BACKDROP_HEIGHT,
             heroStartPx = TV_EXPLORATION_START_PAD.roundToPx(),
             heroTopPx = TV_EXPLORATION_HERO_TOP.roundToPx(),
-            heroEndPadPx = TV_PAGE_END_PAD.roundToPx(),
+            heroEndPadPx = tvPageEndPad().roundToPx(),
             heroBlockPx = TV_HERO_BLOCK_HEIGHT.roundToPx() + heroShiftPx,
             heroBlockExpandedPx = TV_HERO_BLOCK_HEIGHT_EXPANDED.roundToPx() + carouselShiftPx,
             titleWidthPx = (heroContentWidth * TV_CAROUSEL_HERO_TUNING.titleWidth).roundToPx(),
@@ -1839,18 +1864,24 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
             wideColumns = tvExploreWideColumns(wallColumns),
         )
     }
+    // 手机: 轮播按竖版封面的摆法定高 (见 TvExplorationPhoneCarousel.kt)
+    if (isTouchPhone()) {
+        val heightPx = with(LocalDensity.current) { phoneCarouselHeight(pageWindowSize.width - railWidth).roundToPx() }
+        return TvExplorationWallLayout(wallColumns, wallCardWidth, metrics.forTouchPhone(heightPx).aboveTouchPhoneTabBar())
+    }
     return TvExplorationWallLayout(wallColumns, wallCardWidth, metrics)
 }
 
 /**
  * 探索页海报墙卡片区的内容宽度: 窗口宽减去收起的侧边栏、左留白与右边距. 列数与卡宽按它算 ([tvExplorationWallLayout]), 「海报墙大小」
- * 滑块的档位也按它算. 窗口还没测量时按 1080p 电视的宽度算 (同 [tvExplorationWallLayout]).
+ * 滑块的档位也按它算. iPad 上侧边栏展开着也照收起时算: 一行本来就横着滑, 卡片大小不变、整行往右挪. 窗口还没测量时按 1080p 电视的宽度算
+ * (同 [tvExplorationWallLayout]).
  */
 @Composable
 internal fun tvExplorationWallContentWidth(): Dp {
     val width = LocalWindowInfo.current.containerSize.width
     val windowWidth = with(LocalDensity.current) { if (width > 0) width.toDp() else TV_EXPLORATION_FALLBACK_WINDOW_WIDTH }
-    return windowWidth - TvNavigationRailDefaults.CollapsedWidth - TV_EXPLORATION_START_PAD - TV_PAGE_END_PAD
+    return windowWidth - tvRailInsetCollapsed() - TV_EXPLORATION_START_PAD - tvPageEndPad()
 }
 
 /**

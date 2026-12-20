@@ -32,6 +32,7 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.foundation.dialogs.AniDialogSwitch
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_notice_banner_hint
@@ -68,7 +69,8 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         // 切语言会重建界面: 列出来的字是照之前的语言取好存着的
         TvNotices.checkLanguage()
     }
-    PrewarmTvNoticePlatform { onMainPage() && nothingCovering() && TvNotices.dialog.value == null }
+    // 预热通知弹窗 (原生视图): 手机上通知是整页 (见 TvNoticeDialog), 用不着
+    if (!isTouchPhone()) PrewarmTvNoticePlatform { onMainPage() && nothingCovering() && TvNotices.dialog.value == null }
     val currentOnMainPage by rememberUpdatedState(onMainPage)
     val currentOnBannerPage by rememberUpdatedState(onBannerPage)
     val toaster = LocalToaster.current
@@ -248,9 +250,10 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
 
     val state by TvNotices.dialog.collectAsState()
     val items by TvNotices.shown.collectAsState()
-    // 一条的操作开的弹窗 (开着时通知弹窗收起) 与开它的那一条、那颗操作
-    var overlay by remember { mutableStateOf<TvNoticeDestination.Dialog?>(null) }
-    var overlayFrom by remember { mutableStateOf<TvNoticeOverlayFrom?>(null) }
+    // 手机上通知中心是页面导航里的一页: 跟着打开状态推入 / 退出, 内容由那一页画 (见 TouchPhoneNoticeRoute)
+    val phonePage = isTouchPhone()
+    // 触屏上宽窄布局会互换 (转屏、分屏拉宽): 宽的时候栈里不留通知那一页 (电视上没有这一页, 不挂)
+    if (phonePage) TouchPhoneNoticeRouteSync(navigator) else if (LocalTvTouchInputEnabled.current) TouchPhoneNoticeRouteDrop(navigator)
 
     // 从别处处理一条 (TvNotices.handle): 只有一个操作的直接做, 几个的打开列表、焦点在它的第一个操作上
     val handleRequest by TvNotices.handleRequest.collectAsState()
@@ -284,11 +287,8 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         return
     }
 
-    val current = state
-    if (current == null) {
-        if (overlay != null) LaunchedEffect(Unit) { overlay = null }
-        return
-    }
+    val current = state ?: return
+    if (phonePage) return
     // 从通知弹窗跳一个页面: 弹窗收起, 记下回来时开到哪一条 (回到打开通知时的那一页时重新打开)
     fun openPageFromDialog(destination: TvNoticeDestination.Page, key: String, index: Int) {
         TvNotices.close()
@@ -296,59 +296,97 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
         TvNotices.returnTo.value = TvNoticeDialogState(current.fresh, key, index, tab = current.tab)
         destination.navigate(navigator)
     }
-    // 一条的操作开的弹窗换掉通知弹窗 (去做另一件事: 换窗口时两边都不播动画、不空一下, 见 AniDialogSwitch), 关掉它照 tvNoticeReopenAt 换回通知弹窗
-    // (那一条刚处理掉了的落回原来的位置; 刚处理掉的是最后一条通知时不再打开空列表, 照常关掉).
-    // 里面再跳页面同操作本身是页面的: 回来时通知弹窗重新打开、停在打开这个弹窗的那一条
-    AniDialogSwitch(overlay ?: TvNoticeListWindow) { shown ->
-        if (shown is TvNoticeDestination.Dialog) {
-            val from = overlayFrom
-            val overlayHost = remember(shown, from, current) {
-                TvNoticeOverlayHost(
-                    scope,
-                    close = {
-                        overlay = null
-                        TvNotices.close()
-                    },
-                ) { page ->
-                    overlay = null
-                    if (from != null) {
-                        openPageFromDialog(page, from.key, from.index)
-                    } else {
-                        TvNotices.close()
-                        page.navigate(navigator)
-                    }
-                }
+    TvNoticeCenter(
+        current,
+        items.orEmpty(),
+        onOpenPage = { destination, from ->
+            if (from != null) {
+                openPageFromDialog(destination, from.key, from.index)
+            } else {
+                TvNotices.close()
+                destination.navigate(navigator)
             }
-            CompositionLocalProvider(LocalTvNoticeOverlayHost provides overlayHost) {
-                shown.content {
+        },
+    )
+}
+
+/**
+ * 通知中心: 列表、签与右栏 ([TvNoticeDialog]; 手机上画成整页, 见 TouchPhoneNoticePage) 与一条的操作往哪去 ——
+ * 页面的交给 [onOpenPage] (带着是从列表里哪一条、哪颗操作开的; 弹窗里再跳的也算那一条), 当场做完的在这里跑, 留在列表。
+ * 弹窗的: 电视与平板上换掉通知弹窗 (去做另一件事: 换窗口时两边都不播动画、不空一下, 见 AniDialogSwitch), 关掉它照 tvNoticeReopenAt 换回通知弹窗
+ * (那一条刚处理掉了的落回原来的位置; 刚处理掉的是最后一条通知时不再打开空列表, 照常关掉); 手机上通知是整页, 弹窗叠在上面, 关掉回到这一页。
+ * 电视与平板上 [onOpenPage] 收起弹窗、回来时重新打开 ([TvNoticeHost]); 手机上推到通知那一页上面, 返回就回来 (见 TouchPhoneNoticeRoute)。
+ */
+@Composable
+internal fun TvNoticeCenter(
+    current: TvNoticeDialogState,
+    items: List<TvShownNotice>,
+    onOpenPage: (destination: TvNoticeDestination.Page, from: TvNoticeOverlayFrom?) -> Unit,
+) {
+    val toaster = LocalToaster.current
+    val scope = rememberCoroutineScope()
+    // 一条的操作开的弹窗与开它的那一条、那颗操作
+    var overlay by remember { mutableStateOf<TvNoticeDestination.Dialog?>(null) }
+    var overlayFrom by remember { mutableStateOf<TvNoticeOverlayFrom?>(null) }
+    val phone = isTouchPhone()
+
+    @Composable
+    fun Overlay(shown: TvNoticeDestination.Dialog) {
+        val from = overlayFrom
+        val overlayHost = remember(shown, from, current) {
+            TvNoticeOverlayHost(
+                scope,
+                close = {
                     overlay = null
-                    tvNoticeReopenAt(from, current)
-                }
-            }
-        } else {
-            TvNoticeDialog(
-                items.orEmpty(),
-                current,
-                tabs = TvNotices.tabs,
-                onAction = { index, item, action ->
-                    // 在这一条上做了操作: 算读过
-                    TvNotices.markReadKeys(listOf(item.key))
-                    when (val destination = action.destination) {
-                        is TvNoticeDestination.Dialog -> {
-                            overlay = destination
-                            overlayFrom = TvNoticeOverlayFrom(index, item.key, action.label)
-                        }
-
-                        is TvNoticeDestination.Page -> openPageFromDialog(destination, item.key, index)
-
-                        // 当场做完, 留在列表 (做完弹的提示由它自己给)
-                        is TvNoticeDestination.Run -> scope.launch { destination.run(toaster) }
-                    }
+                    TvNotices.close()
                 },
-                onRead = { key -> TvNotices.markReadKeys(listOf(key)) },
-                onSelectTab = { id, intoList, focusKey -> TvNotices.selectTab(id, intoList, focusKey) },
-                onDismiss = { TvNotices.close() },
-            )
+            ) { page ->
+                overlay = null
+                onOpenPage(page, from)
+            }
+        }
+        CompositionLocalProvider(LocalTvNoticeOverlayHost provides overlayHost) {
+            shown.content {
+                overlay = null
+                if (!phone) tvNoticeReopenAt(from, current)
+            }
+        }
+    }
+
+    @Composable
+    fun List() {
+        TvNoticeDialog(
+            items,
+            current,
+            tabs = TvNotices.tabs,
+            onAction = { index, item, action ->
+                // 在这一条上做了操作: 算读过
+                TvNotices.markReadKeys(listOf(item.key))
+                val from = TvNoticeOverlayFrom(index, item.key, action.label)
+                when (val destination = action.destination) {
+                    is TvNoticeDestination.Dialog -> {
+                        overlay = destination
+                        overlayFrom = from
+                    }
+
+                    is TvNoticeDestination.Page -> onOpenPage(destination, from)
+
+                    // 当场做完, 留在列表 (做完弹的提示由它自己给)
+                    is TvNoticeDestination.Run -> scope.launch { destination.run(toaster) }
+                }
+            },
+            onRead = { key -> TvNotices.markReadKeys(listOf(key)) },
+            onSelectTab = { id, intoList, focusKey -> TvNotices.selectTab(id, intoList, focusKey) },
+            onDismiss = { TvNotices.close() },
+        )
+    }
+
+    if (phone) {
+        List()
+        overlay?.let { Overlay(it) }
+    } else {
+        AniDialogSwitch(overlay ?: TvNoticeListWindow) { shown ->
+            if (shown is TvNoticeDestination.Dialog) Overlay(shown) else List()
         }
     }
 }

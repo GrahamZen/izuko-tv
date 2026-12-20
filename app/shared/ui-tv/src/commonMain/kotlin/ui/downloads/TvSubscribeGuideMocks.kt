@@ -55,9 +55,8 @@ import androidx.compose.ui.unit.sp
 import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.subscription.DownloadMode
 import me.him188.ani.app.domain.subscription.VersionMode
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY4
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY6_LIGHT
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.Res
 import me.him188.ani.app.ui.lang.cache_episode_download_failed
@@ -541,7 +540,7 @@ private fun MockBanner(
     val muted = if (isDark) TV_GUIDE_MOCK_BANNER_SECONDARY_DARK else MaterialTheme.colorScheme.onSurfaceVariant
     val shape = RoundedCornerShape(8.dp)
     Row(
-        modifier.widthIn(max = maxWidth).shadow(5.dp, shape, clip = false).background(if (isDark) TV_POSTER_WALL_GRAY4 else TV_POSTER_WALL_GRAY6_LIGHT, shape)
+        modifier.widthIn(max = maxWidth).shadow(5.dp, shape, clip = false).background(LocalAniSurfacePalette.current.tones(isDark).let { if (isDark) it.platter else it.raised }, shape)
             .padding(7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),

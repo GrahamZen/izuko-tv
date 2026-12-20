@@ -241,14 +241,14 @@ open class TvNativeRowWallView(
         }
 
     /**
-     * 此刻按触屏的规矩走: 触屏设备上最近一次输入是手指 (见 [lastInputTouch]). 手指点卡片按
+     * 此刻按触屏的规矩走 (同 iPad 的 Compose 海报墙): 触屏设备上最近一次输入是手指 (见 [lastInputTouch]). 手指点卡片按
      * tvWallTouchTap 判 (按下不动焦点), 卡片墙上不画聚焦效果 (hero 态里照画); 列表由手指自由滚, 焦点不带着滚动 —— 卡片墙上焦点停在本视图
      * 自己身上 (见 [touchPark]), 只有进 hero 态、hero 态里换卡才滚到停位; 退出 hero 态停在原地.
      */
     protected val touchMode: Boolean get() = touchInput && lastInputTouch
 
     /**
-     * 本页最近一次收到的输入是手指: 手指按下算触屏, 方向键与确认键算回到电视的规矩; 焦点在页外时按的键不算.
+     * 本页最近一次收到的输入是手指 (同 iPad 的 tvWallInputMode): 手指按下算触屏, 方向键与确认键算回到电视的规矩; 焦点在页外时按的键不算.
      * 不用系统的触摸模式: 页面里的焦点请求 (弹窗关掉后交还焦点等) 也会让窗口退出触摸模式, 手指还在用.
      */
     internal var lastInputTouch: Boolean = true
@@ -272,6 +272,7 @@ open class TvNativeRowWallView(
      * 按触屏的规矩走时焦点不留在卡上: 停在本视图自己身上 (看不见、不画聚焦; 持焦的卡随手指滚出屏被回收也不丢焦点、不被系统塞给别的卡).
      * 还在 hero 态就原地退回卡片墙 (hero 背景与文字淡出, 列表不滚回卡片墙的停位); 焦点离开卡片区等 hero 淡完才报给页面 ([onTouchParked]),
      * 这之前聚焦行留着 (hero 还画着那张卡). 之后按方向键落到屏上离视口中线最近的那一行 (见 [landFromTouchPark]).
+     * 同 iPad 的 Compose 海报墙 (TvExploreComposeSurface.parkFocus).
      */
     protected fun touchPark() {
         if (touchParkedNow && !timeline.active) return
@@ -786,13 +787,18 @@ open class TvNativeRowWallView(
         list.jumpTo(px)
         if (!restoreHeroStop) return
         restoreHeroStop = false
-        val item = focusedRowKey?.let { list.indexOfKey(it) } ?: -1
+        // 没聚焦过按第一行停 (同网格)
+        val item = (focusedRowKey ?: firstRowKey())?.let { list.indexOfKey(it) } ?: -1
         if (item < 0) return
         list.jumpTo(stopFor(item))
         shiftToStop(item, pace = null)
     }
 
     val scrolledPx: Int get() = list.scrolledPx()
+
+    /** 见 [TvNativeExploreList.scrolledPxIn]. */
+    fun scrolledPxIn(target: TvNativeExploreMetrics): Int? = list.scrolledPxIn(target)
+
     /** 各行的行首 (页面跨导航保存); 触屏上连同屏上手指拖过的行此刻停在哪 (见 TvNativeExploreList.syncBoundRowLeftIndex). */
     val rowLeftIndex: Map<String, Int>
         get() {
@@ -2131,8 +2137,9 @@ private const val TV_NATIVE_NEAR_JUMP_ROWS = 2
 /** 换了一批的行淡入多久 (见 TvNativeRowWallView.restartRows). */
 private const val TV_NATIVE_ROW_RESTART_FADE_MILLIS = 250L
 
-/** 算「用键盘 / 遥控器操作」的键: 方向键与确认键. */
+/** 算「用键盘 / 遥控器操作」的键 (同 iPad 的 tvWallInputMode): 方向键与确认键. */
 internal fun tvNativeIsWallInputKey(keyCode: Int): Boolean = when (keyCode) {
     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
     else -> tvNativeIsConfirmKey(keyCode)
 }
+

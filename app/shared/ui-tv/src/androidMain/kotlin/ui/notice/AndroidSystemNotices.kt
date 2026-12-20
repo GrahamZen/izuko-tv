@@ -17,8 +17,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.him188.ani.app.platform.AndroidBackgroundRefresh
+import me.him188.ani.app.platform.AndroidSystemNotificationSchedule
 import me.him188.ani.app.platform.AndroidSystemNotifier
 import me.him188.ani.app.platform.BackgroundRefresh
+import me.him188.ani.app.platform.SystemNotificationSchedule
 import me.him188.ani.app.platform.SystemNotifier
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
@@ -54,7 +56,15 @@ internal fun attachTabletSystemNotices(context: Context) {
     if (!TvInterfaceModeGate.isTabletMode(app)) return
     // 前后台要在 Activity 走到 onResume 之前开始数 (界面起来时传进来的是那个 Activity, 见 AndroidSystemNotifier.install)
     AndroidSystemNotifier.install(context)
-    KoinPlatform.getKoin().loadModules(listOf(module { single<SystemNotifier> { AndroidSystemNotifier } }))
+    AndroidSystemNotificationSchedule.install(context)
+    KoinPlatform.getKoin().loadModules(
+        listOf(
+            module {
+                single<SystemNotifier> { AndroidSystemNotifier }
+                single<SystemNotificationSchedule> { AndroidSystemNotificationSchedule } // 手机上订阅的播出提醒 (见 TouchSubscriptionReminders)
+            },
+        ),
+    )
     // 通知中心在这里 (主线程) 先接上: TV 根部组合时也调它, 两边不能同时跑
     TvNotices.install()
     scope.launch {

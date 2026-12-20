@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.UIKitView
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -24,6 +25,7 @@ import org.openani.mediamp.avkit.AVKitMediampPlayer
 import org.openani.mediamp.features.AspectRatioMode
 import org.openani.mediamp.features.VideoAspectRatio
 import platform.AVFoundation.AVPlayerLayer
+import platform.UIKit.UIScreen
 
 /**
  * Displays a video player itself. There is no control bar or any other UI elements.
@@ -45,6 +47,9 @@ actual fun VideoPlayer(
         val feature = player.features[VideoAspectRatio.Key] ?: return@produceState
         feature.mode.collect { value = it }
     }
+    // Compose 的 dp 不一定等于 UIKit 的点 (界面缩放会改 density), 经像素换算. 比画布上裁的小半个点: 一样大时圆弧上半透的那圈像素会透出最底下的底色
+    val outerRadius = with(LocalDensity.current) { LocalVideoCornerRadius.current.toPx() } / UIScreen.mainScreen.scale
+    val cornerRadius = (outerRadius - 0.5).coerceAtLeast(0.0)
 
     key(player) {
         UIKitView(
@@ -66,9 +71,11 @@ actual fun VideoPlayer(
                         AspectRatioMode.CROP -> 2
                     },
                 )
+                view.layer.cornerRadius = cornerRadius
+                view.clipsToBounds = cornerRadius > 0
             },
             onRelease = { view ->
-                IosVideoLayerRegistry.unregister(player)
+                (view.layer as? AVPlayerLayer)?.let { IosVideoLayerRegistry.unregister(player, it) }
                 SwiftBridge.releaseEnhancedPlayerView(view)
             },
         )

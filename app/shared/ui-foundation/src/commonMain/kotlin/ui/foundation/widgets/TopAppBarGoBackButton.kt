@@ -19,6 +19,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarLeading
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.tv_rail_back
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun BackNavigationIconButton(
@@ -30,11 +35,12 @@ fun BackNavigationIconButton(
     // 与各页面自己的焦点锚点 (如遥控器详情页的播放按钮).
     if (!LocalAniUiBehavior.current.showBackNavigationButton) return
 
-    TopAppBarActionButton(onNavigateBack, modifier) {
-        Icon(
-            Icons.AutoMirrored.Outlined.ArrowBack,
-            null,
-        )
+    // 手机上照 iOS: 交给系统顶栏画成液态玻璃, 或画成玻璃圆钮 (见 TouchTopBarLeading)
+    val icon = platformBackIcon(Icons.AutoMirrored.Outlined.ArrowBack)
+    TouchTopBarLeading(TouchTopBarAction("back", icon, stringResource(Lang.tv_rail_back), onClick = onNavigateBack)) {
+        TopAppBarActionButton(onNavigateBack, modifier) {
+            Icon(icon, null)
+        }
     }
 }
 

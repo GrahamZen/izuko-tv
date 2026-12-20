@@ -25,6 +25,8 @@ import android.provider.MediaStore
 import android.view.PixelCopy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
@@ -77,6 +79,17 @@ private class AndroidPlayerScreenshotCapturer(
         }
         val bitmap = capturePlayerSurface(player)
             ?: return PlayerScreenshotResult.Failure(PlayerScreenshotFailure.NoFrame)
+        return save(bitmap, fileName)
+    }
+
+    override suspend fun save(image: ImageBitmap, fileName: String): PlayerScreenshotResult {
+        if (!ensureWritePermission()) {
+            return PlayerScreenshotResult.Failure(PlayerScreenshotFailure.PermissionDenied)
+        }
+        return save(image.asAndroidBitmap(), fileName)
+    }
+
+    private suspend fun save(bitmap: Bitmap, fileName: String): PlayerScreenshotResult {
         return runCatchingCancellable {
             val uri = saveToGallery(fileName, bitmap)
             val full = bitmap.asImageBitmap()

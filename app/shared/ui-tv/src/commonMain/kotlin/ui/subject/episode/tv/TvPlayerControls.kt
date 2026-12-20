@@ -1346,7 +1346,10 @@ internal fun TvPlayerProgressRow(
         // 拖动时暂不暂停与遥控器同一个设置 (见 TvScrubPlayback); 松手后恢复按下前的状态由 tvProgressTouchSeek 自己做
         val pause = remember(vm, player) { { if (vm.videoScaffoldConfig.pauseVideoOnScrub) player.pause() } }
         val play = remember(player) { { player.play() } }
-        val onInteraction = remember(overlay) { { overlay.markInteraction() } }
+        // 控制层正在淡出时按上来的: 先把它叫回来. 不然淡完连同这一行被摘掉, 系统补的抬起让这一下按在落点上提交, 之后的拖动全丢
+        val onInteraction = remember(overlay) {
+            { if (overlay.layer == TvPlayerLayer.CONTROLS) overlay.markInteraction() else overlay.showControls(focusProgress = false) }
+        }
         Modifier
             .onPlaced { touchGeometry.row = it }
             .tvProgressTouchSeek(touchGeometry, progressSliderState, isPlaying, pause, play, onInteraction)

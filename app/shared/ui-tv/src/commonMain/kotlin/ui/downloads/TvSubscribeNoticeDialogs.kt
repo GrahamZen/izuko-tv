@@ -21,6 +21,8 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptions
+import me.him188.ani.app.ui.subscription.touch.touchBasicSubscriptionsAvailable
 import me.him188.ani.utils.platform.currentTimeMillis
 
 /*
@@ -75,7 +77,7 @@ internal fun TvSubscribeDialogFromNotice(subjectId: Int, title: String, dialog: 
 /**
  * 通知右栏里「订阅「B」」(新作通知): 主界面这一层的订阅流程开 [subjectId] (名字 [title]) 的订阅弹窗 ([TvSubscribeFlow.subscribe]: 先读再弹,
  * 已经订阅着的不开), 通知弹窗收起; 这一次弹出来的几层 (连同同系列另一部叠上来的) 都关了交给 [onDismiss], 回到通知列表.
- * 读的时候按了返回、没弹出来的当场回去; 主界面的订阅流程不在时直接回列表.
+ * 读的时候按了返回、没弹出来的当场回去; 主界面的订阅流程不在时 (手机与 iPad) 直接订上 ([TouchSubscriptions.setSubscribed]) 再回列表.
  */
 @Composable
 internal fun TvSubscribeFromNotice(subjectId: Int, title: String, onDismiss: () -> Unit) {
@@ -87,6 +89,9 @@ internal fun TvSubscribeFromNotice(subjectId: Int, title: String, onDismiss: () 
             val before = flow.requests.mapTo(HashSet()) { it.id }
             flow.subscribe(subjectId, title, toaster).join()
             snapshotFlow { flow.loading != null || flow.requests.any { it.id !in before } }.first { open -> !open }
+        } else if (touchBasicSubscriptionsAvailable) {
+            // 手机与 iPad 没有订阅弹窗: 直接订上 (连同系列的新作通知, 见 TouchSubscriptions.setSubscribed)
+            TouchSubscriptions.setSubscribed(subjectId, subscribe = true, toaster, name = title)
         }
         currentOnDismiss()
     }

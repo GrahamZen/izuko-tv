@@ -1,0 +1,25 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.ui.foundation.dialogs
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
+
+@Composable
+actual fun phonePanelWindowSlides(): Boolean {
+    val view = LocalView.current
+    // 不在弹窗里就保持系统默认的动画
+    val window = remember(view) { view.dialogWindow() }
+    // 第一次组合在窗口第一次画出来之前, 这时换上的动画进场就用得上
+    SideEffect { window?.setWindowAnimations(android.R.style.Animation_InputMethod) }
+    return window != null
+}

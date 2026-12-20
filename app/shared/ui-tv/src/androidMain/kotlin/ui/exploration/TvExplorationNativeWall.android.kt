@@ -72,6 +72,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeWallStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.toTvNativeTextStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvNativeWriteSnapshot
+import me.him188.ani.app.ui.foundation.tv.nativeview.useComposeWalls
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
 import me.him188.ani.app.ui.foundation.tv.tvPageBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
@@ -109,6 +110,14 @@ internal actual fun TvExplorationNativeWall(
     modifier: Modifier,
     rowsRestart: TvRecRowsRestart?,
 ) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
+        TvExplorationComposeWall(
+            state, metrics, cardWidth, items, carouselCount, carouselIndex, fadeColor, geometry, splitGate, listener,
+            cardFocusRequest, heroFocusRequest, farJumpRow, focusedRowKey, focusedCardIndex, menuFor, modifier, rowsRestart,
+        )
+        return
+    }
     val sketch = LocalSketch.current
     val scope = rememberCoroutineScope()
     val composeRoot = LocalView.current
@@ -122,7 +131,7 @@ internal actual fun TvExplorationNativeWall(
     val wallBlur = LocalThemeSettings.current.tvWallBackdropBlur
     val touchInput = LocalTvTouchInputEnabled.current
     val windowSize = LocalWindowInfo.current.containerSize
-    // 触屏上 (平板) 热门轮播与 hero 态用平板版画法 (见 TvPadHeroGeometry).
+    // 触屏上 (平板) 热门轮播与 hero 态用平板版画法 (同 iPad 的 Compose 海报墙, 见 TvPadHeroGeometry).
     // 平板版画法一直铺模糊底 (轮播区与 hero 态), 不看设置里关没关
     val padHero = touchInput
     val heroBlur = padHero || heroEnabled && wallBlur != TvBackdropBlurLevel.None
@@ -179,12 +188,14 @@ internal actual fun TvExplorationNativeWall(
     Box(modifier.onGloballyPositioned { pagePosition = it.positionInWindow() }) {
         TvNativeHost(
             factory = { context ->
+                // 触屏上窗口宽变了重建: 停在换下来的那个视图正看着的那一行 (两边的行高、轮播区高都不同, 按像素恢复会错行)
+                val scrollPx = state.view?.takeIf { touchInput }?.scrolledPxIn(metrics) ?: state.savedScrollPx
                 TvNativeExploreView(context, sketch, scope, style, metrics, textStyle, buttonStyle, headerStyle).also { view ->
                     // 建行之前定: 横滑行建出来就是钉死锚点的
                     view.fixedAnchor = fixedAnchor
                     view.composeRoot = composeRoot
                     view.restore(
-                        state.savedScrollPx, state.savedRowLeft, state.savedRowFocused,
+                        scrollPx, state.savedRowLeft, state.savedRowFocused,
                         focusedRowKey(), focusedCardIndex(), state.heroActive && heroEnabled,
                     )
                     view.bigCarousel = state.bigCarousel
@@ -256,7 +267,7 @@ internal actual fun TvExplorationNativeWall(
                     wb.crossfade = visualEffects.transitions
                 }
                 view.update(style, metrics, textStyle, buttonStyle, wideStyle)
-                // 平板版画法的按钮只有字
+                // 平板版画法的按钮只有字 (同 iPad)
                 view.setButtons(watchNow, playIcon.takeUnless { padHero }, schedule, scheduleIcon.takeUnless { padHero })
                 view.setItems(items)
                 // 推荐换了一批 (见 TvExplorationPage): 新内容交给视图之后再让各行回到第一张, 淡入的是新的那批
@@ -267,8 +278,9 @@ internal actual fun TvExplorationNativeWall(
                 view.setCarousel(carouselCount, selected, dotColor)
             },
             modifier = Modifier.focusRequester(state.focusRequester),
-            // 海报墙大小、钉死锚点一变整块重建: 卡片视图的尺寸与横滑行的滚法建好就定了. 停位与各行停在哪张存在 state 里, 新视图照返回本页那样恢复 (见 factory)
-            rebuildKey = LocalTvPosterWallScale.current to fixedAnchor,
+            // 海报墙大小、钉死锚点一变整块重建: 卡片视图的尺寸与横滑行的滚法建好就定了. 停位与各行停在哪张存在 state 里, 新视图照返回本页那样恢复 (见 factory).
+            // 触屏上窗口宽会变 (分屏、转屏), 列数与卡宽跟着变, 同样重建
+            rebuildKey = Triple(LocalTvPosterWallScale.current, fixedAnchor, metrics.pageWidthPx.takeIf { touchInput }),
         )
         // 长按卡片的收藏菜单: 锚在那张卡的封面上 (原生视图报上来的封面框, 窗口坐标)
         // 收起时照样组合着上一次的目标, 菜单淡完才撤 (见 rememberTvMenuTarget)

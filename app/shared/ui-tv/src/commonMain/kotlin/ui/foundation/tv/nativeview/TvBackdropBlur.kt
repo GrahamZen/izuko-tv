@@ -35,6 +35,19 @@ internal fun tvBackdropBlurSpec(level: TvBackdropBlurLevel): TvBackdropBlurSpec 
     TvBackdropBlurLevel.Strong -> TvBackdropBlurSpec(longEdgePx = 160, radiusPx = 10)
 }
 
+/** 详情页整屏模糊底那一档 (设置里详情页的模糊程度): 详情页默认按它解 (见 TvDetailsBlurredBackdrop). */
+@Composable
+internal fun tvDetailsBackdropBlurSpec(): TvBackdropBlurSpec = tvBackdropBlurSpec(LocalThemeSettings.current.tvDetailsBackdropBlur)
+
+/**
+ * 平板版画法 (探索页的热门轮播与海报墙的 hero 态, 见 TvPadHeroLayer) 的模糊底那一档: 设置里海报墙那一档, 同 hero 态整页的模糊背景;
+ * 平板版画法一直铺模糊底, 海报墙选了不铺时按默认的重 (同安卓平板的原生探索页).
+ */
+@Composable
+internal fun tvPadHeroBlurSpec(): TvBackdropBlurSpec = tvBackdropBlurSpec(
+    LocalThemeSettings.current.tvWallBackdropBlur.takeIf { it != TvBackdropBlurLevel.None } ?: TvBackdropBlurLevel.Strong,
+)
+
 /**
  * 有 hero 态的海报墙页 (探索 / 追番 / 搜索) 的 hero 态铺不铺整页模糊背景: 「海报上按确定」是先看简介 (只有这一档有 hero 态, 见 TvPosterConfirmAction)
  * 且海报墙的模糊没选不铺. 铺着时 hero 标题的 logo 压在模糊背景上 (见 TvNativeHeroTextView.logoBackdrop).

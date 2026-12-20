@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material3.Icon
@@ -56,6 +55,7 @@ import me.him188.ani.app.ui.comment.CommentItemDefaults
 import me.him188.ani.app.ui.comment.CommentItemLayout
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.comment.withDefaultFontSize
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.setClipEntryText
@@ -137,7 +137,7 @@ internal fun TabletCommentItem(
                     } else {
                         val content = remember(comment.content) { comment.content.withDefaultFontSize(CommentItemDefaults.ContentFontSize) }
                         // 能划选复制正文: 长按正文是划选, 菜单在正文以外的地方长按或右键
-                        SelectionContainer {
+                        AniSelectionContainer {
                             RichText(
                                 elements = content.elements,
                                 modifier = Modifier.fillMaxWidth(),

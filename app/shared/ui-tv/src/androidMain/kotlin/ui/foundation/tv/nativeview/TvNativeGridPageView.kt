@@ -189,7 +189,7 @@ class TvNativeGridPageView(
     var onHeroDismissTap: (() -> Unit)? = null
 
     /**
-     * 此刻按触屏的规矩走: 触屏设备上最近一次输入是手指 (见 [lastInputTouch]). 手指点卡片按
+     * 此刻按触屏的规矩走 (同 iPad 的 Compose 海报墙): 触屏设备上最近一次输入是手指 (见 [lastInputTouch]). 手指点卡片按
      * tvWallTouchTap 判 (按下不动焦点), 卡片墙上不画聚焦效果 (hero 态里照画).
      */
     private val touchMode: Boolean get() = touchInput && lastInputTouch

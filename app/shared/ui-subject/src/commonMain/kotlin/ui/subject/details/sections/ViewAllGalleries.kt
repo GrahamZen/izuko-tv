@@ -16,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,11 +64,8 @@ import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.focus.TV_SCROLL_STIFFNESS
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
-import me.him188.ani.app.ui.foundation.tv.TV_FOCUS_LIFT_SCALE
 import me.him188.ani.app.ui.foundation.tv.TvImageZoomState
 import me.him188.ani.app.ui.foundation.tv.tvCardTextInset
-import me.him188.ani.app.ui.foundation.tv.tvFocusLift
-import me.him188.ani.app.ui.foundation.tv.tvFocusLiftShadowColor
 import me.him188.ani.app.ui.foundation.tv.tvFocusableCard
 import me.him188.ani.app.ui.foundation.tvLongPressKey
 import me.him188.ani.app.ui.foundation.widgets.ANI_SCROLL_FADE
@@ -79,6 +75,7 @@ import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
 import me.him188.ani.app.ui.subject.details.components.COVER_WIDTH_TO_HEIGHT_RATIO
 import me.him188.ani.app.ui.subject.person.PeopleRowItem
 import me.him188.ani.app.ui.subject.person.PosterRowItem
+import me.him188.ani.app.ui.subject.person.rememberPeopleCardPreview
 
 /**
  * 「查看全部」弹窗 (电视与平板的居中弹窗形态, 外壳见 [ViewAllPanelDialog]) 里的画廊网格: 人物 ([PeopleGallery], 圆头像) 与作品
@@ -250,7 +247,7 @@ fun viewAllGalleryCircleSize(cellWidth: Dp, compact: Boolean): Dp =
     if (compact) cellWidth * VIEW_ALL_GALLERY_COMPACT_CIRCLE_FRACTION else cellWidth
 
 /**
- * 触屏 (平板模式) 上人物画廊照稿缩小圆: 直径是相邻两格间距 (格宽 + 格间距) 的这么多 (稿里一排 6 个时圆 118、间距 212),
+ * 触屏 (平板 / iPad) 上人物画廊照稿缩小圆: 直径是相邻两格间距 (格宽 + 格间距) 的这么多 (稿里一排 6 个时圆 118、间距 212),
  * 名字与副标题仍按格宽排, 圆在格里居中. 遥控器上圆 = 格宽: 聚焦放大的那一圈要这么大才看得清. 两套实现共用 (见 [viewAllGalleryTouchCircle]).
  */
 const val VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP = 118f / 212f
@@ -293,14 +290,16 @@ object ComposeViewAllGalleries : ViewAllGalleries {
         GalleryGrid(items.size, columns, initialFocusIndex, compact, modifier) { index, cellWidth ->
             onBind(index)
             val circle = viewAllGalleryCircleSize(cellWidth, compact)
+            val previewed = rememberPeopleCardPreview(items[index]?.preview, CircleShape) { onClick(index) }
             GalleryPeopleCell(
                 items[index],
                 cellWidth,
                 // 触屏上照稿缩小 (见 viewAllGalleryTouchCircle), 不超过原来的 (紧凑档本来就窄一圈); 字仍按格宽排
                 circleSize = if (touch) minOf(viewAllGalleryTouchCircle(cellWidth), circle) else circle,
-                onClick = { onClick(index) },
+                onClick = previewed.onClick,
                 onLongPress = onLongPress?.let { { it(index) } },
                 modifier = if (index == initialFocusIndex) initialFocus else Modifier,
+                circleModifier = previewed.imageModifier,
             )
         }
     }
@@ -319,11 +318,13 @@ object ComposeViewAllGalleries : ViewAllGalleries {
     ) {
         GalleryGrid(items.size, columns, initialFocusIndex, compact, modifier) { index, cellWidth ->
             onBind(index)
+            val previewed = rememberPeopleCardPreview(items[index]?.preview, GALLERY_POSTER_SHAPE) { onClick(index) }
             GalleryPosterCell(
                 items[index],
                 cellWidth,
-                onClick = { onClick(index) },
+                onClick = previewed.onClick,
                 modifier = if (index == initialFocusIndex) initialFocus else Modifier,
+                coverModifier = previewed.imageModifier,
             )
         }
     }
@@ -368,7 +369,7 @@ private fun GalleryGrid(
 /**
  * 人物画廊的一格 (宽 [size], 圆的直径 [circleSize], 圆在格里居中): 圆 + 名字 + 一行副标题, 标签压在圆下缘. 聚焦 (遥控器) 时只放大圆并描一圈主题色细环, 字与标签不放大、跟着圆的下缘下移,
  * 副标题提亮 (取值同详情页圆头像行, 见 [TV_MONOGRAM_FOCUS_SCALE]). [item] 为 null = 分页还没到的占位.
- * 平板详情页的角色 / 制作人员行也用它 (同画廊一个样子).
+ * 平板详情页的角色 / 制作人员行也用它 (同画廊一个样子). [circleModifier] 挂在那个圆上 (不含聚焦放大; 长按预览从它抬起).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -379,6 +380,7 @@ fun GalleryPeopleCell(
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    circleModifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     val touch = LocalTvTouchInputEnabled.current
@@ -409,7 +411,7 @@ fun GalleryPeopleCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val scale = 1f + (TV_MONOGRAM_FOCUS_SCALE - 1f) * progress
-        Box(Modifier.size(circle)) {
+        Box(Modifier.size(circle).then(circleModifier)) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -487,9 +489,13 @@ private fun GalleryBadge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** 作品画廊海报的圆角 (长按预览抬起时照它). */
+private val GALLERY_POSTER_SHAPE = RoundedCornerShape(8.dp)
+
 /**
  * 作品画廊的一张: 2:3 海报 + 番名 + 一行小字. [item] 为 null = 分页还没到的占位.
- * 遥控器上聚焦描边 (同人物页的作品卡, 见 [tvFocusableCard]); 平板 (触屏) 上聚焦时海报整张抬起、字往下让开 (同海报墙卡, 见 [tvFocusLift]).
+ * 遥控器上聚焦描边 (同人物页的作品卡, 见 [tvFocusableCard]); 触屏上不画聚焦 (同海报墙卡): 按一下焦点就跟过来, 画了的话长按抬起的预览与放大的卡叠成两张.
+ * [coverModifier] 挂在海报那一块上 (长按预览从它抬起).
  */
 @Composable
 private fun GalleryPosterCell(
@@ -497,55 +503,40 @@ private fun GalleryPosterCell(
     width: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    coverModifier: Modifier = Modifier,
 ) {
     val textInset = tvCardTextInset()
-    val touch = LocalTvTouchInputEnabled.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    val lift by animateFloatAsState(
-        targetValue = if (touch && focused) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = TV_SCROLL_STIFFNESS),
-        label = "galleryPosterLift",
-    )
-    val coverShape = RoundedCornerShape(8.dp)
-    val shadowColor = tvFocusLiftShadowColor()
-    val coverHeight = width / COVER_WIDTH_TO_HEIGHT_RATIO
     Column(
-        modifier.width(width).tvFocusableCard(onClick, interactionSource = interactionSource, enabled = item != null),
+        modifier.width(width).tvFocusableCard(onClick, enabled = item != null),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
-                .tvFocusLift({ lift }, coverShape, shadowColor)
+                .then(coverModifier)
+                .clip(GALLERY_POSTER_SHAPE)
                 .background(tvPeoplePlaceholderColor()),
         ) {
             item?.imageUrl?.let { AvatarImage(it, Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO), contentScale = ContentScale.Crop) }
         }
-        // 海报绕中心放大, 下缘多伸出 封面高 × (倍数 − 1) / 2: 字跟着往下让, 字号不变
-        Column(
-            Modifier.graphicsLayer { translationY = coverHeight.toPx() * (TV_FOCUS_LIFT_SCALE - 1f) / 2f * lift },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Text(
+            item?.title.orEmpty(),
+            Modifier.padding(horizontal = textInset),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            maxLines = if (item?.subtitle == null) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        item?.subtitle?.let {
             Text(
-                item?.title.orEmpty(),
+                it,
                 Modifier.padding(horizontal = textInset),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                maxLines = if (item?.subtitle == null) 2 else 1,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            item?.subtitle?.let {
-                Text(
-                    it,
-                    Modifier.padding(horizontal = textInset),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

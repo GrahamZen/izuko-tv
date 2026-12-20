@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItemsWithLifecycle
 import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
@@ -106,21 +107,25 @@ internal fun TabletDetailsPanel(
                     contentScale = ContentScale.Crop,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        info.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (info.name.isNotBlank() && info.name != info.displayName) {
+                    AniSelectionContainer {
                         Text(
-                            info.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            info.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (info.name.isNotBlank() && info.name != info.displayName) {
+                        AniSelectionContainer {
+                            Text(
+                                info.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Text(
                         listOfNotNull(
@@ -143,14 +148,16 @@ internal fun TabletDetailsPanel(
             if (summary.isNotBlank()) {
                 // 只露几行: 空行去掉, 免得省略号单独落在一行上 (全文弹窗里照原样)
                 val preview = remember(summary) { summary.trim().replace(TABLET_BLANK_LINES, "\n") }
-                Text(
-                    preview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp).tabletTextClickable { showSummary = true },
-                )
+                AniSelectionContainer(Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.tabletTextClickable { showSummary = true },
+                    )
+                }
             }
 
             if (info.tags.isNotEmpty()) {

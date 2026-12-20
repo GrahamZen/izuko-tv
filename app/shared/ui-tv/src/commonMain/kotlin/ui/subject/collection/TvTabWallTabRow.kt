@@ -38,6 +38,10 @@ internal interface TvTabWallTabRow {
 
     /** 签上的按键交给页面 (见 [TvTabWallTabRowCallbacks]). */
     var callbacks: TvTabWallTabRowCallbacks?
+
+    /** 页面留给签的那块空里画的东西 ([alpha] = 此刻的不透明度, 跟着卡片墙淡); 签画在网格页上的 (安卓原生) 什么都不画. */
+    @Composable
+    fun Content(alpha: () -> Float) {}
 }
 
 /** 签上的按键: 左右移到第几个 ([onMoved]), 确定 ([onClick]), 长按 ([onLongClick]), 下键 ([onDown]), 第一个签按左 ([onExitLeft]), 焦点到了哪个签 ([onFocusChanged], -1 = 不在签上). */

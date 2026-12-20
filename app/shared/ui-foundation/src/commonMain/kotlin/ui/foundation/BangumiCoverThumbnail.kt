@@ -36,7 +36,7 @@ private val BANGUMI_COVER_THUMBNAIL_SEGMENT = Regex("""^(https?://lain\.[^/]+)/r
 /**
  * [url] 若是 Bangumi 的大封面, 返回按 [displayWidthPx] 选档的缩略图地址; 不是或用不着 (显示宽度超过最大一档、本进程已停用) 时返回 null.
  */
-internal fun bangumiCoverThumbnailUrl(url: String, displayWidthPx: Int): String? {
+fun bangumiCoverThumbnailUrl(url: String, displayWidthPx: Int): String? {
     if (displayWidthPx <= 0 || !bangumiCoverThumbnailsEnabled()) return null
     val schemeEnd = url.indexOf("://")
     if (schemeEnd < 0) return null

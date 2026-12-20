@@ -27,6 +27,14 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 播放中卡住缓冲时日志里记 Wi-Fi 信号与协商速率 (普通权限, 安装时自动授予), 见 RebufferDiagnostics -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 手机 / 平板扫电视上控制台的二维码 (遥控电视、从别的设备导入设置), 用到时才问; 电视上没有相机, 不声明为必需 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+            android:name="android.hardware.camera.any"
+            android:required="false" />
+    <uses-feature
+            android:name="android.hardware.camera"
+            android:required="false" />
     <!-- 片库 (设置「存储 → 片库」, 默认关) 放在各盘根目录下 Izuko/, 要「所有文件访问」: 只声明不会生效, 用户在系统设置里给
          (索尼这类没有专用授权页的: 应用信息 → 权限 → 文件和媒体 → 允许管理所有文件), 或用 adb appops; 见 AndroidMediaLibraryAccess -->
     <uses-permission
@@ -104,6 +112,21 @@
             <intent-filter>
                 <action android:name="${applicationId}.SUBSCRIPTION_WAKE" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 手机遥控电视: 播放页接着电视时的系统媒体控件 (MediaSession + 媒体通知), 退到后台也接着读电视的状态; 见 TvRemoteMediaService -->
+        <service
+                android:name=".tv.TvRemoteMediaService"
+                android:exported="false"
+                android:foregroundServiceType="mediaPlayback" />
+
+        <!-- 手机上订阅的播出提醒: 到点的闹钟由它发系统通知, 应用不在跑也会被拉起来; 开机时把重启清掉的闹钟照记录重排; 见 AndroidSystemNotificationSchedule -->
+        <receiver
+                android:name="me.him188.ani.app.platform.SystemNotificationAlarmReceiver"
+                android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>

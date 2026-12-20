@@ -11,10 +11,12 @@ package me.him188.ani.app.ui.settings.tv
 
 import kotlinx.coroutines.flow.emptyFlow
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.platform.isPhoneDevice
 import me.him188.ani.app.ui.foundation.lan.TvRemoteSettingsBridge
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_tablet_background_running
 import me.him188.ani.app.ui.lang.settings_tablet_background_running_description
+import me.him188.ani.app.ui.lang.settings_tablet_background_running_description_phone
 import me.him188.ani.app.ui.lang.settings_tablet_background_running_restricted
 
 /**
@@ -25,7 +27,8 @@ internal fun TvSettingsItemsBuilder.backgroundRunningItem() {
     val running = TvSettingKey.Live("backgroundRunning") { _ -> TvRemoteSettingsBridge.backgroundRunning?.enabled ?: emptyFlow() }
     toggleOf(
         listOf(running), Lang.settings_tablet_background_running,
-        description = { tvText(Lang.settings_tablet_background_running_description) },
+        // 手机的订阅只提醒 (系统闹钟, 不靠进程留着), 说明另写
+        description = { tvText(if (isPhoneDevice()) Lang.settings_tablet_background_running_description_phone else Lang.settings_tablet_background_running_description) },
         read = { it[running] ?: false },
         write = { on ->
             listOf(

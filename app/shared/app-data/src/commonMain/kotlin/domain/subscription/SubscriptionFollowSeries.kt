@@ -20,7 +20,7 @@ class SubscriptionFollowSeries internal constructor(
     private val commands: SubscriptionCommands,
     private val newWorks: SubscriptionNewWorks,
 ) {
-    /** 这台设备上订阅就是连同系列一起跟 (手机与 iPad): 它们的订阅宿主起来时设成 true, 从电视同步来的订阅与取消 ([synced]) 才照这个办 */
+    /** 这台设备上订阅就是连同系列一起跟 (手机与 iPad): 应用起来、数据层建好就设成 true (不等界面: 连着电视时一起来就同步), 从电视同步来的订阅与取消 ([synced]) 才照这个办 */
     @Volatile
     var enabled: Boolean = false
 

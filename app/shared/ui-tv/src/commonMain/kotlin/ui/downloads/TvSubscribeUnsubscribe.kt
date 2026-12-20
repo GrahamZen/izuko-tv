@@ -35,6 +35,8 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeLanding
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv
+import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv_some
 import me.him188.ani.app.ui.lang.tv_subscribe_cancel
 import me.him188.ani.app.ui.lang.tv_subscribe_reading
 import me.him188.ani.app.ui.lang.tv_subscribe_review_toast_failed
@@ -59,6 +61,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title_many
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_work
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_works_separator
+import me.him188.ani.app.ui.subscription.touch.rememberSubscriptionsDownloadingOnTv
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -68,7 +71,7 @@ import me.him188.ani.app.ui.foundation.getPluralStringOffMain
 
 /*
  * 取消订阅的确认 (产品设计「取消订阅」): 「取消订阅「名字」？」(订阅弹窗里一次去掉几部的勾时「取消订阅这 N 部作品？」, 下面先一行写是哪几部),
- * 下面写没下完的几集停下并删除, 这台设备上有几个用户档时多一句; 再是两个勾选, 一打开都不勾:
+ * 下面写没下完的几集停下并删除, 这台设备上有几个用户档时多一句, 平板连过的电视上开着自动下载时写明电视会怎样; 再是两个勾选, 一打开都不勾:
  * - 同系列: 同系列里别的订阅着的作品一起取消、这个系列的新作通知一起关 (两样都没有时不出, [TvUnsubscribeSeries]);
  * - 删除下载: 要取消的几部本机下好的都删 (没有下好的不出); 想一集集挑的在订阅详情的「下载管理」里删.
  * 下面一句写下好的留着还是删了无法恢复; 底下一排靠右「取消」「取消订阅」. 按下去办什么由 [tvUnsubscribePlanOf] 算.
@@ -176,11 +179,13 @@ internal data class TvUnsubscribeLine(val resource: StringResource, val args: Li
 /**
  * 确认上说明的几句: 要取消的几部有没下完的 ([stopping] 集) 写「未完成的 M 集将停止下载并删除」, 没有时写取消后会怎样; 下好的删不删由勾选与下面那一句说.
  * 这台设备上有几个用户档 ([severalProfiles]) 时多一句「取消订阅会影响此设备上的所有用户」(订阅整台一份).
+ * 平板连过的电视上, 要取消的 [works] 部里有 [onTv] 部开着自动下载时再多一句电视会怎样 (取消会同步过去, 见 TouchSubscriptionTvCancel).
  */
-internal fun tvUnsubscribeMessages(stopping: Int, severalProfiles: Boolean): List<TvUnsubscribeLine> =
+internal fun tvUnsubscribeMessages(stopping: Int, severalProfiles: Boolean, onTv: Int = 0, works: Int = 1): List<TvUnsubscribeLine> =
     buildList {
         add(if (stopping > 0) TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_stops, listOf(stopping)) else TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_plain))
         if (severalProfiles) add(TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_all_users))
+        if (onTv > 0) add(if (works == 1) TvUnsubscribeLine(Lang.touch_subscribe_unsubscribe_tv) else TvUnsubscribeLine(Lang.touch_subscribe_unsubscribe_tv_some, listOf(onTv)))
     }
 
 @Composable
@@ -256,12 +261,15 @@ internal fun TvUnsubscribeConfirmDialog(flow: TvSubscribeFlow, request: TvUnsubs
     val ids = batch.ifEmpty { listOf(request.subjectId) + series.others }
     // 一打开照手上此刻的画; 同系列那几部读出来了 (ids 变了) 照新的那几部收, 新的第一份到之前留着上一份
     val downloaded by remember(ids) { tvUnsubscribeDownloadedFlow(model, ids) }.collectAsState(remember { tvUnsubscribeDownloadedNow(model, ids) })
+    // 平板连过的电视上开着自动下载的 (电视上没有连过别的电视, 一直是空的)
+    val downloadingOnTv = rememberSubscriptionsDownloadingOnTv()
     var choice by remember(request.subjectId) { mutableStateOf(TvUnsubscribeChoice()) }
     val read = downloaded
+    val ready = read != null && downloadingOnTv != null
     // 读得慢才出转圈的窗口; 没到时不开窗口, 换走的 (订阅弹窗) 留着直到确认画出来
-    val slow = rememberTvSubscribeSlowReading(read == null)
+    val slow = rememberTvSubscribeSlowReading(!ready)
     val window = when {
-        read != null -> TvUnsubscribeWindow.CONFIRM
+        ready -> TvUnsubscribeWindow.CONFIRM
         slow -> TvUnsubscribeWindow.READING
         else -> null
     }
@@ -270,8 +278,8 @@ internal fun TvUnsubscribeConfirmDialog(flow: TvSubscribeFlow, request: TvUnsubs
             TvUnsubscribeWindow.READING ->
                 TvSubscribeWaitingDialog(title, stringResource(Lang.tv_subscribe_reading), TV_SUBSCRIBE_DIALOG_NARROW, onDismiss = onDismiss)
 
-            TvUnsubscribeWindow.CONFIRM -> if (read != null) {
-                TvUnsubscribeConfirmWindow(flow, request, title, tvUnsubscribePlanOf(request.subjectId, series, read, choice, batch), series, choice, onDismiss) { choice = it }
+            TvUnsubscribeWindow.CONFIRM -> if (read != null && downloadingOnTv != null) {
+                TvUnsubscribeConfirmWindow(flow, request, title, tvUnsubscribePlanOf(request.subjectId, series, read, choice, batch), series, choice, downloadingOnTv, onDismiss) { choice = it }
             }
         }
     }
@@ -280,7 +288,7 @@ internal fun TvUnsubscribeConfirmDialog(flow: TvSubscribeFlow, request: TvUnsubs
 /** 取消订阅那两个窗口 (见 [TvUnsubscribeConfirmDialog]): 读本机下载读得慢时的转圈、确认 */
 private enum class TvUnsubscribeWindow { READING, CONFIRM }
 
-/** 取消订阅的确认那一个窗口 (见 [TvUnsubscribeConfirmDialog]): 按下去会怎样 [plan], 同系列那个勾选管的 [series], 勾了的 [choice] (换勾交给 [onChoice]) */
+/** 取消订阅的确认那一个窗口 (见 [TvUnsubscribeConfirmDialog]): 按下去会怎样 [plan], 同系列那个勾选管的 [series], 勾了的 [choice] (换勾交给 [onChoice]), 电视上开着自动下载的 [downloadingOnTv] */
 @Composable
 private fun TvUnsubscribeConfirmWindow(
     flow: TvSubscribeFlow,
@@ -289,6 +297,7 @@ private fun TvUnsubscribeConfirmWindow(
     plan: TvUnsubscribePlan,
     series: TvUnsubscribeSeries,
     choice: TvUnsubscribeChoice,
+    downloadingOnTv: Set<Int>,
     onDismiss: () -> Unit,
     onChoice: (TvUnsubscribeChoice) -> Unit,
 ) {
@@ -302,7 +311,11 @@ private fun TvUnsubscribeConfirmWindow(
     val work = stringResource(Lang.tv_subscribe_unsubscribe_work, "%1\$s")
     val separator = stringResource(Lang.tv_subscribe_unsubscribe_works_separator)
     val works = request.titles.takeIf { request.batch.size > 1 }?.joinToString(separator) { tvFill(work, it) }
-    val messages = listOfNotNull(works) + tvUnsubscribeMessages(stopping, severalProfiles).map { tvUnsubscribeLineText(it) }
+    val messages = listOfNotNull(works) + tvUnsubscribeMessages(
+        stopping, severalProfiles,
+        onTv = plan.subjects.count { it in downloadingOnTv },
+        works = plan.subjects.size,
+    ).map { tvUnsubscribeLineText(it) }
     val seriesLabel = when {
         series.others.isNotEmpty() && series.newWorks != null -> stringResource(Lang.tv_subscribe_unsubscribe_series_new_works_check, series.others.size)
         series.others.isNotEmpty() -> stringResource(Lang.tv_subscribe_unsubscribe_series_check, series.others.size)

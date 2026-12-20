@@ -9,9 +9,6 @@
 
 package me.him188.ani.app.ui.downloads
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,10 +61,12 @@ import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenuItem
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.Toaster
 import me.him188.ani.app.ui.foundation.widgets.checkedSemantics
+import me.him188.ani.app.ui.subscription.touch.rememberSubscribeToggle
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_subscribe_subscribe
 import me.him188.ani.app.ui.lang.tv_subscribe_toast_new_works_turned_off
 import me.him188.ani.app.ui.lang.tv_subscribe_toast_onboarding_later
+import me.him188.ani.app.ui.subscription.touch.rememberTouchSubscriptionsRailCount
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -720,38 +719,35 @@ fun TvSubscribeFlowEffects(flow: TvSubscribeFlow, navigator: AniNavigator? = nul
 }
 
 /**
- * 收藏菜单 (长按海报、详情页的收藏钮) 最前面的「订阅」(产品设计「入口」), 这部作品订阅着时后面打勾 (菜单画选中的那个勾, 同收藏状态):
+ * 收藏菜单 (长按海报、电视详情页与播放器的收藏钮) 最前面的「订阅」(产品设计「入口」), 这部作品订阅着时后面打勾 (菜单画选中的那个勾, 同收藏状态):
  * 没订阅时点了开订阅弹窗 (见 [TvSubscribeFlow.subscribe]); 订阅着时点了取消订阅 ([TvSubscribeFlow.unsubscribe], 确认照设置) —— 按错了再点一下就回去了.
+ * 没有订阅弹窗的地方 (手机、iPad) 点了直接订上或取消 (见 [rememberSubscribeToggle]). 触屏的详情页与播放页不用它: 「订阅」是收藏旁边单独的一颗.
  * 进订阅详情不在菜单里: 电视详情页圆钮行里的「订阅详情」([TvSubscribeDetailCapsule]), 海报墙上订阅页的卡就是它.
  * 订阅还没读出来时不出 (免得把订阅着的当成没订的再订一次). 选了先动作再收起菜单 ([onDismissRequest]).
  */
 @Composable
 internal fun TvSubscribeMenuItem(subjectId: Int, title: String?, onDismissRequest: () -> Unit) {
-    val flow = LocalTvSubscribeFlow.current ?: return
-    // 订阅文件里的条目变了都重看一次
-    val entries by flow.model.subscriptions.collectAsState()
-    val subscribed = remember(subjectId, entries) { flow.model.subscribedNow(subjectId) } ?: return
-    val toaster = LocalToaster.current
+    val subscribe = rememberSubscribeToggle(subjectId, title) ?: return
     AniDropdownMenuItem(
         text = { Text(stringResource(Lang.tv_subscribe_subscribe)) },
-        leadingIcon = { Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, null) },
-        selected = subscribed,
+        leadingIcon = { Icon(subscribe.icon, null) },
+        selected = subscribe.subscribed,
         onClick = {
-            if (subscribed) flow.unsubscribe(subjectId, title.orEmpty(), toaster) else flow.subscribe(subjectId, title.orEmpty(), toaster)
+            subscribe.toggle()
             onDismissRequest()
         },
-        modifier = Modifier.checkedSemantics(subscribed),
+        modifier = Modifier.checkedSemantics(subscribe.subscribed),
     )
 }
 
 /**
  * 侧边栏「订阅」图标右上角的数字 (见 [tvSubscribeRailCount]): 订阅页「连载中」里各部作品能看而没看的集数加起来, 0 = 不画.
- * 要处理的事、自动下载暂停不在这里: 它们是通知 (侧边栏「通知」上的数字).
+ * 要处理的事、自动下载暂停不在这里: 它们是通知 (侧边栏「通知」上的数字). 没有电视那套订阅界面的地方 (iPad) 见 [rememberTouchSubscriptionsRailCount].
  */
 @Composable
 fun rememberTvSubscribeRailCount(): Int {
-    val flow = LocalTvSubscribeFlow.current
-    return if (flow != null && flow.warmedUp) flow.railCount.collectAsState().value else 0
+    val flow = LocalTvSubscribeFlow.current ?: return rememberTouchSubscriptionsRailCount()
+    return if (flow.warmedUp) flow.railCount.collectAsState().value else 0
 }
 
 private val tvSubscribeFlowLogger = logger<TvSubscribeFlow>()

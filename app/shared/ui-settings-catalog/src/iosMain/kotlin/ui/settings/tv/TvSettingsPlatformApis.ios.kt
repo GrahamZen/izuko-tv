@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.settings.tv
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import me.him188.ani.app.platform.Context
+import me.him188.ani.app.platform.iosMajorVersion
 import me.him188.ani.app.ui.settings.tabs.log.LogLanShareState
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
@@ -51,3 +52,17 @@ internal actual fun currentLogFileExists(context: Context): Boolean = false
 internal actual fun LogExport(onDone: () -> Unit) {
     LaunchedEffect(Unit) { onDone() }
 }
+
+// iOS: 不查 BT 源 (见 MediaSourceManager), 没有系统返回键, 播放器 (AVPlayer) 没有声音直通与隧道播放; 画质增强开不起来时退回系统播放器自己的画面,
+// 用到的接口从 iOS 15 起才有 (见 EnhancedPlayerView.swift)
+internal actual val platformSettingsCapabilities: TvSettingsCapabilities = TvSettingsCapabilities(
+    torrent = false,
+    appExit = false,
+    audioOutput = false,
+    holdFastForward = true,
+    doubleTap = true,
+    backgroundBehavior = true,
+    retainPlaybackSession = true,
+    posterConfirm = true,
+    videoEnhancement = if (iosMajorVersion() >= 15) TvVideoEnhancementSupport.Safe else TvVideoEnhancementSupport.None,
+)

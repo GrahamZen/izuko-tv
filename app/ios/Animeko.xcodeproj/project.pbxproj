@@ -20,6 +20,9 @@
 		E20000000000000000000003 = {isa = PBXBuildFile; fileRef = E10000000000000000000003; };
 		E20000000000000000000004 = {isa = PBXBuildFile; fileRef = E10000000000000000000004; };
 		E20000000000000000000005 = {isa = PBXBuildFile; fileRef = E10000000000000000000005; };
+		7A1D0C5E2F3B4A6C8D9E0F12 /* PhoneToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0C5E2F3B4A6C8D9E0F11 /* PhoneToast.swift */; };
+		7A1D0C5E2F3B4A6C8D9E0F22 /* SubscriptionListPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0C5E2F3B4A6C8D9E0F21 /* SubscriptionListPage.swift */; };
+		7A1D0C5E2F3B4A6C8D9E0F32 /* PhoneCardImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0C5E2F3B4A6C8D9E0F31 /* PhoneCardImage.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -44,6 +47,9 @@
 		2152FB032600AC8F00CF470E /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		7555FF7B242A565900829871 /* Animeko.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Animeko.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7555FF82242A565900829871 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		7A1D0C5E2F3B4A6C8D9E0F11 /* PhoneToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneToast.swift; sourceTree = "<group>"; };
+		7A1D0C5E2F3B4A6C8D9E0F21 /* SubscriptionListPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionListPage.swift; sourceTree = "<group>"; };
+		7A1D0C5E2F3B4A6C8D9E0F31 /* PhoneCardImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCardImage.swift; sourceTree = "<group>"; };
 		7555FF8C242A565B00829871 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9394AA604B73CA09673A25D5 /* Pods_Animeko.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Animeko.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F249EC154975837B7E34C6F8 /* Pods-Animeko.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Animeko.release.xcconfig"; path = "Target Support Files/Pods-Animeko/Pods-Animeko.release.xcconfig"; sourceTree = "<group>"; };
@@ -114,6 +120,9 @@
 			children = (
 				058557BA273AAA24004C7B11 /* Assets.xcassets */,
 				7555FF82242A565900829871 /* ContentView.swift */,
+				7A1D0C5E2F3B4A6C8D9E0F11 /* PhoneToast.swift */,
+				7A1D0C5E2F3B4A6C8D9E0F21 /* SubscriptionListPage.swift */,
+				7A1D0C5E2F3B4A6C8D9E0F31 /* PhoneCardImage.swift */,
 				7555FF8C242A565B00829871 /* Info.plist */,
 				2152FB032600AC8F00CF470E /* iOSApp.swift */,
 				058557D7273AAEEB004C7B11 /* Preview Content */,
@@ -271,6 +280,9 @@
 				E20000000000000000000001,
 				2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */,
 				7555FF83242A565900829871 /* ContentView.swift in Sources */,
+				7A1D0C5E2F3B4A6C8D9E0F12 /* PhoneToast.swift in Sources */,
+				7A1D0C5E2F3B4A6C8D9E0F22 /* SubscriptionListPage.swift in Sources */,
+				7A1D0C5E2F3B4A6C8D9E0F32 /* PhoneCardImage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -329,7 +341,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -384,7 +396,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -405,7 +417,7 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = Animeko/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -428,7 +440,7 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = Animeko/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

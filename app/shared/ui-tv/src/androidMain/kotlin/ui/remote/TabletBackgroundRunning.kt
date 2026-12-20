@@ -23,6 +23,7 @@ import me.him188.ani.app.domain.settings.SettingAdjustment
 import me.him188.ani.app.domain.settings.SettingAdjustmentChoice
 import me.him188.ani.app.domain.settings.SettingAdjustments
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.platform.isPhoneDevice
 import me.him188.ani.app.ui.foundation.lan.TvBackgroundRunningSwitch
 import me.him188.ani.app.ui.foundation.lan.TvRemoteSettingsBridge
 import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
@@ -44,6 +45,7 @@ private var attached = false
  * - 登记设置「界面」里的「后台运行」开关 ([TvRemoteSettingsBridge.backgroundRunning]). 电视模式不登记: 电视上在网页设置里开, 设置里不列.
  * - 「系统通知」从关变开 (首次打开时允许了通知权限, 或在设置里打开) 而后台运行关着: 问一次要不要打开 (经 [SettingAdjustments], 用户选了才开).
  *   选了打开时系统还限制着应用在后台运行 ([isBackgroundRestricted]), 打开系统里这个应用的设置页让用户放开.
+ *   手机上不问: 手机的订阅只提醒播出, 走系统闹钟, 进程没了照样响.
  */
 internal fun attachTabletBackgroundRunning(context: Context) {
     if (attached) return
@@ -56,6 +58,7 @@ internal fun attachTabletBackgroundRunning(context: Context) {
         restricted = { isBackgroundRestricted(app) },
         openSystemSettings = { openAppSystemSettings(app) },
     )
+    if (isPhoneDevice()) return
     scope.launch {
         var previous: Boolean? = null
         TvSystemNotices.enabled.collect { on ->

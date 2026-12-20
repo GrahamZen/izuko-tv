@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 
 /**
  * 平板 (触屏) 的「查看全部」人物画廊:
- * - 照稿缩小圆: 直径为相邻两格间距的 [VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP], 名字与副标题仍按原来的格宽排, 圆在格里居中, 行跟着圆变矮;
+ * - 照稿缩小圆: 直径为相邻两格间距的 [VIEW_ALL_GALLERY_TOUCH_CIRCLE_TO_STEP] (Compose 版同一个比例), 名字与副标题仍按原来的格宽排, 圆在格里居中, 行跟着圆变矮;
  * - 聚焦不画细环, 圆放大并抬起投影 (同作品画廊的海报卡, 见 TV_FOCUS_LIFT_ELEVATION).
  *
  * 遥控器上 ([touch] 为 false) 原样返回: 圆 = 格宽 (聚焦放大的那一圈要这么大才看得清), 聚焦是放大加细环.
