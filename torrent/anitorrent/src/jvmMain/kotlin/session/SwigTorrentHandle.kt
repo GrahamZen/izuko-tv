@@ -79,6 +79,16 @@ class SwigTorrentHandle(
         false
     }
 
+    // 桌面端的原生库是上游 0.2.0, 没有这个函数
+    override fun reconnectPeers(): Boolean = try {
+        gate.call(false) {
+            native.reconnect_peers()
+            true
+        }
+    } catch (_: UnsatisfiedLinkError) {
+        false
+    }
+
     override fun getState(): TorrentHandleState? {
         val state = gate.call(-1) { native._state }
         if (state == -1) {

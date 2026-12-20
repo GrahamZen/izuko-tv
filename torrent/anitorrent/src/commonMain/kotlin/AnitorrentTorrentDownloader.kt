@@ -429,6 +429,16 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         native.applyConfig(config)
     }
 
+    /**
+     * 网络恢复后重开网络套接字, 把 [sessions] 重新连起来 (见 [TorrentHandle.reconnectPeers]).
+     * 返回原生库有没有这两个函数 (桌面端的上游原生库没有).
+     */
+    fun reconnectAfterOutage(sessions: Collection<AnitorrentDownloadSession>): Boolean {
+        val supported = native.reopenNetworkSockets()
+        sessions.forEach { it.reconnectPeers() }
+        return supported
+    }
+
     override fun close() {
         logger.info { "AnitorrentDownloadSession closing" }
         scope.cancel()

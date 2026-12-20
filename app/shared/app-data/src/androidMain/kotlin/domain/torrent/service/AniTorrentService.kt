@@ -50,6 +50,7 @@ import me.him188.ani.app.domain.torrent.engines.AnitorrentEngine
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSettings
 import me.him188.ani.app.domain.torrent.service.proxy.TorrentEngineProxy
 import me.him188.ani.app.platform.createMeteredNetworkDetector
+import me.him188.ani.app.platform.createNetworkStatus
 import me.him188.ani.app.torrent.anitorrent.AnitorrentDownloaderFactory
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import me.him188.ani.datasources.api.topic.FileSize.Companion.kiloBytes
@@ -122,6 +123,7 @@ sealed class AniTorrentService : LifecycleService() {
                     Path(saveDirDeferred.await()).inSystem,
                     coroutineContext,
                     AnitorrentDownloaderFactory(),
+                    networkStatus = this@AniTorrentService.createNetworkStatus(),
                 ),
             )
             logger.info { "anitorrent is initialized." }

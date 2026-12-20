@@ -1,21 +1,23 @@
 diff --git a/include/libtorrent/torrent.hpp b/include/libtorrent/torrent.hpp
-index ecca52f..2b9dcf8 100644
+index ecca52f..5c11b05 100644
 --- a/include/libtorrent/torrent.hpp
 +++ b/include/libtorrent/torrent.hpp
-@@ -588,6 +588,8 @@ namespace libtorrent {
+@@ -588,6 +588,10 @@ namespace libtorrent {
  		bool is_paused() const;
  		bool is_torrent_paused() const { return m_paused; }
  		void force_recheck();
 +		// forget that we have these pieces (their data was removed on purpose)
 +		void forget_pieces(std::vector<piece_index_t> const& pieces);
++		// make every peer in the peer list a connect candidate again
++		void clear_peer_failcounts();
  		void save_resume_data(resume_data_flags_t flags);
  
  		bool need_save_resume_data(resume_data_flags_t flags) const
 diff --git a/include/libtorrent/torrent_handle.hpp b/include/libtorrent/torrent_handle.hpp
-index 6ffd49f..db46813 100644
+index 6ffd49f..67e63d5 100644
 --- a/include/libtorrent/torrent_handle.hpp
 +++ b/include/libtorrent/torrent_handle.hpp
-@@ -670,6 +670,14 @@ namespace aux {
+@@ -670,6 +670,23 @@ namespace aux {
  		// will be the highest of all torrents in the session.
  		void force_recheck() const;
  
@@ -26,6 +28,15 @@ index 6ffd49f..db46813 100644
 +		// support it are told we don't have them), and are downloaded again if
 +		// they become wanted. Blocks until the torrent has forgotten them.
 +		void forget_pieces(std::vector<piece_index_t> pieces) const;
++
++		// ``clear_peer_failcounts()`` resets the failure count of every peer in
++		// the peer list. A peer that failed to connect ``max_failcount`` times
++		// is never tried again, and only a tracker reporting it again lowers
++		// the count, so peers that were unreachable while the network was down
++		// stay unusable after it is back. Call this when the network has come
++		// back to make them connect candidates again. Connected peers are not
++		// affected.
++		void clear_peer_failcounts() const;
 +
  		// the disk cache will be flushed before creating the resume data.
  		// This avoids a problem with file timestamps in the resume data in
@@ -115,7 +126,7 @@ index c597f82..8fe362e 100644
  
  		// callbacks are posted on this
 diff --git a/src/torrent.cpp b/src/torrent.cpp
-index 5bf07c2..bfd154c 100644
+index 5bf07c2..1f79c9f 100644
 --- a/src/torrent.cpp
 +++ b/src/torrent.cpp
 @@ -2290,6 +2290,45 @@ bool is_downloading_state(int const st)
@@ -164,17 +175,39 @@ index 5bf07c2..bfd154c 100644
  	void torrent::force_recheck()
  	{
  		INVARIANT_CHECK;
+@@ -11282,6 +11321,16 @@ namespace {
+ 		update_want_peers();
+ 	}
+ 
++	void torrent::clear_peer_failcounts()
++	{
++		if (!m_peer_list) return;
++		for (torrent_peer* p : *m_peer_list)
++		{
++			if (p->failcount > 0) m_peer_list->set_failcount(p, 0);
++		}
++		update_want_peers();
++	}
++
+ 	std::pair<peer_list::iterator, peer_list::iterator> torrent::find_peers(address const& a)
+ 	{
+ 		need_peer_list();
 diff --git a/src/torrent_handle.cpp b/src/torrent_handle.cpp
-index c255e7a..d53cc7b 100644
+index c255e7a..57ce1f4 100644
 --- a/src/torrent_handle.cpp
 +++ b/src/torrent_handle.cpp
-@@ -418,6 +418,11 @@ namespace libtorrent {
+@@ -418,6 +418,16 @@ namespace libtorrent {
  		async_call(&torrent::force_recheck);
  	}
  
 +	void torrent_handle::forget_pieces(std::vector<piece_index_t> pieces) const
 +	{
 +		sync_call(&torrent::forget_pieces, std::move(pieces));
++	}
++
++	void torrent_handle::clear_peer_failcounts() const
++	{
++		async_call(&torrent::clear_peer_failcounts);
 +	}
 +
  	void torrent_handle::resume() const
