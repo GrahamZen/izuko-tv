@@ -78,6 +78,8 @@ import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
 import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
 import me.him188.ani.app.domain.episode.EpisodeTimeHints
+import me.him188.ani.app.domain.foundation.SeparateConnectionsFeatureHandler
+import me.him188.ani.app.domain.foundation.separateConnectionLanes
 import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeCacheRecords
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
@@ -151,6 +153,8 @@ import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.PlaybackYieldingGate
 import me.him188.ani.app.domain.media.cache.engine.TorrentFileListing
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.engine.cacheMaxGlobalSegments
+import me.him188.ani.app.domain.media.cache.engine.cacheMinStartSegments
 import me.him188.ani.app.domain.media.cache.engine.createCacheDownloadDispatcher
 import me.him188.ani.app.domain.media.cache.storage.HttpMediaCacheStorage
 import me.him188.ani.app.domain.media.cache.storage.MediaSaveDirProvider
@@ -499,6 +503,7 @@ private fun KoinApplication.otherModules(
                 WebSourceIdentityFeatureHandler, // web 数据源 per-host UA 对齐
                 MaxRequestsPerHostFeatureHandler,
                 SourcePageCacheFeatureHandler, // 数据源页面短时共用
+                SeparateConnectionsFeatureHandler, // 缓存分段各开一条连接
             ),
         )
     }
@@ -827,7 +832,12 @@ private fun KoinApplication.otherModules(
         single<HttpDownloader> {
             KtorPersistentHttpDownloader(
                 dao = deviceDatabase.httpCacheDownloadStateDao(),
-                get<HttpClientProvider>().get(),
+                // 同时下的几段各开一条连接: 网盘下载节点按连接限速, 共享的 client 会把它们挤进一条 HTTP/2 连接;
+                // 每 host 的并发放到缓存的全局分段上限 (cacheMaxGlobalSegments), OkHttp 默认只放行 5 个
+                get<HttpClientProvider>().get(maxRequestsPerHost = cacheMaxGlobalSegments, separateConnections = true),
+                maxGlobalSegments = cacheMaxGlobalSegments,
+                minStartSegments = cacheMinStartSegments,
+                segmentClient = get<HttpClientProvider>().separateConnectionLanes(), // iOS 上每路一个 client 才各是一条连接
                 fileSystem = SystemFileSystem,
                 baseSaveDir = get<MediaSaveDirProvider>().saveDir
                     .let { Path(it).resolve(HttpMediaCacheEngine.MEDIA_CACHE_DIR) },

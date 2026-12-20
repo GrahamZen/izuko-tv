@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.media.cache.engine
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
+import me.him188.ani.utils.httpdownloader.DEFAULT_MAX_GLOBAL_SEGMENTS
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -29,3 +30,9 @@ actual fun createCacheDownloadDispatcher(): CoroutineDispatcher {
         }
     }.asCoroutineDispatcher()
 }
+
+/** 电视与盒子 8~10 路就卡在 CPU 与写盘上了, 每段还占着线程. */
+actual val cacheMaxGlobalSegments: Int get() = DEFAULT_MAX_GLOBAL_SEGMENTS
+
+/** 从提示给的数开始: 弱的盒子一上来开满, 界面要卡到路数减下来. */
+actual val cacheMinStartSegments: Int get() = 1

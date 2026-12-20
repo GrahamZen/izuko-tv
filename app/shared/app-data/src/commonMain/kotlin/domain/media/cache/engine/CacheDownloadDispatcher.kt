@@ -23,3 +23,12 @@ import kotlinx.coroutines.CoroutineDispatcher
  * 低优先级的用意是"让路而不是限速": 空闲时下载照样跑满, 一旦与界面抢 CPU, 系统调度器优先给界面.
  */
 expect fun createCacheDownloadDispatcher(): CoroutineDispatcher
+
+/**
+ * 所有缓存下载一起最多几段在传 (见 KtorHttpDownloader 的 maxGlobalSegments). 只是上限: 按连接限速的网盘直链在它以内照实际速度加减,
+ * 别的来源开得少, 到不了.
+ */
+expect val cacheMaxGlobalSegments: Int
+
+/** 自己调路数的缓存至少从几路开始 (见 KtorHttpDownloader 的 minStartSegments), 之后翻倍到 [cacheMaxGlobalSegments] 或不再变快为止. */
+expect val cacheMinStartSegments: Int

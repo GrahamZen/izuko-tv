@@ -20,6 +20,7 @@ import kotlinx.io.files.Path
 import me.him188.ani.app.data.persistent.database.dao.HttpCacheDownloadStateDao
 import me.him188.ani.app.platform.PlaybackRequestHints
 import me.him188.ani.utils.coroutines.IO_
+import me.him188.ani.utils.httpdownloader.DEFAULT_MAX_GLOBAL_SEGMENTS
 import me.him188.ani.utils.httpdownloader.DownloadId
 import me.him188.ani.utils.httpdownloader.DownloadOptions
 import me.him188.ani.utils.httpdownloader.DownloadState
@@ -50,6 +51,9 @@ class KtorPersistentHttpDownloader(
     scope: CoroutineScope,
     throughputGate: DownloadThroughputGate? = null,
     locationRoot: (location: String) -> Path? = { null },
+    segmentClient: ((lane: Int) -> ScopedHttpClient)? = null,
+    maxGlobalSegments: Int = DEFAULT_MAX_GLOBAL_SEGMENTS,
+    minStartSegments: Int = 1,
 ) : KtorHttpDownloader(
     client = client,
     fileSystem = fileSystem,
@@ -60,6 +64,9 @@ class KtorPersistentHttpDownloader(
     ioDispatcher = ioDispatcher,
     throughputGate = throughputGate,
     locationRoot = locationRoot,
+    segmentClient = segmentClient,
+    maxGlobalSegments = maxGlobalSegments,
+    minStartSegments = minStartSegments,
 ) {
     override suspend fun init() {
         super.init()
@@ -136,13 +143,16 @@ class KtorPersistentHttpDownloader(
 }
 
 /**
- * 解析器在请求头里放了并发提示 ([PlaybackRequestHints.PARALLEL_RANGE_HEADER], 每个连接限速的网盘直链) 就照它同时下几段.
+ * 解析器在请求头里放了并发提示 (每个连接限速的网盘直链 [PlaybackRequestHints.PARALLEL_RANGE_HEADER], 或只给缓存看的
+ * [PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER]) 就从这个路数开始同时下几段, 之后照实际速度自己调 ([DownloadOptions.adaptiveConcurrency]).
  * 提示只在落库的请求头里留着 (恢复时还要用), 发出去的请求里去掉 (连同和它一起给的其他提示).
  */
 internal fun DownloadOptions.withParallelRangeHint(): DownloadOptions {
-    val hint = headers[PlaybackRequestHints.PARALLEL_RANGE_HEADER] ?: return this
+    val hint = headers[PlaybackRequestHints.PARALLEL_RANGE_HEADER] ?: headers[PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER] ?: return this
+    val connections = hint.toIntOrNull()?.takeIf { it > 1 }
     return copy(
         headers = PlaybackRequestHints.strip(headers),
-        maxConcurrentSegments = hint.toIntOrNull()?.takeIf { it > 1 } ?: maxConcurrentSegments,
+        maxConcurrentSegments = connections ?: maxConcurrentSegments,
+        adaptiveConcurrency = connections != null,
     )
 }

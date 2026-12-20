@@ -202,10 +202,22 @@ class CloudDriveServiceTest {
         val playback = service.resolvePlayback("f1")
         assertEquals("""{"id":"f1"}""", body)
         assertEquals("https://v.drive.test/low", playback.url)
-        // 转码流是一段段小分片, 不用分块, 也不存本机
+        // 播放器照旧单连接读转码流, 也不存本机; 转码流是整个文件时缓存照档位的路数同时下几段
         assertNull(playback.headers[PlaybackRequestHints.PARALLEL_RANGE_HEADER])
         assertNull(playback.headers[PlaybackRequestHints.CACHE_KEY_HEADER])
+        assertEquals(TestDrive.DEFAULT_CONNECTIONS.toString(), playback.headers[PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER])
         assertEquals("sid=p1; sig=u1; uid=42", playback.headers[HttpHeaders.Cookie])
+    }
+
+    @Test
+    fun `segmented transcoded streams get no download hint`() = runTest {
+        val (service, _) = service(TestDrive.loggedIn.copy(playbackMode = CloudDrivePlaybackMode.TRANSCODED)) {
+            reply("""{"code":0,"data":{"streams":[{"quality":"low","available":true,"url":"https://v.drive.test/low/index.m3u8?sig=1","height":270}]}}""")
+        }
+        val playback = service.resolvePlayback("f1")
+        assertEquals("https://v.drive.test/low/index.m3u8?sig=1", playback.url)
+        // m3u8 本来就是一段段小分片, 缓存按分片下
+        assertNull(playback.headers[PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER])
     }
 
     @Test

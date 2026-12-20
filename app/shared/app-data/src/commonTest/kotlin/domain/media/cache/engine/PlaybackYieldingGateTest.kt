@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.media.cache.engine
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.domain.media.cache.engine.PlaybackYieldingGate.Companion.nextMode
@@ -20,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 缓存按播放器的缓冲余量给播放让路: 攒得住就不管, 往下掉就限速, 快见底或卡住就停; 进退之间留余量.
@@ -51,6 +53,48 @@ class PlaybackYieldingGateTest {
         assertEquals(Mode.PAUSED, nextMode(Mode.PAUSED, ahead(15)))
         assertEquals(Mode.THROTTLED, nextMode(Mode.PAUSED, ahead(20)))
         assertEquals(Mode.FREE, nextMode(Mode.PAUSED, ahead(30)))
+    }
+
+    @Test
+    fun `downloads stay paused while the player reopens after a stall`() = runTest {
+        val reopening = ActivePlayback(1, 1, null, stalled = false)
+        val playback = MutableStateFlow<ActivePlayback?>(ahead(16, stalled = true))
+        val gate = PlaybackYieldingGate(playback, testScheduler.timeSource) { playback.value }
+        val read = async { gate.acquire(1024) }
+        advanceTimeBy(10.seconds)
+
+        playback.value = reopening
+        advanceTimeBy(20.seconds)
+        assertFalse(read.isCompleted)
+        // 重开好了, 缓冲还不多: 接着停; 攒够了放开
+        playback.value = ahead(3)
+        advanceTimeBy(40.seconds)
+        assertFalse(read.isCompleted)
+        playback.value = ahead(31)
+        runCurrent()
+        assertTrue(read.isCompleted)
+    }
+
+    @Test
+    fun `downloads do not wait forever for a player that stays silent`() = runTest {
+        val playback = MutableStateFlow<ActivePlayback?>(ahead(5))
+        val gate = PlaybackYieldingGate(playback, testScheduler.timeSource) { playback.value }
+        val first = async { gate.acquire(1024) }
+        runCurrent()
+        playback.value = ActivePlayback(1, 1, null, stalled = false) // 用户按了暂停
+        advanceTimeBy(29.seconds)
+        assertFalse(first.isCompleted)
+        advanceTimeBy(7.seconds)
+        assertTrue(first.isCompleted)
+
+        // 退出播放页当场放开
+        playback.value = ahead(5)
+        val second = async { gate.acquire(1024) }
+        runCurrent()
+        assertFalse(second.isCompleted)
+        playback.value = null
+        runCurrent()
+        assertTrue(second.isCompleted)
     }
 
     @Test
