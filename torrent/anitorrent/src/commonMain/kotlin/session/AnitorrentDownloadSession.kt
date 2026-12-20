@@ -771,6 +771,9 @@ class AnitorrentDownloadSession(
         logger.info { "[$handleId] Added ${trackers.size} trackers" }
     }
 
+    /** 网络恢复后重新连 peer, 见 [TorrentHandle.reconnectPeers] */
+    fun reconnectPeers(): Boolean = handle.reconnectPeers()
+
     private fun createPiecePriorities(): PiecePriorities {
         return object : PiecePriorities {
             private val baseDeadline = -5000

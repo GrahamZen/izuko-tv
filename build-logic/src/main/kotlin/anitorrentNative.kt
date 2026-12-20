@@ -10,11 +10,12 @@
 import org.gradle.api.Project
 
 /** `torrent/anitorrent/native/repo` 里重编的 anitorrent 原生库版本, 见 `torrent/anitorrent/native/README.md`. */
-const val REBUILT_ANITORRENT_NATIVE_VERSION = "0.2.0-izuko7"
+const val REBUILT_ANITORRENT_NATIVE_VERSION = "0.2.0-izuko8"
 
 /**
- * 安卓的 anitorrent 原生库与 Java 绑定换成本仓库重编的版本 (上游 0.2.0 加了写盘回调与整季包里单独删一集).
- * 上游的 debug 包也换成它: 两者只差编译选项. 桌面端的原生库仍是上游 0.2.0, 不带这两样 (调用方会跳过).
+ * 安卓的 anitorrent 原生库与 Java 绑定换成本仓库重编的版本 (上游 0.2.0 加了写盘回调、整季包里单独删一集、断网恢复后重新连 peer 等,
+ * 见 `torrent/anitorrent/native/README.md`). 上游的 debug 包也换成它: 两者只差编译选项.
+ * 桌面端的原生库仍是上游 0.2.0, 不带这些 (调用方会跳过).
  */
 fun Project.useRebuiltAnitorrentNative() {
     configurations.configureEach {

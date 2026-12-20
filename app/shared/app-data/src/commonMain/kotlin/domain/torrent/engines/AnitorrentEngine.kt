@@ -16,6 +16,7 @@ import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.app.domain.torrent.AbstractTorrentEngine
 import me.him188.ani.app.domain.torrent.TorrentEngineType
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSettings
+import me.him188.ani.app.platform.NetworkStatus
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.platform.fourDigitVersionCode
 import me.him188.ani.app.torrent.anitorrent.AnitorrentDownloaderFactory
@@ -38,7 +39,9 @@ class AnitorrentEngine(
     peerFilterSettings: Flow<PeerFilterSettings>,
     override val saveDir: SystemPath,
     parentCoroutineContext: CoroutineContext,
-    private val anitorrentFactory: TorrentDownloaderFactory = AnitorrentDownloaderFactory()
+    private val anitorrentFactory: TorrentDownloaderFactory = AnitorrentDownloaderFactory(),
+    /** 系统报的网络状态, 网回来时把种子重新连起来 (见 [TorrentOutageRecovery]); `null` = 不盯断网 (它是一直转的循环, 用虚拟时间的测试推不完) */
+    private val networkStatus: NetworkStatus? = NetworkStatus.AlwaysAvailable,
 ) : AbstractTorrentEngine<AnitorrentTorrentDownloader<*, *>, AnitorrentConfig>(
     type = TorrentEngineType.Anitorrent,
     config = config,
@@ -76,12 +79,14 @@ class AnitorrentEngine(
             logger.error { "Anitorrent is disabled because it is not built. Read `/torrent/anitorrent/README.md` for more information." }
             throw UnsupportedOperationException("AnitorrentEngine is not supported")
         }
-        return anitorrentFactory.createDownloader(
+        return (anitorrentFactory.createDownloader(
             rootDataDirectory = saveDir,
             client.asHttpFileDownloader(),
             config.toTorrentDownloaderConfig(),
             parentCoroutineContext = scope.coroutineContext,
-        ) as AnitorrentTorrentDownloader<*, *>
+        ) as AnitorrentTorrentDownloader<*, *>).also { downloader ->
+            networkStatus?.let { TorrentOutageRecovery.launchFor(downloader, it, client, scope) }
+        }
     }
 
     override suspend fun AnitorrentTorrentDownloader<*, *>.applyConfig(config: AnitorrentConfig) {
