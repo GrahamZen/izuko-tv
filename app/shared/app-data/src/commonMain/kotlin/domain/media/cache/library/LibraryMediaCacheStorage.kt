@@ -37,6 +37,7 @@ import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.resolve
 import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.warn
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.CoroutineContext
 
@@ -185,6 +186,10 @@ class LibraryMediaCacheStorage internal constructor(
             (roots.values + publicRoots().values).toSet().forEach { removeEmptySubjectDirs(it) }
             roots.flatMap { (place, root) -> scanMediaLibrary(root, place) }
         }
+        // 扫过的片库上原来认得、这次没扫到的 (文件不在了): 记下来, 缓存「自己没了」时查得到是什么时候、哪几个
+        val found = scanned.mapTo(HashSet()) { it.entry.place to it.entry.relativePath }
+        val gone = index.all.filter { it.place in roots.keys && (it.place to it.relativePath) !in found }
+        if (gone.isNotEmpty()) logger.warn { "Media library: ${gone.size} videos no longer on disk: ${gone.joinToString { "${it.location}/${it.relativePath}" }}" }
         index.replacePlaces(roots.keys, scanned.map { it.entry })
         val scannedSaves = scanned.map { it.save }
         withContext(Dispatchers.IO_) {

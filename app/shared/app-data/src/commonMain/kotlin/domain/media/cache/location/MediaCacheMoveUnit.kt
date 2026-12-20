@@ -53,7 +53,7 @@ data class MediaCacheMoveTarget(val location: String?, val libraryPublic: Boolea
  * 一种缓存引擎的搬法. 只管文件与记录: 搬之前让缓存停下、搬完重新恢复由 [MediaCacheMover] 做.
  */
 interface MediaCacheEngineMover {
-    /** 可以搬的全部缓存; 所在的盘没接上的、文件已经不在的不算 */
+    /** 可以搬的全部缓存; 还没下到东西的也算 (0 字节, 搬就是改位置); 所在的盘没接上的、下完了文件却不在的不算 */
     suspend fun units(): List<MediaCacheMoveUnit>
 
     /**

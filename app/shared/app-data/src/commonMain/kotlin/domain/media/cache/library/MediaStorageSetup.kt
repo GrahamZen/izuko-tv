@@ -13,17 +13,25 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.preference.MediaCacheSettings
 import me.him188.ani.app.data.repository.user.Settings
+import me.him188.ani.app.domain.media.cache.MediaCacheKey
+import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.cache.location.MediaCacheMoveTarget
 import me.him188.ani.app.domain.media.cache.location.MediaCacheMoveUnit
 import me.him188.ani.app.domain.media.cache.location.MediaCacheMover
 import me.him188.ani.app.domain.media.cache.location.MoveFilter
+import me.him188.ani.app.domain.media.cache.mediaCacheKey
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 缓存放在哪, 一处说了算: 哪块盘 ([Choice.location], 即 [MediaCacheSettings.defaultLocation]) 与放不放进片库 ([Choice.library]).
@@ -33,6 +41,8 @@ import me.him188.ani.utils.logging.warn
  *   直接复制进那块盘的片库 (只复制一次);
  * - 片库里的视频搬到那块盘的片库 ([LibraryCacheMover]): 放进片库时是公开的片库; 不放时移回那块盘应用目录里的片库 (还没移回的照常列出),
  *   或者留在公开片库的文件夹里 ([apply] 的 `keepLibraryInFolder`: 不再列出, 以后打开片库认回);
+ * - 放进片库时, 没下完的 (还没下到东西的也算) 一律搬到那块盘接着下, 选了只放新的也搬 ([unfinishedDownloads]); 那块盘当时没接上、
+ *   没搬完就拔了、拔掉期间新建的, 盘接上后搬 ([LibraryDriveCatchUp]);
  * - 打开片库时一并关掉「标记看过后删除缓存」(开着片库时它删的就是片库里的视频).
  *
  * 搬的时候在播的番跳过, 那部番不再播之后 (或重开应用后) 接着搬 ([start]). 设置引导与控制台都经这里改.
@@ -70,7 +80,9 @@ class MediaStorageSetup(
         val total: Group get() = Group(downloads.units + published.units + library.units, downloads.bytes + published.bytes + library.bytes)
     }
 
-    suspend fun current(): Choice = settings.flow.first().let { Choice(it.defaultLocation, it.libraryEnabled) }
+    val choice: Flow<Choice> = settings.flow.map { Choice(it.defaultLocation, it.libraryEnabled) }.distinctUntilChanged()
+
+    suspend fun current(): Choice = choice.first()
 
     /** 正在搬 (这时不能再改, 等它搬完) */
     val isMoving: Boolean get() = mover.isRunning
@@ -107,7 +119,7 @@ class MediaStorageSetup(
 
     /**
      * 改成 [choice]: 写设置 (打开片库时一并关掉「标记看过后删除缓存」); [moveExisting] 时在后台把已有的搬过去 (见 [plan]),
-     * 进度与结果同搬缓存 ([MediaCacheMover]). 正在搬时不再开一批, 返回 `false` (设置照样写了).
+     * 否则放进片库时只搬没下完的; 进度与结果同搬缓存 ([MediaCacheMover]). 正在搬时不再开一批, 返回 `false` (设置照样写了).
      * 不放进片库又 [keepLibraryInFolder] 时, 公开片库里的不再列出 ([LibraryMediaCacheStorage.forgetPublic]).
      */
     suspend fun apply(choice: Choice, moveExisting: Boolean, keepLibraryInFolder: Boolean = false): Boolean {
@@ -122,7 +134,8 @@ class MediaStorageSetup(
         if (!choice.library && keepLibraryInFolder) library.forgetPublic()
         if (!moveExisting) {
             mover.forgetSkipped()
-            return true
+            if (!choice.library || mover.pending(choice.target, unfinishedDownloads).isEmpty()) return true
+            return mover.start(choice.target, unfinishedDownloads)
         }
         return mover.start(choice.target, include(choice, keepLibraryInFolder))
     }
@@ -131,6 +144,18 @@ class MediaStorageSetup(
     suspend fun moveLeftovers(): Boolean {
         val choice = current()
         return mover.start(choice.target, include(choice, keepLibraryInFolder = false))
+    }
+
+    /**
+     * 把下载 [keys] 里没下完的搬到片库那块盘 [location] 接着下 (见 [LibraryDriveCatchUp]), 等正在发布的、正在搬的完了再开始;
+     * 这时设置已经不是放进 [location] 的片库就不搬. 开了一批时返回 `true`.
+     */
+    suspend fun moveUnfinished(location: String, keys: Set<MediaCacheKey>): Boolean = publisher.betweenPasses {
+        val choice = current()
+        if (!choice.library || choice.location != location) return@betweenPasses false
+        mover.startAfterCurrent(choice.target) { unit, caches ->
+            caches.any { it.mediaCacheKey in keys } && unfinishedDownloads(unit, caches)
+        }
     }
 
     /**
@@ -167,5 +192,15 @@ class MediaStorageSetup(
 
     private companion object {
         val logger = logger<MediaStorageSetup>()
+
+        /** 读一个下载的状态至多等多久: BT 服务没连上时会一直等 */
+        val STATE_TIMEOUT = 3.seconds
+
+        /** 没下完的下载 (不含片库里的视频); 状态读不出来的算没下完: 下完的恢复成本地文件, 马上就读得到 */
+        val unfinishedDownloads: MoveFilter = { unit, caches ->
+            unit.libraryPublic == null && caches.any { cache ->
+                withTimeoutOrNull(STATE_TIMEOUT) { cache.state.firstOrNull() } != MediaCacheState.COMPLETED
+            }
+        }
     }
 }

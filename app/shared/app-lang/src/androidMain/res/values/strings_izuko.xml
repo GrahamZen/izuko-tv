@@ -1003,6 +1003,7 @@
     <string name="storage_guide_existing_move_description">Afterwards everything is in the new place and plays as usual</string>
     <string name="storage_guide_existing_only_new">Only new downloads</string>
     <string name="storage_guide_existing_only_new_description">Existing ones stay where they are; you can move them later in settings</string>
+    <string name="storage_guide_existing_only_new_library_description">Videos already in the library stay where they are, and unfinished downloads move and continue there; you can move the rest later in settings</string>
     <string name="storage_guide_existing_move_back">Move back to the app folder</string>
     <string name="storage_guide_existing_move_back_description">Library videos move back into the app folder on this drive and play as usual; deleted when the app is uninstalled</string>
     <string name="storage_guide_existing_keep">Leave them in the folder</string>
@@ -1013,6 +1014,7 @@
     <string name="storage_guide_done_where_drive">Downloads: %1$s</string>
     <string name="storage_guide_done_move">Moving %1$d (%2$s) in the background; the Quick Actions panel shows the progress</string>
     <string name="storage_guide_done_keep_existing">Existing downloads stay where they are</string>
+    <string name="storage_guide_done_keep_library">Videos already in the library stay where they are; unfinished downloads move and continue there</string>
     <string name="storage_guide_done_nothing_to_move">Nothing to move</string>
     <string name="storage_guide_done_finish">Done</string>
     <string name="cache_move_started">Moving %1$d downloads (%2$s). You can leave this page; you’ll be told when it’s done</string>

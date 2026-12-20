@@ -19,6 +19,8 @@ import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.MediaCacheMetadata
 import me.him188.ani.datasources.api.MediaProperties
 import me.him188.ani.datasources.api.Subtitle
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.datasources.api.topic.EpisodeRange
@@ -170,6 +172,8 @@ internal fun subtitleMimeTypeOf(extension: String): String? = when (extension) {
 
 /** 删掉片库里的一个视频连同说明文件与外挂字幕 (同基名还有别的视频时字幕留着, 见 [librarySubtitlesOwnedBy]); 条目文件夹空了也删 */
 internal fun deleteLibraryFile(video: SystemPath) {
+    // 片库里的视频只在用户当场删除时删: 带上是谁叫的, 缓存「自己没了」时查得到是不是从这里删的
+    libraryFilesLogger.info(Throwable("deleted from")) { "Media library: deleting ${video.absolutePath}" }
     librarySubtitlesOwnedBy(video).forEach { it.delete() }
     video.delete()
     librarySidecarOf(video).delete()
@@ -216,3 +220,5 @@ private fun synthesizedSave(
     )
     return MediaCacheSave(origin, metadata, LibraryEngineKey)
 }
+
+private val libraryFilesLogger = logger("MediaLibraryFiles")

@@ -202,6 +202,22 @@ class MediaCacheMover(
         return true
     }
 
+    /**
+     * 等正在搬的那一批完了, 把不在 [target]、[include] 选中的也搬过去; 一份都没有时不开, 返回 false.
+     * 等停播的 ([waiting]) 不算在内, 照旧等那部番不再播.
+     */
+    suspend fun startAfterCurrent(target: MediaCacheMoveTarget, include: MoveFilter): Boolean {
+        while (true) {
+            job?.join()
+            val waiting = _waiting.value?.takeIf { it.target == target }
+            val others: MoveFilter = { unit, caches -> unit.key !in waiting?.keys.orEmpty() && include(unit, caches) }
+            if (pending(target, others).isEmpty()) return false
+            if (isRunning) continue // 列要搬哪些的时候又开了一批
+            job = scope.launch { run(target, resuming = waiting, stillWaiting = waiting, include = others) }
+            return true
+        }
+    }
+
     /** 不再等停播的 ([waiting]): 它们留在原处 (如改成只放新的、用户取消) */
     fun forgetSkipped() {
         setWaiting(null)

@@ -751,6 +751,7 @@
     <string name="storage_guide_existing_move_description">移完之後都在新的位置，照常能播放</string>
     <string name="storage_guide_existing_only_new">只放新的</string>
     <string name="storage_guide_existing_only_new_description">已有的留在原處；之後在設定裡能再移過去</string>
+    <string name="storage_guide_existing_only_new_library_description">片庫裡已有的留在原處，沒下完的移過去接著下；之後在設定裡能再移過去</string>
     <string name="storage_guide_existing_move_back">移回應用程式目錄</string>
     <string name="storage_guide_existing_move_back_description">片庫裡的移回這個磁碟的應用程式目錄，照常能播放；解除安裝應用程式時一併刪除</string>
     <string name="storage_guide_existing_keep">留在資料夾裡</string>
@@ -761,6 +762,7 @@
     <string name="storage_guide_done_where_drive">快取位置：%1$s</string>
     <string name="storage_guide_done_move">在背景移動 %1$d 個（%2$s），快速動作面板頂部可看到進度</string>
     <string name="storage_guide_done_keep_existing">已有的快取留在原處</string>
+    <string name="storage_guide_done_keep_library">片庫裡已有的留在原處，沒下完的移過去接著下</string>
     <string name="storage_guide_done_nothing_to_move">沒有要移的快取</string>
     <string name="storage_guide_done_finish">完成</string>
     <string name="cache_move_started">開始移動 %1$d 個快取（%2$s）。可以離開這一頁，移完會提示</string>

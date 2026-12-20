@@ -918,7 +918,8 @@ private fun KoinApplication.otherModules(
             val locations = mediaCacheLocations()
             DownloadSpaceGuard(
                 get(), rootOf = { locations.rootOf(it) }, scope = coroutineScope,
-                pausedFile = getContext().files.cacheDir.resolve("space-paused-downloads.txt"),
+                // 不放缓存目录: 空间不足时系统会清掉那里的文件
+                pausedFile = getContext().files.dataDir.resolve("space-paused-downloads.txt"),
             ).also { it.start() }
         }
         mediaCacheLocationRefresher(coroutineScope) { getContext().files.dataDir.resolve("cache-move-waiting.json") }

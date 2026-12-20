@@ -21,10 +21,20 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
 import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.MediaCacheState
+import me.him188.ani.app.domain.media.cache.location.UnavailableMediaCache
 import me.him188.ani.utils.io.SystemPath
+import me.him188.ani.utils.io.SystemPaths
+import me.him188.ani.utils.io.createTempDirectory
+import me.him188.ani.utils.io.deleteRecursively
+import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.inSystem
+import me.him188.ani.utils.io.readText
+import me.him188.ani.utils.io.resolve
+import me.him188.ani.utils.io.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 存储快满时暂停全部正在进行的下载 (见 [DownloadSpaceGuard]).
@@ -84,6 +94,79 @@ class DownloadSpaceGuardTest {
         runCurrent()
         assertEquals(1, running.resumeCalls)
         assertEquals(0, other.resumeCalls)
+        assertEquals(emptySet(), guard.pausedForSpace.value)
+    }
+
+    @Test
+    fun `downloads paused for space go on after they are moved to a drive with room`() = runTest {
+        val download = testDownload(1)
+        val storage = DownloadTestStorage().apply { listFlow.value = listOf(download) }
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        runCurrent()
+        val usbDir = Path("usb").inSystem
+        val roots = mapOf(null to dir, "usb" to usbDir)
+        val guard = DownloadSpaceGuard(
+            manager, rootOf = { roots[it] }, scope = backgroundScope,
+            freeBytes = { if (it == usbDir) 1L shl 40 else 512L shl 20 },
+        )
+        assertEquals(1, guard.check())
+        assertEquals(1, download.pauseCalls)
+
+        // 正在搬: 列表里换成占位, 状态是失败
+        storage.listFlow.value = listOf(UnavailableMediaCache(download.origin, download.metadata, location = null, moving = true) {})
+        runCurrent()
+        guard.check()
+        assertEquals(setOf(download.cacheId), guard.pausedForSpace.value)
+
+        // 搬完按暂停恢复出来, 那个盘空间够
+        download.state.value = MediaCacheState.PAUSED
+        storage.listFlow.value = listOf(OnLocation(download, "usb"))
+        runCurrent()
+        guard.check()
+        assertEquals(1, download.resumeCalls)
+        assertEquals(emptySet(), guard.pausedForSpace.value)
+    }
+
+    @Test
+    fun `downloads not restored yet after a restart are still remembered`() = runTest {
+        val first = testDownload(1).apply { state.value = MediaCacheState.PAUSED }
+        val late = testDownload(2).apply { state.value = MediaCacheState.PAUSED }
+        val tempDir = SystemPaths.createTempDirectory("space-paused")
+        val pausedFile = tempDir.resolve("paused.txt")
+        try {
+            pausedFile.writeText("${first.cacheId}\n${late.cacheId}")
+            val storage = DownloadTestStorage()
+            val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+            DownloadSpaceGuard(manager, { dir }, backgroundScope, freeBytes = { 3L shl 30 }, pausedFile = pausedFile).start()
+            // 第一次检查时一条都还没恢复出来, 第二次只恢复了一条
+            advanceTimeBy(DownloadSpaceGuard.CHECK_INTERVAL + 1.seconds)
+            storage.listFlow.value = listOf(first)
+            advanceTimeBy(DownloadSpaceGuard.CHECK_INTERVAL)
+            runCurrent()
+            assertEquals(1, first.resumeCalls)
+            assertEquals(late.cacheId, pausedFile.readText())
+
+            storage.listFlow.value = listOf(first, late)
+            advanceTimeBy(DownloadSpaceGuard.CHECK_INTERVAL)
+            runCurrent()
+            assertEquals(1, late.resumeCalls)
+            assertFalse(pausedFile.exists())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a deleted download is forgotten`() = runTest {
+        val download = testDownload(1)
+        val storage = DownloadTestStorage().apply { listFlow.value = listOf(download) }
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        runCurrent()
+        val guard = DownloadSpaceGuard(manager, { dir }, backgroundScope, freeBytes = { 512L shl 20 })
+        assertEquals(1, guard.check())
+        storage.listFlow.value = emptyList()
+        runCurrent()
+        guard.check()
         assertEquals(emptySet(), guard.pausedForSpace.value)
     }
 
