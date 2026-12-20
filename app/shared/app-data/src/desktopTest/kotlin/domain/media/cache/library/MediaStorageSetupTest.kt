@@ -20,13 +20,21 @@ import me.him188.ani.app.data.models.preference.MediaCacheSettings
 import me.him188.ani.app.data.persistent.MemoryDataStore
 import me.him188.ani.app.data.repository.user.Settings
 import me.him188.ani.app.domain.media.cache.LocalFileMediaCache
+import me.him188.ani.app.domain.media.cache.engine.HttpMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.engine.LocationFakeDownloader
+import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
+import me.him188.ani.app.domain.media.cache.engine.daoOf
+import me.him188.ani.app.domain.media.cache.engine.locationTestHttpEngine
 import me.him188.ani.app.domain.media.cache.location.MediaCacheLocation
 import me.him188.ani.app.domain.media.cache.location.MediaCacheMoveTarget
 import me.him188.ani.app.domain.media.cache.location.MediaCacheMover
 import me.him188.ani.app.domain.media.cache.location.TestMediaCacheLocations
+import me.him188.ani.app.domain.media.cache.storage.HttpMediaCacheStorage
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheSave
+import me.him188.ani.app.domain.media.cache.storage.MediaCacheStorage
 import me.him188.ani.app.domain.media.download.DownloadTestStorage
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
 import me.him188.ani.datasources.api.DefaultMedia
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.MediaCacheMetadata
@@ -36,6 +44,8 @@ import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import me.him188.ani.datasources.api.topic.ResourceLocation
+import me.him188.ani.utils.httpdownloader.DownloadId
+import me.him188.ani.utils.httpdownloader.DownloadStatus
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.inSystem
 import me.him188.ani.utils.io.toKtPath
@@ -70,6 +80,9 @@ class MediaStorageSetupTest {
     }
     private val downloads = DownloadTestStorage()
 
+    /** [downloads] 之外的下载存储 */
+    private val moreDownloads = mutableListOf<MediaCacheStorage>()
+
     /** 在播的番 (条目 id) */
     private val playing = MutableStateFlow<String?>(null)
 
@@ -102,7 +115,7 @@ class MediaStorageSetupTest {
             enabled = { settings.flow.value.libraryEnabled },
             parentCoroutineContext = backgroundScope.coroutineContext,
         )
-        val storages = { listOf(downloads, library) }
+        val storages = { listOf(downloads) + moreDownloads + library }
         fun createSetup(): Pair<MediaCacheMover, MediaStorageSetup> {
             val mover = MediaCacheMover(
                 locations, storages, isPlayingSubject = { it == playing.value }, scope = backgroundScope, settleDelay = Duration.ZERO,
@@ -250,6 +263,75 @@ class MediaStorageSetupTest {
     }
 
     @Test
+    fun `unfinished downloads go to the drive of the library even when only new caches are chosen`() = runTest { env ->
+        putLibraryVideo(internalLibrary)
+        env.library.refreshCache()
+        val saveDir = File(internalRoot, HttpMediaCacheEngine.MEDIA_CACHE_DIR).apply { mkdirs() }
+        val downloader = LocationFakeDownloader()
+        val engine = locationTestHttpEngine(downloader, saveDir.toKtPath(), locations)
+        suspend fun addDownload(episodeId: String): Pair<MediaCacheSave, DownloadId> {
+            val save = MediaCacheSave(webMedia("web.$episodeId"), metadata(episodeId, "02"), MediaCacheEngineKey.WebM3u)
+            val before = downloader.states.keys.toSet()
+            val names = EpisodeMetadata("", EpisodeSort("02"), EpisodeSort("02"))
+            engine.createCache(save.origin, save.metadata, names, backgroundScope.coroutineContext)
+            return save to (downloader.states.keys - before).single()
+        }
+        val (finishedSave, finished) = addDownload("21")
+        val (partialSave, partial) = addDownload("22")
+        val (emptySave, empty) = addDownload("23")
+        downloader.states[finished] = downloader.states.getValue(finished).copy(status = DownloadStatus.COMPLETED)
+        File(saveDir, downloader.states.getValue(finished).relativeOutputPath).writeBytes(ByteArray(64))
+        val partialFile = File(downloader.states.getValue(partial).relativeSegmentCacheDir, "0.ts")
+        File(saveDir, partialFile.path).apply { parentFile.mkdirs() }.writeBytes(ByteArray(64))
+        val storage = HttpMediaCacheStorage(
+            mediaSourceId = "test-storage",
+            store = MemoryDataStore(listOf(finishedSave, partialSave, emptySave)),
+            dao = daoOf(downloader),
+            httpEngine = engine,
+            displayName = "Test",
+            parentCoroutineContext = backgroundScope.coroutineContext,
+        )
+        storage.restorePersistedCaches()
+        moreDownloads += storage
+
+        val result = applyAndWait(env) { env.setup.apply(MediaStorageSetup.Choice("usb", library = true), moveExisting = false) }
+
+        assertEquals(2, result.moved)
+        assertEquals(0, result.failed)
+        assertEquals("usb", downloader.states.getValue(partial).location)
+        assertEquals("usb", downloader.states.getValue(empty).location)
+        assertTrue(File(File(usbRoot, HttpMediaCacheEngine.MEDIA_CACHE_DIR), partialFile.path).exists())
+        assertEquals(null, downloader.states.getValue(finished).location, "finished downloads are left to the library")
+        assertEquals(1, env.setup.leftovers().library.units, "library videos stay where they are")
+        storage.close()
+    }
+
+    @Test
+    fun `unfinished downloads stay when only new caches go to the app folder`() = runTest { env ->
+        val downloader = LocationFakeDownloader()
+        val saveDir = File(internalRoot, HttpMediaCacheEngine.MEDIA_CACHE_DIR).apply { mkdirs() }
+        val engine = locationTestHttpEngine(downloader, saveDir.toKtPath(), locations)
+        val save = MediaCacheSave(webMedia("web.21"), metadata("21", "02"), MediaCacheEngineKey.WebM3u)
+        engine.createCache(save.origin, save.metadata, EpisodeMetadata("", EpisodeSort("02"), EpisodeSort("02")), backgroundScope.coroutineContext)
+        val storage = HttpMediaCacheStorage(
+            mediaSourceId = "test-storage",
+            store = MemoryDataStore(listOf(save)),
+            dao = daoOf(downloader),
+            httpEngine = engine,
+            displayName = "Test",
+            parentCoroutineContext = backgroundScope.coroutineContext,
+        )
+        storage.restorePersistedCaches()
+        moreDownloads += storage
+
+        assertTrue(env.setup.apply(MediaStorageSetup.Choice("usb", library = false), moveExisting = false))
+
+        assertFalse(env.mover.isRunning)
+        assertEquals(null, downloader.states.values.single().location)
+        storage.close()
+    }
+
+    @Test
     fun `library videos not moved back yet stay listed and are leftovers`() = runTest { env ->
         putLibraryVideo(internalLibrary)
         env.library.refreshCache()
@@ -388,6 +470,11 @@ class MediaStorageSetupTest {
         subjectNames = listOf("番"),
         episodeSort = EpisodeSort(sort),
         episodeName = "",
+    )
+
+    private fun webMedia(mediaId: String) = originMedia(mediaId).copy(
+        download = ResourceLocation.HttpStreamingFile("https://example.com/$mediaId.mp4"),
+        kind = MediaSourceKind.WEB,
     )
 
     private fun originMedia(mediaId: String) = DefaultMedia(

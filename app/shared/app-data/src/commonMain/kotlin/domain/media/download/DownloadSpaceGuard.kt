@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.MediaCacheState
+import me.him188.ani.app.domain.media.cache.location.UnavailableMediaCache
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.delete
@@ -46,6 +47,7 @@ import kotlin.time.Duration.Companion.seconds
  * (电视的节目数据库就这样没过), 删缓存的记录也写不进去, 重启后被删的缓存又回来. 所以剩余空间低于 [lowSpaceBytes]
  * 就先全部停下 (正在合并分段的除外, 见 [isMerging]). 停下的记在 [pausedForSpace] (存进 [pausedFile], 进程重启后接得上),
  * 那个盘剩余空间回到 [resumeBytes] 以上时自己接着下, 不用用户一个个去点; 用户在这之间自己继续过的不再算 (之后用户暂停的不替他继续).
+ * 正在搬到别的盘的、盘没接上的仍记着: 搬到空间够的盘上以后接着下.
  * 正在播放的 BT 视频本身也在写盘, 它不是下载记录, 这里不管.
  *
  * torrent 服务断开重连时, 有的下载读状态会一直等到服务回来 (或报错); 每个下载的读取与暂停都限时, 一次检查出错只记日志,
@@ -69,6 +71,9 @@ class DownloadSpaceGuard(
     /** 因空间不足停下、还没接着下的下载 ([MediaDownload.id]) */
     val pausedForSpace: StateFlow<Set<String>> = _pausedForSpace.asStateFlow()
 
+    /** 这次启动以来在下载列表里出现过的 ([MediaDownload.id]): 启动恢复是一条条列出来的, 没出现过的是还没恢复, 不是删掉了 */
+    private val listed = HashSet<String>()
+
     fun start() {
         scope.launch {
             _pausedForSpace.value = readPaused()
@@ -88,6 +93,7 @@ class DownloadSpaceGuard(
     /** 空间不足的盘上有下载在进行时暂停它们, 返回一共暂停了几个; 空间回来了的盘上接着下它停下的. */
     internal suspend fun check(): Int {
         val downloads = downloadManager.downloads.value
+        downloads.mapTo(listed) { it.id }
         // 先只看剩余空间 (便宜), 空间都够、也没有停下的时不去读各下载的状态
         val free = downloads.mapTo(LinkedHashSet()) { it.cache.locationId }
             .mapNotNull { location -> rootOf(location)?.let(freeBytes)?.let { location to it } }
@@ -103,15 +109,15 @@ class DownloadSpaceGuard(
     }
 
     /**
-     * 停下的 [paused] 里: 已经没了的、用户自己继续过的 (不在暂停) 不再记; 盘的空间回来了的 ([roomy]) 接着下.
-     * 读不出状态的这次不动, 下次再看.
+     * 停下的 [paused] 里: 删掉了的 (出现过又不在列表里, 见 [listed])、用户自己继续过的 (在下或下完了) 不再记; 盘的空间回来了的 ([roomy]) 接着下.
+     * 读不出状态的、读成失败的 (正在搬到别的盘、盘没接上, 见 [UnavailableMediaCache]) 这次不动, 下次再看.
      */
     private suspend fun resumePaused(paused: List<MediaDownload>, roomy: (location: String?) -> Boolean) {
         val known = paused.mapTo(HashSet()) { it.id }
-        val done = _pausedForSpace.value.filterTo(HashSet()) { it !in known }
+        val done = _pausedForSpace.value.filterTo(HashSet()) { it in listed && it !in known }
         for (download in paused) {
             when (stateOf(download)) {
-                null -> continue
+                null, MediaCacheState.FAILED -> continue
                 MediaCacheState.PAUSED -> if (roomy(download.cache.locationId)) {
                     try {
                         withTimeoutOrNull(STATE_TIMEOUT) { download.resume() }
@@ -124,7 +130,7 @@ class DownloadSpaceGuard(
                     }
                 }
 
-                else -> done += download.id
+                MediaCacheState.IN_PROGRESS, MediaCacheState.COMPLETED -> done += download.id
             }
         }
         if (done.isNotEmpty()) updatePaused(_pausedForSpace.value - done)

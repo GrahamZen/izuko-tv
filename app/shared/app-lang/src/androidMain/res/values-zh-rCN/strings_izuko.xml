@@ -1003,6 +1003,7 @@
     <string name="storage_guide_existing_move_description">移完之后都在新的位置，照常能播</string>
     <string name="storage_guide_existing_only_new">只放新的</string>
     <string name="storage_guide_existing_only_new_description">已有的留在原处；之后在设置里能再移过去</string>
+    <string name="storage_guide_existing_only_new_library_description">片库里已有的留在原处，没下完的移过去接着下；之后在设置里能再移过去</string>
     <string name="storage_guide_existing_move_back">移回应用目录</string>
     <string name="storage_guide_existing_move_back_description">片库里的移回这块盘的应用目录，照常能播；卸载应用时一起删除</string>
     <string name="storage_guide_existing_keep">留在文件夹里</string>
@@ -1013,6 +1014,7 @@
     <string name="storage_guide_done_where_drive">缓存位置：%1$s</string>
     <string name="storage_guide_done_move">在后台移动 %1$d 条（%2$s），快捷操作面板顶上能看到进度</string>
     <string name="storage_guide_done_keep_existing">已有的缓存留在原处</string>
+    <string name="storage_guide_done_keep_library">片库里已有的留在原处，没下完的移过去接着下</string>
     <string name="storage_guide_done_nothing_to_move">没有要移的缓存</string>
     <string name="storage_guide_done_finish">完成</string>
     <string name="cache_move_started">开始移动 %1$d 条缓存（%2$s）。可以离开这一页，移完会提示</string>

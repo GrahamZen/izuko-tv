@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.io.files.Path
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.media.cache.engine.HttpMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.library.LibraryDriveCatchUp
 import me.him188.ani.app.domain.media.cache.library.LibraryMediaCacheStorage
 import me.him188.ani.app.domain.media.cache.library.MediaLibraryAccess
 import me.him188.ani.app.domain.media.cache.library.MediaLibraryPublisher
@@ -114,6 +115,11 @@ internal fun Module.mediaCacheLocationRefresher(coroutineScope: CoroutineScope, 
             library = get<MediaDownloadManager>().storages.filterIsInstance<LibraryMediaCacheStorage>().single(),
         ).also { setup ->
             setup.start(coroutineScope, get<PlaybackActivity>().current.map { it?.subjectId }.distinctUntilChanged())
+            // 片库那块盘接上后, 没下完的搬过去
+            LibraryDriveCatchUp(
+                setup, mediaCacheLocations(),
+                storages = { get<MediaDownloadManager>().storages.filter { it !is LibraryMediaCacheStorage } },
+            ).start(coroutineScope)
         }
     }
 }

@@ -22,6 +22,12 @@ internal class TestMediaCacheLocations(internalRoot: SystemPath) : MediaCacheLoc
 
     override suspend fun locationForNewCache(): String? = forNewCache
 
+    /** 设置里选的位置 */
+    var selected: String? = null
+
+    override suspend fun selectedLocationReady(): Boolean =
+        selectedCacheLocationState(selected, locations.value) == SelectedCacheLocationState.READY
+
     override val moving: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet())
 
     override val moveLock: Mutex = Mutex()

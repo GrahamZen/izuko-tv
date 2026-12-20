@@ -70,7 +70,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 把下完的缓存发布进片库: 复制到「缓存位置」那块盘 (新缓存下到哪, 见 [MediaCacheLocations.locationForNewCache]) 的公开片库里
+ * 把下完的缓存发布进片库: 复制到「缓存位置」那块盘的公开片库里, 那块盘没接上时等它接上
  * (命名见 [MediaLibraryLayout], 本地存的外挂字幕放在视频旁边, 写说明文件; 别的盘上下完的跨盘复制),
  * 片库认下之后删掉原来的缓存 (只删缓存, 不删弹幕). 认下与删原缓存之间同一集两边各有一条, 下载那边的先列, 不会显示两份.
  * 复制期间或认下前后原缓存被删了 (用户删掉了这一集): 复制出来的不收, 收了的也删, 删掉的那一集不再出现.
@@ -125,6 +125,9 @@ class MediaLibraryPublisher(
             }
         }
     }
+
+    /** 等正在发布的这一遍完了再做 [block], 做完之前不开始下一遍: 开始搬缓存时用, 不去搬正在往片库复制的那一份 */
+    internal suspend fun <T> betweenPasses(block: suspend () -> T): T = lock.withLock { block() }
 
     /** 发布一遍: 片库没打开、没权限、缓存位置那块盘不能用或正在搬缓存时什么都不做 */
     suspend fun publishCompleted(): Result = lock.withLock {
@@ -184,8 +187,12 @@ class MediaLibraryPublisher(
     /** 下完了、能放进片库: 有条目与剧集 ID、是扩展名认得的本地文件 */
     suspend fun isPublishable(cache: MediaCache): Boolean = candidateOf(cache) != null
 
-    /** 发布到的片库: 缓存位置那块盘 (新缓存下到哪) 的公开片库; 片库没打开、没权限、那块盘不能写时为 `null` */
+    /**
+     * 发布到的片库: 缓存位置那块盘的公开片库; 片库没打开、没权限、那块盘没接上或不能写时为 `null`.
+     * 那块盘没接上时新缓存下到内部存储, 下完的留在那里 (照常能播), 等盘接上再放进那块盘的片库, 不放进内部存储的片库.
+     */
     private suspend fun target(): Pair<LibraryPlace, SystemPath>? {
+        if (!locations.selectedLocationReady()) return null
         val location = locations.locationForNewCache()
         if (locations.locations.value.none { it.id == location && it.unusable == null }) return null
         val place = LibraryPlace(location, public = true)

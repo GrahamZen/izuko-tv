@@ -85,6 +85,7 @@ import me.him188.ani.app.ui.lang.storage_guide_busy
 import me.him188.ani.app.ui.lang.storage_guide_done_description
 import me.him188.ani.app.ui.lang.storage_guide_done_finish
 import me.him188.ani.app.ui.lang.storage_guide_done_keep_existing
+import me.him188.ani.app.ui.lang.storage_guide_done_keep_library
 import me.him188.ani.app.ui.lang.storage_guide_done_move
 import me.him188.ani.app.ui.lang.storage_guide_done_nothing_to_move
 import me.him188.ani.app.ui.lang.storage_guide_done_title
@@ -108,6 +109,7 @@ import me.him188.ani.app.ui.lang.storage_guide_existing_move_description
 import me.him188.ani.app.ui.lang.storage_guide_existing_note
 import me.him188.ani.app.ui.lang.storage_guide_existing_only_new
 import me.him188.ani.app.ui.lang.storage_guide_existing_only_new_description
+import me.him188.ani.app.ui.lang.storage_guide_existing_only_new_library_description
 import me.him188.ani.app.ui.lang.storage_guide_existing_published
 import me.him188.ani.app.ui.lang.storage_guide_existing_space
 import me.him188.ani.app.ui.lang.storage_guide_existing_title
@@ -391,7 +393,13 @@ private fun ExistingStep(state: StorageGuideState, setup: MediaStorageSetup, dri
                 )
                 GuideOption(
                     title = stringResource(Lang.storage_guide_existing_only_new),
-                    description = stringResource(Lang.storage_guide_existing_only_new_description),
+                    description = stringResource(
+                        if (state.library) {
+                            Lang.storage_guide_existing_only_new_library_description
+                        } else {
+                            Lang.storage_guide_existing_only_new_description
+                        },
+                    ),
                     recommended = false,
                     selected = !state.moveExisting,
                     onClick = { state.chooseExisting(move = false) },
@@ -462,7 +470,9 @@ private fun ConfirmStep(
                 Text(
                     when {
                         total == null -> ""
-                        !state.moveExisting -> stringResource(Lang.storage_guide_done_keep_existing)
+                        !state.moveExisting -> stringResource(
+                            if (state.library) Lang.storage_guide_done_keep_library else Lang.storage_guide_done_keep_existing,
+                        )
                         total.isEmpty -> stringResource(Lang.storage_guide_done_nothing_to_move)
                         else -> stringResource(Lang.storage_guide_done_move, total.units, total.bytes.bytes.toString())
                     },

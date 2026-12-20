@@ -313,6 +313,29 @@ class MediaLibraryPublisherTest {
     }
 
     @Test
+    fun `a cache finished while the drive is away goes into the library on the drive once it is back`() = runTest {
+        locations.selected = "usb"
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache()
+
+        publisher(library).publishCompleted()
+
+        assertFalse(libraryRoot.exists(), "it does not go into the library on the internal storage")
+        assertTrue(deleted.isEmpty())
+
+        val usbRoot = File(dir, "usb").apply { mkdirs() }
+        locations.connect("usb", usbRoot.toKtPath().inSystem)
+        locations.forNewCache = "usb"
+        val result = publisher(library).publishCompleted()
+
+        assertEquals(1, result.published)
+        assertEquals(1, deleted.size)
+        assertTrue(File(usbRoot, MediaLibraryAccess.LIBRARY_DIR_NAME).walk().any { it.extension == "mkv" })
+        assertFalse(libraryRoot.exists())
+    }
+
+    @Test
     fun `low space stops publishing on that drive`() = runTest {
         val library = createLibrary()
         library.restorePersistedCaches()

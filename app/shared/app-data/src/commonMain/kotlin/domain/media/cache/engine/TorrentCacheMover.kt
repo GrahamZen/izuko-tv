@@ -38,6 +38,7 @@ internal fun torrentMoveKey(relativeDir: String): String = "bt:$relativeDir"
  *
  * 没下完的种子不带续传数据 (fastresume) 过去: 搬之前会话虽已关掉, 复制时 BT 服务可能还在落最后几块;
  * 到新位置后由引擎按哈希重新校验一遍, 数据不会因此出错, 代价是第一次打开要校验. 全下完的 (没有会话) 照原样搬.
+ * 还没下到东西的没有目录, 只改位置, 之后下到那边.
  */
 internal class TorrentCacheMover(
     private val dao: TorrentCacheInfoDao,
@@ -49,6 +50,7 @@ internal class TorrentCacheMover(
     override suspend fun units(): List<MediaCacheMoveUnit> {
         if (isCloud) return emptyList() // 网盘引擎的文件只放内部存储
         val pieces = piecesRelativeDir(engineSaveDir().absolutePath, baseSaveDir())?.let(::normalized) ?: return emptyList()
+        val unfinished = dao.getAllEpisodes().first().filterNot { it.completed }.mapTo(HashSet()) { it.mediaId }
         return dao.getAll().first()
             .filter { normalized(it.relativeDir).startsWith("$pieces/") }
             .groupBy { it.location to it.relativeDir }
@@ -56,12 +58,14 @@ internal class TorrentCacheMover(
                 val (location, relativeDir) = key
                 val root = locations.rootOf(location) ?: return@mapNotNull null
                 val dir = Path(root.absolutePath, relativeDir).inSystem
-                if (!dir.exists()) return@mapNotNull null
+                val hasFiles = dir.exists()
+                // 下完了目录却不在的没有可搬的
+                if (!hasFiles && rows.none { it.mediaId in unfinished }) return@mapNotNull null
                 val mediaIds = rows.mapTo(HashSet()) { it.mediaId }
                 MediaCacheMoveUnit(
                     key = torrentMoveKey(relativeDir),
                     location = location,
-                    bytes = dir.actualSize(),
+                    bytes = if (hasFiles) dir.actualSize() else 0,
                     label = relativeDir,
                     matches = { it.origin.mediaId in mediaIds },
                 )
@@ -81,12 +85,15 @@ internal class TorrentCacheMover(
         val episodes = dao.getAllEpisodes().first().filter { it.mediaId in mediaIds }
         val complete = episodes.isNotEmpty() && episodes.all { it.completed }
 
+        val hasFiles = SystemFileSystem.exists(source)
         var updated = false
         try {
-            SystemFileSystem.deleteRecursively(temp)
-            copyTree(source, temp, skip = { !complete && it.name == TORRENT_FAST_RESUME_FILENAME }, onCopied = onCopied)
-            SystemFileSystem.deleteRecursively(dest) // 上次没搬完留下的
-            SystemFileSystem.atomicMove(temp, dest)
+            if (hasFiles) {
+                SystemFileSystem.deleteRecursively(temp)
+                copyTree(source, temp, skip = { !complete && it.name == TORRENT_FAST_RESUME_FILENAME }, onCopied = onCopied)
+                SystemFileSystem.deleteRecursively(dest) // 上次没搬完留下的
+                SystemFileSystem.atomicMove(temp, dest)
+            }
             // 搬的期间记录被删了 (占位上按了删除) 就不搬了
             val current = rowsOf(unit)
             if (current.isEmpty()) throw MediaCacheMoveAbortedException("The records of $relativeDir were deleted while moving")
@@ -96,12 +103,14 @@ internal class TorrentCacheMover(
             }
         } catch (e: Throwable) {
             withContext(NonCancellable) {
-                SystemFileSystem.deleteRecursively(temp)
-                if (!updated) SystemFileSystem.deleteRecursively(dest)
+                if (hasFiles) {
+                    SystemFileSystem.deleteRecursively(temp)
+                    if (!updated) SystemFileSystem.deleteRecursively(dest)
+                }
             }
             throw e
         }
-        return listOf(source)
+        return if (hasFiles) listOf(source) else emptyList()
     }
 
     private suspend fun rowsOf(unit: MediaCacheMoveUnit) =
