@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (C) 2024-2026 OpenAni and contributors.
+  ~
+  ~ 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+  ~ Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+  ~
+  ~ https://github.com/open-ani/ani/blob/main/LICENSE
+  -->
+
+<!-- 所有变体共用的声明. 合并方向为 flavor 增量 -> 本文件 (纯加法, 无 remove 手术).
+     default 发行渠道 (手机与电视两种形态都用) 的启动 Activity / torrent 服务 / 前台服务权限 / oauth callback 在 src/default;
+     电视形态专属 (leanback 启动器 / banner / 屏保 / EPG 权限) 在 src/izukoTv. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      只对兼容包 (-Pani.android.legacy=true, minSdk 25) 有意义, 正式包 minSdk 27 时这行不起任何作用.
+      anitorrent-native 的 aar 声明 minSdk 26, 但实测其 .so 的未定义符号里最高只到 API 24
+      (getifaddrs / if_nametoindex / __read_chk), 26 只是当年跟 animeko 的 minSdk 对齐抄的.
+      在原生库重新按 25 编译之前, 这里强制放行.
+    -->
+    <uses-sdk tools:overrideLibrary="org.openani.anitorrent.natives" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 安卓 17 起连局域网要的权限: 手机连电视、在局域网里找电视 (见 AndroidLocalNetworkAccess); 更早的系统没有这一项, 忽略 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data
+                    android:mimeType="application/vnd.android.package-archive"
+                    android:scheme="content" />
+        </intent>
+    </queries>
+
+    <!--
+      enableOnBackInvokedCallback=false: 返回键以 KEYCODE_BACK 按键送进界面, 各系统版本一致.
+      电视端的返回语义写在按键路由里 (播放器根部路由按层级逐层收起、长按返回开动作面板、AniApp 根部把没人消费的返回转给返回分发器).
+      targetSdk 36 起, Android 16 及以上默认走预测性返回: 系统先调返回回调 (栈顶页面没注册的话就是导航出栈), 再把按下与一个已取消的抬起送进界面,
+      按键路由拦不住出栈, 同一下返回还会被处理两次.
+    -->
+    <application
+            android:allowBackup="true"
+            android:enableOnBackInvokedCallback="false"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:largeHeap="true"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:supportsRtl="true"
+            android:theme="@style/Theme.Izuko"
+            android:networkSecurityConfig="@xml/network_security_config"
+            android:usesCleartextTraffic="true">
+
+        <!-- 换用户时重启应用的中转站 (独立进程) 与新进程里的落地页, 见 ProfileRestartActivity -->
+        <activity
+                android:name=".activity.ProfileRestartActivity"
+                android:exported="false"
+                android:process=":profile_restart"
+                android:theme="@style/Theme.Izuko.ProfileSwitch" />
+        <activity
+                android:name=".activity.ProfileSwitchLandingActivity"
+                android:exported="false"
+                android:theme="@style/Theme.Izuko.ProfileSwitch" />
+
+        <service
+                android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+                android:enabled="false"
+                android:exported="false">
+            <meta-data
+                    android:name="autoStoreLocales"
+                    android:value="true" />
+        </service>
+
+        <provider
+                android:name="androidx.startup.InitializationProvider"
+                android:authorities="${applicationId}.androidx-startup"
+                android:exported="false">
+            <meta-data
+                    android:name='androidx.lifecycle.ProcessLifecycleInitializer'
+                    android:value='androidx.startup' />
+        </provider>
+
+        <provider
+                android:name="androidx.core.content.FileProvider"
+                android:authorities="${applicationId}.fileprovider"
+                android:exported="false"
+                android:grantUriPermissions="true">
+            <meta-data
+                    android:name="android.support.FILE_PROVIDER_PATHS"
+                    android:resource="@xml/file_paths" />
+        </provider>
+
+    </application>
+</manifest>

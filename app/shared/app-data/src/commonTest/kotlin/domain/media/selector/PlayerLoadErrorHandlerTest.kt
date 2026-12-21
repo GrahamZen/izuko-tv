@@ -1,0 +1,527 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.domain.media.selector
+
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.io.files.Path
+import me.him188.ani.app.domain.media.DroppedFileMedia
+import me.him188.ani.app.domain.media.fetch.pauseSearching
+import me.him188.ani.app.domain.media.selector.testFramework.collectEvents
+import me.him188.ani.app.domain.media.selector.testFramework.runFetchMediaSelectorTestSuite
+import me.him188.ani.app.domain.media.selector.testFramework.runSimpleMediaSelectorTestSuite
+import me.him188.ani.app.domain.media.selector.testFramework.tier
+import me.him188.ani.app.domain.player.VideoLoadingState
+import me.him188.ani.app.domain.player.extension.PlayerLoadError
+import me.him188.ani.app.domain.player.extension.PlayerLoadErrorHandler
+import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.datasources.api.source.MediaSourceKind.WEB
+import me.him188.ani.test.DisabledOnNative
+import me.him188.ani.utils.io.inSystem
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * @see PlayerLoadErrorHandler
+ * @see me.him188.ani.app.domain.player.extension.SwitchMediaOnPlayerErrorExtension
+ */
+@DisabledOnNative // TODO: ContextParameters crashes on Native
+class PlayerLoadErrorHandlerTest {
+    @Test
+    fun `ERR-05 preferKind WEB 播放失败换源到其他 WEB media 并拉黑当前`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val webA by web { tier = 0 }
+                val webB by web { tier = 0 }
+            }
+        }
+        val mediaA = media(kind = WEB, subjectName = initApi.subjectName)
+        val mediaB = media(kind = WEB, subjectName = initApi.subjectName)
+        sources.webA.complete(mediaA)
+        sources.webB.complete(mediaB)
+        testScope().runCurrent()
+
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == mediaA.mediaId })
+
+        val handler = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.WEB },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        val job = testScope().launch { handler.handleError(session, selector) }
+        testScope().runCurrent()
+
+        // PINNED: ERR-05 拉黑当前 selected 后马上换源, 不停下来等
+        assertTrue(job.isCompleted)
+        assertEquals(mediaB.mediaId, selector.selected.value?.mediaId)
+        assertEquals(setOf(mediaA.mediaId), handler.blacklist)
+    }
+
+    @Test
+    fun `拖入的本地文件播放失败不换源也不拉黑`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val webA by web { tier = 0 }
+            }
+        }
+        // 有可以立即换到的 WEB media, 且 preferKind 为 WEB: 对普通 media 而言满足全部换源条件
+        sources.webA.complete(media(kind = WEB, subjectName = initApi.subjectName))
+        testScope().runCurrent()
+
+        val dropped = DroppedFileMedia.create(Path("/videos/episode-01.mkv").inSystem)
+        selector.selectTemporarily(dropped)
+
+        val handler = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.WEB },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        val collected = selector.collectEvents {
+            val job = testScope().launch { handler.handleError(session, selector) }
+            testScope().advanceTimeBy(10.seconds)
+            testScope().runCurrent()
+            assertTrue(job.isCompleted)
+        }
+
+        collected.expectNoEvents()
+        assertEquals(dropped, selector.selected.value)
+        assertTrue(handler.blacklist.isEmpty())
+    }
+
+    @Test
+    fun `player error selects an exact match of any tier at once`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val webA by web { tier = 0 }
+
+                // tier=1 高于「立即」档的 T0, 原本要等精确档的截止时间
+                val webB by web { tier = 1 }
+
+                // 仍在查询的源让截止时间生效; 所有源都已结束时不必等
+                val pending by web { tier = 0 }
+            }
+        }
+        val mediaA = media(kind = WEB, subjectName = initApi.subjectName)
+        val mediaB = media(kind = WEB, subjectName = initApi.subjectName)
+        sources.webA.complete(mediaA)
+        sources.webB.complete(mediaB)
+        testScope().runCurrent()
+
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == mediaA.mediaId })
+
+        val handler = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.WEB },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        val job = testScope().launch { handler.handleError(session, selector) }
+        testScope().runCurrent()
+
+        assertTrue(job.isCompleted)
+        assertEquals(mediaB.mediaId, selector.selected.value?.mediaId)
+        assertEquals(setOf(mediaA.mediaId), handler.blacklist)
+    }
+
+    @Test
+    fun `player error waits one second for a fuzzy match while sources are searching`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val webA by web { tier = 0 }
+                val webB by web { tier = 0 }
+                val pending by web { tier = 0 }
+            }
+        }
+        val mediaA = media(kind = WEB, subjectName = initApi.subjectName)
+        val fuzzy = media(kind = WEB, subjectName = "${initApi.subjectName} special")
+        sources.webA.complete(mediaA)
+        sources.webB.complete(fuzzy)
+        testScope().runCurrent()
+
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == mediaA.mediaId })
+
+        val handler = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.WEB },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        val job = testScope().launch { handler.handleError(session, selector) }
+        testScope().runCurrent()
+
+        // PINNED: ERR-05 模糊匹配的容忍窗恰好是 1s: 还在查的源可能给出精确的
+        testScope().advanceTimeBy(999.milliseconds)
+        testScope().runCurrent()
+        assertFalse(job.isCompleted)
+        assertEquals(mediaA.mediaId, selector.selected.value?.mediaId)
+
+        testScope().advanceTimeBy(2.milliseconds)
+        testScope().runCurrent()
+        assertTrue(job.isCompleted)
+        assertEquals(fuzzy.mediaId, selector.selected.value?.mediaId)
+    }
+
+    @Test
+    fun `player error switches at once when all sources finished`() =
+        runFetchMediaSelectorTestSuite {
+            initSubject("test")
+            val (_, session, sources) = configureFetchSession {
+                object {
+                    val webA by web { tier = 1 }
+                }
+            }
+            val mediaA = media(kind = WEB, subjectName = initApi.subjectName)
+            val mediaB = media(kind = WEB, subjectName = initApi.subjectName)
+            sources.webA.complete(mediaA, mediaB)
+            testScope().runCurrent()
+
+            selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == mediaA.mediaId })
+
+            val handler = PlayerLoadErrorHandler(
+                getPreferKind = { MediaSourceKind.WEB },
+                getSourceTiers = { preferenceApi.sourceTiers!! },
+            )
+            val job = testScope().launch { handler.handleError(session, selector) }
+            testScope().runCurrent()
+
+            // 各源都查完了: 层级高也不等, 直接选
+            assertTrue(job.isCompleted)
+            assertEquals(mediaB.mediaId, selector.selected.value?.mediaId)
+        }
+
+    @Test
+    fun `ERR-05 preferKind BT 不自动换源`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val webA by web { tier = 0 }
+                val webB by web { tier = 0 }
+            }
+        }
+        val mediaA = media(kind = WEB, subjectName = initApi.subjectName)
+        val mediaB = media(kind = WEB, subjectName = initApi.subjectName)
+        sources.webA.complete(mediaA)
+        sources.webB.complete(mediaB)
+        testScope().runCurrent()
+
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == mediaA.mediaId })
+
+        val handler = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.BitTorrent },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        val job = testScope().launch { handler.handleError(session, selector) }
+        testScope().advanceUntilIdle()
+
+        // PINNED: ERR-05 preferKind=BT 无自动换源, 但当前 media 仍在 delay 前被拉黑
+        assertTrue(job.isCompleted)
+        assertEquals(mediaA.mediaId, selector.selected.value?.mediaId)
+        assertEquals(setOf(mediaA.mediaId), handler.blacklist)
+    }
+
+    @Test
+    fun `ERR-05 候选全在黑名单时保持当前选择`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val webA by web { tier = 0 }
+                val webB by web { tier = 0 }
+            }
+        }
+        val mediaA = media(kind = WEB, subjectName = initApi.subjectName)
+        val mediaB = media(kind = WEB, subjectName = initApi.subjectName)
+        sources.webA.complete(mediaA)
+        sources.webB.complete(mediaB)
+        testScope().runCurrent()
+
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == mediaA.mediaId })
+
+        val handler = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.WEB },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        testScope().launch { handler.handleError(session, selector) }
+        testScope().advanceUntilIdle()
+        assertEquals(mediaB.mediaId, selector.selected.value?.mediaId)
+
+        lateinit var job: Job
+        val collected = selector.collectEvents {
+            job = testScope().launch { handler.handleError(session, selector) }
+            testScope().advanceUntilIdle()
+        }
+
+        // PINNED: ERR-05 候选全在黑名单: instant 与 1s 超时 fallback 均选不出, 返回 null 并保持当前选择.
+        // 只断 selected 值是不够的: 即便违规地把 mediaB 又选了一遍, selectImpl 也会因
+        // previous == candidate && !force 直接返回 false, selected 逐字节不变. 故用事件收集口径,
+        // 断言这期间一次 onSelect 都没有 (进而也没有 onBeforeSelect / 偏好写入).
+        assertEquals(0, collected.onSelect.size)
+        collected.expectNoEvents()
+        assertTrue(job.isCompleted)
+        assertEquals(mediaB.mediaId, selector.selected.value?.mediaId)
+        assertEquals(setOf(mediaA.mediaId, mediaB.mediaId), handler.blacklist)
+    }
+
+    @Test
+    fun `ERR-04 trySelectDefault 的 onSelect previousMedia 为 null 不进黑名单`() = runSimpleMediaSelectorTestSuite(
+        buildTest = {
+            mediaApi.addMedia(media(alliance = "组A"))
+            mediaApi.addMedia(media(alliance = "组B"))
+        },
+    ) {
+        val handler = PlayerLoadErrorHandler(
+            getPreferKind = { null },
+            getSourceTiers = { MediaSelectorSourceTiers(emptyMap()) },
+        )
+
+        coroutineScope {
+            val job = launch(start = CoroutineStart.UNDISPATCHED) {
+                handler.observeMediaSelectorBlacklist(
+                    mediaSelectorFlow = flowOf(selector),
+                )
+            }
+            testScope.runCurrent()
+
+            val defaultSelected = assertNotNull(selector.trySelectDefault())
+            testScope.advanceUntilIdle()
+
+            // PINNED: ERR-04 trySelectDefault 产生的 onSelect previousMedia=null, 不拉黑
+            assertTrue(handler.blacklist.isEmpty())
+
+            selector.select(mediaApi.mediaList.value.first { it.mediaId != defaultSelected.mediaId })
+            testScope.advanceUntilIdle()
+            assertEquals(setOf(defaultSelected.mediaId), handler.blacklist)
+
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun `ERR-03 黑名单不跨 handler 实例共享`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val webA by web { tier = 0 }
+                val webB by web { tier = 0 }
+            }
+        }
+        val mediaA = media(kind = WEB, subjectName = initApi.subjectName)
+        val mediaB = media(kind = WEB, subjectName = initApi.subjectName)
+        sources.webA.complete(mediaA)
+        sources.webB.complete(mediaB)
+        testScope().runCurrent()
+
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == mediaA.mediaId })
+
+        val handler1 = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.WEB },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        testScope().launch { handler1.handleError(session, selector) }
+        testScope().advanceUntilIdle()
+        assertEquals(mediaB.mediaId, selector.selected.value?.mediaId)
+
+        val handler2 = PlayerLoadErrorHandler(
+            getPreferKind = { MediaSourceKind.WEB },
+            getSourceTiers = { preferenceApi.sourceTiers!! },
+        )
+        assertTrue(handler2.blacklist.isEmpty())
+        val job = testScope().launch { handler2.handleError(session, selector) }
+        testScope().advanceUntilIdle()
+
+        // PINNED: ERR-03 黑名单为 handler 实例级, 新 handler 可选回旧 handler 拉黑的 media
+        assertTrue(job.isCompleted)
+        assertEquals(mediaA.mediaId, selector.selected.value?.mediaId)
+        assertEquals(setOf(mediaB.mediaId), handler2.blacklist)
+        assertEquals(setOf(mediaA.mediaId), handler1.blacklist)
+    }
+
+    @Test
+    fun `manual choice while the replacement is waiting cancels it`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val web1 by web { tier = 0 }
+                val pending by web { tier = 0 }
+            }
+        }
+        sources.web1.complete(media(kind = WEB, subjectName = "${initApi.subjectName} special"))
+        testScope().runCurrent()
+        val failed = media(kind = WEB, subjectName = initApi.subjectName)
+        selector.select(failed)
+        val handler = PlayerLoadErrorHandler(getPreferKind = { WEB }, getSourceTiers = { preferenceApi.sourceTiers!! })
+        val job = testScope().launch { handler.handleError(session, selector) }
+        testScope().runCurrent()
+        // 只有模糊匹配, 还在等容忍窗
+        assertFalse(job.isCompleted)
+        val manual = media(kind = WEB, subjectName = initApi.subjectName)
+        selector.select(manual)
+        testScope().advanceUntilIdle()
+        assertTrue(job.isCompleted)
+        assertEquals(manual, selector.selected.value)
+    }
+
+    @Test
+    fun `player error does not fall back to BT when WEB candidates are exhausted`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val web1 by web { tier = 0 }
+                val bt1 by bt()
+            }
+        }
+        val failed = media(kind = WEB, subjectName = initApi.subjectName)
+        sources.web1.complete(failed)
+        sources.bt1.complete(media(kind = MediaSourceKind.BitTorrent, subjectName = initApi.subjectName))
+        testScope().runCurrent()
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == failed.mediaId })
+
+        val handler = PlayerLoadErrorHandler(getPreferKind = { WEB }, getSourceTiers = { preferenceApi.sourceTiers!! })
+        lateinit var job: Job
+        val events = selector.collectEvents {
+            job = testScope().launch { handler.handleError(session, selector) }
+            testScope().advanceUntilIdle()
+        }
+
+        assertTrue(job.isCompleted)
+        assertEquals(failed.mediaId, selector.selected.value?.mediaId)
+        assertEquals(setOf(failed.mediaId), handler.blacklist)
+        events.expectNoEvents()
+    }
+
+    @Test
+    fun `player error skips ready and pending local caches`() = runFetchMediaSelectorTestSuite {
+        initSubject("test")
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val cached by localCache()
+                val pendingCache by localCache()
+                val web1 by web { tier = 0 }
+            }
+        }
+        val failed = media(kind = WEB, subjectName = initApi.subjectName)
+        val replacement = media(kind = WEB, subjectName = initApi.subjectName)
+        sources.web1.complete(failed, replacement)
+        sources.cached.complete(media(kind = MediaSourceKind.LocalCache, subjectName = initApi.subjectName))
+        testScope().runCurrent()
+        selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == failed.mediaId })
+
+        val handler = PlayerLoadErrorHandler(getPreferKind = { WEB }, getSourceTiers = { preferenceApi.sourceTiers!! })
+        val job = testScope().launch { handler.handleError(session, selector) }
+        testScope().advanceUntilIdle()
+
+        assertTrue(job.isCompleted)
+        assertEquals(replacement.mediaId, selector.selected.value?.mediaId)
+        assertEquals(setOf(failed.mediaId), handler.blacklist)
+    }
+
+    @Test
+    fun `web engine unavailable is not recoverable by switching media`() {
+        // 网页引擎不可用时换任何网页资源都会同样失败, 不应触发自动换源
+        assertFalse(PlayerLoadErrorHandler.canRecoverBySwitching(VideoLoadingState.WebEngineUnavailable))
+    }
+
+    @Test
+    fun `resource level failures are recoverable by switching media`() {
+        assertTrue(PlayerLoadErrorHandler.canRecoverBySwitching(VideoLoadingState.NoMatchingFile))
+        assertTrue(PlayerLoadErrorHandler.canRecoverBySwitching(VideoLoadingState.ResolutionTimedOut))
+        assertTrue(PlayerLoadErrorHandler.canRecoverBySwitching(VideoLoadingState.NetworkError))
+        assertTrue(PlayerLoadErrorHandler.canRecoverBySwitching(VideoLoadingState.UnsupportedMedia))
+        assertTrue(PlayerLoadErrorHandler.canRecoverBySwitching(VideoLoadingState.UnknownError(IllegalStateException())))
+    }
+
+    @Test
+    fun `player error resumes paused sources and waits for them when no WEB candidate remains`() =
+        runFetchMediaSelectorTestSuite {
+            initSubject("test")
+            val (_, session, sources) = configureFetchSession {
+                object {
+                    val remembered by web { tier = 0 }
+                    val other by web { tier = 0 }
+                }
+            }
+            val rememberedId = sources.remembered.instance.mediaSourceId
+            session.pauseSearching(keep = { it.mediaSourceId == rememberedId })
+            val failed = media(kind = WEB, subjectName = initApi.subjectName)
+            sources.remembered.complete(failed)
+            testScope().runCurrent()
+            selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == failed.mediaId })
+            assertEquals(0, sources.other.fetchCount)
+
+            val handler = PlayerLoadErrorHandler(getPreferKind = { WEB }, getSourceTiers = { preferenceApi.sourceTiers!! })
+            val job = testScope().launch { handler.handleError(session, selector) }
+            testScope().advanceTimeBy(3.seconds)
+            testScope().runCurrent()
+            // 被暂停的源放开了; 换源在等它的结果, 不像手上还有资源时那样一秒后就放弃
+            assertEquals(1, sources.other.fetchCount)
+            assertFalse(job.isCompleted)
+            assertEquals(failed.mediaId, selector.selected.value?.mediaId)
+
+            val replacement = media(kind = WEB, subjectName = initApi.subjectName)
+            sources.other.complete(replacement)
+            testScope().runCurrent()
+            assertTrue(job.isCompleted)
+            assertEquals(replacement.mediaId, selector.selected.value?.mediaId)
+        }
+
+    @Test
+    fun `player error keeps waiting for a resumed source whose earlier results were all that remained`() =
+        runFetchMediaSelectorTestSuite {
+            initSubject("test")
+            val (_, session, sources) = configureFetchSession {
+                object {
+                    val remembered by web { tier = 0 }
+                    val other by web { tier = 1 }
+
+                    // 一直在查的高层级源
+                    val pending by web { tier = 0 }
+                }
+            }
+            val failed = media(kind = WEB, subjectName = initApi.subjectName)
+            // 模糊匹配要等容忍窗: 放开重查的那一刻 (旧结果还没清空) 不会被马上选上
+            val replacement = media(kind = WEB, subjectName = "${initApi.subjectName} special")
+            sources.other.emitEarly(replacement)
+            sources.remembered.complete(failed)
+            testScope().runCurrent()
+            selector.select(selector.filteredCandidatesMedia.first().single { it.mediaId == failed.mediaId })
+            // 选定后还在查的源被暂停, 暂停前交出的资源还在候选里
+            val rememberedId = sources.remembered.instance.mediaSourceId
+            session.pauseSearching(keep = { it.mediaSourceId == rememberedId })
+            testScope().runCurrent()
+            assertTrue(selector.filteredCandidatesMedia.first().any { it.mediaId == replacement.mediaId })
+
+            val handler = PlayerLoadErrorHandler(getPreferKind = { WEB }, getSourceTiers = { preferenceApi.sourceTiers!! })
+            val job = testScope().launch { handler.handleError(session, selector) }
+            // 换源时放开被暂停的源从头重查, 之前交出的随之清空; 过了快速换源的一秒它还没交出结果, 换源照样等它
+            testScope().advanceTimeBy(3.seconds)
+            testScope().runCurrent()
+            assertEquals(2, sources.other.fetchCount)
+            assertFalse(job.isCompleted)
+            assertEquals(failed.mediaId, selector.selected.value?.mediaId)
+
+            sources.other.complete(replacement)
+            testScope().runCurrent()
+            assertTrue(job.isCompleted)
+            assertEquals(replacement.mediaId, selector.selected.value?.mediaId)
+        }
+
+    context(scope: TestScope)
+    private fun testScope(): TestScope = implicit()
+}

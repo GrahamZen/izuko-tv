@@ -1,0 +1,25 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.ui.subject.episode
+
+import me.him188.ani.app.ui.foundation.AniUiBehavior
+
+/**
+ * 没有电视版的上游页面 (见 TouchUpstreamPageNavEntryDecorator) 在触屏上的界面行为: 不按焦点驱动导航 (不画电视焦点框、不抢初始焦点)、
+ * 侧边栏与弹窗带关闭按钮、侧边栏不改成居中弹窗、选中态与底部弹窗宽度用默认的.
+ * 外壳那几项 (播放页强制深色、沉浸式系统栏、退出后保留播放会话) 照电视界面的.
+ */
+fun AniUiBehavior.forTouchUpstreamUi(): AniUiBehavior = copy(
+    focusDrivenNavigation = AniUiBehavior.Default.focusDrivenNavigation,
+    showDismissButtons = AniUiBehavior.Default.showDismissButtons,
+    panelsAsCenteredDialogs = AniUiBehavior.Default.panelsAsCenteredDialogs,
+    strongSelectionColors = AniUiBehavior.Default.strongSelectionColors,
+    sheetMaxWidthFraction = AniUiBehavior.Default.sheetMaxWidthFraction,
+)

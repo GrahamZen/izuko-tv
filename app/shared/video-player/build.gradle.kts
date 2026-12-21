@@ -1,0 +1,70 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+plugins {
+    id("ani.kmp-compose")
+    alias(libs.plugins.kotlin.plugin.serialization)
+
+    // alias(libs.plugins.kotlinx.atomicfu)
+}
+
+kotlin {
+    android {
+        namespace = "me.him188.ani.app.video.player"
+        // src/androidMain/java: media3 FFmpeg 扩展的 Java 类 (见 native/media3-ffmpeg/build.sh)
+        withJava()
+    }
+    sourceSets.commonMain.dependencies {
+        api(projects.app.shared.appPlatform)
+        api(projects.app.shared.uiFoundation)
+        api(projects.app.shared.videoPlayer.videoPlayerApi)
+        api(libs.mediamp.api)
+        api(libs.kotlinx.coroutines.core)
+        api(projects.utils.coroutines)
+        api(projects.danmaku.danmakuApi)
+        implementation(projects.utils.videoEnhancementShaderProvider)
+    }
+    sourceSets.commonTest.dependencies {
+        implementation(projects.utils.uiTesting)
+    }
+    sourceSets.androidMain.dependencies {
+        implementation(libs.compose.material3.adaptive.core)
+        implementation(libs.androidx.media3.ui)
+        implementation(libs.androidx.media3.effect)
+        implementation(libs.androidx.media3.exoplayer)
+        implementation(libs.androidx.media3.exoplayer.dash)
+        implementation(libs.androidx.media3.exoplayer.hls)
+        implementation(libs.androidx.media3.datasource.okhttp)
+        implementation(libs.androidx.media3.decoder)
+        implementation(libs.libass.media)
+        implementation(libs.androidx.core.ktx)
+        // LiftableAssSubtitleView 直接用 libass 的帧与渲染器 (ass-media 只在运行时带上它)
+        implementation(libs.libass.kt)
+        api(libs.mediamp.exoplayer)
+    }
+    sourceSets.getByName("androidHostTest").dependencies {
+        implementation(libs.mediamp.test)
+        implementation(libs.kotlinx.coroutines.test)
+    }
+    sourceSets.desktopMain.dependencies {
+        api(compose.desktop.currentOs) {
+            exclude("org.jetbrains.compose.material:material") // We use material3
+        }
+
+        api(libs.kotlinx.coroutines.swing)
+        // desktopMain 是所有桌面平台共用的 source set, 需同时引入两种后端的 API,
+        // 运行时按平台加载对应 native library (见 app/desktop). mpv: Windows x64 / Windows arm64 / Linux x64 / macOS arm64,
+        // VLC: macOS x64.
+        api(libs.mediamp.mpv)
+    }
+    sourceSets.appleMain.dependencies {
+        api(libs.mediamp.avkit)
+//        api(libs.mediamp.avkit.compose)
+    }
+}

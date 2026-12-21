@@ -1,0 +1,221 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.ui.settings.tabs.media
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
+import me.him188.ani.app.data.models.preference.DanmakuCacheStrategy
+import me.him188.ani.app.data.models.preference.MediaCacheSettings
+import me.him188.ani.app.platform.PermissionManager
+import me.him188.ani.app.ui.foundation.LocalSketch
+import me.him188.ani.app.ui.foundation.getClipEntryText
+import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.foundation.rememberAsyncHandler
+import me.him188.ani.app.ui.foundation.setClipEntryText
+import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
+import me.him188.ani.app.ui.foundation.widgets.AniTextButton
+import me.him188.ani.app.ui.foundation.widgets.dismissDialogButton
+import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.settings_danmaku_cancel
+import me.him188.ani.app.ui.lang.settings_danmaku_confirm
+import me.him188.ani.app.ui.lang.settings_mediasource_rss_copied_to_clipboard
+import me.him188.ani.app.ui.lang.settings_storage_image_cache
+import me.him188.ani.app.ui.lang.settings_storage_image_cache_cleared
+import me.him188.ani.app.ui.lang.settings_storage_image_cache_usage
+import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_description
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_error
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_title
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_description
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_error
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_succees
+import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_warning
+import me.him188.ani.app.ui.lang.settings_storage_backup_title
+import me.him188.ani.app.ui.lang.settings_storage_danmaku_cache_strategy_description_cache_on_collection_doing_media_play
+import me.him188.ani.app.ui.lang.settings_storage_danmaku_cache_strategy_description_cache_on_media_cache
+import me.him188.ani.app.ui.lang.settings_storage_danmaku_cache_strategy_description_do_not_cache
+import me.him188.ani.app.ui.lang.settings_storage_danmaku_cache_strategy_title
+import me.him188.ani.app.ui.settings.framework.SettingsState
+import me.him188.ani.app.ui.settings.framework.components.DropdownItem
+import me.him188.ani.app.ui.settings.framework.components.SettingsScope
+import me.him188.ani.app.ui.settings.framework.components.TextItem
+import org.jetbrains.compose.resources.stringResource
+
+@Stable
+class CacheDirectoryGroupState(
+    val mediaCacheSettingsState: SettingsState<MediaCacheSettings>,
+    val permissionManager: PermissionManager,
+    val onGetBackupData: suspend () -> String,
+    val onRestoreSettings: suspend (String) -> Boolean,
+)
+
+@Composable
+fun SettingsScope.BackupSettings(state: CacheDirectoryGroupState) {
+    var showRestoreDialog by remember { mutableStateOf(false) }
+
+    val scope = rememberAsyncHandler()
+    val clipboard = LocalClipboard.current
+    val toaster = LocalToaster.current
+
+    Group({ Text(stringResource(Lang.settings_storage_backup_title)) }) {
+        val backupErrorText = stringResource(Lang.settings_storage_backup_op_backup_error)
+
+        TextItem(
+            onClick = {
+                scope.launch {
+                    val data = state.onGetBackupData()
+                    clipboard.setClipEntryText(data)
+                    toaster.toast(getStringOffMain(Lang.settings_mediasource_rss_copied_to_clipboard))
+                }
+            },
+            title = { Text(stringResource(Lang.settings_storage_backup_op_backup_title)) },
+            description = { Text(stringResource(Lang.settings_storage_backup_op_backup_description)) },
+        )
+        TextItem(
+            onClick = { showRestoreDialog = true },
+            title = { Text(stringResource(Lang.settings_storage_backup_op_restore)) },
+            description = { Text(stringResource(Lang.settings_storage_backup_op_restore_description)) },
+        )
+        SettingsBackupFileItems(state)
+    }
+
+    if (showRestoreDialog) {
+        val restoreSuccess = stringResource(Lang.settings_storage_backup_op_restore_succees)
+        val restoreFailed = stringResource(Lang.settings_storage_backup_op_restore_error)
+
+        AniAlertDialog(
+            { showRestoreDialog = false },
+            icon = { Icon(Icons.Rounded.ContentPaste, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(Lang.settings_storage_backup_op_restore)) },
+            text = { Text(stringResource(Lang.settings_storage_backup_op_restore_warning)) },
+            confirmButton = {
+                AniTextButton(
+                    {
+                        scope.launch {
+                            val clipboardText = clipboard.getClipEntryText()
+                                ?.takeIf { it.isNotBlank() && it.isNotEmpty() }
+                            val result = clipboardText?.let { state.onRestoreSettings(it) } == true
+
+                            toaster.toast(if (result) restoreSuccess else restoreFailed)
+                            showRestoreDialog = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(Lang.settings_danmaku_confirm), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = dismissDialogButton(stringResource(Lang.settings_danmaku_cancel), {
+                showRestoreDialog = false
+            }),
+        )
+    }
+}
+
+@Composable
+fun SettingsScope.DanmakuCacheSettings(state: CacheDirectoryGroupState) {
+    val mediaCacheSettings by state.mediaCacheSettingsState
+    val tasker = rememberAsyncHandler()
+
+    DropdownItem(
+        title = { Text(stringResource(Lang.settings_storage_danmaku_cache_strategy_title)) },
+        selected = { mediaCacheSettings.danmakuCacheStrategy },
+        values = { DanmakuCacheStrategy.entries },
+        description = {
+            Text(
+                when (mediaCacheSettings.danmakuCacheStrategy) {
+                    DanmakuCacheStrategy.DON_NOT_CACHE ->
+                        stringResource(Lang.settings_storage_danmaku_cache_strategy_description_do_not_cache)
+
+                    DanmakuCacheStrategy.CACHE_ON_COLLECTION_DOING_MEDIA_PLAY ->
+                        stringResource(Lang.settings_storage_danmaku_cache_strategy_description_cache_on_collection_doing_media_play)
+
+                    DanmakuCacheStrategy.CACHE_ON_MEDIA_CACHE ->
+                        stringResource(Lang.settings_storage_danmaku_cache_strategy_description_cache_on_media_cache)
+                },
+            )
+        },
+        itemText = { strategy ->
+            Text(
+                when (strategy) {
+                    DanmakuCacheStrategy.DON_NOT_CACHE -> "NONE"
+                    DanmakuCacheStrategy.CACHE_ON_MEDIA_CACHE -> "MEDIA"
+                    DanmakuCacheStrategy.CACHE_ON_COLLECTION_DOING_MEDIA_PLAY -> "COLLECT"
+                },
+            )
+        },
+        onSelect = { newStrategy ->
+            tasker.launch {
+                state.mediaCacheSettingsState.updateSuspended(
+                    mediaCacheSettings.copy(danmakuCacheStrategy = newStrategy),
+                )
+            }
+        },
+    )
+}
+
+/**
+ * 图片磁盘缓存 (Coil) 的占用展示 + 手动清理入口. 缓存本身是 LRU 定容
+ * (见 createDefaultImageLoader), 一般无需手动清理, 这里主要是给用户可见性.
+ */
+@Composable
+fun SettingsScope.ImageCacheSettings() {
+    val sketch = LocalSketch.current
+    val toaster = LocalToaster.current
+    val tasker = rememberAsyncHandler()
+    // 清理后自增, 触发占用量重新统计
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val usageText by produceState<String?>(null, sketch, refreshKey) {
+        value = withContext(Dispatchers.IO) {
+            // sketch 把磁盘缓存拆成"下载缓存"(网络原始字节) 与"结果缓存"(重编码后的位图) 两份
+            val caches = listOf(sketch.downloadCache, sketch.resultCache)
+            "${caches.sumOf { it.size }.bytes} / ${caches.sumOf { it.maxSize }.bytes}"
+        }
+    }
+    val clearedText = stringResource(Lang.settings_storage_image_cache_cleared)
+    TextItem(
+        onClick = {
+            tasker.launch {
+                withContext(Dispatchers.IO) {
+                    sketch.downloadCache.clear()
+                    sketch.resultCache.clear()
+                    sketch.memoryCache.clear()
+                }
+                refreshKey++
+                toaster.toast(clearedText)
+            }
+        },
+        title = { Text(stringResource(Lang.settings_storage_image_cache)) },
+        description = {
+            Text(stringResource(Lang.settings_storage_image_cache_usage, usageText ?: "…"))
+        },
+    )
+}
+
+@Composable
+expect fun SettingsScope.CacheDirectoryGroup(
+    state: CacheDirectoryGroupState,
+)

@@ -1,0 +1,583 @@
+/*
+ * Copyright (C) 2024-2025 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.danmaku.dandanplay
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.him188.ani.danmaku.api.DanmakuContent
+import me.him188.ani.danmaku.api.DanmakuInfo
+import me.him188.ani.danmaku.api.DanmakuLocation
+import me.him188.ani.danmaku.api.DanmakuServiceId
+import me.him188.ani.danmaku.api.provider.DanmakuEpisode
+import me.him188.ani.danmaku.api.provider.DanmakuEpisodeWithSubject
+import me.him188.ani.danmaku.api.provider.DanmakuFetchRequest
+import me.him188.ani.danmaku.api.provider.DanmakuFetchResult
+import me.him188.ani.danmaku.api.provider.DanmakuMatcher
+import me.him188.ani.danmaku.api.provider.DanmakuMatchInfo
+import me.him188.ani.danmaku.api.provider.DanmakuMatchMethod
+import me.him188.ani.danmaku.api.provider.DanmakuMatchers
+import me.him188.ani.danmaku.api.provider.DanmakuProviderId
+import me.him188.ani.danmaku.api.provider.DanmakuSplitSeasonMatcher
+import me.him188.ani.danmaku.api.provider.DanmakuSubject
+import me.him188.ani.danmaku.api.provider.MatchingDanmakuProvider
+import me.him188.ani.danmaku.api.provider.videoFileForMatching
+import me.him188.ani.danmaku.dandanplay.data.DandanplaySendCommentRequest
+import me.him188.ani.danmaku.dandanplay.data.SearchEpisodesAnime
+import me.him188.ani.danmaku.dandanplay.data.toDanmakuOrNull
+import me.him188.ani.datasources.api.EpisodeSort
+import me.him188.ani.datasources.api.seasonMonth
+import me.him188.ani.utils.ktor.ScopedHttpClient
+import me.him188.ani.utils.logging.error
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.thisLogger
+import me.him188.ani.utils.logging.warn
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
+
+class DandanplayDanmakuProvider(
+    dandanplayAppId: String,
+    dandanplayAppSecret: String,
+    client: ScopedHttpClient,
+    private val defaultDispatcher: CoroutineContext = Dispatchers.Default,
+) : MatchingDanmakuProvider {
+    private val logger = thisLogger()
+    override val providerId: DanmakuProviderId get() = DanmakuProviderId.Dandanplay
+    override val mainServiceId: DanmakuServiceId get() = DanmakuServiceId.Dandanplay
+
+    private val dandanplayClient = DandanplayClient(client, dandanplayAppId, dandanplayAppSecret)
+    private val episodeLocator = DandanplayEpisodeLocator(dandanplayClient)
+
+    private enum class DanmakuOrigin(val serviceId: DanmakuServiceId) {
+        BiliBili(DanmakuServiceId.Bilibili),
+        AcFun(DanmakuServiceId.AcFun),
+        Tucao(DanmakuServiceId.Tucao),
+        Baha(DanmakuServiceId.Baha),
+        DanDanPlay(DanmakuServiceId.Dandanplay),
+    }
+
+    override suspend fun fetchAutomatic(
+        request: DanmakuFetchRequest,
+    ): List<DanmakuFetchResult> = withContext(defaultDispatcher) {
+        val raw = fetchImpl(request)
+        categorizeByService(raw)
+    }
+
+    private fun categorizeByService(
+        raw: DanmakuFetchResult
+    ): List<DanmakuFetchResult> {
+        val rawList = raw.list.toList()
+        return rawList.groupBy { it.origin }.map { (origin, list) ->
+            DanmakuFetchResult(
+                providerId = providerId,
+                matchInfo = DanmakuMatchInfo(
+                    serviceId = origin.serviceId,
+                    count = list.size,
+                    method = raw.matchInfo.method,
+                    // **必须带上**: 发弹幕要的就是这个弹幕库 id, 而调用方只看得到分类之后的结果
+                    // (2026-09-06 掉在这里过: 发送时报"尚未匹配到弹幕库", 一个请求都没发出去)
+                    sourceEpisodeId = raw.matchInfo.sourceEpisodeId,
+                ),
+                list = list,
+            )
+        }.let { results ->
+            if (results.none { it.matchInfo.serviceId == DanmakuServiceId.Dandanplay }) {
+                // 保证至少返回 DanDanPlay
+                results + DanmakuFetchResult(
+                    providerId = providerId,
+                    matchInfo = raw.matchInfo,
+                    list = rawList.filter { it.origin == DanmakuOrigin.DanDanPlay },
+                )
+            } else {
+                results
+            }
+        }
+    }
+
+    private val DanmakuInfo.origin
+        get() = when {
+            senderId.startsWith("[BiliBili]") -> DanmakuOrigin.BiliBili // 这个是确定的, 其他的不确定
+            senderId.startsWith("[Acfun]") -> DanmakuOrigin.AcFun
+            senderId.startsWith("[Tucao]") -> DanmakuOrigin.Tucao
+
+            senderId.startsWith("[Gamer]", ignoreCase = true)
+                    || senderId.startsWith("[Gamers]", ignoreCase = true)
+                    || senderId.startsWith("[Baha]", ignoreCase = true) -> DanmakuOrigin.Baha
+
+            else -> DanmakuOrigin.DanDanPlay
+        }
+
+    private suspend fun fetchImpl(request: DanmakuFetchRequest): DanmakuFetchResult {
+        // 获取剧集流程:
+        //
+        // 1. 用 Bangumi subject id 请求弹弹 Play 的 Bangumi.tv 映射接口
+        // 2. 若失败且当前条目是拆分季的后半, 用前面各段的 subject id 请求映射接口
+        // 3. 若失败, 获取该番剧所属季度的所有番的名字, 匹配 bangumi 条目所有别名
+        // 4. 若失败, 用番剧名字搜索, 匹配 bangumi 条目所有别名
+        // 5. 如果按别名精准匹配到了, 那就获取该番的所有剧集
+        // 6. 如果没有, 那就提交条目名字给弹弹直接让弹弹获取相关剧集 (很不准)
+        //
+        // 匹配剧集流程:
+        // 1. 用剧集标题精确匹配
+        // 2. 用剧集在系列中的序号 (sort) 匹配
+        // 3. 用剧集在当前季度中的序号 (ep) 匹配
+        // 4. 用剧集名字模糊匹配
+        //
+        // 拆分季的后半不用 2-4, 按季内序号匹配, 见 [tryMatchSplitSeasonEpisodes].
+
+        val prefixedExpectedEpisodeName =
+            "第${(request.episodeEp ?: request.episodeSort).toString().removePrefix("0")}话 " + request.episodeName
+        val matcher = DanmakuMatchers.mostRelevant(
+            request.subjectPrimaryName,
+            prefixedExpectedEpisodeName,
+        )
+
+        episodeLocator.fetch(request, providerId)?.let { return it }
+
+        val bgmtvEpisodes = getEpisodesByBgmtvSubjectIdOrNull(request.subjectId, request.subjectPrimaryName)
+        tryMatchEpisodes(request, bgmtvEpisodes, matcher, mappedToSelf = true)?.let { return it }
+
+        // 弹弹常把拆分季合成一部番剧, 只关联到第一段的条目
+        request.splitSeason?.previousPartSubjectIds?.forEach { subjectId ->
+            val episodes = getEpisodesByBgmtvSubjectIdOrNull(subjectId, fallbackSubjectName = null)
+            tryMatchEpisodes(request, episodes, matcher)?.let { return it }
+        }
+
+        val episodes: List<DanmakuEpisodeWithSubject>? =
+            runCatching { getEpisodesByExactSubjectMatch(request) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    logger.error(it) { "Failed to fetch episodes by exact match" }
+                }.getOrNull()
+                ?: runCatching {
+                    getEpisodesByFuzzyEpisodeSearch(request)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                    logger.error(it) { "Failed to fetch episodes by fuzzy search" }
+                }.getOrNull()
+        tryMatchEpisodes(request, episodes, matcher)?.let { return it }
+
+        // 都不行, 那就用最不准的方法
+
+        request.videoFileForMatching()?.let { file ->
+            val filename = file.filename
+            val resp = dandanplayClient.matchVideo(
+                filename = filename,
+                fileHash = file.fileHash,
+                fileSize = file.fileSize,
+                videoDuration = file.videoDuration,
+            )
+            if (!resp.success) {
+                logger.warn {
+                    "Dandanplay file match failed for '$filename', " +
+                            "errorCode=${resp.errorCode}, errorMessage=${resp.errorMessage}"
+                }
+                return DanmakuFetchResult.noMatch(providerId, DanmakuServiceId.Dandanplay)
+            }
+            val matches = resp.matches.orEmpty()
+            val match = if (resp.isMatched) {
+                matches.firstOrNull() ?: return DanmakuFetchResult.noMatch(providerId, DanmakuServiceId.Dandanplay)
+            } else if (request.splitSeason != null) {
+                // 拆分季的后半按集名模糊匹配会选到合并番剧上前半的同号集
+                return DanmakuFetchResult.noMatch(providerId, DanmakuServiceId.Dandanplay)
+            } else {
+                matcher.match(
+                    matches.map {
+                        DanmakuEpisodeWithSubject(
+                            it.episodeId.toString(),
+                            it.animeTitle.orEmpty(),
+                            it.episodeTitle.orEmpty(),
+                            null,
+                        )
+                    },
+                )?.let { match ->
+                    matches.first { it.episodeId.toString() == match.id }
+                } ?: return DanmakuFetchResult.noMatch(providerId, DanmakuServiceId.Dandanplay)
+            }
+            logger.info { "Best match by file match: ${match.animeTitle} - ${match.episodeTitle}" }
+            val episodeId = match.episodeId
+            return createResult(
+                episodeId,
+                DanmakuMatchMethod.Fuzzy(match.animeTitle.orEmpty(), match.episodeTitle.orEmpty()),
+            )
+        }
+        return DanmakuFetchResult.noMatch(providerId, DanmakuServiceId.Dandanplay)
+    }
+
+    /**
+     * @param mappedToSelf 弹弹把 [episodes] 所在的番剧关联到了当前条目.
+     */
+    private suspend fun tryMatchEpisodes(
+        request: DanmakuFetchRequest,
+        episodes: List<DanmakuEpisodeWithSubject>?,
+        matcher: DanmakuMatcher,
+        mappedToSelf: Boolean = false,
+    ): DanmakuFetchResult? {
+        if (episodes == null) return null
+        request.splitSeason?.let { return tryMatchSplitSeasonEpisodes(request, it, episodes, mappedToSelf) }
+
+        // 先用标题精确匹配. 弹弹 play 会把 Bangumi 拆成多个条目的分段放送合并为一个番剧并连续编号,
+        // 此时 Bangumi 的 ep 与弹弹的集数对不上, 只有标题是可靠的.
+        matchEpisodeByTitle(request, episodes)?.let {
+            logger.info { "Matched episode by exact title: ${it.subjectName} - ${it.episodeName}" }
+            return createResult(it.id.toLong(), DanmakuMatchMethod.Exact(it.subjectName, it.episodeName))
+        }
+
+        // 用剧集编号匹配. 先用系列的, 因为系列的更大.
+        episodes.firstOrNull { it.epOrSort != null && it.epOrSort == request.episodeSort }?.let {
+            logger.info { "Matched episode by exact episodeSort: ${it.subjectName} - ${it.episodeName}" }
+            return createResult(it.id.toLong(), DanmakuMatchMethod.Exact(it.subjectName, it.episodeName))
+        }
+        episodes.firstOrNull { it.epOrSort != null && it.epOrSort == request.episodeEp }?.let {
+            logger.info { "Matched episode by exact episodeEp: ${it.subjectName} - ${it.episodeName}" }
+            return createResult(it.id.toLong(), DanmakuMatchMethod.Exact(it.subjectName, it.episodeName))
+        }
+
+        // 用名字不精确匹配.
+        if (episodes.isNotEmpty()) {
+            matcher.match(episodes)?.let {
+                logger.info { "Matched episode by ep search: ${it.subjectName} - ${it.episodeName}" }
+                return createResult(
+                    it.id.toLong(),
+                    DanmakuMatchMethod.ExactSubjectFuzzyEpisode(it.subjectName, it.episodeName),
+                )
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * 拆分季的后半: 先按标题精确匹配, 再按 [splitSeason] 的规则用集号匹配, 都在本季的番剧里找.
+     *
+     * 不按 sort, ep 和集名模糊匹配: 合并番剧上的集号是季内序号, 按 ep 或带集号的集名会选到前半的同号集.
+     * 宁可匹配不到, 让用户手动选.
+     */
+    private suspend fun tryMatchSplitSeasonEpisodes(
+        request: DanmakuFetchRequest,
+        splitSeason: DanmakuSplitSeasonMatcher,
+        episodes: List<DanmakuEpisodeWithSubject>,
+        mappedToSelf: Boolean,
+    ): DanmakuFetchResult? {
+        val seasonEpisodes = episodes.filterNot { splitSeason.isOtherSeason(it.subjectName) }
+
+        // 标题相同的不止一集时交给集号规则
+        findEpisodesByTitle(request, seasonEpisodes).singleOrNull()?.let {
+            logger.info { "Matched split season episode by exact title: ${it.subjectName} - ${it.episodeName}" }
+            return createResult(it.id.toLong(), DanmakuMatchMethod.Exact(it.subjectName, it.episodeName))
+        }
+
+        for ((subjectName, subjectEpisodes) in seasonEpisodes.groupBy { it.subjectName }) {
+            val numbered = subjectEpisodes.mapNotNull { episode -> episode.mainEpisodeNumber()?.let { it to episode } }
+            val numbers = numbered.mapTo(HashSet()) { it.first }
+            val match = numbered.firstOrNull { (number, _) ->
+                splitSeason.isCurrentEpisode(subjectName, numbers, number, mappedToSelf)
+            }?.second ?: continue
+            logger.info { "Matched split season episode by season number: ${match.subjectName} - ${match.episodeName}" }
+            return createResult(match.id.toLong(), DanmakuMatchMethod.Exact(match.subjectName, match.episodeName))
+        }
+        return null
+    }
+
+    /**
+     * 按标题精确匹配. 多个候选标题相同时, 用集数消歧; 仍无法确定则返回 `null`, 交给后续的集数匹配.
+     */
+    private fun matchEpisodeByTitle(
+        request: DanmakuFetchRequest,
+        episodes: List<DanmakuEpisodeWithSubject>,
+    ): DanmakuEpisodeWithSubject? {
+        val candidates = findEpisodesByTitle(request, episodes)
+        return candidates.singleOrNull()
+            ?: candidates.firstOrNull { it.epOrSort != null && it.epOrSort == request.episodeSort }
+            ?: candidates.firstOrNull { it.epOrSort != null && it.epOrSort == request.episodeEp }
+    }
+
+    /**
+     * 标题与当前集相同的剧集. 标题去掉 "第x话" 前缀并归一化后比较, 同时接受 [DanmakuFetchRequest.episodeNames] 中的任一名称.
+     */
+    private fun findEpisodesByTitle(
+        request: DanmakuFetchRequest,
+        episodes: List<DanmakuEpisodeWithSubject>,
+    ): List<DanmakuEpisodeWithSubject> {
+        val expectedTitles = (request.episodeNames + request.episodeName)
+            .map { normalizeEpisodeTitle(it) }
+            .filterTo(HashSet()) { it.isNotEmpty() }
+        if (expectedTitles.isEmpty()) return emptyList()
+        return episodes.filter { normalizeEpisodeTitle(it.episodeName) in expectedTitles }
+    }
+
+    /**
+     * 没有关联或请求失败时返回 `null`.
+     *
+     * @param fallbackSubjectName 弹弹没有给出番剧名时使用的名字. 为 `null` 时不使用没有名字的番剧.
+     */
+    private suspend fun getEpisodesByBgmtvSubjectIdOrNull(
+        subjectId: Int,
+        fallbackSubjectName: String?,
+    ): List<DanmakuEpisodeWithSubject>? = runCatching { getEpisodesByBgmtvSubjectId(subjectId, fallbackSubjectName) }
+        .onFailure {
+            if (it is CancellationException) throw it
+            logger.warn(it) { "Failed to fetch episodes by Bangumi subject id: $subjectId" }
+        }.getOrNull()
+
+    private suspend fun getEpisodesByBgmtvSubjectId(
+        subjectId: Int,
+        fallbackSubjectName: String?,
+    ): List<DanmakuEpisodeWithSubject>? {
+        if (subjectId <= 0) return null
+
+        val response = dandanplayClient.getBangumiEpisodesByBgmtvSubjectId(subjectId)
+        val bangumi = response.bangumi
+        if (!response.success || bangumi == null) {
+            logger.info {
+                "No Dandanplay Bangumi mapping found for Bangumi subject id: $subjectId, " +
+                        "errorCode=${response.errorCode}, errorMessage=${response.errorMessage}"
+            }
+            return null
+        }
+
+        val episodes = bangumi.episodes.orEmpty()
+        if (episodes.isEmpty()) return null
+        val subjectName = bangumi.animeTitle ?: fallbackSubjectName ?: return null
+
+        logger.info {
+            "Matched Dandanplay Bangumi by Bangumi subject id: $subjectId ${bangumi.animeTitle}"
+        }
+        return episodes.map { episode ->
+            DanmakuEpisodeWithSubject(
+                id = episode.episodeId.toString(),
+                subjectName = subjectName,
+                episodeName = episode.episodeTitle ?: "",
+                epOrSort = episode.episodeNumber?.let { EpisodeSort(it) },
+            )
+        }
+    }
+
+    private suspend fun DandanplayDanmakuProvider.getEpisodesByExactSubjectMatch(
+        request: DanmakuFetchRequest
+    ): List<DanmakuEpisodeWithSubject>? {
+        if (!request.subjectPublishDate.isValid) return null
+
+        // 将筛选范围缩小到季度
+        val anime = getDandanplayAnimeIdOrNull(request) ?: return null
+        return dandanplayClient.getBangumiEpisodes(anime.bangumiId ?: anime.animeId)
+            .bangumi?.episodes?.map { episode ->
+                DanmakuEpisodeWithSubject(
+                    id = episode.episodeId.toString(),
+                    subjectName = request.subjectPrimaryName,
+                    episodeName = episode.episodeTitle ?: "",
+                    epOrSort = episode.episodeNumber?.let { EpisodeSort(it) },
+                )
+            }
+    }
+
+    private suspend fun getEpisodesByFuzzyEpisodeSearch(request: DanmakuFetchRequest): List<DanmakuEpisodeWithSubject> {
+        val searchEpisodeResponse = request.subjectNames.flatMap { name ->
+            kotlin.runCatching {
+                dandanplayClient.searchEpisode(
+                    subjectName = name.trim().substringBeforeLast(" "),
+                    episodeName = null, // 用我们的匹配算法
+                    //            episodeName = "第${(request.episodeEp ?: request.episodeSort).toString().removePrefix("0")}话",
+                    // 弹弹的是 EP 顺序
+                    // 弹弹数据库有时候会只有 "第x话" 没有具体标题, 所以不带标题搜索就够了
+                ).animes
+            }.onFailure {
+                if (it is CancellationException) throw it
+                logger.error(it) { "Failed to getEpisodesByFuzzyEpisodeSearch with '$name'" }
+            }.getOrNull() ?: emptySet()
+        }
+        logger.info { "Ep search result: ${searchEpisodeResponse}}" }
+        // 按条目的各个名字搜索常返回同一部番剧, 重复的剧集会让标题匹配以为有多个候选
+        return searchEpisodeResponse.distinctBy { it.animeId }.flatMap { anime ->
+            anime.episodes.map { ep ->
+                DanmakuEpisodeWithSubject(
+                    id = ep.episodeId.toString(),
+                    subjectName = anime.animeTitle ?: "",
+                    episodeName = ep.episodeTitle ?: "",
+                    epOrSort = ep.episodeNumber?.let { EpisodeSort(it) },
+                )
+            }
+        }
+    }
+
+    private suspend fun getDandanplayAnimeIdOrNull(
+        request: DanmakuFetchRequest
+    ): SearchEpisodesAnime? = withContext(defaultDispatcher) {
+        val date = request.subjectPublishDate
+        val mo = date.seasonMonth
+        if (mo == 0) return@withContext null
+
+        val expectedNames = request.subjectNames.toSet()
+
+        kotlin.runCatching {
+            // 搜索这个季度的所有的番, 然后用名字匹配
+            // 不建议用名字去请求弹弹 play 搜索, 它的搜索很不准
+            dandanplayClient.getSeasonAnimeList(date.year, date.seasonMonth)
+        }.onFailure {
+            if (it is CancellationException) throw it
+            logger.warn(it) { "Failed to fetch season anime list" }
+        }.getOrNull()
+            ?.bangumiList
+            ?.firstOrNull { it.animeTitle in expectedNames }
+            ?.let {
+                logger.info { "Matched Dandanplay Anime in season using name: ${it.animeId} ${it.animeTitle}" }
+                return@withContext it
+            }
+
+
+        // 名字逐个搜, 搜到就停
+        request.subjectNames.firstNotNullOfOrNull { name ->
+            kotlin.runCatching {
+                dandanplayClient.searchSubject(name).animes
+            }.onFailure {
+                if (it is CancellationException) throw it
+                logger.warn(it) { "Failed to fetch anime list by name" }
+            }.getOrNull()?.firstOrNull { it.animeTitle in expectedNames }
+        }
+            ?.let {
+                logger.info { "Matched Dandanplay Anime by search using name: ${it.animeId} ${it.animeTitle}" }
+                return@withContext it
+            }
+
+        null
+    }
+
+    private suspend fun createResult(
+        episodeId: Long,
+        matchMethod: DanmakuMatchMethod,
+    ): DanmakuFetchResult {
+        val list = dandanplayClient.getDanmakuList(episodeId = episodeId)
+        logger.info { "${DanmakuServiceId.Dandanplay} Fetched danmaku list: ${list.size}" }
+        return DanmakuFetchResult(
+            providerId = providerId,
+            // 带上弹幕库 id: 发弹幕要发到这个库 (见 DanmakuMatchInfo.sourceEpisodeId)
+            matchInfo = DanmakuMatchInfo(DanmakuServiceId.Dandanplay, list.size, matchMethod, episodeId),
+            list = list.mapNotNull { it.toDanmakuOrNull() },
+        )
+    }
+
+    /**
+     * 发一条弹幕到 [episodeId] 这个弹幕库 (dandanplay 开放弹幕网络).
+     *
+     * 直连之前发弹幕是发到 Ani 自己的弹幕池的, 那个池子随服务器一起没了。这条路只要应用的
+     * AppId/AppSecret, 不需要用户去登录 dandanplay; 昵称由调用方给。
+     */
+    suspend fun postDanmaku(
+        episodeId: Long,
+        content: DanmakuContent,
+        userName: String,
+    ): DanmakuInfo = withContext(defaultDispatcher) {
+        val response = dandanplayClient.postAppComment(
+            episodeId,
+            DandanplaySendCommentRequest(
+                // 接口收的是**秒**
+                time = content.playTimeMillis / 1000.0,
+                mode = when (content.location) {
+                    DanmakuLocation.TOP -> 4
+                    DanmakuLocation.BOTTOM -> 5
+                    DanmakuLocation.NORMAL -> 1
+                },
+                // dandanplay 的颜色算法是 R*255*255+G*255+B, 与常见的 R<<16|G<<8|B 不同
+                color = content.color.let { argb ->
+                    val r = (argb shr 16) and 0xFF
+                    val g = (argb shr 8) and 0xFF
+                    val b = argb and 0xFF
+                    r * 255 * 255 + g * 255 + b
+                },
+                comment = content.text,
+                userName = userName,
+            ),
+        )
+        if (!response.success) {
+            val message = "Failed to send danmaku: code=${response.errorCode}, message=${response.errorMessage}"
+            if (response.errorCode == DandanplayBangumiCalls.QUOTA_EXCEEDED) throw DandanplayQuotaExceededException(message)
+            throw IllegalStateException(message)
+        }
+        DanmakuInfo(
+            id = response.cid.toString(),
+            serviceId = DanmakuServiceId.Dandanplay,
+            senderId = userName,
+            content = content,
+        )
+    }
+
+    override suspend fun fetchSubjectList(name: String): List<DanmakuSubject> = withContext(defaultDispatcher) {
+        dandanplayClient.searchSubject(subjectName = name).animes.map {
+            DanmakuSubject(
+                it.animeId.toString(),
+                it.animeTitle ?: it.animeId.toString(),
+            )
+        }
+    }
+
+    override suspend fun fetchEpisodeList(subject: DanmakuSubject): List<DanmakuEpisode> =
+        withContext(defaultDispatcher) {
+            val animeId = subject.id.toIntOrNull() ?: throw IllegalArgumentException("Invalid anime id: ${subject.id}")
+            val bangumi = dandanplayClient.getBangumiEpisodes(animeId)
+
+            bangumi.bangumi?.episodes?.map {
+                DanmakuEpisode(
+                    id = it.episodeId.toString(),
+                    name = it.episodeTitle ?: "",
+                )
+            } ?: emptyList()
+        }
+
+    override suspend fun fetchDanmakuList(
+        subject: DanmakuSubject,
+        episode: DanmakuEpisode
+    ): List<DanmakuFetchResult> = withContext(defaultDispatcher) {
+        val episodeId =
+            episode.id.toLongOrNull() ?: throw IllegalArgumentException("Invalid episode id: ${episode.id}")
+        val list = dandanplayClient.getDanmakuList(episodeId = episodeId)
+
+        list.mapNotNull { it.toDanmakuOrNull() }.let { list ->
+            categorizeByService(
+                DanmakuFetchResult(
+                    providerId = providerId,
+                    matchInfo = DanmakuMatchInfo(
+                        DanmakuServiceId.Dandanplay, list.size,
+                        DanmakuMatchMethod.Exact(
+                            subject.name,
+                            episode.name,
+                        ),
+                        sourceEpisodeId = episodeId,
+                    ),
+                    list = list,
+                ),
+            )
+        }
+    }
+}
+
+private val episodeNumberPrefixRegex = Regex("""^第\s*(\d+)\s*[话話集]""")
+
+/**
+ * 正片的整数集号: 弹弹的 episodeNumber, 剧集搜索结果没有它时取标题的 "第x话" 前缀. 特别篇 (S1, C1) 为 `null`.
+ */
+private fun DanmakuEpisodeWithSubject.mainEpisodeNumber(): Int? {
+    val sort = epOrSort ?: return episodeNumberPrefixRegex.find(episodeName.trim())?.groupValues?.get(1)?.toIntOrNull()
+    val number = (sort as? EpisodeSort.Normal)?.number ?: return null
+    return if (number % 1f == 0f) number.toInt() else null
+}
+
+/**
+ * 去掉 "第x话" 前缀, 全角 ASCII 转半角, 去除所有空白并转小写.
+ * 弹弹 play 的标题形如 "第18话 ラム", Bangumi 的原名则是 "ラム"; 标点也可能在 "／" 与 " / " 之间变化.
+ */
+internal fun normalizeEpisodeTitle(title: String): String {
+    val stripped = episodeNumberPrefixRegex.replace(title.trim(), "")
+    return buildString(stripped.length) {
+        for (c in stripped) {
+            val half = if (c in '\uFF01'..'\uFF5E') (c - 0xFEE0) else c
+            if (half.isWhitespace()) continue
+            append(half.lowercaseChar())
+        }
+    }
+}

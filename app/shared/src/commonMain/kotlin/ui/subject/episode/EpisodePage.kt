@@ -1,0 +1,1648 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.ui.subject.episode
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import me.him188.ani.app.data.models.preference.BackgroundBehavior
+import me.him188.ani.app.data.models.preference.DarkMode
+import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
+import me.him188.ani.app.domain.comment.CommentContext
+import me.him188.ani.app.domain.media.player.data.suppliedFramePreview
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
+import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.pip.LocalPictureInPictureController
+import me.him188.ani.app.pip.NoOpPictureInPictureController
+import me.him188.ani.app.pip.PictureInPictureController
+import me.him188.ani.app.pip.rememberPictureInPictureController
+import me.him188.ani.app.pip.shouldAutoEnterPictureInPicture
+import me.him188.ani.app.platform.LocalContext
+import me.him188.ani.app.platform.features.StreamType
+import me.him188.ani.app.platform.features.getComponentAccessors
+import me.him188.ani.app.tools.rememberUiMonoTasker
+import me.him188.ani.app.ui.comment.CommentEditorState
+import me.him188.ani.app.ui.comment.CommentReportState
+import me.him188.ani.app.ui.comment.CommentState
+import me.him188.ani.app.ui.danmaku.DanmakuEditorState
+import me.him188.ani.app.ui.danmaku.DanmakuStylePanel
+import me.him188.ani.app.ui.danmaku.DummyDanmakuEditor
+import me.him188.ani.app.ui.danmaku.PlayerDanmakuEditor
+import me.him188.ani.app.ui.danmaku.PlayerDanmakuHost
+import me.him188.ani.app.ui.episode.danmaku.MatchingDanmakuDialog
+import me.him188.ani.app.ui.external.placeholder.placeholder
+import me.him188.ani.app.ui.foundation.ImageViewer
+import me.him188.ani.app.ui.foundation.ImageViewerBackHandler
+import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
+import me.him188.ani.app.ui.foundation.LocalIsPreviewing
+import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.LocalPlatform
+import me.him188.ani.app.ui.foundation.LocalSubjectAppearanceSettings
+import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
+import me.him188.ani.app.ui.foundation.WindowDropHandlerEffect
+import me.him188.ani.app.ui.foundation.effects.DarkStatusBarAppearance
+import me.him188.ani.app.ui.foundation.effects.OnLifecycleEvent
+import me.him188.ani.app.ui.foundation.effects.OverrideCaptionButtonAppearance
+import me.him188.ani.app.ui.foundation.effects.ScreenOnEffect
+import me.him188.ani.app.ui.foundation.effects.ScreenRotationEffect
+import me.him188.ani.app.ui.foundation.ifThen
+import me.him188.ani.app.ui.foundation.input.touchHorizontalScrollOnly
+import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
+import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
+import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
+import me.him188.ani.app.ui.foundation.layout.desktopTitleBarPadding
+import me.him188.ani.app.ui.foundation.layout.isHeightAtLeastMedium
+import me.him188.ani.app.ui.foundation.layout.isHeightCompact
+import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastExpanded
+import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastMedium
+import me.him188.ani.app.ui.foundation.layout.isWidthCompact
+import me.him188.ani.app.ui.foundation.layout.rememberFullscreenStatusBarReserve
+import me.him188.ani.app.ui.foundation.layout.setRequestFullScreen
+import me.him188.ani.app.ui.foundation.layout.setSystemBarVisible
+import me.him188.ani.app.ui.foundation.layout.setSystemBarsVisible
+import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
+import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
+import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
+import me.him188.ani.app.ui.foundation.pagerTabIndicatorOffset
+import me.him188.ani.app.ui.foundation.rememberImageViewerHandler
+import me.him188.ani.app.ui.foundation.theme.AniTheme
+import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.theme.isSystemInDarkThemeDetected
+import me.him188.ani.app.ui.foundation.theme.weaken
+import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.showLoadError
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.episode_comments
+import me.him188.ani.app.ui.lang.episode_comments_with_count
+import me.him188.ani.app.ui.lang.episode_send_danmaku
+import me.him188.ani.app.ui.lang.foundation_richtext_external_app_link_warning_prefix
+import me.him188.ani.app.ui.lang.foundation_richtext_open_failed_prefix
+import me.him188.ani.app.ui.lang.subject_details_tab_details
+import me.him188.ani.app.ui.main.rememberImmersiveShellPlayerHidesSystemBars
+import me.him188.ani.app.ui.mediaselect.MediaSelectorMode
+import me.him188.ani.app.ui.mediaselect.common.MediaSelectorDialog
+import me.him188.ani.app.ui.mediaselect.common.MediaSelectorDialogContent
+import me.him188.ani.app.ui.mediaselect.common.MediaSelectorDialogLayout
+import me.him188.ani.app.ui.mediaselect.needsContainer
+import me.him188.ani.app.ui.richtext.RichTextDefaults
+import me.him188.ani.app.ui.subject.episode.comments.EpisodeCommentColumn
+import me.him188.ani.app.ui.subject.episode.comments.EpisodeEditCommentSheet
+import me.him188.ani.app.ui.subject.episode.details.EpisodeDetails
+import me.him188.ani.app.ui.subject.episode.notif.VideoNotifEffect
+import me.him188.ani.app.ui.subject.episode.video.EpisodeSkipOpEdTip
+import me.him188.ani.app.ui.subject.episode.video.components.EpisodeVideoSideSheetPage
+import me.him188.ani.app.ui.subject.episode.video.components.EpisodeVideoSideSheets
+import me.him188.ani.app.ui.subject.episode.video.components.FloatingFullscreenSwitchButton
+import me.him188.ani.app.ui.subject.episode.video.components.SideSheets
+import me.him188.ani.app.ui.subject.episode.video.settings.DanmakuSourceSettings
+import me.him188.ani.app.ui.subject.episode.video.sidesheet.DanmakuRegexFilterSettings
+import me.him188.ani.app.ui.subject.episode.video.sidesheet.EpisodeSelectorSheet
+import me.him188.ani.app.ui.subject.episode.video.sidesheet.MediaSelectorSheet
+import me.him188.ani.app.ui.subject.episode.video.topbar.EpisodePlayerTitle
+import me.him188.ani.app.videoplayer.screenshot.playerScreenshotFileName
+import me.him188.ani.app.videoplayer.ui.LocalVideoScaffoldSheetWindowInsets
+import me.him188.ani.app.videoplayer.ui.PlaybackSpeedControllerState
+import me.him188.ani.app.videoplayer.ui.PlayerControllerState
+import me.him188.ani.app.videoplayer.ui.PlayerFullscreenState
+import me.him188.ani.app.videoplayer.ui.PlayerKeyboardScope
+import me.him188.ani.app.videoplayer.ui.VideoAspectRatioControllerState
+import me.him188.ani.app.videoplayer.ui.VideoSideSheetsController
+import me.him188.ani.app.videoplayer.ui.gesture.LevelController
+import me.him188.ani.app.videoplayer.ui.gesture.NoOpLevelController
+import me.him188.ani.app.videoplayer.ui.gesture.asLevelController
+import me.him188.ani.app.videoplayer.ui.progress.PlayerControllerDefaults
+import me.him188.ani.app.videoplayer.ui.progress.PlayerControllerDefaults.rememberRandomDanmakuPlaceholder
+import me.him188.ani.app.videoplayer.ui.progress.rememberMediaProgressFramePreviewState
+import me.him188.ani.app.videoplayer.ui.progress.rememberMediaProgressSliderState
+import me.him188.ani.app.videoplayer.ui.rememberAlwaysOnRequester
+import me.him188.ani.app.videoplayer.ui.rememberPlayerFullscreenState
+import me.him188.ani.app.videoplayer.ui.screenshot.PlayerScreenshotOverlay
+import me.him188.ani.app.videoplayer.ui.screenshot.rememberPlayerScreenshotController
+import me.him188.ani.danmaku.api.DanmakuContent
+import me.him188.ani.danmaku.ui.DanmakuHostState
+import me.him188.ani.danmaku.ui.DanmakuPresentation
+import me.him188.ani.datasources.api.source.MediaFetchRequest
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.platform.isAndroid
+import me.him188.ani.utils.platform.isDesktop
+import me.him188.ani.utils.platform.isIos
+import org.jetbrains.compose.resources.stringResource
+import org.openani.mediamp.features.AudioLevelController
+import org.openani.mediamp.features.PlaybackSpeed
+import org.openani.mediamp.features.VideoAspectRatio
+import org.openani.mediamp.features.toggleMute
+import org.openani.mediamp.source.MediaData
+
+/**
+ * 番剧详情 (播放) 页面
+ */
+@Composable
+fun EpisodeScreen(
+    viewModel: EpisodeViewModel,
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+) {
+    val themeSettings = LocalThemeSettings.current
+    // 强制深色时在最外层 (而非播放器内容内) 包: 这层 Scaffold 是不透明容器, 会按深色方案派生
+    // LocalContentColor (偏白) 传给整个播放器子树 —— MaterialTheme 本身不提供内容色, 只在内层
+    // 换配色表的话, 透明背景上靠 LocalContentColor 兜底的文字仍是外层浅色主题的黑色 (表现为字的
+    // 颜色不一致); 组合在本层的评论编辑器/弹幕匹配弹窗也一并进入深色.
+    val forceDark = themeSettings.alwaysDarkInEpisodePage || LocalAniUiBehavior.current.forceDarkInPlayer
+    AniTheme(
+        darkModeOverride = if (forceDark) DarkMode.DARK else null,
+    ) {
+        // 页面内非输入状态的快捷键作用于视频, 焦点被清空 (例如关闭评论编辑框) 时交回播放器
+        PlayerKeyboardScope(viewModel.playerControllerState, modifier.fillMaxSize()) {
+            Scaffold(
+                contentWindowInsets = WindowInsets(0.dp),
+            ) {
+                EpisodeScreenContent(
+                    viewModel,
+                    Modifier,
+                    windowInsets = windowInsets,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeScreenContent(
+    vm: EpisodeViewModel,
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+) {
+    // 处理当用户点击返回键时, 如果是全屏, 则退出全屏
+    // 按返回退出全屏
+    val context by rememberUpdatedState(LocalContext.current)
+    val window = LocalPlatformWindow.current
+    val scope = rememberCoroutineScope()
+
+    // 若窗口置顶是通过播放器内按钮开启的, 退出播放页时自动取消置顶
+    DisposableEffect(window, vm) {
+        onDispose {
+            if (vm.desktopAlwaysOnTopSetByPlayer) {
+                vm.desktopAlwaysOnTopSetByPlayer = false
+                window.setAlwaysOnTop(false)
+            }
+        }
+    }
+
+    val fullscreenState = rememberEpisodeFullscreenState(vm)
+    BackHandlerWithGesture(enabled = fullscreenState.isFullscreen) { fullscreenState.request(false) }
+
+    // image viewer
+    val imageViewer = rememberImageViewerHandler()
+    ImageViewerBackHandler(imageViewer)
+
+    val playerState by vm.player.state.collectAsStateWithLifecycle()
+    if (playerState.playWhenReady) {
+        ScreenOnEffect()
+    }
+
+    var showEditCommentSheet by rememberSaveable { mutableStateOf(false) }
+    var didSetPaused by rememberSaveable { mutableStateOf(false) }
+
+    val pauseOnPlaying: () -> Unit = {
+        if (vm.player.state.value.playWhenReady) {
+            didSetPaused = true
+            vm.player.pause()
+        } else {
+            didSetPaused = false
+        }
+    }
+    val tryUnpause: () -> Unit = {
+        if (didSetPaused) {
+            didSetPaused = false
+            vm.player.play()
+        }
+    }
+
+    val pictureInPictureController = rememberPictureInPictureController(vm.player)
+
+    AutoPauseEffect(
+        vm,
+        enabled = true,
+        pictureInPictureController = pictureInPictureController,
+    )
+    DisplayModeEffect(vm.videoScaffoldConfig)
+    PlayerFrameRateMatching(vm)
+
+    VideoNotifEffect(vm)
+
+    // 将本地视频文件拖入窗口, 即在当前剧集播放该文件
+    WindowDropHandlerEffect(rememberEpisodeVideoDropHandler { vm.playDroppedFile(it) })
+
+    DarkStatusBarAppearance()
+
+    if (vm.videoScaffoldConfig.autoFullscreenOnLandscapeMode) {
+        ScreenRotationEffect {
+            vm.isFullscreen = it
+        }
+    }
+
+    // 桌面端窗口可能被系统或用户直接切换全屏 (macOS 绿灯、Win 快捷键), 这是外部状态同步而不是用户意图,
+    // 因此只回写状态, 不走 fullscreenState.request (那会再请求一次窗口全屏).
+    // 必须在 effect 里写而不是在组合期写: 组合期写 snapshot state 会和 request 的写入互相覆盖.
+    if (LocalPlatform.current.isDesktop()) {
+        LaunchedEffect(window, vm) {
+            snapshotFlow { window.isUndecoratedFullscreen }.collect { vm.isFullscreen = it }
+        }
+    }
+
+    val immersiveShellHidesBars = rememberImmersiveShellPlayerHidesSystemBars()
+    LaunchedEffect(vm.isFullscreen) {
+        // Update system bar visibility whenever fullscreen state changes
+        context.setSystemBarVisible(window, !vm.isFullscreen)
+        if (immersiveShellHidesBars) context.setSystemBarsVisible(window, statusBar = false, navigationBar = false)
+    }
+
+    // 只有在首次进入的时候需要设置
+    LaunchedEffect(Unit) {
+        val audioController = vm.player.features[AudioLevelController]
+        if (audioController != null) {
+            val persistedPlayerVolume = vm.playerVolumeFlow.first()
+            audioController.setVolume(persistedPlayerVolume.level)
+            audioController.setMute(persistedPlayerVolume.mute)
+        }
+    }
+
+    BoxWithConstraints(modifier) {
+        val windowSizeClass = currentWindowAdaptiveInfo1().windowSizeClass
+
+        val showExpandedUI = when {
+            windowSizeClass.isWidthCompact && windowSizeClass.isHeightCompact -> false
+            windowSizeClass.isWidthCompact && windowSizeClass.isHeightAtLeastMedium -> false
+            windowSizeClass.isWidthAtLeastMedium && windowSizeClass.isHeightCompact -> true // #1279
+            windowSizeClass.isWidthAtLeastExpanded -> true // #932
+            else -> false
+        }
+
+        // only show dark caption button on compact ui and full screen mode(windows only).
+        if (vm.isFullscreen || !showExpandedUI) {
+            OverrideCaptionButtonAppearance(isDark = true)
+        }
+
+        val pageState = vm.pageState.collectAsStateWithLifecycle()
+
+        when (val page = pageState.value) {
+            null -> {
+                // TODO: EpisodePage loading
+                LocalEpisodeScreenPlaceholder.current?.invoke(vm, Modifier.fillMaxSize())
+                EpisodePageLoadingExit()
+            }
+
+            else -> {
+                LaunchedEffect(Unit) {
+                    vm.collectDanmakuConfig()
+                }
+
+                val danmakuEditorState = remember(scope) {
+                    DanmakuEditorState(
+                        onPost = { vm.postDanmaku(it) },
+                        onPostSuccess = { danmaku ->
+                            vm.playerControllerState.toggleFullVisible(false)
+                            scope.launch {
+                                // May suspend for a while
+                                vm.danmakuHostState.send(DanmakuPresentation(danmaku, isSelf = true))
+                            }
+                        },
+                        scope,
+                        onStyleChange = { vm.setDanmakuSendStyle(it) },
+                    )
+                }
+                LaunchedEffect(danmakuEditorState) {
+                    // 只读取一次初始值. 之后用户的修改由 onStyleChange 持久化, 不再回流, 避免连续点选时闪动.
+                    danmakuEditorState.style = vm.danmakuSendStyleFlow.first()
+                }
+
+
+                page.matchingDanmakuUiState?.let { uiState ->
+                    MatchingDanmakuDialog(
+                        onDismissRequest = { vm.cancelMatchingDanmaku() },
+                        initialQuery = uiState.initialQuery,
+                        page.matchingDanmakuUiState,
+                        onSubmitQuery = {
+                            page.matchingDanmakuPresenter?.submitQuery(it)
+                        },
+                        onSelectSubject = {
+                            page.matchingDanmakuPresenter?.selectSubject(it)
+                        },
+                        onSelectEpisode = {
+                            page.matchingDanmakuPresenter?.selectEpisode(it)
+                        },
+                        onComplete = { list ->
+                            page.matchingDanmakuPresenter?.providerId?.let {
+                                vm.onMatchingDanmakuComplete(it, list)
+                            }
+                        },
+                    )
+                }
+
+                CompositionLocalProvider(
+                    LocalImageViewerHandler provides imageViewer,
+                    LocalPictureInPictureController provides pictureInPictureController,
+                ) {
+                    val screenVariant = LocalEpisodeScreenVariant.current
+                    if (screenVariant != null) {
+                        // 播放页变体 (如遥控器形态的全屏播放器: 统一按键路由/浮出面板/详情页覆盖层)
+                        screenVariant.Content(
+                            vm,
+                            page,
+                            vm.danmakuHostState,
+                            danmakuEditorState,
+                            setShowEditCommentSheet = { showEditCommentSheet = it },
+                            pauseOnPlaying = pauseOnPlaying,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        EpisodeScreenBody(
+                            vm,
+                            page,
+                            vm.danmakuHostState,
+                            danmakuEditorState,
+                            showExpandedUI = showExpandedUI,
+                            pauseOnPlaying = pauseOnPlaying,
+                            tryUnpause = tryUnpause,
+                            setShowEditCommentSheet = { showEditCommentSheet = it },
+                            modifier = Modifier.fillMaxSize(),
+                            windowInsets = windowInsets,
+                        )
+                    }
+                }
+            }
+        }
+        ImageViewer(imageViewer) { imageViewer.clear() }
+    }
+
+    if (showEditCommentSheet) {
+        EpisodeEditCommentSheet(
+            state = vm.commentEditorState,
+            onDismiss = {
+                showEditCommentSheet = false
+                vm.commentEditorState.cancelSend()
+                tryUnpause()
+            },
+            onSendComplete = {
+                scope.launch {
+                    vm.commentLazyGirdState.scrollToItem(0)
+                }
+            },
+        )
+    }
+
+    vm.mediaResolver.ComposeContent()
+}
+
+/**
+ * 播放页主体: 播放器, 以及窄屏时下方的详情或宽屏时右侧的侧边栏.
+ *
+ * 播放器只在这里组合一次, 旋转、进出全屏、切换宽窄布局都不会重建它, 见 [EpisodeScreenLayout].
+ */
+@Composable
+private fun EpisodeScreenBody(
+    vm: EpisodeViewModel,
+    page: EpisodePageState,
+    danmakuHostState: DanmakuHostState,
+    danmakuEditorState: DanmakuEditorState,
+    showExpandedUI: Boolean,
+    pauseOnPlaying: () -> Unit,
+    tryUnpause: () -> Unit,
+    setShowEditCommentSheet: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    defaultFetchRequest: MediaFetchRequest? = null,
+) {
+    val compactWindowInsets = windowInsets
+        .union(WindowInsets.desktopTitleBar)
+        .run {
+            // iOS 上的 top window insets 没有被正确消耗, 手动排除 top insets
+            if (LocalPlatform.current.isIos()) {
+                only(WindowInsetsSides.Horizontal)
+            } else {
+                only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            }
+        }
+    val videoWindowInsets = when {
+        showExpandedUI && vm.isFullscreen -> fullscreenVideoWindowInsets(windowInsets)
+        // 非全屏右边还有东西
+        // Consider #1923 平板横屏模式下播放器底栏和导航栏重合
+        showExpandedUI -> windowInsets.only(WindowInsetsSides.Left + WindowInsetsSides.Vertical)
+        vm.isFullscreen -> fullscreenVideoWindowInsets(compactWindowInsets)
+        else -> compactWindowInsets
+    }
+    val mode = episodeScreenLayoutMode(
+        isFullscreen = vm.isFullscreen,
+        showExpandedUI = showExpandedUI,
+        sidebarVisible = vm.sidebarVisible,
+        isDesktop = LocalPlatform.current.isDesktop(),
+    )
+
+    EpisodeScreenLayout(
+        mode,
+        video = {
+            EpisodeVideo(
+                vm,
+                page,
+                danmakuHostState,
+                danmakuEditorState,
+                vm.playerControllerState,
+                expanded = showExpandedUI || vm.isFullscreen,
+                windowInsets = videoWindowInsets,
+            )
+        },
+        secondary = {
+            if (showExpandedUI) {
+                EpisodeScreenSidebar(
+                    vm,
+                    page,
+                    page.fetchRequest,
+                    { vm.updateFetchRequest(it) },
+                    pauseOnPlaying = pauseOnPlaying,
+                    setShowEditCommentSheet = setShowEditCommentSheet,
+                    windowInsets = windowInsets,
+                )
+            } else {
+                EpisodeScreenPhoneDetails(
+                    vm,
+                    page,
+                    danmakuEditorState,
+                    pauseOnPlaying = pauseOnPlaying,
+                    tryUnpause = tryUnpause,
+                    setShowEditCommentSheet = setShowEditCommentSheet,
+                    windowInsets = windowInsets,
+                )
+            }
+        },
+        modifier = modifier.then(
+            if (mode == EpisodeScreenLayoutMode.COMPACT) {
+                Modifier.windowInsetsPadding(compactWindowInsets.only(WindowInsetsSides.Horizontal))
+            } else {
+                Modifier
+            },
+        ),
+    )
+}
+
+/**
+ * 宽屏布局的侧边栏: 详情与评论两个页.
+ */
+@Composable
+private fun EpisodeScreenSidebar(
+    vm: EpisodeViewModel,
+    page: EpisodePageState,
+    fetchRequest: MediaFetchRequest?,
+    onFetchRequestChange: (MediaFetchRequest) -> Unit,
+    pauseOnPlaying: () -> Unit,
+    setShowEditCommentSheet: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+) {
+    val pagerState = rememberPagerState(initialPage = 0) { 2 }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier
+            .windowInsetsPadding(windowInsets.only(WindowInsetsSides.Right))
+            .background(MaterialTheme.colorScheme.background), // scrollable background
+    ) {
+        val themeSettings = LocalThemeSettings.current
+        val isEpPageDarkTheme = when {
+            themeSettings.alwaysDarkInEpisodePage -> true
+            themeSettings.darkMode == DarkMode.AUTO -> isSystemInDarkThemeDetected()
+            else -> themeSettings.darkMode == DarkMode.DARK
+        }
+        // 如果当前不是 dark theme 并且 是安卓平台 并且 没有设置播放页始终使用暗色主题，则加一个渐变色避免看不清状态栏
+        // ios 宽屏模式下会自动隐藏状态栏, 无需处理
+        val needShadeBackground = !isEpPageDarkTheme && LocalPlatform.current.isAndroid()
+        // 填充 insets 背景颜色
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .ifThen(needShadeBackground) {
+                    background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.scrim,
+                                Color.Transparent,
+                            ),
+                        ),
+                    )
+                }
+                .windowInsetsPadding(
+                    // Consider #1767
+                    WindowInsets.safeContent // Note: this does not include desktop title bar.
+                        .only(WindowInsetsSides.Top),
+                ),
+        )
+
+        // ExternalContent("", Modifier.fillMaxWidth().height(128.dp))
+
+        TabRow(
+            pagerState, scope, { vm.episodeCommentState.count }, Modifier.fillMaxWidth(),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.weaken())
+
+        HorizontalPager(
+            state = pagerState,
+            Modifier.fillMaxSize().touchHorizontalScrollOnly(),
+        ) { index ->
+            when (index) {
+                0 -> Box(Modifier.fillMaxSize()) {
+                    val navigator = LocalNavigator.current
+                    val pageState by vm.pageState.collectAsStateWithLifecycle()
+                    val toaster = LocalToaster.current
+                    pageState?.let { page ->
+                        EpisodeDetails(
+                            page.mediaSelectorSummary,
+                            vm.episodeDetailsState,
+                            mediaSelectorMode = vm.mediaSelectorMode ?: page.initialMediaSelectorMode,
+                            onMediaSelectorModeChange = { vm.mediaSelectorMode = it },
+                            manualBrowseState = vm.manualBrowseState,
+                            watchingEpisode = page.watchingEpisode,
+                            fetchRequest = fetchRequest,
+                            onFetchRequestChange = onFetchRequestChange,
+                            vm.episodeCarouselState,
+                            vm.editableSubjectCollectionTypeState,
+                            page.danmakuStatistics,
+                            vm.videoStatisticsFlow,
+                            page.mediaSelectorState,
+                            { page.mediaSourceResultListPresentation },
+                            page.selfInfo,
+                            modifier = Modifier.fillMaxSize(),
+                            onSwitchEpisode = { episodeId ->
+                                if (!vm.episodeSelectorState.selectEpisodeId(episodeId)) {
+                                    navigator.navigateEpisodeDetails(vm.subjectId, episodeId)
+                                }
+                            },
+                            onRestartSource = { vm.restartSource(it) },
+                            onSetDanmakuSourceEnabled = { providerId, enabled ->
+                                vm.setDanmakuSourceEnabled(providerId, enabled)
+                            },
+                            onAdjustDanmakuSourceShift = { serviceId, shiftMillis ->
+                                vm.setDanmakuSourceShiftMillis(serviceId, shiftMillis)
+                            },
+                            onClickLogin = { navigator.navigateBangumiAuthorize() },
+                            onClickTag = { navigator.navigateSubjectSearch(it.name) },
+                            onManualMatchDanmaku = vm::startMatchingDanmakuForService,
+                            onEpisodeCollectionUpdate = { request ->
+                                scope.launch {
+                                    vm.setEpisodeCollectionType.invokeSafe(request)?.let {
+                                        toaster.showLoadError(it)
+                                    }
+                                }
+                            },
+                            loadError = page.loadError,
+                            onRetryLoad = {
+                                page.loadError?.let { vm.retryLoad(it) }
+                            },
+                            danmakuListState = vm.danmakuListState.collectAsStateWithLifecycle().value,
+                            hideSelectorOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelect,
+                            onBeforeOpenMediaSelector = {
+                                if (vm.mediaSelectorMode == null && !page.isLoading) {
+                                    vm.mediaSelectorMode = page.initialMediaSelectorMode
+                                }
+                            },
+                            onMediaSelectorShown = { vm.onMediaSelectorShown() },
+                            onMediaSelectorHidden = { vm.onMediaSelectorHidden() },
+                            fullSearch = vm.fullMediaSearch.collectAsStateWithLifecycle().value,
+                            onFullSearchChange = { vm.setFullMediaSearch(it) },
+                        )
+                    }
+                }
+
+                1 -> {
+                    EpisodeCommentColumn(
+                        commentState = vm.episodeCommentState,
+                        commentReportState = vm.commentReportState,
+                        commentEditorState = vm.commentEditorState,
+                        subjectId = vm.subjectId,
+                        episodeId = page.episodePresentation.episodeId,
+                        setShowEditCommentSheet = setShowEditCommentSheet,
+                        pauseOnPlaying = pauseOnPlaying,
+                        gridState = vm.commentLazyGirdState,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabRow(
+    pagerState: PagerState,
+    scope: CoroutineScope,
+    commentCount: () -> Int?,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+) {
+    val detailsText = stringResource(Lang.subject_details_tab_details)
+    ScrollableTabRow(
+        selectedTabIndex = pagerState.currentPage,
+        modifier,
+        indicator = @Composable { tabPositions ->
+            TabRowDefaults.PrimaryIndicator(
+                Modifier.pagerTabIndicatorOffset(pagerState, tabPositions),
+            )
+        },
+        containerColor = containerColor,
+        contentColor = MaterialTheme.colorScheme.contentColorFor(containerColor),
+        edgePadding = 0.dp,
+        divider = {},
+    ) {
+        Tab(
+            selected = pagerState.currentPage == 0,
+            onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
+            modifier = Modifier.height(44.dp),
+            text = { Text(detailsText, softWrap = false) },
+            selectedContentColor = MaterialTheme.colorScheme.primary,
+            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+        )
+        Tab(
+            selected = pagerState.currentPage == 1,
+            onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
+            modifier = Modifier.height(44.dp),
+            text = {
+                val count = commentCount()
+                val text = if (count == null) {
+                    stringResource(Lang.episode_comments)
+                } else {
+                    stringResource(Lang.episode_comments_with_count, count)
+                }
+                Text(text, softWrap = false)
+            },
+            selectedContentColor = MaterialTheme.colorScheme.primary,
+            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * 窄屏布局中播放器下方的内容: 详情与评论两个页, 以及发送弹幕的底部弹窗.
+ */
+@Composable
+private fun EpisodeScreenPhoneDetails(
+    vm: EpisodeViewModel,
+    page: EpisodePageState,
+    danmakuEditorState: DanmakuEditorState,
+    pauseOnPlaying: () -> Unit,
+    tryUnpause: () -> Unit,
+    setShowEditCommentSheet: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+) {
+    var showDanmakuEditor by rememberSaveable { mutableStateOf(false) }
+    val toaster = LocalToaster.current
+
+    EpisodeScreenContentPhoneScaffold(
+        commentCount = { vm.episodeCommentState.count },
+        headlineContent = {
+            // ExternalContent("", Modifier.fillMaxWidth().height(64.dp))
+        },
+        tabRowContent = {
+            DummyDanmakuEditor(
+                onClick = {
+                    showDanmakuEditor = true
+                    pauseOnPlaying()
+                },
+            )
+        },
+        episodeDetails = {
+            val navigator = LocalNavigator.current
+            val pageState by vm.pageState.collectAsStateWithLifecycle()
+            val scope = rememberCoroutineScope()
+
+            pageState?.let { page ->
+                EpisodeDetails(
+                    page.mediaSelectorSummary,
+                    vm.episodeDetailsState,
+                    mediaSelectorMode = vm.mediaSelectorMode ?: page.initialMediaSelectorMode,
+                    onMediaSelectorModeChange = { vm.mediaSelectorMode = it },
+                    manualBrowseState = vm.manualBrowseState,
+                    watchingEpisode = page.watchingEpisode,
+                    fetchRequest = page.fetchRequest,
+                    onFetchRequestChange = { vm.updateFetchRequest(it) },
+                    vm.episodeCarouselState,
+                    vm.editableSubjectCollectionTypeState,
+                    page.danmakuStatistics,
+                    vm.videoStatisticsFlow,
+                    page.mediaSelectorState,
+                    { page.mediaSourceResultListPresentation },
+                    page.selfInfo,
+                    defaultFetchRequest = page.defaultFetchRequest,
+                    onSwitchEpisode = { episodeId ->
+                        if (!vm.episodeSelectorState.selectEpisodeId(episodeId)) {
+                            navigator.navigateEpisodeDetails(vm.subjectId, episodeId)
+                        }
+                    },
+                    onRestartSource = { vm.restartSource(it) },
+                    onSetDanmakuSourceEnabled = { providerId, enabled ->
+                        vm.setDanmakuSourceEnabled(providerId, enabled)
+                    },
+                    onAdjustDanmakuSourceShift = { serviceId, shiftMillis ->
+                        vm.setDanmakuSourceShiftMillis(serviceId, shiftMillis)
+                    },
+                    onClickLogin = { navigator.navigateBangumiAuthorize() },
+                    onClickTag = { navigator.navigateSubjectSearch(it.name) },
+                    onManualMatchDanmaku = vm::startMatchingDanmakuForService,
+                    onEpisodeCollectionUpdate = { request ->
+                        scope.launch {
+                            vm.setEpisodeCollectionType.invokeSafe(request)?.let {
+                                toaster.showLoadError(it)
+                            }
+                        }
+                    },
+                    loadError = page.loadError,
+                    onRetryLoad = {
+                        page.loadError?.let { vm.retryLoad(it) }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    danmakuListState = vm.danmakuListState.collectAsStateWithLifecycle().value,
+                    onBeforeOpenMediaSelector = {
+                        if (vm.mediaSelectorMode == null && !page.isLoading) {
+                            vm.mediaSelectorMode = page.initialMediaSelectorMode
+                        }
+                    },
+                    hideSelectorOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelect,
+                    onMediaSelectorShown = { vm.onMediaSelectorShown() },
+                    onMediaSelectorHidden = { vm.onMediaSelectorHidden() },
+                    fullSearch = vm.fullMediaSearch.collectAsStateWithLifecycle().value,
+                    onFullSearchChange = { vm.setFullMediaSearch(it) },
+                )
+            }
+        },
+        commentColumn = {
+            EpisodeCommentColumn(
+                commentState = vm.episodeCommentState,
+                commentReportState = vm.commentReportState,
+                commentEditorState = vm.commentEditorState,
+                subjectId = vm.subjectId,
+                episodeId = page.episodePresentation.episodeId,
+                setShowEditCommentSheet = setShowEditCommentSheet,
+                pauseOnPlaying = pauseOnPlaying,
+                gridState = vm.commentLazyGirdState,
+            )
+        },
+        modifier = modifier,
+    )
+
+    if (showDanmakuEditor) {
+        val focusRequester = remember { FocusRequester() }
+        val dismiss = {
+            showDanmakuEditor = false
+            tryUnpause()
+        }
+        val scope = rememberCoroutineScope()
+        ModalBottomSheet(
+            onDismissRequest = dismiss,
+            modifier = Modifier.desktopTitleBarPadding().statusBarsPadding(),
+            contentWindowInsets = { BottomSheetDefaults.windowInsets.union(windowInsets) },
+        ) {
+            DetachedDanmakuEditorLayout(
+                danmakuEditorState,
+                onSend = { text ->
+                    scope.launch {
+                        danmakuEditorState.post(
+                            DanmakuContent(
+                                vm.player.currentPositionMillis.value,
+                                text = text,
+                                color = danmakuEditorState.style.color,
+                                location = danmakuEditorState.style.location,
+                            ),
+                        )
+                        dismiss()
+                    }
+                },
+                focusRequester,
+                onDismiss = dismiss,
+                modifier = Modifier.imePadding(),
+            )
+            LaunchedEffect(true) {
+                focusRequester.requestFocus()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetachedDanmakuEditorLayout(
+    danmakuEditorState: DanmakuEditorState,
+    onSend: (text: String) -> Unit,
+    focusRequester: FocusRequester,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 展开自定义颜色后内容会超出半高的 bottom sheet, 允许滚动 (sheet 会先展开到全高, 再滚动内容)
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(all = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(Lang.episode_send_danmaku), style = MaterialTheme.typography.titleMedium)
+        val isSending = danmakuEditorState.isSending.collectAsStateWithLifecycle()
+        PlayerDanmakuEditor(
+            text = danmakuEditorState.text,
+            onTextChange = { danmakuEditorState.text = it },
+            isSending = { isSending.value },
+            placeholderText = rememberRandomDanmakuPlaceholder(),
+            onSend = onSend,
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            onEscape = onDismiss,
+            colors = OutlinedTextFieldDefaults.colors(),
+        )
+        DanmakuStylePanel(
+            style = danmakuEditorState.style,
+            onStyleChange = { danmakuEditorState.updateStyle(it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * 窄屏布局中播放器下方的页框: 标签栏与详情、评论两个页.
+ */
+@Composable
+fun EpisodeScreenContentPhoneScaffold(
+    commentCount: () -> Int?,
+    episodeDetails: @Composable () -> Unit,
+    commentColumn: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    headlineContent: @Composable () -> Unit = {},
+    tabRowContent: @Composable () -> Unit = {},
+) {
+    val pagerState = rememberPagerState(initialPage = 0) { 2 }
+    val scope = rememberCoroutineScope()
+
+    Column(modifier.fillMaxSize()) {
+        headlineContent()
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row {
+                TabRow(
+                    pagerState, scope, commentCount, Modifier.weight(1f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                )
+                Box(
+                    modifier = Modifier.weight(0.618f) // width
+                        .height(44.dp)
+                        .padding(vertical = 4.dp, horizontal = 16.dp),
+                ) {
+                    Row(Modifier.align(Alignment.CenterEnd)) {
+                        tabRowContent()
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.weaken())
+
+        HorizontalPager(state = pagerState, Modifier.fillMaxSize()) { index ->
+            Box(Modifier.fillMaxSize()) {
+                when (index) {
+                    0 -> {
+                        episodeDetails()
+                    }
+
+                    1 -> {
+                        commentColumn()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 全屏播放时传给播放器控件的 window insets.
+ *
+ * iOS 横屏下 [WindowInsets.systemBars] 在左右两侧对称地报告 safe area, 这个值同时为刘海和屏幕圆角预留,
+ * 只避开刘海一侧会让对侧的按钮压进圆角而难以点中, 所以水平方向照系统的值用.
+ * 顶部只留状态栏的高度 (iPad 上控件唤出时状态栏跟着出来, 见 [rememberFullscreenStatusBarReserve]),
+ * 不带刘海与 home indicator 的高度, 带上会让控件离上下边缘过远.
+ *
+ * 其他平台保持 [default] 不变.
+ */
+@Composable
+private fun fullscreenVideoWindowInsets(default: WindowInsets): WindowInsets {
+    return if (LocalPlatform.current.isIos()) {
+        WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).union(rememberFullscreenStatusBarReserve())
+    } else {
+        default
+    }
+}
+
+/**
+ * 播放页全屏的唯一实现: 进入/退出全屏的平台副作用 (窗口、屏幕方向、系统栏) 只在这里做一次.
+ *
+ * 返回的对象本身不持有状态 (状态在 [EpisodeViewModel.isFullscreen] 上), 因此可以在需要的地方各建一个,
+ * 不必把它层层传参穿过布局组件.
+ */
+@Composable
+private fun rememberEpisodeFullscreenState(vm: EpisodeViewModel): PlayerFullscreenState {
+    val context by rememberUpdatedState(LocalContext.current)
+    val window = LocalPlatformWindow.current
+    val hasFoldingFeature = currentWindowAdaptiveInfo1().windowPosture.hingeList.isNotEmpty()
+    val keepFoldableOrientation = vm.videoScaffoldConfig.enableFoldableHoverMode && hasFoldingFeature
+    val scope = rememberCoroutineScope()
+    return rememberPlayerFullscreenState(
+        isFullscreen = { vm.isFullscreen },
+        onRequest = { fullscreen ->
+            scope.launch {
+                // 进入是「先改状态再改窗口」, 退出是「先改窗口再改状态」, 与规范化之前的行为保持一致
+                if (fullscreen) {
+                    vm.isFullscreen = true
+                    context.setRequestFullScreen(window, true, lockLandscape = !keepFoldableOrientation)
+                } else {
+                    context.setRequestFullScreen(window, false)
+                    vm.isFullscreen = false
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun EpisodeVideo(
+    vm: EpisodeViewModel,
+    page: EpisodePageState,
+    danmakuHostState: DanmakuHostState,
+    danmakuEditorState: DanmakuEditorState,
+    playerControllerState: PlayerControllerState,
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    maintainAspectRatio: Boolean = !expanded,
+    windowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+) {
+    val context by rememberUpdatedState(LocalContext.current)
+    val navigator = LocalNavigator.current
+
+    // 回到前台、进出全屏后都先隐藏控制器
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        playerControllerState.toggleFullVisible(false)
+    }
+    LaunchedEffect(vm.isFullscreen) {
+        playerControllerState.toggleFullVisible(false)
+    }
+
+    val danmakuTextPlaceholder = rememberRandomDanmakuPlaceholder()
+    val window = LocalPlatformWindow.current
+
+    SideEffect {
+        vm.onUIReady()
+    }
+
+    val progressSliderState = rememberMediaProgressSliderState(
+        vm.player,
+        vm.progressChaptersFlow,
+        onPreview = {
+            // not yet supported
+        },
+        onPreviewFinished = {
+            vm.player.seekTo(it)
+        },
+    )
+    val framePreview = if (vm.videoScaffoldConfig.enableFramePreview) {
+        rememberMediaProgressFramePreviewState(vm.player, mediaFramePreview = MediaData::suppliedFramePreview)
+    } else {
+        null
+    }
+    val scope = rememberCoroutineScope()
+
+    // 必须在 UI 里, 跟随 context 变化. 否则 #958
+    val platformComponents by remember {
+        derivedStateOf {
+            context.getComponentAccessors()
+        }
+    }
+    val fullscreenState = rememberEpisodeFullscreenState(vm)
+
+    val screenshot = rememberPlayerScreenshotController(vm.player)
+    fun takeScreenshot() = screenshot.take(
+        playerScreenshotFileName(
+            subjectId = vm.subjectId,
+            episodeSort = page.episodePresentation.ep,
+            positionMillis = vm.player.currentPositionMillis.value,
+        ),
+    )
+
+    val pictureInPictureController = LocalPictureInPictureController.current
+    val isInPictureInPicture by pictureInPictureController.isInPictureInPicture.collectAsStateWithLifecycle()
+    PictureInPicturePolicyEffect(vm, pictureInPictureController)
+
+    EpisodeVideoImpl(
+        vm.player,
+        expanded = expanded,
+        hasNextEpisode = vm.episodeSelectorState.hasNextEpisode,
+        onClickNextEpisode = { vm.episodeSelectorState.selectNext() },
+        playerControllerState = playerControllerState,
+        opEdSkipDuration = vm.videoScaffoldConfig.opEdSkipDuration,
+        onClickSkipOpEd = { vm.onClickSkipOpEd(it) },
+        title = {
+            val episode = page.episodePresentation
+            val subject = page.subjectPresentation
+            val useOriginalTitle = LocalSubjectAppearanceSettings.current.useOriginalTitle
+            EpisodePlayerTitle(
+                episode.ep,
+                if (useOriginalTitle) episode.originalTitle else episode.title,
+                if (useOriginalTitle) subject.originalTitle else subject.title,
+                Modifier.placeholder(episode.isPlaceholder || subject.isPlaceholder),
+            )
+        },
+        danmakuHost = {
+            if (!isInPictureInPicture) {
+                PlayerDanmakuHost(vm.player, danmakuHostState, vm.uiDanmakuEventFlow)
+            }
+        },
+        danmakuEnabled = page.danmakuEnabled,
+        onToggleDanmaku = { vm.setDanmakuEnabled(!page.danmakuEnabled) },
+        videoLoadingStateFlow = vm.videoStatisticsFlow.map { it.videoLoadingState },
+        fullscreenState = fullscreenState,
+        alwaysOnTop = window.isAlwaysOnTop,
+        onToggleAlwaysOnTop = {
+            val newValue = !window.isAlwaysOnTop
+            window.setAlwaysOnTop(newValue)
+            vm.desktopAlwaysOnTopSetByPlayer = newValue
+        },
+        danmakuEditor = {
+            PlayerDanmakuEditor(
+                danmakuEditorState,
+                danmakuTextPlaceholder = danmakuTextPlaceholder,
+                playerState = vm.player,
+                videoScaffoldConfig = vm.videoScaffoldConfig,
+                playerControllerState = playerControllerState,
+            )
+        },
+        onClickScreenshot = if (screenshot.isSupported) ::takeScreenshot else null,
+        screenshotOverlay = { bottomControllerHeight ->
+            PlayerScreenshotOverlay(
+                screenshot.panelState,
+                onShare = screenshot::share,
+                onCopy = screenshot::copy,
+                onOpen = screenshot::open,
+                Modifier.matchParentSize(),
+                bottomOffset = bottomControllerHeight,
+                windowInsets = windowInsets,
+            )
+        },
+        detachedProgressSlider = {
+            PlayerControllerDefaults.MediaProgressSlider(
+                progressSliderState,
+                cacheProgressInfoFlow = vm.cacheProgressInfoFlow,
+                enabled = false,
+                framePreview = framePreview,
+                showFramePreviewInPopup = expanded,
+            )
+        },
+        sidebarVisible = vm.sidebarVisible,
+        onToggleSidebar = {
+            vm.sidebarVisible = it
+        },
+        progressSliderState = progressSliderState,
+        cacheProgressInfoFlow = vm.cacheProgressInfoFlow,
+        framePreview = framePreview,
+        audioController = remember {
+            derivedStateOf {
+                platformComponents.audioManager?.asLevelController(StreamType.MUSIC)
+                    ?: vm.player.features[AudioLevelController]
+                        ?.let { MediampAudioLevelController(it, vm::savePlayerVolume) }
+                    ?: NoOpLevelController
+            }
+        }.value,
+        brightnessController = remember {
+            derivedStateOf {
+                platformComponents.brightnessManager?.asLevelController() ?: NoOpLevelController
+            }
+        }.value,
+        playbackSpeedControllerState = run {
+            val playbackSpeed = vm.player.features[PlaybackSpeed]
+            remember(playbackSpeed) {
+                playbackSpeed?.let {
+                    PlaybackSpeedControllerState(
+                        playbackSpeed = it,
+                        rangeProvider = { vm.playbackSpeedRange },
+                        onCommitSpeed = { speed -> vm.setPlaybackSpeed(speed) },
+                        scope = scope,
+                    )
+                }
+            }
+        },
+        videoAspectRatioControllerState = remember {
+            vm.player.features[VideoAspectRatio]?.let { VideoAspectRatioControllerState(it, scope = scope) }
+        },
+        videoEnhancement = vm.videoEnhancement,
+        leftBottomTips = { EpisodeSkipOpEdTip(vm.playerSkipOpEdState) },
+        fullscreenSwitchButton = {
+            EpisodeVideoDefaults.FloatingFullscreenSwitchButton(
+                vm.videoScaffoldConfig.fullscreenSwitchMode,
+                fullscreenState,
+            )
+        },
+        sideSheets = { sheetsController ->
+            // rhsSheet 槽就是侧边栏可用的区域. 够高时三种模式都在侧边栏; 手机横屏装不下手动查找与 BT 的列表, 改开容器 (见 needsContainer).
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val sheetHeight = maxHeight
+                EpisodeVideoDefaults.SideSheets(
+                    sheetsController,
+                    playerControllerState,
+                    playerSettingsPage = {
+                        EpisodeVideoSideSheets.DanmakuSettingsNavigatorSheet(
+                            expanded = expanded,
+                            state = vm.danmakuRegexFilterState,
+                            sources = {
+                                val sourceState by vm.danmakuListState.collectAsStateWithLifecycle()
+                                DanmakuSourceSettings(
+                                    sourceItems = sourceState.sourceItems,
+                                    isLoading = sourceState.isLoading,
+                                    onSetEnabled = vm::setDanmakuSourceEnabled,
+                                    onManualMatch = vm::startMatchingDanmakuForService,
+                                    onAdjustShift = vm::setDanmakuSourceShiftMillis,
+                                )
+                            },
+                            onDismissRequest = { goBack() },
+                            onNavigateToFilterSettings = {
+                                sheetsController.navigateTo(EpisodeVideoSideSheetPage.EDIT_DANMAKU_REGEX_FILTER)
+                            },
+                        )
+                    },
+                    editDanmakuRegexFilterPage = {
+                        DanmakuRegexFilterSettings(
+                            state = vm.danmakuRegexFilterState,
+                            onDismissRequest = { goBack() },
+                            expanded = expanded,
+                        )
+                    },
+                    mediaSelectorPage = {
+                        val pageState by vm.pageState.collectAsStateWithLifecycle()
+                        pageState?.let { page ->
+                            // 打开侧边栏的按钮在 EpisodeVideoTopBarActions 内拿不到 VM, 锁存放在首帧.
+                            LaunchedEffect(Unit) {
+                                if (vm.mediaSelectorMode == null && !page.isLoading) {
+                                    vm.mediaSelectorMode = page.initialMediaSelectorMode
+                                }
+                            }
+                            val mode = vm.mediaSelectorMode ?: page.initialMediaSelectorMode
+                            MediaSelectorShownEffect(vm::onMediaSelectorShown, vm::onMediaSelectorHidden)
+                            // 侧边栏太矮时, 手动查找 / BT 资源 (下拉切换、救援按钮或 preferKind = BT 直接落 BT 页) 关掉侧边栏, 改开容器.
+                            // 加载中 (page.mediaSelectorState 是含假资源的占位 state) 不弹容器, 停留在侧边栏; 加载完成后 key 变化再弹.
+                            LaunchedEffect(mode, page.isLoading, sheetHeight) {
+                                if (mode.needsContainer(sheetHeight) && !page.isLoading) {
+                                    closeSideSheet()
+                                    vm.fullscreenSelectorVisible = true
+                                }
+                            }
+                            EpisodeVideoSideSheets.MediaSelectorSheet(
+                                page.mediaSelectorState,
+                                page.mediaSourceResultListPresentation,
+                                mode = mode,
+                                onModeChange = { vm.mediaSelectorMode = it },
+                                onDismissRequest = { goBack() },
+                                onRestartSource = { vm.restartSource(it) },
+                                watching = page.watchingEpisode,
+                                fetchRequest = page.fetchRequest,
+                                onFetchRequestChange = { vm.updateFetchRequest(it) },
+                                manualBrowseState = vm.manualBrowseState,
+                                hideOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelect,
+                                fullSearch = vm.fullMediaSearch.collectAsStateWithLifecycle().value,
+                                onFullSearchChange = { vm.setFullMediaSearch(it) },
+                            )
+                        }
+                    },
+                    episodeSelectorPage = {
+                        EpisodeVideoSideSheets.EpisodeSelectorSheet(
+                            vm.episodeSelectorState,
+                            onDismissRequest = { goBack() },
+                        )
+                    },
+                )
+                FullscreenMediaSelectorContainer(vm, page, sheetsController, playerControllerState, sheetHeight)
+            }
+        },
+        shareData = page.shareData,
+        onClickCache = { navigator.navigateSubjectCaches(vm.subjectId) },
+        modifier = modifier
+            .fillMaxWidth().background(Color.Black)
+            // 播放器节点在进出全屏时保持不变, 状态栏 padding 必须始终挂载, 只切换 insets 的值.
+            // iOS 上 statusBarsPadding() 被插入已挂载的节点时找不到自己的 padding 节点, padding 会一直是 0.
+            .windowInsetsPadding(if (expanded) WindowInsets(0.dp) else WindowInsets.statusBars)
+            .then(if (expanded) Modifier.fillMaxSize() else Modifier),
+        maintainAspectRatio = maintainAspectRatio,
+        contentWindowInsets = windowInsets,
+        enableFoldableHoverMode = vm.videoScaffoldConfig.enableFoldableHoverMode,
+        fastForwardSpeed = vm.videoScaffoldConfig.fastForwardSpeed,
+        pictureInPictureController = pictureInPictureController,
+        isInPictureInPicture = isInPictureInPicture,
+    )
+}
+
+/**
+ * 侧边栏太矮时播放器的手动查找 / BT 资源容器, 与侧边栏并列放在 [VideoScaffold][me.him188.ani.app.videoplayer.ui.VideoScaffold] 的 rhsSheet 槽里.
+ * 可见性与模式都在 VM 上 ([EpisodeViewModel.fullscreenSelectorVisible] / [EpisodeViewModel.mediaSelectorMode]),
+ * 侧边栏页面被 closeSideSheet 销毁后仍然保留.
+ *
+ * 全屏时 rhsSheet 槽就是整屏, 直接铺 [MediaSelectorDialogLayout] 并自己接返回键: Android 的 Dialog 是独立 window, 会把已隐藏的系统栏拉回来.
+ * 非全屏 (宽屏布局: 手机横屏、平板) 视频区不是整窗, 用窗口级 [MediaSelectorDialog].
+ *
+ * 全屏容器可见期间像侧边栏 ([EpisodeVideoDefaults.SideSheets]) 一样向 [playerControllerState] 请求 alwaysOn:
+ * 容器不是 NavDisplay 页面, `anySideSheetVisible` 为 false,
+ * 而 scrim 又拦下了指针事件, 控制器会照常自动隐藏并把桌面端光标一起藏掉; 保持控制器可见即保持光标可见.
+ *
+ * `page.isLoading` 期间容器关闭且不显示: 此时 `page.mediaSelectorState` 是含假资源的占位 state, 与详情页 `mediaSelectorAvailable` 的守卫对称.
+ *
+ * X / 返回键 / 点 scrim 回到侧边栏并把模式置回 AUTO (否则侧边栏的 LaunchedEffect(mode) 会立刻再弹容器); 在容器里切到侧边栏装得下的模式也回侧边栏;
+ * 选中播放后全关, 模式保持.
+ *
+ * @param sheetHeight 侧边栏可用高度, 见 [needsContainer].
+ */
+@Composable
+private fun FullscreenMediaSelectorContainer(
+    vm: EpisodeViewModel,
+    page: EpisodePageState,
+    sheetsController: VideoSideSheetsController<EpisodeVideoSideSheetPage>,
+    playerControllerState: PlayerControllerState,
+    sheetHeight: Dp,
+) {
+    LaunchedEffect(page.isLoading) {
+        if (page.isLoading) vm.fullscreenSelectorVisible = false
+    }
+    if (!vm.fullscreenSelectorVisible || page.isLoading) return
+    MediaSelectorShownEffect(vm::onMediaSelectorShown, vm::onMediaSelectorHidden)
+    val mode = vm.mediaSelectorMode ?: page.initialMediaSelectorMode
+    val backToSheet = { sheetMode: MediaSelectorMode ->
+        vm.fullscreenSelectorVisible = false
+        vm.mediaSelectorMode = sheetMode
+        sheetsController.navigateTo(EpisodeVideoSideSheetPage.MEDIA_SELECTOR)
+    }
+    val closeAll = { vm.fullscreenSelectorVisible = false }
+    val content: @Composable (compact: Boolean) -> Unit = { compact ->
+        MediaSelectorDialogContent(
+            mode, compact,
+            onModeChange = { newMode ->
+                if (newMode.needsContainer(sheetHeight)) vm.mediaSelectorMode = newMode else backToSheet(newMode)
+            },
+            onClose = { backToSheet(MediaSelectorMode.AUTO) },
+            onPlayed = closeAll,
+            mediaSelectorState = page.mediaSelectorState,
+            sourceResults = page.mediaSourceResultListPresentation,
+            watching = page.watchingEpisode,
+            fetchRequest = page.fetchRequest,
+            onFetchRequestChange = { vm.updateFetchRequest(it) },
+            onRestartSource = { vm.restartSource(it) },
+            manualBrowseState = vm.manualBrowseState,
+        )
+    }
+    // 容器打开期间侧边栏变得够高 (窗口变大): 回到侧边栏.
+    if (!mode.needsContainer(sheetHeight)) {
+        SideEffect { backToSheet(mode) }
+        return
+    }
+    if (vm.isFullscreen) {
+        val alwaysOnRequester = rememberAlwaysOnRequester(playerControllerState, "fullscreenMediaSelector")
+        DisposableEffect(alwaysOnRequester) {
+            alwaysOnRequester.request()
+            onDispose { alwaysOnRequester.cancelRequest() }
+        }
+        BackHandler { backToSheet(MediaSelectorMode.AUTO) }
+        MediaSelectorDialogLayout(
+            onDismissRequest = { backToSheet(MediaSelectorMode.AUTO) },
+            windowInsets = LocalVideoScaffoldSheetWindowInsets.current,
+            content = content,
+        )
+    } else {
+        MediaSelectorDialog(onDismissRequest = { backToSheet(MediaSelectorMode.AUTO) }, content = content)
+    }
+}
+
+@Composable
+private fun EpisodeCommentColumn(
+    commentState: CommentState,
+    commentReportState: CommentReportState?,
+    commentEditorState: CommentEditorState,
+    subjectId: Int,
+    episodeId: Int,
+    setShowEditCommentSheet: (Boolean) -> Unit,
+    pauseOnPlaying: () -> Unit,
+    modifier: Modifier = Modifier,
+    gridState: LazyGridState = rememberLazyGridState(),
+) {
+    val toaster = LocalToaster.current
+    val browserNavigator = LocalUriHandler.current
+    val externalAppLinkWarningPrefix = stringResource(Lang.foundation_richtext_external_app_link_warning_prefix)
+    val openLinkFailedPrefix = stringResource(Lang.foundation_richtext_open_failed_prefix)
+
+    EpisodeCommentColumn(
+        state = commentState,
+        reportState = commentReportState,
+        episodeId = episodeId,
+        onClickReply = {
+            setShowEditCommentSheet(true)
+            commentEditorState.startEdit(CommentContext.EpisodeReply(subjectId, episodeId.toLong(), it))
+            pauseOnPlaying()
+
+        },
+        onNewCommentClick = {
+            commentEditorState.startEdit(
+                CommentContext.Episode(subjectId, episodeId.toLong()),
+            )
+            setShowEditCommentSheet(true)
+        },
+        onClickUrl = {
+            RichTextDefaults.checkSanityAndOpen(
+                it,
+                browserNavigator,
+                toaster,
+                externalAppLinkWarningPrefix,
+                openLinkFailedPrefix,
+            )
+        },
+        modifier = modifier.fillMaxSize(),
+        gridState = gridState,
+    )
+}
+
+
+/**
+ * 切后台自动暂停 (以及切回前台自动恢复).
+ *
+ * "是否自动暂停过"的标志存在 [EpisodeViewModel.autoPausedOnBackground] 而不是组合里 ——
+ * 保留会话的形态下退出播放页会销毁组合但 VM 还活着, 原因见那个字段的文档.
+ *
+ * **本效果只管"应用切后台"这一个维度**: "播放页不在前台"(导航去更深的页面 / 退出播放页) 那条
+ * 由 [RetainedPlaybackSessionHolder] 按导航状态暂停与恢复.
+ *
+ * **有保留会话宿主时本效果整个不生效**: 那时"不在眼前"的两个维度都归 holder 第 2 条 —— 它记在
+ * 自己那本账上 (`autoPausedOffPage`), 恢复前还会等新的视频输出面出画 (`resumeWhenVideoVisible`).
+ * 与它并存的话谁先落地是不确定的, 而本效果先按下暂停的那一半会连着走偏:
+ * holder 就看不到 `isPlaying`, 不记账, 回前台由本效果当场 `play()` —— 绕过等首帧那一步,
+ * "先出声后出画"(e5a0cda1a 修的那个) 就回来了. 让位给它比两边各记一半账可靠.
+ */
+@Composable
+private fun AutoPauseEffect(
+    viewModel: EpisodeViewModel,
+    enabled: Boolean,
+    pictureInPictureController: PictureInPictureController,
+) {
+    if (LocalIsPreviewing.current || !enabled || viewModel.player is TvRemotePlayer) return // 遥控模式: 手机退到后台不暂停电视
+    // 有保留会话宿主时这件事整个归它, 见 KDoc
+    if (LocalPlaybackSessionEntry.current !== PlaybackSessionEntry.None) return
+
+    // 播放页变体 (遥控器形态) 不设小窗策略, 进不了小窗, 设置里也不给这一项: 切后台一律按暂停处理
+    val backgroundBehavior = if (LocalEpisodeScreenVariant.current != null) BackgroundBehavior.PAUSE
+    else viewModel.videoScaffoldConfig.backgroundBehavior
+    val autoPauseTasker = rememberUiMonoTasker()
+    /** 应用此刻是不是停在后台; 下面那条"持续按住"的规则读它. */
+    val stopped = remember { MutableStateFlow(false) }
+    OnLifecycleEvent {
+        if (it == Lifecycle.Event.ON_STOP) {
+            if (pictureInPictureController.isInPictureInPicture.value) {
+                // 小窗模式下 Activity 仍然可见, 不暂停.
+                // 系统正常情况下进入小窗只派发 ON_PAUSE 而不派发 ON_STOP, 此处显式防御 OEM 差异与未来改动.
+                return@OnLifecycleEvent
+            }
+            val state = viewModel.player.state.value
+            if (shouldAutoEnterPictureInPicture(backgroundBehavior, state.playWhenReady)) {
+                // iOS 上 ON_STOP 与小窗启动存在竞态 (ON_STOP 可能先于小窗 delegate 回调),
+                // 而 iOS 仅在播放中自动进入小窗 —— 这里的暂停会把小窗扼杀在启动前.
+                // 策略允许自动进入时信任系统: 进入小窗或后台续播都不应暂停.
+                viewModel.autoPausedOnBackground = false
+                return@OnLifecycleEvent
+            }
+            stopped.value = true
+            // 用 playWhenReady 而非严格 isPlaying: 切后台那一刻正在缓冲也算"本来在播",
+            // 回前台应当恢复 (上游 mediamp 0.3.0 迁移时同样的取舍).
+            if (state.playWhenReady) {
+                viewModel.autoPausedOnBackground = true
+                autoPauseTasker.launch {
+                    // #160, 切换全屏时视频会暂停半秒
+                    // > 这其实是之前写切后台自动暂停导致的，检测了 lifecycle 事件，切全屏和切后台是一样的事件。延迟一下就可以了
+                    viewModel.player.pause() // 正在播放时, 切到后台自动暂停
+                }
+            } else {
+                // 如果不是正在播放, 则不操作暂停, 当下次切回前台时, 也不要恢复播放
+                viewModel.autoPausedOnBackground = false
+            }
+        } else if (it == Lifecycle.Event.ON_START) {
+            // 先落地再恢复播放: 下面那条规则读的就是这个标志, 顺序反了会把这次恢复当场按回去
+            stopped.value = false
+            if (viewModel.autoPausedOnBackground) {
+                autoPauseTasker.launch {
+                    viewModel.player.play() // 切回前台自动恢复, 当且仅当之前是自动暂停的
+                }
+                viewModel.autoPausedOnBackground = false
+            }
+        }
+    }
+
+    // 后台期间**持续**按住. 上面那半只在 ON_STOP 那一下动一次, 而流水线之后自己还会起播
+    // (loadMedia 末尾的 setMediaData(playWhenReady = true) —— 首次解析完成、出错后自动换源重试、
+    // 迟到的自动选源都会走到), 于是"暂停着按 HOME 走开, 过一会儿电视自己响起来"
+    // (2026-08-30 真机复现, 关掉保留会话时). 与 RetainedPlaybackSessionHolder 第 2 条同一条规则,
+    // 判据也一样是严格 isPlaying (理由见那边).
+    LaunchedEffect(viewModel, stopped) {
+        stopped.collectLatest { inBackground ->
+            if (!inBackground) return@collectLatest
+            viewModel.player.state.collect inner@{ state ->
+                if (!state.isPlaying) return@inner
+                // 回到前台那一下 ON_START 先把标志清掉, 恢复播放随后才到 —— 手上的这份值
+                // 可能还是上一轮的, 落地前再读一次现值
+                if (!stopped.value) return@inner
+                logger.info {
+                    "App in background, auto-pausing playback that started by itself " +
+                            "(mediaStatus=${state.mediaStatus})"
+                }
+                viewModel.player.pause()
+            }
+        }
+    }
+}
+
+/**
+ * 画中画策略: 由设置、播放状态与视频宽高比决定是否允许"上滑回桌面自动进入小窗",
+ * 并在视频 UI 退出组合时撤销策略 (宽高比传 null 表示不设置比例).
+ *
+ * 宽高比变化 (如 HLS 码率切换) 必须刷新, 否则小窗比例不对. 暂停状态不自动进入,
+ * 由 [shouldAutoEnterPictureInPicture] 决定.
+ */
+@Composable
+private fun PictureInPicturePolicyEffect(
+    vm: EpisodeViewModel,
+    pictureInPictureController: PictureInPictureController,
+) {
+    if (!pictureInPictureController.isSupported) return
+
+    val backgroundBehavior = vm.videoScaffoldConfig.backgroundBehavior
+    val playerState by vm.player.state.collectAsStateWithLifecycle()
+    val mediaProperties by vm.player.mediaProperties.collectAsStateWithLifecycle(null)
+    val armOwner = remember { Any() }
+
+    LaunchedEffect(
+        pictureInPictureController,
+        backgroundBehavior,
+        playerState.playWhenReady,
+        mediaProperties?.videoWidth,
+        mediaProperties?.videoHeight,
+    ) {
+        val autoEnter = shouldAutoEnterPictureInPicture(backgroundBehavior, playWhenReady = playerState.playWhenReady)
+        vm.setAutoPictureInPictureArmed(armOwner, autoEnter)
+        pictureInPictureController.updatePolicy(
+            autoEnterEnabled = autoEnter,
+            aspectWidth = mediaProperties?.videoWidth,
+            aspectHeight = mediaProperties?.videoHeight,
+        )
+    }
+
+    DisposableEffect(pictureInPictureController) {
+        onDispose {
+            vm.setAutoPictureInPictureArmed(armOwner, false)
+            pictureInPictureController.updatePolicy(
+                autoEnterEnabled = false,
+                aspectWidth = null,
+                aspectHeight = null,
+            )
+        }
+    }
+}
+
+@Composable
+internal expect fun DisplayModeEffect(config: VideoScaffoldConfig)
+
+/**
+ * Delegation of [AudioLevelController], which allows observing volume state changes.
+ */
+class MediampAudioLevelController(
+    private val controller: AudioLevelController,
+    private val onVolumeStateChanged: (level: Float, mute: Boolean) -> Unit,
+) : LevelController {
+    override val level: Float get() = controller.volume.value
+
+    val levelFlow = controller.volume
+    val muteFlow = controller.isMute
+
+    override val range: ClosedRange<Float> = 0f..controller.maxVolume
+
+    override fun setLevel(level: Float) {
+        val newLevel = level.coerceIn(range)
+        controller.setVolume(newLevel)
+        onVolumeStateChanged(newLevel, controller.isMute.value)
+    }
+
+    fun toggleMute() {
+        val targetIsMute = !muteFlow.value
+        controller.toggleMute()
+        onVolumeStateChanged(level, targetIsMute)
+    }
+}
+
+@Composable
+@Preview(widthDp = 1080 / 3, heightDp = 2400 / 3, showBackground = true)
+@Preview(device = "spec:width=1280dp,height=800dp,dpi=240", showBackground = true)
+internal fun PreviewEpisodePage() {
+    ProvideCompositionLocalsForPreview {
+        val context = LocalContext.current
+        EpisodeScreen(
+            remember {
+                EpisodeViewModel(
+                    424663,
+                    1277147,
+                    context = context,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+@PreviewLightDark
+fun PreviewEpisodeSceneContentPhoneScaffoldTabs() {
+    ProvideCompositionLocalsForPreview {
+        EpisodeScreenContentPhoneScaffold(
+            commentCount = { 100 },
+            episodeDetails = { },
+            commentColumn = { },
+            tabRowContent = {
+                DummyDanmakuEditor({ })
+            },
+        )
+    }
+}
+
+private val logger = logger("EpisodePage")

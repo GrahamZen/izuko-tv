@@ -1,0 +1,195 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.domain.subscription
+
+import kotlinx.serialization.Serializable
+import me.him188.ani.app.data.models.preference.TvPlayNextAction
+import me.him188.ani.app.domain.media.selector.SourceCategory
+import me.him188.ani.app.domain.subscription.schedule.DownloadVersionPreference
+import me.him188.ani.app.domain.subscription.schedule.SubscriptionVersionPreferences
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+
+/**
+ * 订阅这一层的设置 (整台电视一份, 只在订阅里用; 找哪种资源、要什么分辨率与字幕之类的数据源偏好在 main, 播放与订阅同一份).
+ *
+ * @property defaults 两类作品的默认 (见 [SubscribeDefaults])
+ * @property downloadWatched 「下载已看剧集」(出厂不勾): 勾上时打开下载 (O1、O3) 那一刻已播出、当前用户档看过的集也记「要」
+ * @property newEpisodeNoticeTiming 「新集通知时间」(出厂「下载完成后」): 自动下载的作品什么时候算新集能看、发新剧集通知 (产品设计 11.1,
+ *   见 [NewEpisodeNoticeTiming]); 卡片与订阅详情照旧
+ * @property noDownloadNotice 「不下载作品的新集通知」(出厂「找到资源后」): 不下载的作品在后台找不找资源、新集什么时候算能看 (产品设计 11.1, 见 [NoDownloadNotice])
+ * @property downloadPreference 下载那套版本偏好里存下的 (在弹窗里改过才有); null = 跟着播放的那套现算 (见 [SubscriptionVersionPreferences])
+ * @property maxActiveDownloads 订阅同时最多下几集 (自动的和用户按的一起算; BT 一个种子算一个)
+ * @property confirms 「操作前确认」: 取消订阅、删除下载先不先弹确认 (见 [SubscribeConfirms])
+ * @property playNextAction 「主屏操作」: 在系统主屏「继续观看」里添加、移除作品时改收藏还是订阅, 默认改收藏
+ * @property optionHelp 订阅弹窗里各档的详细说明显不显示 (弹窗标题右边「说明」切换), 默认不显示
+ * @property onboarded 走过订阅的引导
+ * @property introduced 看过「要用订阅吗」那一页 (更新后「本版新功能」关掉时只接一次)
+ * @property btStallHours 订阅下的 BT 多少小时没进度算下不成 ([SUBSCRIPTION_BT_STALL_HOURS] 里的一档, 出厂 2); null = 不限 (BT 没进度就一直等).
+ *   只管订阅那一回建的 BT: 拿不到种子信息 (30 分钟)、网盘与在线 (30 分钟)、手动下载与播放时缓存的 BT (2 小时) 不照它. 见 [btStalledAfter]
+ * @property lateWait 「断更等待时间」(T10、S2): BT、网盘、在线各一档 (见 [LateWaits])
+ * @property advanced 高级订阅 (产品设计 4a; 设置「订阅方式」里叫「跟踪版本」, 基础订阅叫「播出提醒」): true 开、false 关 (基础订阅); null = 没切过, 照看没看过引导 (见 [advancedOn])
+ */
+@Serializable
+data class SubscriptionSettings(
+    val defaults: SubscribeDefaults = SubscribeDefaults(),
+    val downloadWatched: Boolean = false,
+    val newEpisodeNoticeTiming: NewEpisodeNoticeTiming = NewEpisodeNoticeTiming.DOWNLOADED,
+    val noDownloadNotice: NoDownloadNotice = NoDownloadNotice.FOUND,
+    val downloadPreference: DownloadVersionPreference? = null,
+    val maxActiveDownloads: Int = 2,
+    val confirms: SubscribeConfirms = SubscribeConfirms(),
+    val playNextAction: TvPlayNextAction = TvPlayNextAction.Doing,
+    val optionHelp: Boolean = false,
+    val onboarded: Boolean = false,
+    val introduced: Boolean = false,
+    val btStallHours: Int? = DEFAULT_BT_STALL_HOURS,
+    val lateWait: LateWaits = LateWaits(),
+    val advanced: Boolean? = null,
+) {
+    /**
+     * 此刻是不是高级订阅 (产品设计 4a): 切过的照你选的; 没切过的, 这台设备上看过引导第 1 页或走完过引导的算高级 (升级上来已经在用这一套), 别的 (新装) 是基础订阅
+     */
+    val advancedOn: Boolean get() = advanced ?: (onboarded || introduced)
+
+    /**
+     * 照这一档实际办的设置 (B0.9): 高级订阅就是存着的; 基础订阅两类作品都不下载、不下载作品的新集通知照「播出后」. 存着的值不改, 切回高级订阅照旧.
+     * 订上时的下载开关、导入、协调器 (选不选版本、通知怎么判) 都照它
+     */
+    fun applied(): SubscriptionSettings =
+        if (advancedOn) this else copy(defaults = SubscribeDefaults(), noDownloadNotice = NoDownloadNotice.AIRED)
+
+    /** 订阅下的 BT 多久没进度算下不成; null = 不限. 存的不是 [SUBSCRIPTION_BT_STALL_HOURS] 里的一档时照出厂的 */
+    val btStalledAfter: Duration?
+        get() = when (val hours = btStallHours) {
+            null -> null
+            in SUBSCRIPTION_BT_STALL_HOURS -> hours.hours
+            else -> DEFAULT_BT_STALL_HOURS.hours
+        }
+
+    companion object {
+        /** 订阅下的 BT 多少小时没进度算下不成, 出厂的一档 */
+        const val DEFAULT_BT_STALL_HOURS = 2
+    }
+}
+
+/** 「新集通知时间」: 自动下载的作品出了新集, 什么时候发新剧集通知 (产品设计 11.1). 不下载的作品照用的那一路上有了, 不看它 */
+@Serializable
+enum class NewEpisodeNoticeTiming {
+    /** 下载完成后 (出厂): 这一集交付了才算能看 (T13) */
+    DOWNLOADED,
+
+    /** 开始下载时: 订阅的那一份下到数据就算能看 (排着队、等种子信息、停着的不算), 播放可能要等缓冲 */
+    DOWNLOAD_STARTED,
+}
+
+/**
+ * 「不下载作品的新集通知」: 下载关着的作品在后台找不找资源、新集什么时候算能看 (产品设计 11.1). 自动下载的作品要下, 照旧找, 不看它;
+ * 不下载的作品里你亲手要下的集 (J2.4) 照旧找.
+ */
+@Serializable
+enum class NoDownloadNotice {
+    /** 找到资源后 (出厂): 为不下载的作品选版本、顺着用的那一路看, 这一集在那一路上有了才算能看 (T13) */
+    FOUND,
+
+    /**
+     * 播出后: 不在后台为不下载的作品选版本、顺着那一路看, 也不判断更; 这一集到了首发时刻 (时间表), 或在 BT 源的全站最新列表里出现了, 就算能看.
+     * 给不想让设备在后台查数据源的情况: 通知时可能还没有能播的资源
+     */
+    AIRED,
+}
+
+/** 「BT 下载停滞时限」能选的几档 (小时); 另有「不限」([SubscriptionSettings.btStallHours] 为 null). 界面列选项、领域层认存的值都照它 */
+val SUBSCRIPTION_BT_STALL_HOURS: List<Int> = listOf(1, 2, 6, 12, 24)
+
+/** 「断更等待时间」能选的几档 (小时); 另有「照这一路以往的速度」(null, 见 [LateWaits]). 界面列选项、领域层认存的值都照它 */
+val SUBSCRIPTION_LATE_WAIT_HOURS: List<Int> = listOf(6, 12, 24, 48, 72, 168)
+
+/**
+ * 「断更等待时间」(T10、S2): BT [bt]、网盘 [drive]、在线 [web] 各一档, 是 [SUBSCRIPTION_LATE_WAIT_HOURS] 里的小时数, 或 null =「照这一路以往的速度」
+ * (这一路最近 4 集比播出晚多久的中位数再加 6 小时; 还不知道时照这一类出厂的那一档). 出厂 BT 1 天、网盘 1 天、在线 6 小时.
+ */
+@Serializable
+data class LateWaits(
+    val bt: Int? = DEFAULT_BT,
+    val drive: Int? = DEFAULT_DRIVE,
+    val web: Int? = DEFAULT_WEB,
+) {
+    /** [category] 那一类选的 (小时; null =「照这一路以往的速度」); 存的不是 [SUBSCRIPTION_LATE_WAIT_HOURS] 里的一档时照出厂的 */
+    fun of(category: SourceCategory): Int? {
+        val hours = when (category) {
+            SourceCategory.BT -> bt
+            SourceCategory.DRIVE -> drive
+            SourceCategory.WEB -> web
+        }
+        return if (hours == null || hours in SUBSCRIPTION_LATE_WAIT_HOURS) hours else defaultOf(category)
+    }
+
+    /** [category] 那一类改成 [hours] (null =「照这一路以往的速度」), 别的类不动 */
+    fun with(category: SourceCategory, hours: Int?): LateWaits = when (category) {
+        SourceCategory.BT -> copy(bt = hours)
+        SourceCategory.DRIVE -> copy(drive = hours)
+        SourceCategory.WEB -> copy(web = hours)
+    }
+
+    companion object {
+        const val DEFAULT_BT = 24
+        const val DEFAULT_DRIVE = 24
+        const val DEFAULT_WEB = 6
+
+        /** [category] 那一类出厂的一档 (小时); 选了「照这一路以往的速度」而还不知道这一路平时多快时照它 (T10) */
+        fun defaultOf(category: SourceCategory): Int = when (category) {
+            SourceCategory.BT -> DEFAULT_BT
+            SourceCategory.DRIVE -> DEFAULT_DRIVE
+            SourceCategory.WEB -> DEFAULT_WEB
+        }
+    }
+}
+
+/**
+ * 在电视上先弹确认的几类操作: 「操作前确认」里一类一个开关 (见 [SubscribeConfirms]), 都是丢东西的 (取消订阅、删除下载);
+ * 确认上没有「不再询问」, 只在设置里关.
+ */
+enum class SubscribeConfirmKind {
+    /** 取消订阅 (菜单里、订阅详情里点的; 这台设备上改收藏接上联动的那一下不论开没开都问, 见产品设计规则 12): 确认上写没下完的停下、已下载的留着; 关着时直接取消、保留下载 */
+    UNSUBSCRIBE,
+
+    /** 删除下载 (订阅详情里长按一集删除): 关着时直接删 */
+    DELETE,
+}
+
+/** 「操作前确认」: 各类操作 ([SubscribeConfirmKind]) 要不要先弹确认, 默认都要. 一类关掉不牵连别的类. */
+@Serializable
+data class SubscribeConfirms(
+    val unsubscribe: Boolean = true,
+    val delete: Boolean = true,
+) {
+    operator fun get(kind: SubscribeConfirmKind): Boolean = when (kind) {
+        SubscribeConfirmKind.UNSUBSCRIBE -> unsubscribe
+        SubscribeConfirmKind.DELETE -> delete
+    }
+
+    /** [kind] 这一类改成 [on], 别的类不动 */
+    fun with(kind: SubscribeConfirmKind, on: Boolean): SubscribeConfirms = when (kind) {
+        SubscribeConfirmKind.UNSUBSCRIBE -> copy(unsubscribe = on)
+        SubscribeConfirmKind.DELETE -> copy(delete = on)
+    }
+
+    /** 开着的几类, 按 [SubscribeConfirmKind] 的先后 */
+    val enabled: List<SubscribeConfirmKind> get() = SubscribeConfirmKind.entries.filter { this[it] }
+
+    companion object {
+        /** 各类都先确认 (默认) */
+        val All = SubscribeConfirms()
+
+        /** 各类都不确认 */
+        val None = SubscribeConfirms(unsubscribe = false, delete = false)
+    }
+}

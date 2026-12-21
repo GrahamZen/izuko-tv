@@ -1,0 +1,497 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.domain.foundation
+
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.call.HttpClientCall
+import io.ktor.client.plugins.BrowserUserAgent
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.plugins.SendCountExceedException
+import io.ktor.client.plugins.Sender
+import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.providers.BearerTokens
+import io.ktor.client.plugins.auth.providers.bearer
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.plugin
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.http.HttpHeaders
+import io.ktor.http.URLBuilder
+import io.ktor.http.Url
+import io.ktor.util.AttributeKey
+import io.ktor.util.appendIfNameAbsent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.io.IOException
+import me.him188.ani.app.platform.getAniUserAgent
+import me.him188.ani.utils.coroutines.Symbol
+import me.him188.ani.utils.ktor.engineMaxRequestsPerHost
+import me.him188.ani.utils.ktor.userAgent
+import me.him188.ani.utils.logging.debug
+import me.him188.ani.utils.logging.logger
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.jvm.JvmField
+
+
+/**
+ * @param V type of the feature value.
+ */ // stable equals required
+data class ScopedHttpClientFeatureKey<V>(
+    // must be unique
+    val id: String,
+)
+
+/**
+ * 用于在 [HttpClientProvider] 构造新的 [HttpClient] 时，根据请求的 [ScopedHttpClientFeatureKeyValue] 来配置 [HttpClient] 的特性.
+ *
+ * 有两个 [applyToConfig] 方法，接受 [HttpClientConfig] 参数的会被优先调用.
+ * 待所有 [handler][ScopedHttpClientFeatureHandler] 的 [applyToConfig] 方法调用完毕后，
+ * 才会分别调用它们的 [applyToClient] 方法.
+ */
+abstract class ScopedHttpClientFeatureHandler<V>(
+    val key: ScopedHttpClientFeatureKey<V>,
+) {
+    /**
+     * 如果这个 feature 是在 client 之前就可以设置 (修改 [HttpClientConfig]), 则应该重写这个方法.
+     */
+    open fun applyToConfig(config: HttpClientConfig<*>, value: V) {}
+
+    /**
+     * 如果这个 feature 是在 client 创建后才可以设置, 则应该重写这个方法.
+     */
+    open fun applyToClient(client: HttpClient, value: V) {}
+}
+
+/**
+ * 为一个特性 [this] 指定一个值.
+ * @see HttpClientProvider.get
+ */
+fun <T> ScopedHttpClientFeatureKey<T>.withValue(value: T): ScopedHttpClientFeatureKeyValue<T> =
+    ScopedHttpClientFeatureKeyValue.create(this, value)
+
+/**
+ * 为一个特性 [key] 指定的值.
+ * @see HttpClientProvider.get
+ */
+@ConsistentCopyVisibility
+data class ScopedHttpClientFeatureKeyValue<V> private constructor(
+    val key: ScopedHttpClientFeatureKey<V>,
+    internal val value: Any?,
+) {
+    companion object {
+        /**
+         * 为 [key] 指定值为 [value].
+         */
+        fun <V> create(
+            key: ScopedHttpClientFeatureKey<V>,
+            value: V,
+        ): ScopedHttpClientFeatureKeyValue<V> {
+            require(value != FEATURE_NOT_SET) { "Value must not be FEATURE_NOT_SET" }
+            return ScopedHttpClientFeatureKeyValue(key, value)
+        }
+
+        /**
+         * 为 [key] 采用默认值.
+         */
+        fun <V> createNotSet(key: ScopedHttpClientFeatureKey<V>): ScopedHttpClientFeatureKeyValue<V> {
+            return ScopedHttpClientFeatureKeyValue(key, FEATURE_NOT_SET)
+        }
+    }
+}
+
+@JvmField
+internal val FEATURE_NOT_SET = Symbol("NOT_REQUESTED")
+
+
+// region UserAgent
+val UserAgentFeature = ScopedHttpClientFeatureKey<ScopedHttpClientUserAgent>("UserAgent")
+
+object UserAgentFeatureHandler :
+    ScopedHttpClientFeatureHandler<ScopedHttpClientUserAgent>(UserAgentFeature) {
+    override fun applyToConfig(config: HttpClientConfig<*>, value: ScopedHttpClientUserAgent) {
+        when (value) {
+            ScopedHttpClientUserAgent.ANI -> config.userAgent(getAniUserAgent())
+            ScopedHttpClientUserAgent.BROWSER -> config.BrowserUserAgent()
+
+            ScopedHttpClientUserAgent.NONE -> {}
+        }
+    }
+
+    /**
+     * 让单个请求能覆盖 client 的 UA (见 [RequestUserAgentAttribute]).
+     *
+     * 必须在发送阶段做: client 的 UA 是 `append` 上去的, 在请求构造时写只会得到两个值用逗号连起来
+     * (`设备UA,固定UA`) —— 既没去掉固定值, 又多了一个更扎眼的特征.
+     */
+    override fun applyToClient(client: HttpClient, value: ScopedHttpClientUserAgent) {
+        client.plugin(HttpSend).intercept { request ->
+            request.attributes.getOrNull(RequestUserAgentAttribute)?.let { ua ->
+                request.headers[HttpHeaders.UserAgent] = ua
+            }
+            execute(request)
+        }
+    }
+}
+
+/**
+ * 单个请求指定的 User-Agent, 覆盖 client 默认值.
+ *
+ * client 默认的浏览器 UA 是写死的常量, 每台设备一模一样, 站点按它就能认出这个应用的全部用户.
+ * 打接口 (而不是解析页面) 的数据源可以借此换成本机浏览器的真实 UA.
+ */
+val RequestUserAgentAttribute = AttributeKey<String>("AniRequestUserAgent")
+
+enum class ScopedHttpClientUserAgent {
+    ANI,
+    BROWSER,
+    // The SDK supplies its own User-Agent; the plugin appends another value and breaks PikPak captcha.
+    NONE
+}
+
+// endregion
+
+abstract class AbstractBearerTokenHandler(
+    key: ScopedHttpClientFeatureKey<Boolean>,
+    private val bearerToken: Flow<String?>,
+    private val onRefresh: suspend () -> BearerTokens?,
+) : ScopedHttpClientFeatureHandler<Boolean>(key) {
+    override fun applyToConfig(config: HttpClientConfig<*>, value: Boolean) {
+        if (!value) return
+        config.install(Auth) {
+            bearer {
+                loadTokens {
+                    bearerToken.first()?.let {
+                        BearerTokens(it, "")
+                    }
+                }
+
+                refreshTokens {
+                    onRefresh()
+                }
+            }
+        }
+    }
+
+    override fun applyToClient(client: HttpClient, value: Boolean) {
+        if (!value) return
+        client.plugin(HttpSend).intercept { request ->
+            val originalCall = execute(request)
+            if (originalCall.response.status.value !in 100..399) {
+                execute(request)
+            } else {
+                originalCall
+            }
+        }
+    }
+}
+
+// region UseAniToken
+val UseAniTokenFeature = ScopedHttpClientFeatureKey<Boolean>("UseAniToken")
+
+class UseAniTokenFeatureHandler(
+    bearerToken: Flow<String?>,
+    onRefresh: suspend () -> BearerTokens?,
+) : AbstractBearerTokenHandler(UseAniTokenFeature, bearerToken, onRefresh)
+
+// endregion
+
+// region UseBangumiToken
+val UseBangumiTokenFeature = ScopedHttpClientFeatureKey<Boolean>("UseBangumiToken")
+
+/**
+ * 给直连 bangumi 的请求带上 bangumi token.
+ *
+ * 与 [UseAniTokenFeatureHandler] 有两处刻意的不同:
+ * - **按 host 限制**. 不用 Ktor 的 `Auth` 插件: 它的 `BearerAuthProvider` 会对任何回 401 且带
+ *   `WWW-Authenticate: Bearer` 的服务器补发 token, 于是 token 可能被送到 tmdb / 图床 / web 数据源
+ *   这些完全无关的 host 上去. 这里改成显式地只给 `*.bgm.tv` 加头.
+ * - **不重发**. [AbstractBearerTokenHandler.applyToClient] 里"非 2xx/3xx 就无条件再发一次"是为 Ani 的
+ *   token 刷新语义写的; 在 bangumi 上它只会让每个 4xx 都发两遍.
+ */
+class UseBangumiTokenFeatureHandler(
+    private val bearerToken: Flow<String?>,
+) : ScopedHttpClientFeatureHandler<Boolean>(UseBangumiTokenFeature) {
+    override fun applyToConfig(config: HttpClientConfig<*>, value: Boolean) {
+        if (!value) return
+        config.install(
+            createClientPlugin("UseBangumiToken") {
+                onRequest { request, _ ->
+                    if (!request.url.host.isBangumiHost()) return@onRequest
+                    if (request.headers.contains(HttpHeaders.Authorization)) return@onRequest
+                    bearerToken.first()?.let {
+                        request.headers.append(HttpHeaders.Authorization, "Bearer $it")
+                    }
+                }
+            },
+        )
+    }
+
+    private fun String.isBangumiHost(): Boolean = this == "bgm.tv" || endsWith(".bgm.tv")
+}
+
+// endregion
+
+
+typealias DistributionChannelProvider = () -> String?
+
+abstract class AbstractDistributionChannelHandler(
+    key: ScopedHttpClientFeatureKey<DistributionChannelProvider>,
+    private val defaultProvider: () -> String,
+) : ScopedHttpClientFeatureHandler<DistributionChannelProvider>(key) {
+    override fun applyToConfig(config: HttpClientConfig<*>, value: DistributionChannelProvider) {
+        // 不能挂在 defaultRequest 上: 那里拿到的 url 是"默认值"而不是本次请求的地址, 没法按 host 区分
+        config.install(
+            createClientPlugin(PLUGIN_NAME) {
+                onRequest { request, _ ->
+                    if (isAniServerHost(request.url.host)) {
+                        request.headers.appendIfNameAbsent(HEADER_DISTRO_CHANNEL, value.invoke() ?: defaultProvider())
+                    }
+                }
+            },
+        )
+    }
+
+    companion object {
+        const val HEADER_DISTRO_CHANNEL = "X-Ani-Distro-Channel"
+        private const val PLUGIN_NAME = "AniDistributionChannel"
+
+        /**
+         * 这个头只对 Ani 自己的服务器有意义. 数据源、TMDB、弹幕站等第三方用的是同一批 client,
+         * 带上它等于在每个请求里自报家门: 对方一条规则就能把所有用户挡掉, 而且请求本身并不需要它.
+         */
+        private fun isAniServerHost(host: String): Boolean =
+            host == ServerListFeatureConfig.MAGIC_ANI_SERVER_HOST ||
+                    host == "myani.org" || host.endsWith(".myani.org") ||
+                    host == "openani.org" || host.endsWith(".openani.org")
+    }
+}
+
+// region DistributionChannelFeature
+val DistributionChannelFeature = ScopedHttpClientFeatureKey<DistributionChannelProvider>("DistributionChannel")
+
+class DistributionChannelFeatureHandler(defaultProvider: () -> String) :
+    AbstractDistributionChannelHandler(DistributionChannelFeature, defaultProvider)
+
+// endregion
+
+// region AniInstallIdFeature
+/**
+ * 在发往 Ani 服务器的请求上附加本机安装 ID ([AniInstallIdFeatureHandler.HEADER_INSTALL_ID]).
+ * 只应对访问 Ani 服务器的 client 启用.
+ */
+val AniInstallIdFeature = ScopedHttpClientFeatureKey<Boolean>("AniInstallId")
+
+/**
+ * 实现 [AniInstallIdFeature]. 只给 host 为 [ServerListFeatureConfig.MAGIC_ANI_SERVER_HOST] 的请求加 header,
+ * 即使启用了此特性的 client 被用来请求其他网站, 安装 ID 也不会发出去.
+ *
+ * @param installId 当前的安装 ID. 每个请求都会调用, 必须不阻塞; 返回 `null` 时不加 header.
+ */
+class AniInstallIdFeatureHandler(
+    private val installId: () -> String?,
+) : ScopedHttpClientFeatureHandler<Boolean>(AniInstallIdFeature) {
+    internal val plugin = createClientPlugin("AniInstallId") {
+        onRequest { request, _ ->
+            // ServerListFeature 在发送阶段才把 MAGIC_ANI_SERVER 替换成真实地址, 这里看到的还是 MAGIC host
+            if (!request.url.host.equals(ServerListFeatureConfig.MAGIC_ANI_SERVER_HOST, ignoreCase = true)) {
+                return@onRequest
+            }
+            val id = installId() ?: return@onRequest
+            request.headers.appendIfNameAbsent(HEADER_INSTALL_ID, id)
+        }
+    }
+
+    override fun applyToConfig(config: HttpClientConfig<*>, value: Boolean) {
+        if (value) config.install(plugin)
+    }
+
+    companion object {
+        const val HEADER_INSTALL_ID = "X-Ani-Install-Id"
+    }
+}
+
+// endregion
+
+// region ServerListFeature
+/**
+ * 自动替换请求中的 host, 使用多个 URL 重试.
+ */
+val ServerListFeature = ScopedHttpClientFeatureKey<ServerListFeatureConfig>("ServerList")
+
+data class ServerListFeatureConfig(
+    val aniServerRules: AniServerRule?,
+) {
+    data class AniServerRule(
+        /**
+         * 如果请求的 host 为其中任何一个, 则替换为 ani 服务器地址, 并依次重试.
+         */
+        val hostMatches: Set<String>,
+    ) {
+        init {
+            require(hostMatches.isNotEmpty()) { "hostMatches must not be empty" }
+        }
+    }
+
+    companion object {
+        const val MAGIC_ANI_SERVER_HOST = "MAGIC_ANI_SERVER"
+        const val MAGIC_ANI_SERVER = "https://$MAGIC_ANI_SERVER_HOST/"
+
+        val Default = ServerListFeatureConfig(
+            aniServerRules = AniServerRule(
+                hostMatches = setOf(MAGIC_ANI_SERVER_HOST),
+            ),
+        )
+    }
+}
+
+data class ServerListFeatureHandler(
+    private val aniServerUrls: Flow<List<Url>>,
+) : ScopedHttpClientFeatureHandler<ServerListFeatureConfig>(ServerListFeature) {
+    // Sticky selection state: remembers the last successful server index for the
+    // current list of servers. Reset when the server list changes (by signature).
+    private data class SelectionState(val signature: Int, val index: Int)
+
+    private val selectionState = kotlinx.atomicfu.atomic<SelectionState?>(null)
+    override fun applyToClient(client: HttpClient, value: ServerListFeatureConfig) {
+        client.plugin(HttpSend).intercept { request ->
+            value.aniServerRules?.let { rule ->
+                handleAniRule(rule, request)
+            }?.let {
+                return@intercept it
+            }
+
+            execute(request)
+        }
+    }
+
+    /**
+     * @return non-null if this rule is applied, which means further processing is NOT needed.
+     * Returns `null` if the request does not match this rule, so further handling is needed.
+     */
+    private suspend fun Sender.handleAniRule(
+        rule: ServerListFeatureConfig.AniServerRule,
+        request: HttpRequestBuilder
+    ): HttpClientCall? {
+        if (rule.hostMatches.isEmpty() || rule.hostMatches.none { request.url.host.startsWith(it) }) {
+            return null
+        }
+
+        val urls = aniServerUrls.first()
+        if (urls.isEmpty()) {
+            error("No server URL to try for ani server request")
+        }
+
+        // compute a signature for the current server list to know when to reset stickiness
+        val signature = urls.joinToString("|") { it.toString() }.hashCode()
+
+        // determine starting index using sticky selection
+        val startIndex = selectionState.value
+            .takeIf { it != null && it.signature == signature && it.index in urls.indices }
+            ?.index ?: 0
+
+        var lastCall: HttpClientCall? = null
+        // iterate servers in cyclic order starting from startIndex
+        for (i in urls.indices) {
+            val index = (startIndex + i) % urls.size // 从上次成功的 index 开始
+            val serverUrl = urls[index]
+            replaceUrl(request.url, serverUrl)
+
+            if (lastCall != null) { // 第二个请求了, 就开始打日志
+                logger.debug { "Trying alternative server $serverUrl for request ${request.url}" }
+            }
+            val thisCall = try {
+                execute(request) // if `expectSuccess` is true, this will throw on failure, otherwise return the call
+            } catch (e: CancellationException) {
+                throw e // don't prevent cancellation
+            } catch (e: ClientRequestException) {
+                // client error, don't retry
+                throw e
+            } catch (_: ResponseException) {
+                continue // server error try next server
+            } catch (_: IOException) {
+                continue // try next server
+            }
+            lastCall = thisCall
+
+            if (thisCall.response.status.value in 100..399) {
+                // success: remember the index for next time
+                selectionState.value = SelectionState(signature, index)
+                return thisCall
+            } else {
+                // failed
+                continue // try next server
+            }
+        }
+
+        // all servers failed, return the last failure (for exception and logging)
+        return lastCall ?: throw IOException(
+            "All servers failed for request ${request.url}. Tried: " +
+                    "\n${urls.joinToString("\n")}",
+        )
+    }
+
+    private val logger = logger<ServerListFeatureHandler>()
+
+    internal companion object {
+        // for testing
+        internal fun replaceUrl(urlBuilder: URLBuilder, newServerUrl: Url) {
+            // Apply server URL to request
+            urlBuilder.protocol = newServerUrl.protocol
+            urlBuilder.host = newServerUrl.host
+            urlBuilder.port = newServerUrl.port
+            urlBuilder.encodedUser = newServerUrl.encodedUser
+            urlBuilder.encodedPassword = newServerUrl.encodedPassword
+        }
+    }
+}
+
+// endregion
+
+
+// region ConvertSendCountExceedExceptionFeature
+
+val ConvertSendCountExceedExceptionFeature = ScopedHttpClientFeatureKey<Boolean>("ConvertSendCountExceedException")
+
+data object ConvertSendCountExceedExceptionFeatureHandler : ScopedHttpClientFeatureHandler<Boolean>(
+    ConvertSendCountExceedExceptionFeature,
+) {
+    override fun applyToClient(client: HttpClient, value: Boolean) {
+        if (!value) return
+        client.plugin(HttpSend).intercept { request ->
+            try {
+                execute(request)
+            } catch (e: SendCountExceedException) {
+                throw IOException("Send count exceeded for url ${request.url}, see cause", e)
+            }
+        }
+    }
+}
+
+// endregion
+
+// region MaxRequestsPerHostFeature
+
+/**
+ * 引擎对单个 host 的并发请求上限. 用于需要对同一源站同时发出大量短请求的调用方, 例如 HLS 时间戳探测.
+ *
+ * 只作用于带这个特性借出的 client. 共享的默认 client 保持引擎默认值, 否则全应用对每个源站的并发都会跟着变.
+ */
+val MaxRequestsPerHostFeature = ScopedHttpClientFeatureKey<Int>("MaxRequestsPerHost")
+
+data object MaxRequestsPerHostFeatureHandler : ScopedHttpClientFeatureHandler<Int>(MaxRequestsPerHostFeature) {
+    override fun applyToConfig(config: HttpClientConfig<*>, value: Int) {
+        config.engineMaxRequestsPerHost(value)
+    }
+}
+
+// endregion

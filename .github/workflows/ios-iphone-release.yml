@@ -1,0 +1,315 @@
+# 编 iPhone Release 包 (手机版界面, 分支 feat/iphone): 只在 ci/ios-iphone-release 分支上跑, 不进 main (分支 = feat/iphone + 本文件)。
+# 分两段:
+# - framework: 在本机的 Mac 虚拟机上跑 (VMware 里的 macOS Sequoia, Intel; Runner 标签 sequoia-ci, 环境见虚拟机里的 ~/mac-ci): Xcode、CocoaPods、JDK、安卓 SDK
+#   都装在那台机器上, 编出来的东西留着下次增量用。编 Kotlin、全优化链接 framework, 再把 Xcode 要的东西备好 (Pods、MediampFFmpegKit、改过版本号的
+#   Info.plist、同步到 Pods 引用处的 framework) 打成一包传上去。
+# - ipa: 在 GitHub 的 Xcode 27 机器上 (Apple 芯片) 用 Xcode 27 出 IPA: 系统按编包用的 SDK 决定标签栏等的新摆法 (iOS 27 上系统的搜索标签
+#   展开时并排、收起时单独一颗), Xcode 27 只能装在 Apple 芯片、macOS 26.6 起的机器上, 本机的 Intel 虚拟机装不了; 全优化链接要二十几 GB 内存,
+#   GitHub 的机器装不下, 所以链接留在本机。Pods 的 Kotlin 那一步 (调 Gradle 编 framework) 用 OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED 跳过, 直接用传来的 framework。
+# 同一个 IPA 装 iPad 与 iPhone (TARGETED_DEVICE_FAMILY 1,2); 其余同 ci/ios-ipad-release 的 ios-ipad-release.yml。
+# Release 链接做全程序分析, 全部阶段照做 (full, 不关去虚拟化与逃逸分析): 编译器单独一个进程, 堆上限 = 虚拟机内存 + 2 GB,
+# GC 后存活超过物理内存的部分靠 macOS 的内存压缩与交换区撑 (10-25 在 GitHub 14 GB 机器上实测存活约 14.9 GB, 代码之后又多了)。
+# 编译器的 GC 日志写到 logs/gc.log, 每分钟记一次 swap 与各 Java 进程常驻内存到 logs/mem.log。
+name: iOS iPhone Release IPA
+
+on:
+  push:
+    branches:
+      - 'ci/ios-iphone-release'
+
+concurrency:
+  group: ios-iphone-release-sequoia
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  framework:
+    name: 'iOS Release framework ${{ matrix.name }} (${{ matrix.runner }})'
+    runs-on: [self-hosted, macOS, X64, sequoia-ci]
+    timeout-minutes: 600
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # kn_jvm = Kotlin/Native 编译器单独进程的 JVM 参数; kn_args 加到 framework 的编译参数里 (空 = 不加)
+          - name: 'full'
+            runner: 'sequoia-ci'
+            variant: 'Release'
+            dir: 'release'
+            compile_heap: '12g'
+            link_heap: '1g'
+            kn_jvm: '-XX:+UseParallelGC'
+            kn_args: ''
+            workers: '6'
+    steps:
+      # 本机直接编译 (~/mac-ci/dev) 与 CI 共用这台 24 GB 的虚拟机, 不能同时编: 用 ~/mac-ci/build.lock 目录互斥。
+      # mkdir 拿锁, 锁里 owner 文件第一行写主人: CI 是「ci run=<run id> attempt=<n> start=…」, 直接编译是「dev pid=<pid> start=…」。
+      # 拿到锁的一方独占 ~/.gradle/gradle.properties 与 Gradle 守护进程。
+      - name: 等机器空出来 (拿编译锁)
+        run: |
+          LOCK=~/mac-ci/build.lock
+          while ! mkdir "$LOCK" 2>/dev/null; do
+            OWNER=$(head -1 "$LOCK/owner" 2>/dev/null || true)
+            case "$OWNER" in
+              "ci "*)
+                # 只有一台 Runner, 锁还在说明上一个 CI 任务没来得及放 (比如虚拟机重启)
+                echo "收回上一个 CI 任务没放的锁: $OWNER"; rm -rf "$LOCK"; continue ;;
+              "dev "*)
+                PID=$(echo "$OWNER" | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p')
+                if [ -n "$PID" ] && ! kill -0 "$PID" 2>/dev/null; then
+                  echo "收回直接编译没放的锁 (进程已不在): $OWNER"; rm -rf "$LOCK"; continue
+                fi ;;
+              "")
+                # 对方刚 mkdir 还没写主人; 等一会儿还是空的就当没人
+                sleep 5
+                if [ ! -s "$LOCK/owner" ]; then echo "收回没写主人的锁"; rm -rf "$LOCK"; continue; fi ;;
+            esac
+            echo "$(date '+%H:%M:%S') 等直接编译让出机器: $OWNER"
+            sleep 30
+          done
+          echo "ci run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT start=$(date '+%Y-%m-%dT%H:%M:%S')" > "$LOCK/owner"
+          cat "$LOCK/owner"
+          # 直接编译留着的守护进程占内存 (Release 链接要二十几 GB), 先停掉
+          pkill -f 'org.gradle.launcher.daemon.bootstrap.GradleDaemon' || true
+          pkill -f KotlinCompileDaemon || true
+
+      # 本机 Mac 虚拟机反复用: 留着上次编出来的东西 (只重置跟踪的文件), 各模块没改的不重编
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+
+      - name: 机器与 Xcode
+        run: |
+          sw_vers
+          echo "arch=$(uname -m) cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          df -h /
+          # 没有 sudo: 不改系统选的 Xcode, 用 DEVELOPER_DIR 指到最新的正式版 (名字带 beta / RC 的不要)
+          XCODE=$(ls -d /Applications/Xcode*.app | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          echo "选用 $XCODE"
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -version
+          pod --version
+          # JDK (JetBrains Runtime 21, 构建脚本的工具链要它) 与安卓 SDK 由 Runner 的环境给 (~/mac-ci/runner/.env)
+          java -version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: 构建参数
+        env:
+          APP_CONFIG_KEY: '${{ secrets.APP_CONFIG_KEY }}'
+        run: |
+          rm -f local.properties
+          cat > local.properties <<'EOF'
+          ani.enable.ios=true
+          ani.build.framework=true
+          kotlin.native.ignoreDisabledTargets=true
+          jvm.toolchain.version=21
+          ani.android.abis=arm64-v8a
+          ani.bangumi.oauth.client.id=${{ secrets.BANGUMI_OAUTH_CLIENT_ID }}
+          ani.bangumi.oauth.client.secret=${{ secrets.BANGUMI_OAUTH_CLIENT_SECRET }}
+          ani.bangumi.oauth.relay.client.id=${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_ID }}
+          ani.bangumi.oauth.relay.client.secret=${{ secrets.BANGUMI_OAUTH_RELAY_CLIENT_SECRET }}
+          EOF
+          # 弹弹 play 凭据、TMDB token、交流群在加密的应用配置里 (lists 分支的 app-config.txt), 编包时用这把钥匙解开当内置值 (同 fork-release.yml)
+          test -n "$APP_CONFIG_KEY" || { echo "::error::secret APP_CONFIG_KEY 没设"; exit 1; }
+          git fetch --depth=1 origin lists
+          echo "ani.config.key=$APP_CONFIG_KEY" >> local.properties
+          echo "ani.config.sealed=$(git show FETCH_HEAD:app-config.txt)" >> local.properties
+          rm -rf logs
+          mkdir -p ~/.gradle logs
+          cat > ~/.gradle/gradle.properties <<EOF
+          org.gradle.jvmargs=-Xmx${{ matrix.compile_heap }} -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
+          org.gradle.workers.max=${{ matrix.workers }}
+          org.gradle.parallel=true
+          org.gradle.java.installations.paths=$JAVA_HOME
+          kotlin.compiler.execution.strategy=in-process
+          EOF
+          cat ~/.gradle/gradle.properties
+          if [ -n "${{ matrix.kn_args }}" ]; then
+            perl -pi -e 's/^(\s*)baseName = "application"$/$&\n$1freeCompilerArgs += "${{ matrix.kn_args }}"/' app/shared/application/build.gradle.kts
+            grep -n -B2 -A2 'freeCompilerArgs += ' app/shared/application/build.gradle.kts
+            grep -q -- '${{ matrix.kn_args }}' app/shared/application/build.gradle.kts
+          fi
+
+      # 先单独把 onnxruntime-c 的本地 pod 准备好: podGenIos 只核对目录在不在、不等 fetchOnnxruntimeC,
+      # 没有缓存时下载要几秒, 放进编译那步并行跑会先撞上 podGenIos 报目录不存在
+      - name: 准备 onnxruntime-c
+        run: ./gradlew --no-scan :app:shared:application:fetchOnnxruntimeC --stacktrace 2>&1 | tee logs/0-onnxruntime.log
+
+      - name: 编译 Kotlin (iosArm64, 各模块)
+        id: compile
+        run: ./gradlew --no-scan :app:shared:application:compileKotlinIosArm64 --continue --stacktrace 2>&1 | tee logs/1-compile.log
+
+      - name: 链接 framework (${{ matrix.variant }})
+        id: link
+        run: |
+          # 编译用的守护进程还占着大堆, 先停掉再按链接的配置起
+          ./gradlew --stop
+          sed -i '' '/^org.gradle.jvmargs=/d' ~/.gradle/gradle.properties
+          echo "org.gradle.jvmargs=-Xmx${{ matrix.link_heap }} -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          if [ -n "${{ matrix.kn_jvm }}" ]; then
+            echo "kotlin.native.disableCompilerDaemon=true" >> ~/.gradle/gradle.properties
+            # GC 日志写到 logs/gc.log (路径要在这里用运行时的 GITHUB_WORKSPACE 拼, 矩阵里取不到)
+            # 全部阶段的存活堆可能超过物理内存: 上限给到内存 + 2 GB, 超出的部分靠内存压缩与交换区
+            MEM_GB=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+            KN_HEAP=$(( MEM_GB + 2 ))
+            echo "kotlin.native.jvmArgs=-Xmx${KN_HEAP}g ${{ matrix.kn_jvm }} -Xlog:gc:file=$GITHUB_WORKSPACE/logs/gc.log:uptime" >> ~/.gradle/gradle.properties
+          fi
+          cat ~/.gradle/gradle.properties
+          # 每两分钟记一次 swap 与各 Java 进程的常驻内存, 失败时看是谁吃满的
+          (
+            while true; do
+              echo "== $(date '+%H:%M:%S') swap: $(sysctl -n vm.swapusage)"
+              ps -axo rss=,command= | grep '[j]ava' | while read -r rss cmd; do
+                echo "  $((rss / 1024)) MB $(echo "$cmd" | grep -oE -- '-Xmx[0-9]+[a-zA-Z]' | head -1) $(echo "$cmd" | grep -oE 'GradleDaemon|org\.jetbrains\.kotlin\.[A-Za-z.]+' | head -1)"
+              done
+              sleep 60
+            done
+          ) > logs/mem.log 2>&1 &
+          ./gradlew --no-scan :app:shared:application:linkPod${{ matrix.variant }}FrameworkIosArm64 --stacktrace 2>&1 | tee logs/2-link.log
+
+      # Xcode 要的东西都备好 (同 build${{ matrix.variant }}Ipa 在 xcodebuild 之前做的, 外加 Pods 里 Kotlin 那一步会做的同步 framework), 打成一包给 ipa 那段
+      - name: 备好 Xcode 的输入
+        id: inputs
+        run: |
+          ./gradlew --no-scan :app:shared:application:generateDummyFramework --stacktrace 2>&1 | tee logs/3-inputs.log
+          ./gradlew --no-scan :app:ios:podInstall --stacktrace 2>&1 | tee -a logs/3-inputs.log
+          ./gradlew --no-scan :app:ios:patchInfoPlist :app:ios:syncMediampFfmpegAppleRuntimeForXcode --stacktrace 2>&1 | tee -a logs/3-inputs.log
+          ./gradlew --no-scan :app:shared:application:syncFramework \
+            -Pkotlin.native.cocoapods.platform=iphoneos -Pkotlin.native.cocoapods.archs=arm64 \
+            -Pkotlin.native.cocoapods.configuration=${{ matrix.variant }} --stacktrace 2>&1 | tee -a logs/3-inputs.log
+          ls -la app/shared/application/build/cocoapods/framework/
+          # 符号表 (.dSYM) 不传: 包里用不到, 又大
+          tar -czf "$RUNNER_TEMP/xcode-inputs.tar.gz" --exclude 'app/ios/build' --exclude '*.dSYM' \
+            app/ios app/shared/application/application.podspec \
+            app/shared/application/build/cocoapods/framework app/shared/application/build/onnxruntime-c
+          ls -la "$RUNNER_TEMP/xcode-inputs.tar.gz"
+
+      - name: 上传 Xcode 的输入
+        if: steps.inputs.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'ios-iphone-xcode-inputs-${{ matrix.name }}'
+          path: ${{ runner.temp }}/xcode-inputs.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+      - name: 错误汇总
+        if: always()
+        run: |
+          ROOT="$GITHUB_WORKSPACE/"
+          {
+            echo "## ${{ matrix.name }} (${{ matrix.runner }})"
+            echo "compile=${{ steps.compile.outcome }} link=${{ steps.link.outcome }} inputs=${{ steps.inputs.outcome }}"
+            echo
+            echo '```'
+            cat logs/*.log 2>/dev/null | grep -E '^e: ' | sed "s#file://$ROOT##; s#$ROOT##" | sort -u | head -400 || true
+            echo '```'
+            echo '```'
+            cat logs/*.log 2>/dev/null | grep -E -A8 'What went wrong' | head -200 || true
+            echo '```'
+            echo '```'
+            tail -30 logs/mem.log 2>/dev/null || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY" > logs/summary.md
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'ios-iphone-logs-${{ matrix.name }}'
+          path: logs/
+          if-no-files-found: ignore
+
+      # 只有这次拿到了锁才停守护进程、放锁: 等锁时被取消的话, 机器上跑的是直接编译, 不能动它
+      - name: 停掉守护进程, 放编译锁
+        if: always()
+        run: |
+          LOCK=~/mac-ci/build.lock
+          if grep -q "^ci run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT " "$LOCK/owner" 2>/dev/null; then
+            ./gradlew --stop || true
+            pkill -f KotlinCompileDaemon || true
+            rm -rf "$LOCK"
+            echo "已放锁"
+          else
+            echo "锁不是这次拿的, 不动: $(head -1 "$LOCK/owner" 2>/dev/null)"
+          fi
+
+  # 用 Xcode 27 出 IPA (见文件头): 检出同一个提交, 放回 framework 那段备好的东西, 只跑 xcodebuild
+  ipa:
+    name: 'iOS Release IPA ${{ matrix.name }} (Xcode 27)'
+    needs: framework
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 'full'
+            variant: 'Release'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: 'ios-iphone-xcode-inputs-${{ matrix.name }}'
+          path: ${{ runner.temp }}
+
+      - name: 放回 Xcode 的输入
+        run: |
+          tar -xzf "$RUNNER_TEMP/xcode-inputs.tar.gz"
+          ls -la app/ios app/shared/application/build/cocoapods/framework
+
+      - name: 机器与 Xcode
+        run: |
+          sw_vers
+          echo "arch=$(uname -m) cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          # 最新的 Xcode 27 正式版: 软链 (Xcode_27.3.app 之类) 指向的是发布候选版时也不要, 按实际指向的那份判断
+          XCODE=$(for x in /Applications/Xcode_27*.app; do (cd "$x" && pwd -P); done | grep -viE 'beta|release_candidate|_rc' | sort -uV | tail -1)
+          test -n "$XCODE" || { echo "::error::没有 Xcode 27 的正式版"; ls -la /Applications; exit 1; }
+          echo "选用 $XCODE"
+          echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -version
+
+      - name: 出未签名的 ${{ matrix.variant }} IPA
+        env:
+          # Pods 里 Kotlin 那一步不调 Gradle, 用放回来的 framework
+          OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED: 'YES'
+        run: |
+          mkdir -p logs
+          ARCHIVE="$RUNNER_TEMP/Animeko.xcarchive"
+          set -o pipefail
+          xcodebuild -workspace app/ios/Animeko.xcworkspace -scheme Animeko -destination 'generic/platform=iOS' -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            archive -configuration ${{ matrix.variant }} -archivePath "$ARCHIVE" 2>&1 | tee logs/4-archive.log | grep -E 'error:|warning: .*deprecated|\*\* ARCHIVE' || true
+          grep -q '\*\* ARCHIVE SUCCEEDED \*\*' logs/4-archive.log
+          # 同 BuildUnsignedIpaTask: Payload/Animeko.app, ad-hoc 签名 (侧载工具装时用自己的证书重签), zip 保留软链
+          APP="$ARCHIVE/Products/Applications/Animeko.app"
+          /usr/libexec/PlistBuddy -c 'Print :DTPlatformVersion' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :DTXcode' "$APP/Info.plist"
+          rm -rf "$RUNNER_TEMP/ipa" && mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          codesign --force --deep --sign - --timestamp=none "$RUNNER_TEMP/ipa/Payload/Animeko.app"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry Animeko.ipa Payload)
+          ls -la "$RUNNER_TEMP/ipa/Animeko.ipa"
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'ani-ios-iphone-release-${{ matrix.name }}'
+          path: ${{ runner.temp }}/ipa/Animeko.ipa
+          if-no-files-found: error
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'ios-iphone-ipa-logs-${{ matrix.name }}'
+          path: logs/
+          if-no-files-found: ignore
