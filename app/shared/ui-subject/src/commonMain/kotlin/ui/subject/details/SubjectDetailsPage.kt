@@ -89,7 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kmpalette.rememberPaletteState
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.data.models.subject.SubjectCollectionStats
@@ -273,7 +273,7 @@ fun SubjectDetailsScreen(
     val loaded = (state as? SubjectDetailsLoadState.Ok)?.value?.takeIf { !videoBackground }
     LaunchedEffect(loaded) {
         loaded ?: return@LaunchedEffect
-        loaded.refreshFailureFlow.filterNotNull().first()
+        loaded.refreshFailureFlow.filterNotNull().firstOrNull() ?: return@LaunchedEffect
         toaster.toast(getStringOffMain(Lang.subject_details_refresh_failed_showing_cache))
     }
 
@@ -775,7 +775,7 @@ private fun ErrorSubjectDetailsPage(
  *
  * 遥控器上不放重试按钮 —— 这里的失败要么重试也没用 ([LoadError.SubjectNotAccessible]), 要么退出去重新进来
  * 就是一次重试, 而多一个可聚焦元素就要多担一份"焦点框看不见 / 落点被抢"的风险。
- * 平板模式 ([AniUiBehavior.showBackNavigationButton]) 没有返回键: 左上角放调用方给的返回 / 主页按钮 ([navigationIcon]),
+ * 触屏 (平板 / iPad 跑电视界面, [AniUiBehavior.showBackNavigationButton]) 没有返回键: 左上角放调用方给的返回 / 主页按钮 ([navigationIcon]),
  * 说明下面放重试, 不提「按返回键」。
  */
 @Composable

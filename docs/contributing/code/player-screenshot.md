@@ -24,7 +24,7 @@
 |------|------|----------|------|------|
 | Android | `PixelCopy` 读取 ExoPlayer 的 SurfaceView, 只含视频帧, 不含弹幕与字幕 | MediaStore `Pictures/Animeko`; Android 9 及以下直接写公共图片目录, 经 FileProvider 的 `external-path` 共享 | `ACTION_SEND` 系统分享面板 | 截图的 content URI 放进剪贴板 |
 | 桌面 | mediamp 的 `Screenshots` feature. mpv 后端在渲染线程按视频显示尺寸 (`dwidth` × `dheight`) 重新渲染当前帧并读回, 得到原始分辨率、无黑边的图片 | `~/Pictures/Animeko`; 不可用时应用数据目录下的 `screenshots` | Windows: 系统分享面板 (Share UI); macOS: 分享菜单 (`NSSharingServicePicker`); Linux 或面板没能显示: 在文件管理器中定位文件 | 图片与文件一起放进剪贴板 |
-| iOS | 不支持: AVKit 后端没有读取当前帧的能力, 按钮不显示 | - | - | - |
+| iOS | `IosVideoFrameGrabber` 取视频图层此刻显示着的那一帧 (`AVPlayerLayer.copyDisplayedPixelBuffer`, iOS 16 起; 更旧的系统不显示截图按钮): 原始分辨率, 不含弹幕、字幕与画质增强; 颜色转成 sRGB (HDR 片源压到普通亮度). 系统只在速率为 0 时给画面, 在播时先置 0、取完马上接着播, 播放只停几毫秒. 隔空播放时画面不在这台设备上, 提示截不了; 遥控电视时截电视的, 见 [tv-remote.md](tv-remote.md) | 系统相册 (只要「添加」权限), 临时目录另留一份给预览与分享 | 系统分享面板 | 图片 |
 
 点击画面在三个平台都用应用内图片查看器打开: Android 传 content URI, 桌面传绝对路径, 都是 Sketch 支持的模型.
 

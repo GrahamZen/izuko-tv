@@ -148,7 +148,7 @@
 
 侧边栏单独一项「订阅」（Subscriptions 图标：一叠片子加播放键，排在追番后面。表示「订阅」这处地方的图标——侧边栏、通知的「订阅」类、平板设置的「订阅」分类、引导——都用它，不用铃铛，免得与侧边栏的「通知」混；订阅、取消订阅这两个动作的按钮是铃铛与划掉的铃铛），放订阅着的作品（整机一份，每个用户档看到的一样），一部一张卡、只在一格里（`tvSubscribeCards`）。图标右上角红底的数字（`tvSubscribeRailCount`）：「连载中」里各部作品能看而没看的集数加起来，没有时不画；要处理的事、自动下载暂停不在这里，它们是通知（侧边栏「通知」上的数字，见[应用内通知](../notices.md)）。NSFW 设为隐藏的作品没有卡、不算进去。没走过引导时空着，空页上是「开始使用」的按钮（见[引导](#引导)）；走过了还没订的写「暂无订阅」与怎么订。
 
-顶上一条玻璃标签栏（同追番页的分类标签），四格，每格写几部，空的也留着写 0（位置不跳）。先后同追番页可以排：长按一个标签或动作面板「自定义标签顺序」开排序窗口（`TvSubscribeTabOrderWindow` → `TvSubscribeTabOrderPage`，排法与追番页共用 `TvTabOrderPage`），存在 `ThemeSettings.tvSubscribeTabOrder`（存格名），读取经 `tvSubscribeTabOrderOf` 对齐（新加的格照默认顺序补位）。默认顺序：
+顶上一条玻璃标签栏（同追番页的分类标签），四格，每格写几部，空的也留着写 0（位置不跳）。先后同追番页可以排：长按一个标签开排序窗口（`TvSubscribeTabOrderWindow` → `TvSubscribeTabOrderPage`，排法与追番页共用 `TvTabOrderPage`），存在 `ThemeSettings.tvSubscribeTabOrder`（存格名），读取经 `tvSubscribeTabOrderOf` 对齐（新加的格照默认顺序补位）。默认顺序：
 
 | 标签 | 放什么 | 格内先后 |
 |---|---|---|

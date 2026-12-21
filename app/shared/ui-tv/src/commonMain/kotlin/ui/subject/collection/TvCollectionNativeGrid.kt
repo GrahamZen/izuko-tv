@@ -156,6 +156,7 @@ internal fun TvCollectionNativeGrid(
         modifier = modifier,
         landingIndex = landingIndex,
         extensions = extensions,
+        showLoadingCards = tabItems.itemCount == 0 && tabItems.isLoadingFirstPageOrRefreshing,
     ) {
         // 空分类提示: 在网格可见的那一段里居中
         if (tabItems.itemCount == 0 && !tabItems.isLoadingFirstPageOrRefreshing && !tabItems.loadState.hasError) {

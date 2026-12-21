@@ -10,6 +10,8 @@
 package me.him188.ani.app.ui.downloads
 
 import androidx.compose.runtime.Immutable
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -204,9 +206,10 @@ internal object TvSubscribeNoticeSources {
         val downloadStart = model.config.map { it?.newEpisodeNoticeTiming == NewEpisodeNoticeTiming.DOWNLOAD_STARTED }.distinctUntilChanged()
         // 每部为什么出 / 不出新剧集通知, 变了记一行 (排查「该出没出」用; 出了、清掉的那一刻记录那边也记)
         val whys = HashMap<Int, String>()
+        val whysLock = SynchronizedObject()
         val newEpisodes = combine(model.snapshot.filterNotNull(), minutes, downloadStart) { snapshot, now, early ->
             val decisions = tvSubscribeNewEpisodeDecisions(snapshot, Instant.fromEpochMilliseconds(now), TimeZone.currentSystemDefault(), downloadStart = early)
-            synchronized(whys) {
+            synchronized(whysLock) {
                 for ((subjectId, decision) in decisions) {
                     if (whys.put(subjectId, decision.why) != decision.why) logger.info { "Subscription notices: subject $subjectId new episodes ${decision.why}" }
                 }

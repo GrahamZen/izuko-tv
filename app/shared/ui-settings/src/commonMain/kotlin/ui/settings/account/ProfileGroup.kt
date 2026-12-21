@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +34,9 @@ import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.profile.SelfCollectionRecords
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.HeroIcon
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.isHeightAtLeastExpanded
@@ -271,10 +272,11 @@ internal fun SettingsScope.ProfileGroupImpl(
 }
 
 /**
- * 可以选中复制的文字. 遥控器上选不了字, 不包 [SelectionContainer]: 它能接焦点却不画焦点框,
+ * 可以选中复制的文字 (见 [AniSelectionContainer]). 遥控器上选不了字, 原样画: 选区能接焦点却不画焦点框,
  * 方向键会先停在这几行上 (从头像进账号页时焦点就落在第一行), 看起来像整页没有焦点.
  */
 @Composable
 private fun SelectableText(content: @Composable () -> Unit) {
-    if (LocalAniUiBehavior.current.focusDrivenNavigation) content() else SelectionContainer { content() }
+    val remoteOnly = LocalAniUiBehavior.current.focusDrivenNavigation && !LocalTvTouchInputEnabled.current
+    if (remoteOnly) content() else AniSelectionContainer { content() }
 }

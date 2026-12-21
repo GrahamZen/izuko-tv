@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -77,6 +76,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import me.him188.ani.app.tools.formatDateTime
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalIsPreviewing
 import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -229,7 +229,7 @@ fun CommentItem(
                     comment.content.withDefaultFontSize(CommentItemDefaults.ContentFontSize)
                 }
                 // 允许划选复制正文. 长按选择文本会优先于长按唤出菜单, 菜单仍可通过正文以外的区域长按或右键唤出.
-                SelectionContainer {
+                AniSelectionContainer {
                     RichText(
                         elements = scaledContent.elements,
                         modifier = Modifier.fillMaxWidth(),

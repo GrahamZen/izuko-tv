@@ -13,6 +13,7 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.PermissionManager
 import me.him188.ani.app.platform.SystemNotificationAuthorization
 import me.him188.ani.app.platform.SystemNotifier
+import me.him188.ani.app.platform.isPhoneDevice
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_system_notifications
@@ -20,6 +21,7 @@ import me.him188.ani.app.ui.lang.settings_system_notifications_denied
 import me.him188.ani.app.ui.lang.settings_system_notifications_denied_android
 import me.him188.ani.app.ui.lang.settings_system_notifications_description
 import me.him188.ani.app.ui.lang.settings_system_notifications_description_android
+import me.him188.ani.app.ui.lang.settings_system_notifications_description_phone
 import me.him188.ani.utils.platform.currentPlatform
 import me.him188.ani.utils.platform.isAndroid
 
@@ -35,7 +37,13 @@ internal fun TvSettingsItemsBuilder.systemNotificationsItem() {
     toggleOf(
         listOf(theme, notifier), Lang.settings_system_notifications,
         description = {
-            tvText(if (android) Lang.settings_system_notifications_description_android else Lang.settings_system_notifications_description)
+            tvText(
+                when {
+                    !android -> Lang.settings_system_notifications_description
+                    isPhoneDevice() -> Lang.settings_system_notifications_description_phone
+                    else -> Lang.settings_system_notifications_description_android
+                },
+            )
         },
         visible = { it[notifier] != null },
         read = { it[theme]?.systemNotifications ?: false },

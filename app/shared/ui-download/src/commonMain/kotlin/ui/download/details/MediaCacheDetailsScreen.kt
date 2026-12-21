@@ -10,6 +10,10 @@
 package me.him188.ani.app.ui.download.details
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -145,11 +149,18 @@ fun MediaCacheDetailsScreen(
         },
         contentWindowInsets = windowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     ) { paddingValues ->
+        // 底部让开的那一截 (系统区域, 手机上连同底栏) 放进列表里: 列表铺到屏底, 末行滚得出来, 不在底栏上面留一块空白
+        val layoutDirection = LocalLayoutDirection.current
+        val bottom = paddingValues.calculateBottomPadding()
         Column(
             Modifier
                 .fillMaxSize()
                 .wrapContentWidth(align = Alignment.CenterHorizontally)
-                .padding(paddingValues)
+                .padding(
+                    start = paddingValues.calculateStartPadding(layoutDirection),
+                    top = paddingValues.calculateTopPadding(),
+                    end = paddingValues.calculateEndPadding(layoutDirection),
+                )
                 .widthIn(max = 1200.dp),
         ) {
             AniAnimatedVisibility(
@@ -160,7 +171,7 @@ fun MediaCacheDetailsScreen(
                 Surface(
                     Modifier
                         .padding(horizontal = 16.dp)
-                        .padding(vertical = 16.dp),
+                        .padding(top = 16.dp),
                     color = ListItemDefaults.containerColor, // fill gap between items
                 ) {
                     state.details?.let {
@@ -168,6 +179,7 @@ fun MediaCacheDetailsScreen(
                             it,
                             Modifier.fillMaxHeight(),
                             downloader = state.downloader,
+                            contentPadding = PaddingValues(bottom = bottom + 16.dp),
                         )
                     }
                 }

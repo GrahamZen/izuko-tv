@@ -56,6 +56,7 @@ import me.him188.ani.app.domain.player.extension.ExtensionBackgroundTaskScope
 import me.him188.ani.app.domain.player.extension.PlayerExtension
 import me.him188.ani.app.domain.player.extension.PlayerExtensionEvent
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.utils.analytics.Analytics
 import me.him188.ani.utils.analytics.AnalyticsEvent.Companion.EpisodeSwitch
 import me.him188.ani.utils.logging.info
@@ -97,6 +98,8 @@ class EpisodeFetchSelectPlayState(
     private val sharingStarted: SharingStarted = SharingStarted.WhileSubscribed(),
     private val mainDispatcher: CoroutineContext = Dispatchers.Main.immediate,
     private val analyticsContext: AnalyticsContext = object : AnalyticsContext {},
+    /** 换掉建查询会话的那一步 (遥控模式不查数据源, 见 TvRemoteSession); null = 用数据源管理器建 */
+    private val createFetchSession: (suspend (MediaFetchRequest) -> MediaFetchSession)? = null,
 ) {
     interface AnalyticsContext {
         suspend fun isFullscreen(): Boolean? = false
@@ -110,7 +113,7 @@ class EpisodeFetchSelectPlayState(
      * 条目级查询会话, 各集共用: 切集只重建选择器, 不重新查询.
      */
     private val fetchSessions = SubjectMediaFetchSessions(backgroundScope) { request ->
-        mediaSourceManager.createFetchFetchSession(flowOf(request))
+        createFetchSession?.invoke(request) ?: mediaSourceManager.createFetchFetchSession(flowOf(request))
     }
 
     private val _episodeSessionFlow = MutableStateFlow(

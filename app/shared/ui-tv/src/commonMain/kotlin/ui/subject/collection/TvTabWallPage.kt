@@ -9,16 +9,15 @@
 
 package me.him188.ani.app.ui.subject.collection
 
+import me.him188.ani.app.ui.main.tvRailInset
+import me.him188.ani.app.ui.main.tvPageEndPad
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -54,8 +53,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.domain.foundation.LoadError
-import me.him188.ani.app.ui.foundation.TvPageAdjustAction
-import me.him188.ani.app.ui.foundation.TvPageAdjustActions
 import me.him188.ani.app.ui.foundation.TvPageRefreshHandler
 import me.him188.ani.app.ui.foundation.focus.TvFocusTransitAnchor
 import me.him188.ani.app.ui.foundation.focus.TvGridFocusState
@@ -68,11 +65,9 @@ import me.him188.ani.app.ui.foundation.navigation.OnReturnToForeground
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
 import me.him188.ani.app.ui.foundation.session.TvShellBackEffect
 import me.him188.ani.app.ui.foundation.session.TvTouchBackButton
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallTone
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_LOCK_MILLIS
-import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.TvHeroNeighbor
 import me.him188.ani.app.ui.foundation.tv.TvHeroNeighbors
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallToneSource
@@ -87,6 +82,7 @@ import me.him188.ani.app.ui.foundation.tv.rememberTvRailWallSelection
 import me.him188.ani.app.ui.foundation.tv.rememberTvScrollActivityReporter
 import me.him188.ani.app.ui.foundation.tv.tvGridNeighborsOf
 import me.him188.ani.app.ui.foundation.tv.tvPlayKeyShortPress
+import me.him188.ani.app.ui.main.TouchPhoneWallRefreshable
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
 import me.him188.ani.app.ui.main.TvWallScaleEntry
 import me.him188.ani.app.ui.search.LoadErrorCard
@@ -120,7 +116,7 @@ import kotlin.math.roundToInt
  * @param onRefresh 动作面板「刷新本页」
  * @param page 页面名 (日志与回到前台的落点)
  * @param heroNeighborOf hero 媒体给详情页预取邻居用 (见 TvHeroNeighbor); null = 不算邻居
- * @param tabOrder 标签顺序可以排 (长按标签、动作面板)
+ * @param openTabOrder 标签顺序可以排: 长按一个标签时叫它开排序窗口 (焦点落在那个标签上进去), 关掉时报改没改 (onClosed); null = 不能排
  * @param heroLanding hero 态里焦点不落卡的页面 (订阅页: 订阅详情的按钮): 返回本页、海报墙大小改完时先落卡 (hero 跟上那张), 再送到这里
  * @param hideTabsInHero hero 态里标签行跟着卡片墙淡掉 (订阅页的海报顶到了它的位置); 否则只在点开模糊背景时淡掉
  * @param confirmPlays 「海报上按确定」选直接播放时卡片上按确定直接播; false = 恒先进 hero 态 (订阅页)
@@ -148,7 +144,7 @@ internal fun <T, I : Any> TvTabWallPage(
     wallScalePage: TvPosterWallPreviewPage,
     modifier: Modifier = Modifier,
     heroNeighborOf: ((I) -> TvHeroNeighbor)? = null,
-    tabOrder: TvTabWallTabOrder<T>? = null,
+    openTabOrder: ((tab: T, onClosed: (changed: Boolean) -> Unit) -> Unit)? = null,
     heroLanding: (() -> Unit)? = null,
     hideTabsInHero: Boolean = false,
     confirmPlays: Boolean = true,
@@ -461,7 +457,7 @@ internal fun <T, I : Any> TvTabWallPage(
         beforeOpen = { nativeState.capture() },
         refocus = { focusCard(lastFocusedCard.coerceAtLeast(0)) },
     )
-    // 标签顺序: 长按一个标签 (焦点落在那个标签上进去) 或动作面板里的「自定义标签顺序」, 都开盖在本页上的排序窗口.
+    // 标签顺序: 长按一个标签 (焦点落在那个标签上进去) 开盖在本页上的排序窗口.
     // 排完焦点跟着那一格走: 标签是按位置排的节点, 新顺序落到这排标签上之后, 持焦的那个节点上已经是别的格 ——
     // 打开前焦点在标签上的话, 显式交回选中的那个 (聚焦即选中, 长按的那个就是它)
     var tabRefocusPending by remember { mutableStateOf(false) }
@@ -474,11 +470,6 @@ internal fun <T, I : Any> TvTabWallPage(
     val onTabOrderClosed: () -> (changed: Boolean) -> Unit = {
         val tabFocused = focusedTabIndex >= 0
         { changed -> if (changed && tabFocused) tabRefocusPending = true }
-    }
-    if (tabOrder != null) {
-        TvPageAdjustActions(
-            TvPageAdjustAction(Icons.Rounded.SwapHoriz, tabOrder.title) { tabOrder.openFromPanel(onTabOrderClosed()) },
-        )
     }
     // hero 态 (见 TvNativeGridPageState): 卡片上按确定先切到 hero 态, 再按确定才放大进详情页 (从详情页返回仍停在 hero 态); 按返回变回卡片墙.
     // 排在网格返回规则 (回首卡) 之后登记, 优先级更高: hero 态里按返回先回卡片墙. 网格页自己的 (点开途中按返回倒放) 登记在后, 更优先
@@ -628,7 +619,7 @@ internal fun <T, I : Any> TvTabWallPage(
             // 墙不动的 hero 态 (订阅详情) 里点标题、空白处: 同返回
             onHeroDismissTap = { heroBack() },
         )
-        TvTabWallScope(
+        val wall = TvTabWallScope(
             nativeState = nativeState,
             gridFocus = gridFocus,
             wallLayout = wallLayout,
@@ -668,7 +659,9 @@ internal fun <T, I : Any> TvTabWallPage(
                 }
             },
             flipHeroTab = ::flipHeroTab,
-        ).grid()
+        )
+        // 手机上往下拉同「刷新本页」
+        TouchPhoneWallRefreshable(onRefresh = { currentOnRefresh() }, busy = { items.loading }) { wall.grid() }
         TvTabWallEmptyCancel(
             items = items,
             countSaysEmpty = { currentCounts(currentGridTab()) == 0 },
@@ -697,7 +690,7 @@ internal fun <T, I : Any> TvTabWallPage(
 
         // 签栏的回调: 左右移 = 聚焦即选中 (跨 tab 落点解析期间与进页恢复焦点期间不改选中), 确定 = 当场换, 长按去排序窗口,
         // 下键先落能按确定的说明 (订阅页: 自动下载暂停着), 落不上进网格; 第一个签按左进侧边栏
-        tabBar.longClickable = tabOrder != null
+        tabBar.longClickable = openTabOrder != null
         tabBar.hideInHero = hideTabsInHero
         tabBar.callbacks = object : TvTabWallTabRowCallbacks {
             override fun onMoved(index: Int) {
@@ -712,7 +705,7 @@ internal fun <T, I : Any> TvTabWallPage(
 
             override fun onLongClick(index: Int) {
                 val tab = currentTabs.getOrNull(index) ?: return
-                tabOrder?.openFromTab(tab, onTabOrderClosed())
+                openTabOrder?.invoke(tab, onTabOrderClosed())
             }
 
             override fun onDown() {
@@ -734,16 +727,19 @@ internal fun <T, I : Any> TvTabWallPage(
         // 页面从屏幕左缘铺起 (侧边栏盖在上面, 见 TvMainScreenLayout), 左边让开侧边栏
         Column(
             Modifier.fillMaxSize()
-                .padding(start = TvNavigationRailDefaults.CollapsedWidth + TV_COLLECTION_START_PAD, top = TV_COLLECTION_TOP_PAD),
+                .padding(start = tvRailInset() + TV_COLLECTION_START_PAD, top = TV_COLLECTION_TOP_PAD),
         ) {
             // 悬浮标签 (玻璃胶囊浮于卡片上), 靠左: 居中会压住 hero 背景图, 左边的标题上方也会空出一块. 签那一排是原生的 (挂在网格页上,
             // 见上方 tabBar): 这里留一块同高的空, 把位置告诉它
-            Spacer(
+            Box(
                 Modifier.height(TV_COLLECTION_TAB_ROW_HEIGHT).fillMaxWidth().onGloballyPositioned { coordinates ->
                     val position = coordinates.positionInWindow()
                     tabBar.setAnchor(position.x.roundToInt(), position.y.roundToInt())
                 },
-            )
+            ) {
+                // 签画在网格页上的 (安卓原生) 这里是空的; 别的端在这块里画 (见 TvTabWallTabRow.Content)
+                tabBar.Content { 1f - if (hideTabsInHero) nativeState.heroAbove else nativeState.wallFade }
+            }
 
             // 过渡期的隐形焦点驻留点 (条目离开本格时焦点先躲到这里,
             // 机制与摆放位置的讲究见 [TvFocusTransitAnchor]; 与时间表换天共用同一实现).
@@ -763,7 +759,7 @@ internal fun <T, I : Any> TvTabWallPage(
             if (notice != null) {
                 Box(
                     Modifier.onSizeChanged { noticeHeightPx = it.height }
-                        .padding(top = TV_COLLECTION_NOTICE_TOP_GAP, end = TV_PAGE_END_PAD)
+                        .padding(top = TV_COLLECTION_NOTICE_TOP_GAP, end = tvPageEndPad())
                         .graphicsLayer { alpha = 1f - if (hideTabsInHero) nativeState.heroAbove else nativeState.wallFade }
                         .then(
                             if (noticeFocus == null) Modifier else Modifier.onPreviewKeyEvent { event ->
@@ -790,7 +786,7 @@ internal fun <T, I : Any> TvTabWallPage(
                     onRetry = { items.retry() },
                     // 原生网格的顶线按它的高度往下让 (见 tvCollectionWallLayout)
                     Modifier.onSizeChanged { errorCardHeightPx = it.height }
-                        .padding(top = TV_COLLECTION_HERO_TO_GRID_GAP, end = TV_PAGE_END_PAD)
+                        .padding(top = TV_COLLECTION_HERO_TO_GRID_GAP, end = tvPageEndPad())
                         // 请求器挂在卡片容器上, requestFocus 委托给子树第一个焦点目标 (登录/重试按钮);
                         // 按上键显式送回选中 tab (跨层级的方向搜索不可靠)
                         .focusRequester(errorCardFocusRequester)
@@ -888,16 +884,6 @@ internal class TvTabWallListItems<I : Any>(private val list: () -> List<I>?) : T
     override fun peek(index: Int): I? = list()?.getOrNull(index)
     override fun retry() {}
 }
-
-/**
- * 标签顺序可以排 (追番页): 长按一个标签 ([openFromTab], 焦点落在那个标签上进去) 或动作面板里的 [title] 那一项 ([openFromPanel]), 都开排序窗口;
- * 关掉时报改没改 (onClosed): 改了的话焦点交回选中的标签.
- */
-internal class TvTabWallTabOrder<T>(
-    val title: String,
-    val openFromTab: (tab: T, onClosed: (changed: Boolean) -> Unit) -> Unit,
-    val openFromPanel: (onClosed: (changed: Boolean) -> Unit) -> Unit,
-)
 
 /** 数据到了但网格显示的那一格是空的, 目标卡永远不会出现: 取消在途的送焦请求. 单独一个小组合: 送焦状态每次请求变两次, 不让整页跟着重组. */
 @Composable

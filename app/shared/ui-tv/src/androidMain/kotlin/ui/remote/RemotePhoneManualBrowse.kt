@@ -34,6 +34,7 @@ import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
 import me.him188.ani.app.domain.mediasource.web.BlockReason
 import me.him188.ani.app.domain.mediasource.web.BlockedException
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
+import me.him188.ani.app.domain.tvremote.TvRemotePageFields
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.datasources.api.source.BrowseChannel
 import me.him188.ani.datasources.api.source.BrowseEpisode
@@ -255,14 +256,13 @@ internal object RemotePhoneManualBrowse {
 internal object RemotePhonePage {
     private val logger = logger<RemotePhonePage>()
 
-    const val SUBJECT = "pageSubject"
-    const val EPISODE = "pageEpisode"
+    fun episodeId(fields: Map<String, String>): Int? = fields[TvRemotePageFields.EPISODE]?.toIntOrNull()
 
     /** 电视的播放页 [handle] 是不是手机那一页 ([fields] 是请求的表单); 不是时记一行 */
     fun matches(handle: RemotePlayerHandle?, fields: Map<String, String>): Boolean {
         handle ?: return true
-        val subject = fields[SUBJECT]?.toIntOrNull() ?: return true
-        val episode = fields[EPISODE]?.toIntOrNull()
+        val subject = fields[TvRemotePageFields.SUBJECT]?.toIntOrNull() ?: return true
+        val episode = episodeId(fields)
         val ok = handle.vm.subjectId == subject && (episode == null || handle.currentEpisodeId == episode)
         if (!ok) {
             logger.info { "The phone is on subject $subject episode $episode, the TV on ${handle.vm.subjectId} episode ${handle.currentEpisodeId}: refusing" }

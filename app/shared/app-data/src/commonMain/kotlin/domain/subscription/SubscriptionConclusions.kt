@@ -17,7 +17,7 @@ enum class SubscriptionOrigin {
     /** 本机按的、本机改收藏 */
     User,
 
-    /** 同步进来的收藏改动 (记进收藏通知) */
+    /** 你在别的设备上做的: 同步进来的收藏改动 (记进收藏通知)、同步进来的订阅与取消订阅 ([SubscriptionSync]) */
     UserElsewhere,
 
     /** 导入收藏 */

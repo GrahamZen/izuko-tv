@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
@@ -74,7 +75,8 @@ fun SystemBarColorEffect(
     // Set statusBarStyle & navigationBarStyle
     val activity = LocalContext.current.findActivity() as? ComponentActivity
     if (activity != null) {
-        DisposableEffect(activity, isDark) {
+        // 转屏后重设: enableEdgeToEdge 在配置变化时会按它第一次收到的样式 (跟随系统深浅色) 重放, 盖掉这里设的图标颜色
+        DisposableEffect(activity, isDark, LocalConfiguration.current) {
             if (isDark) {
                 activity.enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

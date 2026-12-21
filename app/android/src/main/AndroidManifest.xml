@@ -27,6 +27,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 安卓 17 起连局域网要的权限: 手机连电视、在局域网里找电视 (见 AndroidLocalNetworkAccess); 更早的系统没有这一项, 忽略 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <queries>
         <intent>

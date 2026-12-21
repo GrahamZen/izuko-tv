@@ -137,13 +137,13 @@ object AniThemeDefaults {
         @Composable get() = MaterialTheme.colorScheme.surfaceContainerLowest
 
     /**
-     * 沉浸式外壳的全屏背景色 (外壳统一背景与侧边栏展开面板底色共用, 两处必须一致):
-     * 深色主题用页面背景色 [pageContentBackgroundColor]; 浅色主题用 surface, 带主题色而非死白.
+     * 沉浸式外壳的全屏背景色 (外壳统一背景、侧边栏展开面板、启动页, 以及外壳里页面自己铺的不透明顶栏共用, 必须一致):
+     * 深色主题用页面背景色 [pageContentBackgroundColor]; 浅色主题用这一处的浅色页面底 ([LocalAniSurfacePalette]: 电视与平板 [AniSurfacePalette.TvLightPage], 手机白)。
      */
     val shellBackgroundColor: Color
         @Composable get() {
             val surface = MaterialTheme.colorScheme.surface
-            return if (surface.luminance() < 0.5f) pageContentBackgroundColor else surface
+            return if (surface.luminance() < 0.5f) pageContentBackgroundColor else LocalAniSurfacePalette.current.light.page ?: pageContentBackgroundColor
         }
 
     /**

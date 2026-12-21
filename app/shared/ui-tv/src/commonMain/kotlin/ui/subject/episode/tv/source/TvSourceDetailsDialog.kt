@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.subject.episode.tv.source
 
+import me.him188.ani.app.ui.foundation.isAutoRepeat
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -222,7 +223,7 @@ internal fun TvDetailsBody(
             when (event.key) {
                 // 这一层只有底下一排能聚焦, 上下本来没有去处
                 Key.DirectionUp, Key.DirectionDown -> {
-                    if (event.type == KeyEventType.KeyDown) onNavigate(if (event.key == Key.DirectionUp) -1 else 1, event.nativeKeyEvent.repeatCount > 0)
+                    if (event.type == KeyEventType.KeyDown) onNavigate(if (event.key == Key.DirectionUp) -1 else 1, event.isAutoRepeat == true)
                     true
                 }
 

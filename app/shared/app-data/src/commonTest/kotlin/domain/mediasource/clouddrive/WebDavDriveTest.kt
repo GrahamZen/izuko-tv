@@ -19,7 +19,9 @@ import io.ktor.http.decodeURLPart
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.headersOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import me.him188.ani.app.data.models.preference.CloudDriveAccount
@@ -291,7 +293,8 @@ private class FakeWebDav(private val username: String, private val password: Str
     private val folders = HashMap<String, Folder>()
 
     /** 列过的文件夹 (解码后的路径), 按顺序. */
-    val listed = mutableListOf<String>()
+    val listed: List<String> get() = listedPaths.value
+    private val listedPaths = MutableStateFlow(emptyList<String>()) // 几个请求会同时来
 
     fun folder(path: String, dirs: List<String> = emptyList(), files: List<String> = emptyList()) {
         folders[path] = Folder(dirs, files)
@@ -301,7 +304,8 @@ private class FakeWebDav(private val username: String, private val password: Str
     val contents = HashMap<String, ByteArray>()
 
     /** `GET` 过的文件 (解码后的路径), 按顺序. */
-    val read = mutableListOf<String>()
+    val read: List<String> get() = readPaths.value
+    private val readPaths = MutableStateFlow(emptyList<String>())
 
     fun respond(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
         if (request.headers[HttpHeaders.Authorization] != WebDav.basicAuthorization(username, password)) {
@@ -312,7 +316,7 @@ private class FakeWebDav(private val username: String, private val password: Str
         check(request.method.value == "PROPFIND") { "unexpected ${request.method.value} ${request.url}" }
         check(request.headers["Depth"] == "1")
         val folder = folders[path] ?: return scope.respond("", HttpStatusCode.NotFound)
-        listed += path
+        listedPaths.update { it + path }
         val body = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">""")
             append(response(path, dir = true))
@@ -324,7 +328,7 @@ private class FakeWebDav(private val username: String, private val password: Str
     }
 
     private fun get(scope: MockRequestHandleScope, request: HttpRequestData, path: String): HttpResponseData {
-        read += path
+        readPaths.update { it + path }
         val body = contents[path] ?: return scope.respond("", HttpStatusCode.NotFound)
         val range = request.headers[HttpHeaders.Range]?.removePrefix("bytes=")?.split('-')
             ?: return scope.respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, body.size.toString()))

@@ -52,7 +52,7 @@ object AndroidSystemNotifier : SystemNotifier {
     private const val CHANNEL_ID = "notices"
 
     /** 一条通知在系统里是 (tag = [SystemNotification.id], id = 这个数) */
-    private const val NOTIFICATION_ID = 1
+    internal const val NOTIFICATION_ID = 1
 
     private const val EXTRA_PAYLOAD = "izuko.notice.payload"
     private const val EXTRA_TOKEN = "izuko.notice.token"
@@ -60,6 +60,7 @@ object AndroidSystemNotifier : SystemNotifier {
     private const val PREFS = "system_notices"
     private const val KEY_ASKED = "permission_asked"
     private const val KEY_HANDLED = "handled_tokens"
+    private const val KEY_CHANNEL_NAME = "channel_name"
     private const val MAX_HANDLED = 20
 
     private const val INACTIVE_DELAY = 700L
@@ -123,7 +124,7 @@ object AndroidSystemNotifier : SystemNotifier {
         )
     }
 
-    /** 建 (或改名) 通知渠道: 每次进程起来都建一次, 名字跟着应用语言. */
+    /** 建 (或改名) 通知渠道: 每次进程起来都建一次, 名字跟着应用语言; 名字记下来, 闹钟拉起的进程里渠道没了时照它补建 (见 [ensureChannel]). */
     fun createChannel(name: String) {
         val context = app ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -132,6 +133,7 @@ object AndroidSystemNotifier : SystemNotifier {
             enableVibration(false)
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CHANNEL_NAME, name).apply()
     }
 
     override suspend fun authorization(): SystemNotificationAuthorization {
@@ -162,7 +164,28 @@ object AndroidSystemNotifier : SystemNotifier {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     override fun post(notification: SystemNotification) {
-        val context = app ?: return
+        post(app ?: return, notification, tag = notification.id)
+    }
+
+    /** 渠道还没建 (闹钟拉起的进程没走过界面的启动): 照上次建时的名字补建. */
+    internal fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val name = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHANNEL_NAME, null) ?: context.applicationInfo.loadLabel(context.packageManager).toString()
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+            },
+        )
+    }
+
+    /**
+     * 发一条, 在系统里是 ([tag], [NOTIFICATION_ID]): 同一个 [tag] 的替换旧的. [extras] 放进通知本身 (系统通知列表里读得回来, 见 AndroidSystemNotificationSchedule).
+     * 点开拉起启动页, 带着 [SystemNotification.payload] (见 [handleIntent]).
+     */
+    internal fun post(context: Context, notification: SystemNotification, tag: String, extras: Bundle? = null) {
         val packages = context.packageManager
         val launch = (packages.getLaunchIntentForPackage(context.packageName) ?: packages.getLeanbackLaunchIntentForPackage(context.packageName))
             ?: return logger.warn { "No launch intent to open system notification ${notification.id}" }
@@ -187,7 +210,8 @@ object AndroidSystemNotifier : SystemNotifier {
             .setWhen(System.currentTimeMillis())
         notification.body?.let { body -> builder.setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)) }
         notification.group?.let { builder.setGroup(it) }
-        runCatching { context.getSystemService(NotificationManager::class.java).notify(notification.id, NOTIFICATION_ID, builder.build()) }
+        extras?.let { builder.addExtras(it) }
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(tag, NOTIFICATION_ID, builder.build()) }
             .onFailure { logger.warn(it) { "Failed to post system notification ${notification.id}" } }
     }
 

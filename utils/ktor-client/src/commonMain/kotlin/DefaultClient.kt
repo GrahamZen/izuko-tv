@@ -84,6 +84,7 @@ fun createDefaultHttpClient(
         }
     }
     install(HttpCookies)
+    install(LocalNetworkGatePlugin) // 安卓 17 起连局域网要先有「本地网络」权限, 见 LocalNetworkGate
     install(HttpTimeout) {
         requestTimeoutMillis = 300_000
         connectTimeoutMillis = 30_000

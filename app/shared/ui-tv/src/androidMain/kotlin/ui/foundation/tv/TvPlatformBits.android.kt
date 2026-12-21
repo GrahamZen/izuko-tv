@@ -33,3 +33,5 @@ internal actual fun tvLanguageDisplayName(language: String, uiLanguageTag: Strin
 internal actual fun tvPreloadTitleLogo(sketch: Sketch, context: PlatformContext, url: String, widthPx: Int, heightPx: Int) {
     TvNativeImages.preloadLogo(sketch, context, url, widthPx, heightPx, transformation = null)
 }
+
+internal actual val tvWebConsoleAvailable: Boolean = true

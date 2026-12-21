@@ -85,9 +85,12 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusSelectableSurface
@@ -130,6 +133,8 @@ internal fun TvNoticeDialog(
     onSelectTab: (id: String, intoList: Boolean, focusKey: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // 手机上是整页, 见 TouchPhoneNoticePage.kt
+    if (isTouchPhone()) return TouchPhoneNoticePage(items, state, tabs, onAction, onRead, onSelectTab, onDismiss)
     val refresh = rememberTvNoticeRefresh()
     AniCenteredPanelDialog(
         onDismissRequest = onDismiss,
@@ -138,8 +143,8 @@ internal fun TvNoticeDialog(
         heightFraction = null,
         maxWidth = TV_NOTICE_DIALOG_MAX_WIDTH,
     ) {
-        // 安卓 (电视与平板) 上是原生视图; Compose 画法 TvNoticeDialogBody 照同一份数据画, 给没有原生视图的平台 (见 TvPlatformNotices)
-        TvNoticePlatformBody(items, state, tabs, onAction, onRead, onSelectTab, refreshUi = { rememberTvNoticeRefreshUi() }, onRefresh = refresh)
+        // 安卓 (电视与平板) 上是原生视图, iOS 上是 Compose 画法 TvNoticeDialogBody, 照同一份数据画 (见 TvPlatformNotices)
+        TvNoticePlatformBody(items, state, tabs, onAction, onRead, onSelectTab, onDismiss, refreshUi = { rememberTvNoticeRefreshUi() }, onRefresh = refresh)
     }
 }
 
@@ -397,6 +402,7 @@ internal fun rememberTvNoticeColumnItems(items: List<TvShownNotice>, state: TvNo
                 actions = item.actions,
                 blocks = (detail?.body ?: listOfNotNull(item.summary).map { TvNoticeParagraph(it) }) + listOfNotNull(detail?.qr),
                 cover = item.cover?.imageFor(nsfw),
+                tint = item.kind.category.tint,
             )
         }
     }
@@ -456,7 +462,7 @@ internal class TvNoticeColumnsFocus {
 }
 
 /**
- * 左边列表、右栏说明与操作的两栏 (通知弹窗里每个签都是它). 两栏一样高, 高固定 (焦点换一行时弹窗不变高变矮).
+ * 左边列表、右栏说明与操作的两栏 (电视与平板上通知弹窗里每个签都是它; 手机上是整页, 见 TouchPhoneNoticePage). 两栏一样高, 高固定 (焦点换一行时弹窗不变高变矮).
  * 右栏写焦点所在那一行 ([TvNoticeColumnItem]): 签与时间、大标题、[TvNoticeColumnItem.subject]、正文 (放不下时自己滚)、操作与最后一行按键提示.
  *
  * - 操作都画成按钮 (只有一个也画): 列表里按确定键是选中、进右栏, 在按钮上才做 ([onAction]); 行本身就是一件事的 ([TvNoticeColumnItem.rowAction]) 直接做.
@@ -525,6 +531,7 @@ internal fun TvNoticeColumns(
     val bodyScrollable = remember { booleanArrayOf(false) }
     fun canEnterBody(item: TvNoticeColumnItem) = !touch && item.actions.isEmpty() && item.rowAction == null && bodyScrollable[0]
     val scrollState = rememberScrollState()
+    TouchPhoneStatusBarScrollToTop(scrollState)
     val activeIndex = items.indexOfFirst { it.key == activeKey }
     val active = items.getOrNull(activeIndex)
     val lastIndex = remember { intArrayOf(0) }
@@ -737,6 +744,7 @@ private fun TvNoticePane(
     val actions = item.actions
     // 停在末尾的: 从最大值起, 第一次量出正文高时就落在末尾 (ScrollState 量出最大值时把超出的收回去), 第一帧就到位, 不先在顶上画一帧
     val bodyScroll = rememberScrollState(if (bodyStartsAtEnd) Int.MAX_VALUE else 0)
+    TouchPhoneStatusBarScrollToTop(bodyScroll)
     var bodyHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     // 翻页: 一下翻正文可见高度的 [TV_NOTICE_PAGE_FRACTION]; 连按时接着上一下的目标往下算, 不从动画半路算
@@ -765,22 +773,24 @@ private fun TvNoticePane(
                 )
             }
         }
-        Text(
-            item.title,
-            Modifier.padding(top = 8.dp),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        item.subject?.let {
+        AniSelectionContainer(Modifier.padding(top = 8.dp)) {
             Text(
-                it,
-                Modifier.padding(top = 2.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                item.title,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        item.subject?.let {
+            AniSelectionContainer(Modifier.padding(top = 2.dp)) {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Column(
             Modifier
@@ -873,15 +883,17 @@ internal fun TvNoticeParagraphText(paragraph: TvNoticeParagraph, touch: Boolean)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             paragraph.title?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AniSelectionContainer { Text(it, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
-            Text(
-                paragraph.text,
-                style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                color = color,
-                maxLines = maxLines,
-                overflow = overflow,
-            )
+            AniSelectionContainer {
+                Text(
+                    paragraph.text,
+                    style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                    color = color,
+                    maxLines = maxLines,
+                    overflow = overflow,
+                )
+            }
         }
     }
 }
@@ -963,7 +975,7 @@ internal fun TvNoticeBlocks(blocks: List<TvNoticeBlock>, touch: Boolean) {
             is TvNoticeParagraph -> TvNoticeParagraphText(block, touch)
             is TvNoticeMessage -> TvNoticeMessageBubble(block)
             is TvNoticeCard -> TvNoticeCardBlock(block)
-            is TvNoticeQr -> TvNoticeQrBlock(block, touch)
+            is TvNoticeQr -> if (tvNoticeHasConsole || !block.console) TvNoticeQrBlock(block, touch)
         }
     }
 }
@@ -987,7 +999,7 @@ private fun TvNoticeMessageBubble(message: TvNoticeMessage) {
                 Text(message.meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 if (message.fresh) Box(Modifier.size(TV_NOTICE_DOT_SIZE).background(MaterialTheme.colorScheme.error, CircleShape))
             }
-            message.text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            message.text?.let { AniSelectionContainer { Text(it, style = MaterialTheme.typography.bodyMedium) } }
         }
     }
 }
@@ -1007,7 +1019,7 @@ private fun TvNoticeCardBlock(card: TvNoticeCard) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(card.icon, contentDescription = null, Modifier.size(22.dp), tint = scheme.primary)
             Column(Modifier.weight(1f)) {
-                Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AniSelectionContainer { Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 card.status?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = card.statusTone.statusColor(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

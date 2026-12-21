@@ -72,6 +72,7 @@ import me.him188.ani.app.ui.foundation.LocalEpisodeProgressSettings
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.LocalSubjectAppearanceSettings
 import me.him188.ani.app.ui.foundation.LocalUiScaleApplier
+import me.him188.ani.app.ui.foundation.LocalWindowDensity
 import me.him188.ani.app.ui.foundation.NoopUiScaleApplier
 import me.him188.ani.app.ui.foundation.TrackAniDisplayTier
 import me.him188.ani.app.ui.foundation.UiScaleApplier
@@ -251,6 +252,7 @@ fun AniApp(
         LocalPlatformFontFamily provides rememberPlatformFontFamily(appState.platformFont),
         LocalActiveInputSource provides remember { ActiveInputSourceState() },
         LocalAniUiBehavior provides uiBehavior,
+        LocalWindowDensity provides systemDensity,
         LocalDensity provides scaledDensity,
         LocalUiScaleApplier provides uiScaleApplier,
     ) {

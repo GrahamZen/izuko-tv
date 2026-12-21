@@ -63,9 +63,11 @@ import me.him188.ani.app.domain.media.selector.MediaSelector
 import me.him188.ani.app.ui.download.rejectionText
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBarPadding
+import me.him188.ani.app.ui.foundation.widgets.AniBottomSheetDefaults
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniButton
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_management_episode_label
 import me.him188.ani.app.ui.lang.cache_subject_cache
@@ -213,6 +215,7 @@ private fun DownloadRequestSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = AniBottomSheetDefaults.sheetMaxWidth(), // 手机的排法上满宽
         modifier = Modifier.desktopTitleBarPadding().statusBarsPadding(),
         contentWindowInsets = { BottomSheetDefaults.windowInsets.add(WindowInsets.desktopTitleBar()) },
     ) {
@@ -400,7 +403,7 @@ internal fun DownloadEpisodePicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, Modifier.testTag(DownloadEpisodePickerTestTags.BACK)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Lang.downloads_episode_picker_back))
+                Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), stringResource(Lang.downloads_episode_picker_back))
             }
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(stringResource(Lang.downloads_episode_picker_title), style = MaterialTheme.typography.titleLarge)

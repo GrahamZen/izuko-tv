@@ -93,17 +93,15 @@ class ViewAllGalleryTest {
     }
 
     @Test
-    fun `tablet poster gallery lifts the tapped poster instead of drawing a ring`() = runAniComposeUiTest {
+    fun `tablet poster gallery opens the tapped poster without enlarging it`() = runAniComposeUiTest {
         var clicked = -1
         setContent { PosterGallery(touch = true, onClick = { clicked = it }) }
         val before = onNodeWithText("Show A", useUnmergedTree = true).getBoundsInRoot()
-        // 平板上点一下: 先把焦点拿过来 (海报抬起、番名往下让开), 再照常点击
+        // 平板上点一下焦点就跟过来, 但不画聚焦: 海报不放大, 番名不动 (不然长按的预览从原样抬起时, 底下还有一张放大的)
         onNodeWithText("Show A").performClick()
         runOnIdle { assertEquals(0, clicked) }
         val after = onNodeWithText("Show A", useUnmergedTree = true).getBoundsInRoot()
-        assertTrue(after.top > before.top, "title should move down below the lifted poster: $before -> $after")
-        // 没聚焦的那张不动
-        onNodeWithText("Show B").assertExists()
+        assertEquals(before, after)
     }
 
     @Test

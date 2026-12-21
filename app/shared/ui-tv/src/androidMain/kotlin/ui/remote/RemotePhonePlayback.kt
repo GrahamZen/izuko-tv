@@ -100,21 +100,13 @@ internal object RemotePhonePlayback {
     fun sources(handle: RemotePlayerHandle?, request: LanHttpRequest): JsonObject {
         handle ?: return buildJsonObject { put("available", false) }
         val presentation = handle.presentation
-        val body = TvRemoteSourcesCodec.encode(
+        return handle.sourcesCache.response(
+            knownVersion = request.queryMap()["v"],
             candidates = presentation?.filteredCandidates.orEmpty(),
             selected = presentation?.selected ?: handle.vm.loadedMedia.value,
             sources = handle.page?.mediaSourceResultListPresentation?.list.orEmpty(),
             fullSearch = handle.vm.fullMediaSearch.value,
         )
-        val version = body.toString().hashCode().toString()
-        return if (request.queryMap()["v"] == version) {
-            buildJsonObject {
-                put("v", version)
-                put("same", true)
-            }
-        } else {
-            JsonObject(body + ("v" to JsonPrimitive(version)))
-        }
     }
 
     /** 重试 / 接着查某一个数据源 (`id` = 实例 id), 同电视选源面板上那一下. */

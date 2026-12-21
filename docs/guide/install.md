@@ -6,11 +6,21 @@
 
 - **第一次装**：下载[安装助手](https://github.com/GrahamZen/izuko-tv/releases/download/installer/install-izuko.apk)（`install-izuko.apk`，约 200 KB，Android 4.4 及以上都能装），装到电视或电视盒子上打开，先选装正式版还是测试版。它按电视的系统版本和架构挑安装包，挑最快的线路下载（慢了自动换，也能手动换）、校验后装上 Izuko TV；装不上时说明原因，并列出反馈问题要用的设备信息。电视下载慢或连不上时，点「用手机传安装包」，手机连同一个 Wi-Fi 扫码，由手机下载后直接传给电视。
 - **更新**：有新版本时首页会提示，在「设置 → 软件更新」里可以直接更新；也可以在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载新版覆盖安装。
-- **自己选安装包**：在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载 APK，电视和平板装同一个包。默认下 `universal`（包含全部架构）；确切知道设备系统架构的，可以直接下对应的分架构包，体积更小。
+- **自己选安装包**：在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载 APK，电视、安卓平板和安卓手机装同一个包。默认下 `universal`（包含全部架构）；确切知道设备系统架构的，可以直接下对应的分架构包，体积更小。
 - **装不上**：个别盒子会拒装 `universal`（如腾讯极光盒子 7S），这时改下 `armeabi-v7a`，还不行再试 `arm64-v8a`。设备信息里显示 64 位，不代表能装 64 位的包：不少电视和盒子的系统是 32 位的，装 `arm64-v8a` 会失败。
 - **系统要求**：Android 8.1 及以上。Android 7.1 请下文件名带 `legacy` 的兼容包（同样优先选 `legacy-universal`），7.1 上应用退到后台后 BT 下载可能被系统停掉。Android 10 及以下测试得较少，遇到问题欢迎反馈。
 
-界面按大屏设计，安卓手机能装，但没有专门适配。iPad 版还没有发布。手机、电脑（Windows、macOS、Linux）和 iOS 设备请使用[上游 Animeko](https://github.com/open-ani/animeko)。
+电脑（Windows、macOS、Linux）请使用[上游 Animeko](https://github.com/open-ani/animeko)。
+
+## iPhone 和 iPad
+
+iPhone 和 iPad 用同一个 `ios.ipa`，需要 iOS / iPadOS 16 及以上。它没有上架 App Store，也没有签名，要用自己的 Apple ID 签名后安装：
+
+1. 在 [Releases](https://github.com/GrahamZen/izuko-tv/releases) 下载文件名以 `ios.ipa` 结尾的文件
+2. 用 AltStore、SideStore、Sideloadly 这类工具签名并安装
+3. 第一次打开前，在系统的「设置 → 通用 → VPN 与设备管理」里信任自己的 Apple ID；iOS 16 及以上还要打开「隐私与安全性 → 开发者模式」
+
+用免费 Apple ID 签名的应用 7 天后打不开，重新签名安装即可，数据还在。有新版本时应用里会提示，下载新的 IPA 用同一个 Apple ID 覆盖安装；先删掉再装会清空本地数据。
 
 ## 装不上怎么办
 

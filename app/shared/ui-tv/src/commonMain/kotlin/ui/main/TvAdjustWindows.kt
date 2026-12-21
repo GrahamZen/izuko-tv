@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.data.models.preference.TvPlayerChromeItem
@@ -38,7 +39,12 @@ import me.him188.ani.app.ui.foundation.TvPageAdjustAction
 import me.him188.ani.app.ui.foundation.TvPageAdjustActions
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
+import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
+import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.TvTouchDialogSystemBars
+import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_wall_scale_title
 import me.him188.ani.app.ui.remote.TvRemoteControl
@@ -49,7 +55,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 页面里的「调整」入口打开的编辑页, 做成**盖在页面上的全屏窗口** (独立 Dialog), 不走导航.
  *
- * 入口: 追番页长按分类标签、三页 (探索 / 追番 / 搜索结果) 动作面板里的「海报墙大小」与追番页的「自定义标签顺序」、播放器控制层长按按钮.
+ * 入口: 追番页与订阅页长按分类标签、三页 (探索 / 追番 / 搜索结果) 动作面板里的「海报墙大小」、播放器控制层长按按钮.
  * 这几页 (骨架假页面 / 标签行 / 不播放的播放器) 只从这些入口进. 不做成导航页: 导航换页时底下的页面移出组合, 返回要整页重建 (索尼上
  * 约 0.7 秒, 低配电视更久); 窗口关掉只是把它撤走, 底下的页面一直活着, 没改就什么都不用重画. 编辑页里只改草稿、离开时才写设置, 窗口开着
  * 期间底下的页面也不跟着动.
@@ -83,7 +89,7 @@ sealed interface TvAdjustWindow {
      * 追番页标签顺序; [focused] = 进页焦点落在哪个分类 (长按它进来的; 不拿起). [onClosed] 带着改没改.
      */
     class TabOrder(
-        val focused: UnifiedCollectionType?,
+        val focused: UnifiedCollectionType,
         val onClosed: (changed: Boolean) -> Unit = {},
     ) : TvAdjustWindow
 
@@ -99,7 +105,7 @@ sealed interface TvAdjustWindow {
 
 /** 订阅页标签顺序 (订阅页的几格只在本模块里认, 窗口也只在本模块里开); [focused] = 进页焦点落在哪一格 (长按它进来的; 不拿起). [onClosed] 带着改没改. */
 internal class TvSubscribeTabOrderWindow(
-    val focused: TvSubscribeTab?,
+    val focused: TvSubscribeTab,
     val onClosed: (changed: Boolean) -> Unit = {},
 ) : TvAdjustWindow
 
@@ -114,15 +120,33 @@ fun TvAdjustWindowHost(windows: TvAdjustWindows) {
     val window = windows.current ?: return
     // Web 控制台把电视带去别的页面 (搜索 / 播放 / 打开详情): 窗口是独立的, 页面换了它还挡在上面, 自己撤掉 (草稿照样写, 见各编辑页)
     LaunchedEffect(windows) { TvRemoteControl.remoteNavigations.collect { windows.dismiss() } }
+    val touch = LocalTvTouchInputEnabled.current
+    // 弹窗那一层照窗口自己的缩放排 (iOS 上不含界面缩放, 见 LocalWindowDensity), 编辑页要与底下的真页面一样大: 照页面的来
+    val pageDensity = LocalDensity.current
     Dialog(
         onDismissRequest = {},
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false),
+        // 触屏上有系统栏: 窗口铺到它们底下, 同底下的页面一样满屏 (不然顶上、底下各露出一条底下的页面)
+        properties = if (touch) {
+            PlatformDialogProperties(
+                usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false,
+                decorFitsSystemWindows = false, usePlatformInsets = false,
+            )
+        } else {
+            DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)
+        },
     ) {
         DialogWindowDimAmount(0f)
+        if (touch) TvTouchDialogSystemBars()
+        // iOS 右滑不穿到底下的页面: 标签顺序、海报墙大小自己接 (同「完成」), 别的编辑页不认 (见 PlatformBackGesture)
+        PlatformBackGestureHandler {}
         // 长按开出来的 (标签 / 播放器按钮): 那次按住剩下的连发与抬起转投到本窗口, 落在编辑页里就是"刚拿起就放下了".
         // 内容色同主壳 (MainScreen 的沉浸式外壳给页面的是 onSurface): 窗口在主壳外面, 不给的话假页面里取内容色的字 (hero 信息行、组标题) 是黑的
-        Box(Modifier.fillMaxSize().consumeHeldConfirmKey()) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        // 不超过窗口: iOS 转屏那一下弹窗拿到不限的约束 (见 windowSizeCap)
+        Box(Modifier.windowSizeCap().fillMaxSize().consumeHeldConfirmKey()) {
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                LocalDensity provides pageDensity,
+            ) {
                 key(window) {
                     // 编辑页在写入之前报出要写的值, 离开时连同改没改一起交给打开它的那一页
                     var committed by remember { mutableStateOf<Any?>(null) }

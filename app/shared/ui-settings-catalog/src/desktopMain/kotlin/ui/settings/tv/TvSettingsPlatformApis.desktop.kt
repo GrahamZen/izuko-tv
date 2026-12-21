@@ -17,7 +17,7 @@ import java.awt.Desktop
 import java.awt.EventQueue
 import java.net.URI
 
-// 桌面不用这份清单 (只有编译与测试), 给最简单的做法.
+// 电脑版用这份清单的触屏版; 还没接的系统功能给「不支持」(用到它的项不显示).
 
 internal actual fun appLanguageTag(context: Context): String? = null
 
@@ -48,3 +48,17 @@ internal actual fun currentLogFileExists(context: Context): Boolean = false
 internal actual fun LogExport(onDone: () -> Unit) {
     LaunchedEffect(Unit) { onDone() }
 }
+
+// 电脑版: 有 BT 引擎; 关窗口退出, 没有返回键; 播放器没有声音直通与隧道播放; 鼠标与快捷键是固定的 (没有长按、双击可选);
+// 离开窗口不进小窗; 播放按标签各自留着; 点卡片做什么是固定的
+internal actual val platformSettingsCapabilities: TvSettingsCapabilities = TvSettingsCapabilities(
+    torrent = true,
+    appExit = false,
+    audioOutput = false,
+    holdFastForward = false,
+    doubleTap = false,
+    backgroundBehavior = false,
+    retainPlaybackSession = false,
+    posterConfirm = false,
+    videoEnhancement = TvVideoEnhancementSupport.Risky,
+)

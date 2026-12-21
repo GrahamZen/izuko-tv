@@ -72,6 +72,10 @@ kotlin {
         api(libs.compose.material3.adaptive.core)
         // 电视原生页面往 ImageView 里加载图片 (TvNativeImages)
         implementation(libs.sketch.view.core)
+        // 手机扫电视控制台的码 (QrCodeScanner.android)
+        implementation(libs.androidx.camera.camera2)
+        implementation(libs.androidx.camera.lifecycle)
+        implementation(libs.androidx.camera.view)
         // Preview only
     }
     sourceSets.getByName("jvmMain").dependencies {

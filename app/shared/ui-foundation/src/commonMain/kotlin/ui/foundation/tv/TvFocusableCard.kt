@@ -40,8 +40,7 @@ import me.him188.ani.app.ui.foundation.ifThen
  *    半透明高亮, 压在封面图上几乎分辨不出是哪张卡拿了焦点 (遥控器每按一下都要找焦点在哪);
  *    两者叠加则是两层特效. 按压反馈由 indication 负责的部分不受影响.
  *  - **焦点驱动跑在触摸屏上 (平板, [LocalTvTouchInputEnabled])**: 点即聚焦照旧, 但不画描边、不留文字内缩、
- *    不按圆角裁 (这里没有涟漪要裁) —— 平板上卡片聚焦是封面整张抬起 (见 [tvFocusLift]), 由卡片挂在自己的封面上,
- *    抬起的封面与投影要伸出卡片的边.
+ *    不按圆角裁 (这里没有涟漪要裁).
  *  - **触摸/指针**: 原样保留涟漪, 不画描边, 不留文字内缩.
  *
  * ## 用法
@@ -72,7 +71,7 @@ fun Modifier.tvFocusableCard(
     return this
         // 描边必须在 clip 之前, 否则被卡片自己的圆角裁掉一半
         .tvFocusRing(cornerRadius, enabled = ring)
-        // 焦点驱动的平板上不裁: 没有涟漪, 抬起的封面与投影要伸出卡片 (见类注释)
+        // 焦点驱动的平板上不裁: 没有涟漪 (见类注释)
         .ifThen(!focusDriven || ring) { clip(RoundedCornerShape(cornerRadius)) }
         // 点即聚焦只给焦点驱动的电视界面; 触屏上照上游写法的页面点一下就打开 (同上游)
         .ifThen(focusDriven) { tvTouchFocusOnTap() }

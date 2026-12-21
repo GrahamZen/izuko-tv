@@ -21,6 +21,9 @@ internal expect fun appLanguageTag(context: Context): String?
 /** 把应用语言换成 [tag] (空 = 跟随系统); 跟现在一样时不动. */
 internal expect fun setAppLanguage(context: Context, tag: String)
 
+/** 这一端做得到的事 (见 [TvSettingsCapabilities]). */
+internal expect val platformSettingsCapabilities: TvSettingsCapabilities
+
 /** 设备有没有触摸屏 (平板 / 手机为 true, 电视为 false). */
 internal expect fun hasTouchscreen(context: Context): Boolean
 

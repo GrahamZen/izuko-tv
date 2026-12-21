@@ -68,6 +68,9 @@ interface PlayerScreenshotCapturer {
      * 不抛出异常: 任何失败都以 [PlayerScreenshotResult.Failure] 返回.
      */
     suspend fun capture(player: MediampPlayer, fileName: String): PlayerScreenshotResult
+
+    /** 把别处截好的 [image] (遥控着的电视的画面) 保存为 [fileName], 权限与失败同 [capture]. 这台设备自己截不了图的也能存. */
+    suspend fun save(image: ImageBitmap, fileName: String): PlayerScreenshotResult
 }
 
 /** 当前平台的截图器. */

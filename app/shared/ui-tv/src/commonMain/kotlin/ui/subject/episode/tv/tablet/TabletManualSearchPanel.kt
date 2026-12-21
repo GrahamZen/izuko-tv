@@ -98,6 +98,7 @@ import me.him188.ani.app.ui.mediaselect.manual.ManualLoadState
 import me.him188.ani.app.ui.subject.details.layout.TV_PAD_EPISODE_NUMBER_MIN_WIDTH
 import me.him188.ani.app.ui.subject.details.sections.focusEpisodeCardColors
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
+import me.him188.ani.app.ui.subject.episode.tv.remote.rememberTvRemoteManualBrowse
 import me.him188.ani.datasources.api.source.BrowseChannel
 import me.him188.ani.datasources.api.source.BrowseSubject
 import org.jetbrains.compose.resources.stringResource
@@ -112,7 +113,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun TabletManualSearchPanel(vm: EpisodeViewModel, tablet: TabletPlayerState) {
-    val manual = vm.manualBrowseState
+    val manual = rememberTvRemoteManualBrowse(vm) ?: vm.manualBrowseState // 遥控模式: 数据源是电视的
     DisposableEffect(manual, tablet) {
         tablet.innerBack = {
             val opened = manual.presentationFlow.value.openedSubject != null

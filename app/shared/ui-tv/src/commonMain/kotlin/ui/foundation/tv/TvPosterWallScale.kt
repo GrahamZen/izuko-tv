@@ -20,9 +20,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.data.models.preference.ThemeSettings
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import kotlin.math.abs
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.tvRailInset
+import me.him188.ani.app.ui.main.tvRailInsetCollapsed
 
 /**
  * 海报墙三页 (探索 / 追番 / 搜索结果) 卡片的缩放系数 ([ThemeSettings.tvPosterWallScale]), 1 = 与其余界面一样大. 在 [TvPosterWallScaled] 里面才不是 1.
@@ -48,9 +50,10 @@ data class TvPosterWallGrid(val columns: Int, val cardWidth: Dp)
 /**
  * 卡片按 [scale] 缩放时 [availableWidth] 宽的卡片区怎么排: 等于卡片的最小宽度与卡片间距都乘上 [scale] 之后照常排 (见 [tvPosterWallColumns] /
  * [tvPosterWallCardWidth]) —— 缩小时一排放得下更多张, 卡片之间的空隙跟着卡片一起缩, 与卡片样式里的间距一致.
+ * [columnsWidth] = 列数照多宽定 (默认同 [availableWidth]), 见 [tvGridPageWallGrid].
  */
-fun Density.tvPosterWallGrid(availableWidth: Dp, scale: Float): TvPosterWallGrid {
-    val columns = tvPosterWallColumns(availableWidth / scale)
+fun Density.tvPosterWallGrid(availableWidth: Dp, scale: Float, columnsWidth: Dp = availableWidth): TvPosterWallGrid {
+    val columns = tvPosterWallColumns(columnsWidth / scale)
     return TvPosterWallGrid(columns, tvPosterWallCardWidth(availableWidth / scale, columns) * scale)
 }
 
@@ -62,7 +65,18 @@ fun Density.tvPosterWallGrid(availableWidth: Dp, scale: Float): TvPosterWallGrid
 fun tvGridPageWallContentWidth(): Dp {
     val width = LocalWindowInfo.current.containerSize.width
     val windowWidth = with(LocalDensity.current) { if (width > 0) width.toDp() else 960.dp }
-    return windowWidth - TvNavigationRailDefaults.CollapsedWidth - TV_GRID_START_BLEED - TV_PAGE_END_PAD
+    return windowWidth - tvRailInset() - TV_GRID_START_BLEED - tvPageEndPad()
+}
+
+/**
+ * 网格页一排几张、卡片多宽: 铺满此刻的内容宽 ([tvGridPageWallContentWidth]), 列数恒照侧边栏收起时的宽定 —— iPad 上展开 / 收起侧边栏时
+ * 一排的张数不变, 卡片跟着过渡连续地缩放 (张数跟着变的话, 过渡走到分界线那一下整面墙重新分行、卡片忽大忽小).
+ */
+@Composable
+internal fun tvGridPageWallGrid(): TvPosterWallGrid {
+    val width = tvGridPageWallContentWidth()
+    val collapsedWidth = width + tvRailInset() - tvRailInsetCollapsed()
+    return with(LocalDensity.current) { tvPosterWallGrid(width, LocalTvPosterWallScale.current, collapsedWidth) }
 }
 
 /**

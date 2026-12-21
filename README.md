@@ -4,7 +4,7 @@
 
 # Izuko TV
 
-**为大屏设计的追番客户端，支持 Android TV / Google TV 和安卓平板**
+**为大屏设计的追番客户端，支持 Android TV / Google TV、平板和手机**
 
 | 首次安装 | 下载 / 更新 | 许可证 | 原项目 |
 |:---:|:---:|:---:|:---:|
@@ -13,7 +13,7 @@
 </div>
 
 > [!NOTE]
-> Izuko TV 是 [Animeko](https://github.com/open-ani/animeko)（by OpenAni and contributors）的**第三方修改版**，依照 [AGPL-3.0](LICENSE.txt) 发布。它为电视、平板这样的大屏重新设计了界面，并直接连接 [Bangumi][Bangumi]，不依赖 Animeko 服务器。
+> Izuko TV 是 [Animeko](https://github.com/open-ani/animeko)（by OpenAni and contributors）的**第三方修改版**，依照 [AGPL-3.0](LICENSE.txt) 发布。它为电视、平板和手机重新设计了界面，并直接连接 [Bangumi][Bangumi]，不依赖 Animeko 服务器。
 > 本项目与 OpenAni 团队**没有隶属关系，也未获其认可**；使用中遇到的问题请在[本仓库](https://github.com/GrahamZen/izuko-tv/issues)反馈，不要打扰上游。
 
 ## 功能
@@ -23,11 +23,12 @@
 - **弹幕**：来自[弹弹play][ddplay]，也可以发送
 - **播放器**：拖动进度时预览画面，长按倍速，片尾自动接下一集；字幕和音轨按语言自动选；BT 资源边下边播，也能提前缓存到本地
 - **找番**：首页按你的收藏推荐，另有新番时间表和按标签、年份的搜索
-- **手机操作**：扫电视上的二维码打开 Web 控制台，不用装应用，在手机上打字搜索、登录、控制播放、管理缓存和设置，也能在手机上跟着电视同步播放
+- **手机控制台**：扫电视上的二维码打开 Web 控制台，不用装应用，在手机上打字搜索、登录、控制播放、管理缓存和设置，也能在手机上跟着电视同步播放
 - **多用户**：家里每人一份收藏、进度和 Bangumi 登录，开机选人；不想登录也能用本地用户，收藏只存在电视上，以后可以导入 Bangumi
 - **换电视**：新电视经局域网把旧电视的用户、设置和数据源一次搬过来；设置也能导出成文件备份
 - **系统集成**：主屏幕频道、屏保、应用内更新
-- **平板**：同一个安装包装在安卓平板上是触屏界面，点、滑、长按操作；播放页左边看视频，右边看评论、选集和推荐，也能全屏、进小窗；想用遥控器时在「设置 → 界面 → 界面模式」换回电视界面
+- **平板**：安卓平板和 iPad 上是触屏界面，点、滑、长按操作；播放页左边看视频，右边看评论、选集和推荐，也能全屏、进小窗；安卓平板想用遥控器时在「设置 → 界面 → 界面模式」换回电视界面
+- **手机**：安卓手机和 iPhone 上是竖屏界面；连上电视后可以把视频放到电视上、当遥控器用，播放记录和订阅两边同步
 
 ## 界面预览
 
@@ -49,9 +50,10 @@ https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec
 
 - **第一次装**：下载[安装助手](https://github.com/GrahamZen/izuko-tv/releases/download/installer/install-izuko.apk)（`install-izuko.apk`），装到电视或电视盒子上打开，它会挑对安装包，下载并装上 Izuko TV
 - **更新**：有新版本时首页会提示，在「设置 → 软件更新」里直接更新
-- **自己选安装包**：在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载 APK，电视和平板装同一个包，默认下 `universal`；需要 Android 8.1 及以上，Android 7.1 用文件名带 `legacy` 的兼容包
+- **自己选安装包**：在 [Releases](https://github.com/GrahamZen/izuko-tv/releases/latest) 下载 APK，电视、安卓平板和安卓手机装同一个包，默认下 `universal`；需要 Android 8.1 及以上，Android 7.1 用文件名带 `legacy` 的兼容包
+- **iPhone 和 iPad**：在 [Releases](https://github.com/GrahamZen/izuko-tv/releases) 下载 `ios.ipa`，签名后安装，需要 iOS 16 及以上，见[安装指南](docs/guide/install.md#iphone-和-ipad)
 
-界面按大屏设计，安卓手机能装，但没有专门适配。iPad 版还没有发布。手机、电脑（Windows、macOS、Linux）和 iOS 设备请使用[上游 Animeko](https://github.com/open-ani/animeko)。
+电脑（Windows、macOS、Linux）请使用[上游 Animeko](https://github.com/open-ani/animeko)。
 
 ### 装不上怎么办
 
@@ -65,7 +67,7 @@ https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec
 
 <img src="docs/guide/images/remote-player.svg" alt="播放器遥控器指南：上键打开选源；确认键播放或暂停，按住默认 2.5 倍速、松开恢复；左右键快退或快进 5 秒，按住或连按预览进度，确认跳转、返回取消；下键显示进度条与控制按钮，方向键在按钮间移动；返回键逐层收起，最后退出播放，长按直接回到画面；播放键播放或暂停，预览时从该位置播放；独立快退、快进键切换上一集、下一集" width="780"/>
 
-快捷操作面板示意图、浏览流程和小提示见[使用说明](docs/guide/usage.md)；平板上播放页的手势见[平板](docs/guide/usage.md#平板)。
+快捷操作面板示意图、浏览流程和小提示见[使用说明](docs/guide/usage.md)；触屏上的用法见[平板](docs/guide/usage.md#平板)和[手机](docs/guide/usage.md#手机)。
 
 ## 常见问题
 

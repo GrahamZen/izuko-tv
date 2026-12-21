@@ -31,6 +31,7 @@ import me.him188.ani.app.ui.foundation.focus.TvGridFocusState
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.TvBackdropTreatment
+import me.him188.ani.app.ui.foundation.tv.wall.rememberWallLoadingCards
 
 /**
  * 网格页原生海报墙在页面这一侧的状态: 视图引用、hero 态 (跨导航保存, 返回本页时停在 hero 态)、整屏黑度、各份网格的位置 (页面重建时恢复)、
@@ -41,6 +42,10 @@ class TvNativeGridPageState internal constructor(
     heroActive: Boolean,
     internal val savedPositions: HashMap<Int, Int>,
     wallOpenIndex: Int,
+    /** 各份网格第一张露出的卡滑出去的像素 (见 [TvGridPageSurface.savedOffsets]). */
+    internal val savedOffsets: HashMap<Int, Int> = HashMap(),
+    /** 各份网格上次聚焦的那张 (见 [TvGridPageSurface.savedFocused]). */
+    internal val savedFocused: HashMap<Int, Int> = HashMap(),
 ) {
     /** 画面 (安卓是原生的 TvNativeGridPageView, 别的端是 Compose 版). */
     var surface: TvGridPageSurface? by mutableStateOf(null)
@@ -82,6 +87,8 @@ class TvNativeGridPageState internal constructor(
     /** 忘掉 [key] 那份网格的位置: 下次显示从第一行排起. */
     fun forgetPosition(key: Int) {
         savedPositions.remove(key)
+        savedOffsets.remove(key)
+        savedFocused.remove(key)
         surface?.forgetPosition(key)
     }
 
@@ -94,6 +101,8 @@ class TvNativeGridPageState internal constructor(
     internal fun capture() {
         val v = surface ?: return
         v.savedPositions().forEach { (key, pos) -> (key as? Int)?.let { savedPositions[it] = pos } }
+        v.savedOffsets().forEach { (key, offset) -> (key as? Int)?.let { savedOffsets[it] = offset } }
+        v.savedFocused().forEach { (key, index) -> (key as? Int)?.let { savedFocused[it] = index } }
         heroActive = v.heroActive
     }
 }
@@ -107,7 +116,11 @@ fun rememberTvNativeGridPageState(heroActive: Boolean = false): TvNativeGridPage
 private val TvNativeGridPageStateSaver = Saver<TvNativeGridPageState, ArrayList<Any>>(
     save = { state ->
         state.capture()
-        arrayListOf(state.heroActive, ArrayList(state.savedPositions.keys), ArrayList(state.savedPositions.values), state.wallOpenIndex)
+        arrayListOf(
+            state.heroActive, ArrayList(state.savedPositions.keys), ArrayList(state.savedPositions.values), state.wallOpenIndex,
+            ArrayList(state.savedOffsets.keys), ArrayList(state.savedOffsets.values),
+            ArrayList(state.savedFocused.keys), ArrayList(state.savedFocused.values),
+        )
     },
     restore = { list ->
         @Suppress("UNCHECKED_CAST")
@@ -115,10 +128,24 @@ private val TvNativeGridPageStateSaver = Saver<TvNativeGridPageState, ArrayList<
 
         @Suppress("UNCHECKED_CAST")
         val values = list[2] as List<Int>
+
+        @Suppress("UNCHECKED_CAST")
+        val offsetKeys = list.getOrNull(4) as? List<Int> ?: emptyList()
+
+        @Suppress("UNCHECKED_CAST")
+        val offsetValues = list.getOrNull(5) as? List<Int> ?: emptyList()
+
+        @Suppress("UNCHECKED_CAST")
+        val focusedKeys = list.getOrNull(6) as? List<Int> ?: emptyList()
+
+        @Suppress("UNCHECKED_CAST")
+        val focusedValues = list.getOrNull(7) as? List<Int> ?: emptyList()
         TvNativeGridPageState(
             heroActive = list[0] as Boolean,
             savedPositions = HashMap(keys.zip(values).toMap()),
             wallOpenIndex = list.getOrNull(3) as? Int ?: -1,
+            savedOffsets = HashMap(offsetKeys.zip(offsetValues).toMap()),
+            savedFocused = HashMap(focusedKeys.zip(focusedValues).toMap()),
         )
     },
 )
@@ -161,7 +188,7 @@ class TvNativeGridPageCallbacks<T : Any>(
 /**
  * 网格页的原生海报墙: [gridKey] 那份网格显示 [items] (分页快照, 用 [cardOf] 换成卡片), 换 [gridKey] 时新旧两份按 [slideDirection] 水平滑过
  * (追番页换标签; 搜索页恒一份). 页面的网格送焦请求 ([gridFocus]) 转给原生送焦 ([farJump] 为 true 的那一发是返回键回首卡的远跳).
- * [emptyContent] 画在网格上面 (空列表提示 / 首屏加载), 由页面决定何时出现. [landingIndex] = 返回本页 (页面重建) 时进页落点要回的那张 (-1 = 不回网格):
+ * [emptyContent] 画在网格上面 (空列表提示 / 首屏加载), 由页面决定何时出现. [showLoadingCards] = 正在取第一批, 一张都没有时可以画占位卡. [landingIndex] = 返回本页 (页面重建) 时进页落点要回的那张 (-1 = 不回网格):
  * 建视图时就按住它的聚焦态, 焦点到了不再放大一遍 (只在建视图那一次读).
  */
 @Composable
@@ -185,12 +212,15 @@ fun <T : Any> TvNativeGridPageHost(
     modifier: Modifier = Modifier,
     landingIndex: Int = -1,
     extensions: List<TvGridPageExtension> = emptyList(),
+    showLoadingCards: Boolean = false,
     emptyContent: @Composable BoxScope.() -> Unit = {},
 ) {
     val currentItems by rememberUpdatedState(items)
     val currentCardOf by rememberUpdatedState(cardOf)
     val snapshot = items.itemSnapshotList
-    val cards = remember(snapshot, cardsKey) { snapshot.map { it?.let(currentCardOf) } }
+    val loaded = remember(snapshot, cardsKey) { snapshot.map { it?.let(currentCardOf) } }
+    // 第一批还没到: 触屏上先画占位卡 (见 rememberWallLoadingCards)
+    val cards = loaded.ifEmpty { rememberWallLoadingCards(gridKey, showLoadingCards) }
     TvNativeGridPageHostContent(
         state, metrics, cardWidth, gridKey, slideDirection, cards,
         itemAt = { index -> currentItems.peekAt(index) },
@@ -273,6 +303,12 @@ interface TvGridPageSurface {
 
     /** 各份网格停在哪 (按网格的 key): 页面重建时恢复. */
     fun savedPositions(): Map<Any, Int>
+
+    /** 各份网格第一张露出的卡滑出去的像素 (按网格的 key, 同 [savedPositions] 一起恢复); 按行停的端给空. */
+    fun savedOffsets(): Map<Any, Int> = emptyMap()
+
+    /** 各份网格上次聚焦的那张 (按网格的 key): 页面重建后 hero 态的停位按它算; 不记的端给空. */
+    fun savedFocused(): Map<Any, Int> = emptyMap()
 
     fun forgetPosition(key: Any)
 

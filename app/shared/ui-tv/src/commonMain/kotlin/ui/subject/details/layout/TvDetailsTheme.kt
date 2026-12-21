@@ -13,11 +13,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
+import me.him188.ani.app.ui.main.TouchPhonePressStyle
 
 /**
- * 详情页的配色层: 浅色主题下把各档底色与文字色换成海报墙那套 Apple 浅色取值 ([tvPosterWallColorScheme]) —— 页面底 #BFC4C7,
- * 底板 / 卡片从它往白走, 正文纯黑、次要文字黑 60%; 主题色 (条目取色) 不动. 深色主题原样.
+ * 详情页的配色层: 浅色主题下把各档底色与文字色换成海报墙那套浅色取值 ([tvPosterWallColorScheme], 那几档按所在设备取, 见 [LocalAniSurfacePalette]) ——
+ * 电视与平板页面底 #BFC4C7、底板 / 卡片从它往白走, 手机白底、底板 systemGray6; 正文纯黑、次要文字黑 60%; 主题色 (条目取色) 不动.
+ * 深色主题电视与平板原样, 手机同样换 (页面底跟外壳、底板 #1C1C1E, 见 [AniSurfacePalette.darkEverywhere]).
  *
  * Material 浅色配色的页面底 (surfaceContainerLowest) 是纯白, 条目取色后的 surface 也在 tone 98: 从浅灰的列表页放大进来
  * 整屏一下亮一截, 电视上大片白底又刺眼. Apple TV 的产品页不铺白 —— 首屏满版剧照, 往下是剧照模糊后压 20% 黑 (剧照本身
@@ -30,6 +33,10 @@ import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 fun TvDetailsTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     // 配色对象按底色方案记住: 配色是静态的 CompositionLocal, 每次重组换新实例会让整页重组
-    val scheme = remember(base) { if (base.surface.luminance() >= 0.5f) tvPosterWallColorScheme(base) else base }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val palette = LocalAniSurfacePalette.current
+    val scheme = remember(base, palette) {
+        if (base.surface.luminance() >= 0.5f || palette.darkEverywhere) tvPosterWallColorScheme(base, palette) else base
+    }
+    // 手机上点按照 iOS (见 TouchPhonePressStyle)
+    MaterialTheme(colorScheme = scheme) { TouchPhonePressStyle(content) }
 }

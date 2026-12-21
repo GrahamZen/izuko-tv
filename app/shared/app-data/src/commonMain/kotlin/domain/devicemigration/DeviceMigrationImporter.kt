@@ -134,12 +134,13 @@ class DeviceMigrationImporter(
      */
     suspend fun applyDataFiles(shared: DeviceMigrationShared, profiles: List<Pair<DeviceMigrationProfile, UserProfile>>) {
         val dir = dataDir ?: return
+        val profileIds = profiles.associate { (incoming, target) -> incoming.profile.id to target.id }
         withContext(Dispatchers.IO_) {
             try {
                 for (file in shared.files) {
                     if (!file.isPlainName()) continue
                     val rule = fileRules.merged[file.name]
-                    val bytes = if (rule == null) file.bytes else rule.merge(file.bytes) ?: continue
+                    val bytes = if (rule == null) file.bytes else rule.merge(file.bytes, profileIds) ?: continue
                     DeviceMigrationDataFiles.stage(dir, file.name, bytes)
                 }
                 for ((incoming, target) in profiles) {

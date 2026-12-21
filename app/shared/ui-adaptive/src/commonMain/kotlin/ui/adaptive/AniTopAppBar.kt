@@ -110,7 +110,7 @@ fun AniTopAppBar(
     avatar: (@Composable (recommendedSize: DpSize) -> Unit)? = null,
     searchIconButton: @Composable (() -> Unit)? = null,
     searchBar: @Composable (() -> Unit)? = null,
-    expandedHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
+    expandedHeight: Dp = LocalAniTopAppBarExpandedHeight.current,
     colors: TopAppBarColors = AniThemeDefaults.topAppBarColors(),
     windowInsets: WindowInsets = AniWindowInsets.forTopAppBar()
         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal), // You would like to add only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)

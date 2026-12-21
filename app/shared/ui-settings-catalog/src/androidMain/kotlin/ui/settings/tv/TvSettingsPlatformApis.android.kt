@@ -66,3 +66,16 @@ internal actual fun currentLogFileExists(context: Context): Boolean = context.ha
 
 @Composable
 internal actual fun LogExport(onDone: () -> Unit) = LogExportLauncher(onDone)
+
+// 电视与安卓平板: 都做得到
+internal actual val platformSettingsCapabilities: TvSettingsCapabilities = TvSettingsCapabilities(
+    torrent = true,
+    appExit = true,
+    audioOutput = true,
+    holdFastForward = true,
+    doubleTap = true,
+    backgroundBehavior = true,
+    retainPlaybackSession = true,
+    posterConfirm = true,
+    videoEnhancement = TvVideoEnhancementSupport.Risky,
+)

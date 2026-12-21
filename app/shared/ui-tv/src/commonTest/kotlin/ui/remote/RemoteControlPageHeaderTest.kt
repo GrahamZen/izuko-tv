@@ -9,6 +9,9 @@
 
 package me.him188.ani.app.ui.remote
 
+import me.him188.ani.app.ui.main.HAS_NEW_NOTICES_SCRIPT
+import me.him188.ani.app.ui.main.OPEN_HELP_SCRIPT
+import me.him188.ani.app.ui.main.OPEN_NOTICES_SCRIPT
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFalse
@@ -53,5 +56,17 @@ class RemoteControlPageHeaderTest {
         assertContains(FEEDBACK_SCRIPT, "window.loadFeedback = function () { seen = true; headDot.hidden = true; load(); };")
         val keys = REMOTE_I18N_TABLE.map { it.zh }.toSet()
         assertTrue("反馈" in keys)
+    }
+
+    /** 手机 App 内嵌打开时网页这一行藏着, App 顶上那几颗点的是它们, 铃铛的红点也是读这一颗的 */
+    @Test
+    fun `app header drives the hidden bell and help buttons`() {
+        assertContains(NOTICE_SCRIPT, "btn.id = 'notice-btn';")
+        assertContains(NOTICE_SCRIPT, "btn.querySelector('.head-dot');")
+        assertContains(NOTICE_SCRIPT, "dot.hidden = ")
+        assertContains(OPEN_NOTICES_SCRIPT, "getElementById('notice-btn')")
+        assertContains(HAS_NEW_NOTICES_SCRIPT, "#notice-btn .head-dot")
+        assertContains(page, "id=\"help-btn\"")
+        assertContains(OPEN_HELP_SCRIPT, "getElementById('help-btn')")
     }
 }

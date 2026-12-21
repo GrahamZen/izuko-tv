@@ -1475,7 +1475,7 @@ class SubscriptionCommandsTest {
         now += 500
         assertTrue(tv.commands.unsubscribe(2, User))
         assertEquals(setOf(3), tv.reads.subscriptions().keys)
-        assertEquals(Ended(START + 500, PickedVersion(lineage("v"), "group a", pickedAtMillis = START, chosenAtMillis = START)), tv.store.state().device.ended[2])
+        assertEquals(Ended(START + 500, PickedVersion(lineage("v"), "group a", pickedAtMillis = START, chosenAtMillis = START), subscribedBy = 1), tv.store.state().device.ended[2])
         assertEquals(PickedVersion(lineage("v"), "group a", pickedAtMillis = START, chosenAtMillis = START), tv.reads.formerVersionOf(2))
         assertEquals(setOf(downloaded), tv.disk.cacheIds(), "下好的留着")
         assertFalse(tv.commands.unsubscribe(2, User))

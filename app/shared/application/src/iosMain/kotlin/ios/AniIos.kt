@@ -15,15 +15,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -33,7 +30,9 @@ import kotlinx.io.files.SystemFileSystem
 import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.data.repository.user.UserRepository
+import me.him188.ani.app.domain.foundation.BangumiEchTransport
 import me.him188.ani.app.domain.foundation.HttpClientProvider
+import me.him188.ani.app.domain.foundation.IosEchTransport
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.media.cache.engine.AlwaysUseTorrentEngineAccess
 import me.him188.ani.app.domain.media.cache.engine.HttpMediaCacheEngine
@@ -49,9 +48,13 @@ import me.him188.ani.app.domain.media.resolver.IosWebMediaResolver
 import me.him188.ani.app.domain.media.resolver.LocalFileUriMediaResolver
 import me.him188.ani.app.domain.media.resolver.MediaResolver
 import me.him188.ani.app.domain.media.resolver.CloudDriveMediaResolver
+import me.him188.ani.app.domain.media.range.ParallelRangePlayback
 import me.him188.ani.app.domain.mediasource.web.captcha.CaptchaBrowserFactory
 import me.him188.ani.app.domain.mediasource.web.captcha.ImageCaptchaRecognizer
-import me.him188.ani.app.domain.mediasource.web.captcha.UnsupportedCaptchaBrowserFactory
+import me.him188.ani.app.domain.mediasource.web.captcha.WkWebViewCaptchaBrowserFactory
+import me.him188.ani.app.domain.profile.UserProfileRegistry
+import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
 import me.him188.ani.app.domain.torrent.DefaultTorrentManager
 import me.him188.ani.app.domain.torrent.TorrentManager
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
@@ -60,32 +63,48 @@ import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.IosBrowserNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.platform.AniHostingUIViewController
+import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.AppStartupTasks
+import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.GrantedPermissionManager
 import me.him188.ani.app.platform.IosContext
 import me.him188.ani.app.platform.IosContextFiles
+import me.him188.ani.app.platform.IosSystemNotificationSchedule
+import me.him188.ani.app.platform.IosSystemNotifier
 import me.him188.ani.app.platform.LocalContext
+import me.him188.ani.app.platform.ManualRelaunchRestarter
 import me.him188.ani.app.platform.PermissionManager
 import me.him188.ani.app.platform.StartupTimeMonitor
 import me.him188.ani.app.platform.StepName
+import me.him188.ani.app.platform.SystemNotificationSchedule
+import me.him188.ani.app.platform.SystemNotifier
 import me.him188.ani.app.platform.createAppRootCoroutineScope
 import me.him188.ani.app.platform.getCommonKoinModule
+import me.him188.ani.app.platform.platformToast
 import me.him188.ani.app.platform.rememberPlatformWindow
 import me.him188.ani.app.platform.startCommonKoinModule
 import me.him188.ani.app.platform.torrentMediaResolvers
 import me.him188.ani.app.platform.trace.recordAppStart
 import me.him188.ani.app.tools.update.IosUpdateInstaller
 import me.him188.ani.app.tools.update.UpdateInstaller
+import me.him188.ani.app.ui.debugconsole.startIosDebugConsole
 import me.him188.ani.app.ui.foundation.TestGlobalLifecycleOwner
 import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
 import me.him188.ani.app.ui.foundation.navigation.LocalOnBackPressedDispatcherOwner
+import me.him188.ani.app.ui.foundation.navigation.LocalPlatformBackGesture
 import me.him188.ani.app.ui.foundation.navigation.SkikoOnBackPressedDispatcherOwner
+import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
+import me.him188.ani.app.ui.foundation.widgets.ActionToastState
+import me.him188.ani.app.ui.foundation.widgets.ActionToastHost
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.Toast
-import me.him188.ani.app.ui.foundation.widgets.ToastViewModel
-import me.him188.ani.app.ui.foundation.widgets.Toaster
+import me.him188.ani.app.ui.foundation.widgets.PlatformToaster
+import me.him188.ani.app.ui.foundation.widgets.rememberActionToastState
 import me.him188.ani.app.ui.main.AniApp
 import me.him188.ani.app.ui.main.AniAppContent
+import me.him188.ani.app.ui.main.InstallTvTouchPageVariants
+import me.him188.ani.app.ui.main.TouchPhoneLaunch
+import me.him188.ani.app.ui.main.TouchPhoneLaunchPlaceholder
+import me.him188.ani.app.ui.main.TvTouchAniUiBehavior
 import me.him188.ani.app.videoplayer.player.AniAVKitMediampPlayerFactory
 import me.him188.ani.utils.analytics.Analytics
 import me.him188.ani.utils.httpdownloader.HttpDownloader
@@ -109,6 +128,8 @@ import platform.AVFAudio.setActive
 import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
 import platform.UIKit.NSLayoutConstraint
+import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPhone
 import platform.UIKit.UIViewController
 import platform.UIKit.addChildViewController
 import platform.UIKit.didMoveToParentViewController
@@ -124,12 +145,12 @@ class AniIosApplication(
     private val scope: CoroutineScope,
 ) {
     /**
-     * 处理打开 App 的 `ani://` 链接. 由 Swift 的 `onOpenURL` 调用.
+     * 处理从应用外面交进来的链接 (见 openIosUrl). 由 Swift 的 `onOpenURL` 调用.
      *
      * @return 是否识别了这个链接
      */
-    @Suppress("unused", "UNUSED_PARAMETER") // used in Swift
-    fun openUrl(url: String): Boolean = false
+    @Suppress("unused") // used in Swift
+    fun openUrl(url: String): Boolean = openIosUrl(url)
 }
 
 // Called from Swift
@@ -162,11 +183,18 @@ fun startIosApp(): AniIosApplication {
     activateAudioSession()
     startupTimeMonitor.mark(StepName.Logging)
 
+    // 调试开关的状态先在这里建好 (见 DevSwitches): 后台线程与组合第一次同时访问时, 组合一读就抛
+    DevSwitches.all
+    // 本进程属于哪个用户: 在建数据库与配置 (startKoin) 之前从文件读出来, 见 UserProfiles. iPad 上只有 1 号用户, 记的是它改没改成本地用户
+    UserProfiles.install(UserProfileRegistry.load(context.files.dataDir.resolve(UserProfileRegistry.FILE_NAME)))
+
     val koin = startKoin {
         modules(getCommonKoinModule({ context }, scope))
         modules(getIosModules(context, context.files.dataDir.resolve("torrent"), scope))
     }.startCommonKoinModule(context, scope).koin
     startupTimeMonitor.mark(StepName.Modules)
+    // iPhone 与 iPad 上订阅就是连同系列一起跟: 不等界面, 连着电视时应用一起来就同步
+    koin.get<SubscriptionFollowSeries>().enabled = true
     val userRepository = koin.get<UserRepository>()
 
     val analyticsInitializer = scope.launch {
@@ -195,6 +223,11 @@ fun startIosApp(): AniIosApplication {
     }
 
     koin.get<TorrentManager>() // start sharing, connect to DHT now
+    startIosDebugConsole(context.files.dataDir, context.files.logsDir) // debug 包: 开发机经局域网调试本机 (见 DebugConsole)
+    startIosSystemNotices(context.files.dataDir, scope) // 系统通知与后台刷新 (见 IosSystemNotices)
+    startIosTvRemoteNowPlaying(scope) // 手机遥控电视时控制中心跟着电视 (见 IosTvRemoteNowPlaying)
+    startIosLocalNowPlaying(scope) // 本机播放时控制中心与锁屏跟着这台设备的播放器 (见 IosLocalNowPlaying)
+    startIosQuickActions(scope) // 桌面图标长按的快捷操作 (见 IosQuickActions)
 
     val aniNavigator = AniNavigator()
     val onBackPressedDispatcherOwner = SkikoOnBackPressedDispatcherOwner(
@@ -251,13 +284,21 @@ private fun initializeIosFfmpegRuntime() {
 
 @Suppress("FunctionName", "unused") // used in Swift
 fun MainViewController(app: AniIosApplication): UIViewController {
-    val contentViewController = ComposeUIViewController {
+    // iPhone 冷启动的开屏从这一刻起盖着, 首屏好了才撤 (见 TouchPhoneLaunchCover)
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) TouchPhoneLaunch.begin()
+    // 画布不透明的话每帧先整张清成白 (浅色) 再画页面; 转屏时画布先变成新的大小、页面还按旧尺寸排着, 没画到的地方就是一大片白。
+    // 不透明关掉: 没画到的地方是透明的, 露出底下垫黑的那层 (见 Swift 的 MyUIViewController.blackenPage)。平时页面整屏都画满, 看不出区别
+    val contentViewController = ComposeUIViewController(configure = { opaque = false }) {
         ProvideIosResourceEnvironment {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides app.onBackPressedDispatcherOwner,
                 LocalContext provides app.context,
+                // 左边缘右滑返回: Compose 自带, 返回前要先做别的页面也接 (见 PlatformBackGesture)
+                LocalPlatformBackGesture provides IosBackGesture,
             ) {
-                AniApp {
+                // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants); 页面底色同电视包 (浅色下整屏同海报墙的浅灰, 见 TvPageBackgroundTheme)
+                // 主题读出来之前接住系统开屏页 (同一张: 底色与正中的图标, 见 TouchPhoneLaunchCover)
+                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder(phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) }) { TvPageBackgroundTheme {
                     val platformWindow = rememberPlatformWindow()
                     CompositionLocalProvider(
                         LocalPlatformWindow provides platformWindow,
@@ -269,30 +310,26 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                             Box(Modifier.fillMaxSize()) {
                                 val paddingByWindowSize by animateDpAsState(0.dp)
 
-                                val vm = viewModel { ToastViewModel() }
-
-                                val showing by vm.showing.collectAsStateWithLifecycle()
-                                val content by vm.content.collectAsStateWithLifecycle()
+                                // toast: 交给系统样子的顶部胶囊 (Swift 的 PhoneToastHost, 见 PlatformToast), 带点按动作的 (后台播放的提示) 点得到;
+                                // Swift 没设好时退回画在应用里 (ActionToastState, 有原生的就不建)
+                                val nativeToast = platformToast
+                                val toaster = if (nativeToast != null) remember(nativeToast) { PlatformToaster(nativeToast) } else rememberActionToastState(plain = null)
 
                                 CompositionLocalProvider(
                                     LocalNavigator provides app.aniNavigator,
-                                    LocalToaster provides remember {
-                                        object : Toaster {
-                                            override fun toast(text: String) {
-                                                vm.show(text)
-                                            }
-                                        }
-                                    },
+                                    LocalToaster provides toaster,
                                 ) {
                                     Box(Modifier.padding(all = paddingByWindowSize)) {
-                                        AniAppContent(app.aniNavigator)
-                                        Toast({ showing }, { Text(content) })
+                                        InstallTvTouchPageVariants(app.aniNavigator) { AniAppContent(app.aniNavigator) }
+                                        (toaster as? ActionToastState)?.let { ActionToastHost(it) }
+                                        // 改成本地用户等要重开应用时: 请用户从后台关掉再打开 (iOS 应用不能自己重开)
+                                        ManualRelaunchPrompt()
                                     }
                                 }
                             }
                         }
                     }
-                }
+                } }
             }
         }
     }
@@ -329,8 +366,12 @@ fun getIosModules(
         GrantedPermissionManager
     }
     single<BrowserNavigator> { IosBrowserNavigator() }
-    // iOS 暂无 CaptchaBrowser 实现: isInteractiveSupported = false, UI 显示降级提示
-    single<CaptchaBrowserFactory> { UnsupportedCaptchaBrowserFactory }
+    single<AppRestarter> { ManualRelaunchRestarter } // 改成本地用户等: 改完请用户手动重开 (见 ManualRelaunchPrompt)
+    single<SystemNotifier> { IosSystemNotifier } // 系统通知 (见 TvSystemNotices)
+    single<SystemNotificationSchedule> { IosSystemNotificationSchedule } // 订阅的播出提醒 (见 TouchSubscriptionReminders)
+    single<BangumiEchTransport> { IosEchTransport(get(), lazy { get() }) } // bangumi 加密直连
+    // WKWebView: Bangumi 应用内登录 (授权页的回调在浏览器里拦下) 与网页源的人机验证
+    single<CaptchaBrowserFactory> { WkWebViewCaptchaBrowserFactory }
     single<ImageCaptchaRecognizer> { IosOnnxImageCaptchaRecognizer() }
     single<TorrentManager> {
         DefaultTorrentManager.create(
@@ -358,6 +399,7 @@ fun getIosModules(
         AniAVKitMediampPlayerFactory()
     }
     single<HlsPlaybackPreparer> { PlatformHlsPlaybackPreparer(get()) }
+    single { ParallelRangePlayback(get()) }
     single<MediaSaveDirProvider> {
         object : MediaSaveDirProvider {
             override val saveDir: String

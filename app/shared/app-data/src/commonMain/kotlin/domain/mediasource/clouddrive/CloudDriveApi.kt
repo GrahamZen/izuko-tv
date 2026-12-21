@@ -31,6 +31,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import me.him188.ani.app.data.network.setCookieHeadersJoined
+import me.him188.ani.app.data.network.splitSetCookieHeaders
 import me.him188.ani.app.domain.media.MediaAvFeatures
 import me.him188.ani.app.domain.media.MediaDynamicRange
 import me.him188.ani.app.domain.media.probe.MediaStreamProbe
@@ -38,6 +40,7 @@ import me.him188.ani.app.domain.mediasource.directapi.DataNode
 import me.him188.ani.app.domain.mediasource.directapi.JsonNode
 import me.him188.ani.app.domain.mediasource.directapi.selectByPath
 import me.him188.ani.app.domain.mediasource.directapi.stringByPath
+import me.him188.ani.utils.ktor.LocalNetworkGatePlugin
 import me.him188.ani.utils.ktor.getPlatformKtorEngine
 import me.him188.ani.utils.ktor.registerLogging
 import me.him188.ani.utils.logging.logger
@@ -534,6 +537,7 @@ internal class CloudDriveApi(
          */
         fun createHttpClient(): HttpClient = HttpClient(getPlatformKtorEngine()) {
             install(HttpTimeout)
+            install(LocalNetworkGatePlugin) // 局域网里的 WebDAV: 安卓 17 起先要「本地网络」权限, 见 LocalNetworkGate
             expectSuccess = false
             followRedirects = true
         }.apply {
@@ -544,8 +548,9 @@ internal class CloudDriveApi(
         fun parseSetCookies(response: HttpResponse): Map<String, String> =
             parseSetCookieHeaders(response.headers.getAll(HttpHeaders.SetCookie).orEmpty())
 
-        fun parseSetCookieHeaders(headers: List<String>): Map<String, String> = buildMap {
-            for (header in headers) {
+        /** [headers] 是 `Set-Cookie` 头的原文; 并成一行的 (iOS) 先拆回一条一项 (见 splitSetCookieHeaders). */
+        fun parseSetCookieHeaders(headers: List<String>, joined: Boolean = setCookieHeadersJoined): Map<String, String> = buildMap {
+            for (header in splitSetCookieHeaders(headers, joined)) {
                 val pair = header.substringBefore(';').trim()
                 val name = pair.substringBefore('=', missingDelimiterValue = "").trim()
                 if (name.isEmpty()) continue

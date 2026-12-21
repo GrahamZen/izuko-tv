@@ -45,6 +45,8 @@ import me.him188.ani.utils.platform.currentTimeMillis
 import org.koin.mp.KoinPlatform
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.milliseconds
+import me.him188.ani.app.ui.subscription.touch.TouchReminderKeys
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptions
 
 /**
  * 应用内的通知转成系统通知 (见 docs/contributing/code/notices.md「系统通知」): 应用不在前台时新来的、[TvSystemNoticePolicy] 里那几种的通知,
@@ -131,6 +133,8 @@ object TvSystemNotices {
         }
         scope.launch {
             notifier.opened.collect { payload ->
+                // 基础订阅的播出提醒 (到点排的那几条) 由它自己的宿主接 (见 TouchSubscriptionReminderHost)
+                if (TouchReminderKeys.subjectOf(payload) != null) return@collect
                 logger.info { "System notification opened: $payload" }
                 openNotice(payload)
             }
@@ -185,7 +189,8 @@ object TvSystemNotices {
         val plan = planSystemNotices(
             shown.map { SystemNoticeCandidate(systemNoticeId(it), it.key, it.kind.id, it.entry.seen) },
             before,
-            kinds = TvSystemNoticePolicy.kinds,
+            // 手机与 iPad 上新剧集已经按播出时刻排成到点的系统通知 (见 TouchSubscriptions), 这里不再转
+            kinds = if (TouchSubscriptions.active.value) TvSystemNoticePolicy.kinds - TvSubscribeNewEpisodeNotice.id else TvSystemNoticePolicy.kinds,
             postNew = enabled && !active && primed,
         )
         primed = true

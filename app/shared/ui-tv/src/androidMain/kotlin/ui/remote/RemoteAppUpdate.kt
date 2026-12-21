@@ -31,9 +31,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -53,6 +56,9 @@ import me.him188.ani.app.tools.update.DownloadPackage
 import me.him188.ani.app.tools.update.SourceOutcome
 import me.him188.ani.app.tools.update.FileDownloadStage
 import me.him188.ani.app.tools.update.formatTransferProgress
+import me.him188.ani.app.ui.feedback.FeedbackApkInstall
+import me.him188.ani.app.ui.feedback.FeedbackApkInstaller
+import me.him188.ani.app.ui.feedback.FeedbackApkStatus
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.foundation.lan.LanHttpServer
@@ -616,6 +622,27 @@ internal actual object RemoteAppUpdate {
         }
         TvNotices.close()
         TvActionPanelRequests.showTasks("installing the test package of ticket #$issue")
+    }
+
+    /**
+     * 应用内 (触屏的反馈弹窗, 见 TouchFeedbackDialog) 装工单测试包: 同手机上「装到电视」那条路 ([offer] 再 [startOffer]), 人就在设备前,
+     * 没有「安装未知应用」授权时直接打开授权页. 状态行 ([FeedbackApkStatus]) 只报这一个测试包的, 跟 [status] 同一份.
+     */
+    val inApp: FeedbackApkInstaller = object : FeedbackApkInstaller {
+        override val status: StateFlow<FeedbackApkStatus?> = _status
+            .map { offered?.url?.let { url -> phaseText(state).takeIf { it.isNotEmpty() }?.let { FeedbackApkStatus(url, it) } } }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+        override fun install(url: String, sha256: String?, issue: Int): FeedbackApkInstall {
+            val ctx = context ?: return FeedbackApkInstall.NOT_READY
+            offer(url, sha256, issue)
+            if (!canInstall(ctx)) {
+                launchPermission(ctx)
+                return FeedbackApkInstall.NEED_PERMISSION
+            }
+            val o = offered ?: return FeedbackApkInstall.NOT_READY
+            return if (startOffer(ctx, o, onTv = false)) FeedbackApkInstall.STARTED else FeedbackApkInstall.BUSY
+        }
     }
 
     /**

@@ -318,7 +318,10 @@ data class VersionNews(val atMillis: Long)
 /**
  * 一部订阅着的作品记着的 (整台电视一份).
  *
- * @property subscribedAtMillis R1 订上的时刻: 认是不是同一次订阅 (取消再订是新的一次; 下载监督的归属照它)
+ * @property subscribedAtMillis R1 在这台设备上订上的时刻 (从别的设备同步来的是同步过来的那一刻): 认是不是同一次订阅 (取消再订是新的一次; 下载监督的归属照它),
+ *   新剧集、已完结这些通知与盯哪几集都从它算起
+ * @property actedAtMillis R1b 见 [actedAt]; 与 [subscribedAtMillis] 一样时为 null
+ * @property subscribedBy R1a 谁订的: 这台设备上的用户档编号, 只用来定跟手机同步哪几部 ([SubscriptionSync]); 没记过的 (旧版本订的) 为 null
  * @property finished R2 类: 订上时是已完结的 (只用来定订上时下载开关的初始值, T3)
  * @property download R5 下载开关、R5a
  * @property news R7: 还在「已查到版本」里、没看过 (看过了、还没有版本为 null)
@@ -327,11 +330,18 @@ data class VersionNews(val atMillis: Long)
 @Serializable
 data class Subscription(
     val subscribedAtMillis: Long,
+    val subscribedBy: Int? = null,
     val finished: Boolean = false,
     val download: DownloadSwitch = DownloadSwitch(),
     val news: VersionNews? = null,
     val episodes: Map<Int, EpisodeRecord> = emptyMap(),
+    val actedAtMillis: Long? = null,
 ) {
+    /**
+     * R1b 按下订阅的那一刻: 从别的设备同步来的是在那台上按的 (那台的钟), 总比上一次取消晚. 只用来跟别的设备比先后 ([SubscriptionSync]) 与排列表的先后
+     */
+    val actedAt: Long get() = actedAtMillis ?: subscribedAtMillis
+
     /** 第 [episodeId] 集的记录; 没有为空的 */
     fun episode(episodeId: Int): EpisodeRecord = episodes[episodeId] ?: EpisodeRecord.Empty
 }
@@ -347,10 +357,11 @@ data class SubjectSelection(
 )
 
 /**
- * 一部在整机上结束的订阅: [atMillis] 取消的时刻, [version] 那时用的那一路 (指定的, 没有时自动挑的; 再订时版本列表里标「上次使用」).
+ * 一部在整机上结束的订阅: [atMillis] 取消的时刻, [version] 那时用的那一路 (指定的, 没有时自动挑的; 再订时版本列表里标「上次使用」),
+ * [subscribedBy] 取消的是谁订的那一次 (同 [Subscription.subscribedBy]).
  */
 @Serializable
-data class Ended(val atMillis: Long, val version: PickedVersion? = null)
+data class Ended(val atMillis: Long, val version: PickedVersion? = null, val subscribedBy: Int? = null)
 
 /** 订阅着的一部 (读的时候合成): 记着的 [subscription] 与版本那一份 [selection] */
 data class SubscribedSubject(
@@ -360,6 +371,7 @@ data class SubscribedSubject(
 ) {
     val version: SubscribedVersion get() = selection.version
     val subscribedAtMillis: Long get() = subscription.subscribedAtMillis
+    val actedAt: Long get() = subscription.actedAt
     val download: DownloadSwitch get() = subscription.download
 
     /** R5 开着 (自动下载) */

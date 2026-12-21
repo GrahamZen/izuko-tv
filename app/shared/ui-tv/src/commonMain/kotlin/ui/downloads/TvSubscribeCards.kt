@@ -107,7 +107,7 @@ internal sealed interface TvSubscribeCardLine {
  * @property line 卡上那一行
  * @property newCount 能看而没看的集数 (封面角上的数字)
  * @property orderMillis 格内排先后的时刻 (见 [TvSubscribeTab]; 不知道为 null)
- * @property subscribedAtMillis 订上 (新作通知是开) 的时刻 (同一时刻的先后)
+ * @property subscribedAtMillis 按下订阅 (新作通知是开) 的时刻 (同一时刻的先后; 从别的设备同步来的照在那台上按的)
  * @property heroSubjectId hero 背景图取哪部作品的: 作品自己; 新作通知取系列里最新那一部的
  * @property newWorks 是这一份新作通知的卡
  */
@@ -323,7 +323,7 @@ internal fun tvSubscribeCardOf(
     val info = subscribed.info
     if (info?.isHiddenNsfw() == true) return null
     val title = subject?.title.orEmpty()
-    val base = TvSubscribeCard(subscribed.subjectId, title, subject?.imageUrl, subscribedAtMillis = subscribed.subscribedAtMillis)
+    val base = TvSubscribeCard(subscribed.subjectId, title, subject?.imageUrl, subscribedAtMillis = subscribed.actedAt)
     if (info == null) return base.copy(line = tvSubscribeAttention(subscribed)?.let(::tvSubscribeAttentionLine) ?: TvSubscribeCardLine.Unknown)
     val progress = info.subscriptionProgress(now)
     val state = info.airing(now, now.toLocalDateTime(timeZone).date).state
@@ -370,7 +370,7 @@ internal fun tvSubscribeCardOf(
         // 有没看的按最近一集能看的时刻, 看完的按下一集播出的时刻
         TvSubscribeTab.Airing -> unwatched.maxOfOrNull { it.atMillis } ?: next?.instant?.toEpochMilliseconds()
         TvSubscribeTab.Upcoming -> premiere?.instant?.toEpochMilliseconds()
-        TvSubscribeTab.Finished -> maxOf(finishedAt, subscribed.subscribedAtMillis)
+        TvSubscribeTab.Finished -> maxOf(finishedAt, subscribed.actedAt)
         // 作品不进这一格
         TvSubscribeTab.NewWorks -> null
     }

@@ -303,14 +303,14 @@ internal fun PeopleDetailsScaffold(
                         .padding(
                             start = padding.calculateStartPadding(layoutDirection),
                             end = padding.calculateEndPadding(layoutDirection),
-                            bottom = padding.calculateBottomPadding(),
                         )
                         .verticalScroll(scrollState)
                         .padding(top = padding.calculateTopPadding())
                         .padding(horizontal = layoutParams.contentHorizontalPadding)
+                        // 底部让开的 (手势条、手机的底栏) 也放在滚动内容内: 内容能滚到底栏下面透着, 最后一行滚得上来
                         .padding(
                             top = contentTopPadding,
-                            bottom = layoutParams.contentBottomPadding,
+                            bottom = layoutParams.contentBottomPadding + padding.calculateBottomPadding(),
                         ),
                 ) {
                     compactContent(imageViewer)
@@ -550,6 +550,7 @@ private fun PersonStrips(
 ) {
     var showAllCasts by rememberSaveable { mutableStateOf(false) }
     var showAllWorks by rememberSaveable { mutableStateOf(false) }
+    val nsfw = rememberNsfwPolicy()
 
     PeopleStripSection(
         stringResource(Lang.person_details_casts),
@@ -579,6 +580,7 @@ private fun PersonStrips(
             caption = cast.subject.displayName,
             onClick = { navigation.onClickCharacter(cast.character.id) },
             modifier = itemModifier,
+            preview = cast.character.cardPreview(cast.subject.displayName),
         )
     }
     PeopleStripSection(
@@ -613,6 +615,7 @@ private fun PersonStrips(
             caption = work.positions.firstNotNullOfOrNull { it.nameCn },
             onClick = { navigation.onClickSubject(work.subject) },
             modifier = itemModifier,
+            preview = work.subject.cardPreview(work.positions.firstNotNullOfOrNull { it.nameCn }, nsfw.blurs(work.subject.subjectId)),
         )
     }
 
@@ -730,6 +733,7 @@ private fun CharacterStrips(
     previewRowsPadding: Dp = 0.dp,
 ) {
     var showAllSubjects by rememberSaveable { mutableStateOf(false) }
+    val nsfw = rememberNsfwPolicy()
 
     val actors = details?.character?.actors.orEmpty()
     if (actors.isNotEmpty()) {
@@ -757,6 +761,7 @@ private fun CharacterStrips(
                             onClick = { navigation.onClickPerson(actor.id) },
                             width = 76.dp,
                             circleCrop = true,
+                            preview = actor.cardPreview(null),
                         )
                     }
                 }
@@ -790,6 +795,7 @@ private fun CharacterStrips(
             caption = item.role.nameCn,
             onClick = { navigation.onClickSubject(item.subject) },
             modifier = itemModifier,
+            preview = item.subject.cardPreview(item.role.nameCn, nsfw.blurs(item.subject.subjectId)),
         )
     }
 

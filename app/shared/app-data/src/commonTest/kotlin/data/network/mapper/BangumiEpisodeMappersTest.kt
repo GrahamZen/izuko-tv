@@ -41,4 +41,10 @@ class BangumiEpisodeMappersTest {
         assertEquals(1440, episode("24m", 0).storedDuration())
         assertNull(episode("", 0).storedDuration())
     }
+
+    @Test
+    fun `the number of comments is stored`() {
+        val entity = episode("", 0).copy(comment = 301).toEntity(1, UnifiedCollectionType.DONE, lastFetched = 0)
+        assertEquals(301, entity.comment)
+    }
 }

@@ -29,6 +29,7 @@ internal fun Module.tvSync(getContext: () -> Context) {
             subjects = get(),
             users = get(),
             ledger = TvSyncLedger(tvSyncLedgerFile(getContext(), UserProfiles.current)),
+            subscriptions = get(),
         )
     }
 }

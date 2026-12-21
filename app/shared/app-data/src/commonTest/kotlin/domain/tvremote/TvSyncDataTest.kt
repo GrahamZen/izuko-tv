@@ -10,6 +10,8 @@
 package me.him188.ani.app.domain.tvremote
 
 import me.him188.ani.app.data.models.player.EpisodeHistory
+import me.him188.ani.app.domain.subscription.SyncedSubscription
+import me.him188.ani.app.domain.subscription.SyncedSubscriptions
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,6 +19,24 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TvSyncDataTest {
+    @Test
+    fun `downloading subjects are the subscribed ones with automatic downloads on`() {
+        val tv = SyncedSubscriptions(
+            subjects = listOf(
+                SyncedSubscription(1, atMillis = 10, downloading = true),
+                SyncedSubscription(2, atMillis = 10),
+                SyncedSubscription(3, atMillis = 10, subscribed = false, downloading = true),
+            ),
+        )
+        assertEquals(setOf(1), tv.downloadingSubjects())
+    }
+
+    @Test
+    fun `response of a tv that does not sync subscriptions has none`() {
+        val response = TvSyncJson.decodeFromString(TvSyncResponse.serializer(), """{"ok":true,"cursor":5,"history":[]}""")
+        assertNull(response.subscriptions)
+    }
+
     private fun record(episode: Int, subject: Int = 1, updated: Long = 0, deleted: Long? = null, position: Long = 1000) =
         EpisodeHistory(episodeId = episode, positionMillis = position, subjectId = subject, updatedAtMillis = updated, deletedAtMillis = deleted)
 

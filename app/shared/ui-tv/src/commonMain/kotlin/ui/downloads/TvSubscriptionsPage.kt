@@ -46,7 +46,6 @@ import me.him188.ani.app.ui.foundation.tv.TvPosterWallScaled
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.collection_tv_tab_order_title
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_finished
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_airing
 import me.him188.ani.app.ui.lang.tv_subscribe_tab_new
@@ -57,7 +56,6 @@ import me.him188.ani.app.ui.main.TvSubscribeTabOrderWindow
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
 import me.him188.ani.app.ui.subject.collection.TvTabWallListItems
 import me.him188.ani.app.ui.subject.collection.TvTabWallPage
-import me.him188.ani.app.ui.subject.collection.TvTabWallTabOrder
 import me.him188.ani.utils.platform.currentTimeMillis
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -81,7 +79,7 @@ private fun TvSubscriptionsPageContent(modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val navigator = LocalNavigator.current
     val cards = rememberTvSubscribeCards(model)
-    // 标签行: 用户排的先后 (长按标签 / 动作面板「自定义标签顺序」, 同追番页); 选中项按名字存, 重排不把内容切走
+    // 标签行: 用户排的先后 (长按标签排, 同追番页); 选中项按名字存, 重排不把内容切走
     val tabs = rememberTvSubscribeTabOrder()
     // 网格显示的那一格 (按名字存, 跨导航保存); 新进本页由 TvTabWallPage 换回第一格
     var tabName by rememberSaveable { mutableStateOf(tabs.first().name) }
@@ -109,16 +107,11 @@ private fun TvSubscriptionsPageContent(modifier: Modifier) {
     val pause by model.pause.collectAsState()
     val noticeFocus = remember { FocusRequester() }
     val fixable = pause?.let { tvSubscribePauseHint(it) != null } == true
-    // 标签顺序: 长按一个标签或动作面板里的「自定义标签顺序」, 开盖在本页上的排序窗口 (同追番页)
+    // 标签顺序: 长按一个标签, 开盖在本页上的排序窗口 (同追番页)
     val adjustWindows = LocalTvAdjustWindows.current
-    val tabOrderTitle = stringResource(Lang.collection_tv_tab_order_title)
-    val tabOrder = remember(adjustWindows, tabOrderTitle) {
+    val openTabOrder: ((TvSubscribeTab, (Boolean) -> Unit) -> Unit)? = remember(adjustWindows) {
         adjustWindows?.let { windows ->
-            TvTabWallTabOrder<TvSubscribeTab>(
-                title = tabOrderTitle,
-                openFromTab = { tab, onClosed -> windows.open(TvSubscribeTabOrderWindow(tab, onClosed)) },
-                openFromPanel = { onClosed -> windows.open(TvSubscribeTabOrderWindow(null, onClosed = onClosed)) },
-            )
+            { tab, onClosed -> windows.open(TvSubscribeTabOrderWindow(tab, onClosed)) }
         }
     }
 
@@ -160,7 +153,7 @@ private fun TvSubscriptionsPageContent(modifier: Modifier) {
         confirmPlays = false,
         notice = pause?.let { paused -> { TvSubscribePauseNotice(paused, noticeFocus.takeIf { fixable }) { tvSubscribeFixPause(navigator, paused) } } },
         noticeFocus = noticeFocus.takeIf { fixable },
-        tabOrder = tabOrder,
+        openTabOrder = openTabOrder,
     ) {
         TvSubscribeWall(this, tab, state, model, cards, tabCards, wallCards, empty = cards?.isEmpty() == true)
     }

@@ -125,6 +125,23 @@ sealed class NavRoutes : NavKey {
     /** TV: 一部作品的订阅详情 (详情页收藏钮菜单里的「订阅详情」). 页面实现在 ui-tv, 经 `LocalSubscriptionDetailPage` 注入. */
     @Serializable
     data class SubscriptionDetail(val subjectId: Int) : NavRoutes()
+
+    /** 手机与 iPad: 订着的全部作品 (订阅页的「全部订阅」). 页面实现在 ui-tv, 经 `LocalTouchSubscriptionListPage` 注入. */
+    @Serializable
+    data object SubscriptionList : NavRoutes()
+
+    /**
+     * 手机: 通知中心 (电视与平板上是弹窗). 页面实现在 ui-tv, 经 `LocalTouchPhoneNoticesPage` 注入; 开关跟着通知的打开状态 (见 TouchPhoneNoticeRoute).
+     */
+    @Serializable
+    data object Notices : NavRoutes()
+
+    /**
+     * 手机: 当前连着的那台电视的 Web 控制台, 在应用里打开 (网页由电视提供, 地址与 token 取自手机记着的那台). 页面实现在 ui-tv,
+     * 经 `LocalTouchPhoneWebConsolePage` 注入.
+     */
+    @Serializable
+    data object TvWebConsole : NavRoutes()
 }
 
 /** Explicit entry identity; a person's asynchronously loaded careers never change their route. */

@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.panpf.sketch.Sketch
 import me.him188.ani.app.ui.foundation.focus.TvScrollSpring
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /*
  * 探索页海报墙: 顶上是热门轮播; 焦点一进卡片区, 整页往上滚, 第一行也停在屏幕正中, 轮播跟着上移、
@@ -501,6 +502,20 @@ class TvNativeExploreList(
             return metrics.itemTop(items, pos) - (child.top - paddingTop)
         }
         return 0
+    }
+
+    /** 此刻的停位换算到另一套尺寸 [target] 里: 最上面看得见的那一项不变, 露出的比例也不变. 还没排版时为 null. */
+    fun scrolledPxIn(target: TvNativeExploreMetrics): Int? {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val pos = getChildAdapterPosition(child)
+            // 屏幕上面多排着一屏 (见 ListLayoutManager), 跳过
+            if (pos == NO_POSITION || pos >= items.size || child.bottom <= paddingTop) continue
+            val item = items[pos]
+            val passed = (paddingTop - child.top).coerceAtLeast(0).toFloat() / metrics.heightOf(item).coerceAtLeast(1)
+            return target.itemTop(items, pos) + (passed * target.heightOf(item)).roundToInt()
+        }
+        return null
     }
 
     /** 已排出来的第 [index] 项. */

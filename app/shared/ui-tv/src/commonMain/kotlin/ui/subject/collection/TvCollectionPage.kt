@@ -9,6 +9,12 @@
 
 package me.him188.ani.app.ui.subject.collection
 
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.tvGridPageWallGrid
+import me.him188.ani.app.ui.main.tvRailInset
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.touchPhoneCollectionHeightInset
+import me.him188.ani.app.ui.main.touchPhoneBarUnderlap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -72,7 +78,6 @@ import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.focus.TV_TRANSIT_ANCHOR_SIZE
 import me.him188.ani.app.ui.foundation.focus.TvFocusRailState
 import me.him188.ani.app.ui.foundation.focus.tvFocusRailItem
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallTone
@@ -81,7 +86,6 @@ import me.him188.ani.app.ui.foundation.tv.TV_CARD_FADE_DISTANCE
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_HERO_TUNING
 import me.him188.ani.app.ui.foundation.tv.TV_GRID_START_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_GRID_TOP_BLEED
-import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PORTRAIT_CARD_COVER_RATIO
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BOTTOM_BLEED
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_CARD_FOCUS_STYLE
@@ -106,10 +110,7 @@ import me.him188.ani.app.ui.foundation.tv.tvGlassColors
 import me.him188.ani.app.ui.foundation.tv.tvGlassFocusLift
 import me.him188.ani.app.ui.foundation.tv.tvGlassFocusSpec
 import me.him188.ani.app.ui.foundation.tv.tvGlassLabelStyle
-import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallScaled
-import me.him188.ani.app.ui.foundation.tv.tvGridPageWallContentWidth
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallGrid
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridWallLayout
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvHeroWallBlurEnabled
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallEndMargin
@@ -118,7 +119,6 @@ import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.rememberTvBesideAnchorPositionProvider
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.collection_tv_tab_order_title
 import me.him188.ani.app.ui.lang.subject_collection_doing
 import me.him188.ani.app.ui.lang.subject_collection_done
 import me.him188.ani.app.ui.lang.subject_collection_dropped
@@ -179,7 +179,7 @@ private fun TvCollectionPageContent(
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
 
-    // 标签行上的全部标签: 用户排的分类顺序 (长按标签 / 动作面板「自定义标签顺序」).
+    // 标签行上的全部标签: 用户排的分类顺序 (长按标签排).
     // 选中项仍按类型存取 (state 内部是 COLLECTION_TABS_SORTED 的下标), 所以重排只换展示与左右导航次序, 不会把内容切走
     val railTabs = rememberTvCollectionTabOrder()
 
@@ -205,13 +205,9 @@ private fun TvCollectionPageContent(
             placeholder = info.subjectInfo.toNavPlaceholder(),
         )
     }
-    // 播放键: 直接进播放页 —— 看完全部则从第一集重温, 其余接着播 nextEpisodeIdToPlay
-    // (追平连载时它指回已看完的最新一集, 即重温最新一集); 无分集信息退化为进详情页
+    // 播放键: 直接进播放页, 播哪一集见 playKeyEpisodeId; 无分集信息退化为进详情页
     val navigateToPlay: (SubjectCollectionInfo) -> Unit = { info ->
-        val episodeId = when (info.progressInfo.continueWatchingStatus) {
-            is ContinueWatchingStatus.Done -> info.episodes.firstOrNull()?.episodeId
-            else -> info.progressInfo.nextEpisodeIdToPlay ?: info.episodes.firstOrNull()?.episodeId
-        }
+        val episodeId = info.playKeyEpisodeId()
         if (episodeId != null) {
             Analytics.recordEvent(SubjectEnter) {
                 put("source", "collection_play")
@@ -224,16 +220,19 @@ private fun TvCollectionPageContent(
     }
     // 播放历史 (响应式): 卡片进度条与 hero 剩余分钟, 退出播放器回本页自动更新
     val playHistories by playHistoryRepository.flow.collectAsStateWithLifecycle(emptyList())
-    // 标签顺序: 长按一个标签或动作面板里的「自定义标签顺序」, 都开盖在本页上的排序窗口 (长按的那个标签是排序窗口里的焦点)
+    // 标签顺序: 长按一个标签, 开盖在本页上的排序窗口 (长按的那个标签是排序窗口里的焦点)
     val adjustWindows = LocalTvAdjustWindows.current
-    val tabOrderTitle = stringResource(Lang.collection_tv_tab_order_title)
-    val tabOrder = remember(adjustWindows, tabOrderTitle) {
-        adjustWindows?.let { windows ->
-            TvTabWallTabOrder<UnifiedCollectionType>(
-                title = tabOrderTitle,
-                openFromTab = { type, onClosed -> windows.open(TvAdjustWindow.TabOrder(type, onClosed)) },
-                openFromPanel = { onClosed -> windows.open(TvAdjustWindow.TabOrder(null, onClosed = onClosed)) },
-            )
+    // 手机上不开电视那个排序窗口, 开底下升起的排序面板 (见 TouchPhoneTabOrderSheet)
+    val phoneTabOrder = isTouchPhone()
+    var phoneTabOrderOpen by remember { mutableStateOf(false) }
+    if (phoneTabOrderOpen) TouchPhoneTabOrderSheet(onDismiss = { phoneTabOrderOpen = false })
+    val openTabOrder: ((UnifiedCollectionType, (Boolean) -> Unit) -> Unit)? = remember(adjustWindows, phoneTabOrder) {
+        if (phoneTabOrder) {
+            { _, _ -> phoneTabOrderOpen = true }
+        } else {
+            adjustWindows?.let { windows ->
+                { type, onClosed -> windows.open(TvAdjustWindow.TabOrder(type, onClosed)) }
+            }
         }
     }
 
@@ -257,7 +256,7 @@ private fun TvCollectionPageContent(
         modifier = modifier,
         // 剧照偏好按每个邻居自己的观看状态定 (网格里"在看"与其余条目是混着的, 见 TvHeroNeighbor)
         heroNeighborOf = { n -> TvHeroNeighbor(n.subjectId, n.stillEpisodeIdOrNull() != null) },
-        tabOrder = tabOrder,
+        openTabOrder = openTabOrder,
     ) {
         // hero 的**展示**目标: 低特效档下连发导航期间不换背景图/文字, 停下来才换一次 (完整特效档
         // 原样直通). 下面的数据预取仍读真实的 hero —— 停下来时数据已在缓存里, 换挡不等网络.
@@ -427,13 +426,14 @@ internal fun SubjectCollectionInfo.toHeroMediaSpec(neighbors: TvHeroNeighbors = 
 
 /**
  * 玻璃标签栏 (照 tvOS 顶部标签栏, 配色见 TvGlassColors): 一整条玻璃胶囊, 里面横排 [TvCollectionGlassTab]. 追番页的分类标签行与
- * 标签排序页共用, 两边长得一样; 高度由调用方给 ([TV_COLLECTION_TAB_ROW_HEIGHT]).
+ * 标签排序页共用, 两边长得一样; 高度由调用方给 ([TV_COLLECTION_TAB_ROW_HEIGHT]). 手机上画成一颗颗独立胶囊 ([TouchPhoneTabChipRow]).
  */
 @Composable
 internal fun TvCollectionGlassTabBar(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    if (isTouchPhone()) return TouchPhoneTabChipRow(modifier, content)
     Row(
         modifier
             .tvGlassBackground(CircleShape)
@@ -448,7 +448,7 @@ internal fun TvCollectionGlassTabBar(
  * 玻璃标签栏里的一个标签: 没选中的字降透明度, 选中的垫一块半透明浅灰片, 聚焦的换成浅色实底配黑字并抬起 (配色见 TvGlassColors).
  * 字在各状态下都是同一档粗体 (见 [tvGlassLabelStyle]).
  * [count] (或 [detail], 新番时间表的日期) 以小号淡色跟在后面; [dot] = 字的右上角一个红点 (有没看过的东西, 通知弹窗的签).
- * 焦点与点击挂在 [modifier] 上, [focused] 由调用方按 onFocusChanged 记好传进来.
+ * 焦点与点击挂在 [modifier] 上, [focused] 由调用方按 onFocusChanged 记好传进来. 手机上画成 [TouchPhoneTabChip] (不画聚焦).
  */
 @Composable
 internal fun TvCollectionGlassTab(
@@ -460,6 +460,7 @@ internal fun TvCollectionGlassTab(
     detail: String? = count?.toString(),
     dot: Boolean = false,
 ) {
+    if (isTouchPhone()) return TouchPhoneTabChip(label, selected, modifier, detail, dot)
     val glass = tvGlassColors()
     // 进页 / 返回本页的落点落在这个标签上 (标签栏常驻, 组合出来的头几帧里拿到焦点): 聚焦态当场到位, 不先按未聚焦画出来再抬一遍
     val landing by rememberTvFocusLandingWindow()
@@ -550,7 +551,7 @@ internal fun <T> TvCollectionGlassRailTab(
     // 焦点按 onFocusChanged 记 (见 FocusHighlight.kt 开头: 收集交互事件会丢掉进页那一次 Focus)
     var focused by remember { mutableStateOf(false) }
     val selected by remember(selection, item) { derivedStateOf { selection.selected == item } }
-    // 触屏 (平板模式) 上不画聚焦的样子, 只画选中: 点了别的标签 / 左右滑换了标签之后焦点还停在原来那枚, 画出来就是两枚同时有颜色
+    // 触屏 (平板 / iPad) 上不画聚焦的样子, 只画选中: 点了别的标签 / 左右滑换了标签之后焦点还停在原来那枚, 画出来就是两枚同时有颜色
     val touchInput = LocalTvTouchInputEnabled.current
     TvCollectionGlassTab(
         label = label,
@@ -624,16 +625,16 @@ internal val TV_COLLECTION_TABS = listOf(
 @Composable
 internal fun tvCollectionWallLayout(errorTopPx: Int = 0): TvNativeGridWallLayout {
     val density = LocalDensity.current
-    val railWidth = TvNavigationRailDefaults.CollapsedWidth
+    val railWidth = tvRailInset()
     val windowSize = LocalWindowInfo.current.containerSize
     val pageWidth = with(density) { if (windowSize.width > 0) windowSize.width.toDp() else 960.dp } - railWidth
-    val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp }
-    // 列数与卡宽按海报墙大小算 (见 tvPosterWallGrid), 标签行与 hero 照常
-    val nativeGrid = with(density) { tvPosterWallGrid(tvGridPageWallContentWidth(), LocalTvPosterWallScale.current) }
+    val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp } - touchPhoneCollectionHeightInset()
+    // 列数与卡宽按海报墙大小算 (见 tvGridPageWallGrid), 标签行与 hero 照常
+    val nativeGrid = tvGridPageWallGrid()
     val nativeColumns = nativeGrid.columns
     val nativeCardWidth = nativeGrid.cardWidth
     val nativeCardHeight = nativeCardWidth / TV_PORTRAIT_CARD_COVER_RATIO
-    val heroWidth = pageWidth - TV_COLLECTION_START_PAD - TV_PAGE_END_PAD
+    val heroWidth = pageWidth - TV_COLLECTION_START_PAD - tvPageEndPad()
     // hero 态聚焦行离网格顶线多远: 行落在三页对齐的 TV_POSTER_WALL_HERO_ROW_TOP. 网格顶线在标签行下面、隔着简介到网格的间距
     // (简介块画在原生视图里, 不占布局高度)
     val wallHeroLinePx = with(density) {
@@ -652,9 +653,10 @@ internal fun tvCollectionWallLayout(errorTopPx: Int = 0): TvNativeGridWallLayout
             grid = TvNativeGridMetrics(
                 columns = nativeColumns,
                 startPx = TV_GRID_START_BLEED.roundToPx(),
-                endPx = TV_PAGE_END_PAD.roundToPx(),
+                endPx = tvPageEndPad().roundToPx(),
                 topBleedPx = TV_GRID_TOP_BLEED.roundToPx(),
-                bottomBleedPx = TV_POSTER_WALL_BOTTOM_BLEED.roundToPx(),
+                // 手机上网格往下一直画到屏底, 从底栏下面透过去 (可见区不变, 末行照样滚得出底栏)
+                bottomBleedPx = (TV_POSTER_WALL_BOTTOM_BLEED + touchPhoneBarUnderlap()).roundToPx(),
                 endMarginPx = tvPosterWallEndMargin(nativeCardHeight, TV_POSTER_WALL_CARD_FOCUS_STYLE.focusScale).roundToPx(),
                 heroLinePx = wallHeroLinePx + heroShiftPx,
                 fadeDistancePx = TV_CARD_FADE_DISTANCE.toPx(),
@@ -708,3 +710,12 @@ internal val TV_COLLECTION_HERO_TO_GRID_GAP = 16.dp
  */
 private val TV_COLLECTION_WALL_HERO_INFO_HEIGHT = TV_POSTER_WALL_HERO_ROW_TOP - TV_COLLECTION_HERO_TO_GRID_GAP -
         TV_COLLECTION_TOP_PAD - TV_COLLECTION_TAB_ROW_HEIGHT - TV_COLLECTION_TABS_TO_HERO_GAP
+
+/**
+ * 「直接播这一部」播哪一集 (追番页卡片上的播放键、手机长按卡片菜单里的播放 / 后台播放): 看完全部则从第一集重温, 其余接着播
+ * progressInfo.nextEpisodeIdToPlay (追平连载时它指回已看完的最新一集, 即重温最新一集), 没有就第一集; 没有分集信息时 null。
+ */
+internal fun SubjectCollectionInfo.playKeyEpisodeId(): Int? = when (progressInfo.continueWatchingStatus) {
+    is ContinueWatchingStatus.Done -> episodes.firstOrNull()?.episodeId
+    else -> progressInfo.nextEpisodeIdToPlay ?: episodes.firstOrNull()?.episodeId
+}

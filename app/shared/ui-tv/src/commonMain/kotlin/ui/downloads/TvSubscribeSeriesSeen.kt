@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.downloads
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -24,16 +26,17 @@ import me.him188.ani.app.domain.subscription.SeriesWorks
  */
 internal class TvSubscribeSeriesSeen<T : Any>(private val settled: (T) -> Boolean = { true }) {
     private val seen = HashMap<Int, T>()
+    private val lock = SynchronizedObject()
 
     /** [subjectId] 取到过的; 没有为 null */
-    fun peek(subjectId: Int): T? = synchronized(seen) { seen[subjectId] }
+    fun peek(subjectId: Int): T? = synchronized(lock) { seen[subjectId] }
 
     /** [subjectId] 的同系列作品: 取到过的先给、不等 [delayMillis]; 没取到过的停 [delayMillis] 再取. [fetch] 取到的都记下 */
     fun flowOf(subjectId: Int, delayMillis: Long, fetch: (Int) -> Flow<T>): Flow<T> = flow {
         val known = peek(subjectId)
         if (known != null) emit(known) else if (delayMillis > 0) delay(delayMillis)
         val keepSettled = known != null && settled(known)
-        emitAll(fetch(subjectId).filter { !keepSettled || settled(it) }.onEach { works -> synchronized(seen) { seen[subjectId] = works } })
+        emitAll(fetch(subjectId).filter { !keepSettled || settled(it) }.onEach { works -> synchronized(lock) { seen[subjectId] = works } })
     }
 
     companion object {

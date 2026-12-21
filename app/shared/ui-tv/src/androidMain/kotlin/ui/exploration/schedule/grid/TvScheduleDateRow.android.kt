@@ -12,7 +12,9 @@ package me.him188.ani.app.ui.exploration.schedule.grid
 import androidx.compose.runtime.Composable
 import me.him188.ani.app.ui.foundation.focus.TvFocusScope
 import me.him188.ani.app.ui.foundation.tv.TvRailWallSelection
+import me.him188.ani.app.ui.foundation.tv.nativeview.useComposeWalls
 
 @Composable
 internal actual fun rememberTvScheduleDateRow(selection: TvRailWallSelection<Int>, focus: TvFocusScope): TvScheduleDateRow =
-    rememberTvScheduleNativeDateRow(selection)
+    // 手机与调试开关画 Compose 海报墙 (见 useComposeWalls): 签栏挂不到原生网格页上, 用 Compose 那份
+    if (useComposeWalls) rememberTvScheduleComposeDateRow(selection, focus) else rememberTvScheduleNativeDateRow(selection)

@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
+import me.him188.ani.app.ui.foundation.layout.PhoneStatusBar
 import me.him188.ani.app.ui.foundation.layout.setSystemBarsVisible
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
@@ -25,8 +26,8 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
  * 沉浸式外壳 (TV 形态) 在触屏设备上的系统栏. 发布的安装包只有 TV 变体, 平板 / 手机装的也是它. 只在有触摸屏时做
  * ([LocalTvTouchInputEnabled]): 电视上一行都不跑 —— 藏状态栏在 Android 10 及以前要给窗口加全屏标记, 那会让输入法不再顶起窗口.
  *
- * - 外壳: 状态栏恒藏 (背景是整屏 hero 图, 压在上面多余); 导航栏默认留着 (界面内没有返回按钮), 设置「藏起导航栏」打开时也藏.
- * - 播放页: 两条都藏, 离开时回到外壳的样子.
+ * - 外壳: 平板上状态栏恒藏 (背景是整屏 hero 图, 压在上面多余), 手机上除播放页全屏外一直显示 (见 [PhoneStatusBar]); 导航栏默认留着 (界面内没有返回按钮), 设置「藏起导航栏」打开时也藏.
+ * - 播放页: 导航栏也藏, 离开时回到外壳的样子.
  * 被藏的栏从屏幕边缘滑一下能临时叫出来, 过几秒自己藏回去.
  */
 
@@ -38,12 +39,12 @@ fun ImmersiveShellSystemBarsEffect() {
     val window = LocalPlatformWindow.current
     val hideNavigationBar = LocalThemeSettings.current.tvHideNavigationBar
     LaunchedEffect(context, window, hideNavigationBar) {
-        context.setSystemBarsVisible(window, statusBar = false, navigationBar = !hideNavigationBar)
+        context.setSystemBarsVisible(window, statusBar = PhoneStatusBar.visible, navigationBar = !hideNavigationBar)
     }
 }
 
 /**
- * 播放页在沉浸式外壳下要不要把两条系统栏都藏起来; 为 `true` 时离开播放页会恢复外壳的样子.
+ * 播放页在沉浸式外壳下要不要自己设系统栏 (导航栏藏起, 状态栏照 [PhoneStatusBar]); 为 `true` 时离开播放页会恢复外壳的样子.
  *
  * 调用方在按全屏状态设系统栏的那个 effect 里、设完之后藏: 上游按 `isFullscreen` 设系统栏, 而 TV 形态的播放页恒全屏,
  * `isFullscreen` 却从 `false` 起步, 不压回去两条栏就一直显示着. 放进同一个 effect 是为了先后确定.
@@ -56,7 +57,7 @@ fun rememberImmersiveShellPlayerHidesSystemBars(): Boolean {
     val hideNavigationBar by rememberUpdatedState(LocalThemeSettings.current.tvHideNavigationBar)
     DisposableEffect(context, window) {
         onDispose {
-            context.setSystemBarsVisible(window, statusBar = false, navigationBar = !hideNavigationBar)
+            context.setSystemBarsVisible(window, statusBar = PhoneStatusBar.visible, navigationBar = !hideNavigationBar)
         }
     }
     return true

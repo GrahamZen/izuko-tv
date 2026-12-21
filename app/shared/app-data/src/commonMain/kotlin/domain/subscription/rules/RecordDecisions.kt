@@ -84,7 +84,7 @@ internal inline fun Subscription.withEachEpisode(episodeIds: Collection<Int>, ch
 data class SubscribeRead(val finished: Boolean, val aired: Set<Int>?)
 
 /**
- * O1 订上 [subjectIds] 里还没订阅着的: R1 [now] (排队订的是操作的那一刻)、R2 照 [read] (没读到的当连载中)、R5 照这一类的默认设置 [defaults] (T9; 排队订的照排队时的)、
+ * O1 订上 [subjectIds] 里还没订阅着的: R1 [now] (排队订的是排进来的那一刻)、R1b [actedAtMillis]、R2 照 [read] (没读到的当连载中)、R5 照这一类的默认设置 [defaults] (T9; 排队订的照排队时的)、
  * 版本自动; 下载开着时订上那一刻已播出、没看过的集记「要」, 分集表读不出来时记 R5a. 版本还没定下的记下 R9 (这一次是谁、什么时候要的).
  */
 internal fun SubscriptionsState.subscribed(
@@ -95,29 +95,36 @@ internal fun SubscriptionsState.subscribed(
     profileId: Int,
     defaults: SubscribeDefaults = device.settings.applied().defaults,
     downloadWatched: Boolean = device.settings.downloadWatched,
+    actedAtMillis: Long? = null,
 ): SubscriptionsState = subjectIds.filter { it !in device.subjects }.fold(this) { next, id ->
     val facts = read[id] ?: SubscribeRead(finished = false, aired = null)
     val on = defaults.of(facts.finished) == DownloadMode.AUTO
     val subscription = Subscription(
         subscribedAtMillis = now,
+        subscribedBy = profileId,
         finished = facts.finished,
         download = DownloadSwitch(
             on = on, onAtMillis = if (on) now else 0, airedUnread = on && facts.aired == null,
             airedBy = AiredBy(profileId, downloadWatched).takeIf { on && facts.aired == null },
         ),
+        actedAtMillis = actedAtMillis,
     ).let { if (on) it.withEpisodes(facts.aired.orEmpty()) { r -> r.copy(state = EpisodeState.WANT) } else it }
     next.copy(device = next.device.copy(subjects = next.device.subjects + (id to subscription)))
         .withSelection(id) { SubjectSelection(SubscribedVersion(createdAtMillis = now), SelectionRequest(origin, now)) }
 }
 
-/** O2 不再订阅 [subjectId] (整机): 去掉这部的记录, 记下结束的时刻与那时用的那一路 ([Ended]). 没订阅着的不动 */
+/**
+ * O2 不再订阅 [subjectId] (整机): 去掉这部的记录, 记下结束的时刻与那时用的那一路 ([Ended]). 没订阅着的不动.
+ * 结束的时刻总比按下订阅的那一刻 ([Subscription.actedAt]) 晚: 从别的设备同步来的是那边的钟, 比这台快时照这台的钟记会显得先取消后订, 下次同步又订回来
+ */
 internal fun SubscriptionsState.without(subjectId: Int, now: Long): SubscriptionsState {
     val current = subjects[subjectId] ?: return this
     val version = current.version
     return copy(
         device = device.copy(
             subjects = device.subjects - subjectId,
-            ended = device.ended + (subjectId to Ended(now, version.pinned ?: version.auto)),
+            ended = device.ended +
+                (subjectId to Ended(maxOf(now, current.actedAt + 1), version.pinned ?: version.auto, current.subscription.subscribedBy)),
         ),
     )
 }

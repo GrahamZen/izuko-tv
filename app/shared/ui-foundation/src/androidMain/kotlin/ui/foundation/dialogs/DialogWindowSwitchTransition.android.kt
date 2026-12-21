@@ -80,7 +80,7 @@ internal actual fun DialogWindowSwitchTransition(role: DialogSwitchRole) {
 }
 
 /** 这个弹窗内容视图所在的窗口: 某级祖先实现了 [DialogWindowProvider] (compose 的 DialogLayout); 不在弹窗里为 null (同 DialogWindowDimAmount) */
-private fun View.dialogWindow(): Window? {
+internal fun View.dialogWindow(): Window? {
     var node: View? = this
     while (node != null) {
         (node as? DialogWindowProvider)?.let { return it.window }

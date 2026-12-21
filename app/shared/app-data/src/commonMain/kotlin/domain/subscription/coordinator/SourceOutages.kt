@@ -29,7 +29,9 @@ internal class SourceOutages {
     fun observed(sourceId: String, state: QueryState, now: Long) = synchronized(lock) {
         when {
             state is QueryState.Done -> if (state.sent) since.remove(sourceId) else return
-            state is QueryState.Failed || state == QueryState.NeedsCaptcha || state is QueryState.Cooling -> since.putIfAbsent(sourceId, now)
+            state is QueryState.Failed || state == QueryState.NeedsCaptcha || state is QueryState.Cooling -> {
+                if (sourceId !in since) since[sourceId] = now
+            }
             else -> return
         }
         seen += sourceId

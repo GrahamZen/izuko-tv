@@ -25,9 +25,11 @@ internal actual fun TvNoticePlatformBody(
     onAction: (index: Int, item: TvNoticeColumnItem, action: TvNoticeAction) -> Unit,
     onRead: (key: String) -> Unit,
     onSelectTab: (id: String, intoList: Boolean, focusKey: String?) -> Unit,
+    onDismiss: () -> Unit,
     refreshUi: @Composable () -> TvNoticeRefreshUi,
     onRefresh: () -> Unit,
 ) {
+    // 手机走不到这里 (通知是整页, 见 TvNoticeDialog → TouchPhoneNoticePage)
     TvNoticeNativeBody(items, state, tabs, onAction, onRead, onSelectTab, refreshUi = refreshUi, onRefresh = onRefresh)
 }
 
@@ -35,3 +37,5 @@ internal actual fun TvNoticePlatformBody(
 internal actual fun PrewarmTvNoticePlatform(canPrewarmNow: () -> Boolean) {
     PrewarmTvNoticeView(canPrewarmNow)
 }
+
+internal actual val tvNoticeHasConsole: Boolean get() = true

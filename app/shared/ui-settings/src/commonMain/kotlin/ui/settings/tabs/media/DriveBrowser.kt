@@ -62,11 +62,32 @@ import me.him188.ani.utils.logging.warn
 import org.jetbrains.compose.resources.stringResource
 
 /**
+ * 网盘目录浏览在哪里取列表: 这台设备的网盘 ([CloudDriveService.browserSource]), 或者手机遥控电视时电视那边的网盘 (经电视的控制台).
+ */
+interface DriveBrowserSource {
+    /** 换了它浏览状态重新建 */
+    val key: String
+    val rootFolderId: String
+
+    suspend fun list(folderId: String): List<DriveFile>
+
+    suspend fun search(keyword: String): List<DriveFile>
+}
+
+/** 这台设备的网盘: 经 [CloudDriveService.listForPicking] / [CloudDriveService.searchForPicking] 取. */
+fun CloudDriveService.browserSource(): DriveBrowserSource = object : DriveBrowserSource {
+    override val key: String get() = driveId
+    override val rootFolderId: String get() = this@browserSource.rootFolderId
+    override suspend fun list(folderId: String): List<DriveFile> = listForPicking(folderId)
+    override suspend fun search(keyword: String): List<DriveFile> = searchForPicking(keyword)
+}
+
+/**
  * 网盘目录浏览 (「从网盘挑」与 WebDAV 选媒体文件夹共用): 一层层点进去、回上一层; 搜索结果算一层, 挂在根下面.
- * 列表经 [CloudDriveService.listForPicking] / [CloudDriveService.searchForPicking] 取, 换层时取消还没回来的那次.
+ * 列表经 [source] 取, 换层时取消还没回来的那次.
  */
 @Stable
-class DriveBrowserState(val service: CloudDriveService, private val scope: CoroutineScope) {
+class DriveBrowserState(private val source: DriveBrowserSource, private val scope: CoroutineScope) {
     /** 走进来的一层: [fid] = 文件夹 id (搜索那层为空), [name] = 文件夹名或搜索词. */
     data class Level(val fid: String, val name: String, val search: Boolean = false)
 
@@ -75,7 +96,7 @@ class DriveBrowserState(val service: CloudDriveService, private val scope: Corou
         data class Other(val message: String) : Failure
     }
 
-    var levels: List<Level> by mutableStateOf(listOf(Level(service.rootFolderId, "")))
+    var levels: List<Level> by mutableStateOf(listOf(Level(source.rootFolderId, "")))
         private set
 
     /** 这一层的内容; 还在取时为 null. */
@@ -125,14 +146,14 @@ class DriveBrowserState(val service: CloudDriveService, private val scope: Corou
         val level = current
         job = scope.launch {
             try {
-                items = if (level.search) service.searchForPicking(level.name) else service.listForPicking(level.fid)
+                items = if (level.search) source.search(level.name) else source.list(level.fid)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: CloudDriveAuthException) {
                 items = emptyList()
                 failure = Failure.Auth
             } catch (e: Exception) {
-                logger.warn(e) { "Failed to list ${service.driveId} ${level.fid.ifEmpty { level.name }}" }
+                logger.warn(e) { "Failed to list ${source.key} ${level.fid.ifEmpty { level.name }}" }
                 items = emptyList()
                 failure = Failure.Other(e.message ?: e::class.simpleName.orEmpty())
             }
@@ -145,9 +166,13 @@ class DriveBrowserState(val service: CloudDriveService, private val scope: Corou
 }
 
 @Composable
-fun rememberDriveBrowserState(service: CloudDriveService): DriveBrowserState {
+fun rememberDriveBrowserState(service: CloudDriveService): DriveBrowserState =
+    rememberDriveBrowserState(remember(service.driveId) { service.browserSource() })
+
+@Composable
+fun rememberDriveBrowserState(source: DriveBrowserSource): DriveBrowserState {
     val scope = rememberCoroutineScope()
-    return remember(service.driveId) { DriveBrowserState(service, scope) }
+    return remember(source.key) { DriveBrowserState(source, scope) }
 }
 
 /**

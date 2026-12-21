@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.download.details
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -184,6 +185,8 @@ fun MediaDetailsLazyGrid(
     modifier: Modifier = Modifier,
     showSourceInfo: Boolean = true,
     downloader: DownloaderDetails? = null,
+    // 手机上底栏盖在页面底部: 让开的那一截放在列表里, 末行滚得出来 (见 MediaCacheDetailsScreen)
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
@@ -200,6 +203,7 @@ fun MediaDetailsLazyGrid(
     LazyVerticalGrid(
         GridCells.Adaptive(minSize = 500.dp),
         modifier,
+        contentPadding = contentPadding,
     ) {
         val copyContent = @Composable { value: () -> String ->
             IconButton(

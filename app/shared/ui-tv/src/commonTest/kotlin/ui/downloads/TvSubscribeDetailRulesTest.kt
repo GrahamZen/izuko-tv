@@ -11,6 +11,8 @@ package me.him188.ani.app.ui.downloads
 
 import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv
+import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv_some
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_all_users
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_plain
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_stops
@@ -124,6 +126,18 @@ class TvUnsubscribeMessagesTest {
         assertEquals(
             listOf(TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_stops, listOf(2)), TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_all_users)),
             tvUnsubscribeMessages(stopping = 2, severalProfiles = true),
+        )
+    }
+
+    @Test
+    fun `titles the tv downloads automatically get a line about the tv`() {
+        assertEquals(
+            listOf(TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_plain), TvUnsubscribeLine(Lang.touch_subscribe_unsubscribe_tv)),
+            tvUnsubscribeMessages(stopping = 0, severalProfiles = false, onTv = 1, works = 1),
+        )
+        assertEquals(
+            listOf(TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_plain), TvUnsubscribeLine(Lang.touch_subscribe_unsubscribe_tv_some, listOf(1))),
+            tvUnsubscribeMessages(stopping = 0, severalProfiles = false, onTv = 1, works = 3),
         )
     }
 }

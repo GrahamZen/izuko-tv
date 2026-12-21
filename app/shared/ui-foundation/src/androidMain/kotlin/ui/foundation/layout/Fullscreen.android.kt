@@ -40,7 +40,7 @@ actual suspend fun Context.setRequestFullScreen(
             this.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             // cancel landscape
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            requestedOrientation = ShellScreenOrientation.idle
 
             // don't keep screen on
             this.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

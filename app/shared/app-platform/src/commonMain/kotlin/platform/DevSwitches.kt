@@ -108,7 +108,8 @@ class TextSwitch(
  * val heroBlur = toggle("heroBlur", "hero 模糊背景", default = true)
  * val wallEdge = number("wallEdge", "海报墙左右边距 (dp)", default = 48f, range = 0f..160f)
  * ```
- * 用的地方读 `DevSwitches.heroBlur.value`. 要声明在本对象里: 写在别处的要等那段代码第一次被用到才登记, 网页上看不到.
+ * 用的地方读 `DevSwitches.heroBlur.value`. 只能声明在本对象里 (声明用的函数是私有的): 写在别处的要等那段代码第一次被用到才登记, 网页上看不到;
+ * 而且那时界面可能正在组合, 状态建在组合拿的快照之后, 组合一读就抛. 应用启动时先碰一下 [all], 把声明过的状态都建好.
  */
 object DevSwitches {
     // 下面的声明会往里加, 必须先初始化
@@ -129,7 +130,7 @@ object DevSwitches {
         }
     }
 
-    fun toggle(
+    private fun toggle(
         key: String,
         title: String,
         default: Boolean = false,
@@ -137,7 +138,7 @@ object DevSwitches {
         persistent: Boolean = false,
     ): ToggleSwitch = add(ToggleSwitch(key, title, default, description, persistent))
 
-    fun number(
+    private fun number(
         key: String,
         title: String,
         default: Float,
@@ -146,7 +147,7 @@ object DevSwitches {
         persistent: Boolean = false,
     ): NumberSwitch = add(NumberSwitch(key, title, default, range.start, range.endInclusive, description, persistent))
 
-    fun choice(
+    private fun choice(
         key: String,
         title: String,
         choices: List<String>,
@@ -155,7 +156,7 @@ object DevSwitches {
         persistent: Boolean = false,
     ): ChoiceSwitch = add(ChoiceSwitch(key, title, choices, default, description, persistent))
 
-    fun text(
+    private fun text(
         key: String,
         title: String,
         default: String = "",
@@ -185,6 +186,12 @@ object DevSwitches {
         "测试: 请求转给假服务器",
         description = "地址如 http://127.0.0.1:8899 (电脑上起假服务器, 再 adb reverse tcp:8899 tcp:8899), 空着照常联网",
         persistent = true,
+    )
+
+    /** 手机与 iPad 的到点提醒都改排到那么多秒之后 (一条隔 2 秒), 用来测到点发出来、点开进详情; 0 = 照计划的时刻 (见 ui-tv 的 TouchSubscriptions) */
+    val touchReminderTestSeconds = number(
+        "touchReminderTestSeconds", "测试: 基础订阅的提醒改在 N 秒后", default = 0f, range = 0f..3600f,
+        description = "手机与 iPad 的到点系统通知都改排到 N 秒后 (回到前台时重排); 0 = 照计划的时刻",
     )
 
     // 开播与搜索的可调项; 默认值是真机上量过选定的取值. 存在设备上, 冷启动也生效
@@ -240,4 +247,11 @@ object DevSwitches {
      * 主线程卡住超过 4 秒时把栈打进日志 (重启后生效). 关着时这些都不记.
      */
     val playDiagnostics = toggle("playDiagnostics", "开播诊断: 时间线、选源追踪、请求耗时与主线程卡顿 (卡顿监视重启生效)", persistent = true)
+
+    /** 海报墙 / 详情页横排 / 全部选集换成 Compose 版 (iOS 上画的那一套, 见 ui-tv 的 foundation/tv/wall), 在安卓上对照用. */
+    val tvComposeWalls = toggle(
+        "tvComposeWalls",
+        "海报墙用 Compose 版 (iOS 那套)",
+        description = "探索 / 追番 / 搜索 / 新番时间表的海报墙, 详情页的关联作品与演职人员行, 全部选集; 切换后回到页面重进生效",
+    )
 }

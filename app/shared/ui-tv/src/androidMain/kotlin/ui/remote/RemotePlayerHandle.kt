@@ -85,6 +85,8 @@ internal class RemotePlayerHandle(
     @Volatile
     var page: EpisodePageState? = null
 
+    val sourcesCache = RemoteSourcesResponseCache()
+
     /**
      * 手机上「播放信息」展开着 (最近几秒内有带 `stats=1` 的轮询). 组合据此决定要不要采集 —— 采集是每秒读一次播放器
      * (同电视上的播放信息浮层), 没人看就不做. 见 [RegisterTvRemotePlayer].

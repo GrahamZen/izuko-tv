@@ -9,6 +9,9 @@
 
 package me.him188.ani.app.ui.playback
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -81,6 +84,10 @@ import me.him188.ani.app.ui.adaptive.AniTopAppBar
 import me.him188.ani.app.ui.adaptive.AniTopAppBarDefaults
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.AbstractViewModel
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarLeading
+import me.him188.ani.app.ui.foundation.tv.touchTopBarActive
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.foundation.widgets.dismissDialogButton
@@ -88,9 +95,11 @@ import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.rememberAsyncHandler
 import me.him188.ani.app.ui.foundation.rememberCurrentTopAppBarContainerColor
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tvLongPressKey
 import me.him188.ani.app.ui.foundation.widgets.PullToRefreshBox
 import me.him188.ani.app.ui.lang.Lang
@@ -187,6 +196,7 @@ fun PlaybackHistoryScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val topAppBarContainerColor by rememberCurrentTopAppBarContainerColor(appBarColors, scrollBehavior)
     val listState = rememberLazyListState()
+    TouchPhoneStatusBarScrollToTop(listState)
 
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedEpisodeIds by rememberSaveable { mutableStateOf(emptySet<Int>()) }
@@ -199,7 +209,7 @@ fun PlaybackHistoryScreen(
         selectedEpisodeIds = selectedEpisodeIds.filterTo(mutableSetOf()) { it in validIds }
     }
 
-    BackHandler(inSelection) {
+    BackHandlerWithGesture(inSelection) {
         selectionMode = false
         selectedEpisodeIds = emptySet()
     }
@@ -248,9 +258,15 @@ fun PlaybackHistoryScreen(
         containerColor = AniThemeDefaults.pageContentBackgroundColor,
         contentWindowInsets = windowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     ) { padding ->
+        // 底部让开的 (手势条、手机的底栏) 放进列表的内容留白: 列表铺到屏底、在底栏下面透着, 最后一条滚得上来
+        val layoutDirection = LocalLayoutDirection.current
         Box(
             modifier = Modifier
-                .padding(padding)
+                .padding(
+                    start = padding.calculateStartPadding(layoutDirection),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(layoutDirection),
+                )
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .fillMaxSize(),
         ) {
@@ -262,7 +278,7 @@ fun PlaybackHistoryScreen(
                         .fillMaxSize()
                         .testTag(PlaybackHistoryTestTags.LIST),
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp + padding.calculateBottomPadding()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(histories, key = { it.episodeId }) { history ->
@@ -318,19 +334,32 @@ private fun PlaybackHistoryTopBar(
         val deleteSelectedText = stringResource(Lang.playback_history_delete_selected)
         AniTopAppBar(
             title = { AniTopAppBarDefaults.Title(selectedCountText) },
+            // 手机上照 iOS 画 (iOS 26 起交给系统顶栏; 删除挪到右边那一组里), 见 TouchTopBarLeading
             navigationIcon = {
-                IconButton(onClick = onExitSelection) {
-                    Icon(Icons.Rounded.Close, exitSelectionText)
+                TouchTopBarLeading(TouchTopBarAction("exit-selection", Icons.Rounded.Close, exitSelectionText, onClick = onExitSelection)) {
+                    IconButton(onClick = onExitSelection) {
+                        Icon(Icons.Rounded.Close, exitSelectionText)
+                    }
                 }
             },
             actions = {
-                IconButton(onClick = onToggleSelectAll, enabled = hasEntries) {
-                    Icon(if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll, selectAllText)
+                val selectAllIcon = if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll
+                TouchTopBarActions(
+                    listOf(
+                        TouchTopBarAction("select-all", selectAllIcon, selectAllText, enabled = hasEntries, onClick = onToggleSelectAll),
+                        TouchTopBarAction("delete", Icons.Rounded.Delete, deleteSelectedText, enabled = selectedCount > 0, onClick = onDeleteSelected),
+                    ),
+                ) {
+                    IconButton(onClick = onToggleSelectAll, enabled = hasEntries) {
+                        Icon(selectAllIcon, selectAllText)
+                    }
                 }
             },
             avatar = {
-                IconButton(onClick = onDeleteSelected, enabled = selectedCount > 0) {
-                    Icon(Icons.Rounded.Delete, deleteSelectedText, tint = MaterialTheme.colorScheme.error)
+                if (!touchTopBarActive()) {
+                    IconButton(onClick = onDeleteSelected, enabled = selectedCount > 0) {
+                        Icon(Icons.Rounded.Delete, deleteSelectedText, tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             },
             colors = AniThemeDefaults.topAppBarColors(),
@@ -342,11 +371,13 @@ private fun PlaybackHistoryTopBar(
             title = { AniTopAppBarDefaults.Title(stringResource(Lang.playback_history_title)) },
             navigationIcon = navigationIcon,
             actions = {
-                IconButton(
-                    onClick = onEnterSelection,
-                    enabled = hasEntries,
-                ) {
-                    Icon(Icons.Default.Checklist, enterSelectionText)
+                TouchTopBarActions(listOf(TouchTopBarAction("select", Icons.Default.Checklist, enterSelectionText, enabled = hasEntries, onClick = onEnterSelection))) {
+                    IconButton(
+                        onClick = onEnterSelection,
+                        enabled = hasEntries,
+                    ) {
+                        Icon(Icons.Default.Checklist, enterSelectionText)
+                    }
                 }
             },
             colors = AniThemeDefaults.topAppBarColors(),

@@ -166,4 +166,19 @@ class CloudDriveShareDownloadTest {
         assertEquals("https://tc.drive.test/new1.m3u8", service.resolveSharePlayback(ref).url)
         assertTrue(requests.none { it.path() == "/api/share/download" })
     }
+
+    @Test
+    fun `original playback on a device that cannot play the container saves the file and tries the transcoded stream`() = realTimeTest {
+        // 设成播原文件, 但这台设备放不了 mkv (iOS): 分享的直链只有原文件, 不取, 转存后先试转码流
+        val requests = mutableListOf<HttpRequestData>()
+        val service = savingService(loggedIn, requests) { request ->
+            when (request.path()) {
+                "/api/files/play" -> reply("""{"code":0,"data":{"streams":[{"url":"https://tc.drive.test/new1.m3u8","height":1080,"available":"true"}]}}""")
+                else -> error("unexpected request ${request.path()}")
+            }
+        }
+
+        assertEquals("https://tc.drive.test/new1.m3u8", service.resolveSharePlayback(ref, preferTranscoded = true).url)
+        assertTrue(requests.none { it.path() == "/api/share/download" })
+    }
 }

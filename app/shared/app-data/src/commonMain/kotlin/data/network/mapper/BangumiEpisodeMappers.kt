@@ -41,7 +41,7 @@ internal fun BangumiEpisode.toEntity(
         name = name,
         nameCn = nameCn,
         airDate = PackedDate.parseFromDate(airdate),
-        comment = 0,
+        comment = comment,
         desc = desc,
         sort = EpisodeSort(sort, episodeType),
         // v0 对没有话数的分集 (特别篇之类) 给 0, Ani 那边是 null. 保持 null.

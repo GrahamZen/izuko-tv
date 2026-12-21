@@ -70,6 +70,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TvImageZoomState
 import me.him188.ani.app.ui.foundation.tv.rememberTvImageZoomState
 import me.him188.ani.app.ui.foundation.tv.TvZoomedImageOverlay
+import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 import me.him188.ani.app.ui.foundation.tv.tvImageZoomKeys
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
@@ -181,6 +182,7 @@ private fun ViewAllPanelSurface(
             }
             // 不超过窗口: iOS 转屏时弹窗拿到不限的约束, 按比例定的宽高不起作用, 里面可滚的会抛异常 (见 windowSizeCap)
             .windowSizeCap()
+            .touchTextSelectionHost()
             .fillMaxWidth(TV_DETAILS_DIALOG_WIDTH_FRACTION)
             .fillMaxHeightAtMost(TV_DETAILS_DIALOG_HEIGHT_FRACTION),
         shape = ANI_GLASS_PANEL_SHAPE,

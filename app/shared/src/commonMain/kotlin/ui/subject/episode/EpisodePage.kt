@@ -89,6 +89,7 @@ import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.domain.comment.CommentContext
 import me.him188.ani.app.domain.media.player.data.suppliedFramePreview
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.pip.LocalPictureInPictureController
 import me.him188.ani.app.pip.NoOpPictureInPictureController
@@ -118,7 +119,6 @@ import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.LocalSubjectAppearanceSettings
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.foundation.WindowDropHandlerEffect
-import me.him188.ani.app.ui.foundation.animation.AniAnimatedVisibility
 import me.him188.ani.app.ui.foundation.effects.DarkStatusBarAppearance
 import me.him188.ani.app.ui.foundation.effects.OnLifecycleEvent
 import me.him188.ani.app.ui.foundation.effects.OverrideCaptionButtonAppearance
@@ -135,10 +135,13 @@ import me.him188.ani.app.ui.foundation.layout.isHeightCompact
 import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastExpanded
 import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastMedium
 import me.him188.ani.app.ui.foundation.layout.isWidthCompact
+import me.him188.ani.app.ui.foundation.layout.rememberFullscreenStatusBarReserve
 import me.him188.ani.app.ui.foundation.layout.setRequestFullScreen
+import me.him188.ani.app.ui.foundation.layout.PhoneStatusBar
 import me.him188.ani.app.ui.foundation.layout.setSystemBarVisible
 import me.him188.ani.app.ui.foundation.layout.setSystemBarsVisible
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.pagerTabIndicatorOffset
@@ -167,6 +170,7 @@ import me.him188.ani.app.ui.subject.episode.comments.EpisodeCommentColumn
 import me.him188.ani.app.ui.subject.episode.comments.EpisodeEditCommentSheet
 import me.him188.ani.app.ui.subject.episode.details.EpisodeDetails
 import me.him188.ani.app.ui.subject.episode.notif.VideoNotifEffect
+import me.him188.ani.app.ui.subject.episode.video.EpisodeSkipOpEdTip
 import me.him188.ani.app.ui.subject.episode.video.components.EpisodeVideoSideSheetPage
 import me.him188.ani.app.ui.subject.episode.video.components.EpisodeVideoSideSheets
 import me.him188.ani.app.ui.subject.episode.video.components.FloatingFullscreenSwitchButton
@@ -267,7 +271,7 @@ private fun EpisodeScreenContent(
     }
 
     val fullscreenState = rememberEpisodeFullscreenState(vm)
-    BackHandler(enabled = fullscreenState.isFullscreen) { fullscreenState.request(false) }
+    BackHandlerWithGesture(enabled = fullscreenState.isFullscreen) { fullscreenState.request(false) }
 
     // image viewer
     val imageViewer = rememberImageViewerHandler()
@@ -311,7 +315,9 @@ private fun EpisodeScreenContent(
     // 将本地视频文件拖入窗口, 即在当前剧集播放该文件
     WindowDropHandlerEffect(rememberEpisodeVideoDropHandler { vm.playDroppedFile(it) })
 
-    DarkStatusBarAppearance()
+    val immersiveShellHidesBars = rememberImmersiveShellPlayerHidesSystemBars()
+    // 沉浸式外壳的手机竖屏播放页, 状态栏压在视频上方跟主题走的页面底色上, 不用白图标
+    if (!(immersiveShellHidesBars && PhoneStatusBar.visible)) DarkStatusBarAppearance()
 
     if (vm.videoScaffoldConfig.autoFullscreenOnLandscapeMode) {
         ScreenRotationEffect {
@@ -328,11 +334,10 @@ private fun EpisodeScreenContent(
         }
     }
 
-    val immersiveShellHidesBars = rememberImmersiveShellPlayerHidesSystemBars()
     LaunchedEffect(vm.isFullscreen) {
         // Update system bar visibility whenever fullscreen state changes
         context.setSystemBarVisible(window, !vm.isFullscreen)
-        if (immersiveShellHidesBars) context.setSystemBarsVisible(window, statusBar = false, navigationBar = false)
+        if (immersiveShellHidesBars) context.setSystemBarsVisible(window, statusBar = PhoneStatusBar.visible, navigationBar = false)
     }
 
     // 只有在首次进入的时候需要设置
@@ -367,6 +372,7 @@ private fun EpisodeScreenContent(
             null -> {
                 // TODO: EpisodePage loading
                 LocalEpisodeScreenPlaceholder.current?.invoke(vm, Modifier.fillMaxSize())
+                EpisodePageLoadingExit()
             }
 
             else -> {
@@ -682,6 +688,10 @@ private fun EpisodeScreenSidebar(
                                     vm.mediaSelectorMode = page.initialMediaSelectorMode
                                 }
                             },
+                            onMediaSelectorShown = { vm.onMediaSelectorShown() },
+                            onMediaSelectorHidden = { vm.onMediaSelectorHidden() },
+                            fullSearch = vm.fullMediaSearch.collectAsStateWithLifecycle().value,
+                            onFullSearchChange = { vm.setFullMediaSearch(it) },
                         )
                     }
                 }
@@ -989,14 +999,15 @@ fun EpisodeScreenContentPhoneScaffold(
  *
  * iOS 横屏下 [WindowInsets.systemBars] 在左右两侧对称地报告 safe area, 这个值同时为刘海和屏幕圆角预留,
  * 只避开刘海一侧会让对侧的按钮压进圆角而难以点中, 所以水平方向照系统的值用.
- * 顶部和 home indicator 的高度不需要, 带上会让控件离上下边缘过远.
+ * 顶部只留状态栏的高度 (iPad 上控件唤出时状态栏跟着出来, 见 [rememberFullscreenStatusBarReserve]),
+ * 不带刘海与 home indicator 的高度, 带上会让控件离上下边缘过远.
  *
  * 其他平台保持 [default] 不变.
  */
 @Composable
 private fun fullscreenVideoWindowInsets(default: WindowInsets): WindowInsets {
     return if (LocalPlatform.current.isIos()) {
-        WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+        WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).union(rememberFullscreenStatusBarReserve())
     } else {
         default
     }
@@ -1201,17 +1212,7 @@ private fun EpisodeVideo(
             vm.player.features[VideoAspectRatio]?.let { VideoAspectRatioControllerState(it, scope = scope) }
         },
         videoEnhancement = vm.videoEnhancement,
-        leftBottomTips = {
-            AniAnimatedVisibility(
-                visible = vm.playerSkipOpEdState.showSkipTips,
-            ) {
-                PlayerControllerDefaults.LeftBottomTips(
-                    onClick = {
-                        vm.playerSkipOpEdState.cancelSkipOpEd()
-                    },
-                )
-            }
-        },
+        leftBottomTips = { EpisodeSkipOpEdTip(vm.playerSkipOpEdState) },
         fullscreenSwitchButton = {
             EpisodeVideoDefaults.FloatingFullscreenSwitchButton(
                 vm.videoScaffoldConfig.fullscreenSwitchMode,
@@ -1262,6 +1263,7 @@ private fun EpisodeVideo(
                                 }
                             }
                             val mode = vm.mediaSelectorMode ?: page.initialMediaSelectorMode
+                            MediaSelectorShownEffect(vm::onMediaSelectorShown, vm::onMediaSelectorHidden)
                             // 侧边栏太矮时, 手动查找 / BT 资源 (下拉切换、救援按钮或 preferKind = BT 直接落 BT 页) 关掉侧边栏, 改开容器.
                             // 加载中 (page.mediaSelectorState 是含假资源的占位 state) 不弹容器, 停留在侧边栏; 加载完成后 key 变化再弹.
                             LaunchedEffect(mode, page.isLoading, sheetHeight) {
@@ -1282,6 +1284,8 @@ private fun EpisodeVideo(
                                 onFetchRequestChange = { vm.updateFetchRequest(it) },
                                 manualBrowseState = vm.manualBrowseState,
                                 hideOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelect,
+                                fullSearch = vm.fullMediaSearch.collectAsStateWithLifecycle().value,
+                                onFullSearchChange = { vm.setFullMediaSearch(it) },
                             )
                         }
                     },
@@ -1343,6 +1347,7 @@ private fun FullscreenMediaSelectorContainer(
         if (page.isLoading) vm.fullscreenSelectorVisible = false
     }
     if (!vm.fullscreenSelectorVisible || page.isLoading) return
+    MediaSelectorShownEffect(vm::onMediaSelectorShown, vm::onMediaSelectorHidden)
     val mode = vm.mediaSelectorMode ?: page.initialMediaSelectorMode
     val backToSheet = { sheetMode: MediaSelectorMode ->
         vm.fullscreenSelectorVisible = false
@@ -1458,7 +1463,7 @@ private fun AutoPauseEffect(
     enabled: Boolean,
     pictureInPictureController: PictureInPictureController,
 ) {
-    if (LocalIsPreviewing.current || !enabled) return
+    if (LocalIsPreviewing.current || !enabled || viewModel.player is TvRemotePlayer) return // 遥控模式: 手机退到后台不暂停电视
     // 有保留会话宿主时这件事整个归它, 见 KDoc
     if (LocalPlaybackSessionEntry.current !== PlaybackSessionEntry.None) return
 
@@ -1549,6 +1554,7 @@ private fun PictureInPicturePolicyEffect(
     val backgroundBehavior = vm.videoScaffoldConfig.backgroundBehavior
     val playerState by vm.player.state.collectAsStateWithLifecycle()
     val mediaProperties by vm.player.mediaProperties.collectAsStateWithLifecycle(null)
+    val armOwner = remember { Any() }
 
     LaunchedEffect(
         pictureInPictureController,
@@ -1557,11 +1563,10 @@ private fun PictureInPicturePolicyEffect(
         mediaProperties?.videoWidth,
         mediaProperties?.videoHeight,
     ) {
+        val autoEnter = shouldAutoEnterPictureInPicture(backgroundBehavior, playWhenReady = playerState.playWhenReady)
+        vm.setAutoPictureInPictureArmed(armOwner, autoEnter)
         pictureInPictureController.updatePolicy(
-            autoEnterEnabled = shouldAutoEnterPictureInPicture(
-                backgroundBehavior,
-                playWhenReady = playerState.playWhenReady,
-            ),
+            autoEnterEnabled = autoEnter,
             aspectWidth = mediaProperties?.videoWidth,
             aspectHeight = mediaProperties?.videoHeight,
         )
@@ -1569,6 +1574,7 @@ private fun PictureInPicturePolicyEffect(
 
     DisposableEffect(pictureInPictureController) {
         onDispose {
+            vm.setAutoPictureInPictureArmed(armOwner, false)
             pictureInPictureController.updatePolicy(
                 autoEnterEnabled = false,
                 aspectWidth = null,

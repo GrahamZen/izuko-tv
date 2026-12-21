@@ -30,6 +30,7 @@ import me.him188.ani.app.ui.foundation.tv.TV_CARD_FADE_DISTANCE
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallCardWidth
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColumns
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallPosterStrip
 
 /**
  * 海报墙的一条横滑行, 单独成行 (详情页关联条目、人物预览弹窗的作品): 一屏完整放得下几张按 tvPosterWallColumns 算,
@@ -56,6 +57,11 @@ actual fun TvNativePosterStrip(
     onBind: (index: Int) -> Unit,
     holdFocusLookOnClick: Boolean,
 ) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
+        TvWallPosterStrip(cards, onClick, modifier, startPadding, endPadding, onFocused, cardWidth, onBind, holdFocusLookOnClick)
+        return
+    }
     val sketch = LocalSketch.current
     val animatedScroll = LocalThemeSettings.current.visualEffects.animatedScroll
     // NSFW 设为模糊时按卡片的条目 id 打码 (见 withNsfw): 调用方只管给卡片填 subjectId

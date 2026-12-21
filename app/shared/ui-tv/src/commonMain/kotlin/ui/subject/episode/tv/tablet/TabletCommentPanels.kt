@@ -82,7 +82,6 @@ import org.jetbrains.compose.resources.stringResource
  * 分隔线与贴纸胶囊换成面板里那一套 ([TabletHairline]、[tabletCommentItemStyle]): 上游的实底压在模糊底上是一块板子, 分隔线比底还亮.
  * 下拉刷新; 第一次拉不到时一句「重试」(失败原因另有提示).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TabletCommentsPanel(
     vm: EpisodeViewModel,
@@ -92,14 +91,38 @@ internal fun TabletCommentsPanel(
     /** 列表滚到哪: 由外层记住, 从一整楼退回来时还在原处. */
     gridState: LazyGridState,
 ) {
-    val state = vm.episodeCommentState
+    TabletCommentsPanel(
+        state = vm.episodeCommentState,
+        episodeId = page.episodePresentation.episodeId,
+        sort = vm.videoScaffoldConfig.episodeCommentSort,
+        onSort = vm::setEpisodeCommentSort,
+        onClose = onClose,
+        onOpenThread = onOpenThread,
+        gridState = gridState,
+    )
+}
+
+/**
+ * 本集评论面板本身: [state] 是 [episodeId] 那一集的评论, 按 [sort] 排, 栏顶换排序走 [onSort].
+ * 播放页从播放器取这几样 (上面那个); 不在播放页的地方 (手机订阅动态卡片上的「评论」) 自己按一集建好了给.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TabletCommentsPanel(
+    state: CommentState,
+    episodeId: Int,
+    sort: EpisodeCommentSort,
+    onSort: (EpisodeCommentSort) -> Unit,
+    onClose: () -> Unit,
+    onOpenThread: (UIComment) -> Unit,
+    gridState: LazyGridState,
+) {
     val toaster = LocalToaster.current
     LaunchedEffect(state) {
         state.commentLoadFailures.collect { toaster.showLoadError(LoadError.fromException(it)) }
     }
-    val openOriginal = tabletOpenOriginal(page.episodePresentation.episodeId)
+    val openOriginal = tabletOpenOriginal(episodeId)
     val items = state.list.collectAsLazyPagingItemsWithLifecycle()
-    val sort = vm.videoScaffoldConfig.episodeCommentSort
     val threads = rememberTabletCommentThreads(items, sort)
     // 换了排序: 回到最上面 (新排序的第一楼); 新顺序排出来之后才滚
     var listedSort by remember { mutableStateOf(sort) }
@@ -114,7 +137,7 @@ internal fun TabletCommentsPanel(
             onClose,
             note = tabletCommentCount(state, items)?.toString(),
             scrolled = gridState.canScrollBackward,
-            trailing = { TabletCommentSortButton(sort, onSelect = vm::setEpisodeCommentSort) },
+            trailing = { TabletCommentSortButton(sort, onSelect = onSort) },
         )
         PullToRefreshBox(
             isRefreshing = items.isLoadingFirstPageOrRefreshing,

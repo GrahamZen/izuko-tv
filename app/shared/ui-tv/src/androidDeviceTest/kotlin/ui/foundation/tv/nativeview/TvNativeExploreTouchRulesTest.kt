@@ -31,7 +31,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 探索页在触屏设备上照触屏的规矩走 ([TvNativeRowWallView.touchInput], 规则见 tvWallTouchTap): 按下不动焦点,
+ * 探索页在触屏设备上照触屏的规矩走 ([TvNativeRowWallView.touchInput], 同 iPad 的 Compose 海报墙, 规则见 tvWallTouchTap): 按下不动焦点,
  * 卡片墙上点一下聚焦并进 hero 态, hero 态里点另一张只换焦点、点聚焦那张才进, 点占位不做什么, 长按弹菜单, 点 hero 区进聚焦那张;
  * 卡片墙上不画聚焦效果; 列表由手指自由滚 (不就近停, 甩不进末尾的空白), 手指一拖焦点就停放在海报墙自己身上 (hero 态里原地退回卡片墙),
  * 程序送来的焦点也停放、列表不动, 之后按方向键落到屏上中间那一行. 触摸经 Instrumentation.sendPointerSync 走窗口的输入派发 (同真触摸).
@@ -229,6 +229,28 @@ class TvNativeExploreTouchRulesTest {
         tapCard(REC, 4)
         assertEquals(emptyList(), listener.cardClicks, "不进详情页")
         assertEquals(emptyList(), listener.heroActive, "不进 hero 态")
+    }
+
+    @Test
+    fun `scrolling to the top from a far row returns to the carousel`() {
+        focusWithKeysThenTouch(longRow(5), 1)
+        assertTrue(scrolled() > 0, "先滚下去了")
+        host.onMain { view.scrollToTop() }
+        host.waitUntil("列表回到顶上") { view.scrolledPx == 0 }
+        host.instrumentation.waitForIdleSync()
+        assertEquals(0, scrolled(), "停在顶上")
+        assertNull(focusedCard().first, "焦点不在卡上")
+    }
+
+    @Test
+    fun `scrolling to the top from hero exits hero first`() {
+        focusWithKeysThenTouch(longRow(3), 1)
+        host.onMain { view.setHeroActive(true) }
+        host.instrumentation.waitForIdleSync()
+        host.onMain { view.scrollToTop() }
+        host.waitUntil("列表回到顶上") { view.scrolledPx == 0 }
+        assertEquals(listOf(true, false), listener.heroActive)
+        assertEquals(emptyList(), listener.cardClicks)
     }
 
     @Test

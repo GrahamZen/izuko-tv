@@ -63,7 +63,8 @@ class PreferredTrackSelectorTest {
             player.audioTracks!!.select(audio)
             // 音轨真的换了 (ExoPlayer 实际选中的), 不只是界面上的状态
             awaitSelected(player, "繁體中文", "zh")
-            assertEquals(SubjectTrackChoice(subtitle = "zh-Hant", audio = "zh"), chooser.choice)
+            // 语言后面接着轨道名 (同一语言有好几条时认它)
+            assertEquals(SubjectTrackChoice(subtitle = "zh-Hant#繁體中文", audio = "zh#国语"), chooser.choice)
             assertEquals(chooser.choice, saved.last())
 
             // 再打开 (下一集): 按记下的语言选, 不是按序号
@@ -75,7 +76,7 @@ class PreferredTrackSelectorTest {
             awaitSelected(player, null, "zh")
             open(player)
             awaitSelected(player, null, "zh")
-            assertEquals(SubjectTrackChoice(subtitle = "off", audio = "zh"), chooser.choice)
+            assertEquals(SubjectTrackChoice(subtitle = "off", audio = "zh#国语"), chooser.choice)
         } finally {
             player.close()
             job.cancel()

@@ -291,12 +291,13 @@ class TvNoticeTabsNavigationTest {
         return listOf(root) + root.descendants()
     }
 
-    /** 焦点所在那一项的字 (列表一行的标题, 或右栏按钮上的字); 在主线程上调 */
+    /** 焦点所在那一项的字 (列表一行的标题、右栏按钮上的字, 或刷新图标的无障碍说明); 在主线程上调 */
     private fun focusedText(): String? {
         val focused = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: return null
-        return (listOf(focused) + focused.descendants())
-            .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
-            .firstOrNull()
+        val configs = (listOf(focused) + focused.descendants()).map { it.config }
+        // 列表一行的图标也带说明, 有字的先认字
+        return configs.flatMap { config -> config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }.firstOrNull()
+            ?: configs.flatMap { it.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.firstOrNull()
     }
 
     /** 焦点在第几个签上; 不在签上为 -1. 在主线程上调 */

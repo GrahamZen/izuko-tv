@@ -363,10 +363,10 @@ class DeviceMigrationTest {
         // 另一个功能登记的: 一个缓存不搬, 一个状态并进这台的那份, 一个读不懂的那份不动这台的
         fun featureRules(tv: Tv) = listOf(
             DataFileRule.Excluded("feature-cache.json"),
-            DataFileRule.Merged("feature-state.json") { incoming ->
+            DataFileRule.Merged("feature-state.json") { incoming, _ ->
                 (File(tv.files, "feature-state.json").readText() + "+" + incoming.decodeToString()).encodeToByteArray()
             },
-            DataFileRule.Merged("feature-broken.json") { null },
+            DataFileRule.Merged("feature-broken.json") { _, _ -> null },
         )
         val old = Tv("old", listOf(UserProfile(1)), extraRules = ::featureRules)
         File(old.files, "feature-cache.json").writeText("cache-old")

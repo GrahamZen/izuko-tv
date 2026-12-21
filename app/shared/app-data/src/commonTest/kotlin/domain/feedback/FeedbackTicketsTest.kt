@@ -17,9 +17,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
@@ -176,6 +178,63 @@ class FeedbackTicketsTest {
         // 重新录: 录好的那段作废
         h.tickets.startRecording(FeedbackTickets.NEW)
         assertNull(h.draft(FeedbackTickets.NEW).recorded)
+    }
+
+    @Test
+    fun `a new ticket is still recorded after the form stops waiting for it`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        // 提交页等结果的协程 (页面的作用域) 在服务端回话之前就没了: 关掉了提交页
+        val waiter = launch { h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources).await() }
+        runCurrent()
+        waiter.cancel()
+        advanceUntilIdle()
+        assertEquals(DESCRIPTION, h.ticket(7).description)
+        assertEquals(FeedbackRecords.Empty.drafts, h.settings.state.value.drafts)
+    }
+
+    @Test
+    fun `submitting again while the first submission runs creates one ticket`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        val first = h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources)
+        val second = h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources)
+        assertEquals(SubmitResult.Submitted(7), first.await())
+        assertEquals(SubmitResult.Submitted(7), second.await())
+        assertEquals(1, h.requests.count { it.first == HttpMethod.Post && it.second == "/tickets" })
+    }
+
+    @Test
+    fun `a different ticket asked for while one is being sent goes after it and does not take its result`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        val first = h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources)
+        val second = h.tickets.submitInBackground("另一个问题的标题", DESCRIPTION, h.sources)
+        assertEquals(SubmitResult.Submitted(7), first.await())
+        // 第一张单交完, 现场录制随它交了: 第二份要自己的录制
+        assertEquals(SubmitResult.NoLog, second.await())
+        assertEquals(1, h.requests.count { it.first == HttpMethod.Post && it.second == "/tickets" })
+    }
+
+    @Test
+    fun `text typed while a ticket is being sent stays as a draft without the sent attachments`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        // 交的这一会儿 (打包日志时) 又写了下一条
+        val sources = object : FeedbackTickets.Sources by h.sources {
+            override suspend fun buildLog(spec: FeedbackLogSpec, header: List<Pair<String, String>>): ByteArray? {
+                h.tickets.setText(FeedbackTickets.NEW, "summary", "Another problem")
+                return h.sources.buildLog(spec, header)
+            }
+        }
+        assertEquals(SubmitResult.Submitted(7), h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, sources).await())
+        val draft = h.draft(FeedbackTickets.NEW)
+        assertEquals("Another problem", draft.texts["summary"])
+        assertNull(draft.recorded)
     }
 
     @Test

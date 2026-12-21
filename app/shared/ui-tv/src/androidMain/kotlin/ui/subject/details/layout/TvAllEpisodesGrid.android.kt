@@ -14,13 +14,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeEpisodeCard
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeEpisodeGrid
+import me.him188.ani.app.ui.foundation.tv.nativeview.useComposeWalls
 import me.him188.ani.app.ui.foundation.tv.tvPrefersTmdbText
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
 import me.him188.ani.app.ui.subject.details.sections.episodeStillImageUrl
 import me.him188.ani.app.ui.subject.details.sections.tvEpisodeName
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 
-/** 安卓上是原生网格 (TvNativeEpisodeGrid): 剧照卡同详情页的选集行, 集号格自己画. */
+/**
+ * 安卓上是原生网格 (TvNativeEpisodeGrid): 剧照卡同详情页的选集行, 集号格自己画. 手机与调试开关 ([useComposeWalls]) 画 Compose 版, 同 iOS.
+ */
 @Composable
 internal actual fun TvAllEpisodesGrid(
     episodes: List<EpisodeListItem>,
@@ -36,6 +39,12 @@ internal actual fun TvAllEpisodesGrid(
     onLongPress: (index: Int) -> Unit,
     modifier: Modifier,
 ) {
+    if (useComposeWalls) {
+        TvAllEpisodesComposeGrid(
+            episodes, numbers, selectedIndex, currentEpisodeId, stills, names, playProgress, touch, onFocused, onClick, onLongPress, modifier,
+        )
+        return
+    }
     val useOriginalTitle = tvUseOriginalTitle()
     val prefersTmdb = tvPrefersTmdbText()
     val cards = remember(episodes, stills, names, playProgress, currentEpisodeId, useOriginalTitle, prefersTmdb, touch) {

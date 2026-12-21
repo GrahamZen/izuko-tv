@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.media.fetch
 
+import kotlin.concurrent.Volatile
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope

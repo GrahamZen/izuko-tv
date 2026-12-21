@@ -77,6 +77,11 @@ final class EnhancedPlayerView: UIView {
     private func attachItem() {
         detachItem()
         guard mode != 0, renderer != nil, let item = player.currentItem else { return }
+        // 读视频轨与字幕组的接口从 iOS 15 起才有; 更旧的系统上一直是原画
+        guard #available(iOS 15.0, *) else {
+            fallback("Video enhancement requires iOS 15")
+            return
+        }
         self.item = item
         let generation = itemGeneration
         itemTask = Task { @MainActor [weak self] in

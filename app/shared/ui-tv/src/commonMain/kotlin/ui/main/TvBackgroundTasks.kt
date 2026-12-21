@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -217,6 +218,7 @@ internal fun <T> Flow<T>.atMostEvery(period: Duration): Flow<T> = conflate().tra
  * @param partModifier 加在每一块能聚焦的上面: 面板用它把「下」接到卡片
  * @param bodyModifier 只加在任务本身上: 面板用它把打开时的焦点送到这里 (开始移动缓存之后自动弹出面板时)
  * @param onOpened 长按打开了一个任务之后 (面板用它把自己关掉, 露出打开的那一页)
+ * @param bottomGap 下面留给播放卡片的空 (手机面板由外面排间距, 给 0)
  */
 @Composable
 internal fun TvBackgroundTaskSlot(
@@ -227,6 +229,7 @@ internal fun TvBackgroundTaskSlot(
     partModifier: Modifier = Modifier,
     bodyModifier: Modifier = Modifier,
     onOpened: () -> Unit = {},
+    bottomGap: Dp = 16.dp,
 ) {
     // 显示的是哪个 (key), 和它当时排第几 (它结束时按位置找邻居)
     var shownKey by remember { mutableStateOf<String?>(null) }
@@ -286,7 +289,7 @@ internal fun TvBackgroundTaskSlot(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp)
+            .padding(bottom = bottomGap)
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(10.dp)),
     ) {

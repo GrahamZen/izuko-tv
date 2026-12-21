@@ -50,6 +50,8 @@ data class StandingNewEpisodes(val subscribedAtMillis: Long, val mark: NewEpisod
  * @property asks 收藏通知 (作品 → [CollectionAsk])
  * @property newEpisodes 留着的新剧集通知 (作品 → [StandingNewEpisodes]; 照这个档的进度发、照这个档的进度清)
  * @property watchedHere R11 本机记的看过 (作品 → 集; Bangumi 上没收藏的作品, 见 [SubscriptionWatchedHere]); 取消订阅不清
+ * @property watchedHereAt R11 那几集最后一次改的时刻 (作品 → 时刻; 都撤销了的也留着), 跟手机同步时照它定谁的新 ([SubscriptionSync]); 没有的是旧版本记的
+ * @property synced 跟别的设备同步过订阅 ([SubscriptionSync]): 第一次同步只合并, 不照另一边以前的取消来取消
  */
 @Serializable
 data class SubscriptionProfileState(
@@ -57,6 +59,8 @@ data class SubscriptionProfileState(
     val asks: Map<Int, CollectionAsk> = emptyMap(),
     val newEpisodes: Map<Int, StandingNewEpisodes> = emptyMap(),
     val watchedHere: Map<Int, Set<Int>> = emptyMap(),
+    val watchedHereAt: Map<Int, Long> = emptyMap(),
+    val synced: Boolean = false,
 ) {
     /** 留着的新剧集通知里照此刻订阅着的 [subjects] 还算数的: 订阅着、而且是同一次订阅的 */
     fun newEpisodesOf(subjects: Map<Int, SubscribedSubject>): Map<Int, NewEpisodeMark> =

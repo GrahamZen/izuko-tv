@@ -551,6 +551,19 @@ class TvNativeGridView(
         scroll.pace = TvScrollSpring.Step
     }
 
+    /** 滚回第一行的停位 (触屏, 见 TvNativeGridPageView.scrollToTop). 焦点由调用方先停放. */
+    fun scrollToTop() {
+        val dy = scrollToStopOf(0) ?: return
+        if (dy == 0) return
+        if (!scroll.animated) {
+            scrollBy(0, dy)
+            return
+        }
+        scroll.pace = TvScrollSpring.Far
+        smoothScrollBy(0, dy)
+        scroll.pace = TvScrollSpring.Step
+    }
+
     /** 第 [target] 张所在行离它的停位还差多少 (各行定高, 由第一张排出来的卡的顶按行数推出来); 一张都没排出来时 null. */
     private fun scrollToStopOf(target: Int): Int? {
         val first = (0 until childCount).map { getChildAt(it) }

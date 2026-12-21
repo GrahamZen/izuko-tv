@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvGridPageExtension
+import me.him188.ani.app.ui.foundation.tv.nativeview.useComposeWalls
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGlassTab
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGlassTabStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTabBarExtension
@@ -22,6 +23,8 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeGlassTabSty
 /** 签的安卓实现 (见 [TvTabWallTabRow]): 原生玻璃标签栏挂在原生网格页上 ([TvNativeTabBarExtension]); 样子跟着主题, 推签时一起给. */
 @Composable
 internal actual fun rememberTvTabWallTabRow(): TvTabWallTabRow {
+    // 手机走 Compose 海报墙 (见 useComposeWalls): 墙上没有原生扩展, 签画成 Compose
+    if (useComposeWalls) return rememberComposeTvTabWallTabRow()
     val context = LocalContext.current
     val style = rememberTvNativeGlassTabStyle()
     val row = remember { TvNativeTabWallTabRow(TvNativeTabBarExtension(context, style), style) }

@@ -32,7 +32,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 
 /**
  * 编辑器右侧 (详情) 窗格里的两层页面: 测试页在栈底, 查看单项详情时在其上叠一层.
@@ -156,7 +156,7 @@ fun <T : Any> MediaSourceTestAndDetailPane(
                 testPane()
             }
             entry<MediaSourceDetailRoutes.DETAIL> {
-                BackHandler(onBack = { navState.stopViewing() })
+                BackHandlerWithGesture(onBack = { navState.stopViewing() })
                 detailPane()
             }
         },

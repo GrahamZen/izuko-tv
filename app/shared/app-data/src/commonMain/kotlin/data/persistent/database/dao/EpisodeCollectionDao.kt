@@ -68,7 +68,7 @@ data class EpisodeCollectionEntity(
     val name: String,
     val nameCn: String,
     val airDate: PackedDate,
-    @Deprecated("Not available anymore")
+    /** 吐槽条数, 见 [me.him188.ani.app.data.models.episode.EpisodeInfo.comment]. */
     val comment: Int,
     val desc: String,
     val sort: EpisodeSort,

@@ -52,11 +52,13 @@ import me.him188.ani.app.domain.subscription.SubscriptionBindings
 import me.him188.ani.app.domain.subscription.SubscriptionSettings
 import me.him188.ani.app.domain.subscription.schedule.VersionPreferenceKind
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TvHeroButton
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_subscribe_style_aired_confirm
 import me.him188.ani.app.ui.lang.settings_subscribe_style_aired_confirm_action
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_how
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_how_touch
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_confirm_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_done_subtitle
@@ -379,7 +381,7 @@ internal fun TvSubscribeGuidePage(
     LaunchedEffect(step) {
         if (step != TvSubscribeGuideStep.START && !barFocused) runCatching { primaryFocus.requestFocus() }
     }
-    val (title, description) = tvSubscribeGuideHeader(step, route)
+    val (title, description) = tvSubscribeGuideHeader(step, route, touch = LocalTvTouchInputEnabled.current)
     val steps = route.steps
     Column(Modifier.fillMaxSize()) {
         StepHeader(stringResource(title), stringResource(description), steps.indexOf(step), steps.map { stringResource(it.labelOn(route)) })
@@ -413,8 +415,15 @@ internal fun TvSubscribeGuidePage(
     }
 }
 
-/** 第 [step] 步页头的标题与说明 (跟踪版本第 3～5 步照路线 [route]; 播出提醒的新集提醒与完成两步另写) */
-internal fun tvSubscribeGuideHeader(step: TvSubscribeGuideStep, route: TvSubscribeGuideRoute): Pair<StringResource, StringResource> {
+/**
+ * 第 [step] 步页头的标题与说明 (跟踪版本第 3～5 步照路线 [route]; 播出提醒的新集提醒与完成两步另写).
+ * [touch] = 触屏: 详情页的「订阅」是单独一颗按钮, 不在收藏菜单里.
+ */
+internal fun tvSubscribeGuideHeader(
+    step: TvSubscribeGuideStep,
+    route: TvSubscribeGuideRoute,
+    touch: Boolean = false,
+): Pair<StringResource, StringResource> {
     if (route == TvSubscribeGuideRoute.AIRED) {
         when (step) {
             TvSubscribeGuideStep.UPDATES -> return Lang.tv_subscribe_guide_aired_reminders_title to Lang.tv_subscribe_guide_aired_reminders_how
@@ -425,7 +434,8 @@ internal fun tvSubscribeGuideHeader(step: TvSubscribeGuideStep, route: TvSubscri
     val download = route == TvSubscribeGuideRoute.DOWNLOAD
     return when (step) {
         TvSubscribeGuideStep.START -> Lang.tv_subscribe_guide_start_title to Lang.tv_subscribe_guide_start_subtitle
-        TvSubscribeGuideStep.ADD -> Lang.tv_subscribe_guide_add_title to Lang.tv_subscribe_guide_add_how
+        TvSubscribeGuideStep.ADD -> Lang.tv_subscribe_guide_add_title to
+            if (touch) Lang.tv_subscribe_guide_add_how_touch else Lang.tv_subscribe_guide_add_how
         TvSubscribeGuideStep.VERSIONS -> if (download) {
             Lang.tv_subscribe_guide_versions_download_title to Lang.tv_subscribe_guide_versions_download_how
         } else {

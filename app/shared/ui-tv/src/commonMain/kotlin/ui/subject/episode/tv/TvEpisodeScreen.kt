@@ -80,6 +80,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -111,6 +112,7 @@ import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
 import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.TvPlayerChromeItem
 import me.him188.ani.app.domain.player.VideoLoadingState
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.ui.danmaku.DanmakuEditorState
 import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
 import me.him188.ani.app.ui.foundation.LocalTvPlayPauseHandler
@@ -141,8 +143,13 @@ import me.him188.ani.app.ui.subject.episode.tv.source.PrewarmTvSourcePanelView
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.subject.episode.tv.source.TvPlayerSourcePanel
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletBelowVideo
+import me.him188.ani.app.ui.subject.episode.tv.remote.rememberTvRemoteVolumeLevel
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteHandoffEffect
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoBackdrop
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoStatus
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletEpisodeStill
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletLandscapeLock
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletRotateToFullScreen
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerBackKeys
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerControls
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerFrame
@@ -296,15 +303,23 @@ fun TvEpisodeScreenContent(
     } else {
         null
     }
-    // 平板模式画面上的纵向拖动 (左亮度 / 右音量, 见 TabletLevelGestures)
-    val levelGestures = if (tablet != null) rememberTabletLevelGestures() else null
+    // 平板模式画面上的纵向拖动 (左亮度 / 右音量, 见 TabletLevelGestures); 遥控模式下只有右边调电视的音量
+    val levelGestures = if (tablet != null) {
+        rememberTabletLevelGestures(rememberTvRemoteVolumeLevel(vm), brightness = vm.player !is TvRemotePlayer)
+    } else {
+        null
+    }
     // 平板模式的系统小窗 (见 TabletPictureInPicture)
-    val pictureInPicture = if (tablet != null) rememberTabletPictureInPicture(vm) else null
+    val pictureInPicture = if (tablet != null && vm.player !is TvRemotePlayer) rememberTabletPictureInPicture(vm) else null
+    // 开着播放页切换「播放到电视」时新页从这里接过进度 (见 TvRemoteHandoff)
+    TvRemoteHandoffEffect(vm)
     // 平板模式的「打开时先不播放」: 停着时视频框里是剧照 + 正中一颗播放键 (见 TabletStartHold)
     if (tablet != null) TabletStartHoldEffects(vm, page.episodePresentation.episodeId)
-    val startHeld = tablet != null && rememberTabletStartHeld(vm, page.episodePresentation.episodeId)
+    val startHeld = tablet != null && vm.player !is TvRemotePlayer && rememberTabletStartHeld(vm, page.episodePresentation.episodeId)
     // 平板模式全屏时锁横屏 (竖着拿点全屏也转成横的, 见 TabletLandscapeLock); 小窗里不锁
-    if (tablet != null) TabletLandscapeLock(tablet.fullScreen && pictureInPicture?.isActive != true)
+    if (tablet != null) TabletLandscapeLock(tablet.fullScreen && pictureInPicture?.occupiesWindow != true)
+    // 手机上 (iPhone 与安卓手机) 横过手机进全屏、竖回来退出 (见 TabletRotateToFullScreen)
+    if (tablet != null) TabletRotateToFullScreen(tablet, enabled = pictureInPicture?.occupiesWindow != true)
     val seekFlash = remember { TvSeekFlashState() }
     val sheetsController = rememberVideoSideSheetsController<EpisodeVideoSideSheetPage>()
     val anySheetVisible by sheetsController.hasPageAsState()
@@ -406,7 +421,8 @@ fun TvEpisodeScreenContent(
     // 拖拽预览浮窗的画面位 (小圆点上方): 画面停着时由主播放器把预览位置的画面画进来, 不另开解码器取缩略图 (见 PlayerSeekPreviewState);
     // 设置成画在全屏上或开着隧道播放 (seekPreviewOnFullScreen) 时预览画面直接出在全屏上, 浮窗只显示时间. 边播边选时主播放器腾不出来, 浮窗只显示时间.
     // 尊重"显示视频帧预览"设置项 (与手机端同一个开关): 关掉后浮窗只剩时间文本.
-    val seekPreview = rememberTvSeekPreview(vm, enabled = vm.videoScaffoldConfig.enableFramePreview)
+    // 遥控模式下手机上没有视频可解预览画面
+    val seekPreview = rememberTvSeekPreview(vm, enabled = vm.videoScaffoldConfig.enableFramePreview && vm.player !is TvRemotePlayer)
 
     val progressSliderState = rememberMediaProgressSliderState(
         vm.player,
@@ -1648,6 +1664,11 @@ fun TvEpisodeScreenContent(
         }
     }
 
+    // 纯视频态贴底的细进度条 (TvIdleProgressBar) 此刻在不在: 画它的地方与触屏手势 (在它上面横拖按手指位置跳) 共用
+    fun idleProgressBarShown(): Boolean =
+        overlay.layer == TvPlayerLayer.HIDDEN && !skipTipVisible &&
+            !anySheetVisible && vm.videoScaffoldConfig.effectiveIdleProgressBarHeightDp > 0
+
     // 播放/暂停键递给整棵组合: 独立窗口 (弹窗 / 下拉菜单 / 一起看) 的按键到不了上面那个根路由,
     // 它们在自己的内容根上挂 Modifier.tvPlayPauseKey() 读这里
     // 触屏 (平板装了 TV 包) 的手势落点: 与根路由调同一批局部函数, 语义对照见 [TvPlayerTouchLayer].
@@ -1677,8 +1698,10 @@ fun TvEpisodeScreenContent(
         onTap = {
             when (overlay.layer) {
                 // 单击只唤出控制层, 不切播放 (平板惯例; 遥控器确认键是"切播放并唤出").
-                // 不送焦点: 平板的控件 (TabletPlayerControls) 都是点的, 没有可聚焦的进度条
-                TvPlayerLayer.HIDDEN -> overlay.showControls(focusProgress = false)
+                // 不送焦点: 平板的控件 (TabletPlayerControls) 都是点的, 没有可聚焦的进度条.
+                // 手机竖屏在视频下面发弹幕时 (见 TabletPhoneDanmakuRow) 点画面只收起输入框
+                TvPlayerLayer.HIDDEN ->
+                    if (overlay.danmakuInputExpanded) overlay.danmakuInputExpanded = false else overlay.showControls(focusProgress = false)
                 // 空白处单击 = 收起; 拖拽预览中 = 取消 (与返回键同义)
                 TvPlayerLayer.CONTROLS -> {
                     if (progressSliderState.isPreviewing) exitScrub(commit = false) else overlay.hideAll()
@@ -1740,6 +1763,8 @@ fun TvEpisodeScreenContent(
                 progressSliderState.previewPositionRatio(target.toFloat() / total)
             }
         },
+        idleBarShown = { idleProgressBarShown() },
+        onScrubTo = { ratio -> if (progressSliderState.totalDurationMillis > 0L) progressSliderState.previewPositionRatio(ratio) },
         onScrubEnd = { commit -> exitScrub(commit) },
         canFullScreenGesture = { tablet != null && !tablet.gesturesLocked && overlay.layer != TvPlayerLayer.DETAILS },
         // 张开 / 上滑 = 进全屏, 捏合 / 下滑 = 退出全屏; 已经在那一态时不动. 画面比例不跟手势变 (在 ⋮ 里改)
@@ -1788,6 +1813,7 @@ fun TvEpisodeScreenContent(
                 val subtitleObstructionTop = remember(overlay) { { overlay.subtitleObstructionTopPx() } }
                 TvDanmakuAroundVideo(
                     danmaku = {
+                        if (vm.player is TvRemotePlayer) return@TvDanmakuAroundVideo // 遥控模式: 弹幕在电视上
                         // 拖动预览画在全屏上时藏起来: 弹幕停在开始拖的那一刻, 盖在预览位置的画面上对不上.
                         // 弹幕层不随控件挪: 控件 (平板的顶栏与渐变底) 画在它上面, 开关控件时弹幕原地不动
                         TraceSection("Izuko:Player/Danmaku") {
@@ -1800,6 +1826,8 @@ fun TvEpisodeScreenContent(
                         }
                     },
                     video = {
+                        // 遥控模式: 画面在电视上, 这里铺剧照 (见 TvRemoteVideo)
+                        if (tvRemoteVideoBackdrop(vm, page.episodePresentation.episodeId, Modifier.matchParentSize())) return@TvDanmakuAroundVideo
                         // 视频面: 独立稳定槽位, 覆盖层任何变化不触碰. 控制层在场时底部字幕挪到它上面
                         CompositionLocalProvider(LocalSubtitleObstructionTop provides subtitleObstructionTop) {
                             TraceSection("Izuko:Player/VideoPlayer") {
@@ -1839,6 +1867,8 @@ fun TvEpisodeScreenContent(
                 // 状态读在 graphicsLayer 的 lambda 里: 直接读会让整个播放器界面随反馈的出现/消失重组
                 // 主播放器解预览画面时 (见 PlayerSeekPreviewState) 每挪一步都要重新缓冲一下, 取消后跳回原处也要缓冲一下 (全屏停着的就是原处的画面), 都不报
                 TraceSection("Izuko:Player/LoadingLayer") {
+                    // 遥控模式: 写电视此刻的情况 (见 TvRemoteVideo)
+                    if (tvRemoteVideoStatus(vm, page.episodePresentation.episodeId, overlay.layer == TvPlayerLayer.CONTROLS, Modifier.align(Alignment.Center))) return@TraceSection
                     TvPlayerLoadingLayer(
                         vm,
                         // 「按 ▲ 选择数据源」是遥控器的说法; 平板上数据源在画面右上角
@@ -1865,8 +1895,7 @@ fun TvEpisodeScreenContent(
                 // 信息; OP/ED 提示按钮在场时也不给 —— 那时屏上已经有东西了.
                 // 全宽贴到屏幕最底缘 (不留边距、不避让安全区): 它要的就是"在画面之外"
                 AniAnimatedVisibility(
-                    visible = overlay.layer == TvPlayerLayer.HIDDEN && !skipTipVisible &&
-                            !anySheetVisible && vm.videoScaffoldConfig.effectiveIdleProgressBarHeightDp > 0,
+                    visible = idleProgressBarShown(),
                     modifier = Modifier.align(Alignment.BottomStart),
                 ) {
                     TvIdleProgressBar(
@@ -2068,11 +2097,11 @@ fun TvEpisodeScreenContent(
             } else {
                 TabletPlayerFrame(
                     tablet,
-                    pictureInPicture = pictureInPicture?.isActive == true,
+                    pictureInPicture = pictureInPicture?.occupiesWindow == true,
                     pageTheme = rememberTabletSubjectTheme(vm.subjectId, page.subjectPresentation.info.imageLarge, pageTheme),
                     backdropUrl = rememberTabletBackdropUrl(vm.subjectId, page.subjectPresentation.info),
                     player = { playerRoot(Modifier) },
-                    below = { geometry -> TabletBelowVideo(vm, page, overlay, tablet, geometry) },
+                    below = { geometry -> TabletBelowVideo(vm, page, overlay, tablet, danmakuEditorState, geometry) },
                     side = { geometry -> TabletSideColumn(vm, page, overlay, tablet, geometry) },
                     modifier = modifier.onPreviewKeyEvent(tabletBackKeys::onPreviewKeyEvent),
                 )
@@ -2266,7 +2295,8 @@ private data class TvUpNextOpenTrigger(
  * (本文件的重组纪律见 TvPlayerControls). 于是这一条每帧只失效自己的绘制, 不牵连任何人.
  *
  * 颜色与控制层的进度条同一套 (白 / 白 30%), 只是薄得多 (粗细由用户在设置里调, 见
- * `VideoScaffoldConfig.effectiveIdleProgressBarHeightDp`) —— 它不该被看成一个控件, 只是画面边缘的一道刻度.
+ * `VideoScaffoldConfig.effectiveIdleProgressBarHeightDp`) —— 电视上它不是控件, 只是画面边缘的一道刻度;
+ * 触屏上在它那一截横拖按手指位置跳 (由手势层接, 见 TvPlayerTouchLayer), 它自己不接触摸.
  */
 @Composable
 private fun TvIdleProgressBar(
@@ -2392,8 +2422,9 @@ private val logger = logger("TvEpisodeScreen")
  * | 单击 | 唤出控制层 (不切播放, 平板惯例) | 空白处收起; 拖拽预览中取消 |
  * | 双击 (画面横分三列, 同 YouTube) | 左边后退、右边快进 10 秒, 提示还在时再点两侧每下再跳一步 (见 TabletSeekStreakState);
  *   中间播放/暂停 (= 播放键); 时长未知时两侧也是播放/暂停. 设置里选了只播放和暂停 (TabletDoubleTap.PLAY_PAUSE) 时哪里都是播放/暂停 | 同左 |
- * | 长按 | 倍速 (= 长按确认键, 同一协程同一记账) | 平板上同左, 倍速时收起控制层 |
- * | 横向拖动 | 拖拽预览 (= 长按左右键那一态), 松手落地 | 同左 |
+ * | 长按 | 倍速 (= 长按确认键, 同一协程同一记账); 倍速起来以后手指怎么挪都算按住, 松手才还原 | 平板上同左, 倍速时收起控制层 |
+ * | 横向拖动 | 拖拽预览 (= 长按左右键那一态), 按位移算, 松手落地; 起手在贴底的细进度条那一截 ([TV_TOUCH_IDLE_BAR_HEIGHT]) 时
+ *   按手指位置跳 (同那条细进度条, 圆点跟着手指走) | 按位移算, 同左 (进度条行自己接拖动, 见 tvProgressTouchSeek) |
  * | 纵向拖动 | 左边亮度, 右边音量 (见 TabletLevelGestures); 平板上分三列 (同上游手机播放器 PlayerGestureHost):
  *   左三分之一亮度, 中间上滑进全屏 / 下滑退出全屏, 右三分之一音量 | 同左 |
  * | 双指张开 / 捏合 (平板) | 分栏时张开进全屏, 全屏时捏合退出全屏; 不改画面比例 | 同左 |
@@ -2433,6 +2464,15 @@ private fun TvPlayerTouchLayer(handler: TvPlayerTouchHandler, modifier: Modifier
                 }
 
                 var scrubbing = false
+                // 起手在贴底的细进度条那一截: 横拖按手指位置跳, 不按位移
+                val onIdleBar = h.idleBarShown() && down.position.y >= size.height - TV_TOUCH_IDLE_BAR_HEIGHT.toPx()
+                fun scrubTo(change: PointerInputChange) {
+                    if (onIdleBar) {
+                        h.onScrubTo((change.position.x / size.width).coerceIn(0f, 1f))
+                    } else {
+                        h.onScrub((change.position.x - down.position.x) / size.width)
+                    }
+                }
                 var leveling = false
                 var pinching = false
                 // 中间那列竖着滑进出全屏: 起了手就一直吃事件到松手, 过了门槛切一次
@@ -2459,7 +2499,7 @@ private fun TvPlayerTouchLayer(handler: TvPlayerTouchHandler, modifier: Modifier
                         val dy = change.position.y - down.position.y
                         if (scrubbing) {
                             change.consume()
-                            h.onScrub(dx / size.width)
+                            scrubTo(change)
                             continue
                         }
                         if (leveling) {
@@ -2475,20 +2515,25 @@ private fun TvPlayerTouchLayer(handler: TvPlayerTouchHandler, modifier: Modifier
                             }
                             continue
                         }
+                        // 长按倍速已生效: 手指再怎么挪都还是按住 (同大多数播放器), 松手才还原; 不转成拖进度 / 亮度音量
+                        if (h.isFastForwarding()) {
+                            change.consume()
+                            continue
+                        }
                         if (abs(dx) <= slop && abs(dy) <= slop) continue
                         // 横向滑出阈值 = 拖拽预览; 纵向 = 亮度 / 音量 (平板中间那列 = 进出全屏);
-                        // 倍速中 / 不能拖 (时长未知等) / 上下系统手势区起手则放弃本次手势
+                        // 不能拖 (时长未知等) / 上下系统手势区起手则放弃本次手势
                         val vertical = abs(dy) > abs(dx)
-                        val verticalAllowed = vertical && !h.isFastForwarding() &&
+                        val verticalAllowed = vertical &&
                             down.position.y >= edgeTop && down.position.y <= size.height - edgeBottom
                         val third = size.width / 3f
                         val middleColumn = down.position.x >= third && down.position.x <= size.width - third
-                        if (!vertical && !h.isFastForwarding() && h.canScrub()) {
+                        if (!vertical && h.canScrub()) {
                             closePress() // 滑动不是按住
                             scrubbing = true
                             h.onScrubStart()
                             change.consume()
-                            h.onScrub(dx / size.width)
+                            scrubTo(change)
                         } else if (verticalAllowed && middleColumn && h.canFullScreenGesture()) {
                             closePress()
                             swipingFullScreen = true
@@ -2608,6 +2653,10 @@ private class TvPlayerTouchHandler(
     val onScrubStart: () -> Unit,
     /** 相对起手点的横向位移, 以本层宽度为单位 (右为正). */
     val onScrub: (widthFraction: Float) -> Unit,
+    /** 纯视频态贴底的细进度条 (见 TvIdleProgressBar) 此刻在不在: 在时起手落在它那一截 ([TV_TOUCH_IDLE_BAR_HEIGHT]) 的横拖按手指位置跳 ([onScrubTo]). */
+    val idleBarShown: () -> Boolean,
+    /** 在贴底的细进度条上拖: 手指此刻在本层宽度上的位置 (0..1, 左为 0), 同那条细进度条的比例. */
+    val onScrubTo: (widthRatio: Float) -> Unit,
     val onScrubEnd: (commit: Boolean) -> Unit,
     /** 纵向拖动起手: 左边 (亮度) 还是右边 (音量); 返回 false = 调不了, 放弃本次手势. */
     val onLevelDragStart: (left: Boolean) -> Boolean,
@@ -2627,4 +2676,7 @@ private class TvTouchScrubState {
 
 /** 横向拖满一屏宽对应的时间量 (与手机端滑动 seek 同量级, 见 SwipeSeekerConfig.maxDragSeconds). */
 private const val TV_TOUCH_SCRUB_FULL_WIDTH_MILLIS = 90_000L
+
+/** 贴底的细进度条能拖的那一截高 (从画面底边往上量): 那条线只有几 dp, 按一根手指的宽给. */
+private val TV_TOUCH_IDLE_BAR_HEIGHT = 32.dp
 

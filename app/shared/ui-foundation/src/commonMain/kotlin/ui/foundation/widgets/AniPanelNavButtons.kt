@@ -42,7 +42,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun AniPanelBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     AniPanelCircleButton(
-        Icons.AutoMirrored.Rounded.ArrowBack,
+        platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack),
         stringResource(Lang.tv_rail_back),
         onClick,
         modifier.testTag(ANI_PANEL_BACK_BUTTON_TAG),

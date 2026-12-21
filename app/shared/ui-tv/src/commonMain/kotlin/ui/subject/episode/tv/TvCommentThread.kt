@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
@@ -481,12 +482,14 @@ private fun ColumnScope.TvThreadBody(comment: TvQuotedComment, imageBottoms: Mut
     comment.blocks.forEachIndexed { index, block ->
         if (index > 0) Spacer(Modifier.height(8.dp))
         when (block) {
-            is TvCommentBlock.Text -> Text(
-                block.text.text,
-                color = colors.text,
-                style = MaterialTheme.typography.bodyMedium,
-                inlineContent = tvStickerInlineContent(block.text.stickers),
-            )
+            is TvCommentBlock.Text -> AniSelectionContainer {
+                Text(
+                    block.text.text,
+                    color = colors.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    inlineContent = tvStickerInlineContent(block.text.stickers),
+                )
+            }
 
             is TvCommentBlock.Image -> {
                 val image = imageIndex++

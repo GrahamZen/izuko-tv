@@ -27,7 +27,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 网格页 (追番 / 搜索 / 新番时间表) 在触屏设备上照触屏的规矩走 ([TvNativeGridPageView.touchInput], 规则见
+ * 网格页 (追番 / 搜索 / 新番时间表) 在触屏设备上照触屏的规矩走 ([TvNativeGridPageView.touchInput], 同 iPad 的 Compose 海报墙, 规则见
  * tvWallTouchTap): 按下不动焦点, 卡片墙上点一下聚焦并进 hero 态, 没有 hero 态的页面点一下就进, 长按弹菜单, hero 态里点 hero 区进聚焦那张;
  * 卡片墙上不画聚焦效果; 网格由手指自由滚 (不就近停), 手指一拖焦点就停放在网格页自己身上 (hero 态里原地退回卡片墙), 之后按方向键落到屏上
  * 中间那一行. 触摸经 Instrumentation.sendPointerSync 走窗口的输入派发.
@@ -321,6 +321,35 @@ class TvNativeGridPageTouchRulesTest {
         val moved = before - after
         val distance = (bottom - top).toInt()
         assertTrue(abs(moved - distance) < 60, "网格跟着手指走了 $moved px (拖了 $distance px), 不就近停到哪一行")
+    }
+
+    @Test
+    fun `scrolling to the top brings the first row back and parks the focus`() {
+        val top = topOf(0) ?: error("第 0 张没排出来")
+        focusWithKeysThenTouch(24)
+        assertTrue(topOf(0).let { it == null || it < top }, "先滚下去了")
+        host.onMain { page.scrollToTop() }
+        host.waitUntil("第一行回到原处") { page.grid!!.findViewHolderForAdapterPosition(0) != null }
+        assertEquals(top, topOf(0))
+        assertTrue(host.onMain { page.isFocused }, "焦点停在网格页自己身上, 不把网格带回去")
+    }
+
+    @Test
+    fun `scrolling to the top from hero exits hero first`() {
+        val top = topOf(0) ?: error("第 0 张没排出来")
+        focusWithKeysThenTouch(12)
+        host.onMain { page.setHeroActive(true, animated = false) }
+        host.instrumentation.waitForIdleSync()
+        host.onMain { page.scrollToTop() }
+        host.waitUntil("第一行回到原处") { page.grid!!.findViewHolderForAdapterPosition(0) != null }
+        host.instrumentation.waitForIdleSync()
+        assertEquals(listOf(true, false), heroChanges)
+        host.waitUntil("停在顶上") {
+            val location = IntArray(2)
+            page.grid!!.findViewHolderForAdapterPosition(0)?.itemView?.getLocationOnScreen(location)
+            location[1] == top
+        }
+        assertEquals(emptyList(), clicks)
     }
 
     @Test

@@ -60,10 +60,12 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvScrollActivity
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_FULLSCREEN_BACKDROP_DIM_ALPHA
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TvBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallGridPage
 import me.him188.ani.app.ui.foundation.tv.wall.tvPadBackdropTreatment
 import me.him188.ani.app.ui.subject.details.layout.tvRememberTouchBlurredBackdrop
 import me.him188.ani.app.ui.subject.details.layout.tvTouchBlurredBackdropBitmap
@@ -110,13 +112,22 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     heroPosterTop: Dp?,
     emptyContent: @Composable BoxScope.() -> Unit,
 ) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
+        TvWallGridPage(
+            state, metrics, cardWidth, gridKey, slideDirection, cards, itemAt, itemCount, onBind, heroEnabled, badge, source, fadeColor,
+            treatment, gridFocus, farJump, onFarJumpConsumed, callbacks, menuFor, wallBackdrop, modifier, landingIndex, topBarScrollAwayPx,
+            columnSpacing, cardHeight, emptyContent,
+        )
+        return
+    }
     val sketch = LocalSketch.current
     val scope = rememberCoroutineScope()
     val composeRoot = LocalView.current
     val density = LocalDensity.current
     val touchInput = LocalTvTouchInputEnabled.current
     val windowSize = LocalWindowInfo.current.containerSize
-    // 触屏上 (平板) hero 态用平板版画法 (见 TvPadHeroGeometry)
+    // 触屏上 (平板) hero 态用平板版画法 (同 iPad 的 Compose 海报墙, 见 TvPadHeroGeometry)
     val padHero = heroEnabled && touchInput
     val posterTopPx = heroPosterTop?.let { with(density) { it.roundToPx() } }
     // hero 态在整页底下铺模糊背景, 按确定对焦变清晰再进详情页 (设置里的开关, 见 TvNativeGridPageView.heroBlur; 平板版画法一直铺);
@@ -158,6 +169,8 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     }
 
     var pagePosition by remember { mutableStateOf(Offset.Zero) }
+    // 只认侧边栏里当前这一页那一项: 屏幕最上面那一条在海报墙上是滚到那里的海报, 点了照常打开
+    if (touchInput) TouchPhoneStatusBarScrollToTop(onReselect = { state.view?.scrollToTop() }, onScrollToTop = {})
     Box(modifier.fillMaxSize().onGloballyPositioned { pagePosition = it.positionInWindow() }) {
         TvNativeHost(
             factory = { context ->

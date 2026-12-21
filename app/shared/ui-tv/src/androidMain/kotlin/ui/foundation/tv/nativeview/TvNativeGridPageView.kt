@@ -189,7 +189,7 @@ class TvNativeGridPageView(
     var onHeroDismissTap: (() -> Unit)? = null
 
     /**
-     * 此刻按触屏的规矩走: 触屏设备上最近一次输入是手指 (见 [lastInputTouch]). 手指点卡片按
+     * 此刻按触屏的规矩走 (同 iPad 的 Compose 海报墙): 触屏设备上最近一次输入是手指 (见 [lastInputTouch]). 手指点卡片按
      * tvWallTouchTap 判 (按下不动焦点), 卡片墙上不画聚焦效果 (hero 态里照画).
      */
     private val touchMode: Boolean get() = touchInput && lastInputTouch
@@ -241,6 +241,16 @@ class TvNativeGridPageView(
         TvNativeFocusCues.setSpotlight(this, false, animated)
         current?.exitHeroInPlace(animated && animatedScroll)
         listener?.onHeroActiveChanged(false)
+    }
+
+    /** 触屏上点了侧边栏里当前这一页那一项 (见 TouchSidebarReselect): 网格滚回顶上, 在 hero 态里先原地退回卡片墙. */
+    fun scrollToTop() {
+        // 墙不动的 hero 态: 看着的是那一部的内容, 墙淡没着
+        if (posterMode && timeline.active) return
+        // 这一下点在本视图外面, 收不到: 照手指点的算
+        lastInputTouch = true
+        if (timeline.active) setHeroActive(false, animated = true) else if (hasFocus()) touchPark()
+        current?.scrollToTop()
     }
 
     private val windowXY = IntArray(2)

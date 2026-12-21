@@ -98,6 +98,23 @@ class SubscriptionNewWorks internal constructor(
     }
 
     /**
+     * 取消订阅 [subjectId] 以后 (见 [SubscriptionFollowSeries.unsubscribe]): 认得出它的新作通知里, 这个系列已经一部都不订着的去掉, 不记成你关的
+     * (以后再订照开). 还订着同系列别的作品的不动. 在写锁里照锁内的订阅判断. 返回去掉的那几份的 [NewWorksWatch.seriesId].
+     */
+    internal suspend fun dropUnfollowed(subjectId: Int, origin: SubscriptionOrigin): List<Int> {
+        var dropped = emptyList<Int>()
+        store.write(origin) { state, _ ->
+            state.withDevice { device ->
+                val gone = device.newWorks.filter { watch -> subjectId in watch && state.subjects.keys.none { it in watch } }
+                dropped = gone.map { it.seriesId }
+                if (gone.isEmpty()) device else device.copy(newWorks = device.newWorks.filterNot { it in gone })
+            }
+        }
+        if (dropped.isNotEmpty()) logger.info { "Subscriptions: dropped new works of series $dropped, none subscribed after $subjectId" }
+        return dropped
+    }
+
+    /**
      * 后台对 [seriesId] 那一份新作通知 (见 [SubscriptionAutomation.checkSeries]): 在写锁里照锁内的那一份对 ([check], 见 [checkNewWorks]) ——
      * 这期间关了的不记. 新出现的记进 [NewWorksWatch.found] (此刻已经订阅着的只算见过, 不通知), 见过的主线作品记下.
      * 返回这一次发现、要通知的 (按 [NewWorksCheck.due] 的先后).
