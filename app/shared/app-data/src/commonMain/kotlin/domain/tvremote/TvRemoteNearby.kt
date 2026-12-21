@@ -60,7 +60,7 @@ data class NearbyTv(val id: String, val name: String, val ip: String, val port: 
     val hostPort: String get() = "$ip:$port"
 }
 
-/** 一轮查找的结果: 找到的电视, 与系统拦没拦着找 (iPhone 的「本地网络」权限被拒时什么也找不到). */
+/** 一轮查找的结果: 找到的电视, 与系统拦没拦着找 (iPhone、安卓 17 起的「本地网络」权限被拒时什么也找不到). */
 data class NearbyScan(val tvs: List<NearbyTv>, val localNetworkDenied: Boolean)
 
 /** 第一次连接还在进行时的样子 (见 [TvRemoteNearby.pair]). */

@@ -47,6 +47,7 @@ import me.him188.ani.app.domain.torrent.service.PikPakCacheServiceController
 import me.him188.ani.app.domain.torrent.service.TorrentSaveState
 import me.him188.ani.app.domain.torrent.service.TorrentServiceConnectionManager
 import me.him188.ani.app.platform.AndroidLanServiceBrowser
+import me.him188.ani.app.platform.AndroidLocalNetworkAccess
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.DevSwitchesAndroid
 import me.him188.ani.app.platform.PhoneDeviceScreen
@@ -65,6 +66,7 @@ import me.him188.ani.app.ui.settings.tabs.log.getLogsDir
 import me.him188.ani.utils.analytics.Analytics
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.ktor.HttpPhaseLog
+import me.him188.ani.utils.ktor.LocalNetworkGate
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -153,8 +155,11 @@ class AniApplication : Application() {
 
         // 调试开关的状态先在这里建好: 组合与 Web 控制台的线程第一次同时访问时, 状态会建在组合拿的快照之后, 组合一读就抛
         DevSwitches.all
-        // 手机找回换了 IP 的电视时在局域网里查 (见 PlatformLanServiceBrowser)
-        platformLanServiceBrowser = AndroidLanServiceBrowser(this)
+        // 手机找回换了 IP 的电视时在局域网里查 (见 PlatformLanServiceBrowser); 安卓 17 起先要「本地网络」权限 (见 AndroidLocalNetworkAccess)
+        AndroidLocalNetworkAccess.install(this)
+        platformLanServiceBrowser = AndroidLanServiceBrowser(this, accessGate = AndroidLocalNetworkAccess::ensureGranted)
+        // 局域网里的媒体库 (Emby / Jellyfin、WebDAV) 与电视: 发往局域网的请求先过同一道门 (见 LocalNetworkGate)
+        LocalNetworkGate.gate = AndroidLocalNetworkAccess::ensureGranted
 
         // 本进程属于哪个用户: 必须在建数据库与配置 (startKoin) 之前定下来, 见 UserProfiles
         UserProfiles.install(

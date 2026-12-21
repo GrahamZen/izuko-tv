@@ -22,7 +22,7 @@
 | `app-data/.../domain/tvremote/TvRemoteRediscovery.kt` | 电视换了 IP 时在局域网里找回它 (广播、扫网段, 按设备编号认、用 token 验), 见「电视换了 IP」; 与电视那边共用的约定 (`TvRemoteDiscoveryProtocol.kt`) 与电视那一头 (`ui-tv/.../ui/remote/TvRemoteDiscovery.kt`) 见 [tv-rediscovery.md](tv-rediscovery.md) |
 | `app-data/.../domain/tvremote/TvRemoteNearby.kt` | 附近的电视: 在局域网广播里找 Izuko、第一次连接 (输电视上显示的配对码, 拿到控制台地址), 见「附近的电视」; 电视那一头见 [tv-rediscovery.md](tv-rediscovery.md) |
 | `ui-tv/.../ui/main/TouchPhoneNearbyTv.kt` | 「电视」面板里「附近的电视」那一段与连接时输配对码的弹窗 |
-| `app-platform/.../platform/PlatformLocalNetworkAccess.kt` | 系统有没有拦着连局域网 (iPhone 的「本地网络」权限) 的平台接口 (iPhone 在 `ContentView.swift`, 安卓没有), 见「本地网络权限」 |
+| `app-platform/.../platform/PlatformLocalNetworkAccess.kt` | 系统有没有拦着连局域网 (iPhone、安卓 17 起的「本地网络」权限) 的平台接口 (iPhone 在 `ContentView.swift`, 安卓在 application 的 `AndroidLocalNetworkAccess.kt`), 见「本地网络权限」 |
 | `ui-tv/.../ui/main/TouchPhoneLocalNetwork.kt` | 「本地网络」权限被拒时那几处放的「打开设置」 |
 | `app-platform/.../platform/PlatformLanServiceBrowser.kt` | 局域网广播查找的平台接口 (安卓 `AndroidLanServiceBrowser`, iPhone 在 `ContentView.swift`) |
 | `shared/.../ui/subject/episode/TvRemoteSessionStatus.kt` | 接电视的保留会话在动作面板上的那行状态, 与电视在 `api/player` 的 `session` 里写的码 (两边共用), 见「动作面板」 |
@@ -321,7 +321,7 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 | 第一轮还没找完 | 转圈 +「正在查找同一网络里的电视…」 |
 | 找到了 | 一行一台: 名字 (电视没报名字写 IP)、`IP:端口`, 右边「连接」 |
 | 找完了一台没有 | 「没有找到」, 说要同一个 Wi-Fi、电视上开着 Izuko, 仍找不到就扫码 |
-| 系统不让找 (iPhone「本地网络」权限被拒, NWBrowser 停在 PolicyDenied) | 「未开启「本地网络」权限」+「打开设置」(同「本地网络权限」) |
+| 系统不让找 (iPhone「本地网络」权限被拒, NWBrowser 停在 PolicyDenied; 安卓 17 起没拿到「本地网络」权限, 不找) | 「未开启「本地网络」权限」+「打开设置」(同「本地网络权限」) |
 
 点一台 = 第一次连接 (`TvRemoteNearby.pair`): 发起时报这台设备的名字与登着的 Bangumi 账号 (本地用户、没登录不报; 电视上只用来提示是不是同一个账号),
 电视上整屏显示一个 4 位配对码 (每分钟换一个)。手机上弹窗「连接「名字」」, 先转圈写「正在请求配对码…」, 电视回了话就换成配对码输入:
@@ -376,10 +376,16 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 ### 本地网络权限
 
 iPhone 上用户拒过「本地网络」权限 (第一次连局域网时系统问的那一次, 或在设置里关掉) 时, 系统拦下连电视的所有请求, 看起来与电视关着一样。
+安卓 17 起同样 (`ACCESS_LOCAL_NETWORK`, 编译目标 37 起默认拦着): 没有这项权限时连局域网会被拦, 用 NsdManager 找电视时系统每找一次就弹一个「选择要连接的设备」的框。
 连不上时分清这两种 (`TvRemoteLink.checkLocalNetwork`, 平台接口 `PlatformLocalNetworkAccess`):
 
 - iPhone (`ContentView.swift` 的 `PhoneLocalNetworkAccess`): 用 `NWConnection` 试连那台电视的地址, 被拦着时连接停在 waiting、路径的 `unsatisfiedReason`
-  是 `localNetworkDenied`; 连上了、被对方拒绝或 3 秒没结果都算没拦。安卓没有这一项权限, 不查, 一直算没拦。
+  是 `localNetworkDenied`; 连上了、被对方拒绝或 3 秒没结果都算没拦。
+- 安卓 (`AndroidLocalNetworkAccess`, 安卓应用启动时装上): 直接看有没有 `ACCESS_LOCAL_NETWORK`, 不试连; 安卓 16 及更早没有这项权限, 一律算没拦。
+  要在局域网里找电视 (「附近的电视」、找回换了 IP 的电视) 时先过这一关 (`AndroidLanServiceBrowser` 的门): 没有权限就向前台的 Activity 要一次
+  (系统的权限框, 每个进程最多问一次; 应用不在前台时不问), 被拒了不找、当场交「被拦着」—— 不让系统一遍遍弹选设备的框。
+  局域网里的媒体库 (Emby / Jellyfin、WebDAV) 与连电视的请求也过同一道门: utils/ktor-client 的 `LocalNetworkGate` (装在 `createDefaultHttpClient` 与网盘的客户端上),
+  发往局域网地址 (私有 IP、`.local`、不带点的主机名) 之前要一次权限; 被拒了照常发, 系统拦下、请求失败, 由各处原来的「连不上」处理。
 - 什么时候查: 请求连不上时 (`TvRemoteConsole.onUnreachable`, 先于找回换了 IP 的电视; 被拦着时不找, 找也找不到)、连电视那一页读不到播放状态时。
   权限是整个应用的, 10 秒内再问回上次的结果 (连不上时各处的请求都会来问), 同时来问的等同一次。
 - 什么时候清: 任何一台电视回了话 (含拒绝、HTTP 出错; `TvRemoteConsole.onAnswered`)。

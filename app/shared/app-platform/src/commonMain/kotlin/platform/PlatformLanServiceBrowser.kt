@@ -23,7 +23,7 @@ interface PlatformLanServiceBrowser {
 interface LanServiceBrowseCallback {
     fun onFinished(services: List<LanServiceInfo>)
 
-    /** 系统不让这个应用在局域网里找设备 (iPhone 的「本地网络」权限被拒); 之后照样调 [onFinished] (空列表)。 */
+    /** 系统不让这个应用在局域网里找设备 (iPhone、安卓 17 起的「本地网络」权限被拒); 之后照样调 [onFinished] (空列表)。 */
     fun onLocalNetworkDenied() {}
 }
 

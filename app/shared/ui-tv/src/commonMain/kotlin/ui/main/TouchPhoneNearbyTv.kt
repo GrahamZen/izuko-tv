@@ -84,7 +84,7 @@ import org.jetbrains.compose.resources.stringResource
  * 「电视」面板里的「附近的电视」(设计见 tv-remote.md「附近的电视」): 局域网广播里找到的、还没绑定的 Izuko ([TvRemoteNearby]),
  * 面板开着时一直在找; 点一台电视上就显示配对码, 在手机上输对了 ([TouchPhoneTvPairingDialog]) 同扫码连上。
  * 这台设备自己 (安卓手机也开着控制台、也在广播) 与绑定过的 ([known], 按设备编号或地址) 不列。
- * 还没找完第一轮写「正在查找」, 找不到写要同一个 Wi-Fi、电视上开着 Izuko、仍找不到就扫码; iPhone 的「本地网络」权限被拒时说去设置里打开。
+ * 还没找完第一轮写「正在查找」, 找不到写要同一个 Wi-Fi、电视上开着 Izuko、仍找不到就扫码; 「本地网络」权限被拒时 (iPhone、安卓 17 起) 说去设置里打开。
  */
 @Composable
 internal fun TouchPhoneNearbyTvs(link: TvRemoteLink, known: List<KnownTv>) {

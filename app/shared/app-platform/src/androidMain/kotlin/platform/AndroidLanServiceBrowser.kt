@@ -13,19 +13,37 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 
 /**
  * 安卓的 [PlatformLanServiceBrowser]: NsdManager 找服务, 找到的逐个解析 (旧系统上同一时刻只能解析一个) 拿 TXT 与地址, 到点停下交出去。
+ * 找之前先过 [accessGate] (安卓 17 起的「本地网络」权限, 见 application 的 AndroidLocalNetworkAccess): 没拿到权限就不找, 当场交
+ * 「被拦着」与空列表 —— 没有权限时一找系统就弹一个选设备的框, 每找一次弹一次。
  * 安卓应用启动时装上 (AniApplication)。
  */
-class AndroidLanServiceBrowser(context: android.content.Context) : PlatformLanServiceBrowser {
+class AndroidLanServiceBrowser(
+    context: android.content.Context,
+    private val accessGate: suspend () -> Boolean = { true },
+) : PlatformLanServiceBrowser {
     private val nsd = context.applicationContext.getSystemService(android.content.Context.NSD_SERVICE) as NsdManager
     private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun browse(type: String, timeoutMillis: Long, callback: LanServiceBrowseCallback) {
-        main.post { Session(type, timeoutMillis, callback).start() }
+        scope.launch {
+            if (!accessGate()) {
+                logger.info { "LAN browse for $type skipped: no local network access" }
+                callback.onLocalNetworkDenied()
+                callback.onFinished(emptyList())
+                return@launch
+            }
+            Session(type, timeoutMillis, callback).start()
+        }
     }
 
     /** 一次查找 (只在主线程上动它的状态)。 */

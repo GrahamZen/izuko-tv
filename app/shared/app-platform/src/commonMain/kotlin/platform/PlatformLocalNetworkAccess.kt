@@ -10,9 +10,10 @@
 package me.him188.ani.app.platform
 
 /**
- * 系统有没有拦着这个应用连局域网里的设备: iOS 的「本地网络」权限 (用户拒过之后, 连电视的请求一律失败, 看起来与电视关着一样)。
+ * 系统有没有拦着这个应用连局域网里的设备: iOS 与安卓 17 起的「本地网络」权限 (没有它时连电视的请求一律失败, 看起来与电视关着一样)。
  * 手机连不上电视时用它分清这两种, 被拦着时界面上说去设置里打开 (见 app-data 的 TvRemoteLink.localNetworkDenied)。
- * 只有 iPhone / iPad 有 (Swift 实现, 见 app/ios 的 ContentView.swift, 建界面之前装上); 安卓没有这一项权限, 不装 ([platformLocalNetworkAccess] 为 null)。
+ * iPhone / iPad 是 Swift 实现 (见 app/ios 的 ContentView.swift, 建界面之前装上), 安卓是 application 的 AndroidLocalNetworkAccess
+ * (安卓应用启动时装上; 安卓 16 及更早没有这项权限, 一律算没拦); 电脑版不装 ([platformLocalNetworkAccess] 为 null)。
  */
 interface PlatformLocalNetworkAccess {
     /**

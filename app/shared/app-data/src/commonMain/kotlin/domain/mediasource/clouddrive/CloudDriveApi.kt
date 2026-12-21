@@ -40,6 +40,7 @@ import me.him188.ani.app.domain.mediasource.directapi.DataNode
 import me.him188.ani.app.domain.mediasource.directapi.JsonNode
 import me.him188.ani.app.domain.mediasource.directapi.selectByPath
 import me.him188.ani.app.domain.mediasource.directapi.stringByPath
+import me.him188.ani.utils.ktor.LocalNetworkGatePlugin
 import me.him188.ani.utils.ktor.getPlatformKtorEngine
 import me.him188.ani.utils.ktor.registerLogging
 import me.him188.ani.utils.logging.logger
@@ -536,6 +537,7 @@ internal class CloudDriveApi(
          */
         fun createHttpClient(): HttpClient = HttpClient(getPlatformKtorEngine()) {
             install(HttpTimeout)
+            install(LocalNetworkGatePlugin) // 局域网里的 WebDAV: 安卓 17 起先要「本地网络」权限, 见 LocalNetworkGate
             expectSuccess = false
             followRedirects = true
         }.apply {

@@ -230,8 +230,8 @@ class TvRemoteLink(
     private val _localNetworkDenied = MutableStateFlow(false)
 
     /**
-     * 系统拦着这台手机连局域网 (iPhone 的「本地网络」权限被拒, 见 [PlatformLocalNetworkAccess]): 连不上电视时查出来 ([checkLocalNetwork]),
-     * 任何一台电视回了话就清掉。界面上「无法连接」的几处这时改说去设置里打开。安卓没有这一项权限, 一直 false。
+     * 系统拦着这台手机连局域网 (iPhone、安卓 17 起的「本地网络」权限被拒, 见 [PlatformLocalNetworkAccess]): 连不上电视时查出来 ([checkLocalNetwork]),
+     * 任何一台电视回了话就清掉。界面上「无法连接」的几处这时改说去设置里打开。没有这项权限的系统 (安卓 16 及更早、电脑版) 一直 false。
      */
     val localNetworkDenied: StateFlow<Boolean> = _localNetworkDenied.asStateFlow()
 
