@@ -2,7 +2,7 @@
 # 分两段:
 # - framework: 在本机的 Mac 虚拟机上跑 (VMware 里的 macOS Sequoia, Intel; Runner 标签 sequoia-ci, 环境见虚拟机里的 ~/mac-ci): Xcode、CocoaPods、JDK、安卓 SDK
 #   都装在那台机器上, 编出来的东西留着下次增量用。编 Kotlin、全优化链接 framework, 再把 Xcode 要的东西备好 (Pods、MediampFFmpegKit、改过版本号的
-#   Info.plist、同步到 Pods 引用处的 framework) 打成一包传上去。
+#   Info.plist、同步到 Pods 引用处的 framework 与 Compose 资源) 打成一包传上去。
 # - ipa: 在 GitHub 的 Xcode 27 机器上 (Apple 芯片) 用 Xcode 27 出 IPA: 系统按编包用的 SDK 决定标签栏等的新摆法 (iOS 27 上系统的搜索标签
 #   展开时并排、收起时单独一颗), Xcode 27 只能装在 Apple 芯片、macOS 26.6 起的机器上, 本机的 Intel 虚拟机装不了; 全优化链接要二十几 GB 内存,
 #   GitHub 的机器装不下, 所以链接留在本机。Pods 的 Kotlin 那一步 (调 Gradle 编 framework) 用 OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED 跳过, 直接用传来的 framework。
@@ -173,9 +173,14 @@ jobs:
           ) > logs/mem.log 2>&1 &
           ./gradlew --no-scan :app:shared:application:linkPod${{ matrix.variant }}FrameworkIosArm64 --stacktrace 2>&1 | tee logs/2-link.log
 
-      # Xcode 要的东西都备好 (同 build${{ matrix.variant }}Ipa 在 xcodebuild 之前做的, 外加 Pods 里 Kotlin 那一步会做的同步 framework), 打成一包给 ipa 那段
+      # Xcode 要的东西都备好 (同 build${{ matrix.variant }}Ipa 在 xcodebuild 之前做的, 外加 Pods 里 Kotlin 那一步会做的同步 framework
+      # 与 Compose 资源), 打成一包给 ipa 那段。同步那一步平时由 Xcode 调, 读 Xcode 给的环境变量 (架构、平台、配置), 这里照 iphoneos / arm64 给上
       - name: 备好 Xcode 的输入
         id: inputs
+        env:
+          ARCHS: 'arm64'
+          PLATFORM_NAME: 'iphoneos'
+          CONFIGURATION: '${{ matrix.variant }}'
         run: |
           ./gradlew --no-scan :app:shared:application:generateDummyFramework --stacktrace 2>&1 | tee logs/3-inputs.log
           ./gradlew --no-scan :app:ios:podInstall --stacktrace 2>&1 | tee -a logs/3-inputs.log
@@ -183,11 +188,12 @@ jobs:
           ./gradlew --no-scan :app:shared:application:syncFramework \
             -Pkotlin.native.cocoapods.platform=iphoneos -Pkotlin.native.cocoapods.archs=arm64 \
             -Pkotlin.native.cocoapods.configuration=${{ matrix.variant }} --stacktrace 2>&1 | tee -a logs/3-inputs.log
-          ls -la app/shared/application/build/cocoapods/framework/
-          # 符号表 (.dSYM) 不传: 包里用不到, 又大
+          ls -la app/shared/application/build/cocoapods/framework/ app/shared/application/build/compose/cocoapods/compose-resources/
+          # 符号表 (.dSYM) 不传: 包里用不到, 又大。Compose 资源 (文案、图) 由 Pods 的拷资源那一步拷进包 (podspec 的 resources)
           tar -czf "$RUNNER_TEMP/xcode-inputs.tar.gz" --exclude 'app/ios/build' --exclude '*.dSYM' \
             app/ios app/shared/application/application.podspec \
-            app/shared/application/build/cocoapods/framework app/shared/application/build/onnxruntime-c
+            app/shared/application/build/cocoapods/framework app/shared/application/build/onnxruntime-c \
+            app/shared/application/build/compose/cocoapods/compose-resources
           ls -la "$RUNNER_TEMP/xcode-inputs.tar.gz"
 
       - name: 上传 Xcode 的输入
