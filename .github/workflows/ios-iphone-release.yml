@@ -291,8 +291,10 @@ jobs:
           mkdir -p logs
           ARCHIVE="$RUNNER_TEMP/Animeko.xcarchive"
           set -o pipefail
+          # Xcode 27 最低只编得了 iOS 15: 工程里写的 14.0、Sentry 那个 pod 的 11.0 都编不过, 统一按 16.0 编
+          # (Podfile 的 platform 与 Kotlin framework 本来就要 16.0 起, 包实际只能装在 16 起)
           xcodebuild -workspace app/ios/Animeko.xcworkspace -scheme Animeko -destination 'generic/platform=iOS' -sdk iphoneos \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             archive -configuration ${{ matrix.variant }} -archivePath "$ARCHIVE" 2>&1 | tee logs/4-archive.log | grep -E 'error:|warning: .*deprecated|\*\* ARCHIVE' || true
           grep -q '\*\* ARCHIVE SUCCEEDED \*\*' logs/4-archive.log
           # 同 BuildUnsignedIpaTask: Payload/Animeko.app, ad-hoc 签名 (侧载工具装时用自己的证书重签), zip 保留软链
