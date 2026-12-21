@@ -79,7 +79,7 @@ internal fun basicRemindersWatched(subjectId: Int, episodes: List<ScheduledEpiso
 
 /** 照首发时刻分组 (同一时刻首发的一组), 照时刻先后 */
 private fun groupsOf(episodes: List<ScheduledEpisode>): List<List<ScheduledEpisode>> =
-    episodes.filter { it.releaseMillis != 0L }.groupBy { it.releaseMillis }.toSortedMap().values.toList()
+    episodes.filter { it.releaseMillis != 0L }.groupBy { it.releaseMillis }.entries.sortedBy { it.key }.map { it.value }
 
 /**
  * 手机与 iPad 上照订阅算 [BasicReminderPlan] (平台打开应用时、回到前台时调 [plan]). 每部照本机读得到的条目与分集 (Bangumi 的播出日期加每周钟点,

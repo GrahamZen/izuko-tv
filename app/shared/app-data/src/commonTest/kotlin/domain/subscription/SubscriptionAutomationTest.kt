@@ -74,6 +74,9 @@ class SubscriptionAutomationTest {
         val commands = SubscriptionCommands(store, facts, airedFacts = { AiredFacts(emptyList(), emptySet()) }, supervisor = TestDownloads(scope).supervisor)
         val reads = SubscriptionReads(store, clock = { scope.now() })
         val newWorks = SubscriptionNewWorks(store, series = { lookup })
+
+        /** 手机与 iPad 上的订阅 */
+        val phone = SubscriptionFollowSeries(commands, newWorks)
     }
 
     private fun TestScope.subscriptions(lookup: SeriesLookup?) = Tv(this, lookup)
@@ -192,6 +195,65 @@ class SubscriptionAutomationTest {
         // 3 发现过的照样再算一次新的, 发现过的里换成这一次的, 不重复
         assertEquals(listOf(2, 3), automation.checkSeries().single().works.map { it.subjectId })
         assertEquals(listOf(2, 3), subscriptions.reads.newWorksFlow.first().single().found.map { it.subjectId })
+    }
+
+    // ---- 手机与 iPad: 订阅连同系列的新作通知
+
+    @Test
+    fun `A264 subscribing on a phone turns on new works of its series and a later work is only told`() = runTest {
+        val lookup = SwitchableLookup(chain(node(1, FINISHED), node(2, AIRING)))
+        val subscriptions = subscriptions(lookup)
+        val automation = automation(subscriptions, lookup)
+        assertTrue(subscriptions.phone.subscribe(2, "n2").subscribed)
+        val watch = subscriptions.reads.newWorksFlow.first().single()
+        assertEquals("s1", watch.name, "系列照主线上最早那一部称呼")
+        assertEquals(setOf(1, 2), watch.known)
+        // 订同系列的另一部: 还是这一份
+        assertTrue(subscriptions.phone.subscribe(1, "n1").subscribed)
+        assertEquals(1, subscriptions.reads.newWorksFlow.first().size)
+
+        lookup.current = chain(node(1, FINISHED), node(2, AIRING), node(3, FUTURE))
+        assertEquals(listOf(3), automation.checkSeries().single().works.map { it.subjectId })
+        assertFalse(subscriptions.reads.isSubscribed(3), "新作只通知")
+    }
+
+    @Test
+    fun `A264 subscribing on a phone turns on a series turned off before and an existing subscription turns on nothing`() = runTest {
+        val subscriptions = subscriptions(merged(chain(node(1, FINISHED), node(2, AIRING)), chain(node(5, AIRING))))
+        // 搬过来的数据里这个系列是你关的: 手机上订阅就是开关, 照开
+        subscriptions.newWorks.turnOff(1, User)
+        subscriptions.phone.subscribe(2, "n2")
+        assertEquals(listOf(2), subscriptions.reads.newWorksFlow.first().map { it.seriesId })
+        assertTrue(subscriptions.reads.newWorksOffFlow.first().isEmpty())
+
+        // 已经订着的 (没订上) 不开
+        subscriptions.commands.subscribe(5, User)
+        assertFalse(subscriptions.phone.subscribe(5, "n5").subscribed)
+        assertEquals(listOf(2), subscriptions.reads.newWorksFlow.first().map { it.seriesId })
+    }
+
+    @Test
+    fun `A265 unsubscribing on a phone drops new works only after the last work of the series and not as turned off`() = runTest {
+        val subscriptions = subscriptions(merged(chain(node(1, FINISHED), node(2, AIRING)), chain(node(7, AIRING))))
+        subscriptions.phone.subscribe(1, "n1")
+        subscriptions.phone.subscribe(2, "n2")
+        subscriptions.phone.subscribe(7, "n7")
+        assertEquals(setOf(1, 7), subscriptions.reads.newWorksFlow.first().mapTo(HashSet()) { it.seriesId })
+
+        // 同系列还订着 2: 不关
+        assertTrue(subscriptions.phone.unsubscribe(1))
+        assertEquals(setOf(1, 7), subscriptions.reads.newWorksFlow.first().mapTo(HashSet()) { it.seriesId })
+        // 这个系列一部都不订了: 一起关, 别的系列不动, 不记成你关的
+        assertTrue(subscriptions.phone.unsubscribe(2))
+        assertEquals(listOf(7), subscriptions.reads.newWorksFlow.first().map { it.seriesId })
+        assertTrue(subscriptions.reads.newWorksOffFlow.first().isEmpty())
+        assertFalse(subscriptions.phone.unsubscribe(2), "已经取消了")
+
+        // 再订照开 (认系列用的是开的那一部)
+        subscriptions.phone.subscribe(2, "n2")
+        val reopened = subscriptions.reads.newWorksFlow.first().single { it.seriesId != 7 }
+        assertEquals(2, reopened.seriesId)
+        assertEquals(setOf(1, 2), reopened.known)
     }
 
     private companion object {

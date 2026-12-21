@@ -541,7 +541,7 @@ class SourceSelectionService(
             val lineage = lineageOf(entry.original) ?: continue
             val key = keyOf(lineage)
             byKey.getOrPut(key) { mutableListOf() }.add(entry)
-            lineageByKey.putIfAbsent(key, lineage)
+            if (key !in lineageByKey) lineageByKey[key] = lineage
         }
 
         val candidates = ArrayList<MaybeExcludedMedia.Included>()
@@ -705,10 +705,10 @@ internal fun mergeSameReleases(versions: List<Version>): List<Version> {
         }
         for ((hash, title) in releases) {
             if (hash != null) {
-                byHash.putIfAbsent(hash, index)
-                byTitleOfHashed.putIfAbsent(title, index)
+                if (hash !in byHash) byHash[hash] = index
+                if (title !in byTitleOfHashed) byTitleOfHashed[title] = index
             } else {
-                byTitleOfUnhashed.putIfAbsent(title, index)
+                if (title !in byTitleOfUnhashed) byTitleOfUnhashed[title] = index
             }
         }
     }

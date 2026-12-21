@@ -472,10 +472,23 @@ class SubscriptionRecordStoreTest {
         val store = fileStore()
         store.write(SubscriptionOrigin.User) { state, _ -> state.copy(device = state.device.copy(subjects = mapOf(2 to Subscription(subscribedAtMillis = 20)))) }
         val rule = subscriptionDeviceMigrationRules(existing = { store.state().device }).merged.getValue(SubscriptionRecordStore.DEVICE_FILE_NAME)
-        val moved = rule.merge(subscriptionJson(incoming))!!
+        val moved = rule.merge(subscriptionJson(incoming), emptyMap())!!
         path.writeText(moved.decodeToString())
         assertEquals(setOf(1, 2), fileStore().state().device.subjects.keys)
-        assertNull(rule.merge("not json".encodeToByteArray()))
+        assertNull(rule.merge("not json".encodeToByteArray(), emptyMap()))
+    }
+
+    // 验收 A285: 用户在新电视上的编号不一样
+    @Test
+    fun `A285 who subscribed follows the user to the number they have on the new tv`() {
+        val incoming = SubscriptionStoreState(
+            subjects = mapOf(1 to Subscription(5, subscribedBy = 1), 2 to Subscription(6, subscribedBy = 2), 3 to Subscription(7), 4 to Subscription(8, subscribedBy = 9)),
+            ended = mapOf(5 to Ended(9, subscribedBy = 2)),
+        )
+        val existing = SubscriptionStoreState(subjects = mapOf(6 to Subscription(5, subscribedBy = 1)))
+        val moved = migratedSubscriptions(incoming, existing, profileIds = mapOf(1 to 3, 2 to 4))
+        assertEquals(mapOf(1 to 3, 2 to 4, 3 to null, 4 to null, 6 to 1), moved.subjects.mapValues { it.value.subscribedBy })
+        assertEquals(4, moved.ended.getValue(5).subscribedBy)
     }
 
     @Test

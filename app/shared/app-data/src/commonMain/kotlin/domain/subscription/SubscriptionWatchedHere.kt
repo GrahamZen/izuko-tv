@@ -25,6 +25,7 @@ import me.him188.ani.utils.logging.warn
  * R11 本机记的看过 ([SubscriptionProfileState.watchedHere], 按用户档): Bangumi 上没收藏的作品 (只订阅没收藏的、同一台电视别的档订的),
  * 看过、撤销看过、「全部看过」只记在这台电视的这个档里, 不动 Bangumi、不替你收藏. 已收藏的照常写 Bangumi, 同时去掉这里记的那几集
  * (以 Bangumi 为准: 在应用里撤销看过两边都撤). 取消订阅不清 (再订回来还认得); 换电视跟着这个档的文件搬.
+ * 连着的手机与电视之间同步 ([SubscriptionSync]), 照每部最后一次改的时刻 ([SubscriptionProfileState.watchedHereAt]) 定谁的新.
  * 订阅里凡是看「看过」的 (新剧集通知、选集默认勾、J2、已播出那一批) 读收藏里的进度并上这里记的 ([withWatchedHere]).
  */
 class SubscriptionWatchedHere internal constructor(private val store: SubscriptionRecordStore) : EpisodeWatchedSink {
@@ -32,8 +33,8 @@ class SubscriptionWatchedHere internal constructor(private val store: Subscripti
         if (episodeIds.isEmpty()) return
         val watched = !collected && type == UnifiedCollectionType.DONE
         val profile = store.state().profile
-        if (profile.withWatchedHere(subjectId, episodeIds, watched) == profile) return
-        val written = store.write(SubscriptionOrigin.User) { state, _ -> state.copy(profile = state.profile.withWatchedHere(subjectId, episodeIds, watched)) }
+        if (profile.withWatchedHere(subjectId, episodeIds, watched, now = 0) == profile) return
+        val written = store.write(SubscriptionOrigin.User) { state, now -> state.copy(profile = state.profile.withWatchedHere(subjectId, episodeIds, watched, now)) }
         if (!written.written) logger.warn { "Subscriptions: episodes $episodeIds of $subjectId marked $type here were not recorded" }
     }
 
@@ -49,12 +50,15 @@ class SubscriptionWatchedHere internal constructor(private val store: Subscripti
     }
 }
 
-/** [subjectId] 的 [episodeIds] 记成看过 ([watched]) 或去掉 */
-internal fun SubscriptionProfileState.withWatchedHere(subjectId: Int, episodeIds: Collection<Int>, watched: Boolean): SubscriptionProfileState {
+/** [subjectId] 的 [episodeIds] 在 [now] 记成看过 ([watched]) 或去掉; 改了的那部记下时刻 (总比上一次改的晚: 同步来的时刻是对方的钟) */
+internal fun SubscriptionProfileState.withWatchedHere(subjectId: Int, episodeIds: Collection<Int>, watched: Boolean, now: Long): SubscriptionProfileState {
     val before = watchedHere[subjectId].orEmpty()
     val after = if (watched) before + episodeIds else before - episodeIds.toSet()
     if (after == before) return this
-    return copy(watchedHere = if (after.isEmpty()) watchedHere - subjectId else watchedHere + (subjectId to after))
+    return copy(
+        watchedHere = if (after.isEmpty()) watchedHere - subjectId else watchedHere + (subjectId to after),
+        watchedHereAt = watchedHereAt + (subjectId to maxOf(now, (watchedHereAt[subjectId] ?: 0) + 1)),
+    )
 }
 
 /** 一集的收藏并上本机记的看过 [watched] (R11): 记过的当看过 (选集菜单照它给「看过 / 撤销」; 写的时候照原始收藏状态定写哪, 见 [EpisodeWatchedSink]) */

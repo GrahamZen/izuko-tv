@@ -61,6 +61,7 @@ internal data class TvSubscribed(
 ) {
     /** 订上它的时刻 */
     val subscribedAtMillis: Long get() = subscription.subscribedAtMillis
+    val actedAt: Long get() = subscription.actedAt
 
     /** 开着自动下载 */
     val autoDownload: Boolean get() = download.on

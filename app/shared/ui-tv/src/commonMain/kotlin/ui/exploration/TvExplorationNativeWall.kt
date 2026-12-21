@@ -86,6 +86,7 @@ import me.him188.ani.app.ui.lang.exploration_tv_watched_latest
 import me.him188.ani.app.ui.lang.playback_history_episode_label
 import me.him188.ani.app.ui.lang.subject_progress_updates_on
 import me.him188.ani.app.ui.lang.tv_continue_episode
+import me.him188.ani.app.ui.settings.tv.formatTvTemplate
 import me.him188.ani.app.ui.subject.AiringLabelState
 import me.him188.ani.app.ui.subject.collection.rememberTvProgressNow
 import me.him188.ani.app.ui.subject.collection.rememberTvProgressStrings
@@ -306,7 +307,7 @@ internal fun rememberTvExplorationNativeItems(
                         TvNativeCard(
                             imageUrl = continueImages[subject.subjectId],
                             title = title,
-                            subtitle = if (name.isBlank()) episodeUnnamedFormat.format(sort) else episodeFormat.format(sort, name),
+                            subtitle = if (name.isBlank()) formatTvTemplate(episodeUnnamedFormat, listOf(sort)) else formatTvTemplate(episodeFormat, listOf(sort, name)),
                             progress = pick.resume?.let { resume ->
                                 resume.durationMillis?.takeIf { it > 0 }?.let { (resume.positionMillis.toFloat() / it).coerceIn(0f, 1f) }
                             },

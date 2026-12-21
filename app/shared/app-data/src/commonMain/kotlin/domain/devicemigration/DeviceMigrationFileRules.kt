@@ -36,7 +36,7 @@ sealed interface DataFileRule {
     data class PerProfile(override val name: String) : DataFileRule
 
     /**
-     * 整机的, 在新电视上并进这台的那份: [merge] 收旧电视交出的内容, 返回要写成的内容. 这台现有的数据从功能自己的存储读 (它开着时内存里有一份,
+     * 整机的, 在新电视上并进这台的那份: [merge] 收旧电视交出的内容与搬来的用户的编号对照 (旧电视上的 → 这台上的), 返回要写成的内容. 这台现有的数据从功能自己的存储读 (它开着时内存里有一份,
      * 不直接读文件). 返回的内容先进暂存, 重启后、各处读文件之前换上 ([DeviceMigrationDataFiles.applyStaged]).
      * 返回 null = 旧电视那份读不懂, 这台的文件不动. [export] 不为 null 时旧电视交出前照它改一下内容 (带上只有导出那一刻才知道的, 如订阅自己下好、此刻还在的那几集);
      * 改不了时交出原样.
@@ -44,7 +44,7 @@ sealed interface DataFileRule {
     class Merged(
         override val name: String,
         val export: (suspend (content: ByteArray) -> ByteArray?)? = null,
-        val merge: suspend (incoming: ByteArray) -> ByteArray?,
+        val merge: suspend (incoming: ByteArray, profileIds: Map<Int, Int>) -> ByteArray?,
     ) : DataFileRule
 }
 
@@ -89,7 +89,7 @@ fun builtInDataFileRules(subjectSources: suspend () -> SubjectSourcesState): Dev
         DataFileRule.Excluded("profileInstalled"),
         DataFileRule.PerProfile(PendingLocalCollections.FILE_NAME),
         DataFileRule.PerProfile(ProfileNoticeLog.FILE_NAME),
-        DataFileRule.Merged(SubjectSourceTable.FILE_NAME) { incoming -> mergedSubjectSources(incoming, subjectSources()) },
+        DataFileRule.Merged(SubjectSourceTable.FILE_NAME) { incoming, _ -> mergedSubjectSources(incoming, subjectSources()) },
     ),
 )
 

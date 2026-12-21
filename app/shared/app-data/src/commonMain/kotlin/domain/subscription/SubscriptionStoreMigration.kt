@@ -35,7 +35,7 @@ fun subscriptionDeviceMigrationRules(
     listOf(
         DataFileRule.Merged(
             SubscriptionRecordStore.DEVICE_FILE_NAME,
-            merge = { incoming -> migratedSubscriptionFile(incoming, existing()) },
+            merge = { incoming, profileIds -> migratedSubscriptionFile(incoming, existing(), profileIds) },
             export = { content -> exportedSubscriptionFile(content, ownFinished()) },
         ),
         DataFileRule.PerProfile(SubscriptionProfileState.FILE_NAME),
@@ -59,16 +59,16 @@ internal fun exportedSubscriptionFile(content: ByteArray, ownFinished: Map<Int, 
 
 /**
  * 换电视的新电视一侧: 旧电视交来的订阅文件 ([SubscriptionRecordStore.DEVICE_FILE_NAME]) 内容 [bytes] 并进这台的 [existing] ([migratedSubscriptions]),
- * 返回要换上的内容. 读不懂旧电视交来的时为 null (不搬, 这台的照旧).
+ * 返回要换上的内容. [profileIds] 是搬来的用户在旧电视上的编号 → 这台上的. 读不懂旧电视交来的时为 null (不搬, 这台的照旧).
  */
-internal fun migratedSubscriptionFile(bytes: ByteArray, existing: SubscriptionStoreState): ByteArray? {
+internal fun migratedSubscriptionFile(bytes: ByteArray, existing: SubscriptionStoreState, profileIds: Map<Int, Int>): ByteArray? {
     val incoming = try {
         json.decodeFromString(SubscriptionStoreState.serializer(), bytes.decodeToString())
     } catch (e: IllegalArgumentException) {
         logger.warn { "Device migration: failed to read ${SubscriptionRecordStore.DEVICE_FILE_NAME}: ${e::class.simpleName}" }
         return null
     }
-    return json.encodeToString(SubscriptionStoreState.serializer(), migratedSubscriptions(incoming, existing)).encodeToByteArray()
+    return json.encodeToString(SubscriptionStoreState.serializer(), migratedSubscriptions(incoming, existing, profileIds)).encodeToByteArray()
 }
 
 /**
@@ -78,21 +78,24 @@ internal fun migratedSubscriptionFile(bytes: ByteArray, existing: SubscriptionSt
  *   E15 只把旧电视导出那一刻还在的、这一次订阅自己下好的那几集 ([SubscriptionStoreState.exportedOwnFinished]) 记「要」, 在新电视上照 J2 重下
  *   (下好的文件不跟着搬); 交付过而导出时已经不在的、手动缓存或播放时缓存交付的照旧是交付 (新电视上写已删除), 跳过的照旧跳过; 要 (换) 的记「要」;
  *   旧电视没带那份清单的一集都不重下;
+ * - 谁订的 ([Subscription.subscribedBy]): 用户在两台上的编号不一样, 照 [profileIds] (旧电视上的 → 这台上的) 换; 没搬来的用户订的当没记过;
  * - 设置与收藏联动的两张清单: 换成旧电视的 (同其余设置).
  *
  * 按用户档记的 ([SubscriptionProfileState]) 在各档自己的文件里, 跟着用户档搬.
  */
-fun migratedSubscriptions(incoming: SubscriptionStoreState, existing: SubscriptionStoreState?): SubscriptionStoreState {
+fun migratedSubscriptions(incoming: SubscriptionStoreState, existing: SubscriptionStoreState?, profileIds: Map<Int, Int> = emptyMap()): SubscriptionStoreState {
     val own = existing ?: SubscriptionStoreState()
     val movedSeries = incoming.newWorks.mapTo(HashSet()) { it.seriesId } + incoming.newWorksOff.map { it.seriesId }
     return SubscriptionStoreState(
-        subjects = own.subjects + incoming.subjects.mapValues { (id, sub) -> sub.migrated(incoming.exportedOwnFinished?.get(id).orEmpty()) },
+        subjects = own.subjects + incoming.subjects.mapValues { (id, sub) ->
+            sub.migrated(incoming.exportedOwnFinished?.get(id).orEmpty()).copy(subscribedBy = profileIds[sub.subscribedBy])
+        },
         selections = own.selections + incoming.selections,
         settings = incoming.settings,
         bindings = incoming.bindings,
         newWorks = (incoming.newWorks + own.newWorks.filter { it.seriesId !in movedSeries }).sortedBy { it.sinceMillis },
         newWorksOff = incoming.newWorksOff + own.newWorksOff.filter { it.seriesId !in movedSeries },
-        ended = own.ended + incoming.ended,
+        ended = own.ended + incoming.ended.mapValues { (_, it) -> it.copy(subscribedBy = profileIds[it.subscribedBy]) },
     )
 }
 

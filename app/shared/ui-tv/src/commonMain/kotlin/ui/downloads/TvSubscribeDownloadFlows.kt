@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.downloads
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -49,15 +51,20 @@ internal class TvSubscribeDownloadFlows<D>(
     /** 一直收着 [steady] 的几部 */
     private val keepers = HashMap<Int, Job>()
 
+    /** 三张表各自的锁 (多平台: 不拿集合本身当锁) */
+    private val steadyLock = SynchronizedObject()
+    private val liveLock = SynchronizedObject()
+    private val keepersLock = SynchronizedObject()
+
     /** [subjectId] 的下载, 不带速度 */
-    fun steady(subjectId: Int): StateFlow<List<TvSubscribeDownload>?> = synchronized(steadyFlows) {
+    fun steady(subjectId: Int): StateFlow<List<TvSubscribeDownload>?> = synchronized(steadyLock) {
         steadyFlows.getOrPut(subjectId) {
             listFlow(subjectId, steadySnapshot).stateIn(scope, SharingStarted.WhileSubscribed(keep.inWholeMilliseconds), null)
         }
     }
 
     /** [subjectId] 的下载, 带速度; 只在看着时收 */
-    fun live(subjectId: Int): StateFlow<List<TvSubscribeDownload>?> = synchronized(liveFlows) {
+    fun live(subjectId: Int): StateFlow<List<TvSubscribeDownload>?> = synchronized(liveLock) {
         liveFlows.getOrPut(subjectId) {
             val steady = steady(subjectId)
             listFlow(subjectId, liveSnapshot)
@@ -67,7 +74,7 @@ internal class TvSubscribeDownloadFlows<D>(
     }
 
     /** 一直收着 [subjectIds] 各自的 [steady]; 不在里面的放开 */
-    fun keepOnly(subjectIds: Set<Int>) = synchronized(keepers) {
+    fun keepOnly(subjectIds: Set<Int>) = synchronized(keepersLock) {
         (keepers.keys - subjectIds).forEach { keepers.remove(it)?.cancel() }
         (subjectIds - keepers.keys).forEach { id -> keepers[id] = scope.launch { steady(id).collect { } } }
     }

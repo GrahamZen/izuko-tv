@@ -99,7 +99,7 @@ internal fun seriesMainLine(subjectId: Int, edgesOf: (Int) -> SeriesEdges?): Lis
     while (walking.isNotEmpty() && found.size < SERIES_MAIN_LINE_MAX) {
         val edges = edgesOf(walking.removeFirst()) ?: continue
         for (node in edges.prequels + edges.sequels) {
-            found.putIfAbsent(node.id, node)
+            if (node.id !in found) found[node.id] = node
             if (visited.add(node.id)) walking.add(node.id)
         }
     }

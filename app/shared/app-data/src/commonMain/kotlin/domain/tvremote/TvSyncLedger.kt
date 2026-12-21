@@ -21,13 +21,14 @@ import me.him188.ani.utils.io.SystemPath
 
 /**
  * 跟一台电视同步到哪了 (手机记, 每台电视按控制台地址一条): 那时电视是哪个用户 [tvProfileId], 电视上次回的时间点 [down] (电视的钟, 下次带上),
- * 上次发给它时本机的时间点 [up] (本机的钟, 之后变过的下次再发)。
+ * 上次发给它时本机的时间点 [up] (本机的钟, 之后变过的下次再发); [downloading] 是那时电视上开着自动下载的订阅 (作品), 手机上取消订阅时照它写清楚后果。
  */
 @Serializable
 data class TvSyncPeer(
     val tvProfileId: Int? = null,
     val down: Long? = null,
     val up: Long? = null,
+    val downloading: Set<Int> = emptySet(),
 )
 
 @Serializable
@@ -63,6 +64,8 @@ class TvSyncLedger(file: SystemPath) {
     }
 
     suspend fun peer(key: String): TvSyncPeer? = mutex.withLock { data().peers[key] }
+
+    suspend fun peers(): Collection<TvSyncPeer> = mutex.withLock { data().peers.values }
 
     /** 记下跟 [key] 那台电视同步到哪; null = 忘掉 (下次全部重来) */
     suspend fun setPeer(key: String, peer: TvSyncPeer?) {
