@@ -1,0 +1,36 @@
+# 原型 (全部订阅页 + 底栏) 在 iOS 27 模拟器上量底栏: 系统搜索标签展开 / 收起时摆在哪 (按钮坐标打在日志的 BAR 行, 截图在产物 shots 里)
+name: iOS 27 tab bar prototype
+on:
+  push:
+    branches: [ci/ios27-tabbar-proto]
+  workflow_dispatch:
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: 生成工程
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen
+      - name: 界面测试
+        run: |
+          set -o pipefail
+          xcodebuild test -project SubsProto.xcodeproj -scheme SubsProto \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
+            -resultBundlePath r.xcresult 2>&1 | tee test.log | grep -E "error:|^BAR|TEST (SUCCEEDED|FAILED)"
+      - name: 导出截图
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path r.xcresult --output-path shots || true
+          cp test.log shots/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots

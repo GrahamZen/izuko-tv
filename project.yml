@@ -1,0 +1,47 @@
+name: SubsProto
+options:
+  bundleIdPrefix: io.github.grahamzen
+  deploymentTarget:
+    iOS: "26.0"
+targets:
+  SubsProto:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.grahamzen.subsproto
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 订阅原型
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+  SubsProtoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: SubsProto
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: SubsProto
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  SubsProto:
+    build:
+      targets:
+        SubsProto: all
+        SubsProtoUITests: [test]
+    test:
+      targets:
+        - SubsProtoUITests
