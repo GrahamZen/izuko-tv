@@ -17,11 +17,19 @@ jobs:
           xcodebuild -version
           brew install xcodegen
           xcodegen
+      # 托管机上模拟器第一次起来很慢, 测试里等 app 启动会超时: 先开好模拟器、等它起完, 失败的再跑一遍
+      - name: 开模拟器
+        run: |
+          UDID=$(xcrun simctl list devices 'iOS 27.2' | grep -E '^\s+iPhone 18 Pro \(' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          sleep 30
       - name: 界面测试
         run: |
           set -o pipefail
           xcodebuild test -project SubsProto.xcodeproj -scheme SubsProto \
-            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
+            -destination "id=$UDID" -retry-tests-on-failure -test-iterations 2 \
             -resultBundlePath r.xcresult 2>&1 | tee test.log | grep -E "error:|^BAR|TEST (SUCCEEDED|FAILED)"
       - name: 导出截图
         if: always()
