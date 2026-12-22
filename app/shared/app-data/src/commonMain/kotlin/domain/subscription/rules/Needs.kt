@@ -614,8 +614,13 @@ internal fun nextWakeAt(input: RuleInput, now: Long): Long? {
         val latestRelease = latestReleaseOf(input).takeIf { it != 0L }
         if (version.miss != null && latestRelease != null) RuleTimes.MISS_RECHECKS.map { latestRelease + it.inWholeMilliseconds }.firstOrNull { it > now }?.let(::at)
     }
-    // 「播出后」通知: 下一集到了首发时刻就算能看, 那一刻醒来重算
-    if (input.airedOnly) input.episodes.filter { it.releaseMillis > now }.minOfOrNull { it.releaseMillis }?.let(::at)
+    // 「播出后」通知: 首发那一刻 (写成已播出)、列表里一直没出现时算能看的那一刻醒来重算
+    if (input.airedOnly) {
+        for (episode in input.episodes) {
+            at(episode.releaseMillis)
+            at(input.airedDueAt(episode))
+        }
+    }
     // 没有能查的集: 到了首播那一刻记下, 到了告诉的时刻改成告诉过的 (见 unlistedMissOf); 「播出后」通知的不记 (不选版本)
     if (input.unlisted != null && input.listingDueMillis != 0L && version.mode == VersionMode.AUTO && version.auto == null && !(input.airedOnly && !input.askedAny)) {
         at(input.listingDueMillis)
@@ -642,18 +647,24 @@ internal fun versionWaitOf(input: RuleInput, now: Long): ScheduledEpisode? {
 }
 
 /**
- * 「播出后」通知 ([RuleInput.airedOnly]) 在全站最新列表里等的集: 在盯的那一批里还没到首发时刻、首发在 [AIRED_FEED_AHEAD] 以内的 (资源比时间表早出:
- * 首周连播两集而 Bangumi 把第 2 集记在下一周、先行配信). 列表里提到了就算能看 (见 [RuleInput.airedAt]); 已经提到过的不再等
+ * 「播出后」通知 ([RuleInput.airedOnly]) 在全站最新列表里等的集, 列表里提到了就算能看 (见 [RuleInput.airedAt]), 已经提到过的不再等:
+ * - 在盯的那一批里还没到首发时刻、首发在 [AIRED_FEED_AHEAD] 以内的 (资源比时间表早出: 先行配信、时间表晚记的);
+ * - 首发了、还在 [AIRED_FEED_AFTER] 以内的 (在不在盯都等: 等到了就知道这部平常比首发晚多久, 见 [ResourceTimes]); 列表要覆盖到首发那一刻才算数.
  */
 internal fun airedFeedWaitsOf(input: RuleInput, now: Long): List<ScheduledEpisode> {
     if (!input.airedOnly) return emptyList()
     return input.episodes.filter {
-        it.tracked && !it.released && it.releaseMillis - now <= AIRED_FEED_AHEAD.inWholeMilliseconds && it.episodeId !in input.feedHits
+        val wait = if (it.released) now - it.releaseMillis <= AIRED_FEED_AFTER.inWholeMilliseconds
+        else it.tracked && it.releaseMillis - now <= AIRED_FEED_AHEAD.inWholeMilliseconds
+        wait && it.episodeId !in input.memory.feedSeen
     }
 }
 
 /** 「播出后」通知提前多久开始在全站列表里等一集 (首发时刻以前): 时间表晚记一周的 (首周连播两集) 也等得到 */
 internal val AIRED_FEED_AHEAD: Duration = 8.days
+
+/** 首发后在全站列表里接着等多久: 一周更一集的够得到上一集, 刚订上就知道平常晚多久 */
+internal val AIRED_FEED_AFTER: Duration = 8.days
 
 /** [airedFeedWaitsOf] 的集在哪几个源的全站列表里等: 每个有全站列表、可以后台查的 BT 源 (列表一个请求管所有作品) */
 internal fun airedFeedSourcesOf(sources: List<QuerySource>): List<String> =

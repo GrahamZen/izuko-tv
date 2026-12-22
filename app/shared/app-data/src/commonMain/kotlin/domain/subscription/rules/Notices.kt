@@ -100,7 +100,8 @@ fun newEpisodeNoticeOf(
  * 与它之前 [NEW_EPISODE_BATCH_WINDOW] 以内能看的算这一批, 这一批里没看的发一条, 不要求追平.
  * - 留着的那一条 ([mark]) 是这一批的 (记着的集里有这一批的): 照这一批此刻没看的, 时间不变 (同一批后来能看的并进来); 都看过了没有;
  * - 留着的是更早那一批的: 换成这一批的 (时间是这一批最早那一集能看的时刻), 旧的那条不留;
- * - 这一批都看过了 (别处先看了) 不发; 隔了几批才算: 只有最晚的那一批.
+ * - 这一批都看过了 (别处先看了) 不发; 隔了几批才算: 只有最晚的那一批;
+ * - 该盯的集里还没有能看的 (这个进程里还没对过进度时不交 [tracked]; 下一批刚首发、资源大概还没出): 留着的那一条照旧.
  */
 private fun everyEpisodeNoticeOf(
     subjectId: Int,
@@ -108,7 +109,7 @@ private fun everyEpisodeNoticeOf(
     tracked: Set<Int>,
     mark: NewEpisodeMark?,
 ): NewEpisodeNotice? {
-    val fresh = watchables.filter { it.episodeId in tracked }
+    val fresh = watchables.filter { it.episodeId in tracked }.ifEmpty { watchables.filter { it.episodeId in mark?.episodeIds.orEmpty() } }
     if (fresh.isEmpty()) return null
     val latest = fresh.maxOf { it.atMillis }
     val batch = fresh.filter { latest - it.atMillis < NEW_EPISODE_BATCH_WINDOW.inWholeMilliseconds }

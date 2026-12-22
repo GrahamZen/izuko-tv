@@ -42,6 +42,7 @@
 | 反馈候选（对应表核对页数据） | `SubjectFeedbackService.entryCandidates` | 用到时 |
 | 系列关系图 `bgm-anime.tsv`（取不到退到 `bgm-series-graph.tsv`） | `SeriesGraphTableRepository`（ETag；覆盖范围比本机小、全部动画的表换成只有系列的都不用） | 20 小时 / 6 小时 / — |
 | TMDB 对应表 `map/bgm-tmdb.tsv` | `TmdbSubjectMapRepository`（ETag；设置里关了 TMDB 图片就不取；条目不到本机一半当过时） | 20 小时 / 6 小时 / — |
+| 首周连播表 `premiere.tsv`（`bangumi-sequel-seasons` 的 `wiki` 分支，番組維基的排期算出：第 1、2 集同时播的作品，几部到十几部） | `DoublePremiereTableRepository`（ETag；空表也是有效的一份） | 20 小时 / 6 小时 / — |
 | 推荐目录 `rec/manifest.json` 与它引用的文件 | `RecommendationCatalogRepository`（清单带 ETag；只下本机没有的文件，核对 sha256，齐了才换上） | 12 小时 / 3 小时 / — |
 
 系列关系图与 TMDB 对应表本机还没有时（刚安装），用到它们的地方最多等第一次检查 3 秒（`RemoteRefresh.awaitFirstCheck`）；推荐目录不等，没有时推荐照旧问 Bangumi。

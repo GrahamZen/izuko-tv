@@ -2336,7 +2336,7 @@
     <string name="tv_notice_subscribe_new_episode_downloading">Episode %1$s is downloading. Playback may need to buffer.</string>
     <string name="tv_notice_subscribe_new_episode_available">Found a release for episode %1$s.</string>
     <string name="tv_notice_subscribe_new_episode_aired_title">Episode %1$s has aired</string>
-    <string name="tv_notice_subscribe_new_episode_aired">Notified by air time. It may not be playable yet.</string>
+    <string name="tv_notice_subscribe_new_episode_aired">It may not be playable yet.</string>
     <string name="tv_notice_subscribe_new_episode_clears">This notification goes away once you’ve watched it.</string>
     <string name="tv_notice_subscribe_finished">Finished airing · %1$d episodes</string>
     <string name="tv_notice_subscribe_finished_unwatched">Episodes left to watch: %1$d.</string>

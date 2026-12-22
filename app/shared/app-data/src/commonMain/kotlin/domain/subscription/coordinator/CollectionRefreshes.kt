@@ -53,13 +53,13 @@ internal fun nextEpisodeRefreshAt(live: Set<Int>, refreshedAt: Map<Int, Long>, n
 
 /**
  * 这一部此刻可能发新剧集通知: 在盯新剧集的那一批里有能看 (用的那一路上查到了、记了资源 (R6.4)、本机有下好的一份;
- * 「播出后」通知的不下的集到了首发时刻或在全站列表里出现了, 见 [RuleInput.airedAt]) 而当前用户档没看过的集.
+ * 「播出后」通知的不下的集照 [RuleInput.airedAt] 算能看了) 而当前用户档没看过的集.
  * 这个进程里还没从 bgm 对过进度的, 只有这几部要先对一次 (在别的设备上看过了的不发通知).
  */
 internal fun mayNotifyNewEpisodes(input: RuleInput, now: Long): Boolean = input.episodeViews(now).any { view ->
     val episode = view.episode
     val onRoute = episode.inRange && (view.found != null || view.userPicked != null || view.appPicked != null || view.finishedCopy != null)
-    val byAiring = input.airedOnly && !view.wanted && input.airedAt(episode) != null
+    val byAiring = input.airedOnly && !view.wanted && input.airedAt(episode, now) != null
     episode.tracked && !episode.watched && (onRoute || byAiring)
 }
 
@@ -70,7 +70,7 @@ internal fun mayNotifyNewEpisodes(input: RuleInput, now: Long): Boolean = input.
 internal fun mayNotifyFinished(input: RuleInput, now: Long): Boolean {
     val episodes = input.episodes
     if (input.airing != AiringState.FINISHED || !finishedLately(episodes, now)) return false
-    return input.subject.subscribedAtMillis < episodes.maxOf { it.airMillis } && episodes.any { !it.watched }
+    return input.subject.subscribedAtMillis < episodes.maxOf { it.releaseMillis } && episodes.any { !it.watched }
 }
 
 /**

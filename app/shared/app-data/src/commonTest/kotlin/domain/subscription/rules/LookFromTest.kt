@@ -10,6 +10,7 @@
 package me.him188.ani.app.domain.subscription.rules
 
 import me.him188.ani.app.domain.episode.EpisodeAirTime
+import me.him188.ani.app.domain.episode.EpisodeTimes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.hours
@@ -22,19 +23,18 @@ class LookFromTest {
     @Test
     fun `T2 J3_2 an episode with only a date is looked at once that day is over like when it counts as aired`() {
         val dateOnly = EpisodeAirTime(day, exact = false)
-        assertEquals(dateOnly.startOfSearchMillis(), lookFromOf(dateOnly, streamLead = 0.hours))
-        assertEquals((day + 24.hours).toEpochMilliseconds(), lookFromOf(dateOnly, streamLead = 0.hours))
+        assertEquals((day + 24.hours).toEpochMilliseconds(), lookFromOf(EpisodeTimes(dateOnly)))
     }
 
     @Test
     fun `T2 an episode with an exact time is looked at from that time`() {
         val exact = EpisodeAirTime(day, exact = true)
-        assertEquals(day.toEpochMilliseconds(), lookFromOf(exact, streamLead = 0.hours))
+        assertEquals(day.toEpochMilliseconds(), lookFromOf(EpisodeTimes(exact)))
     }
 
     @Test
     fun `J3_2 a known earlier stream is looked at that much earlier with the margin`() {
         val dateOnly = EpisodeAirTime(day, exact = false)
-        assertEquals((day - 3.hours - LookTimes.LEAD_MARGIN).toEpochMilliseconds(), lookFromOf(dateOnly, streamLead = 3.hours))
+        assertEquals((day - 3.hours - LookTimes.LEAD_MARGIN).toEpochMilliseconds(), lookFromOf(EpisodeTimes(dateOnly, streamLead = 3.hours)))
     }
 }

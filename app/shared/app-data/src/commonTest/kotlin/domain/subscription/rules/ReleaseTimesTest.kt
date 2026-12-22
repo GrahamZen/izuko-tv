@@ -10,6 +10,7 @@
 package me.him188.ani.app.domain.subscription.rules
 
 import me.him188.ani.app.domain.episode.EpisodeAirTime
+import me.him188.ani.app.domain.episode.EpisodeTimes
 import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.SubscribedVersion
 import me.him188.ani.app.domain.subscription.VersionMiss
@@ -18,6 +19,7 @@ import me.him188.ani.app.domain.subscription.rules.RuleFixtures.day
 import me.him188.ani.app.domain.subscription.rules.RuleFixtures.hour
 import me.him188.ani.app.domain.subscription.rules.RuleFixtures.input
 import me.him188.ani.app.domain.subscription.rules.RuleFixtures.subject
+import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -35,9 +37,10 @@ class ReleaseTimesTest {
     /** 第 [episode] 集 (只知道日期, 配信平台比电视早 [lead]) 在 [at] 这一刻的样子, 同 [scheduledEpisodesOf] 算 */
     private fun episode(episode: Int, at: Long, lead: Duration = Duration.ZERO): ScheduledEpisode {
         val air = EpisodeAirTime(Instant.fromEpochMilliseconds(airOf(episode) - day), exact = false)
-        val airMillis = air.startOfSearchMillis()
-        val lookFrom = lookFromOf(air, lead)
-        val release = releaseMillisOf(air, lead)
+        val times = EpisodeTimes(air, lead)
+        val airMillis = times.airedAtMillis
+        val lookFrom = lookFromOf(times)
+        val release = times.releaseMillis
         return ScheduledEpisode(
             episodeId = 1000 + episode, sort = "$episode", airMillis = airMillis, lookFromMillis = lookFrom,
             aired = at >= airMillis, inRange = at >= airMillis || at >= lookFrom, watched = false, tracked = false,
@@ -91,6 +94,13 @@ class ReleaseTimesTest {
         val at = airOf(1)
         assertNull(selectionWantOf(notAired(at - 1, Duration.ZERO), at - 1))
         assertNotNull(selectionWantOf(notAired(at, Duration.ZERO), at))
+    }
+
+    @Test
+    fun `A271 J7 1 an episode out on a platform is not shown as not aired before the TV broadcast`() {
+        fun stageOf(at: Long) = statusOf(input(episodes = (1..3).map { episode(it, at, week) }), at, hold = null).episodes.single { it.episodeId == 1003 }.stage
+        assertEquals(EpisodeStage.NOT_AIRED, stageOf(platformOf(3) - 1))
+        assertEquals(EpisodeStage.WAITING, stageOf(platformOf(3)), "平台上线了、用的那一路上还没有: 等待更新")
     }
 
     @Test

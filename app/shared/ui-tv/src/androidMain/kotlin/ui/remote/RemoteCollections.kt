@@ -21,7 +21,7 @@ import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.models.subject.ContinueWatchingStatus
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.session.InvalidSessionReason
@@ -106,7 +106,8 @@ internal object RemoteCollections {
         // NSFW 跟电视网格同一个设置: 隐藏就不列, 模糊就给标记 (同搜索结果)
         if (subject.nsfw && info.nsfwMode == NsfwMode.HIDE) return null
         val normal = info.episodes.filter { it.episodeInfo.sort is EpisodeSort.Normal }
-        val aired = with(EpisodeCompletionContext) { normal.filter { it.episodeInfo.isKnownCompleted(info.recurrence) } }
+        val timeline = info.episodeTimeline()
+        val aired = normal.filter { timeline.isReleased(it.episodeId) }
         val lastWatched = normal.indexOfLast {
             it.collectionType == UnifiedCollectionType.DONE || it.collectionType == UnifiedCollectionType.DROPPED
         }

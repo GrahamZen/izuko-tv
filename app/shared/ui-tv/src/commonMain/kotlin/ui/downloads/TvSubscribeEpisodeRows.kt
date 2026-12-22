@@ -10,8 +10,7 @@
 package me.him188.ani.app.ui.downloads
 
 import me.him188.ani.app.data.models.episode.displayName
-import me.him188.ani.app.domain.episode.EpisodeAirTime
-import me.him188.ani.app.domain.subscription.airedAt
+import me.him188.ani.app.domain.episode.EpisodeTimes
 import me.him188.ani.app.domain.subscription.subscriptionProgress
 import me.him188.ani.app.domain.subscription.TroubleKind
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
@@ -82,7 +81,7 @@ internal class TvSubscribeEpisode(
     val id: Int,
     val sort: String,
     val name: String,
-    val air: EpisodeAirTime?,
+    val air: EpisodeTimes?,
     val aired: Boolean,
     val watched: Boolean,
     val state: EpisodeStatus?,
@@ -125,11 +124,11 @@ internal fun tvSubscribeEpisodes(input: TvSubscribeHeroInput): List<TvSubscribeE
     val copies = input.downloads.groupBy { it.episodeId }
 
     // 播出了没有照这一集自己的放送时刻; 没有时刻的 (没写日期、分集表里没有) 看它后面有没有播出了的集 [laterAired], 再看调度算的阶段
-    fun episode(id: Int, sort: String, air: EpisodeAirTime?, laterAired: Boolean, watched: Boolean): TvSubscribeEpisode {
+    fun episode(id: Int, sort: String, air: EpisodeTimes?, laterAired: Boolean, watched: Boolean): TvSubscribeEpisode {
         val state = states[id]
         return TvSubscribeEpisode(
             id, sort, names[id].orEmpty(), air,
-            aired = air?.let { now >= it.airedAt().toEpochMilliseconds() } ?: (laterAired || (state != null && state.stage != EpisodeStage.NOT_AIRED)),
+            aired = air?.isReleased(Instant.fromEpochMilliseconds(now)) ?: (laterAired || (state != null && state.stage != EpisodeStage.NOT_AIRED)),
             watched = watched,
             state = state,
             copies = copies[id].orEmpty(),
@@ -142,7 +141,7 @@ internal fun tvSubscribeEpisodes(input: TvSubscribeHeroInput): List<TvSubscribeE
         .filter { (index, main) -> index <= upTo || main.episodeInfo.episodeId in states }
         .map { (index, main) ->
             episode(
-                main.episodeInfo.episodeId, main.episodeInfo.sort.toString(), progress?.airTimes?.get(index),
+                main.episodeInfo.episodeId, main.episodeInfo.sort.toString(), progress?.times?.get(index),
                 laterAired = index <= airedIndex, watched = main.collectionType == UnifiedCollectionType.DONE,
             )
         }.reversed()
@@ -238,12 +237,12 @@ internal fun tvSubscribeFollowStats(input: TvSubscribeHeroInput, texts: TvSubscr
 
 /**
  * 等更新的那一集靠右的一句: 还没播出的写哪天几点播, 播出了的写播出多久了 (满 24 小时写天, 见 [tvSubscribeSpanOf]); 不知道放送时刻的不写.
- * 播出从哪一刻算同订阅别处 ([airedAt]: 只知道日期的那天 (日本时间) 结束才算).
+ * 播出从哪一刻算同订阅别处, 照首发 ([EpisodeTimes.releaseMillis]); 写哪天几点播照电视.
  */
-internal fun tvSubscribeAirFact(air: EpisodeAirTime?, input: TvSubscribeHeroInput, texts: TvSubscribeHeroTexts): String {
+internal fun tvSubscribeAirFact(air: EpisodeTimes?, input: TvSubscribeHeroInput, texts: TvSubscribeHeroTexts): String {
     air ?: return ""
-    val since = input.nowMillis - air.airedAt().toEpochMilliseconds()
-    if (since < 0) return tvFill(texts.airsAt, tvSubscribeDate(air, input.zone, texts))
+    val since = input.nowMillis - air.releaseMillis
+    if (since < 0) return tvFill(texts.airsAt, tvSubscribeDate(air.tvAir, input.zone, texts))
     val span = tvSubscribeSpanOf(since)
     return if (span.days) tvFill(texts.airedDays.of(span.amount), span.amount) else tvFill(texts.airedHours, span.amount)
 }

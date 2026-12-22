@@ -16,10 +16,10 @@ import me.him188.ani.app.domain.media.continuation.PlaybackLineage
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.repository.subject.CollectionFetchedAt
 import me.him188.ani.app.domain.episode.SubjectEpisodeInfoBundle
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.subscription.AiredFacts
 import me.him188.ani.datasources.api.source.MediaFetchRequest
-import kotlin.time.Duration
 
 /**
  * 订阅要的事实 (main 已有的为主): 条目与分集、刷新一部、当前用户档看过的集、网络先行提前量、设备时区、
@@ -58,8 +58,8 @@ interface SubscriptionFacts {
     /** 本地库里这一部上次从 bgm 取到条目与分集的时刻 (谁取的都算, 不发请求); 本地没有为 null */
     suspend fun fetchedAt(subjectId: Int): CollectionFetchedAt?
 
-    /** 配信站点比电视早多久 (bangumi-data); 不知道为 0 */
-    suspend fun streamLead(subjectId: Int, info: SubjectCollectionInfo): Duration
+    /** 算各集时刻要的两样: 有平台比电视早多久上线 (bangumi-data, 本机没有时取一次; 不知道为 0)、首周连播了两集没有 */
+    suspend fun timeHints(subjectId: Int, info: SubjectCollectionInfo): SubjectTimeHints
 
     /** 这几部当前用户档看过哪几集 (播放进度、标看过、收藏同步来的都算), 变了就发: 部 → 看过的集 */
     fun watchedFlow(subjectIds: Set<Int>): Flow<Map<Int, Set<Int>>>

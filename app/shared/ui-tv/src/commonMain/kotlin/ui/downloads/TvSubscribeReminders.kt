@@ -13,7 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlin.time.Instant
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
+import me.him188.ani.app.domain.episode.episodeTimeline
+import me.him188.ani.app.domain.episode.premiereTimes
 import me.him188.ani.app.domain.subscription.rules.DevicePause
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_subscribe_pause_bt_service
@@ -42,15 +43,15 @@ import org.jetbrains.compose.resources.stringResource
  */
 
 /**
- * 到 [now] 已经开播了: 条目的开播日期, 或哪一集正片、特别篇 (SP / OVA / OAD) 的播出日期不晚于它. 都不知道 (续作刚公布、日期未定) 或都还没到的算没开播;
+ * 到 [now] 已经开播了 (照首发): 条目的首播, 或哪一集正片、特别篇 (SP / OVA / OAD) 不晚于它. 都不知道 (续作刚公布、日期未定) 或都还没到的算没开播;
  * PV、OP、ED 这些 (调试设置「显示所有剧集」开着时也在条目里) 写了过去的日期也不算: 续作刚公布时常常先出 PV.
  */
 internal fun SubjectCollectionInfo.hasPremiered(now: Instant): Boolean {
-    val premiere = resolveEpisodeAirTime(subjectInfo.airDate, recurrence)
-    if (premiere != null && premiere.instant <= now) return true
+    if (premiereTimes()?.isReleased(now) == true) return true
+    val timeline = episodeTimeline()
     return episodes.any { episode ->
         (episode.episodeInfo.type ?: EpisodeType.MainStory) in PREMIERE_EPISODE_TYPES &&
-            resolveEpisodeAirTime(episode.episodeInfo.airDate, null)?.let { it.instant <= now } == true
+            timeline.isReleased(episode.episodeId, now)
     }
 }
 

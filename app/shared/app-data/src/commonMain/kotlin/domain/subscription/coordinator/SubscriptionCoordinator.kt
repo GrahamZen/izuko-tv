@@ -256,7 +256,7 @@ class SubscriptionCoordinator internal constructor(
     /** 手里有的资源 (建下载要它; 重启后照存着的结果认回来) */
     private val mediaById = HashMap<String, Media>()
 
-    /** 全站列表里出现了的集 (作品 → 集 → 出现的时刻) */
+    /** 全站列表里出现了的集 (作品 → 集 → 看到的时刻): 当场去查的触发. 「播出后」通知等的记在 [SubjectMemory.feedSeen] */
     private val feedHits = HashMap<Int, MutableMap<Int, Long>>()
 
     /** 各源的全站列表上次拉的时刻与隔多久再拉 */
@@ -535,7 +535,7 @@ class SubscriptionCoordinator internal constructor(
                     info,
                     sinceMillis = startOfDayMillis(subject.subscribedAtMillis, facts.timeZone()),
                     now = Instant.fromEpochMilliseconds(now),
-                    streamLead = facts.streamLead(subjectId, info),
+                    hints = facts.timeHints(subjectId, info),
                     finished = finished,
                     // 「播出后」通知的不下载作品每集播出就提醒 (11.1a): 盯最近播出的那一批与下一批, 不论追没追平
                     everyEpisode = everyEpisodeOf(snapshot.settings, subject),
@@ -1277,7 +1277,8 @@ class SubscriptionCoordinator internal constructor(
 
     /**
      * 在等单集 BT 的源到点拉一次全站列表 (查询中心的 `Latest`), 标题对上了的集记下 (当事件, 当场顺着用的那一路去查; 还没有版本的当场再选一次).
-     * 「播出后」通知在等的集 ([airedFeedWaitsOf]) 在每个有列表的 BT 源上等, 在此刻列表上的全部标题里找 (开始等以前就出现了的也算)
+     * 「播出后」通知在等的集 ([airedFeedWaitsOf]) 在每个有列表的 BT 源上等, 在此刻列表上的全部标题里找 (开始等以前就出现了的也算),
+     * 对上了的记下那一条的发布时刻 ([SubjectMemory.feedSeen], 存着)
      */
     private fun pollFeeds(inputs: Collection<RuleInput>, infos: Map<Int, SubjectCollectionInfo>, now: Long) {
         val waits = ArrayList<FeedWait>()
@@ -1294,7 +1295,9 @@ class SubscriptionCoordinator internal constructor(
             }
             val aired = airedFeedWaitsOf(input, now)
             if (aired.isNotEmpty()) {
-                for (source in airedFeedSourcesOf(input.sources)) aired.mapTo(airedWaits) { FeedWait(input.subjectId, it.episodeId, source, keywords, sortsOf(it)) }
+                for (source in airedFeedSourcesOf(input.sources)) {
+                    aired.mapTo(airedWaits) { FeedWait(input.subjectId, it.episodeId, source, keywords, sortsOf(it), sinceMillis = it.releaseMillis) }
+                }
             }
         }
         if (unversioned.isNotEmpty()) {
@@ -1321,16 +1324,27 @@ class SubscriptionCoordinator internal constructor(
                     QueryState.Failed(e.message.orEmpty(), FailureKind.Error)
                 }
                 val feed = (state as? QueryState.Done)?.result as? QueryResult.Feed ?: return@launch
-                val hits = FeedMatch.hits(feed.newTitles.map { it.title }, entries) + FeedMatch.hits(feed.titles, airedEntries)
+                val hits = FeedMatch.hits(feed.newTitles, entries).keys
+                val aired = FeedMatch.hits(feed.titles, airedEntries)
+                val seenAt = clock()
                 synchronized(lock) {
                     feedPolls[sourceId] = now to FeedMatch.intervalOf(feed.coverage)
-                    for ((subjectId, episodeId) in hits) feedHits.getOrPut(subjectId) { HashMap() }[episodeId] = clock()
+                    for ((subjectId, episodeId) in hits) feedHits.getOrPut(subjectId) { HashMap() }[episodeId] = seenAt
                 }
-                if (hits.isNotEmpty()) {
-                    logger.info { "Subscription coordinator: the site-wide feed of $sourceId mentions $hits" }
+                if (aired.isNotEmpty()) recordFeedSeen(aired.mapValues { (_, published) -> minOf(published ?: seenAt, seenAt) })
+                if (hits.isNotEmpty() || aired.isNotEmpty()) {
+                    logger.info { "Subscription coordinator: the site-wide feed of $sourceId mentions ${hits + aired.keys}" }
                     wake()
                 }
             }
+        }
+    }
+
+    /** 记下「播出后」通知等到的各集 (作品, 集) 在列表里那一条的发布时刻 */
+    private suspend fun recordFeedSeen(seen: Map<Pair<Int, Int>, Long>) {
+        val bySubject = seen.entries.groupBy({ it.key.first }) { it.key.second to it.value }
+        memory.update { state ->
+            state.copy(subjects = state.subjects.mapValues { (id, subject) -> bySubject[id]?.let { subject.withFeedSeen(it.toMap()) } ?: subject })
         }
     }
 
@@ -1704,11 +1718,11 @@ class SubscriptionCoordinator internal constructor(
 
     /**
      * 新订上的 [subjectId] 第一次要联网补的 (本地没有分集时补取、播出时刻、配信比首播早多久; 见 [SubscriptionFacts.collection] /
-     * [SubscriptionFacts.streamLead], 各自在这个进程里只办一次), 办完 (取不成的照本地的) 叫醒循环.
+     * [SubscriptionFacts.timeHints], 各自在这个进程里只办一次), 办完 (取不成的照本地的) 叫醒循环.
      */
     private suspend fun prepare(subjectId: Int) {
         try {
-            facts.collection(subjectId)?.let { facts.streamLead(subjectId, it) }
+            facts.collection(subjectId)?.let { facts.timeHints(subjectId, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

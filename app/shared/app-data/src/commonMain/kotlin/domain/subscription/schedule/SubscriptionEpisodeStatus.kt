@@ -199,7 +199,7 @@ data class EpisodeProblem(
  * @property copies 本机这一集的各份 (谁建的都在)
  * @property otherVersionOnly 交付过, 而本机下好的各份都不是此刻用的那一路的 (O5a): 下载管理里勾上它按「下载」照当前版本再下一份, 原来那份留着
  * @property byAiring [EpisodeStage.AVAILABLE] 是照「播出后」通知算的 (到了首发时刻或在全站最新列表里出现了, 没查过用的那一路上有没有):
- *   界面写「已播出」不写「可播放」, 新剧集通知写可能还没有能播的资源
+ *   界面写「已播出」不写「可播放」, 新剧集通知写可能还没有能播的资源. 到了首发时刻而资源大概还没出的 [watchableAtMillis] 为 null (还不算能看)
  */
 data class EpisodeStatus(
     val episodeId: Int,

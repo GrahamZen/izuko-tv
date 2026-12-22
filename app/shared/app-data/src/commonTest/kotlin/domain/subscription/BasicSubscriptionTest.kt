@@ -13,6 +13,8 @@ import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
 import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.domain.episode.AiringProgress
 import me.him188.ani.app.domain.episode.EpisodeAirTime
+import me.him188.ani.app.domain.episode.EpisodeTimes
+import me.him188.ani.app.domain.subscription.rules.ResourceTimes
 import me.him188.ani.app.domain.subscription.rules.ScheduledEpisode
 import me.him188.ani.app.domain.subscription.schedule.basicRemindersOf
 import me.him188.ani.app.domain.subscription.schedule.basicRemindersWatched
@@ -27,6 +29,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** 产品设计 4a 基础订阅: 哪一档、照这一档实际办的设置; 11.1a 每集播出就提醒盯的那几集 */
@@ -63,7 +66,7 @@ class BasicSubscriptionTest {
             val episode = EpisodeInfo(1001 + index, EpisodeType.MainStory, sort = EpisodeSort(index + 1), ep = EpisodeSort(index + 1))
             EpisodeCollectionInfo(episode, UnifiedCollectionType.WISH)
         }
-        return AiringProgress(mains, times.map { EpisodeAirTime(it, exact = true) }, airedIndex = 0, watchedIndex = -1, now = times.last() + 1.hours)
+        return AiringProgress(mains, times.map { EpisodeTimes(EpisodeAirTime(it, exact = true)) }, airedIndex = 0, watchedIndex = -1, now = times.last() + 1.hours)
     }
 
     // 验收 A245、A247
@@ -79,10 +82,13 @@ class BasicSubscriptionTest {
     }
 
     /** 第 [n] 集, 在 [release] 首发 */
-    private fun scheduled(n: Int, release: Long, watched: Boolean = false) = ScheduledEpisode(
-        episodeId = 1000 + n, sort = "$n", airMillis = release, lookFromMillis = release, aired = false, inRange = false,
-        watched = watched, tracked = false, releaseMillis = release, released = false,
+    private fun scheduled(n: Int, release: Long, watched: Boolean = false, released: Boolean = false, siteLag: Duration = Duration.ZERO) = ScheduledEpisode(
+        episodeId = 1000 + n, sort = "$n", airMillis = release, lookFromMillis = release, aired = released, inRange = released,
+        watched = watched, tracked = false, releaseMillis = release, released = released, siteLag = siteLag,
     )
+
+    private fun remindersOf(episodes: List<ScheduledEpisode>, sinceMillis: Long, now: Long, lastEpisodeId: Int? = null, feedSeen: Map<Int, Long> = emptyMap()) =
+        basicRemindersOf(1, episodes, ResourceTimes(episodes, feedSeen), sinceMillis, now, lastEpisodeId)
 
     // 验收 A254: 接下来 3 周以内、订阅那天起、没看过的集; 同一时刻首发的并成一条; 至多 3 条; 最后一集标出来
     @Test
@@ -97,12 +103,30 @@ class BasicSubscriptionTest {
             scheduled(5, now + 3 * week),
             scheduled(6, now + 4 * week), // 3 周以外
         )
-        val reminders = basicRemindersOf(1, episodes, since, now, lastEpisodeId = 1005)
+        val reminders = remindersOf(episodes, since, now, lastEpisodeId = 1005)
         assertEquals(listOf(listOf(1002, 1003), listOf(1005)), reminders.map { it.episodeIds })
         assertEquals(listOf(false, true), reminders.map { it.final })
         assertEquals("subscription-1-1002", reminders.first().key)
         // 订阅那天以前首发的不排
-        assertEquals(emptyList(), basicRemindersOf(1, listOf(scheduled(2, now + week)), sinceMillis = now + 2 * week, now = now, lastEpisodeId = null))
+        assertEquals(emptyList(), remindersOf(listOf(scheduled(2, now + week)), sinceMillis = now + 2 * week, now = now))
+    }
+
+    // 验收 A276: 定在资源大概出来的时刻; 首发了、资源大概还没出的照排
+    @Test
+    fun `basic reminders are set when the resources usually come out`() {
+        val hour = 1.hours.inWholeMilliseconds
+        val week = 7.days.inWholeMilliseconds
+        val now = 1_000 * week
+        // 记着两集, 晚 3 小时与 2 小时: 照小的; 第 3 集首发 1 小时了
+        val aired = listOf(scheduled(1, now - 2 * week - hour, watched = true, released = true), scheduled(2, now - week - hour, watched = true, released = true))
+        val episodes = aired + scheduled(3, now - hour, released = true) + scheduled(4, now + week - hour)
+        val seen = mapOf(1001 to now - 2 * week + 2 * hour, 1002 to now - week + hour)
+        assertEquals(listOf(now + hour, now + week + hour), remindersOf(episodes, sinceMillis = 0, now = now, feedSeen = seen).map { it.atMillis })
+        // 在列表里先看到了第 3 集: 不撤, 照样到点提醒
+        assertEquals(now + hour, remindersOf(episodes, sinceMillis = 0, now = now, feedSeen = seen + (1003 to now - 1)).first().atMillis)
+        // 一集都没记着: 照各站点的开播时刻
+        val bySites = listOf(scheduled(3, now + week, siteLag = 30.minutes))
+        assertEquals(listOf(now + week + hour / 2), remindersOf(bySites, sinceMillis = 0, now = now).map { it.atMillis })
     }
 
     @Test

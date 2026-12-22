@@ -10,6 +10,7 @@
 package me.him188.ani.app.domain.subscription.rules
 
 import kotlinx.serialization.Serializable
+import me.him188.ani.app.domain.episode.ReleaseLag
 import me.him188.ani.app.domain.media.download.supervisor.CreateHold
 import me.him188.ani.app.domain.media.download.supervisor.DeviceHold
 import me.him188.ani.app.domain.media.download.supervisor.DownloadOwner
@@ -56,7 +57,7 @@ import me.him188.ani.datasources.api.Media
  * @property searches 在所有来源里为一集挑 (替你挑、另找, R6.8) 到头了的 (按集)
  * @property picks 7.1b 取回当前请求那条 (你挑的、替你挑的) 手里没有的资源到头了的 (按集)
  * @property media 协调器手里有的资源 (按 mediaId): 交请求要它
- * @property feedHits 全站列表里出现了的集与出现的时刻
+ * @property feedHits 全站列表里出现了的集 (要顺着用的那一路去查的、还没有版本的) 与看到的时刻
  * @property debug 控制台拨的 (只在内存里)
  * @property unlisted 没有能查的集时为什么 (见 [unlistedOf]); 有为 null
  * @property listingDueMillis 没有能查的集时从哪一刻起算该有了 (见 [listingDueOf]); 不算为 0
@@ -115,21 +116,25 @@ internal data class RuleInput(
 
     /**
      * 「不下载作品的新集通知」选了「播出后」而这部下载关着 (产品设计 11.1, [NoDownloadNotice.AIRED]): 不在后台为它选版本、顺着用的那一路看、判断更;
-     * 正片到了首发时刻 (时间表) 或在全站最新列表里出现了就算能看 (见 [airedAt]). 你亲手要下的集 ([askedAny]) 照旧要版本、照旧找
+     * 正片在全站最新列表里出现了, 或过了首发时刻 (时间表) 又过了这部平常晚出的那么久, 就算能看 (见 [airedAt]). 你亲手要下的集 ([askedAny])
+     * 照旧要版本、照旧找
      */
     val airedOnly: Boolean get() = settings.noDownloadNotice == NoDownloadNotice.AIRED && !subject.download.on
 
     /** J2.4 有你亲手要下的集 (记录是「要」或「要 (换)」): 不下载的作品也要为它们选版本、找资源 */
     val askedAny: Boolean get() = subject.episodes.values.any { it.state == EpisodeState.WANT || it.state == EpisodeState.REPLACE }
 
+    private val resourceTimes: ResourceTimes by lazy { ResourceTimes(episodes, memory.feedSeen) }
+
+    /** [airedOnly] 时第 [episode] 集在全站最新列表里一直没出现的话, 从哪一刻起算能看: 资源大概出来的那一刻 (见 [ResourceTimes]; 没写日期的当早就能看了, 为 0) */
+    fun airedDueAt(episode: ScheduledEpisode): Long = resourceTimes.dueAt(episode)
+
     /**
-     * [airedOnly] 时第 [episode] 集算能看的时刻: 首发时刻 (到了的) 与在全站最新列表里出现的时刻取早的; 都还没有为 null. 不看用的那一路上有没有
+     * [airedOnly] 时第 [episode] 集算能看的时刻: 在全站最新列表里那一条的发布时刻与 [airedDueAt] (到了的) 取早的; 都还没有为 null.
+     * 不看用的那一路上有没有
      */
-    fun airedAt(episode: ScheduledEpisode): Long? {
-        val release = episode.releaseMillis.takeIf { episode.released }
-        val seen = feedHits[episode.episodeId]
-        return listOfNotNull(release, seen).minOrNull()
-    }
+    fun airedAt(episode: ScheduledEpisode, now: Long): Long? =
+        listOfNotNull(memory.feedSeen[episode.episodeId], airedDueAt(episode).takeIf { it <= now }).minOrNull()
 
     /** J4.1 用的那一路 (BT) 在别的哪几个站上也有: 记着的 ([SubjectMemory.routeSites]), 没记这一路的照版本列表列着的 ([listedRouteSites]) */
     val routeSites: RouteSites?
@@ -199,6 +204,8 @@ internal data class RuleInput(
  * @property preferenceChangedAt J1.3 这一部此刻用的那一套版本偏好最近一次变的时刻 (存着, 重启后还照它重挑); 没变过为 0
  * @property preferenceSeenAt J1.3 这一部已经补过的那一次偏好变化 (CoordinatorMemoryState.preferenceChanges 里的时刻); 没补过为 0
  * @property routeSites J4.1 用的那一路 (BT, 记的是哪一路) 在别的哪几个站上也出现过 (挑定版本时看到的同一字幕组、同分辨率、同字幕语言); 不知道为 null
+ * @property feedSeen 「播出后」通知 ([RuleInput.airedOnly]) 的各集在全站最新列表里最早那一条的发布时刻 (留最近 [FEED_SEEN_KEPT] 集): 出现了就算能看,
+ *   也照它估这部平常比首发晚多久 ([ResourceTimes])
  * @property regroupUnstoredFor J1.2 你那一次开关下载、再选「自动」(R9 记的时刻) 照存着的结果重挑而一个源都没存着结果: 那一次改成联网查 (见 [selectionWantOf]); 没有为 0
  */
 @Serializable
@@ -216,7 +223,19 @@ data class SubjectMemory(
     val routeSites: RouteSites? = null,
     val preferenceSeenAt: Long = 0,
     val regroupUnstoredFor: Long = 0,
-)
+    val feedSeen: Map<Int, Long> = emptyMap(),
+) {
+    /** 记下 [seen] (集 → 全站列表里那一条的发布时刻): 记过的取早的 (几个站都有时), 只留最近发布的 [FEED_SEEN_KEPT] 集 */
+    internal fun withFeedSeen(seen: Map<Int, Long>): SubjectMemory {
+        val merged = feedSeen + seen.mapValues { (episodeId, at) -> minOf(at, feedSeen[episodeId] ?: at) }
+        return copy(feedSeen = merged.entries.sortedByDescending { it.value }.take(FEED_SEEN_KEPT).associate { it.key to it.value })
+    }
+
+    companion object {
+        /** 留几集: 估平常晚多久要最近 [ReleaseLag.RECENT] 集, 另有还没到首发时刻、列表里先出了的 */
+        const val FEED_SEEN_KEPT = 8
+    }
+}
 
 /** R10 [key] 那一路上看得出已经有的几集 ([episodes]) */
 @Serializable

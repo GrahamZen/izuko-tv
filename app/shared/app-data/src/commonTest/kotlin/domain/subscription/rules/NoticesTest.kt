@@ -13,6 +13,7 @@ import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
 import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.domain.episode.AiringProgress
 import me.him188.ani.app.domain.episode.EpisodeAirTime
+import me.him188.ani.app.domain.episode.EpisodeTimes
 import me.him188.ani.app.domain.media.cache.location.SelectedCacheLocationState
 import me.him188.ani.app.domain.media.download.supervisor.DeviceHold
 import me.him188.ani.app.domain.subscription.NewEpisodeMark
@@ -40,7 +41,7 @@ class NoticesTest {
             val episode = EpisodeInfo(1001 + index, EpisodeType.MainStory, sort = EpisodeSort(index + 1), ep = EpisodeSort(index + 1))
             EpisodeCollectionInfo(episode, if (index < watched) UnifiedCollectionType.DONE else UnifiedCollectionType.WISH)
         }
-        return AiringProgress(mains, times.map { EpisodeAirTime(it, exact = true) }, airedIndex = times.lastIndex, watchedIndex = watched - 1, now = times.last() + 1.hours)
+        return AiringProgress(mains, times.map { EpisodeTimes(EpisodeAirTime(it, exact = true)) }, airedIndex = times.lastIndex, watchedIndex = watched - 1, now = times.last() + 1.hours)
     }
 
     /** [count] 集, 每集照 [gap] 隔开播出 (第 1 集在 [start]), 看过 [watched] 集, 播出到第 [aired] 集 (之后的还没播, 先行配信的可能已经能看) */
@@ -50,7 +51,7 @@ class NoticesTest {
             val episode = EpisodeInfo(1001 + index, EpisodeType.MainStory, sort = EpisodeSort(index + 1), ep = EpisodeSort(index + 1))
             EpisodeCollectionInfo(episode, if (index < watched) UnifiedCollectionType.DONE else UnifiedCollectionType.WISH)
         }
-        return AiringProgress(mains, times.map { EpisodeAirTime(it, exact = true) }, airedIndex = aired - 1, watchedIndex = watched - 1, now = times[aired - 1] + 1.hours)
+        return AiringProgress(mains, times.map { EpisodeTimes(EpisodeAirTime(it, exact = true)) }, airedIndex = aired - 1, watchedIndex = watched - 1, now = times[aired - 1] + 1.hours)
     }
 
     private fun at(episode: Int) = start.toEpochMilliseconds() + (episode - 1) * 7.days.inWholeMilliseconds + 3.hours.inWholeMilliseconds
@@ -276,6 +277,20 @@ class NoticesTest {
         assertEquals(at(9) - 1, same?.atMillis)
         // 第 9 集看过了: 第 8 集没看也没有
         assertEquals(null, newEpisodeNoticeOf(1, progress, listOf(watchable(8), watchable(9, watched = true)), tracked = setOf(1009, 1010), mark = NewEpisodeMark(listOf(1009), at(9)), everyEpisode = true))
+    }
+
+    // 验收 A273: 重启后还没对过进度 (不交该盯的集)、下一批首发了还不能看时, 留着的那一条不消失、时间不变
+    @Test
+    fun `every episode mode keeps the standing notice until a newer episode can be watched`() {
+        val progress = airing(count = 12, watched = 6, aired = 9)
+        val standing = NewEpisodeMark(listOf(1008), at(8) + 1)
+        for (tracked in listOf(emptySet(), setOf(1009, 1010))) {
+            val kept = newEpisodeNoticeOf(1, progress, listOf(watchable(7), watchable(8)), tracked = tracked, mark = standing, everyEpisode = true)
+            assertEquals(standing, kept?.mark)
+        }
+        // 看过了就没有; 没有留着的不发新的
+        assertEquals(null, newEpisodeNoticeOf(1, progress, listOf(watchable(8, watched = true)), tracked = emptySet(), mark = standing, everyEpisode = true))
+        assertEquals(null, newEpisodeNoticeOf(1, progress, listOf(watchable(8)), tracked = emptySet(), mark = null, everyEpisode = true))
     }
 
     // 验收 A247、A248: 隔了几批只发最晚那一批; 那一批别处先看过了不发

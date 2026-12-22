@@ -31,9 +31,8 @@ fun trackedEpisodeIdsOf(
     subscribedAtMillis: Long,
     now: Instant,
     timeZone: TimeZone,
-    streamLead: Duration = Duration.ZERO,
     everyEpisode: Boolean = false,
-): Set<Int> = scheduledEpisodesOf(info, sinceMillis = startOfDayMillis(subscribedAtMillis, timeZone), now = now, streamLead = streamLead, everyEpisode = everyEpisode)
+): Set<Int> = scheduledEpisodesOf(info, sinceMillis = startOfDayMillis(subscribedAtMillis, timeZone), now = now, everyEpisode = everyEpisode)
     .filter { it.tracked && it.inRange }
     .mapTo(LinkedHashSet()) { it.episodeId }
 

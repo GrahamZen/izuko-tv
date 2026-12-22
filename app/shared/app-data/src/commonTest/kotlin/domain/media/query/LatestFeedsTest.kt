@@ -23,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
 class LatestFeedsTest {
@@ -82,6 +83,14 @@ class LatestFeedsTest {
     }
 
     @Test
+    fun `every poll gives the whole list with publish times`() = runTest {
+        val first = feeds.poll("dmhy", "https://example.com/rss.xml").titles
+        assertEquals(listOf("[字幕组] 某番 - 01", "[字幕组] 另一部 - 05"), first.map { it.title })
+        assertTrue(first.all { it.publishedMillis != null })
+        assertEquals(first, feeds.poll("dmhy", "https://example.com/rss.xml").titles, "没变 (304) 时照上一次的")
+    }
+
+    @Test
     fun `the list is asked for as the browser of this device`() = runTest {
         DeviceBrowserUserAgentHolder.install { "TV browser" }
         try {
@@ -130,8 +139,8 @@ class LatestFeedsTest {
     }
 
     @Test
-    fun `dates without a zone count as utc and unreadable dates are absent`() {
-        assertEquals(1795838400880, SiteWideFeedParser.parseDateMillis("2026-11-28T04:00:00.88"))
+    fun `dates without a zone are Beijing time and unreadable dates are absent`() {
+        assertEquals(1795838400880, SiteWideFeedParser.parseDateMillis("2026-11-28T12:00:00.88"))
         assertNull(SiteWideFeedParser.parseDateMillis("昨天"))
         assertNull(SiteWideFeedParser.coverageOf(SiteWideFeedParser.itemsOf("<item><title>只有一条</title><pubDate>Sat, 28 Nov 2026 12:00:00 +0800</pubDate></item>")))
     }

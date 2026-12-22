@@ -23,7 +23,7 @@ import me.him188.ani.app.data.network.TmdbEpisodeMedia
 import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.repository.user.SettingsRepository
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeRequest
 import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeUseCase
 import me.him188.ani.app.domain.usecase.GlobalKoin
@@ -34,7 +34,6 @@ import me.him188.ani.app.ui.main.TvContinueWatchingPick
 import me.him188.ani.app.ui.subject.details.layout.TvEpisodeDetailsDialog
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 import me.him188.ani.datasources.api.EpisodeSort
-import kotlin.time.Clock
 
 /**
  * 继续观看横版卡 (订阅的下一集) 上长按: 那一集的介绍 (同详情页长按选集卡, 见 [TvEpisodeDetailsDialog]) —— 剧照、简介, 底下「标记看过 / 取消看过」,
@@ -70,9 +69,9 @@ internal fun TvEpisodeIntroDialog(
     val setCollectionType = remember { GlobalKoin.get<SetEpisodeCollectionTypeUseCase>() }
     val toaster = LocalToaster.current
     val episodes = remember(info) {
-        val now = Clock.System.now()
+        val timeline = info.episodeTimeline()
         info.episodes.filter { it.episodeInfo.sort is EpisodeSort.Normal }
-            .map { EpisodeListItem.from(it, isBroadcast = !it.episodeInfo.isKnownOnAir(info.recurrence, now)) }
+            .map { EpisodeListItem.from(it, isBroadcast = !timeline.isUpcoming(it.episodeId), airDate = timeline.airDateOf(it.episodeInfo)) }
     }
     var targetId by remember(info.subjectId, startEpisodeId) { mutableIntStateOf(startEpisodeId) }
     val target = episodes.firstOrNull { it.episodeId == targetId } ?: return

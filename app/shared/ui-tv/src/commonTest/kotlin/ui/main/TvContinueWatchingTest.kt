@@ -19,8 +19,7 @@ import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.SubjectProgressInfo
 import me.him188.ani.app.data.models.subject.createTestSubjectCollection
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownCompleted
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.mapAirDate
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.PackedDate
@@ -62,7 +61,7 @@ class TvContinueWatchingTest {
             episodes = info.episodes.map {
                 SubjectProgressInfo.Episode(
                     it.episodeId, it.collectionType, it.episodeInfo.ep, it.episodeInfo.sort, it.episodeInfo.airDate,
-                    isKnownCompleted = it.episodeInfo.isKnownCompleted(info.recurrence, now),
+                    isKnownCompleted = info.episodeTimeline().isReleased(it.episodeId, now),
                 )
             },
             subjectAirDate = info.subjectInfo.airDate,
@@ -189,9 +188,8 @@ class TvContinueWatchingTest {
         val later = Instant.parse("2026-11-06T12:00:00Z")
         val picksLater = tvContinueWatchingPicks(listOf(caughtUp), emptyMap(), later, onlyWatchable = true)
         assertEquals(listOf(305), picksLater.map { it.episode?.episodeId })
-        // 下一次该算的时刻就是第 5 集播出那一刻
-        val fifth = caughtUp.episodes.first { it.episodeId == 305 }
-        assertEquals(caughtUp.recurrence.mapAirDate(fifth.episodeInfo.airDate), tvNextAirAfter(listOf(caughtUp), now))
+        // 下一次该算的时刻就是第 5 集算播出那一刻 (只知道日期: 日本时间 11-05 那天结束)
+        assertEquals(Instant.parse("2026-11-05T15:00:00Z"), tvNextAirAfter(listOf(caughtUp), now))
     }
 
     @Test

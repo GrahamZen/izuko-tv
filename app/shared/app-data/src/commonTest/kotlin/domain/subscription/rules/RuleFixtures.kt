@@ -10,6 +10,7 @@
 package me.him188.ani.app.domain.subscription.rules
 
 import me.him188.ani.app.domain.episode.EpisodeAirTime
+import me.him188.ani.app.domain.episode.EpisodeTimes
 import me.him188.ani.app.domain.media.continuation.TorrentLineage
 import me.him188.ani.app.domain.media.createTestDefaultMedia
 import me.him188.ani.app.domain.media.createTestMediaProperties
@@ -89,8 +90,9 @@ internal object RuleFixtures {
         lead: Duration = Duration.ZERO,
     ): ScheduledEpisode {
         val air = EpisodeAirTime(Instant.fromEpochMilliseconds(airOf(episode) - day), exact = false)
-        val lookFrom = lookFromOf(air, lead)
-        val release = releaseMillisOf(air, lead)
+        val times = EpisodeTimes(air, lead)
+        val lookFrom = lookFromOf(times)
+        val release = times.releaseMillis
         return ScheduledEpisode(
             episodeId = 1000 + episode,
             sort = "$episode",
@@ -102,6 +104,8 @@ internal object RuleFixtures {
             tracked = tracked,
             releaseMillis = release,
             released = at >= release,
+            streamLead = times.streamLead,
+            siteLag = times.siteLag,
         )
     }
 

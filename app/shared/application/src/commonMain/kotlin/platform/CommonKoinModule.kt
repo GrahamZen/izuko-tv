@@ -42,6 +42,7 @@ import me.him188.ani.app.data.network.BangumiCommentService
 import me.him188.ani.app.data.network.BangumiRelatedPeopleService
 import me.him188.ani.app.data.network.BangumiStatusPage
 import me.him188.ani.app.data.network.BangumiSummaryService
+import me.him188.ani.app.data.network.DoublePremiereTableRepository
 import me.him188.ani.app.data.network.EpisodeService
 import me.him188.ani.app.data.network.EpisodeServiceImpl
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
@@ -61,6 +62,7 @@ import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.network.TrendsRepository
 import me.him188.ani.app.data.network.schedule.BangumiScheduleSource
+import me.him188.ani.app.data.network.schedule.siteTimes
 import me.him188.ani.app.data.persistent.dataStores
 import me.him188.ani.app.data.persistent.database.AniDatabase
 import me.him188.ani.app.data.persistent.database.withAniUpgradePolicy
@@ -74,6 +76,7 @@ import me.him188.ani.app.data.repository.episode.EpisodeCollectionSyncer
 import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
 import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
 import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeCacheRecords
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
@@ -579,6 +582,14 @@ private fun KoinApplication.otherModules(
             // 续作换季原先单独下的「续作 → 候选季」表, 换季改由系列关系图在本地算
             obsoleteFiles = listOf(getContext().files.dataDir.resolve("bgm-sequel-seasons.tsv")),
         ).also { repository -> AnimeNames.source = repository::loaded }
+    }
+    // 首周连播表; 启动就建, 连同时间表缓存里各站点与电视差多少挂到 EpisodeTimeHints 上 (各处算一集的时刻从那里取)
+    single<DoublePremiereTableRepository>(createdAtStart = true) {
+        DoublePremiereTableRepository(
+            file = getContext().files.cacheDir.resolve("double-premieres.json"),
+            client = { get<HttpClientProvider>().get() },
+            scope = coroutineScope,
+        ).also { table -> EpisodeTimeHints.attach(coroutineScope, getContext().dataStores.animeScheduleCacheStore.data.map { it.siteTimes() }, table.subjectIds) }
     }
     // 推荐目录: 探索页推荐与「相关推荐」先在本地答; 启动就建, 后台读盘 / 下载
     single<RecommendationCatalogRepository>(createdAtStart = true) {

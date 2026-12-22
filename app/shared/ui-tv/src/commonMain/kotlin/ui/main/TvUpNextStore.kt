@@ -27,7 +27,8 @@ import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.newestAiredDateStringOrNull
 import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
+import me.him188.ani.app.domain.episode.EpisodeTimeline
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.tv.TvHeroMediaCache
 import me.him188.ani.app.ui.foundation.tv.prefetchTvBackdrop
@@ -78,7 +79,7 @@ data class TvUpNextTarget(
  *
  * "下一集"按**剧集列表位置**取, 不按 `SubjectProgressInfo` 的「看过」标记推: `autoMarkDone` 用户
  * 可以关, 关了的话看完也不会有标记, 推出来的"下一集"还是刚看完那一集. 未播出的用
- * [isKnownOnAir] 拦掉 (**不能用 `isKnownCompleted` 取反** —— SP/OVA 常常没有日期, 取反会把它们
+ * [EpisodeTimeline.isUpcoming] 拦掉 (**不能用 `isReleased` 取反** —— SP/OVA 常常没有日期, 取反会把它们
  * 当成"还没播").
  *
  * ## 为什么是进程级单例而不是 ViewModel
@@ -159,7 +160,7 @@ object TvUpNextStore {
         val index = episodes.indexOfFirst { it.episodeId == latest.episodeId }
         if (index < 0) return null
         val next = episodes.getOrNull(index + 1) ?: return null // 最后一集看完了: 没有下一集
-        if (next.episodeInfo.isKnownOnAir(collection.recurrence)) return null // 下一集还没播
+        if (collection.episodeTimeline().isUpcoming(next.episodeId)) return null // 下一集还没播
         return Resolved(
             TvUpNextTarget(
                 subjectId = subjectId,

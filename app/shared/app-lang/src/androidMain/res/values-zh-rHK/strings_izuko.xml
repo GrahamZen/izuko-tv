@@ -2262,7 +2262,7 @@
     <string name="tv_notice_subscribe_new_episode_downloading">第 %1$s 集正在下載，播放時可能需要等待緩衝。</string>
     <string name="tv_notice_subscribe_new_episode_available">已找到第 %1$s 集的資源。</string>
     <string name="tv_notice_subscribe_new_episode_aired_title">第 %1$s 集已播出</string>
-    <string name="tv_notice_subscribe_new_episode_aired">按播出時間通知，可能還沒有可播放的資源。</string>
+    <string name="tv_notice_subscribe_new_episode_aired">可能還沒有可播放的資源。</string>
     <string name="tv_notice_subscribe_new_episode_clears">看完後，此通知會自動消失。</string>
     <string name="tv_notice_subscribe_finished">全 %1$d 集已完結</string>
     <string name="tv_notice_subscribe_finished_unwatched">還有 %1$d 集未看。</string>

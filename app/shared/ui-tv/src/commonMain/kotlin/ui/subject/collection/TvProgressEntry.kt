@@ -18,8 +18,8 @@ import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.domain.episode.EpisodeAirTime
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
 import me.him188.ani.app.domain.episode.airingProgress
+import me.him188.ani.app.domain.episode.premiereTimes
 import me.him188.ani.datasources.api.EpisodeSort
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -130,9 +130,9 @@ internal fun tvProgressEntryOf(
  * 分集还没取到 (收藏列表只给条目): 按条目的开播日期估, 30 天内开播的算即将开播; 已经开播的等分集补齐再分档, 先不算.
  */
 private fun tvProgressEntryWithoutEpisodes(info: SubjectCollectionInfo, now: Instant): TvProgressEntry? {
-    val premiere = resolveEpisodeAirTime(info.subjectInfo.airDate, info.recurrence) ?: return null
-    val untilPremiere = premiere.instant - now
-    if (untilPremiere <= Duration.ZERO || untilPremiere > TV_PROGRESS_UPCOMING_WINDOW) return null
+    val times = info.premiereTimes() ?: return null
+    val premiere = times.tvAir
+    if (times.isReleased(now) || premiere.instant - now > TV_PROGRESS_UPCOMING_WINDOW) return null
     return TvProgressEntry(info, TvProgressGroup.Upcoming, 0, 0, null, null, null, premiere)
 }
 

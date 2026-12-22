@@ -16,6 +16,8 @@ import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.app.data.models.subject.Tag
 import me.him188.ani.app.data.models.subject.createTestSubjectCollection
+import me.him188.ani.app.domain.episode.SubjectTimeHints
+import me.him188.ani.app.domain.episode.airedAt
 import me.him188.ani.app.domain.episode.airingProgress
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
@@ -26,6 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 class SubjectAiringEstimateTest {
@@ -118,12 +121,12 @@ class SubjectAiringEstimateTest {
     }
 
     @Test
-    fun `the subscription progress counts a date only episode aired at the end of its day`() {
-        // 日本时间 11 月 7 日 21:00: 第二集只知道是 11 月 7 日, 照日期算已播出, 订阅里还没播出
+    fun `a date only episode counts as aired at the end of its day in Japan`() {
+        // 日本时间 11 月 7 日 21:00: 第二集只知道是 11 月 7 日, 还没播出
         val info = subjectInfo(PackedDate(2026, 10, 31), episodes = 3)
         val episodes = listOf(episode(1, PackedDate(2026, 10, 31)), episode(2, PackedDate(2026, 11, 7)), episode(3, PackedDate(2026, 11, 14)))
         val collection = collection(info, episodes)
-        assertEquals(1, collection.airingProgress(now)?.airedIndex)
+        assertEquals(0, collection.airingProgress(now)?.airedIndex)
         val progress = collection.subscriptionProgress(now)
         assertEquals(0, progress?.airedIndex)
         assertEquals(collection.airingProgress(now)?.watchedIndex, progress?.watchedIndex)
@@ -131,6 +134,18 @@ class SubjectAiringEstimateTest {
         // 播出的那一刻: 只知道日期的是日本时间那天结束
         assertEquals(Instant.parse("2026-11-07T15:00:00Z"), progress?.airTimes?.get(1)?.airedAt())
         assertNull(collection(info, emptyList()).subscriptionProgress(now))
+    }
+
+    @Test
+    fun `A272 T2 episodes out on a platform before TV count as aired`() {
+        // 11 月 7 日 21:00 (日本): 平台比电视早一周, 第 3 集 (电视 11 月 14 日) 的平台上线时刻是 11 月 7 日 0 点
+        val info = subjectInfo(PackedDate(2026, 10, 31), episodes = 3)
+        val episodes = listOf(episode(1, PackedDate(2026, 10, 31)), episode(2, PackedDate(2026, 11, 7)), episode(3, PackedDate(2026, 11, 14)))
+        val collection = collection(info, episodes)
+        val progress = collection.subscriptionProgress(now, SubjectTimeHints(streamLead = 7.days))
+        assertEquals(true, progress?.allAired, "都首发了: 已完结")
+        assertEquals(0, progress?.subscriptionAiredIndex(now), "电视只播了第 1 集, 断更照它")
+        assertEquals(false, collection.subscriptionProgress(now, SubjectTimeHints.None)?.allAired)
     }
 
     @Suppress("DEPRECATION")
