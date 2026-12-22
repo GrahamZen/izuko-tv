@@ -351,7 +351,7 @@ internal object DebugConsoleProbes {
         return JsonObject(out)
     }
 
-    private fun HttpRequestBuilder.applyHeaders(headers: List<Pair<String, String>>) {
+    internal fun HttpRequestBuilder.applyHeaders(headers: List<Pair<String, String>>) {
         for ((name, value) in headers) {
             // 客户端的 Cookie 插件会把手写的 Cookie 重新编码, 原样发 (同播放与缓存下载)
             if (name.equals(HttpHeaders.Cookie, ignoreCase = true)) rawCookieHeader(value) else header(name, value)
@@ -424,14 +424,14 @@ internal object DebugConsoleProbes {
     }
 
     /** 回给开发机的地址: 只到路径, 参数换成 `?…` (直链的参数里有签名). */
-    private fun linkForReport(url: String): String {
+    internal fun linkForReport(url: String): String {
         val parsed = runCatching { Url(url) }.getOrNull() ?: return url.substringBefore('?')
         val query = if (parsed.encodedQuery.isNotEmpty()) "?…" else ""
         return "${parsed.protocol.name}://${parsed.host}${parsed.encodedPath}$query"
     }
 
     /** 异常的说明, 里面的地址只留域名 (ktor 的异常信息带着完整的请求地址). */
-    private fun describe(e: Throwable): String {
+    internal fun describe(e: Throwable): String {
         val message = e.message?.let { URL_IN_MESSAGE.replace(it) { match -> match.groupValues[1] + "/…" } }?.take(500)
         return "${e::class.simpleName}: $message"
     }
@@ -443,7 +443,7 @@ internal object DebugConsoleProbes {
     private val URL_IN_MESSAGE = Regex("""(https?://[^/\s"'?#]+)[^\s"']*""")
 
     /** 网盘分享里的文件的占位地址带的片段 (见 DrivePlaceholders.shareFileUri). */
-    private const val DRIVE_SHARE_MARKER = "#izuko-share"
+    internal const val DRIVE_SHARE_MARKER = "#izuko-share"
 
     private const val DEFAULT_BODY_BYTES = 4096
     private const val MAX_BODY_BYTES = 256 * 1024
