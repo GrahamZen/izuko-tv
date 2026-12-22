@@ -23,8 +23,10 @@ import me.him188.ani.app.ui.comment.EditComment
 import me.him188.ani.app.ui.comment.EditCommentSheet
 import me.him188.ani.app.ui.comment.EditCommentDefaults
 import me.him188.ani.app.ui.comment.EditCommentSticker
+import me.him188.ani.app.ui.comment.TouchCommentEditorSheet
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.foundation.rememberBackgroundScope
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 
 @Composable
 fun EpisodeEditCommentSheet(
@@ -33,6 +35,7 @@ fun EpisodeEditCommentSheet(
     onSendComplete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalTvTouchInputEnabled.current) return TouchCommentEditorSheet(state, onDismiss, onSendComplete)
     EditCommentSheet(
         state = state,
         onDismiss = onDismiss,

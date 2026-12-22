@@ -12,11 +12,12 @@ package me.him188.ani.app.domain.comment
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.him188.ani.app.data.network.AniEpisodeCommentService
 import me.him188.ani.app.data.repository.RepositoryException
 import me.him188.ani.app.data.repository.RepositoryUnknownException
+import me.him188.ani.app.domain.session.auth.BangumiWebLogin
 import me.him188.ani.app.domain.usecase.UseCase
 import me.him188.ani.utils.logging.error
+import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import kotlin.coroutines.CoroutineContext
 
@@ -24,23 +25,45 @@ interface PostCommentUseCase : UseCase {
     suspend operator fun invoke(context: CommentContext, content: String): CommentSendResult
 }
 
+/**
+ * 发评论. 单集吐槽与回复走 Bangumi 网站自己的评论框 ([BangumiWebCommentPoster]: 新接口要验证码, 网站的评论框不要);
+ * 别的 (条目吐槽箱、人物评论) 不支持.
+ */
 class PostCommentUseCaseImpl(
-    private val commentService: AniEpisodeCommentService,
-    private val context: CoroutineContext = Dispatchers.Main,
+    private val poster: BangumiWebCommentPoster,
+    private val context: CoroutineContext = Dispatchers.Default,
 ) : PostCommentUseCase {
     private val logger = logger<PostCommentUseCase>()
 
     override suspend operator fun invoke(context: CommentContext, content: String): CommentSendResult {
-        try {
-            withContext(this.context) {
-                commentService.postEpisodeComment(context, content)
+        val (episodeId, replyTo) = when (context) {
+            is CommentContext.Episode -> context.episodeId to null
+            is CommentContext.EpisodeReply -> context.episodeId to (
+                    context.commentId.toLongOrNull() ?: return CommentSendResult.UnknownError("Invalid comment id: ${context.commentId}")
+                    )
+
+            else -> {
+                logger.info { "Posting comments to $context is not supported" }
+                return CommentSendResult.UnknownError("Unsupported comment target")
             }
-            return CommentSendResult.Ok
+        }
+        return try {
+            when (val result = withContext(this.context) { poster.post(episodeId, content, replyTo) }) {
+                is BangumiWebCommentPoster.Result.Posted -> {
+                    EpisodeCommentsRefresh.invalidate(episodeId)
+                    CommentSendResult.Ok
+                }
+                BangumiWebCommentPoster.Result.NeedWebLogin -> CommentSendResult.NeedWebLogin()
+                is BangumiWebCommentPoster.Result.Rejected -> CommentSendResult.Rejected(result.message)
+            }
+        } catch (e: BangumiWebLogin.NoRouteException) {
+            logger.info { "No route reaches the Bangumi main site, cannot post comment" }
+            CommentSendResult.NetworkError
         } catch (e: Exception) {
             val delegateEx = RepositoryException.wrapOrThrowCancellation(e)
-            
+
             logger.error(delegateEx) { "Failed to post comment, see exception" }
-            return if (delegateEx is RepositoryUnknownException) {
+            if (delegateEx is RepositoryUnknownException) {
                 CommentSendResult.UnknownError(e.toString())
             } else {
                 CommentSendResult.NetworkError
@@ -54,19 +77,17 @@ sealed interface CommentSendResult {
     sealed class Error : CommentSendResult
 
     data object NetworkError : Error()
-    
+
     class UnknownError(val message: String) : Error()
 
-    data object Ok : CommentSendResult
-}
+    /** Bangumi 网站拒绝了 (发得太快、被禁言…). [message] 是网站的原话, 没取到时为 `null`. */
+    class Rejected(val message: String?) : Error()
 
-/**
- * bangumi 发表吐槽要过 Cloudflare Turnstile 验证码 (`POST /p1/episodes/{id}/comments` 的
- * 请求体里要带 turnstile token), 遥控器上没法做, 所以直连之后这个功能不再提供.
- */
-private suspend fun AniEpisodeCommentService.postEpisodeComment(
-    context: CommentContext,
-    content: String,
-): Nothing {
-    throw UnsupportedOperationException("bangumi 发表吐槽需要通过验证码, 暂不支持")
+    /**
+     * 要先登录一次 Bangumi 网站才发得出去 (没有登着当前账号的网页登录, 见 [BangumiWebCommentPoster]).
+     * 不算出错: 编辑框请用户登录网站, 登录后再发. 每次发送新建一个, 界面据此分得清是不是又发了一次.
+     */
+    class NeedWebLogin : CommentSendResult
+
+    data object Ok : CommentSendResult
 }

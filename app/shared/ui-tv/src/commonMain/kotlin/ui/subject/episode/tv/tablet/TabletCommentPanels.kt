@@ -63,6 +63,8 @@ import me.him188.ani.app.ui.foundation.widgets.PullToRefreshBox
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.comment_empty_title
+import me.him188.ani.app.ui.lang.episode_comment_web_reply_hint
+import me.him188.ani.app.ui.lang.episode_comment_web_write_hint
 import me.him188.ani.app.ui.lang.episode_comments
 import me.him188.ani.app.ui.lang.media_selector_retry
 import me.him188.ani.app.ui.lang.tablet_player_replies
@@ -78,7 +80,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 本集评论 (同 YouTube 的评论面板): 栏顶「评论 N」+ 排序 + ✕, 下面一楼一条 ([TabletCommentItem]), 楼下摆前几条回复, 点了往里推一层看一整楼 ([onOpenThread]).
  * 楼的先后按设置里的评论排序 (同电视评论面板, 四种, 栏顶的排序菜单改; 换了排序回到最上面), 见 [rememberTabletCommentThreads].
- * 只读: 直连 Bangumi 时评论、回应都发不出去, 不放「写评论」, 回应只看.
+ * 底下一条「写评论…」(登着 Bangumi 账号时, 见 [TabletCommentComposer]; 发到 Bangumi 网站的评论框); 回应只看.
  * 分隔线与贴纸胶囊换成面板里那一套 ([TabletHairline]、[tabletCommentItemStyle]): 上游的实底压在模糊底上是一块板子, 分隔线比底还亮.
  * 下拉刷新; 第一次拉不到时一句「重试」(失败原因另有提示).
  */
@@ -179,6 +181,9 @@ internal fun TabletCommentsPanel(
                 }
             }
         }
+        LocalTabletCommentComposer.current?.let { composer ->
+            TabletCommentComposeBar(stringResource(Lang.episode_comment_web_write_hint), onClick = composer.write)
+        }
     }
 }
 
@@ -263,6 +268,7 @@ private fun tabletOpenOriginal(episodeId: Int): (UIComment) -> (() -> Unit)? {
 /**
  * 一整楼 (同 YouTube 的回复页): 栏顶 ← (回到评论列表)、「回复 N」、✕ (收起整个评论面板).
  * 最上面是主楼, 一条细线下面是全部回复 (往右缩进一截、头像小一号), 每条都是 [TabletCommentItem], 回复同层某条回复时多一行「回复 某人」.
+ * 登着 Bangumi 账号时底下一条「回复 某人…」, 回复的是主楼 (见 [TabletCommentComposer]).
  */
 @Composable
 internal fun TabletThreadPanel(
@@ -273,8 +279,8 @@ internal fun TabletThreadPanel(
 ) {
     val replies = comment.threadReplies
     val openOriginal = tabletOpenOriginal(episodeId)
-    // 换了一楼就从顶上看起
-    val listState = remember(comment) { LazyListState() }
+    // 换了一楼就从顶上看起; 同一楼重拉了 (回复之后) 留在原处
+    val listState = remember(comment.stableId) { LazyListState() }
     Column(Modifier.fillMaxSize()) {
         TabletPanelHeader(
             stringResource(Lang.tablet_player_replies),
@@ -305,6 +311,17 @@ internal fun TabletThreadPanel(
                     )
                 }
             }
+        }
+        LocalTabletCommentComposer.current?.let { composer ->
+            val author = comment.replyHintName
+            TabletCommentComposeBar(
+                if (author != null) {
+                    stringResource(Lang.episode_comment_web_reply_hint, author)
+                } else {
+                    stringResource(Lang.episode_comment_web_write_hint)
+                },
+                onClick = { composer.reply(comment) },
+            )
         }
     }
 }

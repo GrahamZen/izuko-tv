@@ -20,6 +20,7 @@ import me.him188.ani.app.data.network.AniEpisodeCommentService
 import me.him188.ani.app.data.network.toEpisodeComment
 import me.him188.ani.app.data.repository.Repository
 import me.him188.ani.app.data.repository.runWrappingExceptionAsLoadResult
+import me.him188.ani.app.domain.comment.EpisodeCommentsRefresh
 
 class EpisodeCommentRepository(
     private val aniCommentService: AniEpisodeCommentService,
@@ -31,7 +32,7 @@ class EpisodeCommentRepository(
             EpisodeCommentPagingSource(
                 episodeId = episodeId,
                 aniCommentService = aniCommentService,
-            )
+            ).also { EpisodeCommentsRefresh.track(episodeId, it) } // 发出评论后重拉 (见 EpisodeCommentsRefresh)
         }.flow
     }
 

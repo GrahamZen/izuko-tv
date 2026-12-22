@@ -125,6 +125,8 @@ internal object RemoteWebLogin {
                 false,
                 outcome.message?.let { tr("登录上了，但生成令牌没有成功：{0}", it) } ?: tr("登录上了，但生成令牌没有成功，请重新开始一次"),
             )
+            // 只登网站 (为发吐槽) 的那一种, 这里提交时总要令牌, 走不到
+            BangumiWebLogin.Result.WebLoggedIn -> result(false, tr("登录上了，但生成令牌没有成功，请重新开始一次"))
         }
     }
 

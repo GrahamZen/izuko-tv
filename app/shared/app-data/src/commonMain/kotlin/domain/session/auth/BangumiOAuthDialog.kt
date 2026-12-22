@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.Adjust
@@ -63,6 +64,8 @@ import me.him188.ani.utils.platform.isIos
 fun BangumiOAuthDialogHost(
     manager: BangumiOAuthManager,
     onOpenExternally: ((String) -> Unit)? = null,
+    /** 有 [onOpenExternally] 时栏顶下面写的一句 (改用系统浏览器的后果, 如发评论要再登录一次网站); null 不写. */
+    externalBrowserNote: String? = null,
 ) {
     val state by manager.state.collectAsState()
     val authorizing = state as? BangumiOAuthManager.State.Authorizing ?: return
@@ -134,6 +137,14 @@ fun BangumiOAuthDialogHost(
                             )
                         }
                     }
+                }
+                if (onOpenExternally != null && externalBrowserNote != null) {
+                    Text(
+                        externalBrowserNote,
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
                 }
                 Box(Modifier.fillMaxWidth().height(4.dp)) {
                     val isLoading by browser.isLoading.collectAsState()

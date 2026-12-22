@@ -43,8 +43,10 @@ import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.rememberImageViewerHandler
 import me.him188.ani.app.ui.foundation.stateOf
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
+import me.him188.ani.app.ui.subject.episode.tv.tablet.EpisodeCommentComposerHost
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletCommentsPanel
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletThreadPanel
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletThreadRefreshEffect
 
 /**
  * 订阅动态里每一条的「评论」打开的这一集评论: 面板同播放页 —— 评论列表 ([TabletCommentsPanel]), 点一楼推进去看整楼 ([TabletThreadPanel]),
@@ -68,20 +70,24 @@ internal fun TouchEpisodeCommentsSheet(episodeId: Int, onDismiss: () -> Unit) {
     val imageViewer = rememberImageViewerHandler()
     AniCenteredPanelDialog(onDismissRequest = onDismiss, heightFraction = COMMENTS_SHEET_HEIGHT) {
         CompositionLocalProvider(LocalImageViewerHandler provides imageViewer) {
-            val open = thread
-            if (open == null) {
-                TabletCommentsPanel(
-                    state = state,
-                    episodeId = episodeId,
-                    sort = sort,
-                    onSort = { picked -> settings?.let { scope.launch { it.videoScaffoldConfig.update { copy(episodeCommentSort = picked) } } } },
-                    onClose = onDismiss,
-                    onOpenThread = { thread = it },
-                    gridState = grid,
-                )
-            } else {
-                BackHandler { thread = null }
-                TabletThreadPanel(open, episodeId, onBack = { thread = null }, onClose = onDismiss)
+            // 登着 Bangumi 账号时底下能写评论、在一整楼里回复 (自己的编辑框, 见 EpisodeCommentComposerHost)
+            EpisodeCommentComposerHost(episodeId) {
+                val open = thread
+                if (open == null) {
+                    TabletCommentsPanel(
+                        state = state,
+                        episodeId = episodeId,
+                        sort = sort,
+                        onSort = { picked -> settings?.let { scope.launch { it.videoScaffoldConfig.update { copy(episodeCommentSort = picked) } } } },
+                        onClose = onDismiss,
+                        onOpenThread = { thread = it },
+                        gridState = grid,
+                    )
+                } else {
+                    BackHandler { thread = null }
+                    TabletThreadRefreshEffect(state.list, open, onFresh = { fresh -> if (thread?.stableId == fresh.stableId) thread = fresh })
+                    TabletThreadPanel(open, episodeId, onBack = { thread = null }, onClose = onDismiss)
+                }
             }
         }
         if (imageViewer.viewing.value) {

@@ -243,6 +243,7 @@ private fun TabletPanelContent(
                 // 那一楼没存 (见 TabletPlayerState.thread), 退回评论列表
                 SideEffect { tablet.pop() }
             } else {
+                TabletThreadRefreshEffect(vm.episodeCommentState.list, thread, onFresh = tablet::refreshThread)
                 TabletThreadPanel(thread, page.episodePresentation.episodeId, onBack = { tablet.pop() }, onClose = { tablet.closeShown() })
             }
         }

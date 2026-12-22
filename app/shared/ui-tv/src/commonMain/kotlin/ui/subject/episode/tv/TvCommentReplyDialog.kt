@@ -81,6 +81,7 @@ import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.comment.CommentContext
 import me.him188.ani.app.domain.comment.CommentSendResult
 import me.him188.ani.app.ui.comment.CommentEditorState
+import me.him188.ani.app.ui.comment.renderCommentRejected
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
 import me.him188.ani.app.ui.foundation.focus.restoreFocusAfter
@@ -595,6 +596,8 @@ internal fun TvCommentReplyDialog(
 
                             is CommentSendResult.UnknownError ->
                                 stringResource(Lang.comment_send_failed_unknown, error.message)
+
+                            is CommentSendResult.Rejected -> renderCommentRejected(error)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
