@@ -18,6 +18,7 @@ internal val SHOT_STYLE = """
 .shot-pv { position: relative; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
 .shot-pv img { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-touch-callout: default; }
 .shot-pv img[hidden] { display: none; }
+.shot-pv canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
 .shot-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center;
   color: #fff; font-size: 14px; background: rgba(0, 0, 0, .45); }
 .shot-msg[hidden] { display: none; }
@@ -110,6 +111,10 @@ internal val SHOT_SCRIPT = """
     return '<button type="button" class="now-cache shot-entry" data-shot="1" aria-label="' + T('截图') + '" title="' + T('截图') + '">' + CAMERA + '</button>';
   };
   var UPLOAD_MAX = 512;
+  // 水印图最多等多久就放开「下载」(电视拉番剧 logo 最多 12 秒, 见 RemoteScreenshot)
+  var MARKS_WAIT = 15000;
+  // 编下载用的图时 toBlob 等多久没回就改用 toDataURL 当场编 (见 encode)
+  var BLOB_WAIT = 1000;
   function load(key, fallback) {
     try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (e) { return fallback; }
   }
@@ -142,6 +147,10 @@ internal val SHOT_SCRIPT = """
   var replacing = null;
   // 预览: 每次改选项 ver 加一, 合成好的图带着自己的 ver; 下载时 ver 对得上就直接用, 否则重新合成
   var ver = 0, blob = null, blobVer = -1, blobUrl = null, timer = null;
+  // 这一张的水印图 (番剧 logo、应用图标、TMDB / 上传的 logo) 都到了没有: 没到齐时预览先不带它们, 「下载」也先不能点
+  var marksReady = true;
+  // 这一张的耗时 (毫秒, 从点下算起), 出预览时记进电视日志: post 截图接口回来, layers 各层到齐, marks 水印图到齐
+  var timing = null;
   var POS = [['tl', T('左上角')], ['tc', T('顶部居中')], ['tr', T('右上角')], ['ml', T('左侧居中')], ['mc', T('正中间')], ['mr', T('右侧居中')], ['bl', T('左下角')], ['bc', T('底部居中')], ['br', T('右下角')]];
   var LANGS = { zh: T('中文'), ja: T('日文'), en: T('英文'), ko: T('韩文') };
   var TEXT_PARTS = [['title', T('番名')], ['ep', T('集数')], ['time', T('播放时间')]];
@@ -803,14 +812,17 @@ internal val SHOT_SCRIPT = """
 
   // ---- 截图与合成 ----
   function capture() {
-    var my = ++seq;
+    var my = ++seq, t0 = Date.now();
     shot = null;
     imgs = {};
     limg = {};
     blob = null;
     blobVer = -1;
+    marksReady = false;
+    timing = { t0: t0 };
     el('shot-save').disabled = true;
     el('shot-img').hidden = true;
+    dropCanvas();
     msg(T('正在截图…'));
     sync();
     renderMarks();
@@ -819,55 +831,138 @@ internal val SHOT_SCRIPT = """
       if (!r.ok && r.unreadable) { close(); unreadable(); return; }
       if (!r.ok) { msg(r.message || T('截图失败')); return; }
       shot = r;
+      timing.post = Date.now() - t0;
       sync();
       msg(T('正在从电视取画面…'));
       var layers = r.layers || {};
       // 画面必须有; 字幕 / 弹幕 / logo 取不到就当没有
       var optional = function (src) { return src ? loadImg(src).catch(function () { return null; }) : Promise.resolve(null); };
-      return Promise.all([loadImg(layers.frame), optional(layers.subtitles), optional(layers.danmaku), optional(r.logo), optional(r.icon)])
-        .then(function (list) {
-          if (my !== seq) return;
-          imgs = { frame: list[0], subtitles: list[1], danmaku: list[2], logo: list[3], icon: list[4] };
-          if (!imgs.logo) shot.logo = null;
-          if (!imgs.subtitles) delete layers.subtitles;
-          if (!imgs.danmaku) delete layers.danmaku;
-          sync();
-          renderMarks();
-          return Promise.all(marks.map(ensureImg));
-        })
-        .then(function () {
-          if (my !== seq) return;
-          // 预设位置按这一张的尺寸、这一部的文字重新摆
-          marks.forEach(function (e) { if (e.preset) place(e); });
-          renderMarks();
-          ver++;
-          preview();
-        });
+      // 水印图不挡预览: 画面到了先出, 它们到了再补画 (番剧 logo 是电视截图时去 TMDB 拉的, 慢的时候要好几秒).
+      // 一直没到也不能让「下载」一直点不了, 最多等 MARKS_WAIT
+      var logo = optional(r.logo).then(function (img) {
+        if (my !== seq) return;
+        imgs.logo = img;
+        if (!img) shot.logo = null;
+      });
+      var icon = optional(r.icon).then(function (img) { if (my === seq) imgs.icon = img; });
+      var marksIn = Promise.all([logo, icon]).then(function () {
+        if (my === seq) return Promise.all(marks.map(ensureImg));
+      }).catch(function () {});
+      Promise.race([marksIn, new Promise(function (ok) { setTimeout(ok, MARKS_WAIT); })]).then(function () {
+        if (my !== seq) return;
+        marksReady = true;
+        timing.marks = Date.now() - t0;
+        relayout();
+      });
+      return Promise.all([loadImg(layers.frame), optional(layers.subtitles), optional(layers.danmaku)]).then(function (list) {
+        if (my !== seq) return;
+        imgs.frame = list[0];
+        imgs.subtitles = list[1];
+        imgs.danmaku = list[2];
+        timing.layers = Date.now() - t0;
+        if (!imgs.subtitles) delete layers.subtitles;
+        if (!imgs.danmaku) delete layers.danmaku;
+        sync();
+        relayout();
+      });
     }).catch(function () {
       if (my !== seq) return;
       msg(T('没取到画面，请重新截一张'));
     });
   }
+  // 预设位置按这一张的尺寸、这一部的文字、已经到手的水印图重新摆, 再出预览
+  function relayout() {
+    if (!imgs.frame) return;
+    marks.forEach(function (e) { if (e.preset) place(e); });
+    renderMarks();
+    ver++;
+    preview();
+  }
   function preview() {
     if (!imgs.frame) return;
     clearTimeout(timer);
     timer = setTimeout(function () {
-      var my = ver;
-      compose(function (b) {
+      var my = ver, c = draw();
+      // 合成好的画布先摆上去: 出预览、改选项当场就变, 不等编码 (见 encode)
+      showCanvas(c);
+      msg('');
+      logTiming();
+      encode(c, function (b, how) {
         if (!b || my !== ver) return;
         blob = b;
         blobVer = my;
         if (blobUrl) URL.revokeObjectURL(blobUrl);
         blobUrl = URL.createObjectURL(b);
+        // 编好后换成图片 (手机上长按能存), 解码好了再撤掉画布, 不闪
         var img = el('shot-img');
+        img.onload = function () {
+          if (my !== ver) return;
+          img.hidden = false;
+          dropCanvas();
+        };
         img.src = blobUrl;
-        img.hidden = false;
-        msg('');
-        el('shot-save').disabled = false;
+        el('shot-save').disabled = !marksReady;
+        logEncoded(how);
       });
     }, 80);
   }
-  function compose(done) {
+  // 预览框里只放一块画布, 盖在图片上面
+  function showCanvas(c) {
+    dropCanvas();
+    var m = el('shot-msg');
+    m.parentNode.insertBefore(c, m);
+  }
+  function dropCanvas() {
+    var c = el('shot-msg').parentNode.querySelector('canvas');
+    if (c) c.parentNode.removeChild(c);
+  }
+  /*
+   * 编成下载用的格式. Chromium 的 toBlob 编 PNG / JPEG 只挑页面空闲的时候做, 安卓上 4 秒没开始才强制开始、开始后 9 秒没编完才强制编完;
+   * 有的手机浏览器 (用系统 WebView 的) 里控制台页面几乎分不到空闲, 每次都拖满十三秒左右.
+   * 所以 toBlob 一秒没回就改用 toDataURL 当场编 (同步, 编的那一下页面会顿一下), 谁先好用谁.
+   */
+  function encode(c, done) {
+    var type = opts.fmt === 'jpg' ? 'image/jpeg' : 'image/png', settled = false, t = null;
+    var finish = function (b, how) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(t);
+      done(b, how);
+    };
+    t = setTimeout(function () {
+      var b = null;
+      try { b = dataUrlBlob(c.toDataURL(type, 0.92)); } catch (e) { b = null; }
+      if (b) finish(b, 'toDataURL');
+    }, BLOB_WAIT);
+    c.toBlob(function (b) { finish(b, 'toBlob'); }, type, 0.92);
+  }
+  function dataUrlBlob(url) {
+    var comma = url.indexOf(','), bin = atob(url.slice(comma + 1)), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: url.slice(5, url.indexOf(';')) });
+  }
+  // 这一张第一次出预览、水印图到齐后的那次预览各记一行 (电视日志里搜「[WebConsole] screenshot」, 对着电视那边的「Remote screenshot」看)
+  function logTiming() {
+    var t = timing;
+    if (!t || !shot || !window.clientLog) return;
+    var at = Date.now() - t.t0;
+    if (!t.shown) {
+      t.shown = at;
+      window.clientLog('screenshot ' + shot.id + ': preview at ' + at + 'ms (capture answered ' + t.post + 'ms, layers ' + t.layers + 'ms, ' +
+        (marksReady ? 'watermark images ' + t.marks + 'ms)' : 'watermark images still loading)'));
+    } else if (marksReady && !t.marksLogged && t.marks > t.shown) {
+      window.clientLog('screenshot ' + shot.id + ': watermark images at ' + t.marks + 'ms, preview with them at ' + at + 'ms');
+    }
+    if (marksReady) t.marksLogged = true;
+  }
+  // 这一张第一次编好下载用的图记一行: 编好用了多久、是 toBlob 还是退到了 toDataURL (见 encode)
+  function logEncoded(how) {
+    var t = timing;
+    if (!t || !shot || !window.clientLog || t.encoded) return;
+    t.encoded = Date.now() - t.t0;
+    window.clientLog('screenshot ' + shot.id + ': image for download ready at ' + t.encoded + 'ms via ' + how);
+  }
+  function draw() {
     var f = imgs.frame, c = document.createElement('canvas');
     c.width = f.naturalWidth;
     c.height = f.naturalHeight;
@@ -881,7 +976,7 @@ internal val SHOT_SCRIPT = """
       if (e.kind === 'text') drawText(g, c.width, c.height, e);
       else if (limg[e.id]) drawLogo(g, c.width, c.height, e, limg[e.id]);
     });
-    c.toBlob(done, opts.fmt === 'jpg' ? 'image/jpeg' : 'image/png', 0.92);
+    return c;
   }
   function shadow(g, k) {
     g.shadowColor = 'rgba(0, 0, 0, .55)';
@@ -971,7 +1066,7 @@ internal val SHOT_SCRIPT = """
       setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     };
     if (blob && blobVer === ver) go(blob);
-    else compose(go);
+    else encode(draw(), go);
   }
   // 视频层读回全黑 (见 RemoteScreenshot): 这台设备截不到画面, 说明原因, 不出一张黑图
   function unreadable() {
@@ -1009,6 +1104,7 @@ internal val SHOT_SCRIPT = """
     el('shot-more').hidden = false;
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
     el('shot-img').removeAttribute('src');
+    dropCanvas();
   }
   document.addEventListener('click', function (e) {
     if (e.target.closest('[data-shot]')) open();
