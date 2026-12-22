@@ -419,7 +419,7 @@ private fun lookNeed(input: RuleInput, view: EpisodeView, sources: Map<String, Q
     val episode = view.episode
     val wait = input.lateWaitOf(version)
     val times = buildList {
-        // E1 / J3.1 按时刻: 播出起每小时一次, 到预计更新时刻后一天; 之后每天一次
+        // E1 / J3.1 按时刻: 播出起每小时一次, 到预计更新时刻后一天; 再往后三天每 6 小时一次, 之后每天一次
         val lookPoint = LookTimes.pointAtOrBefore(episode.lookFromMillis, episode.airMillis, wait, input.offset, now)
         lookPoint?.let { add(Triple(it, Urgency.Periodic, "the look time")) }
         // J3.1 当场: 刚变成要看的 (追平、打开下载、把已播出的集加进下载)、回到前台、全站列表里出现了
@@ -497,6 +497,7 @@ private fun pickedNeed(input: RuleInput, view: EpisodeView, now: Long): Need? {
  * - 还没有版本、也没查完过: 新订上的、从指定改回自动的 (J1.1; R9 这台电视上点的当场选, 见 [me.him188.ani.app.domain.subscription.SelectionRequest.userAsked]);
  *   有源一直没答上来而隔一会儿再来的 (J3.3), 答过的源照下面同一串时刻重问;
  * - 查完没有满足偏好的: 最近一集播出时、之后 1 小时、3 小时、6 小时、1 天、2 天各再选一次 (J3.2, [RuleTimes.MISS_RECHECKS]);
+ * - 查完没有以后有网盘登录上了 ([RuleInput.driveSignedInAtMillis]): 当场再选一次, 别的站照上一次补查的那个点以后取过的答, 只多问刚登录的网盘;
  * - 全站最新列表里提到了最近那一集 ([RuleInput.feedHits], 见 [versionWaitOf]): 当场再选一次, 不等下一个补查的时刻;
  * - J1.3 版本偏好在 [preferencesChangedAt] 变了 (存在 [SubjectMemory.preferenceChangedAt]): 还没有版本的照存着的结果重挑 (只用存着的, 不联网;
  *   要晚于 0, 不排总量); 已经有版本的不动 (之后新订的照新偏好);
@@ -548,6 +549,10 @@ internal fun selectionWantOf(input: RuleInput, now: Long, preferencesChangedAt: 
             return want(SelectionKind.RELIST, "the preference changed, stored results first", 0, asked = true, regroup = true)
         }
         if (feedHit > miss.atMillis) return want(SelectionKind.RELIST, "the site-wide feed mentions the latest episode", feedHit)
+        // 还没到下一个补查点: 答过的站照这一个点以后存着的答
+        if (input.driveSignedInAtMillis > miss.atMillis && (due == null || miss.atMillis >= due)) {
+            return want(SelectionKind.RELIST, "a cloud drive was signed in after nothing met the preference", due ?: latestRelease)
+        }
         if (due == null || miss.atMillis >= due) return null
         return want(SelectionKind.RELIST, "nothing met the preference, checking again after the latest episode aired", due)
     }
@@ -579,11 +584,11 @@ internal val RuleInput.regroupPending: Boolean
     }
 
 /**
- * 选版本问哪些源: 后台的跳过标了不让后台查询的源, 有人要的查全部. 要起网页内核的源照样问 (查不起网页内核; 挑到它上面的版本以后,
+ * 选版本问哪些源: 没登录的网盘不问; 后台的跳过标了不让后台查询的源, 有人要的查其余全部. 要起网页内核的源照样问 (查不起网页内核; 挑到它上面的版本以后,
  * 建下载时才起, 见 [me.him188.ani.app.domain.media.download.supervisor.DownloadQueue])
  */
 internal fun selectionSourcesOf(input: RuleInput, want: SelectionWant): Set<String> =
-    input.sources.filter { want.userAsked || it.background }.mapTo(LinkedHashSet()) { it.id }
+    input.sources.filter { !it.signedOut && (want.userAsked || it.background) }.mapTo(LinkedHashSet()) { it.id }
 
 // ---------------------------------------------------------------- 下次醒
 

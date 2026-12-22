@@ -10,15 +10,18 @@
 package me.him188.ani.app.domain.subscription.rules
 
 import me.him188.ani.app.domain.subscription.facts.QuerySource
+import me.him188.ani.app.domain.media.continuation.DriveShareLineage
 import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.media.download.supervisor.DownloadProblem
 import me.him188.ani.app.domain.media.query.Urgency
+import me.him188.ani.app.domain.mediasource.clouddrive.DriveShareLocation
 import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.DownloadSwitch
 import me.him188.ani.app.domain.subscription.EpisodeMedia
 import me.him188.ani.app.domain.subscription.EpisodeRecord
 import me.him188.ani.app.domain.subscription.EpisodeState
 import me.him188.ani.app.domain.subscription.FoundMedia
+import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.SelectionRequest
 import me.him188.ani.app.domain.subscription.SubscribedVersion
 import me.him188.ani.app.domain.subscription.SubscriptionOrigin
@@ -52,7 +55,7 @@ class NeedsTest {
     private fun looks(input: RuleInput, at: Long = now) = needsOf(input, at).filter { it.key is NeedKey.Look }
 
     @Test
-    fun `A20 J3_1 hourly from air until a day after the expected time then daily`() {
+    fun `A20 J3_1 hourly from air until a day after the expected time then every 6 hours for three days then daily`() {
         val air = airOf(2)
         val expected = air + day // BT 出厂等 1 天
         fun pointAt(at: Long): Long? {
@@ -63,10 +66,36 @@ class NeedsTest {
         assertEquals(air + offset + 5 * hour, pointAt(air + offset + 5 * hour + 10 * 60_000))
         // 预计更新时刻后一天以内照旧每小时
         assertEquals(expected + offset + 20 * hour, pointAt(expected + offset + 20 * hour + 60_000))
+        // 再往后三天每 6 小时一次
+        val sparse = expected + offset + day
+        assertEquals(sparse, pointAt(sparse + 5 * hour))
+        assertEquals(sparse + 6 * hour, pointAt(sparse + 6 * hour))
+        assertEquals(sparse + 66 * hour, pointAt(sparse + 71 * hour))
         // 之后每天一次
-        val daily = expected + offset + day
-        assertEquals(daily, pointAt(daily + 5 * hour))
+        val daily = sparse + 3 * day
+        assertEquals(daily, pointAt(daily + 23 * hour))
         assertEquals(daily + day, pointAt(daily + day + hour))
+    }
+
+    @Test
+    fun `A20 J3_1 the next look is the first point of the timetable after now`() {
+        val air = airOf(2)
+        val offset = 15 * 60_000L
+        // 从比播出早 90 分钟起看: 按小时的点跟那一段的终点不对齐
+        for (from in listOf(air, air - 90 * 60_000L)) {
+            val points = generateSequence(LookTimes.pointAfter(from, air, day, offset, from - hour)) {
+                LookTimes.pointAfter(from, air, day, offset, it)
+            }.takeWhile { it <= air + 8 * day }.toList()
+            assertEquals(from + offset, points.first())
+            points.zipWithNext { a, b ->
+                assertEquals(a, LookTimes.pointAtOrBefore(from, air, day, offset, a))
+                assertEquals(a, LookTimes.pointAtOrBefore(from, air, day, offset, b - 1))
+                assertEquals(b, LookTimes.pointAfter(from, air, day, offset, b - 1))
+            }
+            val hourlyUntil = air + 2 * day + offset
+            val later = points.filter { it > hourlyUntil }
+            assertEquals((1..12).map { hourlyUntil + it * 6 * hour } + listOf(4, 5).map { hourlyUntil + it * day }, later.filter { it <= hourlyUntil + 5 * day })
+        }
     }
 
     @Test
@@ -204,6 +233,32 @@ class NeedsTest {
         val retrying = SubjectMemory(subscribedAtMillis = airOf(1), selectionRetryAt = at + 10 * 60_000)
         assertEquals(0, wantOf(SubscribedVersion(), hit = at - 60_000, memory = retrying)?.retryAtMillis)
         assertEquals(retrying.selectionRetryAt, wantOf(SubscribedVersion(), hit = at - 25 * 60_000, memory = retrying)?.retryAtMillis)
+    }
+
+    @Test
+    fun `J3a a show without a version is checked once more after signing in to a drive and other sites answer from what they gave`() {
+        val at = airOf(2) + 2 * hour
+        val missedAt = airOf(2) + hour + 60_000
+        fun wantOf(signedInAt: Long, time: Long = at) = selectionWantOf(
+            input(subject = subject(version = SubscribedVersion(miss = VersionMiss(atMillis = missedAt))), episodes = (1..2).map { episode(it, time) })
+                .copy(driveSignedInAtMillis = signedInAt), time,
+        )
+        assertNull(wantOf(signedInAt = 0))
+        assertNull(wantOf(signedInAt = missedAt - 1), "查完没有以前登录的已经问过")
+        assertEquals(airOf(2) + hour, wantOf(signedInAt = at - 60_000)?.fetchedAfter)
+        // 到了下一个补查的时刻: 照那个时刻重问各站
+        assertEquals(airOf(2) + 3 * hour, wantOf(signedInAt = at, time = airOf(2) + 3 * hour)?.fetchedAfter)
+    }
+
+    @Test
+    fun `J3a a signed out drive is left out of picking and searching but the version on it is still followed`() {
+        val drive = QuerySource("pan", "网盘", SourceCategory.DRIVE, webView = false, signedOut = true)
+        val base = input(sources = RuleFixtures.sources + drive)
+        val asked = SelectionWant(RuleFixtures.SUBJECT, "", SelectionKind.NEW, "", userAsked = true, requestedAtMillis = now, sinceMillis = now, retryAtMillis = 0, episodeId = id(2), fetchedAfter = 0)
+        assertEquals(setOf("dmhy", "mikan", "web"), selectionSourcesOf(base, asked))
+        val onDrive = PickedVersion(DriveShareLineage("pan", "pan", DriveShareLocation("share", "", "", "folder", emptyList())), "网盘", pickedAtMillis = airOf(1))
+        val following = input(subject = subject(version = SubscribedVersion(auto = onDrive, createdAtMillis = airOf(1))), sources = RuleFixtures.sources + drive)
+        assertTrue(needsOf(following, now).any { it.key is NeedKey.Look && it.sourceId == "pan" })
     }
 
     @Test

@@ -12,12 +12,14 @@ package me.him188.ani.app.domain.subscription.facts
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -41,8 +43,10 @@ import me.him188.ani.app.domain.media.download.supervisor.DownloadSupervisor
 import me.him188.ani.app.domain.media.download.supervisor.Presence
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.fetch.episodeFetchRequest
+import me.him188.ani.app.domain.media.query.driveIdOf
 import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.mediasource.MediaSourceTags
+import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
 import me.him188.ani.app.domain.subscription.AiredFacts
 import me.him188.ani.app.domain.subscription.SubscriptionWatchedHere
 import me.him188.ani.app.domain.subscription.rules.airedAtOf
@@ -81,6 +85,8 @@ internal class SubscriptionFactsImpl(
     private val watchedHere: SubscriptionWatchedHere? = null,
     /** 首周连播了两集 (见 [SubjectTimeHints.doublePremiere]) */
     private val doublePremiere: suspend (subjectId: Int) -> Boolean = { false },
+    /** 网盘登录着没有 (见 [QuerySource.signedOut]) */
+    private val signIns: DriveSignIns = DriveSignIns({ flowOf(null) }, flowOf(emptySet())),
     private val clock: () -> Long = { currentTimeMillis() },
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) : SubscriptionFacts {
@@ -196,7 +202,9 @@ internal class SubscriptionFactsImpl(
 
     override suspend fun sources(): List<QuerySource> {
         val webView = sources.mediaSourceTiersFlow().first().webViewSources
-        return sources.allInstances.first()
+        val instances = sources.allInstances.first()
+        val signedOut = signIns.signedOut(enabledDrives(instances)).first()
+        return instances
             .filter { it.isEnabled }
             // 本机各个缓存存储的「本地缓存」源共用一个 id; 查询中心按 id 查, 一个 id 一个源
             .distinctBy { it.mediaSourceId }
@@ -205,12 +213,24 @@ internal class SubscriptionFactsImpl(
                     it.mediaSourceId, it.source.info.displayName, SourceCategory.of(it.source), it.mediaSourceId in webView,
                     background = MediaSourceTags.NO_BACKGROUND_QUERY !in it.config.tags,
                     siteFeed = (it.source as? SiteWideFeedMediaSource)?.siteWideFeedUrl != null,
+                    signedOut = driveIdOf(it) in signedOut,
                 )
             }
     }
 
+    /** 启用着的源里的网盘 */
+    private fun enabledDrives(instances: List<MediaSourceInstance>): Set<String> = instances.filter { it.isEnabled }.mapNotNullTo(HashSet()) { driveIdOf(it) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     override val sourcesChanged: Flow<Unit>
-        get() = sources.allInstances.map { list -> list.mapTo(HashSet()) { it.mediaSourceId to it.isEnabled } }.distinctUntilChanged().drop(1).map { }
+        get() = sources.allInstances.flatMapLatest { list ->
+            val enabled = list.mapTo(HashSet()) { it.mediaSourceId to it.isEnabled }
+            signIns.signedOut(enabledDrives(list)).map { enabled to it }
+        }.distinctUntilChanged().drop(1).map { }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val signedInToDrive: Flow<Unit>
+        get() = sources.allInstances.map { enabledDrives(it) }.distinctUntilChanged().flatMapLatest { signIns.signIns(it) }
 
     override suspend fun disabledSources(): Set<String> {
         val instances = sources.allInstances.first()

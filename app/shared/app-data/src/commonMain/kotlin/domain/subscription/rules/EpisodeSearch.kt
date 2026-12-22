@@ -85,7 +85,9 @@ internal fun RuleInput.searchDueAt(view: EpisodeView, now: Long): Long? {
     val search = view.search ?: return null
     if (search.retryAtMillis > 0) return search.retryAtMillis.takeIf { now >= it }
     if (search.lookedAtMillis == 0L) return firstSearchAfter(view, search)
-    return searchPointAfter(searchAnchorOf(view, search), search.lookedAtMillis).takeIf { it <= now }
+    searchPointAfter(searchAnchorOf(view, search), search.lookedAtMillis).takeIf { it <= now }?.let { return it }
+    // J3a 找完以后有网盘登录上了: 当场再找一次, 认上一次找的那一段里取过的 (别的站照存着的答, 只多问刚登录的网盘)
+    return searchPointAtOrBefore(searchAnchorOf(view, search), search.lookedAtMillis).takeIf { driveSignedInAtMillis > search.lookedAtMillis }
 }
 
 /** [view] 那一集下一次查所有来源的时刻 (协调器醒); 没有为 null */
@@ -97,10 +99,10 @@ internal fun RuleInput.searchNextAt(view: EpisodeView, now: Long): Long? {
     return searchPointAfter(searchAnchorOf(view, search), maxOf(search.lookedAtMillis, now))
 }
 
-/** J3.2 查所有来源要的查询: 后台能查的各源都问 (照搜索名搜; 要起网页内核的也查, 查不起网页内核), 同「自动选择」那样认 */
+/** J3.2 查所有来源要的查询: 后台能查的各源都问 (照搜索名搜; 要起网页内核的也查, 查不起网页内核; 没登录的网盘不问), 同「自动选择」那样认 */
 internal fun searchNeeds(input: RuleInput, view: EpisodeView, now: Long): List<Need> {
     val due = input.searchDueAt(view, now) ?: return emptyList()
-    return input.sources.filter { it.background }.map { source ->
+    return input.sources.filter { it.searchable }.map { source ->
         Need(
             NeedKey.Search(input.subjectId, view.episodeId, source.id), source.id, NeedWhat.Search, view.episodeId, due, Urgency.Bulk,
             "episode ${view.episode.sort}: looking on all sources for this episode",

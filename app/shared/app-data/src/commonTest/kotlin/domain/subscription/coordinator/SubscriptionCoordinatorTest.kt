@@ -1237,6 +1237,27 @@ class SubscriptionCoordinatorTest {
     }
 
     @Test
+    fun `A27 J5_2 an episode counted as late from the console keeps showing the other version`() = runTest {
+        // 等很久才算断更: 只有控制台拨的那一下算
+        val bench = coordinatorBench(trackingOnly(), sources = twoSources, info = firstWatched)
+        bench.records.settings = patient
+        bench.mikanAnswers()
+        bench.fixture.results = listOf(media("s2", alliance = "桜都"))
+        bench.coordinator.start()
+        until { bench.fixture.fetches > 0 && bench.episode2OrNull() != null }
+        advanceTimeBy(1.minutes)
+        assertNull(bench.episode2().problem)
+        assertNull(bench.coordinator.debugMarkLate(1, 1002))
+        repeat(3) {
+            advanceTimeBy(1.minutes)
+            runCurrent()
+            bench.coordinator.recomputeNow(null)
+            runCurrent()
+            assertEquals("桜都", (bench.episode2().problem?.elsewhere?.lineage as? TorrentLineage)?.alliance)
+        }
+    }
+
+    @Test
     fun `A27 J5_2 the other version stays shown when the version does not answer the next time`() = runTest {
         val bench = coordinatorBench(trackingOnly(), sources = twoSources, info = firstWatched)
         bench.mikanAnswers(media("k2", alliance = "桜都", source = "mikan"))
@@ -1816,7 +1837,7 @@ class SubscriptionCoordinatorTest {
         until { bench.copies().map { it.mediaId } == listOf("d2") }
         // c2 不当成这一路取的下不成 (J6.1 会记「正在这一路上换」)
         assertNull(memoryFile.saved?.subjects?.get(1)?.replacing?.get(1002))
-        // 之后这一路照常查 (没有第 2 集, 每天一次): 也不因此判 J6.2 / J6.3
+        // 之后这一路照时刻表查 (没有第 2 集): 也不因此判 J6.2 / J6.3
         advanceTimeBy(2.days)
         runCurrent()
         val record = bench.records.subject.episode(1002)

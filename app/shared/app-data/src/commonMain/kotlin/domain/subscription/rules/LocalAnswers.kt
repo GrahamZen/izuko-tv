@@ -35,6 +35,12 @@ internal val LONG_DOWN_AFTER: Duration = 1.days
 /** 本机的那几个源 (本机缓存、设备上的文件夹): 整机连不上 (E11) 只看外面的源答没答上来 */
 internal fun localSourceIds(sources: List<QuerySource>): Set<String> = sources.filter { it.local }.mapTo(HashSet()) { it.id }
 
+/**
+ * J3a 「外站都答了」不等的源 (选版本、所有来源里另找): 本机的, 长期不通的站 ([longDown], 见 [LONG_DOWN_AFTER]), 没登录的网盘 ([QuerySource.signedOut])
+ */
+internal fun notAwaited(sources: List<QuerySource>, longDown: Set<String>): Set<String> =
+    sources.filter { it.local || it.signedOut }.mapTo(HashSet()) { it.id }.apply { addAll(longDown) }
+
 /** J3a 一次查询的结果 (各处只认这一种, 不各自判「答没答上来」) */
 internal enum class QueryVerdict {
     /** 外站答了, 有要的 */
