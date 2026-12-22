@@ -14,10 +14,12 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.text.intl.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -55,19 +57,32 @@ import kotlin.time.Duration.Companion.seconds
  * 播放时间) 后下载 (见 SHOT_SCRIPT). 合成放在手机上: 改选项当场出预览, 不来回请求电视.
  *
  * - `POST api/player/screenshot`: 截一张, 回各层的地址与水印用的信息;
- * - `GET api/player/screenshot/<id>/<层>.png`: 取某一层 (frame / subtitles / danmaku), 截图后在后台编码, 编好之前请求等着;
+ * - `GET api/player/screenshot/<id>/<层>.png`: 取某一层 (frame / subtitles / danmaku), 截图后在后台编码 (见 [ScreenshotPng]),
+ *   编好之前请求等着;
  *   `logo.png` 是这部番的标题 logo, 截图时就拉下来 (见 [fetchLogo]);
  * - `GET api/player/screenshot/logos`: 这部番在 TMDB 上各种语言的全部 logo (手机上「添加水印 → 查看 TMDB 上的全部 logo」);
  * - `api/player/screenshot/presets…`: 水印预设, 见 [RemoteScreenshotPresets];
  * - `GET api/player/screenshot/icon.png`: 应用图标 (水印选「Izuko TV」时用).
  *
- * 只留最近一张: 再截一张或过了 [KEEP] 就丢掉.
+ * 只留最近一张: 再截一张或过了 [KEEP] 就丢掉; 再截一张时上一张没编完的层不再编.
+ *
+ * 每一张在日志里留几行耗时 (搜 `Remote screenshot`): 主线程上取各层、查 logo、每层编码、拉 logo 各用了多久;
+ * 手机那边从点下到出预览的时间由网页经 [RemoteClientLog] 记 (`[WebConsole] screenshot`).
  */
 internal object RemoteScreenshot {
     private val logger = logger<RemoteScreenshot>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("RemoteScreenshot"))
 
-    private class Shot(val id: String, val layers: Map<String, Deferred<ByteArray?>>, val logo: Deferred<LanHttpResponse?>?)
+    private class Shot(val id: String, val layers: Map<String, Deferred<ByteArray?>>, val logo: Deferred<LanHttpResponse?>?) {
+        /** 过了 [KEEP] 丢掉这一张. */
+        var expiry: Job? = null
+
+        /** 换成新的一张时: 没编完的层不再编 (4K 一层要占满几个核、几十 MB 内存), 到期的计时也不再留着它. */
+        fun discard() {
+            expiry?.cancel()
+            for (task in layers.values) task.cancel()
+        }
+    }
 
     @Volatile
     private var last: Shot? = null
@@ -91,8 +106,19 @@ internal object RemoteScreenshot {
     private fun capture(player: RemotePlayerHandle?): JsonObject {
         if (player == null) return result(false, tr("电视当前不在播放页"))
         if (player.background) return result(false, tr("电视上没有打开播放器，截不了图"))
+        // 手机已经换到这一张了, 上一张留着只会跟这一张抢 CPU 和内存
+        last?.let {
+            last = null
+            it.discard()
+        }
+        val started = System.nanoTime()
         val shot = runBlocking { withTimeoutOrNull(CAPTURE_TIMEOUT) { TvPlayerScreenshots.capture() } }
-            ?: return result(false, tr("电视上现在没有显示播放画面（可能休眠了，或者切到了别的应用），截不了图"))
+        val captureMillis = millisSince(started)
+        if (shot == null) {
+            val timedOut = captureMillis >= CAPTURE_TIMEOUT.inWholeMilliseconds
+            logger.info { "Remote screenshot: no frame after ${captureMillis}ms${if (timedOut) " (timed out)" else ""}" }
+            return result(false, tr("电视上现在没有显示播放画面（可能休眠了，或者切到了别的应用），截不了图"))
+        }
         // 视频层读回全黑: 有的设备 (如晶晨) 硬解的视频由芯片自己的通道直接上屏, 应用读不到; 网页上弹窗说明, 不出一张黑图.
         // 这台截到过正常画面的话, 全黑就是那一刻画面本来是黑的 (转场), 照常给
         val black = shot.frame.looksBlack()
@@ -110,20 +136,25 @@ internal object RemoteScreenshot {
         if (!black && !frameReadable) frameReadable = true
         val width = shot.frame.width
         val height = shot.frame.height
-        val layers = buildMap {
-            put(LAYER_FRAME, encode(shot.frame))
-            shot.subtitles?.let { put(LAYER_SUBTITLES, encode(it)) }
-            shot.danmaku?.let { put(LAYER_DANMAKU, encode(it)) }
-        }
-        val logo = runBlocking { withTimeoutOrNull(LOGO_TIMEOUT) { titleLogo(player) } }?.let(::fetchLogo)
         val id = Random.nextLong().toULong().toString(36)
+        val layers = buildMap {
+            put(LAYER_FRAME, encode(id, LAYER_FRAME, shot.frame, opaque = true))
+            shot.subtitles?.let { put(LAYER_SUBTITLES, encode(id, LAYER_SUBTITLES, it, opaque = false)) }
+            shot.danmaku?.let { put(LAYER_DANMAKU, encode(id, LAYER_DANMAKU, it, opaque = false)) }
+        }
+        val lookupStarted = System.nanoTime()
+        val logo = runBlocking { withTimeoutOrNull(LOGO_TIMEOUT) { titleLogo(player) } }?.let { fetchLogo(id, it) }
+        val lookupMillis = millisSince(lookupStarted)
         val current = Shot(id, layers, logo)
         last = current
-        scope.launch {
+        current.expiry = scope.launch {
             delay(KEEP)
             if (last === current) last = null
         }
-        logger.info { "Remote screenshot $id: ${width}x$height, layers=${layers.keys}" }
+        logger.info {
+            "Remote screenshot $id: ${width}x$height, layers=${layers.keys}, captured in ${captureMillis}ms (${shot.timings}), " +
+                    "logo lookup ${lookupMillis}ms${if (logo == null) " (none)" else ""}"
+        }
 
         val page = player.page
         val episode = page?.episodePresentation
@@ -147,16 +178,29 @@ internal object RemoteScreenshot {
         }
     }
 
-    /** 后台编码 PNG, 编完就释放位图 (4K 画面一张 33MB, 不能留着). */
-    private fun encode(bitmap: Bitmap): Deferred<ByteArray?> = scope.async {
-        try {
-            ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        } catch (e: Exception) {
-            logger.warn(e) { "Remote screenshot: failed to encode a layer" }
-            null
-        } finally {
-            bitmap.recycle()
+    /** 后台编码 PNG (见 [ScreenshotPng]); 编完、失败或被取消后释放位图 (4K 画面一张 33MB, 不能留着). */
+    private fun encode(id: String, name: String, bitmap: Bitmap, opaque: Boolean): Deferred<ByteArray?> {
+        val task = scope.async {
+            val started = System.nanoTime()
+            try {
+                bitmap.encodeScreenshotPng(opaque).also {
+                    logger.info { "Remote screenshot $id: $name encoded in ${millisSince(started)}ms, ${it.size / 1024} KB" }
+                }
+            } catch (e: CancellationException) {
+                logger.info { "Remote screenshot $id: $name encoding cancelled after ${millisSince(started)}ms" }
+                throw e
+            } catch (e: Exception) {
+                logger.warn(e) { "Remote screenshot $id: failed to encode $name" }
+                null
+            } catch (e: OutOfMemoryError) {
+                // 4K 的几层同时编, 内存紧的电视上可能分不出来; 这一层当没有, 别让处理线程带崩进程
+                logger.warn(e) { "Remote screenshot $id: out of memory encoding $name" }
+                null
+            }
         }
+        // 走到这里时各段都已停下 (包括还没开始就被取消的), 不会再读位图
+        task.invokeOnCompletion { bitmap.recycle() }
+        return task
     }
 
     private fun layer(path: String): LanHttpResponse {
@@ -168,8 +212,16 @@ internal object RemoteScreenshot {
             return runBlocking { withTimeoutOrNull(LOGO_FETCH_TIMEOUT) { logo.await() } } ?: LanHttpResponse.status(404, "Not Found")
         }
         val task = shot.layers[name] ?: return LanHttpResponse.status(404, "Not Found")
-        val bytes = runBlocking { withTimeoutOrNull(ENCODE_TIMEOUT) { task.await() } }
-            ?: return LanHttpResponse.status(503, "Service Unavailable")
+        val bytes = runBlocking {
+            withTimeoutOrNull(ENCODE_TIMEOUT) {
+                // 等着的时候这一张被新的一张换掉 (没编完的层被取消): 同「不是最近一张」
+                try {
+                    task.await()
+                } catch (e: CancellationException) {
+                    if (task.isCancelled) null else throw e
+                }
+            }
+        } ?: return if (task.isCancelled) LanHttpResponse.status(404, "Not Found") else LanHttpResponse.status(503, "Service Unavailable")
         return LanHttpResponse.bytes(bytes, "image/png", cacheControl = "private, max-age=600")
     }
 
@@ -177,12 +229,17 @@ internal object RemoteScreenshot {
      * 截图时就把 logo 拉下来 (原图拉不到退到 w500): 手机上取的时候直接给, 不跟网页上同时在拉的封面、图标抢转发的名额
      * (见 [RemoteImageProxy] 的并发上限与失败记账). 两张都拉不到为 null, 手机上就没有「番剧 logo」这一项.
      */
-    private fun fetchLogo(logo: TmdbTitleLogo): Deferred<LanHttpResponse?> = scope.async(Dispatchers.IO) {
-        val response = listOf(logo.url(LOGO_WIDTH), logo.url(LOGO_FALLBACK_WIDTH)).firstNotNullOfOrNull { url ->
-            RemoteImageProxy.serveTrusted(url).takeIf { it.status == 200 }
+    private fun fetchLogo(id: String, logo: TmdbTitleLogo): Deferred<LanHttpResponse?> = scope.async(Dispatchers.IO) {
+        val started = System.nanoTime()
+        for (width in listOf(LOGO_WIDTH, LOGO_FALLBACK_WIDTH)) {
+            val response = RemoteImageProxy.serveTrusted(logo.url(width))
+            if (response.status == 200) {
+                logger.info { "Remote screenshot $id: title logo (width $width) ready in ${millisSince(started)}ms" }
+                return@async response
+            }
         }
-        if (response == null) logger.warn { "Remote screenshot: failed to fetch the title logo ${logo.filePath}" }
-        response
+        logger.warn { "Remote screenshot $id: failed to fetch the title logo ${logo.filePath} in ${millisSince(started)}ms" }
+        null
     }
 
     /**
@@ -250,6 +307,8 @@ internal object RemoteScreenshot {
         }.onFailure { logger.warn(it) { "Remote screenshot: failed to render the app icon" } }.getOrNull()
     }
 
+    private fun millisSince(nanos: Long): Long = (System.nanoTime() - nanos) / 1_000_000
+
     private fun json(obj: JsonObject): LanHttpResponse =
         LanHttpResponse.bytes(obj.toString().toByteArray(), "application/json; charset=utf-8")
 
@@ -273,10 +332,10 @@ internal object RemoteScreenshot {
     private const val LAYER_DANMAKU = "danmaku"
     private const val LAYER_LOGO = "logo"
 
-    /** 截图本身在主线程上读回几张位图, 正常几十毫秒. */
+    /** 截图本身在主线程上读回几张位图: 1080p 几十到几百毫秒, 4K 零点几到几秒 (主线程忙时更久). */
     private val CAPTURE_TIMEOUT = 5.seconds
 
-    /** 4K 画面编 PNG 在电视上要一两秒. */
+    /** 编 PNG 等多久 (Shield 上 4K 画面约 1 秒, 慢电视、几层同时编会长得多). */
     private val ENCODE_TIMEOUT = 30.seconds
 
     /** 标题 logo 本进程没查过时要去 TMDB 查一次; 等不到就先不给 (手机上照样能用应用图标). */
