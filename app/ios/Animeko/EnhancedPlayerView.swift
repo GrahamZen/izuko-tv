@@ -16,6 +16,10 @@ final class EnhancedPlayerView: UIView {
     private var subtitleGroup: AVMediaSelectionGroup?
     private var renderer: RawMetalRenderer?
     private var metalView: MTKView?
+    /// 增强画面只占视频本身的那块 (见 layoutSurface), 裁切填满时比播放器大, 由这一层裁掉超出的.
+    private let surfaceClip = UIView()
+    private var pictureSize = CGSize.zero
+    private var sizeObservation: NSKeyValueObservation?
     private var mode = 0
     private var aspect = 0
     private var request = 0
@@ -31,6 +35,8 @@ final class EnhancedPlayerView: UIView {
         super.init(frame: .zero)
         backgroundColor = .black
         playerLayer.player = player
+        surfaceClip.clipsToBounds = true
+        surfaceClip.isUserInteractionEnabled = false
         itemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
             self?.attachItem()
         }
@@ -53,8 +59,16 @@ final class EnhancedPlayerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        metalView?.contentScaleFactor = window?.screen.scale ?? UIScreen.main.scale
-        metalView?.frame = bounds
+        layoutSurface()
+    }
+
+    /// Metal 画好的一帧立刻上屏, 而层的新尺寸要等这一轮界面提交才生效 (反过来也会先换尺寸后出新帧), 两者可能差一帧.
+    /// 层只占视频本身的位置、画面铺满整层, 新旧两帧的比例就总是一样, 差的那一帧不会变形; 连黑边一起画的话那一帧会压扁或拉长.
+    private func layoutSurface() {
+        guard let metalView else { return }
+        surfaceClip.frame = bounds
+        metalView.contentScaleFactor = window?.screen.scale ?? UIScreen.main.scale
+        metalView.frame = videoPictureRect(in: bounds, pictureSize: pictureSize, aspectMode: aspect)
     }
 
     private func detachItem() {
@@ -62,11 +76,15 @@ final class EnhancedPlayerView: UIView {
         itemTask?.cancel()
         itemTask = nil
         subtitleGroup = nil
+        sizeObservation?.invalidate()
+        sizeObservation = nil
+        pictureSize = .zero
         // Removing the surface also removes its last presented drawable.
         metalView?.isPaused = true
         metalView?.delegate = nil
         metalView?.removeFromSuperview()
         metalView = nil
+        surfaceClip.removeFromSuperview()
         if let output, let item { item.remove(output) }
         output = nil
         item = nil
@@ -120,14 +138,24 @@ final class EnhancedPlayerView: UIView {
         self.item = item
         self.output = output
         renderer?.output = output
-        createSurface()
+        sizeObservation = item.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
+            DispatchQueue.main.async { self?.updatePictureSize(item) }
+        }
+    }
+
+    /// 视频的显示尺寸读出来 (播放器准备好) 才放增强画面, 换清晰度时跟着重排.
+    private func updatePictureSize(_ item: AVPlayerItem) {
+        let size = item.presentationSize
+        guard self.item === item, output != nil, size.width > 0, size.height > 0 else { return }
+        pictureSize = size
+        if metalView == nil { createSurface() } else { setNeedsLayout() }
     }
 
     func update(mode: Int, aspect: Int) {
         guard !closed else { return }
         self.aspect = aspect
         playerLayer.videoGravity = aspect == 1 ? .resize : aspect == 2 ? .resizeAspectFill : .resizeAspect
-        renderer?.aspectMode = aspect
+        setNeedsLayout()
         guard self.mode != mode else { return }
         request += 1
         let currentRequest = request
@@ -166,7 +194,7 @@ final class EnhancedPlayerView: UIView {
         renderer.failure = nil
         renderer.performanceEnabled = true
         renderer.qualityEnabled = mode == 2
-        renderer.aspectMode = aspect
+        renderer.aspectMode = 1 // 层就是视频本身的那块 (见 layoutSurface), 画面铺满它
         renderer.onFailure = { [weak self] message in
             DispatchQueue.main.async {
                 guard let self, !self.closed, self.request == request else { return }
@@ -194,7 +222,9 @@ final class EnhancedPlayerView: UIView {
         view.isUserInteractionEnabled = false
         view.isPaused = UIApplication.shared.applicationState == .background
         metalView = view
-        addSubview(view)
+        surfaceClip.addSubview(view)
+        addSubview(surfaceClip)
+        layoutSurface()
     }
 
     private func stopEnhancement() {

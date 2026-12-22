@@ -89,6 +89,24 @@ final class VideoEnhancementGeometryTests: XCTestCase {
             assertVertex(vertices[5], SIMD4(scale.x, -scale.y, 110.0 / 128, 91.0 / 96))
         }
     }
+
+    /// 增强画面那一层只占视频本身: 播放器框怎么变, 完整显示与裁切填满时层的比例都是视频的比例.
+    @objc func testPictureRectKeepsVideoAspectInAnyBounds() {
+        let picture = CGSize(width: 1920, height: 1080)
+        for bounds in [CGRect(x: 0, y: 0, width: 360, height: 800), CGRect(x: 0, y: 0, width: 800, height: 360)] {
+            let fit = videoPictureRect(in: bounds, pictureSize: picture, aspectMode: 0)
+            let crop = videoPictureRect(in: bounds, pictureSize: picture, aspectMode: 2)
+            for rect in [fit, crop] {
+                XCTAssertEqual(rect.width / rect.height, 16.0 / 9, accuracy: 0.0001)
+                XCTAssertEqual(rect.midX, bounds.midX, accuracy: 0.0001)
+                XCTAssertEqual(rect.midY, bounds.midY, accuracy: 0.0001)
+            }
+            XCTAssertTrue(bounds.insetBy(dx: -0.001, dy: -0.001).contains(fit))
+            XCTAssertTrue(crop.insetBy(dx: -0.001, dy: -0.001).contains(bounds))
+            XCTAssertEqual(videoPictureRect(in: bounds, pictureSize: picture, aspectMode: 1), bounds)
+            XCTAssertEqual(videoPictureRect(in: bounds, pictureSize: .zero, aspectMode: 0), bounds)
+        }
+    }
 }
 
 @main

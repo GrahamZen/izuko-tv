@@ -265,6 +265,16 @@ final class RawMetalRenderer: NSObject, MTKViewDelegate {
     }
 }
 
+/// 视频画面在 `bounds` 里占的那块, 摆法同 AVPlayerLayer 的 videoGravity: 0 完整显示、1 拉伸铺满、2 裁切填满 (会超出 `bounds`). 尺寸还不知道时是整个 `bounds`.
+func videoPictureRect(in bounds: CGRect, pictureSize: CGSize, aspectMode: Int) -> CGRect {
+    guard aspectMode != 1, pictureSize.width > 0, pictureSize.height > 0 else { return bounds }
+    let widthScale = bounds.width / pictureSize.width
+    let heightScale = bounds.height / pictureSize.height
+    let scale = aspectMode == 2 ? max(widthScale, heightScale) : min(widthScale, heightScale)
+    let size = CGSize(width: pictureSize.width * scale, height: pictureSize.height * scale)
+    return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+}
+
 /// Positions use square-pixel display dimensions and the track transform; UVs cover the frame's clean aperture.
 func videoPresentationVertices(pixelBuffer: CVPixelBuffer, targetSize: CGSize, transform: CGAffineTransform, aspectMode: Int) -> [SIMD4<Float>] {
     let sourceSize = CVImageBufferGetDisplaySize(pixelBuffer)
