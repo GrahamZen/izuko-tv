@@ -2918,4 +2918,18 @@
     <string name="touch_subscribe_list_close">關閉</string>
     <!-- 平板播放页 / 下载页里长按一条资源的菜单: 把资源名整个复制 -->
     <string name="touch_source_copy_name">複製資源名稱</string>
+    <!-- 单集吐槽发到 Bangumi 网站的评论框: 评论面板底下的入口、网站拒绝时的提示、要先登录网站时的弹窗 -->
+    <string name="episode_comment_web_write_hint">寫評論…</string>
+    <string name="episode_comment_web_reply_hint">回覆 %1$s…</string>
+    <string name="episode_comment_web_rejected">Bangumi 拒絕了這條評論：%1$s</string>
+    <string name="episode_comment_web_rejected_unknown">Bangumi 拒絕了這條評論</string>
+    <string name="episode_comment_web_login_title">登錄 Bangumi 網站</string>
+    <string name="episode_comment_web_login_body">評論經由 Bangumi 網站發送，需要先登錄一次 Bangumi 網站。請使用與本應用程式相同的帳號。</string>
+    <string name="episode_comment_web_login_mismatch">未能以本應用程式的帳號登錄 Bangumi 網站。請確認登錄的是同一個帳號後重試。</string>
+    <string name="episode_comment_web_login_in_page">在網頁中登錄</string>
+    <string name="episode_comment_web_login_password">用郵箱和密碼登錄</string>
+    <string name="episode_comment_web_login_password_note">郵箱和密碼直接傳送給 Bangumi，不會儲存。儲存的只有網站的登錄狀態，登出時一併清除。</string>
+    <string name="episode_comment_web_login_back">返回</string>
+    <string name="episode_comment_web_sending">已登錄，正在發送評論…</string>
+    <string name="episode_comment_web_external_browser_note">用系統瀏覽器登錄後，發評論時還要在應用程式裏再登錄一次 Bangumi 網站。</string>
 </resources>

@@ -33,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import me.him188.ani.app.data.models.feedback.FeedbackDevice
+import me.him188.ani.app.data.models.preference.BangumiMirrorHosts
 import me.him188.ani.app.data.models.preference.LowRamDevice
 import me.him188.ani.app.data.models.preference.PikPakConfig
 import me.him188.ani.app.data.network.AniEpisodeCommentService
@@ -94,6 +95,7 @@ import me.him188.ani.app.data.repository.user.AccessTokenSession
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.data.repository.user.UserRepository
 import me.him188.ani.app.data.repository.user.TokenRepository
+import me.him188.ani.app.domain.comment.BangumiWebCommentPoster
 import me.him188.ani.app.domain.foundation.AlternativeEndpointsFeature
 import me.him188.ani.app.domain.foundation.AlternativeEndpointsFeatureHandler
 import me.him188.ani.app.domain.foundation.BangumiEchAddressList
@@ -194,8 +196,11 @@ import me.him188.ani.app.domain.session.canAccessBangumiApiNow
 import me.him188.ani.app.domain.session.auth.BangumiOAuthClient
 import me.him188.ani.app.domain.session.auth.BangumiOAuthManager
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelayClient
+import me.him188.ani.app.domain.session.auth.BangumiWebCookies
 import me.him188.ani.app.domain.session.auth.BangumiWebLogin
+import me.him188.ani.app.domain.session.auth.bangumiWebCookies
 import me.him188.ani.app.domain.session.auth.createBangumiWebLoginClient
+import me.him188.ani.app.domain.session.auth.webLoginSites
 import me.him188.ani.app.domain.settings.ProxyProvider
 import me.him188.ani.app.domain.settings.SettingAdjustment
 import me.him188.ani.app.domain.settings.SettingAdjustmentChoice
@@ -298,12 +303,38 @@ private fun KoinApplication.otherModules(
     }
     single<BangumiWebLogin> {
         BangumiWebLogin(
-            newClient = { createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>()) },
+            newClient = { userAgent ->
+                createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>(), userAgent)
+            },
             routing = { get<BangumiEndpointProvider>().routing.first() },
             recover = { route, cause -> route == BangumiRoute.Ech && getOrNull<BangumiEchTransport>()?.recover(cause) == true },
             tokenName = "${BangumiWebLogin.TOKEN_NAME} · ${getContext().deviceLabel()}",
             currentToken = { (get<TokenRepository>().session.first() as? AccessTokenSession)?.tokens?.bangumiAccessToken },
+            saveWebCookies = { get<TokenRepository>().setBangumiWeb(it) },
             scope = coroutineScope,
+        )
+    }
+    // 单集吐槽走 Bangumi 网站的评论框, 带着网页登录: 先用账号密码登录时存下的, 再看应用内浏览器里有没有登着
+    single<BangumiWebCommentPoster> {
+        BangumiWebCommentPoster(
+            newClient = { userAgent ->
+                createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>(), userAgent)
+            },
+            routing = { get<BangumiEndpointProvider>().routing.first() },
+            recover = { route, cause -> route == BangumiRoute.Ech && getOrNull<BangumiEchTransport>()?.recover(cause) == true },
+            webSessions = listOf<suspend () -> BangumiWebCookies?>(
+                { get<TokenRepository>().bangumiWeb.first() },
+                {
+                    val sites = get<BangumiEndpointProvider>().routing.first().webLoginSites()
+                    get<CaptchaBrowserFactory>().bangumiWebCookies((sites + "https://${BangumiMirrorHosts.ORIGIN_ROOT}").distinct())
+                },
+            ),
+            selfUserId = { get<UserRepository>().selfInfoFlow.first()?.id },
+            // 应用内网页里那份用上了就存下 (连同当时的 UA), 系统 WebView 更新后照样能用; 和存着的一样就不写
+            rememberWorking = { web ->
+                val tokens = get<TokenRepository>()
+                if (tokens.bangumiWeb.first() != web) tokens.setBangumiWeb(web)
+            },
         )
     }
     single<SessionStateProvider> {

@@ -3005,4 +3005,18 @@
     <string name="touch_subscribe_list_close">Close</string>
     <!-- 平板播放页 / 下载页里长按一条资源的菜单: 把资源名整个复制 -->
     <string name="touch_source_copy_name">Copy release name</string>
+    <!-- 单集吐槽发到 Bangumi 网站的评论框: 评论面板底下的入口、网站拒绝时的提示、要先登录网站时的弹窗 -->
+    <string name="episode_comment_web_write_hint">Add a comment…</string>
+    <string name="episode_comment_web_reply_hint">Reply to %1$s…</string>
+    <string name="episode_comment_web_rejected">Bangumi rejected this comment: %1$s</string>
+    <string name="episode_comment_web_rejected_unknown">Bangumi rejected this comment</string>
+    <string name="episode_comment_web_login_title">Sign in to the Bangumi website</string>
+    <string name="episode_comment_web_login_body">Comments are posted through the Bangumi website, which requires signing in to the website once. Use the same account as this app.</string>
+    <string name="episode_comment_web_login_mismatch">The Bangumi website is not signed in with this app’s account. Sign in with the same account and try again.</string>
+    <string name="episode_comment_web_login_in_page">Sign in on the web page</string>
+    <string name="episode_comment_web_login_password">Sign in with email and password</string>
+    <string name="episode_comment_web_login_password_note">Your email and password go straight to Bangumi and are not stored. Only the website’s sign-in state is kept, and it is cleared when you sign out.</string>
+    <string name="episode_comment_web_login_back">Back</string>
+    <string name="episode_comment_web_sending">Signed in. Posting comment…</string>
+    <string name="episode_comment_web_external_browser_note">After signing in with the system browser, posting comments requires signing in to the Bangumi website once more in the app.</string>
 </resources>
