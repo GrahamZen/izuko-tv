@@ -1,0 +1,23 @@
+<!--
+  ~ Copyright (C) 2024 OpenAni and contributors.
+  ~
+  ~ 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+  ~ Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+  ~
+  ~ https://github.com/open-ani/ani/blob/main/LICENSE
+  -->
+
+<resources>
+    <string name="app_name">Izuko TV</string>
+    <string name="app_package" translatable="false">io.github.grahamzen.anime.tv</string>
+    <string name="service_torrent_engine_description">Izuko TV BT engine foreground service</string>
+    <string name="app_service_title_text_idle">No download tasks</string>
+    <string name="app_service_title_text_working">Downloading %1$d resource(s)</string>
+    <string name="app_service_content_text">DOWN: %1$s, UP: %2$s</string>
+    <string name="app_service_stop_text">STOP</string>
+    <string name="service_remote_keep_alive_name">Web console</string>
+    <string name="service_remote_keep_alive_text">Stays reachable from your phone after Izuko TV is closed</string>
+    <string name="service_tablet_background_running_name">Running in background</string>
+    <string name="service_tablet_background_running_text">Subscriptions and system notifications keep working and your phone can still connect after you leave Izuko</string>
+
+</resources>

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (C) 2024-2026 OpenAni and contributors.
+  ~
+  ~ 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+  ~ Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+  ~
+  ~ https://github.com/open-ani/ani/blob/main/LICENSE
+  -->
+
+<!-- default 发行渠道的增量 manifest, 与 src/main 做加法合并; 手机与电视两种形态 (phone / tv) 都会并进来.
+     启动 Activity、torrent/缓存服务、通知、网页 OAuth 回调等声明集中于此. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission
+            android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+            android:maxSdkVersion="28"
+            tools:ignore="ScopedStorage" />
+
+    <application android:name="AniApplication">
+
+        <activity
+                android:name=".activity.MainActivity"
+                android:exported="true"
+                android:launchMode="singleTask"
+                android:supportsPictureInPicture="true"
+                android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="bangumi-oauth-callback"
+                        android:scheme="ani" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="subjects"
+                        android:scheme="ani" />
+                <data
+                        android:host="episodes"
+                        android:scheme="ani" />
+            </intent-filter>
+        </activity>
+
+        <service
+                android:name="me.him188.ani.app.domain.torrent.service.AniTorrentServiceApi34"
+                android:description="@string/service_torrent_engine_description"
+                android:enabled="true"
+                android:exported="false"
+                android:foregroundServiceType="mediaPlayback"
+                android:process=":torrent_service"
+                tools:targetApi="34" />
+
+        <service
+                android:name="me.him188.ani.app.domain.torrent.service.AniTorrentServiceApiDefault"
+                android:description="@string/service_torrent_engine_description"
+                android:enabled="true"
+                android:exported="false"
+                android:foregroundServiceType="dataSync"
+                android:process=":torrent_service"
+                tools:targetApi="27" />
+
+        <!-- No android:process: the PikPak engine runs in the app process and this service exists
+             to keep that process running. -->
+        <service
+                android:name="me.him188.ani.app.domain.torrent.service.PikPakCacheService"
+                android:enabled="true"
+                android:exported="false"
+                android:foregroundServiceType="dataSync" />
+
+    </application>
+</manifest>

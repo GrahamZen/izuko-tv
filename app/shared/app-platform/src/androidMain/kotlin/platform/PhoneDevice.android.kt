@@ -1,0 +1,24 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.platform
+
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.Build
+
+/** 有触摸屏、不是电视、最短边窄于 600dp (电视的最短边也有不到 600dp 的). */
+actual fun isPhoneDevice(): Boolean {
+    // 本机单元测试里没有系统资源
+    if (Build.VERSION.SDK_INT == 0) return false
+    val config = Resources.getSystem().configuration
+    return config.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH &&
+        config.uiMode and Configuration.UI_MODE_TYPE_MASK != Configuration.UI_MODE_TYPE_TELEVISION &&
+        config.smallestScreenWidthDp in 1 until 600
+}

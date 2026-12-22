@@ -1,0 +1,162 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.ui.mediaselect.summary
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import me.him188.ani.app.data.models.preference.MediaSelectorSettings
+import me.him188.ani.app.domain.media.DroppedFileMedia
+import me.him188.ani.app.domain.media.fetch.MediaSourceFetchResult
+import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
+import me.him188.ani.app.domain.media.fetch.MediaSourceInfoWithId
+import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
+import me.him188.ani.app.domain.media.selector.MediaSelector
+import me.him188.ani.app.domain.media.selector.UnsafeOriginalMediaAccess
+import me.him188.ani.app.domain.media.selector.isPerfectMatch
+import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.media_selector_summary_dropped_file
+import me.him188.ani.datasources.api.Media
+import me.him188.ani.datasources.api.source.MediaSourceInfo
+import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.utils.platform.collections.tupleOf
+import kotlin.time.Duration.Companion.seconds
+
+
+/**
+ * @see MediaSelectorSummary
+ * @see MediaSelector.selectedMaybeExcludedMedia
+ */
+class MediaSelectorSummaryStateProducer(
+    selectedMaybeExcludedMediaFlow: Flow<MaybeExcludedMedia?>,
+    mediaSourceResultsFlow: Flow<List<MediaSourceFetchResult>>,
+    mediaSelectorSettingsFlow: Flow<MediaSelectorSettings>,
+    mediaSources: Flow<List<MediaSourceInfoWithId>>,
+    /**
+     * 选中的是用户拖入的本地文件 ([DroppedFileMedia]) 时展示的来源名称.
+     */
+    droppedFileSourceName: suspend () -> String = { getStringOffMain(Lang.media_selector_summary_dropped_file) },
+) {
+    private val sourceSummariesFlow = combine(mediaSourceResultsFlow, mediaSources) { results, sources ->
+        tupleOf(results, sources)
+    }.flatMapLatest { (results, sourcesSorted) ->
+        combine(
+            results.map { result ->
+                result.state.map { it is MediaSourceFetchState.Completed }.distinctUntilChanged()
+            },
+        ) { states ->
+            results
+                .asSequence()
+                .filter { !it.sourceInfo.isSpecial }
+                .filter { it.kind == MediaSourceKind.WEB } // FIXME: BT 的图标是 iconResourceId 展示的, 目前 UI 还没支持, 所以这里只显示 WEB 的
+                .filter { states[results.indexOf(it)] }
+                .sortedWith(
+                    compareBy { source ->
+                        sourcesSorted.indexOfFirst { it.instanceId == source.instanceId }
+                    },
+                )
+                .map {
+                    it.sourceInfo.toSummary()
+                }
+                .toList()
+        }
+    }
+
+    @OptIn(UnsafeOriginalMediaAccess::class)
+    val flow = combine(
+        sourceSummariesFlow,
+        mediaSelectorSettingsFlow,
+        mediaSources,
+    ) { sourceSummaries, mediaSelectorSettings, mediaSourceInstancesSorted ->
+        tupleOf(sourceSummaries, mediaSelectorSettings, mediaSourceInstancesSorted)
+    }.transformLatest { (sourceSummaries, mediaSelectorSettings, mediaSourceInstances) ->
+        emitAll(
+            selectedMaybeExcludedMediaFlow.map { selected ->
+                when {
+                    selected != null -> {
+                        MediaSelectorSummary.Selected(
+                            mediaSourceInstances.find { it.mediaSourceId == selected.original.mediaSourceId }
+                                ?.info
+                                ?.toSummary()
+                                ?: MediaSelectorSourceSummary(
+                                    sourceName = if (DroppedFileMedia.isDroppedFile(selected.original)) {
+                                        droppedFileSourceName()
+                                    } else {
+                                        externalLinkSourceName(selected.original) ?: selected.original.mediaSourceId
+                                    },
+                                    sourceIconUrl = "",
+                                ),
+                            selected.original.originalTitle,
+                            isPerfectMatch = selected.isPerfectMatch(),
+                            exclusionReason = selected.exclusionReason,
+                        )
+                    }
+
+                    mediaSelectorSettings.preferKind == MediaSourceKind.WEB -> {
+                        MediaSelectorSummary.AutoSelecting(
+                            sources = sourceSummaries,
+                            estimate = if (mediaSelectorSettings.fastSelectWebKind) mediaSelectorSettings.fastSelectWebLowTierToleranceDuration
+                            else 10.seconds,
+                        )
+                    }
+
+                    else -> {
+                        MediaSelectorSummary.RequiresManualSelection(
+                            sources = sourceSummaries,
+                        )
+                    }
+                }
+            },
+        )
+    }.distinctUntilChanged()
+}
+
+/**
+ * 摘要里显示的选中项: 播放器在播哪个就显示哪个.
+ *
+ * 选源器选中了什么就是什么. 选源器暂时没有选中项, 而播放器 ([loadedMedia]) 还在播上一次显示的那个资源时,
+ * 沿用上一次的 (连同匹配信息) —— 播放中改了搜索名就是这样: 选源会话按新名字重建, 新的选源器一开始什么都没选,
+ * 播放器却照旧在播原来那个, 直接用选源器的结果会让界面显示成「还没选出数据源」.
+ * 播放器停了或换了别的资源, 就不再沿用.
+ */
+@OptIn(UnsafeOriginalMediaAccess::class)
+fun Flow<MaybeExcludedMedia?>.orStillPlaying(loadedMedia: Flow<Media?>): Flow<MaybeExcludedMedia?> =
+    combine(this, loadedMedia) { selected, loaded -> tupleOf(selected, loaded) }
+        .runningFold(null as MaybeExcludedMedia?) { shown, (selected, loaded) ->
+            when {
+                selected != null -> selected
+                loaded != null && shown != null && shown.original.mediaId == loaded.mediaId -> shown
+                else -> null
+            }
+        }
+        .distinctUntilChanged()
+
+/**
+ * [orStillPlaying] 在 [scope] 里只算一份: 摘要 ([MediaSelectorSummaryStateProducer.flow]) 每当查完的数据源变了就重新收集选中项,
+ * 每次收集各算各的话, 沿用的状态从头开始, 第一个新数据源查完时就丢了, 界面变成「还没选出数据源」.
+ */
+fun Flow<MaybeExcludedMedia?>.orStillPlayingIn(scope: CoroutineScope, loadedMedia: Flow<Media?>): StateFlow<MaybeExcludedMedia?> =
+    orStillPlaying(loadedMedia).stateIn(scope, SharingStarted.Lazily, null)
+
+private fun MediaSourceInfo.toSummary() =
+    MediaSelectorSourceSummary(
+        displayName,
+        iconUrl ?: "",
+    )

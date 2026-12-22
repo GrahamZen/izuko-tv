@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+  ~ Copyright (C) 2024 OpenAni and contributors.
+  ~
+  ~ 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+  ~ Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+  ~
+  ~ https://github.com/open-ani/ani/blob/main/LICENSE
+  -->
+
+<resources>
+    <string name="app_name">Izuko TV</string>
+    <string name="service_torrent_engine_description">Izuko TV BT 引擎前台服务</string>
+    <string name="app_service_title_text_idle">没有下载任务</string>
+    <string name="app_service_title_text_working">正在下载 %1$d 个资源</string>
+    <string name="app_service_content_text">下载：%1$s，上传：%2$s</string>
+    <string name="app_service_stop_text">停止</string>
+    <string name="service_remote_keep_alive_name">Web 控制台</string>
+    <string name="service_remote_keep_alive_text">退出 Izuko TV 后手机仍能连接</string>
+    <string name="service_tablet_background_running_name">後台運行</string>
+    <string name="service_tablet_background_running_text">退出 Izuko 後訂閱與系統通知照常，手機仍能連接</string>
+</resources>

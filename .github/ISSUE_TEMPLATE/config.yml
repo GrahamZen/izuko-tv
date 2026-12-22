@@ -1,0 +1,6 @@
+blank_issues_enabled: true
+
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/open-ani/ani/discussions
+    about: 欢迎进行相对比较正式的讨论
