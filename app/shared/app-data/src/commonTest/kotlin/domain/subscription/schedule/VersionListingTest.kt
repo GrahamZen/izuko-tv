@@ -75,12 +75,14 @@ import me.him188.ani.datasources.api.topic.ResourceLocation
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.coroutines.ContinuationInterceptor
 import me.him188.ani.app.domain.media.fetch.batchedSizedSource
+import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveAuthException
 import me.him188.ani.app.domain.mediasource.instance.createTestMediaSourceInstance
 import me.him188.ani.datasources.api.source.TestHttpMediaSource
 import me.him188.ani.datasources.api.source.MediaMatch
 import me.him188.ani.datasources.api.source.MatchKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -618,6 +620,38 @@ class VersionListingTest {
         assertEquals(rows, reopened.rows)
         assertEquals(1, bench.groupings.size, "照存着的结果出, 结果没变: ${bench.groupings}")
         assertEquals(1, bench.fixture.fetches)
+    }
+
+    @Test
+    fun `A289 J3a a list whose other sites answered is complete while a drive is signed out and is listed again after signing in`() = runTest {
+        val drive = mikanSource.copy(name = "网盘", signedOut = true)
+        sourceList = listOf(QuerySource("dmhy", "动漫花园", SourceCategory.BT, webView = false), drive)
+        mikanError = CloudDriveAuthException(driveId = "pan")
+        val bench = bench()
+        bench.fixture.others = listOf(mikanInstance)
+        bench.fixture.results = listOf(media("喵萌"))
+        val listing = bench.listing()
+        val first = listing.listed()
+        assertFalse(first.partial)
+        assertIs<SourceListing.NeedsLogin>(first.sources.single { it.mediaSourceId == "mikan" }, "照旧写要登录")
+        // 还没登录: 再打开照存着的, 不重列
+        advanceTimeBy(1.minutes)
+        listing.refresh(1, EPISODE)
+        advanceTimeBy(1.minutes)
+        assertEquals(first.refreshedAtMillis, listing.listed().refreshedAtMillis)
+
+        // 登录好了: 再打开时连它一起列, 答过的站不重发
+        val fetches = bench.fixture.fetches
+        sourceList = listOf(sourceList.first(), drive.copy(signedOut = false))
+        mikanError = null
+        mikanResults = listOf(onMikan())
+        bench.fixture.accounts.emit(Unit)
+        advanceTimeBy(1.seconds)
+        listing.refresh(1, EPISODE)
+        val signedIn = listing.versions(1, EPISODE).first { !it.listing && it.rows.size == 2 }
+        assertEquals(setOf("喵萌", "桜都"), signedIn.rows.mapTo(HashSet()) { it.version.best.properties.alliance })
+        assertFalse(signedIn.partial)
+        assertEquals(fetches, bench.fixture.fetches)
     }
 
     @Test

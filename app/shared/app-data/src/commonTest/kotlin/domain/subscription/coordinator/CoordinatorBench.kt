@@ -279,6 +279,8 @@ internal fun TestScope.coordinatorBench(
     disabledSourcesOf: suspend () -> Set<String> = { emptySet() },
     /** 数据源列表变了 (启用、停用、增删) */
     sourceChanges: Flow<Unit> = emptyFlow(),
+    /** 有网盘登录上了 (J3a) */
+    driveSignIns: Flow<Unit> = emptyFlow(),
     /** J5.2 版本列表列着的里用的那一路以外出到这一集的版本 */
     otherListed: (subjectId: Int, versionKey: String, sort: EpisodeSort) -> OtherVersion? = { _, _, _ -> null },
     /** 最近别的数据源有没有答上来过 (J4.2 / J4.3); 默认答上来过 */
@@ -361,6 +363,7 @@ internal fun TestScope.coordinatorBench(
         override suspend fun sources(): List<QuerySource> = sourcesOf()
         override suspend fun disabledSources(): Set<String> = disabledSourcesOf()
         override val sourcesChanged: Flow<Unit> get() = sourceChanges
+        override val signedInToDrive: Flow<Unit> get() = driveSignIns
         override fun answeredSince(sinceMillis: Long, except: Set<String>): Boolean = answeredSinceOf(sinceMillis, except)
         override suspend fun episode(subjectId: Int, episodeId: Int): EpisodeQueryInput? {
             if (!episodeReadable(episodeId)) return null

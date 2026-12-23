@@ -1237,6 +1237,27 @@ class SubscriptionCoordinatorTest {
     }
 
     @Test
+    fun `A27 J5_2 an episode counted as late from the console keeps showing the other version`() = runTest {
+        // 等很久才算断更: 只有控制台拨的那一下算
+        val bench = coordinatorBench(trackingOnly(), sources = twoSources, info = firstWatched)
+        bench.records.settings = patient
+        bench.mikanAnswers()
+        bench.fixture.results = listOf(media("s2", alliance = "桜都"))
+        bench.coordinator.start()
+        until { bench.fixture.fetches > 0 && bench.episode2OrNull() != null }
+        advanceTimeBy(1.minutes)
+        assertNull(bench.episode2().problem)
+        assertNull(bench.coordinator.debugMarkLate(1, 1002))
+        repeat(3) {
+            advanceTimeBy(1.minutes)
+            runCurrent()
+            bench.coordinator.recomputeNow(null)
+            runCurrent()
+            assertEquals("桜都", (bench.episode2().problem?.elsewhere?.lineage as? TorrentLineage)?.alliance)
+        }
+    }
+
+    @Test
     fun `A27 J5_2 the other version stays shown when the version does not answer the next time`() = runTest {
         val bench = coordinatorBench(trackingOnly(), sources = twoSources, info = firstWatched)
         bench.mikanAnswers(media("k2", alliance = "桜都", source = "mikan"))

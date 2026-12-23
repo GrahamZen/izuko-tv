@@ -120,7 +120,7 @@ sealed interface SourceListing {
 
     data class Failed(override val mediaSourceId: String, override val name: String, override val category: SourceCategory?, val reason: String) : SourceListing
 
-    /** 这个源要登录网盘才查得了 (没登录或登录过期; 这回没查): 登录好了按刷新再列 */
+    /** 这个源要登录网盘才查得了 (没登录或登录过期; 这回没查): 登录好了下次打开时再列 */
     data class NeedsLogin(override val mediaSourceId: String, override val name: String, override val category: SourceCategory?) : SourceListing
 
     /** 被拦, 冷却到 [untilMillis] (这回没查) */
@@ -140,7 +140,8 @@ sealed interface SourceListing {
  * @property unanswered 这一次外站没答上来 (J3a 失败、没去问; 只有本机缓存、设备上的文件夹答了也是): 行照上一次列到的 (没列到过的照本机答的),
  *   不算列完 ([refreshedAtMillis] 不变、不续期), 下次打开、按刷新再列
  * @property partial 这一次有外站答上来、也有外站没答上来: 没答上来的站照它上一次查成的结果并进来 (那几行标 [VersionRow.notRefreshed]),
- *   答上来的照这一次的; 同 [unanswered] 不算列完, 下次打开再列 (答上来的站在查询中心里存着的够新, 不重发)
+ *   答上来的照这一次的; 同 [unanswered] 不算列完, 下次打开再列 (答上来的站在查询中心里存着的够新, 不重发).
+ *   要登录才查得了的网盘 ([SourceListing.NeedsLogin]) 不算没答上来 (J3a 没登录的当没启用): 其余外站都答了就算列完, 登录好了下次打开再列
  * @property unlisted 整部的列表首播过了却没有能查的集 (同订阅, 见 [selectionEpisodeOf]; 连载中的正片都没写播出日期是 [MissReason.UNDATED]): 不查, 列表空着时照它写为什么;
  *   每次打开照本地的分集表再判 (不联网), 选得出要列的集就清掉、照常列
  * @property local J1.7 本机那一路 (见 [LocalRoute]): 只在整部的列表、本机有这部下好的正片时有. 列到了同一个版本键的那一行就是它 (带对偏好的结论),
@@ -472,6 +473,8 @@ class VersionListing internal constructor(
                     try {
                         // A61 自动、还没有版本的: 打开整部的列表时照存着的先显示, 再查一次
                         if (episodeId == null && waitingForVersion(subjectId)) list(key, force = false, recheck = true)
+                        // J3a 列的时候没登录的网盘登录好了: 再列一次, 答过的站照存着的
+                        else if (signedInSince(entry)) list(key, force = false)
                         else if (entry.input != null) reread(key, entry)
                     } catch (e: CancellationException) {
                         throw e
@@ -689,8 +692,8 @@ class VersionListing internal constructor(
             update(key) { entry -> entry.copy(view = entry.view.copy(listing = false, unanswered = true, notAired = notAired)) }
             return
         }
-        // 有外站答上来 (答空的也算)、也有没答上来的: 整轮照 J3a 算没查全 (不能说「没有」)
-        val partial = sources.zip(last).any { (source, state) -> !source.local && state !is QueryState.Done }
+        // 有外站答上来 (答空的也算)、也有没答上来的: 整轮照 J3a 算没查全 (不能说「没有」); 要登录才查得了的网盘不算
+        val partial = sources.zip(last).any { (source, state) -> !source.local && state !is QueryState.Done && !state.needsDriveLogin }
         // J1.6 选源器一时分不了组 (外站答没答全都一样): 结果收到了还不算列完 —— 行与刷新时刻照上一次的 (第一次列的照还没列完),
         // 隔一会儿照这一次收到的结果再分; 一直分不了的下次打开再分 (结果已记下, 见上面「记下没分过」)
         if (!grouped && !regrouped(key, prefs, fetchedAtOf(last))) {
@@ -760,6 +763,14 @@ class VersionListing internal constructor(
             onPreferredListed(key.subjectId)
         }
     }
+
+    /** 列 [entry] 那一次要登录才查得了的网盘里有此刻登录着的 */
+    private suspend fun signedInSince(entry: Listed): Boolean {
+        val skipped = entry.view.sources.filterIsInstance<SourceListing.NeedsLogin>().mapTo(HashSet()) { it.mediaSourceId }
+        return skipped.isNotEmpty() && facts.sources().any { it.id in skipped && !it.signedOut }
+    }
+
+    private val QueryState.needsDriveLogin: Boolean get() = this is QueryState.Held && hold is QueryHold.DriveLogin
 
     /** 有外站答上来了 (有或没有; 本机的源不算) */
     private fun outsideAnswered(sources: List<QuerySource>, states: List<QueryState>): Boolean =

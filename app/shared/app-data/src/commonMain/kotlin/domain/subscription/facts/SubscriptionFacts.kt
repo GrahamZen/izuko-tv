@@ -70,8 +70,11 @@ interface SubscriptionFacts {
     /** 数据源列表里有、停用着的源的 id (启用着的同 id 不算): 断更时分得出这一路的源是停用了还是删掉了 (J4.4) */
     suspend fun disabledSources(): Set<String> = emptySet()
 
-    /** 数据源列表变了 (启用、停用、新增、删掉): 协调器当场重算一轮 (J4.4 当场判、启用回来那句当场去掉), 不为它多发请求 */
+    /** 数据源列表变了 (启用、停用、新增、删掉、网盘登录或退出): 协调器当场重算一轮 (J4.4 当场判、启用回来那句当场去掉), 不为它多发请求 */
     val sourcesChanged: Flow<Unit> get() = emptyFlow()
+
+    /** 有启用着的网盘登录上了 (没登录的登上了、登录过期的重新登录了): 协调器为还没有版本的作品、正在所有来源里找的集补查一次 (J3a) */
+    val signedInToDrive: Flow<Unit> get() = emptyFlow()
 
     /** [sinceMillis] 以后 [except] 以外的数据源有没有查询答上来过 (查询中心里谁发的都算, 不另发请求): J4.2 / J4.3 照它分这一路打不开还是断网 */
     fun answeredSince(sinceMillis: Long, except: Set<String>): Boolean = false
@@ -93,6 +96,8 @@ interface SubscriptionFacts {
  * @property webView 要起网页内核才拿得到地址 (main 自动选源在用的那份判法: 配置上一定要嗅探的, 加上画像说最近大多要嗅探的)
  * @property background 后台的查询能查它 (源没标 `no-background-query`); 为 false 时只有用户按的 (Interactive) 才查
  * @property siteFeed 有全站最新列表可拉 (见 SiteWideFeedMediaSource)
+ * @property signedOut 网盘的源, 而这个网盘没登录或登录过期: 选版本、在所有来源里另找时当作没启用 (不问、不等); 顺着用的那一路看照旧问它
+ *   (挡着的写网盘要登录, J4.7)
  */
 data class QuerySource(
     val id: String,
@@ -101,9 +106,13 @@ data class QuerySource(
     val webView: Boolean,
     val background: Boolean = true,
     val siteFeed: Boolean = false,
+    val signedOut: Boolean = false,
 ) {
     /** 本机的 (本机缓存、设备上的文件夹): 总答得上来, 不说明外面的源通不通 (见 answeredOutside) */
     val local: Boolean get() = category == null
+
+    /** 后台在所有来源里找一集时问它 (J3.2) */
+    val searchable: Boolean get() = background && !signedOut
 }
 
 /** 查一集要的: 选源的输入 [bundle] (条目、这一集、分集列表) 与给源的请求 [request] (带港台名、用户改过的搜索名) */

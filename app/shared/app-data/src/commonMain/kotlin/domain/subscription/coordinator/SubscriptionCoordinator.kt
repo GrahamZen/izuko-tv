@@ -83,6 +83,7 @@ import me.him188.ani.app.domain.subscription.rules.airedFeedSourcesOf
 import me.him188.ani.app.domain.subscription.rules.airedFeedWaitsOf
 import me.him188.ani.app.domain.subscription.rules.answeredOutside
 import me.him188.ani.app.domain.subscription.rules.localSourceIds
+import me.him188.ani.app.domain.subscription.rules.notAwaited
 import me.him188.ani.app.domain.subscription.rules.notOthers
 import me.him188.ani.app.domain.subscription.rules.withdrawnHits
 import me.him188.ani.app.domain.subscription.toWant
@@ -354,6 +355,14 @@ class SubscriptionCoordinator internal constructor(
                 wake()
             }
         }
+        scope.launch {
+            facts.signedInToDrive.collect {
+                val at = clock()
+                memory.update { it.copy(driveSignedInAt = at) }
+                logger.info { "Subscription coordinator: a cloud drive was signed in, checking what had no result once more" }
+                wake()
+            }
+        }
     }
 
     private fun wake() {
@@ -561,6 +570,8 @@ class SubscriptionCoordinator internal constructor(
                     requests = requested[owner].orEmpty().associateBy { it.episodeId },
                     memory = remembered,
                     salt = stored.salt,
+                    driveSignedInAtMillis = stored.driveSignedInAt,
+                    debug = synchronized(lock) { debug[subjectId] } ?: SubjectDebug(),
                     foregroundAtMillis = foregroundAt,
                     // J4.2: 最近 1 小时里用的那一路所在的源以外的数据源答上来过 (本机的不算)
                     othersAnswered = facts.answeredSince(
@@ -726,12 +737,12 @@ class SubscriptionCoordinator internal constructor(
         val run = input.memory.selection
         val selectionAnswer = run?.let { selectionAnswerOf(input, it, answers, prefs, now) }
         // J3.2 查所有来源: 后台能查的各源都到头了才认 (同「自动选择」)
-        val backgroundSources = input.sources.filter { it.background }.mapTo(HashSet()) { it.id }
+        val searchable = input.sources.filter { it.searchable }.mapTo(HashSet()) { it.id }
         val searches = HashMap<Int, SearchAnswer>()
         for ((episodeId, group) in answers.entries.filter { it.key is NeedKey.Search }.groupBy { (it.key as NeedKey.Search).episodeId }) {
             val view = views[episodeId] ?: continue
             // 这一集的查询资料读不出、没问到站的不算答了 (读得出了接着问, J3a)
-            if (!group.filter { it.value.asked }.answersAll(backgroundSources)) continue
+            if (!group.filter { it.value.asked }.answersAll(searchable)) continue
             searches[episodeId] = pickedOnAllSources(input, view, group.map { it.value }, prefs, now) ?: continue
         }
         val others = otherVersionsOf(input, views.values, answers, prefs)
@@ -810,9 +821,9 @@ class SubscriptionCoordinator internal constructor(
         if (pick is LineagePick.NotReady) return SearchAnswer(group.minOf { it.need.fetchedAfter }, null, 0)
         val media = (pick as LineagePick.Done).media
         media?.let { synchronized(lock) { mediaById[it.mediaId] = it } }
-        // J3a 没挑到时外站都答了才算没有 (长期不通的站不等); 有外站查不成、没去问的照一个都没答上来办 (30 分钟后再来)
-        val local = localSourceIds(input.sources) + longDown
-        val outside = group.filter { it.need.sourceId !in local }
+        // J3a 没挑到时外站都答了才算没有 (长期不通的站、没登录的网盘不等); 有外站查不成、没去问的照一个都没答上来办 (30 分钟后再来)
+        val skipped = notAwaited(input.sources, longDown)
+        val outside = group.filter { it.need.sourceId !in skipped }
         val allAnswered = outside.isNotEmpty() && outside.all { it.state is QueryState.Done }
         val answered = if (media == null && !allAnswered) 0 else answeredOutside(group.filter { it.state is QueryState.Done }.map { it.need.sourceId }, input.sources)
         return SearchAnswer(group.minOf { it.need.fetchedAfter }, media, answered, outsidePreference = pick.outsidePreference)
@@ -884,7 +895,6 @@ class SubscriptionCoordinator internal constructor(
             input.copy(
                 feedHits = feedHits[id].orEmpty().toMap(),
                 media = media,
-                debug = debug[id] ?: SubjectDebug(),
                 listedRouteSites = listedSites,
                 pickedLineages = picked,
             )
@@ -951,13 +961,13 @@ class SubscriptionCoordinator internal constructor(
         val mine = run.sources.mapNotNull { answers[NeedKey.Select(input.subjectId, it)]?.takeIf { a -> a.need.fetchedAfter == run.fetchedAfter } }
         val timedOut = now >= run.startedAtMillis + SelectionQueue.TIMEOUT.inWholeMilliseconds
         if (mine.size < run.sources.size && !timedOut) return leadingAnswerOf(input, run, mine, prefs)
-        // J3a 外站都答了 (本机的不算; 查不成、冷却、额度用完、网盘要登录的是没答上来): 挑不出来才算查完没有, 不然照没答上来办 (见 VersionsAnswer.complete)
-        // 长期不通的站 (J3a) 不等: 其余外站都答了就算. J3.3 只等「数据源类型的先后」里那几类的源 (不限时等全部): 别的类别答不答都挑不出满足偏好的
-        val local = localSourceIds(input.sources) + longDown
+        // J3a 外站都答了 (本机的不算; 查不成、冷却、额度用完的是没答上来): 挑不出来才算查完没有, 不然照没答上来办 (见 VersionsAnswer.complete)
+        // 长期不通的站、没登录的网盘 (J3a) 不等: 其余外站都答了就算; 这一次选到一半有网盘登录上了 (没问到它) 不算都答了, 隔一会儿连它一起再选. J3.3 只等「数据源类型的先后」里那几类的源 (不限时等全部): 别的类别答不答都挑不出满足偏好的
+        val skipped = notAwaited(input.sources, longDown)
         val order = prefs.settings.effectiveKindOrder
         val categoryOf = input.sources.associate { it.id to it.category }
-        val awaited = run.sources.filter { it !in local && (order.isEmpty() || categoryOf[it]?.let { category -> category in order } ?: true) }
-        val complete = awaited.all { source -> mine.any { it.need.sourceId == source && it.state is QueryState.Done } }
+        val awaited = run.sources.filter { it !in skipped && (order.isEmpty() || categoryOf[it]?.let { category -> category in order } ?: true) }
+        val complete = input.driveSignedInAtMillis <= run.startedAtMillis && awaited.all { source -> mine.any { it.need.sourceId == source && it.state is QueryState.Done } }
         val answer = versionsAnswerOf(input, run.episodeId, mine, prefs, run.sources.size, run.fetchedAfter, behind = true)?.copy(complete = complete)
         // 过了时限还认不出 (要查的那一集读不出来): 照一个源都没答上来到头, 放开名额, 隔一会儿重新定查哪一集再来 (J3.3)
         return answer ?: if (timedOut) {

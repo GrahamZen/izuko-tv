@@ -10,15 +10,18 @@
 package me.him188.ani.app.domain.subscription.rules
 
 import me.him188.ani.app.domain.subscription.facts.QuerySource
+import me.him188.ani.app.domain.media.continuation.DriveShareLineage
 import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.media.download.supervisor.DownloadProblem
 import me.him188.ani.app.domain.media.query.Urgency
+import me.him188.ani.app.domain.mediasource.clouddrive.DriveShareLocation
 import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.DownloadSwitch
 import me.him188.ani.app.domain.subscription.EpisodeMedia
 import me.him188.ani.app.domain.subscription.EpisodeRecord
 import me.him188.ani.app.domain.subscription.EpisodeState
 import me.him188.ani.app.domain.subscription.FoundMedia
+import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.SelectionRequest
 import me.him188.ani.app.domain.subscription.SubscribedVersion
 import me.him188.ani.app.domain.subscription.SubscriptionOrigin
@@ -230,6 +233,32 @@ class NeedsTest {
         val retrying = SubjectMemory(subscribedAtMillis = airOf(1), selectionRetryAt = at + 10 * 60_000)
         assertEquals(0, wantOf(SubscribedVersion(), hit = at - 60_000, memory = retrying)?.retryAtMillis)
         assertEquals(retrying.selectionRetryAt, wantOf(SubscribedVersion(), hit = at - 25 * 60_000, memory = retrying)?.retryAtMillis)
+    }
+
+    @Test
+    fun `J3a a show without a version is checked once more after signing in to a drive and other sites answer from what they gave`() {
+        val at = airOf(2) + 2 * hour
+        val missedAt = airOf(2) + hour + 60_000
+        fun wantOf(signedInAt: Long, time: Long = at) = selectionWantOf(
+            input(subject = subject(version = SubscribedVersion(miss = VersionMiss(atMillis = missedAt))), episodes = (1..2).map { episode(it, time) })
+                .copy(driveSignedInAtMillis = signedInAt), time,
+        )
+        assertNull(wantOf(signedInAt = 0))
+        assertNull(wantOf(signedInAt = missedAt - 1), "查完没有以前登录的已经问过")
+        assertEquals(airOf(2) + hour, wantOf(signedInAt = at - 60_000)?.fetchedAfter)
+        // 到了下一个补查的时刻: 照那个时刻重问各站
+        assertEquals(airOf(2) + 3 * hour, wantOf(signedInAt = at, time = airOf(2) + 3 * hour)?.fetchedAfter)
+    }
+
+    @Test
+    fun `J3a a signed out drive is left out of picking and searching but the version on it is still followed`() {
+        val drive = QuerySource("pan", "网盘", SourceCategory.DRIVE, webView = false, signedOut = true)
+        val base = input(sources = RuleFixtures.sources + drive)
+        val asked = SelectionWant(RuleFixtures.SUBJECT, "", SelectionKind.NEW, "", userAsked = true, requestedAtMillis = now, sinceMillis = now, retryAtMillis = 0, episodeId = id(2), fetchedAfter = 0)
+        assertEquals(setOf("dmhy", "mikan", "web"), selectionSourcesOf(base, asked))
+        val onDrive = PickedVersion(DriveShareLineage("pan", "pan", DriveShareLocation("share", "", "", "folder", emptyList())), "网盘", pickedAtMillis = airOf(1))
+        val following = input(subject = subject(version = SubscribedVersion(auto = onDrive, createdAtMillis = airOf(1))), sources = RuleFixtures.sources + drive)
+        assertTrue(needsOf(following, now).any { it.key is NeedKey.Look && it.sourceId == "pan" })
     }
 
     @Test

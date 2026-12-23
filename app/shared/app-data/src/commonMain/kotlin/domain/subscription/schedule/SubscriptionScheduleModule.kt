@@ -34,6 +34,8 @@ import me.him188.ani.app.domain.media.download.supervisor.DownloadRequestPolicy
 import me.him188.ani.app.domain.media.download.supervisor.DownloadSupervisor
 import me.him188.ani.app.domain.media.query.QueryCenter
 import me.him188.ani.app.domain.media.selection.SourceSelectionService
+import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
+import me.him188.ani.app.domain.mediasource.clouddrive.accountFlow
 import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.SubscriptionAiring
 import me.him188.ani.app.domain.subscription.SubscriptionCommands
@@ -43,6 +45,7 @@ import me.him188.ani.app.domain.subscription.coordinator.CoordinatorMemory
 import me.him188.ani.app.domain.subscription.coordinator.CoordinatorRecords
 import me.him188.ani.app.domain.subscription.coordinator.SubscriptionCoordinator
 import me.him188.ani.app.domain.subscription.coordinator.coordinatorMemory
+import me.him188.ani.app.domain.subscription.facts.DriveSignIns
 import me.him188.ani.app.domain.subscription.facts.SubscriptionFacts
 import me.him188.ani.app.domain.subscription.facts.SubscriptionFactsImpl
 import me.him188.ani.app.domain.subscription.startSubscriptionRecords
@@ -124,6 +127,10 @@ fun KoinApplication.subscriptionModule(getContext: () -> Context, scope: Corouti
             answeredSince = { since, except -> koin.get<QueryCenter>().answeredSince(since, except) },
             watchedHere = get(),
             doublePremiere = { subjectId -> koin.get<DoublePremiereTableRepository>().contains(subjectId) },
+            signIns = DriveSignIns(
+                accounts = { driveId -> koin.get<CloudDriveRegistry>().accountFlow(driveId) },
+                expired = flow { emitAll(koin.get<QueryCenter>().holds.drivesNeedingLogin) },
+            ),
         )
     }
 

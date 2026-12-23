@@ -65,6 +65,7 @@ import me.him188.ani.datasources.api.Media
  * @property pickedLineages R6.4 记的那一条 (你挑的、替你挑的) 认得出是哪一路的: 资源 → 线索的键 (交下载请求时记着, 界面照它标「其他版本」); 认不出的不在里面
  * @property blockedLines J6.7 各集此刻应用挑来下载时不要的在线线路 (这台设备上被拒了的, 见 coordinator.DeniedLines; 只管建下载, 顺着这一路看、提醒不受影响)
  * @property listedRouteSites J4.1 版本列表列着的 (内存里那一份, 不联网) 用的那一路 (BT) 在别的哪几个站上也有; 记着的里没有这一路时才给 (见 [routeSites])
+ * @property driveSignedInAtMillis J3a 最近一次有启用着的网盘登录上的时刻: 在那以前查完没有的 (选版本、所有来源里另找) 补查一次; 没有过为 0
  * @property routeSeen E16 此刻手上的结果看得出用的那一路上已经有的已播出集 (顺着这一路查回来的、挑版本那一轮各源查回来的、
  *   版本列表里指定时列到的; 只算没查过、不下的集), 不另发请求; 记进 [SubjectMemory.onRoute] (R10)
  */
@@ -100,6 +101,7 @@ internal data class RuleInput(
     val listedRouteSites: RouteSites? = null,
     val pickedLineages: Map<String, String> = emptyMap(),
     val blockedLines: Map<Int, Set<String>> = emptyMap(),
+    val driveSignedInAtMillis: Long = 0,
 ) {
     /**
      * T12a 此刻手上的各条资源 ([media]、交给下载那边的请求带着的) 照种子分: 种子 → 资源编号; 认不出种子的不在里面.
