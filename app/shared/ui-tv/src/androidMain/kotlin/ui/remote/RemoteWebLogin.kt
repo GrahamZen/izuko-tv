@@ -123,10 +123,10 @@ internal object RemoteWebLogin {
             }
             is BangumiWebLogin.Result.TokenFailed -> result(
                 false,
-                outcome.message?.let { tr("登录上了，但生成令牌没有成功：{0}", it) } ?: tr("登录上了，但生成令牌没有成功，请重新开始一次"),
+                outcome.message?.let { tr("登录成功，但未能生成令牌：{0}", it) } ?: tr("登录成功，但未能生成令牌，请重新开始一次"),
             )
             // 只登网站 (为发吐槽) 的那一种, 这里提交时总要令牌, 走不到
-            BangumiWebLogin.Result.WebLoggedIn -> result(false, tr("登录上了，但生成令牌没有成功，请重新开始一次"))
+            BangumiWebLogin.Result.WebLoggedIn -> result(false, tr("登录成功，但未能生成令牌，请重新开始一次"))
         }
     }
 
@@ -218,12 +218,12 @@ internal fun webLoginTexts() = listOf(
         "沒有登錄上，請檢查郵箱、密碼和驗證碼",
         "沒有登入成功，請檢查郵箱、密碼和驗證碼",
     ),
-    RemoteText("登录上了，但生成令牌没有成功：{0}", "Signed in, but the token couldn't be created: {0}", "登錄上了，但生成令牌沒有成功：{0}", "登入成功，但產生令牌沒有成功：{0}"),
+    RemoteText("登录成功，但未能生成令牌：{0}", "Signed in, but the token couldn't be created: {0}", "登錄成功，但未能生成令牌：{0}", "登入成功，但未能產生令牌：{0}"),
     RemoteText(
-        "登录上了，但生成令牌没有成功，请重新开始一次",
+        "登录成功，但未能生成令牌，请重新开始一次",
         "Signed in, but the token couldn't be created. Please start over.",
-        "登錄上了，但生成令牌沒有成功，請重新開始一次",
-        "登入成功，但產生令牌沒有成功，請重新開始一次",
+        "登錄成功，但未能生成令牌，請重新開始一次",
+        "登入成功，但未能產生令牌，請重新開始一次",
     ),
     RemoteText(
         "令牌生成好了，但校验超时，请重新开始一次",

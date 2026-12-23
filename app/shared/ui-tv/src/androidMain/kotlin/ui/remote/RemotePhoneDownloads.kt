@@ -227,7 +227,7 @@ internal object RemotePhoneDownloads {
             "select" -> {
                 val picker = session.picker() ?: return notPicking()
                 val media = picker.candidates.value.firstOrNull { it.original.mediaId == fields["id"] }?.original
-                    ?: return result(false, tr("这个数据源已不在列表里，请刷新"))
+                    ?: return result(false, tr("列表中未找到此数据源，请刷新后重试"))
                 presenter.selectMedia(picker.state.episodeId, media)
             }
 
@@ -288,7 +288,7 @@ internal object RemotePhoneDownloads {
             instance.source.createMedia(subject, channel.name, episode, sort)
         } catch (e: Exception) {
             logger.warn(e) { "Phone downloads: createMedia failed for ${instance.mediaSourceId}" }
-            return result(false, tr("这一集打不开"))
+            return result(false, tr("无法打开这一集，请选择其他资源"))
         }
         val pick = ManualBrowsePick(media, instance.source, subject, channel, index, sort)
         runBlocking { session.presenter.selectBrowsed(picker.state.episodeId, picker.state.fetchSession, pick) }
@@ -342,7 +342,7 @@ internal object RemotePhoneDownloads {
 
     // endregion
 
-    private fun notPicking() = result(false, tr("这一集已经不在挑资源了，请重新点下载"))
+    private fun notPicking() = result(false, tr("这一集的资源选择已结束，请重新点「下载」"))
 
     private fun <T> decode(text: String?, serializer: KSerializer<T>): T? =
         text?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }

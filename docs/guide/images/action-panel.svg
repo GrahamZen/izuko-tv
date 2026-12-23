@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="578" viewBox="0 0 780 578" fill="none" role="img" aria-labelledby="title description">
   <title id="title">快捷操作面板指南</title>
-  <desc id="description">在播放器以外长按返回键或播放键打开快捷操作面板。屏幕右上角是 Web 控制台二维码，手机扫码即可使用；播放卡片显示正在播放的一集，确认返回继续观看，关闭按钮结束播放，没有播放时显示接下来播放；服务状态显示条目、搜索、背景图和图床的连通情况；快捷按钮包括回到主界面、退出应用，中间的操作随页面变化；面板底部显示当前选中项的名称。</desc>
+  <desc id="description">在播放器以外长按返回键或播放键打开快捷操作面板。屏幕右上角是 Web 控制台二维码，手机扫码即可使用；播放卡片显示正在播放的一集，按确定返回继续观看，关闭按钮结束播放，没有播放时显示接下来播放；服务状态显示条目、搜索、背景图和图床的连通情况；快捷按钮包括回到主界面、退出应用，中间的操作随页面变化；面板底部显示当前选中项的名称。</desc>
   <defs>
     <linearGradient id="scene" x1="24" y1="112" x2="410" y2="514" gradientUnits="userSpaceOnUse">
       <stop stop-color="#343144"/><stop offset=".5" stop-color="#252333"/><stop offset="1" stop-color="#191923"/>
@@ -141,7 +141,7 @@
 
   <circle class="chip" cx="442" cy="218" r="13"/><text class="number" x="442" y="222">2</text>
   <text class="label" x="466" y="223">回到正在播放</text>
-  <text class="detail" x="466" y="247">确认接着看，点 × 结束播放</text>
+  <text class="detail" x="466" y="247">按确定接着看，点 × 结束播放</text>
   <text class="detail" x="466" y="268">没有在播时，显示「接下来播放」</text>
   <path class="divider" d="M466 289H752"/>
 

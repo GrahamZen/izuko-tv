@@ -127,7 +127,7 @@ internal object RemoteFeedback {
         if (!tickets.available) return result(false, tr("故障反馈还没开放"))
         when (action) {
             "start" -> if (blocking(5.seconds) { tickets.startRecording(target) } != true) {
-                return result(false, tr("另一条反馈正在现场录制，先结束那一段"))
+                return result(false, tr("另一条反馈正在记录日志，请先结束"))
             }
 
             "stop" -> blocking(5.seconds) { tickets.stopRecording() }
@@ -141,7 +141,7 @@ internal object RemoteFeedback {
     private fun recentLog(target: Int, action: String?, minutes: Int?): JsonObject {
         if (!tickets.available) return result(false, tr("故障反馈还没开放"))
         return when (action) {
-            "attach" -> if (blocking(5.seconds) { tickets.attachRecentLog(target) } == true) result(true, "") else result(false, tr("还在现场录制，先点「结束」"))
+            "attach" -> if (blocking(5.seconds) { tickets.attachRecentLog(target) } == true) result(true, "") else result(false, tr("正在记录日志，请先点「结束」"))
             "range" -> ok { tickets.setRecentLogMinutes(target, minutes ?: 0) }
             "remove" -> ok { tickets.removeRecentLog(target) }
             else -> result(false, "")
@@ -149,7 +149,7 @@ internal object RemoteFeedback {
     }
 
     private fun attach(target: Int, reportId: String, on: Boolean): JsonObject {
-        if (on && FeedbackPlatform.perfReport(reportId) == null) return result(false, tr("这份报告已经不在了"))
+        if (on && FeedbackPlatform.perfReport(reportId) == null) return result(false, tr("此报告已不存在"))
         return ok { tickets.attachPerf(target, reportId, on) }
     }
 
@@ -159,29 +159,29 @@ internal object RemoteFeedback {
         } ?: FeedbackTickets.NEW
         val bytes = request.body
         if (bytes.size > FeedbackPhotoStore.MAX_BYTES) {
-            return result(false, tr("这张照片太大（{0}），上传不了，最多 {1}", sizeText(bytes.size.toLong()), sizeText(FeedbackPhotoStore.MAX_BYTES.toLong())))
+            return result(false, tr("这张照片过大（{0}），无法上传，最多 {1}", sizeText(bytes.size.toLong()), sizeText(FeedbackPhotoStore.MAX_BYTES.toLong())))
         }
         val photo = FeedbackPhotoStore.save(bytes) ?: return result(false, tr("只能附 JPEG、PNG 或 WebP 图片"))
         if (blocking(5.seconds) { tickets.addPhoto(target, photo) } != true) {
             FeedbackPhotoStore.delete(photo.id)
-            return result(false, tr("一条最多附 {0} 张照片", FeedbackTickets.MAX_PHOTOS))
+            return result(false, tr("每条最多添加 {0} 张照片", FeedbackTickets.MAX_PHOTOS))
         }
         return result(true, "")
     }
 
     private fun submit(summary: String, description: String): JsonObject {
         if (!tickets.available) return result(false, tr("故障反馈还没开放"))
-        if (summary.length < MIN_SUMMARY) return result(false, tr("问题至少写 {0} 个字", MIN_SUMMARY))
-        if (summary.length > MAX_SUMMARY) return result(false, tr("问题最多 {0} 个字，细节写到描述里", MAX_SUMMARY))
+        if (summary.length < MIN_SUMMARY) return result(false, tr("「问题」至少需要 {0} 个字", MIN_SUMMARY))
+        if (summary.length > MAX_SUMMARY) return result(false, tr("「问题」最多 {0} 个字，详细情况请写在「描述」中", MAX_SUMMARY))
         if (FeedbackTextLimits.length(description) < MIN_DESCRIPTION) {
-            return result(false, tr("描述至少写 {0} 个字：怎么操作会出问题、出问题时看到了什么", MIN_DESCRIPTION))
+            return result(false, tr("「描述」至少需要 {0} 个字，请说明操作步骤和实际现象", MIN_DESCRIPTION))
         }
-        if (description.length > MAX_DESCRIPTION) return result(false, tr("描述最多 {0} 个字", MAX_DESCRIPTION))
+        if (description.length > MAX_DESCRIPTION) return result(false, tr("「描述」最多 {0} 个字", MAX_DESCRIPTION))
         return when (val submitted = blocking(30.seconds) { tickets.submit(summary, description, sources) }) {
             is SubmitResult.Submitted -> buildJsonObject {
                 put("ok", true)
                 put("issue", submitted.issue)
-                put("message", tr("已提交，工单 #{0}。附件正在上传。", submitted.issue))
+                put("message", tr("反馈已提交（#{0}），正在上传附件", submitted.issue))
             }
 
             else -> result(false, failure(submitted))
@@ -198,44 +198,44 @@ internal object RemoteFeedback {
     }
 
     private fun failure(result: SubmitResult?): String = when (result) {
-        null -> tr("连不上工单服务，检查电视的网络后再试")
+        null -> tr("无法连接反馈服务，请检查电视的网络后重试")
         is SubmitResult.Submitted -> ""
-        SubmitResult.NoLog -> tr("新反馈要附上日志：问题刚发生过选「刚才的日志」，能再复现选「现场录制」")
-        SubmitResult.StillRecording -> tr("还在现场录制，先点「结束」")
-        SubmitResult.Empty -> tr("先写点什么，或者附上东西")
+        SubmitResult.NoLog -> tr("提交新反馈需要日志：问题刚发生过选「刚才的日志」，能重现选「记录日志」")
+        SubmitResult.StillRecording -> tr("正在记录日志，请先点「结束」")
+        SubmitResult.Empty -> tr("请输入补充说明或添加附件")
         is SubmitResult.NotSent -> when (result.outcome) {
-            Outcome.CONFLICT -> tr("这张工单已经结束，不能再补充")
-            Outcome.RATE_LIMITED -> tr("提交太频繁，过一会儿再试")
-            Outcome.UNREACHABLE -> tr("连不上工单服务，检查电视的网络后再试")
-            Outcome.OK, Outcome.REJECTED, Outcome.FAILED -> tr("工单服务出错了，稍后再试")
+            Outcome.CONFLICT -> tr("此反馈已关闭，无法继续补充")
+            Outcome.RATE_LIMITED -> tr("提交过于频繁，请稍后重试")
+            Outcome.UNREACHABLE -> tr("无法连接反馈服务，请检查电视的网络后重试")
+            Outcome.OK, Outcome.REJECTED, Outcome.FAILED -> tr("反馈服务出错，请稍后重试")
         }
 
         is SubmitResult.NotCreated -> when (val reason = result.reason) {
             CreateResult.Blocked -> tr("这台电视暂时不能提交故障反馈")
-            is CreateResult.TooManyOpen -> tr("还有 {0} 张工单在处理中，处理完再提交新的", reason.issues.size)
-            CreateResult.RateLimited -> tr("提交太频繁，过一会儿再试")
+            is CreateResult.TooManyOpen -> tr("还有 {0} 条反馈正在处理，处理完成后才能提交新的", reason.issues.size)
+            CreateResult.RateLimited -> tr("提交过于频繁，请稍后重试")
             is CreateResult.Rejected -> when (reason.error) {
-                "summary_too_short" -> tr("问题至少写 {0} 个字", MIN_SUMMARY)
-                "description_too_short" -> tr("描述至少写 {0} 个字：怎么操作会出问题、出问题时看到了什么", MIN_DESCRIPTION)
-                "file_too_large", "too_many_photos" -> tr("附件太大或太多，去掉一些再试")
-                else -> tr("工单服务不收这次的内容（{0}）", reason.error)
+                "summary_too_short" -> tr("「问题」至少需要 {0} 个字", MIN_SUMMARY)
+                "description_too_short" -> tr("「描述」至少需要 {0} 个字，请说明操作步骤和实际现象", MIN_DESCRIPTION)
+                "file_too_large", "too_many_photos" -> tr("附件过大或过多，请减少后重试")
+                else -> tr("无法提交反馈（{0}）", reason.error)
             }
 
-            CreateResult.Unreachable -> tr("连不上工单服务，检查电视的网络后再试")
-            CreateResult.Failed, is CreateResult.Created -> tr("工单服务出错了，稍后再试")
+            CreateResult.Unreachable -> tr("无法连接反馈服务，请检查电视的网络后重试")
+            CreateResult.Failed, is CreateResult.Created -> tr("反馈服务出错，请稍后重试")
         }
     }
 
     private fun retry(issue: Int?): JsonObject {
         issue ?: return result(false, "")
         val started = blocking(5.seconds) { tickets.retryUploads(issue, sources) } == true
-        return if (started) result(true, tr("正在重新上传附件")) else result(false, tr("这张工单没有要上传的附件"))
+        return if (started) result(true, tr("正在重新上传附件")) else result(false, tr("此反馈没有待上传的附件"))
     }
 
     private fun offerApk(issue: Int?, url: String): JsonObject {
         val record = blocking(3.seconds) { records.current() }?.items
             ?.firstOrNull { it.kind == FeedbackKind.TICKET && it.issue == issue && url in it.apks }
-            ?: return result(false, tr("这个测试包已经不在工单的回复里了"))
+            ?: return result(false, tr("反馈的回复中已没有这个测试包"))
         RemoteAppUpdate.offer(url, record.apkSha256[url], record.issue)
         return result(true, tr("测试包已交给「应用更新」，在那里下载并安装"))
     }
@@ -250,7 +250,7 @@ internal object RemoteFeedback {
         val ok = blocking(30.seconds) { tickets.syncNow() } == true
         return buildJsonObject {
             for ((k, v) in state()) put(k, v)
-            if (!ok) put("message", tr("有的处理结果没查到，检查电视的网络后再试"))
+            if (!ok) put("message", tr("部分处理结果查询失败，请检查电视的网络后重试"))
         }
     }
 
@@ -533,16 +533,16 @@ internal val FEEDBACK_SCRIPT = """
   // ---------------- 写反馈 (新工单与补充共用)
   function chip(text, act, target, id) {
     return '<span class="fb-chip"><span>' + esc(text) + '</span><button type="button" data-act="' + act + '" data-target="' + target + '"' +
-      (id ? ' data-id="' + esc(id) + '"' : '') + ' aria-label="' + T('去掉') + '">×</button></span>';
+      (id ? ' data-id="' + esc(id) + '"' : '') + ' aria-label="' + T('移除') + '">×</button></span>';
   }
   function attachments(d, target) {
     var dr = draftOf(d, target), h = '';
-    if (d.recording && d.recording.target == target) h += '<span class="fb-chip rec">' + T('现场录制中') + '</span>';
+    if (d.recording && d.recording.target == target) h += '<span class="fb-chip rec">' + T('正在记录日志') + '</span>';
     if (dr.recorded) {
-      h += chip(T('现场录制 {0}', mmss(dr.recorded.to - dr.recorded.from)), 'unrec', target) +
+      h += chip(T('已记录日志 {0}', mmss(dr.recorded.to - dr.recorded.from)), 'unrec', target) +
         '<select data-lead="' + target + '" aria-label="' + T('日志范围') + '">' + LEADS.filter(function (n) { return n <= (d.limits || {}).maxLead; }).map(function (n) {
           return '<option value="' + n + '"' + (n === dr.lead ? ' selected' : '') + '>' +
-            (n ? T('日志：再加录制前 {0} 分钟', n) : T('日志：只要录制期间')) + '</option>';
+            (n ? T('加上开始记录前 {0} 分钟的日志', n) : T('只包含记录期间的日志')) + '</option>';
         }).join('') + '</select>';
     }
     if (dr.recent) {
@@ -554,7 +554,7 @@ internal val FEEDBACK_SCRIPT = """
     dr.reports.forEach(function (r) { h += chip(reportLabel(r), 'detach', target, r.id); });
     dr.photos.forEach(function (p) {
       h += '<span class="fb-chip photo"><img src="api/feedback/photo/' + esc(p.id) + '" alt=""><span>' + size(p.size) + '</span>' +
-        '<button type="button" data-act="unphoto" data-target="' + target + '" data-id="' + esc(p.id) + '" aria-label="' + T('去掉') + '">×</button></span>';
+        '<button type="button" data-act="unphoto" data-target="' + target + '" data-id="' + esc(p.id) + '" aria-label="' + T('移除') + '">×</button></span>';
     });
     return h ? '<div class="fb-atts">' + h + '</div>' : '';
   }
@@ -567,16 +567,16 @@ internal val FEEDBACK_SCRIPT = """
     var isNew = target == 0, dr = draftOf(d, target), recHere = !!(d.recording && d.recording.target == target);
     var h = isNew
       ? '<label class="f"><span>' + T('问题') + '</span><input type="text" maxlength="80" data-text="0.summary" placeholder="' +
-        T('一句话说明，如：播放 4K 片源十分钟后黑屏') + '"></label>' +
+        T('简要说明问题，如：播放 4K 视频十分钟后黑屏') + '"></label>' +
         '<label class="f"><span>' + T('描述') + '</span><textarea rows="4" maxlength="4000" data-text="0.description" placeholder="' +
-        T('怎么操作会出问题、出问题时看到了什么、是不是每次都这样') + '"></textarea></label>'
-      : '<textarea rows="3" maxlength="4000" data-text="' + target + '.body" placeholder="' + T('补充说明：试过的办法、新发现的情况…') + '"></textarea>';
+        T('请描述操作步骤、实际现象，以及是否每次都会出现') + '"></textarea></label>'
+      : '<textarea rows="3" maxlength="4000" data-text="' + target + '.body" placeholder="' + T('补充已尝试的方法或新发现的情况…') + '"></textarea>';
     h += attachments(d, target);
     if (isNew && !dr.recorded && !dr.recent && !recHere) {
       h += '<p class="hint">' + T('新反馈要附上日志，选一种：') + '</p><div class="fb-ways">' +
         '<button type="button" data-act="recent" data-target="0">' + T('刚才的日志') + '<small>' + recentHint(d, dr) + '</small></button>' +
-        '<button type="button" data-act="rec-start" data-target="0"' + (d.recording ? ' disabled' : '') + '>' + T('现场录制') +
-        '<small>' + T('能再复现一次时选它：在电视上把问题复现一遍，附上这段日志和订阅记录') + '</small></button></div>';
+        '<button type="button" data-act="rec-start" data-target="0"' + (d.recording ? ' disabled' : '') + '>' + T('记录日志') +
+        '<small>' + T('问题能重现时选它：在电视上重现一遍问题，附上这段日志和订阅记录') + '</small></button></div>';
     }
     return h + '<div class="fb-bar"><button type="button" class="fb-plus" data-act="plus" data-target="' + target + '" aria-label="' + T('附上') + '">+</button>' +
       '<small>' + T('日志、性能报告、照片') + '</small>' +
@@ -590,7 +590,7 @@ internal val FEEDBACK_SCRIPT = """
     var parts = [], n = (x.replies || []).filter(function (r) { return r.maintainer; }).length;
     if (n) parts.push(T('{0} 条回复', n));
     if ((x.apks || []).length) parts.push(T('有测试包'));
-    if ((x.pending || []).length) parts.push(x.uploading ? T('附件上传中…') : T('附件没传上去'));
+    if ((x.pending || []).length) parts.push(x.uploading ? T('附件上传中…') : T('附件上传失败'));
     return parts.length ? ' · ' + parts.join(' · ') : '';
   }
   // 已结束的可以左滑删除 (只删这台电视上的记录); 处理中的要靠它查回复, 滑不动
@@ -662,9 +662,9 @@ internal val FEEDBACK_SCRIPT = """
     h += '</div><p class="fb-status">' + T('状态：{0}', esc(state)) + '</p>';
     if (pending.length) {
       h += '<p class="fb-status">' + (x.uploading ? T('附件上传中…')
-        : T('有 {0} 个附件没传上去。', pending.length) + ' <button type="button" class="fb-link" data-act="retry" data-issue="' + x.issue + '">' + T('重新上传') + '</button>') + '</p>';
+        : T('{0} 个附件上传失败。', pending.length) + ' <button type="button" class="fb-link" data-act="retry" data-issue="' + x.issue + '">' + T('重新上传') + '</button>') + '</p>';
     }
-    h += x.state === 'OPEN' ? '<div class="fb-reply-box">' + composer(d, x.issue) + '</div>' : '<p class="hint">' + T('这张工单已经结束，不能再补充。') + '</p>';
+    h += x.state === 'OPEN' ? '<div class="fb-reply-box">' + composer(d, x.issue) + '</div>' : '<p class="hint">' + T('此反馈已关闭，无法继续补充。') + '</p>';
     return h;
   }
   function find(d, kind, issue) {
@@ -690,8 +690,8 @@ internal val FEEDBACK_SCRIPT = """
       };
       return '<div class="fb-menu-card">' + head(T('附上')) +
         item('recent', T('刚才的日志'), recentHint(d, dr), dr.recent ? T('重新截到现在') : '', !!(d.recording && d.recording.target == t)) +
-        item('rec-start', T('现场录制'), T('最长 {0} 分钟：开始后在电视上把问题复现一遍，再点「结束」', Math.round((lim.recordMs || 300000) / 60000)),
-          dr.recorded ? T('重新录') : '', !!d.recording) +
+        item('rec-start', T('记录日志'), T('开始后在电视上重现一遍问题，再点「结束」，最长 {0} 分钟', Math.round((lim.recordMs || 300000) / 60000)),
+          dr.recorded ? T('重新记录') : '', !!d.recording) +
         item('view-health', T('设备体检报告'), T('「维护 → 性能诊断」里做过的体检'), String(count('health'))) +
         item('view-network', T('网络体检报告'), T('「维护 → 性能诊断」里做过的网络体检，含自动做的'), String(count('network'))) +
         item('view-record', T('性能录制报告'), T('「维护 → 性能诊断」里录过的'), String(count('record'))) +
@@ -720,8 +720,8 @@ internal val FEEDBACK_SCRIPT = """
   function paintBar() {
     if (!recBase) { bar.hidden = true; clearInterval(recTick); recTick = 0; return; }
     var ms = Math.min(recBase.elapsed + Date.now() - recBase.at, recBase.max);
-    barText.innerHTML = esc(T('正在现场录制 {0} / {1}', mmss(ms), mmss(recBase.max))) + '<small>' +
-      esc(recBase.target == 0 ? T('新反馈：在电视上把问题复现一遍，然后点「结束」') : T('工单 #{0} 的补充：复现完点「结束」', recBase.target)) + '</small>';
+    barText.innerHTML = esc(T('正在记录日志 {0} / {1}', mmss(ms), mmss(recBase.max))) + '<small>' +
+      esc(recBase.target == 0 ? T('新反馈：在电视上重现一遍问题，然后点「结束」') : T('反馈 #{0} 的补充：重现问题后点「结束」', recBase.target)) + '</small>';
     bar.hidden = false;
     // 到点了服务端会按到点结束: 再读一次
     if (ms >= recBase.max && !recBase.ended) { recBase.ended = true; load(); }
@@ -735,7 +735,7 @@ internal val FEEDBACK_SCRIPT = """
     var open = items.filter(function (x) { return x.state === 'OPEN'; }).length;
     var unread = items.filter(function (x) { return x.unread; }).length;
     headDot.hidden = !unread || seen;
-    window.setNote('feedback', 0, unread ? T('有新回复') : d.recording ? T('正在现场录制') : open ? T('{0} 条处理中', open) : '', !!unread || !!d.recording);
+    window.setNote('feedback', 0, unread ? T('有新回复') : d.recording ? T('正在记录日志') : open ? T('{0} 条处理中', open) : '', !!unread || !!d.recording);
     recBase = d.recording ? { target: d.recording.target, elapsed: d.recording.elapsed, at: Date.now(), max: (d.limits || {}).recordMs || 300000 } : null;
     // 写到一半的文字存在电视的草稿里: 这个页面还没取过的那几张单从电视上取 (刷新、换手机都接得上); 取过之后以这边输入的为准
     Object.keys(d.drafts || {}).forEach(function (t) {
@@ -803,24 +803,24 @@ internal val FEEDBACK_SCRIPT = """
         c.height = Math.max(1, Math.round(img.naturalHeight * k));
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        c.toBlob(function (b) { b ? resolve(b) : reject(T('「{0}」打不开', file.name)); }, 'image/jpeg', quality);
+        c.toBlob(function (b) { b ? resolve(b) : reject(T('无法打开「{0}」', file.name)); }, 'image/jpeg', quality);
       };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(T('「{0}」打不开', file.name)); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(T('无法打开「{0}」', file.name)); };
       img.src = url;
     });
   }
   function addPhotos(target, files) {
     var lim = (last && last.limits) || {}, max = lim.maxPhotos || 4, maxBytes = lim.photoBytes || 5242880;
     var room = max - draftOf(last || {}, target).photos.length;
-    if (files.length > room) { window.toast(T('一条最多附 {0} 张照片', max)); files = files.slice(0, Math.max(0, room)); }
+    if (files.length > room) { window.toast(T('每条最多添加 {0} 张照片', max)); files = files.slice(0, Math.max(0, room)); }
     var chain = Promise.resolve();
     files.forEach(function (f) {
       chain = chain.then(function () {
         return compress(f, 2048, 0.85).then(function (b) { return b.size > maxBytes ? compress(f, 1600, 0.7) : b; }).then(function (b) {
-          if (b.size > maxBytes) throw T('「{0}」压缩后还有 {1}，超过 {2}，上传不了', f.name, size(b.size), size(maxBytes));
+          if (b.size > maxBytes) throw T('「{0}」压缩后仍有 {1}，超过 {2} 的上限，无法上传', f.name, size(b.size), size(maxBytes));
           return window.fetchT('api/feedback/photo?target=' + target, { method: 'POST', body: b, headers: { 'Content-Type': 'image/jpeg' } }, 60000)
             .then(function (r) { return r.json(); }).then(function (r) { if (!r.ok) throw r.message; });
-        }).catch(function (e) { window.toast(typeof e === 'string' ? e : T('照片没传上去，请确认手机与电视在同一网络后重试')); });
+        }).catch(function (e) { window.toast(typeof e === 'string' ? e : T('照片上传失败，请确认手机与电视在同一网络后重试')); });
       });
     });
     chain.then(load);
@@ -837,9 +837,9 @@ internal val FEEDBACK_SCRIPT = """
     if (target == 0) {
       var s = (t.summary || '').trim(), desc = (t.description || '').trim(), dr = draftOf(last, 0), lim = last.limits || {};
       var minS = lim.minSummary || 4, minD = lim.minDescription || 5;
-      if (s.length < minS) { window.toast(T('问题至少写 {0} 个字', minS)); return; }
-      if (Array.from(desc).length < minD) { window.toast(T('描述至少写 {0} 个字：怎么操作会出问题、出问题时看到了什么', minD)); return; }
-      if (!dr.recorded && !dr.recent) { window.toast(T('新反馈要附上日志：问题刚发生过选「刚才的日志」，能再复现选「现场录制」')); return; }
+      if (s.length < minS) { window.toast(T('「问题」至少需要 {0} 个字', minS)); return; }
+      if (Array.from(desc).length < minD) { window.toast(T('「描述」至少需要 {0} 个字，请说明操作步骤和实际现象', minD)); return; }
+      if (!dr.recorded && !dr.recent) { window.toast(T('提交新反馈需要日志：问题刚发生过选「刚才的日志」，能重现选「记录日志」')); return; }
       btn.disabled = true;
       window.post('api/feedback/ticket', { summary: s, description: desc }).then(function (r) {
         btn.disabled = false;
@@ -994,7 +994,7 @@ internal fun feedbackTexts() = listOf(
     RemoteText("{0} 条回复", "{0} replies", "{0} 條回覆", "{0} 條回覆"),
     RemoteText("有测试包", "Test build available", "有測試包", "有測試包"),
     RemoteText("附件上传中…", "Uploading attachments…", "附件上傳中…", "附件上傳中…"),
-    RemoteText("附件没传上去", "Attachments not uploaded", "附件沒傳上去", "附件沒傳上去"),
+    RemoteText("附件上传失败", "Attachments not uploaded", "附件上傳失敗", "附件上傳失敗"),
     // 写反馈
     RemoteText("写反馈", "Report a problem", "寫反饋", "寫回饋"),
     RemoteText(
@@ -1006,14 +1006,14 @@ internal fun feedbackTexts() = listOf(
     RemoteText("提交故障反馈", "Report a bug", "提交故障反饋", "提交故障回饋"),
     RemoteText("即将开放", "Coming soon", "即將開放", "即將開放"),
     RemoteText("问题", "Problem", "問題", "問題"),
-    RemoteText("一句话说明，如：播放 4K 片源十分钟后黑屏", "In one line, e.g. the screen goes black ten minutes into a 4K video", "一句話說明，如：播放 4K 片源十分鐘後黑屏", "一句話說明，如：播放 4K 片源十分鐘後黑屏"),
+    RemoteText("简要说明问题，如：播放 4K 视频十分钟后黑屏", "In one line, e.g. the screen goes black ten minutes into a 4K video", "簡要說明問題，如：播放 4K 視頻十分鐘後黑屏", "簡要說明問題，如：播放 4K 影片十分鐘後黑屏"),
     RemoteText(
-        "怎么操作会出问题、出问题时看到了什么、是不是每次都这样",
+        "请描述操作步骤、实际现象，以及是否每次都会出现",
         "What you did, what you saw when it went wrong, and whether it happens every time",
-        "怎麼操作會出問題、出問題時看到了甚麼、是不是每次都這樣",
-        "怎麼操作會出問題、出問題時看到了什麼、是不是每次都這樣",
+        "請描述操作步驟、實際現象，以及是否每次都會出現",
+        "請描述操作步驟、實際現象，以及是否每次都會出現",
     ),
-    RemoteText("补充说明：试过的办法、新发现的情况…", "Add a note: what you tried, anything new you noticed…", "補充說明：試過的辦法、新發現的情況…", "補充說明：試過的辦法、新發現的情況…"),
+    RemoteText("补充已尝试的方法或新发现的情况…", "Add a note: what you tried, anything new you noticed…", "補充已嘗試的方法或新發現的情況…", "補充已嘗試的方法或新發現的情況…"),
     RemoteText("新反馈要附上日志，选一种：", "A new report needs a log. Choose one:", "新反饋要附上日誌，選一種：", "新回饋要附上日誌，選一種："),
     RemoteText("刚才的日志", "Recent log", "剛才的日誌", "剛才的日誌"),
     RemoteText(
@@ -1029,28 +1029,27 @@ internal fun feedbackTexts() = listOf(
         "問題剛發生過時選它：附上最近 {0} 小時的日誌和訂閱記錄",
     ),
     RemoteText(
-        "能再复现一次时选它：在电视上把问题复现一遍，附上这段日志和订阅记录",
+        "问题能重现时选它：在电视上重现一遍问题，附上这段日志和订阅记录",
         "If you can make it happen again: reproduce it on the TV. Attaches that log and your subscription records",
-        "能再重現一次時選它：在電視上把問題重現一遍，附上這段日誌和訂閱記錄",
-        "能再重現一次時選它：在電視上把問題重現一遍，附上這段日誌和訂閱記錄",
+        "問題能重現時選它：在電視上重現一遍問題，附上這段日誌和訂閱記錄",
+        "問題能重現時選它：在電視上重現一遍問題，附上這段日誌和訂閱記錄",
     ),
     RemoteText("附上", "Attach", "附上", "附上"),
     RemoteText("日志、性能报告、照片", "Log, performance reports, photos", "日誌、性能報告、照片", "日誌、效能報告、照片"),
     RemoteText("提交", "Submit", "提交", "提交"),
-    RemoteText("去掉", "Remove", "去掉", "移除"),
-    RemoteText("现场录制中", "Recording", "現場錄製中", "現場錄製中"),
-    RemoteText("现场录制 {0}", "Live recording {0}", "現場錄製 {0}", "現場錄製 {0}"),
+    RemoteText("正在记录日志", "Recording log", "正在記錄日誌", "正在記錄日誌"),
+    RemoteText("已记录日志 {0}", "Log recorded {0}", "已記錄日誌 {0}", "已記錄日誌 {0}"),
     RemoteText("{0} 为止的日志", "Log up to {0}", "{0} 為止的日誌", "{0} 為止的日誌"),
     RemoteText("往前 {0} 分钟", "Last {0} min", "往前 {0} 分鐘", "往前 {0} 分鐘"),
     RemoteText("往前 {0} 小时", "Last {0} h", "往前 {0} 小時", "往前 {0} 小時"),
     RemoteText("日志范围", "Log range", "日誌範圍", "日誌範圍"),
-    RemoteText("日志：只要录制期间", "Log: recording only", "日誌：只要錄製期間", "日誌：只要錄製期間"),
-    RemoteText("日志：再加录制前 {0} 分钟", "Log: plus {0} min before", "日誌：再加錄製前 {0} 分鐘", "日誌：再加錄製前 {0} 分鐘"),
+    RemoteText("只包含记录期间的日志", "Only the log from the recording", "只包含記錄期間的日誌", "只包含記錄期間的日誌"),
+    RemoteText("加上开始记录前 {0} 分钟的日志", "Plus the log from {0} min before it", "加上開始記錄前 {0} 分鐘的日誌", "加上開始記錄前 {0} 分鐘的日誌"),
     RemoteText("照片 {0}", "Photo {0}", "照片 {0}", "照片 {0}"),
     // 「＋」菜单
-    RemoteText("现场录制", "Live recording", "現場錄製", "現場錄製"),
-    RemoteText("最长 {0} 分钟：开始后在电视上把问题复现一遍，再点「结束」", "Up to {0} min: after it starts, reproduce the problem on the TV, then tap “Stop”", "最長 {0} 分鐘：開始後在電視上把問題重現一遍，再點「結束」", "最長 {0} 分鐘：開始後在電視上把問題重現一遍，再點「結束」"),
-    RemoteText("重新录", "Record again", "重新錄", "重新錄"),
+    RemoteText("记录日志", "Record a log", "記錄日誌", "記錄日誌"),
+    RemoteText("开始后在电视上重现一遍问题，再点「结束」，最长 {0} 分钟", "Reproduce the problem on the TV after it starts, then tap “Stop”. Up to {0} min", "開始後在電視上重現一遍問題，再點「結束」，最長 {0} 分鐘", "開始後在電視上重現一遍問題，再點「結束」，最長 {0} 分鐘"),
+    RemoteText("重新记录", "Record again", "重新記錄", "重新記錄"),
     RemoteText("重新截到现在", "Take again up to now", "重新截到現在", "重新截到現在"),
     RemoteText("设备体检报告", "Device check reports", "設備體檢報告", "裝置體檢報告"),
     RemoteText("「维护 → 性能诊断」里做过的体检", "Checks run under Maintenance → Performance diagnostics", "「維護 → 性能診斷」裡做過的體檢", "「維護 → 效能診斷」裡做過的體檢"),
@@ -1063,16 +1062,15 @@ internal fun feedbackTexts() = listOf(
     // 录制条
     RemoteText("结束", "Stop", "結束", "結束"),
     RemoteText("放弃", "Discard", "放棄", "放棄"),
-    RemoteText("正在现场录制 {0} / {1}", "Recording {0} / {1}", "正在現場錄製 {0} / {1}", "正在現場錄製 {0} / {1}"),
-    RemoteText("新反馈：在电视上把问题复现一遍，然后点「结束」", "New report: reproduce the problem on the TV, then tap “Stop”", "新反饋：在電視上把問題重現一遍，然後點「結束」", "新回饋：在電視上把問題重現一遍，然後點「結束」"),
-    RemoteText("工单 #{0} 的补充：复现完点「结束」", "Note for ticket #{0}: tap “Stop” when done", "工單 #{0} 的補充：重現完點「結束」", "工單 #{0} 的補充：重現完點「結束」"),
-    RemoteText("正在现场录制", "Recording", "正在現場錄製", "正在現場錄製"),
+    RemoteText("正在记录日志 {0} / {1}", "Recording log {0} / {1}", "正在記錄日誌 {0} / {1}", "正在記錄日誌 {0} / {1}"),
+    RemoteText("新反馈：在电视上重现一遍问题，然后点「结束」", "New report: reproduce the problem on the TV, then tap “Stop”", "新反饋：在電視上重現一遍問題，然後點「結束」", "新回饋：在電視上重現一遍問題，然後點「結束」"),
+    RemoteText("反馈 #{0} 的补充：重现问题后点「结束」", "Note for report #{0}: tap “Stop” when done", "反饋 #{0} 的補充：重現問題後點「結束」", "回饋 #{0} 的補充：重現問題後點「結束」"),
     // 照片
-    RemoteText("一条最多附 {0} 张照片", "Up to {0} photos per message", "一條最多附 {0} 張照片", "一條最多附 {0} 張照片"),
+    RemoteText("每条最多添加 {0} 张照片", "Up to {0} photos per message", "每條最多添加 {0} 張照片", "每條最多加入 {0} 張照片"),
     RemoteText("「{0}」不是图片", "“{0}” is not an image", "「{0}」不是圖片", "「{0}」不是圖片"),
-    RemoteText("「{0}」打不开", "Can't open “{0}”", "「{0}」打不開", "「{0}」打不開"),
-    RemoteText("「{0}」压缩后还有 {1}，超过 {2}，上传不了", "“{0}” is still {1} after compression, over {2}. Can't upload it", "「{0}」壓縮後還有 {1}，超過 {2}，上傳不了", "「{0}」壓縮後還有 {1}，超過 {2}，上傳不了"),
-    RemoteText("照片没传上去，请确认手机与电视在同一网络后重试", "The photo wasn't uploaded. Make sure the phone and TV are on the same network and try again", "照片沒傳上去，請確認手機與電視在同一網絡後重試", "照片沒傳上去，請確認手機與電視在同一網路後重試"),
+    RemoteText("无法打开「{0}」", "Can't open “{0}”", "無法打開「{0}」", "無法開啟「{0}」"),
+    RemoteText("「{0}」压缩后仍有 {1}，超过 {2} 的上限，无法上传", "“{0}” is still {1} after compression, over {2}. Can't upload it", "「{0}」壓縮後仍有 {1}，超過 {2} 的上限，無法上傳", "「{0}」壓縮後仍有 {1}，超過 {2} 的上限，無法上傳"),
+    RemoteText("照片上传失败，请确认手机与电视在同一网络后重试", "The photo wasn't uploaded. Make sure the phone and TV are on the same network and try again", "照片上傳失敗，請確認手機與電視在同一網絡後重試", "照片上傳失敗，請確認手機與電視在同一網路後重試"),
     // 我的反馈 / 详情
     RemoteText("我的反馈", "My feedback", "我的反饋", "我的回饋"),
     RemoteText("{0} 更新", "Updated {0}", "{0} 更新", "{0} 更新"),
@@ -1088,48 +1086,48 @@ internal fun feedbackTexts() = listOf(
     RemoteText("维护者", "Maintainer", "維護者", "維護者"),
     RemoteText("状态：{0}", "Status: {0}", "狀態：{0}", "狀態：{0}"),
     RemoteText("把测试包装到电视：{0}", "Install test build on TV: {0}", "把測試包裝到電視：{0}", "把測試包裝到電視：{0}"),
-    RemoteText("有 {0} 个附件没传上去。", "{0} attachments weren't uploaded.", "有 {0} 個附件沒傳上去。", "有 {0} 個附件沒傳上去。"),
+    RemoteText("{0} 个附件上传失败。", "{0} attachments weren't uploaded.", "{0} 個附件上傳失敗。", "{0} 個附件上傳失敗。"),
     RemoteText("重新上传", "Upload again", "重新上傳", "重新上傳"),
-    RemoteText("这张工单已经结束，不能再补充。", "This ticket is closed and can't take more notes.", "這張工單已經結束，不能再補充。", "這張工單已經結束，不能再補充。"),
+    RemoteText("此反馈已关闭，无法继续补充。", "This report is closed and can't take more notes.", "此反饋已關閉，無法繼續補充。", "此回饋已關閉，無法繼續補充。"),
     // 服务端回的提示
     RemoteText("故障反馈还没开放", "Bug reports aren't open yet", "故障反饋還沒開放", "故障回饋還沒開放"),
-    RemoteText("另一条反馈正在现场录制，先结束那一段", "Another message is recording. Stop that one first", "另一條反饋正在現場錄製，先結束那一段", "另一條回饋正在現場錄製，先結束那一段"),
-    RemoteText("这份报告已经不在了", "This report no longer exists", "這份報告已經不在了", "這份報告已經不在了"),
+    RemoteText("另一条反馈正在记录日志，请先结束", "Another report is recording a log. Stop that one first", "另一條反饋正在記錄日誌，請先結束", "另一條回饋正在記錄日誌，請先結束"),
+    RemoteText("此报告已不存在", "This report no longer exists", "此報告已不存在", "此報告已不存在"),
     RemoteText("只能删除已结束的反馈", "Only finished feedback can be deleted", "只能刪除已結束的反饋", "只能刪除已結束的回饋"),
-    RemoteText("这张照片太大（{0}），上传不了，最多 {1}", "This photo is too large ({0}). The limit is {1}", "這張照片太大（{0}），上傳不了，最多 {1}", "這張照片太大（{0}），上傳不了，最多 {1}"),
+    RemoteText("这张照片过大（{0}），无法上传，最多 {1}", "This photo is too large ({0}). The limit is {1}", "這張照片過大（{0}），無法上傳，最多 {1}", "這張照片過大（{0}），無法上傳，最多 {1}"),
     RemoteText("只能附 JPEG、PNG 或 WebP 图片", "Only JPEG, PNG or WebP images can be attached", "只能附 JPEG、PNG 或 WebP 圖片", "只能附 JPEG、PNG 或 WebP 圖片"),
-    RemoteText("问题至少写 {0} 个字", "Write at least {0} characters for the problem", "問題至少寫 {0} 個字", "問題至少寫 {0} 個字"),
-    RemoteText("问题最多 {0} 个字，细节写到描述里", "The problem can be at most {0} characters; put details in the description", "問題最多 {0} 個字，細節寫到描述裡", "問題最多 {0} 個字，細節寫到描述裡"),
+    RemoteText("「问题」至少需要 {0} 个字", "Write at least {0} characters for the problem", "「問題」至少需要 {0} 個字", "「問題」至少需要 {0} 個字"),
+    RemoteText("「问题」最多 {0} 个字，详细情况请写在「描述」中", "The problem can be at most {0} characters; put details in the description", "「問題」最多 {0} 個字，詳細情況請寫在「描述」中", "「問題」最多 {0} 個字，詳細情況請寫在「描述」中"),
     RemoteText(
-        "描述至少写 {0} 个字：怎么操作会出问题、出问题时看到了什么",
+        "「描述」至少需要 {0} 个字，请说明操作步骤和实际现象",
         "Write at least {0} characters in the description: what you did and what you saw when it went wrong",
-        "描述至少寫 {0} 個字：怎麼操作會出問題、出問題時看到了甚麼",
-        "描述至少寫 {0} 個字：怎麼操作會出問題、出問題時看到了什麼",
+        "「描述」至少需要 {0} 個字，請說明操作步驟和實際現象",
+        "「描述」至少需要 {0} 個字，請說明操作步驟和實際現象",
     ),
-    RemoteText("描述最多 {0} 个字", "The description can be at most {0} characters", "描述最多 {0} 個字", "描述最多 {0} 個字"),
-    RemoteText("已提交，工单 #{0}。附件正在上传。", "Submitted as ticket #{0}. Uploading attachments.", "已提交，工單 #{0}。附件正在上傳。", "已提交，工單 #{0}。附件正在上傳。"),
+    RemoteText("「描述」最多 {0} 个字", "The description can be at most {0} characters", "「描述」最多 {0} 個字", "「描述」最多 {0} 個字"),
+    RemoteText("反馈已提交（#{0}），正在上传附件", "Submitted (#{0}). Uploading attachments", "反饋已提交（#{0}），正在上傳附件", "回饋已提交（#{0}），正在上傳附件"),
     RemoteText("最多 {0} 个字", "At most {0} characters", "最多 {0} 個字", "最多 {0} 個字"),
     RemoteText("已补充", "Note added", "已補充", "已補充"),
-    RemoteText("连不上工单服务，检查电视的网络后再试", "Can't reach the ticket service. Check the TV's network and try again", "連不上工單服務，檢查電視的網絡後再試", "連不上工單服務，檢查電視的網路後再試"),
-    RemoteText("有的处理结果没查到，检查电视的网络后再试", "Some results couldn't be checked. Check the TV's network and try again", "有的處理結果沒查到，檢查電視的網絡後再試", "有的處理結果沒查到，檢查電視的網路後再試"),
+    RemoteText("无法连接反馈服务，请检查电视的网络后重试", "Can't reach the feedback service. Check the TV's network and try again", "無法連接反饋服務，請檢查電視的網絡後重試", "無法連線到回饋服務，請檢查電視的網路後重試"),
+    RemoteText("部分处理结果查询失败，请检查电视的网络后重试", "Some results couldn't be checked. Check the TV's network and try again", "部分處理結果查詢失敗，請檢查電視的網絡後重試", "部分處理結果查詢失敗，請檢查電視的網路後重試"),
     RemoteText(
-        "新反馈要附上日志：问题刚发生过选「刚才的日志」，能再复现选「现场录制」",
-        "A new report needs a log: choose Recent log if it just happened, or Live recording if you can reproduce it",
-        "新反饋要附上日誌：問題剛發生過選「剛才的日誌」，能再重現選「現場錄製」",
-        "新回饋要附上日誌：問題剛發生過選「剛才的日誌」，能再重現選「現場錄製」",
+        "提交新反馈需要日志：问题刚发生过选「刚才的日志」，能重现选「记录日志」",
+        "A new report needs a log: choose Recent log if it just happened, or Record a log if you can reproduce it",
+        "提交新反饋需要日誌：問題剛發生過選「剛才的日誌」，能重現選「記錄日誌」",
+        "提交新回饋需要日誌：問題剛發生過選「剛才的日誌」，能重現選「記錄日誌」",
     ),
-    RemoteText("还在现场录制，先点「结束」", "Still recording. Tap “Stop” first", "還在現場錄製，先點「結束」", "還在現場錄製，先點「結束」"),
-    RemoteText("先写点什么，或者附上东西", "Write something or attach something first", "先寫點甚麼，或者附上東西", "先寫點什麼，或者附上東西"),
-    RemoteText("这张工单已经结束，不能再补充", "This ticket is closed and can't take more notes", "這張工單已經結束，不能再補充", "這張工單已經結束，不能再補充"),
-    RemoteText("提交太频繁，过一会儿再试", "Too many requests. Try again in a moment", "提交太頻繁，過一會兒再試", "提交太頻繁，過一會兒再試"),
-    RemoteText("工单服务出错了，稍后再试", "The ticket service ran into an error. Try again later", "工單服務出錯了，稍後再試", "工單服務出錯了，稍後再試"),
+    RemoteText("正在记录日志，请先点「结束」", "Still recording the log. Tap “Stop” first", "正在記錄日誌，請先點「結束」", "正在記錄日誌，請先點「結束」"),
+    RemoteText("请输入补充说明或添加附件", "Enter a note or add an attachment first", "請輸入補充說明或添加附件", "請輸入補充說明或加入附件"),
+    RemoteText("此反馈已关闭，无法继续补充", "This report is closed and can't take more notes", "此反饋已關閉，無法繼續補充", "此回饋已關閉，無法繼續補充"),
+    RemoteText("提交过于频繁，请稍后重试", "Too many requests. Try again in a moment", "提交過於頻繁，請稍後重試", "提交過於頻繁，請稍後重試"),
+    RemoteText("反馈服务出错，请稍后重试", "The feedback service ran into an error. Try again later", "反饋服務出錯，請稍後重試", "回饋服務出錯，請稍後重試"),
     RemoteText("这台电视暂时不能提交故障反馈", "This TV can't send bug reports for now", "這部電視暫時不能提交故障反饋", "這台電視暫時不能提交故障回饋"),
-    RemoteText("还有 {0} 张工单在处理中，处理完再提交新的", "{0} tickets are still open. Submit a new one after they're handled", "還有 {0} 張工單在處理中，處理完再提交新的", "還有 {0} 張工單在處理中，處理完再提交新的"),
-    RemoteText("附件太大或太多，去掉一些再试", "Attachments are too large or too many. Remove some and try again", "附件太大或太多，去掉一些再試", "附件太大或太多，去掉一些再試"),
-    RemoteText("工单服务不收这次的内容（{0}）", "The ticket service rejected this report ({0})", "工單服務不收這次的內容（{0}）", "工單服務不收這次的內容（{0}）"),
+    RemoteText("还有 {0} 条反馈正在处理，处理完成后才能提交新的", "{0} reports are still in progress. Submit a new one after they're handled", "還有 {0} 條反饋正在處理，處理完成後才能提交新的", "還有 {0} 條回饋正在處理，處理完成後才能提交新的"),
+    RemoteText("附件过大或过多，请减少后重试", "Attachments are too large or too many. Remove some and try again", "附件過大或過多，請減少後重試", "附件過大或過多，請減少後重試"),
+    RemoteText("无法提交反馈（{0}）", "The report wasn't accepted ({0})", "無法提交反饋（{0}）", "無法提交回饋（{0}）"),
     RemoteText("正在重新上传附件", "Uploading attachments again", "正在重新上傳附件", "正在重新上傳附件"),
-    RemoteText("这张工单没有要上传的附件", "This ticket has no attachments waiting to upload", "這張工單沒有要上傳的附件", "這張工單沒有要上傳的附件"),
-    RemoteText("这个测试包已经不在工单的回复里了", "This test build is no longer in the ticket's replies", "這個測試包已經不在工單的回覆裡了", "這個測試包已經不在工單的回覆裡了"),
+    RemoteText("此反馈没有待上传的附件", "This report has no attachments waiting to upload", "此反饋沒有待上傳的附件", "此回饋沒有待上傳的附件"),
+    RemoteText("反馈的回复中已没有这个测试包", "This test build is no longer in the report's replies", "反饋的回覆中已沒有這個測試包", "回饋的回覆中已沒有這個測試包"),
     RemoteText(
         "测试包已交给「应用更新」，在那里下载并安装",
         "The test build was handed to App update. Download and install it there",
@@ -1137,7 +1135,7 @@ internal fun feedbackTexts() = listOf(
         "測試包已交給「應用更新」，在那裡下載並安裝",
     ),
     // 「应用更新」卡片里的测试包 (见 RemoteAppUpdate.offer)
-    RemoteText("测试包（工单 #{0}）：{1}", "Test build (ticket #{0}): {1}", "測試包（工單 #{0}）：{1}", "測試包（工單 #{0}）：{1}"),
+    RemoteText("测试包（反馈 #{0}）：{1}", "Test build (report #{0}): {1}", "測試包（反饋 #{0}）：{1}", "測試包（回饋 #{0}）：{1}"),
     RemoteText("下载并安装测试包", "Download and install the test build", "下載並安裝測試包", "下載並安裝測試包"),
     RemoteText(
         "测试包已经不在了，回到「反馈」页再点一次「装到电视」",

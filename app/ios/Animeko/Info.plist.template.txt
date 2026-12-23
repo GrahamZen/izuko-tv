@@ -68,15 +68,15 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Izuko TV uses the camera to scan the QR code shown on another device, such as your TV, to import its settings.</string>
+	<string>Izuko TV uses the camera to scan a QR code to connect to your TV or import settings from another device.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Izuko TV saves an episode still to your photo library when you choose Save to Photos.</string>
+	<string>Izuko TV saves episode stills and video screenshots to your photo library when you choose to save them.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_izuko._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Izuko TV connects to devices on your local network, such as your TV, to import their settings.</string>
+	<string>Izuko TV uses your local network to find and control your TV, sync viewing data with it, and import settings from other devices.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

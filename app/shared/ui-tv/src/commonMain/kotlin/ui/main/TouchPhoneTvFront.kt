@@ -109,7 +109,8 @@ internal fun tvAwayText(state: TvAppState): String {
         state.bgRestricted -> stringResource(Lang.touch_phone_tv_away_cache_restricted)
         else -> stringResource(Lang.touch_phone_tv_away_cache)
     }
-    return main + cache
+    // 英文两句之间要空一格, 中文句号后不用
+    return if (cache.isNotEmpty() && main.endsWith('.')) "$main $cache" else main + cache
 }
 
 /**

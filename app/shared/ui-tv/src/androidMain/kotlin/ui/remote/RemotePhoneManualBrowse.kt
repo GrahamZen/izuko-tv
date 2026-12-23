@@ -155,7 +155,7 @@ internal object RemotePhoneManualBrowse {
             instance.source.createMedia(subject, channel, episode, sort)
         } catch (e: Exception) {
             logger.warn(e) { "Phone manual browse: createMedia failed for ${instance.mediaSourceId}" }
-            return result(false, tr("这一集打不开"))
+            return result(false, tr("无法打开这一集，请选择其他资源"))
         }
         val memory = if (fields["remember"] == "1") {
             ManualBrowseMemory(
@@ -214,7 +214,7 @@ internal object RemotePhoneManualBrowse {
                     scope.launch { webSessionManager.solve(e.request, interactive = true) }
                     result(false, tr("已在电视上打开验证页，请在电视上完成后重试"))
                 } else {
-                    result(false, tr("被数据源拦截了，请稍后重试"))
+                    result(false, tr("请求被数据源拦截，请稍后重试"))
                 }
             } catch (e: Exception) {
                 logger.warn(e) { "Phone manual browse request failed on ${instance.mediaSourceId}" }

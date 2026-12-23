@@ -52,6 +52,30 @@
     <string name="settings_tab_danmaku">伺服器區域</string>
     <string name="settings_tab_proxy">代理</string>
     <string name="settings_tab_bt">BitTorrent</string>
+    <string name="settings_pikpak_description">使用 PikPak 解析 BT 種子可以改善解析速度，需要訂閱 PikPak 會員。\n上方 anitorrent 設定對 PikPak 解析無效。</string>
+    <string name="settings_pikpak_enabled">啟用 PikPak</string>
+    <string name="settings_pikpak_username">用戶名</string>
+    <string name="settings_pikpak_username_placeholder">電郵 / 手機號碼</string>
+    <string name="settings_pikpak_password">密碼</string>
+    <string name="settings_pikpak_password_description">如果你使用 Google 登入，需先在 PikPak 帳戶設定裏設定密碼。</string>
+    <string name="settings_pikpak_password_hidden">••••••••</string>
+    <string name="settings_pikpak_drive_usage_title">網盤狀態</string>
+    <string name="settings_pikpak_drive_usage_value">剩餘 %1$s</string>
+    <string name="settings_pikpak_drive_usage_idle">點按測試</string>
+    <string name="settings_pikpak_drive_usage_signed_out">未登入</string>
+    <string name="settings_pikpak_drive_usage_failed">連接失敗：%1$s</string>
+    <string name="settings_pikpak_legacy_title">清理網盤上的舊緩存？</string>
+    <string name="settings_pikpak_legacy_message">網盤的 Animeko-Playing 裏有 %1$d 項舊版留下的內容。新版解析器可以按需取流、關閉即刪，不浪費網盤空間而且解析更快。</string>
+    <string name="settings_pikpak_legacy_delete">永久刪除</string>
+    <string name="settings_pikpak_legacy_keep">保留</string>
+    <string name="settings_pikpak_legacy_failed">刪除失敗：%1$s</string>
+    <string name="pikpak_not_enough_space_title">PikPak 網盤空間不足</string>
+    <string name="pikpak_not_enough_space_message">請清理網盤空間。</string>
+    <string name="pikpak_not_enough_space_ok">知道了</string>
+    <string name="settings_pikpak_recommend_title">同步調整數據源選擇器？</string>
+    <string name="settings_pikpak_recommend_message">PikPak 只處理 BT 資源。建議把「優先數據源類型」設為 BT，這樣預設選擇器才會實際用到 PikPak。</string>
+    <string name="settings_pikpak_recommend_apply">套用</string>
+    <string name="settings_pikpak_recommend_dismiss">跳過</string>
     <string name="settings_tab_cache">自動緩存</string>
     <string name="settings_tab_storage">儲存</string>
     <string name="settings_tab_settings_backup">設定備份</string>
@@ -319,6 +343,9 @@
     <string name="settings_app_light_up_mode_description">高亮已經看過的劇集，而不是將要看的劇集</string>
     <string name="settings_app_episode_images">劇集劇照</string>
     <string name="settings_app_episode_images_description">在選集列表中顯示來自 TMDB 的劇集劇照（僅部分番劇提供）</string>
+    <string name="settings_app_subject_title">條目標題</string>
+    <string name="settings_app_use_original_title">顯示原名</string>
+    <string name="settings_app_use_original_title_description">在條目列表和詳情頁優先顯示原名（通常為日文），而非中文名</string>
     <string name="settings_app_language">語言</string>
     <string name="settings_app_language_system">系統語言</string>
     <string name="settings_app_language_restart">重啟軟件生效</string>
@@ -420,6 +447,15 @@
     <string name="settings_storage_directory_not_exist">該目錄不存在</string>
     <string name="settings_storage_path_is_invalid">該路徑無效</string>
     <string name="settings_storage_directory_create_failed">無法建立目錄</string>
+    <string name="settings_storage_backup_title">備份</string>
+    <string name="settings_storage_backup_op_backup_title">複製應用程式設定到剪貼板</string>
+    <string name="settings_storage_backup_op_backup_description">複製所有應用程式設定到剪貼板，可以在重裝後透過下方的匯入來繼承所有設定項。\n注意：包含帳戶敏感資訊，請勿分享備份內容給他人。</string>
+    <string name="settings_storage_backup_op_backup_error">無法匯出應用程式設定，請在日誌查看錯誤資訊</string>
+    <string name="settings_storage_backup_op_restore">從剪貼板匯入應用程式設定</string>
+    <string name="settings_storage_backup_op_restore_description">匯入設定會覆蓋目前應用程式的所有設定。</string>
+    <string name="settings_storage_backup_op_restore_warning">這會覆蓋目前應用程式的所有設定，且無法復原，確認匯入嗎？</string>
+    <string name="settings_storage_backup_op_restore_error">剪貼板中內容無效或者不是設定備份內容</string>
+    <string name="settings_storage_backup_op_restore_succees">匯入設定成功</string>
 
     <!-- MediaSourceGroup -->
     <string name="settings_media_source_cancel_sort">取消排序</string>

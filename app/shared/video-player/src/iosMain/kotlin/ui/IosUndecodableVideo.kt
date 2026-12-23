@@ -71,7 +71,7 @@ internal object IosUndecodableVideo {
         val error = NSError.errorWithDomain(
             AVFoundationErrorDomain,
             AVErrorDecoderNotFound,
-            mapOf<Any?, Any?>(NSLocalizedDescriptionKey to "视频画面解不了, 只有声音"),
+            mapOf<Any?, Any?>(NSLocalizedDescriptionKey to "视频画面无法解码，只有声音"),
         )
         NSNotificationCenter.defaultCenter.postNotificationName(
             AVPlayerItemFailedToPlayToEndTimeNotification,

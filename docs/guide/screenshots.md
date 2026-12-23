@@ -6,11 +6,11 @@
 
 ## 探索页
 
-| <img src="../../.readme/images/features/tv-explore-hero.png" alt="探索页首屏" width="380"/> | <img src="../../.readme/images/features/tv-explore-backdrop.png" alt="在海报上按确认" width="380"/> |
+| <img src="../../.readme/images/features/tv-explore-hero.png" alt="探索页首屏" width="380"/> | <img src="../../.readme/images/features/tv-explore-backdrop.png" alt="在海报上按确定" width="380"/> |
 |:---:|:---:|
-| 首屏是热门动画轮播，下面是推荐 | 在海报上按确认，先显示背景大图和简介 |
+| 首屏是热门动画轮播，下面是推荐 | 在海报上按确定，先显示背景大图和简介 |
 | <img src="../../.readme/images/features/tv-explore-recommend.png" alt="推荐" width="380"/> | <img src="../../.readme/images/features/tv-explore-more.png" alt="更多推荐" width="380"/> |
-|未登录时的推荐区（停手后突出当前卡片） | 「因为你喜欢」推荐行末尾按确认，推荐更多相似的作品 |
+|未登录时的推荐区（停手后突出当前卡片） | 「因为你喜欢」推荐行末尾按确定，推荐更多相似的作品 |
 | <img src="../../.readme/images/features/tv-poster-wall.png" alt="海报墙" width="380"/> | <img src="../../.readme/images/features/tv-explore-ui-scale.png" alt="界面缩放调小" width="380"/> |
 | 海报墙 | 「界面缩放」调小后，一屏能放更多海报 |
 
@@ -22,9 +22,9 @@
 
 ## 搜索页
 
-| <img src="../../.readme/images/features/tv-search-results.png" alt="搜索结果" width="380"/> | <img src="../../.readme/images/features/tv-search-backdrop.png" alt="在搜索结果上按确认" width="380"/> |
+| <img src="../../.readme/images/features/tv-search-results.png" alt="搜索结果" width="380"/> | <img src="../../.readme/images/features/tv-search-backdrop.png" alt="在搜索结果上按确定" width="380"/> |
 |:---:|:---:|
-| 按关键词、标签、年份筛选 | 在结果上按确认，先看背景大图和简介 |
+| 按关键词、标签、年份筛选 | 在结果上按确定，先看背景大图和简介 |
 
 ## 详情页
 
@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec
 
 | <img src="../../.readme/images/features/tv_preview_channels.png" alt="主屏幕频道" width="380"/> | <img src="../../.readme/images/features/tv_screen_saver.png" alt="屏保" width="380"/> |
 |:---:|:---:|
-| 主屏幕上的「热门动画」频道和「继续观看」行，点卡片直达详情页（首次启动时按系统提示允许添加频道） | 屏保轮播在看和热门动画的剧照，按确认键进入详情页（在系统设置 → 屏保中选择 Izuko TV） |
+| 主屏幕上的「热门动画」频道和「继续观看」行，点卡片直达详情页（首次启动时按系统提示允许添加频道） | 屏保轮播在看和热门动画的剧照，按确定键进入详情页（在系统设置 → 屏保中选择 Izuko TV） |
 
 ## 平板
 

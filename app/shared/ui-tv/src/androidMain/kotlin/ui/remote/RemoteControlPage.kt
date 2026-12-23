@@ -1675,8 +1675,8 @@ private val SCRIPT = """
         // BT 服务没在运行、后台也起不来, 又有没下完的缓存时补一句: 这会儿下载是停着的 (见 TvRemoteControl.noticeState);
         // 系统限制了 Ani 后台运行的话, 服务连着也只能再下 1 分钟左右, 把原因说出来
         var cacheHalted = !n.cachePending ? '' : n.bgRestricted
-          ? T('电视系统限制了 Izuko 在后台运行，缓存离开 Izuko 约 1 分钟后就会停下，要等电视上打开 Izuko 才会继续。')
-          : T('缓存也要等电视上打开 Izuko 才会继续。');
+          ? T('电视系统限制了 Izuko 后台运行，离开 Izuko 约 1 分钟后 BT 下载会暂停，重新打开后继续。')
+          : T('电视上打开 Izuko 后，暂停的 BT 下载会继续。');
         if (n.away && n.frontOn && n.frontGranted) setTvState('away', T('电视当前没有显示 Izuko。搜索或点播时会自动打开 Izuko。') + cacheHalted, 'go');
         else if (n.away && n.frontOn) setTvState('away', T('电视当前没有显示 Izuko。完成一次授权后，就可以从手机打开 Izuko。') + cacheHalted, 'how');
         else if (n.away) setTvState('away', T('电视当前没有显示 Izuko。搜索和点播仍会发送到电视，打开 Izuko 后即可看到。') + cacheHalted, 'enable');
@@ -8738,7 +8738,7 @@ private val UPDATE_SCRIPT = """
     }
     // 故障工单回复里维护者给的测试包 (「反馈」页点「装到电视」交过来的)
     if (d.offer) {
-      h += '<p class="upd-line">' + T('测试包（工单 #{0}）：{1}', d.offer.issue, esc(d.offer.name)) + '</p>';
+      h += '<p class="upd-line">' + T('测试包（反馈 #{0}）：{1}', d.offer.issue, esc(d.offer.name)) + '</p>';
       if (!needPerm) {
         h += '<div class="row"><button type="button" class="primary" data-upd="offer"' + (busy ? ' disabled' : '') + '>' +
           T('下载并安装测试包') + '</button></div>';

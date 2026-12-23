@@ -66,7 +66,7 @@ internal object RemoteBangumiRoutes {
         val switch = BangumiRouteSwitch.entries.firstOrNull { it.id == key && it.isVisible(state) }
             ?: return reply(false, tr("没有这一项设置：{0}", key))
         return when (val outcome = decide(state, switch, on, fields["answer"].orEmpty())) {
-            Outcome.LastRoute -> reply(false, tr("至少要开一条线路：先打开别的线路再关掉这一条"))
+            Outcome.LastRoute -> reply(false, tr("至少保留一条线路：请先打开其他线路，再关闭这一条"))
             is Outcome.Ask -> reply(false, "", ask = describe(outcome.question))
             is Outcome.Save -> {
                 if (outcome.logout) {
@@ -236,9 +236,9 @@ internal val BANGUMI_ROUTES_SCRIPT = """
 /** 服务端回的那一句 (译文表见 [REMOTE_I18N_TABLE]); 卡片上的字由服务端按电视的语言给, 不走译文表. */
 internal fun bangumiRoutesTexts() = listOf(
     RemoteText(
-        "至少要开一条线路：先打开别的线路再关掉这一条",
+        "至少保留一条线路：请先打开其他线路，再关闭这一条",
         "At least one route must stay on. Turn on another route before turning this one off.",
-        "至少要開一條線路：先打開別的線路再關掉這一條",
-        "至少要開啟一條線路：先開啟別的線路再關閉這一條",
+        "至少保留一條線路：請先打開其他線路，再關閉這一條",
+        "至少保留一條線路：請先開啟其他線路，再關閉這一條",
     ),
 )
