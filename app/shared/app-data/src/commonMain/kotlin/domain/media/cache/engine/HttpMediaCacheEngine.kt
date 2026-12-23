@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -278,7 +277,7 @@ class HttpMediaCacheEngine(
                     downloader.getState(mediaCache.downloadId)?.let { addFilesOf(it) }
                 }
                 // 外接盘上的按全部记录算, 不只这次恢复出来的: 恢复时盘还没接上的记录是占位, 盘随后接上时它的文件也不能当成没人用
-                dao.getAll().first().filter { it.location != null }.forEach { addFilesOf(it) }
+                dao.listAll().filter { it.location != null }.forEach { addFilesOf(it) }
             }
             withContext(Dispatchers.IO_) {
                 // 只扫接着的盘: 没接上的盘上的缓存是占位, 它的文件这时也扫不到

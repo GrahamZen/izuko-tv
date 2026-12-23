@@ -22,6 +22,13 @@ interface HttpCacheDownloadStateDao {
     @Query("""SELECT * FROM http_cache_download_state""")
     fun getAll(): Flow<List<DownloadState>>
 
+    /**
+     * 此刻的全部记录. 只读一次的地方用它, 不用 `getAll().first()`: Room 的 Flow 开始收集时要先用一下数据库唯一的写位置,
+     * 几部缓存同时在写进度时要排队等; 这里只占读连接.
+     */
+    @Query("""SELECT * FROM http_cache_download_state""")
+    suspend fun listAll(): List<DownloadState>
+
     @Upsert
     suspend fun upsert(state: DownloadState)
 

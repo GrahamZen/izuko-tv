@@ -70,6 +70,7 @@ import me.him188.ani.app.data.persistent.database.withAniUpgradePolicy
 import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.persistent.database.SelfRatingTagsRepair
 import me.him188.ani.app.data.persistent.database.createDatabaseBuilder
+import me.him188.ani.app.data.persistent.database.forRoomQueries
 import me.him188.ani.app.data.persistent.database.databaseFile
 import me.him188.ani.app.data.repository.episode.EpisodeCollectionRepository
 import me.him188.ani.app.data.repository.episode.EpisodeSubjectRepository
@@ -1101,7 +1102,7 @@ private fun buildAniDatabase(context: Context, fileName: String): AniDatabase =
         // 旧版评分把标签列写成了纯文本, 那样的行一读就抛异常: 打开时修掉 (见 SelfRatingTagsRepair)
         .addCallback(SelfRatingTagsRepair)
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO_)
+        .setQueryCoroutineContext(Dispatchers.IO_.forRoomQueries())
         .build()
 
 /** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录、与电视同步的账本. */

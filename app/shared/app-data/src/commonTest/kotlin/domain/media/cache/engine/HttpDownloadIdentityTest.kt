@@ -229,6 +229,7 @@ class HttpDownloadIdentityTest {
         "test-storage",
         object : HttpCacheDownloadStateDao {
             override fun getAll() = flowOf(downloader.persisted.values.toList())
+            override suspend fun listAll() = downloader.persisted.values.toList()
             override suspend fun upsert(state: DownloadState) {
                 downloader.states[state.downloadId] = state
             }

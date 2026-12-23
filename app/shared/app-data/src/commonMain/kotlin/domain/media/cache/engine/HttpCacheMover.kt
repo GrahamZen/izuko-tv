@@ -10,7 +10,6 @@
 package me.him188.ani.app.domain.media.cache.engine
 
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
 import kotlinx.io.files.Path
@@ -48,7 +47,7 @@ internal class HttpCacheMover(
     private val saveDir: Path,
     private val locations: MediaCacheLocations,
 ) : MediaCacheEngineMover {
-    override suspend fun units(): List<MediaCacheMoveUnit> = dao.getAll().first().mapNotNull { state ->
+    override suspend fun units(): List<MediaCacheMoveUnit> = dao.listAll().mapNotNull { state ->
         val dir = httpCacheDirOf(saveDir, locations, state.location) ?: return@mapNotNull null
         val files = filesOf(state).map { Path(dir, it) }.filter { SystemFileSystem.exists(it) }
         if (files.isEmpty()) return@mapNotNull null

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -110,7 +111,8 @@ class MediaSourceResultListPresenter(
     includedMediaFlow: Flow<List<Media>>? = null,
 ) {
     val presentationFlow: Flow<List<MediaSourceResultPresentation>> = resultListFlow
-        .combine(preferredWebMediaSourceIdFlow) { list, preferredWebMediaSourceId ->
+        // 这一项从数据库来, 数据库忙时要等: 先按没有, 不拖住整份列表 (播放页要等它出了第一份才显示内容)
+        .combine(preferredWebMediaSourceIdFlow.onStart { emit(null) }.distinctUntilChanged()) { list, preferredWebMediaSourceId ->
             Pair(list, preferredWebMediaSourceId)
         }
         .flatMapLatest { (list, preferred) ->
