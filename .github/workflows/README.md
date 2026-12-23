@@ -4,6 +4,8 @@
 
 `pr-images.yml` 直接维护，拒绝 PR 在资源目录以外新增图片和视频，防止验证截图进入 git 历史。
 
+`check-endpoints.yml` 直接维护，每 6 小时检查一次清单分支上的 Bangumi 镜像与 GitHub 下载镜像，见 `docs/contributing/code/remote-files.md`。
+
 `codex-agent.yml` 直接维护。新 issue 的分类器会读取组织级 `Priority` 字段的选项，校验模型输出后填写空缺的优先级，保留已有值。P0–P3 labels 已过时，不参与分类。
 
 `OPENANI_BOT_TOKEN` 需要仓库 Issues 写权限和组织 Issue Fields 读权限（classic PAT 对应 `repo` 和 `read:org`）。机器人必须是组织成员，才能读取仅成员可见的 Priority 字段。
@@ -23,4 +25,5 @@
 ```shell
 uv run --with pyyaml python .github/workflows/test_issue_classification.py
 uv run --with pyyaml python .github/workflows/test_qa_review.py
+uv run --no-project python scripts/test_check_endpoints.py
 ```

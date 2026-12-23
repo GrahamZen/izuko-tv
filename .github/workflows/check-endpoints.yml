@@ -1,0 +1,43 @@
+# 每 6 小时检查清单分支 (lists) 上的 Bangumi 镜像与 GitHub 下载镜像: 正在用的镜像搬家就改清单推上去, 其余只开 issue.
+# 判断规则在 scripts/check_endpoints.py 开头. 手动跑可以只检查不改.
+name: check-endpoints
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: '改清单、开关 issue (不勾就只检查, 结果看运行摘要)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-endpoints
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'GrahamZen/izuko-tv'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APPLY: ${{ (github.event_name == 'schedule' || inputs.apply) && '--apply' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 scripts/test_check_endpoints.py
+
+      - name: Check
+        run: python3 scripts/check_endpoints.py $APPLY

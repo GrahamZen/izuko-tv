@@ -34,8 +34,38 @@ def ref_exists(ref: str) -> bool:
     return subprocess.run(["git", "rev-parse", "--verify", "-q", ref], cwd=ROOT, capture_output=True).returncode == 0
 
 
+def fetch_remote() -> bool:
+    """更新 origin/lists; 连不上或远端没有这个分支时为 False."""
+    refspec = f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}"
+    return subprocess.run(["git", "fetch", "-q", "origin", refspec], cwd=ROOT, capture_output=True).returncode == 0
+
+
+def sync() -> None:
+    """让本地 lists 跟上远端: 定时检查 (check_endpoints.py) 会直接往远端提交, 接着旧的改会把它的改动盖掉.
+    本地没有或落后就快进到远端; 本地有没推的提交就用本地的; 两边都有新提交时停下."""
+    if not fetch_remote():
+        print(f"取不到远端的 {BRANCH}, 用本地的", file=sys.stderr)
+        return
+    remote = git("rev-parse", f"refs/remotes/origin/{BRANCH}")
+    local = git("rev-parse", f"refs/heads/{BRANCH}") if ref_exists(f"refs/heads/{BRANCH}") else None
+
+    def contains(newer: str, older: str) -> bool:
+        return subprocess.run(["git", "merge-base", "--is-ancestor", older, newer], cwd=ROOT, capture_output=True).returncode == 0
+
+    if local is None or contains(remote, local):
+        git("update-ref", f"refs/heads/{BRANCH}", remote, *([local] if local else []))
+    elif not contains(local, remote):
+        raise SystemExit(f"本地 {BRANCH} 和远端都有对方没有的提交, 先把本地那几个挪到 origin/{BRANCH} 上再改")
+
+
+def file_name(path: str) -> str:
+    """路径里的文件名, 正反斜杠都认."""
+    return pathlib.PureWindowsPath(path).name
+
+
 def commit_files(files: dict, message: str) -> str:
-    """把 {文件名: 内容 (bytes)} 写进本地 lists 分支 (没有就建一条孤立分支) 提交一次, 别的文件原样留着, 不碰工作区. 没变化就不提交."""
+    """把 {文件名: 内容 (bytes)} 写进本地 lists 分支 (先跟上远端; 都没有就建一条孤立分支) 提交一次, 别的文件原样留着, 不碰工作区. 没变化就不提交."""
+    sync()
     parent = git("rev-parse", f"refs/heads/{BRANCH}") if ref_exists(f"refs/heads/{BRANCH}") else None
     entries = {}
     for line in (git("ls-tree", parent).splitlines() if parent else []):
@@ -93,13 +123,15 @@ def main() -> None:
         print(git("ls-tree", f"refs/heads/{BRANCH}") if ref_exists(f"refs/heads/{BRANCH}") else "还没有本地 lists 分支")
         return
     if a.cmd == "get":
-        out = pathlib.Path(a.out or pathlib.PurePosixPath(a.file).name)
+        sync()
+        out = pathlib.Path(a.out or file_name(a.file))
         out.write_bytes(subprocess.run(["git", "show", f"refs/heads/{BRANCH}:{a.file}"], cwd=ROOT, capture_output=True, check=True).stdout)
         print(f"写到了 {out}; 改完 put 它")
         return
+    sync()
     files = {}
     for f in a.files:
-        name = pathlib.PurePosixPath(f).name
+        name = file_name(f)
         if a.from_ref:
             files[name] = subprocess.run(["git", "show", f"{a.from_ref}:{f}"], cwd=ROOT, capture_output=True, check=True).stdout
         else:
