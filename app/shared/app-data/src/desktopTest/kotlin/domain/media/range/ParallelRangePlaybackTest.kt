@@ -43,6 +43,32 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlin.test.assertFailsWith
+import me.him188.ani.app.domain.media.DisguisedContainerException
+import me.him188.ani.app.domain.media.DisguisedContainers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
+import me.him188.ani.app.domain.episode.PlayerSession
+import me.him188.ani.app.domain.media.TestMediaList
+import me.him188.ani.app.domain.media.hls.HlsPlaybackPreparer
+import me.him188.ani.app.domain.media.hls.NoopHlsPlaybackPreparer
+import me.him188.ani.app.domain.media.player.data.MediaDataProvider
+import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
+import me.him188.ani.app.domain.media.resolver.MediaResolver
+import me.him188.ani.app.domain.mediasource.instance.GetMediaSourceInstancesUseCase
+import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
+import me.him188.ani.app.domain.settings.GetVideoScaffoldConfigUseCase
+import me.him188.ani.datasources.api.EpisodeSort
+import me.him188.ani.datasources.api.Media
+import org.koin.core.Koin
+import org.koin.dsl.module
+import org.openani.mediamp.source.MediaExtraFiles
+import org.openani.mediamp.test.TestMediampPlayer
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * iOS 上视频文件经本机代理播放: 播放器要的那一段由几条连接同时拉、按顺序送; 请求头照带, 提示不外发;
@@ -81,6 +107,86 @@ class ParallelRangePlaybackTest {
         } finally {
             connection.disconnect()
         }
+    }
+
+    @Test
+    fun `a transcoded file with the download hint is read over several connections too`() = runTest {
+        RangeOrigin(file).use { origin ->
+            val data = UriMediaData("${origin.baseUrl}/v/transcoded.mp4", mapOf("Cookie" to "c", PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER to "4"))
+            withContext(Dispatchers.Default) {
+                val result = assertNotNull(playback(DefaultHttpClientProvider(NoProxyProvider, backgroundScope)).prepare(data))
+                assertContentEquals(file, get(result.data.uri, null).third)
+                result.session?.close()
+            }
+            assertNull(playback(DefaultHttpClientProvider(NoProxyProvider, backgroundScope), enabled = false).prepare(data))
+        }
+    }
+
+    @Test
+    fun `an mkv named mp4 is reported once so that it can be resolved again`() = runTest {
+        val mkv = file.copyOf().also { byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()).copyInto(it) }
+        RangeOrigin(mkv).use { origin ->
+            val playback = playback(DefaultHttpClientProvider(NoProxyProvider, backgroundScope))
+            val data = hinted("${origin.baseUrl}/v/file.mp4")
+            withContext(Dispatchers.Default) {
+                assertFailsWith<DisguisedContainerException> { playback.prepare(data, Any(), "disguised-1") }
+                assertTrue("disguised-1" in DisguisedContainers)
+                // 没有转码流可换、又拿到原文件时照常交给播放器, 不来回绕
+                assertNotNull(playback.prepare(data, Any(), "disguised-1")).session?.close()
+            }
+        }
+    }
+
+    @Test
+    fun `the player session opens the transcoded stream when an mp4 turns out to be an mkv`() = runTest {
+        val mkv = file.copyOf().also { byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()).copyInto(it) }
+        RangeOrigin(mkv).use { origin ->
+            val original = hinted("${origin.baseUrl}/v/file.mp4")
+            var resolved = 0
+            val resolver = object : MediaResolver {
+                override fun supports(media: Media): Boolean = true
+                override suspend fun resolve(media: Media, episode: EpisodeMetadata): MediaDataProvider<*> {
+                    resolved++
+                    val data = if (media.mediaId in DisguisedContainers) UriMediaData("https://v.drive.test/low.mp4", emptyMap()) else original
+                    return object : MediaDataProvider<UriMediaData> {
+                        override val extraFiles = MediaExtraFiles.EMPTY
+                        override suspend fun open(scopeForCleanup: CoroutineScope): UriMediaData = data
+                    }
+                }
+            }
+            val koin = Koin()
+            koin.loadModules(
+                listOf(
+                    module {
+                        single<MediaResolver> { resolver }
+                        single { playback(DefaultHttpClientProvider(NoProxyProvider, backgroundScope)) }
+                        single<GetVideoScaffoldConfigUseCase> { GetVideoScaffoldConfigUseCase { flowOf(VideoScaffoldConfig.AllDisabled) } }
+                        single<GetMediaSourceInstancesUseCase> {
+                            object : GetMediaSourceInstancesUseCase {
+                                override fun invoke(): Flow<List<MediaSourceInstance>> = flowOf(emptyList())
+                            }
+                        }
+                        single<HlsPlaybackPreparer> { NoopHlsPlaybackPreparer }
+                    },
+                ),
+            )
+            val session = PlayerSession(TestMediampPlayer(StandardTestDispatcher(testScheduler)), koin, backgroundScope, mainDispatcher = EmptyCoroutineContext)
+            session.loadMedia(TestMediaList.first(), EpisodeMetadata(title = "EP1", ep = EpisodeSort(1), sort = EpisodeSort(1)))
+            assertEquals("https://v.drive.test/low.mp4", (session.player.mediaData.first() as UriMediaData).uri)
+            assertEquals(2, resolved)
+        }
+    }
+
+    @Test
+    fun `a real mp4 is played as is`() = runTest {
+        val mp4 = file.copyOf().also { "\u0000\u0000\u0000\u0018ftypisom".encodeToByteArray().copyInto(it) }
+        RangeOrigin(mp4).use { origin ->
+            withContext(Dispatchers.Default) {
+                val result = playback(DefaultHttpClientProvider(NoProxyProvider, backgroundScope)).prepare(hinted("${origin.baseUrl}/v/file.mp4"), Any(), "real-mp4")
+                assertNotNull(result).session?.close()
+            }
+        }
+        assertFalse("real-mp4" in DisguisedContainers)
     }
 
     @Test

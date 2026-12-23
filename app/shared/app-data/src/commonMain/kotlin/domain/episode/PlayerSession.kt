@@ -44,6 +44,7 @@ import me.him188.ani.app.domain.media.resolver.TorrentOpenProgress
 import me.him188.ani.app.domain.media.resolver.TorrentOpenProgressReporter
 import me.him188.ani.app.domain.media.resolver.UnsupportedMediaException
 import me.him188.ani.app.domain.media.selector.MediaSelector
+import me.him188.ani.app.domain.media.DisguisedContainerException
 import me.him188.ani.app.domain.media.range.ParallelRangePlayback
 import me.him188.ani.app.domain.mediasource.MediaSourceTags
 import me.him188.ani.app.domain.mediasource.instance.GetMediaSourceInstancesUseCase
@@ -240,7 +241,7 @@ class PlayerSession(
                 ),
             )
 
-            val data = try {
+            var data = try {
                 withContext(TorrentOpenProgressReporter { _torrentOpenProgress.value = it }) {
                     source.open(scopeForCleanup = backgroundScope) // may throw MediaSourceOpenException
                 }
@@ -266,7 +267,15 @@ class PlayerSession(
                 behind.close()
                 logger.info { "Handing over to ${media.mediaId} at ${startAt}ms" }
             }
-            val preparedData = (parallelRangePlayback?.prepare(data, player, media.mediaId)?.let { PreparedMediaData(it.data, it.session) } ?: prepareHlsPlaybackIfEnabled(
+            val proxied = try {
+                parallelRangePlayback?.prepare(data, player, media.mediaId)
+            } catch (e: DisguisedContainerException) {
+                // 名字写着 .mp4、里面是播放器放不了的 MKV: 已经记下, 重新解析一次拿转码流 (见 DisguisedContainers)
+                logger.info { "${media.mediaId}: ${e.message}, resolving again for a transcoded stream" }
+                data = mediaResolver.resolve(media, episodeInfo).open(scopeForCleanup = backgroundScope)
+                parallelRangePlayback?.prepare(data, player, media.mediaId)
+            }
+            val preparedData = (proxied?.let { PreparedMediaData(it.data, it.session) } ?: prepareHlsPlaybackIfEnabled(
                 data.forPlatformPlayer(),
                 media,
                 startPositionHintMillis = startAt.takeIf { it > 0L },

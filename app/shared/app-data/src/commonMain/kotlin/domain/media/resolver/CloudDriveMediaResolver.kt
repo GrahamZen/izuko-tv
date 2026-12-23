@@ -12,6 +12,8 @@ package me.him188.ani.app.domain.media.resolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.io.files.Path
+import me.him188.ani.app.domain.media.DisguisedContainers
+import me.him188.ani.app.domain.media.MediaAvFeatures
 import me.him188.ani.app.domain.media.isContainerUnplayableOnThisPlatform
 import me.him188.ani.app.domain.media.player.data.MediaDataProvider
 import me.him188.ani.app.domain.media.player.data.SystemFileMediaDataProvider
@@ -50,8 +52,10 @@ class CloudDriveMediaResolver(
         val shareRef = drive.placeholders.parseShareFile(uri)
         val fileId = if (shareRef == null) drive.placeholders.fileIdOf(uri) else null
         val target = fileId ?: shareRef?.key ?: throw UnsupportedMediaException(media)
-        // 这台设备放不了原文件的容器 (iOS 上的 mkv 等) 时先试转码流; 原名在标题末尾 (见 CloudDriveMediaSource)
-        val preferTranscoded = isContainerUnplayableOnThisPlatform(media.originalTitle)
+        // 这台设备放不了原文件的容器 (iOS 上的 mkv 等) 时先试转码流; 原名在标题末尾 (见 CloudDriveMediaSource), 名不副实的开播前认出来过 (见 DisguisedContainers)
+        val preferTranscoded = isContainerUnplayableOnThisPlatform(media.originalTitle) || media.mediaId in DisguisedContainers
+        // 只有杜比视界的转码后颜色是错的, 不放出来; 报不支持, 自动选的会换下一条
+        if (preferTranscoded && MediaAvFeatures.isDolbyVisionOnly(media)) throw UnsupportedMediaException(media)
         val playback = try {
             when {
                 fileId != null -> drive.resolvePlayback(fileId, preferTranscoded)

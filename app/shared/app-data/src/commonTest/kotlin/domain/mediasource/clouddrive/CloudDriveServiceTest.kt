@@ -202,7 +202,7 @@ class CloudDriveServiceTest {
         val playback = service.resolvePlayback("f1")
         assertEquals("""{"id":"f1"}""", body)
         assertEquals("https://v.drive.test/low", playback.url)
-        // 播放器照旧单连接读转码流, 也不存本机; 转码流是整个文件时缓存照档位的路数同时下几段
+        // 转码流不给播放器的分块提示, 也不存本机; 是整个文件时缓存 (与 iOS 的本机代理) 照档位的路数同时下几段
         assertNull(playback.headers[PlaybackRequestHints.PARALLEL_RANGE_HEADER])
         assertNull(playback.headers[PlaybackRequestHints.CACHE_KEY_HEADER])
         assertEquals(TestDrive.DEFAULT_CONNECTIONS.toString(), playback.headers[PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER])

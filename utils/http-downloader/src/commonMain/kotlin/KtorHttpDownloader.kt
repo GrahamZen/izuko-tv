@@ -20,6 +20,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.contentLength
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.readRemaining
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CancellationException
@@ -144,7 +145,7 @@ open class KtorHttpDownloader(
     override var sourceRefresher: DownloadSourceRefresher? = null
     private val sourceRecovery = ExpiredSourceRecovery(
         { sourceRefresher }, clock, ::getState, ::updateState,
-        probeTotalSize = { url, options -> probeRangeSupport(url, options)?.takeIf { it.second }?.first },
+        probeTotalSize = { url, options -> probeRangeSupport(url, options)?.takeIf { it.supported }?.totalSize },
         hls = HlsPlaylistReload(
             resolve = { url, options -> resolveM3u8MediaPlaylist(url, options) },
             segmentsOf = { state, resolved -> resolved.playlist.toSegments { Path(state.relativeSegmentCacheDir).resolve(it).toString() } },
@@ -925,10 +926,18 @@ open class KtorHttpDownloader(
         downloadId: DownloadId,
         url: String,
         options: DownloadOptions,
-    ): List<SegmentInfo> = segmentsOf(downloadId, url, probeRangeSupport(url, options))
+    ): List<SegmentInfo> {
+        val probe = probeRangeSupport(url, options)
+        val head = probe?.head
+        if (head != null && options.acceptHead?.invoke(head) == false) throw IOException("The first bytes of $downloadId were refused")
+        return segmentsOf(downloadId, url, probe)
+    }
+
+    /** 探一次范围得到的: 文件多大 (不知道为 -1), 支不支持范围, 开头几个字节 (有 [DownloadOptions.acceptHead] 时才读). */
+    private data class RangeProbe(val totalSize: Long, val supported: Boolean, val head: ByteArray?)
 
     /** 按探出来的范围支持 [rangeProbe] (大小, 支不支持; 探不出为 null) 分段. */
-    private suspend fun segmentsOf(downloadId: DownloadId, url: String, rangeProbe: Pair<Long, Boolean>?): List<SegmentInfo> {
+    private suspend fun segmentsOf(downloadId: DownloadId, url: String, rangeProbe: RangeProbe?): List<SegmentInfo> {
         val state = getState(downloadId) ?: error("Cache dir not found")
         val root = rootOf(state.location)
         val cacheDir = root.resolve(state.relativeSegmentCacheDir)
@@ -1011,6 +1020,7 @@ open class KtorHttpDownloader(
     /**
      * Attempt a small GET with Range=0-0 to detect whether partial content is supported
      * and to parse the total file size from 'Content-Range: bytes 0-0/<size>'.
+     * 有 [DownloadOptions.acceptHead] 时这一次要开头 [DownloadOptions.ACCEPT_HEAD_BYTES] 个字节, 一并读回来.
      *
      * 一次最多等 [RANGE_PROBE_TIMEOUT_MILLIS], 超时或出错再探, 共 [RANGE_PROBE_ATTEMPTS] 次: 建缓存在等它 (删这条缓存又在等建缓存),
      * 探不出来照样能整条下 (单段)。但单段只开一条连接: 网盘 CDN 按连接限速时整条下比分段慢上百倍, 也不能断点续传, 所以首包慢一次
@@ -1020,7 +1030,7 @@ open class KtorHttpDownloader(
     private suspend fun probeRangeSupport(
         url: String,
         options: DownloadOptions,
-    ): Pair<Long, Boolean>? {
+    ): RangeProbe? {
         repeat(RANGE_PROBE_ATTEMPTS) { attempt ->
             try {
                 return if (attempt == 0) probeRangeOnce(url, options, client) else onAnotherConnection { probeRangeOnce(url, options, it) }
@@ -1047,7 +1057,7 @@ open class KtorHttpDownloader(
         repeat(LATE_PROBE_ATTEMPTS) { attempt ->
             try {
                 val probe = onAnotherConnection { probeRangeOnce(state.url, options, it) }
-                if (probe == null || !probe.second) return state
+                if (probe == null || !probe.supported) return state
                 val segments = segmentsOf(state.downloadId, state.url, probe)
                 updateState(state.downloadId) { it.copy(segments = segments, totalSegments = segments.size) }
                 emitProgress(state.downloadId)
@@ -1072,26 +1082,29 @@ open class KtorHttpDownloader(
         return clients.useIfFree(otherwise = client, block)
     }
 
-    /** 探一次 (见 [probeRangeSupport]); 超时、连不上抛出, 服务器不给范围时回 null 或 (大小, false). */
-    private suspend fun probeRangeOnce(url: String, options: DownloadOptions, via: ScopedHttpClient): Pair<Long, Boolean>? {
+    /** 探一次 (见 [probeRangeSupport]); 超时、连不上抛出, 服务器不给范围时回 null 或说不支持. */
+    private suspend fun probeRangeOnce(url: String, options: DownloadOptions, via: ScopedHttpClient): RangeProbe? {
+        val headBytes = if (options.acceptHead != null) DownloadOptions.ACCEPT_HEAD_BYTES else 0
         val rangeOptions = options.copy(
-            headers = options.headers + ("Range" to "bytes=0-0"),
+            headers = options.headers + ("Range" to "bytes=0-${(headBytes - 1).coerceAtLeast(0)}"),
         )
         return run {
             httpGet(url, rangeOptions, requestTimeoutMillis = RANGE_PROBE_TIMEOUT_MILLIS, via) { statement ->
                 statement.execute { response ->
                     segmentRedirects.learn(url, url, response)
+                    // 只读要的这几个字节: 不认范围的服务器会回整个文件
+                    suspend fun head() = if (headBytes > 0) response.bodyAsChannel().readRemaining(headBytes.toLong()).readByteArray() else null
                     when (response.status.value) {
                         206 -> {
                             val contentRange =
                                 response.headers[io.ktor.http.HttpHeaders.ContentRange] ?: return@execute null
                             val totalSize = contentRange.substringAfter('/').toLongOrNull() ?: return@execute null
-                            totalSize to true // (size, range supported)
+                            RangeProbe(totalSize, supported = true, head())
                         }
 
                         200 -> {
                             val length = response.headers[io.ktor.http.HttpHeaders.ContentLength]?.toLongOrNull() ?: -1L
-                            length to false
+                            RangeProbe(length, supported = false, head())
                         }
 
                         else -> null

@@ -1074,7 +1074,7 @@ class CloudDriveService internal constructor(
 
     /**
      * 转码地址 [url] 的播放. 转码流是一个整的文件时 (不是 m3u8), 节点同样按连接限速: 缓存时照账号档位的路数同时下几段
-     * ([PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER]); 播放器照旧单连接读, 也不存本机 (内容与原文件不同, 不能用原文件的标识).
+     * ([PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER], iOS 播放时也认); 不存本机 (内容与原文件不同, 不能用原文件的标识).
      */
     private fun transcodedPlayback(url: String, subtitles: List<CloudDriveSubtitle>, account: CloudDriveAccount): CloudDrivePlayback {
         val connections = parallelConnectionsFor(account.tier)

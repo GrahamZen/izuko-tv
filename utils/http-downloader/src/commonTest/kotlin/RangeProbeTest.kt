@@ -133,6 +133,59 @@ class RangeProbeTest {
     }
 
     @Test
+    fun `the range probe also reads the first bytes when the caller wants to see them`() = runTest(dispatcher) {
+        val ranges = mutableListOf<String?>()
+        val heads = mutableListOf<Int>()
+        val downloader = downloader { request ->
+            ranges += request.headers[HttpHeaders.Range]
+            driveFile(request)
+        }
+        suspend fun create(id: String, accept: Boolean) = downloader.downloadWithId(
+            url = "https://dl.drive.test/file.mp4?auth_key=$id",
+            downloadId = DownloadId(id),
+            options = hinted.copy(
+                acceptHead = {
+                    heads += it.size
+                    accept
+                },
+            ),
+        )
+
+        // 不要的只探了那一次, 没有下
+        assertNull(create("refused", accept = false))
+        assertEquals(listOf<String?>("bytes=0-15"), ranges)
+        assertEquals(DownloadStatus.FAILED, assertNotNull(downloader.getState(DownloadId("refused"))).status)
+
+        ranges.clear()
+        assertEquals(2, assertNotNull(create("accepted", accept = true)).segments.size)
+        downloader.joinDownload(DownloadId("accepted"))
+        assertEquals(DownloadStatus.COMPLETED, assertNotNull(downloader.getState(DownloadId("accepted"))).status)
+        assertEquals(1, ranges.count { it == "bytes=0-15" })
+        assertEquals(3, ranges.size) // 探一次, 两段
+        assertEquals(listOf(16, 16), heads)
+    }
+
+    @Test
+    fun `a server without ranges only has the first bytes read`() = runTest(dispatcher) {
+        val heads = mutableListOf<Int>()
+        val downloader = downloader {
+            respond(ByteArray(FILE_SIZE.toInt()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "$FILE_SIZE"))
+        }
+        val state = downloader.downloadWithId(
+            url = "https://dl.drive.test/file.mp4?auth_key=whole",
+            downloadId = DownloadId("whole"),
+            options = hinted.copy(
+                acceptHead = {
+                    heads += it.size
+                    false
+                },
+            ),
+        )
+        assertNull(state)
+        assertEquals(listOf(16), heads)
+    }
+
+    @Test
     fun `a stalled range probe does not hold up the download`() = runTest(dispatcher) {
         val downloader = downloader { request ->
             if (request.headers[HttpHeaders.Range] == "bytes=0-0") awaitCancellation()

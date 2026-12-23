@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.media.cache.engine
 
+import me.him188.ani.app.domain.media.resolver.UnsupportedMediaException
 import me.him188.ani.utils.httpdownloader.DownloadRejection
 
 /**
@@ -20,5 +21,8 @@ class CacheCreateRejectedException(val rejection: DownloadRejection, message: St
 /** [e] 或它的原因里的那一种明确的拒绝 (见 [CacheCreateRejectedException]); 没有为 null */
 fun cacheCreateRejectionOf(e: Throwable?): DownloadRejection? =
     generateSequence(e) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull { (it as? CacheCreateRejectedException)?.rejection }
+
+/** [e] 或它的原因说这台设备放不了这种文件 (见 [UnsupportedMediaException], [CacheContainerCheck]) */
+fun isUnsupportedMedia(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(MAX_CAUSES).any { it is UnsupportedMediaException }
 
 private const val MAX_CAUSES = 8
