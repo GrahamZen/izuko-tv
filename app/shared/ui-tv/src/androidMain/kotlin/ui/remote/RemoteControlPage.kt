@@ -66,7 +66,7 @@ internal fun renderRemoteControlPage(
     """.trimIndent() + "\n" + "window.pageVersion = '" + pageVersion + "';\n" + "window.profileId = " + profileId + ";\n" + i18nScript + "\n" + LANG_SCRIPT + "\n" + THEME_HEAD_SCRIPT + "\n" + EMBED_HEAD_SCRIPT + "\n" + """
     </script>
     <style>
-    """.trimIndent() + "\n" + STYLE + "\n" + SHOT_STYLE + "\n" + FAIL_STYLE + "\n" + PERF_STYLE + "\n" + SOURCE_PROFILE_STYLE + "\n" + FEEDBACK_STYLE + "\n" + NOTICE_STYLE + "\n" + SOURCES_TAB_STYLE + "\n" + SETTINGS_RECENT_STYLE + "\n" + TOGETHER_STYLE + "\n" + EMBED_STYLE + "\n" + themeCss + """
+    """.trimIndent() + "\n" + STYLE + "\n" + SHOT_STYLE + "\n" + FAIL_STYLE + "\n" + DANMAKU_RULES_STYLE + "\n" + PERF_STYLE + "\n" + SOURCE_PROFILE_STYLE + "\n" + FEEDBACK_STYLE + "\n" + NOTICE_STYLE + "\n" + SOURCES_TAB_STYLE + "\n" + SETTINGS_RECENT_STYLE + "\n" + TOGETHER_STYLE + "\n" + EMBED_STYLE + "\n" + themeCss + """
     </style>
     </head>
     <body>
@@ -137,12 +137,14 @@ internal fun renderRemoteControlPage(
     <div class="set-group" data-group="play" hidden>
     <h2 class="set-group-h">播放与弹幕</h2>
     <div id="set-forms-play"></div>
+    <div id="set-dmrules"></div>
     <div id="set-dmservers"></div>
     </div>
     """.trimIndent() + "\n" + SUBSCRIBE_SET_GROUP + "\n" + """
     <div class="set-group" data-group="network" hidden>
     <h2 class="set-group-h">网络</h2>
     <div id="set-forms-network"></div>
+    <div id="set-bangumi"></div>
     </div>
     <div class="set-group" data-group="device" hidden>
     <h2 class="set-group-h">这台手机</h2>
@@ -199,7 +201,7 @@ internal fun renderRemoteControlPage(
     </nav>
     <script>
     var INITIAL_TAB = '$initialTab';
-    """.trimIndent() + "\n" + SCRIPT + "\n" + REQUEST_SCRIPT + "\n" + CONTROL_SCRIPT + "\n" + DANMAKU_SCRIPT + "\n" + DANMAKU_EXTRAS_SCRIPT + "\n" + REVIEW_SCRIPT + "\n" + CACHE_SCRIPT + "\n" + CACHE_LIST_SCRIPT + "\n" + SOURCES_SCRIPT + "\n" + SOURCES_TAB_SCRIPT + "\n" + SOURCE_PROFILE_SCRIPT + "\n" + SUBS_SCRIPT + "\n" + CLOUD_DRIVE_SCRIPT + "\n" + SETTINGS_SCRIPT + "\n" + SETTINGS_EXTRAS_SCRIPT + "\n" + SETTINGS_RECENT_SCRIPT + "\n" + DEVICE_MIGRATION_SCRIPT + "\n" +LOOK_SCRIPT + "\n" + LOGS_SCRIPT + "\n" + PERF_SCRIPT + "\n" + PROFILES_SCRIPT + "\n" + ACCOUNT_SCRIPT + "\n" + HISTORY_SCRIPT + "\n" + HELP_SCRIPT + "\n" + NOTICE_SCRIPT + "\n" + PICK_SCRIPT + "\n" + UPDATE_SCRIPT + "\n" + SHARES_SCRIPT + "\n" + DRIVE_SCRIPT + "\n" + SHOT_SCRIPT + "\n" + MIRROR_SCRIPT + "\n" + FAIL_SCRIPT + "\n" + FEEDBACK_SCRIPT + "\n" + TOGETHER_SCRIPT + "\n" + SUBSCRIBE_SETTINGS_SCRIPT + "\n" + """
+    """.trimIndent() + "\n" + SCRIPT + "\n" + REQUEST_SCRIPT + "\n" + CONTROL_SCRIPT + "\n" + DANMAKU_SCRIPT + "\n" + DANMAKU_EXTRAS_SCRIPT + "\n" + REVIEW_SCRIPT + "\n" + CACHE_SCRIPT + "\n" + CACHE_LIST_SCRIPT + "\n" + SOURCES_SCRIPT + "\n" + SOURCES_TAB_SCRIPT + "\n" + SOURCE_PROFILE_SCRIPT + "\n" + SUBS_SCRIPT + "\n" + CLOUD_DRIVE_SCRIPT + "\n" + SETTINGS_SCRIPT + "\n" + BANGUMI_ROUTES_SCRIPT + "\n" + DANMAKU_RULES_SCRIPT + "\n" + SETTINGS_EXTRAS_SCRIPT + "\n" + SETTINGS_RECENT_SCRIPT + "\n" + DEVICE_MIGRATION_SCRIPT + "\n" +LOOK_SCRIPT + "\n" + LOGS_SCRIPT + "\n" + PERF_SCRIPT + "\n" + PROFILES_SCRIPT + "\n" + ACCOUNT_SCRIPT + "\n" + HISTORY_SCRIPT + "\n" + HELP_SCRIPT + "\n" + NOTICE_SCRIPT + "\n" + PICK_SCRIPT + "\n" + UPDATE_SCRIPT + "\n" + SHARES_SCRIPT + "\n" + DRIVE_SCRIPT + "\n" + SHOT_SCRIPT + "\n" + MIRROR_SCRIPT + "\n" + FAIL_SCRIPT + "\n" + FEEDBACK_SCRIPT + "\n" + TOGETHER_SCRIPT + "\n" + SUBSCRIBE_SETTINGS_SCRIPT + "\n" + """
     </script>
     </body>
     </html>
@@ -827,7 +829,7 @@ button.cd-v svg { flex: none; width: 16px; height: 16px; fill: var(--mute); }
 .login-steps { margin: 12px 0 4px; padding-left: 1.4em; font-size: 15px; line-height: 1.6; }
 .login-steps li + li { margin-top: 8px; }
 .login-steps .risk { display: block; margin-top: 4px; color: var(--err); }
-/* 设置里「已登录改用镜像」的询问 (bgmAsk): 说明两段 (第二段是风险, 红字), 三个选择竖排 —— 一行放不下 */
+/* 改 Bangumi 线路前的询问 (见 BANGUMI_ROUTES_SCRIPT 的 ask): 说明分段, 几个选择竖排 —— 一行放不下 */
 .dlg-p { margin: 12px 0 0; font-size: 15px; line-height: 1.6; }
 .dlg-p.risk { color: var(--err); }
 .dlg-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
@@ -1687,9 +1689,10 @@ private val SCRIPT = """
         if (n.user && window.profileId && n.user !== window.profileId) {
           if (window.reloadForUser) window.reloadForUser(); else location.reload();
         }
-        // Bangumi 的线路变了 (电视上改了连接方式、自动改成用镜像、或刚在网页上改的): 账号卡片按新状态重读
+        // Bangumi 的线路变了 (电视上改了连接方式、自动改成用镜像、或刚在网页上改的): 账号卡片与线路卡片按新状态重读
         if (n.bgm !== lastBgm) {
           if (lastBgm !== null && window.loadAccount) window.loadAccount();
+          if (lastBgm !== null && window.loadBangumiRoutes) window.loadBangumiRoutes();
           lastBgm = n.bgm;
         }
       })
@@ -6486,6 +6489,8 @@ private val SETTINGS_SCRIPT = """
   });
   function load() {
     window.getJson('api/settings').then(render).catch(failRead);
+    if (window.loadBangumiRoutes) window.loadBangumiRoutes();
+    if (window.loadDanmakuRules) window.loadDanmakuRules();
   }
   window.loadSettings = load;
   function render(d) {
@@ -6498,7 +6503,8 @@ private val SETTINGS_SCRIPT = """
   // ---------------- 清单里的表单 (见 RemoteSettingsForms) ----------------
   function renderForms(list) {
     var by = { play: [], network: [], bt: [] };
-    (list || []).forEach(function (f) { (by[f.page] || by.play).push(f); });
+    // 加弹幕屏蔽规则的那张画在「弹幕屏蔽词」卡片里 (见 DANMAKU_RULES_SCRIPT)
+    (list || []).forEach(function (f) { if (f.key !== '${RemoteDanmakuRules.ADD_FORM}') (by[f.page] || by.play).push(f); });
     formBoxes.play.innerHTML = by.play.map(function (f) { return formCard(f, false); }).join('');
     formBoxes.network.innerHTML = by.network.map(function (f) { return formCard(f, false); }).join('');
     var open = {};
@@ -6525,10 +6531,16 @@ private val SETTINGS_SCRIPT = """
           (x.url ? ' inputmode="url"' : '') + ph + ' value="' + esc(x.value || '') + '">';
     return '<label class="f">' + (x.label ? '<span>' + esc(x.label) + '</span>' : '') + input + '</label>';
   }
+  // 跟着表单的单选 (代理方式): 点了就生效, 不用按保存
+  function formChoice(c) {
+    return c ? '<div class="form-choice"><label class="f"><span>' + esc(c.label) + '</span></label><div class="pills">' + c.options.map(function (o) {
+      return '<label><input type="radio" name="form-choice" data-fchoice value="' + esc(o.value) + '"' + (o.value === c.value ? ' checked' : '') + '><span>' + esc(o.label) + '</span></label>';
+    }).join('') + '</div></div>' : '';
+  }
   // bare: 放在 BT 页收起的那一行里, 表单不再自成卡片, 标题已在那一行上
   function formCard(f, bare) {
     return '<form' + (bare ? '' : ' class="card set-card"') + ' data-form="' + esc(f.key) + '">' +
-      (bare ? '' : '<div class="set-title">' + esc(f.title) + '</div>') + hint(f.description) +
+      (bare ? '' : '<div class="set-title">' + esc(f.title) + '</div>') + hint(f.description) + formChoice(f.choice) +
       (f.fields || []).map(formField).join('') + hint(f.status, 'form-status') +
       '<div class="row">' + (f.actions || []).map(function (a) {
         return '<button type="button" class="ghost" data-faction="' + esc(a.key) + '">' + esc(a.label) + '</button>';
@@ -6567,6 +6579,8 @@ private val SETTINGS_SCRIPT = """
         if (!r.ok) { formResult(f.querySelector('.form-out'), r); return; }
         if (r.message) toast(r.message);
         replaceCard(f, r.card);
+        // 自建镜像的地址存下或清空: 线路卡片里多出或去掉那一条
+        if (box === formBoxes.network && window.loadBangumiRoutes) window.loadBangumiRoutes();
       }).catch(function () { b.disabled = false; fail(); });
     });
     box.addEventListener('click', function (e) {
@@ -6584,6 +6598,18 @@ private val SETTINGS_SCRIPT = """
       }).catch(function () { b.disabled = false; out.innerHTML = ''; fail(); });
     });
   }
+  // 只重画单选那一排: 别冲掉正在填的输入框. 没回应时退回原来选着的
+  document.addEventListener('change', function (e) {
+    var i = e.target;
+    if (!i.hasAttribute || !i.hasAttribute('data-fchoice')) return;
+    var f = i.form, row = i.closest('.form-choice'), all = [].slice.call(row.querySelectorAll('input'));
+    all.forEach(function (x) { x.disabled = true; });
+    post('api/settings/form/choose', { form: f.getAttribute('data-form'), value: i.value }).then(function (r) {
+      if (r.message) toast(r.message);
+      if (r.card) row.outerHTML = formChoice(r.card.choice);
+      else all.forEach(function (x) { x.disabled = false; x.checked = x.defaultChecked; });
+    }).catch(function () { all.forEach(function (x) { x.disabled = false; x.checked = x.defaultChecked; }); fail(); });
+  });
   bindForms(formBoxes.play);
   bindForms(formBoxes.network);
   bindForms(formBoxes.bt);

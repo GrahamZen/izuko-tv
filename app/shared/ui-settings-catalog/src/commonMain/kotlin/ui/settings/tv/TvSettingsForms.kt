@@ -45,7 +45,10 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_any
 import me.him188.ani.app.ui.lang.settings_media_excluded_alliance_none
 import me.him188.ani.app.ui.lang.settings_network_proxy_address
+import me.him188.ani.app.ui.lang.settings_network_proxy_custom
+import me.him188.ani.app.ui.lang.settings_network_proxy_disabled
 import me.him188.ani.app.ui.lang.settings_network_proxy_password
+import me.him188.ani.app.ui.lang.settings_network_proxy_system
 import me.him188.ani.app.ui.lang.settings_network_proxy_test_failed
 import me.him188.ani.app.ui.lang.settings_network_proxy_username
 import me.him188.ani.app.ui.lang.settings_pikpak_password
@@ -99,6 +102,7 @@ import me.him188.ani.app.ui.lang.tv_settings_form_trackers_no_urls
 import me.him188.ani.app.ui.lang.tv_settings_form_trackers_refresh
 import me.him188.ani.app.ui.lang.tv_settings_form_trackers_total
 import me.him188.ani.app.ui.lang.tv_settings_milliseconds
+import me.him188.ani.app.ui.lang.tv_settings_proxy_mode
 import me.him188.ani.app.ui.lang.tv_settings_proxy_test
 import me.him188.ani.app.ui.lang.tv_settings_proxy_test_all_ok
 import me.him188.ani.app.ui.lang.tv_settings_proxy_test_some_failed
@@ -148,6 +152,30 @@ internal object TvSettingsForms {
         },
         save = { v -> saveProxy(v["url"].orEmpty().trim(), v["username"].orEmpty().trim(), v["password"].orEmpty()) },
         actions = listOf(TvFormAction("test", Lang.tv_settings_proxy_test) { testConnections() }),
+        choice = TvFormChoice(
+            label = tvText(Lang.tv_settings_proxy_mode),
+            options = { proxyModes(repository.proxySettings.flow.first().toUIConfig()).map { it.name to proxyModeLabel(it) } },
+            current = { repository.proxySettings.flow.first().toUIConfig().mode.name },
+            select = { value ->
+                repository.proxySettings.update { toUIConfig().copy(mode = ProxyUIMode.valueOf(value)).toDataSettings() }
+                tvFormOk(tvText(Lang.tv_settings_form_saved))
+            },
+        ),
+    )
+
+    /** 能选的代理方式: 地址空着时没有「自定义」 (出厂的地址是 `ProxyConfig` 的默认值, 不是空的). 选别的不清地址, 再选回来接着用. */
+    fun proxyModes(config: ProxyUIConfig?): List<ProxyUIMode> = buildList {
+        add(ProxyUIMode.DISABLED)
+        add(ProxyUIMode.SYSTEM)
+        if (config != null && (config.manualUrl.isNotBlank() || config.mode == ProxyUIMode.CUSTOM)) add(ProxyUIMode.CUSTOM)
+    }
+
+    fun proxyModeLabel(mode: ProxyUIMode): TvText = tvText(
+        when (mode) {
+            ProxyUIMode.DISABLED -> Lang.settings_network_proxy_disabled
+            ProxyUIMode.SYSTEM -> Lang.settings_network_proxy_system
+            ProxyUIMode.CUSTOM -> Lang.settings_network_proxy_custom
+        },
     )
 
     private suspend fun saveProxy(url: String, username: String, password: String): TvFormResult {
@@ -268,7 +296,7 @@ internal object TvSettingsForms {
         },
     )
 
-    private suspend fun bangumiLoggedIn(): Boolean = GlobalKoin.get<TokenRepository>().session.first() is AccessTokenSession
+    internal suspend fun bangumiLoggedIn(): Boolean = GlobalKoin.get<TokenRepository>().session.first() is AccessTokenSession
 
     // ---- 播放器 ----
 

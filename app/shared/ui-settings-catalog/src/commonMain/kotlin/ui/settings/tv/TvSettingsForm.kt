@@ -19,7 +19,8 @@ import org.jetbrains.compose.resources.StringResource
  * - Web 控制台: 按它画一张卡片 (见 ui-tv 的 RemoteSettingsForms).
  *
  * 加一项要打字的设置 = 写一张表单, 用 [TvSettingsItemsBuilder.form] 挂进清单. 表单只装要打字的: 同一组里的开关与单选
- * (如代理方式、Bangumi 各条线路) 仍是清单里的原生行, 在电视与触屏页上直接改.
+ * 仍是清单里的原生行, 在电视与触屏页上直接改. 要在手机上当场改的, 控制台另外画: 跟着一张表单的单选写成 [TvSettingsForm.choice] (代理方式),
+ * Bangumi 各条线路与弹幕屏蔽规则各有一张卡片 (ui-tv 的 RemoteBangumiRoutes、RemoteDanmakuRules).
  *
  * 读写都在调用方的协程里跑 (电视与触屏页在界面协程, 控制台在请求线程), 读写本身挂起; 出错 (格式不对) 时整次不存, [TvFormResult] 说哪里不对.
  */
@@ -37,6 +38,8 @@ class TvSettingsForm(
     val status: (suspend () -> TvText?)? = null,
     /** 「保存」旁边的按钮 (如测试连接、立即更新), 都按存好的值做. */
     val actions: List<TvFormAction> = emptyList(),
+    /** 跟着这张表单的单选, 只有控制台画 (见 [TvFormChoice]). */
+    val choice: TvFormChoice? = null,
     /** 这台设备上有没有这一项 (如 PikPak 只在有它的平台): 没有时三处都不列. */
     val available: () -> Boolean = { true },
 )
@@ -66,6 +69,17 @@ class TvFormData(val values: Map<String, String>, val secretsSet: Set<String> = 
 
 /** 表单上「保存」旁边的一颗按钮. [key] 是控制台接口里认它的名字. */
 class TvFormAction(val key: String, val label: StringResource, val run: suspend () -> TvFormResult)
+
+/**
+ * 跟着一张表单的单选 (如代理方式: 用不用填好的地址). 控制台画在输入框上面, 点了就生效, 不用按保存; 电视与触屏页上它是清单里自己的一行.
+ * [options] 是此刻能选的 (值与名字), [current] 是选着的那个值, [select] 改成 [options] 里的一个.
+ */
+class TvFormChoice(
+    val label: TvText,
+    val options: suspend () -> List<Pair<String, TvText>>,
+    val current: suspend () -> String,
+    val select: suspend (String) -> TvFormResult,
+)
 
 /** 存或按了按钮的结果: [message] 给人看的一句; [details] 是一条条明细 (如测试连接各服务的结果). */
 @Immutable

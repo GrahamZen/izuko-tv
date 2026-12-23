@@ -38,6 +38,7 @@ import me.him188.ani.utils.logging.logger
  * - `api/settings` 的 `forms`: 各张卡片 ([describe]), `page` 说放在哪 (设置的「播放与弹幕」「网络」组, 或数据源标签的 BT 页).
  * - `POST api/settings/form/save` (`form` = 表单的 key, 其余是各输入框; 密码框留空 = 不改): 存.
  * - `POST api/settings/form/action` (`form`, `action`): 按卡片上的按钮 (测试连接、立即更新).
+ * - `POST api/settings/form/choose` (`form`, `value`): 选卡片上的单选 (代理方式, 见 [TvFormChoice][me.him188.ani.app.ui.settings.tv.TvFormChoice]).
  *
  * 存与按钮都回这张卡片现在的样子 (`card`), 网页只重画这一张; 字按电视的语言给, 不走网页的译文表.
  */
@@ -61,6 +62,7 @@ internal object RemoteSettingsForms {
         return when (request.path) {
             "api/settings/form/save" -> runBlocking { save(fields) }
             "api/settings/form/action" -> runBlocking { action(fields) }
+            "api/settings/form/choose" -> runBlocking { choose(fields) }
             else -> null
         }
     }
@@ -82,6 +84,16 @@ internal object RemoteSettingsForms {
         return reply(result, item)
     }
 
+    private suspend fun choose(fields: Map<String, String>): JsonObject {
+        val key = fields["form"].orEmpty()
+        val value = fields["value"].orEmpty()
+        val item = items.firstOrNull { it.form.key == key } ?: return unknown(key)
+        val choice = item.form.choice?.takeIf { c -> c.options().any { it.first == value } } ?: return unknown("$key/$value")
+        val result = choice.select(value)
+        logger.info { "Remote control chose $value in form $key: ok=${result.ok}" }
+        return reply(result, item)
+    }
+
     /** 一张卡片: 输入框带着现在的值 (密码不给, 存过的写「已设置，留空则不改」). */
     private suspend fun card(item: TvSettingItem.Form): JsonObject {
         val form = item.form
@@ -98,11 +110,27 @@ internal object RemoteSettingsForms {
             Triple(field, label, placeholder)
         }
         val actions = form.actions.map { it.key to getStringOffMain(it.label) }
+        val choice = form.choice?.let { c ->
+            val label = resolveTvText(c.label)
+            val current = c.current()
+            val options = c.options().map { (value, name) -> value to resolveTvText(name) }
+            buildJsonObject {
+                put("label", label)
+                put("value", current)
+                putJsonArray("options") {
+                    for ((value, name) in options) addJsonObject {
+                        put("value", value)
+                        put("label", name)
+                    }
+                }
+            }
+        }
         return buildJsonObject {
             put("key", form.key)
             put("page", form.page.id)
             put("title", title)
             description?.let { put("description", it) }
+            choice?.let { put("choice", it) }
             putJsonArray("fields") {
                 for ((field, label, placeholder) in fields) addJsonObject {
                     put("id", field.id)

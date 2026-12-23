@@ -49,7 +49,7 @@ fun subscribeDownloadModeDescription(mode: DownloadMode): StringResource = when 
     DownloadMode.AUTO -> Lang.settings_subscribe_mode_auto_desc
 }
 
-/** 「新集通知时间」一档的字: 下载完成后 / 开始下载时 (设置页、控制台、引导共用) */
+/** 「新集通知时间」一档的字: 下载完成后 / 开始下载时 (设置页、引导共用) */
 fun subscribeNoticeTimingLabel(timing: NewEpisodeNoticeTiming): StringResource = when (timing) {
     NewEpisodeNoticeTiming.DOWNLOADED -> Lang.settings_subscribe_new_episode_notice_downloaded
     NewEpisodeNoticeTiming.DOWNLOAD_STARTED -> Lang.settings_subscribe_new_episode_notice_started
@@ -61,7 +61,7 @@ fun subscribeNoticeTimingDescription(timing: NewEpisodeNoticeTiming): StringReso
     NewEpisodeNoticeTiming.DOWNLOAD_STARTED -> Lang.settings_subscribe_new_episode_notice_started_desc
 }
 
-/** 「不下载作品的新集通知」一档的字: 找到资源后 / 播出后 (设置页、控制台、引导共用) */
+/** 「不下载作品的新集通知」一档的字: 找到资源后 / 播出后 (设置页、引导共用) */
 fun subscribeNoDownloadNoticeLabel(notice: NoDownloadNotice): StringResource = when (notice) {
     NoDownloadNotice.FOUND -> Lang.settings_subscribe_no_download_notice_found
     NoDownloadNotice.AIRED -> Lang.settings_subscribe_no_download_notice_aired
