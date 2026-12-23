@@ -434,7 +434,7 @@ h1{font-size:24px;margin:0 0 12px}p{margin:8px 0;opacity:.85}a{font-weight:600}<
      * 退出登录 (网页上先确认): 同 App 设置里的「退出登录」—— [UserRepository.clearSelfInfo] 清掉本地用户信息, 并连会话一起清.
      * 顺带放弃正在等的登录.
      */
-    private fun logout(): JsonObject {
+    internal fun logout(): JsonObject {
         cancelLogin()
         runBlocking { withTimeoutOrNull(OP_TIMEOUT) { userRepository.clearSelfInfo() } }
             ?: return result(false, tr("退出登录超时，请重试"))

@@ -300,7 +300,7 @@
 - 「BT 下载停滞时限」（`subscribeBtStallItem`，在 `TvSettingsEntriesSubscribeBtStall.kt`）：订阅下的 BT 多久没有进度判为停滞（说明写应用挑的找替换、换上以前接着下，你挑的只提醒），几档照领域层的 `SUBSCRIPTION_BT_STALL_HOURS`（1、2、6、12、24 小时，字分单复数）加「不限」（存成 null，下面一句说明）；行尾写选着的那档，存着的不在几档里时选中默认的 2 小时（领域层也照它判）。整机一份，存在订阅设置里（`SubscriptionSettings.btStallHours`）。
 - 「导入收藏」：开[导入收藏](#导入收藏)的列表。
 
-各项各档的字在 `SubscribeTexts.kt`，引导与 Web 控制台的订阅设置（`RemoteSubscribeSettings`，同一份设置、同样的先后：两类各一个二选一的下拉框，下面写选着那档的后果；「断更等待时间」一张卡里 BT、网盘、在线各一个下拉框（`api/subscribe-settings/late-wait`），选「按以往的更新速度」的那一类下面写它的意思；「BT 下载停滞时限」一个下拉框（`api/subscribe-settings/bt-stall`），选「不限」时下面写它的意思；控制台设置列表里这一组写「默认设置、收藏联动与版本偏好」）共用。
+各项各档的字在 `SubscribeTexts.kt`，引导与 Web 控制台的订阅设置（`RemoteSubscribeSettings`，同一份设置，只列两类各一个二选一的下拉框（下面写选着那档的后果）与版本偏好的两套字幕语言、关键词；两种通知时间的接口留给测试脚本，网页上不列；控制台设置列表里这一组写「默认设置与版本偏好」）共用。
 
 ## 引导
 

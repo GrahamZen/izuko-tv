@@ -34,7 +34,7 @@ import org.jetbrains.compose.resources.StringResource
 /*
  * 设置「订阅」里的「断更等待时间」(产品设计 §15 S2、T10; 整机一份, 见 SubscriptionSettings.lateWait): 用的那一路过了播出时刻加这个时间还没有这一集,
  * 算断更 (J4). BT、网盘、在线各一档: 几个小时数 ([SUBSCRIPTION_LATE_WAIT_HOURS]) 或「按以往的更新速度」(null).
- * 电视、触屏的设置页照这一组画: 一行点进去, BT、网盘、在线各一行单选; Web 控制台的卡片读写同一份 (见 ui-tv RemoteSubscribeSettings).
+ * 电视、触屏的设置页照这一组画: 一行点进去, BT、网盘、在线各一行单选; Web 控制台不列.
  */
 
 /** 「断更等待时间」里一类的一档: [hours] 小时; null = 按以往的更新速度 */
