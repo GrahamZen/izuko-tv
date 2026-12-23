@@ -234,6 +234,8 @@ private class DelayedHttpCacheEngine(
 private object FakeHttpCacheDownloadStateDao : HttpCacheDownloadStateDao {
     override fun getAll(): Flow<List<DownloadState>> = flowOf(emptyList())
 
+    override suspend fun listAll(): List<DownloadState> = emptyList()
+
     override suspend fun upsert(state: DownloadState) = Unit
 
     override suspend fun updateStatus(id: DownloadId, status: DownloadStatus) = Unit

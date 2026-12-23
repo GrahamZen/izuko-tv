@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchResult
@@ -35,6 +37,23 @@ class MediaSourceResultListPresenterTest {
         val list = withTimeout(1_000) { presenter.presentationFlow.first() }
         assertEquals(MediaSourceFetchState.Working, list.single().state)
         assertEquals(0, list.single().totalCount)
+    }
+
+    @Test
+    fun `source states show before the preferred source is read`() = runTest {
+        // 记住的数据源从数据库读, 几部缓存同时在下时可能要等几秒: 播放页不能跟着空着
+        val preferred = MutableSharedFlow<String?>()
+        val presenter = MediaSourceResultListPresenter(
+            flowOf(listOf(FakeSource("web1", MediaSourceFetchState.Working))),
+            preferredWebMediaSourceIdFlow = preferred,
+        )
+        val shown = mutableListOf<Boolean>()
+        backgroundScope.launch { presenter.presentationFlow.collect { shown += it.single().isPreferred } }
+        runCurrent()
+        assertEquals(listOf(false), shown)
+        preferred.emit("web1")
+        runCurrent()
+        assertEquals(listOf(false, true), shown)
     }
 
     private class FakeSource(

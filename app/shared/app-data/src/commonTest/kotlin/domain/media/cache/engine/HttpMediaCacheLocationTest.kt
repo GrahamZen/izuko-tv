@@ -231,6 +231,7 @@ class HttpMediaCacheLocationTest {
     /** 记录就是 [downloader] 里的任务 (同真实的: 下载器改了状态即落库) */
     private fun daoOf(downloader: LocationFakeDownloader) = object : HttpCacheDownloadStateDao {
         override fun getAll() = flowOf(downloader.states.values.toList())
+        override suspend fun listAll() = downloader.states.values.toList()
         override suspend fun upsert(state: DownloadState) {
             downloader.states[state.downloadId] = state
         }

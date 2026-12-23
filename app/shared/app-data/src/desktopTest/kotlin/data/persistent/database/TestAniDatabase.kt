@@ -19,7 +19,7 @@ import kotlin.coroutines.CoroutineContext
  * (`CommonKoinModule` 中的 `single<AniDatabase>`).
  */
 fun createTestAniDatabase(
-    queryCoroutineContext: CoroutineContext = Dispatchers.Default,
+    queryCoroutineContext: CoroutineContext = Dispatchers.Default.forRoomQueries(),
 ): AniDatabase {
     return Room.inMemoryDatabaseBuilder<AniDatabase> { AniDatabaseConstructor.initialize() }
         .setDriver(BundledSQLiteDriver())

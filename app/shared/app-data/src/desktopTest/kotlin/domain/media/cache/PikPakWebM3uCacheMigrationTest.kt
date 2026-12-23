@@ -326,6 +326,8 @@ class PikPakWebM3uCacheMigrationTest {
 
         override fun getAll(): Flow<List<DownloadState>> = states
 
+        override suspend fun listAll(): List<DownloadState> = states.value
+
         override suspend fun upsert(state: DownloadState) {
             states.value = states.value.filter { it.downloadId != state.downloadId } + state
         }
