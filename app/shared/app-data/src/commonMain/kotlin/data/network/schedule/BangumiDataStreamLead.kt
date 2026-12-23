@@ -11,6 +11,8 @@ package me.him188.ani.app.data.network.schedule
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 /** 比这还早的站点时刻当填错不算: 沿用了上一季的站点条目, 算出来早好几年. */
@@ -33,6 +35,42 @@ internal fun BangumiDataItem.streamLead(): Duration {
         .filter { it > Duration.ZERO && it <= MAX_STREAM_LEAD }
         .maxOrNull() ?: Duration.ZERO
 }
+
+/**
+ * 资源常跟着它们发的海外与港台站点. 不算 Netflix 与 ABEMA: 只有它们早的那几部, 资源照电视发.
+ * 这几个站点与 [MAX_SITE_DELAY] 照 2026 年 10 月季 (719 集各站第一条的发布时刻) 定.
+ */
+private val FOLLOWED = setOf(
+    "gamer", "gamer_hk", "crunchyroll", "ani_one", "ani_one_asia", "prime", "viu", "muse_tw", "muse_hk", "mytv", "mighty", "disneyplus",
+)
+
+/** 比电视晚这么久以上的站点不算: 资源不等它们 (同一部总有别的来源先发) */
+private val MAX_SITE_DELAY = 3.hours
+
+/**
+ * 资源跟着发的站点 ([FOLLOWED]) 里最早开播的那个比电视首播晚多久 (早的是负数): 还没记下这部的资源平常晚多久时照它估.
+ * 早于 [MAX_STREAM_LEAD]、晚于 [MAX_SITE_DELAY] 的不算; 一个都没有为 null.
+ */
+internal fun BangumiDataItem.siteOffset(): Duration? {
+    val tv = begin?.let(::instantOrNull) ?: return null
+    return sites.filter { it.site in FOLLOWED }.mapNotNull { site -> site.begin?.let(::instantOrNull)?.let { it - tv } }
+        .filter { it >= -MAX_STREAM_LEAD && it <= MAX_SITE_DELAY }
+        .minOrNull()
+}
+
+/**
+ * 各配信站点的开播时刻与电视首播差多少 (bangumi-data 写明的).
+ *
+ * @property streamLead 有平台比电视早多久上线 ([BangumiDataItem.streamLead]); 没有、不知道为 0
+ * @property siteOffset 资源跟着发的站点里最早的那个比电视晚多久 ([BangumiDataItem.siteOffset]); 没有、不知道为 null
+ */
+data class SiteTimes(val streamLead: Duration = Duration.ZERO, val siteOffset: Duration? = null)
+
+/** 读过的各部作品的 [SiteTimes] */
+fun AnimeScheduleCache.siteTimes(): Map<Int, SiteTimes> = streamLeads.keys.associateWith(::siteTimesOf)
+
+internal fun AnimeScheduleCache.siteTimesOf(subjectId: Int): SiteTimes =
+    SiteTimes(streamLeads[subjectId]?.milliseconds ?: Duration.ZERO, siteOffsets[subjectId]?.milliseconds)
 
 private fun instantOrNull(text: String): Instant? = try {
     Instant.parse(text)

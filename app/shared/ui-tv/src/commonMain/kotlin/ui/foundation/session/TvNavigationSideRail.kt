@@ -115,6 +115,7 @@ import me.him188.ani.app.navigation.getIcon
 import me.him188.ani.app.navigation.getText
 import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
@@ -127,6 +128,7 @@ import me.him188.ani.app.ui.lang.login_sign_in
 import me.him188.ani.app.ui.lang.notification_title
 import me.him188.ani.app.ui.lang.playback_session_now_playing
 import me.him188.ani.app.ui.lang.settings
+import me.him188.ani.app.ui.subscription.touch.touchSubscriptionsInRail
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
@@ -229,8 +231,8 @@ fun buildTvRailItems(
         ),
     )
     // 电视上多一页「订阅」, 排在追番后面 (见 TvSubscriptionsPage): 基础订阅一部都没订时不列 (见 TvSubscribeFlow.shownInRail);
-    // 人在订阅页上时照列 (取消了最后一部也不从脚下撤掉, 离开后才不列)
-    val subscriptionsShown = LocalTvSubscribeFlow.current?.shownInRail?.collectAsState()?.value == true
+    // 人在订阅页上时照列 (取消了最后一部也不从脚下撤掉, 离开后才不列); iPad 上一直列着 (见 touchSubscriptionsInRail)
+    val subscriptionsShown = LocalTvSubscribeFlow.current?.shownInRail?.collectAsState()?.value ?: touchSubscriptionsInRail
     for (entry in TV_RAIL_PAGES) {
         if (entry == MainScreenPage.Subscriptions && !subscriptionsShown && currentPage != MainScreenPage.Subscriptions) continue
         val icon = entry.getIcon()
@@ -424,7 +426,7 @@ private fun playbackSessionStatusSeverityOf(status: PlaybackSessionStatus?): TvR
  * @param onExitFocus 非 null 时: 条目上按返回键/右键调用它 (如详情页把焦点送回 Hero 播放按钮),
  *   并吞掉该按键; null 时不拦截 (返回键正常逐层退, 右键交给空间焦点搜索进入右侧内容).
  * @param enterRequester 非 null 时挂在 defaultFocus 标记的条目上, 即按左进入时的那个落点 (见 [LocalTvRailEnter]).
- * @param sidebarPinnable iPad 上这一条能按左上角那颗按钮展开 (图标右边写出文字)、页面让开 (只有主页的侧边栏, 见 TvTouchSidebar); 推进来的页 (搜索、详情) 不行.
+ * @param sidebarPinnable iPad 上这一条能按左上角那颗按钮展开 (图标右边写出文字)、页面让开 (主页与「全部订阅」的侧边栏, 见 TvTouchSidebar); 别的推进来的页 (搜索、详情) 不行.
  */
 @Composable
 fun TvNavigationSideRail(
@@ -490,7 +492,7 @@ internal fun TvNavigationRailColumn(
     /** 一直写着文字, 不压遮罩 (iPad 展开的侧边栏, 页面让开这一列; 见 TvTouchSidebar). 文字放不下时截成省略号. */
     showLabels: Boolean = false,
     /**
-     * 触屏上文字跟着哪一页 (iPad 侧边栏给前台那一页, 见 TvShellSidebarHost): 换了页文字的过渡从「没有文字」重新开始 —— 那一页不写字时当场没有,
+     * 触屏上文字跟着哪一页 (iPad 侧边栏给前台那一页, 见 TvShellSidebarHost): 换了它文字的过渡从「没有文字」重新开始 —— 那一页不写字时当场没有,
      * 写字时淡入; 同一页里写不写字变了照弹簧过渡. 遥控器上不看它.
      */
     labelsPage: Any? = null,
@@ -612,6 +614,8 @@ internal fun TvNavigationRailColumn(
                         }
                     }
                     .focusGroup()
+                    // 首页的行从栏底下滑过: 按住条目不抬起底下的卡 (iPad)
+                    .cardMenuOccluder()
                     .padding(start = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

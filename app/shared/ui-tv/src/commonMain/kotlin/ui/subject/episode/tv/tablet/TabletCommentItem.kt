@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material3.Icon
@@ -32,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +56,7 @@ import me.him188.ani.app.ui.comment.CommentItemDefaults
 import me.him188.ani.app.ui.comment.CommentItemLayout
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.comment.withDefaultFontSize
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.setClipEntryText
@@ -80,7 +81,8 @@ import org.jetbrains.compose.resources.stringResource
  * 删除了的写一句「删除了回复」. 排法是上游手机端评论项那一套 ([CommentItemLayout]): 左边头像, 右边名字、正文 (能划选, 链接与图能点)、回应、楼下的回复.
  *
  * 楼下的回复只在给了 [onOpenThread] 时摆 (评论列表): 同电视版列表卡, 前 [TV_COMMENT_PREVIEW_REPLIES] 条, 每条「回复 某人」(回复同层某条时)、
- * 名字与楼层时间、正文两行, 更多的写「共 N 条回复」; 点这一块看一整楼.
+ * 名字与楼层时间、正文两行, 更多的写「共 N 条回复」; 点这一块看一整楼. 能发评论时 ([LocalTabletCommentComposer]) 点这一楼别处也看一整楼,
+ * 好在底下回复 (删掉了的楼不行).
  * 长按或右键出菜单: 复制正文、去网页看原帖 ([onOpenOriginal] 非空时).
  *
  * @param replyToName 一整楼里的一条回复回的是同层某条回复时, 那条的作者; 正文上面多一行「回复 某人」.
@@ -104,6 +106,8 @@ internal fun TabletCommentItem(
     val copiedText = stringResource(Lang.comment_copied)
     var showMenu by remember(comment.stableId) { mutableStateOf(false) }
     val replies = if (onOpenThread != null) comment.threadReplies else emptyList()
+    // 能回复时点一楼进一整楼 (底下有回复条)
+    val openOnTap by rememberUpdatedState(onOpenThread.takeIf { LocalTabletCommentComposer.current != null && !comment.deleted })
 
     Box(modifier) {
         CommentItemLayout(
@@ -137,7 +141,7 @@ internal fun TabletCommentItem(
                     } else {
                         val content = remember(comment.content) { comment.content.withDefaultFontSize(CommentItemDefaults.ContentFontSize) }
                         // 能划选复制正文: 长按正文是划选, 菜单在正文以外的地方长按或右键
-                        SelectionContainer {
+                        AniSelectionContainer {
                             RichText(
                                 elements = content.elements,
                                 modifier = Modifier.fillMaxWidth(),
@@ -175,7 +179,10 @@ internal fun TabletCommentItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(comment.stableId) {
-                    detectTapGestures(onLongPress = { showMenu = true })
+                    detectTapGestures(
+                        onLongPress = { showMenu = true },
+                        onTap = { openOnTap?.invoke(comment) },
+                    )
                 }
                 .pointerInput(comment.stableId) {
                     awaitPointerEventScope {

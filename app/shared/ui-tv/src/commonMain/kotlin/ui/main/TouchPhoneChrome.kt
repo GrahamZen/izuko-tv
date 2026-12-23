@@ -9,16 +9,64 @@
 
 package me.him188.ani.app.ui.main
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.repository.person.PersonDetailsRepository
 import me.him188.ani.app.data.repository.subject.SetSubjectCollectionTypeOrDeleteUseCase
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
+import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.SubscriptionReads
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.navigation.EpisodeNavigationGuardRegistry
+import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.platform.PhoneCardMenuSource
+import me.him188.ani.app.platform.platformPhoneTabBar
+import me.him188.ani.app.ui.adaptive.LocalAniTopAppBarExpandedHeight
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.foundation.LocalWindowDensity
+import me.him188.ani.app.ui.foundation.playback.BackgroundStart
+import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
+import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarArea
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneBarArea
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBar
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.showsTouchPhoneBar
+import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
 import me.him188.ani.app.ui.foundation.tv.wall.cardMenuSurface
+import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_collection_delete
 import me.him188.ani.app.ui.lang.subject_collection_doing
@@ -28,68 +76,31 @@ import me.him188.ani.app.ui.lang.subject_collection_on_hold
 import me.him188.ani.app.ui.lang.subject_collection_wish
 import me.him188.ani.app.ui.lang.subject_details_rating_summary
 import me.him188.ani.app.ui.lang.subject_details_ratings_count
+import me.him188.ani.app.ui.lang.touch_phone_accessory_drop_hint
+import me.him188.ani.app.ui.lang.touch_phone_card_download
+import me.him188.ani.app.ui.lang.touch_phone_card_image_copy
+import me.him188.ani.app.ui.lang.touch_phone_card_image_denied
+import me.him188.ani.app.ui.lang.touch_phone_card_image_failed
+import me.him188.ani.app.ui.lang.touch_phone_card_image_save
+import me.him188.ani.app.ui.lang.touch_phone_card_image_saved
+import me.him188.ani.app.ui.lang.touch_phone_card_image_share
+import me.him188.ani.app.ui.lang.touch_phone_card_no_episode
+import me.him188.ani.app.ui.lang.touch_phone_card_open_in_safari
+import me.him188.ani.app.ui.lang.touch_phone_card_play
+import me.him188.ani.app.ui.lang.touch_phone_card_play_failed
 import me.him188.ani.app.ui.lang.touch_phone_card_remove_confirm
 import me.him188.ani.app.ui.lang.touch_phone_card_remove_note
-import me.him188.ani.app.ui.lang.touch_phone_card_open_in_safari
 import me.him188.ani.app.ui.lang.touch_phone_card_share
-import me.him188.ani.app.ui.lang.touch_phone_card_play
-import me.him188.ani.app.ui.lang.touch_phone_card_download
-import me.him188.ani.app.ui.lang.touch_phone_accessory_drop_hint
-import me.him188.ani.app.ui.lang.touch_phone_card_no_episode
-import me.him188.ani.app.ui.lang.touch_phone_card_play_failed
+import me.him188.ani.app.ui.lang.tv_subscribe_subscribe
 import me.him188.ani.app.ui.subject.collection.playKeyEpisodeId
 import me.him188.ani.app.ui.subject.person.PeoplePreviewTarget
-import me.him188.ani.app.platform.LocalContext
-import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
-import me.him188.ani.app.domain.profile.UserProfiles
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
-import androidx.compose.runtime.rememberUpdatedState
-import me.him188.ani.datasources.api.topic.UnifiedCollectionType
-import org.jetbrains.compose.resources.stringResource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.graphics.luminance
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
-import me.him188.ani.app.navigation.AniNavigator
-import me.him188.ani.app.ui.adaptive.LocalAniTopAppBarExpandedHeight
-import me.him188.ani.app.navigation.EpisodeNavigationGuardRegistry
-import me.him188.ani.app.navigation.NavRoutes
-import me.him188.ani.app.platform.platformPhoneTabBar
-import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
-import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
-import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBar
-import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
-import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
-import me.him188.ani.app.ui.foundation.tv.isTouchPhone
-import me.him188.ani.app.ui.foundation.tv.showsTouchPhoneBar
-import me.him188.ani.app.domain.subscription.SubscriptionReads
-import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
-import me.him188.ani.app.ui.lang.tv_subscribe_subscribe
 import me.him188.ani.app.ui.subscription.touch.TouchSubscriptions
 import me.him188.ani.app.ui.subscription.touch.touchBasicSubscriptionsAvailable
+import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 手机的底栏 (标签栏 + 常驻条) 与从常驻条长出来的动作面板, 画在整个应用 ([content], 导航在里面) 外面一层: 推进来的页 (详情、时间表、设置…)
@@ -98,6 +109,7 @@ import me.him188.ani.app.ui.subscription.touch.touchBasicSubscriptionsAvailable
  *
  * - 点标签交给 [TouchPhoneTabStacks] (每个标签各记一叠页面); 换完几帧后清掉它的「不放转场」;
  * - 应用那一层挂上 hazeSource (Compose 底栏的玻璃糊它) 与滚动收起 ([touchPhoneBarScroll]), 给页面 [LocalTouchPhoneBarInset];
+ * - 底栏此刻占的地方写进 [TouchPhoneBarArea], 要盖住底栏的 (应用内小窗) 画在它后面;
  * - 换了一页或换了标签, 底栏展开。
  *
  * 不是手机时只画 [content]: 套的几层结构不变, 窗口变宽 (转横屏) 时应用不重建。
@@ -139,9 +151,15 @@ fun TouchPhoneChromeHost(navigator: AniNavigator, playback: PlaybackSessionEntry
         }
     }
 
+    val barArea = remember { TouchPhoneBarArea() }
+    TouchPhoneBarAreaSync(barArea, barShown, barState, native = platformPhoneTabBar != null)
+
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (phone) Modifier.hazeSource(hazeState).touchPhoneBarScroll(barState) else Modifier)) {
-            CompositionLocalProvider(LocalTouchPhoneBarInset provides if (barShown) touchPhoneBottomBarHeight() else 0.dp) {
+            CompositionLocalProvider(
+                LocalTouchPhoneBarInset provides if (barShown) touchPhoneBottomBarHeight() else 0.dp,
+                LocalTouchPhoneBarArea provides barArea,
+            ) {
                 content()
             }
         }
@@ -158,30 +176,63 @@ fun TouchPhoneChromeHost(navigator: AniNavigator, playback: PlaybackSessionEntry
                     playback = playback,
                     pager = pager,
                     modifier = Modifier.align(Alignment.BottomCenter),
+                    badges = rememberTouchPhoneTabBadges(),
                 )
             }
-            // 从 Compose 常驻条长出来的动作面板 (压在底栏上面, 同常驻条一样糊应用那一层; 系统画的常驻条按住是系统菜单), 见 TouchPhoneMorphPanel
-            TouchPhoneMorphHostSlot(hazeState)
         }
+        // 盖在底栏上面的应用内小窗 (见 AboveTouchPhoneBar); 不是手机时也从这里画, 窗口变宽 (转横屏) 时视频不重建
+        barArea.above?.invoke()
+        // 从 Compose 常驻条长出来的动作面板 (压在底栏上面, 同常驻条一样糊应用那一层; 系统画的常驻条按住是系统菜单), 见 TouchPhoneMorphPanel
+        if (phone) TouchPhoneMorphHostSlot(hazeState)
     }
 }
 
 /**
- * 手机上的配色层: 浅色主题下整个应用 (页面、底栏、根上挂的弹窗 —— 一起看、更新提示、反馈等) 用详情页那套海报墙灰 ([tvPosterWallColorScheme]),
- * 各种面板与头像面板、设置页同一档灰。深色主题与不是手机时照原样。
+ * 把底栏此刻占的地方写进 [area]: 没有底栏的页为 0; Compose 画的照收没收起算; 系统画的 ([native]) 照它报的 ([TouchPhoneBottomBarState.nativeHeight]),
+ * 刚出来还没报时按展开算 (底栏每次出来都是展开的)。
+ */
+@Composable
+private fun TouchPhoneBarAreaSync(area: TouchPhoneBarArea, shown: Boolean, state: TouchPhoneBottomBarState, native: Boolean) {
+    val expanded = touchPhoneBottomBarHeight()
+    val collapsed = touchPhoneCollapsedBarHeight()
+    val bottom = touchPhoneBarBottom()
+    val density = LocalDensity.current
+    // 系统报的是点: 按窗口本身的 density 换, 不乘界面缩放
+    val pointScale = LocalWindowDensity.current.density
+    val nativeHeight = state.nativeHeight
+    val top = when {
+        !shown -> 0
+        native && nativeHeight != null -> (nativeHeight * pointScale).roundToInt()
+        else -> with(density) { (if (state.collapsed && !native) collapsed else expanded).roundToPx() }
+    }
+    val bottomPx = if (shown) with(density) { bottom.roundToPx() } else 0
+    LaunchedEffect(shown) { if (!shown) state.nativeHeight = null }
+    // 就在组合里写: 读它的 (小窗) 都在这后面组合, 离开播放页的那一帧小窗与底栏同时出来, 位置当场就对
+    area.top = top
+    area.bottom = bottomPx
+}
+
+/**
+ * 手机上的配色层: 整个应用 (页面、底栏、根上挂的弹窗 —— 一起看、更新提示、反馈等) 换成手机那几档 ([AniSurfacePalette.Phone], iOS 系统色:
+ * 浅色卡片墙页白底、小块 systemGray6; 深色页面底跟外壳、小块 #1C1C1E), 里面再用到这几档的地方 ([LocalAniSurfacePalette]: 海报墙、详情页、外壳、
+ * 面板) 都跟着取手机那套; 分组列表那一类页面与面板再套 [TouchPhoneGroupedTheme]。不是手机时照原样。
  * 窗口在手机与平板宽度之间变时只换配色, 不换组合的结构 (里面的状态不丢)。
  */
 @Composable
 fun TouchPhoneTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     val phone = isTouchPhone()
+    val palette = if (phone) AniSurfacePalette.Phone else LocalAniSurfacePalette.current
     // 配色对象按底色方案记住: 配色是静态的 CompositionLocal, 每次重组换新实例会让整个应用重组
-    val scheme = remember(base, phone) { if (phone && base.surface.luminance() >= 0.5f) tvPosterWallColorScheme(base) else base }
+    val scheme = remember(base, phone) { if (phone) tvPosterWallColorScheme(base, palette) else base }
     // 点按照 iOS (不画水波纹, 列表行按下垫灰, 见 TouchPhonePressStyle); 上游页面顶栏 (AniTopAppBar) 的高同首页顶上那一行,
     // 标题与系统画的顶栏按钮、玻璃圆钮同一条中线 (见 LocalAniTopAppBarExpandedHeight). 不是手机时只换值、不换结构
     val topBarHeight = if (phone) TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_VERTICAL_PADDING * 2 else TopAppBarDefaults.TopAppBarExpandedHeight
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalAniTopAppBarExpandedHeight provides topBarHeight) { TouchPhonePressStyle(content) }
+        CompositionLocalProvider(
+            LocalAniTopAppBarExpandedHeight provides topBarHeight,
+            LocalAniSurfacePalette provides palette,
+        ) { TouchPhonePressStyle(content) }
     }
 }
 
@@ -220,6 +271,14 @@ internal fun TouchCardMenuSync(
         download = stringResource(Lang.touch_phone_card_download),
         accessoryDropHint = stringResource(Lang.touch_phone_accessory_drop_hint, "%1\$s"),
         subscribe = stringResource(Lang.tv_subscribe_subscribe),
+        image = TvWallCardSystemMenu.Labels.ImageLabels(
+            share = stringResource(Lang.touch_phone_card_image_share),
+            save = stringResource(Lang.touch_phone_card_image_save),
+            copy = stringResource(Lang.touch_phone_card_image_copy),
+            saved = stringResource(Lang.touch_phone_card_image_saved),
+            denied = stringResource(Lang.touch_phone_card_image_denied),
+            failed = stringResource(Lang.touch_phone_card_image_failed),
+        ),
     )
     val currentLabels by rememberUpdatedState(labels)
     val scope = rememberCoroutineScope()
@@ -242,6 +301,16 @@ internal fun TouchCardMenuSync(
     DisposableEffect(host, density, page) {
         TvWallCardSystemMenu.enabled = true
         TvWallCardSystemMenu.pageSurface = page
+        /** 播 [episodeId]: [background] = 在后台播, 人留在这一页 (不保留播放会话的形态没有后台会话, 照样进播放页); 被一起看挡下返回 false */
+        fun startEpisode(id: Int, episodeId: Int, background: Boolean): Boolean {
+            // 后台起别的集: 一起看跟随房主时同进播放页一样被挡 (进播放页的那一路在 navigateEpisodeDetails 里挡)
+            if (background && !EpisodeNavigationGuardRegistry.checkOrNotifyDenied(id, episodeId)) return false
+            if (!background || !currentPlayback.startInBackground(id, episodeId, currentContext, BackgroundStart.Play)) {
+                currentNavigator.navigateEpisodeDetails(id, episodeId)
+            }
+            return true
+        }
+
         fun sourceOf(layer: Any?): PhoneCardMenuSource = TvWallCardSystemMenu.source(
             density, { currentLabels }, scope,
             layer = layer,
@@ -249,8 +318,7 @@ internal fun TouchCardMenuSync(
             collectionType = { repository.getSubjectCollectionTypeOffline(it) },
             canRemove = { UserProfiles.current.isLocal },
             setCollectionType = { id, type -> setType(id, type) },
-            // 播哪一集同追番页卡片上的播放键 (playKeyEpisodeId); 后台播放 (卡片拖到常驻条上) 同常驻条上的播放键, 人留在这一页
-            // (不保留播放会话的形态没有后台会话, 照「播放」进播放页)
+            // 播哪一集同追番页卡片上的播放键 (playKeyEpisodeId); 后台播放 (卡片拖到常驻条上) 同常驻条上的播放键
             play = play@{ id, background ->
                 // 读不到 (超时、条目删了或没权限看): 说读取失败, 不当成没有能播的集
                 val info = try {
@@ -269,13 +337,10 @@ internal fun TouchCardMenuSync(
                     toaster.toast(currentNoEpisode)
                     return@play false
                 }
-                // 后台起别的集: 一起看跟随房主时同进播放页一样被挡 (进播放页的那一路在 navigateEpisodeDetails 里挡)
-                if (background && !EpisodeNavigationGuardRegistry.checkOrNotifyDenied(id, episodeId)) return@play false
-                if (!background || !currentPlayback.startInBackground(id, episodeId, currentContext, BackgroundStart.Play)) {
-                    currentNavigator.navigateEpisodeDetails(id, episodeId)
-                }
-                true
+                startEpisode(id, episodeId, background)
             },
+            playEpisode = { id, episodeId -> startEpisode(id, episodeId, background = true) },
+            toast = { toaster.toast(it) },
             // 同详情页的「下载」: 进这一部的缓存页
             download = { id -> currentNavigator.navigateSubjectCaches(id) },
             subscribed = subscriptionReads?.takeIf { basicSubscriptions }?.let { reads -> { id -> reads.subscribedNow(id) } },

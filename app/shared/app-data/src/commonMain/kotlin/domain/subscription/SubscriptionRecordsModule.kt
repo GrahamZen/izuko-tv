@@ -110,6 +110,14 @@ internal fun subscriptionRecordsModule(getContext: () -> Context): Module = modu
         SubscriptionNewWorks(get(), series = { koin.get<SeriesGraphTableRepository>().loaded()?.asLookup() })
     }
     single<SubscriptionFollowSeries> { SubscriptionFollowSeries(get(), get()) }
+    /** 手机与电视同步订阅时读写这台的 (同步本身见 tvremote) */
+    single<SubscriptionSync> {
+        val koin = getKoin()
+        SubscriptionSync(
+            get(), get(), get(),
+            nameOf = { subjectId -> koin.get<AniDatabase>().subjectCollection().getById(subjectId)?.let { it.nameCn.ifEmpty { it.name } } },
+        )
+    }
     single<SubscriptionOnboarding> {
         val koin = getKoin()
         SubscriptionOnboarding(

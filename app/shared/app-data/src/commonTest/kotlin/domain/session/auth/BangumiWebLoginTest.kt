@@ -189,16 +189,68 @@ class BangumiWebLoginTest {
         tokenName: String = BangumiWebLogin.TOKEN_NAME,
         currentToken: String? = null,
         scope: CoroutineScope? = null,
+        saved: MutableList<BangumiWebCookies> = mutableListOf(),
+        clientAgents: MutableList<String> = mutableListOf(),
     ) = BangumiWebLogin(
-        newClient = { site.client },
+        newClient = { userAgent ->
+            clientAgents += userAgent
+            site.client
+        },
         routing = { BangumiRouting(routes.toList()) },
         recover = recover,
         tokenName = tokenName,
         currentToken = { currentToken },
+        saveWebCookies = { saved += it },
         scope = scope,
     )
 
     private val token = BangumiWebLogin.Result.Token("tok100", BangumiWebLogin.TOKEN_DAYS)
+
+    @Test
+    fun `token login saves the web login with the user agent it was made with`() = runTest {
+        val site = FakeBangumi()
+        val saved = mutableListOf<BangumiWebCookies>()
+        val agents = mutableListOf<String>()
+        val login = login(site, BangumiRoute.Origin, saved = saved, clientAgents = agents)
+        login.start()
+        assertEquals(token, login.submit("a@b.c", "pw", "c1"))
+
+        assertEquals(listOf(BangumiWebLogin.USER_AGENT), agents)
+        val web = saved.single()
+        assertEquals("auth1", web.cookies["chii_auth"])
+        assertEquals(BangumiWebLogin.USER_AGENT, web.userAgent)
+        assertTrue(web.loggedIn)
+    }
+
+    @Test
+    fun `web only login saves the web login without creating a token`() = runTest {
+        val site = FakeBangumi()
+        val saved = mutableListOf<BangumiWebCookies>()
+        val login = login(site, BangumiRoute.Origin, saved = saved)
+        login.start()
+        assertEquals(BangumiWebLogin.Result.WebLoggedIn, login.submit("a@b.c", "pw", "c1", generateToken = false))
+
+        assertEquals("auth1", saved.single().cookies["chii_auth"])
+        assertTrue(site.tokenRequests.isEmpty())
+        assertTrue(site.tokens.isEmpty())
+        // 这一次就结束了
+        assertFailsWith<BangumiWebLogin.NotStartedException> { login.newCaptcha() }
+    }
+
+    @Test
+    fun `rejected login or failed token saves nothing`() = runTest {
+        val site = FakeBangumi().apply { password = "other" }
+        val saved = mutableListOf<BangumiWebCookies>()
+        val login = login(site, BangumiRoute.Origin, saved = saved)
+        login.start()
+        assertIs<BangumiWebLogin.Result.Rejected>(login.submit("a@b.c", "pw", "c1"))
+
+        val refused = FakeBangumi().apply { tokenRefused = true }
+        val login2 = login(refused, BangumiRoute.Origin, saved = saved)
+        login2.start()
+        assertIs<BangumiWebLogin.Result.TokenFailed>(login2.submit("a@b.c", "pw", "c1"))
+        assertTrue(saved.isEmpty())
+    }
 
     @Test
     fun `登录并生成令牌`() = runTest {

@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -83,6 +84,7 @@ import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.wall.CardDropTarget
+import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCardDropTarget
 import me.him188.ani.app.ui.foundation.widgets.ANI_GLASS_PANEL_SHAPE
 import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
@@ -101,8 +103,8 @@ import kotlin.math.pow
  * 页面往右让开这一列 ([TV_SIDEBAR_LABELLED_WIDTH], 见 [tvShellRailInset]); 收起时只有图标。整个应用只有一份, 由外壳画在各页之上、应用级浮层之下
  * ([TvShellSidebarHost], 经 LocalShellNavOverlay): 换页、返回、右滑时它不动, 只有页面在动。各页照旧调 TvNavigationSideRail, iPad 上那里只登记
  * 这一页要它显示什么 ([RegisterTvShellSidebar]), 外壳画前台那一页登记的; 返回是页面的, 留在页面左上角跟着页面走。
- * 只有主页 (首页 / 追番 / 下载) 上能展开: 左上角一颗按钮切换, 记在设置里 (ThemeSettings.tabletSidebarExpanded); 推进来的页 (搜索、详情) 上
- * 一律只有图标 (进出这些页时原地收起、展开)。
+ * 主页 (首页 / 追番 / 订阅 / 下载) 与「全部订阅」(见 TvMainSidebarPage) 上能展开: 左上角一颗按钮切换, 记在设置里 (ThemeSettings.tabletSidebarExpanded),
+ * 在它们之间进出时侧边栏原样不动; 别的推进来的页 (搜索、详情) 上一律只有图标 (进出这些页时原地收起、展开)。
  * 展开 / 收起照 iOS 的弹簧过渡 ([tvSidebarSpring]): 页面让开的宽跟着过去, 文字淡入、从左边滑进来一点。
  * 拖着海报卡靠近左边 (从左缘起 [TV_SIDEBAR_DRAG_REACH] 以内, 展开着时是这一列) 时侧边栏临时展开 (不写设置, 页面不动: 拖动中重排会让手指下的
  * 卡片跳走), 后面垫一块同宽的玻璃面板 (字压在页面上要有底), 底部写「松手在后台播放「番名」」; 在上面松手就在后台播这一部 (落点见 CardDropTargets)。
@@ -133,7 +135,7 @@ fun tvShellRailInsetTarget(): Dp =
  */
 internal fun <T> tvSidebarSpring(): SpringSpec<T> = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = TV_SIDEBAR_SPRING_STIFFNESS)
 
-/** 一页要侧边栏显示什么 (见 [RegisterTvShellSidebar]): 同 TvNavigationSideRail 的那几样; [pinnable] = 这一页上能展开 (只有主页) */
+/** 一页要侧边栏显示什么 (见 [RegisterTvShellSidebar]): 同 TvNavigationSideRail 的那几样; [pinnable] = 这一页上能展开 (主页与「全部订阅」) */
 internal class TvShellSidebarSpec(
     val selfInfo: SelfInfoUiState?,
     val onAvatarClick: () -> Unit,
@@ -147,6 +149,9 @@ internal object TvShellSidebar {
     internal class Entry(val spec: State<TvShellSidebarSpec>)
 
     internal val entries = mutableStateListOf<Entry>()
+
+    /** 主页最后登记的头像: 主页不在场而侧边栏原样留着的页 (见 TvMainSidebarPage) 照它画, 不另取一遍账号信息 */
+    internal var selfInfo: SelfInfoUiState? = null
 }
 
 /** 这一页在前台时把 [spec] 登记进 [TvShellSidebar], 离开前台或离开组合时撤掉; 重组换了内容 (条目、点了做什么) 外壳照最新的画, 不用重登记。 */
@@ -154,6 +159,7 @@ internal object TvShellSidebar {
 internal fun RegisterTvShellSidebar(spec: TvShellSidebarSpec) {
     val foreground by LocalPageIsForeground.current
     val current = rememberUpdatedState(spec)
+    SideEffect { if (spec.selfInfo != null) TvShellSidebar.selfInfo = spec.selfInfo }
     DisposableEffect(foreground) {
         if (!foreground) return@DisposableEffect onDispose {}
         val entry = TvShellSidebar.Entry(current)
@@ -167,7 +173,7 @@ internal fun RegisterTvShellSidebar(spec: TvShellSidebarSpec) {
  * 换页那一刻前一页撤了、后一页还没登记上, 中间空着的一两帧照旧画上一份, 不闪。
  * 文字跟着前台那一页 (它的登记, 每次回到前台是新的一条): 换了页不过渡 —— 进推进来的页 (只有图标) 当场撤, 那一页按收起的样子排,
  * 淡出的字会压在滑进来的页面上 (同 iOS 推页时藏起的标签栏跟着页面走, 不在新页上单独淡出); 回到主页从没有文字淡入, 跟着主页回来。
- * 同一页里展开 / 收起、拖着卡片临时展开照弹簧过渡。
+ * 两页都能展开 (主页与「全部订阅」) 时文字原样留着。同一页里展开 / 收起、拖着卡片临时展开照弹簧过渡。
  */
 @Composable
 fun TvShellSidebarHost() {
@@ -177,7 +183,12 @@ fun TvShellSidebarHost() {
     val last = remember { arrayOfNulls<TvShellSidebarSpec>(1) }
     if (current != null) last[0] = current
     val lastEntry = remember { arrayOfNulls<TvShellSidebar.Entry>(1) }
-    if (entry != null) lastEntry[0] = entry
+    // 文字的过渡跟着哪一条登记: 两页都能展开时不换, 文字不重新淡入
+    val labelsPage = remember { arrayOfNulls<TvShellSidebar.Entry>(1) }
+    if (entry != null && entry !== lastEntry[0]) {
+        if (lastEntry[0]?.spec?.value?.pinnable != true || !entry.spec.value.pinnable) labelsPage[0] = entry
+        lastEntry[0] = entry
+    }
     var visible by remember { mutableStateOf(false) }
     val present = current != null
     LaunchedEffect(present) {
@@ -197,7 +208,7 @@ fun TvShellSidebarHost() {
                 Modifier.fillMaxHeight().width(TV_SIDEBAR_LABELLED_WIDTH).padding(end = TV_SIDEBAR_LABEL_GAP),
                 avatarActions = spec.avatarActions,
                 showLabels = labelled,
-                labelsPage = entry ?: lastEntry[0],
+                labelsPage = labelsPage[0],
             )
         }
     }
@@ -336,6 +347,7 @@ private fun TvSidebarToggle(expanded: Boolean) {
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .padding(start = TV_TOUCH_BACK_START - inset, top = TV_RAIL_BACK_TOP - inset)
             .size(TV_IOS_BACK_TOUCH)
+            .cardMenuOccluder()
             .focusProperties { canFocus = false }
             .clickable(
                 interaction,

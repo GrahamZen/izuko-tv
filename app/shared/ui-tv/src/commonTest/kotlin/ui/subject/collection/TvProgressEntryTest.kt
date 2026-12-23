@@ -27,6 +27,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** 放送进度的档 ([tvProgressEntryOf]) 与它在卡片上的说法 (订阅页的卡下小字、继续观看的卡片). */
@@ -79,13 +80,24 @@ class TvProgressEntryTest {
 
     @Test
     fun `behind on an airing show is new episodes`() {
-        // 8 月 31 日起每周一集, 到 10-19 播了 8 集 (10-19 那集按日期算 00:00 已播), 看了 5 集
+        // 8 月 31 日起每周一集, 10-19 那集只知道日期, 那天 (东京) 过完才算播: 播了 7 集, 看了 5 集
         val e = entry(weekly(1, LocalDate(2026, 8, 31), 12, watched = 5))
         assertEquals(TvProgressGroup.NewEpisodes, e.group)
-        assertEquals(3, e.unwatched)
-        assertEquals(8, e.airedCount)
-        assertEquals(EpisodeSort(8), e.latestSort)
-        assertEquals(EpisodeSort(9), e.nextSort)
+        assertEquals(2, e.unwatched)
+        assertEquals(7, e.airedCount)
+        assertEquals(EpisodeSort(7), e.latestSort)
+        assertEquals(EpisodeSort(8), e.nextSort)
+    }
+
+    @Test
+    fun `an episode with only a date stays today until that day ends`() {
+        val info = weekly(1, LocalDate(2026, 8, 31), 12, watched = 7)
+        val e = entry(info)
+        assertEquals(TvProgressGroup.Today, e.group)
+        assertEquals("10-19 · 第 8 话", e.cardSubtitle(strings, now, timeZone, dayLabel))
+        val dayEnd = Instant.parse("2026-10-19T15:00:00Z")
+        assertEquals(TvProgressGroup.Today, tvProgressEntryOf(info, dayEnd - 1.seconds, timeZone)?.group)
+        assertEquals(TvProgressGroup.NewEpisodes, tvProgressEntryOf(info, dayEnd, timeZone)?.group)
     }
 
     @Test

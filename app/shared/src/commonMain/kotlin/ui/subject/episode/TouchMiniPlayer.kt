@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,7 +62,9 @@ import kotlinx.coroutines.flow.first
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.pip.rememberPictureInPictureController
 import me.him188.ani.app.pip.shouldAutoEnterPictureInPicture
+import me.him188.ani.app.platform.platformPhoneTabBar
 import me.him188.ani.app.ui.foundation.LocalPlatform
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarArea
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.lang.Lang
@@ -95,6 +99,8 @@ class TouchMiniPlayer internal constructor(
     internal val widthFraction: MutableFloatState,
     /** 收在屏幕左右边上 (见 [MiniPlayerFrame]); 回到播放页后再缩下来时不再收着. */
     internal val stashed: MutableState<Boolean>,
+    /** 停在底下最低处, 手机上盖着底栏 (见 [MiniPlayerFrame]); 同停在哪个角一样记着. */
+    internal val lowered: MutableState<Boolean>,
     /**
      * 正在铺满全屏接住系统小窗的「还原」: 底下已经展开成播放页, 小窗还留着 (同一块视频图层, 系统收回落在它上面不黑),
      * 等播放页自己的画面出来再撤 (见 [MiniPlayerSystemPictureInPicture]).
@@ -130,6 +136,7 @@ fun rememberTouchMiniPlayer(holder: RetainedPlaybackSessionHolder?, onPlayerPage
     var takeover by remember { mutableStateOf<EpisodeViewModel?>(null) }
     // 回到播放页就忘掉「收起过」: 下次离开照样缩成小窗
     val stashed = rememberSaveable { mutableStateOf(false) }
+    val lowered = rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(onPlayerPage) {
         if (onPlayerPage) {
             dismissed = null
@@ -142,7 +149,7 @@ fun rememberTouchMiniPlayer(holder: RetainedPlaybackSessionHolder?, onPlayerPage
         if (resumeRequests > 0) dismissed = null
     }
     val corner = rememberSaveable { mutableIntStateOf(MINI_PLAYER_DEFAULT_CORNER) }
-    val initialSize = miniPlayerSizes().small
+    val initialSize = miniPlayerSizes().initial
     val widthFraction = rememberSaveable { mutableFloatStateOf(initialSize) }
     // 跟着电视建的会话 (见 RetainedPlaybackSessionHolder.followingQuietly) 不弹小窗, 手机上按了播放、进过播放页之后照常
     val vm = holder?.currentViewModel?.takeIf { touch && (it === takeover || !onPlayerPage && it !== dismissed && it !== holder.followingQuietly) }
@@ -150,13 +157,14 @@ fun rememberTouchMiniPlayer(holder: RetainedPlaybackSessionHolder?, onPlayerPage
     LaunchedEffect(shown) { logger.info { "[PiP] 应用内小窗${if (shown) "出现" else "不显示"} (在播放页=$onPlayerPage)" } }
     val takingOver = vm != null && vm === takeover
     return remember(vm, takingOver) {
-        TouchMiniPlayer(vm, corner, widthFraction, stashed, takingOver, onTakeover = { on -> takeover = if (on) vm else null }) { dismissed = vm }
+        TouchMiniPlayer(vm, corner, widthFraction, stashed, lowered, takingOver, onTakeover = { on -> takeover = if (on) vm else null }) { dismissed = vm }
     }
 }
 
 /**
- * 小窗本身, 盖在导航之上 (挂在应用根部), 摆法与手势见 [MiniPlayerFrame]: 默认右下角, 可拖、可捏合缩放、双击切两档大小, 拖到左右边上收起.
- * 点一下出控件 (播放 / 暂停、前后跳 10 秒、回到播放页、收起), 3 秒后自己收; 没开播 (找源、缓冲) 时转圈.
+ * 小窗本身, 盖在导航之上 (挂在应用根部, 手机上在底栏上面那一层), 摆法与手势见 [MiniPlayerFrame]: 默认右下角 (手机上在底栏上面, 再往下拖可以盖住底栏),
+ * 可拖、可捏合缩放、双击切两档大小, 拖到左右边上收起.
+ * 点一下出控件, 摆法同 iOS 系统的小窗: 左上收起、右上回到播放页, 底下一排前后跳 10 秒与播放 / 暂停; 3 秒后自己收. 没开播 (找源、缓冲) 时转圈.
  */
 @Composable
 fun TouchMiniPlayerHost(miniPlayer: TouchMiniPlayer, onExpand: () -> Unit, modifier: Modifier = Modifier) {
@@ -183,14 +191,25 @@ fun TouchMiniPlayerHost(miniPlayer: TouchMiniPlayer, onExpand: () -> Unit, modif
         miniPlayer.setTakeover(false)
     }
     val sizes = miniPlayerSizes()
-    // 能停的区域: 让开安全区、四周留边, 手机上再让开顶栏与标签栏; 收到边上时贴的是屏幕边
+    // 能停的区域: 让开安全区、四周留边, 手机上再让开顶栏与此刻的底栏; 收到边上时贴的是屏幕边
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
+    val bar = LocalTouchPhoneBarArea.current
+    val density = LocalDensity.current
+    val barTop = with(density) { (bar?.top ?: 0).toDp() }
+    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val bottom = maxOf(insets.calculateBottomPadding(), barTop) + MINI_PLAYER_MARGIN
+    // 再往下拖能盖到底栏上: 与底栏底边齐, 不露出底下一条; 键盘开着时仍在键盘上面
+    val lowest = when {
+        barTop == 0.dp -> bottom
+        keyboard > 0.dp -> keyboard + MINI_PLAYER_MARGIN
+        else -> with(density) { (bar?.bottom ?: 0).toDp() }
+    }
     val area = PaddingValues(
         start = insets.calculateStartPadding(direction) + MINI_PLAYER_MARGIN,
         top = insets.calculateTopPadding() + MINI_PLAYER_MARGIN + sizes.avoidTop,
         end = insets.calculateEndPadding(direction) + MINI_PLAYER_MARGIN,
-        bottom = insets.calculateBottomPadding() + MINI_PLAYER_MARGIN + sizes.avoidBottom,
+        bottom = bottom,
     )
     val stashed by miniPlayer.stashed
     MiniPlayerFrame(
@@ -201,6 +220,9 @@ fun TouchMiniPlayerHost(miniPlayer: TouchMiniPlayer, onExpand: () -> Unit, modif
         sizes = sizes,
         stashed = miniPlayer.stashed,
         padding = area,
+        lowestBottom = lowest,
+        lowered = miniPlayer.lowered,
+        aboveNativeBar = platformPhoneTabBar != null,
         fullscreen = takeover,
         // 遥控电视: 画面在电视上, 这里画封面与电视此刻的情况
         video = { if (remote) TvRemoteMiniVideo(vm) else VideoPlayer(vm.player, Modifier.fillMaxSize()) },
@@ -282,14 +304,14 @@ private fun MiniPlayerControls(
         }
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = MINI_PLAYER_SCRIM_ALPHA))) {
-                IconButton(onExpand, Modifier.align(Alignment.TopStart)) {
-                    Icon(Icons.Rounded.OpenInFull, stringResource(Lang.playback_session_now_playing), tint = Color.White)
-                }
-                IconButton(onClose, Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClose, Modifier.align(Alignment.TopStart)) {
                     Icon(Icons.Rounded.Close, stringResource(Lang.subject_episode_close), tint = Color.White)
                 }
+                IconButton(onExpand, Modifier.align(Alignment.TopEnd)) {
+                    Icon(Icons.Rounded.OpenInFull, stringResource(Lang.playback_session_now_playing), tint = Color.White)
+                }
                 Row(
-                    Modifier.align(Alignment.Center),
+                    Modifier.align(Alignment.BottomCenter),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -308,7 +330,6 @@ private fun MiniPlayerControls(
                             if (state.playWhenReady) vm.player.pause() else vm.player.play()
                             onInteract()
                         },
-                        Modifier.size(MINI_PLAYER_PLAY_BUTTON_SIZE),
                     ) {
                         if (state.playWhenReady) {
                             Icon(Icons.Rounded.Pause, stringResource(Lang.video_player_pause), Modifier.size(36.dp), tint = Color.White)
@@ -338,7 +359,6 @@ private val MINI_PLAYER_MARGIN = 16.dp
 private fun miniPlayerSizes(): MiniPlayerSizes = if (isTouchPhone()) MiniPlayerSizes.Phone else MiniPlayerSizes.Tablet
 
 private const val MINI_PLAYER_SCRIM_ALPHA = 0.35f
-private val MINI_PLAYER_PLAY_BUTTON_SIZE = 56.dp
 
 /** 前后跳按钮每次跳多远. */
 private val MINI_PLAYER_SKIP = 10.seconds

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.tv.tvPrefersTmdbText
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
@@ -139,14 +140,16 @@ internal fun TvPhoneEpisodeDetailsSheet(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "${target.sort}. ${target.tvEpisodeName(names)}",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp),
-                    fontWeight = FontWeight.Bold,
-                    minLines = 2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AniSelectionContainer {
+                    Text(
+                        "${target.sort}. ${target.tvEpisodeName(names)}",
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                        fontWeight = FontWeight.Bold,
+                        minLines = 2,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     episodeMetaText(runtime, target.airDate).orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -154,12 +157,13 @@ internal fun TvPhoneEpisodeDetailsSheet(
                     maxLines = 1,
                 )
             }
-            Text(
-                summary,
-                Modifier.weight(1f).verticalScroll(summaryScroll),
-                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = TV_PHONE_EPISODE_SUMMARY_LINE_HEIGHT),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            AniSelectionContainer(Modifier.weight(1f).verticalScroll(summaryScroll)) {
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = TV_PHONE_EPISODE_SUMMARY_LINE_HEIGHT),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvPhoneEpisodeNavButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, enabled = previous != null) { previous?.let(onNavigate) }
                 FilledTonalButton(

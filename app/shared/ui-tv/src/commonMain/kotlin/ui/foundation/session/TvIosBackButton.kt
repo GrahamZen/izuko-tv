@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.main.TouchPhoneGlassCircle
 import me.him188.ani.app.ui.lang.tv_rail_back
@@ -81,6 +82,7 @@ internal fun TvIosBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) 
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .padding(start = TV_TOUCH_BACK_START - inset, top = TV_RAIL_BACK_TOP - inset)
             .size(TV_IOS_BACK_TOUCH)
+            .cardMenuOccluder()
             .focusProperties { canFocus = false }
             .clickable(interaction, indication = null, onClickLabel = stringResource(Lang.tv_rail_back), onClick = onBack),
         contentAlignment = Alignment.Center,

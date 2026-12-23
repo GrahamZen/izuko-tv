@@ -22,7 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** 订阅动态里出哪几集 (见 [touchFeedItems]). 没有每周钟点, 播出时刻按那天零点 (东京时间) 算. */
+/** 订阅动态里出哪几集 (见 [touchFeedItems])、一部的下一集写什么 (见 [touchSubscriptionLine]). 没有每周钟点, 到那天 (东京时间) 过完才算播出. */
 class TouchSubscriptionFeedTest {
     private fun dayStart(year: Int, month: Int, day: Int): Long =
         resolveEpisodeAirTime(PackedDate(year, month, day), null)!!.instant.toEpochMilliseconds()
@@ -63,6 +63,36 @@ class TouchSubscriptionFeedTest {
     }
 
     @Test
+    fun `an episode with only a date shows once that day is over in Tokyo`() {
+        val info = subject(1, episode(11, 1, day = 19), episode(12, 2, day = 20))
+        assertEquals(listOf(11), touchFeedItems(listOf(info), setOf(1), now).map { it.episodeId })
+        assertTrue(touchFeedItems(listOf(info), setOf(1), now - 1).isEmpty())
+        assertEquals("2", touchSubscriptionLine(info, now).next?.sort)
+    }
+
+    @Test
+    fun `next episodes released together are written as a range`() {
+        val info = subject(1, episode(11, 1, day = 9), episode(12, 2, day = 23), episode(13, 3, day = 23), episode(14, 4, day = 30))
+        val next = touchSubscriptionLine(info, now).next!!
+        assertEquals("2–3", next.sort)
+        assertEquals(dayStart(2026, 12, 23), next.airTime?.instant?.toEpochMilliseconds())
+        assertEquals(dayStart(2026, 12, 24), next.releaseMillis)
+    }
+
+    @Test
+    fun `a subject is finished only when every listed episode has aired`() {
+        val info = subject(1, episode(11, 1, day = 9), episode(12, 2, day = 19), total = 2)
+        assertEquals(false, touchSubscriptionLine(info, now - 1).finished)
+        val done = touchSubscriptionLine(info, now)
+        assertEquals(true, done.finished)
+        assertEquals(null, done.next)
+        // 分集表还没列满: 不算完结, 也不知道下一集
+        val partial = touchSubscriptionLine(info.copy(subjectInfo = info.subjectInfo.copy(totalEpisodes = 12)), now)
+        assertEquals(false, partial.finished)
+        assertEquals(null, partial.next)
+    }
+
+    @Test
     fun `marking an episode watched removes it`() {
         val before = touchFeedItems(listOf(subject(1, episode(12, 2, day = 9))), setOf(1), now)
         val after = touchFeedItems(listOf(subject(1, episode(12, 2, day = 9, watched = true))), setOf(1), now)
@@ -98,6 +128,12 @@ class TouchSubscriptionFeedTest {
         assertEquals(listOf(2, 1, 3), row.map { it.subjectId })
         assertEquals(mapOf(2 to 0, 1 to 2, 3 to 0), row.associate { it.subjectId to it.unwatched })
         assertEquals(null, row.last().latestAiredMillis)
+    }
+
+    @Test
+    fun `blank lines in a summary are dropped and paragraphs stay apart`() {
+        assertEquals("One\nTwo", feedSummaryOf("\r\nOne\r\n\r\n  \r\nTwo\n"))
+        assertEquals("", feedSummaryOf(" \n"))
     }
 
     @Test

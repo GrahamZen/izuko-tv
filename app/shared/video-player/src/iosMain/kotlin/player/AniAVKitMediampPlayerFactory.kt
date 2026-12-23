@@ -33,6 +33,6 @@ class AniAVKitMediampPlayerFactory(
             configurePlayerItem = { item, _ ->
                 item.preferredForwardBufferDuration = PlayerBufferPolicy.forward.toDouble(DurationUnit.SECONDS)
             },
-        )
+        ).also { IosAudioTracks.attachTo(it, parentCoroutineContext) }
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import LinkPresentation
@@ -83,6 +84,13 @@ struct ComposeView: UIViewControllerRepresentable {
 		if let host = padCardMenu {
 			host.install(on: kmpViewController.view)
 		}
+		// 点状态栏回到最上面: 有系统底栏的由底栏那一层接 (见 NativePhoneTabBar), 没有的 (iPad、更早的 iPhone) 在这里接
+		if nativeBar == nil {
+			let tap = PhoneStatusBarTapCatcher()
+			tap.onTap = { IosStatusBarTapKt.onIosStatusBarTap() }
+			tap.install(in: containerController.view)
+			containerController.statusBarTap = tap
+		}
 		if #available(iOS 15.0, *), let sheets = phoneSheets as? PhoneSheetsHost {
 			sheets.attach(composeView: kmpViewController.view)
 		}
@@ -101,6 +109,9 @@ struct ComposeView: UIViewControllerRepresentable {
 }
 
 class MyUIViewController : UIViewController {
+	/// 接状态栏点按的那颗 (没有系统底栏的设备上, 见 ComposeView)
+	var statusBarTap: PhoneStatusBarTapCatcher?
+
 	override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
 		return .slide
 	}
@@ -182,6 +193,18 @@ struct ContentView: View {
 }
 
 class SwiftBridgeImpl : ISwiftBridge {
+    func createEnhancedPlayerView(player: AVPlayer, onUnavailable: @escaping () -> Void) -> UIView {
+        EnhancedPlayerView(player: player, onUnavailable: onUnavailable)
+    }
+
+    func updateEnhancedPlayerView(view: UIView, mode: Int32, aspect: Int32) {
+        (view as? EnhancedPlayerView)?.update(mode: Int(mode), aspect: Int(aspect))
+    }
+
+    func releaseEnhancedPlayerView(view: UIView) {
+        (view as? EnhancedPlayerView)?.close()
+    }
+
 	func navigationController(_ receiver: UIViewController) -> UINavigationController? {
 		return receiver.navigationController
 	}
@@ -335,6 +358,7 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		accessoryView.onButton = { [weak self] in self?.listener?.onAccessoryButton() }
 		accessoryView.onCast = { [weak self] in self?.listener?.onAccessoryCast() }
 		accessoryView.onSwipe = { [weak self] older in self?.listener?.onAccessorySwipe(older: older) }
+		accessoryView.onLayout = { [weak self] in self?.barMoved() }
 		// 按住常驻条出系统菜单 (照 Apple Music), 内容由外壳推过来 (setAccessoryMenu)
 		menuPresenter.attach(to: accessoryView)
 		menuPresenter.onEnded = { [weak self] in
@@ -346,6 +370,24 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 
 	/// 菜单开着 / 正在收时要藏 (菜单里点了跳页的项, 页面当场换了): 等菜单收回常驻条再藏, 不然它往一个正在撤走的常驻条上收。
 	private var hideAfterMenu = false
+
+	/// 上次报给外壳的底栏高; 0 = 这次显示后还没报过
+	private var reportedHeight: CGFloat = 0
+
+	/// 常驻条换了大小 (底栏收起 / 展开、刚显示出来): 等这一轮布局落定再量; 动画走完后再核一次。
+	private func barMoved() {
+		DispatchQueue.main.async { [weak self] in self?.reportBarHeight() }
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.reportBarHeight() }
+	}
+
+	/// 底栏此刻多高 = 常驻条顶边离屏幕底多远 (展开时它在标签栏上面一排, 收起时与标签并成一排); 外壳照它挪应用内小窗。
+	private func reportBarHeight() {
+		guard visible, accessoryView.window != nil else { return }
+		let height = overlay.bounds.height - accessoryView.convert(accessoryView.bounds, to: overlay).minY
+		guard height > 0, height < overlay.bounds.height / 2, abs(height - reportedHeight) > 0.5 else { return }
+		reportedHeight = height
+		listener?.onBarHeightChanged(height: height)
+	}
 
 	/// 接状态栏点按 (点顶上回到最上面), 报给外壳
 	private let statusBarTap = PhoneStatusBarTapCatcher()
@@ -425,9 +467,11 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	private func applyVisible(_ visible: Bool) {
 		guard self.visible != visible else { return }
 		self.visible = visible
+		reportedHeight = 0
 		tabs.setTabBarHidden(!visible, animated: true)
 		// 藏标签栏时常驻条不会跟着藏, 一起拿掉
 		tabs.setBottomAccessory(visible ? accessory : nil, animated: true)
+		if visible { barMoved() }
 		attachPan()
 		settle()
 	}
@@ -450,6 +494,14 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	func setTabLabels(labels: [String]) {
 		for (tab, title) in zip(tabItems, labels) {
 			tab.title = title
+		}
+	}
+
+	/// 标签角上的数字 (系统画的角标); 空串不标
+	func setTabBadges(badges: [String]) {
+		for (tab, badge) in zip(tabItems, badges) {
+			let value = badge.isEmpty ? nil : badge
+			if tab.badgeValue != value { tab.badgeValue = value }
 		}
 	}
 
@@ -631,8 +683,7 @@ final class PhoneTabScrollProxyController: UIViewController, UIScrollViewDelegat
 /// 接状态栏点按 (iOS 的「点顶上回到最上面」): 系统把点按交给离状态栏最近、开着 scrollsToTop 的滚动视图, 先问它的代理要不要滚
 /// (scrollViewShouldScrollToTop)。Compose 的页面不是 UIScrollView, 接不到; 这颗看不见的滚动视图贴在屏顶 (1pt 高), 问到时报给外壳
 /// ([onTap], 前台那一页的主列表滚回顶上) 并答「不滚」。内容比它高一点、停在中间: 已经在顶上的滚动视图系统不问。
-/// 摆在只把点按交给底栏的那层上, 不接触摸。
-@available(iOS 26.0, *)
+/// iPhone 上摆在只把点按交给底栏的那层上, 没有系统底栏的设备 (iPad) 上摆在 Compose 页面上面。
 final class PhoneStatusBarTapCatcher: NSObject, UIScrollViewDelegate {
 	private let scrollView = UIScrollView()
 	var onTap: (() -> Void)?
@@ -689,6 +740,8 @@ final class PhoneNowPlayingAccessoryView: UIView {
 	var onCast: (() -> Void)?
 	/// 翻过去了: true = 往左 (更早的播放记录)。
 	var onSwipe: ((Bool) -> Void)?
+	/// 换了大小 (底栏收起 / 展开)。
+	var onLayout: (() -> Void)?
 	var canNewer = false
 	var canOlder = false
 
@@ -849,6 +902,16 @@ final class PhoneNowPlayingAccessoryView: UIView {
 			self.row.alpha = 1
 		}
 	}
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		if bounds.size != laidOutSize {
+			laidOutSize = bounds.size
+			onLayout?()
+		}
+	}
+
+	private var laidOutSize = CGSize.zero
 
 	/// 外壳给的两行 (拖着卡片悬在上面时先换成提示, 拖走了换回这两行)
 	private var shownTitle = ""
@@ -1318,9 +1381,11 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 	/// 摘掉 Compose 自带的拖放 (它在自己的视图上挂着 UIDragInteraction / UIDropInteraction, iPhone 上也开着): 菜单出来后接着拖时, 系统把拖动交给
 	/// 离手指最近的那个拖放, 也就是 Compose 的 —— 它没有可拖的东西, 拖动当场作罢, 卡片拖不出去 (原型 glass-proto 的拖动测试页对照过: Compose 页面上
 	/// 只有摘掉它才拖得动, 原生视图、自己画的预览、按位置找卡都不影响)。应用里没用 Compose 的拖放 (iOS 上拖进来的一律不认, 见 DragAndDrop.ios.kt)。
+	/// 嵌在 Compose 里的原生页 (全部订阅, 装在自己的导航控制器里) 的列表靠自己的拖放拖出一行, 整页跳过。
 	private func removeComposeDragAndDrop() {
 		guard let root = hostView else { return }
 		func walk(_ view: UIView) {
+			if view.next is UINavigationController { return }
 			for interaction in view.interactions where (interaction is UIDragInteraction || interaction is UIDropInteraction) && interaction !== ownDrag && interaction !== ownDrop {
 				view.removeInteraction(interaction)
 			}
@@ -1345,16 +1410,17 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 			self.details = details
 			self.preview?.apply(details)
 		})
-		// 预览的图现在就去取 (系统要按住一会儿才出预览, 多半来得及)。番的卡片先垫那一块的快照 (同一张封面);
+		// 预览的图现在就去取 (系统要按住一会儿才出预览, 多半来得及)。番的卡片与一集的剧照先垫那一块的快照 (同一张图);
 		// 角色与制作人员不垫: 圆头像只截到一角, 跟预览里铺满的整张构图不同, 换图时会跳一下, 没取到时先空着
 		PhoneImages.load(card.coverUrl) { _ in }
-		let cover = card.isSubject ? snapshot(of: card.frame, in: view) : nil
+		let cover = card.playable ? snapshot(of: card.frame, in: view) : nil
 		// 按住时卡片还好好画着, 先画成一张图留给拖动的预览 (见 previewForLifting)
 		dragImage = image(of: card.frame, in: view).map { (key, $0) }
 		let width = min(view.bounds.width - 32, PhoneCardPreviewController.maxWidth)
 		return UIContextMenuConfiguration(
 			identifier: key as NSString,
 			previewProvider: { [weak self] in
+				if card.imageOnly { return PhoneCardImagePreviewController(cover: cover, card: card, width: width) }
 				let controller = PhoneCardPreviewController(cover: cover, card: card, width: width, accent: self?.accent ?? .systemOrange)
 				if let details = self?.details { controller.apply(details) }
 				self?.preview = controller
@@ -1374,7 +1440,8 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 	}
 
 	/// 菜单: 最上面一排并排的几颗 (分享、播放、后台播放, 见 PhoneCardMenuContent.actions), 下面「订阅」(有的话), 再下面几种收藏, 最下面「取消追番」。
-	/// 分享在这边直接弹系统的分享面板 (番名或角色、人物的名字 + Bangumi 链接); 其余点了报给外壳。
+	/// 一集的剧照: 播放一段, 图片那几项 (分享、保存、拷贝) 一段。
+	/// 分享在这边直接弹系统的分享面板 (番名或角色、人物的名字 + Bangumi 链接), 图片那几项也在这边做 (见 PhoneCardImageActions); 其余点了报给外壳。
 	func menuElements(_ content: PhoneCardMenuContent, card: PhoneCardMenu, source: PhoneCardMenuSource) -> [UIMenuElement] {
 		let key = card.key
 		let actions = content.actions.map { item in
@@ -1388,6 +1455,19 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 			UIAction(title: item.title, image: item.symbol.isEmpty ? nil : UIImage(systemName: item.symbol), state: item.checked ? .on : .off) { _ in
 				source.onCardMenuAction(key: key, itemKey: item.key)
 			}
+		}
+		if !content.image.isEmpty {
+			let image = content.image.map { item in
+				UIAction(title: item.title, image: item.symbol.isEmpty ? nil : UIImage(systemName: item.symbol)) { [weak self] _ in
+					source.onCardMenuAction(key: key, itemKey: item.key)
+					_ = PhoneCardImageActions.perform(
+						item.key, card: card,
+						report: { source.onCardMenuAction(key: key, itemKey: $0) },
+						presentShare: { self?.presentShare([$0], activities: [], card: card) }
+					)
+				}
+			}
+			return [UIMenu(options: .displayInline, children: actions), UIMenu(options: .displayInline, children: image)]
 		}
 		// 只有那一排、没有收藏几项的 (角色、制作人员: 只有分享) 照普通的几行排, 一颗按钮占一排的宽不像样
 		if states.isEmpty { return actions }
@@ -1424,15 +1504,19 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 		return elements
 	}
 
-	/// 弹系统的分享面板, 分享的是这一页在 Bangumi 上的链接 (见 PhoneCardShareItem: 面板顶上出链接预览, 拷贝的是链接), 外加「在 Safari 中打开」;
-	/// iPad 上指着那张卡弹出。面板开着时页面上盖挡板 (见 PhoneSheetShield)
+	/// 分享这一页在 Bangumi 上的链接 (见 PhoneCardShareItem: 面板顶上出链接预览, 拷贝的是链接), 外加「在 Safari 中打开」
 	private func share(_ card: PhoneCardMenu) {
-		guard let host = hostView, let root = host.window?.rootViewController, let url = URL(string: card.shareUrl) else { return }
+		guard let url = URL(string: card.shareUrl) else { return }
+		let item = PhoneCardShareItem(url: url, title: card.title, image: shareImage(card))
+		presentShare([item], activities: [PhoneOpenInSafariActivity(title: card.openInSafariTitle)], card: card)
+	}
+
+	/// 弹系统的分享面板, 分享 [items]; iPad 上指着那张卡弹出。面板开着时页面上盖挡板 (见 PhoneSheetShield)
+	private func presentShare(_ items: [Any], activities: [UIActivity], card: PhoneCardMenu) {
+		guard let host = hostView, let root = host.window?.rootViewController else { return }
 		var presenter = root
 		while let next = presenter.presentedViewController { presenter = next }
-		let item = PhoneCardShareItem(url: url, title: card.title, image: shareImage(card))
-		let safari = PhoneOpenInSafariActivity(title: card.openInSafariTitle)
-		let sheet = UIActivityViewController(activityItems: [item], applicationActivities: [safari])
+		let sheet = UIActivityViewController(activityItems: items, applicationActivities: activities)
 		if let popover = sheet.popoverPresentationController {
 			popover.sourceView = host
 			popover.sourceRect = source?.frameOf(key: card.key).map { rect($0) } ?? rect(card.frame)
@@ -1555,24 +1639,10 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 	func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: UIDragSession) -> [UIDragItem] {
 		guard let source, let view = interaction.view else { return [] }
 		let location = session.location(in: view)
-		guard let card = source.cardAt(x: Double(location.x), y: Double(location.y)), let url = URL(string: card.shareUrl) else { return [] }
+		guard let card = source.cardAt(x: Double(location.x), y: Double(location.y)), let item = phoneCardDragItem(card) else { return [] }
 		dragCard = card
 		// 没经菜单直接拖: 这一刻卡片还画着, 现在画
 		if dragImage?.key != card.key { dragImage = image(of: card.frame, in: view).map { (card.key, $0) } }
-		let provider = NSItemProvider(object: url as NSURL)
-		// 链接的名字 (同 Safari 拖出去的链接带的那一项): 备忘录、提醒事项、邮件里链接照这个名字显示, 不只是一串网址
-		let name = card.title
-		provider.registerDataRepresentation(forTypeIdentifier: "public.url-name", visibility: .all) { completion in
-			completion(name.data(using: .utf8), nil)
-			return nil
-		}
-		// 只收文字的地方收到「名字 链接」
-		provider.registerObject(card.shareText as NSString, visibility: .all)
-		provider.suggestedName = card.title
-		let item = UIDragItem(itemProvider: provider)
-		// 拖到常驻条上松手 = 后台播这一部 (见 NativePhoneTabBar 的拖放): 带上是哪张卡与那时常驻条上写的字。
-		// 角色、制作人员 (不是一部番) 不带: 拖出去只是链接, 常驻条与侧边栏不接
-		if card.isSubject { item.localObject = PhoneCardDrag(key: card.key, dropHint: card.accessoryDropHint) }
 		return [item]
 	}
 
@@ -1926,6 +1996,25 @@ final class PhoneCardMenuReceiver: NSObject, PhoneCardMenuCallback {
 	private let done: (PhoneCardMenuContent) -> Void
 	init(_ done: @escaping (PhoneCardMenuContent) -> Void) { self.done = done }
 	func onMenu(content: PhoneCardMenuContent) { done(content) }
+}
+
+/// 拖起一张卡 ([card]) 时的那一项 (卡片、全部订阅里的一行都用它): 拖到别的 App 是这部 (剧照是这一集) 的链接; 能播的 (番、一集) 带上 [PhoneCardDrag],
+/// 拖到常驻条上松手 = 后台播它 (见 PhoneCardDropTarget)。角色、制作人员不带: 拖出去只是链接, 常驻条与侧边栏不接
+func phoneCardDragItem(_ card: PhoneCardMenu) -> UIDragItem? {
+	guard let url = URL(string: card.shareUrl) else { return nil }
+	let provider = NSItemProvider(object: url as NSURL)
+	// 链接的名字 (同 Safari 拖出去的链接带的那一项): 备忘录、提醒事项、邮件里链接照这个名字显示, 不只是一串网址
+	let name = card.title
+	provider.registerDataRepresentation(forTypeIdentifier: "public.url-name", visibility: .all) { completion in
+		completion(name.data(using: .utf8), nil)
+		return nil
+	}
+	// 只收文字的地方收到「名字 链接」
+	provider.registerObject(card.shareText as NSString, visibility: .all)
+	provider.suggestedName = card.title
+	let item = UIDragItem(itemProvider: provider)
+	if card.playable { item.localObject = PhoneCardDrag(key: card.key, dropHint: card.accessoryDropHint) }
+	return item
 }
 
 /// 从应用里拖起来的一张海报卡 (拖动项的 localObject): 哪张卡 [key], 拖到常驻条上方时常驻条写的 [dropHint]。只有应用自己认得它, 拖到别的 App 是链接。

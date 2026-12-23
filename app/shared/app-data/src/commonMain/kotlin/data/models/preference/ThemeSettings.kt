@@ -14,6 +14,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import me.him188.ani.app.platform.isPhoneDevice
 import me.him188.ani.app.ui.theme.DefaultSeedColor
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 
@@ -45,14 +46,14 @@ enum class TvExploreLayout {
 enum class TvPosterConfirmAction {
     /**
      * 先看简介: 探索 / 追番 / 搜索页先切到 hero 态 (背景大图与简介), 再按确定进详情页 (从大图放大, 或铺着模糊背景时对焦);
-     * 新番时间表 (没有 hero 态) 直接进详情页. 默认.
+     * 新番时间表 (没有 hero 态) 直接进详情页. 电视与平板的默认.
      */
     Hero,
 
     /** 直接播放: 同播放键 —— 有观看进度接着播下一集, 没有从第一集开始; 分集信息还没取到时进详情页. 四页都是. */
     Play,
 
-    /** 直接进详情页: 不进 hero 态. 卡片墙上没有大图, 进详情页走普通的页面切换; 新番时间表照旧对焦后进. */
+    /** 直接进详情页: 不进 hero 态. 卡片墙上没有大图, 进详情页走普通的页面切换; 新番时间表照旧对焦后进. 手机的默认. */
     Details,
 }
 
@@ -302,10 +303,11 @@ data class ThemeSettings(
     val tvTitleLogoLanguage: TvTitleLogoLanguage = TvTitleLogoLanguage.AppLanguage,
     /**
      * TV: 海报墙的卡片上按确定做什么 (见 [TvPosterConfirmAction]). 只有 [TvPosterConfirmAction.Hero] 有 hero 态, [tvWallBackdropBlur] 的 hero 态部分也只对它有用.
+     * 没选过时手机上直接进详情页, 别的设备先看简介.
      *
      * @since 1.0.4
      */
-    val tvPosterConfirm: TvPosterConfirmAction = TvPosterConfirmAction.Hero,
+    val tvPosterConfirm: TvPosterConfirmAction = if (isPhoneDevice()) TvPosterConfirmAction.Details else TvPosterConfirmAction.Hero,
     /**
      * TV: 追番页顶部那排收藏分类标签的先后顺序 (想看 / 在看 / 搁置 / 看过 / 抛弃).
      *

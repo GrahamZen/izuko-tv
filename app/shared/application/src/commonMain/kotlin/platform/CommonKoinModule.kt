@@ -33,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import me.him188.ani.app.data.models.feedback.FeedbackDevice
+import me.him188.ani.app.data.models.preference.BangumiMirrorHosts
 import me.him188.ani.app.data.models.preference.LowRamDevice
 import me.him188.ani.app.data.models.preference.PikPakConfig
 import me.him188.ani.app.data.network.AniEpisodeCommentService
@@ -42,6 +43,7 @@ import me.him188.ani.app.data.network.BangumiCommentService
 import me.him188.ani.app.data.network.BangumiRelatedPeopleService
 import me.him188.ani.app.data.network.BangumiStatusPage
 import me.him188.ani.app.data.network.BangumiSummaryService
+import me.him188.ani.app.data.network.DoublePremiereTableRepository
 import me.him188.ani.app.data.network.EpisodeService
 import me.him188.ani.app.data.network.EpisodeServiceImpl
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
@@ -61,12 +63,14 @@ import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.network.TrendsRepository
 import me.him188.ani.app.data.network.schedule.BangumiScheduleSource
+import me.him188.ani.app.data.network.schedule.siteTimes
 import me.him188.ani.app.data.persistent.dataStores
 import me.him188.ani.app.data.persistent.database.AniDatabase
 import me.him188.ani.app.data.persistent.database.withAniUpgradePolicy
 import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.persistent.database.SelfRatingTagsRepair
 import me.him188.ani.app.data.persistent.database.createDatabaseBuilder
+import me.him188.ani.app.data.persistent.database.forRoomQueries
 import me.him188.ani.app.data.persistent.database.databaseFile
 import me.him188.ani.app.data.repository.episode.EpisodeCollectionRepository
 import me.him188.ani.app.data.repository.episode.EpisodeSubjectRepository
@@ -74,7 +78,9 @@ import me.him188.ani.app.data.repository.episode.EpisodeCollectionSyncer
 import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
 import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
 import me.him188.ani.app.domain.foundation.SeparateConnectionsFeatureHandler
+import me.him188.ani.app.domain.foundation.separateConnectionLanes
 import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeCacheRecords
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
@@ -92,6 +98,7 @@ import me.him188.ani.app.data.repository.user.AccessTokenSession
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.data.repository.user.UserRepository
 import me.him188.ani.app.data.repository.user.TokenRepository
+import me.him188.ani.app.domain.comment.BangumiWebCommentPoster
 import me.him188.ani.app.domain.foundation.AlternativeEndpointsFeature
 import me.him188.ani.app.domain.foundation.AlternativeEndpointsFeatureHandler
 import me.him188.ani.app.domain.foundation.BangumiEchAddressList
@@ -147,6 +154,8 @@ import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.PlaybackYieldingGate
 import me.him188.ani.app.domain.media.cache.engine.TorrentFileListing
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.engine.cacheMaxGlobalSegments
+import me.him188.ani.app.domain.media.cache.engine.cacheMinStartSegments
 import me.him188.ani.app.domain.media.cache.engine.createCacheDownloadDispatcher
 import me.him188.ani.app.domain.media.cache.storage.HttpMediaCacheStorage
 import me.him188.ani.app.domain.media.cache.storage.MediaSaveDirProvider
@@ -192,8 +201,11 @@ import me.him188.ani.app.domain.session.canAccessBangumiApiNow
 import me.him188.ani.app.domain.session.auth.BangumiOAuthClient
 import me.him188.ani.app.domain.session.auth.BangumiOAuthManager
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelayClient
+import me.him188.ani.app.domain.session.auth.BangumiWebCookies
 import me.him188.ani.app.domain.session.auth.BangumiWebLogin
+import me.him188.ani.app.domain.session.auth.bangumiWebCookies
 import me.him188.ani.app.domain.session.auth.createBangumiWebLoginClient
+import me.him188.ani.app.domain.session.auth.webLoginSites
 import me.him188.ani.app.domain.settings.ProxyProvider
 import me.him188.ani.app.domain.settings.SettingAdjustment
 import me.him188.ani.app.domain.settings.SettingAdjustmentChoice
@@ -296,12 +308,38 @@ private fun KoinApplication.otherModules(
     }
     single<BangumiWebLogin> {
         BangumiWebLogin(
-            newClient = { createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>()) },
+            newClient = { userAgent ->
+                createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>(), userAgent)
+            },
             routing = { get<BangumiEndpointProvider>().routing.first() },
             recover = { route, cause -> route == BangumiRoute.Ech && getOrNull<BangumiEchTransport>()?.recover(cause) == true },
             tokenName = "${BangumiWebLogin.TOKEN_NAME} · ${getContext().deviceLabel()}",
             currentToken = { (get<TokenRepository>().session.first() as? AccessTokenSession)?.tokens?.bangumiAccessToken },
+            saveWebCookies = { get<TokenRepository>().setBangumiWeb(it) },
             scope = coroutineScope,
+        )
+    }
+    // 单集吐槽走 Bangumi 网站的评论框, 带着网页登录: 先用账号密码登录时存下的, 再看应用内浏览器里有没有登着
+    single<BangumiWebCommentPoster> {
+        BangumiWebCommentPoster(
+            newClient = { userAgent ->
+                createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>(), userAgent)
+            },
+            routing = { get<BangumiEndpointProvider>().routing.first() },
+            recover = { route, cause -> route == BangumiRoute.Ech && getOrNull<BangumiEchTransport>()?.recover(cause) == true },
+            webSessions = listOf<suspend () -> BangumiWebCookies?>(
+                { get<TokenRepository>().bangumiWeb.first() },
+                {
+                    val sites = get<BangumiEndpointProvider>().routing.first().webLoginSites()
+                    get<CaptchaBrowserFactory>().bangumiWebCookies((sites + "https://${BangumiMirrorHosts.ORIGIN_ROOT}").distinct())
+                },
+            ),
+            selfUserId = { get<UserRepository>().selfInfoFlow.first()?.id },
+            // 应用内网页里那份用上了就存下 (连同当时的 UA), 系统 WebView 更新后照样能用; 和存着的一样就不写
+            rememberWorking = { web ->
+                val tokens = get<TokenRepository>()
+                if (tokens.bangumiWeb.first() != web) tokens.setBangumiWeb(web)
+            },
         )
     }
     single<SessionStateProvider> {
@@ -582,6 +620,14 @@ private fun KoinApplication.otherModules(
             obsoleteFiles = listOf(getContext().files.dataDir.resolve("bgm-sequel-seasons.tsv")),
         ).also { repository -> AnimeNames.source = repository::loaded }
     }
+    // 首周连播表; 启动就建, 连同时间表缓存里各站点与电视差多少挂到 EpisodeTimeHints 上 (各处算一集的时刻从那里取)
+    single<DoublePremiereTableRepository>(createdAtStart = true) {
+        DoublePremiereTableRepository(
+            file = getContext().files.cacheDir.resolve("double-premieres.json"),
+            client = { get<HttpClientProvider>().get() },
+            scope = coroutineScope,
+        ).also { table -> EpisodeTimeHints.attach(coroutineScope, getContext().dataStores.animeScheduleCacheStore.data.map { it.siteTimes() }, table.subjectIds) }
+    }
     // 推荐目录: 探索页推荐与「相关推荐」先在本地答; 启动就建, 后台读盘 / 下载
     single<RecommendationCatalogRepository>(createdAtStart = true) {
         RecommendationCatalogRepository(
@@ -788,8 +834,11 @@ private fun KoinApplication.otherModules(
             KtorPersistentHttpDownloader(
                 dao = deviceDatabase.httpCacheDownloadStateDao(),
                 // 同时下的几段各开一条连接: 网盘下载节点按连接限速, 共享的 client 会把它们挤进一条 HTTP/2 连接;
-                // 每 host 的并发放到缓存的全局分段上限 (KtorHttpDownloader 的 MAX_GLOBAL_CONCURRENT_SEGMENTS), OkHttp 默认只放行 5 个
-                get<HttpClientProvider>().get(maxRequestsPerHost = 16, separateConnections = true),
+                // 每 host 的并发放到缓存的全局分段上限 (cacheMaxGlobalSegments), OkHttp 默认只放行 5 个
+                get<HttpClientProvider>().get(maxRequestsPerHost = cacheMaxGlobalSegments, separateConnections = true),
+                maxGlobalSegments = cacheMaxGlobalSegments,
+                minStartSegments = cacheMinStartSegments,
+                segmentClient = get<HttpClientProvider>().separateConnectionLanes(), // iOS 上每路一个 client 才各是一条连接
                 fileSystem = SystemFileSystem,
                 baseSaveDir = get<MediaSaveDirProvider>().saveDir
                     .let { Path(it).resolve(HttpMediaCacheEngine.MEDIA_CACHE_DIR) },
@@ -1053,7 +1102,7 @@ private fun buildAniDatabase(context: Context, fileName: String): AniDatabase =
         // 旧版评分把标签列写成了纯文本, 那样的行一读就抛异常: 打开时修掉 (见 SelfRatingTagsRepair)
         .addCallback(SelfRatingTagsRepair)
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO_)
+        .setQueryCoroutineContext(Dispatchers.IO_.forRoomQueries())
         .build()
 
 /** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录、与电视同步的账本. */

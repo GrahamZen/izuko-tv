@@ -42,6 +42,9 @@ class CommentEditorState(
 
     val panelTitle by panelTitle
 
+    /** 回复时是被回复的人的名字 (输入框没写字时的提示写它); 写新评论时为 `null`. */
+    var inputHint: String? by mutableStateOf(null)
+
     var currentSendTarget: CommentContext? by mutableStateOf(null)
         private set
     val sending get() = sendTasker.isRunning

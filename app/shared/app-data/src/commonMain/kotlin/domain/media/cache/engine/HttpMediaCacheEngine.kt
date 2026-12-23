@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -69,6 +68,8 @@ import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
+import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isIos
 import org.openani.mediamp.source.SeekableInputMediaData
 import org.openani.mediamp.source.UriMediaData
 import me.him188.ani.app.domain.media.cache.location.InternalOnlyMediaCacheLocations
@@ -89,12 +90,16 @@ class HttpMediaCacheEngine(
     private val dao: HttpCacheDownloadStateDao,
     /** 缓存可以放在哪些位置; 任务的文件放在 [DownloadState.location] 那个位置的 [MEDIA_CACHE_DIR] 下 */
     private val locations: MediaCacheLocations = InternalOnlyMediaCacheLocations(saveDir.inSystem),
+    /** 建缓存时要不要认名不副实的文件, 见 [CacheContainerCheck] */
+    checksContainer: Boolean = currentPlatform().isIos(),
 ) : MediaCacheEngine {
+    private val containerCheck = CacheContainerCheck(checksContainer)
+
     /** 网盘视频旁边的外挂字幕随缓存存到本地, 见 [CacheSidecarSubtitles] */
     private val sidecarSubtitles = CacheSidecarSubtitles(saveDir)
 
     /** 下载地址过期时重新解析原资源 */
-    private val sourceRefresher = HttpCacheSourceRefresher(mediaResolver).also { it.attachTo(downloader) }
+    private val sourceRefresher = HttpCacheSourceRefresher(mediaResolver, containerCheck).also { it.attachTo(downloader) }
 
     /** 把缓存搬到别的位置 (见 MediaCacheMover) */
     internal val mover: MediaCacheEngineMover = HttpCacheMover(dao, downloader, saveDir, locations)
@@ -192,7 +197,16 @@ class HttpMediaCacheEngine(
         parentContext: CoroutineContext,
     ): MediaCache {
         if (!supports(origin)) throw UnsupportedOperationException("Media is not supported by this engine $this: ${origin.download}")
+        return containerCheck.create(origin) { createCache(origin, metadata, episodeMetadata, parentContext, it) }
+    }
 
+    private suspend fun createCache(
+        origin: Media,
+        metadata: MediaCacheMetadata,
+        episodeMetadata: EpisodeMetadata,
+        parentContext: CoroutineContext,
+        head: CacheContainerCheck.Head,
+    ): MediaCache {
         val mediaDataProvider = mediaResolver.resolve(origin, episodeMetadata)
         when (val mediaData = mediaDataProvider.open(CoroutineScope(parentContext))) {
             is SeekableInputMediaData -> {
@@ -205,7 +219,7 @@ class HttpMediaCacheEngine(
                 sourceRefresher.register(downloadId, origin, metadata)
                 val location = locations.locationForNewCache()
                 logger.info { "New download $downloadId is on location ${location ?: "internal"}" }
-                val options = DownloadOptions(headers = mediaData.headers, location = location)
+                val options = DownloadOptions(headers = mediaData.headers, location = location, acceptHead = head.acceptorFor(mediaData.headers))
                 val state = downloader.downloadWithId(
                     downloadId = downloadId,
                     mediaData.uri,
@@ -218,6 +232,7 @@ class HttpMediaCacheEngine(
                     val error = downloader.getState(downloadId)?.error
                     val rejection = downloader.creationRejectionOf(downloadId)
                     downloader.remove(downloadId)
+                    head.throwIfRefused()
                     // 原话可能带着整页 HTML: 只留第一行
                     val detail = error?.technicalMessage?.lineSequence()?.firstOrNull()?.take(DETAIL_MAX_CHARS) ?: "state is null"
                     val message = "Failed to create download job of $downloadId: $detail"
@@ -278,7 +293,7 @@ class HttpMediaCacheEngine(
                     downloader.getState(mediaCache.downloadId)?.let { addFilesOf(it) }
                 }
                 // 外接盘上的按全部记录算, 不只这次恢复出来的: 恢复时盘还没接上的记录是占位, 盘随后接上时它的文件也不能当成没人用
-                dao.getAll().first().filter { it.location != null }.forEach { addFilesOf(it) }
+                dao.listAll().filter { it.location != null }.forEach { addFilesOf(it) }
             }
             withContext(Dispatchers.IO_) {
                 // 只扫接着的盘: 没接上的盘上的缓存是占位, 它的文件这时也扫不到

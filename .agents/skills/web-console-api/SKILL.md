@@ -316,7 +316,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 取某次截图的某一层图片。
 - 参数: 路径里 `id` 为 `POST api/player/screenshot` 返回的 id; `layer` 取 `frame`、`subtitles`、`danmaku`、`logo` 之一 (以返回的 `layers` / `logo` 里有的为准)
 - 返回: `frame` / `subtitles` / `danmaku` 为 `image/png` (字幕与弹幕层是透明底); `logo` 为 TMDB 的 logo 原图 (Content-Type 照 TMDB 给的)。不支持 Range。
-- 注意: PNG 在截图后才在后台编码, 编好前请求会等着 (4K 约一两秒, 最多 30 秒, 超时或编码失败回 503)。id 不是最近一张、已过期或该层不存在回 404。
+- 注意: PNG 在截图后才在后台编码, 编好前请求会等着 (Shield 上 4K 约 1 秒, 最多 30 秒, 超时或编码失败回 503)。id 不是最近一张、已过期或该层不存在回 404; 再截一张时上一张没编完的层不再编, 正等着它的请求也回 404。
 
 ### GET api/player/screenshot/logos
 列这部番在 TMDB 上各种语言的全部标题 logo, 供水印挑选。

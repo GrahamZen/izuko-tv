@@ -157,6 +157,13 @@ class SubscriptionCommands internal constructor(
     }
 
     /**
+     * 别的设备上订的 [actedAt] (作品 → 在那边按下订阅的那一刻) 在这台也订上 ([SubscriptionSync]): 同 [subscribeAll] 排进队里办
+     * (下载开关照这台的默认设置, 订上的时刻是此刻), 不等办完. 返回排上了没有
+     */
+    internal suspend fun subscribeSynced(actedAt: Map<Int, Long>): Boolean =
+        actedAt.isEmpty() || imports.enqueue(actedAt.keys, SubscriptionOrigin.UserElsewhere, profileId()) { actedAt.getValue(it) }
+
+    /**
      * 订阅弹窗上的下载预告 (O1 的预览, 见 [SubscribeDownloadPreview]): [subjectId] 此刻订上的话属于哪一类 (同订上时, 照 [SubscriptionAiring])、
      * 照这一类的默认设置会不会自动下载, 会的话下哪几集 —— 已播出、当前用户档没看过的 (勾了「下载已看剧集」时看过的也算; 同 [SubscriptionImports] 订上时记的「要」),
      * 本机已有的不另下, 不算. 已经订阅着为 null
@@ -175,9 +182,13 @@ class SubscriptionCommands internal constructor(
      * O2 取消订阅 [subjectId] (§14): 删掉这部的记录, 记下结束的时刻与用的那一路 ([Ended]). 写进以后 D4: 这一次订阅交给下载那边的请求都撤回
      * (没下完的停下删掉, 下好的留着; 协调器下一轮也照记录对一遍). 「同时删除已下载的 N 集」勾了时界面接着调 [deleteCopies].
      * 写不进 (还订阅着) 时什么都不撤. 返回取消了没有.
+     * [atMillis] 是在别的设备上取消的时刻 ([SubscriptionSync]): 记成它, 这台在那以后又订上了的不取消; 在这台上取消的为 null (此刻).
      */
-    suspend fun unsubscribe(subjectId: Int, origin: SubscriptionOrigin): Boolean = withContext(NonCancellable) {
-        val written = store.write(origin) { state, now -> if (subjectId !in state.subjects) state else state.without(subjectId, now) }
+    suspend fun unsubscribe(subjectId: Int, origin: SubscriptionOrigin, atMillis: Long? = null): Boolean = withContext(NonCancellable) {
+        val written = store.write(origin) { state, now ->
+            val current = state.subjects[subjectId]
+            if (current == null || atMillis != null && atMillis <= current.actedAt) state else state.without(subjectId, atMillis ?: now)
+        }
         if (subjectId in written.after.subjects) {
             logger.warn { "Subscriptions: unsubscribing $subjectId ($origin) was not written" }
             return@withContext false

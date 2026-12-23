@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import me.him188.ani.app.ui.foundation.theme.AppleSystemColor
 
 /**
  * 开关: 手机上照 iOS 的开关画 (51×31 的胶囊, 开着是系统绿、关着是浅灰, 白色圆钮带一点影子, 切换时圆钮弹过去; 点整个开关切换, 没有水波纹);
@@ -48,7 +49,7 @@ fun TouchSwitch(
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val track by animateColorAsState(
         when {
-            checked -> if (dark) ON_DARK else ON_LIGHT
+            checked -> AppleSystemColor.Green.current
             else -> if (dark) OFF_DARK else OFF_LIGHT
         },
     )
@@ -91,10 +92,6 @@ private val TRACK_WIDTH = 51.dp
 private val TRACK_HEIGHT = 31.dp
 private val THUMB = 27.dp
 private val INSET = 2.dp
-
-/** iOS 的 systemGreen (浅色 / 深色) */
-private val ON_LIGHT = Color(0xFF34C759)
-private val ON_DARK = Color(0xFF30D158)
 
 /** 关着时的底 (iOS 浅色 / 深色下的开关底色) */
 private val OFF_LIGHT = Color(0xFFE9E9EA)

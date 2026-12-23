@@ -156,6 +156,7 @@ import me.him188.ani.app.ui.lang.exploration_recommendations
 import me.him188.ani.app.ui.main.TvWallScaleEntry
 import me.him188.ani.app.ui.main.tvPageEndPad
 import me.him188.ani.app.ui.main.tvRailInset
+import me.him188.ani.app.ui.main.tvRailInsetCollapsed
 import me.him188.ani.app.ui.subject.collection.components.EditCollectionTypeDropDown
 import me.him188.ani.app.ui.main.TvContinueWatchingPick
 import me.him188.ani.app.ui.subject.details.layout.TvRewatchMenuItem
@@ -1873,13 +1874,14 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
 
 /**
  * 探索页海报墙卡片区的内容宽度: 窗口宽减去收起的侧边栏、左留白与右边距. 列数与卡宽按它算 ([tvExplorationWallLayout]), 「海报墙大小」
- * 滑块的档位也按它算. 窗口还没测量时按 1080p 电视的宽度算 (同 [tvExplorationWallLayout]).
+ * 滑块的档位也按它算. iPad 上侧边栏展开着也照收起时算: 一行本来就横着滑, 卡片大小不变、整行往右挪. 窗口还没测量时按 1080p 电视的宽度算
+ * (同 [tvExplorationWallLayout]).
  */
 @Composable
 internal fun tvExplorationWallContentWidth(): Dp {
     val width = LocalWindowInfo.current.containerSize.width
     val windowWidth = with(LocalDensity.current) { if (width > 0) width.toDp() else TV_EXPLORATION_FALLBACK_WINDOW_WIDTH }
-    return windowWidth - tvRailInset() - TV_EXPLORATION_START_PAD - tvPageEndPad()
+    return windowWidth - tvRailInsetCollapsed() - TV_EXPLORATION_START_PAD - tvPageEndPad()
 }
 
 /**

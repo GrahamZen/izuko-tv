@@ -16,6 +16,7 @@
 | `app/ios/Animeko/iOSApp.swift` | `PhoneQuickActions`: 照 Kotlin 给的字建快捷操作; 场景代理 `QuickActionSceneDelegate`: 接快捷操作 (冷启动与开着时), 转成链接交给 `openIosUrl`; `onOpenURL` 同样交过去 |
 | `ui-tv/.../ui/main/TouchPhonePullRefresh.kt` | 手机上列表页的下拉刷新 (追番页、新番时间表用) |
 | `ui-tv/.../ui/subject/episode/tv/tablet/TabletAirPlayButton.kt` | 播放器右上角的隔空播放按钮 (iOS 是系统的 `AVRoutePickerView`, 安卓不画) |
+| `ui-tv/.../ui/subject/episode/tv/tablet/TabletVideoEnhancementButton.kt` | 播放器右上角的画质增强开关 (手机、平板共用); iOS 的渲染在 `app/ios/Animeko/EnhancedPlayerView.swift` |
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
 | `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
@@ -78,8 +79,17 @@
 
 iPhone / iPad 播放器右上角那一组里, 投屏 (「播放到电视」) 左边: 系统的选设备按钮, 点了出系统的设备列表, 选了 Apple TV 等设备画面就投过去,
 按钮跟着投没投换颜色 (投着时是主题色), 都是系统管。遥控电视时不放 (画面本来就在电视上)。安卓不画。
+它是叠在 Compose 画面上面的原生视图, 不受控制条整层透明度影响: 控制条淡入淡出时照 `TabletControlsVisibility` 给的不透明度 (`LocalTabletControlsAlpha`) 自己设。
 
 经本机代理播的资源 (网盘多连接、改写过的 HLS) 地址是这台设备上的 127.0.0.1, 投过去的设备取不到, 放不了; 系统不让应用挑哪些能投, 照样列。
+
+## 播放器里的画质增强
+
+右上角「画质增强」一颗, 位置同电脑版播放器: 手机竖屏是 字幕 / 音轨 · 小窗 · 画质增强 · ⋮, 全屏与平板 (小窗在底下那一排) 是 字幕 / 音轨 · 画质增强 · ⋮。
+点开选 性能优先 / 最高质量 / 关闭, 当场换; 开着时图标是主题色。只管这一次播放, 每次进播放页照设置里的「默认画质增强模式」开始。
+
+iOS 15 以下没有要用的系统接口, 按钮与设置里那一项都不出; 遥控电视时也不出。iPhone / iPad 上开不起来 (例如选着视频自带的字幕) 就退回原画,
+是点这颗开的会提示一句, 进页时按默认档位自动开的不提示。安卓上设备算不过来时自己关掉、写回设置并提示 (见 `VideoEnhancementFallback`)。
 
 ## 系统的半屏面板
 
@@ -122,7 +132,7 @@ iPhone (系统画底栏时, iOS 26 起) 按住海报卡拖起来, 拖到常驻�
 iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compose 画的, 同样接得住 (落点见下面「Compose 画的落点」), 悬在上面时的样子同上 (淡主题色、放大一点、写提示),
 松手后卡片缩进左边那张图。安卓上没有系统的拖放菜单, 不接。长按菜单最上面一排是 播放、下载 (进这一部的缓存页)、分享。
 
-盖在卡片上面的玻璃 (底栏、常驻条、顶上的玻璃按钮与分类签, 都经 `touchPhoneGlass` 画) 挂着 `cardMenuOccluder`: 按位置找卡 (`cardAt` / `hasCardAt`) 时
+盖在卡片上面的控件挂着 `cardMenuOccluder` —— 手机上是玻璃底栏、常驻条、顶上的玻璃按钮与分类签 (都经 `touchPhoneGlass` 画), iPad 上是顶栏的玻璃标签栏、搜索词与筛选钮 (都经 `tvGlassBackground` 画)、侧边栏那一列、左上角的按钮与轮播的按钮: 按位置找卡 (`cardAt` / `hasCardAt`) 时
 落在它们上面的不算按在底下的卡上, 长按常驻条或标签不会抬起列表里从它们底下滚过的那张卡。
 iPad 首页轮播的按钮那一排 (「新番时间表」) 同样挂着: 轮播区整块登记成一张横卡, 按钮压在上面, 长按按钮不出轮播的预览。框在按的时候现取
 (按钮跟着列表用图层平移挪动, 摆放回调不报这种挪动, 记下的框会停在原处)。
@@ -132,7 +142,7 @@ iPad 首页轮播的按钮那一排 (「新番时间表」) 同样挂着: 轮播
 | 那一块 | 一开始写 | 预览出来后补上 | 菜单 / 拖放 |
 |---|---|---|---|
 | 海报卡、轮播 (一部番) | 卡上的标题、那行小字、封面 | 查条目: 原名、季度与连载、评分、简介、大图 | 有 (收藏、播放、下载、分享; 拖出链接, 拖到常驻条 / 侧边栏后台播) |
-| iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `rememberPeopleCellPreview`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
+| iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `TvPadPeoplePreview.kt`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
 | iPad 与 iPhone 详情页的制作人员 | 名字、职位、大图 | 原名、简介 (只问 `/p1/persons/{id}` 一次) | 同上 (链接 `bgm.tv/person/…`) |
 
 点预览都同点那一块 (角色、制作人员进各自的页); 电视的详情页不接。登记了的那一块自己不认长按, 点按等系统的结果 (`TvWallCardSystemMenu.deferClick`)。
@@ -149,6 +159,21 @@ Compose 画的、接得住卡片的地方 (iPad 的侧边栏、Compose 画的常
 每挪一下按位置问 `PhoneCardMenuSource.dropPointAt`, 在落点上才接、报 `onDropHover`, 松手后卡片缩到问来的那一点。系统画的常驻条 (iOS 26 起的 iPhone) 是原生的 `PhoneCardDropTarget`,
 两边取拖着的是哪张卡都用 `PhoneCardDrag.of`。
 
+## 手机上小窗与底栏
+
+离开播放页缩下来的应用内小窗 (`TouchMiniPlayerHost`, 摆法与手势在 `MiniPlayerFrame`) 在手机上停在底下时有两档:
+
+| 小窗停在 | 怎样 |
+|---|---|
+| 底栏上面 (默认) | 离底栏顶边 16dp; 底栏收起成一排、展开成两排时跟着滑下去、滑上来; 没有底栏的页在安全区里 |
+| 盖着底栏 | 往下拖过底栏上面那一档松手, 停到与底栏底边齐; 往上拖一点回到底栏上面。记着这一档, 收起再出来还在; 键盘开着时停在键盘上面 |
+| 从上面往下甩 | 只到底栏上面, 不会一甩就盖住标签 |
+
+底栏此刻占的地方由外壳 (`TouchPhoneChromeHost`) 写进 `TouchPhoneBarArea` (ui-foundation): Compose 画的底栏照收没收起算, 系统画的由 Swift 量常驻条的顶边报回来
+(`PlatformPhoneTabBarListener.onBarHeightChanged`)。小窗经 `AboveTouchPhoneBar` 画在 Compose 底栏后面, 才盖得住它; 系统画的底栏叠在整个 Compose 画面上面,
+iPhone 上小窗另外放进一个不拿焦点的弹层 (`MiniPlayerFrame` 的 `aboveNativeBar`), 小窗范围以外的点按照样落到页面与底栏上
+(`PopupTouchBounds`: 弹层里有原生的视频视图, 每挪一下 Compose 就把弹层接触摸的范围重设成整屏, 由紧挨在它上面的一层按小窗此刻的框放行)。
+
 ## iPad 的侧边栏
 
 iPad 上主页 (首页 / 追番 / 下载) 的侧边栏能展开出文字 (`TvTouchSidebar`, 只在 iPad 上开, 见 `tvTouchSidebarEnabled`; 安卓平板与电视照旧是一列图标):
@@ -158,8 +183,11 @@ iPad 上主页 (首页 / 追番 / 下载) 的侧边栏能展开出文字 (`TvTou
 | 展开 (默认) | 还是电视版那一列图标, 每个图标右边写出文字 (头像旁是昵称, 同电视版聚焦时的样子), 不压遮罩、不垫面板、不标当前页; 字至多 96dp 宽, 再长截成省略号。页面往右让开这一列 (176dp; `tvShellRailInset` 经 `LocalTvRailInset` / `LocalShellContentStartInset` 交给各页) |
 | 收起 | 电视版那列图标 (原样), 页面照收起的宽让 |
 | 页面跟着让 | 首页轮播与海报墙顶上那块的文字起点跟着右移、宽度跟着收: 右缘不伸进右上角横图不透明的那部分 (图左缘羽化到 35% 处才不透明, `TvPadHeroLayer`), 字不压到图上。过渡途中文字一开始就照过渡完的起点与页宽排 (`tvRailInsetPending` = 过渡完的让位宽 − 此刻的, 主页经 `LocalTvRailInsetTarget` 给出终点), 换行与截断当场是最终的样子, 只有位置跟着挪 (同 iOS: 排版一次排到终态, 动画只动位置); 收起时字块比此刻能放的宽, 过渡那一下右缘会压到图上一点 |
+| 海报墙跟着让 | 一排几张恒照收起时的宽定 (`tvRailInsetCollapsed`): 首页的行本来就横着滑, 卡片大小不变、整行右移 (`tvExplorationWallContentWidth`); 追番页这类铺满整排的网格张数不变、卡宽跟着过渡连续缩放 (`tvGridPageWallGrid`), 过渡途中不会重新分行 |
+| 「订阅」 | 一直列着 (`touchSubscriptionsInRail`), 角上是已播没看的集数 (`rememberTouchSubscriptionsRailCount`), 点进去见 [iPad 的订阅页](#ipad-的订阅页) |
 | 切换 | 左上角一颗按钮 (同 iOS 返回的圆形半透明底, 字形是边栏符号, 位置同返回, 展开收起时不动), 记在设置里 (`ThemeSettings.tabletSidebarExpanded`)。展开 / 收起照 iOS 默认的平滑弹簧 (`tvSidebarSpring`: 不回弹, 响应 0.4 秒) 过渡: 页面让开的宽跟着过去, 文字淡入、从左边滑进来 12dp (收起时反过来, 淡出完才撤); 遥控器聚焦展开照旧当场出字 |
-| 推进来的页 (搜索、详情) | 一律只有图标: 进这些页时文字当场撤, 不淡出 (那一页按收起的样子排, 淡出的字会压在滑进来的页上; 同 iOS 推页时藏起的标签栏跟着页面走), 回到主页时文字从没有淡入, 跟着主页回来 (文字的过渡按前台那一页重新开始, 见 `TvNavigationRailColumn` 的 `labelsPage`); 左上角的返回是页面的, 跟着页面走 |
+| 「全部订阅」 | 侧边栏同主页, 原样不动 (头像、条目、左上角的按钮, 展开着就还展开着; `TvMainSidebarPage`): 列表连同它自己的导航栏从侧边栏右边排起, 点条目先退回主页再切过去 |
+| 别的推进来的页 (搜索、详情) | 一律只有图标: 进这些页时文字当场撤, 不淡出 (那一页按收起的样子排, 淡出的字会压在滑进来的页上; 同 iOS 推页时藏起的标签栏跟着页面走), 回到主页时文字从没有淡入, 跟着主页回来 (文字的过渡按前台那一页重新开始, 见 `TvNavigationRailColumn` 的 `labelsPage`); 左上角的返回是页面的, 跟着页面走 |
 | 页面里没有侧边栏的 (播放页、设置等) | 淡出 |
 
 整个应用只有一份侧边栏, 由外壳画在各页之上、应用级浮层 (小窗等) 之下 (`TvShellSidebarHost`, 经 `LocalShellNavOverlay` 挂在 AniAppContent 的导航之上):
@@ -180,6 +208,25 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 面板离屏幕左缘有一截, 不用拖到屏幕边上: 拖到屏幕边并停住是系统的分屏 (拖着的卡片带着 Bangumi 链接, 系统提供用浏览器分屏打开)。
 只有前台那一页的侧边栏认 (被盖住的页上的还在组合里, 框停在原处)。
 卡片与侧边栏的框按窗口本身的 density 换成点 (`LocalWindowDensity`, 不乘界面缩放): 界面缩放不是 100% 时, 用 `LocalDensity` 换出的位置按缩放比例偏。
+
+## iPad 的订阅页
+
+侧边栏「订阅」(`TouchSubscriptionsPadPage`), 照哔哩哔哩平板版的动态: 顶上一行, 下面两栏各滚各的; 整块在整个屏幕上居中, 会压到侧边栏时才挨着它 (`padFeedStart`), 横屏上侧边栏展开收起时多半不用挪。
+
+| 部分 | 怎样 |
+|---|---|
+| 顶上一行 | 「共订阅 N 部，连载中 M 部」与一句说明; 右边「全部订阅 >」。一部都没订时整页只在正中说怎么订 |
+| 左栏 | 第一行「全部动态」(写几集没看), 下面订着的作品一部一行, 最近播出新集的在前: 圆头像 (有没看的集时带点)、名字、下一集什么时候。选着的那一行与右栏的卡片同色, 连成一片。长按出系统的预览与菜单, 点预览进详情页 |
+| 右栏 | 手机那一页的动态 (`rememberTouchFeedCard`, 卡片、操作面板、评论与手机共用), 一集一条, 点「看过」才拿掉。选了一部时只剩它的集, 顶上多一条名字与下一集 (点了进作品); 没有要看的集时写一句, 给「查看作品」 (同手机点头像升起的面板) |
+| 宽 | `padFeedColumns`: 合起来至多 912dp, 左栏约四分之一、不窄于 200dp; 右栏不到 340dp (分屏很窄) 时换成手机那一页。分不分两栏照侧边栏过渡完的宽定, 过渡途中只缩放 |
+| 字号与头像 | 照哔哩哔哩平板版的截图量 (单位 pt): 左栏名字 12、头像 40, 卡片的番名 15、时间 12、头像 40 同手机, 集名与简介都是 15 / 行距 22 (手机 17 / 28, 见 `FeedTextSize`); 时间、说明与卡片底下那一排是正文色六成。整页按窗口本身的 density 画 (`LocalWindowDensity`), 不乘界面缩放 |
+
+「全部订阅」与 iPhone 是同一页系统的列表 (`TouchSubscriptionListNative` → Swift 的 `SubscriptionListPage`: 搜索、多选后批量取消、左右滑、长按预览), 铺满侧边栏右边整块, 两边是系统的边距 (同搜索框);
+底色由外壳给 (`setPageBackground`, 同应用里别的卡片页的 `tvPosterWallBackground()`); iPad 上封面与字比 iPhone 小一档 (封面 40, 番名 15、第二行 13、组名 17、页尾 12);
+顶上一行的「连载中」与它的「连载中」一组数法相同 (没完结的都算)。
+
+追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
+这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。
 
 ## 顶栏按钮、点按与开关照 iOS
 
@@ -207,3 +254,17 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 | 再点已选中的标签、页面滚回顶上 (只在外壳里收一份, 不随列表数震几下; 点状态栏回顶不震) | `SegmentTick` |
 
 长按卡片出菜单、长按复制地址这些本来就有的照旧 (系统菜单自带)。
+
+## 安卓手机锁竖屏
+
+手机（触屏、最短边窄于 600dp）的界面锁成竖屏，同 iPhone：`PhonePortraitLock` 挂在应用界面根部。播放页全屏由 `TabletLandscapeLock` 换成横屏，退出还原；竖着拿横过来进全屏看的是传感器，锁着照样认。没在全屏时该用的方向记在 `ShellScreenOrientation.idle`，上游的 `setRequestFullScreen(false)`（主界面出现时会调）照它还原。平板与展开的折叠屏不锁。
+
+## 安卓手机的状态栏
+
+一直显示，只在播放页全屏时藏，同 iPhone；平板上恒藏（页面背景是整屏大图）。显不显示只由 `PhoneStatusBar` 定，设系统栏的三处都照它：外壳（`ImmersiveShellSystemBarsEffect`）、播放页（`TabletSystemBarsEffect` 写全屏与否）、铺满全屏的对话框（`TvTouchDialogSystemBars`）。面板弹出收起时状态栏不变，底下那页就不会上下错位。
+
+图标颜色跟应用的主题（`SystemBarColorEffect`）；顶上是深色画面的地方用 `DarkStatusBarAppearance` 换成白图标：作品详情页停在封面上时、平板的播放页。手机竖屏播放页的状态栏在视频上方，底色跟主题，图标也跟主题。转屏后两处都要重设：`enableEdgeToEdge` 会在配置变化时按它第一次收到的样式重放。
+
+## 海报墙的占位卡
+
+追番页第一批卡片 250 毫秒还没读出来时画一屏灰块（`rememberWallLoadingCards`），点不动；电视上不画。

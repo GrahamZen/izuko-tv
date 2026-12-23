@@ -28,11 +28,14 @@ import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.SubjectRecurrence
 import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.network.schedule.BangumiScheduleSource
+import me.him188.ani.app.data.network.schedule.SiteTimes
 import me.him188.ani.app.data.repository.episode.AnimeScheduleRepository
 import me.him188.ani.app.data.repository.media.EpisodePreferencesRepository
 import me.him188.ani.app.data.repository.subject.CollectionFetchedAt
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
 import me.him188.ani.app.domain.episode.GetSubjectEpisodeInfoBundleFlowUseCase
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.app.domain.media.continuation.PlaybackLineage
 import me.him188.ani.app.domain.media.download.supervisor.DownloadSupervisor
 import me.him188.ani.app.domain.media.download.supervisor.Presence
@@ -76,6 +79,8 @@ internal class SubscriptionFactsImpl(
     private val answeredSince: (sinceMillis: Long, except: Set<String>) -> Boolean = { _, _ -> false },
     /** R11 本机记的看过 (没收藏的作品): 条目与分集、看过的集都并上它; null = 只照收藏 (测试) */
     private val watchedHere: SubscriptionWatchedHere? = null,
+    /** 首周连播了两集 (见 [SubjectTimeHints.doublePremiere]) */
+    private val doublePremiere: suspend (subjectId: Int) -> Boolean = { false },
     private val clock: () -> Long = { currentTimeMillis() },
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) : SubscriptionFacts {
@@ -92,7 +97,7 @@ internal class SubscriptionFactsImpl(
     private val lock = Mutex()
     private val backfilled = HashSet<Int>()
     private val recurrences = HashMap<Int, SubjectRecurrence?>()
-    private val streamLeads = HashMap<Int, Duration>()
+    private val siteTimes = HashMap<Int, SiteTimes>()
 
     override suspend fun collection(subjectId: Int): SubjectCollectionInfo? {
         var info = collections.subjectCollectionOffline(subjectId)
@@ -159,18 +164,21 @@ internal class SubscriptionFactsImpl(
         return recurrence?.let { info.copy(recurrence = it) } ?: info
     }
 
-    override suspend fun streamLead(subjectId: Int, info: SubjectCollectionInfo): Duration {
-        lock.withLock { streamLeads[subjectId] }?.let { return it }
-        val lead = try {
-            withTimeoutOrNull(LOOKUP_TIMEOUT) { scheduleSource.streamLeadOf(subjectId, info.firstAirDateText()) } ?: Duration.ZERO
+    override suspend fun timeHints(subjectId: Int, info: SubjectCollectionInfo): SubjectTimeHints =
+        EpisodeTimeHints.hintsOf(siteTimesOf(subjectId, info), doublePremiere(subjectId))
+
+    private suspend fun siteTimesOf(subjectId: Int, info: SubjectCollectionInfo): SiteTimes {
+        lock.withLock { siteTimes[subjectId] }?.let { return it }
+        val times = try {
+            withTimeoutOrNull(LOOKUP_TIMEOUT) { scheduleSource.siteTimesOf(subjectId, info.firstAirDateText()) } ?: SiteTimes()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.info { "Subscription facts: no streaming lead for subject $subjectId: ${reasonOf(e)}" }
-            Duration.ZERO
+            logger.info { "Subscription facts: no streaming site times for subject $subjectId: ${reasonOf(e)}" }
+            SiteTimes()
         }
-        lock.withLock { streamLeads[subjectId] = lead }
-        return lead
+        lock.withLock { siteTimes[subjectId] = times }
+        return times
     }
 
     private fun SubjectCollectionInfo.firstAirDateText(): String? = subjectInfo.airDate.takeIf { it.isValid }

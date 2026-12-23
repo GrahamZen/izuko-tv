@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.data.persistent.database.AniDatabase
@@ -24,6 +25,7 @@ import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.user.UserRepository
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.SubscriptionSync
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -34,8 +36,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * 同步时读写本机这个用户的数据 (手机与电视两边都用它, 见 docs/contributing/code/tv-sync.md):
- * 身份、播放记录 (只发 / 只回某个时间点之后变过的, 见 [changedSince]; 合进来的记在 [ledger])、本地用户的收藏, 手机这边再记跟每台电视同步到哪。
- * 合并规则在 [newerHistory] / [newerCollections]。
+ * 身份、播放记录 (只发 / 只回某个时间点之后变过的, 见 [changedSince]; 合进来的记在 [ledger])、本地用户的收藏、订阅 ([subscriptions]),
+ * 手机这边再记跟每台电视同步到哪。合并规则在 [newerHistory] / [newerCollections] 与 [SubscriptionSync]。
  */
 class TvSyncStore(
     private val database: AniDatabase,
@@ -43,6 +45,8 @@ class TvSyncStore(
     private val subjects: SubjectCollectionRepository,
     private val users: UserRepository,
     private val ledger: TvSyncLedger,
+    /** 订阅的读、合、「变了」都经它 */
+    val subscriptions: SubscriptionSync,
     private val clock: () -> Long = { currentTimeMillis() },
 ) {
     private val logger = logger<TvSyncStore>()
@@ -83,16 +87,20 @@ class TvSyncStore(
     }
 
     /**
-     * 本机播放记录最后一次变的时刻 (本机的钟; 自己存的、删的、从对方合进来的都算): 表里的内容一变就出此刻的时间, 开始时不出 (由调用方当 0)。
+     * 本机要同步的 (播放记录、订阅) 最后一次变的时刻 (本机的钟; 自己存的、删的、从对方合进来的都算): 内容一变就出此刻的时间, 开始时不出 (由调用方当 0)。
      * 电视在 `api/notice` 里给手机 (`historyAt`), 手机比它看电视有没有新的。只用本机的钟, 不看记录里带的时间 —— 从别处合进来的那条带的是别处的钟,
      * 两台差几分钟时拿它比会看不出这几分钟里本机的改动。
      */
-    fun historyMarkerFlow(): Flow<Long> = history.allHistoriesFlow.distinctUntilChanged().drop(1).map { now() }
+    fun changeMarkerFlow(): Flow<Long> =
+        merge(history.allHistoriesFlow.distinctUntilChanged().drop(1).map { }, subscriptions.changes).map { now() }
 
     /** 跟 [key] 那台电视同步到哪 (手机用) */
     suspend fun peer(key: String): TvSyncPeer? = ledger.peer(key)
 
     suspend fun setPeer(key: String, peer: TvSyncPeer?) = ledger.setPeer(key, peer)
+
+    /** 上次同步时, 连过的电视上开着自动下载的订阅 (作品; 手机用): 在手机上取消它们, 电视上没下完的会停下删掉 */
+    suspend fun downloadingOnTv(): Set<Int> = ledger.peers().flatMapTo(HashSet()) { it.downloading }
 
     /** 本地用户改过的全部收藏 (修改时间不是 0 的); 不是本地用户时 null */
     suspend fun readCollections(): List<TvSyncCollection>? {

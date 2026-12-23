@@ -56,6 +56,7 @@ import me.him188.ani.app.tools.formatDateTime
 import me.him188.ani.app.ui.comment.CommentState
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.external.placeholder.placeholder
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.ImageViewer
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.ProvideTouchShellUiBehavior
@@ -231,23 +232,27 @@ internal fun PeopleHeaderRow(
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(
-                displayName,
-                Modifier.placeholder(isPlaceholder),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!originalName.isNullOrBlank() && originalName != displayName) {
+            AniSelectionContainer {
                 Text(
-                    originalName,
-                    Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    displayName,
+                    Modifier.placeholder(isPlaceholder),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (!originalName.isNullOrBlank() && originalName != displayName) {
+                AniSelectionContainer {
+                    Text(
+                        originalName,
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Text(
                 metaLine,
@@ -270,22 +275,26 @@ internal fun PeopleTitleBlock(
     isPlaceholder: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            displayName,
-            Modifier.placeholder(isPlaceholder),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!originalName.isNullOrBlank() && originalName != displayName) {
+        AniSelectionContainer {
             Text(
-                originalName,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                displayName,
+                Modifier.placeholder(isPlaceholder),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (!originalName.isNullOrBlank() && originalName != displayName) {
+            AniSelectionContainer {
+                Text(
+                    originalName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Text(
             metaLine,
@@ -316,11 +325,12 @@ internal fun PeopleInfoTable(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    row.value,
-                    Modifier.weight(1f).padding(start = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                AniSelectionContainer(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(
+                        row.value,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }

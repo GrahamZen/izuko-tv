@@ -67,6 +67,7 @@ import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.setClipEntryText
+import me.him188.ani.app.ui.foundation.theme.AppleSystemColor
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenu
 import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenuItem
@@ -111,9 +112,9 @@ internal fun TouchPhoneAccountPanel(
 ) {
     // 在这个面板里翻到的那一页 (电视、网络; null = 账户那一页), 左上返回回到账户
     var page by remember { mutableStateOf<AccountSubPage?>(null) }
-    // 配色同设置页 (浅色下各档底板换成海报墙那套灰阶)
+    // 配色同设置页: 分组列表 (浅色下 #F2F2F7 底加白色分组, 同 iOS 设置, 见 TouchPhoneGroupedTheme)
     TvDetailsTheme {
-        AniCenteredPanelDialog(
+        TouchPhoneGroupedTheme { AniCenteredPanelDialog(
             onDismissRequest = onDismiss,
             title = {
                 val sub = page
@@ -173,7 +174,7 @@ internal fun TouchPhoneAccountPanel(
                     },
                 )
             }
-        }
+        } }
     }
 }
 
@@ -370,7 +371,7 @@ private val ACCOUNT_ROW_VALUE_MAX_WIDTH = 160.dp
 
 /** 各行图标底色 (同 iOS 设置里各项的色块: 深浅两套界面上白图标都看得清)。 */
 private val HISTORY_INDIGO = Color(0xFF5E5CE6)
-private val TV_BLUE = Color(0xFF0A84FF)
+private val TV_BLUE = AppleSystemColor.Blue.dark
 private val CONSOLE_TEAL = Color(0xFF0071A4)
 private val TOGETHER_ORANGE = Color(0xFFC2410C)
 private val NETWORK_GREEN = Color(0xFF1F7A3A)

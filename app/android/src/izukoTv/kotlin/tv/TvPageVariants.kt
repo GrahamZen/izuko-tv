@@ -25,6 +25,7 @@ import me.him188.ani.app.ui.feedback.TouchFeedbackHost
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
+import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 import me.him188.ani.app.ui.main.TouchPhoneActionPanel
 import me.him188.ani.app.ui.main.TouchPhoneChromeHost
 import me.him188.ani.app.ui.main.TouchPhoneTheme
@@ -161,6 +162,7 @@ import me.him188.ani.app.ui.subject.episode.tv.TvEpisodeScreenContent
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TvEpisodeScreenPlaceholder
 import me.him188.ani.app.ui.subject.episode.tv.source.PrepareTvDownloadPickerBackdrop
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDownloadSourcePanel
+import me.him188.ani.app.ui.subject.episode.tv.tablet.PhonePortraitLock
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadEpisodePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadSourcePage
 import me.him188.ani.app.ui.download.subject.LocalTvDownloadMediaPickerVariant
@@ -234,7 +236,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     val pageRefresh = remember { TvPageActionHost() }
     // 「换一批」: 目前只有探索页的推荐区注册
     val pageShuffle = remember { TvPageActionHost() }
-    // 「调整本页」的圆钮 (海报墙大小 / 标签顺序): 海报墙三页注册, 按下开下面那个编辑窗口
+    // 「调整本页」的圆钮 (海报墙大小): 海报墙三页注册, 按下开下面那个编辑窗口
     val pageAdjust = remember { TvPageAdjustHost() }
     // 页面里的调整入口打开的编辑页 (盖在页面上的全屏窗口, 见 TvAdjustWindows)
     val adjustWindows = remember { TvAdjustWindows() }
@@ -302,6 +304,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     }
     // Ani 退到后台 (屏保 / 别的应用 / 息屏) 时 Web 控制台顶上一条提示: 操作照样生效, 只是电视上看不到
     TrackTvRemoteForeground()
+    PhonePortraitLock(touchInput)
     // 手机先不给订阅: 订阅的界面照电视做 (原生视图、靠方向键), 手机上用不了; 各入口拿到 null 自己不出 (见 LocalTvSubscribeFlow)
     val phoneLayout = isTouchPhone(touchInput)
     CompositionLocalProvider(
@@ -425,6 +428,10 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
             TvSettingsPage(vm, initialTab, licenses, modifier)
         },
     ) { TouchPhoneTheme { // 手机上页面与根上挂的弹窗同一套配色 (见 TouchPhoneTheme)
+        // 启动页的颜色抄一份, 下次冷启动主题读出来之前的占位用 (见 FormFactorStartupPlaceholder): 在手机的配色层里读, 手机上是手机那套浅色
+        val logoContext = LocalContext.current
+        val logoColors = tvStartupLogoColors()
+        LaunchedEffect(logoColors) { TvStartupLogoPaletteMirror.write(logoContext, logoColors) }
         // 长按手势兜不兜、菜单开不开, 都要先看当前在哪个目的地:
         //  - 播放页: 长按返回归播放器自己 (收叠层, 注册在栈顶), 播放键本来就在播放器语义里;
         //  - 登录/授权这类流程页: 中途跳走会把没做完的流程整个丢掉, 长按保持普通语义
@@ -673,7 +680,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                 .tvKeyLongPressInterceptor(backLongPress)
                 .tvKeyLongPressInterceptor(playLongPress)
                 .tvNavKeyInterceptor(navKeys)
-                .tvTouchKeyboardMode(),
+                .tvTouchKeyboardMode()
+                .touchTextSelectionHost(),
         ) {
             // 引导的欢迎页据此报图标位置, 启动页交接给它 (见 TvStartupLogoState.handOffToWelcome)
             // 应用更新挂在这一层 (见 TvAppUpdateHost), 首页据 LocalAppUpdateViewModel 不再挂一份

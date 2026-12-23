@@ -50,6 +50,7 @@ import me.him188.ani.app.ui.lang.notification_title
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
 import me.him188.ani.app.ui.main.TouchPhoneGlassCircle
+import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
 import me.him188.ani.app.ui.main.TouchPhoneHeaderRow
 import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
 import me.him188.ani.app.ui.main.touchPhoneTopInsets
@@ -196,11 +197,16 @@ internal fun TouchPhoneNoticePage(
     }
 }
 
-/** 通知页自行绘制背景，标题与分段标签使用本页前景色，避免继承外层的黑色文字。 */
+/**
+ * 通知页自行绘制背景，标题与分段标签使用本页前景色，避免继承外层的黑色文字。
+ * 手机上是分组列表的配色 (浅色下 #F2F2F7 底加白色分组, 见 TouchPhoneGroupedTheme)。
+ */
 @Composable
 internal fun TouchPhoneNoticeTheme(content: @Composable () -> Unit) {
     TvDetailsTheme {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+        TouchPhoneGroupedTheme {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+        }
     }
 }
 

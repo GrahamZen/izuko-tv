@@ -88,7 +88,16 @@ internal class TouchListPullRefresh(
     var refreshing by mutableStateOf(false)
         private set
 
-    /** 拉过触发距离松手了: 开始刷 (已经在刷就不再来一遍)。 */
+    /**
+     * 不经手指刷新 (列表停在最上面时点了底栏那一格, 同 B 站): 列表照拉下来刷新的样子往下走出圈、开始刷, 刷完收回 —— 跟手拉的一样。
+     * 已经在刷就不再来一遍。
+     */
+    suspend fun refreshWithIndicator() {
+        if (refreshing) return
+        overscroll.expand()
+    }
+
+    /** 拉过触发距离松手了 (或 [refreshWithIndicator] 拉开了): 开始刷 (已经在刷就不再来一遍)。 */
     fun start() {
         if (refreshing) return
         refreshing = true

@@ -14,6 +14,7 @@ import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.preference.MediaSelectorSettings
 import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
+import me.him188.ani.app.domain.media.DisguisedContainers
 import me.him188.ani.app.domain.media.selector.filter.FilterResultMemo
 import me.him188.ani.datasources.api.Media
 
@@ -47,6 +48,9 @@ internal class MediaFilterMemo : FilterResultMemo {
      */
     private var lastUnplayableCacheMediaIds: Set<String>? = null
 
+    /** 上一次见到的 [DisguisedContainers.current]: 播放中认出放不了的文件时整表重算 (一次播放顶多认出一条, 很少变) */
+    private var lastDisguised: Any? = null
+
     /**
      * 按这一轮的输入整理记忆表后交出去: 影响单条结果的输入变了就整表作废, 不可播缓存集合变了只剔除涉及的几条,
      * 不在 [list] 里的项删掉 (本地源每次 restart 都会生成新的 CachedMedia 对象, 不清的话旧对象会一直积在表里).
@@ -62,9 +66,11 @@ internal class MediaFilterMemo : FilterResultMemo {
             context.subjectInfo, context.episodeInfo, context.subjectSeriesInfo, context.subjectFinished,
             context.subtitlePreferences,
         )
-        val invalidated = key != newKey
+        val disguised = DisguisedContainers.current
+        val invalidated = key != newKey || lastDisguised !== disguised
         if (invalidated) {
             key = newKey
+            lastDisguised = disguised
             memo.clear()
         }
         // null 当空集看待 —— 生产者按设计先发一个 null (见 MediaSelectorContextFlowProducer),

@@ -64,6 +64,7 @@ import me.him188.ani.app.ui.lang.collection_tv_tab_order_title
 import me.him188.ani.app.ui.lang.touch_phone_tab_order_cancel
 import me.him188.ani.app.ui.lang.touch_phone_tab_order_done
 import me.him188.ani.app.ui.main.AccountGroup
+import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.burnoutcrew.reorderable.ReorderableItem
@@ -76,7 +77,7 @@ import org.jetbrains.compose.resources.stringResource
  * 手机上追番页标签的排序面板 (照 iOS「音乐」资料库的「编辑」: 列表一打开就能排, 每行右边一个拖动把手, 按住把手上下拖): 顶上 取消 / 标题 / 完成,
  * 一组标签 (各收藏分类), 下面「恢复默认顺序」(已经是默认顺序时按不了)。点完成才写设置, 写的与电视的排序页 ([TvCollectionTabOrderPage])
  * 是同一项 ([ThemeSettings.tvCollectionTabOrder]); 取消或往下滑关掉不改。
- * 入口: 长按追番页的分类胶囊, 或动作面板「自定义标签顺序」。
+ * 入口: 长按追番页的分类胶囊。
  *
  * iPhone (iOS 15 起) 由系统画 (PlatformPhoneSheets.showReorderSheet: 编辑态的列表, 拖起来的抬起与震动是系统的), 别处用 Compose 照着画
  * ([TouchPhoneTabOrderPanel]); 两边画的是同一份内容 ([PhoneReorderSheet])。
@@ -143,7 +144,7 @@ private fun TouchPhoneTabOrderPanel(sheet: PhoneReorderSheet, listener: PhoneReo
     val reorder = rememberReorderableLazyListState(
         onMove = { from, to -> items = items.toMutableList().apply { add(to.index, removeAt(from.index)) } },
     )
-    TvDetailsTheme {
+    TvDetailsTheme { TouchPhoneGroupedTheme {
         AniCenteredPanelDialog(
             onDismissRequest = listener::onReorderCancel,
             heightFraction = null,
@@ -192,7 +193,7 @@ private fun TouchPhoneTabOrderPanel(sheet: PhoneReorderSheet, listener: PhoneReo
                 }
             }
         }
-    }
+    } }
 }
 
 /** 一行: 左边名字, 右边 ≡ 把手 ([handle] 挂拖动); 拖着时浮起来 (投影), 上沿的分隔线让开。 */

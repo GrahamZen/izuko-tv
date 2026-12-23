@@ -9,10 +9,13 @@
 
 package me.him188.ani.app.ui.subscription.touch
 
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
+import me.him188.ani.app.domain.episode.AiringProgress
 import me.him188.ani.app.domain.episode.EpisodeAirTime
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
-import me.him188.ani.app.domain.episode.isMainStory
+import me.him188.ani.app.domain.episode.airingProgress
 import me.him188.ani.app.domain.subscription.schedule.BasicReminder
 import me.him188.ani.app.domain.subscription.schedule.BasicReminderPlan
 import me.him188.ani.app.domain.subscription.schedule.basicReminderKey
@@ -26,7 +29,7 @@ import kotlin.time.Instant
 // 该排哪几条提醒、该清哪几条由订阅那边算 (BasicReminders, 设计文档 4a「手机与 iPad」).
 
 /**
- * 订阅着的一部此刻在订阅页上的样子: [next] 下一集与它的首发时刻, [finished] 正片都播完了, [mainCount] 正片集数,
+ * 订阅着的一部此刻在订阅页上的样子: [next] 下一集 (都播完了为 null), [finished] 正片都播完了, [mainCount] 正片集数,
  * [watched] 看过的那几集 (变了就跟系统再对一遍: 看过的那条已发提醒要清), [playEpisodeId] 点右边播哪一集 (同追番页的播放键).
  */
 internal data class TouchSubscriptionLine(
@@ -41,41 +44,59 @@ internal data class TouchSubscriptionLine(
     val playEpisodeId: Int?,
 )
 
-/** 下一集 (集号 [sort]; 同一时刻首发的几集写「5–6」) 在 [airTime] 首发; [airTime] 为 null = 首发时刻还不知道. */
-internal data class TouchNextEpisode(val sort: String, val airTime: EpisodeAirTime?)
+/**
+ * 下一集 (集号 [sort]; 同一时刻首发的几集写「5–6」): 界面写电视播出的时刻 [airTime], 先后照首发 [releaseMillis]
+ * (有平台比电视早上线的早于 [airTime]); 都为 null = 还没定.
+ */
+internal data class TouchNextEpisode(val sort: String, val airTime: EpisodeAirTime?, val releaseMillis: Long?)
 
 /** 一共至多排这么多条提醒 (iOS 一个应用最多排 64 条, 留几条余量) */
 internal const val TOUCH_REMINDER_LIMIT = 60
 
 /**
- * [info] 此刻的样子. 下一集: 这部排着提醒的 ([reminder], 3 周以内最早的那条, 同一套时间表、有平台先上线的照平台) 照它;
- * 没有的照 Bangumi 分集的播出日 + 每周钟点 (同追番卡片, 见 resolveEpisodeAirTime), 只知道日期的不写钟点.
+ * [info] 此刻的样子, 播到哪同追番卡片 (见 airingProgress): 下一集 = 已播的最后一集后面那一集, 只知道日期的不写钟点.
  * 都播完了 = 正片集数列满 (总集数知道) 且最后一集已经播出.
  */
-internal fun touchSubscriptionLine(info: SubjectCollectionInfo, reminder: BasicReminder?, nowMillis: Long): TouchSubscriptionLine {
-    val mains = info.episodes.filter { it.isMainStory() }.sortedBy { it.episodeInfo.sort }
-    val listedAll = info.subjectInfo.totalEpisodes > 0 && mains.size >= info.subjectInfo.totalEpisodes
-    val airTimes = mains.map { resolveEpisodeAirTime(it.episodeInfo.airDate, info.recurrence) }
-    val nextIndex = mains.indices.firstOrNull { i -> airTimes[i].let { it == null || it.instant.toEpochMilliseconds() > nowMillis } }
-    val next = reminder?.takeIf { it.atMillis > nowMillis }?.let { TouchNextEpisode(reminderSorts(it), EpisodeAirTime(Instant.fromEpochMilliseconds(it.atMillis), exact = true)) }
-        ?: nextIndex?.let { TouchNextEpisode(mains[it].episodeInfo.sort.compact(), airTimes[it]) }
+internal fun touchSubscriptionLine(info: SubjectCollectionInfo, nowMillis: Long): TouchSubscriptionLine {
+    val progress = info.airingProgress(Instant.fromEpochMilliseconds(nowMillis))
+    val mainCount = progress?.mains?.size ?: 0
+    val listedAll = info.subjectInfo.totalEpisodes > 0 && mainCount >= info.subjectInfo.totalEpisodes
     return TouchSubscriptionLine(
         subjectId = info.subjectId,
         title = info.subjectInfo.displayName,
         cover = info.subjectInfo.imageLarge,
         nsfw = info.subjectInfo.nsfw,
-        next = next,
-        finished = mains.isNotEmpty() && nextIndex == null && listedAll,
-        mainCount = mains.size,
+        next = progress?.nextEpisode(),
+        finished = progress?.allAired == true && listedAll,
+        mainCount = mainCount,
         watched = info.episodes.filter { it.collectionType == UnifiedCollectionType.DONE }.mapTo(HashSet()) { it.episodeId },
         playEpisodeId = info.playKeyEpisodeId(),
     )
 }
 
-/** 一条提醒的集号: 一集写「5」, 同一时刻首发的几集写「5–6」; 集号的前导零去掉 (「01」写「1」) */
-internal fun reminderSorts(reminder: BasicReminder): String =
-    if (reminder.sorts.size <= 1) reminder.sorts.firstOrNull().orEmpty().withoutLeadingZeros()
-    else "${reminder.sorts.first().withoutLeadingZeros()}–${reminder.sorts.last().withoutLeadingZeros()}"
+/** 已播的最后一集后面那一集, 连同与它同一时刻首发的; 都播完了为 null */
+private fun AiringProgress.nextEpisode(): TouchNextEpisode? {
+    val first = airedIndex + 1
+    if (first > mains.lastIndex) return null
+    val at = times[first]
+    val together = if (at == null) 1 else times.drop(first).takeWhile { it?.releaseMillis == at.releaseMillis }.size
+    val sorts = mains.subList(first, first + together).map { it.episodeInfo.sort.compact() }
+    return TouchNextEpisode(sortsText(sorts), at?.tvAir, at?.releaseMillis)
+}
+
+/** 一条提醒的集号, 前导零去掉 (「01」写「1」) */
+internal fun reminderSorts(reminder: BasicReminder): String = sortsText(reminder.sorts.map { it.withoutLeadingZeros() })
+
+/** 日志里写的提醒时刻「12-22 20:55」(本地时间) */
+internal fun reminderClock(atMillis: Long): String {
+    val at = Instant.fromEpochMilliseconds(atMillis).toLocalDateTime(TimeZone.currentSystemDefault())
+    fun two(value: Int) = value.toString().padStart(2, '0')
+    return "${two(at.month.number)}-${two(at.day)} ${two(at.hour)}:${two(at.minute)}"
+}
+
+/** 一集写「5」, 同一时刻首发的几集写「5–6」 */
+private fun sortsText(sorts: List<String>): String =
+    if (sorts.size <= 1) sorts.firstOrNull().orEmpty() else "${sorts.first()}–${sorts.last()}"
 
 /** 「01」写「1」; 不全是数字的 (「SP1」「12.5」) 照原样 */
 private fun String.withoutLeadingZeros(): String = if (isNotEmpty() && all { it.isDigit() }) trimStart('0').ifEmpty { "0" } else this

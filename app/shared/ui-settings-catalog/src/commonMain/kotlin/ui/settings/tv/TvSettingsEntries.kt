@@ -707,13 +707,10 @@ private fun TvSettingsItemsBuilder.themeItems() {
     )
 }
 
-private fun TvSettingsItemsBuilder.playerItems() {
-    val player = TvSettingKeys.player
-    val theme = TvSettingKeys.theme
-    header(Lang.settings_player)
-    // 选「关闭」以外的档位先问 (很多电视与盒子上黑屏有声、画面卡住或解码失败连着换源); 改回「关闭」直接写
+/** 默认画质增强. [askFirst] 时选「关闭」以外的档位先问 (见 [TvVideoEnhancementSupport.Risky]); 改回「关闭」直接写. */
+private fun TvSettingsItemsBuilder.videoEnhancementItem(askFirst: Boolean) {
     choice(
-        player, Lang.settings_player_video_enhancement_default, Lang.settings_player_video_enhancement_default_description,
+        TvSettingKeys.player, Lang.settings_player_video_enhancement_default, Lang.settings_player_video_enhancement_default_description,
         options = { listOf(VideoEnhancementDefaultMode.PERFORMANCE, VideoEnhancementDefaultMode.QUALITY, VideoEnhancementDefaultMode.OFF) },
         label = {
             tvText(
@@ -727,7 +724,7 @@ private fun TvSettingsItemsBuilder.playerItems() {
         read = { it.videoEnhancementDefaultMode },
         write = { copy(videoEnhancementDefaultMode = it) },
         confirm = { mode ->
-            if (mode == VideoEnhancementDefaultMode.OFF) {
+            if (!askFirst || mode == VideoEnhancementDefaultMode.OFF) {
                 null
             } else {
                 TvSettingsConfirm(
@@ -739,6 +736,14 @@ private fun TvSettingsItemsBuilder.playerItems() {
             }
         },
     )
+}
+
+private fun TvSettingsItemsBuilder.playerItems() {
+    val player = TvSettingKeys.player
+    val theme = TvSettingKeys.theme
+    header(Lang.settings_player)
+    ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Risky }) { videoEnhancementItem(askFirst = true) }
+    ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Safe }) { videoEnhancementItem(askFirst = false) }
     ifCapable({ retainPlaybackSession }) {
         toggle(
             theme, Lang.settings_theme_tv_retain_playback_session, Lang.settings_theme_tv_retain_playback_session_description,

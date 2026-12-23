@@ -40,7 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
@@ -49,7 +48,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,7 +93,6 @@ import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.cache_details_open_link
 import me.him188.ani.app.ui.lang.cache_management_episode_label
 import me.him188.ani.app.ui.lang.cache_subject_cache
 import me.him188.ani.app.ui.lang.downloads_episode_picker_all
@@ -601,21 +597,12 @@ private fun TabletDownloadHeader(
     }
 }
 
-/** 长按一条: 打开它在数据源上的链接 (只认 http(s)); 没有链接就不弹. */
+/** 长按一条: 打开它在数据源上的链接 (只认 http(s), 没有就不出这一项)、复制资源名. */
 @Composable
 private fun TabletDownloadItemMenu(media: Media, expanded: Boolean, onDismiss: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
-    val link = media.originalUrl.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
-        ?: return
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.menuHeightCap()) {
-        DropdownMenuItem(
-            text = { Text(stringResource(Lang.cache_details_open_link)) },
-            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
-            onClick = {
-                onDismiss()
-                uriHandler.openUri(link)
-            },
-        )
+        TabletOpenMediaLinkItem(media, onDismiss)
+        TabletCopyMediaNameItem(media, onDismiss)
     }
 }
 

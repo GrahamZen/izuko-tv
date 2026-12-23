@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.models.preference.MediaPreference
 import me.him188.ani.app.data.models.preference.MediaPreference.Companion.ANY_FILTER
 import me.him188.ani.app.data.models.preference.MediaSelectorSettings
+import me.him188.ani.app.domain.media.DisguisedContainers
 import me.him188.ani.app.domain.media.DroppedFileMedia
 import me.him188.ani.app.domain.media.fetch.throttleSelectorMediaList
 import me.him188.ani.app.domain.media.selector.filter.MediaSelectorFilterSortAlgorithm
@@ -401,7 +402,8 @@ class DefaultMediaSelector(
         // 如果依赖 merged pref, 会产生循环依赖 (mediaList -> mediaPreferenceItem -> newPreferences -> mediaList)
         this.mediaSelectorSettings,
         this.mediaSelectorContext,
-    ) { list, pref, settings, context ->
+        DisguisedContainers.changes,
+    ) { list, pref, settings, context, _ ->
         val filtered = algorithm.filterMediaList(list, pref, settings, context, memo = filterMemo.prepare(list, pref, settings, context))
         algorithm.sortMediaList(filtered, settings, context)
     }.cached()
@@ -411,7 +413,8 @@ class DefaultMediaSelector(
         savedDefaultPreference,
         this.mediaSelectorSettings,
         this.mediaSelectorContext,
-    ) { list, pref, settings, context ->
+        DisguisedContainers.changes,
+    ) { list, pref, settings, context, _ ->
         algorithm.filterMediaListForSubject(list, pref, settings, context, memo = subjectFilterMemo.prepare(list, pref, settings, context))
             .let { algorithm.sortMediaList(it, settings, context) }
     }.cached()

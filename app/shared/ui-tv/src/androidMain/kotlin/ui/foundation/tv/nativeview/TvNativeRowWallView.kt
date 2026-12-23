@@ -795,6 +795,10 @@ open class TvNativeRowWallView(
     }
 
     val scrolledPx: Int get() = list.scrolledPx()
+
+    /** 见 [TvNativeExploreList.scrolledPxIn]. */
+    fun scrolledPxIn(target: TvNativeExploreMetrics): Int? = list.scrolledPxIn(target)
+
     /** 各行的行首 (页面跨导航保存); 触屏上连同屏上手指拖过的行此刻停在哪 (见 TvNativeExploreList.syncBoundRowLeftIndex). */
     val rowLeftIndex: Map<String, Int>
         get() {

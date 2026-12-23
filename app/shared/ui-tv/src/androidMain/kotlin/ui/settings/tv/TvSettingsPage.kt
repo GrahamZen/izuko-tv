@@ -61,10 +61,10 @@ import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings
 import me.him188.ani.app.ui.lang.settings_mediasource_cancel
-import me.him188.ani.app.ui.settings.SettingsViewModel
-import me.him188.ani.app.ui.settings.UiScaleSyncEffect
 import me.him188.ani.app.ui.remote.RemoteDebugSettingsPage
 import me.him188.ani.app.ui.remote.TvRemoteControl
+import me.him188.ani.app.ui.settings.SettingsViewModel
+import me.him188.ani.app.ui.settings.UiScaleSyncEffect
 import me.him188.ani.app.ui.settings.account.ProfileViewModel
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.update.AppUpdateViewModel

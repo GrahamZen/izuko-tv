@@ -11,20 +11,20 @@ package me.him188.ani.app.ui.foundation.widgets
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -32,24 +32,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
-import me.him188.ani.app.ui.foundation.dialogs.AniDialog
-import me.him188.ani.app.ui.foundation.dialogs.phonePanelDialogProperties
-import kotlin.math.roundToInt
-import me.him188.ani.app.ui.foundation.tv.isTouchPhone
-import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalTvPlayPauseHandler
+import me.him188.ani.app.ui.foundation.dialogs.AniDialog
+import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
+import me.him188.ani.app.ui.foundation.dialogs.phonePanelDialogProperties
+import me.him188.ani.app.ui.foundation.theme.ProvidePanelSurfaces
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
+import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
+import kotlin.math.roundToInt
 
 /**
  * 居中面板弹窗, 「轻透玻璃」的样子 (见 AniGlass.kt): 接近实底的中性底色, 一圈白色细描边.
@@ -167,6 +169,7 @@ private fun CenteredPanel(
             // 盖在播放画面上时 (播放器的二级页/一起看/详情弹窗) 遥控器播放暂停键照常可用:
             // Dialog 是独立窗口, 按键到不了播放页的根路由, 得自己接一道. 播放页之外为空操作
             .tvOverlayWindowKeys(onDismissRequest)
+            .touchTextSelectionHost()
             // 不超过窗口: iOS 转屏时弹窗拿到不限的约束, 按比例定的宽高不起作用, 里面可滚的会抛异常 (见 windowSizeCap)
             .windowSizeCap()
             .then(
@@ -220,7 +223,8 @@ private fun CenteredPanel(
                                 Row(Modifier.fillMaxWidth().padding(bottom = CENTERED_PANEL_TITLE_GAP)) { it() }
                             }
                         }
-                        content()
+                        // 面板里的小块与行换成面板那一档 (手机深色下比面板底亮一档), 见 ProvidePanelSurfaces
+                        ProvidePanelSurfaces(content)
                     }
                 }
             }

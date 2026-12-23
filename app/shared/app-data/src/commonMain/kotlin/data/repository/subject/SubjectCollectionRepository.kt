@@ -83,6 +83,7 @@ import me.him188.ani.app.data.repository.episode.AnimeScheduleRepository
 import me.him188.ani.app.data.repository.episode.toEpisodeCollectionInfo
 import me.him188.ani.app.data.repository.shouldRetry
 import me.him188.ani.app.data.repository.writeLocalFirst
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
 import me.him188.ani.app.domain.search.SubjectType
 import me.him188.ani.app.domain.session.SessionEvent
 import me.him188.ani.app.domain.session.SessionStateProvider
@@ -1202,6 +1203,7 @@ private fun SubjectCollectionEntity.toSubjectCollectionInfo(
                 episodes.map { it.episodeInfo },
                 airDate,
                 recurrence,
+                EpisodeTimeHints.of(subjectId),
             )
         },
         progressInfo = if (episodes.isEmpty() && collectionType == UnifiedCollectionType.DONE) {

@@ -24,7 +24,7 @@ import platform.UIKit.UIColor
 /**
  * 系统的隔空播放按钮 (AVRoutePickerView): 叠在 Compose 画面上面 (placedAsOverlay), 透明的地方透出视频; 默认那样垫在画面底下、挖洞露出来的话,
  * 洞里是 Compose 底下那层的底色, 按钮成了一块灰方块。点按直接交给它 (不先让 Compose 判断是不是拖动)。
- * 叠在上面的原生视图不跟着 Compose 的淡入淡出变透明: 控制条淡出完、整层移除时它才拿掉。
+ * 叠在上面的原生视图不跟着 Compose 的淡入淡出变透明, 照控制条的不透明度 ([LocalTabletControlsAlpha]) 自己设。
  * 系统按钮里的图约是按钮自己边长的一半 (iPad 上 48 点的按钮画 24×22 点的图), 按钮铺满整格的话图比旁边的 Material 图标大一圈:
  * 按钮边长照旁边图标的大小定 ([AIRPLAY_VIEW_TO_ICON]), 居中放在那一格里 (能点的范围也是这么大)。
  */
@@ -32,6 +32,7 @@ import platform.UIKit.UIColor
 @Composable
 internal actual fun TabletAirPlayButton(sizes: TabletControlSizes) {
     val accent = tabletAccent
+    val controlsAlpha = LocalTabletControlsAlpha.current
     Box(Modifier.size(sizes.button), contentAlignment = Alignment.Center) {
         UIKitView(
             factory = {
@@ -44,6 +45,7 @@ internal actual fun TabletAirPlayButton(sizes: TabletControlSizes) {
             modifier = Modifier.size(sizes.icon * AIRPLAY_VIEW_TO_ICON),
             properties = UIKitInteropProperties(interactionMode = UIKitInteropInteractionMode.NonCooperative, placedAsOverlay = true),
             update = { view ->
+                view.alpha = controlsAlpha.value.toDouble()
                 view.tintColor = UIColor.whiteColor
                 view.activeTintColor = UIColor(
                     red = accent.red.toDouble(),

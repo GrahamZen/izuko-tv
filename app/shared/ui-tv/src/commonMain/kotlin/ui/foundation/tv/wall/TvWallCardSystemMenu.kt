@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -43,6 +42,7 @@ import me.him188.ani.app.platform.PhoneCardMenuCallback
 import me.him188.ani.app.platform.PhoneCardMenuContent
 import me.him188.ani.app.platform.PhoneCardMenuSource
 import me.him188.ani.app.platform.PhoneCardRemoveItem
+import me.him188.ani.app.ui.foundation.PlacedInWindow
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.subject.person.PeoplePreviewTarget
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroText
@@ -68,6 +68,7 @@ import kotlin.time.TimeSource
  *
  * - 预览: 先写卡片上的标题与那行小字, 条目信息查到了换成原名、季度与连载、评分, 下面几行简介 (见 [cardDetails]); 点预览本身同点卡片 (进详情页)。
  * - 详情页的角色与制作人员那一格同样登记 (预览是同一个, 写什么见 [CardPreview]): 菜单只有分享, 拖出去是它在 Bangumi 上的链接 (常驻条与侧边栏不接)。
+ * - 订阅动态里一集的剧照同样登记 ([CardPreviewTarget.Episode]): 预览只是那张图, 菜单是播放与图片那几项, 拖出去是这一集的链接。
  * - 菜单: 想看 / 在看 / 看过 / 搁置 / 抛弃, 现在是哪种打勾, 点了改成那种; 本地用户收藏着的条目再多一项「取消追番」
  *   (Bangumi 账号取消不了收藏, 不给)。
  * - 菜单最上面一排: 播放、下载 (进这一部的缓存页)、分享。
@@ -104,8 +105,11 @@ internal object TvWallCardSystemMenu {
         val menuButton: Boolean = false,
         var onClick: () -> Unit,
     ) {
-        /** 是一部番时它的条目 (有菜单、拖得出去); 角色、人物为 null */
+        /** 是一部番时它的条目 (菜单有收藏、下载); 一集、角色、人物为 null */
         val subjectId: Int? get() = (preview.target as? CardPreviewTarget.Subject)?.subjectId
+
+        /** 拖到常驻条或侧边栏上能播: 一部番或一集 */
+        val playable: Boolean get() = preview.target !is CardPreviewTarget.People
     }
 
     private val cards = mutableMapOf<String, Entry>()
@@ -124,12 +128,9 @@ internal object TvWallCardSystemMenu {
     /**
      * 盖在卡片上面的东西 (Compose 画的底栏、常驻条, 见 [cardMenuOccluder]): 按在它们上面不算按在底下的卡上 —— 列表从它们底下滚过,
      * 只按位置找卡的话, 长按常驻条或标签会抬起底下那张卡。只认前台的 (同卡片)。
-     * 框按的时候现取 ([coordinates]): 跟着列表用图层平移挪动的 (如轮播的按钮) 摆放回调不报, 记下的框会停在原处。
      */
     internal class Occluder(var foreground: State<Boolean>) {
-        var coordinates: LayoutCoordinates? = null
-
-        val bounds: Rect get() = coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+        val placed = PlacedInWindow()
     }
 
     private val occluders = mutableListOf<Occluder>()
@@ -142,7 +143,7 @@ internal object TvWallCardSystemMenu {
         occluders -= occluder
     }
 
-    private fun occluded(point: Offset): Boolean = occluders.any { it.foreground.value && it.bounds.contains(point) }
+    private fun occluded(point: Offset): Boolean = occluders.any { it.foreground.value && it.placed.bounds.contains(point) }
 
     /** 这一下按住到哪了 (见 [deferClick]) */
     private sealed interface Press {
@@ -219,8 +220,19 @@ internal object TvWallCardSystemMenu {
         val accessoryDropHint: String,
         /** 「订阅」那一项的名字 (基础订阅的地方才列, 见 source 的 subscribed) */
         val subscribe: String = "",
+        /** 图片那几项的名字与做完后的提示 (一集的剧照) */
+        val image: ImageLabels = ImageLabels(),
     ) {
         class State(val type: UnifiedCollectionType, val title: String, val symbol: String)
+
+        class ImageLabels(
+            val share: String = "",
+            val save: String = "",
+            val copy: String = "",
+            val saved: String = "",
+            val denied: String = "",
+            val failed: String = "",
+        )
     }
 
     /**
@@ -245,6 +257,10 @@ internal object TvWallCardSystemMenu {
         subscribed: ((subjectId: Int) -> Boolean?)? = null,
         /** 订上 / 取消 (同 TouchBasicSubscribeMenuItem) */
         setSubscribed: (subjectId: Int, subscribe: Boolean, name: String) -> Unit = { _, _, _ -> },
+        /** 在后台播这一集 (一集的剧照拖到常驻条或侧边栏上); 播不了时返回 false */
+        playEpisode: suspend (subjectId: Int, episodeId: Int) -> Boolean = { _, _ -> false },
+        /** 提示一句 (图存好了、没有权限、取不到) */
+        toast: (text: String) -> Unit = {},
         layer: Any? = null,
     ): PhoneCardMenuSource = object : PhoneCardMenuSource {
         init {
@@ -305,7 +321,7 @@ internal object TvWallCardSystemMenu {
 
         fun menuOf(key: String, entry: Entry): PhoneCardMenu {
             val preview = entry.preview
-            val subjectId = entry.subjectId
+            val episode = preview.target as? CardPreviewTarget.Episode
             val share = shareUrl(preview.target)
             return PhoneCardMenu(
                 key = key,
@@ -316,8 +332,10 @@ internal object TvWallCardSystemMenu {
                 cornerRadius = entry.cornerPx.toDouble() / density,
                 shareUrl = share,
                 shareText = "${preview.title} $share",
-                accessoryDropHint = if (subjectId != null) labels().accessoryDropHint.replace("%1\$s", preview.title) else "",
-                isSubject = subjectId != null,
+                accessoryDropHint = if (entry.playable) labels().accessoryDropHint.replace("%1\$s", preview.title) else "",
+                playable = entry.playable,
+                imageOnly = episode != null,
+                originalImageUrl = episode?.originalImageUrl.orEmpty(),
                 coverTopAligned = (preview.target as? CardPreviewTarget.People)?.target is PeoplePreviewTarget.Character,
                 openInSafariTitle = labels().openInSafari,
             )
@@ -354,9 +372,10 @@ internal object TvWallCardSystemMenu {
             val entry = cards[key] ?: return callback.onMenu(PhoneCardMenuContent(emptyList(), null))
             val subjectId = entry.subjectId
             if (subjectId == null) {
+                val episode = entry.preview.target as? CardPreviewTarget.Episode
+                if (episode != null) return callback.onMenu(episodeMenu(episode, labels()))
                 // 角色、制作人员: 只有分享 (它在 Bangumi 上的页面)
-                val share = PhoneAccessoryMenuItem(PhoneCardMenu.SHARE, labels().share, null, "square.and.arrow.up")
-                return callback.onMenu(PhoneCardMenuContent(states = emptyList(), remove = null, actions = listOf(share)))
+                return callback.onMenu(PhoneCardMenuContent(states = emptyList(), remove = null, actions = listOf(shareItem(labels()))))
             }
             scope.launch {
                 val current = runCatching { collectionType(subjectId).first() }.getOrNull()
@@ -368,7 +387,7 @@ internal object TvWallCardSystemMenu {
                             // 同 iOS 自带的 app: 最常用的在最左, 分享在最右
                             PhoneAccessoryMenuItem(PhoneCardMenu.PLAY, labels.play, null, "play.fill"),
                             PhoneAccessoryMenuItem(PhoneCardMenu.DOWNLOAD, labels.download, null, "arrow.down.circle"),
-                            PhoneAccessoryMenuItem(PhoneCardMenu.SHARE, labels.share, null, "square.and.arrow.up"),
+                            shareItem(labels),
                         ),
                         states = labels.states.map { state ->
                             PhoneAccessoryMenuItem(
@@ -396,9 +415,19 @@ internal object TvWallCardSystemMenu {
                 logger.info { "Card $itemKey ($key)" }
                 return
             }
+            // 图片那几项做完报回来时卡片可能已经不在屏上了, 照样提示
+            imageResultText(itemKey, labels)?.let { text ->
+                logger.info { "Card $itemKey ($key)" }
+                return toast(text)
+            }
             val entry = cards[key] ?: return
             logger.info { "Card menu action $itemKey on ${entry.preview.target}" }
             if (itemKey == PhoneCardMenu.PREVIEW) return entry.onClick()
+            // 一集: 「播放」同点那一块 (图片那几项与分享由平台那边做)
+            if (entry.preview.target is CardPreviewTarget.Episode) {
+                if (itemKey == PhoneCardMenu.PLAY) entry.onClick()
+                return
+            }
             // 以下是一部番的菜单 (角色、人物只有预览)
             val subjectId = entry.subjectId ?: return
             val type = when {
@@ -427,16 +456,20 @@ internal object TvWallCardSystemMenu {
         }
 
         override fun dropOnAccessory(key: String, callback: PhoneCardDropCallback) {
-            val subjectId = cards[key]?.subjectId ?: return callback.onResult(false)
-            logger.info { "Card dropped to play in the background: subject $subjectId ($key)" }
-            scope.launch { callback.onResult(play(subjectId, true)) }
+            val target = cards[key]?.preview?.target
+            logger.info { "Card dropped to play in the background: $target ($key)" }
+            when (target) {
+                is CardPreviewTarget.Subject -> scope.launch { callback.onResult(play(target.subjectId, true)) }
+                is CardPreviewTarget.Episode -> scope.launch { callback.onResult(playEpisode(target.subjectId, target.episodeId)) }
+                is CardPreviewTarget.People, null -> callback.onResult(false)
+            }
         }
 
         override fun dropPointAt(x: Double, y: Double): PhoneCardFrame? =
             CardDropTargets.dropPointAt(pixels(x, y))?.let { PhoneCardFrame(it.x.toDouble() / density, it.y.toDouble() / density, 0.0, 0.0) }
 
         override fun onDropHover(key: String?, x: Double, y: Double) {
-            val entry = key?.let { cards[it] }?.takeIf { it.subjectId != null }
+            val entry = key?.let { cards[it] }?.takeIf { it.playable }
             CardDropTargets.hover = entry?.let {
                 CardDropTargets.Hover(
                     hint = labels().accessoryDropHint.replace("%1\$s", it.preview.title),
@@ -449,10 +482,39 @@ internal object TvWallCardSystemMenu {
     /** 预览的那一样在 Bangumi 上的页面 (分享、拖出去的链接) */
     private fun shareUrl(target: CardPreviewTarget): String = when (target) {
         is CardPreviewTarget.Subject -> "https://bgm.tv/subject/${target.subjectId}"
+        is CardPreviewTarget.Episode -> "https://bgm.tv/ep/${target.episodeId}"
         is CardPreviewTarget.People -> when (val people = target.target) {
             is PeoplePreviewTarget.Person -> "https://bgm.tv/person/${people.personId}"
             is PeoplePreviewTarget.Character -> "https://bgm.tv/character/${people.characterId}"
         }
+    }
+
+    private fun shareItem(labels: Labels) = PhoneAccessoryMenuItem(PhoneCardMenu.SHARE, labels.share, null, "square.and.arrow.up")
+
+    /** 一集的菜单: 播放; 有剧照时下面一段是图片那几项 (同 Safari 里长按图片), 没有 (或打着码) 时是分享这一集的链接 */
+    private fun episodeMenu(episode: CardPreviewTarget.Episode, labels: Labels): PhoneCardMenuContent {
+        val play = PhoneAccessoryMenuItem(PhoneCardMenu.PLAY, labels.play, null, "play.fill")
+        if (episode.originalImageUrl == null) {
+            return PhoneCardMenuContent(states = emptyList(), remove = null, actions = listOf(play, shareItem(labels)))
+        }
+        return PhoneCardMenuContent(
+            states = emptyList(),
+            remove = null,
+            actions = listOf(play),
+            image = listOf(
+                PhoneAccessoryMenuItem(PhoneCardMenu.SHARE_IMAGE, labels.image.share, null, "square.and.arrow.up"),
+                PhoneAccessoryMenuItem(PhoneCardMenu.SAVE_IMAGE, labels.image.save, null, "square.and.arrow.down"),
+                PhoneAccessoryMenuItem(PhoneCardMenu.COPY_IMAGE, labels.image.copy, null, "doc.on.doc"),
+            ),
+        )
+    }
+
+    /** 平台那边报回来的图片操作的结果写什么; 不是这几样为 null */
+    private fun imageResultText(itemKey: String, labels: () -> Labels): String? = when (itemKey) {
+        PhoneCardMenu.IMAGE_SAVED -> labels().image.saved
+        PhoneCardMenu.IMAGE_DENIED -> labels().image.denied
+        PhoneCardMenu.IMAGE_FAILED -> labels().image.failed
+        else -> null
     }
 
     private const val MENU_COLLECT_PREFIX = "collect:"
@@ -508,10 +570,11 @@ private val WHITESPACE_RUN = Regex("\\s+")
 internal const val CARD_SUMMARY_MAX_CHARS = 240
 
 /**
- * 这一块盖在海报卡上面 (玻璃底栏、常驻条、顶上的玻璃按钮与分类签, 都经 touchPhoneGlass 挂上; iPad 轮播的按钮): 按在这里不抬起底下的卡
- * (见 [TvWallCardSystemMenu.Occluder])。在树上就登记着、跟着摆放更新框, 离开时撤掉; 不经重组。
+ * 这一块盖在海报卡上面: 按在这里不抬起底下的卡 (见 [TvWallCardSystemMenu.Occluder])。手机上的玻璃底栏、常驻条、顶上的玻璃按钮与分类签都经 touchPhoneGlass 挂上;
+ * iPad 上是顶栏的玻璃控件 (标签栏、搜索词、筛选钮, 经 tvGlassBackground)、侧边栏那一列、左上角的按钮、轮播的按钮。
+ * 在树上就登记着、跟着摆放更新框, 离开时撤掉; 不经重组。平台没接系统菜单时不挂。在组合里调。
  */
-internal fun Modifier.cardMenuOccluder(): Modifier = this then CardMenuOccluderElement
+internal fun Modifier.cardMenuOccluder(): Modifier = if (TvWallCardSystemMenu.enabled) this then CardMenuOccluderElement else this
 
 private data object CardMenuOccluderElement : ModifierNodeElement<CardMenuOccluderNode>() {
     override fun create(): CardMenuOccluderNode = CardMenuOccluderNode()
@@ -532,7 +595,7 @@ private class CardMenuOccluderNode : Modifier.Node(), GlobalPositionAwareModifie
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        occluder.coordinates = coordinates
+        occluder.placed.place(coordinates)
     }
 }
 

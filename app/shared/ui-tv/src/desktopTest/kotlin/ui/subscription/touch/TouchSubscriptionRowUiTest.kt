@@ -17,6 +17,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
@@ -51,6 +54,37 @@ class TouchSubscriptionRowUiTest {
     }
 
     @Test
+    fun `swiping right offers play and swiping left offers unsubscribe`() = runAniComposeUiTest {
+        var played = 0
+        var unsubscribed = 0
+        setContent { Row(unwatched = null, onPlay = { played++ }, onUnsubscribe = { unsubscribed++ }) }
+        onNodeWithText("Show").performTouchInput { swipeRight(startX = centerX, endX = centerX + 150.dp.toPx()) }
+        waitForIdle()
+        onNodeWithText("Play").performClick()
+        waitForIdle()
+        assertEquals(1, played)
+        onNodeWithText("Show").performTouchInput { swipeLeft(startX = centerX, endX = centerX - 150.dp.toPx()) }
+        waitForIdle()
+        onNodeWithText("Unsubscribe").performClick()
+        waitForIdle()
+        assertEquals(1, unsubscribed)
+        assertEquals(1, played)
+    }
+
+    @Test
+    fun `tapping a swiped row closes it instead of opening the title`() = runAniComposeUiTest {
+        var opened = 0
+        setContent { Row(unwatched = null, onOpen = { opened++ }) }
+        onNodeWithText("Show").performTouchInput { swipeRight(startX = centerX, endX = centerX + 150.dp.toPx()) }
+        waitForIdle()
+        onNodeWithText("Show").performClick()
+        waitForIdle()
+        assertEquals(0, opened)
+        onNodeWithText("Show").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun `in selection a tap toggles the row instead of opening it`() = runAniComposeUiTest {
         var opened = 0
         var toggled = 0
@@ -64,6 +98,7 @@ class TouchSubscriptionRowUiTest {
     private fun Row(
         unwatched: String?,
         onOpen: () -> Unit = {},
+        onPlay: () -> Unit = {},
         onUnsubscribe: () -> Unit = {},
         selecting: Boolean = false,
         onToggle: () -> Unit = {},
@@ -82,6 +117,7 @@ class TouchSubscriptionRowUiTest {
                 onOpen = onOpen,
                 onMore = {},
                 onToggle = onToggle,
+                onPlay = onPlay,
                 onUnsubscribe = onUnsubscribe,
                 modifier = Modifier.width(360.dp),
             )

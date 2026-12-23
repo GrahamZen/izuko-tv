@@ -209,10 +209,11 @@ fun EditComment(
 }
 
 @Composable
-private fun renderCommentSendError(result: CommentSendResult.Error): String {
+fun renderCommentSendError(result: CommentSendResult.Error): String {
     return when (result) {
         CommentSendResult.NetworkError -> stringResource(Lang.comment_send_failed_network)
         is CommentSendResult.UnknownError -> stringResource(Lang.comment_send_failed_unknown, result.message)
+        is CommentSendResult.Rejected -> renderCommentRejected(result)
     }
 }
 

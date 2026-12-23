@@ -29,6 +29,16 @@ class ParallelRangeHintTest {
         )
         val adjusted = options.withParallelRangeHint()
         assertEquals(16, adjusted.maxConcurrentSegments)
+        assertEquals(true, adjusted.adaptiveConcurrency, "the segment concurrency is then adjusted as it downloads")
+        assertEquals(mapOf("Cookie" to "c"), adjusted.headers)
+    }
+
+    @Test
+    fun `a download only hint also sets the segment concurrency and is removed`() {
+        val options = DownloadOptions(headers = mapOf("Cookie" to "c", PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER to "8"))
+        val adjusted = options.withParallelRangeHint()
+        assertEquals(8, adjusted.maxConcurrentSegments)
+        assertEquals(true, adjusted.adaptiveConcurrency)
         assertEquals(mapOf("Cookie" to "c"), adjusted.headers)
     }
 
@@ -43,6 +53,7 @@ class ParallelRangeHintTest {
         val options = DownloadOptions(headers = mapOf(PlaybackRequestHints.PARALLEL_RANGE_HEADER to "x"))
         val adjusted = options.withParallelRangeHint()
         assertEquals(DownloadOptions().maxConcurrentSegments, adjusted.maxConcurrentSegments)
+        assertEquals(false, adjusted.adaptiveConcurrency)
         assertEquals(emptyMap(), adjusted.headers)
     }
 }

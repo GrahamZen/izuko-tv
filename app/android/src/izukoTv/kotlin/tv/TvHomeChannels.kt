@@ -65,7 +65,7 @@ import me.him188.ani.app.data.network.tmdbStillHeroSizeUrl
 import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.mapAirDate
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.foundation.BangumiEndpointProvider
 import me.him188.ani.app.domain.subscription.SubscriptionReads
 import me.him188.ani.app.platform.perf.PerfTimeline
@@ -401,7 +401,7 @@ object TvHomeChannels {
         if (subject.imageLarge.isBlank()) return null
         if (SubjectNsfw.modeOf(subject.subjectId) != NsfwMode.DISPLAY) return null
         val episode = episode?.let { target ->
-            val airedAt = info.recurrence.mapAirDate(target.episodeInfo.airDate)
+            val airedAt = info.episodeTimeline()[target.episodeId]?.let { Instant.fromEpochMilliseconds(it.releaseMillis) }
             val isNew = resume == null && airedAt != null && airedAt <= now && now - airedAt <= NEW_EPISODE_WINDOW
             target.toWatchNextEpisode(
                 link = episodeDeepLink(subject.subjectId, target, info.episodes),

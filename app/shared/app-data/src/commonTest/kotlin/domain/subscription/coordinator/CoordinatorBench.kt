@@ -32,6 +32,7 @@ import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
 import me.him188.ani.app.data.models.subject.TestSubjectCollections
 import me.him188.ani.app.data.repository.subject.CollectionFetchedAt
 import me.him188.ani.app.domain.episode.SubjectEpisodeInfoBundle
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.engine.DummyMediaCacheEngine
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngine
@@ -355,7 +356,7 @@ internal fun TestScope.coordinatorBench(
         override suspend fun refreshProgress(subjectId: Int): Boolean = refreshProgressOf(subjectId)
         override suspend fun refreshSubject(subjectId: Int): Boolean = refreshSubjectOf(subjectId)
         override suspend fun fetchedAt(subjectId: Int): CollectionFetchedAt? = fetchedAtOf(subjectId)
-        override suspend fun streamLead(subjectId: Int, info: SubjectCollectionInfo): Duration = Duration.ZERO
+        override suspend fun timeHints(subjectId: Int, info: SubjectCollectionInfo): SubjectTimeHints = SubjectTimeHints.None
         override fun watchedFlow(subjectIds: Set<Int>): Flow<Map<Int, Set<Int>>> = watched
         override suspend fun sources(): List<QuerySource> = sourcesOf()
         override suspend fun disabledSources(): Set<String> = disabledSourcesOf()

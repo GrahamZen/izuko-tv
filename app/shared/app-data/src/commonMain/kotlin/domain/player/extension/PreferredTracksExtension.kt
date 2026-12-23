@@ -17,6 +17,7 @@ import me.him188.ani.app.data.repository.media.SubjectTrackChoiceRepository
 import me.him188.ani.app.domain.episode.EpisodeSession
 import me.him188.ani.app.domain.player.tracks.SubjectTrackChooser
 import me.him188.ani.app.domain.player.tracks.TrackChooserHost
+import me.him188.ani.app.domain.player.tracks.trackChooserHost
 import org.koin.core.Koin
 
 /**
@@ -34,7 +35,7 @@ class PreferredTracksExtension(
     private var chooser: SubjectTrackChooser? = null
 
     override fun onStart(episodeSession: EpisodeSession, backgroundTaskScope: ExtensionBackgroundTaskScope) {
-        val host = context.player as? TrackChooserHost ?: return
+        val host = context.player.trackChooserHost ?: return
         backgroundTaskScope.launch("PreferredTracks") {
             val subjectId = context.subjectId
             val chooser = SubjectTrackChooser(uiLanguage()) { choice ->
@@ -48,7 +49,7 @@ class PreferredTracksExtension(
 
     override suspend fun onClose() {
         val chooser = chooser ?: return
-        val host = context.player as? TrackChooserHost ?: return
+        val host = context.player.trackChooserHost ?: return
         withContext(Dispatchers.Main) {
             if (host.trackChooser === chooser) host.trackChooser = null
         }

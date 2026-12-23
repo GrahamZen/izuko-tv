@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Tv
@@ -64,7 +63,6 @@ import me.him188.ani.app.domain.tvremote.TvRemoteResult
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.cache_details_open_link
 import me.him188.ani.app.ui.lang.media_selector_summary_change
 import me.him188.ani.app.ui.lang.subject_episode_select_media_source
 import me.him188.ani.app.ui.lang.touch_phone_remote_captcha_on_tv
@@ -75,10 +73,12 @@ import me.him188.ani.app.ui.lang.tv_source_menu_exclude
 import me.him188.ani.app.ui.mediaselect.common.SourceIcon
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSourceSummary
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletOpenMediaLinkItem
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPanelHeader
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerState
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletSourcePanelContent
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletSourcePanelModel
+import me.him188.ani.app.ui.subject.episode.tv.tablet.webLink
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import org.jetbrains.compose.resources.stringResource
@@ -231,12 +231,10 @@ private fun TvRemoteSourceItemMenu(
     canCache: Boolean,
     onCache: () -> Unit,
 ) {
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
-    val link = media.originalUrl.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
     val alliance = media.properties.alliance.trim().takeIf { media.kind == MediaSourceKind.BitTorrent && it.isNotEmpty() }
-    if (!canCache && link == null && alliance == null) {
+    if (!canCache && media.webLink == null && alliance == null) {
         if (expanded) LaunchedEffect(Unit) { onDismiss() }
         return
     }
@@ -252,16 +250,7 @@ private fun TvRemoteSourceItemMenu(
                 },
             )
         }
-        if (link != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(Lang.cache_details_open_link)) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
-                onClick = {
-                    onDismiss()
-                    uriHandler.openUri(link)
-                },
-            )
-        }
+        TabletOpenMediaLinkItem(media, onDismiss)
         if (alliance != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(Lang.tv_source_menu_exclude, alliance)) },

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
@@ -85,9 +86,9 @@ internal fun TouchPhoneNoticeDetail(
                     time?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1) }
                 }
             }
-            Text(item.title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+            AniSelectionContainer { Text(item.title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold) }
             item.subject?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AniSelectionContainer { Text(it, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
             TouchPhoneNoticeBlocks(item.blocks)
             if (!pinned && item.actions.isNotEmpty()) {
@@ -128,16 +129,19 @@ private fun TouchPhoneNoticeBubble(message: TvNoticeMessage) {
             if (message.fresh) Box(Modifier.size(7.dp).background(scheme.error, CircleShape))
         }
         message.text?.let {
-            Text(
-                it,
+            AniSelectionContainer(
                 Modifier
                     .fillMaxWidth(TOUCH_PHONE_NOTICE_BUBBLE_MAX_FRACTION)
                     .wrapContentWidth(alignment)
                     .background(if (message.mine) scheme.primary else scheme.surfaceContainerLow, RoundedCornerShape(20.dp))
                     .padding(horizontal = 14.dp, vertical = 9.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (message.mine) scheme.onPrimary else scheme.onSurface,
-            )
+            ) {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (message.mine) scheme.onPrimary else scheme.onSurface,
+                )
+            }
         }
     }
 }

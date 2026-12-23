@@ -10,8 +10,22 @@
 package me.him188.ani.app.ui.subject.episode.tv.tablet
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import me.him188.ani.app.platform.LocalContext
+import me.him188.ani.app.platform.isPhoneDevice
+import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
+import me.him188.ani.app.ui.foundation.layout.PhoneStatusBar
+import me.him188.ani.app.ui.foundation.layout.setSystemBarsVisible
 
-/** 安卓平板上系统栏由沉浸式外壳管 (状态栏一直藏着), 这里不做事. */
+/** 安卓平板上系统栏由沉浸式外壳管 (状态栏一直藏着), 不做事. 手机上状态栏只在全屏时藏, 导航栏在播放页里一直藏着. */
 @Composable
 internal actual fun TabletSystemBarsEffect(fullScreen: Boolean, controlsShown: () -> Boolean) {
+    if (!isPhoneDevice()) return
+    val context = LocalContext.current
+    val window = LocalPlatformWindow.current
+    DisposableEffect(context, window, fullScreen) {
+        PhoneStatusBar.playerFullScreen = fullScreen
+        context.setSystemBarsVisible(window, statusBar = PhoneStatusBar.visible, navigationBar = false)
+        onDispose { PhoneStatusBar.playerFullScreen = false }
+    }
 }

@@ -33,11 +33,12 @@
 | `ui-tv/.../ui/main/TouchPhoneTvPage.kt` | 「电视」面板 (从底下升起; 账户面板里「电视」那一行在同一个面板里翻到这一页, 见 `TouchPhoneAccountPanel.kt`): 当前电视 (能不能连上、打开它的 Web 控制台、「播放到电视」开关、断开)、绑定过的电视 (点了换过去、删掉)、扫码添加 |
 | `app-data/.../domain/tvremote/TvRemoteSync.kt` | 连上电视时同步观看数据 (手机这一头): 什么时候同步、重试、「电视」面板里那一行的状态, 见「连上电视时同步」; 两边共用的部分与电视那一头见 tv-sync.md |
 | `ui-tv/.../ui/main/TouchPhoneTvSync.kt` | 「电视」面板里「同步观看数据」那一行 |
+| `ui-tv/.../ui/subscription/touch/TouchSubscriptionTvCancel.kt` | 手机上取消订阅、而电视上开着这一部的自动下载时先问的一句, 见「连上电视时同步」 |
 | `ui-tv/.../ui/main/TouchPhoneWebConsolePage.kt` | 在应用里打开当前这台电视的 Web 控制台 (`NavRoutes.TvWebConsole`; 网页视图安卓 WebView、iOS WKWebView), 见「应用里的 Web 控制台」 |
 | `ui-tv/src/androidMain/.../ui/remote/RemoteEmbed.kt` | 电视那边: 控制台网页的内嵌模式 (地址带 `embed=app` 时不画标题行与二维码横条) |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteVideo.kt` | 遥控模式的视频框 (这一集的剧照, 正中写电视此刻的情况) 与音量手势 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteCastButton.kt` | 触屏 (手机与平板) 播放页右上角的投屏按钮: 点了开「电视」面板 (拨的是「播放到电视」那个开关、换电视), 见「中途切换」 |
-| `ui-tv/.../subject/episode/tv/remote/TvRemoteDetailsEntries.kt` | 手机详情页上的两处: 右上角的投屏 (绑定过电视才有, 点了开「电视」面板) 与开着「播放到电视」时播放键的文字 |
+| `ui-tv/.../subject/episode/tv/remote/TvRemoteDetailsEntries.kt` | 触屏详情页上的两处: 手机右上角的投屏 (绑定过电视才有, 点了开「电视」面板), 与开着「播放到电视」时手机、平板播放键的文字 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourcePanel.kt` | 遥控模式的「当前数据源」卡片与「选择数据源」面板 (同本机那个面板, 数据与操作照电视, 见下) |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourcesCodec.kt` | 选源面板的数据 (候选、排除原因、各数据源状态、正在播的那条) 在电视与手机之间的写法, 两边共用 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourceActions.kt` | 选源面板里替电视做的: 改搜索词、登录电视的网盘、排除字幕组 |
@@ -124,11 +125,13 @@
   发弹幕 (`api/player/danmaku/send`: 电视按它的进度、用它匹配的弹幕库发, 马上画在电视上)。
 - 不放 (都是这台设备的, 接到电视上要另做): 截图、左边调亮度、拖动预览画面、⋮ 里的播放信息 / 画面比例 / 外部链接 / 一起看 / 更多播放设置、
   画面右上的一起看、弹幕面板 (弹幕列表、字号等弹幕设置、导入弹幕), 以及视频下面那一排 (弹幕、下载、一起看、外部链接)。
+  手机竖屏时弹幕在视频下沿那一行 (`TabletPhoneDanmakuRow`): 遥控时留着发弹幕与开关 (作用在电视上), 只少弹幕面板那颗。
 - 照旧是手机自己的 (不属于播放): 详情、评论、收藏、剧集列表、推荐。
 - 触屏 (手机与平板) 画面右上角一颗投屏 (`TvRemoteCastButton`, 横屏全屏时也在; 遥控器用的电视界面不放): 点了开「电视」面板 (当前电视与「播放到电视」开关、
   绑定过的电视点一台换过去、扫码添加); 开着「播放到电视」时图标亮着 (主题色)。本机播与遥控时都在, 切换照下面「中途切换」。
-- 手机详情页 (`TvRemoteDetailsEntries`, 平板不放): 右上角一颗投屏, 与左上角的返回对称 (同一行、同样大小; iOS 上圆形半透明底),
-  绑定过电视才有 (没绑定过的从账户面板 (头像) →「电视」添加), 点了开「电视」面板, 开着「播放到电视」时亮着; 开着「播放到电视」时播放键
+- 手机详情页 (`TvRemoteDetailsEntries`, 平板没有这颗): 右上角一颗投屏, 与左上角的返回对称 (同一行、同样大小; iOS 上圆形半透明底),
+  绑定过电视才有 (没绑定过的从账户面板 (头像) →「电视」添加), 点了开「电视」面板, 开着「播放到电视」时亮着。
+- 手机与平板的详情页 (`TouchDetailsPlayButton`): 开着「播放到电视」时播放键
   写「在电视上播放 N」、图标换成投屏, 不写本机看到哪、不铺看过的那截 (电视按它自己的记录接着播); 要播的那一集不在分集列表里时只写「在电视上播放」。
 - 离开播放页缩下来的应用内小窗 (`TouchMiniPlayer`) 照常出现, 画面那块画封面 (同系统媒体控件那张, 见「系统媒体控件」) 与电视此刻的情况 (`TvRemoteMiniVideo`, 同动作面板这张卡的那行状态: 在播这一集、查源 / 缓冲时转圈、在播别的、退出了播放页、连不上;
   小窗按本机播放器状态转的那个圈遥控时不画), 播放暂停、快退、展开都发给电视;
@@ -267,7 +270,7 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 
 ## 连上电视时同步
 
-手机与连着的那台电视把各自记的观看数据合到一起 (播放记录、「继续观看」里删掉的番、本地用户的收藏与看过的集), 只传变过的。
+手机与连着的那台电视把各自记的观看数据合到一起 (播放记录、「继续观看」里删掉的番、本地用户的收藏与看过的集、订阅), 播放记录只传变过的。
 请求与回包、跟电视上哪个用户、合并规则、电视那一头见 [tv-sync.md](tv-sync.md); 这里是手机这一头: 什么时候发起 (`app-data/.../domain/tvremote/TvRemoteSync.kt`)
 与「电视」面板里那一行 (`TouchPhoneTvSync.kt`)。
 
@@ -280,12 +283,21 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 | 上一次账号对不上、电视太旧 | 不自己重试 (换了用户会重启应用, 电视更新了在下一次有了电视时同步) |
 | 「电视」面板里点「同步」 | 马上同步一次 (正在同步时不另起) |
 | 连着 (上一次成了) 时本机的播放记录变了 (存了进度、删了记录: 播放记录仓库的 `onDirtyChanged`, 上游也是接它, 见 `TvSyncEvents`) | 隔 5 秒合成一次 (`LeadingTrailingSyncGate`, 同上游); 「电视」面板那一行不刷成「正在同步」; 不成 (人出门了) 就回到上面重试的节奏 |
-| 连着时电视的播放记录变了: 应用在前台时一直每 3 秒读一次的 `api/notice` (见「电视在不在前台」) 里 `historyAt` 比上次同步时电视给的 `marker` 新 (`TvRemoteLink.polledAppStates`) | 同上一行 (手机退到后台时不读, 打开后第一次读到就补) |
+| 连着 (上一次成了) 时本机的订阅、或没收藏的作品看过的集变了 (`TvSyncStore.subscriptions` 的 `changes`; 第一次同步成了才开始看) | 同上一行 |
+| 连着时电视的播放记录或订阅变了: 应用在前台时一直每 3 秒读一次的 `api/notice` (见「电视在不在前台」) 里 `historyAt` 比上次同步时电视给的 `marker` 新 (`TvRemoteLink.polledAppStates`) | 同上一行 (手机退到后台时不读, 打开后第一次读到就补) |
 | 手机换了用户 | 应用重启, 同「应用启动时」 |
 
 同一时刻只有一次同步在跑。电视太旧 (没有 `api/sync`, 回 404 / 405) 只算不支持同步, 不走 `TvRemoteConsole.outdated` (那会把整个遥控判成太旧, 而同步比遥控晚加)。
 发观看记录与收藏之前先核对这个地址上还是那台电视 (`TvRemoteConsole.verifyToken`: 带 token 读 `api/notice`): 只认回成功且正文是电视状态那份 JSON (带 `seq`) 的;
 回 404 / 401 / 403 或一张网页都算不是那台 (电视换了 IP, 旧地址上是别的设备), 记作连不上并按设备编号去找回 (见「电视换了 IP」); 其他错误也记作连不上, 稍后再试。
+
+**在手机上取消订阅**: 下次同步时电视也会取消, 没下完的停下删掉。电视上开着自动下载的那几部 (上次同步时电视回的, 记在 `TvSyncPeer.downloading`;
+电视没回订阅时留着上次的) 单独取消时先问一句, 写明电视会怎样 (`TouchSubscriptions.setSubscribed` → 根上的 `TouchSubscriptionTvCancelDialog`,
+动态的 ⋯、详情页、卡片菜单、「全部订阅」左滑都经它), 确定了才取消; 没开自动下载的照旧直接取消。多选取消本来就问, 说明里加上这一句 (iOS 上是 Swift 那一页自己问,
+行里带 `downloadingOnTv`)。安卓平板上取消订阅是电视那套确认 (`TvUnsubscribeConfirmDialog`), 多这一句, 确认在设置里关了就不问。
+
+**从电视同步来的订阅**: 手机上连同系列一起跟 (`SubscriptionFollowSeries.enabled`)。iOS 与安卓手机在数据层建好时就设上 (`AniIos`、`PhoneFollowSeries.kt`), 因为应用一起来就同步,
+比界面早; 安卓平板同电视 (在订阅弹窗里勾), 不设。
 
 **「电视」面板里的一行** (当前电视下面): 同步中… / 已同步 · 时刻 / 没同步的原因 (登录 Bangumi 后才能同步 / 电视上的当前用户没有登录 Bangumi /
 不是同一个 Bangumi 账号 / 不是本地用户「名字」/ 连不上电视，稍后自动再试 / 电视上的 Izuko 版本太旧，不支持同步 / 同步出错，稍后自动再试), 右边「同步」。

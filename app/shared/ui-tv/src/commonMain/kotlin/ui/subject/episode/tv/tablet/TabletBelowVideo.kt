@@ -11,6 +11,8 @@ package me.him188.ani.app.ui.subject.episode.tv.tablet
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +81,7 @@ import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.comment.UIComment
+import me.him188.ani.app.ui.danmaku.DanmakuEditorState
 import me.him188.ani.app.ui.comment.UIRichText
 import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AsyncImage
@@ -134,10 +138,12 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
 import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.downloads.changeCollectionHere
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 
 /**
  * 视频下面那一块 (分栏与竖屏): 正在看的这一部、这一集, 往下滑.
  *
+ * 手机竖屏时最上面固定一行弹幕 (发弹幕、开关、面板, 见 [TabletPhoneDanmakuRow]), 不跟着滚; 下面那一排里就没有「弹幕」.
  * 从上往下: 作品名 + 收藏状态 → 「第 N 集 集名 · ★ 评分 … 详情 ›」(点开右栏的详情)
  * → 带字的图标 (弹幕 · 下载 · 一起看 · 外部链接) → 选集 (标题行写连载状态与总集数、点开右栏的完整选集, 下面一排集卡片, 见 [TabletEpisodeSection])
  * → 竖屏时当前数据源卡片 (横屏在右栏顶上)
@@ -152,27 +158,64 @@ internal fun TabletBelowVideo(
     page: EpisodePageState,
     overlay: TvPlayerOverlayState,
     tablet: TabletPlayerState,
+    danmakuEditorState: DanmakuEditorState,
     geometry: TabletPlayerGeometry,
     modifier: Modifier = Modifier,
+) {
+    val phone = tabletPhoneLayout(tablet)
+    Column(modifier.fillMaxSize()) {
+        if (phone) {
+            TabletPhoneDanmakuRow(
+                vm, page, overlay, tablet, danmakuEditorState,
+                // 右边两颗图标按钮的图标比按钮窄: 少留一点, 图标与下面内容的右边对齐
+                Modifier.padding(start = TABLET_BELOW_VIDEO_SIDE_PADDING, end = TABLET_BELOW_VIDEO_SIDE_PADDING - 8.dp, top = 8.dp),
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            TabletBelowVideoContent(vm, page, overlay, tablet, geometry, phone)
+            // 发弹幕时点别处只收起输入框, 不点到底下的东西
+            if (phone && overlay.danmakuInputExpanded) {
+                Box(
+                    Modifier.matchParentSize().pointerInput(overlay) {
+                        awaitEachGesture {
+                            awaitFirstDown().consume()
+                            overlay.danmakuInputExpanded = false
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabletBelowVideoContent(
+    vm: EpisodeViewModel,
+    page: EpisodePageState,
+    overlay: TvPlayerOverlayState,
+    tablet: TabletPlayerState,
+    geometry: TabletPlayerGeometry,
+    phone: Boolean,
 ) {
     val loadState by vm.episodeDetailsState.subjectDetailsStateLoader.state.collectAsStateWithLifecycle()
     val details = (loadState as? SubjectDetailsLoadState.Ok)?.value
 
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState(), flingBehavior = tvTouchFlingBehavior())
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState(), flingBehavior = tvTouchFlingBehavior())
             .padding(horizontal = TABLET_BELOW_VIDEO_SIDE_PADDING, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    page.subjectPresentation.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                AniSelectionContainer(Modifier.weight(1f)) {
+                    Text(
+                        page.subjectPresentation.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 TabletCollectionButton(vm, overlay)
             }
             val episode = page.episodePresentation
@@ -184,21 +227,22 @@ internal fun TabletBelowVideo(
                 Modifier.fillMaxWidth().tabletTextClickable { tablet.toggle(TabletSidePanel.DETAILS) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                AniSelectionContainer(Modifier.weight(1f)) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(stringResource(Lang.tablet_player_details), style = MaterialTheme.typography.labelLarge)
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(18.dp))
             }
         }
 
         // 遥控模式不放这一排: 弹幕面板、下载、一起看、外部链接都是这台设备上的
-        if (vm.player !is TvRemotePlayer) TabletActionsRow(vm, page, overlay, tablet)
+        if (vm.player !is TvRemotePlayer) TabletActionsRow(vm, page, overlay, tablet, phone)
 
         TabletEpisodeSection(vm, tablet)
 
@@ -318,9 +362,16 @@ private fun UnifiedCollectionType.tabletLabel(): String = when (this) {
  * · 下载 (这一部的下载管理) · 一起看 (在房间里时图标是主题色) · 外部链接 (复制地址、外部应用播放、打开来源网页).
  * 选集在这一排下面单独一节 ([TabletEpisodeSection]).
  * 全屏时这一排看不到: 弹幕在画面底下那一排, 一起看与外部链接在画面上的 ⋮ 里.
+ * [phone] (手机竖屏) 时不放「弹幕」(它在视频下沿那一行), 剩下几颗平分整行宽; 平板上靠左一颗挨一颗.
  */
 @Composable
-private fun TabletActionsRow(vm: EpisodeViewModel, page: EpisodePageState, overlay: TvPlayerOverlayState, tablet: TabletPlayerState) {
+private fun TabletActionsRow(
+    vm: EpisodeViewModel,
+    page: EpisodePageState,
+    overlay: TvPlayerOverlayState,
+    tablet: TabletPlayerState,
+    phone: Boolean,
+) {
     val navigator = LocalNavigator.current
     var sharing by remember { mutableStateOf(false) }
     if (sharing) {
@@ -332,30 +383,35 @@ private fun TabletActionsRow(vm: EpisodeViewModel, page: EpisodePageState, overl
     val together = remember { KoinPlatform.getKoin().getOrNull<TogetherManager>() }
     val inRoom = together?.state?.collectAsStateWithLifecycle()?.value is TogetherState.InRoom
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TabletActionButton(
-            AniIcons.SubtitleGear,
-            stringResource(Lang.episode_danmaku),
-            tint = if (tablet.shownPanel == TabletSidePanel.DANMAKU) tabletAccent else null,
-        ) { tablet.toggle(TabletSidePanel.DANMAKU) }
-        TabletActionButton(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache)) {
+        val cell = if (phone) Modifier.weight(1f) else Modifier
+        if (!phone) {
+            TabletActionButton(
+                AniIcons.SubtitleGear,
+                stringResource(Lang.episode_danmaku),
+                tint = if (tablet.shownPanel == TabletSidePanel.DANMAKU) tabletAccent else null,
+            ) { tablet.toggle(TabletSidePanel.DANMAKU) }
+        }
+        TabletActionButton(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), cell) {
             navigator.navigateSubjectCaches(vm.subjectId)
         }
-        TabletActionButton(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title), tint = if (inRoom) tabletAccent else null) {
+        TabletActionButton(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title), cell, tint = if (inRoom) tabletAccent else null) {
             TvTogetherEntry.open()
         }
-        Box {
-            TabletActionButton(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Lang.subject_episode_external_links)) {
-                sharing = true
-            }
+        Box(cell) {
+            TabletActionButton(
+                Icons.AutoMirrored.Rounded.OpenInNew,
+                stringResource(Lang.subject_episode_external_links),
+                if (phone) Modifier.fillMaxWidth() else Modifier,
+            ) { sharing = true }
             ShareEpisodeDropdown(page.shareData, sharing, onDismissRequest = { sharing = false })
         }
     }
 }
 
 @Composable
-private fun TabletActionButton(icon: ImageVector, label: String, tint: Color? = null, onClick: () -> Unit) {
+private fun TabletActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
     Column(
-        Modifier
+        modifier
             .widthIn(min = 64.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)

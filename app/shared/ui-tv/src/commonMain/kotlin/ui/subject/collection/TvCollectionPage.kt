@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.subject.collection
 
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.tvGridPageWallGrid
 import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.app.ui.main.tvPageEndPad
 import me.him188.ani.app.ui.main.touchPhoneCollectionHeightInset
@@ -109,10 +110,7 @@ import me.him188.ani.app.ui.foundation.tv.tvGlassColors
 import me.him188.ani.app.ui.foundation.tv.tvGlassFocusLift
 import me.him188.ani.app.ui.foundation.tv.tvGlassFocusSpec
 import me.him188.ani.app.ui.foundation.tv.tvGlassLabelStyle
-import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallScaled
-import me.him188.ani.app.ui.foundation.tv.tvGridPageWallContentWidth
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallGrid
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridWallLayout
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvHeroWallBlurEnabled
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallEndMargin
@@ -121,7 +119,6 @@ import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.rememberTvBesideAnchorPositionProvider
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.collection_tv_tab_order_title
 import me.him188.ani.app.ui.lang.subject_collection_doing
 import me.him188.ani.app.ui.lang.subject_collection_done
 import me.him188.ani.app.ui.lang.subject_collection_dropped
@@ -182,7 +179,7 @@ private fun TvCollectionPageContent(
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
 
-    // 标签行上的全部标签: 用户排的分类顺序 (长按标签 / 动作面板「自定义标签顺序」).
+    // 标签行上的全部标签: 用户排的分类顺序 (长按标签排).
     // 选中项仍按类型存取 (state 内部是 COLLECTION_TABS_SORTED 的下标), 所以重排只换展示与左右导航次序, 不会把内容切走
     val railTabs = rememberTvCollectionTabOrder()
 
@@ -223,27 +220,18 @@ private fun TvCollectionPageContent(
     }
     // 播放历史 (响应式): 卡片进度条与 hero 剩余分钟, 退出播放器回本页自动更新
     val playHistories by playHistoryRepository.flow.collectAsStateWithLifecycle(emptyList())
-    // 标签顺序: 长按一个标签或动作面板里的「自定义标签顺序」, 都开盖在本页上的排序窗口 (长按的那个标签是排序窗口里的焦点)
+    // 标签顺序: 长按一个标签, 开盖在本页上的排序窗口 (长按的那个标签是排序窗口里的焦点)
     val adjustWindows = LocalTvAdjustWindows.current
-    val tabOrderTitle = stringResource(Lang.collection_tv_tab_order_title)
     // 手机上不开电视那个排序窗口, 开底下升起的排序面板 (见 TouchPhoneTabOrderSheet)
     val phoneTabOrder = isTouchPhone()
     var phoneTabOrderOpen by remember { mutableStateOf(false) }
     if (phoneTabOrderOpen) TouchPhoneTabOrderSheet(onDismiss = { phoneTabOrderOpen = false })
-    val tabOrder = remember(adjustWindows, tabOrderTitle, phoneTabOrder) {
+    val openTabOrder: ((UnifiedCollectionType, (Boolean) -> Unit) -> Unit)? = remember(adjustWindows, phoneTabOrder) {
         if (phoneTabOrder) {
-            TvTabWallTabOrder<UnifiedCollectionType>(
-                title = tabOrderTitle,
-                openFromTab = { _, _ -> phoneTabOrderOpen = true },
-                openFromPanel = { phoneTabOrderOpen = true },
-            )
+            { _, _ -> phoneTabOrderOpen = true }
         } else {
             adjustWindows?.let { windows ->
-                TvTabWallTabOrder<UnifiedCollectionType>(
-                    title = tabOrderTitle,
-                    openFromTab = { type, onClosed -> windows.open(TvAdjustWindow.TabOrder(type, onClosed)) },
-                    openFromPanel = { onClosed -> windows.open(TvAdjustWindow.TabOrder(null, onClosed = onClosed)) },
-                )
+                { type, onClosed -> windows.open(TvAdjustWindow.TabOrder(type, onClosed)) }
             }
         }
     }
@@ -268,7 +256,7 @@ private fun TvCollectionPageContent(
         modifier = modifier,
         // 剧照偏好按每个邻居自己的观看状态定 (网格里"在看"与其余条目是混着的, 见 TvHeroNeighbor)
         heroNeighborOf = { n -> TvHeroNeighbor(n.subjectId, n.stillEpisodeIdOrNull() != null) },
-        tabOrder = tabOrder,
+        openTabOrder = openTabOrder,
     ) {
         // hero 的**展示**目标: 低特效档下连发导航期间不换背景图/文字, 停下来才换一次 (完整特效档
         // 原样直通). 下面的数据预取仍读真实的 hero —— 停下来时数据已在缓存里, 换挡不等网络.
@@ -641,8 +629,8 @@ internal fun tvCollectionWallLayout(errorTopPx: Int = 0): TvNativeGridWallLayout
     val windowSize = LocalWindowInfo.current.containerSize
     val pageWidth = with(density) { if (windowSize.width > 0) windowSize.width.toDp() else 960.dp } - railWidth
     val pageHeight = with(density) { if (windowSize.height > 0) windowSize.height.toDp() else 540.dp } - touchPhoneCollectionHeightInset()
-    // 列数与卡宽按海报墙大小算 (见 tvPosterWallGrid), 标签行与 hero 照常
-    val nativeGrid = with(density) { tvPosterWallGrid(tvGridPageWallContentWidth(), LocalTvPosterWallScale.current) }
+    // 列数与卡宽按海报墙大小算 (见 tvGridPageWallGrid), 标签行与 hero 照常
+    val nativeGrid = tvGridPageWallGrid()
     val nativeColumns = nativeGrid.columns
     val nativeCardWidth = nativeGrid.cardWidth
     val nativeCardHeight = nativeCardWidth / TV_PORTRAIT_CARD_COVER_RATIO

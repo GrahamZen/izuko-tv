@@ -22,6 +22,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -49,6 +51,7 @@ class TvSettingsCapabilitiesTest {
         backgroundBehavior = true,
         retainPlaybackSession = true,
         posterConfirm = true,
+        videoEnhancement = TvVideoEnhancementSupport.Safe,
     )
 
     private fun values(capabilities: TvSettingsCapabilities) = TvSettingsValues(
@@ -90,6 +93,19 @@ class TvSettingsCapabilitiesTest {
         assertRemoves(setOf("settings_player_background_behavior"), all.copy(backgroundBehavior = false))
         assertRemoves(setOf("settings_theme_tv_retain_playback_session"), all.copy(retainPlaybackSession = false))
         assertRemoves(setOf("settings_theme_tv_poster_confirm"), all.copy(posterConfirm = false))
+        assertRemoves(setOf("settings_player_video_enhancement_default"), all.copy(videoEnhancement = TvVideoEnhancementSupport.None))
+    }
+
+    @Test
+    fun `video enhancement asks first only where it can break playback`() {
+        fun question(support: TvVideoEnhancementSupport): TvSettingsConfirm? {
+            val values = values(all.copy(videoEnhancement = support))
+            val item = TvSettingsCatalogEntries.flatMap { it.items }.filterIsInstance<TvSettingItem.Choice<*>>()
+                .single { resolver.resolve(it.title) == "settings_player_video_enhancement_default" && it.visible(values) }
+            return item.confirmFor(values, index = 0)
+        }
+        assertNotNull(question(TvVideoEnhancementSupport.Risky))
+        assertNull(question(TvVideoEnhancementSupport.Safe))
     }
 
     @Test

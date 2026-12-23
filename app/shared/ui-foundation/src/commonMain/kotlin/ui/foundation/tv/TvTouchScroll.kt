@@ -190,6 +190,12 @@ interface TvTouchDetentOverscroll : OverscrollEffect {
 
     suspend fun collapse()
 
+    /**
+     * 不经手指拉开到停靠位 (弹过去, 同拉过停靠位松手; 下拉刷新的用法: 点底栏那一格时照拉下来刷新的样子出圈, 见 [settlingToDetent]);
+     * 此刻没有停靠位就不动.
+     */
+    suspend fun expand()
+
     /** 当场停到停靠位上, 不弹 (返回本页时恢复, 如探索页的大图状态); 此刻没有停靠位就不动, 返回 false. */
     fun restOnDetent(): Boolean
 }
@@ -483,6 +489,14 @@ private class TvTouchOverscrollEffect(
     override suspend fun collapse() {
         if (overscroll == Offset.Zero) return
         settleTo(0f, 0f)
+    }
+
+    override suspend fun expand() {
+        val d = startDetent().coerceAtLeast(0f)
+        if (d <= 0f || axis == Axis.UNKNOWN || dimension <= 0f) return
+        latchedDetent = d
+        latchedTrigger = refreshTrigger().coerceAtLeast(0f)
+        settleTo(restOverscroll(d), 0f)
     }
 
     private fun Offset.along(): Float = when (axis) {

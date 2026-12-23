@@ -12,18 +12,12 @@ package me.him188.ani.app.ui.subscription.touch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,27 +49,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.navigation.AniNavigator
-import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
@@ -83,29 +68,21 @@ import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarLeading
-import me.him188.ani.app.ui.foundation.tv.isTouchPhone
-import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
-import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.dismissDialogButton
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_management_enter_selection_mode
-import me.him188.ani.app.ui.lang.cache_subject_cancel
 import me.him188.ani.app.ui.lang.playback_history_exit_selection
 import me.him188.ani.app.ui.lang.playback_history_select_all
+import me.him188.ani.app.ui.lang.touch_phone_card_no_episode
 import me.him188.ani.app.ui.lang.touch_subscribe_feed_unwatched
 import me.him188.ani.app.ui.lang.touch_subscribe_hint
-import me.him188.ani.app.ui.lang.touch_subscribe_list_count
 import me.him188.ani.app.ui.lang.touch_subscribe_list_selected
 import me.him188.ani.app.ui.lang.touch_subscribe_list_title
-import me.him188.ani.app.ui.lang.touch_subscribe_list_unsubscribe_body
 import me.him188.ani.app.ui.lang.touch_subscribe_section_airing
 import me.him188.ani.app.ui.lang.touch_subscribe_section_finished
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe
-import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title
-import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title_many
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
 import me.him188.ani.app.ui.main.TOUCH_PHONE_TITLE_ROW_EDGE_FADE
 import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
@@ -114,20 +91,19 @@ import me.him188.ani.app.ui.main.TouchPhoneHeaderEdgeBlur
 import me.him188.ani.app.ui.main.TouchPhoneHeaderRow
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
 import me.him188.ani.app.ui.main.touchPhoneHomeHeaderInset
-import me.him188.ani.app.ui.main.touchPhoneTopInset
 import me.him188.ani.app.ui.main.touchPhoneTopInsets
+import me.him188.ani.app.ui.subject.collection.playKeyEpisodeId
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 「全部订阅」(页面导航里的 `NavRoutes.SubscriptionList`; 订阅页「全部订阅 >」与空状态的按钮进来), 照 Apple Music 的播放列表那一页:
- * - 顶上一块图 ([HeroArt]: 订着的几部封面拼起来糊开, 往下淡进页面底色) 压着大字「全部订阅」, 返回与「选择」两颗玻璃按钮浮在图上;
- *   图下面居中写标题与「N 部 · M 集未看」 (不放「播放」: 没有连着放几部的列表, 放某一集在动态里);
- * - 下面不做卡片, 分「连载中 / 已完结」两组, 一部一行 ([TouchSubscriptionRow], 同播放列表里的一首): 点了进详情, ⋯ 里查看作品 / 取消订阅,
- *   左滑取消订阅; 最后一段说明怎么添加。系统里这个应用的通知关着时, 图下面挂一条「通知已关闭」;
- * - 往上滚过那块图, 顶上一行后面垫一层渐隐的模糊 (同追番页顶上), 标题滚走后中间换成小标题; 下拉刷新 (同订阅页)。
+ * 「全部订阅」(页面导航里的 `NavRoutes.SubscriptionList`; 订阅页「全部订阅 >」与空状态的按钮进来). iPhone、iPad 上由 Swift 画 ([TouchSubscriptionListNative]), 下面画的是安卓手机上的:
+ * - 顶上一行左边返回、中间一直写「全部订阅」、右边「选择」; 列表从它下面排起, 内容滚到它后面时垫一层渐隐的模糊 (同追番页顶上)。
+ *   部数、没看的集数不在这一页写 (没看的集数标在底栏「订阅」上);
+ * - 不做卡片, 分「连载中 / 已完结」两组, 一部一行 ([TouchSubscriptionRow]): 点了进详情, ⋯ 里查看作品 / 取消订阅, 右滑播放 (播哪一集同追番页卡片上的播放键), 左滑取消订阅;
+ *   最后一段说明怎么添加。系统里这个应用的通知关着时, 最上面挂一条「通知已关闭」; 下拉刷新 (同订阅页)。
  *
- * 多选 (同播放记录): 点右上「选择」进去, 左上换成退出、中间写已选几部、右上全选与取消订阅; 取消订阅先问一句, 确定后所选的一起取消。
- * 返回键先退出多选。手机上底部让开底栏; iPad 上内容限宽居中。
+ * 多选 (同播放记录): 点右上「选择」进去, 左上换成退出、中间写已选几部、右上全选与取消订阅; 取消订阅先问一句 (电视上开着自动下载的写明电视会怎样, 见 TouchSubscriptionTvCancel), 确定后所选的一起取消。
+ * 返回键先退出多选。底部让开底栏。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,18 +114,14 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
     val notificationsOff by TouchSubscriptions.notificationsOff.collectAsState()
     val refreshing by TouchSubscriptions.refreshing.collectAsState()
     val toaster = LocalToaster.current
+    val noEpisode = stringResource(Lang.touch_phone_card_no_episode)
     val background = AniThemeDefaults.pageContentBackgroundColor
-    val phone = isTouchPhone()
-    val bottom = if (phone) LocalTouchPhoneBarInset.current else WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+    val bottom = LocalTouchPhoneBarInset.current
     val listState = rememberLazyListState()
     val haze = rememberHazeState()
     val density = LocalDensity.current
     val headerInset = touchPhoneHomeHeaderInset()
-    val artHeight = touchPhoneTopInset() + HERO_ART_HEIGHT
     val fadePx = with(density) { HEADER_BLUR_FADE.toPx() }
-    // 顶上一行压到图的下沿时模糊开始出来; 图下面那行标题滚进顶上一行后面时中间换成小标题
-    val blurStartPx = with(density) { (artHeight - headerInset).toPx() } - fadePx
-    val titleStartPx = with(density) { (artHeight + HERO_TITLE_BOTTOM - headerInset).toPx() }
     val scrolled by remember { derivedStateOf { if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat() } }
 
     var selecting by rememberSaveable { mutableStateOf(false) }
@@ -164,9 +136,11 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
         selected = emptySet()
     }
     BackHandler(enabled = selecting) { exitSelection() }
+    val downloadingOnTv = rememberSubscriptionsDownloadingOnTv().orEmpty()
     if (confirming) {
-        UnsubscribeSelectedDialog(
+        TouchUnsubscribeSelectedDialog(
             titles = state?.lines.orEmpty().filter { it.subjectId in selected }.map { it.title },
+            downloadingOnTv = selected.count { it in downloadingOnTv },
             onConfirm = {
                 TouchSubscriptions.unsubscribeAll(selected, toaster)
                 confirming = false
@@ -200,21 +174,26 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         LazyColumn(
-                            Modifier.fillMaxSize().widthIn(max = if (phone) Dp.Unspecified else PAD_MAX_WIDTH),
+                            Modifier.fillMaxSize(),
                             state = listState,
-                            contentPadding = PaddingValues(bottom = bottom + 24.dp),
+                            // 从顶上一行下面排起 (标题一直写在那一行中间)
+                            contentPadding = PaddingValues(top = headerInset, bottom = bottom + 24.dp),
                             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
                         ) {
                             listContent(
-                                current, notificationsOff, background, selection, artHeight,
+                                current, notificationsOff, background, selection,
                                 onOpen = { line -> navigator.navigateSubjectDetails(line.subjectId, placeholder = null) },
                                 onMore = { line -> actionsFor = line },
+                                onPlay = { line ->
+                                    val episodeId = current.infos[line.subjectId]?.playKeyEpisodeId()
+                                    if (episodeId == null) toaster.toast(noEpisode) else navigator.navigateEpisodeDetails(line.subjectId, episodeId)
+                                },
                                 onUnsubscribe = { line -> TouchSubscriptions.setSubscribed(line.subjectId, subscribe = false, toaster) },
                             )
                         }
                     }
                 }
-                // 圈画在顶上那一行下面 (列表顶上是封面拼图, 让出来的那一截被顶上那一行盖着)
+                // 圈画在顶上那一行下面
                 TouchListPullRefreshIndicator(pullRefresh, top = headerInset)
             }
             if (selecting) {
@@ -229,7 +208,8 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                 )
             } else {
                 HeaderFrame(
-                    blur = { ((scrolled - blurStartPx) / fadePx).coerceIn(0f, 1f) },
+                    // 内容滚到顶上一行后面时模糊出来
+                    blur = { (scrolled / fadePx).coerceIn(0f, 1f) },
                     background = background,
                     haze = haze,
                     leading = TouchTopBarAction(
@@ -243,7 +223,6 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                         ),
                     ),
                     title = stringResource(Lang.touch_subscribe_list_title),
-                    titleAlpha = { ((scrolled - titleStartPx) / fadePx).coerceIn(0f, 1f) },
                 )
             }
         }
@@ -262,12 +241,11 @@ private fun LazyListScope.listContent(
     notificationsOff: Boolean,
     background: Color,
     selection: ListSelection,
-    artHeight: Dp,
     onOpen: (TouchSubscriptionLine) -> Unit,
     onMore: (TouchSubscriptionLine) -> Unit,
+    onPlay: (TouchSubscriptionLine) -> Unit,
     onUnsubscribe: (TouchSubscriptionLine) -> Unit,
 ) {
-    item(key = "hero") { Hero(state, artHeight, background) }
     if (notificationsOff) {
         item(key = "off") { NotificationsOffBanner(Modifier.padding(horizontal = ROW_SIDE_PADDING, vertical = 8.dp)) }
     }
@@ -293,6 +271,7 @@ private fun LazyListScope.listContent(
             onOpen = { onOpen(line) },
             onMore = { onMore(line) },
             onToggle = { selection.onToggle(line.subjectId) },
+            onPlay = { onPlay(line) },
             onUnsubscribe = { onUnsubscribe(line) },
         )
     }
@@ -329,74 +308,6 @@ private fun LazyListScope.section(
     itemsIndexed(lines, key = { _, line -> line.subjectId }) { index, line -> row(line, index < lines.lastIndex) }
 }
 
-/**
- * 页头 (同播放列表那一页): 顶上一块图 ([HeroArt], 高 [artHeight], 铺到屏顶) 压着大字; 下面居中标题与「N 部 · M 集未看」。
- * 不放「播放」: 这里没有连着放几部的列表, 放某一集在动态里每张卡上。
- */
-@Composable
-private fun Hero(state: TouchSubscriptionsState, artHeight: Dp, background: Color) {
-    val title = stringResource(Lang.touch_subscribe_list_title)
-    val unwatched = state.feed.size
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        HeroArt(state.lines.map { it.cover }.filter { it.isNotEmpty() }, title, background, Modifier.fillMaxWidth().height(artHeight))
-        Text(title, Modifier.padding(horizontal = ROW_SIDE_PADDING), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(
-            buildList {
-                add(stringResource(Lang.touch_subscribe_list_count, state.subscribed.size))
-                if (unwatched > 0) add(stringResource(Lang.touch_subscribe_feed_unwatched, unwatched))
-            }.joinToString(" · "),
-            Modifier.padding(horizontal = ROW_SIDE_PADDING),
-            fontSize = 17.sp,
-            lineHeight = 22.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-/**
- * 顶上那块图: 订着的前几部封面 ([covers]) 拼成两行两列 (不够四张的照着重复), 糊开当底, 上面压一层渐变 (顶上略暗, 让大字与按钮看得清;
- * 往下淡进页面底色 [background]); 左上大字 [title]。一部都没有时只有渐变。
- */
-@Composable
-private fun HeroArt(covers: List<String>, title: String, background: Color, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    Box(modifier.background(scheme.primaryContainer)) {
-        if (covers.isNotEmpty()) {
-            Column(Modifier.fillMaxSize().blur(HERO_ART_BLUR)) {
-                for (rowIndex in 0 until 2) {
-                    Row(Modifier.fillMaxWidth().weight(1f)) {
-                        for (column in 0 until 2) {
-                            AsyncImage(
-                                covers[(rowIndex * 2 + column) % covers.size],
-                                contentDescription = null,
-                                modifier = Modifier.weight(1f).fillMaxSize(),
-                                alignment = BiasAlignment(0f, -0.5f),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.45f to Color.Transparent, 1f to background),
-            ),
-        )
-        Text(
-            title,
-            Modifier.windowInsetsPadding(touchPhoneTopInsets).padding(start = 24.dp, end = 24.dp, top = HERO_TITLE_TOP),
-            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.3f), blurRadius = 12f)),
-            color = Color.White,
-            fontSize = 44.sp,
-            lineHeight = 50.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 /** 多选时顶上一行: 左边退出, 中间「已选择 N 部」, 右边全选 (全选上了换成全不选) 与取消订阅 (一部没选时灰着); 后面的模糊一直垫满 */
 @Composable
 private fun SelectionHeader(
@@ -424,13 +335,12 @@ private fun SelectionHeader(
             ),
         ),
         title = stringResource(Lang.touch_subscribe_list_selected, count),
-        titleAlpha = { 1f },
     )
 }
 
 /**
  * 顶上一行的架子: 后面一层渐隐模糊 (同追番页顶上, 糊列表那一层 [haze]、垫 [background], 照 [blur] 0~1 出来), 左边 [leading]、右边 [actions]
- * (手机上照 iOS 画, iOS 26 起交给系统; 别处画同底栏的玻璃圆钮), 中间 [title] (不透明度 [titleAlpha])。[blur]、[titleAlpha] 在绘制前读。
+ * (手机上照 iOS 画, iOS 26 起交给系统; 别处画同底栏的玻璃圆钮), 中间 [title]。[blur] 在绘制前读。
  */
 @Composable
 private fun HeaderFrame(
@@ -440,7 +350,6 @@ private fun HeaderFrame(
     leading: TouchTopBarAction,
     actions: List<TouchTopBarAction>,
     title: String,
-    titleAlpha: () -> Float,
 ) {
     Box(Modifier.fillMaxWidth()) {
         TouchPhoneHeaderEdgeBlur(
@@ -453,7 +362,7 @@ private fun HeaderFrame(
             }
             Text(
                 title,
-                Modifier.weight(1f).graphicsLayer { alpha = titleAlpha() },
+                Modifier.weight(1f),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -467,9 +376,9 @@ private fun HeaderFrame(
     }
 }
 
-/** 不是交给系统画时顶上的一颗按钮 (iPad、安卓): 同手机上的玻璃圆钮; 原生画的那一页 (iOS) 也用 */
+/** 不是交给系统画时顶上的一颗按钮 (安卓): 同手机上的玻璃圆钮 */
 @Composable
-internal fun GlassButton(action: TouchTopBarAction) {
+private fun GlassButton(action: TouchTopBarAction) {
     TouchPhoneGlassCircle(onClick = { if (action.enabled) action.onClick() }, onClickLabel = action.label) {
         Icon(
             action.icon,
@@ -479,42 +388,7 @@ internal fun GlassButton(action: TouchTopBarAction) {
     }
 }
 
-/** 批量取消订阅前问一句 (所选的番名 [titles]): 一部时「取消订阅「番名」？」, 几部时「取消订阅这 N 部作品？」, 确定才取消 */
-@Composable
-private fun UnsubscribeSelectedDialog(titles: List<String>, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AniAlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.NotificationsOff, null, tint = MaterialTheme.colorScheme.error) },
-        title = {
-            Text(
-                titles.singleOrNull()?.let { stringResource(Lang.tv_subscribe_unsubscribe_title, it) }
-                    ?: stringResource(Lang.tv_subscribe_unsubscribe_title_many, titles.size),
-            )
-        },
-        text = { Text(stringResource(Lang.touch_subscribe_list_unsubscribe_body)) },
-        confirmButton = {
-            AniTextButton(onConfirm) {
-                Text(stringResource(Lang.tv_subscribe_unsubscribe), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = dismissDialogButton(stringResource(Lang.cache_subject_cancel), onDismiss),
-    )
-}
-
-/** 顶上那块图的高 (另加状态栏那一截) */
-private val HERO_ART_HEIGHT = 300.dp
-
-/** 图上大字离顶上一行 (返回那颗) 下面多远 */
-private val HERO_TITLE_TOP = 72.dp
-
-/** 图糊开的半径 */
-private val HERO_ART_BLUR = 36.dp
-
-/** 图下面那行标题的下沿离图的下沿多远 (滚进顶上一行后面时换小标题) */
-private val HERO_TITLE_BOTTOM = 28.dp
-
-
-/** 往上滚多少时顶上的模糊全出来、小标题全显出 */
+/** 内容滚到顶上一行后面多少时模糊全出来 */
 private val HEADER_BLUR_FADE = 24.dp
 
 /** 模糊比顶上一行多往下伸的那一截 (在这里淡没) */

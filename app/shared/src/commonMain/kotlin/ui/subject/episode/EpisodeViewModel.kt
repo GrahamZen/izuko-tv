@@ -91,7 +91,6 @@ import me.him188.ani.app.domain.comment.PostCommentUseCase
 import me.him188.ani.app.domain.danmaku.DanmakuRepository
 import me.him188.ani.app.domain.danmaku.SetDanmakuEnabledUseCase
 import me.him188.ani.app.domain.danmaku.rememberSourceSwitches
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
 import me.him188.ani.app.domain.episode.EpisodeDanmakuLoader
 import me.him188.ani.app.domain.episode.EpisodeFetchSelectPlayState
 import me.him188.ani.app.domain.episode.EpisodeSession
@@ -103,6 +102,7 @@ import me.him188.ani.app.domain.episode.SubjectEpisodeInfoBundle
 import me.him188.ani.app.domain.episode.SubjectRecommendation
 import me.him188.ani.app.domain.episode.UnsafeEpisodeSessionApi
 import me.him188.ani.app.domain.episode.episodeIdFlow
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.episode.findNeighborEpisode
 import me.him188.ani.app.domain.episode.getCurrentEpisodeId
 import me.him188.ani.app.domain.episode.infoBundleFlow
@@ -693,10 +693,10 @@ open class EpisodeViewModel(
         val nextEpisode = episodeCollectionsFlow.first()
             .findNeighborEpisode(currentEpisodeId, offset = 1) ?: return null
 
-        // 只拦"确定还没播出"的下一集. 不能写成 !isKnownCompleted —— 那是"一定已播出"的
+        // 只拦"确定还没播出"的下一集. 不能写成 !isReleased —— 那是"一定已播出"的
         // 否定即"不确定播没播", 而 SP / OVA 常常没有播出日期, 会被一律当成没开播, 于是
         // 下一集是 SP 时既不自动连播、播放器也不显示"下一集"按钮
-        return if (nextEpisode.episodeInfo.isKnownOnAir(subject.recurrence)) null else nextEpisode.episodeId
+        return if (subject.episodeTimeline().isUpcoming(nextEpisode.episodeId)) null else nextEpisode.episodeId
     }
 
     @UnsafeEpisodeSessionApi
@@ -956,8 +956,9 @@ open class EpisodeViewModel(
     @OptIn(UnsafeEpisodeSessionApi::class)
     val episodeSelectorState: EpisodeSelectorState = EpisodeSelectorState(
         itemsFlow = episodeCollectionsFlow.combine(subjectCollectionFlow) { list, subject ->
+            val timeline = subject.episodeTimeline()
             list.map {
-                it.toPresentation(subject.recurrence)
+                it.toPresentation(timeline)
             }
         },
         onSelect = {
@@ -1247,7 +1248,7 @@ open class EpisodeViewModel(
             } else { // modern JVM will optimize out the Pair creation
                 Pair(
                     subjectEpisodeBundle.subjectInfo.toPresentation(),
-                    subjectEpisodeBundle.episodeCollectionInfo.toPresentation(subjectEpisodeBundle.subjectCollectionInfo.recurrence),
+                    subjectEpisodeBundle.episodeCollectionInfo.toPresentation(subjectEpisodeBundle.subjectCollectionInfo.episodeTimeline()),
                 )
             }
 

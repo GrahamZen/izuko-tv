@@ -85,6 +85,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
@@ -772,22 +773,24 @@ private fun TvNoticePane(
                 )
             }
         }
-        Text(
-            item.title,
-            Modifier.padding(top = 8.dp),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        item.subject?.let {
+        AniSelectionContainer(Modifier.padding(top = 8.dp)) {
             Text(
-                it,
-                Modifier.padding(top = 2.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                item.title,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        item.subject?.let {
+            AniSelectionContainer(Modifier.padding(top = 2.dp)) {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Column(
             Modifier
@@ -880,15 +883,17 @@ internal fun TvNoticeParagraphText(paragraph: TvNoticeParagraph, touch: Boolean)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             paragraph.title?.let {
-                Text(it, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AniSelectionContainer { Text(it, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
-            Text(
-                paragraph.text,
-                style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                color = color,
-                maxLines = maxLines,
-                overflow = overflow,
-            )
+            AniSelectionContainer {
+                Text(
+                    paragraph.text,
+                    style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                    color = color,
+                    maxLines = maxLines,
+                    overflow = overflow,
+                )
+            }
         }
     }
 }
@@ -994,7 +999,7 @@ private fun TvNoticeMessageBubble(message: TvNoticeMessage) {
                 Text(message.meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 if (message.fresh) Box(Modifier.size(TV_NOTICE_DOT_SIZE).background(MaterialTheme.colorScheme.error, CircleShape))
             }
-            message.text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            message.text?.let { AniSelectionContainer { Text(it, style = MaterialTheme.typography.bodyMedium) } }
         }
     }
 }
@@ -1014,7 +1019,7 @@ private fun TvNoticeCardBlock(card: TvNoticeCard) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(card.icon, contentDescription = null, Modifier.size(22.dp), tint = scheme.primary)
             Column(Modifier.weight(1f)) {
-                Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AniSelectionContainer { Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 card.status?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = card.statusTone.statusColor(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

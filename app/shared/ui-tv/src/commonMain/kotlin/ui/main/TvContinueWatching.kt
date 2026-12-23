@@ -25,8 +25,8 @@ import me.him188.ani.app.data.models.subject.toTmdbMatchHints
 import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.newestAiredDateStringOrNull
 import me.him188.ani.app.data.repository.user.SettingsRepository
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownCompleted
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.mapAirDate
+import me.him188.ani.app.domain.episode.EpisodeTimeline
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.ui.foundation.tv.getTvEpisodeMedia
 import me.him188.ani.app.ui.subject.collection.isHiddenNsfw
 import me.him188.ani.datasources.api.EpisodeSort
@@ -177,13 +177,14 @@ private fun SubjectCollectionInfo.continueWatchingPick(historyByEpisode: Map<Int
  */
 internal fun SubjectCollectionInfo.withProgressAt(now: Instant): SubjectCollectionInfo {
     if (episodes.isEmpty()) return this
+    val timeline = episodeTimeline()
     val today = now.toLocalDateTime(BANGUMI_TIME_ZONE).let { PackedDate(it.year, it.month.number, it.day) }
     val progress = SubjectProgressInfo.compute(
         subjectStarted = today > subjectInfo.airDate,
         episodes = episodes.map {
             SubjectProgressInfo.Episode(
-                it.episodeId, it.collectionType, it.episodeInfo.ep, it.episodeInfo.sort, it.episodeInfo.airDate,
-                isKnownCompleted = it.episodeInfo.isKnownCompleted(recurrence, now),
+                it.episodeId, it.collectionType, it.episodeInfo.ep, it.episodeInfo.sort, timeline.airDateOf(it.episodeInfo),
+                isKnownCompleted = timeline.isReleased(it.episodeId, now),
             )
         },
         subjectAirDate = subjectInfo.airDate,
@@ -191,15 +192,22 @@ internal fun SubjectCollectionInfo.withProgressAt(now: Instant): SubjectCollecti
     return if (progress == progressInfo) this else copy(progressInfo = progress)
 }
 
+/** 这一集的首发时刻, 不知道为 null */
+private fun EpisodeTimeline.releasedAt(episode: EpisodeCollectionInfo): Instant? =
+    this[episode.episodeId]?.let { Instant.fromEpochMilliseconds(it.releaseMillis) }
+
 /** 放送日期按 Bangumi 的时区 (同 PackedDate.now) */
 private val BANGUMI_TIME_ZONE = TimeZone.of("UTC+8")
 
 /**
- * [infos] 里接下来最早播出的一集的时刻 (晚于 [now]); 都播完了、算不出时为 null. 「继续观看」到这一刻重算 ([tvContinueWatchingTicks]).
+ * [infos] 里接下来最早首发的一集的时刻 (晚于 [now]); 都播完了、算不出时为 null. 「继续观看」到这一刻重算 ([tvContinueWatchingTicks]).
  */
 internal fun tvNextAirAfter(infos: Collection<SubjectCollectionInfo>, now: Instant): Instant? =
     infos.asSequence()
-        .flatMap { info -> info.episodes.asSequence().mapNotNull { info.recurrence.mapAirDate(it.episodeInfo.airDate) } }
+        .flatMap { info ->
+            val timeline = info.episodeTimeline()
+            info.episodes.asSequence().mapNotNull { timeline.releasedAt(it) }
+        }
         .filter { it > now }
         .minOrNull()
 
@@ -226,8 +234,9 @@ private fun SubjectCollectionInfo.continueWatchingPickNow(historyByEpisode: Map<
         ?.let { id -> episodes.firstOrNull { it.episodeId == id } }
     // 播放记录只给这一集续播的位置: 看到一半 (没看完、没删) 的才算
     val resume = episode?.let { historyByEpisode[it.episodeId] }?.takeIf { !it.isDeleted && !it.isFinished && it.positionMillis > 0 }
-    val airedAt = episode?.let { recurrence.mapAirDate(it.episodeInfo.airDate) }
+    val timeline = episodeTimeline()
+    val airedAt = episode?.let { timeline.releasedAt(it) }
         ?: episodes.filter { it.episodeInfo.sort is EpisodeSort.Normal }
-            .mapNotNull { recurrence.mapAirDate(it.episodeInfo.airDate) }.filter { it <= now }.maxOrNull()
+            .mapNotNull { timeline.releasedAt(it) }.filter { it <= now }.maxOrNull()
     return TvContinueWatchingPick(this, episode, resume, airedAt)
 }

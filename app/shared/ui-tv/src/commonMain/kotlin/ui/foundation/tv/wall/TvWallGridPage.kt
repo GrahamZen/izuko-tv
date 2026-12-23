@@ -70,7 +70,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -113,8 +112,6 @@ import me.him188.ani.app.ui.foundation.tv.tvWallConfirm
 import me.him188.ani.app.ui.foundation.tv.tvWallGridKey
 import me.him188.ani.app.ui.foundation.tv.tvWallTapConfirmsWhileFocusing
 import me.him188.ani.app.ui.foundation.tv.tvWallTouchTap
-import me.him188.ani.utils.logging.info
-import me.him188.ani.utils.logging.logger
 
 /*
  * 网格页 (追番 / 搜索 / 新番时间表) 海报墙的 Compose 版 (安卓电视上是原生的 TvNativeGridPageView, 参数与行为见 TvNativeGridPageHost):
@@ -833,5 +830,3 @@ private class HeroHolder {
 internal class MenuHolder<T : Any> {
     var value: T? = null
 }
-
-private val gridLogger = logger("TvWallGridPage")

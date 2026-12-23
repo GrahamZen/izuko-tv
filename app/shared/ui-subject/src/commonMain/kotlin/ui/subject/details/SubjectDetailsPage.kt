@@ -89,7 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kmpalette.rememberPaletteState
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.data.models.subject.SubjectCollectionStats
@@ -273,7 +273,7 @@ fun SubjectDetailsScreen(
     val loaded = (state as? SubjectDetailsLoadState.Ok)?.value?.takeIf { !videoBackground }
     LaunchedEffect(loaded) {
         loaded ?: return@LaunchedEffect
-        loaded.refreshFailureFlow.filterNotNull().first()
+        loaded.refreshFailureFlow.filterNotNull().firstOrNull() ?: return@LaunchedEffect
         toaster.toast(getStringOffMain(Lang.subject_details_refresh_failed_showing_cache))
     }
 

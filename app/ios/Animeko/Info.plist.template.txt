@@ -69,6 +69,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Izuko TV uses the camera to scan the QR code shown on another device, such as your TV, to import its settings.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Izuko TV saves an episode still to your photo library when you choose Save to Photos.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_izuko._tcp</string>

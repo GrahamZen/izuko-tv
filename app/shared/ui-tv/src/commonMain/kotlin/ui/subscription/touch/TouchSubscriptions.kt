@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -30,7 +29,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -42,15 +40,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
 import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeRequest
 import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeUseCase
 import me.him188.ani.app.domain.subscription.SubscriptionAutomation
 import me.him188.ani.app.domain.subscription.SubscriptionCommands
 import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
-import me.him188.ani.app.domain.subscription.SubscriptionOrigin
 import me.him188.ani.app.domain.subscription.SubscriptionReads
-import me.him188.ani.app.domain.subscription.schedule.BasicReminderPlan
 import me.him188.ani.app.domain.subscription.schedule.BasicReminders
+import me.him188.ani.app.domain.subscription.withWatchedHere
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.SystemNotification
@@ -66,6 +64,7 @@ import me.him188.ani.app.ui.lang.touch_subscribe_feed_refresh_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_reminder_title
 import me.him188.ani.app.ui.lang.touch_subscribe_reminder_title_finale
 import me.him188.ani.app.ui.lang.touch_subscribe_subscribed
+import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribed
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_new_episode_aired
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -96,7 +95,7 @@ internal data class TouchSubscriptionsState(
  * - 订: [SubscriptionFollowSeries.subscribe] (基础订阅: 不下载、播出后通知; 连同所在系列的新作通知一起开, 取消时系列一部不剩就一起关),
  *   第一次订上、系统还没问过通知权限时请宿主出说明框 ([permissionAsk]);
  *   这台设备的数据照高级订阅时 (从电视迁来的) 宿主一起来就切回基础 ([ensureBasic]);
- * - 数据: 订着的作品各自的条目与分集 (本地有就是本地的), 每分钟按此刻重算; 下一集照最近一次对出来的提醒 (见 [touchSubscriptionLine]);
+ * - 数据: 订着的作品各自的条目与分集 (本地有就是本地的), 每分钟按此刻重算, 各站点开播时刻读出来了 ([EpisodeTimeHints]) 当场重算;
  * - 通知: 宿主在应用回到前台、订阅或看过的集变了时 [reconcile]: 照 [BasicReminders.plan] 排接下来几集的到点系统通知,
  *   撤掉不再要的, 清掉看过的、不订了的 (见 [touchReminderActions]).
  */
@@ -105,20 +104,14 @@ internal object TouchSubscriptions {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /**
-     * 调试开关 (debug 包的控制台 `dev.touchReminderTestSeconds`): 大于 0 时提醒都改排到那么多秒之后 (一条隔 2 秒), 用来测到点发出来、点开进详情;
-     * 0 = 照播出时刻.
-     */
-    val reminderTestSeconds = DevSwitches.number(
-        "touchReminderTestSeconds", "测试: 基础订阅的提醒改在 N 秒后", default = 0f, range = 0f..3600f,
-        description = "手机与 iPad 的到点系统通知都改排到 N 秒后 (回到前台时重排); 0 = 照播出时刻",
-    )
-
     /** 宿主在: 订阅的新集由这边排成系统通知, 通知中心转系统通知的那一路不再转订阅的那两种 (见 TvSystemNotices) */
     val active = MutableStateFlow(false)
 
     /** 请宿主出通知权限的说明框 (第一次订上、系统还没问过时) */
     val permissionAsk = MutableStateFlow(false)
+
+    /** 请宿主问一句再取消: 单独取消的那一部在电视上开着自动下载 (见 [TouchSubscriptionTvCancelDialog]) */
+    val tvCancelAsk = MutableStateFlow<TouchTvCancelAsk?>(null)
 
     /** 系统里这个应用的通知关着 (问过被拒, 或在系统设置里关了); 宿主回到前台时重读 ([refreshAuthorization]) */
     val notificationsOff = MutableStateFlow(false)
@@ -129,9 +122,6 @@ internal object TouchSubscriptions {
     /** 动态刷新完了几轮 ([refresh]): 宿主借它照新的分集再对一遍提醒, 订阅页借它把上次没取到剧照的那几部再取一次 */
     val refreshed = MutableStateFlow(0)
 
-    /** 最近一次 [reconcile] 拿到的提醒计划 (订阅页的「下一集」照它); 还没对过为 null */
-    private val latestPlan = MutableStateFlow<BasicReminderPlan?>(null)
-
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<TouchSubscriptionsState?> by lazy {
         val reads = GlobalKoin.getOrNull<SubscriptionReads>()
@@ -141,17 +131,20 @@ internal object TouchSubscriptions {
         } else {
             reads.subscriptionsFlow
                 // 订着的作品, 后订的在前
-                .map { subjects -> subjects.values.sortedByDescending { it.subscribedAtMillis }.map { it.subjectId } }
+                .map { subjects -> subjects.values.sortedByDescending { it.actedAt }.map { it.subjectId } }
                 .distinctUntilChanged()
-                .flatMapLatest { subscribed -> infosOf(subscribed, repository).map { infos -> subscribed to infos } }
-                .combine(minuteTicks()) { (subscribed, infos), now -> Triple(subscribed, infos, now) }
-                .combine(latestPlan) { (subscribed, infos, now), plan ->
-                    val first = plan?.upcoming.orEmpty().groupBy { it.subjectId }.mapValues { (_, reminders) -> reminders.minBy { it.atMillis } }
+                .flatMapLatest { subscribed ->
+                    // 没收藏的作品看过的集记在本机 (见 SubscriptionReads.watchedHereFlow): 并上它, 看过的从动态里拿掉、算进没看几集
+                    infosOf(subscribed, repository).combine(reads.watchedHereFlow) { infos, watched ->
+                        subscribed to infos.map { it?.withWatchedHere(watched[it.subjectId]) }
+                    }
+                }
+                .combine(combine(minuteTicks(), EpisodeTimeHints.hints) { now, _ -> now }) { (subscribed, infos), now ->
                     val read = infos.filterNotNull()
                     val feed = touchFeedItems(read, subscribed.toSet(), now)
                     TouchSubscriptionsState(
                         subscribed = subscribed,
-                        lines = read.map { touchSubscriptionLine(it, first[it.subjectId], now) },
+                        lines = read.map { touchSubscriptionLine(it, now) },
                         feed = feed,
                         subjects = touchFeedSubjects(read, subscribed, feed, now),
                         infos = read.associateBy { it.subjectId },
@@ -166,13 +159,9 @@ internal object TouchSubscriptions {
         // 读不出来的那一部 (断网、条目没了) 先空着, 别的照出
         return combine(
             ids.map { id ->
-                repository.subjectCollectionFlow(id)
-                    .map<SubjectCollectionInfo, SubjectCollectionInfo?> { it }
-                    .onStart { emit(null) }
-                    .catch { e ->
-                        logger.warn(e) { "Basic subscription: failed to read subject $id" }
-                        emit(null)
-                    }
+                repository.subjectCollectionFlow(id).keepReading(refreshed) { e ->
+                    logger.warn(e) { "Basic subscription: failed to read subject $id" }
+                }
             },
         ) { it.toList() }
     }
@@ -185,30 +174,33 @@ internal object TouchSubscriptions {
     }
 
     /**
-     * 一次取消订阅 [subjectIds] 这几部 (「全部订阅」页多选后), 同 [setSubscribed] 的取消 (系列一部都不订着了新作通知一起关):
-     * 跑在这一份自己的线上, 一部一部取消, 全做完提示一句.
+     * 一次取消订阅 [subjectIds] 这几部 (「全部订阅」页多选后, 或 [tvCancelAsk] 确定后: 都问过了), 同 [setSubscribed] 的取消 (系列一部都不订着了新作通知一起关):
+     * 跑在这一份自己的线上, 一部一部取消, 全做完提示一句; 有没取消成的就提示没取消成.
      */
     fun unsubscribeAll(subjectIds: Collection<Int>, toaster: Toaster) {
         if (subjectIds.isEmpty()) return
         scope.launch {
             val follow = GlobalKoin.getOrNull<SubscriptionFollowSeries>() ?: return@launch
+            var failed = 0
             for (subjectId in subjectIds) {
                 try {
                     follow.unsubscribe(subjectId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    failed++
                     logger.warn(e) { "Basic subscription: failed to unsubscribe $subjectId" }
                 }
             }
-            logger.info { "Basic subscription: unsubscribed ${subjectIds.size} (${subjectIds.joinToString()})" }
-            toast(toaster, getStringOffMain(Lang.touch_subscribe_unsubscribed))
+            logger.info { "Basic subscription: unsubscribed ${subjectIds.size - failed}/${subjectIds.size} (${subjectIds.joinToString()})" }
+            toast(toaster, getStringOffMain(if (failed == 0) Lang.touch_subscribe_unsubscribed else Lang.touch_subscribe_unsubscribe_failed))
         }
     }
 
     /**
      * 订上 ([subscribe] = true) 或取消 [subjectId], 连同它所在系列的新作通知一起 (见 [SubscriptionFollowSeries]: 订上就开, 这个系列一部都不订着了就关);
      * [name] 是作品名 (系列关系表还认不出时当系列名), 空着时从本机库里读。跑在这一份自己的线上 (菜单收起了照样做完), 做完提示一句.
+     * 取消的那部在电视上开着自动下载时先请宿主问一句 ([tvCancelAsk]), 确定了才取消.
      */
     fun setSubscribed(subjectId: Int, subscribe: Boolean, toaster: Toaster, name: String? = null) {
         scope.launch {
@@ -221,6 +213,10 @@ internal object TouchSubscriptions {
                     toast(toaster, getStringOffMain(Lang.touch_subscribe_subscribed))
                     askPermissionIfNeeded()
                 } else {
+                    if (subjectId in subscriptionsDownloadingOnTv()) {
+                        tvCancelAsk.value = TouchTvCancelAsk(subjectId, name?.takeIf { it.isNotBlank() } ?: localNameOf(subjectId), toaster)
+                        return@launch
+                    }
                     follow.unsubscribe(subjectId)
                     logger.info { "Basic subscription: unsubscribed $subjectId" }
                     toast(toaster, getStringOffMain(Lang.touch_subscribe_unsubscribed))
@@ -229,7 +225,7 @@ internal object TouchSubscriptions {
                 throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Basic subscription: failed to change $subjectId (subscribe=$subscribe)" }
-                if (subscribe) toast(toaster, getStringOffMain(Lang.touch_subscribe_failed))
+                toast(toaster, getStringOffMain(if (subscribe) Lang.touch_subscribe_failed else Lang.touch_subscribe_unsubscribe_failed))
             }
         }
     }
@@ -306,7 +302,6 @@ internal object TouchSubscriptions {
         }
     }
 
-
     /** 这一轮刷新 ([refresh]) 做完时在主线程调 [done] (原生画的页面收起它自己的转圈); 没在刷新时当场调 */
     fun refreshDone(done: () -> Unit) {
         scope.launch {
@@ -314,6 +309,7 @@ internal object TouchSubscriptions {
             withContext(Dispatchers.Main) { done() }
         }
     }
+
     private suspend fun refreshOne(repository: SubjectCollectionRepository, subjectId: Int): Boolean = try {
         repository.refreshEpisodeProgress(subjectId)
     } catch (e: CancellationException) {
@@ -373,15 +369,15 @@ internal object TouchSubscriptions {
         } catch (e: Exception) {
             return@withLock logger.warn(e) { "Basic subscription: failed to plan reminders" }
         }
-        latestPlan.value = plan
         val pending = schedule.pending(TouchReminderKeys.PREFIX)
         val shown = schedule.shown(TouchReminderKeys.PREFIX)
         val actions = touchReminderActions(plan, subscribed, pending, shown)
         schedule.cancel(actions.cancel)
         schedule.removeShown(actions.removeShown)
         val body = getStringOffMain(Lang.tv_notice_subscribe_new_episode_aired)
-        val testSeconds = reminderTestSeconds.value
+        val testSeconds = DevSwitches.touchReminderTestSeconds.value
         val now = Clock.System.now().toEpochMilliseconds()
+        val times = mutableListOf<String>()
         for ((index, reminder) in actions.schedule.withIndex()) {
             val title = getStringOffMain(
                 if (reminder.final) Lang.touch_subscribe_reminder_title_finale else Lang.touch_subscribe_reminder_title,
@@ -390,11 +386,13 @@ internal object TouchSubscriptions {
             val slot = TouchReminderKeys.slotOf(reminder.subjectId)
             val at = if (testSeconds > 0f) now + (testSeconds * 1000).toLong() + index * 2_000L else reminder.atMillis
             schedule.schedule(SystemNotification(reminder.key, title, body, group = slot, payload = reminder.key), at, slot)
+            times += "${reminder.subjectId}#${reminderSorts(reminder)} ${reminderClock(at)}"
         }
         logger.info {
             "Basic subscription reminders: ${actions.schedule.size} scheduled, ${actions.cancel.size} cancelled, " +
                 "${actions.removeShown.size} cleared (${subscribed.size} subscribed)"
         }
+        if (times.isNotEmpty()) logger.info { "Basic subscription reminder times: ${times.joinToString()}" }
     }
 }
 

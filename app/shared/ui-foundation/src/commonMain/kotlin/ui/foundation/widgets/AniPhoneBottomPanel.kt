@@ -10,9 +10,9 @@
 package me.him188.ani.app.ui.foundation.widgets
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -55,9 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -69,7 +70,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.foundation.dialogs.phonePanelDialogProperties
 import me.him188.ani.app.ui.foundation.dialogs.phonePanelWindowSlides
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
+import me.him188.ani.app.ui.foundation.theme.ProvidePanelSurfaces
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 
 /**
  * 手机上 ([isTouchPhone]) 的面板弹窗 ([AniCenteredPanelDialog] 在手机上画成这个): 底部面板 —— 满宽、贴底、上面两角圆,
@@ -93,6 +97,7 @@ internal fun AniPhoneBottomPanel(
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     val density = LocalDensity.current
+    val panelColor = LocalAniSurfacePalette.current.tones(dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f).panel
     val dismissPx = with(density) { PHONE_PANEL_DISMISS_DRAG.toPx() }
     val dismissVelocity = with(density) { PHONE_PANEL_DISMISS_VELOCITY.toPx() }
     // 面板被往下拖了多少 (px)
@@ -150,7 +155,7 @@ internal fun AniPhoneBottomPanel(
             }
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().touchTextSelectionHost(), contentAlignment = Alignment.BottomCenter) {
         // 面板以上那片: 点了关. 与面板是兄弟 (面板盖在上面先接到点按), 点面板里的空白不会穿到这里.
         // 窗口不压暗的平台在这里画压暗, 跟着面板淡入淡出
         Box(
@@ -185,8 +190,9 @@ internal fun AniPhoneBottomPanel(
                     onDragStopped = { velocity -> currentSettle(velocity) },
                 ),
             shape = PHONE_PANEL_SHAPE,
-            // 不透明: 贴底的面板压在页面的内容上, 透出来的海报与字会跟面板里的混在一起 (居中面板四周有压暗, 这里只有上面一截)
-            color = if (background != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            // 不透明: 贴底的面板压在页面的内容上, 透出来的海报与字会跟面板里的混在一起 (居中面板四周有压暗, 这里只有上面一截)。
+            // 颜色是这一处配色里的面板底 (手机照 iOS: 浅色白、分组列表那一类 #F2F2F7, 深色 #1C1C1E; 见 AniSurfacePalette)
+            color = if (background != null) Color.Transparent else panelColor,
             // 同 CenteredPanel: 带 alpha 的底色查不到 "on" 色, 显式给
             contentColor = if (background != null) Color.White else MaterialTheme.colorScheme.onSurface,
         ) {
@@ -216,7 +222,8 @@ internal fun AniPhoneBottomPanel(
                                     Row(Modifier.fillMaxWidth().padding(bottom = CENTERED_PANEL_TITLE_GAP)) { it() }
                                 }
                             }
-                            content(dismiss)
+                            // 面板里的小块与行换成面板那一档 (深色下比面板底亮一档), 见 ProvidePanelSurfaces
+                            ProvidePanelSurfaces { content(dismiss) }
                         }
                     }
                 }

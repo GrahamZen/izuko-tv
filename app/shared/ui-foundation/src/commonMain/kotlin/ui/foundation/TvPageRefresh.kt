@@ -83,7 +83,7 @@ fun TvPageRefreshHandler(onRefresh: () -> Unit) {
 }
 
 /**
- * 动作面板里「调整本页」的一颗圆钮 (海报墙大小 / 追番页标签顺序): 打开那一页对应的编辑页. [label] 写在面板底下那行标签上.
+ * 动作面板里「调整本页」的一颗圆钮 (海报墙大小): 打开那一页对应的编辑页. [label] 写在面板底下那行标签上.
  */
 @Immutable
 class TvPageAdjustAction(
@@ -96,7 +96,7 @@ class TvPageAdjustAction(
  * 当前页面放进动作面板的「调整本页」圆钮 (页面在场时登记, 离开组合自动注销).
  *
  * 这类调整只从这里 (与页面上的长按) 进: 它们都针对**眼前这一页**, 而动作面板本来就是"对这一页做点什么"的地方 (刷新、换一批).
- * 只有栈顶那一页会登记 (见 [TvPageAdjustActions]), 所以面板上出在场的全部 —— 一页里可以有几处各登记几颗 (追番页: 海报墙大小 + 标签顺序).
+ * 只有栈顶那一页会登记 (见 [TvPageAdjustActions]), 所以面板上出在场的全部 —— 一页里可以有几处各登记几颗.
  */
 @Stable
 class TvPageAdjustHost {

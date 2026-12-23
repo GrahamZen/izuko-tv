@@ -25,7 +25,7 @@ import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
 import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.SubjectProgressInfo
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownCompleted
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.data.models.subject.SubjectRecurrence
 import me.him188.ani.app.data.models.subject.createTestSubjectCollection
 import me.him188.ani.app.domain.media.continuation.DriveShareLineage
@@ -101,7 +101,7 @@ class TvSubscribeHeroTest {
                     episodes = info.episodes.map {
                         SubjectProgressInfo.Episode(
                             it.episodeId, it.collectionType, it.episodeInfo.ep, it.episodeInfo.sort, it.episodeInfo.airDate,
-                            isKnownCompleted = it.episodeInfo.isKnownCompleted(recurrence, now),
+                            isKnownCompleted = info.episodeTimeline().isReleased(it.episodeId, now),
                         )
                     },
                     subjectAirDate = info.subjectInfo.airDate,

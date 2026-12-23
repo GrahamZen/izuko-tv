@@ -18,8 +18,7 @@ import me.him188.ani.app.data.network.SeriesNode
 import me.him188.ani.app.data.repository.subject.staticSubjectImageLargeUrl
 import me.him188.ani.app.domain.episode.AiringProgress
 import me.him188.ani.app.domain.episode.EpisodeAirTime
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
-import me.him188.ani.app.domain.subscription.airedAt
+import me.him188.ani.app.domain.episode.premiereTimes
 import me.him188.ani.app.domain.subscription.subscriptionProgress
 import me.him188.ani.app.domain.subscription.MissReason
 import me.him188.ani.app.domain.subscription.AiringState
@@ -108,7 +107,7 @@ internal sealed interface TvSubscribeCardLine {
  * @property line 卡上那一行
  * @property newCount 能看而没看的集数 (封面角上的数字)
  * @property orderMillis 格内排先后的时刻 (见 [TvSubscribeTab]; 不知道为 null)
- * @property subscribedAtMillis 订上 (新作通知是开) 的时刻 (同一时刻的先后)
+ * @property subscribedAtMillis 按下订阅 (新作通知是开) 的时刻 (同一时刻的先后; 从别的设备同步来的照在那台上按的)
  * @property heroSubjectId hero 背景图取哪部作品的: 作品自己; 新作通知取系列里最新那一部的
  * @property newWorks 是这一份新作通知的卡
  */
@@ -185,7 +184,7 @@ internal fun tvSubscribeWatchables(
     val aired = (0..progress.airedIndex).mapNotNull { index ->
         val main = progress.mains[index]
         val id = main.episodeInfo.episodeId
-        val airMillis = progress.airTimes[index]?.airedAt()?.toEpochMilliseconds() ?: 0L
+        val airMillis = progress.times[index]?.releaseMillis ?: 0L
         val done = local?.completed?.contains(id) == true
         val watched = index <= progress.watchedIndex
         fun at(millis: Long) = TvSubscribeWatchable(id, main.episodeInfo.sort.compact(), maxOf(airMillis, millis), watched)
@@ -193,7 +192,8 @@ internal fun tvSubscribeWatchables(
         when {
             state == null -> if (done || id !in tracking) at(0) else null
             // 自动下载的作品没勾的集在单集行上写「可播放」, 照 T13 不算能看 (下好了才算)
-            state.stage == EpisodeStage.AVAILABLE && !subscribed.autoDownload -> at(state.watchableAtMillis ?: 0)
+            // 照播出算的 (「播出后」通知) 没给时刻 = 资源大概还没出, 还不算
+            state.stage == EpisodeStage.AVAILABLE && !subscribed.autoDownload && !(state.byAiring && !done) -> at(state.watchableAtMillis ?: 0)
             state.watchableAtMillis == null && !done && downloadStart && subscribed.downloadStarted(id) -> at(state.availableAtMillis ?: 0)
             else -> state.watchableAtMillis?.let(::at) ?: if (done) at(0) else null
         }
@@ -239,7 +239,7 @@ internal fun tvSubscribeWaitingSorts(subscribed: TvSubscribed, now: Instant, tim
 
 /**
  * 这部作品照规矩该盯的新剧集 (分集 id; 同调度给每集定「盯着」的判法, 见 [trackedEpisodeIdsOf]): 订阅着、追平了时, 最早没看的那一批里
- * 订阅那天 0 点 ([timeZone]) 起播出的. 有平台比电视早上线时调度从更早开始盯 (界面不知道提前量), 调度标了盯着的集
+ * 订阅那天 0 点 ([timeZone]) 起播出的. 全站列表里先出了的调度提前开始盯 (界面不知道), 调度标了盯着的集
  * ([me.him188.ani.app.domain.subscription.schedule.EpisodeStatus.tracked]) 也算. 没订阅、没追平、本地条目还没读出来时为空.
  */
 internal fun tvSubscribeTrackedIds(subscribed: TvSubscribed, now: Instant, timeZone: TimeZone): Set<Int> {
@@ -323,7 +323,7 @@ internal fun tvSubscribeCardOf(
     val info = subscribed.info
     if (info?.isHiddenNsfw() == true) return null
     val title = subject?.title.orEmpty()
-    val base = TvSubscribeCard(subscribed.subjectId, title, subject?.imageUrl, subscribedAtMillis = subscribed.subscribedAtMillis)
+    val base = TvSubscribeCard(subscribed.subjectId, title, subject?.imageUrl, subscribedAtMillis = subscribed.actedAt)
     if (info == null) return base.copy(line = tvSubscribeAttention(subscribed)?.let(::tvSubscribeAttentionLine) ?: TvSubscribeCardLine.Unknown)
     val progress = info.subscriptionProgress(now)
     val state = info.airing(now, now.toLocalDateTime(timeZone).date).state
@@ -331,7 +331,7 @@ internal fun tvSubscribeCardOf(
     val unwatched = watchables.filter { !it.watched }
     val waiting = tvSubscribeWaitingSorts(subscribed, now, timeZone)
     val mains = progress?.mains.orEmpty()
-    val finishedAt = progress?.airTimes?.lastOrNull()?.airedAt()?.toEpochMilliseconds() ?: 0L
+    val finishedAt = progress?.times?.lastOrNull()?.releaseMillis ?: 0L
     val tab = when (state) {
         AiringState.NOT_AIRED -> TvSubscribeTab.Upcoming
         AiringState.AIRING -> TvSubscribeTab.Airing
@@ -346,7 +346,7 @@ internal fun tvSubscribeCardOf(
     // 下一集: 能看的最后一集之后的那一集 (资源比放送表早出时不写已经能看的那一集)
     val latestIndex = watchables.lastOrNull()?.let { latest -> mains.indexOfFirst { it.episodeInfo.episodeId == latest.episodeId } } ?: -1
     val next = progress?.airTimes?.getOrNull(maxOf(airedIndex, latestIndex) + 1)
-    val premiere = progress?.airTimes?.firstOrNull() ?: resolveEpisodeAirTime(info.subjectInfo.airDate, info.recurrence)
+    val premiere = progress?.airTimes?.firstOrNull() ?: info.premiereTimes()?.tvAir
     val attention = tvSubscribeAttention(subscribed)
     // 本机的下载 (挂载位置 7, 见 TvSubscribeDownloadCards.kt)
     val downloading = tvSubscribeDownloadingLine(mains, local, subscribed.tracked + subscribed.download.episodes)
@@ -370,7 +370,7 @@ internal fun tvSubscribeCardOf(
         // 有没看的按最近一集能看的时刻, 看完的按下一集播出的时刻
         TvSubscribeTab.Airing -> unwatched.maxOfOrNull { it.atMillis } ?: next?.instant?.toEpochMilliseconds()
         TvSubscribeTab.Upcoming -> premiere?.instant?.toEpochMilliseconds()
-        TvSubscribeTab.Finished -> maxOf(finishedAt, subscribed.subscribedAtMillis)
+        TvSubscribeTab.Finished -> maxOf(finishedAt, subscribed.actedAt)
         // 作品不进这一格
         TvSubscribeTab.NewWorks -> null
     }

@@ -17,3 +17,9 @@ import io.ktor.client.HttpClientConfig
  * 使用其他引擎时不做任何设置.
  */
 expect fun HttpClientConfig<*>.engineHttp1Only()
+
+/**
+ * [engineHttp1Only] 在这个平台上管不管用. 不管用时 (iOS 的 NSURLSession 自己协商协议, 没有只用 HTTP/1.1 的开关)
+ * 一个 client 同时发出的请求照样会被挤进一条 HTTP/2 连接; 要各占一条连接只能每路用一个独立的 client (各自一个会话).
+ */
+expect val engineHttp1OnlyTakesEffect: Boolean

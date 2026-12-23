@@ -34,11 +34,18 @@ internal data class CardPreview(
  * 预览的是哪一样, 决定预览出来后补什么、有没有菜单:
  * - [Subject]: 一部番 (海报卡、轮播): 查条目补上原名、季度与连载、评分、简介 (见 cardDetails); 有菜单 (收藏、播放、下载、分享),
  *   拖得出去 (这部的链接; 拖到常驻条或 iPad 的侧边栏上后台播)。
+ * - [Episode]: 一集 (订阅动态里的剧照): 预览只是那张剧照, 菜单是播放与图片那几项 (分享、保存、拷贝), 拖出去是这一集的链接, 拖到常驻条或侧边栏上后台播这一集。
  * - [People]: 角色 / 制作人员 (iPad 与 iPhone 详情页那两排): 原名 [People.originalName] 那一格上就有, 查简介补上并换原图 (见 [peopleDetails]); 菜单只有分享, 拖出去是它在 Bangumi 上的链接 (常驻条与侧边栏不接, 没有可播的)。
  * 点预览都同点那一块。
  */
 internal sealed interface CardPreviewTarget {
     data class Subject(val subjectId: Int) : CardPreviewTarget
+
+    /**
+     * 点那一块就是播这一集, 菜单里的「播放」同它。[originalImageUrl] = 剧照的原图 (图片那几项用它; 预览用小一档的 [CardPreview.imageUrl]);
+     * 没有剧照或要打码时为 null, 菜单不列图片那几项, 换成分享这一集的链接。
+     */
+    data class Episode(val subjectId: Int, val episodeId: Int, val originalImageUrl: String?) : CardPreviewTarget
 
     /**
      * [originalName] = 原名, 同标题时为空。[largeImageUrl] = 原图: 预览先放中图 ([CardPreview.imageUrl], 同那一格的头像),

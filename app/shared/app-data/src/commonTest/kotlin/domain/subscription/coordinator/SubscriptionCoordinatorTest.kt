@@ -1816,7 +1816,7 @@ class SubscriptionCoordinatorTest {
         until { bench.copies().map { it.mediaId } == listOf("d2") }
         // c2 不当成这一路取的下不成 (J6.1 会记「正在这一路上换」)
         assertNull(memoryFile.saved?.subjects?.get(1)?.replacing?.get(1002))
-        // 之后这一路照常查 (没有第 2 集, 每天一次): 也不因此判 J6.2 / J6.3
+        // 之后这一路照时刻表查 (没有第 2 集): 也不因此判 J6.2 / J6.3
         advanceTimeBy(2.days)
         runCurrent()
         val record = bench.records.subject.episode(1002)

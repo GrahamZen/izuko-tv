@@ -83,6 +83,7 @@
     <string name="settings_player_tunneled_playback_description">画面由解码器直接送到电视的硬件视频层，不经过系统合成。有的电视（如部分联发科芯片的电视）只有这样才能正确显示画面，不开启时暗部发灰、黑色里出现色块。开启后，拖动预览只能显示在全屏上，截图中没有视频画面；倍速播放时暂时不使用隧道播放。</string>
     <string name="player_disk_cache_hint">在设置里打开「边下边播」，往回拖不用再等</string>
     <string name="player_video_enhancement_auto_off">这台设备性能不足以开画质增强，已自动关闭</string>
+    <string name="player_video_enhancement_unavailable">这个视频用不了画质增强</string>
     <string name="player_buffer_wait_start">网盘视频先缓冲 %1$d 秒再开始播放，免得刚播就卡</string>
     <string name="player_buffer_wait_stall">下载速度跟不上这个视频的码率，先缓冲 %1$d 秒再接着播</string>
     <string name="player_buffer_wait_stall_again">下载速度一直跟不上这个视频的码率（已卡 %2$d 次），这次先缓冲 %1$d 秒再接着播</string>
@@ -1733,10 +1734,12 @@
     <string name="settings_system_notifications">系统通知</string>
     <string name="settings_system_notifications_description">Izuko 在后台时，反馈有新回复这类新通知也发到系统通知里。在后台多久查一次由系统决定。</string>
     <string name="settings_system_notifications_description_android">Izuko 不在前台时（如回到桌面、小窗播放），新剧集、反馈回复等通知也会发送到系统通知。退出 Izuko 后如需继续接收，请开启下方的「后台运行」。</string>
+    <string name="settings_system_notifications_description_phone">Izuko 不在前台时，播出提醒、反馈回复等通知也会发送到系统通知。退出 Izuko 后仍会收到播出提醒。</string>
     <string name="settings_system_notifications_denied">系统没有允许 Izuko 发通知，请在系统「设置」>「通知」>「Izuko」里打开</string>
     <string name="settings_system_notifications_denied_android">系统没有允许 Izuko 发通知，请在打开的系统设置里允许</string>
     <string name="settings_tablet_background_running">后台运行</string>
     <string name="settings_tablet_background_running_description">退出 Izuko 后继续在后台运行：订阅照常检查新剧集和自动下载，系统通知照常发送，手机也可连接 Web 控制台。运行时会常驻一条通知，耗电和内存占用会增加。与 Web 控制台「设置」中的「后台保持连接」同步。</string>
+    <string name="settings_tablet_background_running_description_phone">退出 Izuko 后继续在后台运行：正在进行的下载不会中断，仍可连接 Web 控制台。运行时会常驻一条通知，耗电和内存占用会增加。播出提醒无需开启此项。与 Web 控制台「设置」中的「后台保持连接」同步。</string>
     <string name="settings_tablet_background_running_restricted">系统限制了 Izuko 在后台运行，请在打开的系统设置里把 Izuko 的电池用量改成「不受限制」</string>
     <string name="tablet_background_running_ask_title">退出后也收到通知？</string>
     <string name="tablet_background_running_ask_message">「后台运行」关闭时，退出 Izuko 一两分钟后系统会将其冻结，无法收到通知，订阅也不会自动下载。开启后 Izuko 会在后台继续运行，常驻一条通知，耗电和内存占用会增加。可随时在「设置」&gt;「界面」中关闭。</string>
@@ -2399,7 +2402,7 @@
     <string name="tv_notice_subscribe_new_episode_downloading">第 %1$s 集正在下载，播放时可能需要等待缓冲。</string>
     <string name="tv_notice_subscribe_new_episode_available">已找到第 %1$s 集的资源。</string>
     <string name="tv_notice_subscribe_new_episode_aired_title">第 %1$s 集已播出</string>
-    <string name="tv_notice_subscribe_new_episode_aired">按播出时间通知，可能还没有可播放的资源。</string>
+    <string name="tv_notice_subscribe_new_episode_aired">可能还没有可播放的资源。</string>
     <string name="tv_notice_subscribe_new_episode_clears">看完后，此通知会自动消失。</string>
     <string name="tv_notice_subscribe_finished">全 %1$d 集已完结</string>
     <string name="tv_notice_subscribe_finished_unwatched">还有 %1$d 集未看。</string>
@@ -2785,6 +2788,12 @@
     <string name="touch_settings_close">关闭</string>
     <string name="touch_phone_card_no_episode">这部还没有能播的集</string>
     <string name="touch_phone_card_play_failed">暂时无法读取这部的剧集</string>
+    <string name="touch_phone_card_image_share">分享图片</string>
+    <string name="touch_phone_card_image_save">保存到「照片」</string>
+    <string name="touch_phone_card_image_copy">拷贝图片</string>
+    <string name="touch_phone_card_image_saved">已保存到「照片」</string>
+    <string name="touch_phone_card_image_denied">没有添加照片的权限，请在系统设置中允许</string>
+    <string name="touch_phone_card_image_failed">图片操作失败，请稍后再试</string>
     <string name="touch_phone_network_title">网络</string>
     <string name="touch_phone_network_latency">%1$s ms</string>
     <string name="touch_phone_network_checking">检测中…</string>
@@ -2810,7 +2819,7 @@
     <string name="touch_phone_web_console_summary">电视上的设置、缓存、数据源与日志</string>
     <string name="touch_phone_tv_sync">同步观看数据</string>
     <string name="touch_phone_tv_sync_action">同步</string>
-    <string name="touch_phone_tv_sync_idle">每次连上电视时合并两边的播放记录与本地收藏</string>
+    <string name="touch_phone_tv_sync_idle">每次连上电视时合并两边的播放记录、订阅与本地收藏</string>
     <string name="touch_phone_tv_sync_running">正在同步…</string>
     <string name="touch_phone_tv_sync_done">已同步 · %1$s</string>
     <string name="touch_phone_tv_sync_signed_out">登录 Bangumi 后才能同步</string>
@@ -2825,6 +2834,8 @@
     <string name="touch_phone_web_console_reload">重新加载</string>
     <string name="touch_phone_web_console_file_not_saved">文件未保存</string>
     <string name="touch_phone_web_console_file_failed">文件保存失败</string>
+    <string name="touch_phone_web_console_dialog_ok">好</string>
+    <string name="touch_phone_web_console_dialog_cancel">取消</string>
     <string name="touch_phone_remote_scan_title">连接电视</string>
     <string name="touch_phone_remote_scan_hint">将相机对准电视上 Web 控制台的二维码。电视上打开「Web 控制台」即可显示。</string>
     <string name="touch_phone_remote_checking">正在连接 %1$s…</string>
@@ -2904,6 +2915,7 @@
     <string name="touch_subscribe_subscribed">已订阅，每集播出时提醒，系列有新作也会通知</string>
     <string name="touch_subscribe_unsubscribed">已取消订阅</string>
     <string name="touch_subscribe_failed">没有订阅成功，请稍后再试</string>
+    <string name="touch_subscribe_unsubscribe_failed">没有取消成功，请稍后再试</string>
     <string name="touch_subscribe_section_airing">连载中</string>
     <string name="touch_subscribe_section_finished">已完结</string>
     <string name="touch_subscribe_next">第 %1$s 集 · %2$s</string>
@@ -2915,7 +2927,7 @@
     <string name="touch_subscribe_notifications_off_body">订阅的作品播出时不会提醒你</string>
     <string name="touch_subscribe_open_settings">去设置打开</string>
     <string name="touch_subscribe_permission_title">开启通知</string>
-    <string name="touch_subscribe_permission_body">订阅的作品每集播出时，Izuko 会提醒你。按播出时间提醒，可能还没有可播放的资源。</string>
+    <string name="touch_subscribe_permission_body">订阅的作品每集播出后，Izuko 会提醒你。提醒时可能还没有可播放的资源。</string>
     <string name="touch_subscribe_permission_continue">继续</string>
     <string name="touch_subscribe_permission_later">以后再说</string>
     <string name="touch_subscribe_reminder_title">%1$s 第 %2$s 集已播出</string>
@@ -2941,9 +2953,30 @@
     <string name="touch_subscribe_feed_subject_not_aired">尚未开播</string>
     <string name="touch_subscribe_feed_unwatched">%1$d 集未看</string>
     <string name="touch_subscribe_feed_all">全部订阅（%1$d 部）</string>
+    <string name="touch_subscribe_summary">共订阅 %1$d 部，连载中 %2$d 部</string>
+    <string name="touch_subscribe_summary_note">每集播出时提醒，看过后不再显示</string>
+    <string name="touch_subscribe_feed_everything">全部动态</string>
     <string name="touch_subscribe_list_title">全部订阅</string>
-    <string name="touch_subscribe_list_count">%1$d 部</string>
     <string name="touch_subscribe_list_selected">已选择 %1$d 部</string>
     <string name="touch_subscribe_list_unsubscribe_body">之后播出新集时不再提醒，也不再出现在订阅页。</string>
+    <!-- 手机上取消订阅前问的一句: 这部在电视上开着自动下载 (单独取消; 多选时的几部里有 N 部) -->
+    <string name="touch_subscribe_unsubscribe_tv">这部作品在电视上已开启自动下载。取消后，电视也会取消订阅，并删除未完成的下载。已下载的剧集会保留。</string>
+    <string name="touch_subscribe_unsubscribe_tv_some">其中 %1$d 部在电视上已开启自动下载。取消后，电视也会取消订阅，并删除未完成的下载。已下载的剧集会保留。</string>
     <string name="touch_subscribe_list_close">关闭</string>
+    <!-- 平板播放页 / 下载页里长按一条资源的菜单: 把资源名整个复制 -->
+    <string name="touch_source_copy_name">复制资源名</string>
+    <!-- 单集吐槽发到 Bangumi 网站的评论框: 评论面板底下的入口、网站拒绝时的提示、要先登录网站时的弹窗 -->
+    <string name="episode_comment_web_write_hint">写评论…</string>
+    <string name="episode_comment_web_reply_hint">回复 %1$s…</string>
+    <string name="episode_comment_web_rejected">Bangumi 拒绝了这条评论：%1$s</string>
+    <string name="episode_comment_web_rejected_unknown">Bangumi 拒绝了这条评论</string>
+    <string name="episode_comment_web_login_title">登录 Bangumi 网站</string>
+    <string name="episode_comment_web_login_body">评论通过 Bangumi 网站发送，需要先登录一次 Bangumi 网站。请使用与本应用相同的账号。</string>
+    <string name="episode_comment_web_login_mismatch">未能以本应用的账号登录 Bangumi 网站。请确认登录的是同一个账号后重试。</string>
+    <string name="episode_comment_web_login_in_page">在网页中登录</string>
+    <string name="episode_comment_web_login_password">用邮箱和密码登录</string>
+    <string name="episode_comment_web_login_password_note">邮箱和密码直接发送给 Bangumi，不会保存。保存的只有网站的登录状态，退出登录时一并清除。</string>
+    <string name="episode_comment_web_login_back">返回</string>
+    <string name="episode_comment_web_sending">已登录，正在发送评论…</string>
+    <string name="episode_comment_web_external_browser_note">用系统浏览器登录后，发评论时还要在应用里再登录一次 Bangumi 网站。</string>
 </resources>

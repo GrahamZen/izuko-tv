@@ -51,6 +51,7 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import me.him188.ani.app.tools.formatDateTime
 import me.him188.ani.app.ui.comment.UIComment
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
@@ -215,13 +216,15 @@ private fun CommentListItem(
                         }
                     }
                 }
-                Text(
-                    remember(comment) { comment.content.toPlainText() },
-                    style = text.body,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = if (expanded) Int.MAX_VALUE else COMMENT_COLLAPSED_MAX_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AniSelectionContainer {
+                    Text(
+                        remember(comment) { comment.content.toPlainText() },
+                        style = text.body,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (expanded) Int.MAX_VALUE else COMMENT_COLLAPSED_MAX_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.minutes
  * - 预计更新时刻 (T10a) = 播出时刻 + 这一路那一类的断更等待时间 ([lateWaitOf], T10); 照这一路以往的速度的, 通常晚多久 = 最近 [RECENT_LAGS] 集各晚多久的中位数
  *   ([usualLagOf], R8; 每查到一集记一个 [lagSample], 见 [recentLagsWith]);
  * - 每台设备、每部作品固定错开一点 ([offsetOf]): 所有电视不要同一时刻查同一部;
- * - 从电视播出的那一刻起看 (播出前不看; 有平台比电视早上线的从那时起, 见 lookFromOf), 到预计更新时刻后一天每小时一次, 之后每天一次,
+ * - 从电视播出的那一刻起看 (播出前不看; 有平台比电视早上线的从那时起, 见 lookFromOf), 到预计更新时刻后一天每小时一次, 再往后三天每 6 小时一次, 之后每天一次
  *   ([pointAtOrBefore]、[pointAfter]).
  */
 internal object LookTimes {
@@ -31,6 +31,13 @@ internal object LookTimes {
 
     /** 有平台比电视早上线的, 比它上线的时刻再早这么久起看 */
     val LEAD_MARGIN: Duration = 1.hours
+
+    /** 过了预计更新时刻这么久以内, 每小时看一次 */
+    private val HOURLY_AFTER_EXPECTED: Duration = 1.days
+
+    /** 按小时那一段之后的这么久以内, 每 [SPARSE_EVERY] 看一次; 再往后每天一次 */
+    private val SPARSE_FOR: Duration = 3.days
+    private val SPARSE_EVERY: Duration = 6.hours
 
     /** 错峰至多错开这么久 */
     val MAX_OFFSET: Duration = 30.minutes
@@ -58,18 +65,18 @@ internal object LookTimes {
     fun expectedAt(airMillis: Long, waitMillis: Long): Long = airMillis + waitMillis
 
     /**
-     * 时刻表 (从 [lookFromMillis] 起, 到预计更新时刻后一天每小时一次, 之后每天一次, 都从错峰后的时刻算) 上不晚于 [nowMillis]
+     * 时刻表 (从 [lookFromMillis] 起, 到预计更新时刻后一天每小时一次, 再往后三天每 6 小时一次, 之后每天一次, 都从错峰后的时刻算) 上不晚于 [nowMillis]
      * 的最后一个点; 还没到第一个点为 null. 顺着版本看的「要晚于」取它: 存着的结果早于这个点就不算数.
      */
     fun pointAtOrBefore(lookFromMillis: Long, airMillis: Long, waitMillis: Long, offsetMillis: Long, nowMillis: Long): Long? {
         val (start, hourlyUntil) = range(lookFromMillis, airMillis, waitMillis, offsetMillis)
         if (nowMillis < start) return null
-        val hour = 1.hours.inWholeMilliseconds
-        val day = 1.days.inWholeMilliseconds
-        // 按小时的点 (不晚于按小时那一段的终点); 每天的点从那个终点后一天起
-        val lastHourly = start + (minOf(nowMillis, hourlyUntil) - start) / hour * hour
-        if (nowMillis < hourlyUntil + day) return lastHourly
-        return hourlyUntil + (nowMillis - hourlyUntil) / day * day
+        val sparse = SPARSE_EVERY.inWholeMilliseconds
+        // 按小时的点不晚于那一段的终点; 每 6 小时的点从那个终点后 6 小时起
+        if (nowMillis < hourlyUntil + sparse) return lastPoint(start, 1.hours.inWholeMilliseconds, minOf(nowMillis, hourlyUntil))
+        val sparseUntil = hourlyUntil + SPARSE_FOR.inWholeMilliseconds
+        if (nowMillis < sparseUntil) return lastPoint(hourlyUntil, sparse, nowMillis)
+        return lastPoint(sparseUntil, 1.days.inWholeMilliseconds, nowMillis)
     }
 
     /** 时刻表 (见 [pointAtOrBefore]) 上晚于 [nowMillis] 的第一个点 */
@@ -77,18 +84,22 @@ internal object LookTimes {
         val (start, hourlyUntil) = range(lookFromMillis, airMillis, waitMillis, offsetMillis)
         if (nowMillis < start) return start
         val hour = 1.hours.inWholeMilliseconds
+        val nextHourly = lastPoint(start, hour, nowMillis) + hour
+        if (nextHourly <= hourlyUntil) return nextHourly
+        val sparse = SPARSE_EVERY.inWholeMilliseconds
+        val sparseUntil = hourlyUntil + SPARSE_FOR.inWholeMilliseconds
+        if (nowMillis < sparseUntil) return lastPoint(hourlyUntil, sparse, maxOf(nowMillis, hourlyUntil)) + sparse
         val day = 1.days.inWholeMilliseconds
-        if (nowMillis < hourlyUntil) {
-            val next = start + ((nowMillis - start) / hour + 1) * hour
-            if (next <= hourlyUntil) return next
-        }
-        return hourlyUntil + ((nowMillis - hourlyUntil).coerceAtLeast(0) / day + 1) * day
+        return lastPoint(sparseUntil, day, nowMillis) + day
     }
 
-    /** 时刻表的起点与按小时那一段的终点 (预计更新时刻后一天) */
+    /** 从 [from] 起每隔 [every] 一个的点里不晚于 [at] 的最后一个 ([at] 不早于 [from]) */
+    private fun lastPoint(from: Long, every: Long, at: Long): Long = from + (at - from) / every * every
+
+    /** 时刻表的起点与按小时那一段的终点 (预计更新时刻后 [HOURLY_AFTER_EXPECTED]) */
     private fun range(lookFromMillis: Long, airMillis: Long, waitMillis: Long, offsetMillis: Long): Pair<Long, Long> {
         val expected = expectedAt(airMillis, waitMillis) + offsetMillis
-        return minOf(lookFromMillis + offsetMillis, expected) to expected + 1.days.inWholeMilliseconds
+        return minOf(lookFromMillis + offsetMillis, expected) to expected + HOURLY_AFTER_EXPECTED.inWholeMilliseconds
     }
 
     /** 两次看相隔不超过这么久 (每小时看的那一段) 时, 才拿「这一次看到的时刻」当这一路晚多久的上界 */

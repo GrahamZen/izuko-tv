@@ -69,6 +69,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_subscribe_subscribe
 import me.him188.ani.app.ui.lang.tv_subscribe_toast_new_works_turned_off
 import me.him188.ani.app.ui.lang.tv_subscribe_toast_onboarding_later
+import me.him188.ani.app.ui.subscription.touch.rememberTouchSubscriptionsRailCount
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -747,12 +748,12 @@ internal fun TvSubscribeMenuItem(subjectId: Int, title: String?, onDismissReques
 
 /**
  * 侧边栏「订阅」图标右上角的数字 (见 [tvSubscribeRailCount]): 订阅页「连载中」里各部作品能看而没看的集数加起来, 0 = 不画.
- * 要处理的事、自动下载暂停不在这里: 它们是通知 (侧边栏「通知」上的数字).
+ * 要处理的事、自动下载暂停不在这里: 它们是通知 (侧边栏「通知」上的数字). 没有电视那套订阅界面的地方 (iPad) 见 [rememberTouchSubscriptionsRailCount].
  */
 @Composable
 fun rememberTvSubscribeRailCount(): Int {
-    val flow = LocalTvSubscribeFlow.current
-    return if (flow != null && flow.warmedUp) flow.railCount.collectAsState().value else 0
+    val flow = LocalTvSubscribeFlow.current ?: return rememberTouchSubscriptionsRailCount()
+    return if (flow.warmedUp) flow.railCount.collectAsState().value else 0
 }
 
 private val tvSubscribeFlowLogger = logger<TvSubscribeFlow>()

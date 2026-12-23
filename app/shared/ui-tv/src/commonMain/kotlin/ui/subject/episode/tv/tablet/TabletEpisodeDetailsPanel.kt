@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeRequest
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.tv.tvPrefersTmdbText
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -157,21 +158,25 @@ internal fun TabletEpisodeDetailsPanel(
             }
             if (item != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "${item.sort}. ${item.tvEpisodeName(names)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    AniSelectionContainer {
+                        Text(
+                            "${item.sort}. ${item.tvEpisodeName(names)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                     episodeMetaText(runtimes[item.episodeId], item.airDate)?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text(
-                    mergedEpisodeDesc(overviews[item.episodeId], item.desc, tmdbOnly = tvPrefersTmdbText())
-                        .ifBlank { stringResource(Lang.subject_details_no_summary) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                AniSelectionContainer {
+                    Text(
+                        mergedEpisodeDesc(overviews[item.episodeId], item.desc, tmdbOnly = tvPrefersTmdbText())
+                            .ifBlank { stringResource(Lang.subject_details_no_summary) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         Row(

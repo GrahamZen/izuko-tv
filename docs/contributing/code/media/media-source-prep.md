@@ -107,17 +107,17 @@
 
 ### 哪些集（J2）
 
-`scheduledEpisodesOf`（`ScheduledEpisodes.kt`）排好正片：播出时刻、开始看的时刻（`lookFromOf`：电视播出起看；配信比电视早的从那时起）、播出没有（T2）、当前用户档看过没有、盯不盯（`tracked`：最早没看的那一批里订上那天起播出的，T14）。要不要下照 `wantOf`（`Wanted.kt`，`Want` 带它照的那一行）：J2.1 跳过、J2.2 交付不下；J2.3 本机有下好的一份不下；J2.4 记了要的下；J2.5 下载开着、打开下载后播出的下；J2.6 其余不下。打开下载那一刻的已播出那一批由命令定（`airedChoicesOf`），记成要（R6.1）。
+`scheduledEpisodesOf`（`ScheduledEpisodes.kt`）排好正片：播出与首发时刻（`EpisodeTimeline`，见 [subjects.md](../subjects.md#一集的播出与首发时刻)）、开始看的时刻（`lookFromOf`：首发起看；配信比电视早的再早一小时）、播出没有（T2）、当前用户档看过没有、盯不盯（`tracked`：最早没看的那一批里订上那天起播出的，T14）。要不要下照 `wantOf`（`Wanted.kt`，`Want` 带它照的那一行）：J2.1 跳过、J2.2 交付不下；J2.3 本机有下好的一份不下；J2.4 记了要的下；J2.5 下载开着、打开下载后播出的下；J2.6 其余不下。打开下载那一刻的已播出那一批由命令定（`airedChoicesOf`），记成要（R6.1）。
 
 ### 顺着版本看（J3.1）与断更（J4）
 
-- **什么时候看**（`LookTimes`）：预计更新时刻（T10a）= 播出时刻 + 断更等待时间（`lateWaitOf`，T10：设置里每一类一档；「照以往速度」= R8 的中位数 + 6 小时，没记过照出厂那一档）+ 每台设备错峰（`offsetOf`）。从开始看的时刻到预计更新时刻后一天每小时一次，之后每天一次（`pointAtOrBefore` / `pointAfter`）。
+- **什么时候看**（`LookTimes`）：预计更新时刻（T10a）= 播出时刻 + 断更等待时间（`lateWaitOf`，T10：设置里每一类一档；「照以往速度」= R8 的中位数 + 6 小时，没记过照出厂那一档）+ 每台设备错峰（`offsetOf`）。从开始看的时刻到预计更新时刻后一天每小时一次，再往后三天每 6 小时一次，之后每天一次（`pointAtOrBefore` / `pointAfter`）。
 - **要晚于**（`fetchedAfter`）：时刻表上最近的那个点（`Periodic`）；刚变成要看的、回到前台、全站列表里出现了的是那一刻（`Event`）。重算时同一个时刻提交的是同一个查询，查询中心照存着的答。
 - **查什么**（`lookWhatOf`）：BT 照搜索名搜，跟选版本、版本列表是同一个查询；在线源照条目页、网盘照记住的位置取。只查这一路所在的源。
 - **找到**：记 R6.6（`EpisodeEdit.Found`）；这一路平常晚多久照它学（`lagSample` → `lagLearned`，R8）。重启后手里没有那条资源时，照找到它的那次查询的时刻再取一次（照存着的答，不发请求）。
 - **断更**（`judgeLook`）：只判这一路成了用的那一路以后播出的集（`episode.airMillis >= version.pickedAtMillis`；重挑、指定挑回此刻用的同一路时这个时刻照旧，`keptSince`；选版本最近一次挑定的时刻另记在 `chosenAtMillis`，J1.2 / J1.3 / R9 照 `chosenAt` 比）。过了预计更新时刻（`lateJudgeable`）：查了说没有（J4.1；平时那个站没答上来时照别的站答的：有的算查到、没有的算这一条，还有没答的等，`elsewhereLook`）、源被删掉或关掉了（J4.4）记断更；这一路没答上来时看 `othersAnswered`：别的源答上来过记断更、来源打不开（J4.2），也没有的不判（J4.3）；被整机的事挡着的不判（J4.7：查询报的，与 `DeviceHold.blocks` 整机挡着这一路的源的）。断更记 R6.7（`EpisodeEdit.Late`），下载开着而这一集要下的同时开始在所有来源里找（J5.1，`EpisodeEdit.SearchStarted`）。这一路后来出了：另找到的还没建的照这一路（J4.5），已经照另找的在下、下好的不回（J4.6，`watching` 因订阅已有一份为 false）。
 - **全站列表**（`FeedMatch`）：有单集 BT 版本的集在等时，按源交 `Latest`；标题对上了当事件，当场顺着版本去查。只当触发，不当结果。还没有版本的作品，首发后两天内也在列表里等最近上线的那一集（`versionWaitOf`）：别的作品在拉的列表顺带看，一个都没在拉时拉排最前的一个 BT 源的（`versionFeedSourcesOf`）；提到了当场再选一次版本。
-- **「播出后」通知**（产品设计 11.1a，`RuleInput.airedOnly`：设置 `SubscriptionSettings.noDownloadNotice` 是 `AIRED`、下载关着）：`EpisodeView.awaited` 不算在盯的那一批（不顺着用的那一路看、不判断更），`selectionWantOf` / `versionWaitOf` 不选版本，`judge` 不记没有能查的集、你按的那一次当场算办完；有你亲手要下的集（`askedAny`）时照常。在盯的那一批里没到首发、首发在 8 天内的集（`airedFeedWaitsOf`）在每个有列表、可后台查的 BT 源上等（`airedFeedSourcesOf`），对此刻列表上的全部标题（`QueryResult.Feed.titles`，开始等以前出现的也算），对上了记进 `feedHits`。`statusOf` 对不下的集照 `airedAt`（首发时刻与出现在列表的时刻取早的）给 `AVAILABLE`、`watchableAtMillis`，标 `EpisodeStatus.byAiring`；`SubjectStatus.airedOnly` 给界面写版本那一行。到首发时刻醒一次（`nextWakeAt`）。
+- **「播出后」通知**（产品设计 11.1a，`RuleInput.airedOnly`：设置 `SubscriptionSettings.noDownloadNotice` 是 `AIRED`、下载关着）：`EpisodeView.awaited` 不算在盯的那一批（不顺着用的那一路看、不判断更），`selectionWantOf` / `versionWaitOf` 不选版本，`judge` 不记没有能查的集、你按的那一次当场算办完；有你亲手要下的集（`askedAny`）时照常。在盯的那一批里没到首发、首发在 8 天内的集与首发后 8 天内的集（`airedFeedWaitsOf`，列表要覆盖到首发那一刻才算数，`FeedWait.sinceMillis`）在每个有列表、可后台查的 BT 源上等（`airedFeedSourcesOf`），对此刻列表上的全部条目（`QueryResult.Feed.titles`，开始等以前出现的也算），对上了把那一条的发布时刻存进 `SubjectMemory.feedSeen`（留 8 集）。`ResourceTimes`（算法在 `ReleaseLag`）照它估各集的资源什么时候出，记着的不够 2 集时照 bangumi-data 各站点的开播时刻（`ScheduledEpisode.siteLag`）；手机的定时提醒（`BasicReminders`）用同一个。`statusOf` 对不下的集首发起给 `AVAILABLE`、标 `EpisodeStatus.byAiring`；`watchableAtMillis`（通知照它）从 `RuleInput.airedAt` 起才有：列表里那一条的发布时刻与 `airedDueAt`（`ResourceTimes.dueAt`）取早的。`SubjectStatus.airedOnly` 给界面写版本那一行。首发与 `airedDueAt` 各醒一次（`nextWakeAt`）。
 
 ### 所有来源里找（J3.2、J5、J2.4、J6.5）
 

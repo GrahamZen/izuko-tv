@@ -85,6 +85,7 @@ import me.him188.ani.app.data.models.subject.Tag
 import me.him188.ani.app.tools.formatDateTime
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.comment.UIRichText
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.rememberAsyncImageRetryState
@@ -545,7 +546,7 @@ internal fun TvPadSummaryDialog(
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    AniSelectionContainer { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     meta?.let {
                         Text(it, style = aniPanelSubtitleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
@@ -559,11 +560,12 @@ internal fun TvPadSummaryDialog(
         Column(verticalArrangement = Arrangement.spacedBy(TV_PAD_SUMMARY_DIALOG_SECTION_GAP)) {
             if (text.isNotEmpty()) {
                 val scroll = rememberScrollState()
-                Text(
-                    text,
-                    Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll, flingBehavior = tvTouchFlingBehavior()),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                AniSelectionContainer(Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll, flingBehavior = tvTouchFlingBehavior())) {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
             if (tags.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(TV_PAD_SUMMARY_DIALOG_TAG_GAP)) {
@@ -698,15 +700,16 @@ private fun TvPadPeopleSection(
             ) {
                 items(items.size) { index ->
                     onBind(index)
-                    // 长按出系统的预览 (iPhone 与 iPad, 见 rememberPeopleCellPreview)
-                    val cellPreview = rememberPeopleCellPreview(preview(index), TV_PAD_PERSON_CIRCLE) { onClick(index) }
+                    // 长按出系统的预览 (iPhone 与 iPad), 从圆头像抬起
+                    val cellPreview = rememberCoverCardPreview(preview(index), CircleShape, onClick = { onClick(index) })
                     GalleryPeopleCell(
                         items[index],
                         cellWidth,
                         circleSize = TV_PAD_PERSON_CIRCLE,
-                        onClick = cellPreview.onClick,
+                        onClick = cellPreview?.onClick ?: { onClick(index) },
                         onLongPress = null,
-                        modifier = Modifier.tvRowPastStartDim(rowState, index).then(cellPreview.modifier).then(pointer.cardModifier()),
+                        modifier = Modifier.tvRowPastStartDim(rowState, index).then(pointer.cardModifier()),
+                        circleModifier = cellPreview?.imageModifier ?: Modifier,
                     )
                 }
             }

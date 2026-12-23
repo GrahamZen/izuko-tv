@@ -7,12 +7,11 @@
  * https://github.com/open-ani/ani/blob/main/LICENSE
  */
 
-package me.him188.ani.app.videoplayer.videoenhancement
+package me.him188.ani.app.ui.subject.episode
 
-import org.openani.mediamp.MediampPlayer
-import kotlin.coroutines.CoroutineContext
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Rect
 
-actual fun createVideoEnhancementController(
-    player: MediampPlayer,
-    parentCoroutineContext: CoroutineContext,
-): VideoEnhancementController? = null
+@Composable
+internal actual fun PopupTouchBounds(bounds: () -> Rect) {
+}

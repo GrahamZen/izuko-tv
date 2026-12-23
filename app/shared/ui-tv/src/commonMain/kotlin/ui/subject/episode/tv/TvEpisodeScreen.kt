@@ -142,6 +142,7 @@ import me.him188.ani.app.ui.subject.episode.tv.source.PrewarmTvSourcePanelString
 import me.him188.ani.app.ui.subject.episode.tv.source.PrewarmTvSourcePanelView
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.subject.episode.tv.source.TvPlayerSourcePanel
+import me.him188.ani.app.ui.subject.episode.tv.tablet.LocalTabletCommentComposer
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletBelowVideo
 import me.him188.ani.app.ui.subject.episode.tv.remote.rememberTvRemoteVolumeLevel
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteHandoffEffect
@@ -162,6 +163,8 @@ import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletStartHoldEffects
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletTapZone
 import me.him188.ani.app.ui.subject.episode.tv.tablet.rememberTabletBackdropUrl
 import me.him188.ani.app.ui.subject.episode.tv.tablet.rememberTabletLevelGestures
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TouchCommentWebLoginHost
+import me.him188.ani.app.ui.subject.episode.tv.tablet.rememberPlayerCommentComposer
 import me.him188.ani.app.ui.subject.episode.tv.tablet.rememberTabletPictureInPicture
 import me.him188.ani.app.ui.subject.episode.tv.tablet.rememberTabletStartHeld
 import me.him188.ani.app.ui.subject.episode.tv.tablet.rememberTabletSubjectTheme
@@ -281,16 +284,13 @@ fun TvEpisodeScreenContent(
     danmakuHostState: DanmakuHostState,
     danmakuEditorState: DanmakuEditorState,
     /**
-     * TV 上不用: 回复评论走自己那个大弹窗 ([TvCommentReplyDialog]), 不是手机端的底部 sheet.
-     * 参数保留是因为 EpisodeScreenVariant 接口要求.
+     * 平板模式下评论面板里写评论 / 回复时弹出上游那个底部编辑框 (见 rememberPlayerCommentComposer).
+     * TV 上不用: 回复评论走自己那个大弹窗 ([TvCommentReplyDialog]).
      */
-    @Suppress("UNUSED_PARAMETER")
     setShowEditCommentSheet: (Boolean) -> Unit,
     /**
-     * TV 上不用: 各个浮出层 (弹幕列表、推荐、评论及其完整评论弹窗) 一律不动播放状态, 边看边翻.
-     * 参数保留是因为 EpisodeScreenVariant 接口要求.
+     * 平板模式下在一整楼里回复时先暂停 (同上游). TV 上不用: 各个浮出层 (弹幕列表、推荐、评论及其完整评论弹窗) 一律不动播放状态, 边看边翻.
      */
-    @Suppress("UNUSED_PARAMETER")
     pauseOnPlaying: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1698,8 +1698,10 @@ fun TvEpisodeScreenContent(
         onTap = {
             when (overlay.layer) {
                 // 单击只唤出控制层, 不切播放 (平板惯例; 遥控器确认键是"切播放并唤出").
-                // 不送焦点: 平板的控件 (TabletPlayerControls) 都是点的, 没有可聚焦的进度条
-                TvPlayerLayer.HIDDEN -> overlay.showControls(focusProgress = false)
+                // 不送焦点: 平板的控件 (TabletPlayerControls) 都是点的, 没有可聚焦的进度条.
+                // 手机竖屏在视频下面发弹幕时 (见 TabletPhoneDanmakuRow) 点画面只收起输入框
+                TvPlayerLayer.HIDDEN ->
+                    if (overlay.danmakuInputExpanded) overlay.danmakuInputExpanded = false else overlay.showControls(focusProgress = false)
                 // 空白处单击 = 收起; 拖拽预览中 = 取消 (与返回键同义)
                 TvPlayerLayer.CONTROLS -> {
                     if (progressSliderState.isPreviewing) exitScrub(commit = false) else overlay.hideAll()
@@ -1787,8 +1789,11 @@ fun TvEpisodeScreenContent(
     val navigator = LocalNavigator.current
     // 平板分栏时视频外跟这一份主题 (下面的强制深色之前的), 见 TabletPlayerFrame
     val pageTheme = LocalThemeSettings.current
+    // 平板模式评论面板底下的「写评论…」与一整楼里的回复, 发之前要登录 Bangumi 网站时的登录 (见 TabletCommentCompose.kt); 电视上没有
+    val commentComposer = if (tablet != null) rememberPlayerCommentComposer(vm, page, setShowEditCommentSheet, pauseOnPlaying) else null
+    if (tablet != null) TouchCommentWebLoginHost(vm.commentEditorState, onSent = { setShowEditCommentSheet(false) })
 
-    CompositionLocalProvider(LocalTvPlayPauseHandler provides togglePlayPause) {
+    CompositionLocalProvider(LocalTvPlayPauseHandler provides togglePlayPause, LocalTabletCommentComposer provides commentComposer) {
         AniTheme(darkModeOverride = DarkMode.DARK) {
             // 播放器本体: 电视上铺满整屏; 平板模式下摆进分栏 / 全屏骨架的视频那一块 (同一个节点, 进出全屏不重建, 见 TabletPlayerFrame)
             val playerRoot: @Composable (Modifier) -> Unit = { rootModifier ->
@@ -2099,7 +2104,7 @@ fun TvEpisodeScreenContent(
                     pageTheme = rememberTabletSubjectTheme(vm.subjectId, page.subjectPresentation.info.imageLarge, pageTheme),
                     backdropUrl = rememberTabletBackdropUrl(vm.subjectId, page.subjectPresentation.info),
                     player = { playerRoot(Modifier) },
-                    below = { geometry -> TabletBelowVideo(vm, page, overlay, tablet, geometry) },
+                    below = { geometry -> TabletBelowVideo(vm, page, overlay, tablet, danmakuEditorState, geometry) },
                     side = { geometry -> TabletSideColumn(vm, page, overlay, tablet, geometry) },
                     modifier = modifier.onPreviewKeyEvent(tabletBackKeys::onPreviewKeyEvent),
                 )

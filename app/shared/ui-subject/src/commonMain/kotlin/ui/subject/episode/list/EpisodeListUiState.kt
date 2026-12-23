@@ -13,11 +13,10 @@ import androidx.compose.runtime.Immutable
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.SubjectRecurrence
 import me.him188.ani.app.data.models.subject.nameOrNameCn
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.mapAirDate
+import me.him188.ani.app.domain.episode.EpisodeTimes
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
-import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.utils.platform.annotations.TestOnly
 import me.him188.ani.utils.serialization.BigNum
 import kotlin.time.Instant
@@ -48,11 +47,13 @@ data class EpisodeListUiState(
             currentTime: Instant,
             playProgress: Map<Int, Float> = emptyMap(),
         ): EpisodeListUiState {
+            val timeline = collection.episodeTimeline()
             val allEpisodes = collection.episodes.map { episode ->
                 EpisodeListItem.from(
                     episode,
-                    isBroadcast = isEpisodeBroadcast(collection.recurrence, episode.episodeInfo.airDate, currentTime),
+                    isBroadcast = isEpisodeBroadcast(collection.recurrence, timeline[episode.episodeId], currentTime),
                     playProgress = playProgress[episode.episodeId],
+                    airDate = timeline.airDateOf(episode.episodeInfo),
                 )
             }
             val (mainEpisodes, otherEpisodes) = allEpisodes.partition {
@@ -71,7 +72,7 @@ data class EpisodeListUiState(
         /**
          * 剧集列表的 "未开播" 着色规则.
          *
-         * - 能算出播出时刻 (见 [EpisodeCompletionContext.mapAirDate]) 时, 以 [currentTime] 是否已到达该时刻为准;
+         * - 能算出播出时刻 ([times]) 时, 以 [currentTime] 是否首发了 ([EpisodeTimes.isReleased]) 为准;
          * - 算不出时 (剧集没有上映日期): 有 [recurrence] 说明条目仍在连载, 没有日期的剧集视为未开播;
          *   没有 [recurrence] 时保持显示为已开播.
          *
@@ -79,9 +80,9 @@ data class EpisodeListUiState(
          */
         fun isEpisodeBroadcast(
             recurrence: SubjectRecurrence?,
-            airDate: PackedDate,
+            times: EpisodeTimes?,
             currentTime: Instant,
-        ): Boolean = recurrence.mapAirDate(airDate)?.let { it <= currentTime } ?: (recurrence == null)
+        ): Boolean = times?.isReleased(currentTime) ?: (recurrence == null)
 
         val Placeholder = EpisodeListUiState(
             subjectTitle = "",

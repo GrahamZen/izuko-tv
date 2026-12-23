@@ -29,10 +29,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.tappableElement
@@ -45,8 +47,8 @@ import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,16 +85,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -101,6 +102,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -109,13 +111,9 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.player.EpisodeHistory
@@ -132,6 +130,9 @@ import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
+import me.him188.ani.app.ui.foundation.rememberPlacedInWindow
+import me.him188.ani.app.ui.foundation.theme.AppleSystemColor
+import me.him188.ani.app.ui.foundation.trackPlacement
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.tvTmdbSubjectTitleFilled
@@ -139,13 +140,13 @@ import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
 import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCardDropTarget
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.touch_phone_remote_title
 import me.him188.ani.app.ui.lang.exit_app_back_to_playback
+import me.him188.ani.app.ui.lang.exploration_search
 import me.him188.ani.app.ui.lang.playback_nothing_to_play
 import me.him188.ani.app.ui.lang.playback_up_next_continue
 import me.him188.ani.app.ui.lang.playback_up_next_start
+import me.him188.ani.app.ui.lang.touch_phone_remote_title
 import me.him188.ani.app.ui.lang.touch_phone_tab_home
-import me.him188.ani.app.ui.lang.exploration_search
 import me.him188.ani.app.ui.lang.tv_rail_action_panel
 import me.him188.ani.app.ui.lang.video_player_pause
 import me.him188.ani.app.ui.lang.video_player_play
@@ -155,6 +156,8 @@ import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.platform.isIos
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val logger = logger("TouchPhoneGlassBar")
 
@@ -189,6 +192,9 @@ class TouchPhoneBottomBarState {
 
     /** 页面滚在最顶上; 换了标签时不知道 (那一页可能滚在中间), 当不在。 */
     var atTop by mutableStateOf(true)
+
+    /** iPhone 上系统画的底栏顶边离屏幕底多远 (pt, 见 PlatformPhoneTabBarListener.onBarHeightChanged); 还没报过为 null。 */
+    var nativeHeight: Double? by mutableStateOf(null)
 }
 
 /** 标签栏展开时的高。 */
@@ -257,6 +263,10 @@ internal fun touchPhoneBarBottom(): Dp {
 @Composable
 internal fun touchPhoneBottomBarHeight(): Dp =
     touchPhoneBarBottom() + TOUCH_PHONE_GLASS_TAB_HEIGHT + TOUCH_PHONE_GLASS_GAP + TOUCH_PHONE_GLASS_COMPACT
+
+/** 收起时底栏 (标签、常驻条、搜索并成一排) 连同底下系统区域的总高。 */
+@Composable
+internal fun touchPhoneCollapsedBarHeight(): Dp = touchPhoneBarBottom() + TOUCH_PHONE_GLASS_COMPACT
 
 /** 常驻条展开时底边离屏幕底多高 (标签栏连同底下系统区域在它下面), 底栏收没收起都按展开时算: 动作面板固定开在这里 (见 TouchPhoneMorphPanel)。 */
 @Composable
@@ -426,6 +436,8 @@ internal fun TouchPhoneBottomBar(
     playback: PlaybackSessionEntry,
     pager: TouchPhoneNowPlayingPager,
     modifier: Modifier = Modifier,
+    /** 各标签角上的数字 (见 rememberTouchPhoneTabBadges) */
+    badges: Map<TouchPhoneTab, String> = emptyMap(),
 ) {
     val colors = touchPhoneGlassColors()
     val progress by animateFloatAsState(
@@ -477,6 +489,7 @@ internal fun TouchPhoneBottomBar(
                     selected, onSelect, colors, press, itemWidth,
                     indicatorAlpha = { 1f - pressed },
                     enabled = !state.collapsed,
+                    badges = badges,
                     modifier = Modifier
                         .wrapContentWidth(Alignment.Start, unbounded = true)
                         .width(tabBarWidth)
@@ -486,6 +499,7 @@ internal fun TouchPhoneBottomBar(
                     roundTab,
                     highlighted = roundTab == selected,
                     enabled = state.collapsed,
+                    badge = badges[roundTab],
                     onClick = { state.collapsed = false },
                     modifier = Modifier.graphicsLayer { alpha = (progress * 2f - 1f).coerceIn(0f, 1f) },
                 )
@@ -589,11 +603,36 @@ internal fun TouchPhoneTab.iconAndLabel(): Pair<ImageVector, String> = when (thi
     TouchPhoneTab.Search -> Icons.Rounded.Search to stringResource(Lang.exploration_search)
 }
 
-/** 标签的图标。 */
+/** 标签的图标; [badge] 有时右上角压一个红色角标 (同 iOS 标签栏的角标)。 */
 @Composable
-private fun TouchPhoneTabIcon(icon: ImageVector, tint: Color) {
-    Icon(icon, contentDescription = null, Modifier.size(TOUCH_PHONE_TAB_ICON), tint = tint)
+private fun TouchPhoneTabIcon(icon: ImageVector, tint: Color, badge: String? = null) {
+    Box {
+        Icon(icon, contentDescription = null, Modifier.size(TOUCH_PHONE_TAB_ICON), tint = tint)
+        if (badge != null) TouchPhoneTabBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-1).dp))
+    }
 }
+
+/** 标签上的红色角标: 胶囊, 白字 (一位数时是圆) */
+@Composable
+private fun TouchPhoneTabBadge(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier
+            .defaultMinSize(minWidth = TOUCH_PHONE_TAB_BADGE, minHeight = TOUCH_PHONE_TAB_BADGE)
+            .background(AppleSystemColor.Red.current, CircleShape)
+            .padding(horizontal = 4.dp),
+        color = Color.White,
+        fontSize = 11.sp,
+        lineHeight = TOUCH_PHONE_TAB_BADGE_LINE,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+    )
+}
+
+/** 角标的高 (也是一位数时的宽) 与字的行高 (字在角标里竖着居中) */
+private val TOUCH_PHONE_TAB_BADGE = 17.dp
+private val TOUCH_PHONE_TAB_BADGE_LINE = 17.sp
 
 /**
  * 展开的标签一排: 每项 [itemWidth] 宽 (栏宽减去两边各 [TOUCH_PHONE_TAB_PADDING] 后等分); 选中那项垫一块内嵌片 (不透明度 [indicatorAlpha],
@@ -609,6 +648,7 @@ private fun TouchPhoneTabRow(
     indicatorAlpha: () -> Float,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    badges: Map<TouchPhoneTab, String> = emptyMap(),
 ) {
     val tabs = TOUCH_PHONE_ROW_TABS
     val currentOnSelect by rememberUpdatedState(onSelect)
@@ -676,7 +716,7 @@ private fun TouchPhoneTabRow(
                     verticalArrangement = Arrangement.Top,
                 ) {
                     val tint = if (isSelected) MaterialTheme.colorScheme.primary else colors.content
-                    TouchPhoneTabIcon(icon, tint)
+                    TouchPhoneTabIcon(icon, tint, badges[tab])
                     Text(
                         label,
                         color = tint,
@@ -744,6 +784,7 @@ private fun TouchPhoneRoundTab(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badge: String? = null,
 ) {
     val (icon, label) = tab.iconAndLabel()
     Box(
@@ -763,7 +804,7 @@ private fun TouchPhoneRoundTab(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        TouchPhoneTabIcon(icon, if (highlighted) MaterialTheme.colorScheme.primary else touchPhoneGlassColors().content)
+        TouchPhoneTabIcon(icon, if (highlighted) MaterialTheme.colorScheme.primary else touchPhoneGlassColors().content, badge)
     }
 }
 
@@ -967,9 +1008,9 @@ private fun TouchPhoneNowPlayingAccessory(
     // 翻到另一条时轻震一下 (同系统画的常驻条, 见 ContentView.swift 的 PhoneNowPlayingAccessoryView)
     val haptic = LocalHapticFeedback.current
     // 动作面板从常驻条长出来: 开之前记下它在窗口里的位置 (见 TouchPhoneMorphPanel)
-    val placed = remember { PlacedAccessory() }
+    val placed = rememberPlacedInWindow()
     val openPanel = {
-        TouchPhoneMorphAnchor.set(placed.coordinates?.takeIf { it.isAttached }?.boundsInWindow())
+        TouchPhoneMorphAnchor.set(placed.bounds.takeIf { !it.isEmpty })
         openActionPanel?.invoke()
     }
     // 海报卡拖到这上面松手 = 在后台播这一部 (落点见 CardDropTargets; 同系统画的常驻条): 悬着时垫一层淡主题色、这一行放大一点,
@@ -984,7 +1025,7 @@ private fun TouchPhoneNowPlayingAccessory(
             .fillMaxSize()
             .then(drop.modifier)
             .background(dropTint, CircleShape)
-            .onGloballyPositioned { placed.coordinates = it }
+            .trackPlacement(placed)
             .pointerInput(pager) {
                 val velocity = VelocityTracker()
                 detectHorizontalDragGestures(
@@ -1134,8 +1175,3 @@ private fun TouchPhoneAccessoryCastButton(colors: TouchPhoneGlassColors) {
 
 /** 播放记录里的集号 (12.0 写 12, 20.5 照写)。 */
 internal fun Float.renderHistorySort(): String = if (this == toInt().toFloat()) toInt().toString() else toString()
-
-/** 常驻条在窗口里的位置 (量到就记, 不触发重组) */
-private class PlacedAccessory {
-    var coordinates: LayoutCoordinates? = null
-}

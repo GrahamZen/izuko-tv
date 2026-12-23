@@ -29,6 +29,9 @@ interface PlatformPhoneTabBar {
     /** 各标签的名字 (跟着界面语言), 照标签的顺序: 首页、追番、订阅、下载、搜索。 */
     fun setTabLabels(labels: List<String>)
 
+    /** 各标签角上的数字 (照标签的顺序; 空串 = 不标), 如「订阅」那一格是已播没看的集数。 */
+    fun setTabBadges(badges: List<String>)
+
     /**
      * 常驻条上写的: 番名 [title]、「第 N 集 · 状态」[subtitle]、左边那张图的地址 [artworkUrl] (null = 没有图或要打码, 画占位),
      * 右边那颗按钮 [button]: 0 不画、1 播放 (停着的会话接着播, 或接下来播放在后台起播)、2 暂停。
@@ -126,7 +129,7 @@ interface PhoneCardMenuSource {
     fun onCardMenuAction(key: String, itemKey: String)
 
     /**
-     * [key] 那张卡拖到常驻条上 (iPad 是侧边栏上) 松手了: 在后台播这一部 (播哪一集同「播放」, 开着「播放到电视」时是电视播), 人留在这一页。
+     * [key] 那张卡拖到常驻条上 (iPad 是侧边栏上) 松手了: 在后台播这一部 (播哪一集同「播放」, 一集的剧照就播那一集; 开着「播放到电视」时是电视播), 人留在这一页。
      * 有能播的集交 true; 没有 (还没开播之类) 交 false 并提示一句。在主线程交给 [callback]。
      */
     fun dropOnAccessory(key: String, callback: PhoneCardDropCallback)
@@ -158,10 +161,14 @@ data class PhoneCardMenu(
     /** 拖到常驻条上方时常驻条上写的那句 (「松手在后台播放「番名」」) */
     val accessoryDropHint: String = "",
     /**
-     * 是一部番 (海报卡、轮播): 菜单有播放、下载、收藏, 拖到常驻条或 iPad 的侧边栏上松手在后台播。角色、制作人员那一格为 false:
-     * 菜单只有分享, 拖出去只是它在 Bangumi 上的链接, 常驻条与侧边栏不接。
+     * 能播的 (一部番: 海报卡、轮播; 一集: 订阅动态里的剧照): 拖到常驻条或 iPad 的侧边栏上松手在后台播。角色、制作人员那一格为 false:
+     * 拖出去只是它在 Bangumi 上的链接, 常驻条与侧边栏不接。
      */
-    val isSubject: Boolean = true,
+    val playable: Boolean = true,
+    /** 预览只是那张图 (一集的剧照, 同 Safari 里长按图片), 不排字 */
+    val imageOnly: Boolean = false,
+    /** 菜单里图片那几项 ([PhoneCardMenuContent.image]) 用的原图地址; 空 = 没有那几项 */
+    val originalImageUrl: String = "",
     /** 预览上的图按比例铺满那一格时贴着上边裁 (角色: 多是全身立绘, 头在上面); 别的居中裁 */
     val coverTopAligned: Boolean = false,
     /** 分享面板里「在 Safari 中打开」那一项的名字 (系统不给别的应用这一项, 平台那边自己加) */
@@ -175,6 +182,16 @@ data class PhoneCardMenu(
         const val PLAY = "play"
         const val DOWNLOAD = "download"
         const val SHARE = "share"
+
+        /** 图片那几项: 分享、保存到「照片」、拷贝 (Swift 那边照写这几个字, 由它做) */
+        const val SHARE_IMAGE = "share-image"
+        const val SAVE_IMAGE = "save-image"
+        const val COPY_IMAGE = "copy-image"
+
+        /** Swift 做完图片那几项报回来的: 存好了、没有添加照片的权限、图取不到或存不进去 */
+        const val IMAGE_SAVED = "image-saved"
+        const val IMAGE_DENIED = "image-denied"
+        const val IMAGE_FAILED = "image-failed"
     }
 }
 
@@ -209,6 +226,8 @@ data class PhoneCardMenuContent(
     val actions: List<PhoneAccessoryMenuItem> = emptyList(),
     /** 「订阅」(订着时打勾, 点了订上 / 取消); null = 不列 (电视那套订阅界面有自己的入口) */
     val subscribe: PhoneAccessoryMenuItem? = null,
+    /** 图片那几项 (分享、保存、拷贝, 键见 [PhoneCardMenu.SHARE_IMAGE] 等), 单独一段排在 [actions] 下面; 一集的剧照才有 */
+    val image: List<PhoneAccessoryMenuItem> = emptyList(),
 )
 
 /** 「[title]」点开是一行要再点一下的「[confirmTitle]」(说明 [note]), 点了是 [key]。 */
@@ -326,6 +345,12 @@ interface PlatformPhoneTabBarListener {
 
     /** 常驻条左右滑翻过去了: 往左 ([older] = true) 是更早的播放记录, 往右回到新的。 */
     fun onAccessorySwipe(older: Boolean)
+
+    /**
+     * 底栏的高变了: 最上面那块 (展开时是标签栏上面那排常驻条, 收起时并成一排) 的顶边离屏幕底 [height] (pt)。
+     * 收起 / 展开由系统定, 外壳照它挪浮在底栏上面的应用内小窗。
+     */
+    fun onBarHeightChanged(height: Double)
 
     /** 点了状态栏 (iOS 的「点顶上回到最上面」): 在前台的那一页滚回顶上。 */
     fun onStatusBarTap()

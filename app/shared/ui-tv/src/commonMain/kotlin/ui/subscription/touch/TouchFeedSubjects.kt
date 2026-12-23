@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -67,15 +66,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -86,7 +82,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
-import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
@@ -217,17 +212,7 @@ private fun SubjectAvatar(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(AVATAR_SIZE).graphicsLayer { scaleX = scale; scaleY = scale }) {
-            AsyncImage(
-                subject.cover, contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(cardPreview?.imageModifier ?: Modifier)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .then(if (obscured) Modifier.blur(8.dp) else Modifier),
-                alignment = BiasAlignment(0f, -0.6f),
-                contentScale = ContentScale.Crop,
-            )
+            TouchSubscriptionCover(subject.cover, obscured, CircleShape, Modifier.fillMaxSize().then(cardPreview?.imageModifier ?: Modifier))
             if (subject.unwatched > 0) {
                 Box(
                     Modifier
@@ -369,19 +354,7 @@ private fun PanelBody(
         ) {
             if (items.isEmpty()) {
                 item(key = "done") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = FEED_SIDE_PADDING, vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        // 还没开播的: 不是「都看完了」
-                        Text(
-                            stringResource(if (notAired) Lang.touch_subscribe_feed_subject_not_aired else Lang.touch_subscribe_feed_subject_done),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        FilledTonalButton(onClick = onOpenSubject) { Text(stringResource(Lang.touch_subscribe_feed_open_subject)) }
-                    }
+                    FeedSubjectDone(notAired, onOpenSubject, Modifier.padding(horizontal = FEED_SIDE_PADDING, vertical = 48.dp))
                 }
             }
             items(items, key = { it.episodeId }) { item -> card(item, Modifier.animateItem()) }
@@ -397,3 +370,20 @@ private const val SELECTED_SCALE = 1.1f
 
 /** 面板升起 / 收下与背景、头像那排的淡入淡出用一样长的时间 (毫秒): 一起收完再关掉窗口 */
 private const val PANEL_MOTION_MS = 280
+
+/** 只看一部而没有要看的集时: 写一句 (还没开播的 [notAired] 写「尚未开播」), 给「查看作品」([onOpenSubject]) —— 没有卡片的头像可点 */
+@Composable
+internal fun FeedSubjectDone(notAired: Boolean, onOpenSubject: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            stringResource(if (notAired) Lang.touch_subscribe_feed_subject_not_aired else Lang.touch_subscribe_feed_subject_done),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        FilledTonalButton(onClick = onOpenSubject) { Text(stringResource(Lang.touch_subscribe_feed_open_subject)) }
+    }
+}

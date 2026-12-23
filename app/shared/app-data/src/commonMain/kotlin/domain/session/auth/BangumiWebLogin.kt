@@ -10,8 +10,8 @@
 package me.him188.ani.app.domain.session.auth
 
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.BrowserUserAgent
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
@@ -70,10 +70,13 @@ import kotlin.random.Random
  *
  * cookie 与跳转自己管 ([newClient] 不跟跳转、不存 cookie): 共用客户端按请求的域名存 cookie, 加密直连改写过的域名
  * 对不上 bgm 下发的 `.bgm.tv`.
+ *
+ * 登录成功时把网站的登录态连同 User-Agent ([USER_AGENT]) 交给 [saveWebCookies] 存下 (见 [BangumiWebCookies]):
+ * 发单集吐槽走网站自己的评论框, 要的是它. 只为发吐槽登录网站时不生成令牌 ([submit] 的 `generateToken`).
  */
 class BangumiWebLogin(
-    /** 每次开始新建一个: 不跟跳转、不存 cookie、能连加密直连的域名 (见 [createBangumiWebLoginClient]). */
-    private val newClient: suspend () -> HttpClient,
+    /** 每次开始新建一个: 不跟跳转、不存 cookie、能连加密直连的域名, User-Agent 用给的 (见 [createBangumiWebLoginClient]). */
+    private val newClient: suspend (userAgent: String) -> HttpClient,
     /** 当前的线路 (见 `BangumiEndpointProvider.routing`). */
     private val routing: suspend () -> BangumiRouting,
     /** 某条线路连接失败时有没有补救 (加密直连的配置过期了就换新的), 与 `BangumiRoutingFeatureHandler` 的同名参数一样. */
@@ -82,6 +85,8 @@ class BangumiWebLogin(
     val tokenName: String = TOKEN_NAME,
     /** 当前会话的令牌 (退出登录时用它撤掉自己的令牌); 没登录为 `null`. */
     private val currentToken: suspend () -> String? = { null },
+    /** 登录成功后存下网站的登录态 (见 [BangumiWebCookies]). */
+    private val saveWebCookies: suspend (BangumiWebCookies) -> Unit = {},
     /** 退出登录时在后台撤销令牌, 不让退出等网络. */
     private val scope: CoroutineScope? = null,
     private val random: Random = Random.Default,
@@ -103,6 +108,9 @@ class BangumiWebLogin(
 
         /** 登录成功了, 生成令牌没成. [message] 是接口回的原话, 没取到时为 `null`. */
         data class TokenFailed(val message: String?) : Result
+
+        /** 只登录了网站 (`generateToken = false`), 登录态已存下. */
+        data object WebLoggedIn : Result
     }
 
     /** 现在没有能直达 Bangumi 主站、又不经第三方的线路 (只开着社区镜像). */
@@ -117,6 +125,8 @@ class BangumiWebLogin(
         val nextBase = "https://" + checkNotNull(route.hostFor("next.${BangumiMirrorHosts.ORIGIN_ROOT}"))
         val cookies = linkedMapOf<String, String>()
         var formhash: String? = null
+
+        fun webCookies() = BangumiWebCookies(cookies.toMap(), USER_AGENT)
     }
 
     private val lock = Mutex()
@@ -132,7 +142,7 @@ class BangumiWebLogin(
         closeSession()
         val routes = candidates(routing())
         if (routes.isEmpty()) throw NoRouteException()
-        val client = newClient()
+        val client = newClient(USER_AGENT)
         var lastError: Throwable? = null
         for ((index, route) in routes.withIndex()) {
             val candidate = Session(client, route)
@@ -165,11 +175,12 @@ class BangumiWebLogin(
     }
 
     /**
-     * 提交登录; 成功则接着生成令牌.
+     * 提交登录; 成功则存下网站的登录态 ([saveWebCookies]), [generateToken] 时再生成令牌 (令牌生成成功才存登录态).
      *
+     * @param generateToken `false` = 只登录网站 (为发单集吐槽), 成功回 [Result.WebLoggedIn]
      * @throws NotStartedException
      */
-    suspend fun submit(email: String, password: String, captcha: String): Result = lock.withLock {
+    suspend fun submit(email: String, password: String, captcha: String, generateToken: Boolean = true): Result = lock.withLock {
         val current = session ?: throw NotStartedException()
         val response = current.client.submitForm(
             current.base + "/FollowTheRabbit",
@@ -192,6 +203,12 @@ class BangumiWebLogin(
             logger.info { "bgm-direct: 网页登录被拒: $message" }
             return@withLock Result.Rejected(message)
         }
+        if (!generateToken) {
+            logger.info { "bgm-direct: 网页登录成功 (只登网站), 存下登录态" }
+            saveWebCookies(current.webCookies())
+            closeSession()
+            return@withLock Result.WebLoggedIn
+        }
         logger.info { "bgm-direct: 网页登录成功, 生成个人令牌" }
         // 先撤掉这台电视以前生成的 (重装、重新登录留下的); 撤不掉不耽误这次登录
         try {
@@ -202,7 +219,10 @@ class BangumiWebLogin(
             logger.info { "bgm-direct: 撤销旧令牌失败 (${e::class.simpleName}), 照常生成" }
         }
         val result = current.createToken()
-        if (result is Result.Token) closeSession()
+        if (result is Result.Token) {
+            saveWebCookies(current.webCookies())
+            closeSession()
+        }
         result
     }
 
@@ -219,7 +239,7 @@ class BangumiWebLogin(
             try {
                 val routes = candidates(routing())
                 if (routes.isEmpty()) return@launch
-                val client = newClient()
+                val client = newClient(USER_AGENT)
                 try {
                     for (route in routes) {
                         try {
@@ -364,11 +384,19 @@ class BangumiWebLogin(
         /** [routing] 下有没有这条路能走的线路. */
         fun available(routing: BangumiRouting): Boolean = candidates(routing).isNotEmpty()
 
-        private fun candidates(routing: BangumiRouting): List<BangumiRoute> =
+        /** 带网页登录态能走的线路: 直达主站、不经第三方, 按尝试顺序. */
+        internal fun candidates(routing: BangumiRouting): List<BangumiRoute> =
             routing.routes.filter { it.servesMainSite && !it.thirdParty }
 
         /** 登录成功时网站下发的 cookie. */
         internal const val LOGIN_COOKIE = "chii_auth"
+
+        /**
+         * 登录网站用的 User-Agent. 网站下发的登录态绑着它 (见 [BangumiWebCookies]), 存下的登录态之后发请求也用它.
+         * 与 ktor 的 `BrowserUserAgent()` 同值 (以前登录一直用的是那个).
+         */
+        const val USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Ubuntu Chromium/70.0.3538.77 Chrome/70.0.3538.77 Safari/537.36"
 
         private const val PROBE_CONNECT_MILLIS = 5_000L
         private const val PROBE_SOCKET_MILLIS = 8_000L
@@ -422,14 +450,14 @@ class BangumiWebLogin(
 }
 
 /**
- * [BangumiWebLogin] 用的客户端: 不跟跳转、不存 cookie, 浏览器的 User-Agent (登录的是网页), 代理与共用客户端一样,
- * 装上 [ech] 才连得了加密直连的域名.
+ * 带网页登录态访问 Bangumi 网站用的客户端 ([BangumiWebLogin] 与 `BangumiWebCommentPoster`): 不跟跳转、不存 cookie,
+ * User-Agent 用 [userAgent] (网站的登录态绑着 UA, 见 [BangumiWebCookies]), 代理与共用客户端一样, 装上 [ech] 才连得了加密直连的域名.
  */
-fun createBangumiWebLoginClient(proxy: ProxyConfig?, ech: BangumiEchTransport?): HttpClient =
+fun createBangumiWebLoginClient(proxy: ProxyConfig?, ech: BangumiEchTransport?, userAgent: String): HttpClient =
     HttpClient(getPlatformKtorEngine()) {
         followRedirects = false
         expectSuccess = false
-        BrowserUserAgent()
+        install(UserAgent) { agent = userAgent }
         install(HttpTimeout) {
             requestTimeoutMillis = 60_000
             connectTimeoutMillis = 15_000

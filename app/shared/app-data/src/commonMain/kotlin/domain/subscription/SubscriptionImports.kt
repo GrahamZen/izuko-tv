@@ -23,8 +23,9 @@ import me.him188.ani.utils.logging.logger
 import kotlin.concurrent.Volatile
 
 /**
- * O1 订阅 (导入收藏、批量订阅都是) 排着队的一部: 作品 [subjectId], 谁要的 [origin], 操作的时刻 [atMillis] (订上的时刻照它), 当时的用户档 [profileId],
- * 当时两类作品的下载默认设置 [defaults] 与「下载已看剧集」[downloadWatched] (办的时候照这些, 不照办那一刻的设置).
+ * O1 订阅 (导入收藏、批量订阅都是) 排着队的一部: 作品 [subjectId], 谁要的 [origin], 排进来的时刻 [atMillis] (订上的时刻照它), 当时的用户档 [profileId],
+ * 当时两类作品的下载默认设置 [defaults] 与「下载已看剧集」[downloadWatched] (办的时候照这些, 不照办那一刻的设置);
+ * [actedAtMillis] 按下订阅的那一刻 (见 [Subscription.actedAt]), 与 [atMillis] 一样时为 null.
  */
 @Serializable
 data class PendingImport(
@@ -34,7 +35,11 @@ data class PendingImport(
     val profileId: Int,
     val defaults: SubscribeDefaults,
     val downloadWatched: Boolean,
-)
+    val actedAtMillis: Long? = null,
+) {
+    /** 同 [Subscription.actedAt] */
+    val actedAt: Long get() = actedAtMillis ?: atMillis
+}
 
 /**
  * O1 订阅的排队 (规则 14、T2): 要订的那一批先一次写进记录 ([SubscriptionStoreState.imports]), 再在后台一部一部办 —— 先取到这一部的分集
@@ -61,14 +66,25 @@ internal class SubscriptionImports(
 
     /**
      * 把 [subjectIds] 里还没订阅着、还没排着的排进队 (一次写, 记下此刻、用户档 [profileId] 与此刻的默认设置), 交给后台办.
+     * 按下订阅的那一刻 ([Subscription.actedAt]) 是此刻, 从别的设备同步来的照那边的 [actedAtOf]; 总比上一次取消的时刻晚 (同取消那一头, 见 `rules/RecordDecisions.kt` 的 without).
      * 返回写进了没有 (写不进的不算排上, 一部都不订).
      */
-    suspend fun enqueue(subjectIds: Collection<Int>, origin: SubscriptionOrigin, profileId: Int): Boolean {
+    suspend fun enqueue(
+        subjectIds: Collection<Int>,
+        origin: SubscriptionOrigin,
+        profileId: Int,
+        actedAtOf: (subjectId: Int) -> Long? = { null },
+    ): Boolean {
         val written = store.write(origin) { state, now ->
             state.withDevice { device ->
                 val queued = device.imports.mapTo(HashSet()) { it.subjectId }
                 val added = subjectIds.distinct().filter { it !in state.subjects && it !in queued }.map {
-                    PendingImport(it, origin, now, profileId, device.settings.applied().defaults, device.settings.downloadWatched)
+                    val acted = actedAtOf(it) ?: now
+                    val actedAt = device.ended[it]?.let { ended -> maxOf(acted, ended.atMillis + 1) } ?: acted
+                    PendingImport(
+                        it, origin, now, profileId, device.settings.applied().defaults, device.settings.downloadWatched,
+                        actedAtMillis = actedAt.takeIf { at -> at != now },
+                    )
                 }
                 if (added.isEmpty()) device else device.copy(imports = device.imports + added)
             }
@@ -104,7 +120,7 @@ internal class SubscriptionImports(
         val written = store.write(entry.origin) { state, _ ->
             val rest = state.withDevice { it.copy(imports = it.imports.filterNot { queued -> queued.subjectId == id }) }
             if (read == null) rest
-            else rest.subscribed(listOf(id), mapOf(id to read), entry.origin, entry.atMillis, entry.profileId, entry.defaults, entry.downloadWatched)
+            else rest.subscribed(listOf(id), mapOf(id to read), entry.origin, entry.atMillis, entry.profileId, entry.defaults, entry.downloadWatched, entry.actedAtMillis)
         }
         if (written.written && read != null && id in written.after.subjects) {
             logger.info { "Subscriptions: subscribed $id (${entry.origin}, ${if (read.finished) "finished" else "airing"})" }

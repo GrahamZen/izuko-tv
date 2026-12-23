@@ -18,7 +18,6 @@ import me.him188.ani.app.domain.subscription.rules.WatchableEpisode
 import me.him188.ani.app.domain.subscription.rules.newEpisodeMarkChanges
 import me.him188.ani.app.domain.subscription.rules.newEpisodeNoticeOf
 import me.him188.ani.app.domain.episode.AiringProgress
-import me.him188.ani.app.domain.subscription.airedAt
 import me.him188.ani.app.ui.subject.collection.compact
 import me.him188.ani.app.ui.subject.collection.isHiddenNsfw
 import kotlin.time.Instant
@@ -59,7 +58,7 @@ internal fun tvSubscribeFinishedAt(subscribed: TvSubscribed, progress: AiringPro
     val info = subscribed.info ?: return null
     val total = info.subjectInfo.totalEpisodes
     if (progress.mains.size < 2 || !progress.allAired || total <= 0 || progress.mains.size < total) return null
-    val at = progress.airTimes.lastOrNull()?.airedAt()?.toEpochMilliseconds() ?: return null
+    val at = progress.times.lastOrNull()?.releaseMillis ?: return null
     return at.takeIf { subscribed.subscribedAtMillis < it }
 }
 

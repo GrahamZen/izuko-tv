@@ -10,9 +10,8 @@
 package me.him188.ani.app.domain.episode
 
 import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
+import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
-import me.him188.ani.datasources.api.EpisodeSort
-import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -28,17 +27,20 @@ val AIRING_STALE_WINDOW: Duration = 30.days
  * 一部番按分集算出来的放送进度, 继续观看与订阅页的卡片、订阅下载共用一套判断.
  *
  * @property mains 正片, 按集序
- * @property airTimes 与 [mains] 一一对应的播出时刻; 日期未定的为 null
- * @property airedIndex 已播的最后一集在 [mains] 里的下标; 还没开播为 -1
+ * @property times 与 [mains] 一一对应的各集时刻 (见 [EpisodeTimeline]); 日期未定的为 null
+ * @property airedIndex 已播的最后一集在 [mains] 里的下标 (照首发, 见 [EpisodeTimes.releaseMillis]); 还没开播为 -1
  * @property watchedIndex 看过的最后一集在 [mains] 里的下标; 没看过为 -1
  */
 class AiringProgress(
     val mains: List<EpisodeCollectionInfo>,
-    val airTimes: List<EpisodeAirTime?>,
+    val times: List<EpisodeTimes?>,
     val airedIndex: Int,
     val watchedIndex: Int,
     private val now: Instant,
 ) {
+    /** 与 [mains] 一一对应的电视播出时刻; 日期未定的为 null */
+    val airTimes: List<EpisodeAirTime?> = times.map { it?.tvAir }
+
     /** 已播出还没看的集数 */
     val unwatched: Int get() = (airedIndex - watchedIndex).coerceAtLeast(0)
 
@@ -52,8 +54,8 @@ class AiringProgress(
     val isAiring: Boolean
         get() {
             if (airedIndex < 0) return false
-            val latest = airTimes[airedIndex] ?: return false
-            val sinceLatest = now - latest.instant
+            val latest = times[airedIndex] ?: return false
+            val sinceLatest = now - Instant.fromEpochMilliseconds(latest.releaseMillis)
             return when {
                 // 播完了: 最后一集刚播 (两周内) 还没看完的仍算 —— 这周播完的番照样是「有新集」
                 airedIndex == mains.lastIndex -> sinceLatest <= AIRING_JUST_COMPLETED_WINDOW && unwatched > 0
@@ -65,14 +67,15 @@ class AiringProgress(
 }
 
 /** 这部番的放送进度; 没有正片分集 (想看的番, 收藏列表只给条目) 时为 null. */
-fun SubjectCollectionInfo.airingProgress(now: Instant): AiringProgress? {
+fun SubjectCollectionInfo.airingProgress(now: Instant, hints: SubjectTimeHints = timeHints): AiringProgress? {
     val mains = episodes.filter { it.isMainStory() }.sortedBy { it.episodeInfo.sort }
     if (mains.isEmpty()) return null
-    val airTimes = mains.map { EpisodeCompletionContext.resolveEpisodeAirTime(it.episodeInfo.airDate, recurrence) }
+    val timeline = episodeTimeline(hints)
+    val times = mains.map { timeline[it.episodeInfo.episodeId] }
     return AiringProgress(
         mains = mains,
-        airTimes = airTimes,
-        airedIndex = airTimes.indexOfLast { it != null && now >= it.instant },
+        times = times,
+        airedIndex = times.indexOfLast { it?.isReleased(now) == true },
         watchedIndex = mains.indexOfLast {
             it.collectionType == UnifiedCollectionType.DONE || it.collectionType == UnifiedCollectionType.DROPPED
         },
@@ -80,8 +83,5 @@ fun SubjectCollectionInfo.airingProgress(now: Instant): AiringProgress? {
     )
 }
 
-/** 正片: 类型是本篇 (或没标类型) 且集号是普通的数字. */
-fun EpisodeCollectionInfo.isMainStory(): Boolean {
-    val type = episodeInfo.type
-    return (type == null || type == EpisodeType.MainStory) && episodeInfo.sort is EpisodeSort.Normal
-}
+/** 正片 (见 [EpisodeInfo.isMainStory]) */
+fun EpisodeCollectionInfo.isMainStory(): Boolean = episodeInfo.isMainStory()

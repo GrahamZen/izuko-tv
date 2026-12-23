@@ -16,3 +16,5 @@ import io.ktor.client.HttpClientConfig
  */
 actual fun HttpClientConfig<*>.engineHttp1Only() {
 }
+
+actual val engineHttp1OnlyTakesEffect: Boolean get() = false

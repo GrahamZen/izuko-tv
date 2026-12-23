@@ -55,8 +55,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.preference.TvCardFocusStyle
+import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
 
 /*
  * 海报墙: 探索 / 搜索 / 追番页的「海报 + 番名」卡片形态, 详情页的关联条目也是这种卡. 画面是原生 View (见 nativeview 包);
@@ -104,112 +107,101 @@ val TV_POSTER_WALL_BOTTOM_BLEED: Dp = 64.dp
 val TV_POSTER_WALL_END_MARGIN: Dp = 30.dp
 
 /**
- * 深色主题下海报墙页面的底色: Android TV 上 Apple TV App 的页面底色 (44, 44, 46) —— 它界面包里 `BackgroundWidget` 默认
+ * 电视与平板深色主题下海报墙页面的底色: Android TV 上 Apple TV App 的页面底色 (44, 44, 46) —— 它界面包里 `BackgroundWidget` 默认
  * 用的 `Color.Background`, 与 Apple 深色系统灰 Gray 5 同值. 不是纯黑; 网页版 tv.apple.com 深色的 #1F1F1F 在电视上跟纯黑
- * 分不出来.
+ * 分不出来. 手机是另一套 (iOS 系统色, 深色墙页的底跟外壳), 页面按所在设备取 ([LocalAniSurfacePalette], 见 [AniSurfacePalette]).
  */
-val TV_POSTER_WALL_BACKGROUND_DARK: Color = Color(0xFF2C2C2E)
+val TV_POSTER_WALL_BACKGROUND_DARK: Color = AniSurfacePalette.TvDarkPage
 
 /**
- * 浅色主题下海报墙页面的底色 (191, 196, 199): Apple TV App 关掉透明效果时浅色主题的实色页面底 (app.js 的
+ * 电视与平板浅色主题下海报墙页面的底色 (191, 196, 199): Apple TV App 关掉透明效果时浅色主题的实色页面底 (app.js 的
  * `AccessibilityReduceTransparencyBackground`), 同一张表里深色那一档正是 [TV_POSTER_WALL_BACKGROUND_DARK]. tvOS 平时的页面是半透明
  * 材质叠在画面上, 这是它的实色等价. 不用纯白或更浅的灰: 电视上大片亮底刺眼 (Android TV 设计指南: 除非必要不要用白底).
- * 浅色外壳的底色也是这一档, 值放在 [AniThemeDefaults.ShellBackgroundLight].
+ * 浅色外壳的底色也是这一档. 手机的浅色是另一套 (iOS 系统色), 页面按所在设备取 ([LocalAniSurfacePalette], 见 [AniSurfacePalette]).
  */
-val TV_POSTER_WALL_BACKGROUND_LIGHT: Color = AniThemeDefaults.ShellBackgroundLight
+val TV_POSTER_WALL_BACKGROUND_LIGHT: Color = AniSurfacePalette.TvLightPage
 
 /**
- * 海报墙卡片墙的底色: 深色主题铺 [TV_POSTER_WALL_BACKGROUND_DARK], 浅色主题铺 [TV_POSTER_WALL_BACKGROUND_LIGHT].
- * hero 态的底色与两者之间的过渡见 [TvPosterWallTone].
+ * 海报墙卡片墙的底色: 这一处的页面底 ([LocalAniSurfacePalette]: 电视与平板深色 [TV_POSTER_WALL_BACKGROUND_DARK]、浅色
+ * [TV_POSTER_WALL_BACKGROUND_LIGHT]; 手机浅色白、深色跟外壳). hero 态的底色与两者之间的过渡见 [TvPosterWallTone].
  */
 @Composable
-fun tvPosterWallBackground(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) TV_POSTER_WALL_BACKGROUND_DARK else TV_POSTER_WALL_BACKGROUND_LIGHT
+fun tvPosterWallBackground(): Color {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return LocalAniSurfacePalette.current.tones(dark).page ?: AniThemeDefaults.pageContentBackgroundColor
+}
 
 /**
  * 列表页 hero 的底色, 海报墙的 hero 态与探索页热门轮播共用: 深色是页面换海报墙配色之前的近黑底色 [default] ——
- * hero 图是按黑底羽化的; 浅色是海报墙那档浅灰 [TV_POSTER_WALL_BACKGROUND_LIGHT], 与卡片墙同色, 海报墙进出 hero 态整屏不换色 ——
+ * hero 图是按黑底羽化的; 浅色是卡片墙那档页面底 (同 [tvPosterWallBackground]), 海报墙进出 hero 态整屏不换色 ——
  * 浅灰压成近黑是几十倍的亮度跳变, 线性过渡拉多长都像闪一下 (tvOS、Plex、Jellyfin 的浅色主题里 hero 也都是浅底).
  */
 @Composable
 fun tvPosterWallHeroBackground(default: Color): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) default else TV_POSTER_WALL_BACKGROUND_LIGHT
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) default else LocalAniSurfacePalette.current.light.page ?: default
 
 /*
- * 深色海报墙页面上比底色亮的几档灰, 取自 Android TV 版 Apple TV App 的深色主题 (app.js 的 SystemGray 表; 按钮 / 卡片底板
- * 未聚焦是"白 10%"叠在页面底上, 聚焦加到 20%). 页面上的块一律从底色往上亮, 不出现比底色更黑的.
+ * 电视与平板深色海报墙页面上比底色亮的几档灰, 取自 Android TV 版 Apple TV App 的深色主题 (app.js 的 SystemGray 表; 按钮 / 卡片底板
+ * 未聚焦是"白 10%"叠在页面底上, 聚焦加到 20%). 页面上的块一律从底色往上亮, 不出现比底色更黑的. 值在 [AniSurfacePalette.Tv].
  */
 /** SystemGray4 (58, 58, 60). */
-val TV_POSTER_WALL_GRAY4: Color = Color(0xFF3A3A3C)
+val TV_POSTER_WALL_GRAY4: Color = AniSurfacePalette.Tv.dark.platter
 
 /** 白 10% 叠在 [TV_POSTER_WALL_BACKGROUND_DARK] 上: Apple 按钮 / 卡片底板未聚焦的那一档. */
-val TV_POSTER_WALL_PLATTER: Color = Color(0xFF414143)
+val TV_POSTER_WALL_PLATTER: Color = AniSurfacePalette.Tv.dark.raised
 
 /** SystemGray3 (72, 72, 74). */
-val TV_POSTER_WALL_GRAY3: Color = Color(0xFF48484A)
+val TV_POSTER_WALL_GRAY3: Color = AniSurfacePalette.Tv.dark.pressed
 
 /** 白 20% 叠在 [TV_POSTER_WALL_BACKGROUND_DARK] 上: Apple 底板聚焦那一档. */
-val TV_POSTER_WALL_PLATTER_HIGH: Color = Color(0xFF565658)
+val TV_POSTER_WALL_PLATTER_HIGH: Color = AniSurfacePalette.Tv.dark.sunken
 
 /*
- * 浅色海报墙页面上的几档, 都是白 / 黑按比例叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上 (Apple TV App 浅色表里按钮底板是"白 20%"叠在页面底上):
- * 底板这几档从底色往白走, 同深色那套从底色往上亮. 聚焦时换上的两档见 [tvPosterWallColorScheme].
+ * 电视与平板浅色海报墙页面上的几档, 都是白 / 黑按比例叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上 (Apple TV App 浅色表里按钮底板是"白 20%"叠在页面底上):
+ * 底板这几档从底色往白走, 同深色那套从底色往上亮. 聚焦时换上的两档见 [tvPosterWallColorScheme]. 值在 [AniSurfacePalette.Tv];
+ * 手机那套见 [AniSurfacePalette.Phone], 页面按所在设备取 ([LocalAniSurfacePalette]).
  */
 /** 白 10% 叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上. */
-val TV_POSTER_WALL_PLATTER_LIGHT: Color = Color(0xFFC5CACD)
+val TV_POSTER_WALL_PLATTER_LIGHT: Color = AniSurfacePalette.Tv.light.platter
 
 /** 白 20% 叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上: Apple 浅色按钮底板. */
-val TV_POSTER_WALL_GRAY6_LIGHT: Color = Color(0xFFCCD0D2)
-
-/** 白 5% 叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上: 聚焦时换上的底 (surfaceContainerHigh), 只比页面亮一丝. */
-private val TV_POSTER_WALL_FOCUS_LIGHT: Color = Color(0xFFC2C7CA)
-
-/** 黑 3% 叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上 (surfaceContainerHighest). */
-private val TV_POSTER_WALL_SUNKEN_LIGHT: Color = Color(0xFFB9BEC1)
+val TV_POSTER_WALL_GRAY6_LIGHT: Color = AniSurfacePalette.Tv.light.raised
 
 /** 浅色次要文字: Apple 浅色表的 LabelSecondary (黑 60%) 叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上的实色. */
 val TV_POSTER_WALL_SECONDARY_LABEL_LIGHT: Color = Color(0xFF4C4E50)
 
 /**
- * 海报墙页面的配色: 把 Material 的各档底色 (background / surface / surfaceContainer* / surfaceVariant) 换成上面那几档灰 —— 默认深色
- * 主题里这些是近黑, 搜索框、扫码面板、卡片底、菜单与弹窗铺在深灰页面上就是一块块黑的; 浅色同理换成 Apple 浅色那几档.
- * 主题色 (聚焦时的主色等) 不动; 浅色的文字色照 Apple 浅色表: 正文纯黑 (LabelPrimary), 次要文字黑 60% (LabelSecondary).
+ * 海报墙页面的配色: 把 Material 的各档底色 (background / surface / surfaceContainer* / surfaceVariant / surfaceBright) 换成 [palette]
+ * 那几档 (按 [base] 的深浅取一组; 电视与平板 [AniSurfacePalette.Tv], 手机 [AniSurfacePalette.Phone]) —— 默认深色主题里这些是近黑,
+ * 搜索框、扫码面板、卡片底、菜单与弹窗铺在深灰页面上就是一块块黑的; 浅色的 Material 那套偏紫. 页面底没给 (手机深色) 时照 [base] 的页面底
+ * (surfaceContainerLowest, 同外壳). 主题色 (聚焦时的主色等) 不动; 浅色的文字色照 Apple 浅色表: 正文纯黑 (LabelPrimary), 次要文字黑 60% (LabelSecondary).
  *
- * 浅色的 surfaceContainerHigh 只比页面亮一丝、surfaceContainerHighest 比页面暗一丝: High 是搜索候选行聚焦时换上的底色, 焦点态层
+ * 电视与平板浅色的 surfaceContainerHigh 只比页面亮一丝、surfaceContainerHighest 比页面暗一丝: High 是搜索候选行聚焦时换上的底色, 焦点态层
  * (浅色下是一层深色) 叠上去整体仍比页面暗, 与底色变化同向; 聚焦底明显比周围亮的话, 就成了先变亮、焦点态层晚约 0.1 秒再压暗,
  * 每挪一次焦点新旧两块都闪一下.
  */
-fun tvPosterWallColorScheme(base: ColorScheme): ColorScheme =
-    if (base.surface.luminance() >= 0.5f) {
-        base.copy(
-            background = TV_POSTER_WALL_BACKGROUND_LIGHT,
-            surface = TV_POSTER_WALL_BACKGROUND_LIGHT,
-            surfaceDim = TV_POSTER_WALL_BACKGROUND_LIGHT,
-            surfaceContainerLowest = TV_POSTER_WALL_BACKGROUND_LIGHT,
-            surfaceContainerLow = TV_POSTER_WALL_PLATTER_LIGHT,
-            surfaceContainer = TV_POSTER_WALL_GRAY6_LIGHT,
-            surfaceContainerHigh = TV_POSTER_WALL_FOCUS_LIGHT,
-            surfaceContainerHighest = TV_POSTER_WALL_SUNKEN_LIGHT,
-            surfaceBright = TV_POSTER_WALL_GRAY6_LIGHT,
-            surfaceVariant = TV_POSTER_WALL_PLATTER_LIGHT,
-            onBackground = Color.Black,
-            onSurface = Color.Black,
-            onSurfaceVariant = TV_POSTER_WALL_SECONDARY_LABEL_LIGHT,
-        )
+fun tvPosterWallColorScheme(base: ColorScheme, palette: AniSurfacePalette = AniSurfacePalette.Tv): ColorScheme {
+    val light = base.surface.luminance() >= 0.5f
+    val tones = palette.tones(dark = !light)
+    val page = tones.page ?: base.surfaceContainerLowest
+    val scheme = base.copy(
+        background = page,
+        surface = page,
+        surfaceDim = page,
+        surfaceContainerLowest = page,
+        surfaceContainerLow = tones.platter,
+        surfaceContainer = tones.raised,
+        surfaceContainerHigh = tones.pressed,
+        surfaceContainerHighest = tones.sunken,
+        surfaceBright = tones.bright,
+        surfaceVariant = tones.platter,
+    )
+    return if (light) {
+        scheme.copy(onBackground = Color.Black, onSurface = Color.Black, onSurfaceVariant = TV_POSTER_WALL_SECONDARY_LABEL_LIGHT)
     } else {
-        base.copy(
-            background = TV_POSTER_WALL_BACKGROUND_DARK,
-            surface = TV_POSTER_WALL_BACKGROUND_DARK,
-            surfaceDim = TV_POSTER_WALL_BACKGROUND_DARK,
-            surfaceContainerLowest = TV_POSTER_WALL_BACKGROUND_DARK,
-            surfaceContainerLow = TV_POSTER_WALL_GRAY4,
-            surfaceContainer = TV_POSTER_WALL_PLATTER,
-            surfaceContainerHigh = TV_POSTER_WALL_GRAY3,
-            surfaceContainerHighest = TV_POSTER_WALL_PLATTER_HIGH,
-            surfaceBright = TV_POSTER_WALL_GRAY3,
-            surfaceVariant = TV_POSTER_WALL_GRAY4,
-        )
+        scheme
     }
+}
 
 /**
  * [TvPosterWallTheme] 换配色之前的配色 (应用主题本身的配色): 搜索页 hero 态的底色取它的 background (见 [TvPosterWallTone]).
@@ -224,13 +216,14 @@ val LocalTvPosterWallBaseColorScheme: ProvidableCompositionLocal<ColorScheme?> =
 val LocalTvPosterWallTheme: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
 
 /**
- * 海报墙页面 (探索 / 搜索 / 追番) 换上 [tvPosterWallColorScheme]. 配色对象按底色方案记住, 不每次重组都换新实例 —— 配色是静态的
- * CompositionLocal, 换实例会让整页重组.
+ * 海报墙页面 (探索 / 搜索 / 追番) 换上 [tvPosterWallColorScheme] (那几档按所在设备取, 见 [LocalAniSurfacePalette]). 配色对象按底色方案记住,
+ * 不每次重组都换新实例 —— 配色是静态的 CompositionLocal, 换实例会让整页重组.
  */
 @Composable
 fun TvPosterWallTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
-    val scheme = remember(base) { tvPosterWallColorScheme(base) }
+    val palette = LocalAniSurfacePalette.current
+    val scheme = remember(base, palette) { tvPosterWallColorScheme(base, palette) }
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
             LocalTvPosterWallTheme provides true,
@@ -241,26 +234,25 @@ fun TvPosterWallTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * 电视端所有页面的整屏底色: 浅色主题下把页面底那几档 (background / surface / surfaceContainerLowest) 换成海报墙那档浅灰
- * [TV_POSTER_WALL_BACKGROUND_LIGHT] —— Material 浅色的页面底近白, 设置、缓存这些页面压在主壳的浅灰上就是一块块白的. 只换页面底,
- * 底板、弹窗、菜单与文字色仍是应用主题的; 深色原样.
+ * 电视端所有页面的整屏底色: 浅色主题下把页面底那几档 (background / surface / surfaceContainerLowest) 换成浅色页面底 ([palette] 的浅色 page:
+ * 电视与平板是海报墙那档浅灰 [TV_POSTER_WALL_BACKGROUND_LIGHT]) —— Material 浅色的页面底近白, 设置、缓存这些页面压在主壳的浅灰上就是一块块白的.
+ * 只换页面底, 底板、弹窗、菜单与文字色仍是应用主题的; 深色原样.
  */
-fun tvPageBackgroundColorScheme(base: ColorScheme): ColorScheme =
-    if (base.surface.luminance() >= 0.5f) {
-        base.copy(
-            background = TV_POSTER_WALL_BACKGROUND_LIGHT,
-            surface = TV_POSTER_WALL_BACKGROUND_LIGHT,
-            surfaceContainerLowest = TV_POSTER_WALL_BACKGROUND_LIGHT,
-        )
+fun tvPageBackgroundColorScheme(base: ColorScheme, palette: AniSurfacePalette = AniSurfacePalette.Tv): ColorScheme {
+    val page = palette.light.page
+    return if (base.surface.luminance() >= 0.5f && page != null) {
+        base.copy(background = page, surface = page, surfaceContainerLowest = page)
     } else {
         base
     }
+}
 
 /** 换上 [tvPageBackgroundColorScheme], 套在电视端所有页面外面 (见 InstallFormFactorUi). 配色对象按底色方案记住, 同 [TvPosterWallTheme]. */
 @Composable
 fun TvPageBackgroundTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
-    val scheme = remember(base) { tvPageBackgroundColorScheme(base) }
+    val palette = LocalAniSurfacePalette.current
+    val scheme = remember(base, palette) { tvPageBackgroundColorScheme(base, palette) }
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
@@ -573,10 +565,10 @@ internal class TvGlassColors(
 internal fun tvGlassColors(): TvGlassColors =
     if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) TV_GLASS_COLORS_DARK else TV_GLASS_COLORS_LIGHT
 
-/** 顶栏控件的玻璃底 (见 [TvGlassColors]). 只管常态: 聚焦时各控件自己换成 [TvGlassColors.focusedPlatter]. */
+/** 顶栏控件的玻璃底 (见 [TvGlassColors]). 只管常态: 聚焦时各控件自己换成 [TvGlassColors.focusedPlatter]. 卡片从它底下滚过, 长按它不抬起底下的卡 (iPad). */
 internal fun Modifier.tvGlassBackground(shape: Shape): Modifier = composed {
     val colors = tvGlassColors()
-    background(colors.fill, shape).border(TV_GLASS_EDGE_WIDTH, colors.edge, shape)
+    background(colors.fill, shape).border(TV_GLASS_EDGE_WIDTH, colors.edge, shape).cardMenuOccluder()
 }
 
 /**

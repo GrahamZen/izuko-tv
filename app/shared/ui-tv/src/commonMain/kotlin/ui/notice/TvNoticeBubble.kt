@@ -69,8 +69,7 @@ import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY4
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY6_LIGHT
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvAmbientMarquee
 import me.him188.ani.app.ui.foundation.tvLongPressKey
@@ -291,7 +290,7 @@ private enum class TvNoticeBubbleFocus : TvFocusKey { Banner }
 @Composable
 private fun TvNoticeBanner(bubble: TvNoticeBubble, modifier: Modifier) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val background = (if (dark) TV_POSTER_WALL_GRAY4 else TV_POSTER_WALL_GRAY6_LIGHT).copy(alpha = TV_NOTICE_BANNER_ALPHA)
+    val background = LocalAniSurfacePalette.current.tones(dark).let { if (dark) it.platter else it.raised }.copy(alpha = TV_NOTICE_BANNER_ALPHA)
     val content = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
     val secondary = if (dark) TV_NOTICE_BANNER_SECONDARY_DARK else MaterialTheme.colorScheme.onSurfaceVariant
     val shape = RoundedCornerShape(TV_NOTICE_BANNER_CORNER)

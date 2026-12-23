@@ -52,7 +52,7 @@ class NeedsTest {
     private fun looks(input: RuleInput, at: Long = now) = needsOf(input, at).filter { it.key is NeedKey.Look }
 
     @Test
-    fun `A20 J3_1 hourly from air until a day after the expected time then daily`() {
+    fun `A20 J3_1 hourly from air until a day after the expected time then every 6 hours for three days then daily`() {
         val air = airOf(2)
         val expected = air + day // BT 出厂等 1 天
         fun pointAt(at: Long): Long? {
@@ -63,10 +63,36 @@ class NeedsTest {
         assertEquals(air + offset + 5 * hour, pointAt(air + offset + 5 * hour + 10 * 60_000))
         // 预计更新时刻后一天以内照旧每小时
         assertEquals(expected + offset + 20 * hour, pointAt(expected + offset + 20 * hour + 60_000))
+        // 再往后三天每 6 小时一次
+        val sparse = expected + offset + day
+        assertEquals(sparse, pointAt(sparse + 5 * hour))
+        assertEquals(sparse + 6 * hour, pointAt(sparse + 6 * hour))
+        assertEquals(sparse + 66 * hour, pointAt(sparse + 71 * hour))
         // 之后每天一次
-        val daily = expected + offset + day
-        assertEquals(daily, pointAt(daily + 5 * hour))
+        val daily = sparse + 3 * day
+        assertEquals(daily, pointAt(daily + 23 * hour))
         assertEquals(daily + day, pointAt(daily + day + hour))
+    }
+
+    @Test
+    fun `A20 J3_1 the next look is the first point of the timetable after now`() {
+        val air = airOf(2)
+        val offset = 15 * 60_000L
+        // 从比播出早 90 分钟起看: 按小时的点跟那一段的终点不对齐
+        for (from in listOf(air, air - 90 * 60_000L)) {
+            val points = generateSequence(LookTimes.pointAfter(from, air, day, offset, from - hour)) {
+                LookTimes.pointAfter(from, air, day, offset, it)
+            }.takeWhile { it <= air + 8 * day }.toList()
+            assertEquals(from + offset, points.first())
+            points.zipWithNext { a, b ->
+                assertEquals(a, LookTimes.pointAtOrBefore(from, air, day, offset, a))
+                assertEquals(a, LookTimes.pointAtOrBefore(from, air, day, offset, b - 1))
+                assertEquals(b, LookTimes.pointAfter(from, air, day, offset, b - 1))
+            }
+            val hourlyUntil = air + 2 * day + offset
+            val later = points.filter { it > hourlyUntil }
+            assertEquals((1..12).map { hourlyUntil + it * 6 * hour } + listOf(4, 5).map { hourlyUntil + it * day }, later.filter { it <= hourlyUntil + 5 * day })
+        }
     }
 
     @Test

@@ -17,12 +17,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.him188.ani.app.data.repository.player.LeadingTrailingSyncGate
+import me.him188.ani.app.domain.subscription.SyncedSubscriptions
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
@@ -31,6 +33,10 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+
+/** 这台设备上订着、开着自动下载的那几部 (电视回来的那份用: 记在 [TvSyncPeer.downloading], 在手机上取消它们时写清楚电视上会怎样) */
+internal fun SyncedSubscriptions.downloadingSubjects(): Set<Int> =
+    subjects.filter { it.subscribed && it.downloading }.mapTo(HashSet()) { it.subjectId }
 
 /** 手机这边同步到哪一步了 (「电视」面板里那一行) */
 sealed interface TvSyncStatus {
@@ -74,10 +80,11 @@ enum class TvSyncFailure {
  * 连上电视时同步观看数据 (docs/contributing/code/tv-remote.md「连上电视时同步」), 手机这一头:
  * - 有了一台连着的电视 (启动时读出的、扫码连上的、换到的、换了 IP 找回来的) 就同步一次, 连不上 / 出错时还连着这台就隔一会儿再试;
  *   「电视」面板里点「同步」马上来一次;
- * - 连着 (上一次同步成了) 时两边有了新的播放记录也同步: 本机的变了 ([TvSyncEvents], 播放记录仓库的 `onDirtyChanged`),
+ * - 连着 (上一次同步成了) 时两边有了新的播放记录、或订阅变了也同步: 本机的变了 ([TvSyncEvents], 播放记录仓库的 `onDirtyChanged`;
+ *   订阅与本机记的看过是 [TvSyncStore.subscriptions] 的 `changes`),
  *   或手机读电视状态时看到电视的变了 (`api/notice` 的 `historyAt` 比上次同步时电视给的 [TvSyncResponse.marker] 新);
  *   照上游的播放记录同步, 隔 [EVENT_COOLDOWN] 合成一次 ([LeadingTrailingSyncGate]), 不刷「正在同步」那一行。
- * 每次只发本机上次发给这台电视之后变过的、只要电视上次给的时间点之后变过的 (跟每台电视同步到哪记在 [TvSyncPeer])。
+ * 播放记录每次只发本机上次发给这台电视之后变过的、只要电视上次给的时间点之后变过的 (跟每台电视同步到哪记在 [TvSyncPeer]); 订阅量小, 每次都是全部。
  * 同一时刻只有一次在跑。数据怎么读写在 [TvSyncStore], 合并规则在 TvSyncData。
  */
 class TvRemoteSync(
@@ -97,7 +104,7 @@ class TvRemoteSync(
     /** 上次同步时各台电视给的 [TvSyncResponse.marker] (控制台地址 → 电视的钟): 读电视状态时比它看电视有没有新的记录 */
     private val markers = MutableStateFlow<Map<String, Long>>(emptyMap())
 
-    /** 有了新的播放记录: 隔 [EVENT_COOLDOWN] 合成一次 (同上游的播放记录同步) */
+    /** 有了新的播放记录、订阅变了: 隔 [EVENT_COOLDOWN] 合成一次 (同上游的播放记录同步) */
     private val events = LeadingTrailingSyncGate(scope, EVENT_COOLDOWN, "TvRemoteSyncEvents") { syncOnEvent() }
 
     init {
@@ -122,6 +129,11 @@ class TvRemoteSync(
         }
         scope.launch {
             TvSyncEvents.historyChanged.collect { if (_status.value is TvSyncStatus.Done) events.request() }
+        }
+        scope.launch {
+            // 第一次同步成了才开始看 (没连过电视时不去读订阅): 那一次已经发过全部, 合进来的也已经写好
+            _status.first { it is TvSyncStatus.Done }
+            store().subscriptions.changes.collect { if (_status.value is TvSyncStatus.Done) events.request() }
         }
         scope.launch {
             link.polledAppStates.collect { state ->
@@ -184,12 +196,15 @@ class TvRemoteSync(
         val sentAt = store.now()
         val history = store.changedHistory(peer?.up)
         val collections = store.readCollections()
+        // 一时读不出来为 null: 这次不同步订阅, 别的照常
+        val subscriptions = store.subscriptions.read()
         val request = TvSyncRequest(
             identity,
             history,
             since = peer?.down,
             tvProfileId = peer?.tvProfileId.takeIf { peer?.down != null },
             collections = collections,
+            subscriptions = subscriptions,
         )
         val (code, body) = console.postForStatus(
             TV_SYNC_PATH,
@@ -224,12 +239,23 @@ class TvRemoteSync(
         }
         val gotHistory = store.mergeHistory(response.history).size
         val gotCollections = response.collections?.let { store.mergeCollections(it) } ?: 0
-        store.setPeer(root, TvSyncPeer(response.tvProfileId, down = response.cursor, up = sentAt - TV_SYNC_CURSOR_OVERLAP_MILLIS))
+        // 没回订阅的: 电视上的 Izuko 不同步订阅 (旧版本), 或它这次没合成
+        response.subscriptions?.let { store.subscriptions.merge(it) }
+        store.setPeer(
+            root,
+            TvSyncPeer(
+                response.tvProfileId,
+                down = response.cursor,
+                up = sentAt - TV_SYNC_CURSOR_OVERLAP_MILLIS,
+                downloading = response.subscriptions?.downloadingSubjects() ?: peer?.downloading.orEmpty(),
+            ),
+        )
         markers.update { it + (root to response.marker) }
         logger.info {
             "TV sync with ${console.host} done (${if (peer?.down == null) "full" else "incremental"}): " +
-                    "sent ${history.size} records + ${collections?.size ?: 0} collections, TV took ${response.received}, " +
-                    "got back ${response.history.size} records + ${response.collections?.size ?: 0} collections, " +
+                    "sent ${history.size} records + ${collections?.size ?: 0} collections + ${subscriptions?.subjects?.size ?: "no"} subscriptions, " +
+                    "TV took ${response.received}, got back ${response.history.size} records + ${response.collections?.size ?: 0} collections + " +
+                    "${response.subscriptions?.subjects?.size ?: "no"} subscriptions, " +
                     "merged $gotHistory records + $gotCollections collections"
         }
         return TvSyncStatus.Done(currentTimeMillis())

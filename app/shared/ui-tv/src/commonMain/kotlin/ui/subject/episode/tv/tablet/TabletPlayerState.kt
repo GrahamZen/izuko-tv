@@ -186,6 +186,11 @@ internal class TabletPlayerState(
         panels = panels.filter { it != TabletSidePanel.THREAD } + TabletSidePanel.THREAD
     }
 
+    /** 开着的那一楼重拉到了新的 (回复之后, 见 TabletThreadRefreshEffect): 是同一楼才换. */
+    fun refreshThread(comment: UIComment) {
+        if (thread?.stableId == comment.stableId) thread = comment
+    }
+
     /** 从数据源推进手动查找 (分栏叠在右栏的数据源上面; 全屏时抽屉换成它, ← 换回数据源). */
     fun openManualSearch() {
         if (fullScreen) {

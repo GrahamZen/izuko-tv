@@ -16,11 +16,13 @@ import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.app.data.network.SeriesNode
 import me.him188.ani.app.domain.episode.AiringProgress
-import me.him188.ani.app.domain.episode.EpisodeAirTime
 import me.him188.ani.app.domain.episode.EpisodeCompletionContext
+import me.him188.ani.app.domain.episode.EpisodeTimes
+import me.him188.ani.app.domain.episode.SubjectTimeHints
+import me.him188.ani.app.domain.episode.airedAt
 import me.him188.ani.app.domain.episode.airingProgress
+import me.him188.ani.app.domain.episode.timeHints
 import me.him188.ani.datasources.api.toLocalDateOrNull
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 /** 一部作品播到哪 (产品设计「概念」的播到哪, T2) */
@@ -57,7 +59,7 @@ fun SeriesNode.estimateAiring(today: LocalDate): AiringState =
 data class SubjectAiring(val state: AiringState, val total: Int? = null, val aired: Int = 0, val nextSort: String? = null)
 
 /**
- * 条目播到哪: 有写了播出时刻的正片分集照分集 (一集都没播是未开播, 都播了是完结; 哪几集播了见 [subscriptionAiredIndex]); 没有正片分集
+ * 条目播到哪: 有写了播出时刻的正片分集照分集 (一集都没播是未开播, 都播了是完结; 播了没有照首发, 见 [subscriptionProgress]); 没有正片分集
  * (收藏列表只给在看、搁置的补分集, 别的没打开过详情页的没有) 或正片都没写日期的照条目信息推算 ([estimateAiring]): 首播日期还没到的、
  * 没写的 (公布了还没定档的续作) 都是未开播.
  */
@@ -80,30 +82,21 @@ fun SubjectCollectionInfo.airing(now: Instant, today: LocalDate): SubjectAiring 
 }
 
 /**
- * 订阅里算播到第几集 (正片的下标, 一集都没播为 -1): 有播出时刻的照时刻; 只知道日期的 (没有每周播出时刻, 记的是日本时间那天 0 点) 过了那一天才算播出,
- * 同下载范围 ([subscribedEpisodesOf]): 当天的深夜档多半还没播, 最后一集当天订阅时这部作品还没完结.
+ * 照电视播出算到第几集 (正片的下标, 一集都没播为 -1, 见 [EpisodeTimes.airedAtMillis]): 引擎里照电视算的几条 (在盯的是哪一批、断更) 用;
+ * 界面写的播到第几集照首发 ([AiringProgress.airedIndex])
  */
-internal fun AiringProgress.subscriptionAiredIndex(now: Instant): Int = airTimes.indexOfLast { it != null && now >= it.airedAt() }
+internal fun AiringProgress.subscriptionAiredIndex(now: Instant): Int = times.indexOfLast { it != null && now.toEpochMilliseconds() >= it.airedAtMillis }
 
 /**
- * 订阅里的放送进度: 同 [airingProgress], 播到第几集 ([AiringProgress.airedIndex]) 照订阅的算法 ([subscriptionAiredIndex]: 只知道日期的集那天结束才算播出).
- * 订阅的界面 (卡片、订阅详情、下载管理、播放键) 读它, 跟引擎一个算法; 没有正片分集为 null
+ * 订阅里的放送进度与各正片的时刻: 同 [airingProgress]; 只有一集正片 (剧场版、单集) 而它没写日期、条目写了首播日期的, 这一集照首播日期 (只知道日期: 日本时间那天,
+ * 那天过完算播出, 见 [airedAt]). 订阅里凡是看播到第几集 (卡片、订阅详情、下载管理、播放键)、看各集时刻的 (查与补查的时刻、J2.5 打开下载以后播出的) 都照它.
+ * 没有正片分集为 null
  */
-fun SubjectCollectionInfo.subscriptionProgress(now: Instant): AiringProgress? =
-    subscriptionAiringProgress(now)?.let { AiringProgress(it.mains, it.airTimes, it.subscriptionAiredIndex(now), it.watchedIndex, now) }
-
-/**
- * 订阅里各正片的播出时刻: 同 [airingProgress]; 只有一集正片 (剧场版、单集) 而它没写日期、条目写了首播日期的, 这一集照首播日期 (只知道日期: 日本时间那天,
- * 那天过完算播出, 见 [airedAt]). 订阅里凡是看各集播出时刻的 (播到哪、查与补查的时刻、J2.5 打开下载以后播出的) 都照它.
- */
-internal fun SubjectCollectionInfo.subscriptionAiringProgress(now: Instant): AiringProgress? {
-    val progress = airingProgress(now) ?: return null
-    if (progress.mains.size != 1 || progress.airTimes.firstOrNull() != null) return progress
+fun SubjectCollectionInfo.subscriptionProgress(now: Instant, hints: SubjectTimeHints = timeHints): AiringProgress? {
+    val progress = airingProgress(now, hints) ?: return null
+    if (progress.mains.size != 1 || progress.times.firstOrNull() != null) return progress
     @Suppress("DEPRECATION")
     val premiere = EpisodeCompletionContext.resolveEpisodeAirTime(subjectInfo.airDate, recurrence = null) ?: return progress
-    val airTimes = listOf(premiere)
-    return AiringProgress(progress.mains, airTimes, airTimes.indexOfLast { now >= it.instant }, progress.watchedIndex, now)
+    val times = listOf(EpisodeTimes(premiere, hints.streamLead))
+    return AiringProgress(progress.mains, times, times.indexOfLast { it.isReleased(now) }, progress.watchedIndex, now)
 }
-
-/** 这一集从哪一刻起算播出了: 有播出时刻的就是那一刻, 只知道日期的是日本时间那天结束 (订阅里「已播出 N 小时」也从它算) */
-fun EpisodeAirTime.airedAt(): Instant = if (exact) instant else instant + 1.days

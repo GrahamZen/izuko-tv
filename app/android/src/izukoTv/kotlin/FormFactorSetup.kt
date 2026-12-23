@@ -13,7 +13,6 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
@@ -34,7 +33,6 @@ import me.him188.ani.app.ui.foundation.PreloadStringResourcesWhenIdle
 import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
 import me.him188.ani.app.ui.main.TvStartupLogo
 import me.him188.ani.app.ui.main.TvStartupLogoHost
-import me.him188.ani.app.ui.main.tvStartupLogoColors
 import me.him188.ani.app.ui.notice.attachSystemNoticeIntents
 import me.him188.ani.app.ui.onboarding.TvOnboardingGate
 import me.him188.ani.app.ui.remote.TvRemoteControl
@@ -67,10 +65,6 @@ internal fun formFactorAutoUiScaleEligible(context: Context): Boolean {
 @Composable
 internal fun InstallFormFactorUi(aniNavigator: AniNavigator, content: @Composable () -> Unit) =
     TvPageBackgroundTheme {
-        // 启动页的颜色抄一份, 下次冷启动主题读出来之前的占位用 (见 FormFactorStartupPlaceholder)
-        val context = LocalContext.current
-        val logoColors = tvStartupLogoColors()
-        LaunchedEffect(logoColors) { TvStartupLogoPaletteMirror.write(context, logoColors) }
         PreloadStringResourcesWhenIdle()
         InstallTvPageVariants(aniNavigator, content)
     }

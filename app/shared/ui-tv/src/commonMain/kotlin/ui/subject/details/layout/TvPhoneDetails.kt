@@ -40,11 +40,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Feedback
-import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -100,8 +97,10 @@ import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.app.data.models.subject.Tag
 import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.effects.DarkStatusBarAppearance
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.tv.TV_FULLSCREEN_BACKDROP_DIM_ALPHA
@@ -127,9 +126,6 @@ import me.him188.ani.app.ui.subject.details.sections.groupThousands
 import me.him188.ani.app.ui.subject.details.state.rememberTmdbAiringLabelState
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsState
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsUiState
-import me.him188.ani.app.ui.subject.details.state.rememberTmdbSubjectProgressState
-import me.him188.ani.app.ui.subject.episode.tv.remote.rememberTvRemotePlayLabel
-import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
 import me.him188.ani.app.ui.subject.renderSubjectSeason
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import me.him188.ani.app.ui.main.touchPhoneTopInsets
@@ -236,12 +232,16 @@ internal fun TvPhoneDetailsHeader(
             }
             // 播放键的文字 (继续观看第几话) 与收藏状态要等条目数据: 之前占着位置不画 (不先显示「未知」或别的收藏状态)
             val actionsAlpha = if (uiState.isPlaceholder) 0f else 1f
-            TvPhonePlayButton(
+            TouchDetailsPlayButton(
                 state,
                 uiState,
                 onPlay,
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth()
-                    .graphicsLayer { alpha = actionsAlpha },
+                    .graphicsLayer { alpha = actionsAlpha }
+                    .height(TV_PHONE_DETAILS_BUTTON_HEIGHT),
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                iconSize = 22.dp,
+                contentPadding = ButtonDefaults.ContentPadding,
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).graphicsLayer { alpha = actionsAlpha }) {
                 TvPhoneCollectAction(state, info, uiState, selfInfo, onClickLogin, Modifier.weight(1f))
@@ -264,7 +264,10 @@ internal fun TvPhoneDetailsHeader(
  */
 @Composable
 internal fun TvPhoneDetailsPlaceholder(info: SubjectInfo?, spinner: Boolean, retrying: String?) {
-    if (info != null) TvPhoneDetailsBackdrop(info, scrolled = { 0f }, onCoverImageSuccess = {})
+    if (info != null) {
+        DarkStatusBarAppearance()
+        TvPhoneDetailsBackdrop(info, scrolled = { 0f }, onCoverImageSuccess = {})
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val coverHeight = maxWidth / COVER_WIDTH_TO_HEIGHT_RATIO
         Column(
@@ -373,23 +376,27 @@ internal fun TvPhoneDetailsBackdrop(
 /** 标题 (两行以内) 与另一个名字, 居中。 */
 @Composable
 private fun TvPhoneDetailsTitle(info: SubjectInfo) {
-    Text(
-        info.tvTitle(),
-        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 34.sp),
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
-    info.tvSecondaryName()?.let {
+    AniSelectionContainer {
         Text(
-            it,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            info.tvTitle(),
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 34.sp),
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    info.tvSecondaryName()?.let {
+        AniSelectionContainer {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -434,52 +441,6 @@ private fun TvPhoneDetailsRatingLine(info: SubjectInfo, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
     )
-}
-
-/** 主按钮: 播放 (正文色实底, 分集还没出来时转圈等着, 一集都没有时弹说明), 文字是「开始观看 / 继续观看第几话」, 那一集看到一半时补上看到哪。 */
-@Composable
-internal fun TvPhonePlayButton(
-    state: SubjectDetailsState,
-    uiState: SubjectDetailsUiState,
-    onPlay: (episodeId: Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val contentColor = MaterialTheme.colorScheme.onSurface
-    // 连载信息按 TMDB 改成已开播时按钮文字跟着改 (见 rememberTmdbAiringLabelState); 要播哪一集不变
-    val progressState = state.rememberTmdbSubjectProgressState(uiState)
-    val playGate = rememberTvPlayEpisodesGate(
-        state,
-        loaded = !uiState.isPlaceholder,
-        hasEpisodes = uiState.episodeListUiState.allEpisodes.isNotEmpty(),
-        episodeIdToPlay = progressState.episodeIdToPlay,
-        onPlay = onPlay,
-    )
-    val strings = rememberSubjectStatusStrings()
-    // 这一集看到一半: 字补上看到哪、底色铺一截 (见 TvPlayButtonResume)
-    val resume = rememberTvPlayResume(progressState.episodeIdToPlay)
-    // 开着「播放到电视」: 写明在电视上播哪一集, 不写本机看到哪 (见 rememberTvRemotePlayLabel)
-    val onTv = rememberTvRemotePlayLabel(progressState.episodeIdToPlay, uiState.episodeListUiState.allEpisodes)
-    Button(
-        onClick = playGate::press,
-        modifier = modifier.height(TV_PHONE_DETAILS_BUTTON_HEIGHT).tvPlayResumeBackground(resume.takeIf { onTv == null }, contentColor),
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.surface),
-    ) {
-        if (playGate.waiting) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-        } else {
-            Icon(if (onTv != null) Icons.Rounded.CastConnected else Icons.Rounded.PlayArrow, contentDescription = null, Modifier.size(22.dp))
-        }
-        Text(
-            onTv ?: tvPlayButtonText(progressState, uiState, strings, resume),
-            Modifier.padding(start = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-    }
-    playGate.dialog?.let { outcome ->
-        TvSubjectNoEpisodesDialog(fetchFailed = outcome == TvPlayEpisodesOutcome.FETCH_FAILED, onDismiss = playGate::dismissDialog)
-    }
 }
 
 /**
@@ -606,7 +567,7 @@ private fun TvPhoneActionBox(
 
 /**
  * 简介: 收着时三行, 末尾主题色的「展开」(放不下时在它前面截断加省略号); 点了原地展开成全文, 后面跟 [extra] (别名、放送日期与话数),
- * 末尾「收起」, 再点收回三行。
+ * 末尾「收起」, 再点收回三行。长按选中、复制 (不带「展开」「收起」, 见 [TvSummaryMoreLabel])。
  */
 @Composable
 private fun TvPhoneDetailsSummary(summary: String, extra: List<String>, modifier: Modifier = Modifier) {
@@ -618,33 +579,30 @@ private fun TvPhoneDetailsSummary(summary: String, extra: List<String>, modifier
         (listOf(summary.trim()) + extra).filter { it.isNotBlank() }.joinToString("\n\n").replace(TV_PHONE_DETAILS_EXTRA_BLANK_LINES, "\n\n")
     }
     val style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp)
-    val expand = stringResource(Lang.subject_episode_expand)
-    val collapse = stringResource(Lang.subject_episode_collapse)
     val linkColor = MaterialTheme.colorScheme.primary
+    val expand = rememberTvSummaryMoreLabel(stringResource(Lang.subject_episode_expand), style, linkColor)
+    val collapse = rememberTvSummaryMoreLabel(stringResource(Lang.subject_episode_collapse), style, linkColor)
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxWidth().animateContentSize()) {
         val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
         val text = if (expanded) {
-            remember(full, collapse, linkColor) {
-                buildAnnotatedString {
-                    append(full)
-                    append(' ')
-                    withStyle(SpanStyle(color = linkColor)) { append(collapse) }
-                }
-            }
+            remember(full, collapse) { collapse.append(full) }
         } else {
-            remember(preview, widthPx, style, expand, linkColor) {
-                tvPadCollapsedSummary(measurer, preview, style, widthPx, TV_PHONE_DETAILS_SUMMARY_LINES, expand, linkColor)
+            remember(preview, widthPx, style, expand) {
+                expand.collapse(measurer, preview, style, widthPx, TV_PHONE_DETAILS_SUMMARY_LINES)
             }
         }
-        Text(
-            text,
-            Modifier.clickable { expanded = !expanded },
-            style = style,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else TV_PHONE_DETAILS_SUMMARY_LINES,
-            overflow = TextOverflow.Ellipsis,
-        )
+        AniSelectionContainer {
+            Text(
+                text,
+                Modifier.clickable { expanded = !expanded },
+                style = style,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else TV_PHONE_DETAILS_SUMMARY_LINES,
+                overflow = TextOverflow.Ellipsis,
+                inlineContent = (if (expanded) collapse else expand).inlineContent,
+            )
+        }
     }
 }
 
@@ -697,6 +655,8 @@ internal fun TvPhoneDetailsChrome(
     val scrolledPx = { if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset }
     val barScrolled = { scrolledPx().toFloat() }
     val showTop by remember(chrome) { derivedStateOf { scrolledPx() > chrome.titleBottomPx - topBarPx } }
+    // 顶上是封面 (压着一层黑渐变) 时状态栏用白图标, 顶栏出来后跟主题
+    if (!showTop) DarkStatusBarAppearance()
     // 系统画顶栏时 (iPhone iOS 26 起) 标题也交给它 (见 TvPhoneDetailsTopTitle), 这里只画栏的底
     val nativeTitle = touchPhoneNativeTopBar()
     if (nativeTitle) {

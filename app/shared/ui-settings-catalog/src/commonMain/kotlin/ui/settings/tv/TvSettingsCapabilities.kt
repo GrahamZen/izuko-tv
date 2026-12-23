@@ -33,4 +33,18 @@ data class TvSettingsCapabilities(
     val retainPlaybackSession: Boolean,
     /** 在海报卡片上按确定 / 点一下做什么可选 (进 hero、直接播放、进详情). */
     val posterConfirm: Boolean,
+    /** 播放时的画质增强能不能用: 可以选默认开哪一档. */
+    val videoEnhancement: TvVideoEnhancementSupport,
 )
+
+/** 这一端的画质增强 (见 [TvSettingsCapabilities.videoEnhancement]). */
+enum class TvVideoEnhancementSupport {
+    /** 用不了, 不列这一项. */
+    None,
+
+    /** 能开, 但有的设备上会黑屏有声、画面卡住或解码失败连着换源: 打开前先问一句. */
+    Risky,
+
+    /** 能开, 开不起来时自动退回原画: 选了就开. */
+    Safe,
+}

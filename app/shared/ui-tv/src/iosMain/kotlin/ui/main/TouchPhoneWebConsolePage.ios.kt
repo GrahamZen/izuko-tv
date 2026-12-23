@@ -20,6 +20,8 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.touch_phone_web_console_dialog_cancel
+import me.him188.ani.app.ui.lang.touch_phone_web_console_dialog_ok
 import me.him188.ani.app.ui.lang.touch_phone_web_console_file_failed
 import me.him188.ani.app.ui.lang.touch_phone_web_console_file_not_saved
 import me.him188.ani.utils.logging.info
@@ -36,18 +38,26 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSURLRequest
 import platform.Foundation.NSURLResponse
 import platform.Foundation.NSUUID
+import platform.UIKit.UIAlertAction
+import platform.UIKit.UIAlertActionStyleCancel
+import platform.UIKit.UIAlertActionStyleDefault
+import platform.UIKit.UIAlertController
+import platform.UIKit.UIAlertControllerStyleAlert
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UITextField
 import platform.UIKit.UIViewController
 import platform.WebKit.WKDownload
 import platform.WebKit.WKDownloadDelegateProtocol
+import platform.WebKit.WKFrameInfo
 import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKNavigationResponse
 import platform.WebKit.WKNavigationResponsePolicy
+import platform.WebKit.WKUIDelegateProtocol
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebpagePreferences
@@ -59,6 +69,7 @@ private val logger = logger("TvWebConsoleView")
  * iOS: WKWebView。同一台电视的地址在视图里开 (网页要另开窗口的也在这里开), 别的交给系统浏览器; 服务器给的下载 (附件、显示不了的) 交给系统浏览器;
  * 网页自己生成的文件 (导出设置、用户档、截图: 点带 download 的链接) 由 [WebConsoleDownloads] 接住、弹系统的「存储到文件」;
  * 选文件 WKWebView 自己会弹系统的选择; 视频在页面里播。左缘右滑归应用的返回 (不开 WKWebView 自己的前进后退手势)。
+ * 网页的确认框、提示框与输入框 (删掉数据源、退出登录这类按钮先问一句) 由 [WebConsoleDialogs] 弹系统的提示框。
  */
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -68,21 +79,30 @@ internal actual fun TvWebConsoleView(url: String, controller: TvWebConsoleContro
     val toaster = LocalToaster.current
     val notSaved = stringResource(Lang.touch_phone_web_console_file_not_saved)
     val failed = stringResource(Lang.touch_phone_web_console_file_failed)
+    val ok = stringResource(Lang.touch_phone_web_console_dialog_ok)
+    val cancel = stringResource(Lang.touch_phone_web_console_dialog_cancel)
     val downloads = remember { WebConsoleDownloads() }
+    val dialogs = remember { WebConsoleDialogs() }
     SideEffect {
-        downloads.present = { picker ->
+        // 弹在最上面那一层 (面板、别的弹出层开着时压在它们上面)
+        val present: (UIViewController) -> Unit = { controller ->
             var top: UIViewController = presenter
             while (true) top = top.presentedViewController ?: break
-            top.presentViewController(picker, animated = true, completion = null)
+            top.presentViewController(controller, animated = true, completion = null)
         }
+        downloads.present = present
         downloads.onNotSaved = { toaster.toast(notSaved) }
         downloads.onFailed = { toaster.toast(failed) }
+        dialogs.present = present
+        dialogs.ok = ok
+        dialogs.cancel = cancel
     }
     val delegate = remember(url) { WebConsoleNavigationDelegate(consoleHost, controller, downloads) }
     val webView = remember(url) {
         val configuration = WKWebViewConfiguration().apply { allowsInlineMediaPlayback = true }
         WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = configuration).apply {
             navigationDelegate = delegate
+            UIDelegate = dialogs
             NSURL.URLWithString(url)?.let { loadRequest(NSURLRequest.requestWithURL(it)) }
         }
     }
@@ -106,6 +126,7 @@ internal actual fun TvWebConsoleView(url: String, controller: TvWebConsoleContro
             controller.detach(host)
             webView.stopLoading()
             webView.navigationDelegate = null
+            webView.UIDelegate = null
         }
     }
     UIKitView(factory = { webView }, modifier = modifier)
@@ -189,6 +210,64 @@ private class WebConsoleNavigationDelegate(
             return WKNavigationActionPolicy.WKNavigationActionPolicyCancel
         }
         return WKNavigationActionPolicy.WKNavigationActionPolicyAllow
+    }
+}
+
+/**
+ * 控制台网页里的提示框、确认框与输入框 (window.alert / confirm / prompt): WKWebView 没有这个代理时一个都不弹, confirm 当成取消 ——
+ * 删掉数据源、退出登录、缓存这一集这类先问一句的按钮按了就没反应。这里照系统的提示框弹 (正文是网页给的那句, 按钮 [ok] / [cancel]),
+ * 按了哪个交回网页; 弹不出来 (没有能压上去的那一层) 时照没弹算 (confirm 取消、prompt 空)。
+ */
+private class WebConsoleDialogs : NSObject(), WKUIDelegateProtocol {
+    var present: (UIViewController) -> Unit = {}
+    var ok: String = "OK"
+    var cancel: String = "Cancel"
+
+    override fun webView(
+        webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage: String,
+        initiatedByFrame: WKFrameInfo,
+        completionHandler: () -> Unit,
+    ) {
+        val alert = UIAlertController.alertControllerWithTitle(null, runJavaScriptAlertPanelWithMessage, UIAlertControllerStyleAlert)
+        alert.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler() })
+        show(alert, webView) { completionHandler() }
+    }
+
+    override fun webView(
+        webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage: String,
+        initiatedByFrame: WKFrameInfo,
+        completionHandler: (Boolean) -> Unit,
+    ) {
+        val alert = UIAlertController.alertControllerWithTitle(null, runJavaScriptConfirmPanelWithMessage, UIAlertControllerStyleAlert)
+        alert.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(false) })
+        alert.addAction(UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ -> completionHandler(true) })
+        show(alert, webView) { completionHandler(false) }
+    }
+
+    override fun webView(
+        webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt: String,
+        defaultText: String?,
+        initiatedByFrame: WKFrameInfo,
+        completionHandler: (String?) -> Unit,
+    ) {
+        val alert = UIAlertController.alertControllerWithTitle(null, runJavaScriptTextInputPanelWithPrompt, UIAlertControllerStyleAlert)
+        alert.addTextFieldWithConfigurationHandler { field -> field?.text = defaultText }
+        alert.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { _ -> completionHandler(null) })
+        alert.addAction(
+            UIAlertAction.actionWithTitle(ok, UIAlertActionStyleDefault) { _ ->
+                completionHandler((alert.textFields?.firstOrNull() as? UITextField)?.text)
+            },
+        )
+        show(alert, webView) { completionHandler(null) }
+    }
+
+    /** 网页视图还在窗口里才弹 (离开这一页的途中网页还问的, 照没弹算: [notShown]) */
+    private fun show(alert: UIAlertController, webView: WKWebView, notShown: () -> Unit) {
+        if (webView.window == null) return notShown()
+        present(alert)
     }
 }
 

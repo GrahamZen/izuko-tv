@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,9 +40,11 @@ class TouchListPullRefreshUiTest {
     private var refreshed = 0
     private var busy by mutableStateOf(false)
     private lateinit var refresh: TouchListPullRefresh
+    private lateinit var scope: CoroutineScope
 
     private fun content(): @Composable () -> Unit = {
         refresh = rememberTouchListPullRefresh(onRefresh = { refreshed++; busy = true }, busy = { busy }, enabled = true)!!
+        scope = rememberCoroutineScope()
         Box(Modifier.size(360.dp, 640.dp)) {
             LazyColumn(Modifier.fillMaxSize().testTag(LIST), overscrollEffect = refresh.overscroll) {
                 items(40) { Box(Modifier.fillMaxWidth().height(60.dp).testTag("item$it")) }
@@ -76,6 +81,24 @@ class TouchListPullRefreshUiTest {
         mainClock.advanceTimeBy(2000)
         waitForIdle()
         assertTrue(!refresh.refreshing)
+        assertEquals(top, onNodeWithTag("item0").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun `refreshing without a finger moves the list down to the spinner and back when done`() = runAniComposeUiTest {
+        setContent(content())
+        val top = onNodeWithTag("item0").getUnclippedBoundsInRoot().top
+        // 同点了底栏那一格: 不经手指拉开、出圈、开始刷
+        runOnIdle { scope.launch { refresh.refreshWithIndicator() } }
+        mainClock.advanceTimeBy(1000)
+        assertEquals(1, refreshed)
+        assertTrue(refresh.refreshing)
+        val held = onNodeWithTag("item0").getUnclippedBoundsInRoot().top - top
+        assertEquals(TOUCH_PULL_REFRESH_DETENT.value, held.value, 2f)
+        Snapshot.withMutableSnapshot { busy = false }
+        waitUntil(timeoutMillis = 5_000) { !refresh.refreshing }
+        mainClock.advanceTimeBy(2000)
+        waitForIdle()
         assertEquals(top, onNodeWithTag("item0").getUnclippedBoundsInRoot().top)
     }
 

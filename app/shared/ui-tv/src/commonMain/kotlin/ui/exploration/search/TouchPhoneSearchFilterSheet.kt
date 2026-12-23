@@ -9,28 +9,24 @@
 
 package me.him188.ani.app.ui.exploration.search
 
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -55,9 +51,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.data.models.schedule.AnimeSeason
 import me.him188.ani.app.data.models.subject.CanonicalTagKind
@@ -69,6 +68,9 @@ import me.him188.ani.app.platform.PhoneFilterSheet
 import me.him188.ani.app.platform.PhoneFilterSheetListener
 import me.him188.ani.app.platform.platformPhoneSheets
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
@@ -88,6 +90,7 @@ import me.him188.ani.app.ui.lang.touch_phone_filter_tags
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.main.AccountDivider
 import me.him188.ani.app.ui.main.AccountGroup
+import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -273,7 +276,7 @@ private fun TouchPhoneFilterSheetPanel(sheet: PhoneFilterSheet, listener: PhoneF
     var openKey by remember { mutableStateOf<String?>(null) }
     val rowOf = { key: String? -> key?.let { k -> (sheet.rows + sheet.tagRows).firstOrNull { it.key == k } } }
     val open = rowOf(openKey)
-    TvDetailsTheme {
+    TvDetailsTheme { TouchPhoneGroupedTheme {
         AniCenteredPanelDialog(
             onDismissRequest = listener::onFilterCancel,
             heightFraction = TOUCH_PHONE_FILTER_SHEET_HEIGHT,
@@ -358,7 +361,7 @@ private fun TouchPhoneFilterSheetPanel(sheet: PhoneFilterSheet, listener: PhoneF
                 }
             }
         }
-    }
+    } }
 }
 
 /** Compose 版面板固定占窗口高的比例 (内容少时下面留空, 多了在里面滚); 顶上一行的高; 标题两边让开的宽 (左右按钮)。 */
@@ -408,12 +411,23 @@ private fun FilterOptionRow(option: PhoneFilterOption, onClick: () -> Unit) {
     }
 }
 
-/** 头像面板那套配色 ([TvDetailsTheme]: 浅色下海报墙那套灰) 的面板底与分组底 (ARGB), 给系统画的面板用。 */
+/**
+ * 头像面板那套配色的面板底与分组底 (ARGB), 给系统画的面板用: 手机上是分组列表那一类面板 (浅色 #F2F2F7 底加白行, 深色 #1C1C1E 底加 #2C2C2E 的行,
+ * 见 TouchPhoneGroupedTheme), 别处是 [TvDetailsTheme] 那套 (浅色下海报墙那套灰)。
+ */
 @Composable
 internal fun TvDetailsColors(): Pair<Int, Int> {
     val base = MaterialTheme.colorScheme
-    return remember(base) {
-        val scheme = if (base.surface.luminance() >= 0.5f) tvPosterWallColorScheme(base) else base
-        scheme.surfaceContainerLow.toArgb() to scheme.surfaceContainer.toArgb()
+    val palette = LocalAniSurfacePalette.current
+    val phone = isTouchPhone()
+    return remember(base, palette, phone) {
+        val lightTheme = base.surface.luminance() >= 0.5f
+        if (phone) {
+            val tones = palette.tones(dark = !lightTheme)
+            tones.groupedPanel.toArgb() to tones.groupedPanelRow.toArgb()
+        } else {
+            val scheme = if (lightTheme) tvPosterWallColorScheme(base, palette) else base
+            scheme.surfaceContainerLow.toArgb() to scheme.surfaceContainer.toArgb()
+        }
     }
 }

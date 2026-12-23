@@ -44,6 +44,9 @@ import kotlinx.coroutines.withContext
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.get
+import me.him188.ani.app.domain.media.DisguisedContainerException
+import me.him188.ani.app.domain.media.DisguisedContainers
+import me.him188.ani.app.domain.media.avPlayerCannotOpen
 import me.him188.ani.app.domain.media.hls.HlsPlaybackPreparerResult
 import me.him188.ani.app.domain.media.hls.HlsPlaybackProxySession
 import me.him188.ani.app.domain.media.hls.HlsProxyRequest
@@ -71,6 +74,8 @@ import kotlin.time.TimeSource
  * 分给几条通道向源站拉, 每块要准范围, 拉到的按顺序送出. 两种情况走它, 其余都由 AVPlayer 直连:
  * - 带并发提示的网盘原文件: 有的网盘直链每个连接限速, 一个连接跟不上视频码率; 解析器在请求头里放了「按几个连接并发分块」的提示
  *   ([PlaybackRequestHints.PARALLEL_RANGE_HEADER]). 安卓的播放器自己读它 (ParallelRangeDataSource); iOS 的 AVPlayer 只会单连接去取.
+ *   整个文件的转码流同样按连接限速, 一个连接约 16 Mbps, 4K 转码流动作多的地方要 20 多 Mbps: 给缓存看的提示
+ *   ([PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER]) 在这里也算.
  * - 等数据卡死过的资源 ([StalledMediaRoute] 记着的), 公网地址, [REOPEN_CONNECTIONS] 条通道: AVPlayer 自己连源站的连接会坏一阵 ——
  *   等数据时一点也不来, 同一地址新建播放项一秒内就报网络错, 两三分钟后才好; 同一时刻应用自己的客户端取同一段是通的.
  *   原地重开时经代理, AVPlayer 面对的是本机, 源站那头断了、读不动了由代理从断开处接着要 (见 ParallelRangeProxySession.fetchPart).
@@ -92,12 +97,15 @@ class ParallelRangePlayback internal constructor(
 ) {
     constructor(httpClientProvider: HttpClientProvider) : this(httpClientProvider, PlatformHlsProxyServerFactory, currentPlatform().isIos())
 
-    /** [player] 要装资源 [mediaId] 的 [data]; 是它卡死过的那条时经代理 (见 [StalledMediaRoute]), 装别的时那条记录随之忘掉. */
+    /**
+     * [player] 要装资源 [mediaId] 的 [data]; 是它卡死过的那条时经代理 (见 [StalledMediaRoute]), 装别的时那条记录随之忘掉.
+     * @throws DisguisedContainerException 网盘原文件其实是播放器放不了的容器, 而且是第一次认出来: 重新解析会拿到转码流; 没有转码流可换时再来就照常交给播放器
+     */
     suspend fun prepare(data: MediaData, player: Any? = null, mediaId: String? = null): HlsPlaybackPreparerResult? {
         val stalled = player != null && mediaId != null && StalledMediaRoute.throughProxy(player, mediaId)
         if (!enabled || data !is UriMediaData) return null
         if (!data.uri.startsWith("https://") && !data.uri.startsWith("http://")) return null
-        val hinted = data.headers[PlaybackRequestHints.PARALLEL_RANGE_HEADER]?.toIntOrNull()?.takeIf { it > 1 }
+        val hinted = PlaybackRequestHints.connectionsOf(data.headers)
         val connections = when {
             hinted != null -> hinted.coerceAtMost(MAX_CONNECTIONS)
             stalled && isRemote(data.uri) && !data.uri.lowercase().contains(".m3u8") -> REOPEN_CONNECTIONS
@@ -114,6 +122,7 @@ class ParallelRangePlayback internal constructor(
                 connections = connections,
                 httpClientProvider = httpClientProvider,
                 serverFactory = serverFactory,
+                acceptsContainer = { extension -> hinted == null || mediaId == null || !avPlayerCannotOpen(".$extension") || !DisguisedContainers.mark(mediaId) },
             )
         } ?: return null
         // 请求头由代理带着去取, 播放器这边不带
@@ -584,6 +593,7 @@ internal class ParallelRangeProxySession private constructor(
         /**
          * 建一个会话: 先借好各通道, 用第一条通道探一次 (要开头 16 个字节: 拿到总长、类型, 也认出文件格式).
          * 源站不认范围请求、内容是播放列表或探测失败时返回 null.
+         * @param acceptsContainer 按认出来的文件格式 (扩展名) 决定要不要接着建; 不要时抛 [DisguisedContainerException]
          */
         suspend fun createOrNull(
             url: String,
@@ -591,6 +601,7 @@ internal class ParallelRangeProxySession private constructor(
             connections: Int,
             httpClientProvider: HttpClientProvider,
             serverFactory: HlsProxyServerFactory,
+            acceptsContainer: (extension: String) -> Boolean = { true },
         ): ParallelRangeProxySession? {
             // 每条通道要一个独立的客户端: 客户端池按功能配置分格子, 配置一样就共用一个 (iOS 上就是共用一个会话、一条连接).
             // 「每个主机的并发上限」在 iOS 上不起作用、在别处远大于实际用量, 拿它给每条通道一个不同的值, 各落一格.
@@ -610,11 +621,17 @@ internal class ParallelRangeProxySession private constructor(
                     logger.info { "[RangeProxy] 是播放列表, 不走代理" }
                     return null
                 }
-                server = serverFactory.create()
                 val format = MediaFormat.sniff(probe.head, url, probe.upstreamType)
+                if (!acceptsContainer(format.extension)) {
+                    logger.info { "[RangeProxy] 文件其实是 ${format.mimeType}, 播放器放不了, 重新解析" }
+                    throw DisguisedContainerException(format.mimeType)
+                }
+                server = serverFactory.create()
                 return ParallelRangeProxySession(url, headers, connections, lanes, server, probe.totalLength, format.mimeType, format.extension)
                     .also { created = true }
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: DisguisedContainerException) {
                 throw e
             } catch (e: Throwable) {
                 logger.warn { "[RangeProxy] 建不了本机代理, 照旧直接交给播放器: ${describe(e)}" }

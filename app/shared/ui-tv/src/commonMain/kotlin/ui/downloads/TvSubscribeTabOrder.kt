@@ -23,7 +23,7 @@ import me.him188.ani.app.ui.subject.collection.TvTabOrderPage
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 订阅页标签的先后 (同追番页: 长按一个标签或动作面板「自定义标签顺序」, 开 [TvSubscribeTabOrderPage]). 存在 [ThemeSettings.tvSubscribeTabOrder]
+ * 订阅页标签的先后 (同追番页: 长按一个标签, 开 [TvSubscribeTabOrderPage]). 存在 [ThemeSettings.tvSubscribeTabOrder]
  * (存标签的名字); 没排过、存的认不全时照 [TvSubscribeTab] 的默认顺序补齐 ([tvSubscribeTabOrderOf]).
  */
 @Composable

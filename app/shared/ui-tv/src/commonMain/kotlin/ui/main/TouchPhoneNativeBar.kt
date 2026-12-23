@@ -37,7 +37,8 @@ private val logger = logger("TouchPhoneNativeBar")
  * - 常驻条: 写 [rememberTouchPhoneNowPlaying] 给的 (图见 [rememberTouchPhoneNowPlayingArtwork]); 点了进播放页 (没得播时不做什么)、右边的按钮见
  *   [TouchPhoneNowPlaying.onButton]、播放键左边的投屏开关与按住出的系统菜单见 [rememberTouchPhoneAccessoryMenu] (动作面板在这里不用);
  *   左右滑翻播放记录 (翻到哪页记在 [pager], 见 [rememberTouchPhoneNowPlayingView]), 滑的动画原生那边自己做;
- * - 收起: 系统自己照手指拖动收起 / 展开, 这边只报页面在不在顶上 ([TouchPhoneBottomBarState.atTop])。
+ * - 收起: 系统自己照手指拖动收起 / 展开, 这边只报页面在不在顶上 ([TouchPhoneBottomBarState.atTop]); 收起 / 展开后底栏多高由它报回来
+ *   ([TouchPhoneBottomBarState.nativeHeight])。
  */
 @Composable
 internal fun TouchPhoneNativeBarSync(
@@ -93,6 +94,10 @@ internal fun TouchPhoneNativeBarSync(
 
                 override fun onAccessoryPreviewTapped() = menu.onPreviewTapped()
 
+                override fun onBarHeightChanged(height: Double) {
+                    state.nativeHeight = height
+                }
+
                 override fun onStatusBarTap() {
                     logger.info { "Status bar tapped: foreground page scrolls to top" }
                     TouchPhoneStatusBar.tap()
@@ -114,6 +119,9 @@ internal fun TouchPhoneNativeBarSync(
 
     val labels = TouchPhoneTab.entries.map { it.iconAndLabel().second }
     LaunchedEffect(bar, labels) { bar.setTabLabels(labels) }
+    // 「订阅」角上的没看集数 (系统画的角标)
+    val badges = rememberTouchPhoneTabBadges()
+    LaunchedEffect(bar, badges) { bar.setTabBadges(TouchPhoneTab.entries.map { badges[it].orEmpty() }) }
     LaunchedEffect(bar, selected) { bar.setSelectedTab(selected.ordinal) }
     LaunchedEffect(bar, state.atTop) { bar.setContentAtTop(state.atTop) }
     LaunchedEffect(bar, view.canNewer, view.canOlder) { bar.setPaging(view.canNewer, view.canOlder) }

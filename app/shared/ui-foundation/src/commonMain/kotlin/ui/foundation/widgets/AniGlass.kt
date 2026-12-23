@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.him188.ani.app.ui.foundation.LocalTvPlayPauseHandler
+import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 
 /**
  * 「轻透玻璃」: 居中面板弹窗 ([AniCenteredPanelDialog]) 与里面按钮 ([AniFocusActionButton]) 的样子, 照 tvOS 的弹窗 (tvOS 18 设计模板的
@@ -44,15 +46,19 @@ val ANI_GLASS_PANEL_SHAPE: Shape = RoundedCornerShape(ANI_GLASS_PANEL_CORNER)
  * 玻璃面板的底色, 不取主题色 (种子色调出来的面板色偏紫). 面板底下不模糊 (见上), 透多了后面的字会直接透上来, 所以接近实底,
  * 颜色取 tvOS 中档材质 (深色 #1E1E1E、浅色 #FEFDFF 的一半透明) 在常见底上合出来的那个: 浅色是一半 #FEFDFF 叠在压暗 40% 的浅色底
  * (#F2F2F7) 上 ≈ #C8C7CA 的浅灰 —— 直接用 #FEFDFF 是一块白板, 比 tvOS 亮得多; 深色同理 ≈ #19191A. 盖在播放器上时同 [centeredPanelColor] 那一档.
+ * 这一档按所在设备取 ([LocalAniSurfacePalette] 的 panel): 电视与平板是上面那两档, 手机照 iOS (浅色白、分组列表那一类面板 #F2F2F7; 深色 #1C1C1E).
  * 叠在另一个面板上的一层 ([stacked], 判法见 [aniPanelDialogColor], 怎么叠见 AniPanelStack.kt) 是实底: 底下是那个面板的字, 透上来会叠成一团.
+ * 手机上 (iOS 的底部面板是实底, 见 [AniSurfacePalette.solidPanels]) 除了盖在播放器上的那种也是实底: 透一点后面压暗的页面, 面板就比定好的那档深一截.
  */
 @Composable
 fun aniGlassPanelColor(stacked: Boolean = false): Color {
     val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    return (if (light) GLASS_PANEL_LIGHT else GLASS_PANEL_DARK).copy(
+    val palette = LocalAniSurfacePalette.current
+    return palette.tones(dark = !light).panel.copy(
         alpha = when {
             stacked -> 1f
             LocalTvPlayPauseHandler.current != null -> GLASS_PANEL_ALPHA_OVER_PLAYER
+            palette.solidPanels -> 1f
             else -> GLASS_PANEL_ALPHA
         },
     )
@@ -157,7 +163,5 @@ private fun glassOverlay(onLightPanel: Float, onDarkPanel: Float, onPhotoInLight
 /** 锚在按钮上弹出的菜单的形状 (tvOS 上下文菜单的圆角 30pt), 见 [AniGlassPopupSurface]. */
 val ANI_GLASS_MENU_SHAPE: Shape = RoundedCornerShape(15.dp)
 
-private val GLASS_PANEL_DARK = Color(0xFF19191A)
-private val GLASS_PANEL_LIGHT = Color(0xFFC8C7CA)
 private const val GLASS_PANEL_ALPHA_OVER_PLAYER = 0.85f
 private const val GLASS_PANEL_ALPHA = 0.95f

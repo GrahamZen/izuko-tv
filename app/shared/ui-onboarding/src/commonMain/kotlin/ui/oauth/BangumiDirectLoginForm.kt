@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -127,6 +128,15 @@ fun BangumiDirectLoginForm(loginPath: BangumiLoginPath, modifier: Modifier = Mod
     }
 }
 
+/**
+ * 只登录 Bangumi 网站, 不生成令牌、不改应用的登录: 发单集吐槽走网站自己的评论框, 要先有网站的登录态 ([BangumiWebLogin] 存下).
+ * 同 [BangumiDirectLoginForm] 的邮箱 + 密码 + 验证码表单 (不写那段生成令牌的说明, 由调用方自己说), 登录成功时调 [onLoggedIn].
+ */
+@Composable
+fun BangumiWebOnlyLoginForm(onLoggedIn: () -> Unit, modifier: Modifier = Modifier) {
+    BangumiWebLoginForm(modifier, onWebLoggedIn = onLoggedIn)
+}
+
 /** 表单下面那一句 (组合里才换成字). */
 private sealed interface FormMessage {
     class Res(val res: StringResource, vararg val args: String) : FormMessage
@@ -160,8 +170,9 @@ private class TokenOutcome(val error: LoadError?)
 
 // ---- 邮箱 + 密码 + 验证码 ----
 
+/** [onWebLoggedIn] 不为 `null` = 只登录网站 (见 [BangumiWebOnlyLoginForm]), 登录成功时调它; 否则登录后生成令牌、登录应用. */
 @Stable
-private class WebLoginFormState(private val scope: CoroutineScope) {
+private class WebLoginFormState(private val scope: CoroutineScope, private val onWebLoggedIn: (() -> Unit)?) {
     private val webLogin: BangumiWebLogin get() = GlobalKoin.get()
     private val oauthManager: BangumiOAuthManager get() = GlobalKoin.get()
 
@@ -188,8 +199,13 @@ private class WebLoginFormState(private val scope: CoroutineScope) {
             email.isBlank() || password.isEmpty() -> message = FormMessage.Res(Lang.touch_login_fill_email_password)
             code.isBlank() -> message = FormMessage.Res(Lang.touch_login_fill_captcha)
             else -> launchBusy {
-                when (val outcome = withTimeout(SUBMIT_TIMEOUT) { webLogin.submit(email.trim(), password, code.trim()) }) {
+                val generateToken = onWebLoggedIn == null
+                when (val outcome = withTimeout(SUBMIT_TIMEOUT) { webLogin.submit(email.trim(), password, code.trim(), generateToken) }) {
                     is BangumiWebLogin.Result.Token -> useToken(outcome)
+                    BangumiWebLogin.Result.WebLoggedIn -> {
+                        logger.info { "Touch web-only login succeeded" }
+                        onWebLoggedIn?.invoke()
+                    }
                     is BangumiWebLogin.Result.Rejected -> {
                         message = outcome.message?.let { FormMessage.Res(Lang.touch_login_rejected, it) }
                             ?: FormMessage.Res(Lang.touch_login_rejected_unknown)
@@ -261,9 +277,12 @@ private class WebLoginFormState(private val scope: CoroutineScope) {
 }
 
 @Composable
-private fun BangumiWebLoginForm(modifier: Modifier) {
+private fun BangumiWebLoginForm(modifier: Modifier, onWebLoggedIn: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
-    val state = remember { WebLoginFormState(scope) }
+    val latestOnWebLoggedIn by rememberUpdatedState(onWebLoggedIn)
+    val state = remember {
+        WebLoginFormState(scope, onWebLoggedIn = if (onWebLoggedIn == null) null else ({ latestOnWebLoggedIn?.invoke() }))
+    }
     LaunchedEffect(Unit) { state.start() }
 
     var email by rememberSaveable { mutableStateOf("") }
@@ -275,7 +294,7 @@ private fun BangumiWebLoginForm(modifier: Modifier) {
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(Lang.touch_login_web_intro), style = MaterialTheme.typography.bodyLarge)
+        if (onWebLoggedIn == null) Text(stringResource(Lang.touch_login_web_intro), style = MaterialTheme.typography.bodyLarge)
         OutlinedTextField(
             email, { email = it },
             label = { Text(stringResource(Lang.touch_login_email)) },

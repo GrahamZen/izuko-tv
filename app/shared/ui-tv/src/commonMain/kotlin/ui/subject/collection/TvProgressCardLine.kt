@@ -20,7 +20,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.episode.isMainStory
 import me.him188.ani.app.tools.WeekFormatter
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -56,9 +56,9 @@ internal fun tvProgressCardLine(
     val mains = info.episodes.filter { it.isMainStory() }.sortedBy { it.episodeInfo.sort }
     val first = mains.firstOrNull() ?: return TvProgressCardLine(null, null)
     val last = mains.last()
-    val premiere = resolveEpisodeAirTime(first.episodeInfo.airDate, info.recurrence)
-    if (premiere != null && now < premiere.instant) {
-        return TvProgressCardLine(strings.premiere.fill(premiere.dayAndClock(timeZone, dayLabel)), null)
+    val premiere = info.episodeTimeline()[first.episodeId]
+    if (premiere != null && !premiere.isReleased(now)) {
+        return TvProgressCardLine(strings.premiere.fill(premiere.tvAir.dayAndClock(timeZone, dayLabel)), null)
     }
     val watched = mains.indexOfLast {
         it.collectionType == UnifiedCollectionType.DONE || it.collectionType == UnifiedCollectionType.DROPPED

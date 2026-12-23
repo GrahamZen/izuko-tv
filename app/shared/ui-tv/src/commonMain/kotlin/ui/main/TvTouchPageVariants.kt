@@ -9,7 +9,6 @@
 
 package me.him188.ani.app.ui.main
 
-import me.him188.ani.app.navigation.LocalNavigator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,10 +22,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.debugconsole.DebugConsoleTargets
 import me.him188.ani.app.ui.debugconsole.withDebugConsole
+import me.him188.ani.app.ui.download.LocalSubscriptionsPage
+import me.him188.ani.app.ui.download.SubscriptionsPage
 import me.him188.ani.app.ui.download.subject.DownloadEpisodePickerVariant
 import me.him188.ani.app.ui.download.subject.LocalDownloadEpisodePickerVariant
 import me.him188.ani.app.ui.download.subject.LocalTvDownloadMediaPickerVariant
@@ -42,6 +44,7 @@ import me.him188.ani.app.ui.exploration.search.SearchPageVariant
 import me.him188.ani.app.ui.exploration.search.TvSearchPage
 import me.him188.ani.app.ui.feedback.TouchFeedbackHost
 import me.him188.ani.app.ui.foundation.AniUiBehavior
+import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalTvBackLongPressHost
 import me.him188.ani.app.ui.foundation.LocalTvPageAdjustHost
 import me.him188.ani.app.ui.foundation.LocalTvPageRefreshHost
@@ -49,31 +52,31 @@ import me.him188.ani.app.ui.foundation.LocalTvPageShuffleHost
 import me.him188.ani.app.ui.foundation.TvBackLongPressHost
 import me.him188.ani.app.ui.foundation.TvPageActionHost
 import me.him188.ani.app.ui.foundation.TvPageAdjustHost
-import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.layout.LocalShellNavOverlay
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.session.TvShellSidebarHost
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
-import me.him188.ani.app.ui.foundation.tv.LocalTouchTopBarStyle
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchTopBarStyle
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideTvScrollActivity
-import me.him188.ani.app.ui.foundation.tv.forTouchPhone
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
+import me.him188.ani.app.ui.foundation.tv.forTouchPhone
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.pageLayoutValues
 import me.him188.ani.app.ui.foundation.tv.rememberTvNavKeyTracker
+import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 import me.him188.ani.app.ui.foundation.tv.tvNavKeyInterceptor
 import me.him188.ani.app.ui.foundation.tv.tvTouchKeyboardMode
 import me.him188.ani.app.ui.foundation.tv.tvTouchRipple
-import me.him188.ani.app.ui.foundation.tv.pageLayoutValues
-import me.him188.ani.app.ui.notice.TvAppUpdateHost
 import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
+import me.him188.ani.app.ui.notice.TvAppUpdateHost
 import me.him188.ani.app.ui.notice.TvNoticeHost
 import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.settings.LocalSettingsScreenVariant
@@ -97,17 +100,15 @@ import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadEpisodePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadSourcePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TvEpisodeScreenPlaceholder
 import me.him188.ani.app.ui.subject.person.LocalPeopleCardPreviewHost
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionListPage
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionReminderHost
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionsPadPage
+import me.him188.ani.app.ui.subscription.touch.touchBasicSubscriptionsAvailable
 import me.him188.ani.app.ui.together.TvTogetherHost
 import me.him188.ani.app.ui.tv.TvAniUiBehavior
 import me.him188.ani.app.ui.tv.withTouchNavigation
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
-import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionListPage
-import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionReminderHost
-import me.him188.ani.app.ui.download.LocalSubscriptionsPage
-import me.him188.ani.app.ui.download.SubscriptionsPage
-import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionsPadPage
-import me.him188.ani.app.ui.subscription.touch.touchBasicSubscriptionsAvailable
 
 /**
  * 触屏设备 (iPad) 上跑电视界面时的界面行为: 同安卓平板上的电视包 ([TvAniUiBehavior] + withTouchNavigation: 二级页面有带返回按钮的顶栏、
@@ -180,11 +181,13 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
         // 手机里打开电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
         LocalTouchPhoneWebConsolePage provides { modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier) },
-        // 手机与 iPad 的「全部订阅」是页面导航里的一页 (见 TouchSubscriptionListPage)
-        LocalTouchSubscriptionListPage provides { modifier -> TouchSubscriptionListPage(aniNavigator, modifier) },
+        // 手机与 iPad 的「全部订阅」是页面导航里的一页 (见 TouchSubscriptionListPage); iPad 上侧边栏原样留着
+        LocalTouchSubscriptionListPage provides { modifier ->
+            TvMainSidebarPage(aniNavigator, MainScreenPage.Subscriptions, modifier) { TouchSubscriptionListPage(aniNavigator, it) }
+        },
         // 手机上上游页面与触屏设置顶栏的按钮画成同底栏的玻璃圆钮 (系统不画时, 见 TouchTopBarLeading)
         LocalTouchTopBarStyle provides TouchPhoneGlassTopBarStyle,
-        // iPad 侧边栏「订阅」那一页: 基础订阅的列表 (见 TouchSubscriptionsPadPage); 手机上「订阅」是底栏一格, 外壳自己画
+        // iPad 侧边栏「订阅」那一页: 左边订着的作品、右边动态 (见 TouchSubscriptionsPadPage); 手机上「订阅」是底栏一格, 外壳自己画
         LocalSubscriptionsPage provides if (touchBasicSubscriptionsAvailable) SubscriptionsPage { modifier -> TouchSubscriptionsPadPage(modifier) } else null,
         LocalSchedulePageVariant provides SchedulePageVariant { presentation, onRetry, modifier ->
             TvScheduleSlot(presentation, onRetry, onBack = { aniNavigator.popBackStack() }, modifier)
@@ -283,7 +286,7 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
             )
         }
         TvAdjustWindowHost(adjustWindows)
-        Box(Modifier.tvNavKeyInterceptor(navKeys).tvTouchKeyboardMode()) {
+        Box(Modifier.tvNavKeyInterceptor(navKeys).tvTouchKeyboardMode().touchTextSelectionHost()) {
             // 动作面板的入口在侧边栏 (触屏上没有长按返回 / 长按播放键)
             val openActionPanel = remember { { if (currentDestinationClaimable()) showQuickMenu = true } }
             // 应用更新的那一份状态, 同电视包的 TvPageVariants: 设置里「检查更新」查到后的第二下交到这里 (首页那份在设置页上不在组合里).

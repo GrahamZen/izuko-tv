@@ -54,6 +54,7 @@ import me.him188.ani.app.domain.mediasource.web.captcha.ImageCaptchaRecognizer
 import me.him188.ani.app.domain.mediasource.web.captcha.WkWebViewCaptchaBrowserFactory
 import me.him188.ani.app.domain.profile.UserProfileRegistry
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
 import me.him188.ani.app.domain.torrent.DefaultTorrentManager
 import me.him188.ani.app.domain.torrent.TorrentManager
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
@@ -64,6 +65,7 @@ import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.platform.AniHostingUIViewController
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.AppStartupTasks
+import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.GrantedPermissionManager
 import me.him188.ani.app.platform.IosContext
 import me.him188.ani.app.platform.IosContextFiles
@@ -181,6 +183,8 @@ fun startIosApp(): AniIosApplication {
     activateAudioSession()
     startupTimeMonitor.mark(StepName.Logging)
 
+    // 调试开关的状态先在这里建好 (见 DevSwitches): 后台线程与组合第一次同时访问时, 组合一读就抛
+    DevSwitches.all
     // 本进程属于哪个用户: 在建数据库与配置 (startKoin) 之前从文件读出来, 见 UserProfiles. iPad 上只有 1 号用户, 记的是它改没改成本地用户
     UserProfiles.install(UserProfileRegistry.load(context.files.dataDir.resolve(UserProfileRegistry.FILE_NAME)))
 
@@ -189,6 +193,8 @@ fun startIosApp(): AniIosApplication {
         modules(getIosModules(context, context.files.dataDir.resolve("torrent"), scope))
     }.startCommonKoinModule(context, scope).koin
     startupTimeMonitor.mark(StepName.Modules)
+    // iPhone 与 iPad 上订阅就是连同系列一起跟: 不等界面, 连着电视时应用一起来就同步
+    koin.get<SubscriptionFollowSeries>().enabled = true
     val userRepository = koin.get<UserRepository>()
 
     val analyticsInitializer = scope.launch {
@@ -292,7 +298,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
             ) {
                 // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants); 页面底色同电视包 (浅色下整屏同海报墙的浅灰, 见 TvPageBackgroundTheme)
                 // 主题读出来之前接住系统开屏页 (同一张: 底色与正中的图标, 见 TouchPhoneLaunchCover)
-                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder() }) { TvPageBackgroundTheme {
+                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder(phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) }) { TvPageBackgroundTheme {
                     val platformWindow = rememberPlatformWindow()
                     CompositionLocalProvider(
                         LocalPlatformWindow provides platformWindow,

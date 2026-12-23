@@ -21,3 +21,5 @@ actual fun HttpClientConfig<*>.engineHttp1Only() {
         config { protocols(listOf(Protocol.HTTP_1_1)) }
     }
 }
+
+actual val engineHttp1OnlyTakesEffect: Boolean get() = true

@@ -45,8 +45,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,21 +71,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -110,6 +101,7 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.TvPageRefreshHandler
@@ -161,13 +153,11 @@ import me.him188.ani.app.ui.subject.details.sections.groupThousands
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsState
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsUiState
 import me.him188.ani.app.ui.subject.details.state.rememberTmdbAiringLabelState
-import me.him188.ani.app.ui.subject.details.state.rememberTmdbSubjectProgressState
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 import me.him188.ani.app.ui.subject.episode.list.arrangeSpecials
 import me.him188.ani.app.ui.subject.episode.list.gridSpecialEpisodes
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDetailsCastButton
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletEpisodeStills
-import me.him188.ani.app.ui.subject.rememberSubjectStatusStrings
 import me.him188.ani.app.ui.subject.renderSubjectSeason
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -957,28 +947,32 @@ internal fun tvPadHeaderStacked(contentWidth: Dp): Boolean =
 @Composable
 private fun TvPadTitle(info: SubjectInfo) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            info.tvTitle(),
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        info.tvSecondaryName()?.let {
+        AniSelectionContainer {
             Text(
-                it,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                info.tvTitle(),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        info.tvSecondaryName()?.let {
+            AniSelectionContainer {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
 /**
  * 简介: [room] 高度里放得下几行就几行 (至少 [TV_PAD_SUMMARY_MIN_LINES] 行, 见 [TvPadHeaderLayout]),
- * 末尾跟一个主题色的「展开」(放不下时在它前面截断加省略号, 见 [tvPadCollapsedSummary]); 整块点一下 [onClick] (开全文弹窗).
+ * 末尾跟一个主题色的「展开」(放不下时在它前面截断加省略号, 见 [TvSummaryMoreLabel]); 整块点一下 [onClick] (开全文弹窗), 长按选中、复制.
  *
  * 行数与截断都按头部量好交下来的 [room] / [width] 在这一次组合里算完, 不套按约束取宽度的布局 —— 那层要等自己测量才重算,
  * 比头部晚一帧, 头部高度变了时会先按旧行数排一帧 (整块撑高再缩回, 看着闪一下).
@@ -989,61 +983,30 @@ private fun TvPadSummary(summary: String, room: Dp, width: Dp, onClick: () -> Un
     // 行数有限, 段落之间的空行不占它 (全文弹窗里照原样)
     val preview = remember(summary) { summary.replace(BLANK_LINES, "\n").trim() }
     val style = MaterialTheme.typography.bodyLarge
-    val expand = stringResource(Lang.subject_episode_expand)
-    val expandColor = MaterialTheme.colorScheme.primary
+    val expand = rememberTvSummaryMoreLabel(stringResource(Lang.subject_episode_expand), style, MaterialTheme.colorScheme.primary)
     val measurer = rememberTextMeasurer()
     val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
     // 上下各有半个点按内缩 (见下面的 padding)
     val lines = ((room - TV_PAD_SUMMARY_PRESS_INSET) / lineHeight).toInt().coerceAtLeast(TV_PAD_SUMMARY_MIN_LINES)
     // 字占满整列宽, 右边与标签、评分列、收藏统计齐; 涟漪左右比字宽出一圈, 这一圈不占布局 (见 tvPadPressOutset)
     val textWidth = with(LocalDensity.current) { width.roundToPx() }
-    val text = remember(preview, textWidth, style, expand, expandColor, lines) {
-        tvPadCollapsedSummary(measurer, preview, style, textWidth, lines, expand, expandColor)
+    val text = remember(preview, textWidth, style, expand, lines) {
+        expand.collapse(measurer, preview, style, textWidth, lines)
     }
-    Text(
-        text,
-        Modifier.tvPadPressOutset(TV_PAD_SUMMARY_PRESS_INSET, 0.dp)
-            .clip(RoundedCornerShape(TV_PAD_SUMMARY_PRESS_INSET))
-            .clickable(onClick = onClick)
-            .padding(horizontal = TV_PAD_SUMMARY_PRESS_INSET, vertical = TV_PAD_SUMMARY_PRESS_INSET / 2),
-        style = style,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = lines,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-/**
- * 收着的简介: [text] 后面跟 [more] (主题色) 共 [maxLines] 行; 放不下时从后往前截, 截掉的地方加省略号, 让 [more] 正好落在末行.
- * 按 [widthPx] 实排 (二分找能留下的最多字数), 不按字数估: 中日文与英文字宽差一倍.
- */
-internal fun tvPadCollapsedSummary(
-    measurer: TextMeasurer,
-    text: String,
-    style: TextStyle,
-    widthPx: Int,
-    maxLines: Int,
-    more: String,
-    moreColor: Color,
-): AnnotatedString {
-    fun withMore(prefix: String) = buildAnnotatedString {
-        append(prefix)
-        append(' ')
-        withStyle(SpanStyle(color = moreColor)) { append(more) }
+    AniSelectionContainer {
+        Text(
+            text,
+            Modifier.tvPadPressOutset(TV_PAD_SUMMARY_PRESS_INSET, 0.dp)
+                .clip(RoundedCornerShape(TV_PAD_SUMMARY_PRESS_INSET))
+                .clickable(onClick = onClick)
+                .padding(horizontal = TV_PAD_SUMMARY_PRESS_INSET, vertical = TV_PAD_SUMMARY_PRESS_INSET / 2),
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = lines,
+            overflow = TextOverflow.Ellipsis,
+            inlineContent = expand.inlineContent,
+        )
     }
-
-    fun fits(candidate: AnnotatedString) =
-        !measurer.measure(candidate, style, maxLines = maxLines, constraints = Constraints(maxWidth = widthPx)).hasVisualOverflow
-
-    val whole = withMore(text)
-    if (widthPx <= 0 || fits(whole)) return whole
-    var low = 0
-    var high = text.length
-    while (low < high) {
-        val mid = (low + high + 1) / 2
-        if (fits(withMore(text.take(mid).trimEnd() + "…"))) low = mid else high = mid - 1
-    }
-    return withMore(text.take(low).trimEnd() + "…")
 }
 
 /**
@@ -1125,7 +1088,7 @@ internal fun tvPadFlowLines(widths: List<Int>, maxWidth: Int, gap: Int): List<Li
 }
 
 /**
- * 操作: 播放 (正文色实底, 分集还没出来时转圈等着, 一集都没有时弹说明) / 收藏 (五态下拉; 没登录是「登录后收藏」) / 在 Bangumi 打开 / 反馈.
+ * 操作: 播放 (见 [TouchDetailsPlayButton]) / 收藏 (五态下拉; 没登录是「登录后收藏」) / 在 Bangumi 打开 / 反馈.
  * 样子同平板海报墙 hero 的胶囊按钮. 全部选集与缓存在选集区的标题行.
  */
 @Composable
@@ -1154,34 +1117,7 @@ private fun TvPadActions(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 连载信息按 TMDB 改成已开播时按钮文字跟着改 (见 rememberTmdbAiringLabelState); 要播哪一集不变
-        val progressState = state.rememberTmdbSubjectProgressState(uiState)
-        val playGate = rememberTvPlayEpisodesGate(
-            state,
-            loaded = !uiState.isPlaceholder,
-            hasEpisodes = uiState.episodeListUiState.allEpisodes.isNotEmpty(),
-            episodeIdToPlay = progressState.episodeIdToPlay,
-            onPlay = onPlay,
-        )
-        val strings = rememberSubjectStatusStrings()
-        // 这一集看到一半: 字补上看到哪、底色铺一截 (见 TvPlayButtonResume)
-        val resume = rememberTvPlayResume(progressState.episodeIdToPlay)
-        Button(
-            onClick = playGate::press,
-            modifier = Modifier.tvPlayResumeBackground(resume, contentColor),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.surface),
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-        ) {
-            if (playGate.waiting) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, Modifier.size(20.dp))
-            }
-            Text(tvPlayButtonText(progressState, uiState, strings, resume), Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
-        }
-        playGate.dialog?.let { outcome ->
-            TvSubjectNoEpisodesDialog(fetchFailed = outcome == TvPlayEpisodesOutcome.FETCH_FAILED, onDismiss = playGate::dismissDialog)
-        }
+        TouchDetailsPlayButton(state, uiState, onPlay)
 
         if (selfInfo.isSessionValid == false) {
             FilledTonalButton(onClick = onClickLogin, colors = tonalColors) {

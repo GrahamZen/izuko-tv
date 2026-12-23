@@ -41,7 +41,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PlayCircle
@@ -85,7 +84,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,13 +107,13 @@ import me.him188.ani.app.domain.mediasource.clouddrive.DriveVideoBitrates
 import me.him188.ani.app.domain.mediasource.clouddrive.cloudDriveLoginRequired
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.cache_details_open_link
 import me.him188.ani.app.ui.lang.media_selector_filter_alliance
 import me.him188.ani.app.ui.lang.media_selector_filter_resolution
 import me.him188.ani.app.ui.lang.media_selector_filter_subtitle
@@ -698,7 +696,7 @@ private fun TabletSourceNowPlaying(sourceName: String?, title: String, resolutio
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AniSelectionContainer { Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
             if (resolution.isNotBlank()) {
                 Spacer(Modifier.width(10.dp))
@@ -1458,8 +1456,6 @@ internal typealias TabletSourceItemMenu = @Composable (media: Media, expanded: B
 private fun TabletSourceItemMenu(vm: EpisodeViewModel, media: Media, expanded: Boolean, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
-    val uriHandler = LocalUriHandler.current
-    val link = media.originalUrl.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
     val alliance = media.properties.alliance.trim().takeIf { media.kind == MediaSourceKind.BitTorrent && it.isNotEmpty() }
     val excludedToast = stringResource(Lang.tv_source_excluded_toast, alliance.orEmpty())
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.menuHeightCap()) {
@@ -1476,16 +1472,8 @@ private fun TabletSourceItemMenu(vm: EpisodeViewModel, media: Media, expanded: B
                 },
             )
         }
-        if (link != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(Lang.cache_details_open_link)) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
-                onClick = {
-                    onDismiss()
-                    uriHandler.openUri(link)
-                },
-            )
-        }
+        TabletOpenMediaLinkItem(media, onDismiss)
+        TabletCopyMediaNameItem(media, onDismiss)
         if (alliance != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(Lang.tv_source_menu_exclude, alliance)) },

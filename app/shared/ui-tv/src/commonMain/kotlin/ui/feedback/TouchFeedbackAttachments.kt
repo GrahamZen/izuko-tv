@@ -73,6 +73,7 @@ import me.him188.ani.app.data.models.feedback.FeedbackRecording
 import me.him188.ani.app.data.models.feedback.FeedbackWindow
 import me.him188.ani.app.domain.feedback.FeedbackTickets
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.foundation.theme.AppleSystemColor
 import me.him188.ani.app.ui.foundation.widgets.aniPanelItemColor
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_feedback_attach
@@ -398,8 +399,8 @@ private val FEEDBACK_FORM_ROW_HEIGHT = 52.dp
 private val FEEDBACK_FORM_TEXT_START = 58.dp
 
 /** 几个方块的颜色 (同 iOS 的系统色): 录制红、照片蓝、报告灰 */
-private val FEEDBACK_RECORD_TINT = Color(0xFFFF3B30)
-private val FEEDBACK_PHOTO_TINT = Color(0xFF007AFF)
+private val FEEDBACK_RECORD_TINT = AppleSystemColor.Red.light
+private val FEEDBACK_PHOTO_TINT = AppleSystemColor.Blue.light
 private val FEEDBACK_REPORT_TINT = Color(0xFF8E8E93)
 
 /**

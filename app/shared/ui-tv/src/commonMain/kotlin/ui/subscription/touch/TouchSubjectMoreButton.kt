@@ -16,13 +16,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
+import me.him188.ani.app.ui.foundation.rememberPlacedInWindow
+import me.him188.ani.app.ui.foundation.trackPlacement
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
@@ -47,17 +44,17 @@ internal fun TouchSubjectMoreButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val placed = rememberPlacedInWindow()
     if (TvWallCardSystemMenu.enabled) {
         TvWallCardSystemMenuEntry(
             CardPreview(CardPreviewTarget.Subject(subjectId), title, subtitle, cover, obscured),
-            cover = { coordinates[0]?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero },
+            cover = { placed.bounds },
             cornerPx = 0f,
             onClick = {},
             menuButton = true,
         )
     }
-    IconButton(onClick = onClick, modifier.onGloballyPositioned { coordinates[0] = it }) {
+    IconButton(onClick = onClick, modifier.trackPlacement(placed)) {
         Icon(
             Icons.Rounded.MoreHoriz,
             contentDescription = stringResource(Lang.touch_subscribe_feed_more),

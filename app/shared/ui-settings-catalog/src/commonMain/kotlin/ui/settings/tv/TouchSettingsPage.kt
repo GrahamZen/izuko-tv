@@ -133,16 +133,17 @@ fun TouchSettingsPage(
         )
     }
 
-    // 设置备份与日志: 右栏换成 (或接上) 原来设置页的那一块 (清单里没有, 没有 Web 控制台的端只能在这里做)
+    // 设置备份与日志: 右栏换成 (或接上) 原来设置页的那一块 (清单里没有, 没有 Web 控制台的端只能在这里做).
+    // 日志在清单里已经有导出那几行的端 (安卓) 不接, 不然同样的几行列两遍
     val legacySections = remember(vm) {
         fun section(section: LegacySettingsSection, replacesRows: Boolean = true) = TouchSettingsEmbedded(
             content = { LegacySettingsSectionContent(vm, section) },
             replacesRows = replacesRows,
         )
-        mapOf(
-            SettingsTab.SETTINGS_BACKUP.name to section(LegacySettingsSection.BACKUP),
-            SettingsTab.LOG.name to section(LegacySettingsSection.LOG, replacesRows = false),
-        )
+        buildMap {
+            put(SettingsTab.SETTINGS_BACKUP.name, section(LegacySettingsSection.BACKUP))
+            if (!logExportSupported) put(SettingsTab.LOG.name, section(LegacySettingsSection.LOG, replacesRows = false))
+        }
     }
 
     // 换到一类时它的文案要现读 (iOS 上读得慢), 读齐之前整页是 null: 先接着画上一页, 不然左栏右栏一起没了, 看着整页闪一下

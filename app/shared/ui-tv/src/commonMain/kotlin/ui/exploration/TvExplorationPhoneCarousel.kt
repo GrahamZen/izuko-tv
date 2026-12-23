@@ -9,10 +9,10 @@
 
 package me.him188.ani.app.ui.exploration
 
+import me.him188.ani.app.ui.foundation.PlacedInWindow
+import me.him188.ani.app.ui.foundation.rememberPlacedInWindow
+import me.him188.ani.app.ui.foundation.trackPlacement
 import me.him188.ani.app.ui.foundation.tv.wall.TvCarouselCardMenuEntry
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -471,7 +471,7 @@ internal fun TvPhoneCarouselLayer(
             stripSlots[1] = selected
         }
         // 中间那张在窗口里的位置 (长按出系统菜单时现取, 见下)
-        val centerCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+        val centerPlaced = rememberPlacedInWindow()
         val shown = mutableSetOf<Int>()
         val rels = PHONE_CAROUSEL_STRIP_SLOTS.filter { rel ->
             count > 0 && shown.add(indexOf(rel)) && (rel == 0 || strip != null)
@@ -485,7 +485,7 @@ internal fun TvPhoneCarouselLayer(
             key(slot) {
                 PhoneCarouselCard(
                     image, rel, geometry, { offset }, pull, animated, Modifier.zIndex((PHONE_CAROUSEL_STRIP_REACH + 1 - abs(rel)).toFloat()),
-                    onPlaced = if (rel == 0) ({ centerCoordinates[0] = it }) else null,
+                    placed = centerPlaced.takeIf { rel == 0 },
                 )
             }
         }
@@ -498,10 +498,7 @@ internal fun TvPhoneCarouselLayer(
                 subjectId = centerId,
                 text = source?.text,
                 imageUrl = center?.takeIf { it.landscape && !it.obscure && it.subjectId == centerId }?.url,
-                area = {
-                    val coordinates = centerCoordinates[0]?.takeIf { it.isAttached }
-                    if (coordinates == null || alpha() < 0.5f) Rect.Zero else coordinates.boundsInWindow()
-                },
+                area = { if (alpha() < 0.5f) Rect.Zero else centerPlaced.bounds },
                 cornerPx = geometry.corner,
                 onOpen = onOpen,
             )
@@ -552,7 +549,7 @@ private fun PhoneCarouselCard(
     animated: Boolean,
     modifier: Modifier = Modifier,
     /** 卡片画在哪 (挪到位、缩放之后的位置; 中间那张长按出系统菜单时按它找, 见 TvWallCardSystemMenuEntry); null = 不记。 */
-    onPlaced: ((LayoutCoordinates) -> Unit)? = null,
+    placed: PlacedInWindow? = null,
 ) {
     val density = LocalDensity.current
     Box(
@@ -570,7 +567,7 @@ private fun PhoneCarouselCard(
                 clip = true
             }
             // 记位置要在挪到位 (offset) 之后: 写在前面量到的是挪动之前、轮播那一层左上角的框
-            .then(if (onPlaced != null) Modifier.onGloballyPositioned(onPlaced) else Modifier)
+            .then(if (placed != null) Modifier.trackPlacement(placed) else Modifier)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = PHONE_CAROUSEL_PLACEHOLDER_ALPHA)),
     ) {
         if (image != null) {

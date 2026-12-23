@@ -9,25 +9,16 @@
 
 package me.him188.ani.app.ui.foundation.dialogs
 
-import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 
 @Composable
 actual fun phonePanelWindowSlides(): Boolean {
     val view = LocalView.current
-    // 同 DialogWindowDimAmount: 沿视图链往上找弹窗窗口, 找不到就保持系统默认的动画
-    val window = remember(view) {
-        var node: View? = view
-        while (node != null) {
-            (node as? DialogWindowProvider)?.let { return@remember it.window }
-            node = node.parent as? View
-        }
-        null
-    }
+    // 不在弹窗里就保持系统默认的动画
+    val window = remember(view) { view.dialogWindow() }
     // 第一次组合在窗口第一次画出来之前, 这时换上的动画进场就用得上
     SideEffect { window?.setWindowAnimations(android.R.style.Animation_InputMethod) }
     return window != null

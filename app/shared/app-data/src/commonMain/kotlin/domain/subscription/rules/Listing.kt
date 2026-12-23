@@ -11,16 +11,15 @@ package me.him188.ani.app.domain.subscription.rules
 
 import kotlinx.datetime.LocalDate
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
 import me.him188.ani.app.domain.episode.isMainStory
+import me.him188.ani.app.domain.episode.premiereTimes
 import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.MissReason
 import me.him188.ani.app.domain.subscription.SubscribedVersion
 import me.him188.ani.app.domain.subscription.VersionMiss
 import me.him188.ani.app.domain.subscription.VersionMode
 import me.him188.ani.app.domain.subscription.airing
-import me.him188.ani.app.domain.subscription.subscriptionAiringProgress
-import kotlin.time.Duration.Companion.days
+import me.him188.ani.app.domain.subscription.subscriptionProgress
 import kotlin.time.Instant
 
 /*
@@ -73,8 +72,7 @@ internal fun listingDueOf(info: SubjectCollectionInfo?, unlisted: MissReason?, s
     if (unlisted == null) return 0
     if (info == null) return subscribedAtMillis
     @Suppress("DEPRECATION")
-    val air = resolveEpisodeAirTime(info.subjectInfo.airDate, info.recurrence) ?: return 0
-    return (if (air.exact) air.instant else air.instant + 1.days).toEpochMilliseconds()
+    return info.premiereTimes()?.airedAtMillis ?: 0
 }
 
 /**
@@ -123,7 +121,7 @@ fun nothingToLookForAtSubscribing(info: SubjectCollectionInfo?, unread: Boolean,
     return when {
         mains.isEmpty() -> if (unread) NothingToLookFor.UNREAD else NothingToLookFor.NO_EPISODES
         state == AiringState.FINISHED -> null
-        info.subscriptionAiringProgress(now)?.airTimes?.all { it == null } == true -> NothingToLookFor.UNDATED
+        info.subscriptionProgress(now)?.airTimes?.all { it == null } == true -> NothingToLookFor.UNDATED
         else -> null
     }
 }

@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.SystemNotifier
 import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
@@ -61,7 +62,8 @@ import kotlin.time.Duration.Companion.seconds
  * - 应用回到前台、订着的或看过的集变了、动态刷新完时跟系统对一遍提醒 (见 [TouchSubscriptions.reconcile]), 回到前台时重读通知权限、
  *   对一次系列有没有新作 ([TouchSubscriptions.checkSeries]);
  * - 点开到点的那条系统通知: 进那部作品的详情页;
- * - 第一次订上、系统还没问过通知权限时出说明框 ([TouchSubscriptionPermissionSheet]).
+ * - 第一次订上、系统还没问过通知权限时出说明框 ([TouchSubscriptionPermissionSheet]);
+ * - 单独取消一部、而它在电视上开着自动下载时先问一句 ([TouchSubscriptionTvCancelDialog]).
  */
 @Composable
 fun TouchSubscriptionReminderHost(navigator: AniNavigator) {
@@ -81,7 +83,7 @@ fun TouchSubscriptionReminderHost(navigator: AniNavigator) {
         TouchSubscriptions.checkSeries()
     }
     // 只在订着的、看过的集变了, 或动态刷新完 (分集可能多了、播出日期可能改了) 时对 (每分钟重算出来的一样就不动)
-    val testSeconds = TouchSubscriptions.reminderTestSeconds.value
+    val testSeconds = DevSwitches.touchReminderTestSeconds.value
     val refreshed by TouchSubscriptions.refreshed.collectAsState()
     val trigger = state?.let { s -> listOf(s.subscribed, s.lines.map { it.subjectId to it.watched }, testSeconds, refreshed) }
     LaunchedEffect(trigger, appActive) {
@@ -101,6 +103,7 @@ fun TouchSubscriptionReminderHost(navigator: AniNavigator) {
             navigator.navigateSubjectDetails(subjectId, placeholder = null)
         }
     }
+    TouchSubscriptionTvCancelDialog()
     val ask by TouchSubscriptions.permissionAsk.collectAsState()
     val scope = rememberCoroutineScope()
     if (ask) {

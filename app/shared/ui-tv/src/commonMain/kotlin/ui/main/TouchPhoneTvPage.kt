@@ -100,11 +100,13 @@ import me.him188.ani.app.ui.lang.touch_phone_web_console_summary
  */
 @Composable
 internal fun TouchPhoneTvPage(onDismiss: () -> Unit) {
-    // 配色同账户面板 (浅色下是海报墙那套灰阶): 从哪一处打开都是同一个样子
+    // 配色同账户面板 (分组列表: 浅色下 #F2F2F7 底加白色分组, 见 TouchPhoneGroupedTheme): 从哪一处打开都是同一个样子
     TvDetailsTheme {
-        // 从底下升起的面板 (手机上 AniCenteredPanelDialog 画成底部面板), 同常见的投屏面板
-        AniCenteredPanelDialog(onDismissRequest = onDismiss, title = { Text(stringResource(Lang.touch_phone_tv_title)) }) {
-            TouchPhoneTvPanelContent(onDismiss)
+        TouchPhoneGroupedTheme {
+            // 从底下升起的面板 (手机上 AniCenteredPanelDialog 画成底部面板), 同常见的投屏面板
+            AniCenteredPanelDialog(onDismissRequest = onDismiss, title = { Text(stringResource(Lang.touch_phone_tv_title)) }) {
+                TouchPhoneTvPanelContent(onDismiss)
+            }
         }
     }
 }

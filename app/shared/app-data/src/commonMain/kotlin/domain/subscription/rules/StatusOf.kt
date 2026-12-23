@@ -61,13 +61,15 @@ internal fun statusOf(input: RuleInput, now: Long, hold: LookHold?): SubjectStat
         val pending = view.wanted && current == null && (requested != null || inHand || routeBlocked)
         val held = pending && holdNow != null
         val downloading = current != null && !current.finished || pending && !held && !routeBlocked
-        if (episode.aired && (state == EpisodeState.WANT || state == EpisodeState.REPLACE)) toDownload++
-        // 「播出后」通知 (不下的集): 到了首发时刻或在全站列表里出现了就算有了, 不看用的那一路上有没有
+        if (episode.released && (state == EpisodeState.WANT || state == EpisodeState.REPLACE)) toDownload++
+        // 「播出后」通知 (不下的集): 首发了、在全站列表里出现了就写已播出, 不看用的那一路上有没有; 从 [RuleInput.airedAt] 起算能看 (通知照它)
         val onRoute = view.found != null || input.onRoute(view.episodeId)
-        val aired = if (input.airedOnly && !view.wanted) input.airedAt(episode) else null
+        val byAiring = input.airedOnly && !view.wanted
+        val aired = if (byAiring) input.airedAt(episode, now) else null
+        val airedOrSeen = byAiring && (episode.released || aired != null)
         val stage = stageOf(
             StageFacts(
-                aired = episode.aired,
+                aired = episode.released,
                 trouble = view.shownTrouble != null,
                 downloading = downloading,
                 held = held,
@@ -77,7 +79,7 @@ internal fun statusOf(input: RuleInput, now: Long, hold: LookHold?): SubjectStat
                 skipped = state == EpisodeState.SKIP,
                 wanted = view.wanted,
                 // J7.8: 查到了这一集 (R6.6), 或顺手看得出这一路上已经有 (R10); 还没查过的照旧是等更新. 「播出后」通知的照首发与全站列表
-                available = onRoute || aired != null,
+                available = onRoute || airedOrSeen,
                 hasVersion = version != null,
             ),
         )
@@ -99,7 +101,7 @@ internal fun statusOf(input: RuleInput, now: Long, hold: LookHold?): SubjectStat
             tracked = episode.tracked && (episode.inRange || aired != null),
             availableAtMillis = view.found?.atMillis,
             watchableAtMillis = watchableAtOf(input, view, unplugged, aired),
-            byAiring = aired != null && !onRoute,
+            byAiring = airedOrSeen && !onRoute,
             deadMediaIds = record.dead,
             deadHashes = record.deadHashes,
             copies = copies.map { copyOf(input, it, unplugged) },
@@ -165,7 +167,7 @@ private fun lateSourceOf(input: RuleInput, trouble: EpisodeTrouble): LateSource?
 
 /**
  * T13 这一集能看了的时刻 (见 [EpisodeStatus.watchableAtMillis]): 自动下载的作品要交付了 (本机有下好的一份; 订阅下的那一份照下好的时刻, 不知道时照查到它的时刻,
- * 别处下好的为 0), 不下载的要用的那一路上查到了 (从查到的那一刻算); 「播出后」通知的不下的集照 [aired] (首发时刻与在全站列表里出现的时刻取早的),
+ * 别处下好的为 0), 不下载的要用的那一路上查到了 (从查到的那一刻算); 「播出后」通知的不下的集照 [aired] (见 [RuleInput.airedAt]),
  * 用的那一路上更早查到的照查到的. 不能看为 null.
  */
 private fun watchableAtOf(input: RuleInput, view: EpisodeView, unplugged: Boolean, aired: Long?): Long? {

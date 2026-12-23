@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.repository.user.SettingsRepository
+import me.him188.ani.app.data.network.DoublePremiereTableRepository
 import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
 import me.him188.ani.app.domain.foundation.get
@@ -101,7 +102,10 @@ fun KoinApplication.subscriptionModule(getContext: () -> Context, scope: Corouti
     }
 
     /** 手机与 iPad 的基础订阅提醒: 该排、该清的定时通知 (产品设计 4a) */
-    single { BasicReminders(get(), get()) }
+    single {
+        val memory = get<CoordinatorMemory>()
+        BasicReminders(get(), get(), feedSeen = { subjectId -> memory.state().subjects[subjectId]?.feedSeen.orEmpty() })
+    }
 
     /** 订阅要的事实: 条目与分集、看过的集、提前量、能查的源、查一集的请求 */
     single<SubscriptionFacts> {
@@ -119,6 +123,7 @@ fun KoinApplication.subscriptionModule(getContext: () -> Context, scope: Corouti
             playbackLineages = { subjectId -> koin.get<PlaybackLineageRepository>().lineageOf(subjectId) },
             answeredSince = { since, except -> koin.get<QueryCenter>().answeredSince(since, except) },
             watchedHere = get(),
+            doublePremiere = { subjectId -> koin.get<DoublePremiereTableRepository>().contains(subjectId) },
         )
     }
 

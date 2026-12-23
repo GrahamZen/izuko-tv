@@ -52,6 +52,7 @@ import me.him188.ani.app.data.models.preference.resolveSavedOrder
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
@@ -90,7 +91,7 @@ import org.jetbrains.compose.resources.stringResource
  * 顺序存在 [ThemeSettings.tvCollectionTabOrder], 读取与补位与追番页共用 [resolveSavedOrder] (见 [rememberTvCollectionTabOrder]),
  * 两边才不会排出两个样子.
  *
- * 入口在追番页里: 长按标签, 或动作面板「自定义标签顺序」; 本页作为窗口盖在追番页上 (见 TvAdjustWindows). 手机上开的是底下升起的排序面板 (TouchPhoneTabOrderSheet), 不是本页.
+ * 入口在追番页里: 长按标签; 本页作为窗口盖在追番页上 (见 TvAdjustWindows). 手机上开的是底下升起的排序面板 (TouchPhoneTabOrderSheet), 不是本页.
  * 调的时候只改草稿, **离开本页那一刻才写一次** ([onCommit] 在写之前报出要写的顺序): 底下那排标签不必跟着每一次放下重排.
  *
  * [initialFocus]: 在追番页上长按那个分类进来的 —— 进页焦点落在它上面 (不拿起), 按确认再拿起来挪;
@@ -315,6 +316,8 @@ internal fun <T : Any> TvTabOrderPage(
     // 返回键分两档: 手上拿着东西 = 撤销这一次移动, 否则离开本页.
     // **不能写成 `enabled = grabbed == null`** —— 那样拿着东西时这一下会漏给系统, 当场退出页面
     BackHandler { if (grabbed != null) drop(keep = false) else leave() }
+    // iOS 右滑: 同「完成」, 回到打开它的那一页
+    PlatformBackGestureHandler { leave() }
 }
 
 /** 拿起态下归本页处理的方向键 (上下也要吞, 见调用处). */

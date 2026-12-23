@@ -24,7 +24,8 @@ import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 
 /**
- * 点了状态栏 (iOS 的惯例: 在看的那一页滚回顶上)。iPhone 的原生外壳接到点按后调 [tap] (见 PlatformPhoneTabBarListener.onStatusBarTap);
+ * 点了状态栏 (iOS 的惯例: 在看的那一页滚回顶上)。iPhone 的原生外壳接到点按后调 [tap] (见 PlatformPhoneTabBarListener.onStatusBarTap),
+ * 没有系统底栏的 (iPad、iOS 26 之前的 iPhone) 由 Swift 直接报 (见 iosMain 的 onIosStatusBarTap);
  * 页面的主列表用 [TouchPhoneStatusBarScrollToTop] 接, 只有在前台 ([LocalPageIsForeground]) 的那一页接。
  */
 object TouchPhoneStatusBar {

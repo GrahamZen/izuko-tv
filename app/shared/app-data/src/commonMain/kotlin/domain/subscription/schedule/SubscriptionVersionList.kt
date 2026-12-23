@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.mediaCacheKey
 import me.him188.ani.app.domain.media.continuation.DriveFolderLineage
@@ -73,11 +74,9 @@ import me.him188.ani.app.domain.subscription.rules.LookTimes
 import me.him188.ani.app.domain.subscription.rules.VersionRules
 import me.him188.ani.app.domain.subscription.rules.answeredForNow
 import me.him188.ani.app.domain.subscription.rules.sameRoute
-import me.him188.ani.app.domain.subscription.rules.releaseMillisOf
-import me.him188.ani.app.domain.subscription.rules.startOfSearchMillis
 import me.him188.ani.app.domain.subscription.AiringState
 import me.him188.ani.app.domain.subscription.MissReason
-import me.him188.ani.app.domain.subscription.subscriptionAiringProgress
+import me.him188.ani.app.domain.subscription.subscriptionProgress
 import me.him188.ani.app.domain.subscription.rules.scheduledEpisodesOf
 import me.him188.ani.app.domain.subscription.rules.selectionEpisodeOf
 import me.him188.ani.app.domain.subscription.rules.unlistedOf
@@ -512,11 +511,11 @@ class VersionListing internal constructor(
     private suspend fun list(key: Key, force: Boolean, recheck: Boolean = false) {
         val now = facts.now()
         val info = facts.collection(key.subjectId)
-        // 各集播出时刻照订阅的 (剧场版只有一集、没写日期的照条目首播日期, 见 subscriptionAiringProgress)
-        val progress = info?.subscriptionAiringProgress(Instant.fromEpochMilliseconds(now))
+        // 各集播出时刻照订阅的 (剧场版只有一集、没写日期的照条目首播日期, 见 subscriptionProgress)
+        val hints = info?.let { facts.timeHints(key.subjectId, it) } ?: SubjectTimeHints.None
+        val progress = info?.subscriptionProgress(Instant.fromEpochMilliseconds(now), hints)
         // 什么时候能列照实际首发 (J3.2: 有平台先上线的照平台上线那一刻); 照哪一集认版本见下
-        val lead = info?.let { facts.streamLead(key.subjectId, it) } ?: Duration.ZERO
-        val releases = progress?.airTimes.orEmpty().map { at -> at?.let { releaseMillisOf(it, lead) } }
+        val releases = progress?.times.orEmpty().map { it?.releaseMillis }
         val airedIndex = releases.indexOfLast { it != null && now >= it }
         // #14 整部的列表、预览同一个首播门槛: 一集都还没首发、这一部还没开播的不查, 写「开播后查找」 (每次打开照本地的再判, 见 refresh)
         if (key.episodeId == null && airedIndex < 0 && airing(key.subjectId) == AiringState.NOT_AIRED) {
@@ -529,7 +528,7 @@ class VersionListing internal constructor(
         } else {
             // #24 连载中的整部照自动选版本同一个判断找要列的那一集 (播出了的最近一集, 见 selectionEpisodeOf); 选不出就不查:
             // 正片都没写播出日期的写为什么 (同订阅, [VersionListView.unlisted]), 有排上的集、一集都还没首发的写「开播后查找」; 每次打开照本地的分集表再判 (见 refresh)
-            val scheduled = scheduledEpisodesOf(info, sinceMillis = 0, now = Instant.fromEpochMilliseconds(now), streamLead = lead)
+            val scheduled = scheduledEpisodesOf(info, sinceMillis = 0, now = Instant.fromEpochMilliseconds(now), hints = hints)
             val target = selectionEpisodeOf(scheduled)
             if (target == null && progress != null) {
                 val unlisted = unlistedOf(info, scheduled, unread = false)
@@ -575,8 +574,8 @@ class VersionListing internal constructor(
         }
         val (input, previousEpisode) = read
         // 各集的放送时刻: 算一路平常晚多久 (见 VersionRules.recentLagsOf)
-        val airMillisBySort = progress?.mains.orEmpty().zip(progress?.airTimes.orEmpty())
-            .mapNotNull { (episode, at) -> at?.startOfSearchMillis()?.let { episode.episodeInfo.sort to it } }.toMap()
+        val airMillisBySort = progress?.mains.orEmpty().zip(progress?.times.orEmpty())
+            .mapNotNull { (episode, times) -> times?.let { episode.episodeInfo.sort to it.airedAtMillis } }.toMap()
         val latestAired = releases.getOrNull(airedIndex)
         // 下一集首发的时刻: 到了这一份就旧了
         val nextAir = releases.drop(airedIndex + 1).firstNotNullOfOrNull { it?.takeIf { at -> at > now } }

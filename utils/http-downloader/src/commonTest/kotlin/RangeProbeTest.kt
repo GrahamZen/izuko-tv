@@ -27,12 +27,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import me.him188.ani.utils.io.deleteRecursively
 import me.him188.ani.utils.io.resolve
+import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.ktor.asScopedHttpClient
 import me.him188.ani.utils.ktor.installRawCookieHeader
 import kotlin.test.AfterTest
@@ -64,8 +67,7 @@ class RangeProbeTest {
         }
     }
 
-    private fun downloader(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): KtorHttpDownloader {
-        SystemFileSystem.createDirectories(tempDir)
+    private fun client(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): ScopedHttpClient {
         // 同应用的默认 client: 装了 Cookie 与超时插件
         val client = HttpClient(MockEngine(handler)) {
             expectSuccess = true
@@ -73,14 +75,30 @@ class RangeProbeTest {
             install(HttpTimeout)
         }.also { it.installRawCookieHeader() }
         clients += client
-        return KtorHttpDownloader(
-            client = client.asScopedHttpClient(),
+        return client.asScopedHttpClient()
+    }
+
+    private fun downloader(
+        segmentClient: ((lane: Int) -> ScopedHttpClient)? = null,
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): KtorHttpDownloader {
+        SystemFileSystem.createDirectories(tempDir)
+        return object : KtorHttpDownloader(
+            client = client(handler),
             fileSystem = SystemFileSystem,
             baseSaveDir = tempDir,
             parentScope = CoroutineScope(SupervisorJob() + dispatcher),
             ioDispatcher = dispatcher,
-        ).also { downloaders += it }
+            segmentClient = segmentClient,
+        ) {
+            // 同应用的下载器: 提示落库在请求头里, 开始与恢复时都从那里认出来, 发请求时去掉
+            override fun optionsFor(options: DownloadOptions): DownloadOptions =
+                if (HINT in options.headers) options.copy(headers = options.headers - HINT, adaptiveConcurrency = true) else options
+        }.also { downloaders += it }
     }
+
+    /** 按连接限速的网盘直链 (解析器给了并发提示) 的选项 */
+    private val hinted = DownloadOptions(headers = mapOf(HttpHeaders.Cookie to cookie, HINT to "4"))
 
     /** 带对了 Cookie 才给, 按 Range 回 */
     private fun MockRequestHandleScope.driveFile(request: HttpRequestData): HttpResponseData {
@@ -112,6 +130,59 @@ class RangeProbeTest {
         // 探测成功: 按 5 MB 分段, 每段有自己的范围
         assertEquals(2, state.segments.size)
         assertEquals(0L, state.segments[0].rangeStart)
+    }
+
+    @Test
+    fun `the range probe also reads the first bytes when the caller wants to see them`() = runTest(dispatcher) {
+        val ranges = mutableListOf<String?>()
+        val heads = mutableListOf<Int>()
+        val downloader = downloader { request ->
+            ranges += request.headers[HttpHeaders.Range]
+            driveFile(request)
+        }
+        suspend fun create(id: String, accept: Boolean) = downloader.downloadWithId(
+            url = "https://dl.drive.test/file.mp4?auth_key=$id",
+            downloadId = DownloadId(id),
+            options = hinted.copy(
+                acceptHead = {
+                    heads += it.size
+                    accept
+                },
+            ),
+        )
+
+        // 不要的只探了那一次, 没有下
+        assertNull(create("refused", accept = false))
+        assertEquals(listOf<String?>("bytes=0-15"), ranges)
+        assertEquals(DownloadStatus.FAILED, assertNotNull(downloader.getState(DownloadId("refused"))).status)
+
+        ranges.clear()
+        assertEquals(2, assertNotNull(create("accepted", accept = true)).segments.size)
+        downloader.joinDownload(DownloadId("accepted"))
+        assertEquals(DownloadStatus.COMPLETED, assertNotNull(downloader.getState(DownloadId("accepted"))).status)
+        assertEquals(1, ranges.count { it == "bytes=0-15" })
+        assertEquals(3, ranges.size) // 探一次, 两段
+        assertEquals(listOf(16, 16), heads)
+    }
+
+    @Test
+    fun `a server without ranges only has the first bytes read`() = runTest(dispatcher) {
+        val heads = mutableListOf<Int>()
+        val downloader = downloader {
+            respond(ByteArray(FILE_SIZE.toInt()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "$FILE_SIZE"))
+        }
+        val state = downloader.downloadWithId(
+            url = "https://dl.drive.test/file.mp4?auth_key=whole",
+            downloadId = DownloadId("whole"),
+            options = hinted.copy(
+                acceptHead = {
+                    heads += it.size
+                    false
+                },
+            ),
+        )
+        assertNull(state)
+        assertEquals(listOf(16), heads)
     }
 
     @Test
@@ -150,6 +221,109 @@ class RangeProbeTest {
         // 照样按范围分段 (整条下只开一条连接, 网盘按连接限速时慢上百倍、也不能续传)
         assertEquals(2, state.segments.size)
         assertEquals(2, probes)
+    }
+
+    @Test
+    fun `a probe stuck on one connection is answered on another`() = runTest(dispatcher) {
+        var stuck = 0
+        val downloader = downloader(segmentClient = { client { driveFile(it) } }) { _ ->
+            // 主 client 的那条连接卡死了 (iOS 上同一个 client 的请求共用一条): 在它上面再探几次都没用
+            stuck++
+            awaitCancellation()
+        }
+        val id = DownloadId("stuck-connection")
+        downloader.downloadWithId(url = "https://dl.drive.test/file.mkv?auth_key=6", downloadId = id, options = hinted)
+        assertEquals(2, assertNotNull(downloader.getState(id)).segments.size)
+        assertEquals(1, stuck)
+    }
+
+    @Test
+    fun `a limited link is still split when the server answers after the download was created`() = runTest(dispatcher) {
+        var probes = 0
+        val whole = mutableListOf<String?>()
+        val downloader = downloader { request ->
+            // 下载节点连不上一分多钟: 建任务时的两次与开始下时的头七次都失败
+            if (request.headers[HttpHeaders.Range] == "bytes=0-0" && probes++ < 9) throw IOException("connect timed out")
+            if (request.headers[HttpHeaders.Range] == null) whole += request.url.toString()
+            driveFile(request)
+        }
+        val id = DownloadId("late-answer")
+        downloader.downloadWithId(url = "https://dl.drive.test/file.mkv?auth_key=7", downloadId = id, options = hinted)
+        downloader.joinDownload(id)
+        val state = assertNotNull(downloader.getState(id))
+        assertEquals(DownloadStatus.COMPLETED, state.status)
+        assertEquals(2, state.segments.size)
+        assertEquals(2, state.totalSegments)
+        assertEquals(FILE_SIZE, state.downloadedBytes)
+        assertEquals(emptyList(), whole) // 没有整条下过
+        assertEquals(FILE_SIZE, SystemFileSystem.metadataOrNull(tempDir.resolve(state.relativeOutputPath))?.size)
+    }
+
+    @Test
+    fun `a limited link that never answers the probe is downloaded whole after a while`() = runTest(dispatcher) {
+        val downloader = downloader { request ->
+            if (request.headers[HttpHeaders.Range] != null) throw IOException("connect timed out")
+            driveFile(request)
+        }
+        val id = DownloadId("never-answers")
+        downloader.downloadWithId(url = "https://dl.drive.test/file.mkv?auth_key=8", downloadId = id, options = hinted)
+        downloader.joinDownload(id)
+        val state = assertNotNull(downloader.getState(id))
+        assertEquals(DownloadStatus.COMPLETED, state.status)
+        assertEquals(1, state.segments.size)
+        assertEquals(FILE_SIZE, state.downloadedBytes)
+    }
+
+    @Test
+    fun `a server that says it has no ranges is not asked again and again`() = runTest(dispatcher) {
+        var probes = 0
+        val downloader = downloader { request ->
+            if (request.headers[HttpHeaders.Range] != null) probes++
+            respond(ByteArray(FILE_SIZE.toInt()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "$FILE_SIZE"))
+        }
+        val id = DownloadId("no-ranges")
+        downloader.downloadWithId(url = "https://dl.drive.test/file.mkv?auth_key=9", downloadId = id, options = hinted)
+        downloader.joinDownload(id)
+        assertEquals(DownloadStatus.COMPLETED, assertNotNull(downloader.getState(id)).status)
+        assertEquals(2, probes) // 建任务时一次, 开始下时确认一次
+    }
+
+    @Test
+    fun `a download without the hint does not wait for a late probe`() = runTest(dispatcher) {
+        var probes = 0
+        val downloader = downloader { request ->
+            if (request.headers[HttpHeaders.Range] == "bytes=0-0") {
+                probes++
+                awaitCancellation()
+            }
+            driveFile(request)
+        }
+        val id = DownloadId("no-hint")
+        downloader.downloadWithId(url = "https://dl.drive.test/file.mkv?auth_key=10", downloadId = id, options = DownloadOptions(headers = mapOf(HttpHeaders.Cookie to cookie)))
+        downloader.joinDownload(id)
+        assertEquals(DownloadStatus.COMPLETED, assertNotNull(downloader.getState(id)).status)
+        assertEquals(2, probes)
+    }
+
+    @Test
+    fun `pausing works while the late probe is waiting and resuming splits the file`() = runTest(dispatcher) {
+        var answers = false
+        val downloader = downloader { request ->
+            if (request.headers[HttpHeaders.Range] == "bytes=0-0" && !answers) awaitCancellation()
+            driveFile(request)
+        }
+        val id = DownloadId("paused-while-probing")
+        downloader.downloadWithId(url = "https://dl.drive.test/file.mkv?auth_key=11", downloadId = id, options = hinted)
+        runCurrent()
+        downloader.pause(id)
+        assertEquals(DownloadStatus.PAUSED, assertNotNull(downloader.getState(id)).status)
+
+        answers = true
+        downloader.resume(id)
+        downloader.joinDownload(id)
+        val state = assertNotNull(downloader.getState(id))
+        assertEquals(DownloadStatus.COMPLETED, state.status)
+        assertEquals(2, state.segments.size)
     }
 
     @Test
@@ -205,6 +379,8 @@ class RangeProbeTest {
     }
 
     private companion object {
+        const val HINT = "X-Test-Hint"
+
         /** 比一段 (5 MB) 大一点 */
         const val FILE_SIZE = 5L * 1024 * 1024 + 1024
     }

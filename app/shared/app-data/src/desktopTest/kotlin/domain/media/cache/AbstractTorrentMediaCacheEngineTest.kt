@@ -97,6 +97,7 @@ abstract class AbstractTorrentMediaCacheEngineTest {
             saveDir = dir.toKtPath().inSystem,
             parentCoroutineContext = coroutineContext,
             anitorrentFactory = anitorrentFactory,
+            networkStatus = null,
         )
     }
 

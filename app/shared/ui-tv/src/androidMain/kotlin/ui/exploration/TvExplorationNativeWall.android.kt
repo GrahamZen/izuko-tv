@@ -188,12 +188,14 @@ internal actual fun TvExplorationNativeWall(
     Box(modifier.onGloballyPositioned { pagePosition = it.positionInWindow() }) {
         TvNativeHost(
             factory = { context ->
+                // 触屏上窗口宽变了重建: 停在换下来的那个视图正看着的那一行 (两边的行高、轮播区高都不同, 按像素恢复会错行)
+                val scrollPx = state.view?.takeIf { touchInput }?.scrolledPxIn(metrics) ?: state.savedScrollPx
                 TvNativeExploreView(context, sketch, scope, style, metrics, textStyle, buttonStyle, headerStyle).also { view ->
                     // 建行之前定: 横滑行建出来就是钉死锚点的
                     view.fixedAnchor = fixedAnchor
                     view.composeRoot = composeRoot
                     view.restore(
-                        state.savedScrollPx, state.savedRowLeft, state.savedRowFocused,
+                        scrollPx, state.savedRowLeft, state.savedRowFocused,
                         focusedRowKey(), focusedCardIndex(), state.heroActive && heroEnabled,
                     )
                     view.bigCarousel = state.bigCarousel
@@ -276,8 +278,9 @@ internal actual fun TvExplorationNativeWall(
                 view.setCarousel(carouselCount, selected, dotColor)
             },
             modifier = Modifier.focusRequester(state.focusRequester),
-            // 海报墙大小、钉死锚点一变整块重建: 卡片视图的尺寸与横滑行的滚法建好就定了. 停位与各行停在哪张存在 state 里, 新视图照返回本页那样恢复 (见 factory)
-            rebuildKey = LocalTvPosterWallScale.current to fixedAnchor,
+            // 海报墙大小、钉死锚点一变整块重建: 卡片视图的尺寸与横滑行的滚法建好就定了. 停位与各行停在哪张存在 state 里, 新视图照返回本页那样恢复 (见 factory).
+            // 触屏上窗口宽会变 (分屏、转屏), 列数与卡宽跟着变, 同样重建
+            rebuildKey = Triple(LocalTvPosterWallScale.current, fixedAnchor, metrics.pageWidthPx.takeIf { touchInput }),
         )
         // 长按卡片的收藏菜单: 锚在那张卡的封面上 (原生视图报上来的封面框, 窗口坐标)
         // 收起时照样组合着上一次的目标, 菜单淡完才撤 (见 rememberTvMenuTarget)

@@ -37,6 +37,7 @@ import me.him188.ani.app.data.repository.subject.CollectionFetchedAt
 import me.him188.ani.app.data.models.subject.SubjectSeriesInfo
 import me.him188.ani.app.data.models.subject.TestSubjectCollections
 import me.him188.ani.app.domain.episode.SubjectEpisodeInfoBundle
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.TestMediaCache
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
@@ -190,7 +191,7 @@ class VersionListingTest {
         override suspend fun refreshProgress(subjectId: Int): Boolean = false
         override suspend fun refreshSubject(subjectId: Int): Boolean = false
         override suspend fun fetchedAt(subjectId: Int): CollectionFetchedAt? = null
-        override suspend fun streamLead(subjectId: Int, info: SubjectCollectionInfo): Duration = Duration.ZERO
+        override suspend fun timeHints(subjectId: Int, info: SubjectCollectionInfo): SubjectTimeHints = SubjectTimeHints.None
         override fun watchedFlow(subjectIds: Set<Int>): Flow<Map<Int, Set<Int>>> = flowOf(emptyMap())
         override suspend fun sources(): List<QuerySource> = sourceList
         override suspend fun episode(subjectId: Int, episodeId: Int): EpisodeQueryInput? {

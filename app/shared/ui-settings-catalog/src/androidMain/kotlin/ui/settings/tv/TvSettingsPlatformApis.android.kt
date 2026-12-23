@@ -77,4 +77,5 @@ internal actual val platformSettingsCapabilities: TvSettingsCapabilities = TvSet
     backgroundBehavior = true,
     retainPlaybackSession = true,
     posterConfirm = true,
+    videoEnhancement = TvVideoEnhancementSupport.Risky,
 )

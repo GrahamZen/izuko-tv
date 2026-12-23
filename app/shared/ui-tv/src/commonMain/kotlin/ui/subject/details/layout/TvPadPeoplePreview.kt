@@ -9,20 +9,9 @@
 
 package me.him188.ani.app.ui.subject.details.layout
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import me.him188.ani.app.data.models.subject.RelatedCharacterInfo
 import me.him188.ani.app.data.models.subject.RelatedPersonInfo
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
-import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
-import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenuEntry
 import me.him188.ani.app.ui.subject.person.cardPreview
 
 /*
@@ -37,32 +26,3 @@ internal fun characterCardPreview(info: RelatedCharacterInfo, voiceActorLabel: S
 
 /** 制作人员那一格的预览 (同「查看全部」画廊里的那一格) */
 internal fun staffCardPreview(info: RelatedPersonInfo): CardPreview = info.cardPreview().toCardPreview()
-
-/** 一格登记成系统预览后的样子: [modifier] 挂在那一格上 (记下它的位置), 点那一格用 [onClick] (等系统的结果, 见 TvWallCardSystemMenu.deferClick) */
-internal class PeopleCellPreview(val modifier: Modifier, val onClick: () -> Unit)
-
-/**
- * 把一格登记成系统的预览 ([preview] 为 null 或平台没接系统菜单时不登记, 照原样点): 预览从格子顶上居中、直径 [circleSize] 的那个圆抬起
- * (同 GalleryPeopleCell 的排法), 框在长按时现取。[onClick] = 点那一格 (点预览同它)。登记了的那一格不该再认长按 (调用方给 GalleryPeopleCell 的长按是 null)。
- */
-@Composable
-internal fun rememberPeopleCellPreview(preview: CardPreview?, circleSize: Dp, onClick: () -> Unit): PeopleCellPreview {
-    val shown = preview?.takeIf { TvWallCardSystemMenu.enabled } ?: return PeopleCellPreview(Modifier, onClick)
-    val cell = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val circlePx = with(LocalDensity.current) { circleSize.toPx() }
-    TvWallCardSystemMenuEntry(
-        shown,
-        cover = {
-            cell[0]?.takeIf { it.isAttached }?.boundsInWindow()?.let { bounds ->
-                val left = bounds.left + (bounds.width - circlePx) / 2
-                Rect(left, bounds.top, left + circlePx, bounds.top + circlePx)
-            } ?: Rect.Zero
-        },
-        cornerPx = circlePx / 2,
-        onClick = onClick,
-    )
-    return PeopleCellPreview(
-        Modifier.onGloballyPositioned { cell[0] = it },
-        onClick = { TvWallCardSystemMenu.deferClick(onClick) },
-    )
-}

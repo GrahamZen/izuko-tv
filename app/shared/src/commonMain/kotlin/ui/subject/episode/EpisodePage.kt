@@ -137,6 +137,7 @@ import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastMedium
 import me.him188.ani.app.ui.foundation.layout.isWidthCompact
 import me.him188.ani.app.ui.foundation.layout.rememberFullscreenStatusBarReserve
 import me.him188.ani.app.ui.foundation.layout.setRequestFullScreen
+import me.him188.ani.app.ui.foundation.layout.PhoneStatusBar
 import me.him188.ani.app.ui.foundation.layout.setSystemBarVisible
 import me.him188.ani.app.ui.foundation.layout.setSystemBarsVisible
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
@@ -314,7 +315,9 @@ private fun EpisodeScreenContent(
     // 将本地视频文件拖入窗口, 即在当前剧集播放该文件
     WindowDropHandlerEffect(rememberEpisodeVideoDropHandler { vm.playDroppedFile(it) })
 
-    DarkStatusBarAppearance()
+    val immersiveShellHidesBars = rememberImmersiveShellPlayerHidesSystemBars()
+    // 沉浸式外壳的手机竖屏播放页, 状态栏压在视频上方跟主题走的页面底色上, 不用白图标
+    if (!(immersiveShellHidesBars && PhoneStatusBar.visible)) DarkStatusBarAppearance()
 
     if (vm.videoScaffoldConfig.autoFullscreenOnLandscapeMode) {
         ScreenRotationEffect {
@@ -331,11 +334,10 @@ private fun EpisodeScreenContent(
         }
     }
 
-    val immersiveShellHidesBars = rememberImmersiveShellPlayerHidesSystemBars()
     LaunchedEffect(vm.isFullscreen) {
         // Update system bar visibility whenever fullscreen state changes
         context.setSystemBarVisible(window, !vm.isFullscreen)
-        if (immersiveShellHidesBars) context.setSystemBarsVisible(window, statusBar = false, navigationBar = false)
+        if (immersiveShellHidesBars) context.setSystemBarsVisible(window, statusBar = PhoneStatusBar.visible, navigationBar = false)
     }
 
     // 只有在首次进入的时候需要设置

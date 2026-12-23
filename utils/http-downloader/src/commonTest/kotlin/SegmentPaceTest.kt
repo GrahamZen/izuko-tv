@@ -65,6 +65,21 @@ class SegmentPaceTest {
     }
 
     @Test
+    fun `data that piled up while nothing was read does not make the other segments look fast`() {
+        // 给播放让路停了几秒, 数据已经收进内存, 放开后 0.1 秒就读完: 真实速度约 1 MiB/s
+        val finished = List(3) { pace.start() }
+        val stillRunning = pace.start()
+        val normal = pace.start()
+        time += 5.seconds
+        finished.forEach { it.update(5 * mib, 100.milliseconds); pace.finish(it, completed = true) }
+        stillRunning.update(5 * mib, 3.seconds)
+        normal.update(700 * 1024, 4.seconds) // 175 KiB/s
+        assertNull(pace.crawlingAgainst(normal), "slower than the others but not crawling")
+        normal.update(60 * 1024, 4.seconds) // 15 KiB/s
+        assertEquals(mib, pace.crawlingAgainst(normal))
+    }
+
+    @Test
     fun `small or unfinished segments do not count`() {
         // 开头几十 KB 常一下就到, 不代表限速后的速度; 没下完的 (重下、取消) 也不算
         repeat(2) { pace.finish(pace.start().apply { update(64 * 1024, 10.milliseconds) }, completed = true) }

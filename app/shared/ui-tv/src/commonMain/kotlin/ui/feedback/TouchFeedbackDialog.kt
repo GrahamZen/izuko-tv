@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -70,6 +69,7 @@ import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.domain.feedback.FeedbackTickets
 import me.him188.ani.app.domain.feedback.FeedbackTickets.SubmitResult
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
@@ -452,7 +452,7 @@ private fun FeedbackBubble(message: FeedbackMessage, apks: List<String>) {
                     style = MaterialTheme.typography.labelSmall,
                 )
                 val text = if (message.mine) message.body.trim() else feedbackPlainText(message.body, apks)
-                if (text.isNotEmpty()) SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
+                if (text.isNotEmpty()) AniSelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
                 if (message.files.isNotEmpty()) {
                     Text(stringResource(Lang.touch_feedback_attachments, message.files.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
                 }
@@ -470,7 +470,7 @@ private fun TestBuilds(record: FeedbackRecord, onNote: (FeedbackNote?) -> Unit) 
         Text(stringResource(Lang.touch_feedback_test_builds), style = MaterialTheme.typography.labelLarge)
         for (url in record.apks) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SelectionContainer { Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                AniSelectionContainer { Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (installer == null) {
                     Text(stringResource(Lang.touch_feedback_apk_unsupported), style = MaterialTheme.typography.bodySmall)
                 } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

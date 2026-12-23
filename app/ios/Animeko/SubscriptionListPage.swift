@@ -8,7 +8,7 @@ import application
 
 /// 「全部订阅」的一行: 订着的一部 ([id] 是 Bangumi 条目号), 番名 [title], 第二行 [detail] (下一集什么时候 / 已完结 · 共 N 集, 已经按界面语言写好),
 /// 有没看的集时 [unwatched] (「3 集未看」, 写在第二行前面、主题色), 封面 [coverURL] (竖版, 行里取上部方块), 要打码时 [obscured];
-/// [menuKey] 是它在卡片菜单里的编号 (正式 app 里菜单、预览、拖出去照它取)。
+/// [menuKey] 是它在卡片菜单里的编号 (正式 app 里菜单、预览、拖出去照它取); [searchNames] 搜索认的名字 (中文名、原名、别名)。
 struct SubscriptionListRow: Hashable {
 	let id: Int
 	let title: String
@@ -17,6 +17,19 @@ struct SubscriptionListRow: Hashable {
 	let coverURL: String
 	let obscured: Bool
 	let menuKey: String
+	let searchNames: [String]
+	/// 电视上开着它的自动下载 (多选取消前要写明电视会怎样)
+	let downloadingOnTV: Bool
+
+	/// 搜索框里的字 [query] 按空格拆开, 每个词都在某个名字里就算 (不分大小写、全半角、声调符号, 名字里的空格不算)
+	func matches(_ query: String) -> Bool {
+		query.split(whereSeparator: \.isWhitespace).allSatisfy { word in
+			searchNames.contains { name in
+				name.filter { !$0.isWhitespace }
+					.range(of: word, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current) != nil
+			}
+		}
+	}
 }
 
 /// 一组 (连载中 / 已完结): [key] 认这一组, [title] 组名
@@ -26,13 +39,11 @@ struct SubscriptionListSection: Hashable {
 	let rows: [SubscriptionListRow]
 }
 
-/// 这一页此刻的样子 (外壳每次有变化整份推过来): 标题 [title] 与下面一行 [summary] (「2 部 · 13 集未看」), 几组 [sections],
-/// 最后一段说明 [footer]; 一部都没订时 [sections] 为空, 显示 [emptyTitle] 与 [footer]。[covers] 页头那块图用的几张封面。
-/// 系统里这个应用的通知关着时 [notificationsOff] 有值 (标题、说明、按钮), 挂在页头下面。
-struct SubscriptionListContent {
+/// 这一页此刻的样子 (外壳每次有变化整份推过来): 标题 [title] (导航栏的标题), 几组 [sections], 最后一段说明 [footer];
+/// 一部都没订时 [sections] 为空, 显示 [emptyTitle] 与 [footer]。
+/// 系统里这个应用的通知关着时 [notificationsOff] 有值 (标题、说明、按钮), 列表最上面挂一条。
+struct SubscriptionListContent: Equatable {
 	let title: String
-	let summary: String
-	let covers: [String]
 	let sections: [SubscriptionListSection]
 	let footer: String
 	let emptyTitle: String
@@ -41,8 +52,8 @@ struct SubscriptionListContent {
 	var isEmpty: Bool { sections.allSatisfy { $0.rows.isEmpty } }
 }
 
-/// 页头下面那条「通知已关闭」: 点 [button] 去系统设置
-struct SubscriptionListNotice {
+/// 列表最上面那条「通知已关闭」: 点 [button] 去系统设置
+struct SubscriptionListNotice: Equatable {
 	let title: String
 	let body: String
 	let button: String
@@ -52,6 +63,8 @@ struct SubscriptionListNotice {
 struct SubscriptionListStrings {
 	/// 左滑露出的、多选后批量的「取消订阅」
 	let unsubscribe: String
+	/// 右滑露出的「播放」
+	let play: String
 	/// 「⋯」的读屏名
 	let more: String
 	/// 批量取消前问的那句: 一部时 (番名), 几部时 (部数)
@@ -60,36 +73,48 @@ struct SubscriptionListStrings {
 	/// 问的那句下面的说明, 与「取消」
 	let confirmBody: String
 	let cancel: String
-	/// 多选时中间那行字: 「已选择 N 部」
+	/// 所选的里有电视上开着自动下载的时, 说明后面接的一段: 只选了一部时, 几部时 (其中有几部)
+	let confirmOnTV: String
+	let confirmSomeOnTV: (Int) -> String
+	/// 多选时的标题: 「已选择 N 部」
 	let selected: (Int) -> String
+	/// 导航栏上几颗按钮的读屏名: 返回、进多选、退出多选、全选
+	let back: String
+	let select: String
+	let exitSelection: String
+	let selectAll: String
 }
 
 /// 这一页要外壳做的事 (正式 app 里由 Kotlin 那边实现, 原型里是假的)
 protocol SubscriptionListHost: AnyObject {
 	/// 点一行: 进这一部的详情
 	func open(_ id: Int)
-	/// 取消订阅这几部 (左滑一部, 或多选后批量; 批量的已经问过)
-	func unsubscribe(_ ids: [Int])
+	/// 取消订阅这几部: 多选后批量的已经问过 (confirmed), 左滑一部的没有
+	func unsubscribe(_ ids: [Int], confirmed: Bool)
+	/// 右滑「播放」这一部 (正式 app 里同长按卡片菜单的「播放」: 播哪一集由它定, 没有能播的集时提示一句)
+	func play(_ row: SubscriptionListRow)
 	/// 下拉刷新: 做完调 [done]
 	func refresh(done: @escaping () -> Void)
 	/// 这一部的菜单 (「⋯」点开的、长按出来的是同一份): 正式 app 里同长按卡片的那份 (收藏、播放、订阅、分享)
 	func menu(for row: SubscriptionListRow) -> UIMenu
 	/// 长按抬起来的预览 (正式 app 里同长按卡片的那张); 点它 = 打开
 	func preview(for row: SubscriptionListRow) -> UIViewController?
-	/// 拖出去的东西 (这一部的链接)
-	func dragItem(for row: SubscriptionListRow) -> NSItemProvider?
+	/// 拖起来的那一项 (同拖卡片: 拖到常驻条上松手后台播这一部, 拖到别的 App 是链接)
+	func dragItem(for row: SubscriptionListRow) -> UIDragItem?
 	/// 取一张图 (封面), 取到在主线程交回; 取不到交 nil
 	func loadImage(_ url: String, completion: @escaping (UIImage?) -> Void)
 	/// 通知关着时点了「去设置打开」
 	func openNotificationSettings()
-	/// 多选的样子变了 (进出多选、选了几部): 顶上一行跟着换 (正式 app 里顶上一行由外壳画)
-	func selectionChanged(editing: Bool, selected: Int, total: Int)
+	/// 导航栏左边的返回
+	func back()
+	/// 进出多选 (正式 app 里返回手势在多选时先退出多选)
+	func editingChanged(_ editing: Bool)
+	/// 有一行抬起来了 (长按出了菜单, 或拖着) / 放下了
+	func rowLifted(_ lifted: Bool)
 }
 
 // MARK: - SubscriptionListCell
 
-/// 一行 (照 Apple Music 播放列表里的一首): 左边方形封面 (竖版封面取上部, 小圆角、细边), 右边番名与第二行 (没看的集数用主题色写在前面),
-/// 最右一颗「⋯」(系统的菜单按钮: 点了弹菜单, 按住滑着选)。编辑 (多选) 时左边出系统的选择圆圈, 「⋯」收起。分隔线从字的左边起。
 /// 一行右边的「⋯」: 系统的菜单按钮, 记着有没有哪一行的菜单开着 ([menuOpen]; 收的动画走完才算收了, 点外面收菜单的那一下还算开着)
 final class SubscriptionListMoreButton: UIButton {
 	private(set) static var menuOpen = false
@@ -117,9 +142,21 @@ final class SubscriptionListMoreButton: UIButton {
 	}
 }
 
+/// 一行 (照 Apple Music 播放列表里的一首): 左边方形封面 (竖版封面取上部, 小圆角、细边), 右边番名与第二行 (没看的集数用主题色写在前面),
+/// 最右一颗「⋯」(系统的菜单按钮: 点了弹菜单, 按住滑着选)。编辑 (多选) 时左边出系统的选择圆圈, 「⋯」收起。分隔线从字的左边起。
 @available(iOS 15.0, *)
 final class SubscriptionListCell: UICollectionViewListCell {
-	static let artSize: CGFloat = 48
+	/// iPad 上字与封面小一档, 同侧边栏与订阅页; iPhone 上同 Apple Music
+	private static let pad = UIDevice.current.userInterfaceIdiom == .pad
+	static let artSize: CGFloat = pad ? 40 : 48
+
+	/// 页面的底色 (行平时就是它, 按下、选中时换成系统的那一层)
+	var pageBackground: UIColor = .systemBackground {
+		didSet { if pageBackground != oldValue { setNeedsUpdateConfiguration() } }
+	}
+
+	/// 排好后报这一行左边的边距 (多选时内容让开勾选圈, 不报): 页头、页尾照它对齐, 见页面的 alignSupplementaries
+	var onLeadingMargin: ((CGFloat) -> Void)?
 
 	private let art = UIImageView()
 	private let artBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
@@ -138,9 +175,9 @@ final class SubscriptionListCell: UICollectionViewListCell {
 		art.layer.borderColor = UIColor.separator.cgColor
 		art.backgroundColor = .tertiarySystemFill
 		artBlur.isHidden = true
-		titleLabel.font = .preferredFont(forTextStyle: .body)
+		titleLabel.font = .preferredFont(forTextStyle: Self.pad ? .subheadline : .body)
 		titleLabel.adjustsFontForContentSizeCategory = true
-		detailLabel.font = .preferredFont(forTextStyle: .subheadline)
+		detailLabel.font = .preferredFont(forTextStyle: Self.pad ? .footnote : .subheadline)
 		detailLabel.adjustsFontForContentSizeCategory = true
 		detailLabel.textColor = .secondaryLabel
 
@@ -183,6 +220,18 @@ final class SubscriptionListCell: UICollectionViewListCell {
 
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		if contentView.frame.minX == 0 { onLeadingMargin?(contentView.directionalLayoutMargins.leading) }
+	}
+
+	override func updateConfiguration(using state: UICellConfigurationState) {
+		super.updateConfiguration(using: state)
+		var background = UIBackgroundConfiguration.listPlainCell().updated(for: state)
+		if !state.isHighlighted && !state.isSelected { background.backgroundColor = pageBackground }
+		backgroundConfiguration = background
+	}
+
 	func configure(_ row: SubscriptionListRow, menu: UIMenu, moreLabel: String, host: SubscriptionListHost?) {
 		titleLabel.text = row.title
 		let detail = NSMutableAttributedString()
@@ -210,179 +259,59 @@ final class SubscriptionListCell: UICollectionViewListCell {
 		}
 	}
 
-	/// 竖版封面取上部的方块 (脸多在那里)
+	/// 竖版封面取上部的方块 (脸多在那里), 就画成显示的大小: 照图的大小画的话, 大封面一张就是几千像素见方的位图, 一屏十几行在主线程上要画一秒
 	private static func topSquare(_ image: UIImage) -> UIImage {
-		let side = min(image.size.width, image.size.height)
-		let top = max(0, (image.size.height - side) * 0.2)
-		let rect = CGRect(x: (image.size.width - side) / 2, y: top, width: side, height: side)
-		return UIGraphicsImageRenderer(size: rect.size).image { _ in image.draw(at: CGPoint(x: -rect.minX, y: -rect.minY)) }
+		let scale = artSize / max(1, min(image.size.width, image.size.height))
+		let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+		let origin = CGPoint(x: (artSize - size.width) / 2, y: -max(0, size.height - artSize) * 0.2)
+		return UIGraphicsImageRenderer(size: CGSize(width: artSize, height: artSize)).image { _ in image.draw(in: CGRect(origin: origin, size: size)) }
 	}
 }
 
 // MARK: - SubscriptionListHeader
 
-/// 页头 (照 Apple Music 播放列表那一页): 顶上一块图 (订着的前几部封面拼成两行两列, 糊开; 顶上略暗、往下淡进页面底色) 压着大字标题,
-/// 铺到屏顶 (顶上一行的按钮浮在图上); 图下面居中标题与「N 部 · M 集未看」; 通知关着时再挂一条「通知已关闭」(点按钮去系统设置)。
+/// 页头: 只有通知关着时那一条「通知已关闭」(点按钮去系统设置); 通知开着时是空的、不占高。
 @available(iOS 15.0, *)
 final class SubscriptionListHeader: UICollectionReusableView {
 	static let kind = "subscription-list-header"
-	/// 图的高 (另加状态栏那一截)
-	static let artHeight: CGFloat = 300
 
-	private let art = UIImageView()
-	private let shade = CAGradientLayer()
-	private let fade = CAGradientLayer()
-	private let bigTitle = UILabel()
-	private let titleLabel = UILabel()
-	private let summaryLabel = UILabel()
 	private let notice = SubscriptionListNoticeView()
-	private var artHeight: NSLayoutConstraint!
-	private var coversKey: [String] = []
-
-	/// 页头的图占多高 (连同状态栏那一截), 页面按它算顶上的模糊什么时候出来
-	var artBottom: CGFloat { artHeight.constant }
+	/// 那一条在的时候的约束 / 不在时页头高 0 的约束
+	private var noticeShown: [NSLayoutConstraint] = []
+	private var noticeHidden: NSLayoutConstraint!
+	private var shown = false
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
-		art.contentMode = .scaleAspectFill
-		art.clipsToBounds = true
-		art.backgroundColor = .secondarySystemBackground
-		shade.colors = [UIColor.black.withAlphaComponent(0.3).cgColor, UIColor.clear.cgColor]
-		shade.locations = [0, 0.45]
-		art.layer.addSublayer(shade)
-		art.layer.addSublayer(fade)
-		bigTitle.font = .systemFont(ofSize: 44, weight: .bold)
-		bigTitle.textColor = .white
-		bigTitle.numberOfLines = 2
-		bigTitle.layer.shadowColor = UIColor.black.cgColor
-		bigTitle.layer.shadowOpacity = 0.3
-		bigTitle.layer.shadowRadius = 6
-		bigTitle.layer.shadowOffset = .zero
-		titleLabel.font = .systemFont(ofSize: 22, weight: .bold)
-		titleLabel.textAlignment = .center
-		summaryLabel.font = .preferredFont(forTextStyle: .body)
-		summaryLabel.textColor = .secondaryLabel
-		summaryLabel.textAlignment = .center
-		let stack = UIStackView(arrangedSubviews: [titleLabel, summaryLabel, notice])
-		stack.axis = .vertical
-		stack.alignment = .fill
-		stack.spacing = 2
-		stack.setCustomSpacing(12, after: summaryLabel)
-		for view in [art, bigTitle, stack] as [UIView] {
-			view.translatesAutoresizingMaskIntoConstraints = false
-			addSubview(view)
-		}
-		artHeight = art.heightAnchor.constraint(equalToConstant: Self.artHeight)
-		NSLayoutConstraint.activate([
-			art.topAnchor.constraint(equalTo: topAnchor),
-			art.leadingAnchor.constraint(equalTo: leadingAnchor),
-			art.trailingAnchor.constraint(equalTo: trailingAnchor),
-			artHeight,
-			bigTitle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 24),
-			bigTitle.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -24),
-			bigTitle.bottomAnchor.constraint(equalTo: art.bottomAnchor, constant: -Self.artHeight * 0.42),
-			stack.topAnchor.constraint(equalTo: art.bottomAnchor),
-			stack.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
-			stack.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
-			stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-		])
+		notice.translatesAutoresizingMaskIntoConstraints = false
+		addSubview(notice)
+		noticeShown = [
+			notice.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+			notice.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
+			notice.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
+			notice.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+		]
+		noticeHidden = heightAnchor.constraint(equalToConstant: 0)
+		noticeHidden.priority = .required - 1
+		NSLayoutConstraint.activate([noticeHidden])
 	}
 
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-	override func layoutSubviews() {
-		super.layoutSubviews()
-		CATransaction.begin()
-		CATransaction.setDisableActions(true)
-		shade.frame = art.bounds
-		fade.frame = art.bounds
-		CATransaction.commit()
-	}
-
-	override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-		super.traitCollectionDidChange(previousTraitCollection)
-		updateFade()
-	}
-
-	private func updateFade() {
-		let page = UIColor.systemBackground.resolvedColor(with: traitCollection)
-		fade.colors = [page.withAlphaComponent(0).cgColor, page.cgColor]
-		fade.locations = [0.55, 1]
-	}
-
-	/// [topInset] 状态栏那一截 (图铺到屏顶)
-	func configure(_ content: SubscriptionListContent, topInset: CGFloat, host: SubscriptionListHost?) {
-		artHeight.constant = topInset + Self.artHeight
-		bigTitle.text = content.title
-		titleLabel.text = content.title
-		summaryLabel.text = content.summary
-		notice.isHidden = content.notificationsOff == nil
-		if let off = content.notificationsOff {
-			notice.configure(off) { host?.openNotificationSettings() }
+	func configure(_ content: SubscriptionListContent, host: SubscriptionListHost?) {
+		let off = content.notificationsOff
+		if let off { notice.configure(off) { host?.openNotificationSettings() } }
+		let show = off != nil
+		notice.isHidden = !show
+		guard show != shown else { return }
+		shown = show
+		if show {
+			noticeHidden.isActive = false
+			NSLayoutConstraint.activate(noticeShown)
+		} else {
+			NSLayoutConstraint.deactivate(noticeShown)
+			noticeHidden.isActive = true
 		}
-		updateFade()
-		let covers = Array(content.covers.prefix(4))
-		guard covers != coversKey else { return }
-		coversKey = covers
-		loadCollage(covers, host: host)
-	}
-
-	/// 几张封面拼成两行两列 (不够四张的照着重复), 糊开铺上: 每到一张重拼一次 (取不到的那张不等, 取图那边取不到时不回)
-	private func loadCollage(_ urls: [String], host: SubscriptionListHost?) {
-		guard !urls.isEmpty, let host else {
-			art.image = nil
-			return
-		}
-		var images = [UIImage?](repeating: nil, count: urls.count)
-		for (index, url) in urls.enumerated() {
-			host.loadImage(url) { [weak self] image in
-				guard let self, self.coversKey == urls, let image else { return }
-				images[index] = image
-				let loaded = images.compactMap { $0 }
-				self.collageGeneration += 1
-				let generation = self.collageGeneration
-				// 几张差不多同时到: 等一下, 只拼最后那次
-				DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-					guard self.collageGeneration == generation else { return }
-					DispatchQueue.global(qos: .userInitiated).async {
-						let collage = Self.collage(loaded)
-						DispatchQueue.main.async {
-							// 只放最后一次拼的 (后到的图拼得更全)
-							guard self.coversKey == urls, self.collageGeneration == generation else { return }
-							let first = self.art.image == nil
-							UIView.transition(with: self.art, duration: first ? 0.25 : 0.15, options: .transitionCrossDissolve) { self.art.image = collage }
-						}
-					}
-				}
-			}
-		}
-	}
-
-	private var collageGeneration = 0
-
-	private static func collage(_ images: [UIImage]) -> UIImage? {
-		// 先画小再糊 (糊开以后细节本来就没了), 糊得快
-		let side: CGFloat = 80
-		let format = UIGraphicsImageRendererFormat()
-		format.scale = 1
-		let grid = UIGraphicsImageRenderer(size: CGSize(width: side * 2, height: side * 2), format: format).image { context in
-			for index in 0..<4 {
-				let image = images[index % images.count]
-				let cell = CGRect(x: CGFloat(index % 2) * side, y: CGFloat(index / 2) * side, width: side, height: side)
-				let scale = max(side / image.size.width, side / image.size.height)
-				let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-				context.cgContext.saveGState()
-				UIBezierPath(rect: cell).addClip()
-				image.draw(in: CGRect(x: cell.midX - size.width / 2, y: cell.minY - (size.height - side) * 0.2, width: size.width, height: size.height))
-				context.cgContext.restoreGState()
-			}
-		}
-		guard let input = CIImage(image: grid), let blur = CIFilter(name: "CIGaussianBlur") else { return grid }
-		blur.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
-		blur.setValue(14, forKey: kCIInputRadiusKey)
-		guard let output = blur.outputImage?.cropped(to: input.extent),
-			let cg = CIContext().createCGImage(output, from: input.extent) else { return grid }
-		return UIImage(cgImage: cg)
 	}
 }
 
@@ -437,15 +366,16 @@ private final class SubscriptionListNoticeView: UIView {
 
 // MARK: - SubscriptionListViewController
 
-/// 「全部订阅」(iPhone、iPad), 照 Apple Music 的播放列表那一页, 用系统的列表 (UICollectionView 的 list):
-/// - 页头见 [SubscriptionListHeader] (铺到屏顶, 顶上一行的按钮浮在上面); 往上滚过那块图后顶上垫一层渐隐的模糊, 标题滚走后报给外壳换小标题;
-/// - 分「连载中 / 已完结」两组, 一行见 [SubscriptionListCell]: 点了打开, 左滑「取消订阅」, 长按出预览与菜单 (同长按卡片, 能拖出去),
+/// 「全部订阅」(iPhone、iPad), 照 Apple Music 的播放列表那一页, 整页都用系统的; 装在自己的导航控制器里 (见 [navigation]):
+/// - 导航栏: 左边返回、中间标题、右边「选择」; 内容滚到它后面时的模糊是系统的。通知关着时列表最上面一条「通知已关闭」([SubscriptionListHeader]);
+/// - 搜索: 导航栏的 UISearchController, 平时收着, 在最上面往下拉露出来; 点进去升到顶上一行、右边是系统的取消。只在订着的里面筛 (照名字,
+///   见 [SubscriptionListRow.matches]), 分组照旧; 一部都没有时是系统的「无结果」;
+/// - 分「连载中 / 已完结」两组, 一行见 [SubscriptionListCell]: 点了打开, 右滑「播放」, 左滑「取消订阅」, 长按出预览与菜单 (同长按卡片, 能拖出去),
 ///   「⋯」点了弹同一份菜单; 最后一段说明怎么添加; 下拉刷新;
-/// - 多选 ([setEditing], 外壳顶上的「选择」): 左边出系统的选择圆圈, 选了几部报给外壳 ([SubscriptionListHost.selectionChanged]);
-///   [toggleSelectAll] 全选 / 全不选, [unsubscribeSelected] 先问一句再一起取消。
+/// - 多选 ([setEditing], 「选择」): 左边出系统的选择圆圈, 导航栏换成 退出 · 已选择 N 部 · 全选、取消订阅 (先问一句再一起取消)。
 /// 内容由外壳整份推过来 ([apply]), 这一页只管画与手势; 要做的事都交给 [host]。
 @available(iOS 15.0, *)
-final class SubscriptionListViewController: UIViewController, UICollectionViewDelegate, UICollectionViewDragDelegate {
+final class SubscriptionListViewController: UIViewController, UICollectionViewDelegate, UICollectionViewDragDelegate, UISearchResultsUpdating {
 	weak var host: SubscriptionListHost?
 	private let strings: SubscriptionListStrings
 	private var content: SubscriptionListContent?
@@ -453,14 +383,41 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 
 	private var collectionView: UICollectionView!
 	private var dataSource: UICollectionViewDiffableDataSource<String, Int>!
-	private let edgeBlur = SubscriptionListEdgeBlur()
+	/// 行左边的边距 (见 SubscriptionListCell.onLeadingMargin), 还没排出行时为 nil
+	private var rowMargin: CGFloat?
+	private let searchController = UISearchController(searchResultsController: nil)
+	/// 此刻照着筛的字 (空 = 不筛)
+	private var query = ""
 	private let emptyView = SubscriptionListEmpty()
 	private weak var header: SubscriptionListHeader?
-	/// 状态栏那一截 (按窗口算: 外面套着导航栏时也只算状态栏, 页头铺到屏顶)
-	private var topInset: CGFloat { view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top }
+	private weak var footer: SubscriptionListFooter?
 
-	/// 底下要让开的高 (外壳给: 手机上是底栏连同常驻条); 没给时让开安全区
+	/// 有一行的菜单开着 / 正拖着一行 (从菜单接着拖出去时, 菜单先收、拖动还在)
+	private var rowMenuOpen = false
+	private var draggingRow = false
+	private var rowLifted = false
+
+	/// 页面的底色 (外壳给)
+	private var pageBackground: UIColor = .systemBackground
+
+	/// 底下要让开的高 (外壳给: 手机上是底栏连同常驻条); 没给时只让开安全区
 	private var bottomInset: CGFloat = 0
+
+	private lazy var backItem = barItem("chevron.backward", strings.back) { $0.host?.back() }
+	private lazy var selectItem = barItem("checkmark.circle", strings.select) { $0.setEditing(true, animated: true) }
+	private lazy var exitItem = barItem("xmark", strings.exitSelection) { $0.setEditing(false, animated: true) }
+	private lazy var selectAllItem = barItem("checkmark.circle.fill", strings.selectAll) { $0.toggleSelectAll() }
+	private lazy var unsubscribeItem = barItem("bell.slash", strings.unsubscribe) { $0.unsubscribeSelected() }
+
+	/// 装着这一页的导航控制器 (外壳嵌的是它)
+	func navigation() -> UINavigationController {
+		let navigation = UINavigationController(rootViewController: self)
+		if #unavailable(iOS 26.0) {
+			// iOS 26 起按钮本来就是正文色
+			navigation.navigationBar.tintColor = .label
+		}
+		return navigation
+	}
 
 	init(strings: SubscriptionListStrings, host: SubscriptionListHost?) {
 		self.strings = strings
@@ -472,108 +429,216 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 
 	override func viewDidLoad() {
 		super.viewDidLoad()
-		view.backgroundColor = .systemBackground
 		collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
 		collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-		collectionView.backgroundColor = .systemBackground
-		// 页头铺到屏顶
-		collectionView.contentInsetAdjustmentBehavior = .never
+		showPageBackground()
 		collectionView.allowsMultipleSelectionDuringEditing = true
+		collectionView.alwaysBounceVertical = true
+		// 搜索时一滚就收键盘
+		collectionView.keyboardDismissMode = .onDrag
+		// 末行滚得到底栏上面再高一截
+		collectionView.contentInset.bottom = 24
 		collectionView.delegate = self
 		collectionView.dragDelegate = self
 		// iPhone 上列表默认不让拖
 		collectionView.dragInteractionEnabled = true
-		if #available(iOS 26.0, *) {
-			// 顶上的模糊自己画 (图滚过以后才出来), 不要系统那一道
-			collectionView.topEdgeEffect.isHidden = true
-		}
 		let refresh = UIRefreshControl()
 		refresh.addAction(UIAction { [weak self, weak refresh] _ in
 			self?.host?.refresh { refresh?.endRefreshing() }
 		}, for: .valueChanged)
 		collectionView.refreshControl = refresh
 		view.addSubview(collectionView)
-		edgeBlur.alpha = 0
-		edgeBlur.isUserInteractionEnabled = false
-		view.addSubview(edgeBlur)
-		emptyView.isHidden = true
-		collectionView.backgroundView = emptyView
+		setContentScrollView(collectionView)
+		if #unavailable(iOS 17.0) {
+			emptyView.isHidden = true
+			collectionView.backgroundView = emptyView
+		}
 		makeDataSource()
-		if let content { apply(content) }
-	}
-
-	override func viewDidLayoutSubviews() {
-		super.viewDidLayoutSubviews()
-		// 顶上的模糊盖住状态栏与顶上一行 (那一行 44 高, 上下各 6), 往下再伸一截淡掉
-		edgeBlur.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: topInset + 56 + 16)
-		edgeBlur.titleTop = topInset
-		var insets = collectionView.contentInset
-		insets.bottom = max(view.safeAreaInsets.bottom, bottomInset) + 24
-		collectionView.contentInset = insets
-		collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: topInset, left: 0, bottom: view.safeAreaInsets.bottom, right: 0)
-	}
-
-	override func viewSafeAreaInsetsDidChange() {
-		super.viewSafeAreaInsetsDidChange()
-		// 页头的图高跟着状态栏那一截
-		collectionView?.collectionViewLayout.invalidateLayout()
+		setUpSearch()
+		updateBar(animated: false)
+		applyRows()
 	}
 
 	// MARK: 内容
 
+	/// 页面的底色换成 [color] (同应用里别的卡片页)
+	func setPageBackground(_ color: UIColor) {
+		guard color != pageBackground else { return }
+		pageBackground = color
+		guard isViewLoaded else { return }
+		showPageBackground()
+		var snapshot = dataSource.snapshot()
+		snapshot.reconfigureItems(snapshot.itemIdentifiers)
+		dataSource.apply(snapshot, animatingDifferences: false)
+	}
+
+	private func showPageBackground() {
+		view.backgroundColor = pageBackground
+		collectionView.backgroundColor = pageBackground
+	}
 
 	/// 底下要让开 [points] 高 (手机上是底栏连同常驻条, 末行才滚得出来)
 	func setBottomInset(_ points: CGFloat) {
 		bottomInset = points
-		view.setNeedsLayout()
+		updateBottomInset()
 	}
-	/// 外壳推来的新样子 (整份): 列表按差异更新, 页头重画
-	func apply(_ content: SubscriptionListContent) {
-		self.content = content
+
+	override func viewSafeAreaInsetsDidChange() {
+		super.viewSafeAreaInsetsDidChange()
+		updateBottomInset()
+	}
+
+	/// 系统的边距在进了窗口、转屏、分屏之后才定下来或变掉
+	override func viewLayoutMarginsDidChange() {
+		super.viewLayoutMarginsDidChange()
+		alignSupplementaries()
+	}
+
+	/// 页头、页尾两边跟行对齐: 照行排好后报上来的边距 ([rowMargin]; 有的系统版本上跟 systemMinimumLayoutMargins 不一样);
+	/// 还没有行时先用系统的, 不贴着窗口边的那一侧 (iPad 上左边是侧边栏) 系统给 0, 照另一侧的
+	private func alignSupplementaries() {
+		let side = rowMargin ?? max(systemMinimumLayoutMargins.leading, systemMinimumLayoutMargins.trailing)
+		let margins = NSDirectionalEdgeInsets(top: 0, leading: side, bottom: 0, trailing: side)
+		header?.directionalLayoutMargins = margins
+		footer?.directionalLayoutMargins = margins
+	}
+
+	/// 点了状态栏 (iPhone 上由外壳接, 见 ContentView 的 PhoneStatusBarTapCatcher): 滚回最上面
+	func scrollToTop() {
 		guard isViewLoaded else { return }
+		collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: true)
+	}
+
+	/// 外壳给的高已经含了系统的安全区, 只补多出来的那截
+	private func updateBottomInset() {
+		let extra = max(0, bottomInset - (navigationController?.view.safeAreaInsets.bottom ?? 0))
+		if additionalSafeAreaInsets.bottom != extra { additionalSafeAreaInsets.bottom = extra }
+	}
+
+	/// 外壳推来的新样子 (整份): 跟上次一样就不动; 列表按差异更新, 只重画内容变了的行 (下一集、未看数), 页头重画
+	func apply(_ content: SubscriptionListContent) {
+		guard content != self.content else { return }
+		self.content = content
+		// 还没加载时先记着, 加载时照它排 (见 viewDidLoad)
+		guard isViewLoaded else { return }
+		applyRows()
+		header?.configure(content, host: host)
+	}
+
+	/// 照推来的内容与搜索框里的字排一遍列表: 按差异更新, 只重画内容变了的行
+	private func applyRows() {
+		guard let content else { return }
+		let old = rows
 		rows = Dictionary(content.sections.flatMap { $0.rows }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 		var snapshot = NSDiffableDataSourceSnapshot<String, Int>()
-		for section in content.sections where !section.rows.isEmpty {
+		// 同一部只出现一次 (连载中、已完结各算一组; 万一两组都有, 留前面那组的): 标识重复时系统的列表直接崩
+		var seen = Set<Int>()
+		for section in content.sections {
+			let ids = section.rows.filter { query.isEmpty || $0.matches(query) }.map(\.id).filter { seen.insert($0).inserted }
+			guard !ids.isEmpty else { continue }
 			snapshot.appendSections([section.key])
-			snapshot.appendItems(section.rows.map(\.id), toSection: section.key)
+			snapshot.appendItems(ids, toSection: section.key)
 		}
-		// 行的内容变了 (下一集、未看数) 也重画
-		snapshot.reconfigureItems(snapshot.itemIdentifiers)
+		let changed = snapshot.itemIdentifiers.filter { id in old[id].map { $0 != rows[id] } ?? false }
+		if !changed.isEmpty { snapshot.reconfigureItems(changed) }
 		dataSource.apply(snapshot, animatingDifferences: collectionView.window != nil)
-		header?.configure(content, topInset: topInset, host: host)
-		emptyView.configure(title: content.emptyTitle, body: content.footer)
-		emptyView.isHidden = !content.isEmpty
+		if #available(iOS 17.0, *) {
+			setNeedsUpdateContentUnavailableConfiguration()
+		} else {
+			emptyView.configure(title: content.emptyTitle, body: content.footer)
+			emptyView.isHidden = !content.isEmpty
+		}
+		// 搜索时不写怎么添加
+		footer?.isHidden = !query.isEmpty
 		// 取消订阅了的从所选里拿掉
-		reportSelection()
+		updateSelection()
+	}
+
+	/// 列表里一行都没有时: 一部都没订写怎么添加, 搜索没有找到的是系统的「无结果」
+	@available(iOS 17.0, *)
+	override func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {
+		guard let content, dataSource.snapshot().numberOfItems == 0 else {
+			contentUnavailableConfiguration = nil
+			return
+		}
+		if content.isEmpty {
+			var empty = UIContentUnavailableConfiguration.empty()
+			empty.text = content.emptyTitle
+			empty.secondaryText = content.footer
+			contentUnavailableConfiguration = empty
+		} else {
+			contentUnavailableConfiguration = UIContentUnavailableConfiguration.search().updated(for: state)
+		}
+	}
+
+	// MARK: 搜索
+
+	private func setUpSearch() {
+		searchController.searchResultsUpdater = self
+		// 筛的就是这个列表, 不盖一层
+		searchController.obscuresBackgroundDuringPresentation = false
+		searchController.searchBar.autocapitalizationType = .none
+		// 平时收着, 在最上面往下拉才露出来
+		navigationItem.hidesSearchBarWhenScrolling = true
+		if #available(iOS 16.0, *) {
+			// 排在导航栏下面 (iOS 26 起默认摆到屏幕底下)
+			navigationItem.preferredSearchBarPlacement = .stacked
+		}
+		definesPresentationContext = true
+	}
+
+	/// 页面出现之后才把搜索框挂上导航栏: 出现之前就挂着的, 系统一开始会让它露着
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		if navigationItem.searchController == nil { navigationItem.searchController = searchController }
+	}
+
+	func updateSearchResults(for searchController: UISearchController) {
+		let bar = searchController.searchBar
+		// 拼音还没上屏时先不筛
+		guard bar.searchTextField.markedTextRange == nil else { return }
+		let text = (bar.text ?? "").trimmingCharacters(in: .whitespaces)
+		guard text != query else { return }
+		query = text
+		applyRows()
 	}
 
 	private func makeLayout() -> UICollectionViewLayout {
 		var list = UICollectionLayoutListConfiguration(appearance: .plain)
 		list.headerMode = .supplementary
 		list.showsSeparators = true
-		list.backgroundColor = .systemBackground
+		// 露出列表自己的底
+		list.backgroundColor = .clear
 		list.trailingSwipeActionsConfigurationProvider = { [weak self] indexPath in
 			guard let self, let id = self.dataSource.itemIdentifier(for: indexPath) else { return nil }
 			let action = UIContextualAction(style: .destructive, title: self.strings.unsubscribe) { [weak self] _, _, done in
-				self?.host?.unsubscribe([id])
-				done(true)
+				// 电视上开着自动下载的先问一句: 行留着, 只把露出来的按钮收回去
+				let asks = self?.rows[id]?.downloadingOnTV == true
+				self?.host?.unsubscribe([id], confirmed: false)
+				done(!asks)
 			}
 			action.image = UIImage(systemName: "bell.slash")
 			return UISwipeActionsConfiguration(actions: [action])
 		}
-		let layout = UICollectionViewCompositionalLayout { [weak self] _, environment in
+		list.leadingSwipeActionsConfigurationProvider = { [weak self] indexPath in
+			guard let self, let id = self.dataSource.itemIdentifier(for: indexPath) else { return nil }
+			let action = UIContextualAction(style: .normal, title: self.strings.play) { [weak self] _, _, done in
+				if let self, let row = self.rows[id] { self.host?.play(row) }
+				done(true)
+			}
+			action.image = UIImage(systemName: "play.fill")
+			action.backgroundColor = .systemBlue
+			return UISwipeActionsConfiguration(actions: [action])
+		}
+		let layout = UICollectionViewCompositionalLayout { _, environment in
 			let section = NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
-			// iPad 上内容限宽居中 (同 Compose 那版的 640)
-			let width = environment.container.effectiveContentSize.width
-			let side = max(0, (width - 640) / 2)
-			section.contentInsets.leading += side
-			section.contentInsets.trailing += side
-			_ = self
+			// 组名跟着内容滚走 (同 Apple Music), 不钉在导航栏下面压着行
+			section.boundarySupplementaryItems.forEach { $0.pinToVisibleBounds = false }
 			return section
 		}
 		let config = UICollectionViewCompositionalLayoutConfiguration()
 		let header = NSCollectionLayoutBoundarySupplementaryItem(
-			layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(420)),
+			layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44)),
 			elementKind: SubscriptionListHeader.kind, alignment: .top
 		)
 		let footer = NSCollectionLayoutBoundarySupplementaryItem(
@@ -588,6 +653,12 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 	private func makeDataSource() {
 		let cells = UICollectionView.CellRegistration<SubscriptionListCell, Int> { [weak self] cell, _, id in
 			guard let self, let row = self.rows[id] else { return }
+			cell.pageBackground = self.pageBackground
+			cell.onLeadingMargin = { [weak self] margin in
+				guard let self, self.rowMargin != margin else { return }
+				self.rowMargin = margin
+				self.alignSupplementaries()
+			}
 			cell.configure(row, menu: self.menu(for: row), moreLabel: self.strings.more, host: self.host)
 		}
 		dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { collectionView, indexPath, id in
@@ -599,18 +670,24 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 				let section = self.content?.sections.first(where: { $0.key == key }) else { return }
 			var config = UIListContentConfiguration.plainHeader()
 			config.text = section.title
-			config.textProperties.font = .systemFont(ofSize: 20, weight: .bold)
+			config.textProperties.font = .systemFont(ofSize: self.traitCollection.userInterfaceIdiom == .pad ? 17 : 20, weight: .bold)
 			config.textProperties.color = .label
 			view.contentConfiguration = config
+			view.backgroundConfiguration = .clear()
 		}
 		let pageHeader = UICollectionView.SupplementaryRegistration<SubscriptionListHeader>(elementKind: SubscriptionListHeader.kind) {
 			[weak self] view, _, _ in
 			guard let self else { return }
 			self.header = view
-			if let content = self.content { view.configure(content, topInset: self.topInset, host: self.host) }
+			self.alignSupplementaries()
+			if let content = self.content { view.configure(content, host: self.host) }
 		}
 		let pageFooter = UICollectionView.SupplementaryRegistration<SubscriptionListFooter>(elementKind: SubscriptionListFooter.kind) { [weak self] view, _, _ in
-			view.configure(self?.content.flatMap { $0.isEmpty ? nil : $0.footer } ?? "")
+			guard let self else { return }
+			self.footer = view
+			self.alignSupplementaries()
+			view.isHidden = !self.query.isEmpty
+			view.configure(self.content.flatMap { $0.isEmpty ? nil : $0.footer } ?? "")
 		}
 		dataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
 			switch kind {
@@ -634,11 +711,40 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 		if !editing {
 			collectionView.indexPathsForSelectedItems?.forEach { collectionView.deselectItem(at: $0, animated: animated) }
 		}
-		reportSelection()
+		updateBar(animated: animated)
+		host?.editingChanged(editing)
+	}
+
+	private func barItem(_ symbol: String, _ label: String, action: @escaping (SubscriptionListViewController) -> Void) -> UIBarButtonItem {
+		let item = UIBarButtonItem(image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in
+			if let self { action(self) }
+		})
+		item.accessibilityLabel = label
+		return item
+	}
+
+	/// 导航栏上的按钮: 平常 返回 · 选择; 多选时 退出 · 全选、取消订阅 (这时不能搜)
+	private func updateBar(animated: Bool) {
+		navigationItem.setLeftBarButton(isEditing ? exitItem : backItem, animated: animated)
+		navigationItem.setRightBarButtonItems(isEditing ? [unsubscribeItem, selectAllItem] : [selectItem], animated: animated)
+		searchController.searchBar.searchTextField.isEnabled = !isEditing
+		updateSelection()
+	}
+
+	/// 标题与按钮照选了几部: 一部没选时「取消订阅」灰着, 全选上了「全选」换成全不选
+	private func updateSelection() {
+		guard isViewLoaded else { return }
+		let selected = selectedIDs().count
+		let total = dataSource.snapshot().numberOfItems
+		let title = isEditing ? strings.selected(selected) : content?.title
+		if navigationItem.title != title { navigationItem.title = title }
+		selectItem.isEnabled = total > 0
+		unsubscribeItem.isEnabled = selected > 0
+		selectAllItem.image = UIImage(systemName: total > 0 && selected == total ? "circle.dashed" : "checkmark.circle.fill")
 	}
 
 	/// 全选; 已经全选上了就全不选
-	func toggleSelectAll() {
+	private func toggleSelectAll() {
 		guard isEditing else { return }
 		let all = dataSource.snapshot().itemIdentifiers.compactMap { dataSource.indexPath(for: $0) }
 		let selected = collectionView.indexPathsForSelectedItems ?? []
@@ -647,42 +753,30 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 		} else {
 			all.forEach { collectionView.selectItem(at: $0, animated: true, scrollPosition: []) }
 		}
-		reportSelection()
+		updateSelection()
 	}
 
 	/// 取消订阅所选的几部: 先问一句 (从底下升起的那种, 同系统删东西), 确定才取消并退出多选
-	func unsubscribeSelected() {
+	private func unsubscribeSelected() {
 		let ids = selectedIDs()
 		guard !ids.isEmpty else { return }
 		let title = ids.count == 1 ? strings.confirmOne(rows[ids[0]]?.title ?? "") : strings.confirmMany(ids.count)
-		let sheet = UIAlertController(title: title, message: strings.confirmBody, preferredStyle: .actionSheet)
+		let onTV = ids.filter { rows[$0]?.downloadingOnTV == true }.count
+		let tvNote = onTV == 0 ? nil : ids.count == 1 ? strings.confirmOnTV : strings.confirmSomeOnTV(onTV)
+		let message = [strings.confirmBody, tvNote].compactMap { $0 }.joined(separator: "\n\n")
+		let sheet = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
 		sheet.addAction(UIAlertAction(title: strings.unsubscribe, style: .destructive) { [weak self] _ in
-			self?.host?.unsubscribe(ids)
+			self?.host?.unsubscribe(ids, confirmed: true)
 			self?.setEditing(false, animated: true)
 		})
 		sheet.addAction(UIAlertAction(title: strings.cancel, style: .cancel))
-		if let popover = sheet.popoverPresentationController {
-			popover.sourceView = view
-			popover.sourceRect = CGRect(x: view.bounds.maxX - 44, y: topInset, width: 1, height: 44)
-		}
-		present(sheet, animated: true)
-	}
-
-	/// 原型截图用: 选上第一部
-	func selectFirstForDemo() {
-		guard let first = dataSource.snapshot().itemIdentifiers.first, let indexPath = dataSource.indexPath(for: first) else { return }
-		collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
-		reportSelection()
+		sheet.popoverPresentationController?.barButtonItem = unsubscribeItem
+		// iPad 上搜索开着时也能多选, 这时搜索占着这一页的弹出
+		(presentedViewController ?? self).present(sheet, animated: true)
 	}
 
 	private func selectedIDs() -> [Int] {
 		(collectionView.indexPathsForSelectedItems ?? []).compactMap { dataSource.itemIdentifier(for: $0) }
-	}
-
-	private func reportSelection() {
-		guard isViewLoaded else { return }
-		host?.selectionChanged(editing: isEditing, selected: selectedIDs().count, total: dataSource.snapshot().numberOfItems)
-		updateTopEdge()
 	}
 
 	// MARK: UICollectionViewDelegate
@@ -697,13 +791,14 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 	}
 
 	func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-		if isEditing { return reportSelection() }
+		if isEditing { return updateSelection() }
 		collectionView.deselectItem(at: indexPath, animated: true)
+		searchController.searchBar.resignFirstResponder()
 		if let id = dataSource.itemIdentifier(for: indexPath) { host?.open(id) }
 	}
 
 	func collectionView(_ collectionView: UICollectionView, didDeselectItemAt indexPath: IndexPath) {
-		if isEditing { reportSelection() }
+		if isEditing { updateSelection() }
 	}
 
 	func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
@@ -720,70 +815,38 @@ final class SubscriptionListViewController: UIViewController, UICollectionViewDe
 		animator.addCompletion { [weak self] in self?.host?.open(id) }
 	}
 
-	func scrollViewDidScroll(_ scrollView: UIScrollView) {
-		updateTopEdge()
+	func collectionView(_ collectionView: UICollectionView, willDisplayContextMenu configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+		rowMenuOpen = true
+		updateRowLifted()
 	}
 
-	/// 顶上一行压到页头那块图的下沿时模糊开始出来, 再滚 24 全出来; 图下面那行标题滚进顶上一行后面时, 中间写上小标题。
-	/// 多选时模糊垫满, 中间一直写「已选择 N 部」。
-	private func updateTopEdge() {
-		guard let collectionView else { return }
-		if isEditing {
-			edgeBlur.alpha = 1
-			edgeBlur.setTitle(strings.selected(selectedIDs().count), shown: true)
-			return
-		}
-		let barBottom = topInset + 56
-		let scrolled = collectionView.contentOffset.y
-		let artBottom = header?.artBottom ?? 0
-		edgeBlur.alpha = min(1, max(0, (scrolled - (artBottom - barBottom - 24)) / 24))
-		edgeBlur.setTitle(content?.title ?? "", shown: scrolled > artBottom + 28 - barBottom)
+	func collectionView(_ collectionView: UICollectionView, willEndContextMenuInteraction configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+		rowMenuOpen = false
+		updateRowLifted()
+	}
+
+	private func updateRowLifted() {
+		let lifted = rowMenuOpen || draggingRow
+		guard lifted != rowLifted else { return }
+		rowLifted = lifted
+		host?.rowLifted(lifted)
 	}
 
 	// MARK: UICollectionViewDragDelegate
 
 	func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: any UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
-		guard !isEditing, let id = dataSource.itemIdentifier(for: indexPath), let row = rows[id], let provider = host?.dragItem(for: row) else { return [] }
-		return [UIDragItem(itemProvider: provider)]
-	}
-}
-
-/// 顶上那层渐隐的模糊 (同追番页顶上): 系统的材质, 往下用渐变遮罩淡掉; 中间一行小标题 (顶上一行按钮的高度上), 淡入淡出
-@available(iOS 15.0, *)
-private final class SubscriptionListEdgeBlur: UIView {
-	private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-	private let fadeMask = CAGradientLayer()
-	private let title = UILabel()
-	/// 小标题那一行的上下: 状态栏下面 6、高 44 (同顶上一行的按钮)
-	var titleTop: CGFloat = 0
-
-	override init(frame: CGRect) {
-		super.init(frame: frame)
-		addSubview(blur)
-		title.font = .systemFont(ofSize: 17, weight: .semibold)
-		title.textAlignment = .center
-		title.alpha = 0
-		addSubview(title)
-		fadeMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-		fadeMask.locations = [0, 0.7, 1]
-		blur.layer.mask = fadeMask
+		guard !isEditing, let id = dataSource.itemIdentifier(for: indexPath), let row = rows[id], let item = host?.dragItem(for: row) else { return [] }
+		return [item]
 	}
 
-	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-	override func layoutSubviews() {
-		super.layoutSubviews()
-		blur.frame = bounds
-		fadeMask.frame = bounds
-		// 左右让开顶上一行两头的按钮
-		title.frame = CGRect(x: 110, y: titleTop + 6, width: max(0, bounds.width - 220), height: 44)
+	func collectionView(_ collectionView: UICollectionView, dragSessionWillBegin session: any UIDragSession) {
+		draggingRow = true
+		updateRowLifted()
 	}
 
-	func setTitle(_ text: String, shown: Bool) {
-		if title.text != text { title.text = text }
-		let alpha: CGFloat = shown ? 1 : 0
-		guard title.alpha != alpha else { return }
-		UIView.animate(withDuration: 0.2) { self.title.alpha = alpha }
+	func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: any UIDragSession) {
+		draggingRow = false
+		updateRowLifted()
 	}
 }
 
@@ -795,7 +858,7 @@ final class SubscriptionListFooter: UICollectionReusableView {
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
-		label.font = .preferredFont(forTextStyle: .footnote)
+		label.font = .preferredFont(forTextStyle: UIDevice.current.userInterfaceIdiom == .pad ? .caption1 : .footnote)
 		label.textColor = .secondaryLabel
 		label.numberOfLines = 0
 		label.translatesAutoresizingMaskIntoConstraints = false
@@ -813,7 +876,7 @@ final class SubscriptionListFooter: UICollectionReusableView {
 	func configure(_ text: String) { label.text = text }
 }
 
-/// 一部都没订时列表背后的那几行字
+/// 一部都没订时列表背后的那几行字 (iOS 17 起用系统的空白页, 见 updateContentUnavailableConfiguration)
 @available(iOS 15.0, *)
 private final class SubscriptionListEmpty: UIView {
 	private let titleLabel = UILabel()
@@ -863,8 +926,9 @@ final class SubscriptionListBridge: NSObject, PlatformSubscriptionList {
 final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage, SubscriptionListHost {
 	private let listener: PlatformSubscriptionListListener
 	private let page: SubscriptionListViewController
+	private let navigation: UINavigationController
 
-	var controller: Any { page }
+	var controller: Any { navigation }
 
 	init(strings: PlatformSubscriptionListStrings, listener: PlatformSubscriptionListListener) {
 		self.listener = listener
@@ -873,15 +937,23 @@ final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage,
 		page = SubscriptionListViewController(
 			strings: SubscriptionListStrings(
 				unsubscribe: strings.unsubscribe,
+				play: strings.play,
 				more: strings.more,
 				confirmOne: { fill(strings.confirmOne, $0) },
 				confirmMany: { fill(strings.confirmMany, String($0)) },
 				confirmBody: strings.confirmBody,
 				cancel: strings.cancel,
-				selected: { fill(strings.selected, String($0)) }
+				confirmOnTV: strings.confirmOnTv,
+				confirmSomeOnTV: { fill(strings.confirmSomeOnTv, String($0)) },
+				selected: { fill(strings.selected, String($0)) },
+				back: strings.back,
+				select: strings.select,
+				exitSelection: strings.exitSelection,
+				selectAll: strings.selectAll
 			),
 			host: nil
 		)
+		navigation = page.navigation()
 		super.init()
 		page.host = self
 	}
@@ -891,13 +963,12 @@ final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage,
 	func setContent(content: PlatformSubscriptionListContent) {
 		page.apply(SubscriptionListContent(
 			title: content.title,
-			summary: content.summary,
-			covers: content.covers,
 			sections: content.sections.map { section in
 				SubscriptionListSection(key: section.key, title: section.title, rows: section.rows.map { row in
 					SubscriptionListRow(
 						id: Int(row.subjectId), title: row.title, detail: row.detail, unwatched: row.unwatched,
-						coverURL: row.coverUrl, obscured: row.obscured, menuKey: row.menuKey
+						coverURL: row.coverUrl, obscured: row.obscured, menuKey: row.menuKey, searchNames: row.searchNames,
+						downloadingOnTV: row.downloadingOnTv
 					)
 				})
 			},
@@ -905,6 +976,10 @@ final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage,
 			emptyTitle: content.emptyTitle,
 			notificationsOff: content.notificationsOff.map { SubscriptionListNotice(title: $0.title, body: $0.body, button: $0.button) }
 		))
+	}
+
+	func setPageBackground(argb: Int32) {
+		page.setPageBackground(UIColor(argb: argb))
 	}
 
 	func setBottomInset(points: Double) {
@@ -915,12 +990,8 @@ final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage,
 		page.setEditing(editing, animated: true)
 	}
 
-	func toggleSelectAll() {
-		page.toggleSelectAll()
-	}
-
-	func unsubscribeSelected() {
-		page.unsubscribeSelected()
+	func scrollToTop() {
+		page.scrollToTop()
 	}
 
 	// MARK: SubscriptionListHost
@@ -929,8 +1000,12 @@ final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage,
 		listener.onOpen(subjectId: Int32(id))
 	}
 
-	func unsubscribe(_ ids: [Int]) {
-		listener.onUnsubscribe(subjectIds: ids.map { KotlinInt(value: Int32($0)) })
+	func unsubscribe(_ ids: [Int], confirmed: Bool) {
+		listener.onUnsubscribe(subjectIds: ids.map { KotlinInt(value: Int32($0)) }, confirmed: confirmed)
+	}
+
+	func play(_ row: SubscriptionListRow) {
+		PhoneCardMenuPresenter.main?.play(forKey: row.menuKey)
 	}
 
 	func refresh(done: @escaping () -> Void) {
@@ -945,8 +1020,8 @@ final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage,
 		PhoneCardMenuPresenter.main?.preview(forKey: row.menuKey)
 	}
 
-	func dragItem(for row: SubscriptionListRow) -> NSItemProvider? {
-		PhoneCardMenuPresenter.main?.dragProvider(forKey: row.menuKey)
+	func dragItem(for row: SubscriptionListRow) -> UIDragItem? {
+		PhoneCardMenuPresenter.main?.dragItem(forKey: row.menuKey)
 	}
 
 	func loadImage(_ url: String, completion: @escaping (UIImage?) -> Void) {
@@ -957,8 +1032,17 @@ final class SubscriptionListPageAdapter: NSObject, PlatformSubscriptionListPage,
 		listener.onOpenNotificationSettings()
 	}
 
-	func selectionChanged(editing: Bool, selected: Int, total: Int) {
-		listener.onSelectionChanged(editing: editing, selected: Int32(selected), total: Int32(total))
+	func back() {
+		listener.onBack()
+	}
+
+	func editingChanged(_ editing: Bool) {
+		listener.onEditingChanged(editing: editing)
+	}
+
+	func rowLifted(_ lifted: Bool) {
+		// 同抬起一张卡片: 停掉页面上那颗收底栏用的拖动手势, 不然手指一挪它就当成滚动, 把菜单打断、拖不出去
+		PhoneCardMenuPresenter.main?.onLift?(lifted)
 	}
 }
 
@@ -995,8 +1079,13 @@ extension PhoneCardMenuPresenter {
 		return controller
 	}
 
-	func dragProvider(forKey key: String) -> NSItemProvider? {
-		guard let card = source?.cardOf(key: key), let url = URL(string: card.shareUrl) else { return nil }
-		return NSItemProvider(object: url as NSURL)
+	/// 播这一部 (同菜单里的「播放」)
+	func play(forKey key: String) {
+		source?.onCardMenuAction(key: key, itemKey: "play")
+	}
+
+	/// 拖起这一行 (同拖卡片: 拖到常驻条上松手后台播这一部, 拖到别的 App 是链接, 见 phoneCardDragItem)
+	func dragItem(forKey key: String) -> UIDragItem? {
+		source?.cardOf(key: key).flatMap { phoneCardDragItem($0) }
 	}
 }

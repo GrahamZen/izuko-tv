@@ -40,8 +40,8 @@ class AnitorrentEngine(
     override val saveDir: SystemPath,
     parentCoroutineContext: CoroutineContext,
     private val anitorrentFactory: TorrentDownloaderFactory = AnitorrentDownloaderFactory(),
-    /** 系统报的网络状态, 网回来时把种子重新连起来 (见 [TorrentOutageRecovery]) */
-    private val networkStatus: NetworkStatus = NetworkStatus.AlwaysAvailable,
+    /** 系统报的网络状态, 网回来时把种子重新连起来 (见 [TorrentOutageRecovery]); `null` = 不盯断网 (它是一直转的循环, 用虚拟时间的测试推不完) */
+    private val networkStatus: NetworkStatus? = NetworkStatus.AlwaysAvailable,
 ) : AbstractTorrentEngine<AnitorrentTorrentDownloader<*, *>, AnitorrentConfig>(
     type = TorrentEngineType.Anitorrent,
     config = config,
@@ -84,7 +84,9 @@ class AnitorrentEngine(
             client.asHttpFileDownloader(),
             config.toTorrentDownloaderConfig(),
             parentCoroutineContext = scope.coroutineContext,
-        ) as AnitorrentTorrentDownloader<*, *>).also { TorrentOutageRecovery.launchFor(it, networkStatus, client, scope) }
+        ) as AnitorrentTorrentDownloader<*, *>).also { downloader ->
+            networkStatus?.let { TorrentOutageRecovery.launchFor(downloader, it, client, scope) }
+        }
     }
 
     override suspend fun AnitorrentTorrentDownloader<*, *>.applyConfig(config: AnitorrentConfig) {

@@ -16,16 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,15 +53,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.TimeZone
@@ -75,18 +67,16 @@ import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
-import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.NavRoutes
-import me.him188.ani.app.navigation.getText
 import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.tools.WeekFormatter
 import me.him188.ani.app.ui.exploration.TvEpisodeIntroDialog
-import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.getTvEpisodeMedia
+import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_subscribe_empty
@@ -105,8 +95,8 @@ import me.him188.ani.app.ui.lang.touch_subscribe_notifications_off_body
 import me.him188.ani.app.ui.lang.touch_subscribe_open_settings
 import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
 import me.him188.ani.app.ui.main.TouchPhoneCollectionScrollReport
+import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
-import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.app.ui.subject.collection.dayAndClock
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
@@ -116,19 +106,23 @@ import kotlin.time.Clock
  * 播得晚的在前; 点「看过」这一张就拿掉。最上面一排订着的作品的头像 (按更新时间排, 见 [TouchFeedSubjectsSection]),
  * 点一个升起只有这一部的面板 ([TouchFeedSubjectPanel]); 那一排右上角的「全部订阅 >」推进订着的全部作品那一页 ([TouchSubscriptionListPage])。
  * 都看完了 (或还没订阅) 时出说明, 下面列接下来要播的两集与「全部订阅」的入口。系统里这个应用的通知关着时, 最上面挂一条「通知已关闭」, 带「去设置打开」。
- * [contentPadding] 由外壳给 (顶上让开顶栏、底下让开底栏); [title] = 页面自己写的大标题 (iPad; 手机上标题在外壳画的顶栏里)。
+ * [contentPadding] 由外壳给 (顶上让开顶栏、底下让开底栏); [header] = 列表最上面的一条 (iPad 分屏窄时; 手机上标题在外壳画的顶栏里)。
  */
 @Composable
-internal fun TouchSubscriptionsPage(contentPadding: PaddingValues, modifier: Modifier = Modifier, title: String? = null) {
-    // 这一页直接画在页面底色上 (外面没有 Surface 给字色): 没写颜色的字、图标照 onSurface, 不然深色底上是深色字
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        SubscriptionsFeed(contentPadding, modifier, title)
+internal fun TouchSubscriptionsPage(contentPadding: PaddingValues, modifier: Modifier = Modifier, header: (@Composable () -> Unit)? = null) {
+    // 手机上同 B 站动态与 iOS 的分组列表: 浅色是 #F2F2F7 底上一条条白色的卡片, 深色是外壳的底上 #1C1C1E 的卡片 (见 TouchPhoneGroupedTheme);
+    // 页面自己铺底 (外壳那一层是卡片墙页的底)
+    TouchPhoneGroupedTheme {
+        // 这一页直接画在页面底色上 (外面没有 Surface 给字色): 没写颜色的字、图标照 onSurface, 不然深色底上是深色字
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            SubscriptionsFeed(contentPadding, modifier.background(tvPosterWallBackground()), header)
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier, title: String?) {
+private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier, header: (@Composable () -> Unit)?) {
     val state by TouchSubscriptions.state.collectAsState()
     val notificationsOff by TouchSubscriptions.notificationsOff.collectAsState()
     val current = state
@@ -138,63 +132,10 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
     }
     val navigator = LocalNavigator.current
     val toaster = LocalToaster.current
-    val nsfw = rememberNsfwPolicy()
-    val scope = rememberCoroutineScope()
-    // 每分钟重算一次 (见 TouchSubscriptions.state), 「几分钟前」跟着走
-    val now = remember(current) { Clock.System.now().toEpochMilliseconds() }
-    val media = rememberFeedMedia(current.feed, current.infos)
+    val now = rememberFeedNow(current)
     // 点了头像打开的那一部 (面板); 要去别的页时先收起
     var panel by remember { mutableStateOf<Int?>(null) }
-    var actions by remember { mutableStateOf<TouchFeedItem?>(null) }
-    actions?.let { item ->
-        TouchFeedActionsSheet(
-            "${item.subjectTitle} · ${stringResource(Lang.touch_subscribe_feed_episode, item.sort)}",
-            onOpenSubject = {
-                panel = null
-                navigator.navigateSubjectDetails(item.subjectId, placeholder = null)
-            },
-            onUnsubscribe = { TouchSubscriptions.setSubscribed(item.subjectId, subscribe = false, toaster) },
-            onDismiss = { actions = null },
-        )
-    }
-    var comments by remember { mutableStateOf<TouchFeedItem?>(null) }
-    comments?.let { item -> TouchEpisodeCommentsSheet(item.episodeId, onDismiss = { comments = null }) }
-    var intro by remember { mutableStateOf<TouchFeedItem?>(null) }
-    intro?.let { item ->
-        current.infos[item.subjectId]?.let { info ->
-            TvEpisodeIntroDialog(
-                info, item.episodeId, scope,
-                onOpenDetails = {
-                    intro = null
-                    panel = null
-                    navigator.navigateSubjectDetails(item.subjectId, placeholder = null)
-                },
-                onDismiss = { intro = null },
-            )
-        }
-    }
-    // 动态里的一张, 页面上与面板里共用
-    val card: @Composable (TouchFeedItem, Modifier) -> Unit = { item, cardModifier ->
-        TouchFeedCard(
-            item = item,
-            media = media[item.episodeId],
-            obscured = item.nsfw && nsfw.obscuresOwned(item.subjectId),
-            nowMillis = now,
-            onPlay = {
-                panel = null
-                navigator.navigateEpisodeDetails(item.subjectId, item.episodeId)
-            },
-            onMarkWatched = { TouchSubscriptions.markWatched(item.subjectId, item.episodeId, toaster) },
-            onOpenComments = { comments = item },
-            onOpenIntro = { intro = item },
-            onOpenSubject = {
-                panel = null
-                navigator.navigateSubjectDetails(item.subjectId, placeholder = null)
-            },
-            onMore = { actions = item },
-            modifier = cardModifier,
-        )
-    }
+    val card = rememberTouchFeedCard(current, now, onLeave = { panel = null })
     panel?.let { subjectId ->
         val subject = current.subjects.firstOrNull { it.subjectId == subjectId }
         if (subject == null) {
@@ -228,14 +169,17 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
     TouchPhoneCollectionScrollReport {
         if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset
     }
-    // 已在这一页时再点一下底栏的「订阅」: 不在顶上先滚回顶上, 已在顶上就刷新 (同 B 站动态)
+    // 已在这一页时再点一下底栏的「订阅」: 不在顶上先滚回顶上, 已在顶上就刷新 —— 照拉下来刷新的样子出圈 (同 B 站动态)
     val tab = LocalTouchPhoneTab.current
-    LaunchedEffect(tab, listState) {
+    LaunchedEffect(tab, listState, pullRefresh) {
         if (tab == null) return@LaunchedEffect
         TouchPhoneTabStacks.scrollToTop.collect { tapped ->
             if (tapped != tab) return@collect
-            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) TouchSubscriptions.refresh(toaster)
-            else listState.animateScrollToItem(0)
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                pullRefresh?.refreshWithIndicator() ?: TouchSubscriptions.refresh(toaster)
+            } else {
+                listState.animateScrollToItem(0)
+            }
         }
     }
     Box(modifier.fillMaxSize()) {
@@ -247,7 +191,7 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
             // 同 B 站动态: 一条一条通栏铺满, 条与条之间露一道页面底色
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (title != null) item(key = "title") { PadHeader(title) }
+            if (header != null) item(key = "header") { header() }
             if (notificationsOff) item(key = "off") { NotificationsOffBanner(Modifier.padding(horizontal = FEED_SIDE_PADDING)) }
             if (current.subjects.isNotEmpty()) {
                 item(key = "subjects") {
@@ -275,6 +219,72 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
         }
         // 圈画在外壳的顶栏下面 (列表顶上让出了顶栏那一截)
         TouchListPullRefreshIndicator(pullRefresh, top = contentPadding.calculateTopPadding())
+    }
+}
+
+/** 动态上「几分钟前」照的此刻: 数据每分钟重算一次 (见 [TouchSubscriptions.state]), 跟着它走 */
+@Composable
+internal fun rememberFeedNow(state: TouchSubscriptionsState): Long = remember(state) { Clock.System.now().toEpochMilliseconds() }
+
+/**
+ * 动态里的一张 (手机那一页、点头像的面板与 iPad 的右栏共用): 画 [TouchFeedCard], 连同它打开的操作面板、评论、单集简介; 返回的那个画给定的一集.
+ * 各集的剧照按 [state] 取好. 去播放页、详情页之前先 [onLeave] (面板收起自己).
+ */
+@Composable
+internal fun rememberTouchFeedCard(state: TouchSubscriptionsState, now: Long, onLeave: () -> Unit = {}): @Composable (TouchFeedItem, Modifier) -> Unit {
+    val navigator = LocalNavigator.current
+    val toaster = LocalToaster.current
+    val nsfw = rememberNsfwPolicy()
+    val scope = rememberCoroutineScope()
+    val media = rememberFeedMedia(state.feed, state.infos)
+    var actions by remember { mutableStateOf<TouchFeedItem?>(null) }
+    actions?.let { item ->
+        TouchFeedActionsSheet(
+            "${item.subjectTitle} · ${stringResource(Lang.touch_subscribe_feed_episode, item.sort)}",
+            onOpenSubject = {
+                onLeave()
+                navigator.navigateSubjectDetails(item.subjectId, placeholder = null)
+            },
+            onUnsubscribe = { TouchSubscriptions.setSubscribed(item.subjectId, subscribe = false, toaster) },
+            onDismiss = { actions = null },
+        )
+    }
+    var comments by remember { mutableStateOf<TouchFeedItem?>(null) }
+    comments?.let { item -> TouchEpisodeCommentsSheet(item.episodeId, onDismiss = { comments = null }) }
+    var intro by remember { mutableStateOf<TouchFeedItem?>(null) }
+    intro?.let { item ->
+        state.infos[item.subjectId]?.let { info ->
+            TvEpisodeIntroDialog(
+                info, item.episodeId, scope,
+                onOpenDetails = {
+                    intro = null
+                    onLeave()
+                    navigator.navigateSubjectDetails(item.subjectId, placeholder = null)
+                },
+                onDismiss = { intro = null },
+            )
+        }
+    }
+    return { item, cardModifier ->
+        TouchFeedCard(
+            item = item,
+            media = media[item.episodeId],
+            obscured = item.nsfw && nsfw.obscuresOwned(item.subjectId),
+            nowMillis = now,
+            onPlay = {
+                onLeave()
+                navigator.navigateEpisodeDetails(item.subjectId, item.episodeId)
+            },
+            onMarkWatched = { TouchSubscriptions.markWatched(item.subjectId, item.episodeId, toaster) },
+            onOpenComments = { comments = item },
+            onOpenIntro = { intro = item },
+            onOpenSubject = {
+                onLeave()
+                navigator.navigateSubjectDetails(item.subjectId, placeholder = null)
+            },
+            onMore = { actions = item },
+            modifier = cardModifier,
+        )
     }
 }
 
@@ -311,22 +321,12 @@ private fun rememberFeedMedia(feed: List<TouchFeedItem>, infos: Map<Int, Subject
     return remember(bySubject.toMap()) { buildMap { bySubject.values.forEach { putAll(it) } } }
 }
 
-/** iPad 上页面自己写的标题行: 大标题 (手机上标题在外壳画的顶栏里) */
-@Composable
-private fun PadHeader(title: String) {
-    Text(
-        title,
-        Modifier.fillMaxWidth().padding(start = FEED_SIDE_PADDING + 4.dp, end = FEED_SIDE_PADDING, bottom = 4.dp),
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-    )
-}
-
 /**
  * 动态是空的: 还没订阅时说怎么订; 订着但新出的都看完了时说明这里放什么, 下面列接下来最早要播的两集 (点了进详情), 再给「全部订阅」的入口。
+ * [brief] = 只写说明 (iPad: 接下来播什么在左栏, 「全部订阅」在顶上)。
  */
 @Composable
-private fun FeedEmpty(state: TouchSubscriptionsState, now: Long, modifier: Modifier = Modifier) {
+internal fun FeedEmpty(state: TouchSubscriptionsState, now: Long, modifier: Modifier = Modifier, brief: Boolean = false) {
     if (state.subscribed.isEmpty()) {
         EmptyHint(modifier.padding(vertical = 48.dp))
         return
@@ -336,7 +336,7 @@ private fun FeedEmpty(state: TouchSubscriptionsState, now: Long, modifier: Modif
     val upcoming = remember(state, now) {
         state.lines
             .filter { !it.finished }
-            .mapNotNull { line -> line.next?.airTime?.takeIf { it.instant.toEpochMilliseconds() > now }?.let { line to it.instant } }
+            .mapNotNull { line -> line.next?.releaseMillis?.takeIf { it > now }?.let { line to it } }
             .sortedBy { it.second }
             .take(FEED_UPCOMING_COUNT)
             .map { it.first }
@@ -361,6 +361,7 @@ private fun FeedEmpty(state: TouchSubscriptionsState, now: Long, modifier: Modif
                 textAlign = TextAlign.Center,
             )
         }
+        if (brief) return@Column
         if (upcoming.isNotEmpty()) {
             Text(
                 stringResource(Lang.touch_subscribe_feed_upcoming),
@@ -396,17 +397,7 @@ private fun UpcomingRow(line: TouchSubscriptionLine, obscured: Boolean, onClick:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        AsyncImage(
-            line.cover, contentDescription = null,
-            modifier = Modifier
-                .width(34.dp)
-                .height(46.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .then(if (obscured) Modifier.blur(8.dp) else Modifier),
-            alignment = BiasAlignment(0f, -0.5f),
-            contentScale = ContentScale.Crop,
-        )
+        TouchSubscriptionCover(line.cover, obscured, RoundedCornerShape(6.dp), Modifier.width(34.dp).height(46.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(line.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitleOf(line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -472,24 +463,5 @@ internal fun EmptyHint(modifier: Modifier = Modifier) {
     }
 }
 
-
 /** 动态空了时列接下来要播的几集 */
 private const val FEED_UPCOMING_COUNT = 2
-
-/**
- * iPad 主页侧边栏「订阅」那一页 (见 SubscriptionsPageSlot): 同手机那一页 ([TouchSubscriptionsPage]), 页面自己写大标题;
- * 左边让开侧边栏, 内容限宽居中 (宽屏上一张拉满太大)。
- */
-@Composable
-internal fun TouchSubscriptionsPadPage(modifier: Modifier = Modifier) {
-    val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
-    Box(modifier.fillMaxSize().padding(start = tvRailInset()), contentAlignment = Alignment.TopCenter) {
-        TouchSubscriptionsPage(
-            contentPadding = PaddingValues(top = top + 24.dp, bottom = 32.dp),
-            title = MainScreenPage.Subscriptions.getText(),
-            modifier = Modifier.widthIn(max = PAD_MAX_WIDTH),
-        )
-    }
-}
-
-internal val PAD_MAX_WIDTH: Dp = 640.dp

@@ -85,6 +85,7 @@ import me.him188.ani.app.ui.lang.downloads_episode_picker_selected_count
 import me.him188.ani.app.ui.lang.downloads_episode_picker_title
 import me.him188.ani.app.ui.lang.downloads_episode_picker_unmatched
 import me.him188.ani.app.ui.lang.media_selector_sources
+import me.him188.ani.app.ui.lang.subject_episode_video_loading_cause_unsupported_media
 import me.him188.ani.app.ui.mediafetch.MediaSelectorState
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
@@ -118,6 +119,8 @@ data class DownloadRequestDialogState(
      * [failed] 时视频地址那边明确拒绝的原因 (地区、权限、链接失效、证书, 见 [cacheCreateRejectionOf]); 别的失败为 `null`.
      */
     val rejection: DownloadRejection? = null,
+    /** [failed] 是因为这台设备放不了这种文件 */
+    val unsupported: Boolean = false,
 )
 
 class DownloadMediaPickerState(
@@ -187,7 +190,9 @@ internal fun SubjectDownloadRequestDialogs(
             text = {
                 Column {
                     Text(stringResource(Lang.downloads_create_failed))
-                    state.rejection?.let { Text(stringResource(Lang.downloads_create_failed_cause, stringResource(rejectionText(it)))) }
+                    val cause = state.rejection?.let { rejectionText(it) }
+                        ?: Lang.subject_episode_video_loading_cause_unsupported_media.takeIf { state.unsupported }
+                    cause?.let { Text(stringResource(Lang.downloads_create_failed_cause, stringResource(it))) }
                 }
             },
             confirmButton = {

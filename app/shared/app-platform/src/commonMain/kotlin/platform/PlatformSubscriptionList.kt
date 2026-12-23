@@ -10,7 +10,7 @@
 package me.him188.ani.app.platform
 
 /**
- * iPhone、iPad 上「全部订阅」那一页由 Swift 画 (系统的列表: 左滑、长按预览、编辑模式的选择圆圈、「⋯」的系统菜单都是系统的),
+ * iPhone、iPad 上「全部订阅」那一页整个由 Swift 画 (系统的导航栏、列表与搜索: 往下拉出来的搜索框、左右滑、长按预览、编辑模式的选择圆圈、「⋯」的系统菜单都是系统的),
  * Kotlin 这边把内容整份推过去、接住要做的事; 页面嵌在页面导航那一页里 (ui-tv 的 TouchSubscriptionListNative)。
  * 只有 iOS 有 ([platformSubscriptionList] 非 null, Swift 起来时设); 别处为 null, 照旧用 Compose 画的那一页。
  */
@@ -27,26 +27,29 @@ interface PlatformSubscriptionListPage {
     /** 此刻的内容 (整份; 有变化就再推一次, 列表按差异更新) */
     fun setContent(content: PlatformSubscriptionListContent)
 
+    /** 页面的底色 ([argb]: Color.toArgb 的整数), 同应用里别的卡片页; 没给过时是系统的页面底 */
+    fun setPageBackground(argb: Int)
+
     /** 底下要让开多高 (pt): 手机上是底栏连同常驻条, 末行才滚得出来 */
     fun setBottomInset(points: Double)
 
-    /** 进出多选 (顶上一行的「选择」/ 退出, 返回键) */
+    /** 进出多选 (返回手势先退出多选; 平常由页面自己的按钮进出) */
     fun setEditing(editing: Boolean)
 
-    /** 全选; 已经全选上了就全不选 */
-    fun toggleSelectAll()
-
-    /** 取消订阅所选的几部: 页面先问一句, 确定了报 [PlatformSubscriptionListListener.onUnsubscribe] 并退出多选 */
-    fun unsubscribeSelected()
+    /** 点了状态栏: 列表滚回最上面 */
+    fun scrollToTop()
 }
 
 /** 页面上要 Kotlin 做的事 */
 interface PlatformSubscriptionListListener {
+    /** 导航栏左边的返回 */
+    fun onBack()
+
     /** 点了一行或它的预览: 进这一部的详情 */
     fun onOpen(subjectId: Int)
 
-    /** 取消订阅这几部 (左滑一部; 多选后批量的已经问过) */
-    fun onUnsubscribe(subjectIds: List<Int>)
+    /** 取消订阅这几部: 多选后批量的页面已经问过 ([confirmed]), 左滑一部的没有 */
+    fun onUnsubscribe(subjectIds: List<Int>, confirmed: Boolean)
 
     /** 下拉刷新: 刷完调 [done] */
     fun onRefresh(done: PlatformSubscriptionListDone)
@@ -54,8 +57,8 @@ interface PlatformSubscriptionListListener {
     /** 「通知已关闭」上点了「去设置打开」 */
     fun onOpenNotificationSettings()
 
-    /** 多选的样子变了 (进出多选、选了几部、一共几部): 顶上一行跟着换 */
-    fun onSelectionChanged(editing: Boolean, selected: Int, total: Int)
+    /** 进出了多选 */
+    fun onEditingChanged(editing: Boolean)
 }
 
 /** 下拉刷新做完了 */
@@ -65,7 +68,8 @@ interface PlatformSubscriptionListDone {
 
 /**
  * 一行: 订着的一部 ([subjectId]), 番名 [title], 第二行 [detail] (下一集什么时候 / 已完结 · 共 N 集), 有没看的集时 [unwatched] (「3 集未看」),
- * 封面 [coverUrl], 要打码时 [obscured]; [menuKey] 是它在卡片菜单里的编号 (PhoneCardMenuSource 的 key: 菜单、预览、拖出去都照它取)。
+ * 封面 [coverUrl] (按行里的大小取的小图), 要打码时 [obscured]; [menuKey] 是它在卡片菜单里的编号 (PhoneCardMenuSource 的 key: 菜单、预览、拖出去都照它取);
+ * [searchNames] 是搜索框认的名字 (中文名、原名、别名), 在这一页里就地筛; [downloadingOnTv] 电视上开着它的自动下载 (多选取消前要写明)。
  */
 class PlatformSubscriptionListRow(
     val subjectId: Int,
@@ -75,6 +79,8 @@ class PlatformSubscriptionListRow(
     val coverUrl: String,
     val obscured: Boolean,
     val menuKey: String,
+    val searchNames: List<String>,
+    val downloadingOnTv: Boolean,
 )
 
 /** 一组 (连载中 / 已完结): [key] 认这一组, [title] 组名 */
@@ -92,14 +98,11 @@ class PlatformSubscriptionListNotice(
 )
 
 /**
- * 这一页此刻的样子: 标题 [title] 与下面一行 [summary] (「2 部 · 13 集未看」), 页头那块图用的几张封面 [covers] (要打码的不在里面),
- * 几组 [sections], 最后一段说明 [footer]; 一部都没订时 [sections] 为空, 显示 [emptyTitle] 与 [footer]。
+ * 这一页此刻的样子: 标题 [title] (导航栏的标题), 几组 [sections], 最后一段说明 [footer]; 一部都没订时 [sections] 为空, 显示 [emptyTitle] 与 [footer]。
  * 系统里这个应用的通知关着时 [notificationsOff] 有值。
  */
 class PlatformSubscriptionListContent(
     val title: String,
-    val summary: String,
-    val covers: List<String>,
     val sections: List<PlatformSubscriptionListSection>,
     val footer: String,
     val emptyTitle: String,
@@ -107,17 +110,26 @@ class PlatformSubscriptionListContent(
 )
 
 /**
- * 页面上固定的字 (按界面语言): 「取消订阅」[unsubscribe]、「⋯」的读屏名 [more]、批量取消前问的那句 —— 一部时 [confirmOne] (番名处写 `{}`)、
- * 几部时 [confirmMany] (部数处写 `{}`), 下面的说明 [confirmBody] 与 [cancel]; 多选时中间的「已选择 {} 部」[selected]。
+ * 页面上固定的字 (按界面语言): 左滑的「取消订阅」[unsubscribe]、右滑的「播放」[play]、「⋯」的读屏名 [more]、批量取消前问的那句 —— 一部时 [confirmOne] (番名处写 `{}`)、
+ * 几部时 [confirmMany] (部数处写 `{}`), 下面的说明 [confirmBody] 与 [cancel], 所选的里有电视上开着自动下载的时说明后面接一段:
+ * 只选了一部时 [confirmOnTv], 几部时 [confirmSomeOnTv] (其中有几部的部数处写 `{}`); 多选时标题的「已选择 {} 部」[selected];
+ * 导航栏按钮的读屏名: 返回 [back]、进多选 [select]、退出多选 [exitSelection]、全选 [selectAll]。搜索框与「无结果」的字是系统的。
  */
 class PlatformSubscriptionListStrings(
     val unsubscribe: String,
+    val play: String,
     val more: String,
     val confirmOne: String,
     val confirmMany: String,
     val confirmBody: String,
+    val confirmOnTv: String,
+    val confirmSomeOnTv: String,
     val cancel: String,
     val selected: String,
+    val back: String,
+    val select: String,
+    val exitSelection: String,
+    val selectAll: String,
 )
 
 /** iOS 起来时由 Swift 设; 别处为 null */

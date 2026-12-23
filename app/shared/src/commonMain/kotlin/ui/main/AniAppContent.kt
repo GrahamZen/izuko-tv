@@ -90,6 +90,7 @@ import me.him188.ani.app.ui.download.details.MediaDetailsLazyGrid
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsScreen
 import me.him188.ani.app.ui.exploration.schedule.ScheduleScreen
 import me.him188.ani.app.ui.exploration.schedule.ScheduleViewModel
+import me.him188.ani.app.ui.foundation.tv.AboveTouchPhoneBar
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
@@ -278,9 +279,11 @@ fun AniAppContent(aniNavigator: AniNavigator) {
                 LocalSubjectDetailsPageVariant.current?.Overlay()
                 // 外壳盖在导航之上的那一层 (iPad 的侧边栏, 见 LocalShellNavOverlay)
                 LocalShellNavOverlay.current?.invoke()
-                TouchMiniPlayerHost(miniPlayer, onExpand = {
-                    playbackSessionHolder?.session?.let { aniNavigator.navigateEpisodeDetails(it.subjectId, it.episodeId, force = true) }
-                })
+                AboveTouchPhoneBar {
+                    TouchMiniPlayerHost(miniPlayer, onExpand = {
+                        playbackSessionHolder?.session?.let { aniNavigator.navigateEpisodeDetails(it.subjectId, it.episodeId, force = true) }
+                    })
+                }
                 PikPakNotEnoughSpaceDialogHost(aniAppViewModel.pikPakNotEnoughSpace)
             }
         }

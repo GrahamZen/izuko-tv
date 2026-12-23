@@ -16,9 +16,7 @@ import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.episode.displayName
 import me.him188.ani.app.data.models.episode.nameOrNameCn
 import me.him188.ani.app.data.models.episode.renderEpisodeEp
-import me.him188.ani.app.data.models.subject.SubjectRecurrence
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownCompleted
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
+import me.him188.ani.app.domain.episode.EpisodeTimeline
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 
 /**
@@ -77,7 +75,7 @@ data class EpisodePresentation(
 }
 
 fun EpisodeCollectionInfo.toPresentation(
-    recurrence: SubjectRecurrence?,
+    timeline: EpisodeTimeline,
 ) = EpisodePresentation(
     episodeId = this.episodeInfo.episodeId,
     title = episodeInfo.displayName,
@@ -85,6 +83,6 @@ fun EpisodeCollectionInfo.toPresentation(
     ep = episodeInfo.renderEpisodeEp(),
     sort = episodeInfo.sort.toString(),
     collectionType = collectionType,
-    isKnownBroadcast = episodeInfo.isKnownCompleted(recurrence),
-    isKnownNotYetAired = episodeInfo.isKnownOnAir(recurrence),
+    isKnownBroadcast = timeline.isReleased(episodeInfo.episodeId),
+    isKnownNotYetAired = timeline.isUpcoming(episodeInfo.episodeId),
 )

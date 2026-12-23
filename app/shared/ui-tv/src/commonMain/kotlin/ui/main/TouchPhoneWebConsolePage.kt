@@ -25,6 +25,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -35,12 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
-import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
-import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -49,12 +47,16 @@ import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_remote_not_connected
 import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_phone_web_console_help
 import me.him188.ani.app.ui.lang.touch_phone_web_console_reload
 import me.him188.ani.app.ui.lang.tv_rail_back
+import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -87,7 +89,8 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
         }
     }
     val root = target?.root
-    Column(modifier.background(MaterialTheme.colorScheme.background)) {
+    val palette = rememberWebConsolePalette()
+    Column(modifier.background(palette.background)) {
         TouchPhoneHeaderRow(Modifier.windowInsetsPadding(touchPhoneTopInsets)) {
             TouchPhoneGlassCircle(onClick = { if (controller.canGoBack) controller.goBack() else close() }) {
                 Icon(
@@ -126,7 +129,7 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
                 )
             } else {
                 // 换了电视 (或电视换了 IP 被找回来) 就按新地址重开
-                val url = webConsoleUrl(root, rememberWebConsolePalette())
+                val url = webConsoleUrl(root, palette)
                 key(url) {
                     TvWebConsoleView(url, controller, Modifier.fillMaxSize())
                 }
@@ -145,37 +148,47 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
 internal fun webConsoleUrl(root: String, palette: WebConsolePalette): String =
     root + "?embed=app&scheme=" + (if (palette.dark) "dark" else "light") + "&palette=" + palette.entries.joinToString(",") { (name, color) -> name + ":" + color.toHex() }
 
-/** 网页用的配色: 深浅 [dark] 与一组 (网页里的颜色变量名, 颜色), 变量名同网页 STYLE 里那组 (不带 `--`)。 */
+/** 网页用的配色: 深浅 [dark] 与一组 (网页里的颜色变量名, 颜色), 变量名同网页 STYLE 里那组 (不带 `--`); 页面底 [background] 同网页的 bg。 */
 @Immutable
-internal data class WebConsolePalette(val dark: Boolean, val entries: List<Pair<String, Color>>)
+internal data class WebConsolePalette(val dark: Boolean, val entries: List<Pair<String, Color>>) {
+    val background: Color get() = entries.first { it.first == "bg" }.second
+}
 
 /**
  * 照这一页此刻的配色 (MaterialTheme, 同「电视」面板) 给网页那组颜色变量: 页面底、卡片与输入框、字与次要字、胶囊 (没选中的同应用里的胶囊, 选中的同 secondaryContainer)、
  * 主题色与它上面的字、分隔线。成功 / 警告 / 出错的颜色与阴影照网页自己的。
+ * 手机上照 iOS 的分组列表 (同设置): 底 systemGroupedBackground (深色跟外壳)、卡片白 (深色 #1C1C1E), 卡片里的输入框与浅色块、胶囊、分段选中那格
+ * 比卡片深 / 亮一档 (见 [AniSurfaceTones])。
  */
 @Composable
 internal fun rememberWebConsolePalette(): WebConsolePalette {
     val c = MaterialTheme.colorScheme
-    return remember(c) {
+    val palette = LocalAniSurfacePalette.current
+    val phone = isTouchPhone()
+    return remember(c, palette, phone) {
+        val dark = c.background.luminance() < 0.5f
+        val tones = palette.tones(dark)
+        // 卡片里的块: 浅色 systemGray6 (白卡片上), 深色 #2C2C2E (#1C1C1E 卡片上)
+        val inner = if (dark) tones.pressed else tones.platter
         WebConsolePalette(
-            dark = c.background.luminance() < 0.5f,
+            dark = dark,
             entries = listOf(
-                "bg" to c.background,
-                "card" to c.surfaceContainer,
-                "raised" to c.surfaceContainerHigh,
-                "field" to c.surfaceContainerHigh,
-                "soft" to c.surfaceContainerLow,
-                "soft2" to c.surfaceContainerLow,
-                "disabled" to c.surfaceContainerLow,
+                "bg" to if (phone) tones.groupedPage ?: c.background else c.background,
+                "card" to if (phone) tones.groupedRow else c.surfaceContainer,
+                "raised" to if (phone) tones.groupedRow else c.surfaceContainerHigh,
+                "field" to if (phone) inner else c.surfaceContainerHigh,
+                "soft" to if (phone) inner else c.surfaceContainerLow,
+                "soft2" to if (phone) inner else c.surfaceContainerLow,
+                "disabled" to if (phone) inner else c.surfaceContainerLow,
                 "fg" to c.onSurface,
                 "sub" to c.onSurfaceVariant,
                 "mute" to c.outline,
-                "chip" to c.surfaceContainerHighest,
+                "chip" to if (phone) tones.pressed else c.surfaceContainerHighest,
                 "on-chip" to c.onSurface,
                 "p" to c.primary,
                 "on-p" to c.onPrimary,
                 "p-soft" to c.secondaryContainer,
-                "seg-on" to c.surfaceContainerLowest,
+                "seg-on" to if (phone) (if (dark) inner else tones.groupedRow) else c.surfaceContainerLowest,
                 "outline" to c.outlineVariant,
                 "line" to c.outlineVariant,
                 "line2" to c.outlineVariant,

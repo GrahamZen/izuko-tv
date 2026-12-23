@@ -52,7 +52,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
@@ -134,7 +133,6 @@ import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
 import me.him188.ani.app.ui.foundation.session.LocalTvShellBack
 import me.him188.ani.app.ui.foundation.session.TvShellBack
 import me.him188.ani.app.ui.foundation.session.TvNavigationSideRail
-import me.him188.ani.app.ui.foundation.session.TvRailAvatarAction
 import me.him188.ani.app.ui.foundation.session.buildTvRailItems
 import me.him188.ani.app.ui.foundation.session.tvShellRailInset
 import me.him188.ani.app.ui.foundation.session.rememberTvSidebarBackdropSource
@@ -158,7 +156,6 @@ import me.him188.ani.app.ui.lang.exit_app_back_to_playback
 import me.him188.ani.app.ui.lang.exit_app_close_playback
 import me.him188.ani.app.ui.lang.exit_app_title
 import me.him188.ani.app.ui.lang.playback_history_episode_label
-import me.him188.ani.app.ui.lang.playback_history_title
 import me.him188.ani.app.ui.lang.playback_nothing_to_play
 import me.him188.ani.app.ui.lang.playback_prepare_in_background
 import me.him188.ani.app.ui.lang.playback_up_next_continue
@@ -327,14 +324,9 @@ fun TvMainScreenLayout(
             // 右下角的通知气泡 (内容由 TvNoticeHost 定)
             TvNoticeBubbleHost()
         }
-        // 头像关联动作 (焦点在头像上时于其上方浮现): 只放常用的播放记录. 登录 / 退出登录、编辑资料、切换用户都低频,
-        // 在点头像进的设置账号页里. 通知是侧边栏单独一项 (见 buildTvRailItems)
-        val avatarActions = listOf(
-            TvRailAvatarAction(Icons.Outlined.History, stringResource(Lang.playback_history_title)) { navigator.navigatePlaybackHistory() },
-        )
         TvNavigationSideRail(
             selfInfo = selfInfo,
-            avatarActions = avatarActions,
+            avatarActions = tvMainAvatarActions(navigator),
             // 点头像一律进设置的账号页, 不管登没登录、是不是本地用户: 没登录时那里就是登录页
             onAvatarClick = { onNavigateToSettings(SettingsTab.PROFILE) },
             // 返回/右键: 还原回进入侧边栏之前内容区最后聚焦的元素 (经内容区 enter, 页面
@@ -458,7 +450,7 @@ private fun TvExitAppDialog(
  * @param onGoHome 回到主界面: pop 到 Main + 置 pendingHomeFocus, 由调用方 (根部) 实现 ——
  *   切 tab 与聚焦轮播主按钮分别由主壳和探索页看着标志接力完成.
  * @param refreshHost 当前页注册的强制刷新动作 (没人注册就不显示「刷新本页」).
- * @param adjustHost 当前页注册的「调整本页」圆钮 (海报墙大小 / 标签顺序, 见 [TvPageAdjustHost]).
+ * @param adjustHost 当前页注册的「调整本页」圆钮 (海报墙大小, 见 [TvPageAdjustHost]).
  * @param focusTasks 打开时焦点落在顶上的后台任务那一格 (应用替用户打开、让他看刚开始的那件事时, 见 TvActionPanelRequests)
  * @param tvRemote 平板 (触屏, 不是电视本身): 最上面一行「播放到电视」, 同手机的动作面板 (见 [TouchPhonePanelRemote])
  */
@@ -639,7 +631,7 @@ private fun TvActionPanelDialog(
                 },
             )
         }
-        // 「调整本页」(海报墙大小 / 标签顺序): 打开编辑页 (盖在本页上的窗口), 也属于"去别处", 先关面板
+        // 「调整本页」(海报墙大小): 打开编辑页 (盖在本页上的窗口), 也属于"去别处", 先关面板
         adjustHost?.current?.forEach { adjust ->
             add(
                 TvActionPanelAction(adjust.icon, adjust.label) {
