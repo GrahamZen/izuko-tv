@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
  * 只有 debug 包能用 (经 [RemoteDebugActions]).
  *
  * `GET api/debug/downloads[?owner=subscription]`: 各份的归属、在不在 (`PRESENT` / `UNREADABLE` / `PENDING` / `GONE`)、名额键、
- * 进度、问题与从几点开始, 以及整机挡着新下载的原因. 给了 `owner=subscription` 时只列订阅建的.
+ * 进度、问题与从几点开始, 以及整机挡着新下载的原因; `counts` 是下载监督重建各份、走排队的次数 (进程起来以后). 给了 `owner=subscription` 时只列订阅建的.
  */
 internal object RemoteDebugDownloads {
     const val PATH = "api/debug/downloads"
@@ -56,6 +56,12 @@ internal object RemoteDebugDownloads {
         return buildJsonObject {
             put("ok", true)
             supervisor.deviceHold.value?.let { put("deviceHold", it.name) }
+            supervisor.counts.value.let { counts ->
+                putJsonObject("counts") {
+                    put("rebuilds", counts.rebuilds)
+                    put("passes", counts.passes)
+                }
+            }
             putJsonArray("downloads") {
                 for (download in downloads) {
                     if (subscriptionOnly && download.owner !is DownloadOwner.Subscription) continue
@@ -86,6 +92,7 @@ internal object RemoteDebugDownloads {
         put("finished", download.finished)
         put("awaitingTorrentInfo", download.awaitingTorrentInfo)
         put("pausedForSpace", download.pausedForSpace)
+        put("pausedByUser", download.pausedByUser)
         download.createdAtMillis?.let { put("createdAt", it) }
         download.problem?.let { problem ->
             putJsonObject("problem") {

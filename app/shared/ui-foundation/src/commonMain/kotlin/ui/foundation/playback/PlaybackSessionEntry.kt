@@ -127,6 +127,33 @@ sealed interface PlaybackSessionStatus {
 
     /** 解析数据源失败; [cause] 决定显示哪一句原因. */
     data class LoadFailed(val cause: VideoLoadingState.Failed) : PlaybackSessionStatus
+
+    /**
+     * 会话接的是电视 (手机遥控电视, 画面在电视上), 电视那边在 [step] 这一步. 电视在这一集上查源、缓冲、出问题时不用它,
+     * 照电视报的那一步给上面几种; 见 TvRemoteSessionStatus.
+     */
+    data class OnTv(val step: TvPlaybackStep, val host: String = "", val title: String = "") : PlaybackSessionStatus
+}
+
+/** [PlaybackSessionStatus.OnTv] 的几步. */
+enum class TvPlaybackStep {
+    /** 连不上电视 ([PlaybackSessionStatus.OnTv.host] 是它的 `IP:端口`, 别的几步不带). */
+    Unreachable,
+
+    /** 叫电视播这一集了, 电视还没换过来. */
+    Starting,
+
+    /** 电视在播这一集 (播着或暂停着). */
+    Playing,
+
+    /** 电视上按返回退出了播放页, 这一集留在电视的后台会话里. */
+    LeftPlayer,
+
+    /** 电视在播别的 ([PlaybackSessionStatus.OnTv.title] 是它在播的番名), 或什么也没在播 (title 为空). */
+    OtherContent,
+
+    /** 电视上的 Izuko 太旧, 没有手机遥控用的接口. */
+    Outdated,
 }
 
 /**
@@ -151,6 +178,9 @@ enum class PlaybackPreparingStage {
 
     /** BT 资源在取种子信息. */
     FetchingTorrentInfo,
+
+    /** BT 资源只有磁力链接 (只有 btih, 没有种子文件、没有 tracker), 在从 BT 网络取种子信息. */
+    FetchingTorrentInfoFromMagnet,
 }
 
 /**
@@ -179,6 +209,15 @@ interface PlaybackSessionEntry {
     val playingCache: PlayingCacheInfo? get() = null
 
     /**
+     * 会话的播放器是播着 (true) 还是停着 (false), 照播放器的 playWhenReady (同小窗上的播放键); `null` = 没有会话.
+     * 手机底栏上面那条正在播放 (TouchPhoneNowPlayingAccessory) 据此画播放 / 暂停.
+     */
+    val playing: Boolean? get() = null
+
+    /** 播着就暂停, 停着就接着播 (同小窗上的播放键); 没有会话时什么都不做. */
+    fun togglePause() {}
+
+    /**
      * 结束会话: 销毁播放器与整条流水线.
      *
      * 必须有这个出口 —— 否则会话会一直活着 (占着解码器与缓冲), 用户只能靠再点开另一集来替换它.
@@ -195,9 +234,10 @@ interface PlaybackSessionEntry {
      *
      * 已经有会话在播这一集时什么都不做 (返回 true); 播别的则**替换**掉 (同"只留一个会话"那条规矩).
      *
+     * @param start 起来之后播不播, 见 [BackgroundStart]
      * @return false = 这个形态不支持 (没有保留会话的机制, 见 [None])
      */
-    fun startInBackground(subjectId: Int, episodeId: Int, context: Context): Boolean
+    fun startInBackground(subjectId: Int, episodeId: Int, context: Context, start: BackgroundStart = BackgroundStart.Prepare): Boolean
 
     /** 不保留会话的形态 (手机 / 桌面) 用的空实现. */
     object None : PlaybackSessionEntry {
@@ -205,8 +245,26 @@ interface PlaybackSessionEntry {
         override val progress: PlaybackProgress? get() = null
         override val status: PlaybackSessionStatus? get() = null
         override fun close() {}
-        override fun startInBackground(subjectId: Int, episodeId: Int, context: Context): Boolean = false
+        override fun startInBackground(subjectId: Int, episodeId: Int, context: Context, start: BackgroundStart): Boolean = false
     }
+}
+
+/** [PlaybackSessionEntry.startInBackground] 起来之后播不播. */
+enum class BackgroundStart {
+    /** 照会话的规矩: 看得见 (手机上小窗在) 就装好就播, 看不见就停着装 (动作面板的「在后台准备」、跟着电视换番) */
+    Prepare,
+
+    /** 要播 (手机常驻条上的播放键、长按菜单的「后台播放」): 收起过的小窗回来; 接电视的电视停在这一集上时也叫它播 */
+    Play,
+
+    /** 装好停着 (切换「播放到电视」之前停着的那个会话按新模式重建时) */
+    Paused,
+
+    /**
+     * 跟着电视 (开着「播放到电视」而手机上没有会话时, 电视上本来就有播放器): 只读电视、不叫电视做任何事,
+     * 应用内小窗不因它弹出来 (常驻条、动作面板照电视写), 手机上按了播放或进过播放页之后照常
+     */
+    Follow,
 }
 
 /**

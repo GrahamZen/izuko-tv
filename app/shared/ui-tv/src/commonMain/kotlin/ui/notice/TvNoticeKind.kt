@@ -59,6 +59,11 @@ interface TvNoticeKind {
      * 气泡上按「查看」开到那个签的那一行.
      */
     val tab: String? get() = null
+
+    /**
+     * [notice] 没看过时弹通知气泡 (横幅); 不弹的照样列在通知弹窗里、算侧边栏「通知」的数字 (如订阅这边只有还没有版本、等用户定要不要下的那一条).
+     */
+    fun bubbles(notice: Notice): Boolean = true
 }
 
 /** 在「通知」签里列 (见 [TvNoticeKind.tab]). */
@@ -111,7 +116,8 @@ data class TvNoticeParagraph(
  * - 有 [title]: 码在左, 右边竖排 [title] (大字)、[caption]、[status] (点 + 字, 颜色见 [statusTone]), 整块与码垂直居中;
  * - 没有 [title]: 码下面写 [caption] (如外部链接上的字).
  *
- * [openOnTouch] = 这是一个外部链接: 触屏上不画码, 画一颗在浏览器里打开的按钮 (控制台上是一个链接); false 的码在触屏上照样画 (给另一台手机扫).
+ * [openOnTouch] = 这是一个外部链接: 触屏上不画码, 画一颗在浏览器里打开的按钮 (控制台上是一个链接); false 的码在触屏上照样画 (给另一台手机扫),
+ * 点码也在这台设备上打开.
  * [console] = 这是控制台的码 (扫了打开这台设备的控制台): 没有控制台的平台不画这一块.
  */
 @Immutable
@@ -126,10 +132,10 @@ data class TvNoticeQr(
 ) : TvNoticeBlock
 
 /**
- * 一个操作: 按钮上的字 [label] (只写动作, 如「自动更新」) 与按了去哪.
+ * 一个操作: 按钮上的字 [label] (只写动作, 如「更换资源」) 与按了去哪.
  *
  * [quick] 给了 = 它是这一条的第一个操作时, 通知横幅上短按直接做它, 横幅第二行写「按确定键[quick]」
- * (短的动作名, 如「查看」). null = 一按就做不合适 (开始下载安装这类事先要看说明的), 短按照旧打开通知弹窗.
+ * (短的动作名, 如「播放」, 不带集号). null = 一按就做不合适 (开始下载安装、取消订阅、不下载这几集这类事先要看说明的), 短按照旧打开通知弹窗.
  */
 @Immutable
 class TvNoticeAction(val label: String, val destination: TvNoticeDestination, val quick: String? = null)

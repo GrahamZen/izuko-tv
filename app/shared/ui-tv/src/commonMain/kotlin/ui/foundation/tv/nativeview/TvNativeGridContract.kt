@@ -35,6 +35,8 @@ data class TvNativeGridMetrics(
  * @param heroLeftPx / [heroTopPx] / [heroWidthPx] / [heroHeightPx] hero 文字块 (不占布局, 画在网格底下).
  * @param bleedLeftPx 内容区左边、侧边栏底下那一截 (收起的侧边栏宽, 同探索页; 没有侧边栏的页为 0): 视图从屏幕左缘铺起 (页面铺满, 侧边栏
  *   盖在上面), 网格起点、hero 文字这些横坐标由本视图加上这一截; 网格画进这一截, 最左一列的放大与投影、换标签时滑出的网格从侧边栏底下画过.
+ * @param clipGridTop 网格在顶线处切齐 (上出血那一截不画), 往上滚的卡片不画进顶栏 (顶栏固定、不跟着滚走的页: 手机上的新番时间表).
+ *   只有 Compose 版海报墙 (手机与 iOS, TvWallGridPage) 照它; 默认不切, 放大与投影可以越过顶线.
  */
 @Immutable
 data class TvNativeGridPageMetrics(
@@ -51,4 +53,5 @@ data class TvNativeGridPageMetrics(
     val titleWidthPx: Int,
     val summaryWidthPx: Int,
     val bleedLeftPx: Int = 0,
+    val clipGridTop: Boolean = false,
 )

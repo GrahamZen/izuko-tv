@@ -19,32 +19,43 @@ import org.openani.anitorrent.binding.PeerInfoList
 import org.openani.anitorrent.binding.torrent_handle_t
 import org.openani.anitorrent.binding.torrent_info_t
 
+/**
+ * 原生句柄. 进原生层的调用都过 [gate]: 释放 ([release], 见 [TorrentHandleGate]) 以后一律不进原生层,
+ * [isValid] 为 false, [getState] 为 null, [getPeers] 为空, [reloadFile] 抛 [TorrentHandleReleasedException], 其余什么都不做.
+ */
 class SwigTorrentHandle(
     internal val native: torrent_handle_t,
 ) : TorrentHandle {
-    override val id: HandleId get() = native.id
-    override val isValid: Boolean get() = native.is_valid
+    private val gate = TorrentHandleGate()
 
-    override fun postStatusUpdates() {
+    override val id: HandleId get() = native.id
+    override val isValid: Boolean get() = gate.call(false) { native.is_valid }
+
+    /** 等在途的调用做完再交给 [block] (让原生层移除种子); 之后的调用都不进原生层 */
+    internal fun release(block: (torrent_handle_t) -> Unit) {
+        gate.release { block(native) }
+    }
+
+    override fun postStatusUpdates() = gate.call(Unit) {
         native.post_status_updates()
     }
 
-    override fun postSaveResume() {
+    override fun postSaveResume() = gate.call(Unit) {
         native.post_save_resume()
     }
 
-    override fun resume() {
+    override fun resume() = gate.call(Unit) {
         native.resume()
     }
 
-    override fun setFilePriority(index: Int, priority: FilePriority) {
+    override fun setFilePriority(index: Int, priority: FilePriority) = gate.call(Unit) {
         native.set_file_priority(index, priority.toLibtorrentValue())
     }
 
     // 桌面端的原生库是上游 0.2.0, 没有这个函数
     override fun discardFile(index: Int, fastResumePath: String): Boolean {
         val result = try {
-            native.discard_file(index, fastResumePath)
+            gate.call(null) { native.discard_file(index, fastResumePath) } ?: return false
         } catch (_: UnsatisfiedLinkError) {
             return false
         }
@@ -63,13 +74,23 @@ class SwigTorrentHandle(
     }
 
     override fun hasDiscardableData(index: Int): Boolean = try {
-        native.has_discardable_data(index)
+        gate.call(false) { native.has_discardable_data(index) }
+    } catch (_: UnsatisfiedLinkError) {
+        false
+    }
+
+    // 桌面端的原生库是上游 0.2.0, 没有这个函数
+    override fun reconnectPeers(): Boolean = try {
+        gate.call(false) {
+            native.reconnect_peers()
+            true
+        }
     } catch (_: UnsatisfiedLinkError) {
         false
     }
 
     override fun getState(): TorrentHandleState? {
-        val state = native._state
+        val state = gate.call(-1) { native._state }
         if (state == -1) {
             // 当关闭 session 时, 还会 set 文件优先级为 IGNORE, 导致 libtorrent 认为任务已经完成, 触发 [onTorrentFinished]. 
             // 但是此时 session 已经关闭, 调用 native get session 就会出错.
@@ -91,36 +112,36 @@ class SwigTorrentHandle(
         return TorrentHandleState.entries[state]
     }
 
-    override fun reloadFile(): TorrentDescriptor {
+    override fun reloadFile(): TorrentDescriptor = gate.callOrElse({ throw TorrentHandleReleasedException(id) }) {
         val res = native.reload_file()
         if (res != torrent_handle_t.reload_file_result_t.kReloadFileSuccess) {
             throw IllegalStateException("Failed to reload file, native returned $res")
         }
         val info = native.get_info_view()
-        return SwigTorrentDescriptor(
+        SwigTorrentDescriptor(
             info ?: throw IllegalStateException("Failed to get info view, native get_info_view returned null"),
         )
     }
 
-    override fun getPeers(): List<PeerInfo> {
+    override fun getPeers(): List<PeerInfo> = gate.call(emptyList()) {
         val peerInfoList = PeerInfoList()
         native.get_peers(peerInfoList)
-        return peerInfoList.map { SwigPeerInfo(it) }
+        peerInfoList.map { SwigPeerInfo(it) }
     }
 
-    override fun setPieceDeadline(index: Int, deadline: Int) {
+    override fun setPieceDeadline(index: Int, deadline: Int) = gate.call(Unit) {
         native.set_piece_deadline(index, deadline)
     }
 
-    override fun clearPieceDeadlines() {
+    override fun clearPieceDeadlines() = gate.call(Unit) {
         native.clear_piece_deadlines()
     }
 
-    override fun addTracker(tracker: String, tier: Short, failLimit: Short) {
+    override fun addTracker(tracker: String, tier: Short, failLimit: Short) = gate.call(Unit) {
         native.add_tracker(tracker, tier, failLimit)
     }
 
-    override fun getMagnetUri(): String? = native.make_magnet_uri().takeIf { it.isNotBlank() }
+    override fun getMagnetUri(): String? = gate.call(null) { native.make_magnet_uri() }?.takeIf { it.isNotBlank() }
 }
 
 class SwigTorrentDescriptor(

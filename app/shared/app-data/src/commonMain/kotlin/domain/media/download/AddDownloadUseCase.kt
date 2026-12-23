@@ -47,6 +47,19 @@ interface AddDownloadUseCase : UseCase {
         metadata: MediaCacheMetadata,
         splitSeason: SplitSeason? = null,
     ): MediaCache
+
+    /**
+     * 同上, BT 资源下种子里指定的那个文件 [fileInTorrent] (种子里的完整路径, 见 EpisodeMetadata.fileInTorrent; null 照平常的挑法).
+     * 不支持指定文件的实现 (测试替身) 照上一个办.
+     */
+    suspend operator fun invoke(
+        subject: SubjectInfo,
+        episode: EpisodeInfo,
+        media: Media,
+        metadata: MediaCacheMetadata,
+        fileInTorrent: String?,
+        splitSeason: SplitSeason? = null,
+    ): MediaCache = invoke(subject, episode, media, metadata, splitSeason)
 }
 
 /**
@@ -62,10 +75,23 @@ class AddDownloadUseCaseImpl(
         media: Media,
         metadata: MediaCacheMetadata,
         splitSeason: SplitSeason?,
+    ): MediaCache = invoke(subject, episode, media, metadata, fileInTorrent = null, splitSeason = splitSeason)
+
+    override suspend fun invoke(
+        subject: SubjectInfo,
+        episode: EpisodeInfo,
+        media: Media,
+        metadata: MediaCacheMetadata,
+        fileInTorrent: String?,
+        splitSeason: SplitSeason?,
     ): MediaCache {
         require(metadata.subjectId == subject.subjectId.toString()) { "metadata.subjectId does not match subject" }
         require(metadata.episodeId == episode.episodeId.toString()) { "metadata.episodeId does not match episode" }
-        val cache = downloadManager.createDownload(media, metadata, episode.toEpisodeMetadata())
+        val cache = downloadManager.createDownload(
+            media,
+            metadata.copy(mainEpisodeCount = subject.totalEpisodes),
+            episode.toEpisodeMetadata(subject.totalEpisodes).copy(fileInTorrent = fileInTorrent),
+        )
 
         // 后台附带工作, 失败只记录日志.
         downloadManager.backgroundScope.launch {

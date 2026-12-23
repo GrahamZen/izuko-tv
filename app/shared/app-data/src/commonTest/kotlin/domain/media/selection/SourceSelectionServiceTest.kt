@@ -13,6 +13,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.data.models.episode.EpisodeInfo
@@ -26,6 +28,7 @@ import me.him188.ani.app.domain.media.continuation.DriveShareLineage
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
 import me.him188.ani.app.domain.media.continuation.LineageResolution
 import me.him188.ani.app.domain.media.continuation.PlaybackLineage
+import me.him188.ani.app.domain.media.continuation.TorrentContinuation
 import me.him188.ani.app.domain.media.continuation.TorrentLineage
 import me.him188.ani.app.domain.media.continuation.WebSourceLineage
 import me.him188.ani.app.domain.media.createTestDefaultMedia
@@ -53,6 +56,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SourceSelectionServiceTest {
     private val context = MediaSelectorContext.EmptyForPreview.copy(
@@ -134,9 +138,10 @@ class SourceSelectionServiceTest {
     private fun TestScope.service(
         lineage: (Media) -> PlaybackLineage = ::lineageOf,
         context: MediaSelectorContext = this@SourceSelectionServiceTest.context,
+        continuation: EpisodeContinuation = Continuation(lineage),
     ) = SourceSelectionService(
         contexts = { _, _ -> flowOf(context) },
-        continuation = Continuation(lineage),
+        continuation = continuation,
         sourceNames = { mapOf("web" to "在线站") },
         computeContext = coroutineContext[ContinuationInterceptor]!!,
     )
@@ -176,6 +181,22 @@ class SourceSelectionServiceTest {
         assertEquals(VersionStanding.NOT_PREFERRED, result[1].standing)
         assertEquals(VersionStanding.EXCLUDED, result[2].standing)
         assertEquals(MediaExclusionReason.ExcludedAlliance, result[2].excludedBy)
+    }
+
+    // 验收 A170: 偏好字幕组里写了不成正则的 (只写「*」、括号不成对): 分版本、挑版本照常, 不抛; 按字面比
+    @Test
+    fun `a preferred subtitle group that is not a valid pattern does not stop grading or picking versions`() = runTest {
+        val meow = media("[喵萌]")
+        val sakura = media("桜都")
+        for (patterns in listOf(listOf("*"), listOf("(桜都"), listOf("*", "[喵萌"))) {
+            val prefs = preferences(default = MediaPreference.PlatformDefault.copy(alliancePatterns = patterns))
+            val result = versions(sakura, meow, preferences = prefs)
+            assertEquals(listOf(VersionStanding.PREFERRED, VersionStanding.PREFERRED), result.map { it.standing }, "$patterns")
+            assertNotNull(service().preferred(input(sakura, meow), prefs), "$patterns")
+        }
+        // 照字面对上的那一组排前面
+        val literal = preferences(default = MediaPreference.PlatformDefault.copy(alliancePatterns = listOf("*", "[喵萌")))
+        assertEquals(meow, assertNotNull(service().preferred(input(sakura, meow), literal)).best)
     }
 
     @Test
@@ -251,6 +272,15 @@ class SourceSelectionServiceTest {
     }
 
     @Test
+    fun `bonuses in or beside a pack do not count as a later episode`() = runTest {
+        // 合集捎带 OVA (「01-12END+OVA」), 同一路又单独发了特典 SP01: 出到第几集照正片的 12
+        val pack = media("喵萌", episodes = EpisodeRange.combined(EpisodeRange.range(1, 12), EpisodeRange.single(EpisodeSort(1, EpisodeType.OVA))))
+        val bonus = media("喵萌", episodes = EpisodeRange.single(EpisodeSort(1, EpisodeType.SP)))
+        assertEquals(EpisodeSort(12), versions(pack, bonus).single().latestEpisode)
+        assertEquals(EpisodeSort(12), versions(bonus, pack).single().latestEpisode)
+    }
+
+    @Test
     fun `a pack is sized per episode`() = runTest {
         val pack = versions(media("合集组", episodes = EpisodeRange.range(1, 12), size = 12)).single()
         assertEquals(true, pack.batch)
@@ -258,6 +288,19 @@ class SourceSelectionServiceTest {
         val single = versions(media("单集组", size = 2)).single()
         assertEquals(false, single.batch)
         assertEquals(2L.gigaBytes.inBytes, single.episodeSizeBytes)
+    }
+
+    @Test
+    fun `a season pack without episode numbers is sized by the main episodes of the work or not at all`() = runTest {
+        val whole = media("合集组", episodes = EpisodeRange.season(1), size = 8)
+        val torrents = service(continuation = TorrentContinuation(flowOf(emptyList())))
+        val mainEpisodes = bundle.subjectCollectionInfo.episodes.count { it.episodeInfo.type == EpisodeType.MainStory }
+        val sized = assertNotNull(torrents.versions(input(whole), preferences())).single()
+        assertEquals(true, sized.batch)
+        assertEquals(8L.gigaBytes.inBytes / mainEpisodes, sized.episodeSizeBytes)
+        // 不知道这部几集: 不当整包是一集 (8 GB 一集就大得出格了)
+        val noEpisodes = SelectionInput(bundle.copy(subjectCollectionInfo = bundle.subjectCollectionInfo.copy(episodes = emptyList())), listOf(whole), request)
+        assertNull(assertNotNull(torrents.versions(noEpisodes, preferences())).single().episodeSizeBytes)
     }
 
     @Test
@@ -286,17 +329,35 @@ class SourceSelectionServiceTest {
     }
 
     @Test
-    fun `a volume without episode numbers is an excluded version`() = runTest {
-        // 标题解析认不出几集 (见 isVolumeTitle)
+    fun `a volume without episode numbers is an excluded version of the whole subject and no version of an episode`() = runTest {
+        // 标题解析认不出几集 (见 isVolumeTitle): 完结的整部列着写原因; 单集的不列 (保存时也不算覆盖这一集)
         val volume = media("组", episodes = null, title = "[组] 孤独摇滚 Vol.3 [BDRip 1080P]")
-        val version = versions(volume).single()
+        val whole = SelectionInput(bundle, listOf(volume), request, SelectionScope.WholeSubject(finished = true))
+        val version = assertNotNull(service().versions(whole, preferences())).single()
         assertEquals(VersionStanding.EXCLUDED, version.standing)
         assertEquals(MediaExclusionReason.UnknownVolumeEpisodes, version.excludedBy)
+        assertEquals(emptyList(), versions(volume))
+    }
+
+    // 逐条筛选的结论记下来 (同一部分几批交来时只筛新来的): 第二批分出的跟整份一次分的一样
+    @Test
+    fun `a later batch grouped on the same service equals grouping everything at once`() = runTest {
+        val all = listOf(
+            media("喵萌"), media("桜都"), media("北宇治", resolution = "720P"), media("低清组", resolution = "480P"),
+            media("喵萌", sourceId = "mikan"), media("第二季组", title = "[第二季组] 孤独摇滚 第二季 [1080P]"),
+        )
+        for (scope in listOf(SelectionScope.Episode, SelectionScope.WholeSubject(finished = true), SelectionScope.WholeSubject(finished = false))) {
+            val incremental = service()
+            incremental.versionsAndPreferred(SelectionInput(bundle, all.take(3), request, scope), preferences())
+            val second = incremental.versionsAndPreferred(SelectionInput(bundle, all, request, scope), preferences())
+            val fresh = service().versionsAndPreferred(SelectionInput(bundle, all, request, scope), preferences())
+            assertEquals(fresh, second, "$scope")
+        }
     }
 
     @Test
     fun `a version excluded as a whole tells the reason closest to usable`() = runTest {
-        // 动漫花园上 jibaketa 的芙莉莲: 第二季的单集与第一季的 BD 分卷是同一条线索 (字幕组、分辨率、字幕语言相同)
+        // 动漫花园上 jibaketa 的芙莉莲: 第二季的单集与第一季的 BD 分卷是同一条线索 (字幕组、分辨率、字幕语言相同); 偏好里排除了标题带「第二季」的
         val frieren = context.copy(
             subjectInfo = SubjectInfo.Empty.copy(nameCn = "葬送的芙莉莲", name = "葬送のフリーレン", aliases = listOf("Sousou no Frieren", "葬送的芙莉蓮")),
             episodeInfo = EpisodeInfo(1, EpisodeType.MainStory, sort = EpisodeSort(1), ep = EpisodeSort(1)),
@@ -308,12 +369,12 @@ class SourceSelectionServiceTest {
         val volume = jibaketa("[jibaketa合成&壓制][代理商粵語]葬送的芙莉蓮 / Sousou no Frieren - Vol.7 END [粵日雙語+內封繁體中文字幕](BD 1920x1080 x264 AACx2)")
         val version = assertNotNull(
             service(context = frieren).versions(
-                input(secondSeason, volume),
-                SelectionPreferences(MediaPreference.Empty, MediaPreference.PlatformDefault, MediaSelectorSettings.Default),
+                SelectionInput(bundle, listOf(secondSeason, volume), request, SelectionScope.WholeSubject(finished = true)),
+                SelectionPreferences(MediaPreference.Empty, MediaPreference.PlatformDefault.copy(excludedTitlePatterns = listOf("第二季")), MediaSelectorSettings.Default),
             ),
         ).single()
         assertEquals(VersionStanding.EXCLUDED, version.standing)
-        // 排在前面的第二季单集不算: 分卷可能就有第 1 集, 写它
+        // 排在前面的第二季单集 (标题词排除) 不算: 分卷可能就有第 1 集, 写它
         assertEquals(MediaExclusionReason.UnknownVolumeEpisodes, version.excludedBy)
         assertEquals(volume, version.best)
     }
@@ -322,45 +383,6 @@ class SourceSelectionServiceTest {
     fun `web versions are named by their source and channel`() = runTest {
         val web = media("线路1", sourceId = "web", kind = MediaSourceKind.WEB, title = "孤独摇滚 02")
         assertEquals("在线站 · 线路1", versions(web, preferences = preferences(order = listOf(SourceCategory.WEB))).single().name)
-    }
-
-    @Test
-    fun `drive versions in one share are named by their own release`() {
-        val site = "黑暗召唤师在地下恋爱中 (2026) 1080P 更新至5集"
-        // 发布名在文件夹名或文件名开头的方括号里, 分享的剧名补在后面
-        assertEquals("Kirara Fantasia · $site", driveNameOf("$site / [Kirara Fantasia] 黑暗召唤师在地下恋爱中 / 05.mkv", site, "[Kirara Fantasia] 黑暗召唤师在地下恋爱中"))
-        assertEquals("LoliHouse · $site", driveNameOf("$site / 黑暗召唤师 / [LoliHouse] 黑暗召唤师在地下恋爱中 - 05 [WebRip 1080p].mkv", site, "黑暗召唤师"))
-        // 认不出发布名: 用所在文件夹的名字
-        assertEquals("S1 · $site", driveNameOf("$site / S1 / 05.mkv", site, "S1"))
-        assertEquals(site, driveNameOf("$site / 05.mkv", site, null))
-        // 方括号里只是集数、分辨率、月份的不算
-        assertEquals("", driveReleaseNameOf("[05][1080P] 番.mkv"))
-        assertEquals("", driveReleaseNameOf("【10月新番】番 / 05.mkv"))
-    }
-
-    @Test
-    fun `a bracket naming where the files are kept is not a release`() {
-        // 分享标题开头写着存在哪个网盘: 用文件夹的名字
-        val title = "[某某网盘]葬送的芙莉莲： / S01 / 01.mp4"
-        assertEquals("", driveReleaseNameOf(title))
-        assertEquals("S01 · [某某网盘]葬送的芙莉莲：", driveNameOf(title, "[某某网盘]葬送的芙莉莲：", "S01"))
-        assertEquals("", driveReleaseNameOf("【某某網盤】番 / 01.mp4"))
-        assertEquals("", driveReleaseNameOf("[某某云盘] 番 / 01.mp4"))
-        assertEquals("", driveReleaseNameOf("[某某雲端硬碟] 番 / 01.mp4"))
-    }
-
-    @Test
-    fun `a bracket followed by a colon is a field label not a release`() {
-        // 盘搜上孤独摇滚的两个分享 (分享标题 / 文件夹 / 文件名)
-        val labelled = "【标题】：孤独摇滚！ (2022) 1080P 全集 中字内嵌字幕 / 孤独摇滚！ (2022) 1080P / Bocchi.the.Rock!.S01E01.2022.1080p.BluRay.x265.10bit.FLAC.2.0-ZeroTV.mkv"
-        assertEquals("", driveReleaseNameOf(labelled))
-        assertEquals(
-            "孤独摇滚！ (2022) 1080P · 【标题】：孤独摇滚！ (2022) 1080P 全集 中字内嵌字幕",
-            driveNameOf(labelled, "【标题】：孤独摇滚！ (2022) 1080P 全集 中字内嵌字幕", "孤独摇滚！ (2022) 1080P"),
-        )
-        // 文件名开头的方括号是发布名, 分享标题里的栏目名不挡它
-        val nekomoe = "【标题】：孤独摇滚！(2022) 1080P 日语中字 全12集 / 2022孤独摇滚！ ぼっち・ざ・ろっく! / [Nekomoe kissaten][Bocchi the Rock!][01][1080p][CHS].mp4"
-        assertEquals("Nekomoe kissaten", driveReleaseNameOf(nekomoe))
     }
 
     // endregion
@@ -407,6 +429,17 @@ class SourceSelectionServiceTest {
     }
 
     @Test
+    fun `picking for one episode takes nothing outside the preference and says there is some`() = runTest {
+        val low = media("低清组", resolution = "480P")
+        val good = media("喵萌")
+        val service = service()
+        assertEquals(LineagePick.Done(null, outsidePreference = true), service.pickPreferred(input(low), preferences()))
+        assertEquals(LineagePick.Done(good), service.pickPreferred(input(low, good), preferences()))
+        assertEquals(LineagePick.Done(null), service.pickPreferred(input(low), preferences(), excludedMediaIds = setOf(low.mediaId)), "排除了的不算有")
+        assertEquals(LineagePick.Done(null), service.pickPreferred(input(), preferences()))
+    }
+
+    @Test
     fun `the playback set and the finished set pick from the same results differently`() = runTest {
         val web = media("线路1", sourceId = "web", kind = MediaSourceKind.WEB, title = "孤独摇滚 02")
         val bt = media("喵萌")
@@ -440,16 +473,80 @@ class SourceSelectionServiceTest {
     }
 
     @Test
-    fun `on a lineage the selectors exclusions are kept unless asked to ignore them`() = runTest {
+    fun `on a lineage the preference exclusions are kept unless the lineage is pinned`() = runTest {
         val excluded = media("不要组")
         val ep3 = media("不要组", episodes = EpisodeRange.single(EpisodeSort(3)))
         val prefs = preferences(default = MediaPreference.PlatformDefault.copy(excludedAlliancePatterns = listOf("不要组")))
         val service = service()
         val lineage = lineageOf(excluded)
         assertNull(service.onLineage(input(excluded, ep3), prefs, lineage))
-        // 用户从「已排除」里指定的版本: 只认是这一集、在这条线索上
-        assertEquals(excluded, service.onLineageUnfiltered(input(ep3, excluded), lineage))
-        assertNull(service.onLineageUnfiltered(input(ep3, excluded), lineage, excludedMediaIds = setOf(excluded.mediaId)))
+        // 你指定的那一路: 偏好里的排除不看, 只认是这一集、在这条线索上
+        assertEquals(excluded, service.onPinned(input(ep3, excluded), prefs.settings, lineage))
+        assertNull(service.onPinned(input(ep3, excluded), prefs.settings, lineage, excludedMediaIds = setOf(excluded.mediaId)))
+    }
+
+    @Test
+    fun `a pinned lineage still checks the season like the automatic one`() = runTest {
+        // 第一季 (系列的第一部, 有续集): 同组同规格先列出的是第五季的第 2 集
+        val firstSeason = context.copy(
+            subjectSeriesInfo = SubjectSeriesInfo.Fallback.copy(seasonSort = 1, sequelSubjectNames = setOf("孤独摇滚 第五季")),
+        )
+        val service = service(context = firstSeason)
+        val fifth = media("喵萌", title = "[喵萌] 孤独摇滚 S05E02 [1080P]")
+        val first = media("喵萌", title = "[喵萌] 孤独摇滚 S01E02 [1080P]")
+        val lineage = lineageOf(first)
+        assertEquals(first, service.onLineage(input(fifth, first), preferences(), lineage))
+        assertEquals(first, service.onPinned(input(fifth, first), MediaSelectorSettings.AllVisible, lineage))
+        // 只有别的季的: 没有, 不拿它当这一集
+        assertNull(service.onPinned(input(fifth), MediaSelectorSettings.AllVisible, lineage))
+    }
+
+    @Test
+    fun `a pinned season pack takes the very torrent picked before another pack of its group`() = runTest {
+        val torrents = TorrentContinuation(flowOf(emptyList()))
+        val service = service(continuation = torrents)
+        // 同组同规格的两个整季包: 先列出的是 v1, 你选的是 v2
+        val v1 = media("喵萌", episodes = EpisodeRange.range(1, 12), mediaId = "dmhy-v1", title = "[喵萌] 孤独摇滚 01-12 [1080P]")
+        val v2 = media("喵萌", episodes = EpisodeRange.range(1, 12), mediaId = "dmhy-v2", title = "[喵萌] 孤独摇滚 01-12 v2 [1080P]")
+        val lineage = assertNotNull(torrents.lineageOf(v2))
+        assertEquals(v2, service.onPinned(input(v1, v2), MediaSelectorSettings.AllVisible, lineage))
+        assertEquals(v2, service.onLineage(input(v1, v2), preferences(), lineage))
+        // 你选的那个不在了: 照线索取同组同规格的
+        assertEquals(v1, service.onPinned(input(v1), MediaSelectorSettings.AllVisible, lineage))
+    }
+
+    // endregion
+
+    // region threads
+
+    @Test
+    fun `sorting runs on the compute context and not on the caller`() = runTest {
+        // 界面在主线程上调: 建选源器、过滤排序都要切到 computeContext 上
+        val compute = StandardTestDispatcher(testScheduler, name = "compute")
+        val seen = mutableListOf<Any?>()
+        val service = SourceSelectionService(
+            contexts = { _, _ -> flowOf(context) },
+            continuation = Continuation(::lineageOf),
+            sourceNames = {
+                seen += currentCoroutineContext()[ContinuationInterceptor]
+                emptyMap()
+            },
+            computeContext = compute,
+        )
+        val input = input(media("喵萌"), media("低清组", resolution = "480P"))
+        assertNotNull(service.versions(input, preferences()))
+        assertNotNull(service.preferred(input, preferences()))
+        assertNotNull(service.versionsAndPreferred(input, preferences()))
+        assertTrue(seen.isNotEmpty() && seen.all { it === compute }, "grouping ran on $seen")
+    }
+
+    @Test
+    fun `versions and the preferred one together match asking for each`() = runTest {
+        val input = input(media("喵萌"), media("低清组", resolution = "480P"), media("桜都"))
+        val service = service()
+        val both = assertNotNull(service.versionsAndPreferred(input, preferences()))
+        assertEquals(service.versions(input, preferences())?.map { it.key }, both.versions.map { it.key })
+        assertEquals(service.preferred(input, preferences())?.key, both.preferred?.key)
     }
 
     // endregion

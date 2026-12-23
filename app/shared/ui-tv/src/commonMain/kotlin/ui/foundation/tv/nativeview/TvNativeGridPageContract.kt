@@ -31,6 +31,7 @@ import me.him188.ani.app.ui.foundation.focus.TvGridFocusState
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.TvBackdropTreatment
+import me.him188.ani.app.ui.foundation.tv.wall.rememberWallLoadingCards
 
 /**
  * 网格页原生海报墙在页面这一侧的状态: 视图引用、hero 态 (跨导航保存, 返回本页时停在 hero 态)、整屏黑度、各份网格的位置 (页面重建时恢复)、
@@ -50,16 +51,16 @@ class TvNativeGridPageState internal constructor(
     var surface: TvGridPageSurface? by mutableStateOf(null)
         internal set
 
-    /** 一组一行的内容 (给了 [TvNativeGridPageRows] 才建, 安卓上是行式海报墙的宾客模式): 页面对它接数据与事件. */
-    var rows: TvRowWallSurface? by mutableStateOf(null)
-        internal set
-
     /** hero 态 (页面的返回键按它开关). */
     var heroActive: Boolean by mutableStateOf(heroActive)
         internal set
 
     /** 整屏黑度 (hero 态进度), 画整屏底色的那一层读. */
     var tone: Float by mutableFloatStateOf(0f)
+        internal set
+
+    /** 卡片墙在 hero 态里淡没了多少 (0..1, 见 TvNativeGridPageView.heroAbove): 页面上跟着墙一起淡的部件 (订阅页的标签栏) 在绘制里读. */
+    var heroAbove: Float by mutableFloatStateOf(0f)
         internal set
 
     internal var titleSubjectId: Int? by mutableStateOf(null)
@@ -107,9 +108,9 @@ class TvNativeGridPageState internal constructor(
 }
 
 @Composable
-fun rememberTvNativeGridPageState(): TvNativeGridPageState =
+fun rememberTvNativeGridPageState(heroActive: Boolean = false): TvNativeGridPageState =
     rememberSaveable(saver = TvNativeGridPageStateSaver) {
-        TvNativeGridPageState(heroActive = false, savedPositions = HashMap(), wallOpenIndex = -1)
+        TvNativeGridPageState(heroActive = heroActive, savedPositions = HashMap(), wallOpenIndex = -1)
     }
 
 private val TvNativeGridPageStateSaver = Saver<TvNativeGridPageState, ArrayList<Any>>(
@@ -172,12 +173,22 @@ class TvNativeGridPageCallbacks<T : Any>(
     val onCardPlay: ((index: Int, item: T) -> Unit)? = null,
     /** 触屏设备上海报墙左右滑 (左滑 +1, 右滑 −1, 见 TvNativeGridPageView.onTouchSwipe); null = 不认 (搜索页只有一份网格). */
     val onSwipe: ((delta: Int) -> Unit)? = null,
+    /**
+     * 触屏设备上墙不动的 hero 态 (订阅详情) 里点了海报、按钮、列表行以外的地方 (标题、空白处; 见 TvNativeHeroBlankTap): 页面退出这一层 (同返回键);
+     * null = 不认.
+     */
+    val onHeroDismissTap: (() -> Unit)? = null,
+    /**
+     * 持焦的那份网格被摘空了 (最后一张卡没了, 多是长按菜单、确认弹窗开着时拿掉了它): 焦点悬空, 页面送到别处 (标签页落选中的标签).
+     * 拿掉的不是最后一张时网格自己把焦点交给前一张, 不报.
+     */
+    val onFocusedGridEmptied: () -> Unit = {},
 )
 
 /**
  * 网格页的原生海报墙: [gridKey] 那份网格显示 [items] (分页快照, 用 [cardOf] 换成卡片), 换 [gridKey] 时新旧两份按 [slideDirection] 水平滑过
  * (追番页换标签; 搜索页恒一份). 页面的网格送焦请求 ([gridFocus]) 转给原生送焦 ([farJump] 为 true 的那一发是返回键回首卡的远跳).
- * [emptyContent] 画在网格上面 (空列表提示 / 首屏加载), 由页面决定何时出现. [landingIndex] = 返回本页 (页面重建) 时进页落点要回的那张 (-1 = 不回网格):
+ * [emptyContent] 画在网格上面 (空列表提示 / 首屏加载), 由页面决定何时出现. [showLoadingCards] = 正在取第一批, 一张都没有时可以画占位卡. [landingIndex] = 返回本页 (页面重建) 时进页落点要回的那张 (-1 = 不回网格):
  * 建视图时就按住它的聚焦态, 焦点到了不再放大一遍 (只在建视图那一次读).
  */
 @Composable
@@ -200,13 +211,16 @@ fun <T : Any> TvNativeGridPageHost(
     menuFor: (T) -> @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     landingIndex: Int = -1,
-    rows: TvNativeGridPageRows? = null,
+    extensions: List<TvGridPageExtension> = emptyList(),
+    showLoadingCards: Boolean = false,
     emptyContent: @Composable BoxScope.() -> Unit = {},
 ) {
     val currentItems by rememberUpdatedState(items)
     val currentCardOf by rememberUpdatedState(cardOf)
     val snapshot = items.itemSnapshotList
-    val cards = remember(snapshot, cardsKey) { snapshot.map { it?.let(currentCardOf) } }
+    val loaded = remember(snapshot, cardsKey) { snapshot.map { it?.let(currentCardOf) } }
+    // 第一批还没到: 触屏上先画占位卡 (见 rememberWallLoadingCards)
+    val cards = loaded.ifEmpty { rememberWallLoadingCards(gridKey, showLoadingCards) }
     TvNativeGridPageHostContent(
         state, metrics, cardWidth, gridKey, slideDirection, cards,
         itemAt = { index -> currentItems.peekAt(index) },
@@ -216,7 +230,7 @@ fun <T : Any> TvNativeGridPageHost(
         // 「海报上按确定」只有先看简介这一档有 hero 态
         heroEnabled = LocalThemeSettings.current.tvPosterConfirm == TvPosterConfirmAction.Hero, badge = null, source, fadeColor, treatment, gridFocus, farJump, onFarJumpConsumed, callbacks, menuFor,
         wallBackdrop = null, modifier, landingIndex, topBarScrollAwayPx = 0, columnSpacing = TV_POSTER_WALL_COLUMN_SPACING,
-        cardHeight = null, labelVibrancy = false, rows, extensions = emptyList(), heroSingleCard = false, emptyContent,
+        cardHeight = null, labelVibrancy = false, countBadge = false, extensions = extensions, heroPosterTop = null, emptyContent,
     )
 }
 
@@ -226,8 +240,9 @@ fun <T : Any> TvNativeGridPageHost(
  * ([TvNativeGridPageCallbacks.onCardClick]). [badge] 给了就按卡片的 [TvNativeCard.badge] 在封面右上角画角标.
  * [topBarScrollAwayPx] > 0 时逐帧报告网格内容往上滚了多少 ([TvNativeGridPageState.contentScroll], 夹在 0..它), 页面让顶栏跟着一起滚走.
  * [columnSpacing] = 卡格之间的距离, [cardHeight] = 卡格高 (null = 按卡宽与封面比例算), [labelVibrancy] = 番名照 tvOS 的 vibrancy 画
- * (压在模糊背景上时), 见 [rememberTvNativeWallStyle]. [source] = hero 的内容 (有 hero 态的页给). [extensions] = 页面挂在墙上的一块 (安卓上是原生视图
- * TvNativeWallExtension), [heroSingleCard] = hero 态只留聚焦那一张、挪到第一列 (扩展放在它右边与下面时开, 见 TvNativeGridView.heroSingleCard). [menuFor] 为 null 时长按不弹菜单.
+ * (压在模糊背景上时), [countBadge] = 封面右上角画数字角标 ([TvNativeCard.count], 订阅页: 没看几集), 见 [rememberTvNativeWallStyle]. [source] = hero 的内容
+ * (有 hero 态的页给). [extensions] = 页面挂在墙上的一块 (安卓上是原生视图 TvNativeWallExtension), [heroPosterTop] = hero 态墙不动、换成一张海报,
+ * 封面顶在页面里的这个位置 (扩展放在它右边与下面时给, 见 TvNativeGridPageView.heroPosterTopPx). [menuFor] 为 null 时长按不弹菜单.
  * 其余同分页那一版.
  */
 @Composable
@@ -256,9 +271,10 @@ fun <T : Any> TvNativeGridPageHost(
     columnSpacing: Dp = TV_POSTER_WALL_COLUMN_SPACING,
     cardHeight: Dp? = null,
     labelVibrancy: Boolean = false,
+    countBadge: Boolean = false,
     source: TvNativeHeroSource? = null,
     extensions: List<TvGridPageExtension> = emptyList(),
-    heroSingleCard: Boolean = false,
+    heroPosterTop: Dp? = null,
     emptyContent: @Composable BoxScope.() -> Unit = {},
 ) {
     val currentItems by rememberUpdatedState(items)
@@ -268,8 +284,8 @@ fun <T : Any> TvNativeGridPageHost(
         itemCount = focusableCount,
         onBind = {},
         heroEnabled = heroEnabled, badge = badge, source = source, fadeColor, treatment, gridFocus, farJump, onFarJumpConsumed, callbacks,
-        menuFor, wallBackdrop, modifier, landingIndex, topBarScrollAwayPx, columnSpacing, cardHeight, labelVibrancy, rows = null,
-        extensions, heroSingleCard, emptyContent,
+        menuFor, wallBackdrop, modifier, landingIndex, topBarScrollAwayPx, columnSpacing, cardHeight, labelVibrancy, countBadge,
+        extensions, heroPosterTop, emptyContent,
     )
 }
 
@@ -311,27 +327,29 @@ interface TvGridPageSurface {
     /** 网格列数. */
     val columns: Int
 
-    /** 此刻显示的那一份 (网格的 key, 或一组一行的内容的 key). */
+    /** 此刻显示的那一份 (网格的 key). */
     val currentKey: Any?
-
-    /** 聚焦那张卡的纵向中心 (窗口坐标); 没有时 null. */
-    fun focusedCardCenterYInWindow(): Int?
-
-    /** 此刻那份网格里纵向离 [windowY] (窗口坐标) 最近的那一行; 没有时 null. */
-    fun rowNearestWindowY(windowY: Int): Int?
 
     /** hero 内容 (聚焦的那张; 进 hero 态时显示). */
     fun setSource(source: TvNativeHeroSource)
-}
 
-/**
- * 网格页里与各份网格换着显示的一组一行的内容 (追番页「追更」): [key] = 它占的 gridKey, [metrics] = 几何 (从页顶算), [cardWidth] = 卡宽.
- * 原生版另带的卡片样式与组标题见 TvNativeGridPageRowsSpec; 数据与事件由页面对 [TvNativeGridPageState.rows] 接.
- */
-interface TvNativeGridPageRows {
-    val key: Int
-    val metrics: TvNativeExploreMetrics
-    val cardWidth: Dp
+    /** 等视图这一轮排完再做 [action] (送焦等视图排出来之后才有的事). */
+    fun postToView(action: () -> Unit)
+
+    /**
+     * 墙不动的 hero 态里进海报那部的详情页 (页面的按钮发起, 如订阅页的「详情」): 同 hero 态里按确定 —— 先对焦再交给点开; 不在这种 hero 态里时什么都不做.
+     */
+    fun openHeroPoster()
+
+    /**
+     * 墙不动的 hero 态里翻过了这一份的头, 换到 [key] 那份网格的第 [index] 张 (订阅详情左右翻到旁边那一格); 不在这种 hero 态时 false.
+     */
+    fun flipHeroTo(key: Any, index: Int): Boolean
+
+    /**
+     * 只有 hero 态的一页按返回离开前: 海报与扩展的内容先淡没, 留着模糊背景, 淡完调 [onDone]; 不是墙不动的 hero 态、内容还没露出来时当场 [onDone].
+     */
+    fun fadeOutHeroContent(onDone: () -> Unit)
 }
 
 /** 两个入口共用的接线: 安卓接原生视图, 别的端画 Compose 版. 参数见两个 [TvNativeGridPageHost]. */
@@ -363,8 +381,8 @@ internal expect fun <T : Any> TvNativeGridPageHostContent(
     columnSpacing: Dp,
     cardHeight: Dp?,
     labelVibrancy: Boolean,
-    rows: TvNativeGridPageRows?,
+    countBadge: Boolean,
     extensions: List<TvGridPageExtension>,
-    heroSingleCard: Boolean,
+    heroPosterTop: Dp?,
     emptyContent: @Composable BoxScope.() -> Unit,
 )

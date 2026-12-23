@@ -316,6 +316,14 @@ interface SubjectCollectionDao {
         lastUpdated: Long = currentTimeMillis(),
     )
 
+    /** 本地档改了评分、单集看过时记一下这一部的修改时间 (连上电视同步时按它比新旧, 见 docs/contributing/code/tv-sync.md) */
+    @Query("""UPDATE subject_collection SET lastUpdated = :lastUpdated WHERE subjectId = :subjectId""")
+    suspend fun touchSelfUpdated(subjectId: Int, lastUpdated: Long = currentTimeMillis())
+
+    /** 自己改过收藏的条目 (修改时间不是 0; 只是浏览时缓存的是 0) */
+    @Query("""SELECT subjectId FROM subject_collection WHERE lastUpdated > 0""")
+    suspend fun selfUpdatedSubjectIds(): List<Int>
+
     /** 只写播出周期 ([SubjectCollectionEntity.recurrence]) 这两列, 同一行别的列不动. */
     @Query(
         """UPDATE subject_collection SET recurrence_startTime = :startTime, recurrence_interval = :interval
@@ -405,6 +413,10 @@ interface SubjectCollectionDao {
         offset: Int = 0,
     ): Flow<List<SubjectCollectionEntity>>
 
+    /** 全部收藏的编号、名字与状态, 最近改的在前 (导入收藏列它, 不设上限) */
+    @Query("SELECT subjectId, name, nameCn, collectionType FROM subject_collection WHERE collectionType IS NOT NULL ORDER BY lastUpdated DESC")
+    fun collectedNames(): Flow<List<CollectedSubjectRow>>
+
     /**
      * 同 [filterMostRecentUpdated], 但一次查询就把每个条目的剧集一起取出.
      *
@@ -466,6 +478,11 @@ interface SubjectCollectionDao {
         collectionType: UnifiedCollectionType? = null,
         includeNsfw: Boolean,
     ): PagingSource<Int, SubjectCollectionAndEpisodes>
+
+    /** 这几部的条目连同分集 (同 [filterMostRecentUpdatedWithEpisodes] 一次查出), 不看收藏类型; 库里没有的不在结果里 */
+    @Query("""SELECT * FROM subject_collection WHERE subjectId IN (:subjectIds)""")
+    @Transaction
+    fun findByIdsWithEpisodes(subjectIds: List<Int>): Flow<List<SubjectCollectionAndEpisodes>>
 
     @Query("""SELECT * FROM subject_collection WHERE subjectId = :subjectId""")
     fun findById(subjectId: Int): Flow<SubjectCollectionEntity?>

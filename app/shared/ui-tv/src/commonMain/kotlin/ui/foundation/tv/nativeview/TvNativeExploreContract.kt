@@ -59,6 +59,10 @@ data class TvNativeExploreMetrics(
     val buttonGapPx: Int,
     /** 轮播指示器; 没有轮播的页 (如追番进度) 不给 */
     val carouselDots: TvNativeCarouselDots? = null,
+    /** 横版行 (见 [TvNativeExploreItem.Row.wide]) 的行高 = 横版卡 + 两行番名 + 行距; 横版卡比竖海报矮. 0 = 没有横版行 (同 [rowPx]). */
+    val wideRowPx: Int = 0,
+    /** 横版行一排完整放得下几张 (页面按它定卡宽, 正好铺满一排). 0 = 按横版卡宽现算. */
+    val wideColumns: Int = 0,
 )
 
 /** 轮播指示器 (TV 版; 平板版的小圆点见 TvPadHeroGeometry): 中心离页面顶 [centerYPx] (分界线下方 TV_CAROUSEL_INDICATOR_OFFSET), 尺寸 [geometry] */
@@ -101,9 +105,17 @@ sealed interface TvNativeExploreItem {
      *
      * [loopPeriod] > 0 = 循环行 (钉死锚点版式下未登录的推荐): [cards] 是这一行的 [loopPeriod] 张重复很多遍, 按右一直接回第一张; 报给页面的
      * 下标按周期折回 (见 TvNativeRowWallView). 0 = 不循环.
+     * [wide] = 横版卡 (继续观看的下一集剧照): 16:9, 比竖海报宽、矮, 用列表的 [TvNativeExploreList.wideStyle]; 行高是 [TvNativeExploreMetrics.wideRowPx].
+     * 这一行卡上就是要播的那一集: 不进 hero 态, 按确定直接交给页面 (开播), 从 hero 态里的别的行移上来就退出 hero 态 (见 TvNativeRowWallView;
+     * 钉死锚点版式的 hero 一直在, 只是按确定直接交给页面).
      */
     @Immutable
-    data class Row(override val key: String, val cards: List<TvNativeCard?>, val loopPeriod: Int = 0) : TvNativeExploreItem
+    data class Row(
+        override val key: String,
+        val cards: List<TvNativeCard?>,
+        val loopPeriod: Int = 0,
+        val wide: Boolean = false,
+    ) : TvNativeExploreItem
 }
 
 /** [items] 里 [rowKey] 那一行的卡; 没有这一行时 null. */
@@ -129,6 +141,12 @@ interface TvExploreSurface {
      * 页面重建时照它原样恢复. 没有的端 (原生行按行首停) 给空.
      */
     val rowScrollPositions: Map<String, Pair<Int, Int>> get() = emptyMap()
+
+    /**
+     * 平板模式停在大图状态 (顶上拉到停靠位停住的): 页面离开时记下 (进新番时间表、点轮播进详情页), 重建时给回来 ——
+     * 能拉出大图、停靠位量出来时当场摆回去, 不弹.
+     */
+    var bigCarousel: Boolean
 
     /** 两路 hero 内容 (热门轮播 / 聚焦卡). */
     fun setSources(carousel: TvNativeHeroSource, card: TvNativeHeroSource)

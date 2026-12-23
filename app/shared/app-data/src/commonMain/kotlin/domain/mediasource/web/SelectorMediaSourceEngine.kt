@@ -420,6 +420,7 @@ abstract class SelectorMediaSourceEngine {
         } catch (_: IllegalArgumentException) { // no group
             url
         }
+        if (!VideoUrlCheck.isVideo(videoUrl, searchConfig.matchVideoUrl)) return WebVideoMatcher.MatchResult.Continue
 
         return WebVideoMatcher.MatchResult.Matched(WebVideo(videoUrl, videoHeaders(searchConfig, userAgent)))
     }

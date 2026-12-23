@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import me.him188.ani.app.domain.media.cache.MediaCache
+import me.him188.ani.app.domain.media.cache.mediaCacheKey
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.cache.isFinished
 import me.him188.ani.app.domain.media.cache.location.MOVING_SUFFIX
@@ -69,9 +70,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 把下完的缓存发布进片库: 复制到「缓存位置」那块盘 (新缓存下到哪, 见 [MediaCacheLocations.locationForNewCache]) 的公开片库里
+ * 把下完的缓存发布进片库: 复制到「缓存位置」那块盘的公开片库里, 那块盘没接上时等它接上
  * (命名见 [MediaLibraryLayout], 本地存的外挂字幕放在视频旁边, 写说明文件; 别的盘上下完的跨盘复制),
  * 片库认下之后删掉原来的缓存 (只删缓存, 不删弹幕). 认下与删原缓存之间同一集两边各有一条, 下载那边的先列, 不会显示两份.
+ * 复制期间或认下前后原缓存被删了 (用户删掉了这一集): 复制出来的不收, 收了的也删, 删掉的那一集不再出现.
  *
  * 一份一份来, 任何一步出错这一份留在原处照常用, 下一遍再试 (复制了一半的临时文件下一遍开头清掉).
  * 下一遍发现片库里已经有这一集这个资源 (上次认下了、原缓存没删成) 时只删原缓存.
@@ -89,6 +91,8 @@ class MediaLibraryPublisher(
     /** 正在把缓存搬到别的位置 (MediaCacheMover) */
     private val isMoving: () -> Boolean,
     private val freeBytes: (SystemPath) -> Long? = { it.usableSpace() },
+    /** [cache] (在 [MediaCacheStorage] 里) 取的种子里的完整路径, 记进说明文件 (见 [LibrarySidecar]); 不是 BT 缓存的为 `null` */
+    private val pathInTorrentOf: suspend (MediaCacheStorage, MediaCache) -> String? = ::recordedPathInTorrent,
 ) {
     /** 一遍发布的结果 */
     data class Result(val published: Int, val failed: Int, val skipped: Int)
@@ -121,6 +125,9 @@ class MediaLibraryPublisher(
             }
         }
     }
+
+    /** 等正在发布的这一遍完了再做 [block], 做完之前不开始下一遍: 开始搬缓存时用, 不去搬正在往片库复制的那一份 */
+    internal suspend fun <T> betweenPasses(block: suspend () -> T): T = lock.withLock { block() }
 
     /** 发布一遍: 片库没打开、没权限、缓存位置那块盘不能用或正在搬缓存时什么都不做 */
     suspend fun publishCompleted(): Result = lock.withLock {
@@ -180,8 +187,12 @@ class MediaLibraryPublisher(
     /** 下完了、能放进片库: 有条目与剧集 ID、是扩展名认得的本地文件 */
     suspend fun isPublishable(cache: MediaCache): Boolean = candidateOf(cache) != null
 
-    /** 发布到的片库: 缓存位置那块盘 (新缓存下到哪) 的公开片库; 片库没打开、没权限、那块盘不能写时为 `null` */
+    /**
+     * 发布到的片库: 缓存位置那块盘的公开片库; 片库没打开、没权限、那块盘没接上或不能写时为 `null`.
+     * 那块盘没接上时新缓存下到内部存储, 下完的留在那里 (照常能播), 等盘接上再放进那块盘的片库, 不放进内部存储的片库.
+     */
     private suspend fun target(): Pair<LibraryPlace, SystemPath>? {
+        if (!locations.selectedLocationReady()) return null
         val location = locations.locationForNewCache()
         if (locations.locations.value.none { it.id == location && it.unusable == null }) return null
         val place = LibraryPlace(location, public = true)
@@ -225,15 +236,22 @@ class MediaLibraryPublisher(
         }
 
         val save = MediaCacheSave(withoutLocalSubtitles(cache.origin), metadata, LibraryEngineKey)
+        val pathInTorrent = pathInTorrentOf(storage, cache)
         val localSubtitles = cached.extraFiles.subtitles.filter { it.uri.startsWith(FILE_SCHEME) }
         try {
             _progress.value = Progress("${MediaLibraryLayout.displayName(metadata)} - ${MediaLibraryLayout.sortText(metadata.episodeSort)}", size, 0)
             val relativePath = withContext(Dispatchers.IO_) {
-                copyIntoLibrary(root, metadata, source, extension, localSubtitles, save) { done ->
+                copyIntoLibrary(root, metadata, source, extension, localSubtitles, save, pathInTorrent) { done ->
                     _progress.value = _progress.value?.copy(bytesDone = done)
                 }
             }
-            library.adopt(place, relativePath, save)
+            // 复制要几十秒, 这期间用户删了原缓存: 复制出来的不收, 收了删掉的那一集又出现在列表里
+            if (originalGone(storage, cache)) {
+                withContext(Dispatchers.IO_) { deleteLibraryFile(root.resolve(relativePath)) }
+                logger.info { "${cache.cacheId} was deleted while it was copied into the media library, the copy is dropped" }
+                return Outcome.NOT_CANDIDATE
+            }
+            library.adopt(place, relativePath, save, pathInTorrent)
             logger.info { "Published ${cache.cacheId} into the media library as $relativePath" }
         } catch (e: CancellationException) {
             throw e
@@ -243,21 +261,35 @@ class MediaLibraryPublisher(
         } finally {
             _progress.value = null
         }
-        return deleteOriginal(storage, cache)
+        return deleteOriginal(storage, cache, adopted = true)
     }
 
-    /** 片库认下了, 删掉原缓存. 这时候开始播这部了就先留着 (下一遍再删), 两边都有时列的是原缓存 */
-    private suspend fun deleteOriginal(storage: MediaCacheStorage, cache: MediaCache): Outcome {
+    /**
+     * 片库认下了, 删掉原缓存. 这时候开始播这部了就先留着 (下一遍再删), 两边都有时列的是原缓存.
+     * 刚收下的 ([adopted]) 原缓存却已经被删了 (用户在收下前后删掉了这一集): 收下的这份也删, 不让删掉的那一集又出现.
+     */
+    private suspend fun deleteOriginal(storage: MediaCacheStorage, cache: MediaCache, adopted: Boolean = false): Outcome {
+        if (adopted && originalGone(storage, cache)) return dropAdopted(cache)
         if (isPlayingSubject(cache.metadata.subjectId)) return Outcome.SKIPPED
         return try {
-            storage.delete(cache)
-            Outcome.PUBLISHED
+            if (storage.delete(cache) || !adopted) Outcome.PUBLISHED else dropAdopted(cache)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logger.warn(e) { "Published ${cache.cacheId} but failed to delete the original cache, retrying next time" }
             Outcome.FAILED
         }
+    }
+
+    /** [cache] 不在 [storage] 里了 (被删了; 刷新换下的同一集同一资源还算在) */
+    private suspend fun originalGone(storage: MediaCacheStorage, cache: MediaCache): Boolean =
+        cache.isDeleted.value || storage.listFlow.first().none { it.mediaCacheKey == cache.mediaCacheKey }
+
+    /** 删掉刚收进片库的 [cache] 那份 */
+    private suspend fun dropAdopted(cache: MediaCache): Outcome {
+        library.deleteFirst { it.mediaCacheKey == cache.mediaCacheKey }
+        logger.info { "${cache.cacheId} was deleted while the media library took it, the library copy is dropped" }
+        return Outcome.NOT_CANDIDATE
     }
 
     companion object {
@@ -285,8 +317,8 @@ class MediaLibraryPublisher(
         }
 
         /**
-         * 复制进片库, 返回相对片库根目录的路径. 视频先复制到以 `.` 开头的临时名字 (扫描不认), 说明文件与字幕写好后最后改成正式的名字.
-         * 同一集已经有别的文件占着名字时用 ` (2)`、` (3)`.
+         * 复制进片库, 返回相对片库根目录的路径. 视频先复制到以 `.` 开头的临时名字 (扫描不认), 说明文件 (连同它在种子里的路径 [pathInTorrent]) 与字幕写好后最后改成正式的名字.
+         * 同一集已经有别的视频 (任何扩展名) 或它的字幕、说明文件占着这个基名时用 ` (2)`、` (3)` (见 [freeLibraryBase]).
          */
         private suspend fun copyIntoLibrary(
             root: SystemPath,
@@ -295,13 +327,12 @@ class MediaLibraryPublisher(
             extension: String,
             subtitles: List<Subtitle>,
             save: MediaCacheSave,
+            pathInTorrent: String?,
             onCopied: (done: Long) -> Unit,
         ): String {
             val dir = root.resolve(MediaLibraryLayout.subjectDirName(metadata))
             dir.createDirectories()
-            var copy = 1
-            while (dir.resolve("${MediaLibraryLayout.episodeBaseName(metadata, copy)}.$extension").exists()) copy++
-            val base = MediaLibraryLayout.episodeBaseName(metadata, copy)
+            val base = freeLibraryBase(dir) { MediaLibraryLayout.episodeBaseName(metadata, it) }
             val video = dir.resolve("$base.$extension")
             val tmp = dir.resolve(".${video.name}$MOVING_SUFFIX")
             var done = 0L
@@ -312,7 +343,7 @@ class MediaLibraryPublisher(
                     done += bytes
                     onCopied(done)
                 }
-                writeLibrarySidecar(video, save)
+                writeLibrarySidecar(video, save, pathInTorrent)
                 subtitles.forEachIndexed { index, subtitle ->
                     val file = Path(subtitle.uri.removePrefix(FILE_SCHEME))
                     if (!SystemFileSystem.exists(file)) return@forEachIndexed

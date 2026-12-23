@@ -85,11 +85,19 @@ SERIAL=10.0.0.250:5555 $D/hid.sh keys "D:600 HOLD_D:1200 OK:800 BACK:800"
   (force-stop the packages you name, then `am kill-all`, which ends cached background processes) below `MIN_AVAIL_MB` (default 600).
   `kill-all` also ends other sessions' idle apps: clean only a device the board shows free.
 - `memloop.sh` runs on the device and samples the app's memory once per round (see its header).
+- `bt.py` drives the BT regression checklist (`bt-regression.md`): stream, seek, kill and restart, pause, season packs, delete,
+  and check finished files piece by piece. Run that checklist after changing anything in BT before the branch goes into main.
+- `subsim.py` takes made-up works through weeks of subscription updates on a TV in parts of under two hours (fake Bangumi and torrent sites on this
+  computer, real BT): new episodes, premieres, date changes, sites down, the app or the TV restarted at every step; pass / fail per work.
+  Scenarios and limits: `subscription-regression.md`, section Simulated airing.
+- `sub_audit.py` checks the subscriptions already on a TV, read-only: every subscribed work follows what it is subscribed with or
+  has a notice saying why not (`check` once; `watch --hours 10 --every 10 --out <dir>` overnight). Run it before and after every
+  subscription regression and overnight on a TV in use; rules and how to read them: `subscription-regression.md`, section Audit.
 - `throttle_proxy.py` slows the network of one package on a real TV (no root), e.g. to make playback stall mid-episode and read the
   `[Rebuffer]` lines: `uv run python -I throttle_proxy.py 8899 rate.txt` on the PC (bytes per second in `rate.txt`, `0` = unlimited,
-  re-read every 0.5 s) → `adb reverse tcp:8899 tcp:8899` → console `post api/settings/proxy mode=CUSTOM url=http://127.0.0.1:8899`
+  re-read every 0.5 s) → `adb reverse tcp:8899 tcp:8899` → console `post api/settings/form/save form=proxy url=http://127.0.0.1:8899`
   (debug package only; the player follows the app proxy) → play, then write a low rate (20000) and wait for the ~50 s buffer to drain.
-  Afterwards `mode=DISABLED`, `adb reverse --remove tcp:8899`, stop the proxy. On an emulator use `adb emu network speed gsm` instead.
+  Afterwards save it again with an empty `url` (no proxy), `adb reverse --remove tcp:8899`, stop the proxy. On an emulator use `adb emu network speed gsm` instead.
   An optional third argument names a file of host names (one per line, re-read every 0.5 s): requests to them are refused and their
   open tunnels closed, e.g. `api.bgm.tv` alone makes episode lists fail while subjects (`next.bgm.tv`) still load; a line
   `hold <host>` instead holds back what that host sends until the line is removed (release within the app's 30 s read timeout).
@@ -127,6 +135,13 @@ SERIAL=10.0.0.250:5555 $D/hid.sh keys "D:600 HOLD_D:1200 OK:800 BACK:800"
 ## 6. Device pitfalls
 
 Sony
+- Never leave an unfiltered `adb logcat` writing to a file: the system's `MtkNetworkMonitorService` logs about 2.4 MB/s of hex (18 GB in two
+  hours). Add `MtkNetworkMonitorService:S` and stop the capture when you are done. One unfiltered reader did not measurably slow playback start.
+- `cmd package compile -m speed` dies at dex2oat's 570-second limit on a debug build (no R8, `dalvik.vm.dex2oat-threads=1`, `could not be
+  compiled`, status stays `run-from-apk`). Check `dumpsys package <pkg>` after compiling: without AOT a playback start takes about twice as long.
+  For a measuring build run the flows once to train the profile, wait a minute, then `compile -m speed-profile -f` (about 4 minutes).
+- A cold start can open with dialogs on top (console QR code, new version). They are separate windows: keys land on them and the app's frame
+  counters stay near 0. Press BACK until they are gone and check that frames rise before you trust a measurement.
 - The screensaver is a photo app (`com.snapwood.gfolio`) whose activity takes the foreground; scripts that only use the console never
   count as user activity. It is set to 1 hour (`settings put system screen_off_timeout 3600000`, `secure sleep_timeout 4500000`);
   still check `mResumedActivity` before measuring.
@@ -137,7 +152,7 @@ Sony
   outside (reinstall, `appops set`) run `am force-stop com.android.tv.settings` and reopen it.
 
 Shield
-- logcat drops lines (without a chatty marker); for the app's own timeline read the console's `api/logs/app.log`.
+- logcat drops lines (without a chatty marker); for the app's own timeline read the console's `api/logs/app.log` (the BT service process writes `app-torrent.log`).
 - A long press needs a monkey script (`DispatchKey` down, `UserWait(500)`, three repeats 60 ms apart, up; `monkey -f <script> 1`).
 - Never record `simpleperf` call graphs of all threads (`-g`): the box kernel-panics and reboots about 20 s later.
 - While asleep (`dumpsys power | grep mWakefulness` = Asleep) an app started there gets no network and its console does not start.

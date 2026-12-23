@@ -1,0 +1,461 @@
+/*
+ * Copyright (C) 2024-2026 OpenAni and contributors.
+ *
+ * 此源代码的使用受 GNU AFFERO GENERAL PUBLIC LICENSE version 3 许可证的约束, 可以在以下链接找到该许可证.
+ * Use of this source code is governed by the GNU AGPLv3 license, which can be found at the following link.
+ *
+ * https://github.com/open-ani/ani/blob/main/LICENSE
+ */
+
+package me.him188.ani.app.domain.tvremote
+
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import me.him188.ani.app.data.persistent.JsonFileCache
+import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
+import me.him188.ani.app.platform.LocalNetworkCheckCallback
+import me.him188.ani.app.platform.PlatformLocalNetworkAccess
+import me.him188.ani.app.platform.platformLanServiceBrowser
+import me.him188.ani.app.platform.platformLocalNetworkAccess
+import me.him188.ani.utils.io.SystemPath
+import me.him188.ani.utils.ktor.createDefaultHttpClient
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
+import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/**
+ * 手机遥控电视 (见 docs/contributing/code/tv-remote.md): 扫电视上 Web 控制台的码连上那台电视, 打开「播放到电视」后,
+ * 手机上点播放就让电视播、播放页的播放器接到电视上 ([TvRemotePlayer]).
+ */
+@Serializable
+data class TvRemoteTarget(
+    /** 电视控制台的地址 `http://IP:端口/token/` */
+    val root: String,
+    /** 「播放到电视」开着: 播放页接电视; 关着时照常在手机上播, 电视只是记着 */
+    val enabled: Boolean = true,
+)
+
+/**
+ * 绑定过的一台电视 (手机「电视」页的列表, 最近连上的在前): 控制台地址、电视报的名字 (旧版电视不报, 空)
+ * 与它的设备编号 [tvId] (电视换了 IP 时按它找回来, 见 [TvRemoteRediscovery]; 连上时问来的, 旧版电视没有, 空)。
+ */
+@Serializable
+data class KnownTv(
+    val root: String,
+    val name: String = "",
+    val tvId: String = "",
+) {
+    /** `IP:端口` */
+    val host: String get() = SettingsBackupFromDevice.hostOf(root)
+}
+
+/**
+ * 绑定过的电视 [list] 里 [root] 那一条问来了设备编号 [id]: 记上; 别的地址上编号一样的是同一台电视换了 IP 前的旧地址
+ * (换 IP 后在找回之前手动扫了新地址, 两条都在), 并掉, 留下刚连上的这一条 —— 不然列表里同一台电视列两遍, 之后旧地址被找回改成新地址时还会一模一样,
+ * 删一条两条一起没.
+ */
+internal fun knownWithLearnedId(list: List<KnownTv>, root: String, id: String): List<KnownTv> {
+    // 问的时候这一条已经删了: 不动
+    if (list.none { it.root == root }) return list
+    return list.mapNotNull {
+        when {
+            it.root == root -> it.copy(tvId = id)
+            it.tvId == id -> null
+            else -> it
+        }
+    }
+}
+
+/**
+ * 连着哪台电视、「播放到电视」开没开 ([TvRemoteTarget], 存在 [file]), 以及绑定过的电视 ([known], 存在 [knownFile]); 重启后照旧.
+ * 同一台电视 (同一个 `IP:端口`) 只记一条: 控制台地址重置过 (token 变了) 时换成新的.
+ * 连局域网的客户端各处共用一个 (不带应用的代理设置, 同扫码取设置备份).
+ */
+class TvRemoteLink(
+    file: SystemPath,
+    knownFile: SystemPath,
+    /** 这台手机自己的几项偏好 ([TvRemotePrefs]) */
+    prefsFile: SystemPath,
+    private val scope: CoroutineScope,
+) {
+    private val cache = JsonFileCache(file, TvRemoteTarget.serializer().nullable)
+    private val knownCache = JsonFileCache(knownFile, ListSerializer(KnownTv.serializer()).nullable)
+    private val prefsCache = JsonFileCache(prefsFile, TvRemotePrefs.serializer().nullable)
+    private val lock = Mutex()
+    private val _target = MutableStateFlow<TvRemoteTarget?>(null)
+    private val _known = MutableStateFlow<List<KnownTv>>(emptyList())
+
+    /** 连着的电视; null = 没连过或断开了 */
+    val target: StateFlow<TvRemoteTarget?> = _target.asStateFlow()
+
+    private val _loaded = MutableStateFlow(false)
+
+    /** 启动时存着的读完了 ([target] 从这时起作数) */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    /** 绑定过的电视, 最近用过的在前 (含 [target] 那一台) */
+    val known: StateFlow<List<KnownTv>> = _known.asStateFlow()
+
+    private val _launchQrMode = MutableStateFlow(TvLaunchQrMode.Ask)
+
+    /** 电视上启动时的二维码弹窗还开着时这台手机怎么办 (见 [TvLaunchQrMode]) */
+    val launchQrMode: StateFlow<TvLaunchQrMode> = _launchQrMode.asStateFlow()
+
+    private val appStateRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private val _polledAppStates = MutableSharedFlow<TvAppState>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /**
+     * [appState] 每读到一次就出一次 (只在有界面看着、[appState] 在读时才有; 收它不会让 [appState] 读起来):
+     * 同步那边比 [TvAppState.historyAt] 看电视有没有新的播放记录 (见 [TvRemoteSync])。
+     */
+    val polledAppStates: SharedFlow<TvAppState> = _polledAppStates.asSharedFlow()
+
+    /**
+     * 连着的那台电视上 Izuko 此刻的样子 ([TvAppState], 不管「播放到电视」开没开): 有界面在看时每 [APP_STATE_INTERVAL] 读一次
+     * (同网页控制台轮询 `api/notice`), [refreshAppState] 当场再读; 没连电视、读不到时 null.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val appState: StateFlow<TvAppState?> = target.map { it?.root }.distinctUntilChanged().flatMapLatest { root ->
+        if (root == null) {
+            flowOf<TvAppState?>(null)
+        } else {
+            flow<TvAppState?> {
+                val console = console(root)
+                while (true) {
+                    val state = console.appState()
+                    state?.let { _polledAppStates.tryEmit(it) }
+                    emit(state)
+                    withTimeoutOrNull(APP_STATE_INTERVAL) { appStateRefresh.first() }
+                }
+            }
+        }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(APP_STATE_KEEP_MILLIS), null)
+
+    /** 刚做了会改 [appState] 的事 (切到前台、开了「从手机打开 Izuko」、关了二维码): 当场再读一次 */
+    fun refreshAppState() {
+        appStateRefresh.tryEmit(Unit)
+    }
+
+    private val _frontFollowed = MutableSharedFlow<TvFrontFollowed>(extraBufferCapacity = 4)
+
+    /** 打开「播放到电视」时顺手开了那台电视上的「从手机打开 Izuko」(见 [followFront]): 界面据此提示一句 */
+    val frontFollowed: SharedFlow<TvFrontFollowed> = _frontFollowed.asSharedFlow()
+
+    /**
+     * 「播放到电视」打开了 (连上一台、换到一台、开了开关): 那台电视上「从手机打开 Izuko」没开就替它开 ——
+     * 开着「播放到电视」就是要电视播, 那一项关着时 Izuko 不在前台, 电视会拒绝手机的播放. 授权仍要在电视上做 (电视给的那句带回去).
+     * 只在这几下做, 之后在电视设置或网页控制台里关掉的不再替它开. 读不到电视就不做 (要播时「打开 Izuko」那一行照样能开).
+     */
+    private fun followFront(root: String) {
+        scope.launch {
+            val console = console(root)
+            val state = console.appState() ?: return@launch
+            if (state.frontOn) return@launch
+            val result = console.setBringToFront(true) as? TvRemoteResult.Ok ?: return@launch
+            refreshAppState()
+            _frontFollowed.emit(
+                TvFrontFollowed(
+                    granted = (result.body["granted"] as? JsonPrimitive)?.booleanOrNull == true,
+                    message = (result.body["message"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                ),
+            )
+        }
+    }
+
+    suspend fun setLaunchQrMode(mode: TvLaunchQrMode) {
+        _launchQrMode.value = mode
+        prefsCache.write(TvRemotePrefs(launchQr = mode))
+    }
+
+    private val client: HttpClient by lazy { createDefaultHttpClient(bare = true) }
+
+    init {
+        scope.launch {
+            lock.withLock {
+                val target = cache.read()
+                _target.value = target
+                _loaded.value = true
+                // 只记过当前这台的 (还没有列表时) 也把它放进列表
+                _known.value = knownCache.read().orEmpty()
+                    .let { list -> if (target != null && list.none { it.root == target.root }) list + KnownTv(target.root) else list }
+                prefsCache.read()?.let { _launchQrMode.value = it.launchQr }
+            }
+            // 这个功能之前绑的电视还没有设备编号: 连得上时补上 (之后换了 IP 才找得回来)
+            _target.value?.root?.let { root -> if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root) }
+        }
+    }
+
+    /** [root] 那台电视写给用户看的名字: 它报的名字, 没报过 (旧版电视) 时是 `IP:端口` */
+    fun nameOf(root: String): String = (_known.value.firstOrNull { it.root == root } ?: KnownTv(root)).let { it.name.ifBlank { it.host } }
+
+    /** 打开播放页时接哪台电视: 连着且开着「播放到电视」时是它, 否则 null (在手机上播) */
+    fun activeConsole(): TvRemoteConsole? = target.value?.takeIf { it.enabled }?.let { console(it.root) }
+
+    /** 每台电视 (按地址) 一份控制台, 各处共用: 电视换了 IP 找回来时原地改地址 ([relocate]), 用着它的播放器、会话接着用。 */
+    private val consoles = MutableStateFlow<Map<String, TvRemoteConsole>>(emptyMap())
+
+    fun console(root: String): TvRemoteConsole {
+        consoles.value[root]?.let { return it }
+        val created = TvRemoteConsole(root, client)
+        created.onUnreachable = { onConsoleUnreachable(created) }
+        // 电视回了话: 系统没拦着连局域网
+        created.onAnswered = { _localNetworkDenied.value = false }
+        consoles.update { if (root in it) it else it + (root to created) }
+        return consoles.value[root] ?: created
+    }
+
+    private val _localNetworkDenied = MutableStateFlow(false)
+
+    /**
+     * 系统拦着这台手机连局域网 (iPhone、安卓 17 起的「本地网络」权限被拒, 见 [PlatformLocalNetworkAccess]): 连不上电视时查出来 ([checkLocalNetwork]),
+     * 任何一台电视回了话就清掉。界面上「无法连接」的几处这时改说去设置里打开。没有这项权限的系统 (安卓 16 及更早、电脑版) 一直 false。
+     */
+    val localNetworkDenied: StateFlow<Boolean> = _localNetworkDenied.asStateFlow()
+
+    private val localNetworkCheck = Mutex()
+    private var lastLocalNetworkCheck: TimeMark? = null
+
+    /**
+     * 查一次系统是不是因「本地网络」权限拦着连 [root] 那台电视, 结果记进 [localNetworkDenied] 并返回。权限是整个应用的,
+     * 所以 [LOCAL_NETWORK_CHECK_COOLDOWN] 内再问 (连不上时各处的请求都会来问) 直接回上次的结果; 同时来问的等同一次。
+     */
+    suspend fun checkLocalNetwork(root: String): Boolean {
+        val access = platformLocalNetworkAccess ?: return false
+        return localNetworkCheck.withLock {
+            if (lastLocalNetworkCheck?.let { it.elapsedNow() < LOCAL_NETWORK_CHECK_COOLDOWN } != true) {
+                lastLocalNetworkCheck = TimeSource.Monotonic.markNow()
+                val hostPort = SettingsBackupFromDevice.hostOf(root)
+                val denied = access.isDenied(
+                    host = hostPort.substringBeforeLast(':'),
+                    port = hostPort.substringAfterLast(':').toIntOrNull() ?: return@withLock _localNetworkDenied.value,
+                )
+                if (denied != _localNetworkDenied.value) logger.info { "Local network access ${if (denied) "denied by the system" else "allowed"} (checked $hostPort)" }
+                _localNetworkDenied.value = denied
+            }
+            _localNetworkDenied.value
+        }
+    }
+
+    // 平台那边自己到点会交结果; 外面再套一层, 免得它没交时一直占着锁
+    private suspend fun PlatformLocalNetworkAccess.isDenied(host: String, port: Int): Boolean =
+        withTimeoutOrNull(LOCAL_NETWORK_CHECK_TIMEOUT + 2.seconds) { askDenied(host, port) } ?: false
+
+    private suspend fun PlatformLocalNetworkAccess.askDenied(host: String, port: Int): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            checkDenied(
+                host, port, LOCAL_NETWORK_CHECK_TIMEOUT.inWholeMilliseconds,
+                object : LocalNetworkCheckCallback {
+                    override fun onResult(denied: Boolean) {
+                        if (continuation.isActive) continuation.resume(denied)
+                    }
+                },
+            )
+        }
+
+    /** [console] 连不上了: 先看是不是系统拦着连局域网 (那样找也找不到), 不是再当成电视可能换了 IP 去找 ([suspectMoved])。 */
+    private fun onConsoleUnreachable(console: TvRemoteConsole) {
+        scope.launch {
+            if (checkLocalNetwork(console.root)) return@launch
+            suspectMoved(console)
+        }
+    }
+
+    /** 找回换了 IP 的电视: 同一时刻只找一次, 两次之间至少隔 [REDISCOVERY_COOLDOWN]。 */
+    private val rediscovery = Mutex()
+    private var lastRediscovery: TimeMark? = null
+
+    /**
+     * [console] 连不上了: 它是记着的电视 (当前这台或绑定过的) 时, 在局域网里找它 ([TvRemoteRediscovery]), 找到新地址就原地改过去 ([relocate])。
+     * 电视睡着、Izuko 退到后台这类连不上也会走到这里, 那时找不到, 什么也不改。
+     */
+    private fun suspectMoved(console: TvRemoteConsole) {
+        val old = console.root
+        val known = _known.value.firstOrNull { it.root == old } ?: return
+        scope.launch {
+            if (!rediscovery.tryLock()) return@launch
+            try {
+                if (lastRediscovery?.let { it.elapsedNow() < REDISCOVERY_COOLDOWN } == true) return@launch
+                lastRediscovery = TimeSource.Monotonic.markNow()
+                // 等的时候可能已经被别处改过地址了
+                if (console.root != old) return@launch
+                logger.info { "TV at ${SettingsBackupFromDevice.hostOf(old)} unreachable, looking for it on the LAN (id known: ${known.tvId.isNotEmpty()})" }
+                val found = TvRemoteRediscovery.find(old, known.tvId.ifEmpty { null }, client, platformLanServiceBrowser)
+                when {
+                    found == null -> logger.info { "TV ${SettingsBackupFromDevice.hostOf(old)} not found on the LAN" }
+                    found == old -> logger.info { "TV answers at ${SettingsBackupFromDevice.hostOf(old)} again" }
+                    else -> relocate(old, found)
+                }
+            } finally {
+                rediscovery.unlock()
+            }
+        }
+    }
+
+    /** 电视从 [old] 换到了 [new] (同一个端口、token, 新的 IP): 当前这台、绑定过的列表与共用的控制台一起改过去。 */
+    private suspend fun relocate(old: String, new: String) = lock.withLock {
+        logger.info { "TV moved from ${SettingsBackupFromDevice.hostOf(old)} to ${SettingsBackupFromDevice.hostOf(new)}, following it" }
+        consoles.update { map ->
+            val moved = map[old] ?: return@update map
+            moved.moveTo(new)
+            map - old + (new to moved)
+        }
+        val current = _target.value
+        if (current?.root == old) {
+            val moved = current.copy(root = new)
+            _target.value = moved
+            cache.write(moved)
+        }
+        // 新地址已经记着 (还没问到编号的那台换 IP 后手动扫过新地址): 改过去之后只留一条
+        val list = _known.value.map { if (it.root == old) it.copy(root = new) else it }.distinctBy { it.root }
+        _known.value = list
+        knownCache.write(list)
+        // 还没有它的设备编号 (这个功能之前绑的): 这下连得上了, 补上
+        if (list.any { it.root == new && it.tvId.isEmpty() }) learnId(new)
+    }
+
+    /** 问 [root] 那台电视的设备编号 (不带 token 的身份查询), 记进绑定过的列表 (见 [knownWithLearnedId]); 旧版电视没有, 不记。 */
+    private fun learnId(root: String) {
+        scope.launch {
+            val id = TvRemoteRediscovery.whoami(SettingsBackupFromDevice.hostOf(root), client) ?: return@launch
+            lock.withLock {
+                val list = knownWithLearnedId(_known.value, root, id)
+                if (list == _known.value) return@launch
+                _known.value = list
+                knownCache.write(list)
+            }
+            logger.info { "TV at ${SettingsBackupFromDevice.hostOf(root)} has id ${id.take(6)}…" }
+        }
+    }
+
+    /** 扫码 (或输入地址) 连上 [root] (电视报的名字 [name]), 记进绑定过的电视 (顺带问来它的设备编号), 并打开「播放到电视」 */
+    suspend fun connect(root: String, name: String = "") {
+        update(
+            target = { TvRemoteTarget(root, enabled = true) },
+            known = { list -> remember(list, root, name) },
+        )
+        learnId(root)
+    }
+
+    /** 换到绑定过的 [root] 那台 (「播放到电视」开关照旧); 还没有它的设备编号时顺带问来 */
+    suspend fun switchTo(root: String) {
+        update(
+            target = { TvRemoteTarget(root, enabled = it?.enabled ?: true) },
+            known = { list -> remember(list, root, name = "") },
+        )
+        if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root)
+    }
+
+    suspend fun setEnabled(enabled: Boolean) = update(target = { it?.copy(enabled = enabled) })
+
+    /** 切换「播放到电视」(投屏键): 照存着的那一份反过来, 连点时每一下都算 (界面上的状态可能还没跟上) */
+    suspend fun toggleEnabled() = update(target = { it?.copy(enabled = !it.enabled) })
+
+    /** 断开当前这台 (列表里还留着, 点一下就能连回去) */
+    suspend fun disconnect() = update(target = { null })
+
+    /** 从绑定过的电视里删掉 [root]; 正连着它时一并断开 */
+    suspend fun forget(root: String) = update(
+        target = { it?.takeIf { t -> t.root != root } },
+        known = { list -> list.filterNot { it.root == root } },
+    )
+
+    /** 读到了电视报的名字 [name] (「电视」页检查连接时): 列表里 [root] 那一条的名字不一样就换上, 别的不动 */
+    suspend fun updateName(root: String, name: String) {
+        if (name.isBlank() || _known.value.none { it.root == root && it.name != name }) return
+        update(
+            target = { it },
+            known = { list -> list.map { if (it.root == root) it.copy(name = name) else it } },
+        )
+    }
+
+    /** 列表里记上 [root] (同一个 `IP:端口` 的旧地址换掉), 挪到最前; [name] 为空时沿用原来记的名字 */
+    private fun remember(list: List<KnownTv>, root: String, name: String): List<KnownTv> {
+        val host = SettingsBackupFromDevice.hostOf(root)
+        val old = list.firstOrNull { it.root == root } ?: list.firstOrNull { it.host == host }
+        // 设备编号沿用 (同一台换了 token 也是它); 连上后会再问一次 (见 learnId)
+        val entry = KnownTv(root, name.ifBlank { old?.name.orEmpty() }, tvId = old?.tvId.orEmpty())
+        return listOf(entry) + list.filterNot { it.root == root || it.host == host }
+    }
+
+    private suspend fun update(
+        target: (TvRemoteTarget?) -> TvRemoteTarget?,
+        known: ((List<KnownTv>) -> List<KnownTv>)? = null,
+    ) = lock.withLock {
+        val old = _target.value
+        val newTarget = target(old)
+        // 只记 IP:端口 (控制台地址里的 token 不进日志)
+        if (newTarget != old) logger.info { "Play-on-TV target: ${old.describe()} -> ${newTarget.describe()}" }
+        _target.value = newTarget
+        cache.write(newTarget)
+        if (known != null) {
+            val newKnown = known(_known.value)
+            _known.value = newKnown
+            knownCache.write(newKnown)
+        }
+        if (newTarget != null && newTarget.enabled && (old == null || old.root != newTarget.root || !old.enabled)) followFront(newTarget.root)
+    }
+
+    private fun TvRemoteTarget?.describe(): String =
+        if (this == null) "none" else "${SettingsBackupFromDevice.hostOf(root)} (${if (enabled) "on" else "off"})"
+
+    private companion object {
+        private val logger = logger<TvRemoteLink>()
+
+        /** 两次找回换了 IP 的电视之间至少隔这么久 (电视睡着时各处的请求都连不上, 别每次都扫一遍网段) */
+        private val REDISCOVERY_COOLDOWN = 30.seconds
+
+        /** 两次查「本地网络」权限之间至少隔这么久 (见 [checkLocalNetwork]) */
+        private val LOCAL_NETWORK_CHECK_COOLDOWN = 10.seconds
+
+        /** 查一次「本地网络」权限最多等这么久, 说不准算没拦 */
+        private val LOCAL_NETWORK_CHECK_TIMEOUT = 3.seconds
+    }
+}
+
+/**
+ * 替电视开了「从手机打开 Izuko」(见 [TvRemoteLink.frontFollowed]): [granted] = 电视上已经授权 (能切过去了);
+ * 没授权时 [message] 是电视说的下一步 (授权页已打开 / 回到电视上的 Izuko 完成授权).
+ */
+data class TvFrontFollowed(val granted: Boolean, val message: String)
+
+/** 这台手机自己的几项偏好 (跟设备走, 不分用户) */
+@Serializable
+private data class TvRemotePrefs(
+    val launchQr: TvLaunchQrMode = TvLaunchQrMode.Ask,
+)
+
+/** 有界面在看时多久读一次电视上 Izuko 的样子 (见 [TvRemoteLink.appState]); 界面都关了以后再留这么久才停 */
+private val APP_STATE_INTERVAL = 3.seconds
+private const val APP_STATE_KEEP_MILLIS = 5_000L

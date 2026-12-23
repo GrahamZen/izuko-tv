@@ -13,6 +13,8 @@ import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
 import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.subject.SubjectRecurrence
 import me.him188.ani.app.data.models.subject.createTestSubjectCollection
+import me.him188.ani.app.domain.episode.EpisodeTimeline
+import me.him188.ani.app.domain.episode.SubjectTimeHints
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.PackedDate
@@ -44,6 +46,9 @@ class EpisodeListUiStateTest {
         ),
         collectionType = UnifiedCollectionType.WISH,
     )
+
+    private fun times(recurrence: SubjectRecurrence?, airDate: PackedDate) =
+        EpisodeTimeline.of(listOf(episode(1, airDate).episodeInfo), recurrence, SubjectTimeHints.None)[1]
 
     private fun uiState(
         recurrence: SubjectRecurrence?,
@@ -90,21 +95,21 @@ class EpisodeListUiStateTest {
 
     @Test
     fun `blank_air_date_with_recurrence_is_not_broadcast`() {
-        assertFalse(EpisodeListUiState.isEpisodeBroadcast(recurrence, PackedDate.Invalid, now))
+        assertFalse(EpisodeListUiState.isEpisodeBroadcast(recurrence, times(recurrence, PackedDate.Invalid), now))
         assertFalse(uiState(recurrence, now, episode(1, PackedDate.Invalid)).mainEpisodes.single().isBroadcast)
     }
 
     @Test
     fun `blank_air_date_without_recurrence_is_broadcast`() {
-        assertTrue(EpisodeListUiState.isEpisodeBroadcast(null, PackedDate.Invalid, now))
+        assertTrue(EpisodeListUiState.isEpisodeBroadcast(null, times(null, PackedDate.Invalid), now))
         assertTrue(uiState(null, now, episode(1, PackedDate.Invalid)).mainEpisodes.single().isBroadcast)
     }
 
     @Test
     fun `dated_past_episode_is_broadcast_with_and_without_recurrence`() {
         val past = PackedDate(2020, 1, 1)
-        assertTrue(EpisodeListUiState.isEpisodeBroadcast(recurrence, past, now))
-        assertTrue(EpisodeListUiState.isEpisodeBroadcast(null, past, now))
+        assertTrue(EpisodeListUiState.isEpisodeBroadcast(recurrence, times(recurrence, past), now))
+        assertTrue(EpisodeListUiState.isEpisodeBroadcast(null, times(null, past), now))
         assertTrue(uiState(recurrence, now, episode(1, past)).mainEpisodes.single().isBroadcast)
         assertTrue(uiState(null, now, episode(1, past)).mainEpisodes.single().isBroadcast)
     }
@@ -112,8 +117,8 @@ class EpisodeListUiStateTest {
     @Test
     fun `dated_future_episode_is_not_broadcast_with_and_without_recurrence`() {
         val future = PackedDate(8888, 1, 1)
-        assertFalse(EpisodeListUiState.isEpisodeBroadcast(recurrence, future, now))
-        assertFalse(EpisodeListUiState.isEpisodeBroadcast(null, future, now))
+        assertFalse(EpisodeListUiState.isEpisodeBroadcast(recurrence, times(recurrence, future), now))
+        assertFalse(EpisodeListUiState.isEpisodeBroadcast(null, times(null, future), now))
         assertFalse(uiState(recurrence, now, episode(1, future)).mainEpisodes.single().isBroadcast)
         assertFalse(uiState(null, now, episode(1, future)).mainEpisodes.single().isBroadcast)
     }
@@ -122,9 +127,17 @@ class EpisodeListUiStateTest {
     fun `exact_slot_flips_at_the_slot_instant`() {
         val airDate = PackedDate(2026, 7, 10) // ep2 -> 2026-07-10T14:30Z
         val slot = Instant.parse("2026-07-10T14:30:00Z")
-        assertFalse(EpisodeListUiState.isEpisodeBroadcast(recurrence, airDate, slot - 1.milliseconds))
-        assertTrue(EpisodeListUiState.isEpisodeBroadcast(recurrence, airDate, slot))
-        assertTrue(EpisodeListUiState.isEpisodeBroadcast(recurrence, airDate, slot + 1.milliseconds))
+        assertFalse(EpisodeListUiState.isEpisodeBroadcast(recurrence, times(recurrence, airDate), slot - 1.milliseconds))
+        assertTrue(EpisodeListUiState.isEpisodeBroadcast(recurrence, times(recurrence, airDate), slot))
+        assertTrue(EpisodeListUiState.isEpisodeBroadcast(recurrence, times(recurrence, airDate), slot + 1.milliseconds))
+    }
+
+    @Test
+    fun `date_only_episode_flips_when_the_day_in_japan_ends`() {
+        val airDate = PackedDate(2026, 9, 3)
+        val dayEnd = Instant.parse("2026-09-03T15:00:00Z")
+        assertFalse(EpisodeListUiState.isEpisodeBroadcast(null, times(null, airDate), dayEnd - 1.milliseconds))
+        assertTrue(EpisodeListUiState.isEpisodeBroadcast(null, times(null, airDate), dayEnd))
     }
 
     @Test

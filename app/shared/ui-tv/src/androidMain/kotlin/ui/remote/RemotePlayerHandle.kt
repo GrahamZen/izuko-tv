@@ -44,6 +44,7 @@ import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodePresentation
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.tv.TV_PLAYBACK_SPEED_RANGE
+import me.him188.ani.app.ui.subject.episode.tv.tablet.tabletSourceSections
 import me.him188.ani.app.videoplayer.ui.PlayerStatsSnapshot
 import me.him188.ani.app.videoplayer.ui.rememberPlayerStatsState
 import me.him188.ani.app.domain.media.ExternalLinkMedia
@@ -83,6 +84,8 @@ internal class RemotePlayerHandle(
 ) {
     @Volatile
     var page: EpisodePageState? = null
+
+    val sourcesCache = RemoteSourcesResponseCache()
 
     /**
      * 手机上「播放信息」展开着 (最近几秒内有带 `stats=1` 的轮询). 组合据此决定要不要采集 —— 采集是每秒读一次播放器
@@ -210,6 +213,8 @@ internal class RemotePlayerHandle(
                 )
             }
             put("loading", sources.any { it.isWorking })
+            // 各源归哪一类 (网页「类型」一排, 见 RemoteSourceSections)
+            val sections = tabletSourceSections(sources, pres?.filteredCandidates.orEmpty(), RemoteSourceSections.types())
             putJsonArray("sources") {
                 for (source in sources) {
                     // 本地缓存源是内部的, 用户无感 (与电视上的数据源列表一致)
@@ -219,6 +224,7 @@ internal class RemotePlayerHandle(
                         put("name", source.info.displayName)
                         put("state", source.stateLabel())
                         put("count", source.totalCount)
+                        sections[source.mediaSourceId]?.let { put("sec", RemoteSourceSections.key(it)) }
                     }
                 }
             }
@@ -255,8 +261,8 @@ internal class RemotePlayerHandle(
     fun hasSource(mediaSourceId: String): Boolean =
         page?.mediaSourceResultListPresentation?.list.orEmpty().any { it.mediaSourceId == mediaSourceId }
 
-    /** 电视当前在播的这一集; 页面状态还没出来时为 null. */
-    val currentEpisodeId: Int? get() = page?.episodePresentation?.episodeId
+    /** 电视当前在播的这一集; 页面状态还没出来、还是占位 (集号 -1) 时为 null. */
+    val currentEpisodeId: Int? get() = page?.episodePresentation?.takeUnless { it.isPlaceholder }?.episodeId
 
     private fun findCandidate(mediaId: String) =
         presentation?.filteredCandidates.orEmpty().firstOrNull { it.original.mediaId == mediaId }
@@ -319,6 +325,7 @@ internal class RemotePlayerHandle(
     /** @param includeStats 附上「播放信息」各行 (手机上展开着时); 还没采到时是空数组 */
     fun playbackJson(includeStats: Boolean = false): JsonObject = buildJsonObject {
         val player = vm.player
+        with(RemotePhonePlayback) { putPlayerStatus(this@RemotePlayerHandle) }
         put("playing", player.state.value.isPlaying)
         put("position", player.currentPositionMillis.value)
         put("duration", player.mediaProperties.value?.durationMillis ?: 0L)

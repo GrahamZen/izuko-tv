@@ -22,8 +22,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
+import androidx.lifecycle.Lifecycle
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readValue
+import me.him188.ani.app.ui.foundation.effects.OnLifecycleEvent
 import platform.AVFoundation.AVAuthorizationStatusAuthorized
 import platform.AVFoundation.AVAuthorizationStatusNotDetermined
 import platform.AVFoundation.AVCaptureConnection
@@ -84,6 +86,12 @@ actual fun QrCodeScanner(
     LaunchedEffect(Unit) {
         if (AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo) == AVAuthorizationStatusNotDetermined) {
             requestPermission()
+        }
+    }
+    // 去系统设置里打开 (或关掉) 了相机权限再回来: 回到前台时重读一次, 不用关了扫码页重开
+    OnLifecycleEvent { event ->
+        if (event == Lifecycle.Event.ON_RESUME) {
+            hasPermission = AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo) == AVAuthorizationStatusAuthorized
         }
     }
 

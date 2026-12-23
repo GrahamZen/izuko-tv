@@ -25,7 +25,7 @@ internal class SwigTorrentManagerSession(
         native.start_download(handle.native, addInfo.native, saveDir.toNioPath().absolutePathString())
 
     override fun releaseHandle(handle: SwigTorrentHandle) {
-        native.release_handle(handle.native)
+        handle.release { native.release_handle(it) }
     }
 
     override fun createTorrentHandle(): SwigTorrentHandle = SwigTorrentHandle(torrent_handle_t())
@@ -36,6 +36,14 @@ internal class SwigTorrentManagerSession(
 
     override fun applyConfig(config: TorrentDownloaderConfig) {
         native.apply_settings(config.toSessionSettings())
+    }
+
+    // 桌面端的原生库是上游 0.2.0, 没有这个函数
+    override fun reopenNetworkSockets(): Boolean = try {
+        native.reopen_network_sockets()
+        true
+    } catch (_: UnsatisfiedLinkError) {
+        false
     }
 }
 

@@ -17,6 +17,8 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -55,14 +57,18 @@ import me.him188.ani.app.domain.media.cache.DownloaderStatus
 import me.him188.ani.app.domain.media.cache.LocalFileMediaCache
 import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.MediaCacheState
+import me.him188.ani.app.domain.media.cache.isFinished
 import me.him188.ani.app.domain.media.cache.location.InternalOnlyMediaCacheLocations
 import me.him188.ani.app.domain.media.cache.location.MediaCacheEngineMover
 import me.him188.ani.app.domain.media.cache.location.MediaCacheLocations
 import me.him188.ani.app.domain.media.cache.location.UnavailableMediaCache
 import me.him188.ani.app.domain.media.cache.location.isConnected
 import me.him188.ani.app.domain.media.cache.storage.MediaSaveDirProvider
+import me.him188.ani.app.domain.media.download.CopyFileState
+import me.him188.ani.app.domain.media.download.copyFileStateOf
 import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
 import me.him188.ani.app.domain.media.resolver.TorrentMediaResolver
+import me.him188.ani.app.domain.media.resolver.WholeSeasonPack
 import me.him188.ani.app.domain.media.resolver.TorrentSidecarSubtitles
 import me.him188.ani.app.domain.torrent.TorrentEngine
 import me.him188.ani.app.tools.toProgress
@@ -102,6 +108,7 @@ import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -128,6 +135,9 @@ class TorrentMediaCacheEngine(
     /** 缓存可以放在哪些位置; 种子记录的目录 ([TorrentCacheInfoEntity.relativeDir]) 相对它所在位置的根目录 */
     private val locations: MediaCacheLocations = InternalOnlyMediaCacheLocations(Path(baseSaveDirProvider.saveDir).inSystem),
 ) : MediaCacheEngine, AutoCloseable {
+    /** 换文件、认集后没有哪一集取着的文件在这里丢数据 (见 [discardUnusedFilesOf]): 调用方随即离开也照样丢完; 引擎关了一起停 */
+    private val discardWork = CoroutineScope(SupervisorJob() + flowDispatcher)
+
     /** 把缓存搬到别的位置 (见 MediaCacheMover) */
     internal val mover: MediaCacheEngineMover by lazy {
         TorrentCacheMover(dao, locations, engineKey.isCloud, { torrentEngine.saveDir }, { baseSaveDirProvider.saveDir })
@@ -202,6 +212,8 @@ class TorrentMediaCacheEngine(
             val entry: TorrentFileEntry?,
             val handle: TorrentFileHandle?,
             val sidecars: TorrentSidecarSubtitles.Prefetch? = null,
+            /** 种子的文件都列出来了, 里面没有这一集的 (网盘引擎还没列全的不算, 等列全) */
+            val episodeMissing: Boolean = false,
         )
     }
 
@@ -352,11 +364,18 @@ class TorrentMediaCacheEngine(
         override val isAwaitingTorrentInfo: Flow<Boolean> =
             fileHandle.startup.phase.map { it is TorrentFileStartup.Phase.AwaitingMetadata }.distinctUntilChanged()
 
+        override val isEpisodeMissing: Flow<Boolean> =
+            fileHandle.startup.phase.map { (it as? TorrentFileStartup.Phase.Started)?.state?.episodeMissing == true }.distinctUntilChanged()
+
+        override val isYieldingForPlayback: Flow<Boolean>
+            get() = yieldingForPlayback
+
         override val state: Flow<MediaCacheState> =
             combine(desiredState, fileHandle.startup.phase, fileStats) { currentState, phase, stats ->
                 when {
                     // 还在等种子信息不算失败 (见 TorrentFileStartup)
                     phase is TorrentFileStartup.Phase.Failed -> MediaCacheState.FAILED
+                    phase is TorrentFileStartup.Phase.Started && phase.state.episodeMissing -> MediaCacheState.FAILED
                     stats.isDownloadFinished -> MediaCacheState.COMPLETED
                     currentState == MediaCacheState.PAUSED -> MediaCacheState.PAUSED
                     else -> MediaCacheState.IN_PROGRESS
@@ -728,7 +747,7 @@ class TorrentMediaCacheEngine(
                                     origin = origin,
                                     initialMetadata = metadata,
                                     fileHandle = getFileHandle(
-                                        origin.mediaId,
+                                        origin,
                                         EncodedTorrentInfo.createRaw(data),
                                         metadata,
                                         coroutineContext,
@@ -762,7 +781,7 @@ class TorrentMediaCacheEngine(
                 origin = origin,
                 initialMetadata = metadata,
                 fileHandle = getFileHandle(
-                    origin.mediaId, EncodedTorrentInfo.createRaw(data), metadata, parentContext,
+                    origin, EncodedTorrentInfo.createRaw(data), metadata, parentContext,
                     saveDir = saveDirArgOf(torrent),
                 ),
                 relativeDir = torrent.relativeDir,
@@ -836,7 +855,7 @@ class TorrentMediaCacheEngine(
     }
 
     private suspend fun getFileHandle(
-        mediaId: String,
+        origin: Media,
         encoded: EncodedTorrentInfo,
         metadata: MediaCacheMetadata,
         parentContext: CoroutineContext,
@@ -845,12 +864,12 @@ class TorrentMediaCacheEngine(
     ): FileHandle {
         // The record already knows which file is this episode's; re-deriving it from the title can pick
         // another one after the torrent's file list changes.
-        val recordedPath = dao.getEpisode(mediaId, metadata.episodeId)?.pathInTorrent?.takeIf { it.isNotEmpty() }
+        val recordedPath = dao.getEpisode(origin.mediaId, metadata.episodeId)?.pathInTorrent?.takeIf { it.isNotEmpty() }
+        val expectedVideos = WholeSeasonPack.expectedVideos(origin.episodeRange, metadata.episodeSort, metadata.episodeEp, metadata.mainEpisodeCount)
         val startup = TorrentFileStartup()
-        // 同一个种子同一个键 (同下载器的会话表); 没人再等它的种子信息时关掉会话, 见 TorrentSessionWaiters
+        // 同一个种子同一个键 (同下载器的会话表); 没人再等它的种子信息时关掉会话, 有人在等时别的缓存关文件等它们打开了再关, 见 TorrentSessionWaiters
         val torrentKey = encoded.data.contentHashCode().toString()
-        sessionWaiters.begin(torrentKey)
-        startup.onWaitEnded = { abandoned -> sessionWaiters.end(torrentKey, abandoned)?.closeIfNotInUse() }
+        sessionWaiters.attach(torrentKey, startup)
         // 种子的元数据迟迟不来时这一段停在读文件列表上: 安卓上列表是 BT 服务那边的对象, 读它是阻塞着等, 取消不掉.
         // 放进单独的协程, 不等它就返回 (建缓存、恢复缓存不占着存储的锁、不挡建下一集), 它在后台等到了再选文件; 启动出错照 Phase.Failed 报成下载失败.
         // 阻塞着等的那条线程放在 IO 上 (测试里给了调度器的照它)
@@ -859,7 +878,7 @@ class TorrentMediaCacheEngine(
         val starting = CoroutineScope(parentContext + blocking).launch {
             val result = try {
                 TorrentFileStartup.Phase.Started(
-                    startFile(encoded, metadata, recordedPath, parentContext, saveDir) { session ->
+                    startFile(encoded, metadata, recordedPath, expectedVideos, parentContext, saveDir) { session ->
                         sessionWaiters.sessionStarted(torrentKey, session)
                     },
                 )
@@ -883,6 +902,8 @@ class TorrentMediaCacheEngine(
         encoded: EncodedTorrentInfo,
         metadata: MediaCacheMetadata,
         recordedPath: String?,
+        /** 见 [WholeSeasonPack.expectedVideos] */
+        expectedVideos: Int,
         parentContext: CoroutineContext,
         saveDir: SystemPath?,
         onSessionStarted: suspend (TorrentSession) -> Boolean,
@@ -901,6 +922,7 @@ class TorrentMediaCacheEngine(
         onDownloadStarted(session)
 
         val files = session.getFiles()
+        val listingComplete = (session as? PartialListing)?.listingComplete ?: true
 
         val selectedFile = recordedPath
             ?.let { path -> files.firstOrNull { it.pathInTorrent == path } }
@@ -910,8 +932,9 @@ class TorrentMediaCacheEngine(
                 listOf(metadata.episodeName),
                 episodeSort = metadata.episodeSort,
                 episodeEp = metadata.episodeEp,
-                listingComplete = (session as? PartialListing)?.listingComplete ?: true,
+                listingComplete = listingComplete,
                 getSize = { length },
+                expectedVideos = expectedVideos,
             )
 
         if (selectedFile == null) {
@@ -934,7 +957,7 @@ class TorrentMediaCacheEngine(
             session.closeIfNotInUse()
         }
         val sidecars = handle?.let { TorrentSidecarSubtitles.prefetch(CoroutineScope(parentContext), it.entry, files) }
-        return FileHandle.State(session, selectedFile, handle, sidecars)
+        return FileHandle.State(session, selectedFile, handle, sidecars, episodeMissing = selectedFile == null && listingComplete && files.isNotEmpty())
     }
 
     @OptIn(ExperimentalStdlibApi::class)
@@ -984,14 +1007,16 @@ class TorrentMediaCacheEngine(
             }
             dao.upsert(torrent)
             if (dao.getEpisode(origin.mediaId, metadata.episodeId) == null) {
-                dao.upsertEpisode(TorrentCacheEpisodeEntity(mediaId = origin.mediaId, episodeId = metadata.episodeId))
+                // 指定了文件的 (见 EpisodeMetadata.fileInTorrent) 记下: 挑文件时先照记下的取
+                val designated = episodeMetadata.fileInTorrent.orEmpty()
+                dao.upsertEpisode(TorrentCacheEpisodeEntity(mediaId = origin.mediaId, episodeId = metadata.episodeId, pathInTorrent = designated))
             }
 
             logger.info { "$mediaSourceId: torrent of ${origin.mediaId} is on location ${torrent.location ?: "internal"}" }
             return TorrentMediaCache(
                 origin = origin,
                 initialMetadata = metadata,
-                fileHandle = getFileHandle(origin.mediaId, data, metadata, parentContext, saveDir = saveDirArgOf(torrent)),
+                fileHandle = getFileHandle(origin, data, metadata, parentContext, saveDir = saveDirArgOf(torrent)),
                 relativeDir = relativeDir,
                 locationId = torrent.location,
             )
@@ -1081,6 +1106,109 @@ class TorrentMediaCacheEngine(
         return dir
     }
 
+    /**
+     * 这条 BT 资源 [origin] 种子里的文件, 只取种子信息、不下载 (长按看匹配到哪个文件, 见 [TorrentFileListing]); 至多等 [timeout], 等不到为 null.
+     * 缓存过的照库里存着的种子数据与目录; 没缓存过的取种子同建缓存, 会话放在建缓存会放的目录 ([playbackSaveDirOf]), 紧接着建缓存时复用同一个会话.
+     * 只取过信息、没下过的磁力会在那个目录留下续传记录, 照没有记录用着的种子目录清掉 (启动清扫, 见 [discardFilesWithoutRecords]).
+     */
+    suspend fun torrentFilesOf(origin: Media, timeout: Duration): List<ListedTorrentFile>? = withTimeoutOrNull(timeout) {
+        @OptIn(EnsureTorrentEngineIsAccessible::class)
+        engineAccess.withServiceRequest("TorrentMediaCacheEngine#$this-listFiles:${origin.mediaId}") {
+            val downloader = torrentEngine.getDownloader()
+            val stored = dao.get(origin.mediaId)
+            val data = stored?.let { EncodedTorrentInfo.createRaw(it.torrentData) } ?: downloader.fetchTorrent(origin.download.uri)
+            val saveDir = if (stored != null) saveDirArgOf(stored) else playbackSaveDirOf(downloader, data)
+            val blocking = if (flowDispatcher === Dispatchers.Default) Dispatchers.IO_ else flowDispatcher
+            withTorrentInfoSession(
+                data.data.contentHashCode().toString(), sessionWaiters, timeout, blocking,
+                open = { if (saveDir == null) downloader.startDownload(data) else downloader.startDownloadAt(data, saveDir) },
+                use = { session -> session.getFiles().map { ListedTorrentFile(it.pathInTorrent, it.length) } },
+            )
+        }
+    }
+
+    /**
+     * [cache] (这个引擎的一份) 此刻取的文件与它下完没有 (见 [copyFileStateOf]): 文件照记录; 下完照记录的完成标记 (下完且做种结束),
+     * 或 [cache] 打开的正是记录里那个文件、照下载进度报下完了 (做种没结束也算; 至多等 [FILE_STATE_READ] 读它的状态, 读不出照记录). 没有记录、还没挑出文件为 null
+     */
+    internal suspend fun fileStateOf(cache: MediaCache): CopyFileState? {
+        val record = dao.getEpisode(cache.origin.mediaId, cache.metadata.episodeId) ?: return null
+        val path = record.pathInTorrent.takeIf { it.isNotEmpty() } ?: return null
+        val downloaded = record.completed || cache is TorrentMediaCache &&
+            cache.fileHandle.startup.started?.handle?.entry?.pathInTorrent == path &&
+            withTimeoutOrNull(FILE_STATE_READ) { cache.isFinished() } == true
+        return CopyFileState(path, downloaded)
+    }
+
+    /** 第 [episodeId] 集 [mediaId] 的剧集记录 (认集, 见 TorrentMediaCacheStorage.changeEpisodeRecords); 没有为 null */
+    internal suspend fun episodeRecordOf(mediaId: String, episodeId: String): TorrentCacheEpisodeEntity? = dao.getEpisode(mediaId, episodeId)
+
+    /** [mediaId] 的种子目录里已经下好 [path] 的一条记录 (同一个种子经别的数据源缓存的集也算); 没有为 null */
+    internal suspend fun finishedRecordOf(mediaId: String, path: String): TorrentCacheEpisodeEntity? {
+        val dir = dao.get(mediaId)?.relativeDir ?: return null
+        val mediaIds = dao.getAll().first().filter { it.relativeDir == dir }.mapTo(HashSet()) { it.mediaId }
+        return dao.getAllEpisodes().first().firstOrNull { it.mediaId in mediaIds && it.pathInTorrent == path && it.completed }
+    }
+
+    /** [mediaId] 的种子目录里除了这条资源 [episodeIds] 这几集, 还有别的记录取着 [path] (同一个种子经别的数据源缓存的集也算) */
+    internal suspend fun isFileUsedByOthers(mediaId: String, path: String, episodeIds: Set<String>): Boolean {
+        val dir = dao.get(mediaId)?.relativeDir ?: return false
+        return dao.isUsedByOtherRecords(dir, path, mediaId, episodeIds)
+    }
+
+    /** 写 [upserts] 这几条剧集记录, 再删掉 [deletes] 这几集的 (先写后删: 删到一条资源的最后一条记录会连资源行一起删) */
+    internal suspend fun writeEpisodeRecords(upserts: List<TorrentCacheEpisodeEntity>, deletes: List<Pair<String, String>>) {
+        upserts.forEach { dao.upsertEpisode(it) }
+        deletes.forEach { (mediaId, episodeId) -> deleteEpisodeRecord(mediaId, episodeId) }
+    }
+
+    /**
+     * 在引擎自己的后台丢掉 [mediaId] 种子目录里没有记录用着的文件的数据 (认集、换文件后没有哪一集取着的), 同删一集时只丢文件; 至多等 [timeout].
+     * 这条资源的记录都没了 (资源行跟着删了) 时不管, 整个种子目录由启动清扫回收
+     */
+    internal fun discardUnusedFilesOf(mediaId: String, timeout: Duration = TorrentFileListing.FETCH_TIMEOUT) {
+        discardWork.launch {
+            try {
+                val stored = dao.get(mediaId) ?: return@launch
+                discardUnreferencedFiles(stored, timeout)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn(e) { "$mediaSourceId: failed to discard the files without records of $mediaId" }
+            }
+        }
+    }
+
+    /** 丢掉 [stored] 种子目录里没有记录用着的文件的数据: 这个种子开着时照那个会话丢, 没开着时开一个只拿种子信息、不下载的会话丢完收掉 (见 [withTorrentInfoSession]) */
+    private suspend fun discardUnreferencedFiles(stored: TorrentCacheInfoEntity, timeout: Duration) {
+        val inUse = dao.filesInUse(stored.relativeDir) ?: return
+        withTimeoutOrNull(timeout) {
+            @OptIn(EnsureTorrentEngineIsAccessible::class)
+            engineAccess.withServiceRequest("TorrentMediaCacheEngine#$this-discardUnusedFiles:${stored.mediaId}") {
+                val downloader = torrentEngine.getDownloader()
+                val data = EncodedTorrentInfo.createRaw(stored.torrentData)
+                val saveDir = saveDirArgOf(stored)
+                val blocking = if (flowDispatcher === Dispatchers.Default) Dispatchers.IO_ else flowDispatcher
+                withTorrentInfoSession(
+                    data.data.contentHashCode().toString(), sessionWaiters, timeout, blocking,
+                    open = { if (saveDir == null) downloader.startDownload(data) else downloader.startDownloadAt(data, saveDir) },
+                    use = { session ->
+                        // 丢之前等种子信息到 (丢文件要知道有哪些文件)
+                        session.getFiles()
+                        session.discardFilesExcept(inUse)
+                    },
+                )
+            }
+        }
+    }
+
+    /** 第 [episodeId] 集已经有 [mediaId] 的缓存时它取的种子里的文件 (这一集的记录); 没有、还没挑出文件为 null */
+    suspend fun recordedFileOf(mediaId: String, episodeId: String): String? =
+        dao.getEpisode(mediaId, episodeId)?.pathInTorrent?.takeIf { it.isNotEmpty() }
+
+    /** 启动清扫之前在存储的锁外等 BT 服务, 见 [awaitEngineForPruning] */
+    suspend fun <T> withEngineForPruning(block: suspend () -> T): T = awaitEngineForPruning(engineAccess, torrentEngine, "$this-prune", block)
+
     /** 启动恢复之后丢掉打开的种子里没有记录用着的文件, 见 [TorrentCacheInfoDao.discardFilesWithoutRecords]. */
     suspend fun discardFilesWithoutRecords(all: List<MediaCache>) {
         @OptIn(EnsureTorrentEngineIsAccessible::class)
@@ -1090,6 +1218,7 @@ class TorrentMediaCacheEngine(
     }
 
     override fun close() {
+        discardWork.cancel()
         torrentEngine.close()
     }
 
@@ -1144,3 +1273,6 @@ class TorrentMediaCacheEngine(
         return file
     }
 }
+
+/** 读一份缓存对象的状态至多等这么久 (见 [TorrentMediaCacheEngine.fileStateOf]) */
+private val FILE_STATE_READ = 2.seconds

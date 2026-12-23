@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
@@ -35,6 +34,8 @@ import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.engine.cacheCreateRejectionOf
+import me.him188.ani.app.domain.media.cache.engine.isUnsupportedMedia
 import me.him188.ani.app.domain.media.download.DownloadOperation
 import me.him188.ani.app.domain.media.download.DownloadOperations
 import me.him188.ani.app.domain.media.download.DownloadRequestSession
@@ -238,7 +239,7 @@ class SubjectDownloadsPresenter(
                 episodePicker = DownloadEpisodePickerState(episodeId, chosen, options),
             )
 
-            is DownloadRequestState.Finished -> if (error == null) null else DownloadRequestDialogState(failed = true)
+            is DownloadRequestState.Finished -> if (error == null) null else DownloadRequestDialogState(failed = true, rejection = cacheCreateRejectionOf(error), unsupported = isUnsupportedMedia(error))
             is DownloadRequestState.Preparing, is DownloadRequestState.Creating -> DownloadRequestDialogState()
         }
     }
@@ -288,12 +289,7 @@ class SubjectDownloadsPresenter(
         ) { memory, preferred -> memory?.mediaSourceId ?: preferred },
         rememberSelection = flowOf(false),
         onRememberSelectionChange = {},
-        onPlay = { pick, _ ->
-            val others = fetchSession.request.first().episodes
-                .filter { it.episodeId != episodeId.toString() }
-                .mapNotNull { pick.createMediaFor(it.sort) }
-            selectMedia(episodeId, pick.media, others)
-        },
+        onPlay = { pick, _ -> selectBrowsed(episodeId, fetchSession, pick) },
         backgroundScope = pickerScope,
     )
 }

@@ -126,12 +126,17 @@ class TorrentContinuation(private val instances: Flow<List<MediaSourceInstance>>
                 candidate.properties.subtitleLanguageIds.sorted() == lineage.subtitleLanguageIds
     }
 
+    /** 整季包记着挑中的那一条 ([TorrentLineage.packMediaId]): 同组同规格的别的包 (如 v1 对 v2) 也在线索上, 先取它 */
+    override fun isOrigin(lineage: PlaybackLineage, candidate: Media): Boolean =
+        lineage is TorrentLineage && lineage.packMediaId != null && candidate.kind == MediaSourceKind.BitTorrent &&
+                candidate.mediaId == lineage.packMediaId
+
     override suspend fun resolve(lineage: PlaybackLineage, request: MediaFetchRequest): LineageResolution =
-        if (lineage is TorrentLineage) refetch(instances, lineage, request, ::continues) else LineageResolution.NotFound
+        if (lineage is TorrentLineage) refetch(instances, lineage, request, ::continues, ::isOrigin) else LineageResolution.NotFound
 }
 
 /**
- * 候选里没有 (源被暂停前没查到、超长番每集重查等): 让记下线索的那个源单独查一次这一集, 挑线索上的.
+ * 候选里没有 (源被暂停前没查到、超长番每集重查等): 让记下线索的那个源单独查一次这一集, 挑线索上的 (线索记着的那一条本身在就是它, 见 [EpisodeContinuation.isOrigin]).
  * 源没启用、查询失败时为 [LineageResolution.NotFound] (线索留着).
  */
 private suspend fun refetch(
@@ -139,6 +144,7 @@ private suspend fun refetch(
     lineage: PlaybackLineage,
     request: MediaFetchRequest,
     continues: (PlaybackLineage, Media) -> Boolean,
+    isOrigin: (PlaybackLineage, Media) -> Boolean = { _, _ -> false },
 ): LineageResolution {
     val source = instances.first().firstOrNull { it.isEnabled && it.mediaSourceId == lineage.mediaSourceId }?.source
         ?: return LineageResolution.NotFound
@@ -150,7 +156,8 @@ private suspend fun refetch(
         logger.warn(e) { "Refetching ${lineage.mediaSourceId} for the playback lineage failed" }
         return LineageResolution.NotFound
     }
-    val media = medias.firstOrNull { continues(lineage, it) && it.coversEpisodeOf(request) } ?: return LineageResolution.NotFound
+    val onLineage = medias.filter { continues(lineage, it) && it.coversEpisodeOf(request) }
+    val media = onLineage.firstOrNull { isOrigin(lineage, it) } ?: onLineage.firstOrNull() ?: return LineageResolution.NotFound
     return LineageResolution.Found(media)
 }
 

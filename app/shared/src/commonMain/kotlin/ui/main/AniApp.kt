@@ -54,6 +54,7 @@ import me.him188.ani.app.domain.session.auth.BangumiOAuthManager
 import me.him188.ani.app.domain.session.SessionState
 import me.him188.ani.app.domain.session.SessionStateProvider
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
+import me.him188.ani.app.navigation.BangumiAuthorizeRedirect
 import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.rewritingUrls
 import me.him188.ani.app.navigation.MainScreenPage
@@ -72,6 +73,7 @@ import me.him188.ani.app.ui.foundation.LocalEpisodeProgressSettings
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.LocalSubjectAppearanceSettings
 import me.him188.ani.app.ui.foundation.LocalUiScaleApplier
+import me.him188.ani.app.ui.foundation.LocalWindowDensity
 import me.him188.ani.app.ui.foundation.NoopUiScaleApplier
 import me.him188.ani.app.ui.foundation.TrackAniDisplayTier
 import me.him188.ani.app.ui.foundation.UiScaleApplier
@@ -86,7 +88,9 @@ import me.him188.ani.app.ui.foundation.rememberAniSharedSketch
 import me.him188.ani.app.ui.foundation.rememberPlatformFontFamily
 import me.him188.ani.app.ui.foundation.theme.AniTheme
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.LocaleZhCN
+import me.him188.ani.app.ui.lang.episode_comment_web_external_browser_note
 import me.him188.ani.torrent.pikpak.PikPakNotEnoughSpaceException
 import me.him188.ani.utils.io.resolve
 import me.him188.ani.utils.ktor.ScopedHttpClient
@@ -100,6 +104,7 @@ import kotlinx.coroutines.launch
 import me.him188.ani.app.navigation.OpenBrowserResult
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
+import org.jetbrains.compose.resources.stringResource
 
 @Stable
 class AniAppState(
@@ -176,6 +181,12 @@ class AniAppViewModel : AbstractViewModel(), KoinComponent {
                                 }
                             }
                         },
+                        // 触屏 (登录不改道去设置页) 上写明改用系统浏览器的后果: 发评论要再登录一次网站, 电视上没有发评论
+                        externalBrowserNote = if (BangumiAuthorizeRedirect.target == null) {
+                            stringResource(Lang.episode_comment_web_external_browser_note)
+                        } else {
+                            null
+                        },
                     )
                 },
             ),
@@ -251,6 +262,7 @@ fun AniApp(
         LocalPlatformFontFamily provides rememberPlatformFontFamily(appState.platformFont),
         LocalActiveInputSource provides remember { ActiveInputSourceState() },
         LocalAniUiBehavior provides uiBehavior,
+        LocalWindowDensity provides systemDensity,
         LocalDensity provides scaledDensity,
         LocalUiScaleApplier provides uiScaleApplier,
     ) {

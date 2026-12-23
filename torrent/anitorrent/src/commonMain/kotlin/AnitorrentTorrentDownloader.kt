@@ -14,6 +14,7 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -42,17 +43,14 @@ import me.him188.ani.app.torrent.api.files.EncodedTorrentInfo
 import me.him188.ani.app.torrent.api.peer.PeerFilter
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.io.SystemPath
-import me.him188.ani.utils.io.SystemPaths
 import me.him188.ani.utils.io.absolutePath
 import me.him188.ani.utils.io.createDirectories
-import me.him188.ani.utils.io.createTempFile
 import me.him188.ani.utils.io.delete
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.inSystem
 import me.him188.ani.utils.io.list
 import me.him188.ani.utils.io.readText
 import me.him188.ani.utils.io.resolve
-import me.him188.ani.utils.io.writeBytes
 import me.him188.ani.utils.io.writeText
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
@@ -342,6 +340,7 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         logger.info { "Starting a session in ${saveDir.absolutePath}" }
         val handle = native.createTorrentHandle()
         val addInfo = native.createTorrentAddInfo()
+        var torrentFile: SystemPath? = null
         when (info.data) {
             is AnitorrentTorrentData.MagnetUri -> {
                 addInfo.setMagnetUri(info.data.uri)
@@ -350,8 +349,8 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
 
             is AnitorrentTorrentData.TorrentFile -> {
                 withContext(Dispatchers.IO_) {
-                    val tempFile = SystemPaths.createTempFile("anitorrent", ".torrent")
-                    tempFile.writeBytes(info.data.data)
+                    val tempFile = TempTorrentFiles.write(info.data.data)
+                    torrentFile = tempFile
                     addInfo.setTorrentFilePath(tempFile.absolutePath)
                 }
                 logger.info { "Creating a session using torrent file. data length=${info.data.data.size}" }
@@ -364,7 +363,12 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         }
 
         // start_download 之后它就会开始发射 event
-        if (!native.startDownload(handle, addInfo, saveDir.path)) {
+        val started = try {
+            native.startDownload(handle, addInfo, saveDir.path)
+        } finally {
+            torrentFile?.let { withContext(NonCancellable + Dispatchers.IO_) { TempTorrentFiles.delete(it) } }
+        }
+        if (!started) {
             throw IllegalStateException("Failed to start download, native failed")
         }
 
@@ -423,6 +427,16 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         extraTrackers = config.extraTrackers
         if (added.isNotEmpty()) openSessions.value.values.forEach { it.addTrackers(added) }
         native.applyConfig(config)
+    }
+
+    /**
+     * 网络恢复后重开网络套接字, 把 [sessions] 重新连起来 (见 [TorrentHandle.reconnectPeers]).
+     * 返回原生库有没有这两个函数 (桌面端的上游原生库没有).
+     */
+    fun reconnectAfterOutage(sessions: Collection<AnitorrentDownloadSession>): Boolean {
+        val supported = native.reopenNetworkSockets()
+        sessions.forEach { it.reconnectPeers() }
+        return supported
     }
 
     override fun close() {

@@ -344,9 +344,6 @@ private val restoreFinishedTimes = MutableStateFlow(0)
 /** 收尾的等待放在这里: 发起的控制器收起后就拆, 不能用它自己的 scope. */
 private val handoffScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-/** 系统小窗正开着的控制器有几个 (开始 +1, 收起 -1; 见 rememberPictureInPictureController 里等它收起再建). */
-private val systemPictureInPictureShowing = MutableStateFlow(0)
-
 /** 等别的控制器的系统小窗收起最多多久 (点「还原」到收起回调, iPad 上实测约 2 秒). */
 private val SYSTEM_PIP_STOP_WAIT = 5000.milliseconds
 

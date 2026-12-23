@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.DpRect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -63,10 +64,16 @@ class PlayerScreenshotController(
     private val captureTasker = MonoTasker(scope)
 
     /** 截图并保存为 [fileName]; 成功则展示面板, 失败则 toast 说明原因. */
-    fun take(fileName: String) {
+    fun take(fileName: String) = takeWith { capturer.capture(player, fileName) }
+
+    /** 同 [take], 画面由 [shoot] 给 (遥控着的电视截的); 它没截到 (返回 null) 时原因由它自己说明. */
+    fun takeFrom(fileName: String, shoot: suspend () -> ImageBitmap?) = takeWith { shoot()?.let { capturer.save(it, fileName) } }
+
+    private fun takeWith(capture: suspend () -> PlayerScreenshotResult?) {
         if (captureTasker.isRunning.value) return
         captureTasker.launch {
-            when (val result = capturer.capture(player, fileName)) {
+            when (val result = capture()) {
+                null -> {}
                 is PlayerScreenshotResult.Success -> panelState.present(result.screenshot)
                 is PlayerScreenshotResult.Failure -> {
                     val reason = result.reason

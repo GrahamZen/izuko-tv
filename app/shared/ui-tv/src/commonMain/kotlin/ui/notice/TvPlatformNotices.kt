@@ -21,8 +21,8 @@ internal expect val tvPlatformNoticeKinds: List<TvNoticeKind>
 internal expect fun tvPlatformLayerCovering(): Boolean
 
 /**
- * 通知弹窗的内容 (见 [TvNoticeDialog]): 安卓 (电视与平板) 上是原生视图 (TvNoticeNativeBody), iOS 上是 Compose 画法 ([TvNoticeDialogBody]).
- * 两边照同一份数据画.
+ * 通知弹窗的内容 (见 [TvNoticeDialog]): 安卓 (电视与平板) 上是原生视图 (TvNoticeNativeBody); Compose 画法 [TvNoticeDialogBody]
+ * 照同一份数据画, 给没有原生视图的平台.
  */
 @Composable
 internal expect fun TvNoticePlatformBody(
@@ -37,9 +37,9 @@ internal expect fun TvNoticePlatformBody(
     onRefresh: () -> Unit,
 )
 
-/** 在首页先把通知弹窗的原生视图排一遍, 第一次打开不卡 (安卓, 见 PrewarmTvNoticeView); iOS 上没有原生视图, 不做. */
+/** 在首页先把通知弹窗的原生视图排一遍, 第一次打开不卡 (安卓, 见 PrewarmTvNoticeView); 没有原生视图的平台不做. */
 @Composable
 internal expect fun PrewarmTvNoticePlatform(canPrewarmNow: () -> Boolean)
 
-/** 这台设备有 Web 控制台: 没有的 (iOS) 不画控制台的码 ([TvNoticeQr.console]). */
+/** 这台设备有 Web 控制台: 没有的 (iOS 与电脑版) 不画控制台的码 ([TvNoticeQr.console]). */
 internal expect val tvNoticeHasConsole: Boolean

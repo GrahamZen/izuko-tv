@@ -68,7 +68,7 @@ internal fun TvExplorationWallPreview(
     val (secondary, onSurface) = tvWallPreviewTextColors()
     val followedTitle = stringResource(Lang.exploration_continue_watching)
     val columns = wallLayout.columns
-    // 继续观看的卡同真页面写追更信息, 几种轮着用
+    // 继续观看的卡同真页面写放送进度, 几种轮着用
     val progressStrings = rememberTvProgressStrings()
     val progressLines = remember(progressStrings) { tvProgressPreviewLines(progressStrings, Clock.System.now(), TimeZone.currentSystemDefault()) }
 

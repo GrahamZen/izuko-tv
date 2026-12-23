@@ -32,6 +32,7 @@ import me.him188.ani.app.domain.episode.EpisodeCollections
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
 import me.him188.ani.utils.serialization.BigNum
@@ -86,6 +87,8 @@ class EpisodeCollectionRepository(
     private val localProfile: Boolean = false,
     /** 重温 (见 [SubjectRewatch]): 重温中的条目看过状态同本地档, 只在本地库. null = 没有这个功能 (测试). */
     private val rewatch: SubjectRewatch? = null,
+    /** 单集看过状态改了告诉订阅 (本机记没收藏作品的看过, 见 [EpisodeWatchedSink]). null = 没有这个功能 (测试). */
+    private val watchedSink: EpisodeWatchedSink? = null,
 ) : Repository(defaultDispatcher), EpisodeCollectionPendingOpSource {
 
     /** 这一部的看过状态只在本地库: 本地档, 或这一部正在重温. */
@@ -208,9 +211,12 @@ class EpisodeCollectionRepository(
             subjectEpisodeCollectionInfosFlow(subjectId).first().map { it.episodeId }
         }
         if (episodeIds.isEmpty()) return@withContext
+        watchedSink?.edited(subjectId, episodeIds, UnifiedCollectionType.DONE, subjectDao.findById(subjectId).first()?.collectionType != UnifiedCollectionType.NOT_COLLECTED)
 
         val now = nowMillis()
         episodeCollectionDao.setAllEpisodesWatched(subjectId)
+        // 本地档: 这一部的修改时间跟着变 (连上电视时按它同步, 见 tv-sync.md)
+        if (localProfile) subjectDao.touchSelfUpdated(subjectId, now)
         // 本地档与重温中的条目只改本地, 不入同步队列
         if (isLocalOnly(subjectId)) return@withContext
         pendingOpDao.replacePendingOps(
@@ -234,11 +240,17 @@ class EpisodeCollectionRepository(
         episodeId: Int,
         collectionType: UnifiedCollectionType,
     ) = withContext(defaultDispatcher) {
-        // 只看本地缓存, 不能为了一个警告去拉网络. 服务端会在同步时拒绝没收藏的条目, syncer 那边丢弃.
-        if (subjectDao.findById(subjectId).first()?.collectionType == UnifiedCollectionType.NOT_COLLECTED) {
-            logger.warn { "User has not yet collected subject $subjectId when we want to setEpisodeCollectionType, ignoring." }
+        // 本地缓存里明确没收藏的条目不记 (Bangumi 拒收没收藏的条目的单集进度, 发了也是白发); 只看本地缓存, 不为此拉网络,
+        // 缓存里没有这部时照常入队, 由服务端定
+        val collected = subjectDao.findById(subjectId).first()?.collectionType != UnifiedCollectionType.NOT_COLLECTED
+        watchedSink?.edited(subjectId, listOf(episodeId), collectionType, collected)
+        if (!collected) {
+            logger.info { "Subject $subjectId is not collected, not recording episode $episodeId as $collectionType" }
+            return@withContext
         }
         episodeCollectionDao.updateSelfCollectionType(subjectId, episodeId, collectionType)
+        // 本地档: 这一部的修改时间跟着变 (连上电视时按它同步, 见 tv-sync.md)
+        if (localProfile) subjectDao.touchSelfUpdated(subjectId, nowMillis())
         // 本地档与重温中的条目只改本地, 不入同步队列
         if (isLocalOnly(subjectId)) return@withContext
         pendingOpDao.replacePendingOps(

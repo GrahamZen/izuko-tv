@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.subject.details.layout
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.IntSize
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvBlurredBackdropImage
@@ -18,3 +19,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.tvBlurredBackdropImage
 internal fun tvRememberTouchBlurredBackdrop(url: String, spec: TvBackdropBlurSpec, size: IntSize, bitmap: Bitmap) {
     tvRememberTouchBlurredBackdrop(url, spec, size, tvBlurredBackdropImage(bitmap))
 }
+
+/** [tvTouchBlurredBackdropCached] 给原生视图用的位图. */
+internal fun tvTouchBlurredBackdropBitmap(url: String, spec: TvBackdropBlurSpec, size: IntSize): Bitmap? =
+    tvTouchBlurredBackdropCached(url, spec, size)?.asAndroidBitmap()

@@ -31,7 +31,7 @@ fun AvatarImage(
     downsampleLongEdgePx: Int? = null,
 ) {
     if (url == null) {
-        Image(Icons.Rounded.Person, null, modifier)
+        Image(Icons.Rounded.Person, null, modifier, colorFilter = colorFilter)
     } else {
         AsyncImage(
             model = url,

@@ -9,9 +9,29 @@
 
 package me.him188.ani.android.tv
 
+import me.him188.ani.app.navigation.LocalNavigator
 import android.content.pm.PackageManager
 import me.him188.ani.app.ui.diagnostics.TraceSection
+import me.him188.ani.app.ui.download.LocalSubscriptionDetailPage
+import me.him188.ani.app.ui.download.LocalSubscriptionsPage
+import me.him188.ani.app.ui.download.SubscriptionDetailPage
+import me.him188.ani.app.ui.download.SubscriptionsPage
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.TvSubscriptionDetailPage
+import me.him188.ani.app.ui.downloads.TvSubscriptionsPage
+import me.him188.ani.app.ui.downloads.TvSubscribeFlowEffects
+import me.him188.ani.app.ui.downloads.rememberTvSubscribeFlow
 import me.him188.ani.app.ui.feedback.TouchFeedbackHost
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchTvDownloadsPage
+import me.him188.ani.app.ui.foundation.tv.TouchTvDownloadsPage
+import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
+import me.him188.ani.app.ui.main.TouchPhoneActionPanel
+import me.him188.ani.app.ui.main.TouchPhoneChromeHost
+import me.him188.ani.app.ui.main.TouchPhoneTheme
+import me.him188.ani.app.ui.main.TouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -43,8 +63,12 @@ import me.him188.ani.app.platform.AppTerminator
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTouchScroll
 import me.him188.ani.app.ui.foundation.tv.tvTouchScroll
+import me.him188.ani.app.ui.foundation.tv.forTouchPhone
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastPanelHost
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDownloadsPage
 import me.him188.ani.app.ui.tv.withTouchNavigation
 import me.him188.ani.app.ui.foundation.tv.TvActionPanelRequests
+import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
 import me.him188.ani.app.ui.notice.TvNoticeHost
 import me.him188.ani.app.ui.notice.tvNoticeBannerRoute
 import me.him188.ani.app.ui.notice.TvAppUpdateHost
@@ -133,6 +157,7 @@ import me.him188.ani.app.ui.subject.details.LocalSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.details.layout.TvPadSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.details.layout.TvSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.episode.EpisodeScreenVariant
+import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenOverlay
 import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenPlaceholder
 import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenVariant
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
@@ -142,6 +167,7 @@ import me.him188.ani.app.ui.subject.episode.tv.TvEpisodeScreenContent
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TvEpisodeScreenPlaceholder
 import me.him188.ani.app.ui.subject.episode.tv.source.PrepareTvDownloadPickerBackdrop
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDownloadSourcePanel
+import me.him188.ani.app.ui.subject.episode.tv.tablet.PhonePortraitLock
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadEpisodePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadSourcePage
 import me.him188.ani.app.ui.download.subject.LocalTvDownloadMediaPickerVariant
@@ -153,6 +179,7 @@ import me.him188.ani.app.ui.remote.RegisterTvRemoteBackgroundPlayer
 import me.him188.ani.app.ui.remote.TrackTvRemoteForeground
 import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.app.ui.remote.TvRemoteControlDialogHost
+import me.him188.ani.app.ui.remote.TvRemotePairingHost
 import me.him188.ani.app.ui.together.TvTogetherHost
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
@@ -167,9 +194,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.profile.UserProfileManager
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.pageLayoutValues
 import me.him188.ani.app.ui.profile.TvProfileSwitchLandingHost
 import me.him188.ani.app.ui.profile.TvUserProfilePicker
 import me.him188.ani.app.ui.profile.TvUserProfilePickerHost
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionListPage
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionReminderHost
 
 /**
  * TV 页面变体装配: 把遥控器形态的页面实现注入各共享页面的变体插槽.
@@ -210,10 +241,12 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     val pageRefresh = remember { TvPageActionHost() }
     // 「换一批」: 目前只有探索页的推荐区注册
     val pageShuffle = remember { TvPageActionHost() }
-    // 「调整本页」的圆钮 (海报墙大小 / 标签顺序): 海报墙三页注册, 按下开下面那个编辑窗口
+    // 「调整本页」的圆钮 (海报墙大小): 海报墙三页注册, 按下开下面那个编辑窗口
     val pageAdjust = remember { TvPageAdjustHost() }
     // 页面里的调整入口打开的编辑页 (盖在页面上的全屏窗口, 见 TvAdjustWindows)
     val adjustWindows = remember { TvAdjustWindows() }
+    // 长按海报的「订阅」与它的弹窗 (见 TvSubscribeFlow)
+    val subscribeFlow = rememberTvSubscribeFlow()
     // 触屏设备 (平板装了 TV 包) 才打开触摸适配; 电视上为 false, 相关 modifier 一个节点都不装 (见 TvTouchInput.kt).
     // 有触摸屏时用户可在设置里换成电视模式 (见 TvInterfaceModeGate), 那样也为 false
     val appContext = LocalContext.current
@@ -276,7 +309,13 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     }
     // Ani 退到后台 (屏保 / 别的应用 / 息屏) 时 Web 控制台顶上一条提示: 操作照样生效, 只是电视上看不到
     TrackTvRemoteForeground()
+    PhonePortraitLock(touchInput)
+    // 手机先不给订阅: 订阅的界面照电视做 (原生视图、靠方向键), 手机上用不了; 各入口拿到 null 自己不出 (见 LocalTvSubscribeFlow)
+    val phoneLayout = isTouchPhone(touchInput)
     CompositionLocalProvider(
+        LocalTvSubscribeFlow provides subscribeFlow.takeUnless { phoneLayout },
+        // 根上挂的面板 (动作面板、系统顶栏 / 常驻条菜单开的「电视」页等) 不在导航页里, 也要能跳页
+        LocalNavigator provides aniNavigator,
         LocalTvBackLongPressHost provides backLongPress,
         LocalTvNativeMenuPresenter provides nativeMenus,
         // 下发播放键宿主只为让独立窗口的桥接够得着 (处理器仍只有下面那一个)
@@ -284,12 +323,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalTvPageRefreshHost provides pageRefresh,
         LocalTvNavKeyTracker provides navKeys,
         LocalTvTouchInputEnabled provides touchInput,
+        // 是不是手机的排法与窗口尺寸在这里算一次, 弹窗里照它 (见 pageLayoutValues)
+        *pageLayoutValues(touchInput),
         // 触屏: M3 涟漪只画按下, 不画焦点态 (见 tvTouchRipple)
         tvTouchRipple(touchInput),
         // 触屏: Compose 列表甩动照 iOS 减速、拉过头照 iOS 回弹 (见 tvTouchScroll; 原生列表见上面的 TvNativeTouchScroll)
         *tvTouchScroll(touchInput),
-        // 触屏: 二级页面有带返回按钮的顶栏 (见 withTouchNavigation)
-        LocalAniUiBehavior provides LocalAniUiBehavior.current.let { if (touchInput) it.withTouchNavigation() else it },
+        // 触屏: 二级页面有带返回按钮的顶栏 (见 withTouchNavigation); 手机上有上游手机写法的弹窗照上游 (见 forTouchPhone)
+        LocalAniUiBehavior provides LocalAniUiBehavior.current.let { if (touchInput) it.withTouchNavigation() else it }.forTouchPhone(touchInput),
         LocalTvPageShuffleHost provides pageShuffle,
         LocalTvPageAdjustHost provides pageAdjust,
         LocalTvAdjustWindows provides adjustWindows,
@@ -321,6 +362,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         },
         // 播放页数据到之前: 平板模式先铺分栏的底 (同详情页那张模糊底), 电视上不画
         LocalEpisodeScreenPlaceholder provides { vm, modifier -> TvEpisodeScreenPlaceholder(vm, modifier) },
+        LocalEpisodeScreenOverlay provides if (touchInput) ({ TvRemoteCastPanelHost() }) else null,
         // ProvideTvScrollActivity: 每个带卡片的 TV 页一份"有卡片在滚动"的信号, 低特效档下
         // hero 文字 / 集信息行据此在滚动期间隐藏, 背景图也等停稳才换 (时间表页只有后一项).
         // TvPosterWallTheme: 海报墙页面 (探索 / 搜索 / 追番三页) 换上 Apple TV 那套灰阶底色, 不留近黑的块
@@ -329,6 +371,16 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                 TvPosterWallTheme { TvExplorationPage(state, modifier) }
             }
         },
+        // 手机的通知中心是页面导航里的一页 (电视、平板上是弹窗), 见 TouchPhoneNoticeRoute
+        LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
+        // 手机里打开电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
+        LocalTouchPhoneWebConsolePage provides { modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier) },
+        // 手机与平板投屏时电视上的下载 (见 TvRemoteDownloadsPage)
+        LocalTouchTvDownloadsPage provides TouchTvDownloadsPage { subjectId, insets, icon, modifier ->
+            TvRemoteDownloadsPage(subjectId, aniNavigator, insets, icon, modifier)
+        },
+        // 手机与平板的「全部订阅」是页面导航里的一页 (见 TouchSubscriptionListPage)
+        LocalTouchSubscriptionListPage provides { modifier -> TouchSubscriptionListPage(aniNavigator, modifier) },
         LocalSchedulePageVariant provides SchedulePageVariant { presentation, onRetry, modifier ->
             // 海报墙版式与触屏上的返回见 TvScheduleSlot
             TvScheduleSlot(presentation, onRetry, onBack = { aniNavigator.popBackStack() }, modifier)
@@ -356,6 +408,18 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalViewAllGalleries provides TvViewAllGalleries,
         // 「查看全部」评论列表也用原生 (长按连翻不卡)
         LocalViewAllCommentsList provides TvViewAllCommentsList,
+        // 主页「订阅」: 订了的番的海报墙, 按更新分几个标签 (下载页是共用的那一页原样)
+        LocalSubscriptionsPage provides SubscriptionsPage { modifier ->
+            ProvideTvScrollActivity {
+                TvPosterWallTheme { TvSubscriptionsPage(modifier) }
+            }
+        },
+        // 一部作品的订阅详情 (收藏菜单里的「订阅详情」): 同订阅页里的订阅详情, 单独一页
+        LocalSubscriptionDetailPage provides SubscriptionDetailPage { subjectId, onBack, modifier ->
+            ProvideTvScrollActivity {
+                TvPosterWallTheme { TvSubscriptionDetailPage(subjectId, onBack, modifier) }
+            }
+        },
         // 缓存页的选源: 与播放器同一块选源面板; 平板模式是全屏的「下载第 N 话」(同播放页的选择数据源), 选集也是全屏那一页
         LocalTvDownloadMediaPickerVariant provides if (touchInput) {
             TvDownloadMediaPickerVariant { TabletDownloadSourcePage(it) }
@@ -369,11 +433,15 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         },
         // 缓存页一打开就准备选源背后的模糊背景, 按下载时不用再等 (平板模式的选源没有这层背景)
         LocalTvDownloadPickerPrewarm provides if (touchInput) null else { subjectId -> PrepareTvDownloadPickerBackdrop(subjectId) },
-        // 设置页: 原生三栏 (要打字的设置在手机 Web 控制台里)
-        LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, legacy, licenses, modifier ->
-            TvSettingsPage(vm, initialTab, legacy, licenses, modifier)
+        // 设置页: 电视是原生三栏 (要打字的设置在手机 Web 控制台里填), 触屏是同一份清单的触屏版
+        LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, licenses, modifier ->
+            TvSettingsPage(vm, initialTab, licenses, modifier)
         },
-    ) {
+    ) { TouchPhoneTheme { // 手机上页面与根上挂的弹窗同一套配色 (见 TouchPhoneTheme)
+        // 启动页的颜色抄一份, 下次冷启动主题读出来之前的占位用 (见 FormFactorStartupPlaceholder): 在手机的配色层里读, 手机上是手机那套浅色
+        val logoContext = LocalContext.current
+        val logoColors = tvStartupLogoColors()
+        LaunchedEffect(logoColors) { TvStartupLogoPaletteMirror.write(logoContext, logoColors) }
         // 长按手势兜不兜、菜单开不开, 都要先看当前在哪个目的地:
         //  - 播放页: 长按返回归播放器自己 (收叠层, 注册在栈顶), 播放键本来就在播放器语义里;
         //  - 登录/授权这类流程页: 中途跳走会把没做完的流程整个丢掉, 长按保持普通语义
@@ -426,11 +494,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         DisposableEffect(Unit) {
             TvRemoteControl.playbackSessionProvider = { currentPlaybackEntry.session }
             TvRemoteControl.playbackStatusProvider = { currentPlaybackEntry.status }
+            // 手机上「关闭」了跟着电视的会话: 电视连后台会话一起关 (见 TvRemoteControl.closePlayer)
+            TvRemoteControl.playbackSessionCloser = { currentPlaybackEntry.close() }
             // 手机「缓存」标签删正在播的那条缓存时多提示一句 (同电视缓存页的删除确认框)
             TvRemoteControl.playingCacheProvider = { currentPlaybackEntry.playingCache }
             onDispose {
                 TvRemoteControl.playbackSessionProvider = null
                 TvRemoteControl.playbackStatusProvider = null
+                TvRemoteControl.playbackSessionCloser = null
                 TvRemoteControl.playingCacheProvider = null
             }
         }
@@ -482,13 +553,15 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 动作面板顶上那张卡在没有会话时显示「接下来播放」, 它的目标就由这条链算.
         // 起在根部而不是面板里: 面板要**同步**读到结果 (卡片能不能按决定了默认焦点落点),
         // 面板打开时才现算的话, 数据晚到就会把落点挪走 —— 见 TvUpNextStore 的文档
-        LaunchedEffect(Unit) { TvUpNextStore.run() }
+        LaunchedEffect(touchInput) { TvUpNextStore.run(touch = touchInput) }
         TvKeyLongPressHandler(playLongPress) { performLongPress(playLongPressAction) }
-        // 首次启动引导的登录那一步: 盖在主页上, 做完 (登录或跳过) 才算引导做完; 返回 = 回到检测网络那一页
+        // 首次启动引导的登录那一步: 盖在主页上, 做完 (登录或跳过) 才算引导做完; 返回 = 回到检测网络那一页.
+        // 做完接订阅的引导 (它盖上了这一层才撤)
         TvOnboardingLoginHost(
             onFinished = { TvOnboardingGate.markDone(appContext) },
             onBack = { aniNavigator.navigate(NavRoutes.TvOnboarding) },
             onNewUserFinished = { rootScope.launch { profileManager.finishPendingLogin() } },
+            next = { subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) } },
         )
         // 选人页 (启动时或设置账号页里的「切换用户」打开)
         TvUserProfilePickerHost(aniNavigator)
@@ -496,10 +569,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         TvTogetherHost(aniNavigator, playbackEntry)
         // 「Web 控制台」二维码弹窗: 侧边栏 (主页 / 搜索页 / 详情页) 与头像菜单都只调 TvRemoteControl.showDialog
         TvRemoteControlDialogHost()
-        // 更新后第一次打开时的「本版新功能」页 / 发版后补的通知 (见 TvWhatsNew)
-        TvWhatsNewHost()
+        // 手机在局域网里找到这台设备、第一次连接时问要不要允许 (见 RemotePairing)
+        TvRemotePairingHost()
+        // 更新后第一次打开时的「本版新功能」页 / 发版后补的通知 (见 TvWhatsNew); 关掉时接订阅的「要用订阅吗」(每个档一次), 它盖上了才撤
+        TvWhatsNewHost(beforeClose = { if (!phoneLayout) subscribeFlow.introAfterWhatsNew() })
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
         TvSettingAdjustmentHost()
+        // 手机上的基础订阅: 到点的播出提醒、点开提醒进详情、第一次订阅的通知说明框 (见 TouchSubscriptionReminderHost; 电视与平板什么都不做)
+        TouchSubscriptionReminderHost(aniNavigator)
         // 应用内通知 (反馈回复、待处理的本地收藏、发版后的通知等): 进应用时有新的就在首页打开通知弹窗 (见 TvNoticeHost)
         TvNoticeHost(
             aniNavigator,
@@ -526,17 +603,27 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 这次启动走了引导页也不弹 —— 引导的登录那一步刚给过同一个码; 先选人或新用户先登录时同理;
         // 应用为换人 / 改成本地用户自己重启进来的也不弹 —— 那不是用户打开应用
         // 进应用时的几层一个关了下一个出 (docs/contributing/code/notices.md 规则 5): 本版新功能页 (更新后第一次打开) →
+        // 订阅的引导 (本版新功能关掉时接上的; 首次引导里改成本地用户、重启过来的这时接上) →
         // 控制台二维码弹窗 → 有没看过的通知就在右下角弹通知气泡 (TvNotices.startBubbles, 由 TvNoticeHost 弹)
+        // 手机上不弹二维码: 控制台随时能从动作面板打开
+        val launchConsoleDialog = !isTouchPhone()
         LaunchedEffect(Unit) {
             TvWhatsNew.prepare(appContext, onboardingPending)
             // 启动页盖着的时候先不弹, 等它撤了再说
             if (startupLogo != null) snapshotFlow { startupLogo.visible }.first { !it }
             // 冷启动进首页时启动页撤之前已经决定过, 这里拿同一个结果; 先选人的这时才决定. 盖了就等它关掉
             if (TvWhatsNew.showOnLaunch(appContext, whatsNewAllowed)) TvWhatsNew.launchContent.first { it == null }
-            TvRemoteControl.showDialogOnLaunch {
-                !onboardingPending && !pickerOnLaunch && !newUserLoginPending && !profileRestart &&
-                        runCatching { aniNavigator.backStack.lastOrNull() }.getOrNull() is NavRoutes.Main
-            }?.join()
+            // 首次引导走完而订阅的引导还没接上 (见 TvOnboardingGate.subscribeGuideDue): 这时接上
+            if (!onboardingPending && TvOnboardingGate.subscribeGuideDue(appContext)) {
+                subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) }
+            }
+            subscribeFlow.awaitOnboardingClosed()
+            if (launchConsoleDialog) {
+                TvRemoteControl.showDialogOnLaunch {
+                    !onboardingPending && !pickerOnLaunch && !newUserLoginPending && !profileRestart &&
+                            runCatching { aniNavigator.backStack.lastOrNull() }.getOrNull() is NavRoutes.Main
+                }?.join()
+            }
             TvNotices.startBubbles()
         }
         // 从别的页退回首页 (如看完一集): 通知取过超过一会儿就取一次, 回到首页时新的那条正好提示 (见 TvWhatsNew.refreshNoticesOnReturnHome)
@@ -548,7 +635,18 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 应用更新的那一份状态 (查新版本、下载、安装): 挂在这一层, 走到哪一页都不停; 设置页与动作面板顶上的下载那一格经
         // LocalAppUpdateViewModel 读它 (见 TvAppUpdateHost)
         val appUpdate = viewModel { AppUpdateViewModel() }
-        if (showQuickMenu) CompositionLocalProvider(LocalAppUpdateViewModel provides appUpdate) {
+        // 手机上是另画的一版 (正在播放、网络、控制台码, 见 TouchPhoneActionPanel.kt); 应用更新的那一格同电视读 LocalAppUpdateViewModel
+        // (更新下载失败、安装被取消时应用替用户打开面板, 要看得到进度、重试与安装)
+        if (showQuickMenu && isTouchPhone()) CompositionLocalProvider(LocalAppUpdateViewModel provides appUpdate) {
+            TouchPhoneActionPanel(
+                aniNavigator,
+                playbackEntry,
+                onDismissRequest = {
+                    showQuickMenu = false
+                    quickMenuFocusTasks = false
+                },
+            )
+        } else if (showQuickMenu) CompositionLocalProvider(LocalAppUpdateViewModel provides appUpdate) {
             val context = LocalContext.current
             val appTerminator = remember { KoinPlatform.getKoin().get<AppTerminator>() }
             TvQuickActionMenu(
@@ -572,12 +670,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                     quickMenuFocusTasks = false
                 },
                 focusTasks = quickMenuFocusTasks,
+                tvRemote = touchInput,
             )
         }
         // 页面里的调整入口打开的编辑窗口 (海报墙大小 / 标签顺序 / 播放器按钮). 装在这一层: 用应用的主题,
         // 不带上某一页自己的配色与局部状态
         TvAdjustWindowHost(adjustWindows)
         TvNativeMenuLayer(nativeMenus)
+        if (!phoneLayout) TvSubscribeFlowEffects(subscribeFlow, aniNavigator)
         Box(
             Modifier
                 // 首次启动引导的后两步盖在主页上 (独立窗口): 那个窗口刚出现的零点几秒还没接管按键, 这时按的键会落到
@@ -590,7 +690,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                 .tvKeyLongPressInterceptor(backLongPress)
                 .tvKeyLongPressInterceptor(playLongPress)
                 .tvNavKeyInterceptor(navKeys)
-                .tvTouchKeyboardMode(),
+                .tvTouchKeyboardMode()
+                .touchTextSelectionHost(),
         ) {
             // 引导的欢迎页据此报图标位置, 启动页交接给它 (见 TvStartupLogoState.handOffToWelcome)
             // 应用更新挂在这一层 (见 TvAppUpdateHost), 首页据 LocalAppUpdateViewModel 不再挂一份
@@ -601,7 +702,10 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                     val openActionPanel = remember { { if (currentDestinationClaimable()) showQuickMenu = true } }
                     // 带点按动作的 toast (后台播放的提示) 画在应用里、点得到; 其余照旧系统 Toast (见 ActionToastState)
                     val actionToasts = rememberActionToastState(plain = LocalToaster.current)
-                    CompositionLocalProvider(LocalTvOpenActionPanel provides openActionPanel, LocalToaster provides actionToasts) { content() }
+                    CompositionLocalProvider(LocalTvOpenActionPanel provides openActionPanel, LocalToaster provides actionToasts) {
+                        // 手机上底栏画在应用外面一层, 推进来的页上照样在 (见 TouchPhoneChromeHost)
+                        TouchPhoneChromeHost(aniNavigator, playbackEntry) { content() }
+                    }
                     ActionToastHost(actionToasts)
                     TouchFeedbackHost()
                 } else {
@@ -637,7 +741,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
             // 换人重启进来时盖在最上面的那一帧 (与重启途中显示的是同一张), 首页封面加载好了再淡出
             TvProfileSwitchLandingHost()
         }
-    }
+    } }
 }
 
 /** 首次启动引导的 TV 变体: 检测网络那一页. 登录那一步做完才记下标记 (见根部的 TvOnboardingLoginHost 与 [TvOnboardingGate]). */

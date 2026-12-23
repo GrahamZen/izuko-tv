@@ -50,6 +50,18 @@ internal suspend fun TorrentCacheInfoDao.filesInUse(relativeDir: String): Set<St
 }
 
 /**
+ * 种子目录 [relativeDir] 里除了 [mediaId] 的 [episodeIds] 这几集, 还有别的记录取着 [path] (按资源记着这个文件的旧记录也算).
+ * 还没选定文件的记录不算: 问的是有没有别的集确实取着它 (丢数据另照 [filesInUse], 那里不知道的当用着)
+ */
+internal suspend fun TorrentCacheInfoDao.isUsedByOtherRecords(relativeDir: String, path: String, mediaId: String, episodeIds: Set<String>): Boolean {
+    val allEpisodes = getAllEpisodes().first()
+    val torrents = getAll().first().filter { it.relativeDir == relativeDir }
+    if (torrents.any { it.pathInTorrent == path }) return true
+    val mediaIds = torrents.mapTo(HashSet()) { it.mediaId }
+    return allEpisodes.any { it.mediaId in mediaIds && it.pathInTorrent == path && !(it.mediaId == mediaId && it.episodeId in episodeIds) }
+}
+
+/**
  * 一条剧集记录的行删掉之后, 处理它的文件句柄 [handle]. 同一个种子目录 [relativeDir] 里:
  * - 没有别的记录了: [TorrentFileHandle.closeAndDelete], 种子没人用时回收整个目录;
  * - 还有别的记录: [TorrentFileHandle.closeAndDiscard], 只丢这个文件的数据, 别的记录也用着这个文件时不丢;

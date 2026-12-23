@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.feedback
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.GZIPInputStream
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.io.files.Path
 import me.him188.ani.utils.io.SystemPath
@@ -69,6 +70,32 @@ class ReproLogBundleTest {
         )
         assertEquals(4, bundle.lines)
         assertFalse(bundle.truncated)
+    }
+
+    @Test
+    fun `logs of the BT service process are merged in by time`() {
+        write("app.2026-10-14.log", "2026-10-14 23:59:40 INFO  main early", "2026-10-14 23:59:55 INFO  main same second")
+        write("app.log", "2026-10-15 00:00:01 INFO  main today", "2026-10-15 00:00:09 INFO  main late")
+        write("app-torrent.2026-10-14.log", "2026-10-14 23:59:55 INFO  bt same second", "2026-10-14 23:59:58 WARN  bt failed")
+        // 当天那份开头的续行接着前一天最后那条
+        write("app-torrent.log", "\tat bt.Stack(Bt.kt:1)", "2026-10-15 00:00:03 INFO  bt today")
+        write("app-torrent.2026-10-12.log", "2026-10-12 08:00:00 INFO  bt older than the main log")
+
+        val bundle = ReproLogBundle.build(logs, at("2026-10-14 23:59:50"), at("2026-10-15 00:00:05"), emptyList())
+        assertEquals(
+            listOf(
+                "2026-10-14 23:59:55 INFO  main same second",
+                "2026-10-14 23:59:55 INFO  bt same second",
+                "2026-10-14 23:59:58 WARN  bt failed",
+                "\tat bt.Stack(Bt.kt:1)",
+                "2026-10-15 00:00:01 INFO  main today",
+                "2026-10-15 00:00:03 INFO  bt today",
+            ),
+            bundle.text().lines().filter { it.isNotEmpty() && !it.startsWith("#") },
+        )
+        assertEquals(6, bundle.lines)
+        // 截不截得到只看主进程的日志还留到哪天
+        assertEquals(LocalDate.parse("2026-10-14"), ReproLogBundle.earliestRolledDay(logs))
     }
 
     @Test

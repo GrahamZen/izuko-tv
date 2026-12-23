@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import me.him188.ani.app.ui.foundation.animation.AniAnimatedVisibility
 import me.him188.ani.app.ui.foundation.animation.LocalAniMotionScheme
 import me.him188.ani.app.ui.foundation.imageviewer.ImageViewerContent
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 
 interface ImageViewerHandler {
     val imageModel: StateFlow<String?>
@@ -106,5 +106,5 @@ internal fun ImageViewerOverlay(
 
 @Composable
 internal fun ImageViewerOverlayBackHandler(handler: ImageViewerHandler) {
-    BackHandler(enabled = handler.viewing.value) { handler.clear() }
+    BackHandlerWithGesture(enabled = handler.viewing.value) { handler.clear() }
 }

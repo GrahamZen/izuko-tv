@@ -78,6 +78,7 @@ import me.him188.ani.app.tools.getOrZero
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.mediafetch.request.toEditingMediaFetchRequest
 import me.him188.ani.app.ui.remote.RemoteCandidates.putCandidates
+import me.him188.ani.app.ui.subject.episode.tv.tablet.tabletSourceSectionOf
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.app.data.models.subject.SubjectInfo
 import me.him188.ani.datasources.api.Media
@@ -260,9 +261,7 @@ internal object RemoteCache {
 
     private fun episodes(subjectId: Int): JsonObject {
         // 面板开着 = 多半马上要缓存: 趁他挑资源先把 BT 服务热起来 (见 prewarm)
-        lastPanelAccess = System.currentTimeMillis()
-        prewarm(true)
-        startWatchdog()
+        keepServiceWarm()
         val info = loadSubject(subjectId) ?: return result(false, tr("读取剧集失败，请重试"))
         // 这部番的全部缓存; 顺带用来找已有的合集 (多集资源): 它覆盖到、还没缓存的集, 列表上给「用合集缓存」
         val caches = runBlocking {
@@ -384,12 +383,22 @@ internal object RemoteCache {
                 val d = b.defaultRequest
                 put("edited", req.subjectNames != d.subjectNames || req.episodeSort != d.episodeSort || req.episodeEp != d.episodeEp)
             }
+            // 各源归哪一类 (网页「类型」一排, 见 RemoteSourceSections)
+            val types = RemoteSourceSections.types()
+            val samples = all.groupBy { it.original.mediaSourceId }
             putJsonArray("sources") {
                 for (s in sources) addJsonObject {
                     put("id", s.mediaSourceId)
                     put("name", s.sourceInfo.displayName)
                     put("state", stateLabel(s.state.value))
                     put("count", counts[s.mediaSourceId] ?: 0)
+                    val section = tabletSourceSectionOf(
+                        kind = s.kind,
+                        type = types[s.instanceId],
+                        driveLoginRequired = s.state.value.cloudDriveLoginRequired != null,
+                        sample = samples[s.mediaSourceId]?.first()?.original,
+                    )
+                    put("sec", RemoteSourceSections.key(section))
                 }
             }
             putCandidates(
@@ -520,6 +529,13 @@ internal object RemoteCache {
         }
     }
 
+    /** 手机上开着能加下载的那一页 (缓存面板、投屏时的下载页) 时每次来读都调: 把 BT 服务热着, [PANEL_IDLE] 没人来读就放掉 (见 [prewarm]). */
+    fun keepServiceWarm() {
+        lastPanelAccess = System.currentTimeMillis()
+        prewarm(true)
+        startWatchdog()
+    }
+
     /** 缓存面板最后一次被拉取的时刻 (网页开着这个面板时每 2 秒一次). */
     @Volatile
     private var lastPanelAccess = 0L
@@ -587,7 +603,7 @@ internal object RemoteCache {
                 throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Remote cache failed for subject $subjectId episode $episodeId" }
-                errors[key] = tr("缓存失败：{0}", e.message ?: e::class.simpleName)
+                errors[key] = tr("缓存失败：{0}", cacheFailureCause(e))
             }
         }
         // 合集: 缓存建好后列表上它覆盖的其它集会出现「用合集缓存」, 先说一声
@@ -634,7 +650,7 @@ internal object RemoteCache {
                 throw e
             } catch (e: Exception) {
                 logger.warn(e) { "Remote cache from the player's candidates failed for subject $subjectId episode $episodeId" }
-                errors[key] = tr("缓存失败：{0}", e.message ?: e::class.simpleName)
+                errors[key] = tr("缓存失败：{0}", cacheFailureCause(e))
             } finally {
                 creating.remove(key)
             }
@@ -816,7 +832,7 @@ internal object RemoteCache {
             throw e
         } catch (e: Exception) {
             logger.warn(e) { "Remote auto cache failed for subject $subjectId episode ${ep.episodeId}" }
-            tr("缓存失败：{0}", e.message ?: e::class.simpleName).also { errors[key] = it }
+            tr("缓存失败：{0}", cacheFailureCause(e)).also { errors[key] = it }
         } finally {
             batch?.fetchSession = null
         }

@@ -60,8 +60,9 @@ sealed interface QueryResult {
 
     /**
      * 全站最新列表这次多出来的标题 [newTitles] (第一次拉是全部; 没变时为空). [coverage] 是这份列表覆盖多长时间, 认不出为 null.
+     * [titles] 是此刻列表上的全部条目 (没变时照上一次的): 后来才开始等的集要在已经见过的标题里也找一遍
      */
-    data class Feed(val newTitles: List<FeedTitle>, val coverage: Duration?) : QueryResult
+    data class Feed(val newTitles: List<FeedTitle>, val coverage: Duration?, val titles: List<FeedTitle> = emptyList()) : QueryResult
 }
 
 /** 全站列表里的一条: 标题与发布时刻 (认不出为 null) */
@@ -69,7 +70,7 @@ data class FeedTitle(val title: String, val publishedMillis: Long?)
 
 /** 查不成的类别 */
 enum class FailureKind {
-    /** 连不上 (超时、站挂了): 不进冷却, 照常再查 */
+    /** 连不上 (超时、站挂了、5xx): 不进冷却; 几分钟以内不是用户按的不再发, 照这一次答 (见 [QueryCenter]) */
     Unreachable,
 
     /** 别的错 (解析不了、源出错) */

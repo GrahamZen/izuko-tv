@@ -102,6 +102,7 @@ class TorrentMediaResolver(
                             cloudOpenTimeout = cloudOpenTimeout,
                             ioDispatcher = ioDispatcher,
                             playbackSaveDir = playbackSaveDir,
+                            expectedVideos = WholeSeasonPack.expectedVideos(media.episodeRange, episode.sort, episode.ep, episode.mainEpisodeCount),
                         )
                     } catch (e: CancellationException) {
                         throw e
@@ -138,7 +139,7 @@ class TorrentMediaResolver(
     companion object {
         private val logger = logger<TorrentMediaResolver>()
 
-        private val DEFAULT_VIDEO_EXTENSIONS =
+        internal val DEFAULT_VIDEO_EXTENSIONS =
             setOf("mp4", "mkv", "avi", "mpeg", "mov", "flv", "wmv", "webm", "rm", "rmvb")
 
         /**
@@ -147,7 +148,7 @@ class TorrentMediaResolver(
          * 黑名单也有顺序, 在黑名单中的越靠前越容易被选择.
          */
         @Suppress("RegExpRedundantEscape")
-        private val BLACKLIST_WORDS = // 性能还可以, regex 只是让 70ms 变成了 150ms (不过它可能在指数的复杂度)
+        internal val BLACKLIST_WORDS = // 性能还可以, regex 只是让 70ms 变成了 150ms (不过它可能在指数的复杂度)
             setOf(
                 Regex("""\[SP[0-9]*\]"""),
                 Regex("""\[OVA[0-9]*\]"""),
@@ -170,6 +171,7 @@ class TorrentMediaResolver(
          * @param episodeSort 在系列中的集数, 例如第二季的第一集为 26
          * @param episodeEp 在当前季度中的集数, 例如第二季的第一集为 01
          * @param getSize 文件大小, 几个文件对上同一集时先看大的 (见 [TorrentVideoOrder])
+         * @param expectedVideos 种子里至少该有几个正片视频 (见 [WholeSeasonPack.expectedVideos]), 0 = 不核对: 分集名、集号、SxxEyy 都对不上这一集而视频又不够的返回 `null`
          */
         fun <T> selectVideoFileEntry(
             entries: List<T>,
@@ -180,6 +182,7 @@ class TorrentMediaResolver(
             videoExtensions: Set<String> = DEFAULT_VIDEO_EXTENSIONS,
             listingComplete: Boolean = true,
             getSize: (T.() -> Long)? = null,
+            expectedVideos: Int = 0,
         ): T? {
             // Filter by file extension
             val videos = entries
@@ -191,6 +194,7 @@ class TorrentMediaResolver(
 
             // Find by name match
             for (episodeTitle in episodeTitles) {
+                if (episodeTitle.isBlank()) continue // 空的哪个文件都「含」
                 val entry = videos.singleOrNull {
                     it.getPath().contains(episodeTitle, ignoreCase = true)
                 }
@@ -228,6 +232,9 @@ class TorrentMediaResolver(
             }
 
             selectBySeasonEpisode(videos, getPath, episodeSort, episodeEp)?.let { return it }
+
+            // 要在照数字猜之前: 「10bit」「ASSx2」会被当成第 10 集、第 2 集
+            if (listingComplete && WholeSeasonPack.lacksEpisode(videos.map(getPath), expectedVideos, BLACKLIST_WORDS)) return null
 
             // 解析失败, 尽可能匹配一个
             episodeSort.toString().let { number ->
@@ -273,6 +280,8 @@ class TorrentMediaDataProvider(
     private val cloudOpenTimeout: Duration = CLOUD_OPEN_TIMEOUT,
     private val ioDispatcher: CoroutineContext = Dispatchers.IO_,
     private val playbackSaveDir: TorrentPlaybackSaveDir? = null,
+    /** 见 [WholeSeasonPack.expectedVideos] */
+    private val expectedVideos: Int = 0,
 ) : MediaDataProvider<MediaData>, TorrentBackedMediaDataProvider {
     override val engineKey: MediaCacheEngineKey get() = MediaCacheEngineKey(engine.type.id)
 
@@ -323,6 +332,7 @@ class TorrentMediaDataProvider(
                         episodeEp = episodeMetadata.ep,
                         listingComplete = listingComplete,
                         getSize = { length },
+                        expectedVideos = expectedVideos,
                     )
                     selected?.also {
                         logger.info {

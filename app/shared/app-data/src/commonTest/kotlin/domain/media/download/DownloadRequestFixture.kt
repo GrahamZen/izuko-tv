@@ -323,6 +323,8 @@ internal class DownloadRequestFixture(
 
         override fun mediaPreferenceFlow(subjectId: Int): Flow<MediaPreference> = flowOf(MediaPreference.Empty)
 
+        override suspend fun removeMediaPreference(subjectId: Int) = throw UnsupportedOperationException()
+
         override suspend fun setMediaPreference(subjectId: Int, mediaPreference: MediaPreference) {
             check(currentEpisodeId != preferenceFailure) { "save failed" }
             savedPreferences += mediaPreference

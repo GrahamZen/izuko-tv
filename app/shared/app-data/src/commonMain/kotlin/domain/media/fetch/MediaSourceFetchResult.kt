@@ -19,6 +19,7 @@ import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSource
 import me.him188.ani.datasources.api.source.MediaSourceInfo
 import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.utils.coroutines.cancellableCoroutineScope
 
 /**
@@ -29,6 +30,9 @@ interface MediaSourceFetchResult {
     val mediaSourceId: String
     val sourceInfo: MediaSourceInfo
     val kind: MediaSourceKind
+
+    /** 数据源的位置 ([MediaSource.location]): 本机与局域网的媒体库自动选源时会等一会儿 (见 LanSourceWait) */
+    val location: MediaSourceLocation get() = MediaSourceLocation.Online
 
     val state: StateFlow<MediaSourceFetchState>
 

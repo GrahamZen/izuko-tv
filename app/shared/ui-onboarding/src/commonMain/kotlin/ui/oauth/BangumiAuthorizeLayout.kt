@@ -63,6 +63,7 @@ import me.him188.ani.app.ui.foundation.animation.LocalAniMotionScheme
 import me.him188.ani.app.ui.foundation.icons.BangumiNext
 import me.him188.ani.app.ui.foundation.icons.BangumiNextIconColor
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.lang.*
 import me.him188.ani.app.ui.foundation.widgets.HeroIcon
 import me.him188.ani.app.ui.search.renderLoadErrorMessage
@@ -164,6 +165,8 @@ fun BangumiAuthorizeLayout(
                     ) {
                         Text(stringResource(Lang.oauth_bangumi_authorize_external_browser))
                     }
+                    // 触屏上发评论要网站的登录, 系统浏览器里登的应用拿不到 (见 TouchCommentWebLogin): 写明后果
+                    if (LocalTvTouchInputEnabled.current) ExternalBrowserCommentNote(Modifier.align(Alignment.CenterHorizontally))
                     AuthorizeStateText(
                         authorizeState,
                         modifier = Modifier.padding(vertical = 8.dp),

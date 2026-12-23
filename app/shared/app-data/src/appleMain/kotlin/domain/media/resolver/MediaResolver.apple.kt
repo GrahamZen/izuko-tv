@@ -108,27 +108,26 @@ class IosWebMediaResolver(
             var video: WebVideo? = null
             var videoUrl: String? = null
             reportResolveAttempt(timeoutMillis)
-            withContext(Dispatchers.Default) {
-                withContext(Dispatchers.Main) { extractor }.getVideoResourceUrl(
-                    context = this@IosWebMediaResolver.iosContext,
-                    pageUrl = media.download.uri,
-                    config = config,
-                ) {
-                    if (it in rejected) return@getVideoResourceUrl WebViewVideoExtractor.Instruction.Continue
-                    when (val result = match(it)) {
-                        WebVideoMatcher.MatchResult.Continue -> WebViewVideoExtractor.Instruction.Continue
-                        // 换了个写法报上来的同一个视频 (框架页参数里的、直接的) 也不算
-                        is WebVideoMatcher.MatchResult.Matched -> if (result.video.m3u8Url in rejected) {
-                            WebViewVideoExtractor.Instruction.Continue
-                        } else {
-                            video = result.video
-                            videoUrl = it
-                            WebViewVideoExtractor.Instruction.FoundResource
-                        }
-
-                        WebVideoMatcher.MatchResult.LoadPage -> WebViewVideoExtractor.Instruction.LoadPage
-                        null -> WebViewVideoExtractor.Instruction.Continue
+            // 提取器自己切到主线程用 WebView (见 IosWebViewVideoExtractor.getVideoResourceUrl)
+            extractor.getVideoResourceUrl(
+                context = this@IosWebMediaResolver.iosContext,
+                pageUrl = media.download.uri,
+                config = config,
+            ) {
+                if (it in rejected) return@getVideoResourceUrl WebViewVideoExtractor.Instruction.Continue
+                when (val result = match(it)) {
+                    WebVideoMatcher.MatchResult.Continue -> WebViewVideoExtractor.Instruction.Continue
+                    // 换了个写法报上来的同一个视频 (框架页参数里的、直接的) 也不算
+                    is WebVideoMatcher.MatchResult.Matched -> if (result.video.m3u8Url in rejected) {
+                        WebViewVideoExtractor.Instruction.Continue
+                    } else {
+                        video = result.video
+                        videoUrl = it
+                        WebViewVideoExtractor.Instruction.FoundResource
                     }
+
+                    WebVideoMatcher.MatchResult.LoadPage -> WebViewVideoExtractor.Instruction.LoadPage
+                    null -> WebViewVideoExtractor.Instruction.Continue
                 }
             } ?: throw MediaResolutionException(ResolutionFailures.NO_MATCHING_RESOURCE)
 
@@ -231,6 +230,8 @@ class IosWebViewVideoExtractor(
                         } else {
                             url = String(value);
                         }
+                        // 按这个框架自己的地址补成完整的 (跨站 iframe 里的相对地址; 原生那边只认得顶层网页的地址)
+                        try { url = new URL(url, document.baseURI).href; } catch (e) {}
                         window.webkit.messageHandlers.AniIntercept.postMessage(url);
                     } catch (error) {
                         console.warn("[AniIntercept] Failed to report URL:", error);

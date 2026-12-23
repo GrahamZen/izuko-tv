@@ -34,7 +34,9 @@ import me.him188.ani.app.domain.mediasource.rememberedKeywords
 import me.him188.ani.app.domain.mediasource.search.SiteSearchMemory
 import me.him188.ani.app.domain.mediasource.search.SubjectMatch
 import me.him188.ani.app.domain.mediasource.search.SubjectSearchPlan
+import me.him188.ani.app.domain.mediasource.search.TranslatedPages
 import me.him188.ani.app.domain.mediasource.search.keywordStyle
+import me.him188.ani.app.domain.mediasource.search.nameAfterPageTitles
 import me.him188.ani.app.domain.mediasource.web.captcha.SolveOutcome
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
 import me.him188.ani.app.platform.DevSwitches
@@ -377,9 +379,9 @@ class SelectorMediaSource(
                 // 要新的 (查询中心的 fetchedAfter) 而这一页记下得更早: 重开记住的这一页, 不从缓存出, 也不重新搜索
                 val refreshAfter = query.fetchedAfter
                 if (refreshAfter != null && cache.cachedAt < refreshAfter) {
-                    val (_, selected) = loadPage(searchConfig, query, cache.webSubjectInfo, probe, mediaSourceId, subjectId, scope = null, notBefore = refreshAfter)
+                    val page = loadPage(searchConfig, query, cache.webSubjectInfo, probe, plan, mediaSourceId, subjectId, scope = null, notBefore = refreshAfter)
                         ?: return null
-                    addAll(selected)
+                    addAll(page.media)
                     continue
                 }
                 val episodes = cache.webEpisodeInfos.asEpisodesOf(query)
@@ -440,7 +442,7 @@ class SelectorMediaSource(
         } ?: return@withContext emptyList()
 
         if (originalSubjects.isNotEmpty()) plan.awaitIdentity()
-        val subjects = plan.pagesToOpen(originalSubjects, searchConfig.autoMatch.preferShorterName) { it.name }
+        val subjects = plan.pagesToOpen(originalSubjects, searchConfig.autoMatch.preferShorterName, openTranslated = true) { it.name }
         val probe = query.freshnessProbe ?: SelectorEpisodeProbe(query.episodeSort, query.episodeEp, query.episodeName)
 
         // 几页同时取 (最多 PAGE_CONCURRENCY 页, 同规则源; 开关关时一页页取), 每取完一页就先写缓存、交出这一页的资源; 返回的仍按搜索计划排的顺序
@@ -451,7 +453,7 @@ class SelectorMediaSource(
                 gate.acquire()
                 async {
                     try {
-                        loadPage(searchConfig, query, subjectInfo, probe, mediaSourceId, subjectId, scope)
+                        loadPage(searchConfig, query, subjectInfo, probe, plan, mediaSourceId, subjectId, scope)
                     } finally {
                         gate.release()
                     }
@@ -461,8 +463,8 @@ class SelectorMediaSource(
         // 这一轮要开的页都开成了, 之后读到的缓存才算完整 (见 searchFromCacheOrNull)
         if (pages.none { it == null }) repository.markRoundComplete(subjectId, mediaSourceId, query.subjectName)
         buildList {
-            for ((subjectInfo, loaded) in subjects.zip(pages)) {
-                val (episodes, selected) = loaded ?: continue
+            for (loaded in pages) {
+                val (subjectInfo, episodes, selected) = loaded ?: continue
                 // 这一页没有要的那一集 (还没更新) 时也留一条这个条目的资源: 关键词链靠产出的资源判断这个关键词搜到了名字对得上的条目
                 // (见 searchChain), 一条都没有就会接着用别的关键词再搜. 这条集号对不上, 选源时照常被排除.
                 addAll(
@@ -474,18 +476,22 @@ class SelectorMediaSource(
         }
     }
 
-    /** 打开搜到的一个条目页: 写进搜索缓存, 交出这一页的资源 ([KeywordSearchScope.emitEarly]); 页面出错 (单个条目页的网络错误不终止整个搜索) 为 null. */
+    /**
+     * 打开搜到的一个条目页: 写进搜索缓存, 交出这一页的资源 ([KeywordSearchScope.emitEarly]); 页面出错 (单个条目页的网络错误不终止整个搜索) 为 null.
+     * 认中文译名才开的页按页面标题再认 ([nameAfterPageTitles]): 认出是这一部的换成这一部的名字, 认不出的不用 (没有剧集, 也不写缓存).
+     */
     private suspend fun EngineType.loadPage(
         searchConfig: SelectorSearchConfig,
         query: SelectorSearchQuery,
         subjectInfo: WebSearchSubjectInfo,
         probe: SelectorEpisodeProbe,
+        plan: SubjectSearchPlan,
         mediaSourceId: String,
         subjectId: Int?,
         scope: KeywordSearchScope?,
         /** 站点回应记忆里早于这一刻的这一页不用, 重新打开 (见 [SelectorSearchQuery.fetchedAfter]) */
         notBefore: Long? = null,
-    ): Pair<List<WebSearchEpisodeInfo>, List<DefaultMedia>>? {
+    ): OpenedSubjectPage? {
         val episodes = try {
             repository.siteMemory.page(
                 mediaSourceId, subjectInfo.fullUrl, searchConfig.searchCacheTtl,
@@ -495,7 +501,7 @@ class SelectorMediaSource(
                 fetchPageOrThrow(
                     subjectInfo.fullUrl,
                     PageExpectation.SubjectDetails(searchConfig, subjectInfo.fullUrl),
-                )?.episodes
+                )?.also { TranslatedPages.remember(subjectInfo.fullUrl, it.pageTitles) }?.episodes
             }
         } catch (e: BlockedException) {
             throw e
@@ -505,8 +511,10 @@ class SelectorMediaSource(
             logger.warn(e) { "SelectorMediaSource '$mediaSourceId': failed to load subject page ${subjectInfo.fullUrl}" }
             null
         } ?: return null
+        val name = plan.nameAfterPageTitles(subjectInfo.name, subjectInfo.fullUrl) ?: return OpenedSubjectPage(subjectInfo, emptyList(), emptyList())
+        val subject = if (name == subjectInfo.name) subjectInfo else subjectInfo.copy(name = name)
         repository.addCache(
-            subjectId, mediaSourceId, query.subjectName, subjectInfo, episodes,
+            subjectId, mediaSourceId, query.subjectName, subject, episodes,
             sourceCacheTtl = searchConfig.searchCacheTtl,
         )
         val selected = selectFilteredMedia(
@@ -514,11 +522,18 @@ class SelectorMediaSource(
             searchConfig,
             query,
             mediaSourceId,
-            subjectName = subjectInfo.name,
+            subjectName = subject.name,
         )
         scope?.emitEarly(selected)
-        return episodes to selected
+        return OpenedSubjectPage(subject, episodes, selected)
     }
+
+    /** 打开的一个条目页 ([loadPage]): 条目 (名字可能已按页面标题换成这一部的), 全部剧集, 这一页的资源 */
+    private data class OpenedSubjectPage(
+        val subject: WebSearchSubjectInfo,
+        val episodes: List<WebSearchEpisodeInfo>,
+        val media: List<DefaultMedia>,
+    )
 
     override suspend fun mediaOnSubjectPage(subjectUrl: String, subjectName: String, request: MediaFetchRequest): List<Media> {
         if (!searchConfig.autoMatch.enabled || !isSupportedByPlatformPlayer()) return emptyList()

@@ -9,25 +9,34 @@
 
 package me.him188.ani.app.ui.main
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation3.runtime.NavEntry
+import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntryDecorator
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalTouchShellUiBehavior
+import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.TouchRowHighlight
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.subject.episode.forTouchUpstreamUi
 
 /**
  * 触屏设备上的电视界面 (平板装电视包、iPad, 见 [LocalTvTouchInputEnabled]) 里没有电视版的页面 ([isTouchUpstreamPage]: 缓存、人物、
  * 观看记录、数据源编辑等) 照上游的指针设备写法: 页面子树换回指针设备的界面行为 ([forTouchUpstreamUi]), 不画电视焦点框、不抢初始焦点.
- * 有电视版的页面与遥控器形态原样不动; 播放页自己换 (见 ProvideTouchPlayerUiBehavior).
+ * 有电视版的页面 (播放页也是: 用的是电视播放器) 与遥控器形态原样不动.
  *
  * 条目只带 contentKey, 路由对象从 [backStack] 里按同一个 contentKey 找回来 (同 [rememberPageForegroundNavEntryDecorator]),
  * 条目第一次组合时定下, 之后出栈途中 (返回栈里已经没有它) 也不变.
+ * 这些页面单独成页时垫一层外壳底色 (见 [TouchUpstreamPageBackground])。
  */
 @Composable
 fun rememberTouchUpstreamPageNavEntryDecorator(backStack: List<NavRoutes>): NavEntryDecorator<NavRoutes> {
@@ -37,7 +46,7 @@ fun rememberTouchUpstreamPageNavEntryDecorator(backStack: List<NavRoutes>): NavE
             val upstream = remember(entry.contentKey) {
                 currentBackStack.value.firstOrNull { NavEntry(it) {}.contentKey == entry.contentKey }?.isTouchUpstreamPage() == true
             }
-            if (upstream) ProvideTouchUpstreamUi { entry.Content() } else entry.Content()
+            if (upstream) ProvideTouchUpstreamUi { TouchUpstreamPageBackground { entry.Content() } } else entry.Content()
         }
     }
 }
@@ -47,6 +56,7 @@ fun rememberTouchUpstreamPageNavEntryDecorator(backStack: List<NavRoutes>): NavE
  * 给没有电视版的上游界面用: 这些单独的页面 (见 [rememberTouchUpstreamPageNavEntryDecorator]), 以及主壳里的缓存管理页.
  * 外壳带来的样式 (两栏的详情侧铺在页面底上、顶栏不放头像) 按 immersiveShell 走, 换了也不变.
  * 换掉之前的那份留在 [LocalTouchShellUiBehavior], 页面里个别入口要打开电视版弹窗时换回来 (人物页的「查看全部」与评论).
+ * 手机上 ([isTouchPhone]) 列表行的点按照 iOS: 按下垫灰、松手淡掉 ([TouchRowHighlight]); Material 的按钮、卡片自带的点按效果不动.
  */
 @Composable
 fun ProvideTouchUpstreamUi(content: @Composable () -> Unit) {
@@ -55,9 +65,11 @@ fun ProvideTouchUpstreamUi(content: @Composable () -> Unit) {
         return
     }
     val shell = LocalAniUiBehavior.current
+    val phone = isTouchPhone()
     CompositionLocalProvider(
         LocalAniUiBehavior provides shell.forTouchUpstreamUi(),
         LocalTouchShellUiBehavior provides shell,
+        LocalIndication provides if (phone) TouchRowHighlight else LocalIndication.current,
         content = content,
     )
 }
@@ -70,8 +82,19 @@ internal fun NavRoutes.isTouchUpstreamPage(): Boolean = when (this) {
     is NavRoutes.PersonDetail,
     is NavRoutes.CharacterDetail,
     is NavRoutes.SubjectCaches,
+    is NavRoutes.TvSubjectCaches,
     is NavRoutes.EditMediaSource,
     is NavRoutes.TorrentPeerSettings -> true
 
     else -> false
+}
+
+/**
+ * 单独成页的上游页面底下垫一层外壳底色: 其中有的页面在沉浸式外壳里把自己的底设成透明 (缓存管理页原本在电视 / 平板的主壳里, 靠外壳的底色垫着),
+ * 手机上从「我的」单独推进来时后面只有根底色 (电视界面是黑的), 列表那一大块就是黑的; 横滑转场时透明的页面还会透出下面那页。
+ */
+@Composable
+private fun TouchUpstreamPageBackground(content: @Composable () -> Unit) {
+    if (!LocalTvTouchInputEnabled.current) return content()
+    Box(Modifier.fillMaxSize().background(AniThemeDefaults.shellBackgroundColor)) { content() }
 }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
+import me.him188.ani.app.domain.media.selection.torrentHashOf
 import me.him188.ani.app.domain.media.fetch.SiteCoolingException
 import me.him188.ani.app.domain.media.selection.torrentHashOf
 import me.him188.ani.app.domain.media.selector.MatchMetadata
@@ -1547,7 +1548,7 @@ private fun lineDetails(source: WebSource, line: String, media: Media, input: Tv
  * 一条资源的各项信息. 取值只有几个字的六项 (类型、分辨率、字幕、大小、日期、集数) 总是都给, 缺的写「—」占住格子 —— 弹窗里排成固定的
  * 两行表格, 左右换一条时形状不变, 高度基本不跳; 字幕组、数据源、链接长短不定, 排在下面.
  */
-private fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: List<String>): List<TvSourceDetailField> = buildList {
+internal fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: List<String>): List<TvSourceDetailField> = buildList {
     fun cell(label: String, value: String?) = add(TvSourceDetailField(label, value?.takeIf { it.isNotBlank() } ?: MISSING_VALUE, short = true))
     val kind = when (media.kind) {
         MediaSourceKind.WEB -> strings.kindWeb

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 系统通知 (锁屏与系统通知中心里的那种). 只在有实现的平台上放进 Koin (现在只有 iOS); 取不到就是这个平台不发.
+ * 系统通知 (锁屏与系统通知中心里的那种). 只在有实现的平台上放进 Koin (iOS, 与平板模式的安卓 AndroidSystemNotifier; 电视不发); 取不到就是这个平台不发.
  * 应用内的通知怎么转成系统通知见 ui-tv 的 TvSystemNotices.
  */
 interface SystemNotifier {

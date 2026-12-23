@@ -40,3 +40,9 @@ fun interface MainScreenShellVariant {
 }
 
 val LocalMainScreenShellVariant = staticCompositionLocalOf<MainScreenShellVariant?> { null }
+
+/**
+ * 外壳指定 `pageContent` 画哪一页 (null = 画主页当前那一页): 手机外壳把去过的标签都留在组合里 (照 iOS 的标签栏, 换回来不重建),
+ * 首页、追番两个标签各调一次 `pageContent`, 各自给定自己那一页 (见 TouchPhoneMainScreen)。
+ */
+val LocalMainScreenPageOverride = staticCompositionLocalOf<MainScreenPage?> { null }

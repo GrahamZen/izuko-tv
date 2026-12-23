@@ -42,7 +42,7 @@ internal suspend fun List<WebVideoMatcher>.resolveDirectlyOrNull(
  * - `video.src = …` / `source.src = …` 这种属性赋值 (Safari 原生放 HLS, 播放器多是直接把 m3u8 赋给 video.src, 不走 XHR);
  * - 页面 HTML 里写死的、或之后插进来的 video / source / iframe 的 src;
  * - 每半秒扫一遍媒体元素的 currentSrc 与 Resource Timing 里新增的请求 (兜住别的路径发出的请求).
- * 报上去的地址由原生那边去重并交给匹配器, 不是视频的会被忽略.
+ * 报之前按所在框架的地址补成完整的 (每个框架都跑, 跨站 iframe 里的相对地址不能拿顶层网页的地址补); 报上去的地址由原生那边去重并交给匹配器, 不是视频的会被忽略.
  */
 internal fun iosVideoSniffExtraScript(): WKUserScript = WKUserScript(
     source = IOS_VIDEO_SNIFF_EXTRA_SCRIPT,
@@ -61,6 +61,8 @@ private val IOS_VIDEO_SNIFF_EXTRA_SCRIPT = """
         try {
             if (!value) return;
             var url = String(value);
+            // 按这个框架自己的地址补成完整的 (跨站 iframe 里的相对地址, 原生那边只认得顶层网页的地址)
+            try { url = new URL(url, document.baseURI).href; } catch (e) {}
             if (url.indexOf('blob:') === 0 || url.indexOf('data:') === 0 || url.indexOf('about:') === 0) return;
             if (reported[url]) return;
             reported[url] = true;

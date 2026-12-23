@@ -30,6 +30,7 @@ import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.platform.ChoiceSwitch
+import me.him188.ani.app.platform.TextSwitch
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.NumberSwitch
 import me.him188.ani.app.platform.ToggleSwitch
@@ -48,9 +49,11 @@ import kotlin.time.Duration.Companion.seconds
  *   `api/nav/main` (page = Exploration / Collection / CacheManagement); `api/nav/settings` (tab)
  * - `api/history`: 最近看的番; `api/history/play` (id) 接着看 (同主屏「继续观看」); `api/history/open` (id) 详情页
  * - `api/logs` (lines, grep, file): 日志末尾, 纯文本; `api/logs/files`: 有哪些日志文件
- * - `api/screenshot`: 当前画面 PNG
+ * - `api/screenshot`: 当前画面 PNG; `api/views` (colored = 1 时只列有底色的): 原生视图层级, 纯文本, 一行一个视图 (iOS, 见 DebugConsoleConfig.viewTree)
  * - `api/settings`: 调试开关 (`debug` 一组, 同 Web 控制台); `api/settings/debug/set` (key = dev.<名字>, value)
  * - `api/debug/http` / `api/debug/webview` / `api/debug/resolve` / `api/debug/candidates`: 在这台设备上发请求、开网页、解析候选、列一个源的全部候选, 参数见 [DebugConsoleProbes]
+ * - `api/debug/drive-speed`: 量一条网盘直链在这台设备上最多能下多快 (几条连接、每块多大、多少秒), 参数见 [DebugConsoleDriveSpeed]
+ * - `api/debug/drives`: 网盘的登录情况; `api/debug/drive-cookie` (drive, cookie) 用一段 Cookie 登录网盘, 见 [DebugConsoleDriveLogin]
  * - `api/debug/system-notices`: 系统通知与后台刷新的状态与记录; `.../test` 发一条、`.../authorize` 要权限、`.../refresh` 马上跑一次后台刷新、
  *   `.../schedule` (minutes) 改间隔并向系统要一次叫醒, 见 [DebugConsoleSystemNotices]
  */
@@ -166,6 +169,8 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
 
         "api/screenshot" -> config.screenshotPng()?.let { DebugConsoleResponse(200, "image/png", it) }
             ?: DebugConsoleResponse.text("screenshot failed", 500)
+        "api/views" -> config.viewTree?.let { DebugConsoleResponse.text(it(request.params["colored"] == "1")) }
+            ?: DebugConsoleResponse.text("not supported on this platform", 404)
 
         "api/settings" -> DebugConsoleResponse.json(devSwitches())
         "api/settings/debug/set" -> {
@@ -186,6 +191,9 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
         "api/debug/system-notices/schedule" -> DebugConsoleResponse.json(DebugConsoleSystemNotices.schedule(request))
         "api/debug/webview" -> DebugConsoleResponse.json(DebugConsoleProbes.webview(request))
         "api/debug/resolve" -> DebugConsoleResponse.json(DebugConsoleProbes.resolve(request))
+        "api/debug/drive-speed" -> DebugConsoleResponse.json(DebugConsoleDriveSpeed.run(request))
+        "api/debug/drives" -> DebugConsoleResponse.json(DebugConsoleDriveLogin.drives())
+        "api/debug/drive-cookie" -> DebugConsoleResponse.json(DebugConsoleDriveLogin.loginWithCookie(request))
         "api/debug/candidates" -> DebugConsoleResponse.json(DebugConsoleProbes.candidates(request))
 
         else -> DebugConsoleResponse.text("unknown path ${request.path}", 404)
@@ -259,6 +267,11 @@ private fun devSwitches(): JsonObject = buildJsonObject {
                     put("value", switch.value)
                     put("min", switch.min)
                     put("max", switch.max)
+                }
+
+                is TextSwitch -> {
+                    put("editor", "text")
+                    put("value", switch.value)
                 }
 
                 is ChoiceSwitch -> {

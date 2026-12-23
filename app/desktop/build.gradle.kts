@@ -26,6 +26,7 @@ plugins {
 dependencies {
     implementation(projects.app.shared)
     implementation(projects.app.shared.uiFoundation)
+    implementation(projects.app.shared.uiTv) // 电脑版的界面用平板那套 (见 ui-tv 的 desktopMain)
     implementation(projects.app.shared.application)
     implementation(projects.utils.videoEnhancementShaderProvider)
     implementation(libs.compose.components.resources)
@@ -355,8 +356,10 @@ afterEvaluate {
             reconstructLinuxSolink()
             isolateLinuxBundledLibraries()
             restoreLinuxRuntimeExecutables()
-            // 必须最后执行: 上面的步骤会重打包 jar.
+            // 上面的步骤会重打包 jar.
             normalizeJarsForReproducibility()
+            // 必须最后执行: 前面的步骤 (包括另一个 afterEvaluate 里复制 CEF) 都会改动已签名的 .app.
+            signMacAppBundleAdHoc()
         }
     }
 }

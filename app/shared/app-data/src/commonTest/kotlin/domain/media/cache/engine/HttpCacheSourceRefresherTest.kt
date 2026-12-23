@@ -127,6 +127,7 @@ class HttpCacheSourceRefresherTest {
         "test-storage",
         object : HttpCacheDownloadStateDao {
             override fun getAll() = flowOf(downloader.states.values.toList())
+            override suspend fun listAll() = downloader.states.values.toList()
             override suspend fun upsert(state: DownloadState) {
                 downloader.states[state.downloadId] = state
             }

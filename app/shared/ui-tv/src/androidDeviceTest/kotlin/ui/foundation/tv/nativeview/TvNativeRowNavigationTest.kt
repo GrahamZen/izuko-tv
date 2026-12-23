@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 
 /**
  * 海报墙横滑行 ([TvNativeRowView], 详情页关联条目那样单独成行) 的导航: 按需挪、行首 / 行尾、跨导航恢复行首、确定与长按;
- * 触屏上手指拖完停在哪是哪 (不贴齐卡片列), 回收重绑时摆回原处; 平板模式下拉过头内容跟着挪, 松手弹回 (TvNativeTouchScroll).
+ * 平板模式下 (TvNativeTouchScroll) 松手落到一张卡贴着行首的位置, 拉过头内容跟着挪、松手弹回, 甩到行首冲出去再弹回.
  * 1080p: 行首停靠线 128, 行尾留白 48, 一屏完整放得下 6 张.
  */
 class TvNativeRowNavigationTest {
@@ -187,60 +187,86 @@ class TvNativeRowNavigationTest {
         assertEquals(listOf(2), listener.clicked)
     }
 
-    /** 慢慢拖 [dx] (px, 负 = 往左拖, 行往后翻) 再停一会儿松手: 松手时速度为 0, 不甩. */
-    private fun slowDrag(dx: Float) {
-        val y = host.onMain { row.height / 2f }
+    /** 平板模式下新建一行 ([count] 张, 行首第 [leftIndex] 张) 换掉 [row]: 建行时才装上触屏滚动. 调用方先打开 TvNativeTouchScroll.enabled. */
+    private fun tabletRow(count: Int = 12, leftIndex: Int = 0): TvNativeRowView {
+        val touchRow = host.onMain {
+            val style = testWallStyle()
+            TvNativeRowView(host.activity, style, host.sketch, pool = null, startPx = 128, endPx = 48, fadeDistancePx = 128f, standalone = true).also {
+                host.root.removeView(row)
+                host.root.addView(it, FrameLayout.LayoutParams(1920, style.cardBlockHeightPx + style.rowSpacingPx))
+                it.bind(testCards(count), { i -> i.toLong() }, leftIndex = leftIndex, columns = 6)
+            }
+        }
+        host.waitUntil("行首在第 $leftIndex 张") { touchRow.childCount > 0 && touchRow.leftIndex() == leftIndex }
+        return touchRow
+    }
+
+    /** 在 [target] 上拖一笔: 每 [stepMillis] 挪一步, 共 [steps] 步挪 [dx] (px, 负 = 往左拖, 行往后翻); [hold] 毫秒不动再松手 (0 = 带着速度松手). */
+    private fun drag(target: TvNativeRowView, dx: Float, steps: Int, stepMillis: Long, hold: Long) {
+        val y = host.onMain { target.height / 2f }
         val x0 = 1200f
         val down = SystemClock.uptimeMillis()
         fun send(action: Int, at: Long, x: Float) = host.onMain {
             val event = MotionEvent.obtain(down, at, action, x, y, 0)
-            row.dispatchTouchEvent(event)
+            target.dispatchTouchEvent(event)
             event.recycle()
         }
         send(MotionEvent.ACTION_DOWN, down, x0)
-        val steps = 20
-        for (i in 1..steps) send(MotionEvent.ACTION_MOVE, down + i * 40L, x0 + dx * i / steps)
-        send(MotionEvent.ACTION_MOVE, down + steps * 40L + 300L, x0 + dx)
-        send(MotionEvent.ACTION_UP, down + steps * 40L + 300L, x0 + dx)
+        for (i in 1..steps) send(MotionEvent.ACTION_MOVE, down + i * stepMillis, x0 + dx * i / steps)
+        val end = down + steps * stepMillis + hold
+        if (hold > 0) send(MotionEvent.ACTION_MOVE, end, x0 + dx)
+        send(MotionEvent.ACTION_UP, end, x0 + dx)
+    }
+
+    /** 有一张卡的左缘贴在行首停靠线上. 主线程上调 (host.waitUntil 的条件就在主线程上). */
+    private fun TvNativeRowView.cardOnStartLine(): Boolean = (0 until childCount).any { getChildAt(it).left == paddingLeft }
+
+    @Test
+    fun `in tablet mode a slow drag that stops between two cards settles on the nearer one`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val touchRow = tabletRow()
+            val step = host.onMain { touchRow.getChildAt(1).left - touchRow.getChildAt(0).left }
+            // 拖过 1.3 张停住松手 (不带速度): 落回贴着行首的第 1 张
+            drag(touchRow, -step * 1.3f, steps = 20, stepMillis = 40, hold = 300)
+            host.waitUntil("落到卡片上", timeoutMillis = 3000) {
+                touchRow.scrollState == RecyclerView.SCROLL_STATE_IDLE && touchRow.cardOnStartLine()
+            }
+            assertEquals(1, host.onMain { touchRow.leftIndex() })
+            // 拖过 1.7 张: 落到第 3 张 (更近的那张)
+            drag(touchRow, -step * 1.7f, steps = 20, stepMillis = 40, hold = 300)
+            host.waitUntil("落到卡片上", timeoutMillis = 3000) {
+                touchRow.scrollState == RecyclerView.SCROLL_STATE_IDLE && touchRow.cardOnStartLine() && touchRow.leftIndex() != 1
+            }
+            assertEquals(3, host.onMain { touchRow.leftIndex() })
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
     }
 
     @Test
-    fun `a touch drag that stops between two cards stays there`() {
-        val step = host.onMain { row.getChildAt(1).left - row.getChildAt(0).left }
-        slowDrag(-step * 1.4f)
-        host.waitUntil("停稳") { row.scrollState == RecyclerView.SCROLL_STATE_IDLE }
-        val offset = host.onMain { row.restingOffsetPx() }
-        assertTrue(offset in 1 until step, "停在两张之间: 行首那张往右露出 $offset")
-        Thread.sleep(300)
-        assertEquals(offset, host.onMain { row.restingOffsetPx() }, "不贴齐卡片列")
-    }
-
-    @Test
-    fun `a row left between two cards by touch is put back there when bound again`() {
-        val step = host.onMain { row.getChildAt(1).left - row.getChildAt(0).left }
-        val offset = step / 3
-        // 回收重绑: 带着记下的行首与露出的那截
-        host.onMain { row.bind(testCards(12, "新"), { it.toLong() }, leftIndex = 4, columns = 6, leftOffsetPx = offset) }
-        host.waitUntil("行首恢复到第 4 张") { row.leftIndex() == 4 }
-        assertEquals(offset, host.onMain { row.restingOffsetPx() })
-        Thread.sleep(300)
-        assertEquals(offset, host.onMain { row.restingOffsetPx() }, "上屏后不贴齐")
+    fun `in tablet mode a fling lands with a card on the row start line within a second`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val touchRow = tabletRow(count = 40, leftIndex = 4)
+            // 往左甩 (约 3000 px/s): 落点在行中间, 不到两头
+            drag(touchRow, -300f, steps = 5, stepMillis = 20, hold = 0)
+            val released = SystemClock.uptimeMillis()
+            host.waitUntil("停稳", timeoutMillis = 3000) { touchRow.scrollState == RecyclerView.SCROLL_STATE_IDLE }
+            val took = SystemClock.uptimeMillis() - released
+            assertTrue(took < 1200, "松手到停稳 $took ms")
+            assertTrue(host.onMain { touchRow.leftIndex() } > 4, "往后翻了")
+            assertTrue(host.onMain { touchRow.cardOnStartLine() },"停在一张卡贴着行首的位置")
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
     }
 
     @Test
     fun `in tablet mode pulling past the row start shifts the cards and they spring back`() {
         TvNativeTouchScroll.enabled = true
         try {
-            // 建行时才装上 (平板模式下打开拉过头): 换一行新的
-            val touchRow = host.onMain {
-                val style = testWallStyle()
-                TvNativeRowView(host.activity, style, host.sketch, pool = null, startPx = 128, endPx = 48, fadeDistancePx = 128f, standalone = true).also {
-                    host.root.removeView(row)
-                    host.root.addView(it, FrameLayout.LayoutParams(1920, style.cardBlockHeightPx + style.rowSpacingPx))
-                    it.bind(testCards(12), { i -> i.toLong() }, leftIndex = 0, columns = 6)
-                }
-            }
-            host.waitUntil("卡片排出来") { touchRow.childCount > 0 }
+            val touchRow = tabletRow()
             val y = host.onMain { touchRow.height / 2f }
             val down = SystemClock.uptimeMillis()
             fun send(action: Int, at: Long, x: Float) = host.onMain {
@@ -264,15 +290,8 @@ class TvNativeRowNavigationTest {
     fun `in tablet mode a fling into the row start bounces past it and comes back`() {
         TvNativeTouchScroll.enabled = true
         try {
-            val touchRow = host.onMain {
-                val style = testWallStyle()
-                TvNativeRowView(host.activity, style, host.sketch, pool = null, startPx = 128, endPx = 48, fadeDistancePx = 128f, standalone = true).also {
-                    host.root.removeView(row)
-                    host.root.addView(it, FrameLayout.LayoutParams(1920, style.cardBlockHeightPx + style.rowSpacingPx))
-                    it.bind(testCards(24), { i -> i.toLong() }, leftIndex = 8, columns = 6)
-                }
-            }
-            host.waitUntil("行首在第 8 张") { touchRow.childCount > 0 && touchRow.leftIndex() == 8 }
+            // 行首第 6 张: 甩回行首的落点预估 (速度 × 0.3 秒) 远过行首, 照常甩出去冲过头
+            val touchRow = tabletRow(count = 24, leftIndex = 6)
             val y = host.onMain { touchRow.height / 2f }
             val down = SystemClock.uptimeMillis()
             fun send(action: Int, at: Long, x: Float) = host.onMain {

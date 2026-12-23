@@ -13,10 +13,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import org.openani.mediamp.MediampPlayer
@@ -30,6 +32,9 @@ enum class VideoEnhancementMode {
 
 interface VideoEnhancementController : AutoCloseable {
     val mode: StateFlow<VideoEnhancementMode>
+
+    /** 这个视频开不起来、自己退回了 [VideoEnhancementMode.OFF] 时发一次. 设备算不过来的那种另走 [VideoEnhancementFallback]. */
+    val unavailable: Flow<Unit> get() = emptyFlow()
 
     fun setMode(mode: VideoEnhancementMode)
 

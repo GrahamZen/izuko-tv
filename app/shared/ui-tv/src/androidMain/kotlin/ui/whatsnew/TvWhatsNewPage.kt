@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.whatsnew
 
+import androidx.compose.material3.Surface
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.Image
@@ -36,14 +37,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,7 +64,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -70,13 +71,13 @@ import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.navigation.ChatGroups
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.app_icon
-import me.him188.ani.app.ui.foundation.dialogs.AniDialog
-import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
 import me.him188.ani.app.ui.foundation.focus.tvFocusAnchor
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.tv.TvHeroButton
+import me.him188.ani.app.ui.foundation.widgets.AniFullScreenDialog
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_about_qq_group
 import me.him188.ani.app.ui.lang.settings_help_telegram
@@ -105,14 +106,29 @@ import kotlin.coroutines.resume
 /**
  * 启动时的「本版新功能」页 ([TvWhatsNew.launchContent]): 装在 TV 根部, 盖在主页上的独立窗口. 确定或返回关掉.
  * 冷启动时它盖在启动页上出现 (见 [TvWhatsNew.showOnLaunch]): 窗口画出来、进场动画放完才告诉启动页撤, 主页一直不露出来.
+ * 关掉时先等 [beforeClose] 做完再撤这一页: 下一层 (订阅的「要用订阅吗」) 要接着盖上时它等那一层画出来才返回, 中间同样不露出主页.
  */
 @Composable
-fun TvWhatsNewHost() {
+fun TvWhatsNewHost(beforeClose: suspend () -> Unit = {}) {
     val content = TvWhatsNew.launchContent.collectAsState().value ?: return
-    val close = { TvWhatsNew.launchContent.value = null }
-    WhatsNewWindow(onDismiss = close) {
-        // 不压暗: 下面是启动页 (或主页), 整页不透明地盖上去, 进场时从启动页直接淡到这一页
-        DialogWindowDimAmount(0f)
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    // 交接期间再按确定 / 返回 (下一层的窗口刚出来那一下不接按键, 键还落在这一页) 不重复关
+    val close: () -> Unit = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                try {
+                    beforeClose()
+                } finally {
+                    TvWhatsNew.launchContent.value = null
+                    closing = false
+                }
+            }
+        }
+    }
+    // 下面是启动页 (或主页), 整页不透明地盖上去, 进场时从启动页直接淡到这一页 (AniFullScreenDialog 不压暗下层)
+    AniFullScreenDialog(onDismissRequest = close) {
         WhatsNewPage(content, onClose = close)
         val view = LocalView.current
         LaunchedEffect(view) {
@@ -124,7 +140,7 @@ fun TvWhatsNewHost() {
 }
 
 /** 等这个视图所在的窗口下一次绘制 (先让它重画一次, 已经画过也等得到). */
-private suspend fun View.awaitPreDraw() = suspendCancellableCoroutine { cont ->
+internal suspend fun View.awaitPreDraw() = suspendCancellableCoroutine { cont ->
     val listener = object : ViewTreeObserver.OnPreDrawListener {
         override fun onPreDraw(): Boolean {
             if (viewTreeObserver.isAlive) viewTreeObserver.removeOnPreDrawListener(this)
@@ -141,21 +157,11 @@ private suspend fun View.awaitPreDraw() = suspendCancellableCoroutine { cont ->
 @Composable
 fun TvWhatsNewSettingsPage(onDismiss: () -> Unit) {
     val load by remember { TvWhatsNew.settingsContent() }.collectAsState(WhatsNewLoad.Loading)
-    WhatsNewWindow(onDismiss) {
+    AniFullScreenDialog(onDismissRequest = onDismiss) {
         when (val state = load) {
             is WhatsNewLoad.Ready -> WhatsNewPage(state.content, onClose = onDismiss)
             else -> WhatsNewStatusPage(state, onClose = onDismiss)
         }
-    }
-}
-
-@Composable
-private fun WhatsNewWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    AniDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
-    ) {
-        content()
     }
 }
 
@@ -241,6 +247,12 @@ private fun WhatsNewScaffold(
     onClose: () -> Unit,
     list: @Composable ColumnScope.() -> Unit,
 ) {
+    if (isTouchPhone()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+            WhatsNewPhoneScaffold(overline, title, description, footnote, buttonText, buttonIcon, onClose, list)
+        }
+        return
+    }
     val focus = rememberTvFocusScope()
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -248,100 +260,152 @@ private fun WhatsNewScaffold(
     val scheme = MaterialTheme.colorScheme
     val background = scheme.background
     val glow = scheme.primary.copy(alpha = GLOW_ALPHA)
-    Surface(Modifier.fillMaxSize(), color = background, contentColor = scheme.onBackground) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                // 左上角一点主题色的光: 与引导页那种纯底色区分开, 一眼看出是「新版本」这件事
-                .drawBehind {
-                    drawRect(
-                        Brush.radialGradient(
-                            listOf(glow, Color.Transparent),
-                            center = Offset.Zero,
-                            radius = size.maxDimension * GLOW_RADIUS_FRACTION,
-                        ),
-                    )
-                }
-                .tvFocusNavSignal(focus)
-                // 焦点只有那一个按钮: 上下键拿来翻右栏, 左右键吞掉
-                .onPreviewKeyEvent { event ->
-                    val direction = when (event.key) {
-                        Key.DirectionDown -> 1
-                        Key.DirectionUp -> -1
-                        Key.DirectionLeft, Key.DirectionRight -> 0
-                        else -> return@onPreviewKeyEvent false
-                    }
-                    if (direction != 0 && event.type == KeyEventType.KeyDown) {
-                        scope.launch { scroll.animateScrollBy(direction * scrollStep) }
-                    }
-                    true
-                }
-                .padding(horizontal = PAGE_HORIZONTAL_PADDING, vertical = PAGE_VERTICAL_PADDING),
-        ) {
-            Column(Modifier.width(SIDE_WIDTH).fillMaxHeight()) {
-                // 左栏放不下图标又放交流群的码: 有码时不画图标
-                if (!ChatGroups.isConfigured) {
-                    Image(
-                        painterResource(Res.drawable.app_icon),
-                        contentDescription = null,
-                        Modifier.size(ICON_SIZE).clip(RoundedCornerShape(ICON_CORNER)),
-                    )
-                    Spacer(Modifier.height(24.dp))
-                }
-                Text(overline, style = MaterialTheme.typography.titleMedium, color = scheme.primary)
-                Spacer(Modifier.height(6.dp))
-                Text(title, style = MaterialTheme.typography.headlineLarge)
-                if (description != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(description, style = MaterialTheme.typography.bodyLarge, color = secondaryColor())
-                }
-                Spacer(Modifier.weight(1f))
-                if (footnote != null) {
-                    Text(footnote, style = MaterialTheme.typography.bodyMedium, color = secondaryColor())
-                    Spacer(Modifier.height(16.dp))
-                }
-                if (ChatGroups.isConfigured) {
-                    ChatGroupQrCodes()
-                    Spacer(Modifier.height(16.dp))
-                }
-                TvHeroButton(
-                    buttonText,
-                    buttonIcon,
-                    filled = true,
-                    onClick = onClose,
-                    onFocused = {},
-                    modifier = Modifier.tvFocusAnchor(focus, WhatsNewFocus.Close),
+    Row(
+        Modifier
+            .fillMaxSize()
+            // 左上角一点主题色的光: 与引导页那种纯底色区分开, 一眼看出是「新版本」这件事
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(glow, Color.Transparent),
+                        center = Offset.Zero,
+                        radius = size.maxDimension * GLOW_RADIUS_FRACTION,
+                    ),
                 )
-                // 提示位一直占着: 右栏量出来能翻时才出字, 按钮不跟着上下跳
-                Box(Modifier.height(HINT_HEIGHT), contentAlignment = Alignment.BottomStart) {
-                    if (scroll.maxValue > 0) {
-                        Text(stringResource(Lang.tv_whats_new_scroll_hint), style = MaterialTheme.typography.labelLarge, color = secondaryColor())
-                    }
+            }
+            .tvFocusNavSignal(focus)
+            // 焦点只有那一个按钮: 上下键拿来翻右栏, 左右键吞掉
+            .onPreviewKeyEvent { event ->
+                val direction = when (event.key) {
+                    Key.DirectionDown -> 1
+                    Key.DirectionUp -> -1
+                    Key.DirectionLeft, Key.DirectionRight -> 0
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (direction != 0 && event.type == KeyEventType.KeyDown) {
+                    scope.launch { scroll.animateScrollBy(direction * scrollStep) }
+                }
+                true
+            }
+            .padding(horizontal = PAGE_HORIZONTAL_PADDING, vertical = PAGE_VERTICAL_PADDING),
+    ) {
+        Column(Modifier.width(SIDE_WIDTH).fillMaxHeight()) {
+            // 左栏放不下图标又放交流群的码: 有码时不画图标
+            if (!ChatGroups.isConfigured) {
+                Image(
+                    painterResource(Res.drawable.app_icon),
+                    contentDescription = null,
+                    Modifier.size(ICON_SIZE).clip(RoundedCornerShape(ICON_CORNER)),
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+            Text(overline, style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+            Spacer(Modifier.height(6.dp))
+            Text(title, style = MaterialTheme.typography.headlineLarge)
+            if (description != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(description, style = MaterialTheme.typography.bodyLarge, color = secondaryColor())
+            }
+            Spacer(Modifier.weight(1f))
+            if (footnote != null) {
+                Text(footnote, style = MaterialTheme.typography.bodyMedium, color = secondaryColor())
+                Spacer(Modifier.height(16.dp))
+            }
+            if (ChatGroups.isConfigured) {
+                ChatGroupQrCodes()
+                Spacer(Modifier.height(16.dp))
+            }
+            TvHeroButton(
+                buttonText,
+                buttonIcon,
+                filled = true,
+                onClick = onClose,
+                onFocused = {},
+                modifier = Modifier.tvFocusAnchor(focus, WhatsNewFocus.Close),
+            )
+            // 提示位一直占着: 右栏量出来能翻时才出字, 按钮不跟着上下跳
+            Box(Modifier.height(HINT_HEIGHT), contentAlignment = Alignment.BottomStart) {
+                if (scroll.maxValue > 0) {
+                    Text(stringResource(Lang.tv_whats_new_scroll_hint), style = MaterialTheme.typography.labelLarge, color = secondaryColor())
                 }
             }
-            Spacer(Modifier.width(COLUMN_GAP))
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = LIST_EDGE_PADDING),
-                    verticalArrangement = Arrangement.spacedBy(ITEM_GAP),
-                    content = list,
+        }
+        Spacer(Modifier.width(COLUMN_GAP))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = LIST_EDGE_PADDING),
+                verticalArrangement = Arrangement.spacedBy(ITEM_GAP),
+                content = list,
+            )
+            if (scroll.canScrollBackward) {
+                Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(FADE_HEIGHT)
+                        .background(Brush.verticalGradient(listOf(background, Color.Transparent))),
                 )
-                if (scroll.canScrollBackward) {
-                    Box(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(FADE_HEIGHT)
-                            .background(Brush.verticalGradient(listOf(background, Color.Transparent))),
-                    )
-                }
-                if (scroll.canScrollForward) {
-                    Box(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FADE_HEIGHT)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, background))),
-                    )
-                }
+            }
+            if (scroll.canScrollForward) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FADE_HEIGHT)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, background))),
+                )
             }
         }
     }
     focus.InitialFocus(WhatsNewFocus.Close)
+}
+
+/**
+ * 手机 (窄屏, 见 isTouchPhone) 上的这一页: 左右两栏排不下 (左栏 300dp 一放, 右边的新功能就没地方了), 改成一列从上往下 ——
+ * 版本与标题、说明、逐条的新功能、底注、交流群的码、关闭; 整页手指滚动, 没有电视上「按上下键翻」那一句。
+ */
+@Composable
+private fun WhatsNewPhoneScaffold(
+    overline: String,
+    title: String,
+    description: String?,
+    footnote: String?,
+    buttonText: String,
+    buttonIcon: ImageVector,
+    onClose: () -> Unit,
+    list: @Composable ColumnScope.() -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val glow = scheme.primary.copy(alpha = GLOW_ALPHA)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(glow, Color.Transparent),
+                        center = Offset.Zero,
+                        radius = size.maxDimension * GLOW_RADIUS_FRACTION,
+                    ),
+                )
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = PHONE_HORIZONTAL_PADDING, vertical = PHONE_VERTICAL_PADDING),
+    ) {
+        Text(overline, style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+        Spacer(Modifier.height(6.dp))
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        if (description != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(description, style = MaterialTheme.typography.bodyLarge, color = secondaryColor())
+        }
+        Spacer(Modifier.height(PHONE_SECTION_GAP))
+        Column(verticalArrangement = Arrangement.spacedBy(ITEM_GAP), content = list)
+        Spacer(Modifier.height(PHONE_SECTION_GAP))
+        if (footnote != null) {
+            Text(footnote, style = MaterialTheme.typography.bodyMedium, color = secondaryColor())
+            Spacer(Modifier.height(16.dp))
+        }
+        if (ChatGroups.isConfigured) {
+            ChatGroupQrCodes()
+            Spacer(Modifier.height(24.dp))
+        }
+        TvHeroButton(buttonText, buttonIcon, filled = true, onClick = onClose, onFocused = {})
+    }
 }
 
 /**
@@ -452,10 +516,13 @@ private val DOT_SIZE = 8.dp
 private val DOT_TOP_PADDING = 10.dp
 private val HINT_HEIGHT = 28.dp
 private val LIST_EDGE_PADDING = 8.dp
+private val PHONE_HORIZONTAL_PADDING = 24.dp
+private val PHONE_VERTICAL_PADDING = 28.dp
+private val PHONE_SECTION_GAP = 28.dp
 private val FADE_HEIGHT = 40.dp
 
 /** 弹窗窗口的进场动画 (系统的淡入缩放) 大约这么长; 放完才撤下面的启动页. */
-private const val DIALOG_ENTER_MILLIS = 300L
+internal const val DIALOG_ENTER_MILLIS = 300L
 
 /** 交流群的码: 边长与四周留白, 两个并排放进左栏. */
 private val CHAT_QR_SIZE = 88.dp

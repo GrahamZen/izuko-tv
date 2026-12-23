@@ -31,7 +31,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 应用在后台被系统叫醒时跑的活 (iOS 的后台刷新, 见 application 的 IosBackgroundRefresh): 各处按名字登记一件 ([register]),
+ * 应用在后台被叫醒时跑的活 (iOS 的后台刷新 IosBackgroundRefresh; 安卓平板的闹钟 AndroidBackgroundRefresh): 各处按名字登记一件 ([register]),
  * 一次叫醒把登记的按 [Stage] 先后跑完 (同一段的同时跑), 整次限时. 每一次跑都记一行 ([runs], 存在 [install] 给的文件里),
  * 用来看系统多久叫一次、每件事成没成.
  *
@@ -62,7 +62,7 @@ object BackgroundRefresh {
     @Volatile
     private var logFile: SystemPath? = null
 
-    /** 向系统要叫醒的那一层 (iOS 的 IosBackgroundRefresh); 没有后台刷新的平台为 null. 调试接口用它改间隔、马上再要一次. */
+    /** 向系统要叫醒的那一层 (iOS 的 IosBackgroundRefresh, 安卓的 AndroidBackgroundRefresh); 没有后台刷新的平台为 null. 调试接口用它改间隔、马上再要一次. */
     interface Scheduler {
         /** 跑完之后最早过多久再叫 */
         val interval: Duration

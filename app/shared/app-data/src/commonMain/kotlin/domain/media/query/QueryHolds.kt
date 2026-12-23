@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -30,7 +31,8 @@ import kotlin.time.Duration.Companion.seconds
  * 全局挡: 这会儿哪些查询不发.
  * - 没网 ([networkAvailable]): 全停;
  * - 网盘登录过期 ([driveLoginExpired], 查询报出来的): 查这个网盘的都挡着; 网盘账号一有变动 ([driveAccountsChanged]) 就放开再试;
- * - 播放页在眼前 ([playingOnScreen]) 或内存低 ([lowMemory]): 停 [Urgency.Bulk], 别的照常.
+ * - 内存低 ([lowMemory]): 全停 (用户按的也停: 低内存的设备同时查很多源会被系统杀掉);
+ * - 播放页在眼前 ([playingOnScreen]): 停 [Urgency.Bulk], 别的照常.
  * 挡一放开、或等着的查询档提高了, 当场接着查 ([awaitRelease]). 内存低没有通知, 等着时每 [RECHECK] 看一次.
  * 源自己不让后台查询 (`no-background-query`) 不会自己放开, 不在这里挡, 查询中心当场给 [QueryState.NotAllowed].
  * 控制台可以模拟没网、播放中、内存低 ([simulate]), 上机测挡与放开.
@@ -63,8 +65,15 @@ class QueryHolds internal constructor(
         scope.launch { driveAccountsChanged.collect { expiredDrives.value = emptySet() } }
     }
 
-    /** 挡可能变了 (网络、播放、登录、模拟) */
-    private val changes: Flow<Unit> = combine(networkAvailable, playingOnScreen, expiredDrives, simulated) { _, _, _, _ -> }.drop(1)
+    /** 整机没网 (控制台模拟的也算): 下载监督这段不计没进度、不判问题 (E11) */
+    internal val offline: Flow<Boolean> =
+        combine(networkAvailable, simulated) { available, simulated -> !available || Simulated.Offline in simulated }.distinctUntilChanged()
+
+    /** 播放页在眼前 (控制台模拟的也算): 订阅这会儿不建要起网页内核的下载 */
+    internal val playing: Boolean get() = playingOnScreen.value || Simulated.Playing in simulated.value
+
+    /** 挡可能变了 (网络、播放、登录、模拟); 订阅协调器照它重算, 给界面的「暂停查找」跟着变 */
+    internal val changes: Flow<Unit> = combine(networkAvailable, playingOnScreen, expiredDrives, simulated) { _, _, _, _ -> }.drop(1)
 
     /**
      * [urgency] 的查询 (网盘的源给 [driveId]) 这会儿被什么挡着; 不挡为 null.
@@ -74,8 +83,8 @@ class QueryHolds internal constructor(
         return when {
             !networkAvailable.value || Simulated.Offline in simulated -> QueryHold.Offline
             driveId != null && driveId in expiredDrives.value -> QueryHold.DriveLogin(driveId)
+            Simulated.LowMemory in simulated || lowMemory() -> QueryHold.LowMemory
             urgency == Urgency.Bulk && (playingOnScreen.value || Simulated.Playing in simulated) -> QueryHold.Playing
-            urgency == Urgency.Bulk && (Simulated.LowMemory in simulated || lowMemory()) -> QueryHold.LowMemory
             else -> null
         }
     }

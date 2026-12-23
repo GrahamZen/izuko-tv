@@ -20,7 +20,6 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.compose.runtime.Immutable
@@ -32,10 +31,13 @@ import kotlinx.coroutines.CoroutineScope
 import me.him188.ani.app.ui.foundation.focus.TvScrollSpring
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_PAST_DIM_ALPHA
 import me.him188.ani.app.ui.foundation.tv.TV_BACKDROP_ASPECT_RATIO
-import me.him188.ani.app.ui.foundation.tv.TV_SCROLL_HIDDEN_TEXT_IN_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_SCROLL_STILL_FRAMES
 import me.him188.ani.app.ui.foundation.tv.TV_SCROLL_STILL_PX
 import me.him188.ani.app.ui.foundation.tv.TvBackdropTreatment
+import me.him188.ani.app.ui.foundation.tv.TvKeyRepeatGate
+import me.him188.ani.app.ui.foundation.tv.TvWallConfirm
+import me.him188.ani.app.ui.foundation.tv.tvWallConfirm
+import me.him188.ani.app.ui.foundation.tv.tvWallTapConfirmsWhileFocusing
 import me.him188.ani.app.ui.foundation.tv.TvWallTouchTap
 import me.him188.ani.app.ui.foundation.tv.tvWallTouchTap
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_SUMMARY_LINES
@@ -43,33 +45,8 @@ import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_SUMMARY_WIDTH_FRACTIO
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_TEXT_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_TITLE_WIDTH_FRACTION
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_WALL_SUMMARY_LINES
-import me.him188.ani.app.ui.foundation.tv.TvKeyRepeatGate
-import me.him188.ani.app.ui.foundation.tv.TvWallConfirm
-import me.him188.ani.app.ui.foundation.tv.tvWallConfirm
-import me.him188.ani.app.ui.foundation.tv.tvWallTapConfirmsWhileFocusing
-import me.him188.ani.utils.logging.info
-import me.him188.ani.utils.logging.logger
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/**
- * 行式海报墙作为别的页面里的一份内容 (追番页「追更」在网格页 [TvNativeGridPageView] 里, 与各分类的网格换着显示): hero (背景图、hero 文字、
- * 模糊背景、时间线、点开的对焦) 都是宿主页面的 [stage], 本视图只管列表与焦点, 跟着宿主的 hero 时间线挪停位、淡各行.
- */
-internal interface TvNativeRowWallGuest {
-    val stage: TvNativeHeroStage
-
-    /** 进 / 出 hero 态 (卡片墙上按确定、页面按返回): 宿主切, 切完调 [TvNativeRowWallView.onHostHeroChanged]. */
-    fun requestHeroActive(active: Boolean)
-
-    /** 宿主的模糊背景此刻是 [subjectId] 那部的、能变清晰 (hero 态里按确定先对焦再进详情页). */
-    fun wallMatches(subjectId: Int): Boolean
-
-    /** hero 态里聚焦卡上的上下键 / 确认键先给宿主挂的扩展 (见 TvNativeWallExtension); 接了返回 true. */
-    fun heroVerticalKey(down: Boolean): Boolean
-
-    fun heroConfirm(): Boolean
-}
 
 /**
  * 行式海报墙: 组标题 + 横滑行 ([TvNativeExploreList]), 卡片的 hero 态 (背景图 < hero 文字 < 卡片列表, 见 [TvNativeHeroStage]; 列表压在
@@ -85,45 +62,20 @@ internal interface TvNativeRowWallGuest {
  * 本类自己只有卡片的 hero: 不在 hero 态时背景图与文字不画.
  *
  * 页面自己的原生视图经扩展挂上来 ([addExtension], 见 [TvNativeWallExtension]), 不用写子类.
- *
- * 宾客模式 ([TvNativeRowWallGuest], 只给网格页用): 不建自己的 hero 舞台、不画背景图与文字, 用宿主的舞台 —— 进出 hero 态由宿主切
- * ([onHostHeroChanged]), 逐帧联动由宿主推 ([onHostHeroFrame]), 点开对焦到位由宿主转过来 ([onHostWallOpened]); 按键先经宿主
- * (聚焦提示、点开途中吞键). 换标签时与网格一起水平滑, hero 态跨标签留着, 同网格之间换标签.
  */
 @SuppressLint("ViewConstructor")
-open class TvNativeRowWallView private constructor(
+open class TvNativeRowWallView(
     context: Context,
     protected val sketch: Sketch,
     protected val scope: CoroutineScope,
     style: TvNativeWallStyle,
     metrics: TvNativeExploreMetrics,
-    heroTextStyle: TvNativeHeroTextStyle?,
+    heroTextStyle: TvNativeHeroTextStyle,
     headerStyle: TvNativeTextStyle,
-    private val guest: TvNativeRowWallGuest?,
-) : FrameLayout(context), TvNativeAmbientAnimations, TvNativeWallOpenable, TvNativeWallHost, TvRowWallSurface {
-    constructor(
-        context: Context,
-        sketch: Sketch,
-        scope: CoroutineScope,
-        style: TvNativeWallStyle,
-        metrics: TvNativeExploreMetrics,
-        heroTextStyle: TvNativeHeroTextStyle,
-        headerStyle: TvNativeTextStyle,
-    ) : this(context, sketch, scope, style, metrics, heroTextStyle, headerStyle, null)
-
-    /** 宾客模式 (见类说明): hero 用宿主页面的舞台. */
-    internal constructor(
-        context: Context,
-        sketch: Sketch,
-        scope: CoroutineScope,
-        style: TvNativeWallStyle,
-        metrics: TvNativeExploreMetrics,
-        headerStyle: TvNativeTextStyle,
-        guest: TvNativeRowWallGuest,
-    ) : this(context, sketch, scope, style, metrics, null, headerStyle, guest)
+) : FrameLayout(context), TvNativeAmbientAnimations, TvNativeWallOpenable, TvNativeWallHost {
 
     /** 事件; 探索页由 [TvNativeExploreView.listener] 给. */
-    override var rowListener: TvNativeRowWallListener? = null
+    var rowListener: TvNativeRowWallListener? = null
 
     var style: TvNativeWallStyle = style
         private set
@@ -138,8 +90,8 @@ open class TvNativeRowWallView private constructor(
             list.scroll.animated = value
         }
 
-    /** hero 舞台 (背景图、hero 文字、整屏模糊背景、hero 时间线、点开的对焦, 见 [TvNativeHeroStage]); 宾客模式下是宿主的. */
-    internal val stage: TvNativeHeroStage = guest?.stage ?: TvNativeHeroStage(this, sketch, scope, checkNotNull(heroTextStyle), StageHost())
+    /** hero 舞台 (背景图、hero 文字、整屏模糊背景、hero 时间线、点开的对焦, 见 [TvNativeHeroStage]). */
+    internal val stage: TvNativeHeroStage = TvNativeHeroStage(this, sketch, scope, heroTextStyle, StageHost())
     protected val backdrop: TvNativeBackdropView get() = stage.backdrop
     protected val timeline: TvNativeHeroTimeline get() = stage.timeline
     internal val wallFocus: TvNativeWallFocus get() = stage.wallFocus
@@ -163,7 +115,7 @@ open class TvNativeRowWallView private constructor(
      * 有 hero 态: 卡片上按确定先切到 hero 态, hero 态里按确定才进详情页. false = 没有 hero 态, 卡片上按确定直接交给页面
      * ([TvNativeRowWallListener.onCardClick], 页面按设置播放或进详情页). 停在 hero 态时关掉: 当场回卡片墙.
      */
-    override var heroEnabled: Boolean = true
+    var heroEnabled: Boolean = true
         set(value) {
             if (field == value) return
             field = value
@@ -212,11 +164,11 @@ open class TvNativeRowWallView private constructor(
 
     /**
      * 平板版 hero 的摆法 (宿主在触屏设备上给; 几何见 TvPadHeroGeometry): 背景图高度铺满 hero 区、贴右上角,
-     * 文字贴 hero 区左下往上长 (简介压成一段、限行数), 宽度按页面宽的比例. 宾客模式下 hero 归宿主, 这里不管.
+     * 文字贴 hero 区左下往上长 (简介压成一段、限行数), 宽度按页面宽的比例.
      */
     var padHero: Boolean = false
         set(value) {
-            if (field == value || guest != null) return
+            if (field == value) return
             field = value
             heroText.padLayout = value
             applyPadText(card = true)
@@ -258,14 +210,6 @@ open class TvNativeRowWallView private constructor(
 
     protected fun dpPx(dp: Dp): Int = (dp.value * resources.displayMetrics.density).roundToInt()
 
-    /** hero 态里组标题跟着上面几行淡没 (聚焦行的也藏, 同网格页的 hero 态只剩一排卡); false = 聚焦行的组标题留着 (探索页). */
-    override var hideHeadersInHero: Boolean = false
-        set(value) {
-            if (field == value) return
-            field = value
-            applyItemFades()
-        }
-
     /**
      * hero 态里聚焦行下面的项也淡没 (跟着上面几行同一段进度), 屏上只剩聚焦那一行: 页面在它下面放自己的内容时开. false = 下面的行照常显示.
      */
@@ -280,12 +224,11 @@ open class TvNativeRowWallView private constructor(
      * 触屏设备 (平板装了 TV 包) 才为 true, 宿主按 LocalTvTouchInputEnabled 给; 电视上恒 false. 手指点卡片照触屏的规矩 (见 [touchMode]);
      * hero 态里点卡片之间的空白处退回卡片墙、点 hero 区打开聚焦那张 (见 [TvNativeHeroBlankTap]); 顶部区域另有的触摸处理见 [onTouchInputChanged].
      */
-    override var touchInput: Boolean = false
+    var touchInput: Boolean = false
         set(value) {
             if (field == value) return
             field = value
-            // 宾客模式下由宿主装 (点在整页的空白处)
-            heroBlankTap = if (value && guest == null) {
+            heroBlankTap = if (value) {
                 TvNativeHeroBlankTap(this, { timeline.active && !wallFocus.opening }, ::heroAreaBottomInWindow, ::openFocusedCard) {
                     setHeroActive(false)
                 }
@@ -380,14 +323,9 @@ open class TvNativeRowWallView private constructor(
 
     /**
      * 原地退回卡片墙 (按触屏的规矩走时): hero 背景与文字照常淡出, 列表不滚回卡片墙的停位, 只把 hero 态开头几行的整片下推撤掉.
-     * 宾客模式下交给宿主 (宿主同样停在原地).
      */
     private fun exitHeroInPlace() {
         if (!timeline.active) return
-        guest?.let {
-            it.requestHeroActive(false)
-            return
-        }
         if (exitHeroToTop(scrollToTop = !touchParkingByDrag)) {
             applyTouchLook()
             return
@@ -438,6 +376,30 @@ open class TvNativeRowWallView private constructor(
         list.rowAt(list.indexOfKey(rowKey))?.let { list.rowLeftIndex[rowKey] = it.leftIndex() }
         holdCardAtColumn(rowKey, focusedColumn)
         resolvePending(scrollIfMissing = true)
+    }
+
+    private val windowXY = IntArray(2)
+
+    /** 行高里含底下的行距, 卡片块是上面那一截. */
+    private fun TvNativeRowView.cardCenterYInWindow(): Int {
+        getLocationInWindow(windowXY)
+        return windowXY[1] + (height - metrics.rowGapPx) / 2
+    }
+
+    /** 已排出来的行里, 卡片块中线离 [windowY] (窗口坐标) 最近的那一行; 一行都没排出来时 null. */
+    private fun rowNearest(windowY: Int): String? {
+        var best: String? = null
+        var bestDistance = Int.MAX_VALUE
+        for (i in 0 until list.childCount) {
+            val row = list.getChildAt(i) as? TvNativeRowView ?: continue
+            val key = row.tag as? String ?: continue
+            val distance = abs(row.cardCenterYInWindow() - windowY)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                best = key
+            }
+        }
+        return best
     }
 
     /** 换了输入方式 (见 [lastInputTouch]): 子类跟着换 (探索页平板版画法在触屏上只留「新番时间表」). */
@@ -513,7 +475,7 @@ open class TvNativeRowWallView private constructor(
     private val scrollTracker = TvNativeScrollTracker { rowListener?.onScrollingChanged(it) }
 
     override fun setAmbientAnimationsPaused(paused: Boolean) {
-        if (guest == null) heroText.marqueePaused = paused
+        heroText.marqueePaused = paused
     }
 
     // ---- 焦点簿记 ----
@@ -563,28 +525,8 @@ open class TvNativeRowWallView private constructor(
     /** 换成了新的一批、焦点还在上面的行: 焦点到了别的行时回到第一张 (见 [restartRows]). */
     private val restartWhenLeft = HashSet<String>()
 
-    /**
-     * 下一次从页面外进来 ([onRequestFocusInDescendants]) 落在纵向离这个高度 (窗口坐标) 最近的那一行、屏上最右边那张, 不回上次那张 (见 [enterNearRow]);
-     * null = 回上次那张. 用一次就复位.
-     */
-    private var enterNearY: Int? = null
-
-    /** [enterNearY] 那一发来的时候还一行都没排出来: 排出来再送 (见 [onLayout]). */
-    private var enterNearDeferred = false
-
     /** [restore] 恢复在 hero 态: 停位按聚焦行的 hero 停位重新对 (见 [applyRestoredScroll]). */
     private var restoreHeroStop = false
-
-    /** 宾客模式: 换过来跟上宿主 hero 态时一行都还没到 (见 [onHostHeroChanged]), 数据到了再对停位 (见 [setItems]). */
-    private var hostHeroStopDeferred = false
-
-    /** 下一次从页面外进来落在第几行 (见 [enterRow]); null = 不按行号. */
-    private var enterRowNumber: Int? = null
-
-    /** [enterNearRow] / [enterRow] 那一发是从左边过来的: 落那一行屏上最左边那张 (否则最右边那张). */
-    private var enterFromLeft = false
-
-    private val windowXY = IntArray(2)
 
     // ---- hero ----
     /** 聚焦卡这一路的 hero 内容 (页面给). */
@@ -615,7 +557,7 @@ open class TvNativeRowWallView private constructor(
         }
 
     /** 焦点不在那一组时组标题的不透明度 (焦点所在那一组的标题全亮, 见 [applyHeaderEmphasis]); 1 = 都不淡. */
-    override var headerIdleAlpha: Float
+    var headerIdleAlpha: Float
         get() = list.headerIdleAlpha
         set(value) {
             list.headerIdleAlpha = value
@@ -650,7 +592,12 @@ open class TvNativeRowWallView private constructor(
             rowListener?.onWallOpeningChanged(opening)
         }
 
-        override fun onOpened(index: Int) = onHostWallOpened(index)
+        // 点开对焦到位: 交给页面进详情页
+        override fun onOpened(index: Int) {
+            val rowKey = wallOpenRow ?: return
+            rowListener?.onWallOpened()
+            onWallOpenedAt(rowKey, index)
+        }
     }
 
     private val extensions = TvNativeWallExtensions(this, this)
@@ -660,14 +607,11 @@ open class TvNativeRowWallView private constructor(
         clipToPadding = false
         descendantFocusability = FOCUS_AFTER_DESCENDANTS
         isFocusable = false
-        // 宾客模式下背景图与 hero 文字是宿主的, 画在宿主里
-        if (guest == null) {
-            background = heroFloor
-            addView(backdrop)
-            heroBox.addView(heroText)
-            addView(heroBox)
-            heroText.summaryWidthPx = metrics.cardSummaryWidthPx
-        }
+        background = heroFloor
+        addView(backdrop)
+        heroBox.addView(heroText)
+        addView(heroBox)
+        heroText.summaryWidthPx = metrics.cardSummaryWidthPx
         addView(list)
         list.cardListener = { rowKey -> RowListener(rowKey) }
         list.onBindCard = { rowKey, index -> rowListener?.onBindCard(rowKey, pageIndex(rowKey, index)) }
@@ -698,88 +642,22 @@ open class TvNativeRowWallView private constructor(
     // 页面给的数据
     // ------------------------------------------------------------------
 
-    fun update(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics, heroTextStyle: TvNativeHeroTextStyle) {
+    /** [wideStyle] = 横版行的卡片样式 (见 [TvNativeExploreItem.Row.wide]), 没有横版行时 null. */
+    fun update(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics, heroTextStyle: TvNativeHeroTextStyle, wideStyle: TvNativeWallStyle? = null) {
         heroText.style = heroTextStyle
         if (!showsCardSummaryOverridden()) heroText.summaryWidthPx = metrics.cardSummaryWidthPx
-        updateContent(style, metrics)
-    }
-
-    /** 换卡片样式与几何 (宾客模式下 hero 文字的样式归宿主, 只调这个). */
-    internal fun updateContent(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics) {
         val changed = this.metrics != metrics
         this.style = style
         this.metrics = metrics
-        list.update(style, metrics)
+        list.update(style, metrics, wideStyle)
         if (changed) requestLayout()
         applyFrame()
-    }
-
-    /** 换内容滑动途中藏起来的卡 (见 [beginLane]) 与它们的淡出 / 淡回. */
-    private val laneHidden = ArrayList<TvNativeCardView>()
-    private var laneFade: ValueAnimator? = null
-
-    /**
-     * 宿主换内容时整片平移这一份 (宾客模式, 见 TvNativeGridPageView.slideIn): 途中只在自己那一屏宽 ([laneWidth]) 里画, 屏外预排的卡
-     * 不进旁边那份. 滑动途中扫过屏幕的是 [edge] 那条边 (+1 右边: 往左滑出去 / 从左边滑进来; −1 左边: 反过来), 跨出这条边的卡
-     * (停着时被屏幕边切掉一截的那张, 以及屏外预排的) 当场淡出, 边上没有被切开的卡; 停稳后 [endLane] 再淡回来.
-     * 另一条边途中一直在屏幕外, 跨着它的卡照常画 (从右边滑进来时屏幕右缘那张不用藏).
-     */
-    internal fun beginLane(laneWidth: Int, edge: Int) {
-        clipBounds = Rect(0, Short.MIN_VALUE.toInt(), laneWidth, Short.MAX_VALUE.toInt())
-        laneFade?.cancel()
-        val crossing = ArrayList<TvNativeCardView>()
-        val rect = Rect()
-        forEachCard(list) { card ->
-            rect.set(0, 0, card.width, card.height)
-            offsetDescendantRectToMyCoords(card, rect)
-            if (if (edge > 0) rect.right > laneWidth else rect.left < 0) crossing += card
-        }
-        // 上一轮淡回途中又换了: 这一轮不跨出的照常显示
-        laneHidden.forEach { if (it !in crossing) it.transitionAlpha = 1f }
-        laneHidden.clear()
-        laneHidden += crossing
-        fadeLaneHidden(to = 0f, millis = TV_NATIVE_LANE_CARD_OUT_MILLIS)
-    }
-
-    /** 滑动停下: 撤掉裁剪, 藏起来的卡 [fadeIn] 时淡回来, 否则 (换走收起了) 当场复原. */
-    internal fun endLane(fadeIn: Boolean) {
-        clipBounds = null
-        laneFade?.cancel()
-        if (fadeIn) {
-            fadeLaneHidden(to = 1f, millis = TV_SCROLL_HIDDEN_TEXT_IN_MILLIS.toLong())
-        } else {
-            laneHidden.forEach { it.transitionAlpha = 1f }
-            laneHidden.clear()
-        }
-    }
-
-    private fun fadeLaneHidden(to: Float, millis: Long) {
-        val cards = laneHidden.toList()
-        if (cards.isEmpty()) return
-        val from = FloatArray(cards.size) { cards[it].transitionAlpha }
-        laneFade = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (transitions) millis else 0L
-            addUpdateListener {
-                val f = it.animatedValue as Float
-                cards.forEachIndexed { i, card -> card.transitionAlpha = from[i] + (to - from[i]) * f }
-            }
-            start()
-        }
-    }
-
-    private fun forEachCard(group: ViewGroup, action: (TvNativeCardView) -> Unit) {
-        for (i in 0 until group.childCount) {
-            when (val child = group.getChildAt(i)) {
-                is TvNativeCardView -> action(child)
-                is ViewGroup -> forEachCard(child, action)
-            }
-        }
     }
 
     /** 简介宽度由子类按两路内容切换 (见 [TvNativeExploreView]); 本类恒用聚焦卡那一档. */
     protected open fun showsCardSummaryOverridden(): Boolean = false
 
-    override fun setItems(items: List<TvNativeExploreItem>) {
+    fun setItems(items: List<TvNativeExploreItem>) {
         val oldItems = list.items
         val structural = items.size != oldItems.size || items.indices.any { items[it].key != oldItems[it].key }
         // 持焦的那张卡在换数据前是哪一行、哪一部 (见 followFocusAfterItemsChanged)
@@ -793,7 +671,6 @@ open class TvNativeRowWallView private constructor(
         } else if (structural) {
             realignFocusedRow()
         }
-        if (hostHeroStopDeferred && firstRowKey() != null) onHostHeroChanged(animated = false)
         if (focusedRow != null) followFocusAfterItemsChanged(oldItems, focusedRow, focusedSubject)
         // 等的落点行到了
         post { resolvePending(scrollIfMissing = true) }
@@ -837,12 +714,11 @@ open class TvNativeRowWallView private constructor(
     fun restartRows(rows: (String) -> Boolean) {
         list.rowLeftIndex.keys.removeAll(rows)
         rowFocusedIndex.keys.removeAll(rows)
-        val columns = metrics.columns.coerceAtLeast(1)
         for (i in 0 until list.childCount) {
             val row = list.getChildAt(i) as? TvNativeRowView ?: continue
             val key = row.tag as? String ?: continue
             if (!rows(key)) continue
-            if (row.hasFocus()) restartWhenLeft += key else row.jumpToCard(0, columns) {}
+            if (row.hasFocus()) restartWhenLeft += key else row.jumpToCard(0, list.columnsOfRow(key)) {}
             row.alpha = 0f
             row.animate().alpha(1f).setDuration(TV_NATIVE_ROW_RESTART_FADE_MILLIS).withLayer().start()
         }
@@ -851,12 +727,11 @@ open class TvNativeRowWallView private constructor(
     /** 焦点到了 [focusedRow]: [restartWhenLeft] 里别的行回到第一张; 焦点落回的那一行由焦点定它停在哪. */
     private fun restartRowsLeftBehind(focusedRow: String) {
         restartWhenLeft.remove(focusedRow)
-        val columns = metrics.columns.coerceAtLeast(1)
         for (key in restartWhenLeft) {
             list.rowLeftIndex.remove(key)
             rowFocusedIndex.remove(key)
             val item = list.indexOfKey(key)
-            (if (item >= 0) list.rowAt(item) else null)?.jumpToCard(0, columns) {}
+            (if (item >= 0) list.rowAt(item) else null)?.jumpToCard(0, list.columnsOfRow(key)) {}
         }
         restartWhenLeft.clear()
     }
@@ -873,17 +748,17 @@ open class TvNativeRowWallView private constructor(
     }
 
     /**
-     * 进页恢复: 列表停位、各行行首与上次停的那张、焦点簿记、hero 态 (直接到位, 不走过渡; 宾客模式下按宿主此刻的, 不看 [heroActive]).
+     * 进页恢复: 列表停位、各行行首与上次停的那张、焦点簿记、hero 态 (直接到位, 不走过渡).
      * [holdLook] = 返回本页时焦点要回那一张: 从排出来的第一帧起按住它的聚焦态 (焦点回标签行等别处时不按住).
      */
-    override fun restore(
+    fun restore(
         scrollPx: Int,
         rowLeftIndex: Map<String, Int>,
         rowFocusedIndex: Map<String, Int>,
         focusedRowKey: String?,
         focusedCardIndex: Int,
-        heroActive: Boolean,
-        holdLook: Boolean,
+        heroActive: Boolean = false,
+        holdLook: Boolean = true,
     ) {
         list.rowLeftIndex.putAll(rowLeftIndex)
         this.rowFocusedIndex.putAll(rowFocusedIndex)
@@ -895,143 +770,46 @@ open class TvNativeRowWallView private constructor(
         if (holdLook && focusedRowKey != null) {
             list.heldFocus = focusedRowKey to rememberedIndex(focusedRowKey, list.rowLeftIndex[focusedRowKey] ?: 0)
         }
-        // 宾客模式下 hero 态是宿主的: 按它此刻的
-        if (heroActive && guest == null) {
+        if (heroActive) {
             timeline.setActive(true, animated = false)
             if (!fixedAnchor) TvNativeFocusCues.setSpotlight(this, on = true, animated = false)
         }
         // 列表停位等数据到了再定 (空列表定不了位)
-        restoreHeroStop = if (guest != null) timeline.active else heroActive
+        restoreHeroStop = heroActive
         if (list.items.isNotEmpty()) applyRestoredScroll(scrollPx) else pendingScrollPx = scrollPx
         applyFrame()
     }
 
     /**
-     * 恢复的停位: 恢复在 hero 态时聚焦行对回它的 hero 停位、连同整片平移 ([shiftToStop]) —— 存下的停位是卡片墙上的 (从别的标签带着 hero 态过来),
-     * 整片平移也不在里面.
+     * 恢复的停位: 恢复在 hero 态时聚焦行对回它的 hero 停位、连同整片平移 ([shiftToStop]) —— 存下的停位里没有整片平移那一截.
      */
     private fun applyRestoredScroll(px: Int) {
         list.jumpTo(px)
         if (!restoreHeroStop) return
         restoreHeroStop = false
-        // 没聚焦过按第一行停 (同 onHostHeroChanged)
+        // 没聚焦过按第一行停 (同网格)
         val item = (focusedRowKey ?: firstRowKey())?.let { list.indexOfKey(it) } ?: -1
         if (item < 0) return
         list.jumpTo(stopFor(item))
         shiftToStop(item, pace = null)
     }
 
-    override val scrolledPx: Int get() = list.scrolledPx()
+    val scrolledPx: Int get() = list.scrolledPx()
+
+    /** 见 [TvNativeExploreList.scrolledPxIn]. */
+    fun scrolledPxIn(target: TvNativeExploreMetrics): Int? = list.scrolledPxIn(target)
+
     /** 各行的行首 (页面跨导航保存); 触屏上连同屏上手指拖过的行此刻停在哪 (见 TvNativeExploreList.syncBoundRowLeftIndex). */
-    override val rowLeftIndex: Map<String, Int>
+    val rowLeftIndex: Map<String, Int>
         get() {
             list.syncBoundRowLeftIndex()
             return list.rowLeftIndex
         }
-    override val rowFocusedIndexMap: Map<String, Int> get() = rowFocusedIndex
+    val rowFocusedIndexMap: Map<String, Int> get() = rowFocusedIndex
     override val heroActive: Boolean get() = timeline.active
 
     /** 程序化落点还挂着 (目标没排出来 / 远跳途中). */
     val focusPending: Boolean get() = pendingRow != null || farJumpRow != null
-
-    // ------------------------------------------------------------------
-    // 跨页就近接住 (从别的版式的页面换过来, 按屏上的高度找行)
-    // ------------------------------------------------------------------
-
-    /**
-     * 下一次从页面外进来落在纵向离 [windowY] (窗口坐标) 最近的那一行、屏上最右边那张 ([fromLeft]: 最左边那张): 从旁边标签的网格行缘过来,
-     * 就近接住 (同网格之间换标签「行首按左 → 左边那份同一行的行末」, 行末按右对称; 一组一行与网格的行号对不上, 按屏上的高度对). 用一次就复位.
-     */
-    override fun enterNearRow(windowY: Int, fromLeft: Boolean) {
-        enterNearY = windowY
-        enterRowNumber = null
-        enterFromLeft = fromLeft
-    }
-
-    /**
-     * 下一次从页面外进来落在第 [number] 行 (从 0 数, 只数行不数组标题; 超出落最后一行)、屏上最右边那张 ([fromLeft]: 最左边那张): hero 态里
-     * 从旁边标签的网格行缘过来按行号对 (同网格之间换标签; hero 态里各行都停在 hero 线上, 屏上高度对不出行). 列表当场跳到那一行的停位,
-     * 不滚过去. 用一次就复位.
-     */
-    override fun enterRow(number: Int, fromLeft: Boolean) {
-        enterRowNumber = number
-        enterNearY = null
-        enterNearDeferred = false
-        enterFromLeft = fromLeft
-    }
-
-    /** 聚焦那一行是第几行 (从 0 数, 只数行不数组标题, 同 [enterRow]); 没有聚焦行时 null. */
-    override fun focusedRowNumber(): Int? {
-        val item = focusedRowKey?.let { list.indexOfKey(it) }?.takeIf { it >= 0 } ?: return null
-        return list.items.subList(0, item).count { it is TvNativeExploreItem.Row }
-    }
-
-    /** 按 [enterRowNumber] 落点. 一行都没有时返回 false (记着, 交给别的落点). */
-    private fun enterRowNow(): Boolean {
-        val number = enterRowNumber ?: return false
-        val rows = list.items.indices.filter { list.items[it] is TvNativeExploreItem.Row }
-        val item = rows.getOrNull(number.coerceIn(0, (rows.size - 1).coerceAtLeast(0))) ?: return false
-        enterRowNumber = null
-        holdCardAtColumn(list.items[item].key, if (enterFromLeft) 0 else metrics.columns.coerceAtLeast(1) - 1)
-        list.jumpTo(stopFor(item))
-        shiftToStop(item, pace = null)
-        // 列表按新位置排完才有那一行: 布局 / 挪动时 onListMoved 会再试, 这里补一次
-        list.post { resolvePending(scrollIfMissing = false) }
-        return true
-    }
-
-    /** 聚焦那张卡的中线在窗口里的纵坐标 (换到别的标签时就近找行用); 焦点不在卡片区时 null. */
-    override fun focusedCardCenterYInWindow(): Int? {
-        if (!cardAreaHasFocus) return null
-        val card = findFocus()?.takeIf { it !== this } ?: return null
-        card.getLocationInWindow(windowXY)
-        return windowXY[1] + card.height / 2
-    }
-
-    /** [rowKey] 那一行卡片块的中线此刻在窗口里的纵坐标; 那一行没排出来时 null. */
-    fun rowCenterYInWindow(rowKey: String): Int? {
-        val item = list.indexOfKey(rowKey)
-        val row = (if (item >= 0) list.rowAt(item) else null) ?: return null
-        return row.cardCenterYInWindow()
-    }
-
-    /** 行高里含底下的行距, 卡片块是上面那一截. */
-    private fun TvNativeRowView.cardCenterYInWindow(): Int {
-        getLocationInWindow(windowXY)
-        return windowXY[1] + (height - metrics.rowGapPx) / 2
-    }
-
-    /** 已排出来的行里, 卡片块中线离 [windowY] (窗口坐标) 最近的那一行; 一行都没排出来时 null. */
-    private fun rowNearest(windowY: Int): String? {
-        var best: String? = null
-        var bestDistance = Int.MAX_VALUE
-        for (i in 0 until list.childCount) {
-            val row = list.getChildAt(i) as? TvNativeRowView ?: continue
-            val key = row.tag as? String ?: continue
-            val distance = abs(row.cardCenterYInWindow() - windowY)
-            if (distance < bestDistance) {
-                bestDistance = distance
-                best = key
-            }
-        }
-        return best
-    }
-
-    /** 按 [enterNearY] 落点: 最近那一行屏上最右边那张 (行短了落最后一张). 返回送没送出去 (还没排出来时记着, 排出来再送). */
-    private fun enterNearRowNow(): Boolean {
-        val y = enterNearY ?: return false
-        val rowKey = rowNearest(y)
-        if (rowKey == null) {
-            enterNearDeferred = list.items.any { it is TvNativeExploreItem.Row }
-            if (!enterNearDeferred) enterNearY = null
-            return enterNearDeferred
-        }
-        enterNearY = null
-        enterNearDeferred = false
-        holdCardAtColumn(rowKey, if (enterFromLeft) 0 else metrics.columns.coerceAtLeast(1) - 1)
-        resolvePending(scrollIfMissing = true)
-        return true
-    }
 
     // ------------------------------------------------------------------
     // 焦点命令 (页面发: 进页恢复 / 返回键分层 / 回到主界面)
@@ -1043,7 +821,7 @@ open class TvNativeRowWallView private constructor(
      * 按确认排队 (落地后点它), 到位再把焦点给目标. 目标卡已经排出来 (在屏上或刚出屏) 时不必远跳, 同按上下键当场送焦 (见 [targetLaidOut]);
      * 两行以内的远跳按逐格的 [TvScrollSpring.Step] 滚. 目标行还没排出来就记下, 排出来时再送.
      */
-    override fun focusCard(rowKey: String, index: Int, far: Boolean): Boolean {
+    fun focusCard(rowKey: String, index: Int, far: Boolean = false): Boolean {
         onFocusCardRequested()
         // 按触屏的规矩走时卡片墙上不送焦 (焦点不带着滚动): 停放
         if (touchMode && !timeline.active) {
@@ -1172,7 +950,7 @@ open class TvNativeRowWallView private constructor(
     }
 
     /** 远跳还在滚时又按了返回 (返回键回首卡的那一跳): 当场落到目标并送焦 (返回 true); 没在远跳返回 false. */
-    override fun landFarJump(): Boolean {
+    fun landFarJump(): Boolean {
         if (farJumpRow == null) return false
         landFarJumpNow()
         return true
@@ -1199,7 +977,7 @@ open class TvNativeRowWallView private constructor(
         pendingInstant = false
         setFocusEffectSuppressed(false)
         if (item < 0 || target < 0) return true
-        val columns = metrics.columns.coerceAtLeast(1)
+        val columns = list.columnsOfRow(rowKey)
         list.rowLeftIndex[rowKey] = if (fixedAnchor) target else tvStripLeftIndex(current, target, count, columns)
         rowFocusedIndex[rowKey] = target
         list.jumpTo(stopFor(item))
@@ -1248,7 +1026,7 @@ open class TvNativeRowWallView private constructor(
             // 远跳途中按了方向键 (见 landFarJumpNow): 一步挪过去, 这一趟布局完再送
             pendingInstant && row.childCount > 0 -> {
                 pendingSmooth = true
-                row.jumpToCard(target, metrics.columns.coerceAtLeast(1)) { if (pendingRow == rowKey) resolvePending(scrollIfMissing = false) }
+                row.jumpToCard(target, list.columnsOfRow(rowKey)) { if (pendingRow == rowKey) resolvePending(scrollIfMissing = false) }
             }
 
             // 行已排好、那张在屏外 (左右键连按超前): 平滑滚过去, 停下再送. 停下时还没排出来 (半路被停掉) 就重新来过, 不再干等;
@@ -1262,7 +1040,7 @@ open class TvNativeRowWallView private constructor(
                     }
                 }
                 if (!smooth) {
-                    row.jumpToCard(target, metrics.columns.coerceAtLeast(1)) { if (pendingRow == rowKey) resolvePending(scrollIfMissing = false) }
+                    row.jumpToCard(target, list.columnsOfRow(rowKey)) { if (pendingRow == rowKey) resolvePending(scrollIfMissing = false) }
                 }
             }
 
@@ -1350,10 +1128,6 @@ open class TvNativeRowWallView private constructor(
             touchPark()
             return
         }
-        guest?.let {
-            it.requestHeroActive(active)
-            return
-        }
         timeline.setActive(active, animated = true)
         applyTouchLook()
         if (!fixedAnchor) TvNativeFocusCues.setSpotlight(this, active, animated = true)
@@ -1363,63 +1137,10 @@ open class TvNativeRowWallView private constructor(
         updateStop(heroToggled = true)
     }
 
-    /** 整屏黑度 (不压黑时恒 0) 与分界线报给页面; 宾客模式下由宿主报. */
+    /** 整屏黑度 (不压黑时恒 0) 与分界线报给页面. */
     protected fun reportTone() {
-        if (guest == null) rowListener?.onToneChanged(stage.tone, splitY())
+        rowListener?.onToneChanged(stage.tone, splitY())
     }
-
-    /**
-     * 宾客模式: 宿主进出了 hero 态 (或换到本视图时对上它此刻的 hero 态). 停位换成 hero 线 / 视口正中: [animated] 走 Far, 否则当场到位
-     * (换标签滑进来、返回本页恢复).
-     */
-    internal fun onHostHeroChanged(animated: Boolean) {
-        applyTouchLook()
-        if (animated) {
-            // 按触屏的规矩走时退出 hero 态停在原地 (见 exitHeroInPlace)
-            if (touchMode && !timeline.active) shiftToStop(-1, TvScrollSpring.Far) else updateStop(heroToggled = true)
-        } else {
-            // hero 态里没聚焦过 (在标签行上换过来的) 按第一行停, 同网格: 不然停在列表顶, 第一行在 hero 线以上被淡没, 屏上只剩第二行
-            val rowKey = focusedRowKey ?: firstRowKey().takeIf { timeline.active }
-            val item = rowKey?.let { list.indexOfKey(it) } ?: -1
-            // 一行都还没到 (换过来时数据在路上): 到了再对
-            hostHeroStopDeferred = guest != null && timeline.active && item < 0 && firstRowKey() == null
-            if (guest != null) {
-                val what = when {
-                    hostHeroStopDeferred -> "还没有行, 数据到了再对"
-                    focusedRowKey != null -> "聚焦行 $rowKey (第 $item 项)"
-                    else -> "没聚焦过, 第一行 $rowKey (第 $item 项)"
-                }
-                logger.info { "[RowWallGuest] 跟上宿主 hero=${timeline.active}: $what" }
-            }
-            if (item >= 0) {
-                list.jumpTo(stopFor(item))
-                shiftToStop(item, pace = null)
-            }
-        }
-        applyFrame()
-    }
-
-    /** 宾客模式: 宿主的 hero 时间线 / 点开的淡化走了一帧. */
-    internal fun onHostHeroFrame() {
-        applyTouchLook()
-        flushTouchParkReport()
-        applyFrame()
-    }
-
-    /** 点开对焦到位: 交给页面进详情页 (宾客模式下由宿主转过来). */
-    internal fun onHostWallOpened(index: Int) {
-        val rowKey = wallOpenRow ?: return
-        rowListener?.onWallOpened()
-        onWallOpenedAt(rowKey, index)
-    }
-
-    /** 聚焦那张卡的条目 (宿主进 hero 态时核对页面给的内容是不是它的); 没有时 null. */
-    internal val focusedSubjectId: Int?
-        get() = focusedRowKey?.let { tvNativeRowCards(list.items, it)?.getOrNull(focusedCardIndex)?.subjectId }
-
-    /** 点开的那一行第 [index] 张的条目 (宿主换模糊背景时核对还能不能接着变清晰); 没在点开时 null. */
-    internal fun openingSubjectId(index: Int): Int? =
-        wallOpenRow?.let { tvNativeRowCards(list.items, it)?.getOrNull(index)?.subjectId }
 
     /** 顶部区域的分界线 (px, 从页面顶算; 探索页轮播的下缘随列表上移). 没有顶部区域时 0. */
     protected open fun splitY(): Float = 0f
@@ -1469,12 +1190,9 @@ open class TvNativeRowWallView private constructor(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && tvNativeIsWallInputKey(event.keyCode)) lastInputTouch = false
-        // 宾客模式下这两样宿主已经过了
-        if (guest == null) {
-            TvNativeFocusCues.onKey(this, event)
-            // hero 态的模糊背景: 点开途中吞掉方向键与确认键, 按下确认键当场解清晰图 (见 TvNativeWallFocus.handleKey)
-            if (wallFocus.handleKey(event)) return true
-        }
+        TvNativeFocusCues.onKey(this, event)
+        // hero 态的模糊背景: 点开途中吞掉方向键与确认键, 按下确认键当场解清晰图 (见 TvNativeWallFocus.handleKey)
+        if (wallFocus.handleKey(event)) return true
         // 远跳途中的确认键算作用在目标上 (同 Apple TV: 滚动途中的输入作用在目的地): 记下 (按下与抬起都吞掉), 落到目标时点它
         if (farJumpRow != null && tvNativeIsConfirmKey(event.keyCode)) {
             if (event.action == KeyEvent.ACTION_DOWN) farJumpConfirmQueued = true
@@ -1540,9 +1258,9 @@ open class TvNativeRowWallView private constructor(
         return true
     }
 
-    /** hero 态里聚焦卡上的上下键: 先给扩展 (本墙的, 宾客模式下还有宿主的), 再给页面. */
+    /** hero 态里聚焦卡上的上下键: 先给扩展, 再给页面. */
     private fun heroVerticalKey(down: Boolean): Boolean =
-        extensions.heroVerticalKey(down) || guest?.heroVerticalKey(down) == true || rowListener?.onHeroVerticalKey(down) == true
+        extensions.heroVerticalKey(down) || rowListener?.onHeroVerticalKey(down) == true
 
     /** 焦点在顶部区域 ([focused]) 时的方向键 ([code]); 接了返回 true. 本类没有顶部区域. */
     protected open fun handleTopAreaKey(focused: View?, code: Int): Boolean = false
@@ -1584,9 +1302,7 @@ open class TvNativeRowWallView private constructor(
     protected fun rowKeys(): List<String> = list.items.filterIsInstance<TvNativeExploreItem.Row>().map { it.key }
 
     /** 第一行的行键; 没有行时 null. */
-    override fun requestCardsFocus(): Boolean = requestFocus()
-
-    override fun firstRowKey(): String? = list.items.firstOrNull { it is TvNativeExploreItem.Row }?.key
+    fun firstRowKey(): String? = list.items.firstOrNull { it is TvNativeExploreItem.Row }?.key
 
     /** 上下键: 落到上一行 / 下一行屏上同一列那张; 首行按上交给 [onFirstRowUp]; 末行按下吞掉. 上一次的落点还在路上时从它接着算. */
     private fun navigateVertical(rowKey: String, direction: Int) {
@@ -1601,7 +1317,23 @@ open class TvNativeRowWallView private constructor(
         }
         val target = row + direction
         if (target !in keys.indices) return
-        focusCardAtColumn(keys[target], column)
+        focusCardAtColumn(keys[target], columnAcross(fromKey, keys[target], column))
+    }
+
+    /**
+     * [fromKey] 那一行屏上第 [column] 列, 换成 [toKey] 那一行屏上同一处的列: 横版行 (见 [TvNativeExploreItem.Row.wide]) 的卡比竖海报宽,
+     * 落在横向与这张重叠最多的那张, 一样多取靠左的 (横版第一张往下是竖海报第一张); 卡宽一样的照原列.
+     */
+    private fun columnAcross(fromKey: String, toKey: String, column: Int): Int {
+        val from = list.styleOfRow(fromKey)
+        val to = list.styleOfRow(toKey)
+        if (from.cardWidthPx == to.cardWidthPx) return column
+        val toStep = to.cardWidthPx + to.columnSpacingPx
+        val left = column * (from.cardWidthPx + from.columnSpacingPx)
+        val right = left + from.cardWidthPx
+        return (left / toStep..right / toStep).maxByOrNull { c ->
+            minOf(right, c * toStep + to.cardWidthPx) - maxOf(left, c * toStep)
+        } ?: column
     }
 
     /** 首行按上: 交给顶部区域 / 页面 (页面接了 = 焦点送走了, 挂着的落点作废). */
@@ -1638,8 +1370,6 @@ open class TvNativeRowWallView private constructor(
             resolvePending(scrollIfMissing = true)
             return findFocus() != null || pendingRow != null
         }
-        if (enterRowNumber != null && enterRowNow()) return true
-        if (enterNearY != null) return enterNearRowNow()
         // 从页面外进来 (标签行按下 / 侧边栏按右 / 返回本页): 回上次那张卡, 那一行没了或没进过交给 [focusEntry]
         val rowKey = focusedRowKey?.takeIf { list.indexOfKey(it) >= 0 }
         if (rowKey != null) {
@@ -1685,17 +1415,20 @@ open class TvNativeRowWallView private constructor(
         override fun onFocused(index: Int) = onCardFocused(rowKey, index)
 
         override fun onClick(index: Int) {
-            // 卡片墙上先切到 hero 态, hero 态里才进详情页 (这时有 hero 背景图, 走放大转场); 没有 hero 态时直接交给页面
-            when (tvWallConfirm(isPlaceholder(rowKey, index), heroEnabled, timeline.active)) {
+            // 横版行 (继续观看的下一集): 卡上就是要播的那一集, 直接交给页面开播, 不进 hero 态、不对焦
+            val direct = list.isDirect(rowKey)
+            // 占位 (分页还没到的、推荐行尾正在接的) 上按确定不做什么; 卡片墙上先切到 hero 态, hero 态里才进详情页 (这时有 hero 背景图,
+            // 走放大转场); 没有 hero 态 (与横版行) 时直接交给页面
+            when (tvWallConfirm(isPlaceholder(rowKey, index), heroEnabled && !direct, timeline.active)) {
                 TvWallConfirm.Ignore -> {}
                 TvWallConfirm.EnterHero -> setHeroActive(true)
                 TvWallConfirm.Open -> {
                     // hero 态里扩展接了确认键 (送焦到它自己的一块): 不进详情页
-                    if (timeline.active && (extensions.heroConfirm() || guest?.heroConfirm() == true)) return
-                    // 进详情页: 焦点交出去之后这张卡仍画成聚焦态, 返回后焦点交还前也不缩 (见 holdLandingLook)
+                    if (timeline.active && !direct && extensions.heroConfirm()) return
+                    // 进详情页 / 开播: 焦点交出去之后这张卡仍画成聚焦态, 返回后焦点交还前也不缩 (见 holdLandingLook)
                     list.heldFocus = rowKey to index
                     // hero 态的模糊背景: 先对焦 (背景变清晰、卡片淡没) 再进, 见 TvNativeWallFocus
-                    if (openFocusesWall && openWithWallFocus(rowKey, index)) return
+                    if (!direct && openFocusesWall && openWithWallFocus(rowKey, index)) return
                     rowListener?.onCardClick(rowKey, pageIndex(rowKey, index))
                 }
             }
@@ -1706,6 +1439,7 @@ open class TvNativeRowWallView private constructor(
             rowListener?.onCardLongPress(rowKey, pageIndex(rowKey, index), anchor.toComposeRect())
         }
 
+        // 卡片墙上点一下 = 聚焦并进 hero 态; hero 态里点另一张只换焦点 (确认就进详情页了), 占位也只聚焦
         override fun tapConfirmsWhileFocusing(index: Int): Boolean =
             tvWallTapConfirmsWhileFocusing(isPlaceholder(rowKey, index), heroEnabled, timeline.active)
 
@@ -1737,14 +1471,9 @@ open class TvNativeRowWallView private constructor(
     /** 点开 [rowKey] 行第 [index] 张 (聚焦的那张): 背景此刻是这张卡的、能变清晰就先对焦, 到位再进 (返回 true); 否则 false, 调用方当场进. */
     private fun openWithWallFocus(rowKey: String, index: Int): Boolean {
         val wall = wallBackdrop ?: return false
-        val matches = if (guest != null) {
-            val subject = tvNativeRowCards(list.items, rowKey)?.getOrNull(index)?.subjectId
-            subject != null && guest.wallMatches(subject)
-        } else {
-            val src = cardHero
-            val t = wall.currentTarget
-            showsCard && src != null && !src.dimming && t != null && t.sharp && t.subjectId != null && t.subjectId == src.rawSubjectId
-        }
+        val src = cardHero
+        val t = wall.currentTarget
+        val matches = showsCard && src != null && !src.dimming && t != null && t.sharp && t.subjectId != null && t.subjectId == src.rawSubjectId
         wallOpenRow = rowKey
         if (wallFocus.open(index, matches)) return true
         wallOpenRow = null
@@ -1793,8 +1522,9 @@ open class TvNativeRowWallView private constructor(
         list.heldFocus = null
         val item = list.indexOfKey(rowKey)
         val row = if (item >= 0) list.rowAt(item) else null
-        // 按需挪之后的行首: 走到行尾留白里那张才挪, 挪到它刚好完整露出; 钉死锚点时行首就是这一张
-        val columns = metrics.columns.coerceAtLeast(1)
+        // 按需挪之后的行首: 走到行尾留白里那张才挪, 挪到它刚好完整露出; 钉死锚点时行首就是这一张. 张数按这一行的卡宽算 (横版卡比竖海报宽,
+        // 一屏放得下的少), 聚焦卡在屏上第几列 (上下换行按它找落点) 才对得上画面
+        val columns = list.columnsOfRow(rowKey)
         val current = list.rowLeftIndex[rowKey] ?: row?.leftIndex() ?: 0
         val count = (list.items.getOrNull(item) as? TvNativeExploreItem.Row)?.cards?.size ?: (index + 1)
         val left = if (fixedAnchor) index else tvStripLeftIndex(current, index, count, columns)
@@ -1814,7 +1544,10 @@ open class TvNativeRowWallView private constructor(
             clickOnLandingRow = null
             card?.let { post { if (it.isFocused) it.performClick() } }
         }
-        if (fixedAnchor && heroEnabled && !timeline.active && guest == null) {
+        if (!fixedAnchor && timeline.active && list.isDirect(rowKey)) {
+            // 横版行不进 hero 态: 从 hero 态里的别的行移上来就退出 (停位换成视口正中, 见 setHeroActive)
+            setHeroActive(false)
+        } else if (fixedAnchor && heroEnabled && !timeline.active) {
             // 钉死锚点: 焦点落到卡上就进 hero 态 (按 hero 线滚过去, 见 setHeroActive)
             setHeroActive(true)
         } else if (!touchMode || timeline.active) {
@@ -1864,6 +1597,8 @@ open class TvNativeRowWallView private constructor(
      */
     private fun applyAnchorRingAlpha() {
         anchorRing.alpha = anchorRingShown * (1f - stage.openFade)
+        // 框的宽跟着聚焦行的卡 (横版行的卡宽): 换到宽度不同的行当场重摆, 不等下一次布局
+        if (anchorRing.parent != null && anchorRing.measuredWidth != anchorRingCardStyle().cardWidthPx) layoutAnchorRing()
         val item = focusedRowKey?.let { list.indexOfKey(it) } ?: -1
         val shortfall = if (item >= 0) metrics.heroShortfall(list.items, item) else 0
         anchorRing.translationY = list.translationY - shortfall
@@ -1926,8 +1661,7 @@ open class TvNativeRowWallView private constructor(
         super.onAttachedToWindow()
         viewTreeObserver.addOnGlobalFocusChangeListener(focusWatcher)
         applyTouchLook()
-        // 宾客模式下聚焦提示按宿主那一页算
-        if (guest == null) TvNativeFocusCues.attachPage(this)
+        TvNativeFocusCues.attachPage(this)
     }
 
     /**
@@ -2008,11 +1742,6 @@ open class TvNativeRowWallView private constructor(
 
     /** 按此刻的 hero 态进度摆背景图 / 文字, 算各项的淡化. 只动 RenderNode 属性. 子类有顶部区域时覆盖 (两路内容、背景图尺寸插值). */
     protected open fun applyFrame() {
-        if (guest != null) {
-            applyHeaderEmphasis()
-            applyItemFades()
-            return
-        }
         val m = metrics
         val card = cardShownNow()
         if (card != showsCard || !modeSettled) onShowsCardChanged(card)
@@ -2085,7 +1814,7 @@ open class TvNativeRowWallView private constructor(
                     child.cards.setTitleVisibility(child, if (fixedAnchor) 0f else 1f - p)
                 }
 
-                is TvNativeExploreHeaderView -> child.fade = if (hideHeadersInHero) a * (1f - p) else a
+                is TvNativeExploreHeaderView -> child.fade = a
                 else -> child.alpha = a
             }
         }
@@ -2135,7 +1864,6 @@ open class TvNativeRowWallView private constructor(
 
     /** 按当前来源换背景图与文字. [reset] = 换来源的重建 (文字当场换). 子类有顶部区域时覆盖. */
     protected open fun applySources(reset: Boolean) {
-        if (guest != null) return
         val src = if (showsCard) cardHero else null
         if (src == null) {
             backdrop.show(null)
@@ -2162,19 +1890,17 @@ open class TvNativeRowWallView private constructor(
         val width = m.bleedLeftPx + m.pageWidthPx
         val height = m.pageHeightPx
         fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)
-        if (guest == null) {
-            wallBackdrop?.measure(exactly(width), exactly(height))
-            if (padHero) {
-                val backdropHeight = padBackdropHeightPx()
-                backdrop.measure(exactly((backdropHeight * TV_BACKDROP_ASPECT_RATIO).roundToInt()), exactly(backdropHeight))
-                heroBox.measure(exactly(padTitleWidthPx), exactly(padTextBoxBottomPx() - m.heroTopPx))
-            } else {
-                backdrop.measure(exactly(m.backdropWidthPx), exactly(m.backdropHeightPx))
-                heroBox.measure(exactly(m.pageWidthPx - m.heroStartPx - m.heroEndPadPx), exactly(m.heroBlockExpandedPx))
-            }
+        wallBackdrop?.measure(exactly(width), exactly(height))
+        if (padHero) {
+            val backdropHeight = padBackdropHeightPx()
+            backdrop.measure(exactly((backdropHeight * TV_BACKDROP_ASPECT_RATIO).roundToInt()), exactly(backdropHeight))
+            heroBox.measure(exactly(padTitleWidthPx), exactly(padTextBoxBottomPx() - m.heroTopPx))
+        } else {
+            backdrop.measure(exactly(m.backdropWidthPx), exactly(m.backdropHeightPx))
+            heroBox.measure(exactly(m.pageWidthPx - m.heroStartPx - m.heroEndPadPx), exactly(m.heroBlockExpandedPx))
         }
         list.measure(exactly(width), exactly(height - m.listTopPx + m.listTopBleedPx))
-        if (anchorRing.parent != null) anchorRing.measure(exactly(style.cardWidthPx), exactly(style.cardHeightPx))
+        if (anchorRing.parent != null) measureAnchorRing()
         measureTopArea()
         extensions.measure()
         setMeasuredDimension(width, height)
@@ -2183,39 +1909,48 @@ open class TvNativeRowWallView private constructor(
     /** 子类量顶部区域自己的子视图 (探索页的圆点). */
     protected open fun measureTopArea() {}
 
+    /** 固定聚焦框套的是哪种卡: 聚焦行的 (横版行的卡更宽、圆角同选集卡), 还没聚焦过时是竖海报. */
+    private fun anchorRingCardStyle(): TvNativeWallStyle = focusedRowKey?.let { list.styleOfRow(it) } ?: style
+
+    private fun measureAnchorRing() {
+        val card = anchorRingCardStyle()
+        anchorRing.cardCornerPx = card.cornerPx + card.gapPx
+        anchorRing.measure(
+            MeasureSpec.makeMeasureSpec(card.cardWidthPx, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(card.cardHeightPx, MeasureSpec.EXACTLY),
+        )
+    }
+
+    /** hero 态聚焦行的卡片顶 = 列表内容顶 + 组标题 + hero 线 (见 heroScroll), 卡格左缘 = 行首停靠线. */
+    private fun placeAnchorRing() {
+        val m = metrics
+        val ry = m.listTopPx + m.headerPx + m.heroHeaderTopPx
+        anchorRing.layout(m.rowStartPx, ry, m.rowStartPx + anchorRing.measuredWidth, ry + anchorRing.measuredHeight)
+    }
+
+    private fun layoutAnchorRing() {
+        measureAnchorRing()
+        placeAnchorRing()
+    }
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val m = metrics
-        if (guest == null) {
-            wallBackdrop?.let { it.layout(0, 0, it.measuredWidth, it.measuredHeight) }
-            val bx = m.bleedLeftPx + m.pageWidthPx - backdrop.measuredWidth
-            backdrop.layout(bx, 0, bx + backdrop.measuredWidth, backdrop.measuredHeight)
-            // 以右上角为轴缩放 (图的比例几何不变)
-            backdrop.pivotX = backdrop.measuredWidth.toFloat()
-            backdrop.pivotY = 0f
-            val hx = m.bleedLeftPx + m.heroStartPx
-            heroBox.layout(hx, m.heroTopPx, hx + heroBox.measuredWidth, m.heroTopPx + heroBox.measuredHeight)
-        }
+        wallBackdrop?.let { it.layout(0, 0, it.measuredWidth, it.measuredHeight) }
+        val bx = m.bleedLeftPx + m.pageWidthPx - backdrop.measuredWidth
+        backdrop.layout(bx, 0, bx + backdrop.measuredWidth, backdrop.measuredHeight)
+        // 以右上角为轴缩放 (图的比例几何不变)
+        backdrop.pivotX = backdrop.measuredWidth.toFloat()
+        backdrop.pivotY = 0f
+        val hx = m.bleedLeftPx + m.heroStartPx
+        heroBox.layout(hx, m.heroTopPx, hx + heroBox.measuredWidth, m.heroTopPx + heroBox.measuredHeight)
         val ly = m.listTopPx - m.listTopBleedPx
         list.layout(0, ly, list.measuredWidth, ly + list.measuredHeight)
-        if (anchorRing.parent != null) {
-            // hero 态聚焦行的卡片顶 = 列表内容顶 + 组标题 + hero 线 (见 heroScroll), 卡格左缘 = 行首停靠线
-            val ry = m.listTopPx + m.headerPx + m.heroHeaderTopPx
-            anchorRing.layout(m.rowStartPx, ry, m.rowStartPx + anchorRing.measuredWidth, ry + anchorRing.measuredHeight)
-        }
+        if (anchorRing.parent != null) placeAnchorRing()
         layoutTopArea()
         extensions.layout()
         applyFrame()
         // 建出来之前就发过来的落点
         if (!resolveTopAreaPending() && pendingRow != null) post { resolvePending(scrollIfMissing = true) }
-        // 就近接住那一发来的时候还一行都没排出来 (见 enterNearRowNow)
-        if (enterNearDeferred) {
-            post {
-                if (enterNearDeferred) {
-                    enterNearDeferred = false
-                    enterNearRowNow()
-                }
-            }
-        }
     }
 
     /** 子类排顶部区域自己的子视图. */
@@ -2244,6 +1979,9 @@ open class TvNativeRowWallView private constructor(
 
     override fun exitHero() = setHeroActive(false)
 
+    // 行式墙没有只留一张的 hero 态
+    override fun flipHero(direction: Int): Boolean = false
+
     override fun holdCardLook(hold: Boolean) {
         if (hold) {
             focusedRowKey?.let { list.heldFocus = it to focusedCardIndex }
@@ -2257,10 +1995,10 @@ open class TvNativeRowWallView private constructor(
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnGlobalFocusChangeListener(focusWatcher)
-        if (guest == null) TvNativeFocusCues.detachPage(this)
+        TvNativeFocusCues.detachPage(this)
         super.onDetachedFromWindow()
         scrollTracker.stop()
-        if (guest == null) stage.detach()
+        stage.detach()
     }
 
     /**
@@ -2399,13 +2137,9 @@ private const val TV_NATIVE_NEAR_JUMP_ROWS = 2
 /** 换了一批的行淡入多久 (见 TvNativeRowWallView.restartRows). */
 private const val TV_NATIVE_ROW_RESTART_FADE_MILLIS = 250L
 
-/** 换内容滑动开始时跨出那一屏宽的卡淡出多久 (见 TvNativeRowWallView.beginLane): 赶在整片滑起来之前没掉. */
-private const val TV_NATIVE_LANE_CARD_OUT_MILLIS = 120L
-
 /** 算「用键盘 / 遥控器操作」的键 (同 iPad 的 tvWallInputMode): 方向键与确认键. */
 internal fun tvNativeIsWallInputKey(keyCode: Int): Boolean = when (keyCode) {
     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
     else -> tvNativeIsConfirmKey(keyCode)
 }
 
-private val logger = logger("TvNativeRowWallView")

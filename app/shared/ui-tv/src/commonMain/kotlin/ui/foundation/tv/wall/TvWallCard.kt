@@ -69,6 +69,7 @@ import androidx.compose.ui.util.lerp
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.rememberAsyncImageRetryState
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.tvTouchPressFeedback
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_FOCUS_TRANSITION_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_PROGRESS_BAR_BOTTOM_GAP
@@ -94,7 +95,6 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCardBadgeStyle
 import me.him188.ani.app.ui.foundation.tv.tvAmbientMarquee
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
 import me.him188.ani.app.ui.foundation.tv.tvNoFontPadding
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallLabelHeight
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallSubtitleStyle
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallTitleStyle
 import me.him188.ani.app.ui.foundation.tv.tvTouchFocusOnTap
@@ -171,9 +171,8 @@ internal fun rememberTvWallCardStyle(
     val titleColor = tvHeroContentColor()
     val titleStyle = tvPosterWallTitleStyle()
     val subtitleStyle = tvPosterWallSubtitleStyle()
-    val labelHeight = tvPosterWallLabelHeight()
     val cardScale = LocalTvPosterWallScale.current
-    return remember(density, cardScale, colors, light, visualEffects, titleColor, titleStyle, subtitleStyle, labelHeight, cardWidth, cardHeight, badge, countBadge) {
+    return remember(density, cardScale, colors, light, visualEffects, titleColor, titleStyle, subtitleStyle, cardWidth, cardHeight, badge, countBadge) {
         val cardWidthPx = with(density) { cardWidth.roundToPx() }
         val cardHeightPx = with(density) { (cardHeight ?: (cardWidth / TV_PORTRAIT_CARD_COVER_RATIO)).roundToPx() }
         // 卡片自己的尺寸按海报墙大小换算 (卡宽卡高已经由调用方按它算好)
@@ -271,11 +270,19 @@ internal fun TvWallCard(
     )
     val coverBounds = remember { CoverBounds() }
     val currentLongPress by rememberUpdatedState(onLongPress)
-    val longPress: (() -> Unit)? = if (onLongPress != null) ({ currentLongPress?.invoke(coverBounds.rect(style.gapPx.toFloat())) }) else null
+    // iPhone (iOS 26 起) 长按出系统的菜单: 卡片登记自己, 不认长按 (见 TvWallCardSystemMenu)
+    val menuSubjectId = card?.subjectId?.takeIf { onLongPress != null && TvWallCardSystemMenu.enabled }
+    val systemMenu = menuSubjectId != null
+    if (menuSubjectId != null) {
+        TvWallCardSystemMenuEntry(card.cardPreview(menuSubjectId), { coverBounds.rect(style.gapPx.toFloat()) }, style.cornerPx, onClick)
+    }
+    val longPress: (() -> Unit)? = if (onLongPress != null && !systemMenu) ({ currentLongPress?.invoke(coverBounds.rect(style.gapPx.toFloat())) }) else null
+    // 出系统菜单时点按等系统的结果: 菜单出来了就不算点 (同 iOS, 见 TvWallCardSystemMenu.deferClick)
+    val tapClick: () -> Unit = if (systemMenu) ({ TvWallCardSystemMenu.deferClick(currentClick.value) }) else onClick
+    val currentTapClick = rememberUpdatedState(tapClick)
     val interactionSource = remember { MutableInteractionSource() }
     val cardWidth = with(density) { style.cardWidthPx.toDp() }
     val cardHeight = with(density) { style.cardHeightPx.toDp() }
-    val labelHeight = with(density) { style.labelHeightPx.toDp() }
     Column(
         modifier
             .width(cardWidth)
@@ -312,15 +319,17 @@ internal fun TvWallCard(
             Box(
                 Modifier.fillMaxSize()
                     .padding(with(density) { style.gapPx.toDp() })
+                    // 触屏上按住缩一点、压暗 (触屏不画聚焦的放大与投影)
+                    .tvTouchPressFeedback(interactionSource, shape)
                     .then(if (longPress != null) Modifier.tvLongPressKey(onLongPress = longPress, onShortPress = onClick) else Modifier)
                     .then(if (touchFocusOnPress) Modifier.tvTouchFocusOnTap(twoStep = touchTwoStep) else Modifier)
                     .then(if (onTouchPress != null) Modifier.tvTouchPress(currentTouchPress) else Modifier)
-                    .then(if (slowScrollTap != null) Modifier.tvTapThroughSlowScroll(currentSlowScrollTap, currentClick) else Modifier)
+                    .then(if (slowScrollTap != null) Modifier.tvTapThroughSlowScroll(currentSlowScrollTap, currentTapClick) else Modifier)
                     .combinedClickable(
                         interactionSource = interactionSource,
                         // 聚焦态只由放大与投影表达, 不叠涟漪
                         indication = null,
-                        onClick = onClick,
+                        onClick = tapClick,
                         onLongClick = longPress,
                     )
                     .clip(shape)

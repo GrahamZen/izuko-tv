@@ -24,6 +24,8 @@ internal actual object FeedbackPlatform {
 
     actual fun perfReports(limit: Int): List<FeedbackPerfReport> = emptyList()
 
+    actual fun hasPerfReport(id: String): Boolean = false
+
     actual fun perfReport(id: String): FeedbackPerfReport? = null
 
     actual val apkInstaller: FeedbackApkInstaller? get() = null

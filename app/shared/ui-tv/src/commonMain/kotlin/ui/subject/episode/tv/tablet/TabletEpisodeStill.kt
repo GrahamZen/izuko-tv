@@ -46,15 +46,21 @@ internal fun TabletEpisodeStill(vm: EpisodeViewModel, episodeId: Int, held: Bool
     val hidden = hasFrame && !held
     val alpha by animateFloatAsState(if (hidden) 0f else 1f, tween(TABLET_EPISODE_STILL_FADE_MILLIS))
     if (hidden && alpha == 0f) return
+    TabletEpisodeStillPicture(vm.subjectId, episodeId, modifier.graphicsLayer { this.alpha = alpha })
+}
+
+/** [TabletEpisodeStill] 里那张压暗的剧照 (没有剧照用这一部的 TMDB 横版背景图, 都没有什么也不画); 遥控模式的视频框也放它. */
+@Composable
+internal fun TabletEpisodeStillPicture(subjectId: Int, episodeId: Int, modifier: Modifier = Modifier) {
     val tmdb = remember { GlobalKoin.get<TmdbImageService>() }
     // 从平板详情页点进来: 那一页的剧照表里就有, 第一帧就拿得到; 别处进来再去查
-    val remembered = remember(vm.subjectId, episodeId) { TabletEpisodeStills.get(vm.subjectId, episodeId) }
+    val remembered = remember(subjectId, episodeId) { TabletEpisodeStills.get(subjectId, episodeId) }
     val url = remembered
-        ?: rememberTvPlayingEpisodeStill(vm.subjectId, episodeId)
-        ?: remember(vm.subjectId) { tmdb.peekBackdropUrl(vm.subjectId) }
+        ?: rememberTvPlayingEpisodeStill(subjectId, episodeId)
+        ?: remember(subjectId) { tmdb.peekBackdropUrl(subjectId) }
     if (url == null) return
-    val downsample = rememberNsfwPolicy().coverDownsample(vm.subjectId)
-    Box(modifier.graphicsLayer { this.alpha = alpha }) {
+    val downsample = rememberNsfwPolicy().coverDownsample(subjectId)
+    Box(modifier) {
         AsyncImage(
             url,
             contentDescription = null,

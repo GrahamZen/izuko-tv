@@ -63,14 +63,14 @@ internal fun renderRemoteControlPage(
     <meta name="referrer" content="no-referrer">
     <title>Izuko TV 控制台</title>
     <script>
-    """.trimIndent() + "\n" + "window.pageVersion = '" + pageVersion + "';\n" + "window.profileId = " + profileId + ";\n" + i18nScript + "\n" + LANG_SCRIPT + "\n" + THEME_HEAD_SCRIPT + "\n" + """
+    """.trimIndent() + "\n" + "window.pageVersion = '" + pageVersion + "';\n" + "window.profileId = " + profileId + ";\n" + i18nScript + "\n" + LANG_SCRIPT + "\n" + THEME_HEAD_SCRIPT + "\n" + EMBED_HEAD_SCRIPT + "\n" + """
     </script>
     <style>
-    """.trimIndent() + "\n" + STYLE + "\n" + SHOT_STYLE + "\n" + FAIL_STYLE + "\n" + PERF_STYLE + "\n" + SOURCE_PROFILE_STYLE + "\n" + FEEDBACK_STYLE + "\n" + NOTICE_STYLE + "\n" + SOURCES_TAB_STYLE + "\n" + SETTINGS_RECENT_STYLE + "\n" + TOGETHER_STYLE + "\n" + themeCss + """
+    """.trimIndent() + "\n" + STYLE + "\n" + SHOT_STYLE + "\n" + FAIL_STYLE + "\n" + DANMAKU_RULES_STYLE + "\n" + PERF_STYLE + "\n" + SOURCE_PROFILE_STYLE + "\n" + FEEDBACK_STYLE + "\n" + NOTICE_STYLE + "\n" + SOURCES_TAB_STYLE + "\n" + SETTINGS_RECENT_STYLE + "\n" + TOGETHER_STYLE + "\n" + EMBED_STYLE + "\n" + themeCss + """
     </style>
     </head>
     <body>
-    <header><span>Izuko TV 控制台</span><button type="button" id="help-btn" aria-label="使用说明" title="使用说明">?<span class="help-dot" hidden></span></button></header>
+    <header><span>Izuko TV 控制台</span><button type="button" class="head-btn" id="help-btn" aria-label="使用说明" title="使用说明">?<span class="head-dot" hidden></span></button></header>
     <div id="tv-state" class="tv-state" hidden></div>
     <div id="ld-bar" class="ld-bar" hidden><div class="ld-row"><span>电视上的二维码仍在显示</span><button type="button" class="ld-x" data-ld="hide" aria-label="收起" title="收起">×</button></div><div class="ld-row ld-acts"><button type="button" class="ld-close" data-ld="close">关闭电视上的二维码</button><label class="ld-mode">以后：<select data-ld-mode></select></label></div></div>
     <section class="tab" id="tab-search" hidden>
@@ -115,6 +115,7 @@ internal fun renderRemoteControlPage(
     </div>
     <div class="card set-nav">
     <button type="button" class="set-nav-row" data-group="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12zm-5-6-7 4V7z"/></svg><span class="set-nav-txt"><b>播放与弹幕</b><small>字幕组偏好、弹幕屏蔽词</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
+    """.trimIndent() + "\n" + SUBSCRIBE_SET_ROW + "\n" + """
     <button type="button" class="set-nav-row" data-group="network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></svg><span class="set-nav-txt"><b>网络</b><small>代理、Bangumi 连接方式、TMDB 图片</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
     <button type="button" class="set-nav-row" data-group="device"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg><span class="set-nav-txt"><b>这台手机</b><small>主题、音量控件、从手机打开 Izuko、后台保持连接</small><small class="set-nav-note" hidden></small></span><span class="set-nav-go">›</span></button>
     </div>
@@ -135,15 +136,15 @@ internal fun renderRemoteControlPage(
     </div>
     <div class="set-group" data-group="play" hidden>
     <h2 class="set-group-h">播放与弹幕</h2>
-    <div id="set-generic"></div>
-    <div id="set-dmfilter"></div>
+    <div id="set-forms-play"></div>
+    <div id="set-dmrules"></div>
     <div id="set-dmservers"></div>
     </div>
+    """.trimIndent() + "\n" + SUBSCRIBE_SET_GROUP + "\n" + """
     <div class="set-group" data-group="network" hidden>
     <h2 class="set-group-h">网络</h2>
-    <div id="set-proxy"></div>
+    <div id="set-forms-network"></div>
     <div id="set-bangumi"></div>
-    <div id="set-tmdb"></div>
     </div>
     <div class="set-group" data-group="device" hidden>
     <h2 class="set-group-h">这台手机</h2>
@@ -200,7 +201,7 @@ internal fun renderRemoteControlPage(
     </nav>
     <script>
     var INITIAL_TAB = '$initialTab';
-    """.trimIndent() + "\n" + SCRIPT + "\n" + REQUEST_SCRIPT + "\n" + CONTROL_SCRIPT + "\n" + DANMAKU_SCRIPT + "\n" + DANMAKU_EXTRAS_SCRIPT + "\n" + REVIEW_SCRIPT + "\n" + CACHE_SCRIPT + "\n" + CACHE_LIST_SCRIPT + "\n" + SOURCES_SCRIPT + "\n" + SOURCES_TAB_SCRIPT + "\n" + SOURCE_PROFILE_SCRIPT + "\n" + SUBS_SCRIPT + "\n" + CLOUD_DRIVE_SCRIPT + "\n" + SETTINGS_SCRIPT + "\n" + SETTINGS_EXTRAS_SCRIPT + "\n" + SETTINGS_RECENT_SCRIPT + "\n" + DEVICE_MIGRATION_SCRIPT + "\n" +LOOK_SCRIPT + "\n" + LOGS_SCRIPT + "\n" + PERF_SCRIPT + "\n" + PROFILES_SCRIPT + "\n" + ACCOUNT_SCRIPT + "\n" + HISTORY_SCRIPT + "\n" + HELP_SCRIPT + "\n" + NOTICE_SCRIPT + "\n" + PICK_SCRIPT + "\n" + UPDATE_SCRIPT + "\n" + SHARES_SCRIPT + "\n" + DRIVE_SCRIPT + "\n" + SHOT_SCRIPT + "\n" + MIRROR_SCRIPT + "\n" + FAIL_SCRIPT + "\n" + FEEDBACK_SCRIPT + "\n" + TOGETHER_SCRIPT + "\n" + """
+    """.trimIndent() + "\n" + SCRIPT + "\n" + REQUEST_SCRIPT + "\n" + CONTROL_SCRIPT + "\n" + DANMAKU_SCRIPT + "\n" + DANMAKU_EXTRAS_SCRIPT + "\n" + REVIEW_SCRIPT + "\n" + CACHE_SCRIPT + "\n" + CACHE_LIST_SCRIPT + "\n" + SOURCES_SCRIPT + "\n" + SOURCES_TAB_SCRIPT + "\n" + SOURCE_PROFILE_SCRIPT + "\n" + SUBS_SCRIPT + "\n" + CLOUD_DRIVE_SCRIPT + "\n" + SETTINGS_SCRIPT + "\n" + BANGUMI_ROUTES_SCRIPT + "\n" + DANMAKU_RULES_SCRIPT + "\n" + SETTINGS_EXTRAS_SCRIPT + "\n" + SETTINGS_RECENT_SCRIPT + "\n" + DEVICE_MIGRATION_SCRIPT + "\n" +LOOK_SCRIPT + "\n" + LOGS_SCRIPT + "\n" + PERF_SCRIPT + "\n" + PROFILES_SCRIPT + "\n" + ACCOUNT_SCRIPT + "\n" + HISTORY_SCRIPT + "\n" + HELP_SCRIPT + "\n" + NOTICE_SCRIPT + "\n" + PICK_SCRIPT + "\n" + UPDATE_SCRIPT + "\n" + SHARES_SCRIPT + "\n" + DRIVE_SCRIPT + "\n" + SHOT_SCRIPT + "\n" + MIRROR_SCRIPT + "\n" + FAIL_SCRIPT + "\n" + FEEDBACK_SCRIPT + "\n" + TOGETHER_SCRIPT + "\n" + SUBSCRIBE_SETTINGS_SCRIPT + "\n" + """
     </script>
     </body>
     </html>
@@ -241,10 +242,14 @@ private val STYLE = """
 * { box-sizing: border-box; }
 body { font-family: system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); -webkit-tap-highlight-color: transparent; }
 header { padding: 16px 16px 4px; font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-/* 右上角「?」= 当前标签页的使用说明 (见 HELP_SCRIPT); 没打开过时带小红点 */
-#help-btn { position: relative; flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; border-radius: 16px;
-  background: var(--chip); color: var(--on-chip); font-size: 17px; font-weight: 700; line-height: 32px; text-align: center; }
-.help-dot { position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--err); box-shadow: 0 0 0 2px var(--bg); }
+header > span:first-child { flex: 1; min-width: 0; }
+/* 标题右边一排圆按钮: 铃铛 (通知, 见 NOTICE_SCRIPT)、反馈 (见 FEEDBACK_SCRIPT)、「?」= 当前标签页的使用说明 (见 HELP_SCRIPT);
+   右上角的小红点 = 有没看过的 */
+.head-btn { position: relative; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 16px;
+  background: var(--chip); color: var(--on-chip); display: flex; align-items: center; justify-content: center; }
+.head-btn svg { width: 18px; height: 18px; fill: currentColor; }
+#help-btn { font-size: 17px; font-weight: 700; }
+.head-dot { position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--err); box-shadow: 0 0 0 2px var(--bg); }
 #help-sheet { z-index: 54; }
 /* 缓存标签最下面「挑番缓存」(见 PICK_SCRIPT): 在看 / 想看的番与新番时间表, 行同搜索结果; 有新集的那句
    (时间表里是自己在看 / 想看的番) 用主题色 */
@@ -428,6 +433,16 @@ button { font: inherit; border: 0; cursor: pointer; }
 .chip.on.cur { background: var(--p); color: var(--on-p); box-shadow: none; }
 /* 「展开 / 收起 N 个暂无结果」: 不是数据源, 透明底细边框, 和数据源胶囊分开 */
 .chip.fold { background: transparent; color: var(--sub); box-shadow: inset 0 0 0 1px var(--outline); }
+/* 选源的「类型」一排 (全部 / 本地 / 网盘 / 在线 / BT, 见 srcTypeRow): 几格两行 = 类型名 / 条数与状态; 每格先按自己的字定宽,
+   剩下的平分 (写着「需登录」「N 个异常」的那格要宽一点), 放不下才截断 */
+.src-types { display: flex; gap: 6px; margin-top: 14px; }
+.src-type { flex: 1 1 auto; min-width: 0; height: 46px; padding: 0 4px; border-radius: 12px; background: var(--chip); color: var(--on-chip); font-size: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; white-space: nowrap; }
+.src-type small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--mute); }
+.src-type .bad { color: var(--err); }
+.src-type.on { background: var(--p); color: var(--on-p); }
+.src-type.on small, .src-type.on .bad { color: inherit; }
+.src-types + .chips { margin-top: 10px; }
 .list { display: flex; flex-direction: column; gap: 8px; }
 .item { display: block; text-align: left; width: 100%; background: var(--card); color: var(--fg); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px var(--shadow); position: relative; }
 .item .t { display: block; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -814,7 +829,7 @@ button.cd-v svg { flex: none; width: 16px; height: 16px; fill: var(--mute); }
 .login-steps { margin: 12px 0 4px; padding-left: 1.4em; font-size: 15px; line-height: 1.6; }
 .login-steps li + li { margin-top: 8px; }
 .login-steps .risk { display: block; margin-top: 4px; color: var(--err); }
-/* 设置里「已登录改用镜像」的询问 (bgmAsk): 说明两段 (第二段是风险, 红字), 三个选择竖排 —— 一行放不下 */
+/* 改 Bangumi 线路前的询问 (见 BANGUMI_ROUTES_SCRIPT 的 ask): 说明分段, 几个选择竖排 —— 一行放不下 */
 .dlg-p { margin: 12px 0 0; font-size: 15px; line-height: 1.6; }
 .dlg-p.risk { color: var(--err); }
 .dlg-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
@@ -897,8 +912,8 @@ body.sel-on .sheet-body { padding-bottom: calc(80px + env(safe-area-inset-bottom
 .set-probe { display: flex; justify-content: space-between; font-size: 13px; padding: 7px 0; border-top: 1px solid var(--line); }
 .set-probe .ok { color: var(--ok); }
 .set-probe .bad { color: var(--err); }
-.df-item { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 0; }
-.df-item code { flex: 1; min-width: 0; word-break: break-all; font-size: 13px; }
+/* 表单存不成的原因 (见 SETTINGS_SCRIPT 的 formResult) */
+.hint.bad { color: var(--err); }
 .cm-warn { color: var(--err); }
 /* 评论与评分 (REVIEW_SCRIPT): 收藏 / 我的评分 / 本集评论三段, 细线隔开. 带 #cm-body 前缀是为了压过 .req form 的左右内边距
    (旧版就是被它多缩进了一截, 表单和「收藏状态」对不齐) */
@@ -1400,7 +1415,7 @@ private val LOGS_SCRIPT = """
   function render(d) {
     if (!d.supported) { box.innerHTML = ''; return; }
     box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('日志') + '</div>' +
-      '<p class="hint">' + T('遇到问题时下载下来发给开发者。app.log 是今天的，其余按天保存。') + '</p>' +
+      '<p class="hint">' + T('遇到问题时下载下来发给开发者。app.log 是今天的，app-torrent 开头的是 BT 下载服务的，带日期的是以前的。') + '</p>' +
       (d.items.length ? '<div class="log-list">' + d.items.map(function (x) {
         return '<a class="log-item" href="api/logs/' + encodeURIComponent(x.name) + '" download="' + esc(x.name) + '">' +
           '<span class="log-name">' + esc(x.name) + '</span><span class="log-meta">' + esc(x.size) + ' · ' + esc(x.time) + '</span></a>';
@@ -1420,7 +1435,8 @@ private val SCRIPT = """
   // 否则 iPhone 锁屏 / 控制中心里的进度和播放键会停在旧状态. 浏览器仍可能自行节流, 但每次系统按钮操作还会主动补拉.
   window.mediaSessionActive = false;
   // 数据源胶囊的筛选 (null = 全部) 与最近一次完整状态: 点胶囊时就地重画, 不等下一次轮询
-  var srcFilter = null, lastState = null;
+  // srcType: 选源「类型」一排选中的那一类 (local / drive / web / bt, null = 全部), 见 renderChips
+  var srcFilter = null, srcType = null, lastState = null;
   // login: 电视刚登录上 (账号卡片发现的), 评论与评分区据此重新读一次
   var hooks = { render: [], unavailable: [], playback: [], login: [] };
   /**
@@ -1673,9 +1689,10 @@ private val SCRIPT = """
         if (n.user && window.profileId && n.user !== window.profileId) {
           if (window.reloadForUser) window.reloadForUser(); else location.reload();
         }
-        // Bangumi 的线路变了 (电视上改了连接方式、自动改成用镜像、或刚在网页上改的): 账号卡片按新状态重读
+        // Bangumi 的线路变了 (电视上改了连接方式、自动改成用镜像、或刚在网页上改的): 账号卡片与线路卡片按新状态重读
         if (n.bgm !== lastBgm) {
           if (lastBgm !== null && window.loadAccount) window.loadAccount();
+          if (lastBgm !== null && window.loadBangumiRoutes) window.loadBangumiRoutes();
           lastBgm = n.bgm;
         }
       })
@@ -1853,7 +1870,7 @@ private val SCRIPT = """
     hitsBox.hidden = !q;
     if (!q) { hitsBox.innerHTML = ''; return; }
     var rows = [];
-    [].forEach.call(document.querySelectorAll('#src-bt .card, #set-pikpak .card'), function (c) {
+    [].forEach.call(document.querySelectorAll('#src-bt .card'), function (c) {
       var t = c.querySelector('.set-title');
       if (t && c.textContent.toLowerCase().indexOf(q) >= 0) rows.push(hitRow(t.textContent, T('数据源 › BT'), 'sources', 'bt'));
     });
@@ -1931,8 +1948,17 @@ private val SCRIPT = """
       if (window.loadPerf) window.loadPerf();
     }
     if (g === 'feedback' && window.loadFeedback) window.loadFeedback();
+    if (g === 'subscribe' && window.loadSubscribeSettings) window.loadSubscribeSettings();
   }
   window.openSetGroup = openSetGroup;
+  // 顶栏的「反馈」按钮 (见 FEEDBACK_SCRIPT) 用: 从哪个标签都直接进设置里的这一组, 搜着的字清掉. 进组压的那条历史记录接在原来的标签后面
+  // (先压记录再切标签, 切标签时只换这一条), 返回回到原来的标签; 已经在这一组里就回到顶上
+  window.goSetGroup = function (g) {
+    clearSetSearch();
+    if (cur === 'settings' && setGroup === g) { window.scrollTo(0, 0); return; }
+    openSetGroup(g);
+    if (cur !== 'settings') show('settings');
+  };
   function closeSetGroup() {
     if (groupPushed) { history.back(); return; } // 由 popstate 收起
     setGroup = null;
@@ -2157,6 +2183,57 @@ private val SCRIPT = """
     };
   };
   window.toggleEmptySrc = function () { emptySrcOpen = !emptySrcOpen; };
+  // 选源的「类型」一排 (同平板的数据源面板): 全部 / 本地 / 网盘 / 在线 / BT. 服务端给每个源写了 sec (见 RemoteSourceSections),
+  // 本地缓存不在 sources 里, 按 groups 里 kind 为 cache 的那组算进「本地」. 不到两类时不出这一排 (返回空数组), 照旧直接铺开所有源.
+  // 条数同源胶囊上的数; 某一类里有要登录的写「需登录」, 有查不成的 (失败、要验证、限流) 写「N 个异常」, 还在查的条数后写「…」
+  var SRC_TYPES = [['local', T('本地')], ['drive', T('网盘')], ['web', T('在线')], ['bt', 'BT']];
+  window.srcSecOf = function (x) { return x.sec || 'web'; };
+  window.srcGroupSec = function (g) { var k = g.kind || 'web'; return k === 'cache' ? 'local' : k; };
+  window.srcTypes = function (sources, groups) {
+    var by = {};
+    SRC_TYPES.forEach(function (k) { by[k[0]] = { k: k[0], label: k[1], count: 0, n: 0, login: false, bad: 0, loading: false }; });
+    sources.forEach(function (x) {
+      var t = by[window.srcSecOf(x)];
+      if (!t) return;
+      t.n++;
+      t.count += x.count || 0;
+      if (x.state === 'login') t.login = true;
+      else if (x.state === 'failed' || x.state === 'captcha' || x.state === 'limited') t.bad++;
+      if (x.state === 'loading') t.loading = true;
+    });
+    (groups || []).forEach(function (g) {
+      if (g.kind === 'cache') { by.local.n++; by.local.count += g.total; }
+    });
+    var list = SRC_TYPES.map(function (k) { return by[k[0]]; }).filter(function (t) { return t.n > 0; });
+    return list.length < 2 ? [] : list;
+  };
+  // 画「类型」一排: cur = 选中的类 (null = 全部), playSec = 正在播的那一类 (前面写「▶」), attr = 按钮上存类名的属性
+  window.srcTypeRow = function (types, cur, playSec, attr) {
+    var all = 0;
+    types.forEach(function (t) { all += t.count; });
+    var h = '<div class="src-types" role="tablist"><button type="button" role="tab" class="src-type' + (cur ? '' : ' on') + '" ' + attr + '=""' +
+      ' aria-selected="' + !cur + '">' + T('全部') + '<small>' + all + '</small></button>';
+    types.forEach(function (t) {
+      var note = t.login ? T('需登录') : t.bad ? T('{0} 个异常', t.bad) : '';
+      h += '<button type="button" role="tab" class="src-type' + (cur === t.k ? ' on' : '') + '" ' + attr + '="' + t.k + '" aria-selected="' + (cur === t.k) + '">' +
+        (playSec === t.k ? '▶ ' : '') + esc(t.label) + '<small>' + t.count + (t.loading ? ' …' : '') +
+        (note ? ' · <span class="bad">' + esc(note) + '</span>' : '') + '</small></button>';
+    });
+    return h + '</div>';
+  };
+  // 选了一类之后源胶囊的顺序 (同平板): 有结果的在前, 然后还在查的、暂停的、查不成的, 没结果的最后 (默认收着); 同一档里照原来的顺序
+  window.srcByState = function (sources) {
+    function rank(x) {
+      if (x.count > 0) return 0;
+      if (x.state === 'loading') return 1;
+      if (x.state === 'paused') return 2;
+      if (x.state === 'login' || x.state === 'failed' || x.state === 'captcha' || x.state === 'limited') return 3;
+      return 4;
+    }
+    return sources.map(function (x, i) { return [rank(x), i, x]; })
+      .sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
+      .map(function (p) { return p[2]; });
+  };
   // 胶囊名字前的记号: 正在播的「▶」, 没开完整搜索时暂停着的「⏸」(数字是暂停前搜到的). ︎ 让 iOS 照文字画, 不画成彩色表情
   window.srcChipMark = function (x, cur) { return cur ? '▶ ' : x.state === 'paused' ? '⏸︎ ' : ''; };
   document.addEventListener('error', function (e) {
@@ -2588,7 +2665,7 @@ private val SCRIPT = """
       return;
     }
     var ids = Object.keys(sel.ids);
-    if (!ids.length || !confirm(o.ask(ids.length))) return;
+    if (!ids.length || !confirm(o.ask(ids.length, ids))) return;
     b.disabled = true;
     o.del(ids).then(function (ok) {
       if (ok) selEnd(); else b.disabled = false;
@@ -2944,13 +3021,28 @@ private val SCRIPT = """
     window.runHooks('render', hooks.render, s);
   }
 
+  // 数据源: 「类型」一排 (见 srcTypeRow, 打开时停在全部、不出源胶囊) → 选了一类再出这一类的源胶囊 (按 srcByState 排, 没有「全部」那颗:
+  // 点那一类的格子就是看这一类的全部). 只有一类时不出「类型」一排, 照旧铺开全部源的胶囊
   function renderChips(s) {
     // 选中的源已经不在了 (比如改了查询条件后被禁用), 筛选自动回到「全部」
     if (srcFilter && !s.sources.some(function (x) { return x.id === srcFilter; }) &&
         !s.groups.some(function (g) { return g.id === srcFilter; })) srcFilter = null;
-    var h = '<div class="chips"><button class="chip' + (srcFilter ? '' : ' on') + '" data-src="">' + T('全部') + '</button>';
-    var fold = window.emptySrcChips(s.sources, [s.selectedSourceId, srcFilter]);
-    s.sources.forEach(function (x) {
+    var types = window.srcTypes(s.sources, s.groups);
+    if (srcType && !types.some(function (t) { return t.k === srcType; })) srcType = null;
+    var list = s.sources, h = '';
+    if (types.length) {
+      var ps = s.sources.filter(function (x) { return x.id === s.selectedSourceId; })[0];
+      var playSec = ps ? window.srcSecOf(ps)
+        : s.groups.some(function (g) { return g.kind === 'cache' && g.id === s.selectedSourceId; }) ? 'local' : null;
+      h += window.srcTypeRow(types, srcType, playSec, 'data-stype');
+      if (!srcType) return h;
+      list = window.srcByState(s.sources.filter(function (x) { return window.srcSecOf(x) === srcType; }));
+      h += '<div class="chips">';
+    } else {
+      h += '<div class="chips"><button class="chip' + (srcFilter ? '' : ' on') + '" data-src="">' + T('全部') + '</button>';
+    }
+    var fold = window.emptySrcChips(list, [s.selectedSourceId, srcFilter]);
+    list.forEach(function (x) {
       if (fold.hidden(x)) return;
       var n = x.state === 'loading' ? '…' : x.state === 'captcha' ? T('需验证') : x.state === 'login' ? T('未登录') : x.state === 'failed' ? T('失败') : x.state === 'limited' ? T('限流') : x.count;
       // cur = 正在播的就是这个源 (描边 + ▶), 与筛选选中的 on (实心) 是两回事, 可以同时成立
@@ -3057,11 +3149,14 @@ private val SCRIPT = """
   }
 
   function renderList(s) {
-    var groups = srcFilter ? s.groups.filter(function (g) { return g.id === srcFilter; }) : s.groups;
+    var groups = srcFilter ? s.groups.filter(function (g) { return g.id === srcFilter; })
+      : srcType ? s.groups.filter(function (g) { return window.srcGroupSec(g) === srcType; }) : s.groups;
     var h = '';
     if (!groups.length) {
       var one = srcFilter ? s.sources.filter(function (x) { return x.id === srcFilter; })[0] : null;
+      var typeLoading = srcType && s.sources.some(function (x) { return window.srcSecOf(x) === srcType && x.state === 'loading'; });
       var why = (fRes || fSub || fAll) ? T('没有符合筛选条件的结果')
+        : !srcFilter && srcType ? (typeLoading ? T('正在搜索数据源…') : T('这一类数据源没有匹配的结果'))
         : !srcFilter ? (s.loading ? T('正在搜索数据源…') : T('没有找到可用的数据源，可以试试修改查询条件'))
         : !one ? T('这个数据源没有匹配的结果')
         : one.state === 'loading' ? T('这个数据源还在搜索…')
@@ -3132,6 +3227,12 @@ private val SCRIPT = """
   window.openSourceSection = function (id) {
     var g = lastState && lastState.groups.filter(function (x) { return x.id === id; })[0];
     if (g) secOpen[secOf(g)] = true;
+    // 「类型」一排选着别的类 (播放卡上点了正在播的源): 回到全部, 列表里才有它
+    if (g && srcType && srcType !== secOf(g)) {
+      srcType = null;
+      srcFilter = null;
+      document.getElementById('player-chips').innerHTML = renderChips(lastState);
+    }
   };
   // 播放卡上的数据源胶囊 (另一段脚本) 点了要展开并重画列表
   window.lastPlayerState = function () { return lastState; };
@@ -3209,6 +3310,19 @@ private val SCRIPT = """
     post('api/player/open', {}).then(function (r) { toast(r.message); setTimeout(function () { poll(true); }, 1500); }).catch(fail);
   });
   document.getElementById('player-chips').addEventListener('click', function (e) {
+    // 「类型」一排: 换一类 (同时放开只看某个源), 列表只剩这一类
+    var ty = e.target.closest('[data-stype]');
+    if (ty && lastState) {
+      srcType = ty.getAttribute('data-stype') || null;
+      srcFilter = null;
+      this.innerHTML = renderChips(lastState);
+      document.getElementById('player-sources').innerHTML = renderList(lastState);
+      var hadFullType = fFull;
+      fFull = false;
+      renderFilters(lastState);
+      if (hadFullType) poll(true);
+      return;
+    }
     var c = e.target.closest('.chip');
     if (!c || !lastState) return;
     if (c.hasAttribute('data-fold')) {
@@ -3324,6 +3438,8 @@ private val SCRIPT = """
   // 直接切的话从 #cache / #settings 书签打开时那一页是空的
   setTimeout(function () {
     show(TABS.indexOf(h0) >= 0 ? h0 : INITIAL_TAB);
+    // 按地址落在「订阅」组 (在这一组里刷新了页面、书签): 进标签时那批加载不含订阅设置 (平时点进这一组才读, 见 openSetGroup), 这里读一次
+    if (cur === 'settings' && setGroup === 'subscribe' && window.loadSubscribeSettings) window.loadSubscribeSettings();
   }, 0);
 })();
 """.trimIndent()
@@ -6313,19 +6429,20 @@ private const val SET_DEBUG_ROW =
 private const val SET_DEBUG_GROUP = "<div class=\"set-group\" data-group=\"debug\" hidden>\n<h2 class=\"set-group-h\">调试</h2>\n<div id=\"set-debug\"></div>\n</div>"
 
 /**
- * 「设置」标签 (见 RemoteSettings): 代理 (模式 / 地址 / 账号, 保存与测试连接)、Bangumi 连接方式 (自带镜像清单、登录是否经过镜像与自建地址)、
- * TMDB 图床, 以及清单里登记的通用设置项 (RemoteSettingsCatalog: BT 额外 tracker、字幕组等, 按输入方式画卡片); debug 包的「调试」组
- * (RemoteDebugSettings) 用同一套卡片. 只在切到本标签时拉一次, 不轮询 —— 表单正在填, 重画会冲掉. 密码框不回显, 留空 = 不改.
+ * 「设置」标签 (见 RemoteSettings): 要打字的设置照设置清单里的表单画卡片 (RemoteSettingsForms 给的 `forms`: 标题、说明、输入框、
+ * 状态与按钮都由服务端按电视的语言给), 按 `page` 分到「播放与弹幕」「网络」两组与数据源标签的 BT 页; 存或按按钮后只重画那一张.
+ * 另有控制台自己的两个开关 (从手机打开、后台保持连接); debug 包的「调试」组 (RemoteDebugSettings) 按输入方式画通用卡片.
+ * 只在切到本标签时拉一次, 不轮询 —— 表单正在填, 重画会冲掉. 密码框不回显, 留空 = 不改.
  */
 private val SETTINGS_SCRIPT = """
 (function () {
-  var proxyBox = document.getElementById('set-proxy');
-  var bgmBox = document.getElementById('set-bangumi');
-  var tmdbBox = document.getElementById('set-tmdb');
-  // 清单里的通用项按 page 分到两处: 播放与弹幕组 (genBox, 默认)、数据源标签的 BT 页 (btBox)
-  var genBox = document.getElementById('set-generic'), btBox = document.getElementById('src-bt');
+  // 表单按 page 分到三处; BT 页的一张一行收起着 (标题 + 现在有几条), 展开才是输入框
+  var formBoxes = {
+    play: document.getElementById('set-forms-play'),
+    network: document.getElementById('set-forms-network'),
+    bt: document.getElementById('src-bt')
+  };
   var dbgBox = document.getElementById('set-debug'); // 只有 debug 包的页面有
-  var dfBox = document.getElementById('set-dmfilter');
   var frontBox = document.getElementById('set-front');
   var keepBox = document.getElementById('set-keep');
   // 退出 Ani 后保留 Web 控制台 (见 TvRemoteControl.keepAliveOnExit): 默认关; 开着时电视上按返回退出 Ani, 手机还能连
@@ -6344,159 +6461,6 @@ private val SETTINGS_SCRIPT = """
       toast(r.message);
       renderKeep(r);
     }).catch(function () { i.disabled = false; i.checked = !i.checked; fail(); });
-  });
-  var MODES = [['DISABLED', T('不使用')], ['SYSTEM', T('跟随系统')], ['CUSTOM', T('自定义')]];
-  // Bangumi 连接方式 (同设置页那一组): 官方、我自己的镜像、加密直连、社区镜像各一个勾, 按这个顺序尝试.
-  // 推荐的是上面的代理 (直连官方). 社区镜像是第三方反代, 默认不带登录, 勾「登录与收藏同步也经过镜像」要先确认风险;
-  // 自建地址会带登录, 所以只提示填自己的服务器, 不推荐第三方
-  function bgmCredHint(on) {
-    return on ? T('你的登录凭证与收藏数据会经过镜像，风险由你自行承担。')
-      : T('镜像不带登录：登录与收藏同步不经过镜像，第三方看不到你的账号。');
-  }
-  // 开着的线路里只剩社区镜像 (同 BangumiMirrorConsent.onlyThirdPartyRoutes): 登录着又不让凭证经过镜像时, 什么都用不了
-  function bgmOnlyMirror(r, custom, ech) {
-    return !!r.mirrors && !r.origin && !(r.custom && custom) && !(r.ech && ech);
-  }
-  // 上次读到的 Bangumi 连接方式 (含电视是否登录着), 保存前判断要不要先问
-  var bgmSaved = null;
-  function renderBangumi(b) {
-    b = b || { routes: { origin: true, ech: true, mirrors: true }, echAvailable: false, custom: '', mirrors: [], allowCredentials: false };
-    bgmSaved = b;
-    var r = b.routes || {};
-    var mirrors = (b.mirrors || []).map(esc).join(T('、'));
-    function route(id, label, hint, extra) {
-      return '<label class="toggle"><input type="checkbox" name="route_' + id + '" value="1"' + (r[id] ? ' checked' : '') + '>' + label + '</label>' +
-        (hint ? '<p class="hint">' + hint + '</p>' : '') + (extra || '');
-    }
-    bgmBox.innerHTML = '<form class="card set-card"><div class="set-title">' + T('Bangumi 连接方式') + '</div>' +
-      '<p class="hint">' + T('中国大陆连不上 Bangumi 官方时，推荐优先设置上面的代理：直连官方，不经过任何第三方。下面几条线路按顺序尝试，前一条连不上用下一条。') + '</p>' +
-      '<input type="hidden" name="routes" value="1">' +
-      route('origin', T('官方直连'), T('确定连不上时会问你要不要关掉，关了之后不再先试它；网络好了可以再打开。')) +
-      route('custom', T('我自己的镜像'), '', '<div class="bgm-custom"' + (r.custom ? '' : ' hidden') + '>' +
-        '<label class="f"><span>' + T('镜像地址') + '</span><input type="text" name="custom" inputmode="url" autocomplete="off" spellcheck="false" value="' +
-        esc(b.custom) + '" placeholder="bangumi.example.com"><em>' +
-        T('填你自己搭的反代的根域名，它要把 Bangumi 的各个子域（api、next、lain 等）原样转发。登录会经过它，所以只填自己的服务器。') +
-        '</em></label></div>') +
-      // 这台电视用不了加密直连时不列, 但原样带上它的开关, 别让保存把它关掉
-      (b.echAvailable ? route('ech', T('加密直连'), T('连的仍是 Bangumi 官方，只是把要连的网址藏进加密的握手里，绕开按网址的拦截；登录与收藏同步照常走它。设了代理时不用它。'))
-        : (r.ech ? '<input type="hidden" name="route_ech" value="1">' : '')) +
-      route('mirrors', T('社区镜像'), mirrors ? T('自带镜像：{0}（清单每天自动更新，按顺序尝试），不用填地址。', mirrors) : '',
-        '<div class="bgm-auto"' + (r.mirrors ? '' : ' hidden') + '>' +
-        '<label class="toggle"><input type="checkbox" name="cred" value="1"' + (b.allowCredentials ? ' checked' : '') + '>' +
-        T('登录与收藏同步也经过镜像') + '</label><p class="hint bgm-cred">' + bgmCredHint(b.allowCredentials) + '</p></div>') +
-      '<div class="row"><button type="submit" class="primary">' + T('保存') + '</button></div></form>';
-  }
-  bgmBox.addEventListener('change', function (e) {
-    var t = e.target, f = t.form;
-    if (t.name === 'cred') {
-      // 勾上要先确认风险 (点保存才生效); 取消勾选不用问
-      if (t.checked && !confirm(T('镜像由第三方运营。打开后，你的 Bangumi 登录凭证、收藏与观看进度都会经过镜像服务器，对方可以看到并使用你的账号，由此产生的风险由你自行承担。') +
-          '\n\n' + T('更安全的做法是设置代理：应用直连 Bangumi 官方，不经过任何第三方。'))) t.checked = false;
-      f.querySelector('.bgm-cred').textContent = bgmCredHint(t.checked);
-      return;
-    }
-    if (t.name === 'route_custom') f.querySelector('.bgm-custom').hidden = !t.checked;
-    if (t.name === 'route_mirrors') f.querySelector('.bgm-auto').hidden = !t.checked;
-  });
-  bgmBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var f = e.target, el = f.elements, cred = !!(el.cred && el.cred.checked);
-    function on(id) {
-      var i = el['route_' + id];
-      return !!(i && (i.type === 'hidden' || i.checked));
-    }
-    var target = { origin: on('origin'), custom: on('custom'), ech: on('ech'), mirrors: on('mirrors') };
-    if (!target.origin && !target.custom && !target.ech && !target.mirrors) { toast(T('至少开一条线路')); return; }
-    function save() {
-      post('api/settings/bangumi', new FormData(f)).then(function (r) { toast(r.message); if (r.ok) load(); }).catch(fail);
-    }
-    // 电视登录着 (同设置页, 见 BangumiMirrorConsent): 改成只剩镜像而凭证不经过镜像先问; 只剩镜像时关掉凭证先提醒
-    var ech = !!(bgmSaved && bgmSaved.echAvailable);
-    if (bgmSaved && bgmSaved.loggedIn && !cred && bgmOnlyMirror(target, (el.custom.value || '').trim(), ech)) {
-      if (!bgmOnlyMirror(bgmSaved.routes || {}, bgmSaved.custom, ech)) { bgmAsk(f, save); return; }
-      if (bgmSaved.allowCredentials &&
-          !confirm(T('现在只剩镜像可用。关闭后，登录后的请求（收藏、进度，以及登录后浏览条目）不经过镜像，都会失败。'))) return;
-    }
-    save();
-  });
-  // 已登录改成只剩镜像的三个选择: 允许凭证经过镜像 / 退出登录再切 / 不切. 登录后连浏览都带着令牌, 凭证不经过镜像时
-  // 只剩镜像就什么都用不了, 所以不能不问就切
-  function bgmAsk(f, save) {
-    var old = document.getElementById('login-dlg');
-    if (old) old.remove();
-    var d = document.createElement('div');
-    d.id = 'login-dlg';
-    d.innerHTML = '<div class="link-dlg-box"><div class="link-dlg-t">' + T('已登录，改用镜像？') + '</div>' +
-      '<p class="dlg-p">' + T('你已登录 Bangumi。登录后的请求（收藏、进度、评分，以及登录后浏览条目）默认不经过第三方镜像，只剩镜像可用时都会失败。') + '</p>' +
-      '<p class="dlg-p risk">' + T('选「允许并改用镜像」后，你的 Bangumi 登录凭证、收藏与观看进度都会经过镜像服务器，对方可以看到并使用你的账号，由此产生的风险由你自行承担。不想交出账号的话，可以退出登录，只用镜像浏览。') + '</p>' +
-      '<div class="dlg-acts"><button type="button" class="ghost" data-bgm-ask="allow">' + T('允许并改用镜像') + '</button>' +
-      '<button type="button" class="ghost" data-bgm-ask="logout">' + T('退出登录并改用镜像') + '</button>' +
-      '<button type="button" class="primary" data-bgm-ask="cancel">' + T('取消') + '</button></div></div>';
-    d.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-bgm-ask]');
-      if (!b && e.target !== d) return;
-      var a = b ? b.getAttribute('data-bgm-ask') : 'cancel';
-      d.remove();
-      if (a === 'allow') {
-        f.elements.cred.checked = true;
-        f.querySelector('.bgm-cred').textContent = bgmCredHint(true);
-        save();
-      } else if (a === 'logout') {
-        post('api/account/logout', {}).then(function (r) {
-          if (!r.ok) { toast(r.message); return; }
-          save();
-          if (window.loadAccount) window.loadAccount();
-        }).catch(fail);
-      }
-    });
-    document.body.appendChild(d);
-  }
-  // TMDB 图片 (同设置页「背景图 (TMDB)」那一组): 自动选择 / 清单里的某个地址 / 自定义 / 不加载.
-  // 清单在项目仓库里维护, 电视每天拉一次; 自定义才要输入
-  function tmdbChoice(t) {
-    return t.disabled ? 'off' : t.mode === 'FIXED' ? t.fixed : t.mode === 'CUSTOM' ? 'custom' : 'auto';
-  }
-  // 入口地址去掉 https://; 含 {path} 的模板只显示域名 (同 EndpointUrls.displayName)
-  function tmdbHost(u) {
-    var h = String(u).replace('https://', '');
-    return String(u).indexOf('{path}') < 0 ? h : h.split('/')[0].split('?')[0];
-  }
-  function tmdbShow(f, c) {
-    f.querySelector('.tmdb-auto').hidden = c !== 'auto';
-    f.querySelector('.tmdb-fixed').hidden = c === 'auto' || c === 'custom' || c === 'off';
-    f.querySelector('.tmdb-custom').hidden = c !== 'custom';
-    f.querySelector('.tmdb-off').hidden = c !== 'off';
-  }
-  function renderTmdb(t) {
-    t = t || { disabled: false, mode: 'AUTO', fixed: '', custom: '', hosts: [] };
-    var hosts = t.hosts || [];
-    var cur = tmdbChoice(t);
-    var opts = [['auto', T('自动选择')]].concat(hosts.map(function (h) { return [h, tmdbHost(h)]; }));
-    // 选定的那个后来被清单去掉了: 照样列出来
-    if (t.mode === 'FIXED' && t.fixed && hosts.indexOf(t.fixed) < 0) opts.push([t.fixed, tmdbHost(t.fixed)]);
-    opts.push(['custom', T('自定义')], ['off', T('不加载')]);
-    tmdbBox.innerHTML = '<form class="card set-card"><div class="set-title">' + T('TMDB 图片') + '</div>' +
-      '<p class="hint">' + T('背景图与剧照来自 TMDB。原站连不上时（例如中国移动的网络），自动选择会换到能用的地址。') + '</p><div class="pills">' +
-      opts.map(function (o) {
-        return '<label><input type="radio" name="choice" value="' + esc(o[0]) + '"' + (cur === o[0] ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>';
-      }).join('') + '</div>' +
-      '<p class="hint tmdb-auto">' + T('按顺序用第一个连得上的：{0}（清单每天从项目仓库更新）', hosts.map(tmdbHost).map(esc).join(T('、'))) + '</p>' +
-      '<p class="hint tmdb-fixed">' + T('只用这一个地址，连不上也不换') + '</p>' +
-      '<p class="hint tmdb-off">' + T('背景图与剧照改用条目封面，不再请求 TMDB。') + '</p>' +
-      '<div class="tmdb-custom"><label class="f"><span>' + T('自定义地址') + '</span><input type="text" name="custom" inputmode="url" autocomplete="off" spellcheck="false" value="' +
-      esc(t.custom) + '" placeholder="https://img.example.com"><em>' +
-      esc(T('与原站内容相同的地址，图片路径会接在后面；要把路径放进参数的代理，写成含 {path} 的模板，如 {0}', 'https://wsrv.nl/?url=image.tmdb.org{path}')) +
-      '</em></label></div>' +
-      '<div class="row"><button type="submit" class="primary">' + T('保存') + '</button></div></form>';
-    tmdbShow(tmdbBox.querySelector('form'), cur);
-  }
-  tmdbBox.addEventListener('change', function (e) {
-    var t = e.target;
-    if (t.name === 'choice') tmdbShow(t.form, t.value);
-  });
-  tmdbBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    post('api/settings/tmdb-images', new FormData(e.target)).then(function (r) { toast(r.message); if (r.ok) load(); }).catch(fail);
   });
   // 切到电视前台 (见 TvRemoteControl.frontState): 默认关; 开了还要在电视上授权一次「显示在其他应用的上层」.
   // 授权后回到本标签会重新拉一次 (load), 状态跟着更新
@@ -6525,113 +6489,130 @@ private val SETTINGS_SCRIPT = """
   });
   function load() {
     window.getJson('api/settings').then(render).catch(failRead);
+    if (window.loadBangumiRoutes) window.loadBangumiRoutes();
+    if (window.loadDanmakuRules) window.loadDanmakuRules();
   }
   window.loadSettings = load;
   function render(d) {
-    var p = d.proxy || {};
-    proxyBox.innerHTML = '<form class="card set-card"><div class="set-title">' + T('代理') + '</div><div class="pills">' +
-      MODES.map(function (m) {
-        return '<label><input type="radio" name="mode" value="' + m[0] + '"' + (p.mode === m[0] ? ' checked' : '') + '><span>' + m[1] + '</span></label>';
-      }).join('') + '</div>' +
-      '<div class="set-custom"' + (p.mode === 'CUSTOM' ? '' : ' hidden') + '>' +
-      '<label class="f"><span>' + T('代理地址') + '</span><input type="text" name="url" inputmode="url" autocomplete="off" spellcheck="false" value="' +
-      esc(p.url) + '" placeholder="http://192.168.1.2:7890"><em>' + T('支持 http:// 与 socks5://') + '</em></label>' +
-      '<label class="f"><span>' + T('用户名（可选）') + '</span><input type="text" name="username" autocomplete="off" value="' + esc(p.username) + '"></label>' +
-      '<label class="f"><span>' + T('密码（可选）') + '</span><input type="password" name="password" autocomplete="new-password" placeholder="' +
-      (p.hasPassword ? T('已设置，留空则不改') : '') + '"></label></div>' +
-      '<p class="hint set-sys"' + (p.mode === 'SYSTEM' ? '' : ' hidden') + '>' + T('电视上通常取不到系统代理，这一档一般等于不使用代理；要走代理请选「自定义」。') + '</p>' +
-      '<div class="row"><button type="button" class="ghost" data-set="test">' + T('测试连接') + '</button><button type="submit" class="primary">' + T('保存') + '</button></div>' +
-      '<div class="set-test"></div></form>';
-    renderGeneric(d.generic);
-    // PikPak 账号卡片 (SETTINGS_EXTRAS_SCRIPT)
-    if (window.renderPikPak) window.renderPikPak(d.pikpak);
+    renderForms(d.forms);
     renderDebug(d.debug);
-    renderBangumi(d.bangumi);
-    renderTmdb(d.tmdbImages);
     renderFront(d.front);
     renderKeep(d.keep);
-    renderFilters(d.dmfilter);
   }
-  // 弹幕屏蔽词: 只重画这一块 (别把上面正在填的代理表单冲掉)
-  function reloadFilters() {
-    window.getJson('api/settings').then(function (d) { renderFilters(d.dmfilter); }).catch(failRead);
-  }
-  function renderFilters(df) {
-    df = df || { enabled: true, items: [] };
-    dfBox.innerHTML = '<div class="card set-card"><div class="set-title">' + T('弹幕屏蔽词') + '</div>' +
-      '<label class="toggle"><input type="checkbox" data-df="switch"' + (df.enabled ? ' checked' : '') + '>' + T('启用屏蔽（关掉后下面的规则都不生效）') + '</label>' +
-      (df.items.length ? df.items.map(function (x) {
-        return '<div class="df-item"><label class="src-sw"><input type="checkbox" data-df="toggle" data-id="' + esc(x.id) + '"' +
-          (x.on ? ' checked' : '') + '></label><code>' + esc(x.regex) + '</code>' +
-          '<button type="button" class="sub-del icb" data-df="delete" data-id="' + esc(x.id) + '" aria-label="' + T('删除') + '" title="' + T('删除') + '">' +
-          window.ICONS.trash + '</button></div>';
-      }).join('') : '<p class="hint">' + T('还没有屏蔽词') + '</p>') +
-      '<form class="sub-add" id="df-add"><input type="text" name="regex" autocomplete="off" placeholder="' + T('要屏蔽的词，支持正则') + '">' +
-      '<button type="submit" class="primary">' + T('添加') + '</button></form>' +
-      '<p class="hint">' + T('改完立即生效，正在播放的弹幕会马上按新规则重新过滤。') + '</p></div>';
-  }
-  dfBox.addEventListener('change', function (e) {
-    var k = e.target.getAttribute('data-df');
-    if (k === 'switch') {
-      post('api/settings/dmfilter/switch', { on: e.target.checked ? '1' : '0' }).then(function (r) { toast(r.message); reloadFilters(); }).catch(fail);
-    } else if (k === 'toggle') {
-      post('api/settings/dmfilter/toggle', { id: e.target.getAttribute('data-id'), on: e.target.checked ? '1' : '0' })
-        .then(function (r) { if (r.message) toast(r.message); reloadFilters(); }).catch(fail);
-    }
-  });
-  dfBox.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-df="delete"]');
-    if (!b) return;
-    post('api/settings/dmfilter/delete', { id: b.getAttribute('data-id') }).then(function (r) { toast(r.message); reloadFilters(); }).catch(fail);
-  });
-  dfBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var input = e.target.elements.regex;
-    post('api/settings/dmfilter/add', { regex: input.value }).then(function (r) {
-      toast(r.message);
-      if (r.ok) { input.value = ''; reloadFilters(); }
-    }).catch(fail);
-  });
-  proxyBox.addEventListener('change', function (e) {
-    if (e.target.name !== 'mode') return;
-    var f = e.target.form;
-    f.querySelector('.set-custom').hidden = e.target.value !== 'CUSTOM';
-    f.querySelector('.set-sys').hidden = e.target.value !== 'SYSTEM';
-  });
-  proxyBox.addEventListener('submit', function (e) {
-    e.preventDefault();
-    post('api/settings/proxy', new FormData(e.target)).then(function (r) { toast(r.message); if (r.ok) load(); }).catch(fail);
-  });
-  proxyBox.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-set="test"]');
-    if (!b) return;
-    var out = proxyBox.querySelector('.set-test');
-    b.disabled = true;
-    out.innerHTML = '<p class="hint">' + T('正在测试，最多要十几秒…（按已保存的设置测）') + '</p>';
-    post('api/settings/proxy/test', {}).then(function (r) {
-      b.disabled = false;
-      out.innerHTML = '<p class="hint">' + esc(r.message) + '</p>' + (r.items || []).map(function (x) {
-        return '<div class="set-probe"><span>' + esc(x.name) + '</span><b class="' + (x.ok ? 'ok' : 'bad') + '">' + esc(x.text) + '</b></div>';
-      }).join('');
-    }).catch(function () { b.disabled = false; fail(); });
-  });
-  // 通用设置项 (见 RemoteSettingsCatalog): 标题 / 说明是设置页的文案, 服务端按电视的语言给; 这里按输入方式画卡片.
-  // 多行 / 文字 / 数字按「保存」提交, 开关与下拉改了就提交. debug 包的「调试」组 (RemoteDebugSettings) 用同一套卡片
-  function genHint(s) { return s ? '<p class="hint">' + esc(s).replace(/\n/g, '<br>') + '</p>' : ''; }
-  // BT 页的项一张一行收起着 (标题 + 现在有几条), 展开才是输入框; 重画时记着哪几张展开着
-  function renderGeneric(list) {
-    var by = { play: [], bt: [] };
-    (list || []).forEach(function (g) { (by[g.page] || by.play).push(g); });
-    genBox.innerHTML = genCards(by.play);
+  function hint(s, cls) { return s ? '<p class="hint' + (cls ? ' ' + cls : '') + '">' + esc(s).replace(/\n/g, '<br>') + '</p>' : ''; }
+  // ---------------- 清单里的表单 (见 RemoteSettingsForms) ----------------
+  function renderForms(list) {
+    var by = { play: [], network: [], bt: [] };
+    // 加弹幕屏蔽规则的那张画在「弹幕屏蔽词」卡片里 (见 DANMAKU_RULES_SCRIPT)
+    (list || []).forEach(function (f) { if (f.key !== '${RemoteDanmakuRules.ADD_FORM}') (by[f.page] || by.play).push(f); });
+    formBoxes.play.innerHTML = by.play.map(function (f) { return formCard(f, false); }).join('');
+    formBoxes.network.innerHTML = by.network.map(function (f) { return formCard(f, false); }).join('');
     var open = {};
-    [].forEach.call(btBox.querySelectorAll('details.gen-fold[open]'), function (el) { open[el.getAttribute('data-fold')] = true; });
-    btBox.innerHTML = by.bt.map(function (g) {
-      var n = g.editor === 'lines' ? (g.value || []).length : -1;
-      return '<details class="card set-card gen-fold" data-fold="' + esc(g.key) + '"' + (open[g.key] ? ' open' : '') + '><summary>' +
-        '<span class="set-title">' + esc(g.title) + '</span>' + (n < 0 ? '' : '<small>' + (n ? T('{0} 条', n) : T('没有')) + '</small>') +
-        '</summary>' + genCard(g, true) + '</details>';
+    [].forEach.call(formBoxes.bt.querySelectorAll('details.gen-fold[open]'), function (el) { open[el.getAttribute('data-fold')] = true; });
+    formBoxes.bt.innerHTML = by.bt.map(function (f) {
+      return '<details class="card set-card gen-fold" data-fold="' + esc(f.key) + '"' + (open[f.key] ? ' open' : '') + '><summary>' +
+        '<span class="set-title">' + esc(f.title) + '</span>' + foldCount(f) + '</summary>' + formCard(f, true) + '</details>';
     }).join('');
   }
+  // 收起那一行上的条数: 只有一个多行框的表单才有
+  function foldCount(f) {
+    var fs = f.fields || [];
+    if (fs.length !== 1 || fs[0].kind !== 'lines') return '';
+    var n = (fs[0].value || '').split('\n').filter(function (x) { return x.trim(); }).length;
+    return '<small>' + (n ? T('{0} 条', n) : T('没有')) + '</small>';
+  }
+  function formField(x) {
+    var ph = x.placeholder ? ' placeholder="' + esc(x.placeholder) + '"' : '';
+    var input = x.kind === 'lines'
+      ? '<textarea name="' + esc(x.id) + '" rows="4" spellcheck="false" autocapitalize="off"' + ph + '>' + esc(x.value || '') + '</textarea>'
+      : x.kind === 'password'
+        ? '<input type="password" name="' + esc(x.id) + '" autocomplete="new-password"' + ph + '>'
+        : '<input type="text" name="' + esc(x.id) + '" autocomplete="off" autocapitalize="off" spellcheck="false"' +
+          (x.url ? ' inputmode="url"' : '') + ph + ' value="' + esc(x.value || '') + '">';
+    return '<label class="f">' + (x.label ? '<span>' + esc(x.label) + '</span>' : '') + input + '</label>';
+  }
+  // 跟着表单的单选 (代理方式): 点了就生效, 不用按保存
+  function formChoice(c) {
+    return c ? '<div class="form-choice"><label class="f"><span>' + esc(c.label) + '</span></label><div class="pills">' + c.options.map(function (o) {
+      return '<label><input type="radio" name="form-choice" data-fchoice value="' + esc(o.value) + '"' + (o.value === c.value ? ' checked' : '') + '><span>' + esc(o.label) + '</span></label>';
+    }).join('') + '</div></div>' : '';
+  }
+  // bare: 放在 BT 页收起的那一行里, 表单不再自成卡片, 标题已在那一行上
+  function formCard(f, bare) {
+    return '<form' + (bare ? '' : ' class="card set-card"') + ' data-form="' + esc(f.key) + '">' +
+      (bare ? '' : '<div class="set-title">' + esc(f.title) + '</div>') + hint(f.description) + formChoice(f.choice) +
+      (f.fields || []).map(formField).join('') + hint(f.status, 'form-status') +
+      '<div class="row">' + (f.actions || []).map(function (a) {
+        return '<button type="button" class="ghost" data-faction="' + esc(a.key) + '">' + esc(a.label) + '</button>';
+      }).join('') + '<button type="submit" class="primary">' + T('保存') + '</button></div>' +
+      '<div class="form-out"></div></form>';
+  }
+  // 存好的卡片换成服务端回的样子 (输入框里是存进去的值, 状态是新的); 收起那一行的条数跟着改
+  function replaceCard(form, card) {
+    if (!card) return;
+    var fold = form.closest('details.gen-fold');
+    var div = document.createElement('div');
+    div.innerHTML = formCard(card, !!fold);
+    form.replaceWith(div.firstChild);
+    if (fold) {
+      var small = fold.querySelector('summary small');
+      var count = foldCount(card);
+      if (small) small.outerHTML = count;
+    }
+  }
+  function formResult(out, r) {
+    out.innerHTML = hint(r.message, r.ok ? '' : 'bad') + (r.items || []).map(function (x) {
+      return '<div class="set-probe"><span>' + esc(x.name) + '</span><b class="' + (x.ok ? 'ok' : 'bad') + '">' + esc(x.text) + '</b></div>';
+    }).join('');
+  }
+  function bindForms(box) {
+    box.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f.hasAttribute('data-form')) return;
+      e.preventDefault();
+      var data = new FormData(f);
+      data.append('form', f.getAttribute('data-form'));
+      var b = f.querySelector('button[type=submit]');
+      b.disabled = true;
+      post('api/settings/form/save', data).then(function (r) {
+        b.disabled = false;
+        if (!r.ok) { formResult(f.querySelector('.form-out'), r); return; }
+        if (r.message) toast(r.message);
+        replaceCard(f, r.card);
+        // 自建镜像的地址存下或清空: 线路卡片里多出或去掉那一条
+        if (box === formBoxes.network && window.loadBangumiRoutes) window.loadBangumiRoutes();
+      }).catch(function () { b.disabled = false; fail(); });
+    });
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-faction]');
+      if (!b) return;
+      var f = b.closest('form'), out = f.querySelector('.form-out');
+      b.disabled = true;
+      out.innerHTML = hint(T('请稍候，最多要半分钟…（按已保存的设置）'));
+      post('api/settings/form/action', { form: f.getAttribute('data-form'), action: b.getAttribute('data-faction') }).then(function (r) {
+        b.disabled = false;
+        formResult(out, r);
+        // 只换状态那一行: 别冲掉正在填的输入框
+        var st = f.querySelector('.form-status'), s = r.card && r.card.status;
+        if (st && s) st.innerHTML = esc(s).replace(/\n/g, '<br>');
+      }).catch(function () { b.disabled = false; out.innerHTML = ''; fail(); });
+    });
+  }
+  // 只重画单选那一排: 别冲掉正在填的输入框. 没回应时退回原来选着的
+  document.addEventListener('change', function (e) {
+    var i = e.target;
+    if (!i.hasAttribute || !i.hasAttribute('data-fchoice')) return;
+    var f = i.form, row = i.closest('.form-choice'), all = [].slice.call(row.querySelectorAll('input'));
+    all.forEach(function (x) { x.disabled = true; });
+    post('api/settings/form/choose', { form: f.getAttribute('data-form'), value: i.value }).then(function (r) {
+      if (r.message) toast(r.message);
+      if (r.card) row.outerHTML = formChoice(r.card.choice);
+      else all.forEach(function (x) { x.disabled = false; x.checked = x.defaultChecked; });
+    }).catch(function () { all.forEach(function (x) { x.disabled = false; x.checked = x.defaultChecked; }); fail(); });
+  });
+  bindForms(formBoxes.play);
+  bindForms(formBoxes.network);
+  bindForms(formBoxes.bt);
   // 调试组的「播放链路探针」(RemoteDebugProbes): 只读、常驻 (不随调试项用完删掉), 播放中点「刷新」看最新判定.
   // 调试组只给开发者看, 文案不走译文表
   var PROBES_CARD = '<div class="card set-card" data-probes-card><div class="set-title">播放链路探针</div>' +
@@ -6641,7 +6622,7 @@ private val SETTINGS_SCRIPT = """
   function renderDebug(list) {
     if (!dbgBox) return;
     dbgBox.innerHTML = (list && list.length ? genCards(list)
-      : '<div class="card set-card"><p class="hint">还没有调试项。开发时在 DevSwitches 里声明开关，或把已有设置登记进 RemoteSettingsCatalog.debugItems，就会列在这里。</p></div>') +
+      : '<div class="card set-card"><p class="hint">还没有调试项。开发时在 DevSwitches 里声明开关，或把已有设置登记进 RemoteDebugSettings.items，就会列在这里。</p></div>') +
       PROBES_CARD;
     loadProbes();
   }
@@ -6670,17 +6651,17 @@ private val SETTINGS_SCRIPT = """
   if (dbgBox) dbgBox.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-probes-refresh]')) loadProbes();
   });
+  // 调试项 (RemoteDebugSettings): 按输入方式画卡片. 多行 / 文字 / 数字按「保存」提交, 开关与下拉改了就提交
   function genCards(list) {
-    return (list || []).map(function (g) { return genCard(g, false); }).join('');
+    return (list || []).map(genCard).join('');
   }
-  // bare: 放在 BT 页收起的那一行里, 表单不再自成卡片, 标题已在那一行上
-  function genCard(g, bare) {
+  function genCard(g) {
     var k = ' data-gkey="' + esc(g.key) + '"';
     if (g.editor === 'toggle') {
       return '<div class="card set-card"><label class="toggle"><input type="checkbox"' + k + (g.value ? ' checked' : '') + '>' +
-        esc(g.title) + '</label>' + genHint(g.description) + '</div>';
+        esc(g.title) + '</label>' + hint(g.description) + '</div>';
     }
-    var head = (bare ? '' : '<div class="set-title">' + esc(g.title) + '</div>') + genHint(g.description);
+    var head = '<div class="set-title">' + esc(g.title) + '</div>' + hint(g.description);
     if (g.editor === 'choice') {
       return '<div class="card set-card">' + head + '<select' + k + '>' + (g.choices || []).map(function (c) {
         return '<option value="' + esc(c.value) + '"' + (c.value === g.value ? ' selected' : '') + '>' + esc(c.label) + '</option>';
@@ -6693,28 +6674,17 @@ private val SETTINGS_SCRIPT = """
         (g.min != null ? ' min="' + g.min + '"' : '') + (g.max != null ? ' max="' + g.max + '"' : '') +
         (g.step != null ? ' step="' + esc(String(g.step)) + '"' : '') +
         ' value="' + esc(g.value == null ? '' : String(g.value)) + '">';
-    // 状态 (如订阅拉到多少) 与第二个按钮 (如「立即更新」) 由服务端给, 见 RemoteSettingSpec.status / action
-    return '<form' + (bare ? '' : ' class="card set-card"') + k + '>' + head + input + genHint(g.status) + '<div class="row">' +
-      (g.action ? '<button type="button" class="ghost" data-gaction>' + esc(g.action) + '</button>' : '') +
-      '<button type="submit" class="primary">' + T('保存') + '</button></div></form>';
+    return '<form class="card set-card"' + k + '>' + head + input +
+      '<div class="row"><button type="submit" class="primary">' + T('保存') + '</button></div></form>';
   }
-  // 卡片的提交: 通用项与调试项各走各的接口
-  function bindGeneric(box, path) {
+  function bindDebug(box) {
     function save(key, value) {
-      return post(path, { key: key, value: value }).then(function (r) { toast(r.message); if (r.ok) load(); });
+      return post('api/settings/debug/set', { key: key, value: value }).then(function (r) { toast(r.message); if (r.ok) load(); });
     }
     box.addEventListener('submit', function (e) {
       e.preventDefault();
       var f = e.target;
       save(f.getAttribute('data-gkey'), f.querySelector('[name=value]').value).catch(fail);
-    });
-    box.addEventListener('click', function (e) {
-      var b = e.target.closest && e.target.closest('[data-gaction]');
-      if (!b) return;
-      b.disabled = true;
-      post(path.substring(0, path.lastIndexOf('/')) + '/action', { key: b.closest('form').getAttribute('data-gkey') })
-        .then(function (r) { toast(r.message); if (r.ok) load(); })
-        .catch(fail).then(function () { b.disabled = false; });
     });
     box.addEventListener('change', function (e) {
       var i = e.target;
@@ -6724,9 +6694,7 @@ private val SETTINGS_SCRIPT = """
         .catch(fail).then(function () { i.disabled = false; });
     });
   }
-  bindGeneric(genBox, 'api/settings/generic/set');
-  bindGeneric(btBox, 'api/settings/generic/set');
-  if (dbgBox) bindGeneric(dbgBox, 'api/settings/debug/set');
+  if (dbgBox) bindDebug(dbgBox);
 })();
 """.trimIndent()
 
@@ -7018,7 +6986,8 @@ private val CACHE_SCRIPT = """
   var subject = null, subjectTitle = '', view = 'eps', ep = null, timer = null, lastData = null, epFails = 0;
   var picked = {}, fRes = '', fSub = '', fAll = '', fEx = false;
   // 资源页的数据源胶囊 (null = 全部) 与「显示全部」, 同播放器标签; lastCands: 点胶囊时就地重画用
-  var ccSrc = null, ccFull = false, lastCands = null;
+  // ccType: 「类型」一排选中的那一类 (同播放器标签的 srcType)
+  var ccSrc = null, ccType = null, ccFull = false, lastCands = null;
   // 各块只在内容变了才重画 (免得关掉正打开的下拉框); 出错提示也走它, 下一次正常就能画回来
   var setHtml = window.setHtml;
   // 「全选」/「全部用合集缓存」的范围 (记在这台手机上, 设置 → 这台手机里改): 默认只选正片, 特别篇 (SP / OVA 等, x.sp) 要自己勾
@@ -7146,6 +7115,7 @@ private val CACHE_SCRIPT = """
     fRes = fSub = fAll = '';
     fEx = false;
     ccSrc = null;
+    ccType = null;
     ccFull = false;
     lastCands = null;
     // 三块都是新建的节点, 各自从头比
@@ -7175,11 +7145,22 @@ private val CACHE_SCRIPT = """
     if (cur && !has) h += '<option value="' + esc(cur) + '" selected>' + esc(cur) + T('（{0}）', 0) + '</option>';
     return h + '</select></label>';
   }
-  // 数据源胶囊 (同播放器标签): 点一个只看这个源, 再点一次或点「全部」取消; 纯本地筛选, 就地重画
+  // 数据源 (同播放器标签): 「类型」一排 → 选了一类再出这一类的源胶囊; 点一个只看这个源, 再点一次取消; 纯本地筛选, 就地重画.
+  // 只有一类时不出「类型」一排, 照旧铺开全部源 (带「全部」那颗)
   function ccChips(d) {
-    var h = '<div class="chips"><button type="button" class="chip' + (ccSrc ? '' : ' on') + '" data-cc="">' + T('全部') + '</button>';
-    var fold = window.emptySrcChips(d.sources, [ccSrc]);
-    d.sources.forEach(function (x) {
+    var types = window.srcTypes(d.sources, d.groups);
+    if (ccType && !types.some(function (t) { return t.k === ccType; })) ccType = null;
+    var list = d.sources, h = '';
+    if (types.length) {
+      h += window.srcTypeRow(types, ccType, null, 'data-cctype');
+      if (!ccType) return h;
+      list = window.srcByState(d.sources.filter(function (x) { return window.srcSecOf(x) === ccType; }));
+      h += '<div class="chips">';
+    } else {
+      h += '<div class="chips"><button type="button" class="chip' + (ccSrc ? '' : ' on') + '" data-cc="">' + T('全部') + '</button>';
+    }
+    var fold = window.emptySrcChips(list, [ccSrc]);
+    list.forEach(function (x) {
       if (fold.hidden(x)) return;
       var n = x.state === 'loading' ? '…' : x.state === 'captcha' ? T('需验证') : x.state === 'login' ? T('未登录') : x.state === 'failed' ? T('失败') : x.state === 'limited' ? T('限流') : x.count;
       h += '<button type="button" class="chip ' + x.state + (ccSrc === x.id ? ' on' : '') + '" data-cc="' + esc(x.id) + '">' +
@@ -7261,7 +7242,8 @@ private val CACHE_SCRIPT = """
       (one && (ccFull || one.more > 0) ? '<label class="toggle"><input type="checkbox" data-cf="full"' + (ccFull ? ' checked' : '') +
         '>' + T('显示全部 {0} 条', one.total) + '</label>' : '') + '</div>';
     setHtml(fbox, fh);
-    var groups = ccSrc ? d.groups.filter(function (g) { return g.id === ccSrc; }) : d.groups;
+    var groups = ccSrc ? d.groups.filter(function (g) { return g.id === ccSrc; })
+      : ccType ? d.groups.filter(function (g) { return window.srcGroupSec(g) === ccType; }) : d.groups;
     var total = 0;
     groups.forEach(function (g) { total += g.total; });
     var bad = d.sources.filter(function (s) { return s.state === 'failed' || s.state === 'login' || s.state === 'captcha' || s.state === 'limited'; }).length;
@@ -7318,6 +7300,17 @@ private val CACHE_SCRIPT = """
     if (e.target.closest('[data-fold]')) {
       window.toggleEmptySrc();
       if (lastCands) setHtml(document.getElementById('cc-chips'), ccChips(lastCands));
+      return;
+    }
+    // 「类型」一排: 换一类 (同时放开只看某个源)
+    var ct = e.target.closest('[data-cctype]');
+    if (ct) {
+      ccType = ct.getAttribute('data-cctype') || null;
+      ccSrc = null;
+      var hadFullType = ccFull;
+      ccFull = false;
+      if (lastCands) renderCandidates(lastCands);
+      if (hadFullType) pollCandidates();
       return;
     }
     var c = e.target.closest('[data-cc]');
@@ -7477,7 +7470,8 @@ private val CACHE_LIST_SCRIPT = """
             return window.swRow(
               '<button type="button" class="sw-btn cache" data-cache="' + g.id + '" data-title="' + esc(g.title) + '">' + window.ICONS.download + T('缓存') + '</button>',
               '<button type="button" class="sw-btn del" data-cdelall="' + g.id + '" data-title="' + esc(g.title) +
-              '" data-count="' + g.items.length + '"' + (playingItem ? ' data-playing="' + esc(playingItem.label) + '"' : '') + '>' +
+              '" data-count="' + g.episodes + '"' + ' data-cids="' + esc(g.items.map(function (x) { return x.cid; }).join(',')) + '"' +
+              (playingItem ? ' data-playing="' + esc(playingItem.label) + '"' : '') + '>' +
               window.ICONS.trash + T('全部删除') + '</button>', top, 'flat cl-top-sw');
           })();
         g.items.forEach(function (x) { h += item(g, x); });
@@ -7519,7 +7513,7 @@ private val CACHE_LIST_SCRIPT = """
       : x.st === 'paused' ? '<button type="button" class="icb" data-cact="resume" data-cid="' + esc(x.cid) + '" aria-label="' + T('继续下载') + '" title="' + T('继续下载') + '">' + I.play + '</button>' : '';
     var del = '<button type="button" class="sw-btn del" data-cact="delete" data-cid="' + esc(x.cid) + '" data-label="' + esc(g.title + ' ' + x.label) + '"' +
       (x.packShare ? ' data-share="' + x.packShare + '"' : '') + (x.playing ? ' data-playing="1"' : '') + '>' + I.trash + T('删除') + '</button>';
-    return window.swRow('', del, '<div class="cl-ep sw-row" data-play="' + esc(x.cid) + '" data-lp="' + esc(x.cid) + '">' +
+    return window.swRow('', del, '<div class="cl-ep sw-row" data-play="' + esc(x.cid) + '" data-lp="' + esc(x.cid) + '" data-cep="' + esc(x.ep) + '">' +
       '<span class="sel-mark" aria-hidden="true"></span><div class="n"><span class="cl-go">' + I.play + '</span>' + esc(x.label) +
       (x.playing ? '<span class="cl-tag play">' + T('正在播放') + '</span>' : '') + (x.pack ? '<span class="cl-tag">' + T('合集') + '</span>' : '') +
       '<div class="cl-st">' + bits.join(' · ') + '</div>' +
@@ -7537,7 +7531,8 @@ private val CACHE_LIST_SCRIPT = """
       // 不删了 / 删失败: 滑到底时番名那块已经滑出去, 放回来
       if (!confirm(m)) { window.swClose(all.closest('.sw')); return; }
       all.disabled = true;
-      post('api/caches/delete-subject', { subject: all.getAttribute('data-cdelall') }).then(function (r) {
+      // 只交确认框打开时列着的那几份 (data-cids): 确认框开着时新下好、新开始下的那几集电视不删
+      post('api/caches/delete-subject', { subject: all.getAttribute('data-cdelall'), ids: all.getAttribute('data-cids') }).then(function (r) {
         toast(r.message);
         load();
       }).catch(function () { all.disabled = false; window.swClose(all.closest('.sw')); fail(); });
@@ -7593,11 +7588,20 @@ private val CACHE_LIST_SCRIPT = """
       load();
     }).catch(function () { b.disabled = false; window.swClose(b.closest('.sw')); fail(); });
   });
+  // 选中的几份一共是几集 (一集的几份算一集, 见 RemoteCacheEpisodes.kt): 多选删除的确认只数集
+  function episodesOf(ids) {
+    var seen = {}, n = 0;
+    ids.forEach(function (id) {
+      var row = listBox.querySelector('[data-lp="' + CSS.escape(id) + '"]'), ep = row ? row.getAttribute('data-cep') : id;
+      if (!seen[ep]) { seen[ep] = true; n++; }
+    });
+    return n;
+  }
   // 长按一集: 进多选 (那一集先勾上), 底部操作栏一次删几集 / 一次暂停或继续几集; 可以跨番勾
   listBox.addEventListener('longpress', function (e) {
     window.selStart({
       box: listBox,
-      ask: function (n) { return T('删除选中的 {0} 集缓存？删除后需要重新缓存。', n); },
+      ask: function (n, ids) { return T('删除选中的 {0} 集缓存？删除后需要重新缓存。', episodesOf(ids)); },
       del: function (ids) {
         return post('api/caches/delete', { ids: ids.join(',') }).then(function (r) {
           toast(r.message);
@@ -8896,7 +8900,7 @@ private val UPDATE_SCRIPT = """
 private val HELP_SCRIPT = """
 (function () {
   var btn = document.getElementById('help-btn'), sheet = document.getElementById('help-sheet');
-  var body = document.getElementById('help-body'), title = document.getElementById('help-title'), dot = btn.querySelector('.help-dot');
+  var body = document.getElementById('help-body'), title = document.getElementById('help-title'), dot = btn.querySelector('.head-dot');
   var SEEN = 'remote.helpSeen', seen = true;
   try { seen = !!localStorage.getItem(SEEN); } catch (e) {}
   dot.hidden = seen;

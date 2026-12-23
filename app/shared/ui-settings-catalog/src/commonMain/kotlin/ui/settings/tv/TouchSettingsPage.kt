@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,8 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.him188.ani.app.data.repository.user.SettingsRepository
@@ -43,14 +42,13 @@ import me.him188.ani.app.platform.navigation.rememberAsyncBrowserNavigator
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.effects.rememberNoticeSoundPlayer
 import me.him188.ani.app.ui.foundation.getStringOffMain
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.settings_media_source_done
 import me.him188.ani.app.ui.lang.settings_mediasource_cancel
 import me.him188.ani.app.ui.settings.LegacySettingsSection
 import me.him188.ani.app.ui.settings.LegacySettingsSectionContent
@@ -63,21 +61,21 @@ import me.him188.ani.app.ui.settings.tabs.media.SelectionBar
 import me.him188.ani.app.ui.settings.tabs.media.rememberMediaSourceSettingsSection
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * 触屏设备的设置页: 分类与设置项同电视版 (画的是同一份清单 [TvSettingsCatalogEntries], 状态是 [TvSettingsState]), 样子照原来的设置页 ——
  * 左栏分类, 右栏设置项 (开关、单选进一层、动作), 说明写在每一项下面. 窄屏一次只显示一栏.
  *
- * 电视上要扫码到手机控制台去设的项 (要打字) 就地改: 代理、BT、观看偏好、设置备份这几类的右栏换成原来设置页的那一块 ([LegacySettingsSection]),
- * 弹幕屏蔽词接在「播放器」底下, 网盘账号与导入规则用表单. 这一类一项都没有时给打开原来设置页 ([legacy]) 的入口, 盖在上面, 返回就关.
+ * 要打字的项 ([TvSettingItem.Form]) 电视上扫码到手机控制台去填, 这里点了弹表单 (见 [TouchSettingsFormDialog]).
+ * 设置备份与日志两类的右栏接原来设置页的那一块 ([LegacySettingsSection]: 经剪贴板导出导入、分享或复制日志), 没有 Web 控制台的端 (iOS) 只能在这里做.
  * [platform] 是这一端独有的东西 (见 [TvSettingsPlatform]): 电视包装在平板上时给电视版那一份, 用到的项照常显示.
  */
 @Composable
 fun TouchSettingsPage(
     vm: SettingsViewModel,
     initialTab: SettingsTab?,
-    legacy: @Composable (SettingsTab) -> Unit,
     loadOpenSourceLibrariesJsons: suspend () -> List<ByteArray>,
     platform: TvSettingsPlatform,
     modifier: Modifier = Modifier,
@@ -89,10 +87,11 @@ fun TouchSettingsPage(
     val profile = viewModel { ProfileViewModel() }
     val sketch = LocalSketch.current
     val navigator = LocalNavigator.current
+    val phone = isTouchPhone()
     val deps = remember {
         TvSettingsDeps(
             context, vm, appUpdate, profile, sketch, loadOpenSourceLibrariesJsons, scope, platform,
-            touch = TvSettingsTouch(openBangumiLogin = navigator::navigateBangumiAuthorize),
+            touch = TvSettingsTouch(openBangumiLogin = navigator::navigateBangumiAuthorize, phone = phone),
         )
     }
     val state = remember {
@@ -134,21 +133,17 @@ fun TouchSettingsPage(
         )
     }
 
-    // 要打字的那几类: 右栏换成 (或接上) 原来设置页的那一块, 就地改
+    // 设置备份与日志: 右栏换成 (或接上) 原来设置页的那一块 (清单里没有, 没有 Web 控制台的端只能在这里做).
+    // 日志在清单里已经有导出那几行的端 (安卓) 不接, 不然同样的几行列两遍
     val legacySections = remember(vm) {
-        fun section(section: LegacySettingsSection, belowRows: Boolean = false, replacesRows: Boolean = true) = TouchSettingsEmbedded(
+        fun section(section: LegacySettingsSection, replacesRows: Boolean = true) = TouchSettingsEmbedded(
             content = { LegacySettingsSectionContent(vm, section) },
-            belowRows = belowRows,
             replacesRows = replacesRows,
         )
-        mapOf(
-            SettingsTab.PROXY.name to section(LegacySettingsSection.NETWORK),
-            SettingsTab.BT.name to section(LegacySettingsSection.TORRENT),
-            SettingsTab.MEDIA_SELECTOR.name to section(LegacySettingsSection.MEDIA_SELECTION),
-            SettingsTab.PLAYER.name to section(LegacySettingsSection.DANMAKU_FILTER, belowRows = true, replacesRows = false),
-            SettingsTab.SETTINGS_BACKUP.name to section(LegacySettingsSection.BACKUP),
-            SettingsTab.LOG.name to section(LegacySettingsSection.LOG, replacesRows = false),
-        )
+        buildMap {
+            put(SettingsTab.SETTINGS_BACKUP.name, section(LegacySettingsSection.BACKUP))
+            if (!logExportSupported) put(SettingsTab.LOG.name, section(LegacySettingsSection.LOG, replacesRows = false))
+        }
     }
 
     // 换到一类时它的文案要现读 (iOS 上读得慢), 读齐之前整页是 null: 先接着画上一页, 不然左栏右栏一起没了, 看着整页闪一下
@@ -168,8 +163,12 @@ fun TouchSettingsPage(
             BackNavigationIconButton(navigator::popBackStack, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp))
         }
         when (val current = overlay) {
-            is TvSettingsOverlay.Legacy -> TouchLegacySettingsCover(onClose = state::dismissOverlay) { legacy(current.tab) }
             is TvSettingsOverlay.Dialog -> current.content(state::dismissOverlay)
+            is TvSettingsOverlay.Form -> TouchSettingsFormDialog(
+                current.item,
+                description = content?.info?.get(current.item.id)?.body,
+                onDismissRequest = state::dismissOverlay,
+            )
             null -> {}
         }
     }
@@ -178,27 +177,6 @@ fun TouchSettingsPage(
 
     val pending by state.pendingConfirm.collectAsStateWithLifecycle()
     pending?.let { p -> TouchSettingsConfirmDialog(p.confirm, onConfirm = state::confirmPending, onDismiss = state::dismissPending) }
-}
-
-/**
- * 原来的设置页 (打开某一类) 整页盖在上面, 右上角「完成」关掉它回到这里, 返回键也关它.
- * 它自己顶栏上的返回是退出整个设置页 (同原来), 所以不再叠一条顶栏.
- */
-@Composable
-private fun TouchLegacySettingsCover(onClose: () -> Unit, content: @Composable () -> Unit) {
-    BackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize().background(AniThemeDefaults.pageContentBackgroundColor)) {
-        content()
-        FilledTonalButton(
-            onClick = onClose,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                .padding(12.dp),
-        ) {
-            Text(stringResource(Lang.settings_media_source_done))
-        }
-    }
 }
 
 /** 写之前先问的一句 (见 [TvSettingsConfirm]): 确认按钮在右, 危险的用红字. */
@@ -224,11 +202,16 @@ private fun TouchSettingsConfirmDialog(confirm: TvSettingsConfirm, onConfirm: ()
 
 /** 在组合里把 [TvText] 换成字 (弹窗用; 页面本身的字由状态里读好的模板换). */
 @Composable
-private fun rememberTvText(text: TvText): String = when (text) {
+internal fun rememberTvText(text: TvText): String = when (text) {
     is TvText.Plain -> text.text
     is TvText.Res -> {
         val args = text.args.map { if (it is TvText) rememberTvText(it) else it }
         stringResource(TouchSettingsTextOverrides[text.res] ?: text.res, *args.toTypedArray())
+    }
+
+    is TvText.Plural -> {
+        val args = text.args.map { if (it is TvText) rememberTvText(it) else it }
+        pluralStringResource(text.res, text.quantity, *args.toTypedArray())
     }
 
     is TvText.Join -> text.parts.map { rememberTvText(it) }.joinToString(text.separator)
@@ -246,4 +229,6 @@ internal object TouchSettingsLastPosition {
 class TvSettingsTouch(
     /** 打开整页的登录页: 按线路给授权、账号密码或个人令牌. */
     val openBangumiLogin: () -> Unit,
+    /** 手机 (窄屏, 见 isTouchPhone; [TvSettingKeys.touchPhone]): 进应用时不弹控制台二维码, 不列「启动时弹出」. */
+    val phone: Boolean = false,
 )

@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import kotlinx.datetime.number
 import me.him188.ani.app.ui.exploration.schedule.ScheduleDay
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
@@ -79,6 +80,7 @@ private class TvScheduleNativeDateRow(
         fade: () -> Float,
         onDown: () -> Boolean,
         onFocused: () -> Unit,
+        startInset: Dp,
         modifier: Modifier,
     ) {
         val style = rememberTvScheduleDateTabStyle()
@@ -124,7 +126,7 @@ private class TvScheduleNativeDateRow(
         SideEffect {
             bar.callbacks = callbacks
             with(density) {
-                bar.startInsetPx = if (touchInput) 0 else TV_SCHEDULE_SIDE_PAD.roundToPx()
+                bar.startInsetPx = startInset.roundToPx()
                 bar.endInsetPx = TV_GLASS_FOCUS_BLEED.roundToPx()
                 bar.bleedPx = TV_GLASS_FOCUS_BLEED.roundToPx()
             }

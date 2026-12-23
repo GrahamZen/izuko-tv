@@ -36,6 +36,7 @@ import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.MediaStats
 import me.him188.ani.app.domain.media.cache.engine.sum
+import me.him188.ani.app.domain.media.cache.mediaCacheKey
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheStorage
 import me.him188.ani.app.domain.media.player.PlaybackActivity
 import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
@@ -47,6 +48,7 @@ import me.him188.ani.utils.coroutines.flows.flowOfEmptyList
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import me.him188.ani.utils.logging.warn
 
 private val logger = logger<MediaDownloadManager>()
 
@@ -56,8 +58,8 @@ private val logger = logger<MediaDownloadManager>()
 class MediaDownloadManager(
     val storages: List<MediaCacheStorage>,
     override val backgroundScope: CoroutineScope,
-    /** 正在播放什么; 给了就让正在播的那一集的缓存等播放结束, 见 [waitingForPlayback]. */
-    playbackActivity: PlaybackActivity? = null,
+    /** 正在播放什么; 给了就让正在播的那一集的缓存等播放结束, 见 [waitingForPlayback]; 认集时在播的那几集不动 (见 changeEpisodeFiles). */
+    internal val playbackActivity: PlaybackActivity? = null,
 ) : HasBackgroundScope {
     // 要在 loadedDownloads 之前初始化: 它 Eagerly 收集, 构造 MediaDownload 时就要用到
     private val _waitingForPlayback = MutableStateFlow<Set<String>>(emptySet())
@@ -73,17 +75,18 @@ class MediaDownloadManager(
 
     /**
      * 每个存储都给出首个列表后才有首个元素. 存储在启动时异步恢复记录, 恢复完成前列表可能为空.
-     * 相同 id 的记录只保留注册顺序靠前的一个; 离开列表的实例在此 [MediaDownload.close].
+     * 同一条记录 (同一资源、作品、分集, [MediaCacheKey]) 在几个存储里都有时只保留注册顺序靠前的一个; 离开列表的实例在此 [MediaDownload.close].
+     * 不按展示用的 id ([MediaCache.cacheId], 哈希拼出来的, 会撞) 去重: 两份不同的下载 id 撞了照样都列出.
      */
     private val loadedDownloads: SharedFlow<List<MediaDownload>> = storages
         .map { storage -> storage.listFlow.map { caches -> storage to caches } }
         .let { flows -> if (flows.isEmpty()) flowOf(emptyList()) else combine(flows) { it.toList() } }
         .scan(emptyList<MediaDownload>()) { previous, entries ->
             val existing = previous.associateBy { it.cache }
-            // 旧数据可能在多个存储中有同一记录, 先按 id 去重, 避免为被丢弃的记录构造永不关闭的实例.
+            // 旧数据可能在多个存储中有同一记录, 先按记录的完整身份去重, 避免为被丢弃的记录构造永不关闭的实例.
             val next = entries
                 .flatMap { (storage, caches) -> caches.map { cache -> storage to cache } }
-                .distinctBy { (_, cache) -> cache.cacheId }
+                .distinctBy { (_, cache) -> cache.mediaCacheKey }
                 .map { (storage, cache) -> existing[cache] ?: MediaDownload(cache, storage, backgroundScope, _waitingForPlayback) }
             val retained = next.toHashSet()
             previous.forEach { download -> if (download !in retained) download.close() }
@@ -100,6 +103,13 @@ class MediaDownloadManager(
 
     /** 各存储都给出首个列表以后的下载列表 (同 [snapshots] 的时机): 还在读的时候不出, 不会被当成「一份都没有」 */
     val loaded: Flow<List<MediaDownload>> get() = loadedDownloads
+
+    /** 启动时还在从持久记录里恢复的存储的引擎 (见 [MediaCacheStorage.restoring]): 这几个引擎记录里有、列表里还没有的那几份是还没恢复出来, 不是读不到 */
+    val restoringEngines: Flow<Set<MediaCacheEngineKey>> =
+        if (storages.isEmpty()) flowOf(emptySet())
+        else combine(storages.map { storage -> storage.restoring.map { restoring -> storage.engine.engineKey.takeIf { restoring } } }) { keys ->
+            keys.filterNotNullTo(HashSet())
+        }.distinctUntilChanged()
 
     init {
         if (playbackActivity != null) yieldToPlayback(playbackActivity)
@@ -275,13 +285,22 @@ class MediaDownloadManager(
             if (other === storage) continue
             other.listFlow.first().firstOrNull { it.isSameMediaAndEpisode(media, metadata) }?.let { return it }
         }
+        sameTorrentCopyFor(media, metadata, episodeMetadata)?.let { return it }
         return storage.cache(media, metadata, episodeMetadata)
     }
 
     /**
      * 基于 [downloads] 的当前值, 比存储滞后一个 dispatch; 需要与存储一致时用 [findCaches].
      */
-    fun findDownload(id: String): MediaDownload? = downloads.value.firstOrNull { it.id == id }
+    fun findDownload(id: String): MediaDownload? {
+        val matched = downloads.value.filter { it.id == id }
+        if (matched.size > 1) {
+            // 展示用的 id 撞了 (两份不同的下载): 认不清是哪一份, 一份都不动
+            logger.warn { "Download id $id matches ${matched.size} different downloads, not acting on any of them" }
+            return null
+        }
+        return matched.singleOrNull()
+    }
 
     /**
      * 按实例查找, 语义同 [findDownload].
@@ -295,16 +314,17 @@ class MediaDownloadManager(
         storages.flatMap { it.listFlow.first() }.filter(filter)
 
     /**
+     * 连同别的存储里同一集同一资源的记录一起删 (列表按 id 去重, 见 [deleteEveryCopy]).
      * 返回 `false` 表示记录已不存在.
      */
-    suspend fun delete(download: MediaDownload): Boolean = download.storage.delete(download.cache)
+    suspend fun delete(download: MediaDownload): Boolean = deleteEveryCopy(storages, download.cache, download.storage)
 
     /**
      * 记录尚未出现在 [downloads] 中时直接交给各存储处理.
      */
     suspend fun deleteDownload(cache: MediaCache): Boolean {
         downloadOf(cache)?.let { return delete(it) }
-        return storages.any { it.delete(cache) }
+        return deleteEveryCopy(storages, cache, listedIn = null)
     }
 
     private fun List<MediaDownload>.combineSnapshots(): Flow<List<DownloadSnapshot>> =

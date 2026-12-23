@@ -15,7 +15,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 正式代码里挂起读文案一律经 [getStringOffMain]: 直接调资源库的 `getString` 的协程若跑在主线程上排队等资源库的锁,
+ * 正式代码里挂起读文案一律经 [getStringOffMain] (分单复数的经 [getPluralStringOffMain]): 直接调资源库的 `getString` / `getPluralString`
+ * 的协程若跑在主线程上排队等资源库的锁,
  * 会与 `stringResource` 首读的 `runBlocking` 互等 (见 [getStringOffMain]). 测试代码不算.
  */
 class StringsOffMainGuardTest {

@@ -94,7 +94,7 @@ class TvNoticeOverlayTest {
                 AniCenteredPanelDialog(
                     onDismissRequest = {
                         overlayShown = false
-                        val reopen = tvNoticeReopenOf(TvNoticeOverlayFrom(index = 0, key = NOTICE, action = 1), state, listOf(NOTICE))!!
+                        val reopen = tvNoticeReopenOf(TvNoticeOverlayFrom(index = 0, key = NOTICE, action = DETAILS), state, mapOf(NOTICE to listOf(OTHER, DETAILS)))!!
                         state = TvNoticeDialogState(reopen.fresh, reopen.focusKey, reopen.focusIndex, reopen.focusAction, reopen.tab)
                     },
                 ) {

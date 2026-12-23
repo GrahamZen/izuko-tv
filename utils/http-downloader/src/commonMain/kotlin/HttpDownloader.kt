@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.jvm.JvmInline
 
 /**
@@ -116,6 +117,12 @@ interface HttpDownloader : AutoCloseable {
      * Removes a download, including any cached files owned by the downloader.
      */
     suspend fun remove(downloadId: DownloadId): Boolean
+
+    /**
+     * [downloadId] 那一条建任务时 ([downloadWithId] 返回 `null`) 视频地址那边明确拒绝的原因 (见 [DownloadRejection]); 不是被拒的、没有这一条为 `null`.
+     * 只在内存里 (不进持久化的 [DownloadState]), [remove] 时一起清掉.
+     */
+    suspend fun creationRejectionOf(downloadId: DownloadId): DownloadRejection? = null
 
     /**
      * Gets the current state of a download by ID.
@@ -298,7 +305,22 @@ data class DownloadOptions(
     val maxBytesPerSecond: Long? = null,
     /** 新任务的文件放在哪个位置, 见 [DownloadState.location]; 只在新建任务时用, 已有任务沿用记下的位置 */
     val location: String? = null,
-)
+    /**
+     * 同时下几段照实际速度自己调 ([SegmentConcurrency]), 从 [maxConcurrentSegments] 开始. 给按连接限速的下载 (网盘直链) 用:
+     * 能开几路因设备与网络而异. 设了 [maxBytesPerSecond] 时不调.
+     */
+    val adaptiveConcurrency: Boolean = false,
+    /**
+     * 新建按范围下的任务时, 探范围那次请求顺便要文件开头 [ACCEPT_HEAD_BYTES] 个字节交给它看 (文件小时更少); 回 `false` 就不下,
+     * [HttpDownloader.downloadWithId] 返回 `null`. 探不通时看不到, 照常下. 恢复已有的任务时没有这一项.
+     */
+    @Transient
+    val acceptHead: ((head: ByteArray) -> Boolean)? = null,
+) {
+    companion object {
+        const val ACCEPT_HEAD_BYTES = 16
+    }
+}
 
 /**
  * 下载**完成后**输出文件的相对路径.

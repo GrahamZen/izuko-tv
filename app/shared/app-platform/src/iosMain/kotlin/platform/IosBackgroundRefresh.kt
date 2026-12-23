@@ -12,8 +12,6 @@ package me.him188.ani.app.platform
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -50,10 +48,8 @@ object IosBackgroundRefresh : BackgroundRefresh.Scheduler {
     private val logger = logger<IosBackgroundRefresh>()
     private var scope: CoroutineScope? = null
 
+    /** 上一次向系统要叫醒: 什么时候要的、最早几点、系统收没收 (调试接口读 [lastSubmitText]). */
     private val _lastSubmit = MutableStateFlow<Submit?>(null)
-
-    /** 上一次向系统要叫醒: 什么时候要的、最早几点、系统收没收. */
-    val lastSubmit: StateFlow<Submit?> = _lastSubmit.asStateFlow()
 
     data class Submit(val atMillis: Long, val earliestMillis: Long, val accepted: Boolean)
 

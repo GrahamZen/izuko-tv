@@ -1,7 +1,7 @@
 # anitorrent 原生库 (重编版)
 
 安卓用的 anitorrent 原生库与 Java 绑定不用 Maven Central 上的 `org.openani.anitorrent:*:0.2.0`, 而用 `repo/` 里重编的
-`0.2.0-izuko7`。替换规则在 `build-logic/src/main/kotlin/anitorrentNative.kt`, 本地仓库在 `settings.gradle.kts` 里登记。
+`0.2.0-izuko8`。替换规则在 `build-logic/src/main/kotlin/anitorrentNative.kt`, 本地仓库在 `settings.gradle.kts` 里登记。
 桌面端的原生库仍是上游 0.2.0。
 
 ## 改了什么
@@ -26,8 +26,14 @@ libtorrent v2.0.10 + `libtorrent.patch`, 许可证同上游 (anitorrent GPL-3.0,
   libtorrent 把盘上已有的数据整个校验一遍。posix 后端每读一次都重新打开文件, 原来按 16 KB 一块读, 一个 1 GB 的文件要开关六万多次;
   应用的目录在外接盘上要经 FUSE, 每次开文件几毫秒, 校验只有 1~2 MB/s。全量校验 (`sequential_access` 标记) 改成每次读 1 MB、在内存里按块算哈希;
   下载中验单个分块的那条路不变。读短或出错时照旧停下并带上错误, 校验照旧跳过这个文件剩下的部分。
+- **断网恢复后重新连 peer** (`torrent_handle_t::reconnect_peers`、`session_t::reopen_network_sockets`): 按 API 24 编时
+  libtorrent 不用 netlink, 收不到网络变化, 不会自己重开套接字; 断网期间连不上的 peer 失败到上限 (`max_failcount`, 上游设成 2)
+  后不再连, 只有 tracker 再报一次才减一, 而 tracker 要等它自己的间隔或失败后的退避 (几分钟到一小时) 才再报到,
+  网回来以后种子常常一直 0 连接。`reconnect_peers` 把 peer 的失败次数清零 (libtorrent 补丁加的 `torrent_handle::clear_peer_failcounts`,
+  连着的 peer 不动), 再立刻向 tracker (不管它给的最短间隔)、DHT 与本地发现要 peer; `reopen_network_sockets` 重开套接字、
+  重新做端口映射。什么时候调由应用判断 (`TorrentOutageRecovery`)。
 
-libtorrent 仍是 v2.0.10、与上游同样的编译选项 (导出的 libtorrent 符号与上游包一致), 和胶水库一起重编;
+libtorrent 仍是 v2.0.10、与上游同样的编译选项 (上游包导出的 libtorrent 符号一个不少), 和胶水库一起重编;
 C++ 运行库改为 `c++_shared`, 用应用里已有的 `libc++_shared.so`。按 API 24 编: 低于 24 时 libtorrent 用 netlink 枚举网卡,
 Android 11 起应用不许绑 netlink, 结果一个监听端口、一条连接都建不起来。
 

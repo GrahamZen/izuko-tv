@@ -70,6 +70,7 @@ filekit = "0.13.0" # https://github.com/vinceglb/FileKit/releases
 kotlinpoet = "1.18.1" # https://github.com/square/kotlinpoet/releases
 log4j-core = "2.20.0"
 ktor = "3.1.1" # https://github.com/ktorio/ktor/releases
+conscrypt = "2.7.0" # 加密直连: 安卓用 conscrypt-android, 电脑版用 conscrypt-openjdk-uber, 两边同一版
 koin = "3.5.6" # https://github.com/InsertKoinIO/koin/releases
 slf4j = "2.0.16"
 jsoup = "1.18.1" # https://github.com/jhy/jsoup/releases
@@ -290,7 +291,8 @@ androidx-webkit = { module = "androidx.webkit:webkit", version = "1.13.0" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 # 加密直连 (ECH): 系统自带的 TLS 不支持, 2.7 起 Conscrypt 支持
-conscrypt-android = { module = "org.conscrypt:conscrypt-android", version = "2.7.0" }
+conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" }
+conscrypt-openjdk-uber = { module = "org.conscrypt:conscrypt-openjdk-uber", version.ref = "conscrypt" }
 androidx-media = { module = "androidx.media:media", version = "1.7.0" }
 androidx-tvprovider = { module = "androidx.tvprovider:tvprovider", version = "1.0.0" }
 # 电视原生页面的行 / 列 (Google TV 桌面同款 VerticalGridView / HorizontalGridView). 钉 1.0.0: 按需挪用的 FOCUS_SCROLL_ITEM

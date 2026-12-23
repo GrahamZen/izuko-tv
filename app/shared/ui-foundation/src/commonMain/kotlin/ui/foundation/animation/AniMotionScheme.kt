@@ -47,11 +47,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
+import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.isWidthCompact
 import me.him188.ani.app.ui.foundation.theme.EasingDurations
 import me.him188.ani.utils.platform.Platform
 import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isIos
 
 /**
  * APP 统一动画方案
@@ -308,9 +310,12 @@ fun ProvideAniMotionCompositionLocals(
     // 柔和 crossfade (退场线性淡出): 默认方案的 emphasizedAccelerate 淡出在全屏切换时
     // 观感像"突然变白"
     val crossfade = LocalAniUiBehavior.current.crossfadeNavigation
-    val navigationMotionScheme by remember(crossfade) {
+    // iOS: 系统导航那样的整页横滑 (见 calculateCupertino)
+    val ios = LocalPlatform.current.isIos()
+    val navigationMotionScheme by remember(crossfade, ios) {
         derivedStateOf {
-            if (crossfade) NavigationMotionScheme.calculateCrossfade()
+            if (ios) NavigationMotionScheme.calculateCupertino()
+            else if (crossfade) NavigationMotionScheme.calculateCrossfade()
             else NavigationMotionScheme.calculate(useSlide = isWidthCompact)
         }
     }

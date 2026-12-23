@@ -14,9 +14,13 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.widget.FrameLayout
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,12 +54,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * 右上角的通知横幅 ([TvNoticeBubbleHost]): 出来时焦点在横幅上; 按确定做它的操作, 按返回、方向键关掉.
+ * 右上角的通知横幅 ([TvNoticeBubbleHost]): 出来时焦点在横幅上; 按确定做它的操作, 按返回、方向键关掉; 关掉时焦点还给页面上原来那一颗
+ * (Compose 里套在几层焦点组里面的、原生视图的都是).
  */
 class TvNoticeBannerTest {
     private val host = TvNativeTestHost()
     private lateinit var compose: ComposeView
+    private lateinit var nativeItem: View
     private val pageFocus = FocusRequester()
+    private val deepFocus = FocusRequester()
     private var actions = 0
     private var dismissals = 0
     private var longActions = 0
@@ -65,6 +72,9 @@ class TvNoticeBannerTest {
     fun setUp() {
         host.launch()
         host.onMain {
+            // 页面上一个原生视图 (原生的海报墙、选项框那类): 横幅关掉时焦点也要还给它
+            nativeItem = View(host.activity).apply { isFocusable = true }
+            host.root.addView(nativeItem, FrameLayout.LayoutParams(100, 100))
             compose = ComposeView(host.activity)
             host.root.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             compose.setContent {
@@ -75,7 +85,16 @@ class TvNoticeBannerTest {
                     LocalThemeSettings provides ThemeSettings.Default,
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        Box(Modifier.size(100.dp).focusRequester(pageFocus).testTag(PAGE).focusable())
+                        Column {
+                            Box(Modifier.size(100.dp).focusRequester(pageFocus).testTag(PAGE).focusable())
+                            // 套在两层焦点组里面的一颗 (同详情页圆钮行里的一颗): 页面按区块补焦点落不回它
+                            Column(Modifier.focusGroup()) {
+                                Row(Modifier.focusGroup()) {
+                                    Box(Modifier.size(60.dp).testTag(SIDE).focusable())
+                                    Box(Modifier.size(60.dp).focusRequester(deepFocus).testTag(DEEP).focusable())
+                                }
+                            }
+                        }
                         // 横幅区让开状态栏: 测试的窗口不给状态栏的 inset, 横幅会压在状态栏底下, 点上去的触摸被状态栏接走
                         Box(Modifier.fillMaxSize().padding(top = 120.dp)) { TvNoticeBubbleHost() }
                     }
@@ -161,6 +180,25 @@ class TvNoticeBannerTest {
         host.keyUp(KeyEvent.KEYCODE_DPAD_CENTER)
         SystemClock.sleep(200)
         assertEquals(0, host.onMain { actions }, "松手不再算短按")
+    }
+
+    @Test
+    fun `closing the banner gives focus back to the item deep in the page that had it`() {
+        host.waitUntil("页面里套在焦点组里的那一颗拿到焦点 (现在在 ${focused()})") { runCatching { deepFocus.requestFocus() }; focused() == DEEP }
+        show()
+        host.waitUntil("横幅出来, 焦点在它身上 (现在在 ${focused()})") { focused() == TV_NOTICE_BANNER_TAG }
+        host.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        host.waitUntil("横幅收起, 焦点回到原来那一颗 (现在在 ${focused()})") { dismissals == 1 && focused() == DEEP }
+    }
+
+    @Test
+    fun `closing the banner with back gives focus back to a native view that had it`() {
+        host.onMain { nativeItem.requestFocus() }
+        host.waitUntil("原生视图拿到焦点") { nativeItem.isFocused }
+        show()
+        host.waitUntil("横幅出来, 焦点在它身上 (现在在 ${focused()})") { focused() == TV_NOTICE_BANNER_TAG }
+        host.press(KeyEvent.KEYCODE_BACK)
+        host.waitUntil("横幅收起, 焦点回到原生视图") { dismissals == 1 && nativeItem.isFocused }
     }
 
     @Test
@@ -266,6 +304,8 @@ class TvNoticeBannerTest {
 
     private companion object {
         const val PAGE = "page"
+        const val SIDE = "side"
+        const val DEEP = "deep"
         const val TITLE = "A notice"
     }
 }

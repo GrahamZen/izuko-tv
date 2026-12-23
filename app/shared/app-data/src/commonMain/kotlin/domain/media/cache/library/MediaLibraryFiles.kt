@@ -15,9 +15,12 @@ import me.him188.ani.app.domain.media.cache.storage.MediaCacheSave
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.datasources.api.DefaultMedia
 import me.him188.ani.datasources.api.EpisodeSort
+import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.MediaCacheMetadata
 import me.him188.ani.datasources.api.MediaProperties
 import me.him188.ani.datasources.api.Subtitle
+import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.logger
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.datasources.api.topic.EpisodeRange
@@ -38,6 +41,7 @@ import me.him188.ani.utils.io.readText
 import me.him188.ani.utils.io.resolveSibling
 import me.him188.ani.utils.io.writeText
 import kotlinx.io.files.Path
+import kotlinx.serialization.Serializable
 
 /** 片库这个「引擎」: 它的记录在缓存元数据里以此区分 (见 LibraryMediaCacheStorage) */
 internal val LibraryEngineKey = MediaCacheEngineKey("library")
@@ -64,14 +68,13 @@ internal fun scanMediaLibrary(root: SystemPath, place: LibraryPlace): List<Scann
             val episode = MediaLibraryLayout.parseEpisodeFile(file.name) ?: continue
             if (!file.isRegularFile()) continue
             val relativePath = "${dir.name}/${file.name}"
-            val save = readLibrarySidecar(file)
-                ?.takeIf { it.metadata.subjectId == subject.subjectId && it.metadata.episodeId == episode.episodeId }
-                ?.copy(engine = LibraryEngineKey)
-                ?: synthesizedSave(file, relativePath, subject, episode)
+            val sidecar = readLibrarySidecarFile(file)
+                ?.takeIf { it.save.metadata.subjectId == subject.subjectId && it.save.metadata.episodeId == episode.episodeId }
+            val save = sidecar?.save?.copy(engine = LibraryEngineKey) ?: synthesizedSave(file, relativePath, subject, episode)
             val key = Triple(save.origin.mediaId, subject.subjectId, episode.episodeId)
             if (key in result) continue
             result[key] = ScannedLibraryFile(
-                MediaLibraryIndexEntry(save.origin.mediaId, subject.subjectId, episode.episodeId, place.location, relativePath, place.public),
+                MediaLibraryIndexEntry(save.origin.mediaId, subject.subjectId, episode.episodeId, place.location, relativePath, place.public, sidecar?.pathInTorrent),
                 save,
                 file,
             )
@@ -95,21 +98,41 @@ internal fun removeIfEmptySubjectDir(dir: SystemPath) {
 /** 视频旁边的说明文件 */
 internal fun librarySidecarOf(video: SystemPath): SystemPath = video.resolveSibling(video.name + MediaLibraryLayout.SIDECAR_SUFFIX)
 
+/**
+ * 说明文件里记的: 这一份的样子 [save] (同下载那边的持久记录), 与从 BT 缓存搬进片库时它在种子里的完整路径 [pathInTorrent]
+ * (同种子里的 TorrentFileEntry.pathInTorrent; 不是从种子搬来的、搬的时候没记的为 `null`). 同一部种子里简繁两个文件常常一样大, 片库那份照它认是哪个文件
+ */
+internal data class LibrarySidecar(val save: MediaCacheSave, val pathInTorrent: String?)
+
+/** 说明文件的样子: [MediaCacheSave] 的几项加上可选的 [pathInTorrent], 只读 [MediaCacheSave] 的照样读得出 */
+@Serializable
+private class LibrarySidecarJson(
+    val origin: Media,
+    val metadata: MediaCacheMetadata,
+    val engine: MediaCacheEngineKey,
+    val pathInTorrent: String? = null,
+)
+
 /** 读说明文件; 没有、读不了 (没权限) 或坏了时为 `null` */
-internal fun readLibrarySidecar(video: SystemPath): MediaCacheSave? {
+internal fun readLibrarySidecar(video: SystemPath): MediaCacheSave? = readLibrarySidecarFile(video)?.save
+
+/** 读说明文件连同记下的种子里的路径; 没有、读不了 (没权限) 或坏了时为 `null` */
+internal fun readLibrarySidecarFile(video: SystemPath): LibrarySidecar? {
     val sidecar = librarySidecarOf(video)
     return try {
-        if (!sidecar.exists()) null else DataStoreJson.decodeFromString(MediaCacheSave.serializer(), sidecar.readText())
+        if (!sidecar.exists()) null
+        else DataStoreJson.decodeFromString(LibrarySidecarJson.serializer(), sidecar.readText())
+            .let { LibrarySidecar(MediaCacheSave(it.origin, it.metadata, it.engine), it.pathInTorrent?.takeIf { path -> path.isNotEmpty() }) }
     } catch (e: Exception) {
         null
     }
 }
 
-/** 写说明文件 (先写临时名字再改名, 不留半截) */
-internal fun writeLibrarySidecar(video: SystemPath, save: MediaCacheSave) {
+/** 写说明文件 (先写临时名字再改名, 不留半截); [pathInTorrent] 见 [LibrarySidecar] */
+internal fun writeLibrarySidecar(video: SystemPath, save: MediaCacheSave, pathInTorrent: String? = null) {
     val sidecar = librarySidecarOf(video)
     val tmp = sidecar.resolveSibling(".${sidecar.name}.tmp")
-    tmp.writeText(DataStoreJson.encodeToString(MediaCacheSave.serializer(), save))
+    tmp.writeText(DataStoreJson.encodeToString(LibrarySidecarJson.serializer(), LibrarySidecarJson(save.origin, save.metadata, save.engine, pathInTorrent)))
     tmp.moveTo(sidecar)
 }
 
@@ -147,9 +170,11 @@ internal fun subtitleMimeTypeOf(extension: String): String? = when (extension) {
     else -> null
 }
 
-/** 删掉片库里的一个视频连同说明文件与外挂字幕; 条目文件夹空了也删 */
+/** 删掉片库里的一个视频连同说明文件与外挂字幕 (同基名还有别的视频时字幕留着, 见 [librarySubtitlesOwnedBy]); 条目文件夹空了也删 */
 internal fun deleteLibraryFile(video: SystemPath) {
-    librarySubtitleFilesOf(video).forEach { it.delete() }
+    // 片库里的视频只在用户当场删除时删: 带上是谁叫的, 缓存「自己没了」时查得到是不是从这里删的
+    libraryFilesLogger.info(Throwable("deleted from")) { "Media library: deleting ${video.absolutePath}" }
+    librarySubtitlesOwnedBy(video).forEach { it.delete() }
     video.delete()
     librarySidecarOf(video).delete()
     Path(video.absolutePath).parent?.inSystem?.let { removeIfEmptySubjectDir(it) }
@@ -195,3 +220,5 @@ private fun synthesizedSave(
     )
     return MediaCacheSave(origin, metadata, LibraryEngineKey)
 }
+
+private val libraryFilesLogger = logger("MediaLibraryFiles")

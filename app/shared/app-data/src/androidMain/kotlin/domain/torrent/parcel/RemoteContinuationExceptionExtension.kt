@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.torrent.parcel
 
+import java.io.IOException
 import java.io.OutputStream
 import java.io.PrintStream
 
@@ -24,5 +25,7 @@ private fun Throwable.toFullString(): String = buildString {
     )
 }
 
-internal fun Throwable.toRemoteContinuationException() =
-    RemoteContinuationException(javaClass.name, message, cause?.toFullString())
+internal fun Throwable.toRemoteContinuationException() = RemoteContinuationException(
+    javaClass.name, message, cause?.toFullString(),
+    ioFailure = generateSequence(this) { it.cause?.takeIf { cause -> cause !== it } }.take(8).any { it is IOException },
+)

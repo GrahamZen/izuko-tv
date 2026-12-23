@@ -634,11 +634,12 @@ class CloudDriveService internal constructor(
      * 播放分享里的一个文件. 网盘能直接取分享里文件的直链 ([DriveApiConfig.downloadFromShare]) 且播原文件时先这样取 ([sharePlaybackWithoutSaving]):
      * 省掉转存的等待, 也不占网盘空间 (空间满了转存会失败). 取不到时转存到自己网盘的 [SAVE_FOLDER_NAME] 再取地址.
      * 视频旁边的外挂字幕与视频一起取 (一起转存). 同一个文件只转存一次; 网盘放不下时先删掉文件夹里最早转存的副本 (见 [makeRoom]).
+     * 这台设备放不了原文件的容器 ([preferTranscoded], 如 iOS 上的 mkv) 时不直接取: 分享的直链只有原文件, 照转存再取地址那一路先试转码流.
      */
     suspend fun resolveSharePlayback(ref: DriveShareFileRef, preferTranscoded: Boolean = false): CloudDrivePlayback {
         requireLoggedIn()
         val sidecars = shareSidecars(ref)
-        if (api.supportsShareDownload && currentAccount().playbackMode == CloudDrivePlaybackMode.ORIGINAL) {
+        if (api.supportsShareDownload && currentAccount().playbackMode == CloudDrivePlaybackMode.ORIGINAL && !preferTranscoded) {
             sharePlaybackWithoutSaving(ref, sidecars)?.let { return it }
         }
         val sidecarFiles = sidecars.orEmpty().map { it.file }
@@ -1067,13 +1068,26 @@ class CloudDriveService internal constructor(
         return if (transcoded == null) {
             originalPlayback(download!!.url, subtitles, cacheKey, currentAccount())
         } else {
-            CloudDrivePlayback(transcoded, playbackHeaders(currentAccount()), subtitles)
+            transcodedPlayback(transcoded, subtitles, currentAccount())
         }
     }
 
     /**
+     * 转码地址 [url] 的播放. 转码流是一个整的文件时 (不是 m3u8), 节点同样按连接限速: 缓存时照账号档位的路数同时下几段
+     * ([PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER], iOS 播放时也认); 不存本机 (内容与原文件不同, 不能用原文件的标识).
+     */
+    private fun transcodedPlayback(url: String, subtitles: List<CloudDriveSubtitle>, account: CloudDriveAccount): CloudDrivePlayback {
+        val connections = parallelConnectionsFor(account.tier)
+        val segmented = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+        val headers = playbackHeaders(account) + listOfNotNull(
+            connections.takeIf { it > 1 && !segmented }?.let { PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER to it.toString() },
+        )
+        return CloudDrivePlayback(url, headers, subtitles)
+    }
+
+    /**
      * 原文件直链 [url] 的播放. 原文件直链每个连接常有速度上限, 一个连接跟不上码率时让播放器 (与缓存下载) 并发分块取,
-     * 路数按账号档位 (见 [parallelConnectionsFor]); 播放器按 [cacheKey] 把下过的数据存在本机. 转码流本来就是一段段小分片, 不走这里.
+     * 路数按账号档位 (见 [parallelConnectionsFor]); 播放器按 [cacheKey] 把下过的数据存在本机. 转码地址见 [transcodedPlayback].
      */
     private fun originalPlayback(url: String, subtitles: List<CloudDriveSubtitle>, cacheKey: String, account: CloudDriveAccount): CloudDrivePlayback {
         val connections = parallelConnectionsFor(account.tier)

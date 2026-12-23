@@ -38,7 +38,8 @@ class RetainedPlaybackSessionStatusTest {
         selection: SelectionProblem = SelectionProblem.None,
         search: SourceSearchProgress? = this.search,
         awaitingBtService: Boolean = false,
-    ) = statusOf(loading, playerState, selection, search, awaitingBtService)
+        bareMagnet: Boolean = false,
+    ) = statusOf(loading, playerState, selection, search, awaitingBtService, bareMagnet)
 
     @Test
     fun `only searching sources carries counts`() {
@@ -69,6 +70,15 @@ class RetainedPlaybackSessionStatusTest {
         assertEquals(
             PlaybackSessionStatus.Preparing(PlaybackPreparingStage.FetchingTorrentInfo),
             status(VideoLoadingState.DecodingData(engineKey = MediaCacheEngineKey.Anitorrent)),
+        )
+        // 只有磁力链接: 写明是从 BT 网络取种子信息
+        assertEquals(
+            PlaybackSessionStatus.Preparing(PlaybackPreparingStage.FetchingTorrentInfoFromMagnet),
+            status(VideoLoadingState.DecodingData(engineKey = MediaCacheEngineKey.Anitorrent), bareMagnet = true),
+        )
+        assertEquals(
+            PlaybackSessionStatus.Preparing(PlaybackPreparingStage.PreparingVideo),
+            status(VideoLoadingState.DecodingData(engineKey = null), bareMagnet = true),
         )
     }
 

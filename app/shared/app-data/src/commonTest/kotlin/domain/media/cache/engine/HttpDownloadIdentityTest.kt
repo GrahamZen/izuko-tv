@@ -30,9 +30,12 @@ import me.him188.ani.datasources.api.isLocalCache
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.ResourceLocation
+import me.him188.ani.utils.httpdownloader.DownloadError
+import me.him188.ani.utils.httpdownloader.DownloadErrorCode
 import me.him188.ani.utils.httpdownloader.DownloadId
 import me.him188.ani.utils.httpdownloader.DownloadOptions
 import me.him188.ani.utils.httpdownloader.DownloadProgress
+import me.him188.ani.utils.httpdownloader.DownloadRejection
 import me.him188.ani.utils.httpdownloader.DownloadState
 import me.him188.ani.utils.httpdownloader.DownloadStatus
 import me.him188.ani.utils.httpdownloader.HttpDownloader
@@ -109,13 +112,31 @@ class HttpDownloadIdentityTest {
     fun `failed segment creation leaves no task behind`() = runTest {
         val downloader = FakeDownloader().apply { failCreation = true }
         val media = TestMediaList.first().copy(
-            kind = MediaSourceKind.BitTorrent,
-            download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:unreachable"),
+            kind = MediaSourceKind.WEB,
+            download = ResourceLocation.HttpStreamingFile("https://example.com/unreachable.m3u8"),
         )
         assertFailsWith<UnsupportedOperationException> {
             engine(downloader).createCache(media, testMetadata(1), testEpisodeMetadata(1), backgroundScope.coroutineContext)
         }
         // 下载器留下的那条 FAILED 任务没有缓存认领, 要一起删掉: 否则下次同一地址会直接复用它
+        assertTrue(downloader.states.isEmpty())
+    }
+
+    @Test
+    fun `a rejected segment creation carries the rejection up and leaves no task behind`() = runTest {
+        val downloader = FakeDownloader().apply {
+            failCreation = true
+            creationRejection = DownloadRejection.REGION_DENIED
+        }
+        val media = TestMediaList.first().copy(
+            kind = MediaSourceKind.WEB,
+            download = ResourceLocation.HttpStreamingFile("https://example.com/denied.m3u8"),
+        )
+        val e = assertFailsWith<CacheCreateRejectedException> {
+            engine(downloader).createCache(media, testMetadata(1), testEpisodeMetadata(1), backgroundScope.coroutineContext)
+        }
+        assertEquals(DownloadRejection.REGION_DENIED, e.rejection)
+        assertEquals(DownloadRejection.REGION_DENIED, cacheCreateRejectionOf(IllegalStateException("wrapped", e)))
         assertTrue(downloader.states.isEmpty())
     }
 
@@ -208,6 +229,7 @@ class HttpDownloadIdentityTest {
         "test-storage",
         object : HttpCacheDownloadStateDao {
             override fun getAll() = flowOf(downloader.persisted.values.toList())
+            override suspend fun listAll() = downloader.persisted.values.toList()
             override suspend fun upsert(state: DownloadState) {
                 downloader.states[state.downloadId] = state
             }
@@ -238,6 +260,9 @@ private class FakeDownloader : HttpDownloader {
     /** 模拟建分段失败 (地址打不开): 同真实实现, 留下一条 FAILED 任务并返回 null. */
     var failCreation = false
 
+    /** 建分段失败时下载层记的明确拒绝 (见 [DownloadRejection]); 为 null 是别的失败 */
+    var creationRejection: DownloadRejection? = null
+
     /** dao 视角下的全部记录, 包含 downloader 已丢失但仍持久化的任务. */
     val persisted: Map<DownloadId, DownloadState> get() = states
 
@@ -253,6 +278,7 @@ private class FakeDownloader : HttpDownloader {
                 downloadId, url, "${downloadId.value}.mp4", emptyList(), 0, 0, 0,
                 DownloadStatus.FAILED, relativeSegmentCacheDir = "segments_${downloadId.value}",
                 requestHeaders = options.headers, mediaType = MediaType.MP4,
+                error = DownloadError(DownloadErrorCode.UNEXPECTED_ERROR, "Client request(GET $url) invalid: 403 Forbidden"),
             )
             return null
         }
@@ -276,6 +302,7 @@ private class FakeDownloader : HttpDownloader {
     override suspend fun cancel(downloadId: DownloadId) = true
     override suspend fun cancelAll() = Unit
     override suspend fun remove(downloadId: DownloadId) = states.remove(downloadId) != null
+    override suspend fun creationRejectionOf(downloadId: DownloadId): DownloadRejection? = creationRejection.takeIf { failCreation && downloadId in states }
     override suspend fun getState(downloadId: DownloadId) = states[downloadId]?.takeUnless { downloadId in persistedOnly }
     override suspend fun getAllStates() = states.values.toList()
     override fun close() = Unit

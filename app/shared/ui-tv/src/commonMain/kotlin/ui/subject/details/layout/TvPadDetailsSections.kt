@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -84,17 +85,23 @@ import me.him188.ani.app.data.models.subject.Tag
 import me.him188.ani.app.tools.formatDateTime
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.comment.UIRichText
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.rememberAsyncImageRetryState
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
+import me.him188.ani.app.ui.foundation.tv.LocalTvPointerUi
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.rememberTvTmdbTitles
 import me.him188.ani.app.ui.foundation.tv.tvGridBleed
 import me.him188.ani.app.ui.foundation.tv.tvRowPastStartDim
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
+import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
+import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
+import me.him188.ani.app.ui.foundation.tv.wall.rememberCoverCardPreview
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.aniGlassButtonColor
 import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
@@ -106,6 +113,7 @@ import me.him188.ani.app.ui.lang.subject_details_characters
 import me.him188.ani.app.ui.lang.subject_details_episodes
 import me.him188.ani.app.ui.lang.subject_details_related_subjects
 import me.him188.ani.app.ui.lang.subject_details_staff
+import me.him188.ani.app.ui.lang.subject_details_voice_actor_label
 import me.him188.ani.app.ui.lang.subject_details_tags
 import me.him188.ani.app.ui.lang.subject_details_tab_comments
 import me.him188.ani.app.ui.lang.subject_details_view_all
@@ -132,6 +140,7 @@ import me.him188.ani.app.ui.subject.details.sections.VIEW_ALL_GALLERY_TEXT_GAP
 import me.him188.ani.app.ui.subject.details.sections.episodeStillImageUrl
 import me.him188.ani.app.ui.subject.details.sections.episodeMetaText
 import me.him188.ani.app.ui.subject.details.sections.focusEpisodeCardColors
+import me.him188.ani.app.ui.subject.details.sections.groupThousands
 import me.him188.ani.app.ui.subject.details.sections.rememberCharacterGalleryItems
 import me.him188.ani.app.ui.subject.details.sections.rememberStaffGalleryItems
 import me.him188.ani.app.ui.subject.details.sections.tvEpisodeName
@@ -159,6 +168,8 @@ internal fun TvPadSectionHeader(
     onAction: () -> Unit = {},
     /** 标题行右端的几个文字按钮 (如选集区的缓存与全部选集, 见 [TvPadSectionTextAction]). */
     actions: @Composable RowScope.() -> Unit = {},
+    /** 这一区是横滑行时给它的状态: 标题行最右端再放 [TvPointerUi.RowHeaderActions] (电脑版的左右翻页). */
+    row: LazyListState? = null,
 ) {
     Row(
         modifier.fillMaxWidth().height(TV_PAD_SECTION_HEADER_HEIGHT),
@@ -185,6 +196,7 @@ internal fun TvPadSectionHeader(
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(18.dp))
             }
         }
+        if (row != null) LocalTvPointerUi.current.RowHeaderActions(row)
     }
 }
 
@@ -235,6 +247,7 @@ internal fun TvPadEpisodesSection(
 ) {
     var detailsTarget by remember { mutableStateOf<EpisodeListItem?>(null) }
     val rowState = rememberLazyListState()
+    val pointer = LocalTvPointerUi.current
     // 进页对齐到当前集只做一次 (返回本页时行的位置由 rememberLazyListState 恢复, 不再跳)
     var aligned by rememberSaveable { mutableStateOf(false) }
     val currentIndex = episodes.indexOfFirst { it.episodeId == currentEpisodeId }
@@ -245,19 +258,23 @@ internal fun TvPadEpisodesSection(
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // 一屏正好放下几张整卡: 卡宽由行宽倒推, 高按剧照比例
-        val cardWidth = tvPadEpisodeCardWidth(maxWidth - horizontalPadding * 2)
+        // 手机 (isTouchPhone) 一张整卡就占满一屏: 改成定宽, 一屏露一张半
+        val phone = isTouchPhone()
+        val cardWidth = if (phone) TV_PAD_PHONE_EPISODE_WIDTH else tvPadEpisodeCardWidth(maxWidth - horizontalPadding * 2)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TV_PAD_SECTION_CONTENT_GAP)) {
             TvPadSectionHeader(
                 stringResource(Lang.subject_details_episodes),
                 Modifier.padding(horizontal = horizontalPadding),
                 note = episodes.size.toString(),
                 actions = {
-                    onClickCache?.let { TvPadSectionTextAction(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), it) }
+                    // 手机上下载在头部那排小按钮里
+                    onClickCache?.takeIf { !phone }?.let { TvPadSectionTextAction(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), it) }
                     TvPadSectionTextAction(Icons.Rounded.GridView, stringResource(Lang.pad_subject_details_all_episodes), onShowAllEpisodes)
                 },
+                row = rowState,
             )
             LazyRow(
-                Modifier.tvGridBleed(start = startBleed),
+                Modifier.tvGridBleed(start = startBleed).then(pointer.rowModifier(rowState)),
                 state = rowState,
                 contentPadding = PaddingValues(start = horizontalPadding + startBleed, end = horizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(TV_PAD_EPISODE_GAP),
@@ -268,16 +285,24 @@ internal fun TvPadEpisodesSection(
                         Modifier.width(cardWidth).tvRowPastStartDim(rowState, index),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        TvPadEpisodeCard(
-                            item,
-                            stillUrl = stills[item.episodeId],
-                            isCurrent = item.episodeId == currentEpisodeId,
-                            progress = playProgress[item.episodeId],
-                            names = names,
-                            onClick = { onPlay(item) },
-                            onLongClick = { detailsTarget = item },
-                            modifier = Modifier.fillMaxWidth().aspectRatio(TV_PAD_EPISODE_WIDTH / TV_PAD_EPISODE_HEIGHT),
-                        )
+                        pointer.EpisodeCard(
+                            watched = item.isDoneOrDropped,
+                            onShowDetails = { detailsTarget = item },
+                            onToggleWatched = {
+                                onSetCollectionType(item, if (item.isDoneOrDropped) UnifiedCollectionType.NOT_COLLECTED else UnifiedCollectionType.DONE)
+                            },
+                        ) {
+                            TvPadEpisodeCard(
+                                item,
+                                stillUrl = stills[item.episodeId],
+                                isCurrent = item.episodeId == currentEpisodeId,
+                                progress = playProgress[item.episodeId],
+                                names = names,
+                                onClick = { onPlay(item) },
+                                onLongClick = { detailsTarget = item },
+                                modifier = pointer.cardModifier().fillMaxWidth().aspectRatio(TV_PAD_EPISODE_WIDTH / TV_PAD_EPISODE_HEIGHT),
+                            )
+                        }
                         episodeMetaText(runtimes[item.episodeId], item.airDate)?.let {
                             Text(
                                 it,
@@ -289,6 +314,7 @@ internal fun TvPadEpisodesSection(
                     }
                 }
             }
+            pointer.RowFooter(rowState)
         }
     }
     val scope = rememberCoroutineScope()
@@ -303,6 +329,7 @@ internal fun TvPadEpisodesSection(
                 if (index >= 0) scope.launch { rowState.animateScrollToItem((index - 1).coerceAtLeast(0)) }
             },
             stillUrl = stills[target.episodeId],
+            reserveStill = stills.isNotEmpty(),
             runtime = runtimes[target.episodeId],
             overview = overviews[target.episodeId],
             names = names,
@@ -519,7 +546,7 @@ internal fun TvPadSummaryDialog(
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    AniSelectionContainer { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     meta?.let {
                         Text(it, style = aniPanelSubtitleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
@@ -533,11 +560,12 @@ internal fun TvPadSummaryDialog(
         Column(verticalArrangement = Arrangement.spacedBy(TV_PAD_SUMMARY_DIALOG_SECTION_GAP)) {
             if (text.isNotEmpty()) {
                 val scroll = rememberScrollState()
-                Text(
-                    text,
-                    Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll, flingBehavior = tvTouchFlingBehavior()),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                AniSelectionContainer(Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll, flingBehavior = tvTouchFlingBehavior())) {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
             if (tags.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(TV_PAD_SUMMARY_DIALOG_TAG_GAP)) {
@@ -584,12 +612,14 @@ internal fun TvPadCharactersSection(
 ) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     val onClickCharacter = rememberPeopleClickHandler()
+    val voiceActor = stringResource(Lang.subject_details_voice_actor_label)
     TvPadPeopleSection(
         title = stringResource(Lang.subject_details_characters),
         items = rememberCharacterGalleryItems(all),
         totalCount = totalCount,
         onBind = { index -> all[index] },
         onClick = { index -> all.peek(index)?.let { onClickCharacter(PeoplePreviewTarget.Character(it.character.id)) } },
+        preview = { index -> all.peek(index)?.let { characterCardPreview(it, voiceActor) } },
         onShowAll = { showAll = true },
         horizontalPadding = horizontalPadding,
         startBleed = startBleed,
@@ -617,6 +647,7 @@ internal fun TvPadStaffSection(
         totalCount = totalCount,
         onBind = { index -> all[index] },
         onClick = { index -> all.peek(index)?.let { onClickPerson(PeoplePreviewTarget.Person(it.personInfo.id)) } },
+        preview = { index -> all.peek(index)?.let { staffCardPreview(it) } },
         onShowAll = { showAll = true },
         horizontalPadding = horizontalPadding,
         startBleed = startBleed,
@@ -638,6 +669,7 @@ private fun TvPadPeopleSection(
     totalCount: Int?,
     onBind: (index: Int) -> Unit,
     onClick: (index: Int) -> Unit,
+    preview: (index: Int) -> CardPreview?,
     onShowAll: () -> Unit,
     horizontalPadding: Dp,
     startBleed: Dp,
@@ -645,6 +677,7 @@ private fun TvPadPeopleSection(
 ) {
     val cellWidth = tvPadPersonCellWidth()
     val rowState = rememberLazyListState()
+    val pointer = LocalTvPointerUi.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val gap = VIEW_ALL_GALLERY_COLUMN_SPACING
         // 一屏整个露出几个: 一共比这多才给「查看全部」
@@ -656,9 +689,10 @@ private fun TvPadPeopleSection(
                 note = totalCount?.toString(),
                 actionLabel = if ((totalCount ?: items.size) > fullyShown) stringResource(Lang.subject_details_view_all) else null,
                 onAction = onShowAll,
+                row = rowState,
             )
             LazyRow(
-                Modifier.tvGridBleed(start = startBleed),
+                Modifier.tvGridBleed(start = startBleed).then(pointer.rowModifier(rowState)),
                 state = rowState,
                 contentPadding = PaddingValues(start = horizontalPadding + startBleed, end = horizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(gap),
@@ -666,16 +700,20 @@ private fun TvPadPeopleSection(
             ) {
                 items(items.size) { index ->
                     onBind(index)
+                    // 长按出系统的预览 (iPhone 与 iPad), 从圆头像抬起
+                    val cellPreview = rememberCoverCardPreview(preview(index), CircleShape, onClick = { onClick(index) })
                     GalleryPeopleCell(
                         items[index],
                         cellWidth,
                         circleSize = TV_PAD_PERSON_CIRCLE,
-                        onClick = { onClick(index) },
+                        onClick = cellPreview?.onClick ?: { onClick(index) },
                         onLongPress = null,
-                        modifier = Modifier.tvRowPastStartDim(rowState, index),
+                        modifier = Modifier.tvRowPastStartDim(rowState, index).then(pointer.cardModifier()),
+                        circleModifier = cellPreview?.imageModifier ?: Modifier,
                     )
                 }
             }
+            pointer.RowFooter(rowState)
         }
     }
 }
@@ -720,7 +758,7 @@ internal fun TvPadReviewsSection(
         TvPadSectionHeader(
             stringResource(Lang.subject_details_tab_comments),
             Modifier.padding(horizontal = horizontalPadding),
-            note = totalCount?.toString(),
+            note = totalCount?.takeIf { it > 0 }?.let { groupThousands(it) },
             actionLabel = stringResource(Lang.subject_details_view_all),
             onAction = { onShowAll(0) },
         )
@@ -798,8 +836,17 @@ private fun UIRichText.plainText(): String =
 // 关联作品
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** 关联作品 / 播放页「系列」那张封面的长按预览: 番名下面写关系 ([relation]: 前传、续集……); [obscured] = 封面打着码, 不给原图 (见 [CardPreview]). */
+internal fun relatedSubjectPreview(info: RelatedSubjectInfo, title: String, relation: String?, obscured: Boolean): CardPreview = CardPreview(
+    CardPreviewTarget.Subject(info.subjectId),
+    title = title,
+    subtitle = relation.orEmpty(),
+    imageUrl = info.image.takeIf { !obscured },
+    obscured = obscured,
+)
+
 /**
- * 关联作品区: 海报卡横滑行 (海报 + 标题 + 关系), 点卡进那一部的详情页. NSFW 打码同各页 (见 NsfwPolicy).
+ * 关联作品区: 海报卡横滑行 (海报 + 标题 + 关系), 点卡进那一部的详情页, iPad 与 iPhone 上长按出系统的预览 (同海报卡). NSFW 打码同各页 (见 NsfwPolicy).
  * [startBleed] 同选集区 ([TvPadEpisodesSection]).
  */
 @Composable
@@ -817,10 +864,11 @@ internal fun TvPadRelatedSection(
     FillTvTmdbTextsFromCache(remember(snapshot) { snapshot.mapNotNull { it?.subjectId } })
     val nsfw = rememberNsfwPolicy()
     val rowState = rememberLazyListState()
+    val pointer = LocalTvPointerUi.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TV_PAD_SECTION_CONTENT_GAP)) {
-        TvPadSectionHeader(stringResource(Lang.subject_details_related_subjects), Modifier.padding(horizontal = horizontalPadding))
+        TvPadSectionHeader(stringResource(Lang.subject_details_related_subjects), Modifier.padding(horizontal = horizontalPadding), row = rowState)
         LazyRow(
-            Modifier.tvGridBleed(start = startBleed),
+            Modifier.tvGridBleed(start = startBleed).then(pointer.rowModifier(rowState)),
             state = rowState,
             contentPadding = PaddingValues(start = horizontalPadding + startBleed, end = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(TV_PAD_POSTER_GAP),
@@ -828,32 +876,42 @@ internal fun TvPadRelatedSection(
         ) {
             items(related.itemCount) { index ->
                 val info = related[index] ?: return@items
+                val title = tmdbTitles[info.subjectId] ?: info.preferredDisplayName(useOriginalTitle)
+                val relation = info.relation?.let { renderSubjectRelation(it) }
+                val open = { navigateToRelated(info) }
+                val preview = rememberCoverCardPreview(
+                    relatedSubjectPreview(info, title, relation, obscured = nsfw.blurs(info.subjectId)),
+                    RoundedCornerShape(TV_PAD_CARD_CORNER),
+                    onClick = open,
+                )
                 Column(
                     Modifier.width(TV_PAD_POSTER_WIDTH)
                         .tvRowPastStartDim(rowState, index)
+                        .then(pointer.cardModifier())
                         .clip(RoundedCornerShape(TV_PAD_CARD_CORNER))
-                        .clickable { navigateToRelated(info) },
+                        .clickable(onClick = preview?.onClick ?: open),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AsyncImage(
                         info.image,
                         contentDescription = null,
                         Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO)
+                            .then(preview?.imageModifier ?: Modifier)
                             .clip(RoundedCornerShape(TV_PAD_CARD_CORNER))
                             .background(glassContainerColor()),
                         contentScale = ContentScale.Crop,
                         downsampleLongEdgePx = nsfw.coverDownsample(info.subjectId),
                     )
                     Text(
-                        tmdbTitles[info.subjectId] ?: info.preferredDisplayName(useOriginalTitle),
+                        title,
                         Modifier.padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    info.relation?.let {
+                    relation?.let {
                         Text(
-                            renderSubjectRelation(it),
+                            it,
                             Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -863,6 +921,7 @@ internal fun TvPadRelatedSection(
                 }
             }
         }
+        pointer.RowFooter(rowState)
     }
 }
 
@@ -1010,6 +1069,9 @@ internal val TV_PAD_SECTION_CONTENT_GAP = 10.dp
 private val TV_PAD_EPISODE_WIDTH = 256.dp
 private val TV_PAD_EPISODE_HEIGHT = 144.dp
 private val TV_PAD_EPISODE_GAP = 16.dp
+
+/** 手机上选集卡的宽 (见 TvPadEpisodesSection). */
+private val TV_PAD_PHONE_EPISODE_WIDTH = 240.dp
 
 /** 选集行一屏最多放几张整卡、每张至少多宽 (窄屏时少放几张, 见 tvPadEpisodeCardWidth; 播放页选集面板的剧照卡也按这个宽度排). */
 private const val TV_PAD_EPISODES_PER_ROW = 4

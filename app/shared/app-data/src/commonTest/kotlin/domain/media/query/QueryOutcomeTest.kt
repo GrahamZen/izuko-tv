@@ -53,16 +53,46 @@ class QueryOutcomeTest {
     }
 
     @Test
-    fun `an unreachable site is neither cooled nor stored`() = runTest {
+    fun `an unreachable site is neither cooled nor stored and background queries leave it alone for a few minutes`() = runTest {
         val fixture = QueryCenterFixture(this)
         fixture.error = IOException("connect timed out")
         val state = assertIs<QueryState.Failed>(fixture.center.submit(search()).also { advanceUntilIdle() }.value)
         assertEquals(FailureKind.Unreachable, state.kind)
         assertNull(fixture.cooling.coolingUntil("dmhy"))
         fixture.error = null
-        fixture.center.submit(search())
+        // 几分钟以内同一个站上不是用户按的 (别的作品也一样): 照那一次的原因答, 不发
+        val again = assertIs<QueryState.Failed>(fixture.center.submit(search(subjectId = 2, urgency = Urgency.Event)).also { advanceUntilIdle() }.value)
+        assertEquals(FailureKind.Unreachable, again.kind)
+        assertEquals("connect timed out", again.reason)
+        assertEquals(1, fixture.fetches)
+        // 用户按的照查
+        fixture.center.submit(search(subjectId = 3, urgency = Urgency.Interactive))
         advanceUntilIdle()
         assertEquals(2, fixture.fetches)
+    }
+
+    @Test
+    fun `an unreachable site is tried again after a few minutes or once a query to it succeeds`() = runTest {
+        val fixture = QueryCenterFixture(this)
+        fixture.error = IOException("connect timed out")
+        fixture.center.submit(search())
+        advanceUntilIdle()
+        fixture.error = null
+        advanceTimeBy(5.minutes)
+        fixture.center.submit(search(subjectId = 2))
+        advanceUntilIdle()
+        assertEquals(2, fixture.fetches)
+
+        // 用户按的那一次查成了: 不再记着连不上
+        fixture.error = IOException("connect timed out")
+        fixture.center.submit(search(subjectId = 3))
+        advanceUntilIdle()
+        fixture.error = null
+        fixture.center.submit(search(subjectId = 4, urgency = Urgency.Interactive))
+        advanceUntilIdle()
+        fixture.center.submit(search(subjectId = 5))
+        advanceUntilIdle()
+        assertEquals(5, fixture.fetches)
     }
 
     @Test

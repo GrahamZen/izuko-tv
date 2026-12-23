@@ -16,11 +16,14 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import me.him188.ani.app.domain.foundation.DeviceBrowserUserAgentHolder
+import me.him188.ani.app.domain.foundation.RequestUserAgentAttribute
 import me.him188.ani.utils.ktor.asScopedHttpClient
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
 class LatestFeedsTest {
@@ -35,11 +38,13 @@ class LatestFeedsTest {
     /** 站点现在的列表; 请求带着上次的 ETag 且列表没变时回 304 */
     private var feed = rss("[字幕组] 某番 - 01", "[字幕组] 另一部 - 05")
     private val conditionalHeaders = mutableListOf<String?>()
+    private val userAgents = mutableListOf<String?>()
 
     private val client = HttpClient(MockEngine { request ->
         val tag = "\"${feed.hashCode()}\""
         val sent = request.headers[HttpHeaders.IfNoneMatch]
         conditionalHeaders += sent
+        userAgents += request.attributes.getOrNull(RequestUserAgentAttribute)
         if (sent == tag) {
             respond("", HttpStatusCode.NotModified, headersOf(HttpHeaders.ETag, tag))
         } else {
@@ -75,6 +80,25 @@ class LatestFeedsTest {
         val unchanged = feeds.poll("dmhy", "https://example.com/rss.xml")
         assertEquals(1.hours, first.coverage)
         assertEquals(1.hours, unchanged.coverage)
+    }
+
+    @Test
+    fun `every poll gives the whole list with publish times`() = runTest {
+        val first = feeds.poll("dmhy", "https://example.com/rss.xml").titles
+        assertEquals(listOf("[字幕组] 某番 - 01", "[字幕组] 另一部 - 05"), first.map { it.title })
+        assertTrue(first.all { it.publishedMillis != null })
+        assertEquals(first, feeds.poll("dmhy", "https://example.com/rss.xml").titles, "没变 (304) 时照上一次的")
+    }
+
+    @Test
+    fun `the list is asked for as the browser of this device`() = runTest {
+        DeviceBrowserUserAgentHolder.install { "TV browser" }
+        try {
+            poll()
+            assertEquals(listOf<String?>("TV browser"), userAgents)
+        } finally {
+            DeviceBrowserUserAgentHolder.install { null }
+        }
     }
 
     @Test
@@ -115,8 +139,8 @@ class LatestFeedsTest {
     }
 
     @Test
-    fun `dates without a zone count as utc and unreadable dates are absent`() {
-        assertEquals(1795838400880, SiteWideFeedParser.parseDateMillis("2026-11-28T04:00:00.88"))
+    fun `dates without a zone are Beijing time and unreadable dates are absent`() {
+        assertEquals(1795838400880, SiteWideFeedParser.parseDateMillis("2026-11-28T12:00:00.88"))
         assertNull(SiteWideFeedParser.parseDateMillis("昨天"))
         assertNull(SiteWideFeedParser.coverageOf(SiteWideFeedParser.itemsOf("<item><title>只有一条</title><pubDate>Sat, 28 Nov 2026 12:00:00 +0800</pubDate></item>")))
     }

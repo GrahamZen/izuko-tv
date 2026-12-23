@@ -20,12 +20,35 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.persistent.database.dao.TorrentCacheEpisodeEntity
+import me.him188.ani.datasources.api.EpisodeType
+import me.him188.ani.app.domain.media.player.PlaybackActivity
+import me.him188.ani.app.domain.media.player.ActivePlayback
+import me.him188.ani.app.domain.media.download.handoverChoices
+import me.him188.ani.app.domain.media.download.localCopyKeyOf
+import me.him188.ani.app.domain.media.cache.engine.TorrentFileListing
+import me.him188.ani.app.domain.media.cache.engine.TorrentFilesState
+import me.him188.ani.datasources.api.Media
+import me.him188.ani.app.domain.media.download.displacedCopyOf
+import me.him188.ani.app.domain.media.download.changeEpisodeFiles
+import me.him188.ani.app.domain.media.download.EpisodeFileChainOutcome
+import me.him188.ani.app.domain.media.download.HandoverStart
+import me.him188.ani.app.domain.media.download.EpisodeFileChain
+import me.him188.ani.app.domain.media.download.DisplacedCopy
+import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
+import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.cache.library.LibraryEngineKey
+import me.him188.ani.app.domain.media.cache.library.MediaLibraryLayout
+import me.him188.ani.app.domain.media.cache.library.createLibraryMediaCacheStorage
+import me.him188.ani.app.domain.media.cache.library.writeLibrarySidecar
+import me.him188.ani.app.domain.media.cache.location.InternalOnlyMediaCacheLocations
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheSave
 import me.him188.ani.app.domain.media.cache.storage.TorrentMediaCacheStorage
 import me.him188.ani.app.domain.media.createTestDefaultMedia
@@ -56,10 +79,14 @@ import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.datasources.api.topic.ResourceLocation
 import me.him188.ani.datasources.api.unwrapCached
 import me.him188.ani.utils.io.SystemPath
+import me.him188.ani.utils.io.absolutePath
+import me.him188.ani.utils.io.inSystem
+import me.him188.ani.utils.io.toKtPath
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -72,6 +99,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -583,6 +611,45 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
     }
 
     @Test
+    fun `a download deleted while the startup cleanup waits for the torrent service is deleted at once`() = runTest {
+        val original = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        original.cache(testMedia, mediaCacheMetadata(), resume = false)
+        original.close()
+
+        // 应用在后台被拉起、电视睡着: BT 服务一直连不上, 拿下载引擎的都在等 (恢复出来的这份在后台等, 启动清扫也等)
+        val serviceConnected = CompletableDeferred<Unit>()
+        val downloaderRequests = AtomicInteger()
+        val delegate = createTestAnitorrentEngine(coroutineContext)
+        val awaitingService = object : TorrentEngine by delegate {
+            override suspend fun getDownloader(): TorrentDownloader {
+                downloaderRequests.incrementAndGet()
+                serviceConnected.await()
+                return delegate.getDownloader()
+            }
+        }
+        val restarted = createStorage(createEngine(engine = awaitingService, onDownloadStarted = { it.onTorrentChecked() }))
+        restarted.restorePersistedCaches()
+        val listed = restarted.listFlow.first { it.isNotEmpty() }.single()
+        awaitReal { downloaderRequests.get() >= 2 }
+        assertEquals(2, downloaderRequests.get(), "the restored download and the startup cleanup both wait for the service")
+
+        // 删除不等服务: 逻辑删除马上做完, 列表与记录里都没了
+        val deletion = async { restarted.delete(listed) }
+        awaitReal { deletion.isCompleted }
+        assertTrue(deletion.isCompleted, "the delete waits for the torrent service")
+        assertTrue(deletion.await())
+        assertTrue(restarted.listFlow.value.isEmpty())
+        assertTrue(metadataStore.data.first().isEmpty())
+
+        // 服务连上以后清扫照常做完, 删掉的那份不回来
+        serviceConnected.complete(Unit)
+        advanceUntilIdle()
+        restarted.refreshCache()
+        assertTrue(restarted.listFlow.value.isEmpty(), "the deleted download is back: ${restarted.listFlow.value}")
+        assertNull(torrentInfoDatabase.getEpisode(testMedia.mediaId, "1"))
+    }
+
+    @Test
     fun `a download deleted before its torrent info arrives leaves no files`() = runTest {
         val never = CompletableDeferred<Unit>()
         val storage = createStorage(createEngine(onDownloadStarted = { never.await(); it.onTorrentChecked() }))
@@ -847,6 +914,24 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
     // downloader status
     ///////////////////////////////////////////////////////////////////////////
 
+    // 验收 A208: 标题没写集数的包里只有一个视频 (演唱会): 第 2 集报下载失败, 原因是种子里没有这一集
+    @Test
+    fun `a cache of a whole season pack without the episode fails`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        downloader.native.descriptor = {
+            TestTorrentDescriptor("live", numPieces = 90, lastPieceSize = 1L shl 20, pieceLength = 1L shl 20).apply {
+                files.add(TestTorrentFileInfo("Show Band LIVE.mkv", "Show Band LIVE.mkv", 40L shl 20))
+            }
+        }
+        val pack = testMedia.copy(episodeRange = EpisodeRange.unknownSeason())
+        val cache = storage.cache(pack, mediaCacheMetadata().copy(mainEpisodeCount = 12), resume = true)
+        advanceUntilIdle()
+        assertNull(cache.chosenFile())
+        assertEquals(MediaCacheState.FAILED, cache.state.first())
+        assertTrue(cache.isEpisodeMissing.first())
+    }
+
     @Test
     fun `downloader status reports the engine state and connected peers`() = runTest {
         val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
@@ -862,6 +947,530 @@ class TorrentMediaCacheStorageTest : AbstractTorrentMediaCacheEngineTest() {
             cache.downloaderStatus.first(),
         )
     }
+
+    /** 这一份缓存挑中的种子里的文件 (还没挑出为 null) */
+    private fun MediaCache.chosenFile(): String? =
+        (this as TorrentMediaCacheEngine.TorrentMediaCache).fileHandle.startup.started?.handle?.entry?.pathInTorrent
+
+    // 验收 A172: 指定了种子里的哪个文件 (边播边缓存是播放器正在放的那个, 用户在资源的文件列表里换的是他挑的那个) 照它取; 不在这个种子里的照平常的挑法
+    @Test
+    fun `a cache takes the file designated for it`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        downloader.native.descriptor = {
+            TestTorrentDescriptor("folders", numPieces = 90, lastPieceSize = 1L shl 20, pieceLength = 1L shl 20).apply {
+                files.add(TestTorrentFileInfo("Show - 02.mkv", "Show/Extras/Show - 02.mkv", 40L shl 20))
+                files.add(TestTorrentFileInfo("Show - 02.mkv", "Show/Season 1/Show - 02.mkv", 30L shl 20))
+                files.add(TestTorrentFileInfo("Show - 02.mkv", "Show/Show - 02.mkv", 20L shl 20))
+            }
+        }
+        val designated = EpisodeMetadata("Test", EpisodeSort(2), EpisodeSort(2), fileInTorrent = "Show/Show - 02.mkv")
+        val cache = storage.cache(testMedia, mediaCacheMetadata(), designated, resume = true)
+        advanceUntilIdle()
+        assertEquals("Show/Show - 02.mkv", cache.chosenFile())
+    }
+
+    // 验收 A172 成对: 指定的文件不在这个种子里, 照平常的挑法 (只看文件名与大小, 同播放)
+    @Test
+    fun `a cache whose designated file is not in the torrent picks as usual`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        downloader.native.descriptor = {
+            TestTorrentDescriptor("folders", numPieces = 90, lastPieceSize = 1L shl 20, pieceLength = 1L shl 20).apply {
+                files.add(TestTorrentFileInfo("Show - 02.mkv", "Show/Extras/Show - 02.mkv", 40L shl 20))
+                files.add(TestTorrentFileInfo("Show - 02.mkv", "Show/Show - 02.mkv", 20L shl 20))
+            }
+        }
+        val designated = EpisodeMetadata("Test", EpisodeSort(2), EpisodeSort(2), fileInTorrent = "Other/Show - 02.mkv")
+        val cache = storage.cache(testMedia, mediaCacheMetadata(), designated, resume = true)
+        advanceUntilIdle()
+        assertEquals("Show/Extras/Show - 02.mkv", cache.chosenFile())
+    }
+
+    /** 三个文件的合集: 第 1 集、第 2 集、特别篇 */
+    private val packWithSpecial = {
+        TestTorrentDescriptor("pack", numPieces = 1500, lastPieceSize = 1024, pieceLength = 1024).apply {
+            files.add(TestTorrentFileInfo("[Test] Pack - 01 [1080P].mkv", "[Test] Pack - 01 [1080P].mkv", 512_000))
+            files.add(TestTorrentFileInfo("[Test] Pack - 02 [1080P].mkv", "[Test] Pack - 02 [1080P].mkv", 512_000))
+            files.add(TestTorrentFileInfo("[Test] Pack - SP [1080P].mkv", "[Test] Pack - SP [1080P].mkv", 512_000))
+        }
+    }
+
+    private fun packEpisode(episode: Int) = mediaCacheMetadata(episodeId = episode.toString()).copy(
+        episodeSort = EpisodeSort(episode),
+        episodeEp = EpisodeSort(episode),
+    )
+
+    // 验收 A172: 换文件 = 这一集改指种子里的另一个文件, 身份不变, 别的集不受影响; 原来那个文件没有别的集取着, 当场丢数据
+    @Test
+    fun `changing the file of an episode discards its old file that no episode takes and leaves the other episodes alone`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        downloader.native.descriptor = packWithSpecial
+        storage.cache(testMedia, packEpisode(1), resume = true)
+        val ep2 = storage.cache(testMedia, packEpisode(2), resume = true)
+        advanceUntilIdle()
+        assertEquals("[Test] Pack - 02 [1080P].mkv", ep2.chosenFile())
+
+        val key = MediaCacheKey(testMedia.mediaId, packEpisode(2))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        assertNull(manager.displacedCopyOf(key, "[Test] Pack - SP [1080P].mkv"), "没下完的不问")
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(EpisodeFileChain(key, "[Test] Pack - SP [1080P].mkv", emptyList(), deleteLast = false)).outcome)
+        advanceUntilIdle()
+        val changed = storage.listFlow.value.single { it.mediaCacheKey == key }
+        assertTrue(changed !== ep2, "照新记录恢复的一份")
+        assertEquals(ep2.metadata, changed.metadata, "身份不变")
+        assertEquals("[Test] Pack - SP [1080P].mkv", changed.chosenFile())
+        assertEquals("[Test] Pack - SP [1080P].mkv", torrentInfoDatabase.getEpisode(testMedia.mediaId, "2")?.pathInTorrent)
+        assertEquals(false, torrentInfoDatabase.getEpisode(testMedia.mediaId, "2")?.completed)
+        assertEquals("[Test] Pack - 01 [1080P].mkv", torrentInfoDatabase.getEpisode(testMedia.mediaId, "1")?.pathInTorrent, "别的集的记录不动")
+        awaitReal { downloader.native.handles.any { 1 in it.discardedFiles } }
+        assertTrue(downloader.native.handles.none { 0 in it.discardedFiles || 2 in it.discardedFiles }, "别的集取着的、新取的不丢")
+    }
+
+    // 验收 A172 成对: 原来那个文件还有别的集取着, 不丢
+    @Test
+    fun `changing the file of an episode keeps its old file that another episode takes`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        downloader.native.descriptor = packWithSpecial
+        storage.cache(testMedia, packEpisode(1), EpisodeMetadata("Ep 1", EpisodeSort(1), EpisodeSort(1), fileInTorrent = "[Test] Pack - 02 [1080P].mkv"), resume = true)
+        storage.cache(testMedia, packEpisode(2), resume = true)
+        advanceUntilIdle()
+
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val chain = EpisodeFileChain(MediaCacheKey(testMedia.mediaId, packEpisode(2)), "[Test] Pack - SP [1080P].mkv", emptyList(), deleteLast = false)
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(chain).outcome)
+        advanceUntilIdle()
+        awaitReal(300.milliseconds) { false }
+        assertTrue(downloader.native.handles.none { 1 in it.discardedFiles }, "第 1 集还取着它")
+    }
+
+    // 本机没有这条资源这一集的一份: 换文件什么都不动 (照新文件下由调用方另建)
+    @Test
+    fun `an episode not cached here has nothing to change`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val chain = EpisodeFileChain(MediaCacheKey(testMedia.mediaId, packEpisode(2)), "[Test] Pack - SP [1080P].mkv", emptyList(), deleteLast = false)
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(chain).outcome)
+        assertTrue(storage.listFlow.value.isEmpty())
+        assertNull(torrentInfoDatabase.getEpisode(testMedia.mediaId, "2"))
+    }
+
+    // region 认集 (订阅设计 O10b): 换文件时被换下来的下好的那一份认给别的集, 一环接一环
+
+    /** 四个文件的合集: 第 1~4 集 */
+    private val pack4 = {
+        TestTorrentDescriptor("pack4", numPieces = 2000, lastPieceSize = 1024, pieceLength = 1024).apply {
+            for (n in 1..4) files.add(TestTorrentFileInfo(packFile(n), packFile(n), 512_000))
+        }
+    }
+
+    private fun packFile(n: Int) = "[Test] Pack - 0$n [1080P].mkv"
+
+    private fun packKey(n: Int) = MediaCacheKey(testMedia.mediaId, packEpisode(n))
+
+    private fun episodeInfo(n: Int) = EpisodeInfo(n, EpisodeType.MainStory, name = "", sort = EpisodeSort(n), ep = EpisodeSort(n))
+
+    private suspend fun recordOf(n: Int, media: String = testMedia.mediaId) = torrentInfoDatabase.getEpisode(media, n.toString())
+
+    /** 一个合集种子 ([descriptor]) 里缓存第 [cached] 这几集 (指定了文件的照 [files]), 其中 [finished] 这几集下好了 (文件放到盘上、记录标完成, 刷新成本地文件那一份) */
+    private suspend fun TestScope.packStorage(
+        cached: List<Int>,
+        finished: List<Int>,
+        files: Map<Int, String> = emptyMap(),
+        descriptor: () -> TestTorrentDescriptor = pack4,
+        engine: TorrentEngine = createTestAnitorrentEngine(coroutineContext),
+    ): Pair<TorrentMediaCacheStorage, TestAnitorrentTorrentDownloader> {
+        val storage = createStorage(createEngine(engine, onDownloadStarted = { it.onTorrentChecked() }))
+        val downloader = torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader
+        downloader.native.descriptor = descriptor
+        for (n in cached) {
+            val designated = files[n]?.let { EpisodeMetadata("Ep $n", EpisodeSort(n), EpisodeSort(n), fileInTorrent = it) }
+            if (designated == null) storage.cache(testMedia, packEpisode(n), resume = true) else storage.cache(testMedia, packEpisode(n), designated, resume = true)
+        }
+        advanceUntilIdle()
+        for (n in finished) finishCopy(testMedia, n)
+        storage.refreshCache()
+        advanceUntilIdle()
+        return storage to downloader
+    }
+
+    private fun TestAnitorrentTorrentDownloader.discarded(): Set<Int> = native.handles.flatMapTo(HashSet()) { it.discardedFiles }
+
+    /** [media] 第 [n] 集下好了: 它取的文件放到它的种子文件夹里、记录标完成 (刷新后恢复成本地文件那一份) */
+    private suspend fun finishCopy(media: Media, n: Int) {
+        val torrent = torrentInfoDatabase.get(media.mediaId)!!
+        val record = recordOf(n, media.mediaId)!!
+        File(testRootDir.absolutePath + torrent.relativeDir, record.pathInTorrent).apply {
+            parentFile.mkdirs()
+            writeBytes(ByteArray(16))
+        }
+        torrentInfoDatabase.upsertEpisode(record.copy(completed = true, downloadSize = 16))
+    }
+
+    /** 同一个种子从两个站列出的两条: 编号不同, 磁力链接写法不同 (本机是两个种子文件夹) */
+    private fun siteMedia(id: String, extra: String) =
+        testMedia.copy(mediaId = id, download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&$extra"))
+
+    private val dmhy by lazy { siteMedia("dmhy.7", "dn=a") }
+    private val nyaa by lazy { siteMedia("nyaa.7", "tr=b") }
+
+    // 验收 O10b 按种子认: 本机那一份是一个站列出的, 长按另一个站列出的同一个种子, 照样认出本机那份取的文件
+    @Test
+    fun `the file of the local copy is recognized from another site listing the same torrent`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        (torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader).native.descriptor = pack4
+        storage.cache(dmhy, packEpisode(2), resume = true)
+        // 另一个站那条的种子本机也开着 (第 3 集), 列文件不用等种子信息
+        storage.cache(nyaa, packEpisode(3), resume = true)
+        advanceUntilIdle()
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+
+        val listed = assertIs<TorrentFilesState.Listed>(TorrentFileListing.of(backgroundScope) { manager }.files(nyaa, null, 2).toList().last())
+        assertEquals(packFile(2), listed.cachedPath)
+        assertEquals(packFile(2), listed.defaultPath)
+    }
+
+    // 验收 A187 (O10b 按种子认): 合并成另一个站那一行 (它的种子地址此刻取不到), 本机种子目录里有这个种子的一份: 照本机存着的种子信息列, 不到那个站取;
+    // 本机那一份的资源编号不变
+    @Test
+    fun `files of another site listing a torrent held here are listed from the local torrent info`() = runTest {
+        val fetched = CopyOnWriteArrayList<String>()
+        val storage = createStorage(
+            createEngine(createTestAnitorrentEngine(coroutineContext, FetchRecordingFactory(fetched)), onDownloadStarted = { it.onTorrentChecked() }),
+        )
+        (torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader).native.descriptor = pack4
+        storage.cache(dmhy, packEpisode(2), resume = true)
+        advanceUntilIdle()
+        fetched.clear()
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val siteFile = testMedia.copy(
+            mediaId = "mikan.7",
+            download = ResourceLocation.HttpTorrentFile("https://example.invalid/Download/0123456789abcdef0123456789abcdef01234567.torrent"),
+        )
+
+        val listed = assertIs<TorrentFilesState.Listed>(TorrentFileListing.of(backgroundScope) { manager }.files(siteFile, null, 2).toList().last())
+        assertEquals(emptyList(), fetched, "不到那个站取种子")
+        assertEquals((1..4).map { packFile(it) }.toSet(), listed.files.mapTo(HashSet()) { it.path })
+        assertEquals(packFile(2), listed.cachedPath)
+        assertEquals(listOf(dmhy.mediaId), storage.listFlow.value.map { it.origin.mediaId })
+    }
+
+    // 验收 O10b 按种子认: 在另一个站那一行上挑本机那份取的文件不用换; 挑别的文件改的是本机那一份, 不另建一份
+    @Test
+    fun `changing the file on the listing of another site for the same torrent changes the local copy`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        (torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader).native.descriptor = pack4
+        storage.cache(dmhy, packEpisode(2), resume = true)
+        advanceUntilIdle()
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val key = manager.localCopyKeyOf(nyaa, "1", "2")
+        assertEquals(MediaCacheKey(dmhy.mediaId, "1", "2"), key)
+
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(EpisodeFileChain(key, packFile(2), emptyList(), deleteLast = false)).outcome)
+        assertEquals(packFile(2), recordOf(2, dmhy.mediaId)?.pathInTorrent, "取的就是它, 不用换")
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(EpisodeFileChain(key, packFile(3), emptyList(), deleteLast = false)).outcome)
+        advanceUntilIdle()
+        assertEquals(packFile(3), recordOf(2, dmhy.mediaId)?.pathInTorrent)
+        assertNull(recordOf(2, nyaa.mediaId), "不另建另一个站的那一份")
+        assertEquals(listOf(dmhy.mediaId), storage.listFlow.value.map { it.origin.mediaId })
+    }
+
+    // 验收 O10b 按种子认: 链里某一集有另一个站列出的同一个种子下好的一份 (另一个种子文件夹): 照问它; 认给它的那份记在原来那个文件夹下, 它那份记录去掉
+    @Test
+    fun `a chain asks about a finished copy another site listed for the same torrent`() = runTest {
+        val storage = createStorage(createEngine(onDownloadStarted = { it.onTorrentChecked() }))
+        (torrentEngine.getDownloader() as TestAnitorrentTorrentDownloader).native.descriptor = pack4
+        storage.cache(dmhy, packEpisode(1), resume = true)
+        storage.cache(nyaa, packEpisode(2), resume = true)
+        advanceUntilIdle()
+        finishCopy(dmhy, 1)
+        finishCopy(nyaa, 2)
+        storage.refreshCache()
+        advanceUntilIdle()
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val start = MediaCacheKey(dmhy.mediaId, "1", "1")
+
+        assertEquals(DisplacedCopy.InTorrent(packFile(2)), manager.displacedCopyOf(MediaCacheKey(dmhy.mediaId, "1", "2"), packFile(1), claimed = setOf(packFile(3), packFile(1))))
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(start, packFile(3), listOf(episodeInfo(2)), deleteLast = true))
+        advanceUntilIdle()
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+        assertEquals(listOf(MediaCacheKey(dmhy.mediaId, "1", "2")), result.assigned)
+        assertEquals(packFile(1), recordOf(2, dmhy.mediaId)?.pathInTorrent)
+        assertEquals(true, recordOf(2, dmhy.mediaId)?.completed)
+        assertNull(recordOf(2, nyaa.mediaId), "另一个文件夹里那一份去掉")
+        assertEquals(packFile(3), recordOf(1, dmhy.mediaId)?.pathInTorrent)
+        assertEquals(setOf(dmhy.mediaId), storage.listFlow.value.mapTo(HashSet()) { it.origin.mediaId })
+    }
+
+    // 验收 O10b 认集一环: 下好的那一份认给本机没有它的一集, 那一集当场是下好的, 数据不丢; 一开始那一集改取新文件
+    @Test
+    fun `a finished file handed over to an episode without a copy is finished there at once`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(2), finished = listOf(2))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        assertEquals(DisplacedCopy.InTorrent(packFile(2)), manager.displacedCopyOf(packKey(2), packFile(3)))
+        val created = storage.listFlow.value.single().metadata.creationTime
+
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(3), listOf(episodeInfo(4)), deleteLast = false))
+        advanceUntilIdle()
+        assertEquals(created, storage.listFlow.value.single { it.mediaCacheKey == packKey(4) }.metadata.creationTime, "同一份数据只是换了集, 建立时刻照原来的")
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+        assertEquals(listOf(packKey(4)), result.assigned)
+        assertEquals(emptyList(), result.dropped)
+        assertEquals(packFile(3), recordOf(2)?.pathInTorrent)
+        assertEquals(false, recordOf(2)?.completed, "一开始那一集改取新文件, 回到没下完")
+        assertEquals(packFile(2), recordOf(4)?.pathInTorrent)
+        assertEquals(true, recordOf(4)?.completed)
+        val assigned = assertIs<LocalFileMediaCache>(storage.listFlow.value.single { it.mediaCacheKey == packKey(4) }, "当场就是下好的")
+        assertEquals(EpisodeSort(4), assigned.metadata.episodeSort)
+        assertEquals(setOf(packKey(2), packKey(4)), storage.listFlow.value.mapTo(HashSet()) { it.mediaCacheKey })
+        assertEquals(2, metadataStore.data.first().size)
+        awaitReal(300.milliseconds) { false }
+        assertEquals(emptySet(), downloader.discarded(), "被认上的数据不丢")
+    }
+
+    // 验收 O10b 认集三环: 每一集原来下好的那一份认给下一集, 最后落到本机没有它的一集
+    @Test
+    fun `three handovers in a row move each finished file one episode on`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(1, 2, 3), finished = listOf(1, 2, 3))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val chain = EpisodeFileChain(packKey(1), packFile(4), listOf(episodeInfo(2), episodeInfo(3), episodeInfo(4)), deleteLast = false)
+
+        val result = manager.changeEpisodeFiles(chain)
+        advanceUntilIdle()
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+        assertEquals(listOf(packKey(2), packKey(3), packKey(4)), result.assigned)
+        assertEquals(listOf(packFile(4), packFile(1), packFile(2), packFile(3)), (1..4).map { recordOf(it)?.pathInTorrent })
+        assertEquals(listOf(false, true, true, true), (1..4).map { recordOf(it)?.completed })
+        assertEquals(4, storage.listFlow.value.size)
+        awaitReal(300.milliseconds) { false }
+        assertEquals(emptySet(), downloader.discarded())
+    }
+
+    // 验收 O10b: 最后一环选「不属于任何一集」, 换下来的那一份当场丢数据; 不认就删同样
+    @Test
+    fun `the last file handed over to no episode is discarded`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(2, 3), finished = listOf(2, 3))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), listOf(episodeInfo(3)), deleteLast = true))
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+        assertEquals(packFile(2), recordOf(3)?.pathInTorrent)
+        assertEquals(true, recordOf(3)?.completed)
+        awaitReal { 2 in downloader.discarded() }
+        assertTrue(1 !in downloader.discarded(), "被认上的不丢")
+    }
+
+    @Test
+    fun `a finished file belonging to no episode is discarded when the episode takes another file`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(2), finished = listOf(2))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), emptyList(), deleteLast = true)).outcome)
+        assertEquals(packFile(1), recordOf(2)?.pathInTorrent)
+        awaitReal { 1 in downloader.discarded() }
+        assertEquals(1, storage.listFlow.value.size)
+    }
+
+    // 验收 A185 (O10b): 文件下完了、还在做种 (分享率没到, 记录还没标完成) 同下好的一份: 换文件时照问它是哪一集, 没交代去处不办, 认给别的集数据不丢
+    @Test
+    fun `a downloaded file still seeding is asked about and kept like a finished one`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(2), finished = emptyList())
+        // 第 2 集取的文件 (分块 500 到 999) 下完; 还没上传, 分享率没到, 记录不标完成
+        for (piece in 500 until 1000) downloader.dispatchToFirstSession { it.onPieceFinished(piece) }
+        advanceUntilIdle()
+        assertEquals(false, recordOf(2)?.completed, "还在做种")
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+
+        assertEquals(DisplacedCopy.InTorrent(packFile(2)), manager.displacedCopyOf(packKey(2), packFile(3)))
+        assertEquals(
+            EpisodeFileChainOutcome.STALE,
+            manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(3), emptyList(), deleteLast = false)).outcome,
+            "下好的那份没交代去处",
+        )
+        assertEquals(packFile(2), recordOf(2)?.pathInTorrent)
+
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(3), listOf(episodeInfo(4)), deleteLast = false))
+        advanceUntilIdle()
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+        assertEquals(listOf(packKey(4)), result.assigned)
+        assertEquals(emptyList(), result.dropped)
+        assertEquals(packFile(2), recordOf(4)?.pathInTorrent)
+        awaitReal(300.milliseconds) { false }
+        assertEquals(emptySet(), downloader.discarded(), "认上的数据不丢")
+    }
+
+    // 验收 O10b 规则 1: 那一集有这条资源没下完的一份: 不往下问, 那份的数据丢掉, 改用认给它的
+    @Test
+    fun `an episode with an unfinished copy takes the handed over file and its own data is dropped`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(2, 3), finished = listOf(2))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        assertNull(manager.displacedCopyOf(packKey(3), packFile(2)), "没下完的不问")
+
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), listOf(episodeInfo(3)), deleteLast = false))
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+        assertEquals(listOf(packKey(3)), result.dropped)
+        assertEquals(packFile(2), recordOf(3)?.pathInTorrent)
+        assertEquals(true, recordOf(3)?.completed)
+        assertIs<LocalFileMediaCache>(storage.listFlow.value.single { it.mediaCacheKey == packKey(3) })
+        awaitReal { 2 in downloader.discarded() }
+        assertTrue(1 !in downloader.discarded())
+    }
+
+    // 验收 O10b 规则 1: 那一集只有别的资源的一份: 不冲突, 两份并存
+    @Test
+    fun `an episode with a copy of another resource keeps it next to the handed over one`() = runTest {
+        val (storage, _) = packStorage(cached = listOf(2), finished = listOf(2))
+        val other = testMedia.copy(mediaId = "dmhy.9", download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:9"))
+        storage.cache(other, packEpisode(3), resume = true)
+        advanceUntilIdle()
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), listOf(episodeInfo(3)), deleteLast = false))
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+        assertEquals(emptyList(), result.dropped)
+        assertEquals(setOf("dmhy.9", testMedia.mediaId), storage.listFlow.value.filter { it.metadata.episodeId == "3" }.mapTo(HashSet()) { it.origin.mediaId })
+        assertNotNull(recordOf(3, "dmhy.9"), "别的资源那份不动")
+    }
+
+    // 验收 O10b: 链里有一集正在播放就不办; 问完以后变了 (这里: 换下来要问的那一份没交代去处) 也不办; 都什么都不动
+    @Test
+    fun `a chain with an episode playing or not matching the copies changes nothing`() = runTest {
+        val (storage, _) = packStorage(cached = listOf(2, 3), finished = listOf(2, 3))
+        val playback = PlaybackActivity()
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope, playback)
+        playback.update(this, ActivePlayback(subjectId = 1, episodeId = 3, bufferedAheadMillis = null, stalled = false))
+
+        assertEquals(EpisodeFileChainOutcome.PLAYING, manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), listOf(episodeInfo(3)), deleteLast = true)).outcome)
+        playback.update(this, null)
+        assertEquals(EpisodeFileChainOutcome.STALE, manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), listOf(episodeInfo(3)), deleteLast = false)).outcome, "第 3 集下好的那份没交代去处")
+        assertEquals(EpisodeFileChainOutcome.STALE, manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), emptyList(), deleteLast = false)).outcome, "第 2 集下好的那份没交代去处")
+        assertEquals(listOf(packFile(2), packFile(3)), listOf(recordOf(2)?.pathInTorrent, recordOf(3)?.pathInTorrent))
+        assertEquals(listOf(true, true), listOf(recordOf(2)?.completed, recordOf(3)?.completed))
+    }
+
+    @Test
+    fun `a library episode takes the chosen torrent file while its old copy goes to that files episode`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(1, 3), finished = listOf(1))
+        val created = storage.listFlow.value.single { it.mediaCacheKey == packKey(1) }.metadata.creationTime
+        val library = createLibraryMediaCacheStorage(
+            mediaSourceId = CACHE_MEDIA_SOURCE_ID,
+            datastore = metadataStore,
+            indexFile = null,
+            locations = InternalOnlyMediaCacheLocations(dir.toKtPath().inSystem),
+            access = null,
+            enabled = { false },
+            parentCoroutineContext = backgroundScope.coroutineContext,
+        )
+        try {
+            val second = packEpisode(2)
+            val folder = File(library.privateRoots().values.single().absolutePath, MediaLibraryLayout.subjectDirName(second))
+            folder.mkdirs()
+            val video = File(folder, MediaLibraryLayout.episodeBaseName(second) + ".mkv")
+            video.writeBytes(ByteArray(10))
+            writeLibrarySidecar(video.toKtPath().inSystem, MediaCacheSave(testMedia, second, LibraryEngineKey), packFile(2))
+            library.restorePersistedCaches()
+            val manager = MediaDownloadManager(listOf(storage, library), backgroundScope)
+            assertIs<DisplacedCopy.InLibrary>(manager.displacedCopyOf(packKey(2), packFile(1)))
+            val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), listOf(episodeInfo(1)), deleteLast = false))
+            advanceUntilIdle()
+
+            assertEquals(EpisodeFileChainOutcome.DONE, result.outcome)
+            assertEquals(listOf(packKey(1), packKey(2)), result.assigned)
+            assertEquals(packKey(1), library.listFlow.value.single().mediaCacheKey)
+            assertNull(recordOf(1))
+            assertEquals(packFile(1), recordOf(2)?.pathInTorrent)
+            assertEquals(true, recordOf(2)?.completed)
+            val taken = assertIs<LocalFileMediaCache>(storage.listFlow.value.single { it.mediaCacheKey == packKey(2) })
+            assertEquals(created, taken.metadata.creationTime)
+            assertEquals(packFile(3), recordOf(3)?.pathInTorrent)
+            assertTrue(downloader.discarded().isEmpty())
+        } finally {
+            library.close()
+        }
+    }
+
+    // 验收 O10b: 一开始那一集挑的文件正是后面一集原来那份: 那个文件归一开始那一集, 不再问它是哪一集; 一开始那一集当场是下好的
+    @Test
+    fun `a file the chain already gives to an episode is not asked about again`() = runTest {
+        val (storage, downloader) = packStorage(cached = listOf(1, 2), finished = listOf(1, 2))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val displaced = assertIs<DisplacedCopy.InTorrent>(manager.displacedCopyOf(packKey(1), packFile(2), claimed = setOf(packFile(2))))
+        val choices = manager.handoverChoices(
+            testMedia.mediaId, 1, displaced, (1..4).map { episodeInfo(it) }, chain = setOf(1), listing = null,
+            claimed = setOf(packFile(2)), start = HandoverStart(episodeInfo(1), packFile(2)),
+        )
+        assertFalse(choices.single { it.episode.episodeId == 2 }.asksNext, "第 2 集原来那份归第 1 集, 不再问")
+        assertTrue(choices.none { it.backToStart }, "种子目录里的不出认回给第 1 集那一项")
+        assertNull(manager.displacedCopyOf(packKey(2), packFile(1), claimed = setOf(packFile(2), packFile(1))))
+
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(1), packFile(2), listOf(episodeInfo(2)), deleteLast = false))
+        advanceUntilIdle()
+        assertEquals(EpisodeFileChainOutcome.DONE, result.outcome, "第 2 集原来那份就是第 1 集挑的, 不用问")
+        assertEquals(listOf(packFile(2), packFile(1)), listOf(recordOf(1)?.pathInTorrent, recordOf(2)?.pathInTorrent))
+        assertEquals(listOf(true, true), listOf(recordOf(1)?.completed, recordOf(2)?.completed))
+        assertIs<LocalFileMediaCache>(storage.listFlow.value.single { it.mediaCacheKey == packKey(1) })
+        awaitReal(300.milliseconds) { false }
+        assertEquals(emptySet(), downloader.discarded())
+    }
+
+    // 验收 O10b: 改到一个这条资源里已经下好的文件 (别的集取着), 当场就是下好的, 不用等核一遍
+    @Test
+    fun `an episode changed to a file another episode finished is finished at once`() = runTest {
+        val (storage, _) = packStorage(cached = listOf(1, 3), finished = listOf(1))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(EpisodeFileChain(packKey(3), packFile(1), emptyList(), deleteLast = false)).outcome)
+        assertEquals(packFile(1), recordOf(3)?.pathInTorrent)
+        assertEquals(true, recordOf(3)?.completed)
+        assertIs<LocalFileMediaCache>(storage.listFlow.value.single { it.mediaCacheKey == packKey(3) })
+        assertEquals(true, recordOf(1)?.completed, "第 1 集不动")
+    }
+
+    /** 能中途关掉的 BT 引擎: 关掉后没下完的那几份恢复不出来 (认集整串还原用) */
+    private class SwitchableTorrentEngine(private val inner: TorrentEngine) : TorrentEngine by inner {
+        var supported = true
+        override val isSupported: Boolean get() = supported && inner.isSupported
+    }
+
+    // 验收 O10b 规则 3: 改记录以后有一份恢复不出来, 整串还原: 记录、列表、元数据照旧, 什么都不丢
+    @Test
+    fun `a chain whose new copy cannot be restored is undone completely`() = runTest {
+        val engine = SwitchableTorrentEngine(createTestAnitorrentEngine(coroutineContext))
+        val (storage, downloader) = packStorage(cached = listOf(2), finished = listOf(2), engine = engine)
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val listed = storage.listFlow.value
+        val saves = metadataStore.data.first()
+        val records = (1..4).map { recordOf(it) }
+        engine.supported = false
+
+        val result = manager.changeEpisodeFiles(EpisodeFileChain(packKey(2), packFile(1), listOf(episodeInfo(4)), deleteLast = false))
+        advanceUntilIdle()
+        assertEquals(EpisodeFileChainOutcome.FAILED, result.outcome)
+        assertEquals(records, (1..4).map { recordOf(it) }, "记录还原, 被认上的那一集的记录去掉")
+        assertEquals(listed.size, storage.listFlow.value.size)
+        listed.zip(storage.listFlow.value).forEach { (before, after) -> assertSame(before, after, "列表里还是原来那几份") }
+        assertEquals(saves, metadataStore.data.first())
+        awaitReal(300.milliseconds) { false }
+        assertEquals(emptySet(), downloader.discarded())
+    }
+
+    // 验收 O10b: 候选去掉链里的集, 文件名像的排前面, 有这条资源下好那一份的选了接着问
+    @Test
+    fun `the choices skip the chain and put the episode the file is named after first and mark those that ask next`() = runTest {
+        val (storage, _) = packStorage(cached = listOf(2, 4), finished = listOf(2, 4), files = mapOf(2 to packFile(3)))
+        val manager = MediaDownloadManager(listOf(storage), backgroundScope)
+        val displaced = assertIs<DisplacedCopy.InTorrent>(manager.displacedCopyOf(packKey(2), packFile(2)))
+        assertEquals(packFile(3), displaced.path)
+
+        val choices = manager.handoverChoices(testMedia.mediaId, 1, displaced, (1..4).map { episodeInfo(it) }, chain = setOf(2), listing = null)
+        assertEquals(listOf(3, 1, 4), choices.map { it.episode.episodeId })
+        assertEquals(listOf(true, false, false), choices.map { it.namedLikeIt })
+        assertEquals(listOf(false, false, true), choices.map { it.asksNext })
+    }
+
+    // endregion
 
     @Test
     fun `a download whose torrent info has not arrived is waiting for it, not failed`() = runTest {

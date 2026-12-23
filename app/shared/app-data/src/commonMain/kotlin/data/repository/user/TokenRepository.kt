@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.domain.session.AccessTokenPair
+import me.him188.ani.app.domain.session.auth.BangumiWebCookies
 import me.him188.ani.app.domain.session.isExpired
 
 /**
@@ -31,6 +32,13 @@ class TokenRepository(
     private val dataStore: DataStore<TokenSave>
 ) {
     val refreshToken: Flow<String?> = dataStore.data.map { it.refreshToken }
+
+    /** 账号密码登录时存下的 Bangumi 网页登录 (见 [TokenSave.bangumiWeb]); 没有为 `null`. */
+    val bangumiWeb: Flow<BangumiWebCookies?> = dataStore.data.map { it.bangumiWeb }
+
+    suspend fun setBangumiWeb(web: BangumiWebCookies?) {
+        dataStore.updateData { it.copy(bangumiWeb = web) }
+    }
 
     /**
      * 当前的登录会话, 为 `null` 表示未登录.
@@ -96,6 +104,7 @@ class TokenRepository(
                     it.copy(
                         refreshToken = null,
                         accessTokens = null,
+                        bangumiWeb = null,
                     )
                 }
             }
@@ -107,6 +116,7 @@ class TokenRepository(
             it.copy(
                 refreshToken = null,
                 accessTokens = null,
+                bangumiWeb = null,
             )
         }
     }
@@ -162,6 +172,11 @@ data class TokenSave internal constructor(
      * 只能强制重登一次, 见 [TokenRepository.clearLegacySession].
      */
     val loginFlowVersion: Int = 0,
+    /**
+     * 账号密码登录时 Bangumi 网站下发的网页登录 (见 [BangumiWebCookies]). 发单集吐槽走网站自己的评论框, 认的是它而不是令牌
+     * (见 `BangumiWebCommentPoster`). 退出登录一起清.
+     */
+    val bangumiWeb: BangumiWebCookies? = null,
 ) {
     @Serializable
     data class AccessTokens(

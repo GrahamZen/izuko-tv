@@ -14,6 +14,8 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpStatusCode
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -47,6 +49,9 @@ class BangumiConnectivityProbeTest {
         withContext(Dispatchers.Default) { block() }
     }
 
+    /** 记域名的锁 (MockEngine 在别的线程上同时回应几路) */
+    private val hostsLock = SynchronizedObject()
+
     private fun probe(
         mirrors: List<String> = listOf("bangumi.vip"),
         hosts: MutableList<String> = mutableListOf(),
@@ -55,7 +60,8 @@ class BangumiConnectivityProbeTest {
         status: suspend (host: String) -> HttpStatusCode?,
     ): BangumiConnectivityProbe {
         val engine = MockEngine { req ->
-            hosts += req.url.host
+            // 官方与镜像两路在 Dispatchers.Default 上同时回应: 记域名要加锁, 不然两个 add 撞上会丢一个
+            synchronized(hostsLock) { hosts += req.url.host }
             respond("", status(req.url.host) ?: throw IOException("blocked"))
         }
         // 与应用的客户端一样开着 expectSuccess: 4xx / 5xx 会以异常抛出来

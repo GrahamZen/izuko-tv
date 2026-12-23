@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,6 +42,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import me.him188.ani.app.data.models.preference.ThemeSettings
+import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 
 /**
  * 通知弹窗顶上的签 ([TvNoticeDialogBody] / [TvNoticeTabRow]) 与别的签里的两栏 ([TvNoticeColumns]), 按键同电视上的原生版: 签能聚焦、聚焦即选中,
@@ -93,22 +96,25 @@ class TvNoticeTabsNavigationTest {
             compose = ComposeView(host.activity)
             host.root.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             compose.setContent {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.width(880.dp)) {
-                        TvNoticeDialogBody(
-                            notices,
-                            dialogState,
-                            tabs = tabs,
-                            onAction = { _, _, action -> done += action.label },
-                            onRead = {},
-                            // 同 TvNotices.selectTab
-                            onSelectTab = { id, intoList, focusKey ->
-                                dialogState = TvNoticeDialogState(dialogState.fresh, focusKey = focusKey, focusIndex = 0, tab = id, focusOnTabs = !intoList)
-                            },
-                            onDismiss = {},
-                            refreshUi = { refreshUi },
-                            onRefresh = { refreshes++ },
-                        )
+                // 签是玻璃标签栏, 聚焦过渡按视觉效果档位走 (要 LocalThemeSettings)
+                CompositionLocalProvider(LocalThemeSettings provides ThemeSettings.Default) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.width(880.dp)) {
+                            TvNoticeDialogBody(
+                                notices,
+                                dialogState,
+                                tabs = tabs,
+                                onAction = { _, _, action -> done += action.label },
+                                onRead = {},
+                                // 同 TvNotices.selectTab
+                                onSelectTab = { id, intoList, focusKey ->
+                                    dialogState = TvNoticeDialogState(dialogState.fresh, focusKey = focusKey, focusIndex = 0, tab = id, focusOnTabs = !intoList)
+                                },
+                                onDismiss = {},
+                                refreshUi = { refreshUi },
+                                onRefresh = { refreshes++ },
+                            )
+                        }
                     }
                 }
             }
@@ -285,12 +291,13 @@ class TvNoticeTabsNavigationTest {
         return listOf(root) + root.descendants()
     }
 
-    /** 焦点所在那一项的字 (列表一行的标题, 或右栏按钮上的字); 在主线程上调 */
+    /** 焦点所在那一项的字 (列表一行的标题、右栏按钮上的字, 或刷新图标的无障碍说明); 在主线程上调 */
     private fun focusedText(): String? {
         val focused = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: return null
-        return (listOf(focused) + focused.descendants())
-            .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
-            .firstOrNull()
+        val configs = (listOf(focused) + focused.descendants()).map { it.config }
+        // 列表一行的图标也带说明, 有字的先认字
+        return configs.flatMap { config -> config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }.firstOrNull()
+            ?: configs.flatMap { it.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.firstOrNull()
     }
 
     /** 焦点在第几个签上; 不在签上为 -1. 在主线程上调 */

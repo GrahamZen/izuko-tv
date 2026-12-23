@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import me.him188.ani.app.ui.foundation.interaction.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
@@ -112,8 +114,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.repository.RepositoryRateLimitedException
 import me.him188.ani.app.domain.player.tracks.AudioTrackSupport
-import me.him188.ani.app.domain.together.TogetherManager
-import me.him188.ani.app.domain.together.TogetherState
+import me.him188.ani.app.domain.player.tracks.selectableAudioTracks
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.danmaku.DanmakuEditorState
@@ -123,9 +125,11 @@ import me.him188.ani.app.ui.foundation.icons.Forward80
 import me.him188.ani.app.ui.foundation.icons.Forward85
 import me.him188.ani.app.ui.foundation.icons.Forward90
 import me.him188.ani.app.ui.foundation.icons.SubtitleGear
+import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.theme.slightlyWeaken
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.episode_danmaku
 import me.him188.ani.app.ui.lang.episode_send_danmaku
@@ -155,6 +159,7 @@ import me.him188.ani.app.ui.lang.video_player_tv_restart
 import me.him188.ani.app.ui.lang.watch_together_title
 import me.him188.ani.app.ui.mediaselect.common.SourceIcon
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSummary
+import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSourceSummary
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.details.components.ShareEpisodeDropdown
@@ -164,6 +169,13 @@ import me.him188.ani.app.ui.subject.episode.tv.TvPlayerLayer
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerProgressRow
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerTitle
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastButton
+import me.him188.ani.app.ui.subject.episode.tv.remote.openTogether
+import me.him188.ani.app.ui.subject.episode.tv.remote.playbackShareData
+import me.him188.ani.app.ui.subject.episode.tv.remote.playbackTogetherMembers
+import me.him188.ani.app.ui.subject.episode.tv.remote.sendToTv
+import me.him188.ani.app.ui.subject.episode.tv.remote.takeTvScreenshot
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSelectedSource
 import me.him188.ani.app.ui.together.TvTogetherEntry
 import me.him188.ani.app.videoplayer.ui.PlaybackSpeedControllerState
 import me.him188.ani.app.videoplayer.ui.VideoAspectRatioControllerState
@@ -181,10 +193,8 @@ import me.him188.ani.app.videoplayer.ui.renderAspectRatioMode
 import me.him188.ani.danmaku.api.DanmakuContent
 import me.him188.ani.danmaku.api.DanmakuLocation
 import org.jetbrains.compose.resources.stringResource
-import org.koin.mp.KoinPlatform
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.features.VideoAspectRatio
-import org.openani.mediamp.features.audioTracks
 import org.openani.mediamp.features.subtitleTracks
 import org.openani.mediamp.togglePlayWhenReady
 
@@ -192,12 +202,13 @@ import org.openani.mediamp.togglePlayWhenReady
  * 平板模式播放页画在视频上的控件 (代替电视的胶囊行 / 图标行 / 选集条, 只在平板模式下组合):
  *
  * 排法同哔哩哔哩横屏: 画面中间不放按钮 (播放 / 暂停在左下, 也可双击画面中间; 双击两侧快进退), 常用的都在底下一排, 不常用的在 ⋮.
+ * 手机竖着拿、非全屏时画面矮, 换成上下各一排的排法 (见 [tabletPhoneLayout]); 下面说的是平板与全屏.
  * 非全屏 (分栏 / 竖屏) 时画面上只放管播放本身的按钮; 会在侧边打开的页 (数据源、选集、弹幕面板) 入口在画面外面
  * (视频下面那一排、右栏顶上的数据源卡片, 见 [TabletBelowVideo]). 全屏时外面看不到, 这几样与收藏才放进画面 (同哔哩哔哩全屏).
  *
  * - 左上: 返回 (分栏 = 退出播放页, 全屏 = 退出全屏) + 集标题; 全屏时上面再加作品名 (同电视播放器, 有标题 logo 时是 logo), 下面一颗收藏 ([TabletCollectionButton]).
- * - 右上: (在一起看的房间里时) 「一起看 · N 人」· (全屏时) 数据源 (写着正在用的源) · 字幕 / 音轨 · ⋮ (见 [TabletMoreMenu]).
- * - 底下: 进度条 (触屏拖动, 同电视版那一行), 再一排: 左边 从头开始 · 播放 / 暂停 · 下一集 · 快进 N 秒 · 弹幕开关 · (全屏时) 弹幕 (列表与设置) · 发弹幕,
+ * - 右上: (在一起看的房间里时) 「一起看 · N 人」· (全屏时) 数据源 (写着正在用的源) · 字幕 / 音轨 · 画质增强 ([TabletVideoEnhancementButton]) · ⋮ (见 [TabletMoreMenu]).
+ * - 底下: 进度条 (触屏拖动, 同电视版那一行; 点两端的时间输入要跳到哪, 见 [TabletJumpToTimeDialog]), 再一排: 左边 从头开始 · 播放 / 暂停 · 下一集 · 快进 N 秒 · 弹幕开关 · (全屏时) 弹幕 (列表与设置) · 发弹幕,
  *   右边 (全屏时)「选集」· 「倍速」· 小窗 · 全屏. 图标不带字, 长按 (或鼠标停住) 出名字; 选集与倍速是字, 倍速改过时写当前倍数.
  * - 全屏时右边中间竖着两颗 (同上游播放器 VideoScaffold 右侧那一列): 截图在上, 截完画面右下浮出缩略图面板 (分享 / 复制 / 点开看大图);
  *   锁屏在下 (见 [TabletPlayerState.gesturesLocked]).
@@ -230,29 +241,40 @@ internal fun TabletPlayerControls(
     TabletSystemBarsEffect(tablet.fullScreen) { overlay.layer == TvPlayerLayer.CONTROLS && tablet.drawer == null && !tablet.gesturesLocked }
     val chromeVisible = overlay.layer == TvPlayerLayer.CONTROLS && tablet.drawer == null
     val onBack = { if (tablet.fullScreen) tablet.exitFullScreen() else onExitPage() }
-    val large = tablet.fullScreen
-    val sizes = if (large) TabletControlSizes.Large else TabletControlSizes.Compact
+    val phone = tabletPhoneLayout(tablet)
+    val sizes = when {
+        tablet.fullScreen -> TabletControlSizes.Large
+        phone -> TabletControlSizes.Phone
+        else -> TabletControlSizes.Compact
+    }
     val screenshot = rememberPlayerScreenshotController(vm.player)
-    val takeScreenshot: (() -> Unit)? = if (screenshot.isSupported) {
+    // 遥控模式截的是电视的画面, 存在这台设备上 (这台自己的播放器截不了图也有)
+    val remotePlayer = vm.player as? TvRemotePlayer
+    val toaster = LocalToaster.current
+    val takeScreenshot: (() -> Unit)? = if (screenshot.isSupported || remotePlayer != null) {
         {
-            screenshot.take(
-                playerScreenshotFileName(
-                    subjectId = vm.subjectId,
-                    episodeSort = page.episodePresentation.ep,
-                    positionMillis = vm.player.currentPositionMillis.value,
-                ),
+            val fileName = playerScreenshotFileName(
+                subjectId = vm.subjectId,
+                episodeSort = page.episodePresentation.ep,
+                positionMillis = vm.player.currentPositionMillis.value,
             )
+            if (remotePlayer != null) screenshot.takeFrom(fileName) { takeTvScreenshot(remotePlayer, toaster) } else screenshot.take(fileName)
         }
     } else {
         null
     }
+    var jumping by remember { mutableStateOf(false) }
+    val openJump = remember { { jumping = true } }
+    if (jumping) {
+        TabletJumpToTimeDialog(
+            positionMillis = vm.player.currentPositionMillis.value,
+            totalMillis = progressSliderState.totalDurationMillis,
+            onJump = { vm.player.seekTo(it) },
+            onDismiss = { jumping = false },
+        )
+    }
     Box(modifier.fillMaxSize()) {
-        AniAnimatedVisibility(
-            visible = chromeVisible,
-            modifier = Modifier.matchParentSize(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
+        TabletControlsVisibility(chromeVisible, Modifier.matchParentSize()) {
             Box(Modifier.fillMaxSize()) {
                 // 锁着时只留锁的按钮
                 if (!tablet.gesturesLocked) {
@@ -264,12 +286,7 @@ internal fun TabletPlayerControls(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth().height(sizes.bottomScrim)
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
                     )
-                    TabletTopBar(
-                        vm, page, overlay, tablet, sizes,
-                        onBack = onBack,
-                        modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
-                    )
-                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = sizes.edge / 2)) {
+                    val progress: @Composable (Modifier) -> Unit = { progressModifier ->
                         TvPlayerProgressRow(
                             vm = vm,
                             progressSliderState = progressSliderState,
@@ -279,12 +296,33 @@ internal fun TabletPlayerControls(
                             upFocus = null,
                             live = chromeVisible,
                             focusable = { false },
-                            modifier = Modifier.padding(horizontal = sizes.edge),
+                            modifier = progressModifier,
+                            onTimeClick = openJump,
                         )
-                        TabletBottomRow(
-                            vm, page, overlay, tablet, danmakuEditorState, pictureInPicture, sizes,
-                            Modifier.fillMaxWidth().padding(horizontal = sizes.edge - 8.dp),
+                    }
+                    if (phone) {
+                        TabletPhoneTopRow(
+                            vm, page, overlay, tablet, pictureInPicture, sizes,
+                            onBack = onBack,
+                            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
                         )
+                        TabletPhoneBottomRow(
+                            vm, tablet, sizes, progress,
+                            Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+                        )
+                    } else {
+                        TabletTopBar(
+                            vm, page, overlay, tablet, sizes,
+                            onBack = onBack,
+                            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+                        )
+                        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = sizes.edge / 2)) {
+                            progress(Modifier.padding(horizontal = sizes.edge))
+                            TabletBottomRow(
+                                vm, page, overlay, tablet, danmakuEditorState, pictureInPicture, sizes,
+                                Modifier.fillMaxWidth().padding(horizontal = sizes.edge - 8.dp),
+                            )
+                        }
                     }
                 }
                 // 全屏时右边中间: 截图在上、锁屏在下 (同上游播放器 VideoScaffold 右侧那一列).
@@ -342,7 +380,7 @@ internal fun TabletPlayerControls(
     }
 }
 
-/** 分栏 (视频约屏宽 65%) 与全屏两档尺寸. */
+/** 三档尺寸: 手机竖屏 (视频整屏宽, 上下各一排)、平板分栏 (视频约屏宽 65%) 与全屏. */
 internal class TabletControlSizes private constructor(
     val edge: Dp,
     val icon: Dp,
@@ -354,6 +392,10 @@ internal class TabletControlSizes private constructor(
     val large: Boolean,
 ) {
     companion object {
+        val Phone = TabletControlSizes(
+            edge = 12.dp, icon = 22.dp, button = 38.dp,
+            topScrim = 64.dp, bottomScrim = 64.dp, skipTipBottom = 54.dp, large = false,
+        )
         val Compact = TabletControlSizes(
             edge = 16.dp, icon = 20.dp, button = 40.dp,
             topScrim = 96.dp, bottomScrim = 120.dp, skipTipBottom = 96.dp, large = false,
@@ -399,26 +441,24 @@ private fun TabletTopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TabletTogetherStatus(sizes, Modifier.padding(end = 6.dp))
-                // 非全屏时数据源在画面外面 (分栏右栏顶上 / 竖屏视频下面的数据源卡片)
-                if (tablet.fullScreen) {
-                    TabletSourceButton(page, sizes, onClick = { tablet.toggle(TabletSidePanel.SOURCES) })
-                    Spacer(Modifier.width(4.dp))
+                // 右边这一组高矮不一 (数据源胶囊比图标按钮矮): 自己按中线对齐, 至少一颗按钮高, 整组贴顶时中线同左边的返回
+                Row(Modifier.heightIn(min = sizes.button), verticalAlignment = Alignment.CenterVertically) {
+                    // 遥控模式只留接得到电视上的 (⋮ 里也是, 见 TabletMoreMenu)
+                    val remote = vm.player is TvRemotePlayer
+                    TabletTogetherStatus(vm, sizes, Modifier.padding(end = 6.dp))
+                    // iPhone / iPad 的「隔空播放」(系统的选设备按钮, 见 TabletAirPlayButton); 遥控电视时画面在电视上, 不放
+                    if (!remote) TabletAirPlayButton(sizes)
+                    // 手机上的「播放到电视」(投屏那颗, 见 TvRemoteCastButton)
+                    TvRemoteCastButton(overlay, sizes)
+                    // 非全屏时数据源在画面外面 (分栏右栏顶上 / 竖屏视频下面的数据源卡片)
+                    if (tablet.fullScreen) {
+                        TabletSourceButton(page, sizes, onClick = { tablet.toggle(TabletSidePanel.SOURCES) }, remoteSource = tvRemoteSelectedSource(vm))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    TabletTrackSwitchers(vm, overlay)
+                    TabletVideoEnhancementButton(vm.videoEnhancement, overlay, sizes)
+                    TabletMoreMenu(vm, page, overlay, tablet, sizes)
                 }
-                vm.player.subtitleTracks?.let {
-                    PlayerControllerDefaults.SubtitleSwitcher(
-                        it,
-                        onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
-                    )
-                }
-                vm.player.audioTracks?.let {
-                    TvAudioSwitcher(
-                        it,
-                        vm.player as? AudioTrackSupport,
-                        onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
-                    )
-                }
-                TabletMoreMenu(vm, page, overlay, tablet, sizes)
             }
             // 全屏时标题下面一颗收藏 (同哔哩哔哩全屏的「追番」): 视频下面那颗全屏时看不到. 与标题左边对齐
             if (tablet.fullScreen) {
@@ -430,37 +470,55 @@ private fun TabletTopBar(
     }
 }
 
+/** 字幕与音轨 (有得选时才画). [itemModifier] 挂在每一颗上. */
+@Composable
+internal fun TabletTrackSwitchers(vm: EpisodeViewModel, overlay: TvPlayerOverlayState, itemModifier: Modifier = Modifier) {
+    vm.player.subtitleTracks?.let {
+        PlayerControllerDefaults.SubtitleSwitcher(
+            it,
+            itemModifier,
+            onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
+        )
+    }
+    vm.player.selectableAudioTracks?.let {
+        TvAudioSwitcher(
+            it,
+            vm.player as? AudioTrackSupport,
+            itemModifier,
+            onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
+        )
+    }
+}
+
 /** 左上的返回: 同右上角 ⋮ 一样只有图标, 不带常驻的底 (带底的话控制栏里只有它像是被选中). */
 @Composable
-private fun TabletBackButton(sizes: TabletControlSizes, onBack: () -> Unit) {
+internal fun TabletBackButton(sizes: TabletControlSizes, onBack: () -> Unit) {
     IconButton(onClick = onBack, Modifier.size(sizes.button)) {
-        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, Modifier.size(sizes.icon))
+        Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = null, Modifier.size(sizes.icon))
     }
 }
 
 /**
  * 在一起看的房间里时, 画面右上一颗「一起看 · N 人」, 点开一起看弹窗 (成员、跟随、离开房间). 不在房间里时不画
- * (发起一起看在视频下面那一排, 全屏时在 ⋮ 里).
+ * (发起一起看在视频下面那一排, 全屏时在 ⋮ 里). [countOnly] 时只写人数 (手机竖屏顶上那一排窄).
  */
 @Composable
-private fun TabletTogetherStatus(sizes: TabletControlSizes, modifier: Modifier = Modifier) {
-    val manager = remember { KoinPlatform.getKoin().getOrNull<TogetherManager>() } ?: return
-    val state by manager.state.collectAsState()
-    val session = (state as? TogetherState.InRoom)?.session ?: return
-    val snapshot by session.snapshot.collectAsState()
+internal fun TabletTogetherStatus(vm: EpisodeViewModel, sizes: TabletControlSizes, modifier: Modifier = Modifier, countOnly: Boolean = false) {
+    val members = playbackTogetherMembers(vm) ?: return
+    val label = stringResource(Lang.tablet_player_together_members, members)
     Row(
         modifier
             .height(if (sizes.large) 36.dp else 32.dp)
             .clip(CircleShape)
             .background(tabletAccent.copy(alpha = 0.22f))
-            .clickable { TvTogetherEntry.open() }
+            .clickable { openTogether(vm) }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Rounded.SyncAlt, contentDescription = null, Modifier.size(16.dp), tint = tabletAccent)
+        Icon(Icons.Rounded.SyncAlt, contentDescription = if (countOnly) label else null, Modifier.size(16.dp), tint = tabletAccent)
         Text(
-            stringResource(Lang.tablet_player_together_members, snapshot.members.size),
+            if (countOnly) members.toString() else label,
             style = MaterialTheme.typography.labelLarge,
             color = tabletAccent,
             maxLines = 1,
@@ -470,10 +528,16 @@ private fun TabletTogetherStatus(sizes: TabletControlSizes, modifier: Modifier =
 
 /**
  * 数据源按钮: 正在用的源的图标与名字 (没选出来时是通用图标与「数据源」), 点开侧边的数据源页.
+ * 遥控模式下写电视选中的源 ([remoteSource]).
  */
 @Composable
-private fun TabletSourceButton(page: EpisodePageState, sizes: TabletControlSizes, onClick: () -> Unit) {
-    val source = (page.mediaSelectorSummary as? MediaSelectorSummary.Selected)?.source
+private fun TabletSourceButton(
+    page: EpisodePageState,
+    sizes: TabletControlSizes,
+    onClick: () -> Unit,
+    remoteSource: MediaSelectorSourceSummary? = null,
+) {
+    val source = remoteSource ?: (page.mediaSelectorSummary as? MediaSelectorSummary.Selected)?.source
     val label = source?.sourceName ?: stringResource(Lang.subject_episode_select_media_source)
     Row(
         Modifier
@@ -503,7 +567,7 @@ private fun TabletSourceButton(page: EpisodePageState, sizes: TabletControlSizes
 
 /** 倍速: 同电视版那颗 (固定默认范围, 改了写回配置), 见 TvPlayerControls 里 PLAYBACK_SPEED 那一支的说明. */
 @Composable
-private fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlayState) {
+internal fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlayState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val controller = remember(vm) {
         vm.player.features[PlaybackSpeed]?.let {
@@ -515,22 +579,27 @@ private fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlaySt
             )
         }
     } ?: return
-    SpeedSwitcher(controller, onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) })
+    SpeedSwitcher(controller, modifier, onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) })
 }
 
 /**
  * ⋮ (分栏与全屏共用), 排法同 YouTube 的播放设置面板: 一行 = 图标 + 名字, 有当前值的行尾写当前值, 点进去还有一层的带 ›,
  * 下一层在同一块面板里换内容 (第一行 ‹ 回来). 内容: 播放信息 (开关, 点了面板不关) · 画面比例 (写着当前的, 点进去三选一)
  * · 全屏时再加外部链接与一起看 (分栏时它们在视频下面那一排, 不重复) · 更多播放设置 (整个播放器设置页).
+ * 遥控模式只留作用在电视上的: 播放信息 (电视播放器的) 与一起看 (电视的房间).
+ * [overflow] 是顶上那一排放不下、收进来的几项 (手机竖屏, 见 [TabletPhoneTopRow]), 列在最前面.
  */
 @Composable
-private fun TabletMoreMenu(
+internal fun TabletMoreMenu(
     vm: EpisodeViewModel,
     page: EpisodePageState,
     overlay: TvPlayerOverlayState,
     tablet: TabletPlayerState,
     sizes: TabletControlSizes,
+    overflow: List<TabletMenuAction> = emptyList(),
 ) {
+    val remote = vm.player is TvRemotePlayer
+    val links = playbackShareData(vm, page)
     var expanded by remember { mutableStateOf(false) }
     // 画面比例的那一层 (菜单里点「画面比例」进去, 选完或点 ‹ 回来)
     var aspectPage by remember { mutableStateOf(false) }
@@ -559,7 +628,7 @@ private fun TabletMoreMenu(
             containerColor = TabletMenuContainerColor,
         ) {
             if (aspectPage && aspect != null) {
-                TabletMenuRow(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Lang.video_player_aspect_ratio)) { aspectPage = false }
+                TabletMenuRow(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), stringResource(Lang.video_player_aspect_ratio)) { aspectPage = false }
                 TabletMenuDivider()
                 for (mode in VideoAspectRatioControllerState.Entries) {
                     TabletMenuRow(
@@ -573,6 +642,13 @@ private fun TabletMoreMenu(
                 }
                 return@DropdownMenu
             }
+            for (action in overflow) {
+                TabletMenuRow(action.icon, action.label) {
+                    close()
+                    action.onClick()
+                }
+            }
+            if (overflow.isNotEmpty()) TabletMenuDivider()
             TabletMenuRow(
                 Icons.Outlined.Analytics,
                 stringResource(Lang.tablet_player_stats),
@@ -592,32 +668,39 @@ private fun TabletMoreMenu(
                     chevron = true,
                 ) { aspectPage = true }
             }
-            if (tablet.fullScreen) {
+            if (tablet.fullScreen && links != null) {
                 TabletMenuRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Lang.subject_episode_external_links), chevron = true) {
                     close()
                     sharing = true
                 }
+            }
+            if (tablet.fullScreen) {
                 TabletMenuRow(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title), chevron = true) {
                     close()
-                    TvTogetherEntry.open()
+                    openTogether(vm)
                 }
             }
-            TabletMenuDivider()
-            TabletMenuRow(Icons.Rounded.Settings, stringResource(Lang.tablet_player_more_settings), chevron = true) {
-                close()
-                navigator.navigateSettings(SettingsTab.PLAYER)
+            if (!remote) {
+                TabletMenuDivider()
+                TabletMenuRow(Icons.Rounded.Settings, stringResource(Lang.tablet_player_more_settings), chevron = true) {
+                    close()
+                    navigator.navigateSettings(SettingsTab.PLAYER)
+                }
             }
         }
         // 外部链接 (全屏时从 ⋮ 打开): 同视频下面那颗, 复制地址、外部应用播放、打开来源网页
-        ShareEpisodeDropdown(page.shareData, sharing, onDismissRequest = { sharing = false })
+        if (links != null) ShareEpisodeDropdown(links, sharing, onDismissRequest = { sharing = false })
     }
 }
+
+/** ⋮ 面板里点了就做的一项 (见 [TabletMoreMenu] 的 overflow). */
+internal class TabletMenuAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
  * ⋮ 面板的一行: 图标 + 名字; [value] 是行尾的当前值 (灰字), [chevron] 表示点了进下一层或另开一页, [trailing] 放开关之类.
  */
 @Composable
-private fun TabletMenuRow(
+internal fun TabletMenuRow(
     icon: ImageVector,
     text: String,
     value: String? = null,
@@ -663,13 +746,13 @@ private fun TabletMenuDivider() {
 }
 
 /** ⋮ 面板的底: 盖在视频上, 比页面上的玻璃色实一些, 免得字被画面吃掉. */
-private val TabletMenuContainerColor = Color(0xFF1C1C22).copy(alpha = 0.94f)
+internal val TabletMenuContainerColor = Color(0xFF1C1C22).copy(alpha = 0.94f)
 private val TABLET_MENU_MIN_WIDTH = 300.dp
 private val TABLET_MENU_ROW_HEIGHT = 52.dp
 
 /** [open] 为真期间算作一个打开的弹层 (控件不自动隐藏). */
 @Composable
-private fun ReportPopupWhile(overlay: TvPlayerOverlayState, open: Boolean) {
+internal fun ReportPopupWhile(overlay: TvPlayerOverlayState, open: Boolean) {
     DisposableEffect(open) {
         if (open) overlay.onPopupExpandedChanged(true)
         onDispose { if (open) overlay.onPopupExpandedChanged(false) }
@@ -702,46 +785,27 @@ private fun TabletBottomRow(
     sizes: TabletControlSizes,
     modifier: Modifier = Modifier,
 ) {
-    val player = vm.player
-    val playWhenReady by remember(player) { player.state.map { it.playWhenReady } }
-        .collectAsState(player.state.value.playWhenReady)
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             // 左边: 从头开始 · 播放 / 暂停 · 下一集 · 快进 N 秒 · 弹幕开关 · 弹幕面板 · 发弹幕
-            TabletBarButton(Icons.Rounded.Replay, stringResource(Lang.video_player_tv_restart), sizes) {
-                player.seekTo(0)
-            }
-            TabletBarButton(
-                if (playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                stringResource(if (playWhenReady) Lang.video_player_pause else Lang.video_player_play),
-                sizes,
-                iconScale = TABLET_PLAY_ICON_SCALE,
-            ) { player.togglePlayWhenReady() }
+            TabletRestartButton(vm, sizes)
+            TabletPlayPauseButton(vm, sizes)
             TabletBarButton(
                 Icons.Rounded.SkipNext, stringResource(Lang.video_player_next_episode), sizes,
                 enabled = vm.episodeSelectorState.hasNextEpisode,
             ) { vm.episodeSelectorState.selectNext() }
-            val skipSeconds = vm.videoScaffoldConfig.opEdSkipDuration.inWholeSeconds
-            TabletBarButton(
-                when (skipSeconds) {
-                    85L -> AniIcons.Forward85
-                    90L -> AniIcons.Forward90
-                    else -> AniIcons.Forward80
-                },
-                stringResource(Lang.subject_episode_fast_forward_seconds, skipSeconds), sizes,
-            ) { vm.onClickSkipOpEd(vm.player.currentPositionMillis.value) }
-            TabletBarButton(
-                if (page.danmakuEnabled) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff,
-                stringResource(if (page.danmakuEnabled) Lang.video_player_disable_danmaku else Lang.video_player_enable_danmaku),
-                sizes,
-            ) { vm.setDanmakuEnabled(!page.danmakuEnabled) }
-            // 弹幕面板 (弹幕列表 / 弹幕设置两页) 与选集都在侧边打开: 非全屏时入口在画面外面 (视频下面那一排), 这里只在全屏时放
+            TabletSkipOpEdButton(vm, sizes)
+            TabletDanmakuToggleButton(vm, page, sizes)
+            // 弹幕面板 (弹幕列表 / 弹幕设置两页; 遥控模式是电视的弹幕来源) 与选集都在侧边打开: 非全屏时入口在画面外面 (视频下面那一排), 这里只在全屏时放.
             if (tablet.fullScreen) {
                 TabletBarButton(AniIcons.SubtitleGear, stringResource(Lang.episode_danmaku), sizes) {
                     tablet.toggle(TabletSidePanel.DANMAKU)
                 }
             }
-            TabletDanmakuInput(vm, overlay, danmakuEditorState, sizes, Modifier.weight(1f).padding(horizontal = 6.dp))
+            TabletDanmakuInput(
+                vm, overlay, danmakuEditorState, TabletDanmakuInputColors.OnVideo, height = if (sizes.large) 40.dp else 34.dp,
+                modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+            )
             // 右边: (全屏时)「选集」与「倍速」写字 (同哔哩哔哩), 再是小窗与全屏 (都是换观看方式, 挨着)
             if (tablet.fullScreen) {
                 TabletTextButton(stringResource(Lang.video_player_select_episode), sizes) {
@@ -749,26 +813,78 @@ private fun TabletBottomRow(
                 }
             }
             TabletSpeedSwitcher(vm, overlay)
-            if (pictureInPicture?.isSupported == true) {
-                TabletBarButton(Icons.Rounded.PictureInPictureAlt, stringResource(Lang.video_player_enter_picture_in_picture), sizes) {
-                    pictureInPicture.enter()
-                }
-            }
-            TabletBarButton(
-                if (tablet.fullScreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                stringResource(if (tablet.fullScreen) Lang.tablet_player_exit_fullscreen else Lang.tablet_player_fullscreen),
-                sizes,
-            ) { tablet.toggleFullScreen() }
+            if (pictureInPicture?.isSupported == true) TabletPictureInPictureButton(pictureInPicture, sizes)
+            TabletFullScreenButton(tablet, sizes)
         }
     }
 }
 
+@Composable
+internal fun TabletRestartButton(vm: EpisodeViewModel, sizes: TabletControlSizes) {
+    TabletBarButton(Icons.Rounded.Replay, stringResource(Lang.video_player_tv_restart), sizes) { vm.player.seekTo(0) }
+}
+
+@Composable
+internal fun TabletPlayPauseButton(vm: EpisodeViewModel, sizes: TabletControlSizes) {
+    val player = vm.player
+    val playWhenReady by remember(player) { player.state.map { it.playWhenReady } }
+        .collectAsState(player.state.value.playWhenReady)
+    TabletBarButton(
+        if (playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+        stringResource(if (playWhenReady) Lang.video_player_pause else Lang.video_player_play),
+        sizes,
+        iconScale = TABLET_PLAY_ICON_SCALE,
+    ) { player.togglePlayWhenReady() }
+}
+
+/** 快进 N 秒 (跳过片头片尾那一段, N 是设置里的时长). */
+@Composable
+internal fun TabletSkipOpEdButton(vm: EpisodeViewModel, sizes: TabletControlSizes) {
+    val seconds = vm.videoScaffoldConfig.opEdSkipDuration.inWholeSeconds
+    TabletBarButton(tabletSkipIcon(seconds), stringResource(Lang.subject_episode_fast_forward_seconds, seconds), sizes) {
+        vm.onClickSkipOpEd(vm.player.currentPositionMillis.value)
+    }
+}
+
+/** 「快进 N 秒」的图标: 写着秒数的有 85 与 90 两种, 别的时长用 80 那个. */
+internal fun tabletSkipIcon(seconds: Long): ImageVector = when (seconds) {
+    85L -> AniIcons.Forward85
+    90L -> AniIcons.Forward90
+    else -> AniIcons.Forward80
+}
+
+@Composable
+internal fun TabletDanmakuToggleButton(vm: EpisodeViewModel, page: EpisodePageState, sizes: TabletControlSizes) {
+    TabletBarButton(
+        if (page.danmakuEnabled) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff,
+        stringResource(if (page.danmakuEnabled) Lang.video_player_disable_danmaku else Lang.video_player_enable_danmaku),
+        sizes,
+    ) { vm.setDanmakuEnabled(!page.danmakuEnabled) }
+}
+
+@Composable
+internal fun TabletPictureInPictureButton(pictureInPicture: TabletPictureInPicture, sizes: TabletControlSizes) {
+    TabletBarButton(Icons.Rounded.PictureInPictureAlt, stringResource(Lang.video_player_enter_picture_in_picture), sizes) {
+        pictureInPicture.enter()
+    }
+}
+
+@Composable
+internal fun TabletFullScreenButton(tablet: TabletPlayerState, sizes: TabletControlSizes) {
+    TabletBarButton(
+        if (tablet.fullScreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+        stringResource(if (tablet.fullScreen) Lang.tablet_player_exit_fullscreen else Lang.tablet_player_fullscreen),
+        sizes,
+    ) { tablet.toggleFullScreen() }
+}
+
 /**
- * 底下那一排的图标按钮 (同上游播放器: 白色图标, 不带底色, 不带字): 长按或鼠标停住出名字. [iconScale] 给播放 / 暂停放大一点.
+ * 播放器的图标按钮 (同上游播放器: 不带底色, 不带字, 颜色跟着 [LocalContentColor], 画面上是白的): 长按或鼠标停住出名字.
+ * [iconScale] 给播放 / 暂停放大一点.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TabletBarButton(
+internal fun TabletBarButton(
     icon: ImageVector,
     label: String,
     sizes: TabletControlSizes,
@@ -792,7 +908,7 @@ private fun TabletBarButton(
                 icon,
                 contentDescription = label,
                 Modifier.size(sizes.icon * iconScale),
-                tint = if (enabled) Color.White else Color.White.copy(alpha = 0.35f),
+                tint = LocalContentColor.current.let { if (enabled) it else it.copy(alpha = 0.35f) },
             )
         }
     }
@@ -813,27 +929,56 @@ private fun TabletTextButton(text: String, sizes: TabletControlSizes, onClick: (
 /** 播放 / 暂停比底下那一排别的图标大一点 (同哔哩哔哩左下那颗). */
 private const val TABLET_PLAY_ICON_SCALE = 1.25f
 
+/** [TabletDanmakuInput] 的配色: 胶囊的底 ([expandedContainer] 是展开成输入框时的)、字与光标、提示字. */
+@Immutable
+internal class TabletDanmakuInputColors(
+    val container: Color,
+    val expandedContainer: Color,
+    val content: Color,
+    val hint: Color,
+) {
+    companion object {
+        /** 盖在画面上: 半透明的白. */
+        val OnVideo = TabletDanmakuInputColors(
+            container = Color.White.copy(alpha = 0.16f),
+            expandedContainer = Color.White.copy(alpha = 0.22f),
+            content = Color.White,
+            hint = Color.White.copy(alpha = 0.6f),
+        )
+
+        /** 在视频下面的页面上: 同那里的评论卡片. */
+        @Composable
+        fun onPage(): TabletDanmakuInputColors = TabletDanmakuInputColors(
+            container = glassContainerColor(),
+            expandedContainer = glassContainerColor(),
+            content = MaterialTheme.colorScheme.onSurface,
+            hint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
  * 发弹幕: 平时是一条写着提示的胶囊, 点了展开成输入框并弹键盘 (状态用播放器原来的 `danmakuInputExpanded`:
  * 根路由在它开着时把返回键用来收输入框, 其余按键交给输入法). 发送与失败处理同电视版 (TvDanmakuSendEntry).
+ * 同一时刻只有一处在组合里: 画面底下那一排 (平板与全屏), 或手机竖屏时视频下沿那一行 (见 [tabletPhoneLayout]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TabletDanmakuInput(
+internal fun TabletDanmakuInput(
     vm: EpisodeViewModel,
     overlay: TvPlayerOverlayState,
     danmakuEditorState: DanmakuEditorState,
-    sizes: TabletControlSizes,
+    colors: TabletDanmakuInputColors,
+    height: Dp,
     modifier: Modifier = Modifier,
 ) {
     val expanded = overlay.danmakuInputExpanded
-    val height = if (sizes.large) 40.dp else 34.dp
     if (!expanded) {
         Box(
             modifier
                 .height(height)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
+                .background(colors.container)
                 .clickable { overlay.danmakuInputExpanded = true }
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart,
@@ -841,7 +986,7 @@ private fun TabletDanmakuInput(
             Text(
                 stringResource(Lang.tablet_player_danmaku_placeholder),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.6f),
+                color = colors.hint,
                 maxLines = 1,
             )
         }
@@ -878,6 +1023,11 @@ private fun TabletDanmakuInput(
         val text = danmakuEditorState.text.trim()
         if (text.isEmpty() || isSending) return@send
         scope.launch {
+            // 遥控模式: 发给电视
+            (vm.player as? TvRemotePlayer)?.let { tv ->
+                if (danmakuEditorState.sendToTv(tv, text, toaster, sendFailedText)) overlay.danmakuInputExpanded = false
+                return@launch
+            }
             val failure = danmakuEditorState.post(
                 DanmakuContent(
                     vm.player.currentPositionMillis.value,
@@ -897,7 +1047,7 @@ private fun TabletDanmakuInput(
         modifier
             .height(height)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.22f))
+            .background(colors.expandedContainer)
             .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -905,14 +1055,14 @@ private fun TabletDanmakuInput(
             value = danmakuEditorState.text,
             onValueChange = { danmakuEditorState.text = it },
             modifier = Modifier.weight(1f).focusRequester(focusRequester),
-            textStyle = TextStyle(color = Color.White, fontSize = MaterialTheme.typography.bodyMedium.fontSize),
-            cursorBrush = SolidColor(Color.White),
+            textStyle = TextStyle(color = colors.content, fontSize = MaterialTheme.typography.bodyMedium.fontSize),
+            cursorBrush = SolidColor(colors.content),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
         )
         IconButton(onClick = send, enabled = !isSending) {
-            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(Lang.episode_send_danmaku), tint = Color.White)
+            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = stringResource(Lang.episode_send_danmaku), tint = colors.content)
         }
     }
 }

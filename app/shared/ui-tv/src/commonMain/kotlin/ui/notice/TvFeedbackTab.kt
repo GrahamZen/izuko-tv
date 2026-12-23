@@ -198,7 +198,7 @@ private fun newFeedbackItem(): TvNoticeColumnItem {
 }
 
 /**
- * 「写新反馈」的右栏: 码 (扫码打开控制台「设置 → 反馈」) 与连接状态, 下面写怎么写、要带现场录制、提交后去哪看.
+ * 「写新反馈」的右栏: 码 (扫码打开控制台「设置 → 反馈」) 与连接状态, 下面写怎么写、要附上日志、提交后去哪看.
  * 签里的行在通知弹窗开着时一直备着, 所以弹窗一打开就取一次控制台地址.
  */
 @Composable
@@ -290,6 +290,7 @@ private fun feedbackItem(record: FeedbackRecord, install: AppInstallStatus): TvN
         subject = if (record.joinedExisting) stringResource(Lang.tv_settings_feedback_joined) else null,
         actions = actions,
         blocks = feedbackBlocks(record, latest = packages, apk = apk, install = install.takeIf { mine }),
+        tint = TvNoticeCategory.Feedback.tint,
     )
 }
 

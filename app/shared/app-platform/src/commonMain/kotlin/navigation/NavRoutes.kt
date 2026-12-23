@@ -12,6 +12,7 @@ package me.him188.ani.app.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -22,6 +23,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.main_screen_page_cache_management
 import me.him188.ani.app.ui.lang.main_screen_page_collection
 import me.him188.ani.app.ui.lang.main_screen_page_exploration
+import me.him188.ani.app.ui.lang.main_screen_page_subscriptions
 import org.jetbrains.compose.resources.stringResource
 
 @Serializable
@@ -119,6 +121,31 @@ sealed class NavRoutes : NavKey {
      */
     @Serializable
     data object TvOnboarding : NavRoutes()
+
+    /** TV: 一部作品的订阅详情 (详情页收藏钮菜单里的「订阅详情」). 页面实现在 ui-tv, 经 `LocalSubscriptionDetailPage` 注入. */
+    @Serializable
+    data class SubscriptionDetail(val subjectId: Int) : NavRoutes()
+
+    /** 手机与平板投屏时一部作品在电视上的下载 (同 [SubjectCaches], 数据是电视的). 页面实现在 ui-tv, 经 `LocalTouchTvDownloadsPage` 注入. */
+    @Serializable
+    data class TvSubjectCaches(val subjectId: Int) : NavRoutes()
+
+    /** 手机与 iPad: 订着的全部作品 (订阅页的「全部订阅」). 页面实现在 ui-tv, 经 `LocalTouchSubscriptionListPage` 注入. */
+    @Serializable
+    data object SubscriptionList : NavRoutes()
+
+    /**
+     * 手机: 通知中心 (电视与平板上是弹窗). 页面实现在 ui-tv, 经 `LocalTouchPhoneNoticesPage` 注入; 开关跟着通知的打开状态 (见 TouchPhoneNoticeRoute).
+     */
+    @Serializable
+    data object Notices : NavRoutes()
+
+    /**
+     * 手机: 当前连着的那台电视的 Web 控制台, 在应用里打开 (网页由电视提供, 地址与 token 取自手机记着的那台). 页面实现在 ui-tv,
+     * 经 `LocalTouchPhoneWebConsolePage` 注入.
+     */
+    @Serializable
+    data object TvWebConsole : NavRoutes()
 }
 
 /** Explicit entry identity; a person's asynchronously loaded careers never change their route. */
@@ -138,11 +165,14 @@ enum class MainScreenPage {
     Exploration,
     Collection,
     CacheManagement,
+
+    /** 订阅: 只有电视形态有 (侧边栏自己把它排在追番后面, 页面见 SubscriptionsPageSlot), 别的形态不列出来. */
+    Subscriptions,
     ;
 
     companion object {
         @Stable
-        val visibleEntries get() = entries
+        val visibleEntries get() = entries.filter { it != Subscriptions }
     }
 }
 
@@ -158,6 +188,7 @@ enum class SettingsTab {
     PLAYER,
     MEDIA_SOURCE,
     MEDIA_SELECTOR,
+    SUBSCRIPTION, // 订阅下载: 只在设置清单 (ui-settings-catalog) 里有, 原来的设置页没有这一类
 
     PROXY,
     BT,
@@ -185,6 +216,7 @@ fun MainScreenPage.getIcon() = when (this) {
     MainScreenPage.Exploration -> Icons.Rounded.TravelExplore
     MainScreenPage.Collection -> Icons.Rounded.Star
     MainScreenPage.CacheManagement -> Icons.Rounded.DownloadDone
+    MainScreenPage.Subscriptions -> Icons.Rounded.Subscriptions // 铃铛只给侧边栏的「通知」
 }
 
 @Stable
@@ -193,4 +225,5 @@ fun MainScreenPage.getText(): String = when (this) {
     MainScreenPage.Exploration -> stringResource(Lang.main_screen_page_exploration)
     MainScreenPage.Collection -> stringResource(Lang.main_screen_page_collection)
     MainScreenPage.CacheManagement -> stringResource(Lang.main_screen_page_cache_management)
+    MainScreenPage.Subscriptions -> stringResource(Lang.main_screen_page_subscriptions)
 }

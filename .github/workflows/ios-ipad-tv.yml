@@ -1,8 +1,6 @@
-# 编 iPad 测试包: 只在 ci/ios-ipad-tv 分支上跑, 不进 main (分支 = feat/ipad-pages + 诊断日志 + 本文件)。
-# 步骤照上游 release.yml 的 macOS 任务 (那个任务只在上游仓库跑): 编各模块 Kotlin → 链接 framework → 出未签名的 IPA。
-# 现在只出 Debug 包 (arm64 机器 7 GB, Debug 不做全程序优化, 内存够用)。要出 Release 包时加回 Intel 那一项:
-# runner macos-15-intel, variant Release, compile_heap 6g, link_heap 2g, kn_jvm '-Xmx11g -XX:+UseParallelGC',
-# kn_args '-Xdisable-phases=DevirtualizationAnalysis,Devirtualization,RemoveRedundantCallsToStaticInitializersPhase,EscapeAnalysis', jbr osx-x64。
+# 编 iPhone / iPad 的 Debug 测试包 (同一个 IPA, TARGETED_DEVICE_FAMILY 1,2): 只在 ci/ios-ipad-tv 分支上跑, 不进 main (分支 = 手上的代码 + 本文件)。
+# 步骤照上游 release.yml 的 macOS 任务: 编各模块 Kotlin → 链接 framework → 出未签名的 IPA。
+# 两台 GitHub 机器同时编, 先好的先用: Apple 芯片的快但只有 7 GB 内存, Intel 的慢但有 14 GB。
 name: iOS iPad TV IPA
 
 on:
@@ -40,6 +38,15 @@ jobs:
             kn_args: ''
             workers: '2'
             jbr: 'jbrsdk_jcef-21.0.11-osx-aarch64-b1163.116.tar.gz'
+          - runner: 'macos-15-intel'
+            variant: 'Debug'
+            dir: 'debug'
+            compile_heap: '9g'
+            link_heap: '9g'
+            kn_jvm: ''
+            kn_args: ''
+            workers: '4'
+            jbr: 'jbrsdk_jcef-21.0.11-osx-x64-b1163.116.tar.gz'
     steps:
       - uses: actions/checkout@v4
 
@@ -164,7 +171,7 @@ jobs:
         if: steps.ipa.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: 'ani-ios-${{ matrix.dir }}-${{ matrix.runner }}'
+          name: 'ani-ios-iphone-${{ matrix.dir }}-${{ matrix.runner }}'
           path: app/ios/build/archives/${{ matrix.dir }}/Animeko.ipa
           if-no-files-found: error
 

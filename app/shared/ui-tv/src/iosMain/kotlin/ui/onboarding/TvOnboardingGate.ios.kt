@@ -29,4 +29,9 @@ actual object TvOnboardingGate {
     actual fun reset(context: Context) {
         NSUserDefaults.standardUserDefaults.setBool(false, forKey = KEY_DONE)
     }
+
+    // 订阅的引导只在电视 / 安卓平板 (那套订阅界面) 上有; iPhone 与 iPad 只有基础订阅, 没有要接上的引导
+    actual fun subscribeGuideDue(context: Context): Boolean = false
+
+    actual fun clearSubscribeGuideDue(context: Context) {}
 }

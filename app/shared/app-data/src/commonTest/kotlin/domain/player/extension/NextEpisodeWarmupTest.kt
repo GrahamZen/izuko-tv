@@ -14,6 +14,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.prepareGet
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.domain.media.TestMediaList
 import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
@@ -25,6 +26,7 @@ import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.utils.platform.annotations.TestOnly
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -43,6 +45,21 @@ class NextEpisodeWarmupTest {
     }
 
     private fun otherEpisode(media: DefaultMedia) = MaybeExcludedMedia.Excluded(media, MediaExclusionReason.EpisodeMismatch(null))
+
+    @Test
+    fun `failure resolving one source leaves warmup available for the next selection`() = runTest {
+        val fetched = mutableListOf<String>()
+        for (source in listOf("login", "available")) {
+            runNextEpisodeWarmup(source) {
+                if (source == "login") error("login required")
+                fetched += source
+            }
+        }
+        assertEquals(listOf("available"), fetched)
+        assertFailsWith<CancellationException> {
+            runNextEpisodeWarmup("cancelled") { throw CancellationException("cancelled") }
+        }
+    }
 
     @Test
     fun `the next episode is the same source and line one episode later`() {

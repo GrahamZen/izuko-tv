@@ -10,7 +10,10 @@
 package me.him188.ani.app.domain.feedback
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,6 +29,7 @@ import me.him188.ani.app.data.models.feedback.FeedbackDraft
 import me.him188.ani.app.data.models.feedback.FeedbackKind
 import me.him188.ani.app.data.models.feedback.FeedbackLogSpec
 import me.him188.ani.app.data.models.feedback.FeedbackPhoto
+import me.him188.ani.app.data.models.feedback.FeedbackRecentLog
 import me.him188.ani.app.data.models.feedback.FeedbackRecord
 import me.him188.ani.app.data.models.feedback.FeedbackRecording
 import me.him188.ani.app.data.models.feedback.FeedbackRecords
@@ -58,12 +62,13 @@ import kotlin.time.Instant
  * - 一条反馈 (新工单, 或给一张单的补充) 的附件先攒在草稿里 ([FeedbackDraft], 按 target 各一份):
  *   - 现场录制: [startRecording] 记下开始, 复现完 [stopRecording]; 最长 [MAX_RECORDING], 到点按到点那一刻算结束 ([expireRecording]).
  *     日志默认只截录制期间, 可以往前多截几分钟 ([setLogLead], 最多 [MAX_LOG_LEAD_MINUTES]).
+ *   - 刚才的日志: 问题刚发生过、不用再复现时, 截附上的那一刻往前几分钟 ([attachRecentLog], [setRecentLogMinutes]). 与现场录制只留一样, 后选的替掉先选的.
  *   - 性能诊断报告 ([attachPerf], 控制台「维护 → 性能诊断」里已有的体检 / 录制), 照片 ([addPhoto]).
- * - 新工单必须带现场录制 ([submit]); 补充 ([reply]) 可以只有文字或照片. 附了录制或报告就带一份日志 (`log.gz`: 报告原文在前, 录制那段的日志在后).
+ * - 新工单必须带日志: 刚才的日志或现场录制 ([submit]); 补充 ([reply]) 可以只有文字或照片. 附了日志或报告就带一份 `log.gz` (报告原文在前, 应用日志在后).
  * - 附件的字节由调用方给 ([Sources], 平台相关): 开单 / 补充时先向服务声明, 之后在后台逐个传 ([uploading]);
  *   没传上去 (限频、连不上) 隔一会儿自动再试 ([UPLOAD_ATTEMPTS]), 还不行留在 [FeedbackRecord.uploads], 用户在控制台点重传 ([retryUploads]).
  * - 处理结果每天查一次 ([start] 起的后台循环, 只查开着的单); 有新的维护者回复、单关了时标成未读, 控制台上提示, 并发一条通知 ([FeedbackNotices]).
- *   用户在控制台点「检查回复」时也查 ([syncNow], 一分钟内只查一次).
+ *   用户在控制台点「检查回复」时也查 ([syncNow], 一分钟内只查一次); 开着的单的门铃响了 (维护者回复或关了单, 见 [FeedbackBells]) 也马上查.
  */
 class FeedbackTickets(
     private val records: FeedbackRecordRepository,
@@ -78,6 +83,8 @@ class FeedbackTickets(
     private val subjectMap: (suspend (subjectId: Int) -> TmdbSubjectMapEntry?)? = null,
     /** 有新回复或结果的单发成通知 (见 [FeedbackNotices]); `null` = 不发. */
     private val notices: Notices? = null,
+    /** 带门铃的 release 说明, 每问到一次给一份 (见 [FeedbackBells]); `null` = 不看门铃. */
+    private val bells: Flow<String>? = null,
 ) {
     /** 有工单服务可用 (见 [FeedbackTicketService.available]). */
     val available: Boolean get() = service.available
@@ -101,8 +108,8 @@ class FeedbackTickets(
         /** 开了单 / 发了补充 [issue], 附件在后台传. */
         data class Submitted(val issue: Int) : SubmitResult
 
-        /** 新工单没有现场录制: 先录一段复现. */
-        data object NoRecording : SubmitResult
+        /** 新工单没有日志: 先附上刚才的日志, 或现场录制一段. */
+        data object NoLog : SubmitResult
 
         /** 现场录制还在录: 先结束. */
         data object StillRecording : SubmitResult
@@ -131,14 +138,14 @@ class FeedbackTickets(
         copy(drafts = drafts.filterNot { it.target == target } + listOfNotNull(updated.takeUnless { it.isEmpty && it.logLeadMinutes == 0 }))
     }
 
-    /** 开始给 [target] 现场录制 (那份草稿里录好的那段作废); 别处正在录时不开, 回 `false`. */
+    /** 开始给 [target] 现场录制 (那份草稿里录好的那段、附上的刚才的日志作废); 别处正在录时不开, 回 `false`. */
     suspend fun startRecording(target: Int): Boolean {
         expireRecording()
         var started = false
         records.edit {
             if (recording != null && recording.target != target) return@edit this
             started = true
-            val draft = draft(target).copy(recorded = null)
+            val draft = draft(target).copy(recorded = null, recentLog = null)
             copy(
                 recording = FeedbackRecording(target, clock()),
                 drafts = drafts.filterNot { it.target == target } + draft,
@@ -172,6 +179,32 @@ class FeedbackTickets(
     /** 日志从录制开始前多少分钟截起 (0 ~ [MAX_LOG_LEAD_MINUTES]). */
     suspend fun setLogLead(target: Int, minutes: Int) = editDraft(target) { it.copy(logLeadMinutes = minutes.coerceIn(0, MAX_LOG_LEAD_MINUTES)) }
 
+    /**
+     * 给 [target] 附上刚才的日志: 截到此刻为止, 往前多久照原来选的, 没选过是 [DEFAULT_RECENT_LOG_MINUTES] 分钟 (录好的那段作废).
+     * 已经附着时重新截到此刻. 正在给它现场录制时不附, 回 `false`.
+     */
+    suspend fun attachRecentLog(target: Int): Boolean {
+        expireRecording()
+        var attached = false
+        records.edit {
+            if (recording?.target == target) return@edit this
+            attached = true
+            val draft = draft(target)
+            val recent = FeedbackRecentLog(clock(), draft.recentLog?.minutes ?: DEFAULT_RECENT_LOG_MINUTES)
+            copy(drafts = drafts.filterNot { it.target == target } + draft.copy(recorded = null, recentLog = recent))
+        }
+        return attached
+    }
+
+    /** 刚才的日志往前截多少分钟 (只认 [RECENT_LOG_MINUTES] 里的); 没附着时不动. */
+    suspend fun setRecentLogMinutes(target: Int, minutes: Int) {
+        if (minutes !in RECENT_LOG_MINUTES) return
+        editDraft(target) { it.copy(recentLog = it.recentLog?.copy(minutes = minutes)) }
+    }
+
+    /** 去掉 [target] 附上的刚才的日志. */
+    suspend fun removeRecentLog(target: Int) = editDraft(target) { it.copy(recentLog = null) }
+
     /** 把性能报告 [reportId] 附到 / 移出 [target]. */
     suspend fun attachPerf(target: Int, reportId: String, attach: Boolean) = editDraft(target) { d ->
         val rest = d.perfReports - reportId
@@ -199,15 +232,16 @@ class FeedbackTickets(
 
     /**
      * 草稿里引用的东西不在了就去掉 (控制台读草稿时调): 删掉的性能报告 ([reportExists])、文件没了的照片 ([photoExists])、
-     * 那段日志已经滚动删掉的现场录制 ([recordingGone]). 没变化时不写.
+     * 那段日志已经滚动删掉的现场录制与刚才的日志 ([logGone]). 没变化时不写.
      */
     suspend fun pruneDrafts(
         reportExists: (String) -> Boolean,
         photoExists: (String) -> Boolean,
-        recordingGone: (FeedbackWindow) -> Boolean,
+        logGone: (FeedbackWindow) -> Boolean,
     ) {
         fun FeedbackDraft.pruned() = copy(
-            recorded = recorded?.takeUnless(recordingGone),
+            recorded = recorded?.takeUnless(logGone),
+            recentLog = recentLog?.takeUnless { logGone(it.window) },
             perfReports = perfReports.filter(reportExists),
             photos = photos.filter { photoExists(it.id) },
         )
@@ -217,8 +251,55 @@ class FeedbackTickets(
 
     // ------------------------------------------------------------------ 提交
 
+    /** 后台在交的一份: 交的是哪些字 ([sent]) 与那次提交 */
+    private class Running(val sent: List<String>, val job: Deferred<SubmitResult>)
+
+    /** 后台在交的, 按 target 记: 新工单 [NEW] 与各张单的补充 (见 [submitInBackground] / [replyInBackground]); 只在界面线程上读写 */
+    private val running = mutableMapOf<Int, Running>()
+
     /**
-     * 开新工单: 草稿 0 必须有录好的现场录制. 环境取 [FeedbackDevice.environment], issue 里的时间段是日志截的那段;
+     * [target] (新工单 [NEW] 或补充那张单的号) 还在后台交的那一次; 没有时 null。提交页 (关了又打开的也算) 据此照「正在提交」画、等它的结果,
+     * 这一会儿不能再改字、再交。在界面线程调。
+     */
+    fun pending(target: Int): Deferred<SubmitResult>? = running[target]?.job?.takeIf { it.isActive }
+
+    /**
+     * 开新工单 ([submit]), 但交给本对象的作用域去做: 提交页关掉、或不再等了, 这一单照样做完 —— 服务端建好的单照样记在本机、传附件,
+     * 不会出现服务端有单、本机没有记录。在界面线程调。
+     * 上一次还在交时: 交的是同样的字就等那一次 (连点两次只建一单); 别的字排在那一次后面再交, 不把那一次的结果当成这一份的。
+     */
+    fun submitInBackground(summary: String, description: String, sources: Sources): Deferred<SubmitResult> =
+        inBackground(NEW, listOf(summary, description)) { submit(summary, description, sources) }
+
+    /** 给单 [issue] 补充 ([reply]), 同 [submitInBackground] 交给本对象的作用域去做: 提交页关掉了这一条照样发完、记在本机、传附件。 */
+    fun replyInBackground(issue: Int, text: String, sources: Sources): Deferred<SubmitResult> =
+        inBackground(issue, listOf(text)) { reply(issue, text, sources) }
+
+    private fun inBackground(target: Int, sent: List<String>, block: suspend () -> SubmitResult): Deferred<SubmitResult> {
+        val previous = running[target]?.job?.takeIf { it.isActive }
+        if (previous != null && running[target]?.sent == sent) return previous
+        return scope.async {
+            previous?.join()
+            block()
+        }.also { running[target] = Running(sent, it) }
+    }
+
+    /**
+     * 交上去以后 [target] 的草稿: 草稿里的字跟开始交时一样 ([before]; 输入框存草稿有延迟, 可能还没存进来), 或就是交上去的那些字
+     * ([sent], 按输入框), 就整份清掉; 交的这一会儿又改成了别的字 (那是下一条了) 只留改过的字, 附件已随这一次交了不留。
+     */
+    private fun List<FeedbackDraft>.afterSent(target: Int, before: Map<String, String>, sent: Map<String, String>): List<FeedbackDraft> =
+        mapNotNull { draft ->
+            when {
+                draft.target != target -> draft
+                draft.texts == before -> null
+                sent.all { (field, value) -> draft.texts[field].orEmpty().trim() == value.trim() } -> null
+                else -> FeedbackDraft(target, texts = draft.texts)
+            }
+        }
+
+    /**
+     * 开新工单: 草稿 0 必须有日志 (刚才的日志或录好的现场录制). 环境取 [FeedbackDevice.environment], issue 里的时间段是日志截的那段;
      * 记下, 清掉草稿, 在后台传附件.
      */
     suspend fun submit(summary: String, description: String, sources: Sources): SubmitResult {
@@ -226,12 +307,11 @@ class FeedbackTickets(
         val current = records.current()
         if (current.recording?.target == NEW) return SubmitResult.StillRecording
         val draft = current.draft(NEW)
-        val recorded = draft.recorded ?: return SubmitResult.NoRecording
+        val window = draft.logSpec?.window ?: return SubmitResult.NoLog
         val (files, uploads) = attachments(draft, prefix = "")
-        val from = recorded.from - draft.logLeadMinutes * 60_000L
         val created = service.create(
             FeedbackTicketService.Draft(
-                device.id, summary, description, device.environment, isoTime(from), isoTime(recorded.to),
+                device.id, summary, description, device.environment, isoTime(window.from), isoTime(window.to),
                 perf = draft.perfReports.mapNotNull(sources::perfRow).toMap().takeIf { it.isNotEmpty() },
                 files = files,
             ),
@@ -253,7 +333,10 @@ class FeedbackTickets(
         records.edit {
             // 同号的旧记录 (换过工单服务, 如调试时连过本机的) 换成这条
             val rest = items.filterNot { it.kind == FeedbackKind.TICKET && it.issue == record.issue }
-            copy(items = (listOf(record) + rest).take(FeedbackRecords.MAX_ITEMS), drafts = drafts.filterNot { it.target == NEW })
+            copy(
+                items = (listOf(record) + rest).take(FeedbackRecords.MAX_ITEMS),
+                drafts = drafts.afterSent(NEW, draft.texts, mapOf("summary" to summary, "description" to description)),
+            )
         }
         startUpload(record.issue, sources)
         return SubmitResult.Submitted(created.issue)
@@ -285,7 +368,7 @@ class FeedbackTickets(
                         uploads = r.uploads + uploads,
                     )
                 },
-                drafts = drafts.filterNot { it.target == issue },
+                drafts = drafts.afterSent(issue, draft.texts, mapOf("body" to text)),
             )
         }
         startUpload(issue, sources)
@@ -296,9 +379,9 @@ class FeedbackTickets(
     private fun attachments(draft: FeedbackDraft, prefix: String): Pair<List<FileSpec>, List<FeedbackUpload>> {
         val files = mutableListOf<FileSpec>()
         val uploads = mutableListOf<FeedbackUpload>()
-        if (draft.recorded != null || draft.perfReports.isNotEmpty()) {
+        draft.logSpec?.let { log ->
             files += FileSpec("log.gz", 0)
-            uploads += FeedbackUpload("${prefix}log.gz", log = FeedbackLogSpec(draft.recorded, draft.logLeadMinutes, draft.perfReports))
+            uploads += FeedbackUpload("${prefix}log.gz", log = log)
         }
         draft.photos.forEachIndexed { index, photo ->
             val name = "photo-${index + 1}.${photo.type}"
@@ -536,8 +619,30 @@ class FeedbackTickets(
         )
     }
 
-    /** 启动每天查一次的后台循环; 有未读的单 (查到了新回复或结果) 一直发成通知. */
+    /** release 说明 [notes] 里有开着的单的门铃响了 (见 [FeedbackBells]) 就查一次. 查了回 `true`. */
+    internal suspend fun answerBells(notes: String): Boolean {
+        val rung = FeedbackBells.rung(records.current().items, FeedbackBells.parse(notes))
+        if (rung.isEmpty()) return false
+        logger.info { "feedback bell rung for ${rung.map { it.issue }}, syncing" }
+        sync()
+        return true
+    }
+
+    /** 启动每天查一次的后台循环与看门铃; 有未读的单 (查到了新回复或结果) 一直发成通知. */
     fun start() {
+        bells?.let { bells ->
+            scope.launch {
+                bells.collect { notes ->
+                    try {
+                        answerBells(notes)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.warn(e) { "answering feedback bells failed" }
+                    }
+                }
+            }
+        }
         notices?.let { notices ->
             scope.launch {
                 records.records.map { list -> list.filter { it.unread } }.distinctUntilChanged().collect { unread ->
@@ -609,6 +714,13 @@ class FeedbackTickets(
 
         /** 日志最多从录制开始前多少分钟截起. */
         const val MAX_LOG_LEAD_MINUTES = 5
+
+        /**
+         * 刚才的日志可以选往前多少分钟. 出了问题到拿起手机、打开反馈往往已经过去两三分钟, 默认给到 [DEFAULT_RECENT_LOG_MINUTES];
+         * 订阅这类过了一阵才发现的 (昨晚该出的通知没出) 选 3 小时或 24 小时 (日志按天滚动、留几天, 打包时超出上限丢最早的).
+         */
+        val RECENT_LOG_MINUTES = listOf(5, 10, 30, 180, 1440)
+        const val DEFAULT_RECENT_LOG_MINUTES = 10
 
         /** 一条最多几张照片 (同服务端). */
         const val MAX_PHOTOS = 4

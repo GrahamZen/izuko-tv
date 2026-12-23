@@ -33,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import me.him188.ani.app.data.models.feedback.FeedbackDevice
+import me.him188.ani.app.data.models.preference.BangumiMirrorHosts
 import me.him188.ani.app.data.models.preference.LowRamDevice
 import me.him188.ani.app.data.models.preference.PikPakConfig
 import me.him188.ani.app.data.network.AniEpisodeCommentService
@@ -40,7 +41,9 @@ import me.him188.ani.app.data.network.AniSubjectSearchService
 import me.him188.ani.app.data.network.BangumiBangumiCommentServiceImpl
 import me.him188.ani.app.data.network.BangumiCommentService
 import me.him188.ani.app.data.network.BangumiRelatedPeopleService
+import me.him188.ani.app.data.network.BangumiStatusPage
 import me.him188.ani.app.data.network.BangumiSummaryService
+import me.him188.ani.app.data.network.DoublePremiereTableRepository
 import me.him188.ani.app.data.network.EpisodeService
 import me.him188.ani.app.data.network.EpisodeServiceImpl
 import me.him188.ani.app.data.network.GitHubDownloadMirrors
@@ -60,12 +63,14 @@ import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.network.TrendsRepository
 import me.him188.ani.app.data.network.schedule.BangumiScheduleSource
+import me.him188.ani.app.data.network.schedule.siteTimes
 import me.him188.ani.app.data.persistent.dataStores
 import me.him188.ani.app.data.persistent.database.AniDatabase
 import me.him188.ani.app.data.persistent.database.withAniUpgradePolicy
 import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.persistent.database.SelfRatingTagsRepair
 import me.him188.ani.app.data.persistent.database.createDatabaseBuilder
+import me.him188.ani.app.data.persistent.database.forRoomQueries
 import me.him188.ani.app.data.persistent.database.databaseFile
 import me.him188.ani.app.data.repository.episode.EpisodeCollectionRepository
 import me.him188.ani.app.data.repository.episode.EpisodeSubjectRepository
@@ -73,6 +78,10 @@ import me.him188.ani.app.data.repository.episode.EpisodeCollectionSyncer
 import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
 import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
+import me.him188.ani.app.domain.episode.EpisodeTimeHints
+import me.him188.ani.app.domain.foundation.SeparateConnectionsFeatureHandler
+import me.him188.ani.app.domain.foundation.separateConnectionLanes
+import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeCacheRecords
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.domain.feedback.FeedbackTickets
@@ -89,6 +98,7 @@ import me.him188.ani.app.data.repository.user.AccessTokenSession
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.data.repository.user.UserRepository
 import me.him188.ani.app.data.repository.user.TokenRepository
+import me.him188.ani.app.domain.comment.BangumiWebCommentPoster
 import me.him188.ani.app.domain.foundation.AlternativeEndpointsFeature
 import me.him188.ani.app.domain.foundation.AlternativeEndpointsFeatureHandler
 import me.him188.ani.app.domain.foundation.BangumiEchAddressList
@@ -99,6 +109,8 @@ import me.him188.ani.app.domain.foundation.BangumiEchFeatureHandler
 import me.him188.ani.app.domain.foundation.BangumiEchTransport
 import me.him188.ani.app.domain.foundation.BangumiEndpointProvider
 import me.him188.ani.app.domain.foundation.BangumiOriginProbe
+import me.him188.ani.app.domain.foundation.BangumiOutageNotices
+import me.him188.ani.app.domain.foundation.BangumiOutageWatch
 import me.him188.ani.app.domain.foundation.BangumiMirrorListRepository
 import me.him188.ani.app.domain.foundation.BangumiRoute
 import me.him188.ani.app.domain.foundation.BangumiRoutingFeature
@@ -116,6 +128,8 @@ import me.him188.ani.app.domain.foundation.GlobalHttpEventBus
 import me.him188.ani.app.domain.foundation.GlobalHttpEvents
 import me.him188.ani.app.domain.foundation.HttpClientProvider
 import me.him188.ani.app.domain.foundation.MaxRequestsPerHostFeatureHandler
+import me.him188.ani.app.domain.foundation.RepoHostedListFile
+import me.him188.ani.app.domain.foundation.SourcePageCacheFeatureHandler
 import me.him188.ani.app.domain.foundation.ScopedHttpClientUserAgent
 import me.him188.ani.app.domain.foundation.ServerListFeature
 import me.him188.ani.app.domain.foundation.ServerListFeatureConfig
@@ -138,7 +152,10 @@ import me.him188.ani.app.domain.media.cache.engine.HttpMediaCacheEngine
 import me.him188.ani.app.domain.media.cache.engine.KtorPersistentHttpDownloader
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.PlaybackYieldingGate
+import me.him188.ani.app.domain.media.cache.engine.TorrentFileListing
 import me.him188.ani.app.domain.media.cache.engine.TorrentMediaCacheEngine
+import me.him188.ani.app.domain.media.cache.engine.cacheMaxGlobalSegments
+import me.him188.ani.app.domain.media.cache.engine.cacheMinStartSegments
 import me.him188.ani.app.domain.media.cache.engine.createCacheDownloadDispatcher
 import me.him188.ani.app.domain.media.cache.storage.HttpMediaCacheStorage
 import me.him188.ani.app.domain.media.cache.storage.MediaSaveDirProvider
@@ -184,18 +201,24 @@ import me.him188.ani.app.domain.session.canAccessBangumiApiNow
 import me.him188.ani.app.domain.session.auth.BangumiOAuthClient
 import me.him188.ani.app.domain.session.auth.BangumiOAuthManager
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelayClient
+import me.him188.ani.app.domain.session.auth.BangumiWebCookies
 import me.him188.ani.app.domain.session.auth.BangumiWebLogin
+import me.him188.ani.app.domain.session.auth.bangumiWebCookies
 import me.him188.ani.app.domain.session.auth.createBangumiWebLoginClient
+import me.him188.ani.app.domain.session.auth.webLoginSites
 import me.him188.ani.app.domain.settings.ProxyProvider
 import me.him188.ani.app.domain.settings.SettingAdjustment
 import me.him188.ani.app.domain.settings.SettingAdjustmentChoice
 import me.him188.ani.app.domain.settings.SettingAdjustments
 import me.him188.ani.app.domain.settings.SettingsBasedProxyProvider
+import me.him188.ani.app.domain.subscription.subscriptionProfileFile
 import me.him188.ani.app.domain.torrent.TorrentEngineType
 import me.him188.ani.app.domain.torrent.TorrentManager
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
 import me.him188.ani.app.domain.update.UpdateManager
 import me.him188.ani.app.domain.usecase.useCaseModules
+import me.him188.ani.app.domain.subscription.schedule.startSubscriptions
+import me.him188.ani.app.domain.subscription.schedule.subscriptionModule
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.recoveries
 import me.him188.ani.app.ui.subject.details.state.DefaultSubjectDetailsStateFactory
@@ -243,6 +266,7 @@ fun KoinApplication.getCommonKoinModule(
     queryCenterModule(getContext, coroutineScope),
     downloadSupervisorModule(getContext, coroutineScope) { mediaCacheLocations() },
     otherModules(getContext, coroutineScope, enableMediaCache),
+    subscriptionModule(getContext, coroutineScope),
 )
 
 private fun KoinApplication.otherModules(
@@ -284,12 +308,38 @@ private fun KoinApplication.otherModules(
     }
     single<BangumiWebLogin> {
         BangumiWebLogin(
-            newClient = { createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>()) },
+            newClient = { userAgent ->
+                createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>(), userAgent)
+            },
             routing = { get<BangumiEndpointProvider>().routing.first() },
             recover = { route, cause -> route == BangumiRoute.Ech && getOrNull<BangumiEchTransport>()?.recover(cause) == true },
             tokenName = "${BangumiWebLogin.TOKEN_NAME} · ${getContext().deviceLabel()}",
             currentToken = { (get<TokenRepository>().session.first() as? AccessTokenSession)?.tokens?.bangumiAccessToken },
+            saveWebCookies = { get<TokenRepository>().setBangumiWeb(it) },
             scope = coroutineScope,
+        )
+    }
+    // 单集吐槽走 Bangumi 网站的评论框, 带着网页登录: 先用账号密码登录时存下的, 再看应用内浏览器里有没有登着
+    single<BangumiWebCommentPoster> {
+        BangumiWebCommentPoster(
+            newClient = { userAgent ->
+                createBangumiWebLoginClient(get<ProxyProvider>().proxy.first(), getOrNull<BangumiEchTransport>(), userAgent)
+            },
+            routing = { get<BangumiEndpointProvider>().routing.first() },
+            recover = { route, cause -> route == BangumiRoute.Ech && getOrNull<BangumiEchTransport>()?.recover(cause) == true },
+            webSessions = listOf<suspend () -> BangumiWebCookies?>(
+                { get<TokenRepository>().bangumiWeb.first() },
+                {
+                    val sites = get<BangumiEndpointProvider>().routing.first().webLoginSites()
+                    get<CaptchaBrowserFactory>().bangumiWebCookies((sites + "https://${BangumiMirrorHosts.ORIGIN_ROOT}").distinct())
+                },
+            ),
+            selfUserId = { get<UserRepository>().selfInfoFlow.first()?.id },
+            // 应用内网页里那份用上了就存下 (连同当时的 UA), 系统 WebView 更新后照样能用; 和存着的一样就不写
+            rememberWorking = { web ->
+                val tokens = get<TokenRepository>()
+                if (tokens.bangumiWeb.first() != web) tokens.setBangumiWeb(web)
+            },
         )
     }
     single<SessionStateProvider> {
@@ -298,30 +348,20 @@ private fun KoinApplication.otherModules(
     // 数据源发请求时用得到本机浏览器 UA; 数据源由工厂创建拿不到 Context, 在这里装进去
     DeviceBrowserUserAgentHolder.install { getContext().deviceBrowserUserAgent() }
 
+    // 本项目的各份清单合在清单分支的一份文件里, 一次取完分给下面各份清单
+    single<RepoHostedListFile> {
+        // 惰性: HttpClientProvider 反过来要经镜像清单、TMDB 入口清单装换地址的处理器, 见 RepoHostedListFile 的构造参数
+        RepoHostedListFile.endpoints(client = { get<HttpClientProvider>().get() }, scope = coroutineScope)
+    }
     single<BangumiMirrorListRepository> {
-        BangumiMirrorListRepository(
-            cache = get<SettingsRepository>().bangumiMirrorCache,
-            // 惰性: HttpClientProvider 反过来要经 BangumiEndpointProvider 拿到本仓库, 见构造参数的说明
-            client = { get<HttpClientProvider>().get() },
-            scope = coroutineScope,
-        )
+        BangumiMirrorListRepository(cache = get<SettingsRepository>().bangumiMirrorCache, file = get())
     }
     single<TmdbImageEndpoints> {
         val settings = get<SettingsRepository>()
-        TmdbImageEndpoints(
-            selection = settings.tmdbImageEndpoint,
-            listCache = settings.tmdbImageHostCache,
-            // 惰性: HttpClientProvider 反过来要装经本对象换入口的处理器, 见 RepoHostedList 的构造参数
-            client = { get<HttpClientProvider>().get() },
-            scope = coroutineScope,
-        )
+        TmdbImageEndpoints(selection = settings.tmdbImageEndpoint, listCache = settings.tmdbImageHostCache, file = get())
     }
     single<GitHubDownloadMirrors> {
-        GitHubDownloadMirrors(
-            listCache = get<SettingsRepository>().githubDownloadMirrorCache,
-            client = { get<HttpClientProvider>().get() },
-            scope = coroutineScope,
-        )
+        GitHubDownloadMirrors(listCache = get<SettingsRepository>().githubDownloadMirrorCache, file = get())
     }
     // 自家放在 Cloudflare 上的服务 (反馈中转、故障工单): 直连不通走加密直连, 条件同 bangumi 那条线路 (平台支持且没设代理)
     single<CloudflareServiceTransport> {
@@ -348,7 +388,7 @@ private fun KoinApplication.otherModules(
         )
     }
     single<FeedbackTicketEndpoints> {
-        FeedbackTicketEndpoints(get<SettingsRepository>().ticketEndpointCache, { get<HttpClientProvider>().get() }, coroutineScope)
+        FeedbackTicketEndpoints(get<SettingsRepository>().ticketEndpointCache, get())
     }
     single<FeedbackTicketService> {
         val endpoints = get<FeedbackTicketEndpoints>()
@@ -362,26 +402,35 @@ private fun KoinApplication.otherModules(
             subjectStatus = { ids -> get<SubjectFeedbackService>().status(ids) },
             subjectMap = { id -> get<TmdbSubjectMapRepository>().lookup(id) },
             notices = get(),
+            bells = get<SealedNoticesRepository>().releaseNotes,
         ).also { it.start() }
     }
     // 应用自己改用户设置都经它告知或询问 (见 SettingAdjustments)
     single<SettingAdjustments> { SettingAdjustments(coroutineScope) }
     single<BangumiOriginProbe> { BangumiOriginProbe { get<HttpClientProvider>().get() } }
     single<BangumiRouteStats> { BangumiRouteStats() } // 各条线路的成败, 网络体检用
+    single<BangumiStatusPage> { BangumiStatusPage(get<SettingsRepository>().bangumiStatusHostCache, get()) { get<HttpClientProvider>().get() } }
+    // 启动就建: 应用连不上 Bangumi 时问状态站, 是 Bangumi 自己的故障就发通知, 恢复了发一条「已恢复」
+    single<BangumiOutageWatch>(createdAtStart = true) {
+        val notices = get<Notices>()
+        BangumiOutageWatch(get(), get<BangumiStatusPage>()::fetch, coroutineScope).also { watch ->
+            coroutineScope.launch { BangumiOutageNotices.follow(watch, notices) }
+        }
+    }
     single<VideoEnhancementFallbackSetting>(createdAtStart = true) {
         VideoEnhancementFallbackSetting(get(), get()).also { it.start(coroutineScope) }
     }
     single<SearchConcurrencySetting>(createdAtStart = true) { SearchConcurrencySetting(get(), get()).also { it.start(coroutineScope) } }
-    // 加密直连的配置与地址; 连接层 BangumiEchTransport 由支持的平台的模块提供 (安卓: ConscryptEchTransport)
+    // 加密直连的配置与地址; 连接层 BangumiEchTransport 由支持的平台的模块提供 (安卓与电脑版: ConscryptEchTransport, iOS: IosEchTransport)
     single<BangumiEchConfig> {
         // DoH 清单在第一次拉配置时才建 (建时就去仓库拉): 用不到加密直连的人不为它多发请求
         BangumiEchConfig({ get<HttpClientProvider>().get() }, coroutineScope, dohEndpoints = { get<BangumiEchDohList>().endpoints.value })
     }
     single<BangumiEchDohList> {
-        BangumiEchDohList(get<SettingsRepository>().bangumiEchDohCache, { get<HttpClientProvider>().get() }, coroutineScope)
+        BangumiEchDohList(get<SettingsRepository>().bangumiEchDohCache, get())
     }
     single<BangumiEchAddressList> {
-        BangumiEchAddressList(get<SettingsRepository>().bangumiEchAddressCache, { get<HttpClientProvider>().get() }, coroutineScope)
+        BangumiEchAddressList(get<SettingsRepository>().bangumiEchAddressCache, get())
     }
     single<BangumiEndpointProvider> {
         val settings = get<SettingsRepository>().bangumiEndpointSettings
@@ -454,6 +503,8 @@ private fun KoinApplication.otherModules(
                 CookieJarFeatureHandler, // web 数据源统一 cookie jar (构造时注入)
                 WebSourceIdentityFeatureHandler, // web 数据源 per-host UA 对齐
                 MaxRequestsPerHostFeatureHandler,
+                SourcePageCacheFeatureHandler, // 数据源页面短时共用
+                SeparateConnectionsFeatureHandler, // 缓存分段各开一条连接
             ),
         )
     }
@@ -568,6 +619,14 @@ private fun KoinApplication.otherModules(
             // 续作换季原先单独下的「续作 → 候选季」表, 换季改由系列关系图在本地算
             obsoleteFiles = listOf(getContext().files.dataDir.resolve("bgm-sequel-seasons.tsv")),
         ).also { repository -> AnimeNames.source = repository::loaded }
+    }
+    // 首周连播表; 启动就建, 连同时间表缓存里各站点与电视差多少挂到 EpisodeTimeHints 上 (各处算一集的时刻从那里取)
+    single<DoublePremiereTableRepository>(createdAtStart = true) {
+        DoublePremiereTableRepository(
+            file = getContext().files.cacheDir.resolve("double-premieres.json"),
+            client = { get<HttpClientProvider>().get() },
+            scope = coroutineScope,
+        ).also { table -> EpisodeTimeHints.attach(coroutineScope, getContext().dataStores.animeScheduleCacheStore.data.map { it.siteTimes() }, table.subjectIds) }
     }
     // 推荐目录: 探索页推荐与「相关推荐」先在本地答; 启动就建, 后台读盘 / 下载
     single<RecommendationCatalogRepository>(createdAtStart = true) {
@@ -705,6 +764,9 @@ private fun KoinApplication.otherModules(
     deviceMigration(getContext) { fileName -> buildAniDatabase(getContext(), fileName) }
     bangumiProfileConversion(getContext)
     together(coroutineScope)
+    // 手机与电视同步观看数据 (两边都要, 见 TvSyncKoin)
+    tvSync(getContext)
+    tvRemote(getContext, coroutineScope)
     // 换人之前给对方垫上首页轮播那几部 (热度榜手上那份; 没有就算了, 不为这个等网络)
     single<UserProfileSeeder> {
         UserProfileSeeder(
@@ -771,7 +833,12 @@ private fun KoinApplication.otherModules(
         single<HttpDownloader> {
             KtorPersistentHttpDownloader(
                 dao = deviceDatabase.httpCacheDownloadStateDao(),
-                get<HttpClientProvider>().get(),
+                // 同时下的几段各开一条连接: 网盘下载节点按连接限速, 共享的 client 会把它们挤进一条 HTTP/2 连接;
+                // 每 host 的并发放到缓存的全局分段上限 (cacheMaxGlobalSegments), OkHttp 默认只放行 5 个
+                get<HttpClientProvider>().get(maxRequestsPerHost = cacheMaxGlobalSegments, separateConnections = true),
+                maxGlobalSegments = cacheMaxGlobalSegments,
+                minStartSegments = cacheMinStartSegments,
+                segmentClient = get<HttpClientProvider>().separateConnectionLanes(), // iOS 上每路一个 client 才各是一条连接
                 fileSystem = SystemFileSystem,
                 baseSaveDir = get<MediaSaveDirProvider>().saveDir
                     .let { Path(it).resolve(HttpMediaCacheEngine.MEDIA_CACHE_DIR) },
@@ -851,7 +918,8 @@ private fun KoinApplication.otherModules(
             val locations = mediaCacheLocations()
             DownloadSpaceGuard(
                 get(), rootOf = { locations.rootOf(it) }, scope = coroutineScope,
-                pausedFile = getContext().files.cacheDir.resolve("space-paused-downloads.txt"),
+                // 不放缓存目录: 空间不足时系统会清掉那里的文件
+                pausedFile = getContext().files.dataDir.resolve("space-paused-downloads.txt"),
             ).also { it.start() }
         }
         mediaCacheLocationRefresher(coroutineScope) { getContext().files.dataDir.resolve("cache-move-waiting.json") }
@@ -863,6 +931,7 @@ private fun KoinApplication.otherModules(
             )
         }
     }
+    single<TorrentFileListing> { TorrentFileListing.of { get<MediaDownloadManager>() } }
 
     // Media source services
     single<MediaSourceCodecManager> {
@@ -882,7 +951,7 @@ private fun KoinApplication.otherModules(
             parentCoroutineContext = coroutineScope.childScopeContext(),
             seriesGraph = get<SeriesGraphTableRepository>(),
             shareIndexStore = DriveShareIndexFileStore(getContext().files.cacheDir.resolve("drive-share-indexes.json"), coroutineScope.childScopeContext()),
-            playbackLineages = { get<PlaybackLineageRepository>().lineageOf(it) },
+            playbackLineages = { get<PlaybackLineageRepository>().lineageOf(it) ?: getOrNull<BorrowedLineages>()?.lineageOf(it) },
             localFolderRoots = localFolderRoots(),
         )
     }
@@ -973,6 +1042,8 @@ fun KoinApplication.startCommonKoinModule(
         }
     }
 
+    startSubscriptions(koin, coroutineScope)
+
     coroutineScope.launch {
         SourceProfiles.load(koin.get<SettingsRepository>())
         BundledSubscriptions.reconcile(
@@ -1032,10 +1103,10 @@ private fun buildAniDatabase(context: Context, fileName: String): AniDatabase =
         // 旧版评分把标签列写成了纯文本, 那样的行一读就抛异常: 打开时修掉 (见 SelfRatingTagsRepair)
         .addCallback(SelfRatingTagsRepair)
         .setDriver(BundledSQLiteDriver())
-        .setQueryCoroutineContext(Dispatchers.IO_)
+        .setQueryCoroutineContext(Dispatchers.IO_.forRoomQueries())
         .build()
 
-/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录. */
+/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录、与电视同步的账本. */
 private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfile) = withContext(Dispatchers.IO_) {
     for (suffix in listOf("", "-wal", "-shm", "-journal", ".lck")) {
         context.databaseFile(profile.databaseFileName + suffix).delete()
@@ -1046,7 +1117,9 @@ private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfil
     context.files.cacheDir.resolve(profile.scopedFileName(UserProfile.RECOMMENDATION_COLLECTIONS_FILE_NAME)).delete()
     pendingLocalCollectionsFile(context, profile).delete()
     subjectRewatchFile(context, profile).delete()
+    tvSyncLedgerFile(context, profile).delete()
     profileNoticesFile(context, profile).delete()
+    subscriptionProfileFile(context, profile).delete()
 }
 
 /**

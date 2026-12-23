@@ -93,6 +93,15 @@ internal object RemotePlaybackFailures {
                     entry.host?.let { put("host", it) }
                     putJsonArray("causes") { entry.causes.forEach { add(it) } }
                     entry.stackTrace?.let { put("stack", it) }
+                    putJsonArray("events") {
+                        // 新的在前: 贴进反馈超出字数时截掉的是早的
+                        entry.events().asReversed().forEach { event ->
+                            addJsonObject {
+                                put("time", event.timeMillis)
+                                put("text", event.text)
+                            }
+                        }
+                    }
                 }
             }
         }

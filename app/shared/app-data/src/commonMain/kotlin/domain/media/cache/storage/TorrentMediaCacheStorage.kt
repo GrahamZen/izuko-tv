@@ -100,6 +100,10 @@ class TorrentMediaCacheStorage(
 
     private val startupRestored = CompletableDeferred<Unit>()
 
+    /** 启动恢复还没做完 (服务连上、恢复出记录里的各份以前); 恢复失败也算做完, 同 [startupRestored] */
+    private val startupRestoring = MutableStateFlow(true)
+    override val restoring: Flow<Boolean> get() = startupRestoring
+
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var previousConnection: Boolean? = null
@@ -130,14 +134,15 @@ class TorrentMediaCacheStorage(
                         try {
                             refreshLock.withLock {
                                 val allRecovered = refreshCacheUnlocked()
-                                lock.withLock {
+                                // 清扫要 BT 服务: 在锁外等它连上 (应用在后台被拉起时可能很久), 等的时候删除与新建照常做
+                                torrentEngine.withEngineForPruning { lock.withLock {
                                     // 清扫期间持 storage 锁, 防止 cache() 在快照之后创建目录又被本次清扫当作垃圾删除.
                                     // 快照是恢复出来的加上恢复期间新建的; 恢复期间删掉的目录由删除自己回收, 清扫照旧不碰
                                     val current = listFlow.value
                                     val inUse = allRecovered + current.filter { cache -> allRecovered.none { it === cache } }
                                     torrentEngine.deleteUnusedCaches(inUse)
                                     torrentEngine.discardFilesWithoutRecords(allRecovered.filter { cache -> current.any { it === cache } })
-                                }
+                                } }
                             }
                         } catch (e: CancellationException) {
                             throw e
@@ -145,6 +150,7 @@ class TorrentMediaCacheStorage(
                             logger.error(e) { "Failed to restore persisted torrent caches on startup" }
                         } finally {
                             startupRestored.complete(Unit)
+                            startupRestoring.value = false
                         }
                     }
                 }
@@ -256,6 +262,62 @@ class TorrentMediaCacheStorage(
             }
         }
         return true
+    }
+
+    /**
+     * 认集 (见 MediaDownloadManager.changeEpisodeFiles): 这个存储里几集的记录一次改成 [changes] 写的 (每一条照它的资源与元数据; 改成的记录为 null =
+     * 这一集这条资源在这里不再有一份), 照新记录各恢复一份, 在列表里换下旧的 (只关文件); 换下来以后没有记录取着的文件在引擎后台丢数据
+     * (那条资源的记录都没了时整个种子文件夹由启动清扫回收). 先写记录、都恢复出来了才改元数据与列表: 一集正在恢复或新建、恢复哪一份出错时
+     * 记录还原、列表与元数据不动, 返回 false
+     */
+    internal suspend fun changeEpisodeRecords(changes: List<EpisodeRecordChange>): Boolean = lock.withLock {
+        val keys = changes.map { MediaCacheKey(it.origin.mediaId, it.metadata) }
+        if (keys.any { claims.isBusy(it) }) return@withLock false
+        val before = listFlow.value
+        val olds = keys.map { key -> before.firstOrNull { it.mediaCacheKey == key } }
+        val previous = changes.map { torrentEngine.episodeRecordOf(it.origin.mediaId, it.metadata.episodeId) }
+        val written = changes.mapNotNull { it.record }
+        val removed = changes.filter { it.record == null }.map { it.origin.mediaId to it.metadata.episodeId }
+        withContext(NonCancellable) { torrentEngine.writeEpisodeRecords(written, removed) }
+        // 旧的那几份的统计订阅先停: 不然它们接着把旧文件的大小写回记录
+        for (old in olds.filterNotNull()) {
+            statJobs.value[old.mediaCacheKey]?.cancelAndJoin()
+            statJobs.update { remove(old.mediaCacheKey) }
+        }
+        val fresh = ArrayList<MediaCache>()
+        for (change in changes) {
+            if (change.record == null) continue
+            val cache = restoreFile(change.origin, change.metadata) {}
+            if (cache == null) {
+                withContext(NonCancellable) {
+                    torrentEngine.writeEpisodeRecords(
+                        upserts = previous.filterNotNull(),
+                        deletes = changes.indices.filter { previous[it] == null && changes[it].record != null }.map { changes[it].origin.mediaId to changes[it].metadata.episodeId },
+                    )
+                }
+                closeReplacedTorrentCaches(fresh, emptyList())
+                olds.filterIsInstance<TorrentMediaCacheEngine.TorrentMediaCache>().forEach { launchStatsSubscription(it) }
+                return@withLock false
+            }
+            fresh += cache
+        }
+        withContext(NonCancellable) {
+            editSaves(
+                add = changes.filter { it.record != null }.map { MediaCacheSave(it.origin, it.metadata, engine.engineKey) },
+                remove = keys.toSet(),
+            )
+        }
+        // 换下的本地文件那几份下次刷新照记录重新恢复
+        forgetRestoredLocalFiles { it.mediaCacheKey in keys }
+        listFlow.value = listFlow.value.filter { cache -> olds.none { it === cache } } + fresh
+        closeReplacedTorrentCaches(olds.filterNotNull(), listFlow.value)
+        // 各个种子文件夹里换下来、可能没人取着的文件
+        val writtenPaths = written.map { it.mediaId to it.pathInTorrent }.toSet()
+        previous.filterNotNull()
+            .filter { it.pathInTorrent.isNotEmpty() && (it.mediaId to it.pathInTorrent) !in writtenPaths }
+            .mapTo(HashSet()) { it.mediaId }
+            .forEach { torrentEngine.discardUnusedFilesOf(it) }
+        true
     }
 
     // 暂停过的下载恢复出来仍暂停 (MediaCacheMetadata.paused)

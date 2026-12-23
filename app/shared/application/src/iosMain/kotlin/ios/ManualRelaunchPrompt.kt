@@ -30,7 +30,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * 要重开应用时 (改成本地用户、改回 Bangumi 用户, 见 [ManualRelaunchRestarter]) 盖在最上面的提示: iOS 应用不能自己重开,
- * 请用户从后台关掉再打开。关不掉, 也点不到底下: 这时各仓库还按改之前的用户在跑。
+ * 请用户从后台关掉再打开。关不掉, 也点不到、滑不回底下: 这时各仓库还按改之前的用户在跑。
  */
 @Composable
 internal fun ManualRelaunchPrompt() {
@@ -40,6 +40,8 @@ internal fun ManualRelaunchPrompt() {
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
     ) {
+        // 右滑返回也到不了底下的页面
+        IosBackGesture.Handler(enabled = true) {}
         Surface(shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(max = 420.dp)) {
             Text(
                 stringResource(Lang.profile_manual_relaunch),

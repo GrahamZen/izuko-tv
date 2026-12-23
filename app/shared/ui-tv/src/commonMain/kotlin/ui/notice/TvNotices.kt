@@ -75,7 +75,8 @@ internal fun tvNoticeQuickAction(actions: List<TvNoticeAction>): TvNoticeAction?
  * @param fresh 打开时还没读过的那几条 (排在「新」那一段; 前面的点画到读了为止, 见 [TvShownNotice.entry] 的 read); 打开就都算看过了,
  *   这里留着打开那一刻的样子, 读了一条它也不挪位置. 弹窗开着时新来的见 [TvNotices.arrivedWhileOpen]
  * @param focusKey 一打开焦点落在哪条; 那条没了 (处理掉了) 落在原来的位置 [focusIndex] 上
- * @param focusAction 一打开焦点落在 [focusKey] 那一条的第几个操作上 (那一条画了按钮时); 没给落在那一行上
+ * @param focusAction 一打开焦点落在 [focusKey] 那一条的第几个操作上 (那一条画了按钮时): 从别处处理一条 ([TvNotices.handle]) 是第一个;
+ *   没给落在那一行上
  * @param tab 开在哪个签上 ([TvNoticeTab.NOTICES] 或 [TvNotices.tabs] 里一个的 id); [focusKey] 是这个签里的一行
  * @param focusOnTabs 焦点不挪进列表 (触屏上点签换的签)
  */
@@ -91,7 +92,7 @@ class TvNoticeDialogState(
 
 /**
  * 电视上的通知 (见 docs/contributing/code/notices.md): 种类表、列出来的通知、通知弹窗开没开、通知气泡弹过哪一批.
- * 弹窗与气泡由 TV 根部的 [TvNoticeHost] 管; 点侧边栏的「通知」与气泡上的「查看」调 [open].
+ * 弹窗与气泡由 TV 根部的 [TvNoticeHost] 管; 点侧边栏的「通知」调 [openFromSideRail], 气泡上的「查看」调 [open].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 object TvNotices {
@@ -100,6 +101,15 @@ object TvNotices {
         TvFeedbackNotice,
         *tvPlatformNoticeKinds.toTypedArray(),
         TvUpdateNotice,
+        TvBangumiOutageNotice,
+        TvBangumiRecoveredNotice,
+        TvSubscribeNewWorksNotice,
+        TvSubscribeReviewNotice,
+        TvSubscribeMissingNotice,
+        TvSubscribeCollectionNotice,
+        TvSubscribeAttentionNotice,
+        TvSubscribePausedNotice,
+        TvSubscribeNewEpisodeNotice,
     )
 
     /** 通知弹窗顶上「通知」之后的签 (见 [TvNoticeTab]): 加一个签在这里登记一行. 一个都没有时不画签, 照旧写标题. */
@@ -112,6 +122,9 @@ object TvNotices {
     private var installed = false
 
     private val notices: Notices? by lazy { runCatching { KoinPlatform.getKoin().get<Notices>() }.getOrNull() }
+
+    /** 取文案用的语言: 换了把列出来的字重算一遍 (见 [checkLanguage]) */
+    private val language = tvNoticeLanguage()
 
     private val _shown = MutableStateFlow<List<TvShownNotice>?>(null)
 
@@ -156,8 +169,9 @@ object TvNotices {
         installed = true
         val notices = notices ?: return
         kinds.forEach { kind -> kind.source()?.let(notices::addSource) }
-        // 通知变了, 或哪一类的字看的状态变了 (见 TvNoticeKind.textChanges), 都重算
-        val textChanges = merge(flowOf(Unit), *kinds.mapNotNull { it.textChanges() }.toTypedArray())
+        // 通知变了, 哪一类的字看的状态变了 (见 TvNoticeKind.textChanges), 或取文案的语言换了, 都重算
+        language.check()
+        val textChanges = merge(flowOf(Unit), language.changes, *kinds.mapNotNull { it.textChanges() }.toTypedArray())
         scope.launch {
             combine(notices.all, textChanges) { entries, _ -> entries }
                 .mapLatest { entries -> entries.mapNotNull { resolve(it) } }
@@ -166,6 +180,14 @@ object TvNotices {
                     _shown.value = list
                 }
         }
+    }
+
+    /**
+     * 界面 (重新) 起来时调: 取文案的语言跟上次不一样了 (设置里切了语言、系统语言变了, 两种都会重建界面) 就把列出来的字照新的语言重算,
+     * 不等通知本身变. 通知弹窗、横幅、手机控制台的通知列表都读 [shown].
+     */
+    fun checkLanguage() {
+        language.check()
     }
 
     private suspend fun resolve(entry: NoticeEntry): TvShownNotice? {
@@ -219,6 +241,11 @@ object TvNotices {
         )
     }
 
+    /** 点侧边栏的「通知」打开通知弹窗, 开在哪个签见 [tvNoticeSideRailTab]; [touch] = 触屏 (没有焦点). */
+    fun openFromSideRail(touch: Boolean) {
+        open(tab = tvNoticeSideRailTab(_shown.value, touch, tabs.map { it.id }))
+    }
+
     /**
      * 在通知弹窗里换到签 [tab], 两栏换成那个签的. [intoList] = 从列表里按左右键换的: 焦点进那个签的列表, 落在 [focusKey] 那一行
      * (没有就第一行); 否则 (在顶上的签上换的) 焦点留在签上.
@@ -227,6 +254,18 @@ object TvNotices {
         _dialog.value = _dialog.value?.let {
             TvNoticeDialogState(it.fresh, focusKey = focusKey, focusIndex = 0, tab = tab, focusOnTabs = !intoList)
         }
+    }
+
+    /** 等 [TvNoticeHost] 处理的那一条 (见 [handle]). */
+    internal val handleRequest = MutableStateFlow<String?>(null)
+
+    /**
+     * 从别处处理一条 (订阅详情最上面那一行): 只有一个操作的直接做, 不打开通知列表 (弹窗叠在当时的页面上, 关掉回到原处);
+     * 几个操作的打开通知列表、焦点在它的第一个操作上. 由 TV 根部的 [TvNoticeHost] 做 (要导航与提示).
+     * 手机控制台的「在电视上打开」不走这里: 列表上没写会做什么, 只打开通知弹窗、停在这一条 ([open]).
+     */
+    fun handle(key: String) {
+        handleRequest.value = key
     }
 
     fun close() {
@@ -262,9 +301,22 @@ object TvNotices {
         scope.launch { notices.markRead(unread.map { it.notice }) }
     }
 
-    /** 弹窗开着时新来的 (没看过的): 记进 [arrivedWhileOpen] (列表里的「新」那一段), 当场算看过 */
+    /**
+     * 手机上通知那一页此刻不在眼前 (收在别的标签那一叠里、上面压着别的页面; 由 TouchPhoneNoticeRouteSync 报): 开着也不把新来的算看过
+     * (铃铛上的数字留着); 回到眼前时再算 (同弹窗开着时新来的).
+     */
+    private val pageHidden = MutableStateFlow(false)
+
+    internal fun setPageHidden(hidden: Boolean) {
+        if (pageHidden.value == hidden) return
+        pageHidden.value = hidden
+        if (!hidden) seeWhileOpen(_shown.value.orEmpty())
+    }
+
+    /** 弹窗开着 (手机上那一页在眼前, 见 [pageHidden]) 时新来的 (没看过的): 记进 [arrivedWhileOpen] (列表里的「新」那一段), 当场算看过 */
     private fun seeWhileOpen(list: List<TvShownNotice>) {
         val dialog = _dialog.value ?: return
+        if (pageHidden.value) return
         val arrived = list.filter { !it.entry.seen }
         if (arrived.isEmpty()) return
         val added = arrived.filter { it.kind.listed && !it.entry.read && it.key !in dialog.fresh }.map { it.key }
@@ -285,16 +337,34 @@ object TvNotices {
     }
 }
 
+/**
+ * 点侧边栏的「通知」开在哪个签: 用遥控器时「通知」签里一条都没有 ([shown] 已经算出来了, 没有列在「通知」里的) 就开在后面的第一个签
+ * ([tabs] 里第一个, 如「我的反馈」, 它最上面总有「写新反馈」), 焦点落在它的第一行 —— 空的「通知」签里能停的只有右上角的「刷新」,
+ * 看着像没有焦点. 触屏上没有焦点、还没算出来、没有别的签时开「通知」签.
+ */
+internal fun tvNoticeSideRailTab(shown: List<TvShownNotice>?, touch: Boolean, tabs: List<String>): String =
+    if (!touch && shown != null && shown.none { it.kind.listed }) tabs.firstOrNull() ?: TvNoticeTab.NOTICES else TvNoticeTab.NOTICES
+
 /** 一条没看过的通知在「弹过气泡」里记的样子: 键与时间 (同一条时间变晚了算新的一条). */
 internal fun tvNoticeBubbleKey(notice: TvShownNotice): String = "${notice.key}@${notice.notice.atMillis}"
 
 /**
- * 通知气泡要说的那几条 (docs/contributing/code/notices.md 5.1): 没看过的 (气泡上写有几条与它们的标题);
+ * 通知气泡要说的那几条 (docs/contributing/code/notices.md 5.1): 没看过的 (气泡上写有几条与它们的标题; 种类说不弹的不算, [TvNoticeKind.bubbles]);
  * 都已经在 [bubbled] 里 (这一批弹过了) 或一条没看过的都没有时为空, 不弹.
  */
 internal fun tvNoticesToBubble(shown: List<TvShownNotice>, bubbled: Set<String>): List<TvShownNotice> {
-    val fresh = shown.filter { !it.entry.seen }
+    val fresh = shown.filter { !it.entry.seen && it.kind.bubbles(it.notice) }
     return if (fresh.any { tvNoticeBubbleKey(it) !in bubbled }) fresh else emptyList()
+}
+
+/**
+ * 横幅在场 (或被通知弹窗盖着) 时它说的那几条 [current] 跟着列表 [listed] 走 (docs/contributing/code/notices.md 5.1): 只留此刻还列着的
+ * (在通知弹窗、手机上处理掉的已经不在了), 每条换成列表里最新的那一份 (同一种类同一个键). 一条不剩时为空: 横幅收起, 盖着它的弹窗关掉后也不回来.
+ * 看过但没处理的照样留着 (打开通知弹窗就都算看过了).
+ */
+internal fun tvNoticeBannerStillListed(current: List<TvShownNotice>, listed: List<TvShownNotice>): List<TvShownNotice> {
+    val latest = listed.associateBy { it.notice.kind to it.key }
+    return current.mapNotNull { latest[it.notice.kind to it.key] }
 }
 
 /** 侧边栏「通知」上的数字: 没看过的通知有几条 (见 buildTvRailItems). */

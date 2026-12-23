@@ -19,6 +19,7 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DONE
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DROPPED
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.ON_HOLD
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.WISH
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,7 +34,7 @@ class AccountCollectionsDownloadTest {
     private val collected = mapOf(10 to DOING, 20 to DONE, 30 to ON_HOLD, 40 to DROPPED, 50 to WISH)
     private var listComplete = true
     private var listRefreshed = 0
-    private val fetchAttempts = mutableMapOf<Int, Int>()
+    private val fetchAttempts = ConcurrentHashMap<Int, Int>() // 几部同时取, 各在自己的线程上记次数
     private val failTimes = mutableMapOf<Int, Int>()
     private val saved = mutableListOf<EpisodeCollectionEntity>()
     private val progress = mutableListOf<AccountCollectionsDownload.Progress>()

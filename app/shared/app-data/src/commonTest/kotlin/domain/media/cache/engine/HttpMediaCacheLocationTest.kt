@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.buffered
@@ -24,6 +25,7 @@ import me.him188.ani.app.data.persistent.database.dao.HttpCacheDownloadStateDao
 import me.him188.ani.app.domain.media.TestMediaList
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.data.persistent.MemoryDataStore
+import me.him188.ani.app.domain.media.cache.location.MediaCacheLocations
 import me.him188.ani.app.domain.media.cache.location.MediaCacheMover
 import me.him188.ani.app.domain.media.cache.location.TestMediaCacheLocations
 import me.him188.ani.app.domain.media.cache.storage.HttpMediaCacheStorage
@@ -211,52 +213,85 @@ class HttpMediaCacheLocationTest {
         }
     }
 
+    @Test
+    fun `a download with nothing on disk yet moves by changing its location`() = runTest {
+        val root = Path(SystemTemporaryDirectory, "http-location-empty-${Random.nextLong().toULong()}")
+        try {
+            val internalDir = Path(root, "internal", "web-m3u").also { SystemFileSystem.createDirectories(it) }
+            val downloader = LocationFakeDownloader()
+            val engine = engine(downloader, saveDir = internalDir)
+            engine.createCache(media, metadata, episodeMetadata(), backgroundScope.coroutineContext)
+            val id = downloader.states.keys.single()
+            locations.connect("usb", Path(root, "usb").inSystem)
+
+            val unit = engine.mover.units().single()
+            assertEquals(0L, unit.bytes)
+            assertEquals(emptyList(), engine.mover.move(unit, "usb") {})
+            assertEquals("usb", downloader.states.getValue(id).location)
+
+            // 下完了文件却不在的没有可搬的
+            downloader.states[id] = downloader.states.getValue(id).copy(status = DownloadStatus.COMPLETED)
+            assertEquals(emptyList(), engine.mover.units())
+        } finally {
+            SystemFileSystem.deleteRecursively(root)
+        }
+    }
+
     private fun episodeMetadata() = EpisodeMetadata("Episode 1", EpisodeSort(1), EpisodeSort(1))
 
-    private fun engine(downloader: LocationFakeDownloader, saveDir: Path = Path("/internal/web-m3u")) = HttpMediaCacheEngine(
-        downloader,
-        saveDir,
-        object : MediaResolver by TestUniversalMediaResolver {
-            override suspend fun resolve(media: Media, episode: EpisodeMetadata): MediaDataProvider<*> =
-                object : MediaDataProvider<UriMediaData> {
-                    override val extraFiles = MediaExtraFiles.EMPTY
-                    override suspend fun open(scopeForCleanup: CoroutineScope) = UriMediaData("https://example.com/1.mp4")
-                }
-        },
-        "test-storage",
-        daoOf(downloader),
-        locations = locations,
-    )
+    private fun engine(downloader: LocationFakeDownloader, saveDir: Path = Path("/internal/web-m3u")) =
+        locationTestHttpEngine(downloader, saveDir, locations)
+}
 
-    /** 记录就是 [downloader] 里的任务 (同真实的: 下载器改了状态即落库) */
-    private fun daoOf(downloader: LocationFakeDownloader) = object : HttpCacheDownloadStateDao {
-        override fun getAll() = flowOf(downloader.states.values.toList())
-        override suspend fun upsert(state: DownloadState) {
-            downloader.states[state.downloadId] = state
-        }
+/** 用 [downloader] 的在线源缓存引擎, 每个资源都解析成同一个 MP4 地址 */
+internal fun locationTestHttpEngine(downloader: LocationFakeDownloader, saveDir: Path, locations: MediaCacheLocations) = HttpMediaCacheEngine(
+    downloader,
+    saveDir,
+    object : MediaResolver by TestUniversalMediaResolver {
+        override suspend fun resolve(media: Media, episode: EpisodeMetadata): MediaDataProvider<*> =
+            object : MediaDataProvider<UriMediaData> {
+                override val extraFiles = MediaExtraFiles.EMPTY
+                override suspend fun open(scopeForCleanup: CoroutineScope) = UriMediaData("https://example.com/1.mp4")
+            }
+    },
+    "test-storage",
+    daoOf(downloader),
+    locations = locations,
+)
 
-        override suspend fun updateStatus(id: DownloadId, status: DownloadStatus) = Unit
-        override suspend fun deleteAll() {
-            downloader.states.clear()
-        }
-
-        override suspend fun deleteById(id: DownloadId) {
-            downloader.states.remove(id)
-        }
-
-        override suspend fun getById(id: DownloadId) = downloader.states[id]
+/** 记录就是 [downloader] 里的任务 (同真实的: 下载器改了状态即落库) */
+internal fun daoOf(downloader: LocationFakeDownloader) = object : HttpCacheDownloadStateDao {
+    override fun getAll() = flowOf(downloader.states.values.toList())
+    override suspend fun listAll() = downloader.states.values.toList()
+    override suspend fun upsert(state: DownloadState) {
+        downloader.states[state.downloadId] = state
     }
+
+    override suspend fun updateStatus(id: DownloadId, status: DownloadStatus) = Unit
+    override suspend fun deleteAll() {
+        downloader.states.clear()
+    }
+
+    override suspend fun deleteById(id: DownloadId) {
+        downloader.states.remove(id)
+    }
+
+    override suspend fun getById(id: DownloadId) = downloader.states[id]
 }
 
 /** 内存里的 downloader, 记下任务的位置与被要求恢复 / 暂停的任务. */
-private class LocationFakeDownloader : HttpDownloader {
+internal class LocationFakeDownloader : HttpDownloader {
     val states = mutableMapOf<DownloadId, DownloadState>()
     val resumed = mutableListOf<DownloadId>()
     val paused = mutableListOf<DownloadId>()
 
     override val progressFlow: Flow<DownloadProgress> = flowOf()
     override val downloadStatesFlow: Flow<List<DownloadState>> = flowOf(emptyList())
-    override fun getProgressFlow(downloadId: DownloadId): Flow<DownloadProgress> = flowOf()
+    override fun getProgressFlow(downloadId: DownloadId): Flow<DownloadProgress> = flow {
+        val state = states[downloadId] ?: return@flow
+        emit(DownloadProgress(downloadId, state.url, state.mediaType, state.totalSegments, 0, state.downloadedBytes, -1, state.status))
+    }
+
     override suspend fun init() = Unit
     override suspend fun download(url: String, options: DownloadOptions): DownloadId = error("unused")
     override suspend fun downloadWithId(downloadId: DownloadId, url: String, options: DownloadOptions): DownloadState =

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
@@ -151,8 +152,6 @@ internal fun TvCommentThreadContent(
     onNavigate: ((delta: Int) -> Unit)?,
     modifier: Modifier = Modifier,
     topPadding: Dp = TV_THREAD_TOP_PADDING,
-    /** 打开时把焦点送进来 (遥控器要); 平板模式的回复面板传 false: 触屏上不该冒出焦点框. */
-    requestFocusOnOpen: Boolean = true,
 ) {
     val focus = rememberTvFocusScope()
     val focusManager = LocalFocusManager.current
@@ -165,10 +164,6 @@ internal fun TvCommentThreadContent(
     }
     // 打开 / 左右翻到别的楼: 焦点落在主楼 (回到顶上), 点的是回复就落在那条回复上
     LaunchedEffect(openKey) {
-        if (!requestFocusOnOpen) {
-            scrollState.scrollTo(0)
-            return@LaunchedEffect
-        }
         if (focusReply in replies.indices) {
             focus.request(TvThreadFocus.Reply(focusReply))
         } else {
@@ -487,12 +482,14 @@ private fun ColumnScope.TvThreadBody(comment: TvQuotedComment, imageBottoms: Mut
     comment.blocks.forEachIndexed { index, block ->
         if (index > 0) Spacer(Modifier.height(8.dp))
         when (block) {
-            is TvCommentBlock.Text -> Text(
-                block.text.text,
-                color = colors.text,
-                style = MaterialTheme.typography.bodyMedium,
-                inlineContent = tvStickerInlineContent(block.text.stickers),
-            )
+            is TvCommentBlock.Text -> AniSelectionContainer {
+                Text(
+                    block.text.text,
+                    color = colors.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    inlineContent = tvStickerInlineContent(block.text.stickers),
+                )
+            }
 
             is TvCommentBlock.Image -> {
                 val image = imageIndex++

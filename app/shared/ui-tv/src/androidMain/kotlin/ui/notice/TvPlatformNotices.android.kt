@@ -29,6 +29,7 @@ internal actual fun TvNoticePlatformBody(
     refreshUi: @Composable () -> TvNoticeRefreshUi,
     onRefresh: () -> Unit,
 ) {
+    // 手机走不到这里 (通知是整页, 见 TvNoticeDialog → TouchPhoneNoticePage)
     TvNoticeNativeBody(items, state, tabs, onAction, onRead, onSelectTab, refreshUi = refreshUi, onRefresh = onRefresh)
 }
 

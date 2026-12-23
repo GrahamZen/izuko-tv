@@ -38,8 +38,10 @@ fun startIosDebugConsole(dataDir: SystemPath, logsDir: SystemPath) {
             flushLogs = { IosLoggingConfigurator.flush() },
             screenshotPng = { keyWindowPng() },
             copyText = { UIPasteboard.generalPasteboard.string = it },
+            viewTree = ::iosViewTree,
         ),
     )
+    startIosViewTreeOnResize()
 }
 
 /** 主窗口此刻的样子 (系统合成后的画面, 含 Compose 与原生视图). 主线程上调. */

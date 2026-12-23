@@ -69,8 +69,6 @@ internal object TouchFeedback {
     /** 现场录制录给的那一条: 新反馈回「写反馈」, 补充回那张单的会话. */
     fun screenOf(target: Int): Screen =
         if (target == FeedbackTickets.NEW) Screen.New else Screen.Conversation(FeedbackKind.TICKET, target)
-
-    fun key(r: FeedbackRecord): String = "${r.kind.name}-${r.issue}"
 }
 
 /** 触屏反馈弹窗的日志, 行首 `[TouchFeedback]` (网络那层的结果另由 FeedbackTickets 记). */

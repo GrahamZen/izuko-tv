@@ -76,7 +76,7 @@ fun EpisodeVideoSideSheets.MediaSelectorSheet(
     fetchRequest: MediaFetchRequest? = null,
     onFetchRequestChange: (MediaFetchRequest) -> Unit = {},
     manualBrowseState: ManualBrowseState? = null,
-    /** 选中一个数据源后是否顺手关掉本面板, 宿主按界面形态取值, 见 `hideSelectorOnSelectForCurrentUi`. */
+    /** 选中一个数据源后是否顺手关掉本面板, 宿主照设置 `VideoScaffoldConfig.hideSelectorOnSelect` 给. */
     hideOnSelect: Boolean = false,
     /** 「完整搜索」开关的值 (null = 不显示, 设置里开了始终完整搜索), 见 EpisodeViewModel.fullMediaSearch. */
     fullSearch: Boolean? = null,

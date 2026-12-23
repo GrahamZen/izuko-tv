@@ -27,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -36,6 +38,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isFocused
@@ -66,6 +71,7 @@ import me.him188.ani.app.ui.download.subject.SubjectDownloadsContent
 import me.him188.ani.app.ui.download.subject.SubjectDownloadsUiState
 import me.him188.ani.app.ui.download.subject.buildSubjectDownloadItems
 import me.him188.ani.app.ui.foundation.AniUiBehavior
+import me.him188.ani.app.ui.foundation.LONG_CLICK_DURATION_MILLIS
 import me.him188.ani.app.ui.foundation.LONG_PRESS_MIN_HOLD
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.ProvideCompositionLocalsForPreview
@@ -75,6 +81,8 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_episode_pause_download
 import me.him188.ani.app.ui.lang.cache_episode_resume_download
 import me.him188.ani.app.ui.lang.cache_management_play
+import me.him188.ani.app.ui.lang.cache_management_select_all
+import me.him188.ani.app.ui.lang.cache_management_selected_count
 import me.him188.ani.app.ui.lang.cache_subject_delete
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
 import me.him188.ani.datasources.api.EpisodeSort
@@ -109,6 +117,8 @@ class TvDownloadPanesTest {
         EpisodeDownloadItem(id, EpisodeSort(sort), "Episode $sort", UnifiedCollectionType.WISH, hasPublished = true)
 
     private val content = FocusRequester()
+    private val shell = FocusRequester()
+    private var shellHasFocus by mutableStateOf(false)
     private lateinit var focusManager: FocusManager
     private var shownSubject by mutableStateOf<Int?>(null)
     private val played = mutableListOf<DownloadItem>()
@@ -136,8 +146,15 @@ class TvDownloadPanesTest {
                     LocalAniUiBehavior provides AniUiBehavior(focusDrivenNavigation = true),
                     LocalBringIntoViewSpec provides (bringIntoViewSpec ?: LocalBringIntoViewSpec.current),
                 ) {
-                    Row(if (pageSize != null) Modifier.size(pageSize) else Modifier.fillMaxSize()) {
-                        Box(Modifier.size(48.dp).focusable())
+                    // 同主壳 (TvMainScreenLayout): 进壳的焦点先送进内容区, 送不进时照默认落到最左边的侧边栏
+                    Row(
+                        (if (pageSize != null) Modifier.size(pageSize) else Modifier.fillMaxSize())
+                            .focusRequester(shell)
+                            .onFocusChanged { shellHasFocus = it.hasFocus }
+                            .focusProperties { onEnter = { content.requestFocus() } }
+                            .focusGroup(),
+                    ) {
+                        Box(Modifier.size(48.dp).testTag("rail").focusable())
                         Box(Modifier.weight(1f).focusRequester(content).focusGroup()) {
                             DownloadManagementScreen(
                                 state = pageState,
@@ -217,6 +234,104 @@ class TvDownloadPanesTest {
         onAllNodes(isFocused()).assertCountEquals(0)
         runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
         mainClock.advanceTimeBy(100)
+        onNodeWithText("Group A").assertIsFocused()
+    }
+
+    @Test
+    fun `while the list loads the focus waits inside the page and never visits the side rail`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        // 列表加载了好一阵: 焦点停在页面里看不见的占位上, 侧边栏一次都没拿到焦点, 页面里也没有哪一项亮着.
+        // 全局兜底照常在跑 (哪都没有焦点时把焦点送进壳), 它一直没有出手的理由
+        repeat(30) {
+            mainClock.advanceTimeBy(100)
+            if (!shellHasFocus) runOnIdle { shell.requestFocus() }
+            onNodeWithTag("rail").assertIsNotFocused()
+            onAllNodes(isFocused()).assertCountEquals(0)
+        }
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("Group A").assertIsFocused()
+    }
+
+    @Test
+    fun `pressing left while the list loads goes to the side rail and stays there`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(300)
+        press(Key.DirectionLeft)
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag("rail").assertIsFocused()
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(300)
+        onNodeWithTag("rail").assertIsFocused()
+        onNodeWithText("Group A").assertIsNotFocused()
+    }
+
+    @Test
+    fun `a list that loads empty moves the focus from the placeholder to where the page puts it`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(300)
+        // 加载完了一部都没有: 焦点照页面本来的落点 (页面里的某一项), 不留在看不见的占位上, 也不去侧边栏
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, emptyList()) }
+        mainClock.advanceTimeBy(300)
+        onNodeWithTag("rail").assertIsNotFocused()
+        onAllNodes(isFocused()).assertCountEquals(1)
+    }
+
+    /** 加载时占位卡左边空白处的颜色. */
+    private fun AniComposeUiTest.loadingCardColor(): Color {
+        val image = onNodeWithTag(TV_DOWNLOAD_LOADING_CARD_TAG).captureToImage()
+        return image.toPixelMap()[8, image.height / 2]
+    }
+
+    /** 同 Android: 确定键没人接时框架把它当「进入」移动焦点. */
+    private fun AniComposeUiTest.pressConfirm() {
+        val consumed = onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
+        if (!consumed) runOnIdle { focusManager.moveFocus(FocusDirection.Enter) }
+        onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
+    }
+
+    @Test
+    fun `while the list loads the placeholder card shows the waiting focus`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(1000)
+        val waiting = loadingCardColor()
+        press(Key.DirectionLeft)
+        mainClock.advanceTimeBy(1000)
+        onNodeWithTag("rail").assertIsFocused()
+        val idle = loadingCardColor()
+        assertNotEquals(idle, waiting, "the placeholder card looks focused only while the focus waits on it")
+
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(1000)
+        onNodeWithTag(TV_DOWNLOAD_LOADING_CARD_TAG).assertDoesNotExist()
+        // 焦点在侧边栏: 左栏正在看的那一部铺选中色 (不叠焦点态层), 另一部是普通卡
+        assertSameColor(waiting, cardColor("Group A"), "waiting placeholder card vs the viewed card")
+        assertSameColor(idle, cardColor("Group B"), "idle placeholder card vs a plain card")
+    }
+
+    @Test
+    fun `confirm and arrow keys while the list loads keep the focus waiting for the first card`() = runAniComposeUiTest {
+        setPageContent()
+        mainClock.autoAdvance = false
+        runOnIdle { content.requestFocus() }
+        mainClock.advanceTimeBy(300)
+        pressConfirm()
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        mainClock.advanceTimeBy(300)
+        onAllNodes(isFocused()).assertCountEquals(0)
+        onNodeWithTag("rail").assertIsNotFocused()
+        runOnIdle { pageState = DownloadManagementUiState(MediaStats.Unspecified, listOf(groupA, groupB)) }
+        mainClock.advanceTimeBy(300)
         onNodeWithText("Group A").assertIsFocused()
     }
 
@@ -366,6 +481,22 @@ class TvDownloadPanesTest {
         onNodeWithText(text(Lang.cache_management_play)).assertExists()
         // 长按那一次的余波不会点中菜单项, 也不会再触发一次主操作
         runOnIdle { assertEquals(listOf(pausedA.id), resumed) }
+    }
+
+    @Test
+    fun `holding a group selects just that group and keeps the focus on it`() = runAniComposeUiTest {
+        setPage()
+        onNodeWithText("Group A").assertIsFocused()
+        mainClock.autoAdvance = false
+        onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
+        mainClock.advanceTimeBy(LONG_CLICK_DURATION_MILLIS + 100)
+        // 松手落在此刻持焦的那一项上: 焦点被挪到右上角「选择所有」的话会把全部都选上
+        onRoot().performKeyPress(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithText(runBlocking { getString(Lang.cache_management_selected_count, groupA.entries.size) }).assertExists()
+        onNodeWithText("Group A").assertIsFocused()
+        onNodeWithContentDescription(text(Lang.cache_management_select_all)).assertIsNotFocused()
     }
 
     private companion object {

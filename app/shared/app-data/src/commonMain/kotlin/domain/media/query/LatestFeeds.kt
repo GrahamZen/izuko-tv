@@ -18,9 +18,11 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.UtcOffset
 import kotlinx.datetime.format.DateTimeComponents
 import kotlinx.datetime.toInstant
+import me.him188.ani.app.domain.foundation.DeviceBrowserUserAgentHolder
+import me.him188.ani.app.domain.foundation.overrideUserAgent
 import me.him188.ani.app.domain.rss.RssParser_parseTime
 import me.him188.ani.utils.ktor.ScopedHttpClient
 import kotlin.time.Duration
@@ -28,7 +30,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 各源的全站最新列表 ([QueryWhat.Latest]): 一个请求看到全站最近发布的资源 (源给出地址, 见 SiteWideFeedMediaSource).
- * 第一次拉给出全部标题, 之后只给新出的; 没变 (条件请求 304) 时什么都不给, 也不清掉已有的列表.
+ * 第一次拉给出全部条目, 之后只给新出的 (另给此刻列表上的全部条目); 没变 (条件请求 304) 时不给新的, 也不清掉已有的列表.
  * 标题怎么对上哪一部、隔多久拉, 是订阅规则的事, 不在这里.
  *
  * 只存内存: 进程重启后下一次拉算第一次, 多查几部而已.
@@ -38,7 +40,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class LatestFeeds(
     private val fetchPage: suspend (url: String, etag: String?, lastModified: String?) -> FeedPage,
 ) {
-    private class Snapshot(val titles: Set<String>, val coverage: Duration?, val etag: String?, val lastModified: String?)
+    private class Snapshot(val items: List<FeedTitle>, val coverage: Duration?, val etag: String?, val lastModified: String?)
 
     private val lock = Mutex()
     private val snapshots = HashMap<String, Snapshot>()
@@ -47,12 +49,13 @@ internal class LatestFeeds(
     suspend fun poll(sourceId: String, url: String): QueryResult.Feed = lock.withLock {
         val previous = snapshots[sourceId]
         val page = fetchPage(url, previous?.etag, previous?.lastModified)
-        val body = page.body ?: return QueryResult.Feed(emptyList(), previous?.coverage)
+        val body = page.body ?: return QueryResult.Feed(emptyList(), previous?.coverage, previous?.items.orEmpty())
         val items = SiteWideFeedParser.itemsOf(body)
         val coverage = SiteWideFeedParser.coverageOf(items)
-        val new = items.filter { previous == null || it.title !in previous.titles }
-        snapshots[sourceId] = Snapshot(items.mapTo(HashSet()) { it.title }, coverage, page.etag, page.lastModified)
-        QueryResult.Feed(new, coverage)
+        val seen = previous?.items?.mapTo(HashSet()) { it.title }.orEmpty()
+        val new = items.filter { it.title !in seen }
+        snapshots[sourceId] = Snapshot(items, coverage, page.etag, page.lastModified)
+        QueryResult.Feed(new, coverage, items)
     }
 }
 
@@ -64,10 +67,13 @@ private const val MAX_PAGE_CHARS = 2_000_000
 /**
  * 取一个页面, 带条件请求; 304 没变时 [FeedPage.body] 为 null, 其余错误抛异常.
  * 客户端开着 expectSuccess (应用里的都是, 见 HttpClientProvider): 非 2xx 都抛出来, 304 也在内.
+ * 用本机浏览器的 UA, 同搜索 (见 DefaultRssMediaSourceEngine): client 自带的老版本 Chromium 有的站一律回 403, 整个站会跟着冷却, 搜索也停了.
  */
 internal suspend fun ScopedHttpClient.fetchPageConditionally(url: String, etag: String?, lastModified: String?): FeedPage = try {
+    val userAgent = DeviceBrowserUserAgentHolder.current()
     use {
         val response = get(url) {
+            overrideUserAgent(userAgent)
             etag?.let { value -> header(HttpHeaders.IfNoneMatch, value) }
             lastModified?.let { value -> header(HttpHeaders.IfModifiedSince, value) }
         }
@@ -123,7 +129,7 @@ internal object SiteWideFeedParser {
 
     /**
      * RSS 的 RFC 1123 (`Sat, 31 Oct 2026 12:00:00 +0800`) 或 Atom 的 ISO 8601 (`2026-10-31T12:00:00.123+08:00`);
-     * ISO 8601 没写时区的 (有的站在 RSS 扩展字段里这么写) 算 UTC. 认不出为 null.
+     * ISO 8601 没写时区的 (蜜柑在 RSS 扩展字段里这么写) 是北京时间. 认不出为 null.
      */
     internal fun parseDateMillis(text: String): Long? {
         val trimmed = text.trim()
@@ -131,7 +137,7 @@ internal object SiteWideFeedParser {
         DateTimeComponents.Formats.ISO_DATE_TIME_OFFSET.parseOrNull(trimmed)?.let { components ->
             runCatching { components.toInstantUsingOffset() }.getOrNull()?.let { return it.toEpochMilliseconds() }
         }
-        return LocalDateTime.Formats.ISO.parseOrNull(trimmed)?.toInstant(TimeZone.UTC)?.toEpochMilliseconds()
+        return LocalDateTime.Formats.ISO.parseOrNull(trimmed)?.toInstant(UtcOffset(hours = 8))?.toEpochMilliseconds()
     }
 
     private val DATE_TAGS = listOf("pubDate", "published", "updated")

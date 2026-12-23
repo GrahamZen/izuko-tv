@@ -164,15 +164,10 @@ class TvNativeGridView(
         }
 
     /**
-     * hero 态只留聚焦那一张: 别的卡 (同一行的也算) 跟着 above 淡没, 聚焦那张横移到第一列 (与行进出 hero 态的上下平移是同一个动画, 合成一段斜着走);
-     * 左右按顺序翻、不带动画 (见 flipTo), 行缘接上一行行末 / 下一行行首 (末张按右、首张按左吞掉). 页面在这张卡右边、下面放自己的内容时开 (见 TvNativeWallExtension).
+     * 墙不动的 hero 态 (网格页换成一张海报, 见 TvNativeGridPageView.heroPosterTopPx): 网格自己不进 hero 态 (停位、平移都不换), 只把 hero 态的
+     * 上下键先交给 [TvNativeGridListener.onHeroVerticalKey] (焦点万一落在看不见的墙上时, 扩展接得到).
      */
-    var heroSingleCard: Boolean = false
-        set(value) {
-            if (field == value) return
-            field = value
-            cards.refreshDim(this)
-        }
+    var heroKeys: Boolean = false
 
     /** 对焦时留着不淡的那张 (长按的那张); -1 = 全部跟着 [pullFade] 淡. */
     var pullKeepIndex: Int = -1
@@ -185,13 +180,6 @@ class TvNativeGridView(
     /** hero 态整片平移 (px, 正 = 往下推). */
     private var shiftY = 0f
     private var shiftAnimator: ValueAnimator? = null
-
-    /** [heroSingleCard] 时聚焦那张横移到第一列的进度 (0..1) 与它要去的值: 跟整片平移在同一个动画里走 (见 [animateShift]). */
-    private var heroSlide = 0f
-    private var heroSlideTarget = 0f
-
-    /** 只留一张的 hero 态里翻向的那张 (焦点落上去时平移当场到位, 见 [flipTo]), -1 = 没有. */
-    private var flipTarget = -1
 
     init {
         clipChildren = false
@@ -208,10 +196,7 @@ class TvNativeGridView(
         layoutManager?.isItemPrefetchEnabled = true
         setSmoothScrollByBehavior(scroll)
         itemAnimator = null
-        cards.dimOf = { index, view ->
-            view.translationX = heroCardShiftX(index)
-            cardDim(index, view)
-        }
+        cards.dimOf = { index, view -> cardDim(index, view) }
         adapter = cards
         addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -301,6 +286,9 @@ class TvNativeGridView(
     var onTouchDragStart: (() -> Unit)? = null
 
     private val scrollSpeed = TvNativeScrollSpeed().also { addOnScrollListener(it) }
+
+    // 墙不动的 hero 态 ([heroKeys]) 里卡片墙淡没了, 手指点不着、拖不动 (点到藏着的卡会把 hero 换成那一部); 页面自己的左右滑照常 (在网格页上判)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = if (heroKeys) false else super.dispatchTouchEvent(ev)
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         // 网格还在滚时按下去先停住; 滑得慢时这一下交给卡片, 甩得快时只停住 (见 stopScrollOnTouchDown)
@@ -405,7 +393,6 @@ class TvNativeGridView(
         val before = findViewHolderForAdapterPosition(index)?.itemView?.top
         heroActive = active
         applyScrollStrategy()
-        heroSlideTarget = if (active) 1f else 0f
         applyAlignment()
         val target = if (active) heroShiftFor(index) else 0f
         if (animated && before != null && index >= 0) {
@@ -456,50 +443,34 @@ class TvNativeGridView(
 
     override fun requestChildFocus(child: View?, focused: View?) {
         super.requestChildFocus(child, focused)
-        // hero 态里换行: 平移跟着新行的停位走 (首行 / 末行滚不到 hero 线的那截), 与滚动同一档 spring; 只留一张时翻过去的那一下当场到位 (见 flipTo)
+        // hero 态里换行: 平移跟着新行的停位走 (首行 / 末行滚不到 hero 线的那截), 与滚动同一档 spring
         if (heroActive && child != null) {
             val index = getChildAdapterPosition(child)
-            val flipped = index >= 0 && index == flipTarget
-            if (flipped) flipTarget = -1
-            if (index >= 0) animateShift(heroShiftFor(index), TvScrollSpring.Step, animated = scroll.animated && !flipped)
+            if (index >= 0) animateShift(heroShiftFor(index), TvScrollSpring.Step, animated = scroll.animated)
         }
     }
 
-    /**
-     * 整片平移走到 [target], 聚焦那张的横移进度同时走到 [heroSlideTarget] (同一个动画: 进出 hero 态时上下与左右合成一段). 时长按两段里走得远的那段算.
-     */
+    /** 整片平移走到 [target]. */
     private fun animateShift(target: Float, pace: TvScrollSpring, animated: Boolean) {
         shiftAnimator?.cancel()
-        val slideTo = heroSlideTarget
-        if (!animated || abs(target - shiftY) < 0.5f && heroSlide == slideTo) {
+        if (!animated || abs(target - shiftY) < 0.5f) {
             shiftY = target
             translationY = target
-            heroSlide = slideTo
             cards.refreshDim(this)
             return
         }
         val from = shiftY
-        val slideFrom = heroSlide
-        val distance = maxOf(abs(target - from), abs(slideTo - slideFrom) * heroSlideDistancePx()).roundToInt()
-        val millis = tvSpringDurationMillis(pace, distance)
-        shiftAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        val millis = tvSpringDurationMillis(pace, abs(target - from).roundToInt())
+        shiftAnimator = ValueAnimator.ofFloat(from, target).apply {
             duration = millis.toLong()
             interpolator = tvSpringInterpolator(pace, millis)
             addUpdateListener {
-                val f = it.animatedValue as Float
-                shiftY = from + (target - from) * f
-                heroSlide = slideFrom + (slideTo - slideFrom) * f
+                shiftY = it.animatedValue as Float
                 translationY = shiftY
                 cards.refreshDim(this@TvNativeGridView)
             }
             start()
         }
-    }
-
-    /** 聚焦那张横移到第一列要走多远 (px); 没开 [heroSingleCard] 为 0. */
-    private fun heroSlideDistancePx(): Float {
-        if (!heroSingleCard || selectedPosition < 0) return 0f
-        return (selectedPosition % metrics.columns.coerceAtLeast(1)) * (style.cardWidthPx + style.columnSpacingPx).toFloat()
     }
 
     /**
@@ -674,7 +645,7 @@ class TvNativeGridView(
     /**
      * 方向键网格自己走, 不交给系统找焦点 (焦点搜索落到 Compose 那边时按整个宿主里的几何挑目标, 不可预测); 往哪走见 [tvWallGridKey]:
      * 首行按上交给 [TvNativeGridListener.onTopRowUp], 行缘按左 / 右交给 [TvNativeGridListener.onRowEdge]; hero 态里的上下先问
-     * [TvNativeGridListener.onHeroVerticalKey], 只留一张的 hero 态 ([heroSingleCard]) 左右按顺序翻. 返回是否吞掉这一下.
+     * [TvNativeGridListener.onHeroVerticalKey] (墙不动的 hero 态也问, 见 [heroKeys]). 返回是否吞掉这一下.
      */
     private fun navigate(code: Int, index: Int, repeatCount: Int): Boolean {
         // 焦点所在的卡正被换掉 (分页刷新途中): 这一下吞掉
@@ -686,14 +657,8 @@ class TvNativeGridView(
             else -> TvWallDirection.Right
         }
         val vertical = direction == TvWallDirection.Up || direction == TvWallDirection.Down
-        if (vertical && heroActive && listener?.onHeroVerticalKey(direction == TvWallDirection.Down) == true) return true
+        if (vertical && (heroActive || heroKeys) && listener?.onHeroVerticalKey(direction == TvWallDirection.Down) == true) return true
         if (!(if (vertical) verticalRepeat else horizontalRepeat).pass(repeatCount, SystemClock.uptimeMillis())) return true
-        if (!vertical && heroActive && heroSingleCard) {
-            // 只留一张的 hero 态: 按顺序翻 (行缘接上一行行末 / 下一行行首), 两头吞掉
-            val target = if (direction == TvWallDirection.Left) index - 1 else index + 1
-            if (target in 0 until cards.itemCount) flipTo(target)
-            return true
-        }
         return when (val key = tvWallGridKey(direction, index, cards.itemCount, metrics.columns)) {
             is TvWallGridKey.MoveTo -> {
                 moveFocusTo(key.index)
@@ -707,19 +672,16 @@ class TvNativeGridView(
     }
 
     /**
-     * 只留一张的 hero 态里翻到第 [target] 张, 不带动画 (这时屏上只有这一张, 换的就是它): 先把它按住成聚焦的样子、hero 态的聚光当场亮起
-     * (焦点落上去时画面不变, 见 [TvNativeCardAdapter.setFocusLookHeld]), 再不带动画地送焦与滚动 (跨行时停掉在走的滚动, 当场对到停位;
-     * 平移见 [requestChildFocus]). 旧那张同一刻就淡没, 它缩回去的动画看不见.
+     * 不带动画地选中第 [index] 张 (停掉在走的滚动, 当场对到停位); 网格里有焦点时焦点跟过去. 画面上看不见网格时换位置用
+     * (墙不动的 hero 态退出时, 墙还没淡回来就挪到翻到的那张).
      */
-    private fun flipTo(target: Int) {
-        cards.setFocusLookHeld(this, target)
-        (findViewHolderForAdapterPosition(target)?.itemView as? TvNativeCardView)?.cues?.setIdleFocused(true, animate = false)
-        flipTarget = target
+    fun jumpTo(index: Int) {
+        if (index !in 0 until cards.itemCount) return
         val animated = scroll.animated
         scroll.animated = false
         try {
             stopScroll()
-            focusItem(target)
+            if (hasFocus()) focusItem(index) else selectedPosition = index
         } finally {
             scroll.animated = animated
         }
@@ -740,18 +702,9 @@ class TvNativeGridView(
     }
 
     /**
-     * [heroSingleCard] 时聚焦那张的横移 (px): 按 [heroSlide] 从它那一列挪到第一列; 别的卡与关掉时为 0. 列距按卡宽加列间距算 (列数与卡宽本来就按放满算).
-     */
-    private fun heroCardShiftX(index: Int): Float {
-        if (!heroSingleCard || index < 0 || index != selectedPosition) return 0f
-        val column = index % metrics.columns.coerceAtLeast(1)
-        return -column * (style.cardWidthPx + style.columnSpacingPx) * heroSlide
-    }
-
-    /**
      * hero 态里一张卡的淡化: 进出途中聚焦行及以下不淡 (它们的终点在 hero 线上 / 线下, 途中却要从线上方经过, 按位置淡就是整行先暗一下再亮回来)、
      * 上面的整行跟 above 淡 (退场时它们随网格往下挪、从 hero 线上方经过, 按位置淡就在背景图还没淡完时先露出来);
-     * 停稳后按位置, 越过 hero 线 [TvNativeGridMetrics.fadeDistancePx] 内淡没. 开了 [heroSingleCard] 时只留聚焦那一张.
+     * 停稳后按位置, 越过 hero 线 [TvNativeGridMetrics.fadeDistancePx] 内淡没.
      *
      * [index] 由适配器给, 不从 [view] 反查: 绑定时新建的卡还没加进网格 (布局参数还是卡自己的), getChildAdapterPosition 会抛异常.
      */
@@ -759,7 +712,6 @@ class TvNativeGridView(
         val m = metrics
         val cols = m.columns.coerceAtLeast(1)
         val focused = selectedPosition
-        if (heroSingleCard) return if (index == focused) 1f else 0f
         return if (heroTransitioning && focused >= 0 && index >= 0) {
             if (index / cols >= focused / cols) 1f else 0f
         } else {

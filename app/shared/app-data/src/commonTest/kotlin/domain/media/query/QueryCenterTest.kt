@@ -159,7 +159,7 @@ class QueryCenterTest {
         val answer = async { fixture.center.answer(search(fetchedAfter = 30.seconds.inWholeMilliseconds)) }
         runCurrent()
         fixture.gate = null
-        gate.completeExceptionally(IOException("connection reset"))
+        gate.completeExceptionally(IllegalStateException("unparsable page"))
         advanceUntilIdle()
         // 前一次查不成, 不算这一次的
         val done = answer.await().done()
@@ -181,6 +181,37 @@ class QueryCenterTest {
         // 没人等了: 撤掉, 放开也不发
         assertEquals(QueryState.Idle, fixture.center.stateOf(search().key)!!.value)
         assertEquals(0, fixture.fetches)
+    }
+
+    @Test
+    fun `a query asked again while the one nobody waits for is stopping runs anew`() = runTest {
+        val fixture = QueryCenterFixture(this)
+        val gate = CompletableDeferred<Unit>()
+        fixture.gate = gate
+        val leaving = launch { fixture.center.answer(search()) }
+        runCurrent()
+        // 订阅的需要变了 (到点去查的同时在全站列表里看到了): 撤旧的、交新的挨着来, 旧的那一次还没停完
+        leaving.cancel()
+        val again = async { fixture.center.answer(search()) }
+        runCurrent()
+        gate.complete(Unit)
+        advanceTimeBy(1.minutes)
+        assertEquals(true, again.await().done().sent)
+        assertEquals(true, fixture.center.stateOf(search().key)!!.value.done().sent)
+    }
+
+    @Test
+    fun `a query withdrawn and submitted again at once runs anew`() = runTest {
+        val fixture = QueryCenterFixture(this)
+        val gate = CompletableDeferred<Unit>()
+        fixture.gate = gate
+        fixture.center.submit(search())
+        runCurrent()
+        fixture.center.withdraw(search().key)
+        val again = fixture.center.submit(search())
+        gate.complete(Unit)
+        advanceTimeBy(1.minutes)
+        assertEquals(true, again.value.done().sent)
     }
 
     @Test

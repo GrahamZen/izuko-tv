@@ -50,7 +50,7 @@ interface MediaSource {
 播放分享里的原文件（`CloudDriveService.resolveSharePlayback`）：协议有 `downloadFromShare` 时先不转存、直接取分享里视频与外挂字幕的直链，
 不占自己网盘的空间；网盘拒绝或没给出视频的直链时，转存到自己网盘的「Izuko 转存」文件夹再取（同一个文件只转存一次）。
 转存前先按网盘的剩余空间算：放不下时，这次用不到的副本全删掉也放不下就一个不删、报空间不够；放得下就从最早转存的删起，删到放得下为止，视频连同它的字幕一起删。
-转码播放要用自己网盘里的文件 id，一律转存。两种直链都带登录 Cookie，按账号档位并发分块取。
+转码播放要用自己网盘里的文件 id，一律转存；设成播原文件而这台设备放不了原文件的容器（iOS 上的 mkv 等）时也先试转码流，同样转存。两种直链都带登录 Cookie，按账号档位并发分块取。
 
 固定的分享合集（`DriveShareSearchEngine.searchFixedShares`）给每个分享列前几层文件夹建索引（存进 `DriveShareIndexStore`，应用重启后还在），
 按文件夹名对番名。各个分享分开找：哪个分享先有索引就先在里面找、读对上的文件夹并交出剧集，不等合集里别的分享列完（同时只列两个分享，
@@ -149,6 +149,9 @@ RSS 源配置的 `titleToLink`（`RssTitleToLink`）在解析出条目之后、�
 站点搜索结果的内存记忆（`SiteSearchMemory`）存原样的条目，同系列各季共用一份、各自按自己的名字认。资源的 `download` 是剧集页（`WebVideo`），
 播放时 `WebVideoDirectResolver.resolveDirectly` 执行播放段；取不到或要求嗅探时，先看这一集手上有没有不用嗅探的资源可换（`WebViewDeferral`，
 见 [MediaSelector](media-selector.md)），没有才由播放器按 `matchVideo` 用 WebView 打开剧集页。
+嗅探时页面发出的请求先照源的 `matchVideo` 认，认上了再核一次是不是视频（`VideoUrlCheck`，挂在 `SelectorMediaSourceEngine.matchWebVideo`，选择器源与规则源都经过它），不算的接着等下一个请求：
+路径（查询串、片段之前）的扩展名是 .js、.css、.html、.htm、.json 的一律不算，不管规则怎么写 —— 播放页常先加载名字里带 m3u8 的播放器脚本（如 `dyttm3u8.js`）再由它请求真的播放列表，
+只认「地址里有 m3u8」会停在脚本上；源用的是默认规则时，规则里的 mp4 / mkv / m3u8 还要是路径的扩展名（规则里 akamaized、bilivideo.com 两种照旧）。
 播放段最后一次请求回来的 JSON 里提示字段（`message` / `msg` / `error` 等）明确说要登录时（`RuleLoginRequired`）不开 WebView，
 这次解析直接失败、换下一个资源，数据源画像记一次开播失败。
 GET 请求被站点验证挡住时改由 `WebSessionManager` 加载，与 `SelectorMediaSource` 共用验证码会话。

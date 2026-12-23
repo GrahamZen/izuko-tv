@@ -32,13 +32,16 @@ import me.him188.ani.app.domain.media.cache.MediaCache
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.media.cache.engine.MediaStats
+import me.him188.ani.app.domain.media.cache.mediaCacheKey
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheStorage
 import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
+import me.him188.ani.datasources.api.CachedMedia
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.MediaCacheMetadata
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
+import me.him188.ani.datasources.api.topic.ResourceLocation
 
 class MediaDownloadManagerTest {
     private fun TestScope.manager(vararg storages: MediaCacheStorage): MediaDownloadManager =
@@ -61,6 +64,19 @@ class MediaDownloadManagerTest {
 
     private fun storage(key: MediaCacheEngineKey, supports: Boolean = true) =
         DownloadTestStorage(testDownloadEngine(key, supports))
+
+    // 验收 A172: 本机那一份不在种子目录也不在片库里 (网盘、在线源) 换不了文件, 只能删了再照新文件下; 本机没有的什么都不用动
+    @Test
+    fun `a copy kept outside the torrent storage and the library can only be deleted to change its file`() = runTest {
+        val elsewhere = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1)) }
+        val manager = manager(elsewhere)
+        val kept = testDownload(1).mediaCacheKey
+        assertEquals(EpisodeFileChainOutcome.NEEDS_DELETE, manager.changeEpisodeFiles(EpisodeFileChain(kept, "Show - 02.mkv", emptyList(), deleteLast = false)).outcome)
+        assertEquals(listOf(kept), elsewhere.listFlow.value.map { it.mediaCacheKey }, "什么都不动")
+        val absent = testDownload(2).mediaCacheKey
+        assertNull(manager.displacedCopyOf(absent, "Show - 02.mkv"))
+        assertEquals(EpisodeFileChainOutcome.DONE, manager.changeEpisodeFiles(EpisodeFileChain(absent, "Show - 02.mkv", emptyList(), deleteLast = false)).outcome)
+    }
 
     // downloads
 
@@ -102,6 +118,25 @@ class MediaDownloadManagerTest {
         assertEquals(listOf(testDownload(1).cacheId, testDownload(2).cacheId), downloads.map { it.id })
         assertSame(first, downloads[0].storage)
         assertSame(second, downloads[1].storage)
+    }
+
+    @Test
+    fun `two different downloads whose display ids collide are both listed and not found by that id`() = runTest {
+        // 资源 id 的哈希一样 ("Aa" 与 "BB"): 同一作品同一集的两份不同的下载算出同一个展示 id
+        fun colliding(mediaId: String) = DownloadTestCache(
+            CachedMedia(TestMediaList.first().copy(mediaId = mediaId), "test-storage", ResourceLocation.LocalFile("/$mediaId")),
+            testMetadata(1, 1),
+        )
+        val a = colliding("media-Aa")
+        val b = colliding("media-BB")
+        assertEquals(a.cacheId, b.cacheId)
+        val storage = DownloadTestStorage().apply { listFlow.value = listOf(a, b) }
+        val manager = manager(storage)
+        runCurrent()
+
+        assertEquals(listOf(a, b), manager.downloads.value.map { it.cache })
+        // 认不清是哪一份: 按这个 id 不动任何一份
+        assertNull(manager.findDownload(a.cacheId))
     }
 
     @Test
@@ -183,6 +218,47 @@ class MediaDownloadManagerTest {
         val other = testDownload(2)
         target.create = { _, _, _ -> other }
         assertSame(other, manager.createDownload(other.origin, testMetadata(2), episodeMetadata, target))
+    }
+
+    // 按种子认: 选了另一个站列出的同一个种子 (编号不同), 本机已有的那一份就是它, 不另建、不从头下
+    @Test
+    fun `createDownload returns the copy of the same torrent another site listed`() = runTest {
+        val hash = "0123456789abcdef0123456789abcdef01234567"
+        val listed = TestMediaList.first().copy(mediaId = "dmhy.7", download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:$hash&dn=a"))
+        val existing = DownloadTestCache(CachedMedia(listed, "test-storage", ResourceLocation.LocalFile("/download-7")), testMetadata(1))
+        val holder = storage(MediaCacheEngineKey.Anitorrent).apply {
+            listFlow.value = listOf(existing)
+            create = { media, _, _ -> listFlow.value.single { it.origin.mediaId == media.mediaId } }
+        }
+        val target = storage(MediaCacheEngineKey.WebM3u).apply { create = { _, _, _ -> error("must not create") } }
+        val manager = manager(holder, target)
+        runCurrent()
+
+        val other = TestMediaList.first().copy(mediaId = "nyaa.7", download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:${hash.uppercase()}&tr=b"))
+        val episodeMetadata = EpisodeMetadata("Episode 1", EpisodeSort(1), EpisodeSort(1))
+        assertSame(existing, manager.createDownload(other, testMetadata(1), episodeMetadata, target))
+        assertEquals(listOf(existing), holder.listFlow.value)
+    }
+
+    // 验收 A181 (外部审查 #44): 指定了种子里文件的, 本机同一个种子那一份认不出是不是这个文件 (或是别的文件): 不当它, 照常另建
+    @Test
+    fun `createDownload with a designated file does not return a copy of the same torrent whose file differs`() = runTest {
+        val hash = "0123456789abcdef0123456789abcdef01234567"
+        val listed = TestMediaList.first().copy(mediaId = "dmhy.7", download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:$hash&dn=a"))
+        val existing = DownloadTestCache(CachedMedia(listed, "test-storage", ResourceLocation.LocalFile("/download-7")), testMetadata(1))
+        val holder = storage(MediaCacheEngineKey.Anitorrent).apply {
+            listFlow.value = listOf(existing)
+            create = { media, _, _ -> listFlow.value.single { it.origin.mediaId == media.mediaId } }
+        }
+        val created = testDownload(9)
+        val target = storage(MediaCacheEngineKey.WebM3u).apply { create = { _, _, _ -> created } }
+        val manager = manager(holder, target)
+        runCurrent()
+
+        val other = TestMediaList.first().copy(mediaId = "nyaa.7", download = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:$hash&tr=b"))
+        val pinned = EpisodeMetadata("Episode 1", EpisodeSort(1), EpisodeSort(1), fileInTorrent = "Show - 01 (tc).mkv")
+        assertSame(created, manager.createDownload(other, testMetadata(1), pinned, target))
+        assertEquals(listOf(existing), holder.listFlow.value)
     }
 
     @Test
@@ -501,5 +577,49 @@ class MediaDownloadManagerTest {
         assertTrue(manager.deleteDownload(cache))
         assertEquals<List<MediaCache>>(listOf(cache), deleted)
         assertEquals(emptyList(), storage.listFlow.value)
+    }
+
+    @Test
+    fun `deleting a download also deletes the copy another storage holds for the same episode`() = runTest {
+        // 片库认下了一份、原缓存还没删: 同一集两边各有一条, 列表里只有一行
+        val downloads = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1), testDownload(2)) }
+        val library = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1), testDownload(3)) }
+        val manager = manager(downloads, library)
+        runCurrent()
+        val download = assertNotNull(manager.findDownload(testDownload(1).cacheId))
+        assertSame(downloads, download.storage)
+
+        assertTrue(manager.delete(download))
+        runCurrent()
+        assertEquals(listOf(testDownload(2).cacheId), downloads.listFlow.value.map { it.cacheId })
+        assertEquals(listOf(testDownload(3).cacheId), library.listFlow.value.map { it.cacheId })
+        assertNull(manager.findDownload(testDownload(1).cacheId), "the copy in the other storage is listed in its place")
+    }
+
+    @Test
+    fun `deleteDownload deletes every copy of a cache that is not listed yet`() = runTest {
+        val first = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1)) }
+        val second = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1)) }
+        val manager = manager(first, second)
+
+        assertTrue(manager.deleteDownload(testDownload(1)))
+        assertEquals(emptyList(), first.listFlow.value)
+        assertEquals(emptyList(), second.listFlow.value)
+    }
+
+    @Test
+    fun `deleting a download leaves storages without a copy alone`() = runTest {
+        val downloads = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(1)) }
+        // BT 存储删除要拿它的锁: 没有这一集时不该去删
+        val other = DownloadTestStorage().apply { listFlow.value = listOf(testDownload(2)) }
+        val unrelated = object : MediaCacheStorage by other {
+            override suspend fun deleteFirst(predicate: (MediaCache) -> Boolean): Boolean = error("deleted in a storage without the record")
+        }
+        val manager = manager(downloads, unrelated)
+        runCurrent()
+
+        assertTrue(manager.delete(assertNotNull(manager.findDownload(testDownload(1).cacheId))))
+        assertEquals(emptyList(), downloads.listFlow.value)
+        assertEquals(listOf(testDownload(2).cacheId), other.listFlow.value.map { it.cacheId })
     }
 }

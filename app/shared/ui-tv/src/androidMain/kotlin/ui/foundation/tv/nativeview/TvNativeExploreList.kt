@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.foundation.tv.nativeview
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.PointF
 import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
@@ -21,6 +22,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.github.panpf.sketch.Sketch
 import me.him188.ani.app.ui.foundation.focus.TvScrollSpring
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /*
  * 探索页海报墙: 顶上是热门轮播; 焦点一进卡片区, 整页往上滚, 第一行也停在屏幕正中, 轮播跟着上移、
@@ -49,11 +52,14 @@ internal fun tvNativeReplacementRow(oldItems: List<TvNativeExploreItem>, newItem
     return (below + above).firstOrNull { it is TvNativeExploreItem.Row && it.key in remaining }?.key
 }
 
-/** 纵向列表每一项的高度 (px): 行 = 海报 + 两行番名 + 行距, 组标题定高, hero 占位 = 轮播态下卡片区顶线到首组标题的距离. */
+/**
+ * 纵向列表每一项的高度 (px): 行 = 海报 + 两行番名 + 行距 (横版行是 [TvNativeExploreMetrics.wideRowPx], 横版卡比竖海报矮), 组标题定高,
+ * hero 占位 = 轮播态下卡片区顶线到首组标题的距离.
+ */
 internal fun TvNativeExploreMetrics.heightOf(item: TvNativeExploreItem): Int = when (item) {
     is TvNativeExploreItem.Spacer -> spacerPx
     is TvNativeExploreItem.Header -> headerPx
-    is TvNativeExploreItem.Row -> rowPx
+    is TvNativeExploreItem.Row -> if (item.wide && wideRowPx > 0) wideRowPx else rowPx
 }
 
 /** 第 [index] 项的顶离列表内容顶多远 (px). */
@@ -72,7 +78,7 @@ internal fun TvNativeExploreMetrics.itemTop(items: List<TvNativeExploreItem>, in
  * 各条路径算出来的都是同一个位置, 不会先被拉到别处再滚回来.
  */
 internal fun TvNativeExploreMetrics.centeredScroll(items: List<TvNativeExploreItem>, index: Int): Int {
-    val rowHeight = rowPx - rowGapPx
+    val rowHeight = (items.getOrNull(index)?.let(::heightOf) ?: rowPx) - rowGapPx
     val centered = itemTop(items, index) + rowHeight / 2 - viewportPx / 2
     return centered.coerceAtMost(wallEndScroll(items)).coerceAtLeast(0)
 }
@@ -89,7 +95,7 @@ internal fun TvNativeExploreMetrics.heroScroll(items: List<TvNativeExploreItem>,
     (itemTop(items, index) - headerPx - heroHeaderTopPx).coerceAtLeast(0)
 
 /**
- * hero 态聚焦第 [index] 行时滚不到 hero 线的那截 (px, ≥ 0): 列表上面没有顶部区域的占位 (追番页「追更」) 时开头几行停在顶也还在 hero 线之上,
+ * hero 态聚焦第 [index] 行时滚不到 hero 线的那截 (px, ≥ 0): 列表上面没有顶部区域的占位时开头几行停在顶也还在 hero 线之上,
  * 由列表整片往下推这么多补上. 有轮播占位的探索页恒 0.
  */
 internal fun TvNativeExploreMetrics.heroShortfall(items: List<TvNativeExploreItem>, index: Int): Int =
@@ -127,7 +133,14 @@ class TvNativeExploreList(
     var metrics: TvNativeExploreMetrics = metrics
         private set
 
+    /** 横版行 ([TvNativeExploreItem.Row.wide]) 的卡片样式 (同 [style] 一样高、按 16:9 加宽); null = 横版行照竖海报画. 见 [update]. */
+    var wideStyle: TvNativeWallStyle? = null
+        private set
+
     private val cardPool = RecycledViewPool().apply { setMaxRecycledViews(TV_NATIVE_CARD_VIEW_TYPE, TV_NATIVE_EXPLORE_CARD_POOL) }
+
+    /** 横版行的卡另放一个池: 卡片视图的尺寸建的时候就定了, 不能和竖的混着复用 */
+    private val wideCardPool = RecycledViewPool().apply { setMaxRecycledViews(TV_NATIVE_CARD_VIEW_TYPE, TV_NATIVE_EXPLORE_WIDE_CARD_POOL) }
     private val lm = ListLayoutManager(context)
     val scroll = TvNativeSpringScroll()
 
@@ -137,22 +150,10 @@ class TvNativeExploreList(
     /** 各行记住的行首 (回收重绑时恢复横向位置), 按行键. */
     val rowLeftIndex = HashMap<String, Int>()
 
-    /**
-     * 手指拖完停在两张卡之间的行 (见 TvNativeStripView.restingOffsetPx): 记下时的行首与那张往右露出多少. 回收重绑时行首还是那一张才按它摆回
-     * 原处; 焦点挪动换了行首 ([rowLeftIndex] 被改成别的) 就不算了, 那时行贴齐卡片列.
-     */
-    private val rowRestingOffset = HashMap<String, TvNativeRowRestingOffset>()
-
-    /** 记下 [row] 此刻的行首 (连同手指拖完时露出的那截). */
+    /** 记下 [row] 此刻的行首. */
     private fun rememberRowPlace(key: String, row: TvNativeRowView) {
-        val left = row.leftIndex()
-        rowLeftIndex[key] = left
-        val offset = row.restingOffsetPx()
-        if (offset > 0) rowRestingOffset[key] = TvNativeRowRestingOffset(left, offset) else rowRestingOffset.remove(key)
+        rowLeftIndex[key] = row.leftIndex()
     }
-
-    /** 行首是第 [left] 张时 [key] 那一行往右露出多少 (见 [rowRestingOffset]). */
-    private fun restingOffsetOf(key: String, left: Int): Int = rowRestingOffset[key]?.takeIf { it.leftIndex == left }?.offsetPx ?: 0
 
     /**
      * 屏上各行此刻的行首写进 [rowLeftIndex]: 手指拖过的行不经焦点挪动, 平时只在回收 / 换绑时记. 按触屏的规矩走时 ([freeTouchScroll])
@@ -192,9 +193,25 @@ class TvNativeExploreList(
     private val scrollSpeed = TvNativeScrollSpeed().also { addOnScrollListener(it) }
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) pullAtDown = touchPullPx
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            pullAtDown = touchPullPx
+            downOnRow = if (TvNativeTouchScroll.enabled && findChildViewUnder(e.x, e.y) is TvNativeRowView) PointF(e.rawX, e.rawY) else null
+        }
         val caught = freeTouchScroll && stopScrollOnTouchDown(e, scrollSpeed)
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && scrollState != SCROLL_STATE_DRAGGING && sidewaysOnRow(e)) return false
         return inDragFrame(e) { super.onInterceptTouchEvent(it) } || caught
+    }
+
+    /** 这一下按在横滑行上时按下点 (屏幕坐标), 否则 null (见 [sidewaysOnRow]). */
+    private var downOnRow: PointF? = null
+
+    /**
+     * 按在横滑行上、手指横着挪得不比竖着少: 这一下留给那一行 (行过触摸阈值时自己拦住外面, 见 TvNativeTouchScroll 的方向锁), 本列表不接 ——
+     * 一个移动事件里横竖都过了触摸阈值时, 本列表先看到、照 RecyclerView 的判法 (竖着过了阈值就接) 会抢在那一行之前.
+     */
+    private fun sidewaysOnRow(e: MotionEvent): Boolean {
+        val from = downOnRow ?: return false
+        return abs(e.rawX - from.x) >= abs(e.rawY - from.y)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -250,6 +267,9 @@ class TvNativeExploreList(
 
     /** 顶上拉开着 (停靠位或半路) 就弹回去. */
     fun collapseTouchDetent() = touchScroll.collapseStart()
+
+    /** 当场停到顶上的停靠位 (大图状态), 不弹; 此刻没有停靠位就不动. */
+    fun restOnTouchDetent() = touchScroll.restOnStartDetent()
 
     /**
      * 按触屏的规矩走 (平板, 见 TvNativeRowWallView.touchMode): 手指拖完照惯性甩, 停在哪是哪; 手指拖 / 甩最远到卡片墙的末端 ([wallEndScroll]),
@@ -393,10 +413,11 @@ class TvNativeExploreList(
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onItemsMoved?.invoke() }
     }
 
-    fun update(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics) {
-        val styleChanged = this.style != style
+    fun update(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics, wideStyle: TvNativeWallStyle? = this.wideStyle) {
+        val styleChanged = this.style != style || this.wideStyle != wideStyle
         val metricsChanged = this.metrics != metrics
         this.style = style
+        this.wideStyle = wideStyle
         this.metrics = metrics
         if (metricsChanged) applyMetrics()
         if (styleChanged || metricsChanged) adapterImpl.notifyDataSetChanged()
@@ -411,7 +432,9 @@ class TvNativeExploreList(
 
     fun submit(items: List<TvNativeExploreItem>) {
         if (items == this.items) return
-        val keysChanged = items.size != this.items.size || items.indices.any { items[it].key != this.items[it].key }
+        // 同一行键换了横竖 (设置里换了「继续观看」): 行视图的样式建的时候就定了, 按结构变了整体刷新, 换一种视图
+        val keysChanged = items.size != this.items.size ||
+            items.indices.any { items[it].key != this.items[it].key || isWide(items[it]) != isWide(this.items[it]) }
         this.items = items
         if (keysChanged) {
             adapterImpl.notifyDataSetChanged()
@@ -427,6 +450,49 @@ class TvNativeExploreList(
     /** 行键 → 下标. */
     fun indexOfKey(key: String): Int = items.indexOfFirst { it.key == key }
 
+    /** 这一项是横版行 (给了横版样式时才算). */
+    private fun isWide(item: TvNativeExploreItem): Boolean = item is TvNativeExploreItem.Row && item.wide && wideStyle != null
+
+    /** [rowKey] 那一行不进 hero 态、按确定直接交给页面 (横版行, 见 [TvNativeExploreItem.Row.wide]). */
+    fun isDirect(rowKey: String): Boolean = items.firstOrNull { it.key == rowKey }?.let(::isWide) == true
+
+    /** [rowKey] 那一行的卡片样式: 横版行是 [wideStyle], 其余 (连同找不到的) 是 [style]. */
+    fun styleOfRow(rowKey: String): TvNativeWallStyle {
+        val item = items.firstOrNull { it.key == rowKey } ?: return style
+        return if (isWide(item)) wideStyle ?: style else style
+    }
+
+    /** [rowKey] 那一行屏上完整放得下几张 (见 [columnsOf]); 找不到这一行时照竖海报. 按需挪的行首、聚焦卡在屏上第几列都按它算. */
+    fun columnsOfRow(rowKey: String): Int {
+        val item = items.firstOrNull { it.key == rowKey } as? TvNativeExploreItem.Row ?: return metrics.columns.coerceAtLeast(1)
+        return columnsOf(item)
+    }
+
+    /** [item] 那一行屏上完整放得下几张: 竖海报照几何给的列数, 横版按它的卡宽算. */
+    private fun columnsOf(item: TvNativeExploreItem.Row): Int {
+        val wide = wideStyle?.takeIf { isWide(item) } ?: return metrics.columns.coerceAtLeast(1)
+        return wideColumns(wide)
+    }
+
+    private fun wideColumns(wide: TvNativeWallStyle): Int {
+        val m = metrics
+        // 页面给了就照它: 卡宽按它铺满一排, 各项分别取整可能多出一两像素, 现算会少算一张
+        if (m.wideColumns > 0) return m.wideColumns
+        val step = wide.cardWidthPx + wide.columnSpacingPx
+        return ((m.pageWidthPx + m.bleedLeftPx - m.rowStartPx - m.endPadPx + wide.columnSpacingPx) / step).coerceAtLeast(1)
+    }
+
+    /**
+     * 横版行的行尾留白: 行宽 − 行首 − 屏上完整放得下的那几张横版卡. 按需挪的行 (见 [TvNativeStripView]) 走到伸进行尾留白的那张时把它挪到留白线上,
+     * 留白这么取才恰好整行挪一格、停下时卡片贴在行首停靠线上. 横版卡宽按铺满整排定 (见 [TvNativeExploreMetrics.wideColumns]) 时它就是右边距
+     * (差取整的一两像素); 排不满时多出来的那一截算进留白.
+     */
+    private fun wideEndPx(wide: TvNativeWallStyle): Int {
+        val m = metrics
+        val cardsPx = wideColumns(wide) * (wide.cardWidthPx + wide.columnSpacingPx) - wide.columnSpacingPx
+        return (m.pageWidthPx + m.bleedLeftPx - m.rowStartPx - cardsPx).coerceAtLeast(0)
+    }
+
     /** 此刻滚过了多少像素 (各项定高, 由第一个排出来的项推出). */
     fun scrolledPx(): Int {
         for (i in 0 until childCount) {
@@ -436,6 +502,20 @@ class TvNativeExploreList(
             return metrics.itemTop(items, pos) - (child.top - paddingTop)
         }
         return 0
+    }
+
+    /** 此刻的停位换算到另一套尺寸 [target] 里: 最上面看得见的那一项不变, 露出的比例也不变. 还没排版时为 null. */
+    fun scrolledPxIn(target: TvNativeExploreMetrics): Int? {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val pos = getChildAdapterPosition(child)
+            // 屏幕上面多排着一屏 (见 ListLayoutManager), 跳过
+            if (pos == NO_POSITION || pos >= items.size || child.bottom <= paddingTop) continue
+            val item = items[pos]
+            val passed = (paddingTop - child.top).coerceAtLeast(0).toFloat() / metrics.heightOf(item).coerceAtLeast(1)
+            return target.itemTop(items, pos) + (passed * target.heightOf(item)).roundToInt()
+        }
+        return null
     }
 
     /** 已排出来的第 [index] 项. */
@@ -527,10 +607,10 @@ class TvNativeExploreList(
 
         override fun getItemId(position: Int): Long = items[position].key.hashCode().toLong()
 
-        override fun getItemViewType(position: Int): Int = when (items[position]) {
+        override fun getItemViewType(position: Int): Int = when (val item = items[position]) {
             is TvNativeExploreItem.Spacer -> TYPE_SPACER
             is TvNativeExploreItem.Header -> TYPE_HEADER
-            is TvNativeExploreItem.Row -> TYPE_ROW
+            is TvNativeExploreItem.Row -> if (isWide(item)) TYPE_WIDE_ROW else TYPE_ROW
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -544,20 +624,23 @@ class TvNativeExploreList(
                     isFocusable = false
                 }
 
-                else -> TvNativeRowView(
-                    parent.context, style, sketch, cardPool,
-                    startPx = m.rowStartPx, endPx = m.endPadPx, bottomPx = m.rowGapPx,
-                    fadeDistancePx = m.fadeDistancePx,
-                    anchored = fixedAnchor,
-                ).also { row ->
-                    row.tapStopsScroll = { freeTouchScroll }
-                    row.addOnScrollListener(
-                        object : OnScrollListener() {
-                            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                                if (newState == SCROLL_STATE_DRAGGING) onRowDragStart?.invoke()
-                            }
-                        },
-                    )
+                else -> {
+                    val wide = if (viewType == TYPE_WIDE_ROW) wideStyle else null
+                    TvNativeRowView(
+                        parent.context, wide ?: style, sketch, if (wide != null) wideCardPool else cardPool,
+                        startPx = m.rowStartPx, endPx = wide?.let(::wideEndPx) ?: m.endPadPx, bottomPx = m.rowGapPx,
+                        fadeDistancePx = m.fadeDistancePx,
+                        anchored = fixedAnchor,
+                    ).also { row ->
+                        row.tapStopsScroll = { freeTouchScroll }
+                        row.addOnScrollListener(
+                            object : OnScrollListener() {
+                                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                                    if (newState == SCROLL_STATE_DRAGGING) onRowDragStart?.invoke()
+                                }
+                            },
+                        )
+                    }
                 }
             }
             return object : ViewHolder(view) {}
@@ -596,9 +679,9 @@ class TvNativeExploreList(
                     applyHeldFocus(row)
                     row.cards.listener = cardListener?.invoke(item.key)
                     row.cards.onBind = { index -> onBindCard?.invoke(item.key, index) }
+                    val columns = columnsOf(item)
                     if (previousKey != item.key) {
-                        val left = rowLeftIndex[item.key] ?: 0
-                        row.bind(item.cards, { it.toLong() }, left, m.columns, leftOffsetPx = restingOffsetOf(item.key, left))
+                        row.bind(item.cards, { it.toLong() }, rowLeftIndex[item.key] ?: 0, columns)
                     } else if (row.cards.items != item.cards) {
                         if (item.cards.size >= row.cards.items.size - TV_NATIVE_CARDS_TAIL_SLACK) {
                             // 末尾接上新卡顶掉占位、个别几张换了一部 (续作换成最早一季): 行的位置与持焦的卡不动,
@@ -607,10 +690,7 @@ class TvNativeExploreList(
                         } else {
                             // 同一行换内容 (推荐重算落库): 适配器整体刷新后 leanback 从第 0 张重新排起, 行首与选中的
                             // 那张照原样放回 —— 不然走到行后面时换内容, 行滚回开头, 持焦的卡被甩出屏, 要再按一下方向键才回来
-                            row.bind(
-                                item.cards, { it.toLong() }, row.leftIndex(), m.columns,
-                                focusIndex = row.selectedPosition, leftOffsetPx = row.restingOffsetPx(),
-                            )
+                            row.bind(item.cards, { it.toLong() }, row.leftIndex(), columns, focusIndex = row.selectedPosition)
                         }
                     }
                 }
@@ -641,6 +721,7 @@ class TvNativeExploreList(
         const val TYPE_SPACER = 0
         const val TYPE_HEADER = 1
         const val TYPE_ROW = 2
+        const val TYPE_WIDE_ROW = 3
     }
 }
 
@@ -701,5 +782,5 @@ internal class TvNativeExploreHeaderView(context: Context) : TvNativeTextView(co
 /** 探索页各行共用的卡片回收池容量: 屏上约三行、每行放得下的张数加露一截的那张, 外加预取的一行. */
 private const val TV_NATIVE_EXPLORE_CARD_POOL = 40
 
-/** 手指拖完停在两张卡之间的那一行: 行首是第 [leftIndex] 张、往右露出 [offsetPx] (见 TvNativeExploreList.rowRestingOffset). */
-private class TvNativeRowRestingOffset(val leftIndex: Int, val offsetPx: Int)
+/** 横版卡的回收池: 只有继续观看一行, 一屏三四张加两边预排的 */
+private const val TV_NATIVE_EXPLORE_WIDE_CARD_POOL = 12

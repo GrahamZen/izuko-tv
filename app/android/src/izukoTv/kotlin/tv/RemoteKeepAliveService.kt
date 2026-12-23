@@ -21,6 +21,8 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import me.him188.ani.R
+import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
 import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -50,25 +52,34 @@ class RemoteKeepAliveService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        running = true
         // 被回收后由系统重启进来的: 没有界面, 把 Web 控制台的监听起起来 (界面在时这是空操作)
         TvRemoteControl.keepAliveService = { on -> set(applicationContext, on) }
         TvRemoteControl.ensureStarted(applicationContext)
+        installTorrentServiceRevive(applicationContext)
         logger.info { "Remote keep-alive foreground service running" }
         return START_STICKY
     }
 
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
+    }
+
     private fun buildNotification(): Notification {
-        val name = getString(me.him188.ani.R.string.service_remote_keep_alive_name)
+        // 平板模式下这个开关叫「后台运行」(设置里也有), 通知照它说; 电视上是网页设置的「后台保持连接」
+        val tablet = TvInterfaceModeGate.isTabletMode(this)
+        val name = getString(if (tablet) R.string.service_tablet_background_running_name else R.string.service_remote_keep_alive_name)
+        val text = getString(if (tablet) R.string.service_tablet_background_running_text else R.string.service_remote_keep_alive_text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_MIN))
-            }
+            // 每次都建: 渠道已在时只改名字 (换了界面模式、换了应用语言)
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_MIN))
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(me.him188.ani.R.mipmap.ic_launcher)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(name)
-            .setContentText(getString(me.him188.ani.R.string.service_remote_keep_alive_text))
+            .setContentText(text)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
@@ -78,6 +89,26 @@ class RemoteKeepAliveService : Service() {
         private val logger = logger<RemoteKeepAliveService>()
         private const val CHANNEL_ID = "remote_keep_alive"
         private const val NOTIFICATION_ID = 41893
+
+        /** 这个进程里常驻服务在跑 (已经是前台服务): 这时应用不算在后台, 能用 `startService` 起别的服务 (见 [AndroidTorrentServiceRevive]) */
+        @Volatile
+        var running: Boolean = false
+            private set
+
+        /**
+         * 订阅的唤醒闹钟叫起应用时补起常驻服务 (见 [SubscriptionWakeReceiver]): 先用 `startService` (没有「10 秒内要变成前台服务」的死线,
+         * 冷启动慢的包也不会被系统杀掉), 系统不让 (应用算在后台) 再用 `startForegroundService`.
+         */
+        fun wake(context: Context) {
+            val intent = Intent(context, RemoteKeepAliveService::class.java)
+            try {
+                context.startService(intent)
+            } catch (e: IllegalStateException) {
+                logger.info { "Remote keep-alive: startService refused in the background ($e), starting as a foreground service" }
+                runCatching { ContextCompat.startForegroundService(context, intent) }
+                    .onFailure { logger.warn(it) { "Failed to start remote keep-alive service on wake" } }
+            }
+        }
 
         /** 起 / 停常驻服务 (TvRemoteControl.keepAliveService 调); Android 12 起只在 Ani 在前台时起. */
         fun set(context: Context, on: Boolean) {

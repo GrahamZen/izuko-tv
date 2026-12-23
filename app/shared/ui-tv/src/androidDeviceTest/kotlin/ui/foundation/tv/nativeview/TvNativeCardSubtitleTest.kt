@@ -68,6 +68,8 @@ class TvNativeCardSubtitleTest {
             assertEquals(1, line.lineCount, "只排一行")
             assertTrue(line.layout.getEllipsisCount(0) > 0, "放不下的截断加省略号")
             assertEquals(TextUtils.TruncateAt.END, line.ellipsize)
+            val block = line.parent as View
+            assertTrue(line.bottom <= block.height, "整行在番名块里: 行底 ${line.bottom}, 块高 ${block.height}")
             val short = subtitleOf(1)
             assertEquals(1, short.lineCount)
             assertEquals(0, short.layout.getEllipsisCount(0), "放得下的不截")

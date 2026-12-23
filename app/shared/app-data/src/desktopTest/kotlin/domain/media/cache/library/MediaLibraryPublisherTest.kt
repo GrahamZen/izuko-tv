@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.media.cache.library
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest as runCoroutineTest
+import me.him188.ani.app.data.persistent.DataStoreJson
 import me.him188.ani.app.data.persistent.MemoryDataStore
 import me.him188.ani.app.domain.media.cache.LocalFileMediaCache
 import me.him188.ani.app.domain.media.cache.MediaCache
@@ -20,6 +21,7 @@ import me.him188.ani.app.domain.media.cache.TestMediaCache
 import me.him188.ani.app.domain.media.cache.location.MediaCacheLocation
 import me.him188.ani.app.domain.media.cache.location.TestMediaCacheLocations
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheSave
+import me.him188.ani.app.domain.media.cache.storage.MediaCacheStorage
 import me.him188.ani.app.domain.media.download.DownloadSpaceGuard
 import me.him188.ani.app.domain.media.download.DownloadTestStorage
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
@@ -44,6 +46,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -91,14 +95,36 @@ class MediaLibraryPublisherTest {
         parentCoroutineContext = backgroundScope.coroutineContext,
     ).also { libraries += it }
 
-    private fun publisher(library: LibraryMediaCacheStorage) = MediaLibraryPublisher(
+    /** 每次问「在不在播」时调用: 第一次在复制之前, 第二次在片库收下之后、删原缓存之前 */
+    private var onPlayingCheck: () -> Unit = {}
+
+    /** 看剩余空间时调用, 紧接着就开始复制 */
+    private var beforeCopy: () -> Unit = {}
+
+    private fun publisher(
+        library: LibraryMediaCacheStorage,
+        pathInTorrentOf: suspend (MediaCacheStorage, MediaCache) -> String? = ::recordedPathInTorrent,
+    ) = MediaLibraryPublisher(
         library = library,
         storages = { listOf(downloads, library) },
         locations = locations,
-        isPlayingSubject = { it == playing },
+        isPlayingSubject = {
+            onPlayingCheck()
+            it == playing
+        },
         isMoving = { false },
-        freeBytes = { free },
+        freeBytes = {
+            beforeCopy()
+            free
+        },
+        pathInTorrentOf = pathInTorrentOf,
     )
+
+    /** 用户从下载列表删掉 [cache] */
+    private fun userDeletes(cache: MediaCache) {
+        downloads.listFlow.value -= cache
+        deleted += cache
+    }
 
     /** 下载那边一份缓存, 文件在内部存储的缓存目录里 */
     private fun completedCache(
@@ -148,6 +174,67 @@ class MediaLibraryPublisherTest {
         assertEquals(cache.cacheId, published.cacheId, "the library keeps the cache id")
         assertEquals("dmhy.11", readLibrarySidecar(video.toKtPath().inSystem)?.origin?.mediaId)
         assertEquals(listOf(LibraryEngineKey), datastore.data.first().map { it.engine })
+    }
+
+    // 用户定「记下原路径」: 合集里简繁两个文件常常一样大, 片库那份只照大小认不出是哪个文件
+    @Test
+    fun `a copy published from a torrent records its path in the torrent`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache()
+        val path = "Show [01~06]/Show [02][JPN_CHS].mp4"
+
+        assertEquals(1, publisher(library, pathInTorrentOf = { _, _ -> path }).publishCompleted().published)
+
+        val video = File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").toKtPath().inSystem
+        assertEquals(path, readLibrarySidecarFile(video)?.pathInTorrent)
+        assertEquals(path, library.entries.single().pathInTorrent)
+        assertEquals(path, MediaDownloadManager(listOf(library), backgroundScope).libraryPathInTorrentOf("dmhy.11", "11"))
+        // 片库重扫 (换了索引文件) 照说明文件记回来
+        File(dir, "index.json").delete()
+        val rescanned = createLibrary()
+        rescanned.restorePersistedCaches()
+        assertEquals(path, rescanned.entries.single().pathInTorrent)
+    }
+
+    @Test
+    fun `a copy not from a torrent records no path`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache()
+
+        assertEquals(1, publisher(library).publishCompleted().published)
+
+        val video = File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").toKtPath().inSystem
+        assertNull(readLibrarySidecarFile(video)?.pathInTorrent)
+        assertNull(library.entries.single().pathInTorrent)
+        assertNull(MediaDownloadManager(listOf(library), backgroundScope).libraryPathInTorrentOf("dmhy.11", "11"))
+    }
+
+    @Test
+    fun `a sidecar with the path still reads as a plain save and one without reads with no path`() {
+        val video = File(dir, "番 - 01 [bgmep-11].mkv").apply { writeBytes(ByteArray(8)) }.toKtPath().inSystem
+        // 建的时刻固定 (缺省值是「此刻」, 同一毫秒里写出读回会被当成缺省值省掉)
+        val save = MediaCacheSave(originMedia("dmhy.11"), metadata("1", "11").copy(creationTime = 1_000), LibraryEngineKey)
+        writeLibrarySidecar(video, save, pathInTorrent = "Show/Show [01].mp4")
+        val text = File(dir, "番 - 01 [bgmep-11].mkv" + MediaLibraryLayout.SIDECAR_SUFFIX).readText()
+        assertSameSave(save, DataStoreJson.decodeFromString(MediaCacheSave.serializer(), text))
+        val withPath = assertNotNull(readLibrarySidecarFile(video))
+        assertSameSave(save, withPath.save)
+        assertEquals("Show/Show [01].mp4", withPath.pathInTorrent)
+        // 只有 MediaCacheSave 那几项的说明文件 (片库里已有的旧文件): 读出来没有路径
+        File(dir, "番 - 01 [bgmep-11].mkv" + MediaLibraryLayout.SIDECAR_SUFFIX).writeText(DataStoreJson.encodeToString(MediaCacheSave.serializer(), save))
+        val withoutPath = assertNotNull(readLibrarySidecarFile(video))
+        assertSameSave(save, withoutPath.save)
+        assertNull(withoutPath.pathInTorrent)
+        assertSameSave(save, assertNotNull(readLibrarySidecar(video)))
+    }
+
+    /** 说明文件读出来的与写进去的是同一份 (资源 [Media] 里的附加文件不是数据类, 不整个比) */
+    private fun assertSameSave(expected: MediaCacheSave, actual: MediaCacheSave) {
+        assertEquals(expected.origin.mediaId, actual.origin.mediaId)
+        assertEquals(expected.metadata, actual.metadata)
+        assertEquals(expected.engine, actual.engine)
     }
 
     @Test
@@ -226,6 +313,29 @@ class MediaLibraryPublisherTest {
     }
 
     @Test
+    fun `a cache finished while the drive is away goes into the library on the drive once it is back`() = runTest {
+        locations.selected = "usb"
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache()
+
+        publisher(library).publishCompleted()
+
+        assertFalse(libraryRoot.exists(), "it does not go into the library on the internal storage")
+        assertTrue(deleted.isEmpty())
+
+        val usbRoot = File(dir, "usb").apply { mkdirs() }
+        locations.connect("usb", usbRoot.toKtPath().inSystem)
+        locations.forNewCache = "usb"
+        val result = publisher(library).publishCompleted()
+
+        assertEquals(1, result.published)
+        assertEquals(1, deleted.size)
+        assertTrue(File(usbRoot, MediaLibraryAccess.LIBRARY_DIR_NAME).walk().any { it.extension == "mkv" })
+        assertFalse(libraryRoot.exists())
+    }
+
+    @Test
     fun `low space stops publishing on that drive`() = runTest {
         val library = createLibrary()
         library.restorePersistedCaches()
@@ -260,6 +370,39 @@ class MediaLibraryPublisherTest {
     }
 
     @Test
+    fun `a cache deleted while it is copied is not taken into the library`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        val cache = completedCache()
+        beforeCopy = { userDeletes(cache) }
+
+        val result = publisher(library).publishCompleted()
+
+        assertEquals(MediaLibraryPublisher.Result(0, 0, 0), result)
+        assertTrue(library.listFlow.first().isEmpty(), "the deleted episode is back: ${library.listFlow.first()}")
+        assertFalse(File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").exists(), "the copy is left in the library")
+        assertTrue(datastore.data.first().isEmpty())
+        assertEquals(listOf<MediaCache>(cache), deleted, "the original is deleted once, by the user")
+    }
+
+    @Test
+    fun `a cache deleted right after the library takes it is dropped from the library`() = runTest {
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        val cache = completedCache()
+        var checks = 0
+        onPlayingCheck = { if (++checks == 2) userDeletes(cache) }
+
+        publisher(library).publishCompleted()
+
+        assertEquals(2, checks)
+        assertTrue(library.listFlow.first().isEmpty(), "the deleted episode is back: ${library.listFlow.first()}")
+        assertFalse(File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").exists(), "the copy is left in the library")
+        assertTrue(datastore.data.first().isEmpty())
+        assertEquals(listOf<MediaCache>(cache), deleted, "the original is deleted once, by the user")
+    }
+
+    @Test
     fun `another release of the same episode gets a numbered name`() = runTest {
         File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11].mkv").apply {
             parentFile.mkdirs()
@@ -273,6 +416,41 @@ class MediaLibraryPublisherTest {
 
         assertTrue(File(libraryRoot, "番 [bgm-1]/番 - 01 [bgmep-11] (2).mkv").exists())
         assertEquals(2, library.listFlow.first().size)
+    }
+
+    // 外部审查 #51: 同一集已有 MP4 与它的外挂字幕, 再搬进一份 MKV: 视频、字幕、说明文件整套用一个没人占着的基名, 原来那份的字幕不被覆盖
+    @Test
+    fun `a release in another container takes a base name no file of the episode uses`() = runTest {
+        val episodeDir = File(libraryRoot, "番 [bgm-1]").apply { mkdirs() }
+        File(episodeDir, "番 - 01 [bgmep-11].mp4").writeBytes(ByteArray(8))
+        val otherSubtitle = File(episodeDir, "番 - 01 [bgmep-11].chs.ass").apply { writeText("sub-other") }
+        val library = createLibrary()
+        library.restorePersistedCaches()
+        completedCache(subtitles = listOf(subtitleFile("0.ass")))
+
+        publisher(library).publishCompleted()
+
+        assertTrue(File(episodeDir, "番 - 01 [bgmep-11] (2).mkv").exists())
+        assertTrue(File(episodeDir, "番 - 01 [bgmep-11] (2).chs.ass").exists())
+        assertEquals("sub-other", otherSubtitle.readText(), "the other release keeps its own subtitle")
+    }
+
+    // 外部审查 #51: 以前留下的同基名、扩展名不同的两个视频分不出字幕是谁的: 删一个时字幕留着; 对照: 只有它自己时连字幕一起删
+    @Test
+    fun `deleting a video keeps the subtitles another video of the same base name still uses`() {
+        val episodeDir = File(libraryRoot, "番 [bgm-1]").apply { mkdirs() }
+        val mp4 = File(episodeDir, "番 - 01 [bgmep-11].mp4").apply { writeBytes(ByteArray(8)) }
+        val mkv = File(episodeDir, "番 - 01 [bgmep-11].mkv").apply { writeBytes(ByteArray(8)) }
+        val shared = File(episodeDir, "番 - 01 [bgmep-11].chs.ass").apply { writeText("sub") }
+        deleteLibraryFile(mkv.toKtPath().inSystem)
+        assertFalse(mkv.exists())
+        assertTrue(mp4.exists())
+        assertTrue(shared.exists(), "the mp4 still uses it")
+        // 对照
+        val alone = File(episodeDir, "番 - 02 [bgmep-12].mkv").apply { writeBytes(ByteArray(8)) }
+        val own = File(episodeDir, "番 - 02 [bgmep-12].chs.ass").apply { writeText("sub") }
+        deleteLibraryFile(alone.toKtPath().inSystem)
+        assertFalse(own.exists())
     }
 
     @Test

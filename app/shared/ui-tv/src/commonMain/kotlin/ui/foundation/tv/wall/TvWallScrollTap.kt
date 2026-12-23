@@ -120,11 +120,15 @@ internal fun Modifier.tvTapThroughSlowScroll(takeOver: State<() -> Boolean>, onT
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.changes.size > 1) return@awaitEachGesture
                 val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                if ((change.position - down.position).getDistance() > slop) return@awaitEachGesture
                 if (!change.pressed) {
-                    if (change.uptimeMillis <= deadline) onTap.value()
+                    // 系统取消被表示为已消费的抬起。接管的点击由这里独占，卡片自身的 clickable 不重复执行。
+                    if (!change.isConsumed && change.uptimeMillis <= deadline) {
+                        change.consume()
+                        onTap.value()
+                    }
                     return@awaitEachGesture
                 }
-                if ((change.position - down.position).getDistance() > slop) return@awaitEachGesture
             }
         }
     }

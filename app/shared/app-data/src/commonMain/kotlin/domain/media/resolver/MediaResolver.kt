@@ -74,10 +74,18 @@ data class EpisodeMetadata(
     val title: String,
     val ep: EpisodeSort?,
     val sort: EpisodeSort,
+    /**
+     * 指定的文件: BT 缓存要下的种子里的那个文件 (种子里的完整路径, 含文件夹; 同 TorrentFileEntry.pathInTorrent). 建缓存时记进这一集的记录,
+     * 挑文件先照它取 (重启后一样); 不在这个种子里、没指定 (null) 时照平常的挑法. 边播边缓存是播放器正在放的那个, 用户在资源的文件列表里换的是他挑的那个
+     */
+    val fileInTorrent: String? = null,
+    /** 这部作品的正片集数, 不知道为 0. 没写集数的 BT 整包照它核对种子里的视频够不够 (见 [WholeSeasonPack]) */
+    val mainEpisodeCount: Int = 0,
 )
 
-fun EpisodeInfo.toEpisodeMetadata(): EpisodeMetadata {
-    return EpisodeMetadata(nameCn, ep, sort)
+/** @param mainEpisodeCount 见 [EpisodeMetadata.mainEpisodeCount] */
+fun EpisodeInfo.toEpisodeMetadata(mainEpisodeCount: Int = 0): EpisodeMetadata {
+    return EpisodeMetadata(nameCn, ep, sort, mainEpisodeCount = mainEpisodeCount)
 }
 
 class UnsupportedMediaException(

@@ -310,7 +310,7 @@ class MediaSelectorFilterSortAlgorithm {
         // iOS 上 mkv 这类放不了的文件
         if (media.isFileContainerUnplayableOnThisPlatform()) return exclude(MediaExclusionReason.UnsupportedByPlatformPlayer)
 
-        if (episodeMatch != null && isPublishedLongBeforeAiring(media.publishedTime, context.episodeInfo?.airDate)) {
+        if (episodeMatch != null && isPublishedLongBeforeAiring(media.publishedTime, context.episodeInfo?.airDate, context.subjectInfo?.airDate)) {
             return exclude(MediaExclusionReason.PublishedBeforeAiring)
         }
 

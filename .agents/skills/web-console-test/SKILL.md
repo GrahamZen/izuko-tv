@@ -93,8 +93,8 @@ $C devswitch someSettingKey 1    # a registered setting
   `val wallEdge = number("wallEdge", "海报墙左右边距 (dp)", default = 48f, range = 0f..160f)` or `toggle("heroBlur", "hero 模糊背景", default = true)`,
   and read `DevSwitches.wallEdge.value` where the constant was (Compose state: composables recompose when it changes). Values live in
   memory only (an app restart resets them) and a release build never changes them.
-- An existing TV setting: add a `RemoteSettingSpec` to `RemoteSettingsCatalog.debugItems` (`ui/remote/RemoteGenericSettings.kt`),
-  written like the public catalog entries; it is stored in the settings as usual.
+- An existing TV setting: add a `RemoteSettingSpec` to `RemoteDebugSettings.items` (`ui/remote/RemoteDebugSettings.kt`),
+  naming the settings field (`fieldName`); it is stored in the settings as usual.
 - Install the debug build, `$C url <pkg>`, then `$C devswitch …`. Delete the entries when the work is done.
 
 The debug group also has a read-only **播放链路探针** card (it stays; it is not one of the entries you delete), backed by
@@ -129,7 +129,7 @@ $CONSOLE_STATE_DIR/url)api/debug/db"`.
   name, where `run-as` does not. Enum columns hold the enum name (`collectionType='WISH'`).
 - **Collection list refresh**: `POST api/debug/collections/refresh type=WISH|DOING|DONE|ON_HOLD|DROPPED|ALL`, the same step as
   pulling to refresh on the collection page; returns `inSync`.
-- **Main screen tab**: `POST api/debug/nav page=Exploration|Collection|CacheManagement` pops back to the main screen and switches
+- **Main screen tab**: `POST api/debug/nav page=Exploration|Collection|Subscriptions|CacheManagement` pops back to the main screen and switches
   the tab like the side rail does (it does not push a second main screen).
 - **Block requests** (`DebugNetworkHooks`): `POST api/debug/net/block rules=api.bgm.tv,api.bangumi.vip hang=3`. A request whose
   URL contains one of the fragments fails like an unreachable host (`hang` seconds first = a timeout); `rules=` clears; memory

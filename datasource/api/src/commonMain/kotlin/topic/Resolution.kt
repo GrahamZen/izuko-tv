@@ -54,9 +54,10 @@ class Resolution private constructor(
         val R1080P = Resolution("1080P", 1080, "x1080")
         val R1440P = Resolution("1440P", 1440, "x1440", displayName = "2K")
         val R2160P = Resolution("2160P", 2160, "x2160", displayName = "4K")
+        val R4320P = Resolution("4320P", 4320, "x4320", displayName = "8K")
 
         val entries = listOf(
-            R240P, R360P, R480P, R560P, R720P, R1080P, R1440P, R2160P,
+            R240P, R360P, R480P, R560P, R720P, R1080P, R1440P, R2160P, R4320P,
         )
 
         fun tryParse(text: String): Resolution? {
@@ -67,8 +68,11 @@ class Resolution private constructor(
                     return entry
                 }
             }
-            return null
+            return R4320P.takeIf { EIGHT_K.containsMatchIn(text) }
         }
+
+        /** 单独写的「8K」(前后不是字母数字): 「48kHz」「8Kbps」不算 */
+        private val EIGHT_K = Regex("(?<![0-9A-Za-z])8K(?![0-9A-Za-z])", RegexOption.IGNORE_CASE)
     }
 
     internal object Serializer : KSerializer<Resolution> {

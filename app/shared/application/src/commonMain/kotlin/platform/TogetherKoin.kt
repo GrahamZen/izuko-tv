@@ -41,11 +41,11 @@ import org.koin.core.module.Module
  * - 房间里显示的名字取 Bangumi 的昵称; 没登录、或一时取不到时留空, 由界面显示成「观众」。别的资料不往房间里发。
  * - 「播放页是不是栈顶那一页、应用在不在前台」取 [PlaybackActivity] 的。
  * - [TogetherManager] 随应用启动: 回到上次没离开的房间。
- * - 连哪些代理取仓库里的清单 [TogetherBrokerList] (包里不带代理地址); 拉清单用普通的客户端, 与拉别的清单一样。
+ * - 连哪些代理取仓库里的清单 [TogetherBrokerList] (包里不带代理地址), 与别的清单合在同一份清单文件里。
  */
 internal fun Module.together(coroutineScope: CoroutineScope) {
     single<TogetherBrokerList> {
-        TogetherBrokerList(get<SettingsRepository>().togetherBrokerCache, { get<HttpClientProvider>().get() }, coroutineScope)
+        TogetherBrokerList(get<SettingsRepository>().togetherBrokerCache, get())
     }
     single<TogetherChannelFactory> {
         val provider = get<HttpClientProvider>()

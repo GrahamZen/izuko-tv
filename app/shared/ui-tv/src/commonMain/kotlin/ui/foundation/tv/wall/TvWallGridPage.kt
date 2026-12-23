@@ -9,6 +9,12 @@
 
 package me.him188.ani.app.ui.foundation.tv.wall
 
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneScrollToTopEffect
+import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
+import me.him188.ani.app.ui.main.TouchPhoneCollectionScrollReport
+import me.him188.ani.app.ui.main.rememberTouchPhoneWallPull
+import me.him188.ani.app.ui.main.touchListShortPull
+import me.him188.ani.app.ui.main.wallOverscroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -49,6 +55,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -66,12 +74,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.withFrameNanos
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
 import me.him188.ani.app.ui.foundation.focus.TvGridFocusState
@@ -96,7 +104,6 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCardBadgeStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageCallbacks
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageMetrics
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageRows
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeGridPageState
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroSource
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeWallBackdropSpec
@@ -109,8 +116,6 @@ import me.him188.ani.app.ui.foundation.tv.tvWallConfirm
 import me.him188.ani.app.ui.foundation.tv.tvWallGridKey
 import me.him188.ani.app.ui.foundation.tv.tvWallTapConfirmsWhileFocusing
 import me.him188.ani.app.ui.foundation.tv.tvWallTouchTap
-import me.him188.ani.utils.logging.info
-import me.him188.ani.utils.logging.logger
 
 /*
  * 网格页 (追番 / 搜索 / 新番时间表) 海报墙的 Compose 版 (安卓电视上是原生的 TvNativeGridPageView, 参数与行为见 TvNativeGridPageHost):
@@ -145,7 +150,6 @@ internal fun <T : Any> TvWallGridPage(
     topBarScrollAwayPx: Int,
     columnSpacing: Dp,
     cardHeight: Dp?,
-    rows: TvNativeGridPageRows?,
     emptyContent: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -184,19 +188,6 @@ internal fun <T : Any> TvWallGridPage(
     surface.columnsValue = columns
     surface.shownKey = gridKey
     surface.bindItemCount { currentItemCount() }
-    // 一组一行的内容 (追番页「追更」, 见 TvWallGridRows.kt): 建出来交给页面接数据与事件
-    val rowsGuest = if (rows != null) remember(surface) { TvWallRowsGuest(surface, scope) } else null
-    if (rows != null && rowsGuest != null) {
-        rowsGuest.metrics = rows.metrics
-        rowsGuest.touchInput = touchInput
-        rowsGuest.animatedScroll = visualEffects.animatedScroll
-    }
-    surface.rowsKey = rows?.key
-    surface.rowsGuest = rowsGuest
-    DisposableEffect(rowsGuest) {
-        state.rows = rowsGuest
-        onDispose { if (state.rows === rowsGuest) state.rows = null }
-    }
     DisposableEffect(surface) {
         state.surface = surface
         onDispose {
@@ -224,7 +215,8 @@ internal fun <T : Any> TvWallGridPage(
     lastCards[gridKey] = shownCards
     // hero 内容: 退出途中定格, 不跟着导航换 (正在淡出的图与字换一张只会晃一下)
     val frozen = remember { HeroHolder() }
-    if (timeline.active) frozen.source = surface.heroSource?.withNsfw(nsfw)
+    // 刚进 hero 态 (之前没在显示) 时页面给的还是上一张 (dimming: 焦点换了、展示目标还没跟上): 先空着, 跟上了再出, 不先闪上一张再换过去
+    if (timeline.active && (frozen.source != null || surface.heroSource?.dimming != true)) frozen.source = surface.heroSource?.withNsfw(nsfw)
     val heroVisible = timeline.visible
     if (!heroVisible) frozen.source = null
     val heroSource = frozen.source
@@ -241,16 +233,6 @@ internal fun <T : Any> TvWallGridPage(
         val subjectId = shownCards.getOrNull(index)?.subjectId
         val matches = (wallBackdrop != null || heroBlur) && target != null && target.subjectId != null && target.subjectId == subjectId &&
             !(heroBlur && heroSource?.dimming == true)
-        matches && wallOpen.open(target) {
-            state.wallOpenIndex = index
-            state.wallOpenLeft = false
-            proceed()
-        }
-    }
-    // 一组一行的内容里 hero 态按确定: 模糊背景此刻是那一部的就先对焦再进 (同网格)
-    rowsGuest?.openWall = { subjectId, index, proceed ->
-        val target = currentWallTarget
-        val matches = heroBlur && target != null && target.subjectId == subjectId && heroSource?.dimming != true
         matches && wallOpen.open(target) {
             state.wallOpenIndex = index
             state.wallOpenLeft = false
@@ -287,11 +269,8 @@ internal fun <T : Any> TvWallGridPage(
             // 触屏, hero 态里: 点 hero 区 (聚焦行行顶以上: 背景图、文字) 进聚焦那张 (同点它); 点别处 (空白) 退回卡片墙, 卡片留在原地
             .tvWallBlankTap(touchInput) { p ->
                 if (!timeline.active) return@tvWallBlankTap
-                // 一组一行的内容在屏上时交给它 (聚焦行的卡顶同样落在 hero 线上)
-                val guest = rowsGuest?.takeIf { surface.rowsShown }
                 when {
-                    p.y >= metrics.gridTopPx + g.heroLinePx -> if (guest != null) guest.exitHeroInPlace() else surface.exitHeroInPlace()
-                    guest != null -> guest.openFocusedCard()
+                    p.y >= metrics.gridTopPx + g.heroLinePx -> surface.exitHeroInPlace()
                     else -> surface.onCardClick(surface.focusedIndex, posterConfirm, currentCallbacks, currentItemAt, openWall)
                 }
             },
@@ -353,10 +332,17 @@ internal fun <T : Any> TvWallGridPage(
             targetState = gridKey,
             modifier = Modifier
                 .tvWallPlace(x = 0, y = gridTop, width = -1, height = gridHeight)
+                // 顶栏固定的页: 上出血那一截不画, 卡片滚到顶线为止
+                .then(
+                    if (metrics.clipGridTop) {
+                        Modifier.drawWithContent { clipRect(top = g.topBleedPx.toFloat()) { this@drawWithContent.drawContent() } }
+                    } else {
+                        Modifier
+                    },
+                )
                 .onGloballyPositioned { surface.gridLineInWindow = it.positionInWindow().y + g.topBleedPx }
                 .onFocusChanged {
-                    // 一组一行的内容里的焦点不算网格的
-                    val has = it.hasFocus && !surface.rowsShown
+                    val has = it.hasFocus
                     if (surface.gridHasFocus != has) {
                         surface.gridHasFocus = has
                         currentCallbacks.onGridFocusChanged(has)
@@ -385,13 +371,9 @@ internal fun <T : Any> TvWallGridPage(
                     }
                 }
                 // 触屏: 左右滑一下换一份网格 (追番页换标签); 横向先过就整个手势归它, 网格不跟着上下滚.
-                // 一组一行的内容里按在能左右滚的那一行上不认 (横向拖是拖那一行)
                 .tvWallHorizontalSwipe(
                     enabled = touchInput && callbacks.onSwipe != null,
-                    area = { p ->
-                        val guest = rowsGuest?.takeIf { surface.rowsShown }
-                        guest == null || !guest.rowScrollsAt(surface.gridLineInWindow - g.topBleedPx + p.y)
-                    },
+                    area = { true },
                     onSwipe = { delta -> currentCallbacks.onSwipe?.invoke(delta) },
                 ),
             transitionSpec = {
@@ -406,24 +388,27 @@ internal fun <T : Any> TvWallGridPage(
             label = "tvWallGrid",
         ) { key ->
             val isCurrent = key == gridKey
-            if (rows != null && rowsGuest != null && key == rows.key) {
-                TvWallGridRowsContent(rowsGuest, rows, slotTopPx = gridTop, extraFade = { 1f - wallOpen.fade.value })
-                // 这一格没有网格: 网格的那几样操作空着
-                if (isCurrent) surface.clearGridActions()
-                return@AnimatedContent
-            }
             val list = if (isCurrent) shownCards else lastCards[key].orEmpty()
             val gridState = surface.gridStateFor(key)
             val gridSpeed = rememberTvWallScrollSpeed(gridState)
             if (isCurrent) LaunchedEffect(gridState) { surface.restoreWhenLoaded(key, gridState) { currentItemCount() } }
             val shift = remember(gridState) { Animatable(0f) }
             val animator = remember(gridState, visualEffects.animatedScroll) { TvScrollAnimator(animated = visualEffects.animatedScroll) }
+            // 手机上再点一下已选中的标签: 这一份网格滚回顶上 (hero 态先退出)
+            if (isCurrent) TouchPhoneScrollToTopEffect {
+                if (surface.heroActive) surface.setHeroActive(false)
+                scope.launch { animator.animateScrollBy(gridState, -geometry.scrolledOf(gridState, columns).toFloat(), TvScrollSpring.Far) }
+            }
+            // 手机追番页: 这一份网格滚了多少报给外壳, 顶上一行后面的模糊照它淡入
+            if (isCurrent) TouchPhoneCollectionScrollReport { geometry.scrolledOf(gridState, columns) }
+            // 手机追番页: 下拉刷新 (每份网格各一份)
+            val pull = rememberTouchPhoneWallPull()
             val count = if (isCurrent) currentItemCount() else 0
             CompositionLocalProvider(LocalBringIntoViewSpec provides TvNoBringIntoViewSpec) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { translationY = shift.value },
+                    modifier = Modifier.fillMaxSize().touchListShortPull(pull).graphicsLayer { translationY = shift.value },
                     // 自己滚停位的那一下不接手指 (按下会被当成「按住停下滚动」吃掉, 卡片点不到)
                     userScrollEnabled = !surface.autoScrolling,
                     contentPadding = with(density) {
@@ -436,6 +421,7 @@ internal fun <T : Any> TvWallGridPage(
                     },
                     horizontalArrangement = Arrangement.spacedBy(columnSpacing),
                     verticalArrangement = Arrangement.spacedBy(with(density) { style.rowSpacingPx.toDp() }),
+                    overscrollEffect = pull.wallOverscroll(),
                 ) {
                     items(list.size, key = { it }) { index ->
                         if (isCurrent) LaunchedEffect(index) { currentOnBind(index) }
@@ -482,6 +468,7 @@ internal fun <T : Any> TvWallGridPage(
                     }
                 }
             }
+            if (pull != null) Box(Modifier.fillMaxSize()) { TouchListPullRefreshIndicator(pull, top = with(density) { g.topBleedPx.toDp() }) }
             if (isCurrent) {
                 TvWallGridScrollEffect(surface, key, gridState, geometry, columns, g.heroLinePx, shift, animator, visualEffects.animatedScroll)
                 // 触屏: hero 态里手指一拖网格就退回卡片墙, 卡片跟着手指走 (见 exitHeroInPlace)
@@ -540,11 +527,6 @@ internal fun <T : Any> TvWallGridPage(
                 }
                 surface.firstBelowTopLine = { gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset.y >= 0 }?.index }
                 surface.focusAt = { index -> gridFocus.focusItem(index, reason = "surface") }
-                surface.cardCentersY = {
-                    gridState.layoutInfo.visibleItemsInfo.map { info ->
-                        info.index to (surface.gridLineInWindow + shift.value + info.offset.y + info.size.height / 2f).toInt()
-                    }
-                }
             }
         }
         emptyContent()
@@ -702,26 +684,9 @@ internal class TvWallGridSurface(
     var firstBelowTopLine: () -> Int? = { null }
     var focusAt: (Int) -> Unit = {}
 
-    /** 此刻那份网格排出来的卡: 下标 → 卡的纵向中心 (窗口坐标). */
-    var cardCentersY: () -> List<Pair<Int, Int>> = { emptyList() }
-
     /** 网格顶线 (第一行不滚时的顶) 在窗口里的纵坐标. */
     internal var gridLineInWindow = 0f
 
-    /** 换到一组一行的内容: 网格的那几样操作空着. */
-    fun clearGridActions() {
-        landFarJumpAction = { false }
-        firstBelowTopLine = { null }
-        focusAt = {}
-        cardCentersY = { emptyList() }
-    }
-
-    /** 一组一行的内容 (追番页「追更」, 见 TvWallGridRows.kt) 占的 key 与它的画面; 没有时 null. */
-    var rowsKey: Int? = null
-    var rowsGuest: TvWallRowsGuest? = null
-
-    /** 此刻显示的是一组一行的内容. */
-    val rowsShown: Boolean get() = rowsKey != null && shownKey == rowsKey
     private var itemCountProvider: () -> Int = { 0 }
 
     private val gridStates = HashMap<Any, LazyGridState>()
@@ -816,8 +781,7 @@ internal class TvWallGridSurface(
     /** 触屏上退出 hero 态 (点卡片以外的地方、拖网格、按返回): hero 背景与文字照常淡出, 网格停在原地 (不滚回正中). */
     fun exitHeroInPlace(animated: Boolean = true) {
         if (!timeline.active) return
-        // 一组一行的内容在屏上时它自己停在原地 (见 TvWallRowsSurface.onHeroToggled), 网格不记
-        stayInPlace = !rowsShown
+        stayInPlace = true
         timeline.setActive(false, animated)
         state.heroActive = false
     }
@@ -843,21 +807,19 @@ internal class TvWallGridSurface(
 
     override val columns: Int get() = columnsValue
 
-    // 下面两样在网格与一组一行的内容 (追番页「追更」) 之间换焦点时用: 按屏上的高度对行
-    override fun focusedCardCenterYInWindow(): Int? {
-        rowsGuest?.takeIf { rowsShown }?.let { return it.focusedCardCenterYInWindow() }
-        val index = focusedIndex
-        return cardCentersY().firstOrNull { it.first == index }?.second
+    // 下面四样是「墙不动的 hero 态」(电视的订阅页, 见 TvNativeGridPageView) 用的; Compose 版没有这种 hero 态, 照接口说的「不在这种 hero 态时」做
+    override fun postToView(action: () -> Unit) {
+        scope.launch {
+            withFrameNanos {}
+            action()
+        }
     }
 
-    override fun rowNearestWindowY(windowY: Int): Int? {
-        if (rowsShown) return null
-        val cols = columnsValue.coerceAtLeast(1)
-        val row = cardCentersY().minByOrNull { abs(it.second - windowY) }?.let { it.first / cols }
-        // 页面逐帧问到网格排出来为止, 找到了才记
-        if (row != null) gridLogger.info { "[ProgressRows] 网格 $shownKey 按高度 $windowY 找行 → $row" }
-        return row
-    }
+    override fun openHeroPoster() {}
+
+    override fun flipHeroTo(key: Any, index: Int): Boolean = false
+
+    override fun fadeOutHeroContent(onDone: () -> Unit) = onDone()
 
     override fun setSource(source: TvNativeHeroSource) {
         heroSource = source
@@ -876,5 +838,3 @@ private class HeroHolder {
 internal class MenuHolder<T : Any> {
     var value: T? = null
 }
-
-private val gridLogger = logger("TvWallGridPage")

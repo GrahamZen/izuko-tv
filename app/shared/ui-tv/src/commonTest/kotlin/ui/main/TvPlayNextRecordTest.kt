@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.main
 
+import me.him188.ani.app.data.models.preference.TvPlayNextAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,7 +18,7 @@ import kotlin.test.assertTrue
 
 /**
  * 主屏「接下来播放」的对账 (detectPlayNextChanges): 写这一行的用户自己来对账时认出移除与手动添加;
- * 换了用户 (这一行是别人写的) 什么都不认; 两张以上一下子全没了当成外部重置.
+ * 换了用户 (这一行是别人写的) 什么都不认; 两张以上一下子全没了当成外部重置; 读不出这一行时什么都不认.
  */
 class TvPlayNextRecordTest {
     private fun row(id: Long, subjectId: Int, manuallyAdded: Boolean = false) = TvPlayNextRow(id, manuallyAdded, subjectId)
@@ -76,6 +77,25 @@ class TvPlayNextRecordTest {
     }
 
     @Test
+    fun `a row that cannot be read changes nothing while an empty row still counts as removal`() {
+        // 上次只写了一张卡
+        val record = TvPlayNextRecord(writerProfileId = 1, rows = mapOf(10L to 100))
+
+        // 读不出这一行 (系统查询没给结果): 不算用户移除, 记录不动, 下次再对
+        val unread = detectPlayNextChanges(record, currentProfileId = 1, existing = null)
+        assertTrue(unread.changes.isEmpty)
+        assertFalse(unread.changes.foreign)
+        assertFalse(unread.externalReset)
+        assertNull(unread.remainingRows)
+
+        // 真读到空表: 那一张照常算用户在主屏上移除了
+        val empty = detectPlayNextChanges(record, currentProfileId = 1, existing = emptyList())
+        assertEquals(setOf(100), empty.changes.removed)
+        assertFalse(empty.externalReset)
+        assertEquals(emptyMap(), empty.remainingRows)
+    }
+
+    @Test
     fun `cards already handled are not added again`() {
         val record = TvPlayNextRecord(writerProfileId = 1, rows = emptyMap())
 
@@ -86,5 +106,28 @@ class TvPlayNextRecordTest {
         ) { it == 20L }
 
         assertEquals(mapOf(21L to 201), detection.changes.added)
+    }
+
+    @Test
+    fun `removing a card with the subscribe action unsubscribes only the show on the card`() {
+        // 第二季 (2) 是看完的第一季 (1) 接上来的: 只取消第二季, 第一季照样订阅着
+        assertEquals(TvPlayNextRemoval.Unsubscribe(2), tvPlayNextRemoval(2, TvPlayNextAction.Subscribe))
+        assertEquals(TvPlayNextRemoval.Unsubscribe(5), tvPlayNextRemoval(5, TvPlayNextAction.Subscribe))
+    }
+
+    @Test
+    fun `removing a card with the collection action puts it on hold`() {
+        assertEquals(TvPlayNextRemoval.Hold(2), tvPlayNextRemoval(2, TvPlayNextAction.Doing))
+        assertEquals(TvPlayNextRemoval.Hold(7), tvPlayNextRemoval(7, TvPlayNextAction.Doing))
+    }
+
+    @Test
+    fun `a removed card stays hidden until it shows another episode or leaves the row`() {
+        // 移除时: 1 停在分集 11, 2 是进详情页的卡, 3 停在分集 31
+        val dismissed = mapOf(1 to 11, 2 to 0, 3 to 31)
+        // 这一轮: 1 还是那一集 (取消订阅了还在看), 2 有了接着看的一集, 3 不在这一行里了
+        val cards = mapOf(1 to 11, 2 to 21, 4 to 41)
+        assertEquals(mapOf(1 to 11), tvPlayNextStillDismissed(dismissed, cards))
+        assertEquals(emptyMap(), tvPlayNextStillDismissed(emptyMap(), cards))
     }
 }

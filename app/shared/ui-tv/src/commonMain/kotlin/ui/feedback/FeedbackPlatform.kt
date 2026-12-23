@@ -26,6 +26,9 @@ internal expect object FeedbackPlatform {
     /** 已有的性能诊断报告, 新的在前, 最多 [limit] 份 (不带原文); 没有性能诊断的端为空. */
     fun perfReports(limit: Int): List<FeedbackPerfReport>
 
+    /** 整理附件时只检查文件是否还在。 */
+    fun hasPerfReport(id: String): Boolean
+
     /** 报告 [id] (带原文); 不在了为 null. */
     fun perfReport(id: String): FeedbackPerfReport?
 

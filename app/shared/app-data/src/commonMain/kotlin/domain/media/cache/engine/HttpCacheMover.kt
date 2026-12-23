@@ -10,7 +10,6 @@
 package me.him188.ani.app.domain.media.cache.engine
 
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
 import kotlinx.io.files.Path
@@ -24,6 +23,7 @@ import me.him188.ani.app.domain.media.cache.location.copyTree
 import me.him188.ani.app.domain.media.cache.location.movingName
 import me.him188.ani.utils.httpdownloader.DownloadId
 import me.him188.ani.utils.httpdownloader.DownloadState
+import me.him188.ani.utils.httpdownloader.DownloadStatus
 import me.him188.ani.utils.httpdownloader.HttpDownloader
 import me.him188.ani.utils.httpdownloader.finalOutputRelativePath
 import me.him188.ani.utils.io.absolutePath
@@ -40,6 +40,7 @@ internal fun httpCacheDirOf(saveDir: Path, locations: MediaCacheLocations, locat
 
 /**
  * 在线源缓存的搬法: 一个任务的文件 (下完的视频、没下完的分段目录) 整个搬, 再让下载器改记下的位置. 在下载的先停下.
+ * 还没下到东西的没有文件, 只改位置, 之后下到那边.
  * 外挂字幕一直在内部存储, 不搬.
  */
 internal class HttpCacheMover(
@@ -48,10 +49,11 @@ internal class HttpCacheMover(
     private val saveDir: Path,
     private val locations: MediaCacheLocations,
 ) : MediaCacheEngineMover {
-    override suspend fun units(): List<MediaCacheMoveUnit> = dao.getAll().first().mapNotNull { state ->
+    override suspend fun units(): List<MediaCacheMoveUnit> = dao.listAll().mapNotNull { state ->
         val dir = httpCacheDirOf(saveDir, locations, state.location) ?: return@mapNotNull null
         val files = filesOf(state).map { Path(dir, it) }.filter { SystemFileSystem.exists(it) }
-        if (files.isEmpty()) return@mapNotNull null
+        // 下完了 (或取消了) 文件却不在的没有可搬的
+        if (files.isEmpty() && state.status in ENDED) return@mapNotNull null
         val id = state.downloadId
         MediaCacheMoveUnit(
             key = httpMoveKey(id),
@@ -97,4 +99,8 @@ internal class HttpCacheMover(
 
     private fun filesOf(state: DownloadState): List<String> =
         listOf(state.relativeOutputPath, state.finalOutputRelativePath(), state.relativeSegmentCacheDir).distinct()
+
+    private companion object {
+        val ENDED = setOf(DownloadStatus.COMPLETED, DownloadStatus.CANCELED)
+    }
 }

@@ -9,6 +9,10 @@
 
 package me.him188.ani.app.ui.settings.tv
 
+import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
+import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -36,12 +40,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.DisplaySettings
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Info
@@ -55,17 +63,20 @@ import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import me.him188.ani.app.ui.foundation.tv.TouchSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -89,14 +100,13 @@ import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.adaptive.AniTopAppBar
 import me.him188.ani.app.ui.adaptive.AniTopAppBarDefaults
 import me.him188.ani.app.ui.foundation.lan.QrCodeImage
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings
 import me.him188.ani.app.ui.lang.settings_media_source_done
-import me.him188.ani.app.ui.lang.tv_settings_legacy_open
-import me.him188.ani.app.ui.lang.tv_settings_on_phone
+import me.him188.ani.app.ui.lang.touch_settings_close
 import me.him188.ani.app.ui.settings.rendering.P2p
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -123,7 +133,7 @@ internal fun TouchSettingsLayout(
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val wide = maxWidth >= TOUCH_SETTINGS_TWO_PANE_MIN_WIDTH
         var inCategory by rememberSaveable { mutableStateOf(openedAtCategory) }
-        BackHandler(enabled = drilled || (!wide && inCategory)) {
+        BackHandlerWithGesture(enabled = drilled || (!wide && inCategory)) {
             if (!state.backInRight()) inCategory = false
         }
         when {
@@ -144,8 +154,10 @@ internal fun TouchSettingsLayout(
                 )
             }
 
+            // 窄屏进了一类以后右上角一颗关闭: 直接退出整个设置, 不用一层层返回
             inCategory -> TouchSettingsDetail(
                 content, state, showBack = true, onBack = { if (!state.backInRight()) inCategory = false },
+                onClose = navigator::popBackStack,
                 embedded = embeddedHere, paneColor = AniThemeDefaults.pageContentBackgroundColor,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -177,11 +189,15 @@ private fun TouchSettingsRail(
             navigationIcon = { BackNavigationIconButton(onBack) },
             colors = AniThemeDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
+        val listState = rememberLazyListState()
+        TouchPhoneStatusBarScrollToTop(listState)
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
+            state = listState,
             contentPadding = PaddingValues(
                 start = 12.dp, end = 12.dp,
-                bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 16.dp,
+                // 手机上让开底栏 (设置页上照样在, 见 LocalTouchPhoneBarInset; 它已含底下的系统区域)
+                bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 16.dp,
             ),
         ) {
             items(content.rail, key = { it.id }) { row ->
@@ -208,7 +224,7 @@ private fun TouchSettingsRail(
 
 /**
  * 右栏: 这一屏的设置项. 点一行 = 电视上按确定 ([TvSettingsState.onRowClicked]), 同时选中它 —— 选中的行起它的焦点任务 (如网盘扫码登录要码)、
- * 画它的二维码与会话; 可挪顺序的行长按进入挪动, 用上下箭头挪. [embedded] 嵌在设置项上面或下面 (见 [TouchSettingsEmbedded]), [paneColor] 是这一栏的底色.
+ * 画它的二维码与会话; 可挪顺序的行长按进入挪动, 用上下箭头挪. [embedded] 嵌在设置项上面 (见 [TouchSettingsEmbedded]), [paneColor] 是这一栏的底色.
  */
 @Composable
 private fun TouchSettingsDetail(
@@ -216,24 +232,31 @@ private fun TouchSettingsDetail(
     state: TvSettingsState,
     showBack: Boolean,
     onBack: () -> Unit,
+    onClose: (() -> Unit)? = null,
     embedded: TouchSettingsEmbedded?,
     paneColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val screen = content.right
     val categoryTitle = content.rail.firstOrNull { it.id == content.railKey }?.title.orEmpty()
-    val tab = content.railKey?.let(TvSettingsRowIds::parseCategory)?.let { id -> SettingsTab.entries.firstOrNull { it.name == id } }
-    val openLegacy: (() -> Unit)? = tab?.let { { state.overlay.value = TvSettingsOverlay.Legacy(it) } }
     var selectedRow by remember(screen.key) { mutableStateOf<String?>(null) }
     var movingRow by remember(screen.key) { mutableStateOf<String?>(null) }
     LaunchedEffect(screen.key, selectedRow) { state.onRowFocused(selectedRow) }
     DisposableEffect(state) { onDispose { state.onRowFocused(null) } }
-    val onPhone = stringResource(Lang.tv_settings_on_phone)
 
     Column(modifier) {
         AniTopAppBar(
             title = { AniTopAppBarDefaults.Title(screen.title ?: categoryTitle) },
             navigationIcon = { if (showBack) BackNavigationIconButton(onBack) },
+            actions = {
+                if (onClose != null) {
+                    val closeLabel = stringResource(Lang.touch_settings_close)
+                    // 手机上照 iOS 画 (iOS 26 起交给系统顶栏), 见 TouchTopBarActions
+                    TouchTopBarActions(listOf(TouchTopBarAction("close", Icons.Rounded.Close, closeLabel, onClick = onClose))) {
+                        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = closeLabel) }
+                    }
+                }
+            },
             colors = AniThemeDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
         // 进了单选 / 排序: 这一项的说明 (各选项共用的那段) 写在最上面
@@ -242,11 +265,14 @@ private fun TouchSettingsDetail(
         }?.takeIf { it.isNotEmpty() }
         key(screen.key) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                TouchPhoneStatusBarScrollToTop(listState)
                 LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 8.dp, end = 8.dp,
-                        bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 24.dp,
+                        bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 24.dp,
                     ),
                 ) {
                     screenDescription?.let { description ->
@@ -259,15 +285,7 @@ private fun TouchSettingsDetail(
                             )
                         }
                     }
-                    embedded?.takeIf { !it.belowRows }?.let { item(key = "embedded") { it.content(paneColor) } }
-                    // 这一类在这台设备上一项都没有 (如没有日志功能的平台): 只给打开原来设置页的入口
-                    if (screen.rows.isEmpty() && embedded == null && openLegacy != null) {
-                        item(key = "legacy") {
-                            TextButton(onClick = openLegacy, Modifier.padding(horizontal = 8.dp)) {
-                                Text(stringResource(Lang.tv_settings_legacy_open))
-                            }
-                        }
-                    }
+                    embedded?.let { item(key = "embedded") { it.content(paneColor) } }
                     items(if (embedded?.replacesRows == true) emptyList() else screen.rows, key = { it.id }) { row ->
                         val info = content.info[row.id]
                         val group = row.moveGroup
@@ -276,14 +294,12 @@ private fun TouchSettingsDetail(
                             info = info,
                             selected = row.id == selectedRow,
                             moving = row.id == movingRow,
-                            hideValue = info?.qr?.let { it.console != null && it.legacy } == true && row.value == onPhone,
                             onClick = {
                                 movingRow = null
                                 selectedRow = row.id
                                 state.onRowClicked(row.id)
                             },
                             onLongClick = group?.let { { movingRow = row.id } },
-                            onOpenLegacy = openLegacy,
                             onMove = group?.let { g ->
                                 { delta: Int ->
                                     val order = screen.rows.filter { it.moveGroup == g }.map { it.id }.toMutableList()
@@ -298,7 +314,6 @@ private fun TouchSettingsDetail(
                             onMoveDone = { movingRow = null },
                         )
                     }
-                    embedded?.takeIf { it.belowRows }?.let { item(key = "embedded") { it.content(paneColor) } }
                 }
                 embedded?.bottomBar?.invoke(this)
             }
@@ -309,26 +324,26 @@ private fun TouchSettingsDetail(
 /**
  * 某一类的右栏嵌一整块别的设置页的内容 (只在这一类的第一屏), 见 [TouchSettingsPage].
  * [content] 的参数是右栏底色; [bottomBar] 贴在右栏底部 (如多选时的操作条).
- * 默认画在这一类剩下的设置项上面; [belowRows] 时画在下面; [replacesRows] 时这一类在清单里的设置项不画 (这一块已经全有).
+ * 画在这一类剩下的设置项上面; [replacesRows] 时这一类在清单里的设置项不画 (这一块已经全有).
  */
 internal class TouchSettingsEmbedded(
     val content: @Composable (paneColor: Color) -> Unit,
     val bottomBar: @Composable BoxScope.() -> Unit = {},
-    val belowRows: Boolean = false,
     val replacesRows: Boolean = false,
 )
 
-/** 一行: 标题、说明 (写在下面)、行尾的当前值 / 开关 / 勾, 选中时画二维码与会话气泡, 挪动时出上下箭头. */
+/**
+ * 一行: 标题、说明 (写在下面)、行尾的当前值 / 开关 / 勾, 选中时画二维码与会话气泡, 挪动时出上下箭头.
+ * 要打字的一项 ([TvSettingsRow.form]) 点了弹表单, 不画控制台的码.
+ */
 @Composable
 private fun TouchSettingsRowView(
     row: TvSettingsRow,
     info: TvSettingsInfo?,
     selected: Boolean,
     moving: Boolean,
-    hideValue: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    onOpenLegacy: (() -> Unit)?,
     onMove: ((Int) -> Unit)?,
     onMoveDone: () -> Unit,
 ) {
@@ -347,7 +362,8 @@ private fun TouchSettingsRowView(
         it.isNotEmpty() && !sorted && (row.kind != TvSettingsRowKind.Option || info.title == row.title)
     }
     val showBubbles = selected && info != null && info.bubbles.isNotEmpty()
-    val hasSupporting = description != null || info?.qr != null || moving || showBubbles
+    val qr = info?.qr?.takeIf { !row.form }
+    val hasSupporting = description != null || qr != null || moving || showBubbles
     ListItem(
         headlineContent = { Text(row.title) },
         modifier = Modifier
@@ -358,7 +374,7 @@ private fun TouchSettingsRowView(
             {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     description?.let { Text(it) }
-                    info?.qr?.let { qr -> TouchSettingsQrBlock(qr, selected, onOpenLegacy) }
+                    qr?.let { TouchSettingsQrBlock(it, selected) }
                     if (showBubbles) TouchSettingsBubbles(info.bubbles)
                     if (moving && onMove != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -373,14 +389,16 @@ private fun TouchSettingsRowView(
         leadingContent = touchSettingsRowLeading(row, info),
         trailingContent = {
             when {
-                row.toggle != null -> Switch(checked = row.toggle == true, onCheckedChange = { onClick() })
+                row.toggle != null -> TouchSwitch(checked = row.toggle == true, onCheckedChange = { onClick() })
                 sorted -> Checkbox(checked = row.checked, onCheckedChange = { onClick() })
                 row.kind == TvSettingsRowKind.Option -> if (row.checked) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
 
                 else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (row.value.isNotEmpty() && !hideValue) {
+                    val status = row.status
+                    // 有状态时同原来设置页测试连接那一组: 成了写耗时再打勾, 进行中只转圈, 失败只画红叉
+                    if (row.value.isNotEmpty() && (status == null || status == TvRowStatus.Ok)) {
                         Text(
                             row.value,
                             Modifier.widthIn(max = TOUCH_SETTINGS_VALUE_MAX_WIDTH),
@@ -388,6 +406,10 @@ private fun TouchSettingsRowView(
                             color = ListItemDefaults.colors().supportingContentColor,
                             maxLines = 2,
                         )
+                    }
+                    if (status != null) {
+                        Spacer(Modifier.width(8.dp))
+                        TouchSettingsStatusIcon(status)
                     }
                     if (row.chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
                 }
@@ -399,11 +421,16 @@ private fun TouchSettingsRowView(
     )
 }
 
-/** 行首: 说明里的图 (头像、标志) 或调色板的色块. */
+/** 行首: 行自己的小图标 (如测试连接里各项服务的标志)、说明里的图 (头像、标志) 或调色板的色块. */
 private fun touchSettingsRowLeading(row: TvSettingsRow, info: TvSettingsInfo?): (@Composable () -> Unit)? {
+    val icon = row.icon
     val image = info?.image
     val swatch = row.swatch
     return when {
+        icon != null -> {
+            { TouchSettingsIcon(icon) }
+        }
+
         image != null -> {
             {
                 Image(
@@ -422,20 +449,29 @@ private fun touchSettingsRowLeading(row: TvSettingsRow, info: TvSettingsInfo?): 
     }
 }
 
+/** 行首的小图标 ([TvIcon]), 没给颜色时跟字色. */
+@Composable
+internal fun TouchSettingsIcon(icon: TvIcon, modifier: Modifier = Modifier) {
+    Icon(icon.vector, contentDescription = null, modifier, tint = icon.tint ?: LocalContentColor.current)
+}
+
+/** 行尾的状态 ([TvRowStatus]): 进行中转圈, 成了打勾, 失败红叉 (同原来设置页测试连接那一组). */
+@Composable
+internal fun TouchSettingsStatusIcon(status: TvRowStatus, modifier: Modifier = Modifier) {
+    when (status) {
+        TvRowStatus.Running -> CircularProgressIndicator(modifier.size(24.dp))
+        TvRowStatus.Ok -> Icon(Icons.Default.Check, contentDescription = null, modifier, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        TvRowStatus.Failed -> Icon(Icons.Default.Close, contentDescription = null, modifier, tint = MaterialTheme.colorScheme.error)
+    }
+}
+
 /**
- * 一行的二维码: 原来的设置页里也有的项 ([TvSettingsQr.legacy]), 控制台的码换成「打开这一类的设置」(那里能打字); 网页的码不画 (点这一行就在浏览器里打开);
- * 要另一台设备扫的 (网盘登录、传日志、只有控制台才有的项) 在选中这一行后画出来, 码上下写状态与说明.
+ * 一行的二维码: 网页的码不画 (点这一行就在浏览器里打开); 要另一台设备扫的 (传日志、只有控制台才有的项) 在选中这一行后画出来,
+ * 码上下写状态与说明; 点码也在这台设备上打开.
  */
 @Composable
-private fun TouchSettingsQrBlock(qr: TvSettingsQr, selected: Boolean, onOpenLegacy: (() -> Unit)?) {
+private fun TouchSettingsQrBlock(qr: TvSettingsQr, selected: Boolean) {
     when {
-        qr.console != null && qr.legacy -> if (onOpenLegacy != null) {
-            TextButton(onClick = onOpenLegacy, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Text(stringResource(Lang.tv_settings_legacy_open))
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
-            }
-        }
-
         qr.link || !selected -> {}
         else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (qr.status.isNotEmpty()) Text(qr.status, color = MaterialTheme.colorScheme.primary)
@@ -446,8 +482,6 @@ private fun TouchSettingsQrBlock(qr: TvSettingsQr, selected: Boolean, onOpenLega
                     quietZone = 16.dp,
                     foreground = Color.Black,
                     background = Color.White,
-                    // 控制台的码点了在本机打开; 别的 (登录码) 要另一台设备扫
-                    openOnTap = qr.console != null,
                 )
             }
             if (qr.caption.isNotEmpty()) Text(qr.caption)
@@ -477,15 +511,16 @@ private fun TouchSettingsBubbles(bubbles: List<TvSettingsBubble>) {
     }
 }
 
-/** 分类的图标 (同原来的设置页). */
+/** 分类的图标 (同原来的设置页; 「订阅」占了 Subscriptions, 「数据源」用播放器里数据源按钮的图标). */
 private fun touchSettingsTabIcon(tab: SettingsTab): ImageVector = when (tab) {
     SettingsTab.PROFILE -> Icons.Outlined.AccountCircle
     SettingsTab.APPEARANCE -> Icons.Outlined.SettingsApplications
     SettingsTab.THEME -> Icons.Outlined.Palette
     SettingsTab.UPDATE -> Icons.Outlined.Update
     SettingsTab.PLAYER -> Icons.Outlined.SmartDisplay
-    SettingsTab.MEDIA_SOURCE -> Icons.Outlined.Subscriptions
+    SettingsTab.MEDIA_SOURCE -> Icons.Outlined.DisplaySettings
     SettingsTab.MEDIA_SELECTOR -> Icons.Outlined.FilterList
+    SettingsTab.SUBSCRIPTION -> Icons.Outlined.Subscriptions
     SettingsTab.PROXY -> Icons.Outlined.VpnKey
     SettingsTab.BT -> Icons.Filled.P2p
     SettingsTab.STORAGE -> Icons.Outlined.Storage

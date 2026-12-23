@@ -21,10 +21,12 @@ enum class WorkKind(val inCollections: Boolean = false) { MOVIE, SPIN_OFF, OVA, 
 object WorkKinds {
     fun of(text: String): Set<WorkKind> = buildSet {
         // 分享里常在字间插竖线防屏蔽 (「海丨贼丨王丨真丨人丨版」)
-        val name = OBFUSCATION.replace(text, "")
-        if (MOVIE_MARKER.containsMatchIn(name)) add(WorkKind.MOVIE)
-        if (SPIN_OFF_MARKER.containsMatchIn(name)) add(WorkKind.SPIN_OFF)
-        if (OVA_MARKER.containsMatchIn(name)) add(WorkKind.OVA)
+        // 每个标记先在转成小写的名字里看有没有它的字 (绝大多数标题都没有), 有才跑正则
+        val name = if ('丨' in text || '｜' in text) OBFUSCATION.replace(text, "") else text
+        val lower = name.lowercase()
+        if (MOVIE_WORDS.any { it in lower } && MOVIE_MARKER.containsMatchIn(name)) add(WorkKind.MOVIE)
+        if (SPIN_OFF_WORDS.any { it in lower } && SPIN_OFF_MARKER.containsMatchIn(name)) add(WorkKind.SPIN_OFF)
+        if (OVA_WORDS.any { it in lower } && OVA_MARKER.containsMatchIn(name)) add(WorkKind.OVA)
         if (NotAnimeMarkers.isLiveAction(name)) add(WorkKind.LIVE_ACTION)
         if (NotAnimeMarkers.isShortDrama(name)) add(WorkKind.SHORT_DRAMA)
     }
@@ -50,9 +52,17 @@ object WorkKinds {
     /** 合集的名字 (「TV+剧场版」「1-4季全」「XX 系列合集」): 写着剧场版也可能装着正片. */
     fun isCollectionName(name: String): Boolean = COLLECTION.containsMatchIn(name)
 
-    private val MOVIE_MARKER = Regex("""剧场版|劇場版|电影版|電影版|映画|gekijou-?ban|(?<![A-Za-z])movie(?![A-Za-z])""", RegexOption.IGNORE_CASE)
+    /** 剧场上映的总集篇 (「剧场总集篇 孤独摇滚！ Re:Re:」「劇場総集編」) 名字里不写「剧场版」, 也是剧场版; 只写「总集篇」的可能是 TV 里的一集, 不算 */
+    private val MOVIE_MARKER = Regex(
+        """剧场版|劇場版|电影版|電影版|映画|(?:剧场|劇場)[总總総]集[篇编編]|gekijou-?ban|gekijou[ -]?soushuuhen|(?<![A-Za-z])movie(?![A-Za-z])""",
+        RegexOption.IGNORE_CASE,
+    )
     private val SPIN_OFF_MARKER = Regex("""外传|外傳|(?<![A-Za-z])gaiden(?![A-Za-z])""", RegexOption.IGNORE_CASE)
     private val OVA_MARKER = Regex("""(?<![A-Za-z])(?:OVA|OAD)(?![A-Za-z])""", RegexOption.IGNORE_CASE)
     private val OBFUSCATION = Regex("""(?<=\p{L})[丨｜](?=\p{L})""")
+    /** 下面几个正则能匹配上时标题 (转成小写后) 里一定有的字: 没有就不用跑正则 */
+    private val MOVIE_WORDS = listOf("剧场", "劇場", "电影版", "電影版", "映画", "gekijou", "movie")
+    private val SPIN_OFF_WORDS = listOf("外传", "外傳", "gaiden")
+    private val OVA_WORDS = listOf("ova", "oad")
     private val COLLECTION = Regex("""合集|全集|全季|系列|[+＋&＆]|附|\d\s*[-~～至]\s*\d""")
 }

@@ -56,6 +56,7 @@ import me.him188.ani.app.domain.player.extension.ExtensionBackgroundTaskScope
 import me.him188.ani.app.domain.player.extension.PlayerExtension
 import me.him188.ani.app.domain.player.extension.PlayerExtensionEvent
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.utils.analytics.Analytics
 import me.him188.ani.utils.analytics.AnalyticsEvent.Companion.EpisodeSwitch
 import me.him188.ani.utils.logging.info
@@ -97,6 +98,8 @@ class EpisodeFetchSelectPlayState(
     private val sharingStarted: SharingStarted = SharingStarted.WhileSubscribed(),
     private val mainDispatcher: CoroutineContext = Dispatchers.Main.immediate,
     private val analyticsContext: AnalyticsContext = object : AnalyticsContext {},
+    /** 换掉建查询会话的那一步 (遥控模式不查数据源, 见 TvRemoteSession); null = 用数据源管理器建 */
+    private val createFetchSession: (suspend (MediaFetchRequest) -> MediaFetchSession)? = null,
 ) {
     interface AnalyticsContext {
         suspend fun isFullscreen(): Boolean? = false
@@ -110,7 +113,7 @@ class EpisodeFetchSelectPlayState(
      * 条目级查询会话, 各集共用: 切集只重建选择器, 不重新查询.
      */
     private val fetchSessions = SubjectMediaFetchSessions(backgroundScope) { request ->
-        mediaSourceManager.createFetchFetchSession(flowOf(request))
+        createFetchSession?.invoke(request) ?: mediaSourceManager.createFetchFetchSession(flowOf(request))
     }
 
     private val _episodeSessionFlow = MutableStateFlow(
@@ -380,10 +383,11 @@ class EpisodeFetchSelectPlayState(
                         // `filterNotNull()` is needed. Even when media is unselect, we should not stop the player.
                         fetchSelect.mediaSelector.selected.filterNotNull().collectLatest { media ->
                             PlayTimeline.mark("t_sel_got")
-                            val episodeInfo = episodeSession.infoBundleFlow
+                            val infoBundle = episodeSession.infoBundleFlow
                                 .filterNotNull()
                                 .first()
-                                .episodeInfo
+                            val episodeInfo = infoBundle.episodeInfo
+                            val episodeMetadata = episodeInfo.toEpisodeMetadata(infoBundle.subjectInfo.totalEpisodes)
 
                             if (!playerSession.isPlayingFine(media)) {
                                 callOnBeforeLoadMedia(episodeSession)
@@ -391,7 +395,7 @@ class EpisodeFetchSelectPlayState(
                                 val startPositionMillis = extensionManager.startPositionMillis(episodeInfo.episodeId) ?: 0L
                                 PlayTimeline.mark("t_start_pos")
                                 playerSession.loadMedia(
-                                    media, episodeInfo.toEpisodeMetadata(), startPositionMillis,
+                                    media, episodeMetadata, startPositionMillis,
                                     // 在后台换源时旧的接着放, 换下来那一刻再问一次
                                     positionAtHandover = { extensionManager.startPositionMillis(episodeInfo.episodeId) },
                                 )
@@ -409,7 +413,7 @@ class EpisodeFetchSelectPlayState(
                                 // 先让记忆进度的扩展知道这次要回到哪里, 再装: 从这个位置打开, 开播时它据此确认已经回到这里
                                 onReloadMedia(episodeInfo.episodeId, positionMillis)
                                 playerSession.loadMedia(
-                                    media, episodeInfo.toEpisodeMetadata(), positionMillis, request.playWhenReady,
+                                    media, episodeMetadata, positionMillis, request.playWhenReady,
                                     // 地址被拒时在后台重新解析, 旧的接着放 (见 PlaybackHandover), 换下来那一刻再问一次
                                     positionAtHandover = { extensionManager.startPositionMillis(episodeInfo.episodeId) },
                                 )

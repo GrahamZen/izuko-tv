@@ -60,6 +60,7 @@ import me.him188.ani.app.pip.PIPModeChangedListener
 import me.him188.ani.app.pip.PictureInPictureHost
 import me.him188.ani.app.pip.UserLeaveHintListener
 import me.him188.ani.app.platform.AniComponentActivity
+import me.him188.ani.app.platform.PlaybackTrace
 import me.him188.ani.app.platform.ProfileSwitchFrame
 import me.him188.ani.app.platform.ProfileSwitchFrameDrawable
 import me.him188.ani.app.platform.rememberPlatformWindow
@@ -150,6 +151,7 @@ class MainActivity : AniComponentActivity(), PictureInPictureHost {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        PlaybackTrace.note("[app] the user is leaving the app (home key or another app)")
         userLeaveHintListeners.forEach { it.onUserLeaveHint() }
     }
 

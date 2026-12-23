@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.subject.episode.tv.tablet
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,28 +46,30 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItemsWithLifecycle
 import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_airing_total_episodes_completed
 import me.him188.ani.app.ui.lang.tablet_player_details
-import me.him188.ani.app.ui.lang.tablet_player_open_full_details
 import me.him188.ani.app.ui.rating.FiveRatingStars
 import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
 import me.him188.ani.app.ui.subject.details.layout.TvPadCharactersSection
 import me.him188.ani.app.ui.subject.details.layout.TvPadStaffSection
 import me.him188.ani.app.ui.subject.details.layout.TvPadSummaryDialog
+import me.him188.ani.app.ui.subject.details.layout.TvTagChip
 import me.him188.ani.app.ui.subject.details.layout.rememberTvDetailsDisplaySummary
 import me.him188.ani.app.ui.subject.details.layout.subjectAliasesText
 import me.him188.ani.app.ui.subject.details.layout.subjectMetaLine
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
+import me.him188.ani.app.ui.subject.episode.tv.remote.rememberOpenFullDetails
 import me.him188.ani.app.ui.subject.renderSubjectSeason
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 /**
- * 这一部的详情 (视频下面「详情 ›」打开, 盖住右栏): 海报 + 名字 + 开播季度 + 评分 → 简介 (点了看全文) → 标签 → 角色 → 制作人员
- * (这两块同平板详情页, 横滑, 「查看全部」开画廊) → 打开完整详情页. 数据同播放器里的条目详情状态, 没到时转圈.
+ * 这一部的详情 (视频下面「详情 ›」打开, 盖住右栏): 海报 + 名字 + 开播季度 + 评分 → 简介 (点了看全文) → 标签 (点了按标签搜索, 同平板详情页)
+ * → 角色 → 制作人员 (这两块同平板详情页, 横滑, 「查看全部」开画廊) → 打开完整详情页 (投屏时在电视上打开, 见 rememberOpenFullDetails). 数据同播放器里的条目详情状态, 没到时转圈.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -105,21 +107,25 @@ internal fun TabletDetailsPanel(
                     contentScale = ContentScale.Crop,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        info.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (info.name.isNotBlank() && info.name != info.displayName) {
+                    AniSelectionContainer {
                         Text(
-                            info.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            info.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (info.name.isNotBlank() && info.name != info.displayName) {
+                        AniSelectionContainer {
+                            Text(
+                                info.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Text(
                         listOfNotNull(
@@ -142,14 +148,16 @@ internal fun TabletDetailsPanel(
             if (summary.isNotBlank()) {
                 // 只露几行: 空行去掉, 免得省略号单独落在一行上 (全文弹窗里照原样)
                 val preview = remember(summary) { summary.trim().replace(TABLET_BLANK_LINES, "\n") }
-                Text(
-                    preview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp).tabletTextClickable { showSummary = true },
-                )
+                AniSelectionContainer(Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.tabletTextClickable { showSummary = true },
+                    )
+                }
             }
 
             if (info.tags.isNotEmpty()) {
@@ -159,13 +167,7 @@ internal fun TabletDetailsPanel(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     info.tags.take(TABLET_DETAILS_MAX_TAGS).forEach { tag ->
-                        Text(
-                            tag.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
+                        TvTagChip(tag.name, Modifier.clickable { navigator.navigateSubjectSearch(tag.name) })
                     }
                 }
             }
@@ -173,11 +175,12 @@ internal fun TabletDetailsPanel(
             TvPadCharactersSection(allCharacters, uiState.totalCharactersCount, horizontalPadding = 16.dp)
             TvPadStaffSection(allStaff, uiState.totalStaffCount, horizontalPadding = 16.dp)
 
+            val fullDetails = rememberOpenFullDetails(vm, info.subjectId, info.displayName)
             OutlinedButton(
-                onClick = { navigator.navigateSubjectDetails(info.subjectId, placeholder = null) },
+                onClick = fullDetails.open,
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
             ) {
-                Text(stringResource(Lang.tablet_player_open_full_details))
+                Text(fullDetails.label)
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, Modifier.padding(start = 6.dp).size(16.dp))
             }
         }
@@ -189,7 +192,7 @@ internal fun TabletDetailsPanel(
                 aliases = subjectAliasesText(info),
                 meta = subjectMetaLine(info, mainEpisodeCount),
                 tags = info.tags,
-                onClickTag = {},
+                onClickTag = { navigator.navigateSubjectSearch(it.name) },
                 onDismiss = { showSummary = false },
             )
         }

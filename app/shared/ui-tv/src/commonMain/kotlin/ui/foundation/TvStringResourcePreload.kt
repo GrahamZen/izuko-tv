@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import me.him188.ani.app.ui.lang.Res
+import me.him188.ani.app.ui.lang.allPluralStringResources
 import me.him188.ani.app.ui.lang.allStringResources
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -26,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * 启动后空闲时把全部文案读进 Compose 资源的缓存.
+ * 启动后空闲时把全部文案 (含分单复数的) 读进 Compose 资源的缓存.
  *
  * `stringResource` 第一次读某条文案时, 主线程 `runBlocking` 等资源库在 `Dispatchers.Default` 上的读取任务; 后台搜索、选源把 Default
  * 占满的时候要排几百毫秒到两秒 —— 唤出控制层、开面板、进播放页的那一下就卡在这里. 读过的从缓存里拿, 不再排队.
@@ -44,13 +45,16 @@ fun PreloadStringResourcesWhenIdle() {
     LaunchedEffect(environment) {
         delay(START_DELAY)
         val mark = TimeSource.Monotonic.markNow()
-        val all = Res.allStringResources.values.toList()
+        val strings = Res.allStringResources.values.map { resource -> suspend { getStringOffMain(environment, resource) } }
+        // 分单复数的读哪一种写法都把这一条整条读进缓存
+        val plurals = Res.allPluralStringResources.values.map { resource -> suspend { getPluralStringOffMain(environment, resource, 1) } }
+        val all = strings + plurals
         val permits = Semaphore(PARALLELISM)
-        val missing = all.map { resource ->
+        val missing = all.map { read ->
             async {
                 permits.withPermit {
                     try {
-                        getStringOffMain(environment, resource)
+                        read()
                         false
                     } catch (e: CancellationException) {
                         throw e

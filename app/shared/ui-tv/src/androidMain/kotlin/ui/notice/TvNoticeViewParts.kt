@@ -27,8 +27,6 @@ import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.leanback.widget.BaseGridView
-import androidx.leanback.widget.VerticalGridView
 import androidx.recyclerview.widget.RecyclerView
 import com.github.panpf.sketch.Sketch
 import me.him188.ani.app.ui.foundation.tv.nativeview.TV_NATIVE_UNSPECIFIED
@@ -40,9 +38,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeKeyedDiff
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeKeyedListAdapter
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeProgressView
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeQrView
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeSpringScroll
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTextView
-import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTouchScroll
 import me.him188.ani.app.ui.foundation.tv.nativeview.drawTvNativeIcon
 import me.him188.ani.app.ui.foundation.tv.nativeview.drawTvNativePlate
 import me.him188.ani.app.ui.foundation.tv.nativeview.measureWithin
@@ -55,40 +51,39 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.tvNativeWithAlpha
 import kotlin.math.max
 import kotlin.math.min
 
-// 通知弹窗 (原生, 见 TvNoticeView) 的各个小视图: 刷新、列表行、右栏与正文块; 按钮与操作那一排、二维码、气泡与进度条用公共的原生部件
+// 通知弹窗 (原生, 见 TvNoticeView) 的各个小视图: 刷新、列表行、右栏与正文块; 列表 (TvNativePanelGridView)、按钮与操作那一排、二维码、气泡与进度条用公共的原生部件
 // (foundation/tv/nativeview). 尺寸与配色都从 TvNoticeStyle 取, 自己不记数值.
 
 // ---- 顶栏 ----
 
 /**
- * 顶栏右边的刷新: 图标 + 字, 不铺底, 聚焦时图标与字一下变主色 (触屏上不画), 冷却中变淡, 正在刷新时图标转圈.
+ * 顶栏右边的刷新: 只画图标的圆按钮 ([TvNoticeRefreshUi.label] 是它的无障碍说明). 聚焦时铺圆形实底、图标换色, 同右栏按钮聚焦的样子
+ * ([TvNativePanelStyle.focusBg] / [TvNativePanelStyle.focusFg]; 触屏上不画), 冷却中图标变淡, 正在刷新时图标转圈.
  */
 @SuppressLint("ViewConstructor")
-internal class TvNoticeRefreshView(context: Context, private var style: TvNoticeStyle) : ViewGroup(context) {
-    private val label = tvNativeText(context, style.refreshLabel)
+internal class TvNoticeRefreshView(context: Context, private var style: TvNoticeStyle) : View(context) {
     private var icon: Bitmap? = null
     private var ui: TvNoticeRefreshUi? = null
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val iconRect = RectF()
     private var spin = 0f
     private var spinner: ValueAnimator? = null
 
     init {
-        setWillNotDraw(false)
         isFocusable = true
         isFocusableInTouchMode = false
         isClickable = true
-        addView(label)
     }
 
     fun bind(ui: TvNoticeRefreshUi, icon: Bitmap?, style: TvNoticeStyle) {
         if (this.style != style) {
             this.style = style
-            style.refreshLabel.applyTo(label)
+            requestLayout()
         }
         this.ui = ui
         this.icon = icon
-        label.setTextIfChanged(ui.label)
+        contentDescription = ui.label
         applyLook()
         updateSpinner()
     }
@@ -101,12 +96,12 @@ internal class TvNoticeRefreshView(context: Context, private var style: TvNotice
             applyLook()
         }
 
+    private fun focusLook() = isFocused && !style.panel.touch && !covered
+
     private fun applyLook() {
         val s = style
-        val cooling = ui?.cooling == true
-        val base = if (isFocused && !s.panel.touch && !covered) s.panel.primary else s.panel.onSurfaceVariant
-        val color = if (cooling) tvNativeWithAlpha(base, s.refreshCoolingAlpha) else base
-        label.setTextColor(color)
+        val base = if (focusLook()) s.panel.focusFg else s.panel.onSurfaceVariant
+        val color = if (ui?.cooling == true) tvNativeWithAlpha(base, s.refreshCoolingAlpha) else base
         iconPaint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
         invalidate()
     }
@@ -149,29 +144,27 @@ internal class TvNoticeRefreshView(context: Context, private var style: TvNotice
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val s = style
-        label.measure(TV_NATIVE_UNSPECIFIED, TV_NATIVE_UNSPECIFIED)
-        val width = s.refreshPaddingPx * 2 + s.refreshIconPx + s.refreshIconGapPx + label.measuredWidth
-        val height = s.refreshPaddingPx * 2 + max(s.refreshIconPx, label.measuredHeight)
-        setMeasuredDimension(width, height)
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val s = style
-        label.tvNativeLayoutAt(s.refreshPaddingPx + s.refreshIconPx + s.refreshIconGapPx, (b - t - label.measuredHeight) / 2)
+        setMeasuredDimension(style.refreshSizePx, style.refreshSizePx)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bitmap = icon ?: return
         val s = style
-        val left = s.refreshPaddingPx.toFloat()
-        val top = (height - s.refreshIconPx) / 2f
+        val cx = width / 2f
+        val cy = height / 2f
+        if (focusLook()) {
+            platePaint.color = s.panel.focusBg
+            canvas.drawCircle(cx, cy, min(width, height) / 2f, platePaint)
+        }
+        val bitmap = icon ?: return
+        val half = s.refreshIconPx / 2f
         val save = canvas.save()
-        canvas.rotate(spin, left + s.refreshIconPx / 2f, top + s.refreshIconPx / 2f)
-        iconRect.set(left, top, left + s.refreshIconPx, top + s.refreshIconPx)
+        canvas.rotate(spin, cx, cy)
+        iconRect.set(cx - half, cy - half, cx + half, cy + half)
         canvas.drawBitmap(bitmap, null, iconRect, iconPaint)
         canvas.restoreToCount(save)
     }
+
+    override fun hasOverlappingRendering(): Boolean = false
 }
 
 // ---- 列表 ----
@@ -519,49 +512,6 @@ private fun sameTvNoticeEntry(oldItem: TvNoticeListEntry, newItem: TvNoticeListE
     else -> false
 }
 
-/**
- * 一个签的列表: 聚焦行停在离顶 1/3 处, 两头贴边 (短的不滚). 比两栏的高长时被截住的那一头渐隐 —— leanback 的竖列表没有渐隐,
- * 借 View 自带的渐隐边, 强度按头尾那一行露没露全自己算 (同选源面板).
- *
- * 行只画在列表自己的框里 (见 [draw]): 弹窗那一层不裁子视图, 滚出框的行在这里裁掉, 不压到上面的签与刷新按钮上.
- * leanback 的列表默认跳过自己那一遍绘制 (willNotDraw), 渐隐边与这里的裁剪都在那一遍里, 所以打开.
- */
-internal class TvNoticeGrid(context: Context) : VerticalGridView(context) {
-    init {
-        setWillNotDraw(false)
-        clipToPadding = false
-        isFocusable = false
-        itemAnimator = null
-        windowAlignment = BaseGridView.WINDOW_ALIGN_BOTH_EDGE
-        windowAlignmentOffsetPercent = 33f
-        itemAlignmentOffsetPercent = 50f
-        setSmoothScrollByBehavior(TvNativeSpringScroll())
-        isVerticalFadingEdgeEnabled = true
-        overScrollMode = OVER_SCROLL_NEVER
-        TvNativeTouchScroll.install(this)
-    }
-
-    override fun draw(canvas: Canvas) {
-        val save = canvas.save()
-        canvas.clipRect(0, 0, width, height)
-        super.draw(canvas)
-        canvas.restoreToCount(save)
-    }
-
-    override fun getTopFadingEdgeStrength(): Float {
-        if (childCount == 0) return 0f
-        val first = findViewHolderForAdapterPosition(0)?.itemView ?: return 1f
-        return if (first.top + first.translationY < paddingTop - 1) 1f else 0f
-    }
-
-    override fun getBottomFadingEdgeStrength(): Float {
-        val count = adapter?.itemCount ?: 0
-        if (count == 0 || childCount == 0) return 0f
-        val last = findViewHolderForAdapterPosition(count - 1)?.itemView ?: return 1f
-        return if (last.bottom + last.translationY > height - paddingBottom + 1) 1f else 0f
-    }
-}
-
 // ---- 右栏 ----
 
 /**
@@ -821,9 +771,13 @@ internal class TvNoticeCardView(context: Context, private var style: TvNoticeSty
     }
 }
 
+private fun isTvNoticeWebLink(url: String): Boolean =
+    url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
 /**
  * 正文里的二维码 ([TvNoticeQr]): 有标题的码在左、右边竖排标题、说明与状态 (点 + 字), 整块与码垂直居中; 没标题的码下面写一行字与状态.
- * 还没有码 (url 为 null) 时有标题的画一个空框 (框里写为什么没有), 没标题的只写字. 外部链接在触屏上是一颗在浏览器里打开的按钮.
+ * 还没有码 (url 为 null) 时有标题的画一个空框 (框里写为什么没有), 没标题的只写字. 外部链接在触屏上是一颗在浏览器里打开的按钮;
+ * 别的码 (如控制台「我的反馈」) 在触屏上照样画, 点码也在这台设备上打开.
  */
 @SuppressLint("ViewConstructor")
 internal class TvNoticeQrBlockView(context: Context, private var style: TvNoticeStyle) : ViewGroup(context), TvNoticeBlockView {
@@ -869,6 +823,12 @@ internal class TvNoticeQrBlockView(context: Context, private var style: TvNotice
         if (linkMode && url != null) {
             link.bind(q.caption ?: url, s.buttons.button)
             link.setOnClickListener { env.openUrl(url) }
+        }
+        if (s.panel.touch && !linkMode && url != null && isTvNoticeWebLink(url)) {
+            qr.setOnClickListener { env.openUrl(url) }
+        } else {
+            qr.setOnClickListener(null)
+            qr.isClickable = false
         }
         (if (titled) s.qrCaption else s.qrCaptionSmall).applyTo(caption)
         caption.maxLines = if (titled) 3 else 2

@@ -1,7 +1,8 @@
 """
 把工作区里 agents 文件 (AGENTS.md / CLAUDE.md / .agents/** / .claude/**) 与整理历史、审查的工具 (scripts/history/**、scripts/review/**) 的改动
-并进历史上唯一那条 `chore(agents): …`. 那条之后的提交都不碰这些文件, 所以只把它们树里的这几个路径换成新版本、
-作者 / 时间 / 说明原样重放, 不会冲突. 不碰工作区; 最后打备份 tag、带旧值 CAS 挪 main.
+并进历史上唯一那条 `chore(agents): …`. 那条之后的提交只把树里的这几个路径换成新版本、作者 / 时间 / 说明原样重放, 不会冲突.
+之后的功能提交顺带改了列出的路径时, 那部分随新版本并进 agents 那条 (新版本取自工作区, 已含那些改动), 那条提交只剩别的改动;
+改了没列出的 agents 路径的照旧拒绝. 不碰工作区; 最后打备份 tag、带旧值 CAS 挪 main.
 
 用法 (仓库根目录, 检出 main):
   uv run python -I scripts/history/fold-agents.py <路径>... [--message <说明文件>] [--apply]
@@ -62,9 +63,20 @@ def main():
     later = git("rev-list", "--reverse", f"{agents}..{old_head}").split()
     if git("rev-list", "--merges", f"{agents}..{old_head}"):
         sys.exit("agents 提交之后有合并提交, 不能按线性重放")
-    touching = git("log", "--format=%h %s", f"{agents}..{old_head}", "--", *[p.rstrip("/") for p in PREFIXES])
-    if touching:
-        sys.exit(f"agents 提交之后还有提交改 agents 文件或整理历史的工具, 先把它们并进去:\n{touching}")
+    folded = set(paths)
+    pathspecs = [p.rstrip("/") for p in PREFIXES]
+    touched = set(git("log", "--format=", "--name-only", f"{agents}..{old_head}", "--", *pathspecs).split("\n")) - {""}
+    if touched - folded:
+        touching = git("log", "--format=%h %s", f"{agents}..{old_head}", "--", *sorted(touched - folded))
+        sys.exit(f"agents 提交之后还有提交改没列出的 agents 文件或整理历史的工具, 把这些路径也列上:\n{touching}")
+    absorbed = git("log", "--format=%h %s", f"{agents}..{old_head}", "--", *sorted(touched))
+    if absorbed:
+        print(f"这些提交里改 {', '.join(sorted(touched))} 的部分并进 agents 那条:\n{absorbed}")
+
+    def changes(a, b):
+        """a..b 的改动, 去掉并进 agents 那条的路径"""
+        lines = git("diff-tree", "-r", a, b).splitlines()
+        return [l for l in lines if l.split("\t", 1)[-1] not in folded]
 
     # 新版本: 工作区里的文件 (经 git 的换行过滤); 不存在 = 删除
     updates = {}
@@ -104,8 +116,11 @@ def main():
     mapping = [(agents, new_agents)]
     for c in later:
         new = commit_like(c, replaced(f"{c}^{{tree}}"), parent)
-        if git("diff-tree", "-r", f"{c}^", c) != git("diff-tree", "-r", f"{parent}", new):
+        kept = changes(f"{c}^", c)
+        if kept != changes(parent, new) or git("diff-tree", "-r", parent, new) != "\n".join(kept):
             sys.exit(f"重放 {c[:10]} 后改动与原提交不同")
+        if not kept:
+            sys.exit(f"{c[:10]} 只改了并进 agents 那条的路径, 重放后是空提交")
         mapping.append((c, new))
         parent = new
     new_head = parent

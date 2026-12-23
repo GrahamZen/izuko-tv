@@ -92,41 +92,35 @@ class NextEpisodeWarmupExtension(
         }.first { it }
     }
 
-    private suspend fun warm(next: Media) {
+    private suspend fun warm(next: Media) = runNextEpisodeWarmup(next.mediaSourceId) {
         val video = directVideoOf(next)
         if (video == null) {
             logger.info { "[Warmup] ${next.mediaSourceId} 下一集要开网页才拿得到地址, 不预热" }
-            return
+            return@runNextEpisodeWarmup
         }
         val url = video.m3u8Url
         if (!isWholeFileUrl(url)) {
             logger.info { "[Warmup] ${next.mediaSourceId} 下一集不是整文件 (${Url(url).host}), 不预热" }
-            return
+            return@runNextEpisodeWarmup
         }
         val started = TimeSource.Monotonic.markNow()
-        try {
-            httpClientProvider.get(ScopedHttpClientUserAgent.NONE).use {
-                prepareGet(url) {
-                    // 只发解析器给的请求头; Cookie 原样发 (客户端的 Cookie 插件会把它重新编码)
-                    video.headers.forEach { (name, value) ->
-                        if (name.equals(HttpHeaders.Cookie, ignoreCase = true)) rawCookieHeader(value) else header(name, value)
-                    }
-                    header(HttpHeaders.Range, "bytes=-1")
-                    expectSuccess = false
-                    // CDN 没缓存时要等它从源站拉完整个文件才回
-                    timeout { requestTimeoutMillis = WARMUP_TIMEOUT_MILLIS }
-                }.execute { response ->
-                    response.discardLastByte()
-                    logger.info {
-                        "[Warmup] ${next.mediaSourceId} 下一集 ${Url(url).host}: ${response.status.value}, " +
-                            "CDN 缓存 ${response.headers["cf-cache-status"] ?: "?"}, ${started.elapsedNow().inWholeMilliseconds}ms"
-                    }
+        httpClientProvider.get(ScopedHttpClientUserAgent.NONE).use {
+            prepareGet(url) {
+                // 只发解析器给的请求头; Cookie 原样发 (客户端的 Cookie 插件会把它重新编码)
+                video.headers.forEach { (name, value) ->
+                    if (name.equals(HttpHeaders.Cookie, ignoreCase = true)) rawCookieHeader(value) else header(name, value)
+                }
+                header(HttpHeaders.Range, "bytes=-1")
+                expectSuccess = false
+                // CDN 没缓存时要等它从源站拉完整个文件才回
+                timeout { requestTimeoutMillis = WARMUP_TIMEOUT_MILLIS }
+            }.execute { response ->
+                response.discardLastByte()
+                logger.info {
+                    "[Warmup] ${next.mediaSourceId} 下一集 ${Url(url).host}: ${response.status.value}, " +
+                        "CDN 缓存 ${response.headers["cf-cache-status"] ?: "?"}, ${started.elapsedNow().inWholeMilliseconds}ms"
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.info { "[Warmup] ${next.mediaSourceId} 下一集 ${Url(url).host} 没要到 (${started.elapsedNow().inWholeMilliseconds}ms): ${e::class.simpleName}" }
         }
     }
 
@@ -146,6 +140,17 @@ class NextEpisodeWarmupExtension(
 
         override fun create(context: PlayerExtensionContext, koin: Koin): NextEpisodeWarmupExtension =
             NextEpisodeWarmupExtension(context, koin)
+    }
+}
+
+/** 直链解析和 CDN 请求都是预热的一部分。失败只影响这次预热，换源后仍继续监听。 */
+internal suspend fun runNextEpisodeWarmup(sourceId: String, warm: suspend () -> Unit) {
+    try {
+        warm()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger("NextEpisodeWarmup").info { "[Warmup] $sourceId 下一集预热失败: ${e::class.simpleName}" }
     }
 }
 

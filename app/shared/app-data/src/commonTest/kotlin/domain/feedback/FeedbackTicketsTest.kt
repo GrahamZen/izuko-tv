@@ -17,9 +17,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
@@ -31,6 +33,7 @@ import me.him188.ani.app.data.models.feedback.FeedbackDevice
 import me.him188.ani.app.data.models.feedback.FeedbackKind
 import me.him188.ani.app.data.models.feedback.FeedbackLogSpec
 import me.him188.ani.app.data.models.feedback.FeedbackPhoto
+import me.him188.ani.app.data.models.feedback.FeedbackRecentLog
 import me.him188.ani.app.data.models.feedback.FeedbackRecord
 import me.him188.ani.app.data.models.feedback.FeedbackRecords
 import me.him188.ani.app.data.models.feedback.FeedbackReply
@@ -54,7 +57,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** 故障工单: 草稿里攒附件 (现场录制、性能报告、照片) → 开单 / 补充 → 后台逐个传附件, 查处理结果合进本机记录. 工单服务用假的 (按路径回). */
+/** 故障工单: 草稿里攒附件 (刚才的日志、现场录制、性能报告、照片) → 开单 / 补充 → 后台逐个传附件, 查处理结果合进本机记录. 工单服务用假的 (按路径回). */
 class FeedbackTicketsTest {
     private companion object {
         const val START = 1_760_533_200_000L // 2025-10-15 21:00:00 +08:00
@@ -155,9 +158,9 @@ class FeedbackTicketsTest {
     }
 
     @Test
-    fun `新工单要带现场录制 — 没录、还在录都不开单`() = runTest {
+    fun `新工单要带日志 — 没附、还在录都不开单`() = runTest {
         val h = Harness(this)
-        assertEquals(SubmitResult.NoRecording, h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
+        assertEquals(SubmitResult.NoLog, h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
         h.tickets.startRecording(FeedbackTickets.NEW)
         assertEquals(SubmitResult.StillRecording, h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
         assertTrue(h.requests.isEmpty())
@@ -175,6 +178,63 @@ class FeedbackTicketsTest {
         // 重新录: 录好的那段作废
         h.tickets.startRecording(FeedbackTickets.NEW)
         assertNull(h.draft(FeedbackTickets.NEW).recorded)
+    }
+
+    @Test
+    fun `a new ticket is still recorded after the form stops waiting for it`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        // 提交页等结果的协程 (页面的作用域) 在服务端回话之前就没了: 关掉了提交页
+        val waiter = launch { h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources).await() }
+        runCurrent()
+        waiter.cancel()
+        advanceUntilIdle()
+        assertEquals(DESCRIPTION, h.ticket(7).description)
+        assertEquals(FeedbackRecords.Empty.drafts, h.settings.state.value.drafts)
+    }
+
+    @Test
+    fun `submitting again while the first submission runs creates one ticket`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        val first = h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources)
+        val second = h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources)
+        assertEquals(SubmitResult.Submitted(7), first.await())
+        assertEquals(SubmitResult.Submitted(7), second.await())
+        assertEquals(1, h.requests.count { it.first == HttpMethod.Post && it.second == "/tickets" })
+    }
+
+    @Test
+    fun `a different ticket asked for while one is being sent goes after it and does not take its result`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        val first = h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, h.sources)
+        val second = h.tickets.submitInBackground("另一个问题的标题", DESCRIPTION, h.sources)
+        assertEquals(SubmitResult.Submitted(7), first.await())
+        // 第一张单交完, 现场录制随它交了: 第二份要自己的录制
+        assertEquals(SubmitResult.NoLog, second.await())
+        assertEquals(1, h.requests.count { it.first == HttpMethod.Post && it.second == "/tickets" })
+    }
+
+    @Test
+    fun `text typed while a ticket is being sent stays as a draft without the sent attachments`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 3)
+        h.now += 10 * 60_000
+        // 交的这一会儿 (打包日志时) 又写了下一条
+        val sources = object : FeedbackTickets.Sources by h.sources {
+            override suspend fun buildLog(spec: FeedbackLogSpec, header: List<Pair<String, String>>): ByteArray? {
+                h.tickets.setText(FeedbackTickets.NEW, "summary", "Another problem")
+                return h.sources.buildLog(spec, header)
+            }
+        }
+        assertEquals(SubmitResult.Submitted(7), h.tickets.submitInBackground("播放黑屏了", DESCRIPTION, sources).await())
+        val draft = h.draft(FeedbackTickets.NEW)
+        assertEquals("Another problem", draft.texts["summary"])
+        assertNull(draft.recorded)
     }
 
     @Test
@@ -206,6 +266,58 @@ class FeedbackTicketsTest {
         assertEquals(listOf(FeedbackLogSpec(FeedbackWindow(START, START + 3 * 60_000), 1, listOf("20251015-205000-health"))), h.logs)
         assertEquals(emptyList(), h.ticket(7).uploads)
         assertEquals(listOf("p1"), h.deleted)
+    }
+
+    @Test
+    fun `刚才的日志 — 截到附上那一刻为止，不用录制就能开单`() = runTest {
+        val h = Harness(this)
+        assertTrue(h.tickets.attachRecentLog(FeedbackTickets.NEW))
+        // 慢慢写描述不会把出问题的那段挤出去
+        h.now += 20 * 60_000
+        assertEquals(SubmitResult.Submitted(7), h.tickets.submit("播放黑屏了", DESCRIPTION, h.sources))
+        val window = h.bodyOf(0)["window"]!!.jsonObject
+        assertEquals("2025-10-15T20:50:00+08:00", window["from"]!!.jsonPrimitive.content)
+        assertEquals("2025-10-15T21:00:00+08:00", window["to"]!!.jsonPrimitive.content)
+        advanceUntilIdle()
+        assertEquals(listOf("/tickets/7/files/log.gz"), h.puts())
+        assertEquals(listOf(FeedbackWindow(START - 10 * 60_000, START)), h.logs.map { it.window })
+    }
+
+    @Test
+    fun `刚才的日志 — 换长短不动截到的时刻，重新附上才截到现在`() = runTest {
+        val h = Harness(this)
+        // 没附着时换长短不算附上
+        h.tickets.setRecentLogMinutes(FeedbackTickets.NEW, 30)
+        assertNull(h.draft(FeedbackTickets.NEW).recentLog)
+        h.tickets.attachRecentLog(FeedbackTickets.NEW)
+        h.now += 60_000
+        h.tickets.setRecentLogMinutes(FeedbackTickets.NEW, 30)
+        // 不是列出来的长短不认
+        h.tickets.setRecentLogMinutes(FeedbackTickets.NEW, 600)
+        assertEquals(FeedbackRecentLog(START, 30), h.draft(FeedbackTickets.NEW).recentLog)
+        h.tickets.attachRecentLog(FeedbackTickets.NEW)
+        assertEquals(FeedbackRecentLog(START + 60_000, 30), h.draft(FeedbackTickets.NEW).recentLog)
+        h.tickets.removeRecentLog(FeedbackTickets.NEW)
+        assertTrue(h.settings.state.value.drafts.isEmpty())
+    }
+
+    @Test
+    fun `刚才的日志与现场录制只留一样 — 后选的替掉先选的`() = runTest {
+        val h = Harness(this)
+        h.recordFor(FeedbackTickets.NEW, 2)
+        h.tickets.setLogLead(FeedbackTickets.NEW, 5)
+        assertTrue(h.tickets.attachRecentLog(FeedbackTickets.NEW))
+        with(h.draft(FeedbackTickets.NEW)) {
+            assertNull(recorded)
+            // 录制的「往前多截」不加到刚才的日志上
+            assertEquals(FeedbackWindow(h.now - 10 * 60_000, h.now), logSpec?.window)
+        }
+        h.tickets.startRecording(FeedbackTickets.NEW)
+        assertNull(h.draft(FeedbackTickets.NEW).recentLog)
+        // 正在给它录制时不附; 给别的单附不受影响
+        assertFalse(h.tickets.attachRecentLog(FeedbackTickets.NEW))
+        assertTrue(h.tickets.attachRecentLog(5))
+        assertNull(h.draft(FeedbackTickets.NEW).recentLog)
     }
 
     @Test
@@ -364,6 +476,30 @@ class FeedbackTicketsTest {
 
         h.tickets.markRead()
         assertFalse(h.ticket(2).unread)
+    }
+
+    @Test
+    fun `a bell later than the last known update syncs at once and an answered one does not`() = runTest {
+        val h = Harness(this)
+        h.settings.state.value = FeedbackRecords(listOf(ticket(1, since = "2025-10-15T10:00:00Z")))
+        fun notes(at: String) = "应用内通知\n\n<!-- izuko-bells\n${FeedbackBells.digest("t1")} $at\n-->\n"
+
+        assertFalse(h.tickets.answerBells(notes("2025-10-15T10:00:00Z")))
+        assertFalse(h.tickets.answerBells("应用内通知"))
+        assertTrue(h.requests.isEmpty())
+
+        h.replies = { _, _ ->
+            200 to """{"tickets": [{"issue": 1, "state": "open", "reason": null, "updated": "2025-10-15T11:00:00Z",
+                "replies": [{"from": "maintainer", "at": "2025-10-15T11:00:00Z", "body": "在看了"}]}]}"""
+        }
+        assertTrue(h.tickets.answerBells(notes("2025-10-15T11:00:00Z")))
+        assertEquals("/tickets/status", h.requests.single().second)
+        assertEquals("2025-10-15T11:00:00Z", h.ticket(1).remoteUpdated)
+        assertTrue(h.ticket(1).unread)
+
+        // 同一份说明再来一次: 已经查到过, 不再查
+        assertFalse(h.tickets.answerBells(notes("2025-10-15T11:00:00Z")))
+        assertEquals(1, h.requests.size)
     }
 
     @Test
@@ -531,7 +667,7 @@ class FeedbackTicketsTest {
         assertTrue(h.tickets.addPhoto(FeedbackTickets.NEW, FeedbackPhoto("p1", 10, "jpg")))
         assertTrue(h.tickets.addPhoto(FeedbackTickets.NEW, FeedbackPhoto("p2", 10, "jpg")))
         assertTrue(h.tickets.addPhoto(5, FeedbackPhoto("p3", 10, "jpg")))
-        h.tickets.pruneDrafts(reportExists = { it == "r1" }, photoExists = { it == "p1" }, recordingGone = { true })
+        h.tickets.pruneDrafts(reportExists = { it == "r1" }, photoExists = { it == "p1" }, logGone = { true })
         with(h.draft(FeedbackTickets.NEW)) {
             assertNull(recorded)
             assertEquals(listOf("r1"), perfReports)

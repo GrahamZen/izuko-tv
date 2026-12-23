@@ -118,8 +118,9 @@ internal fun TvCommentSortMenu(
     }
 }
 
+/** 排序的名字 (电视的排序菜单与平板评论面板的排序菜单共用). */
 @Composable
-private fun EpisodeCommentSort.label(): String = stringResource(
+internal fun EpisodeCommentSort.label(): String = stringResource(
     when (this) {
         EpisodeCommentSort.TIME_ASCENDING -> Lang.video_player_tv_comment_sort_time_ascending
         EpisodeCommentSort.TIME_DESCENDING -> Lang.video_player_tv_comment_sort_time_descending

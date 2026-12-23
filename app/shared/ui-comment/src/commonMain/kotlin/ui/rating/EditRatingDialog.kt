@@ -35,7 +35,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -648,7 +647,7 @@ private fun TenRatingStars(
     enabled: Boolean = true,
 ) {
     Row(
-        modifier,
+        modifier.ratingStarsDrag(10, enabled, onScoreChange),
         horizontalArrangement = Arrangement.spacedBy((-8).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -658,11 +657,11 @@ private fun TenRatingStars(
                     if (score >= index) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                     contentDescription = renderScoreClass(index.toFloat(), scoreLabels),
                     Modifier
-                        .clip(CircleShape)
+                        // 不画按下 / 聚焦态: 星星与分数跟着变就是反馈
                         .clickable(
                             remember { MutableInteractionSource() },
                             enabled = enabled,
-                            indication = ripple(),
+                            indication = null,
                         ) { onScoreChange(index) }
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)

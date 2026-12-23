@@ -24,6 +24,7 @@ import me.him188.ani.app.domain.media.createTestMediaProperties
 import me.him188.ani.app.domain.media.fetch.SiteCooling
 import me.him188.ani.app.domain.media.fetch.SiteCoolingTest
 import me.him188.ani.app.domain.media.fetch.batchedSizedSource
+import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
 import me.him188.ani.app.domain.mediasource.instance.createTestMediaSourceInstance
 import me.him188.ani.datasources.api.DefaultMedia
 import me.him188.ani.datasources.api.EpisodeSort
@@ -104,6 +105,9 @@ internal class QueryCenterFixture(
             }
         },
     )
+    /** dmhy 以外的源 (各是各的站), 接在 dmhy 后面交给查询中心 */
+    var others: List<MediaSourceInstance> = emptyList()
+
     /** 源的标签 (比如不让后台查询) */
     var tags: List<String> = emptyList()
     val instance get() = createTestMediaSourceInstance(source, instanceId = "dmhy", config = MediaSourceConfig(tags = tags))
@@ -135,7 +139,7 @@ internal class QueryCenterFixture(
     fun restarted(): QueryCenter = create()
 
     private fun create() = QueryCenter(
-        instances = { listOf(instance) },
+        instances = { listOf(instance) + others },
         execution = QueryExecution(cooling, continuation, LatestFeeds { _, _, _ -> FeedPage(null, null, null) }),
         store = QueryResultStore(files, clock, maxKeys = maxKeys),
         budget = budget,

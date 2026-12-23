@@ -18,8 +18,11 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.Stable
@@ -27,12 +30,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -111,9 +116,60 @@ private class TvTouchFlingBehavior(private val minVelocity: Float) : FlingBehavi
     }
 }
 
+/**
+ * 横排卡片行 (竖着滚的页面里的 LazyRow, 各卡等宽等距) 的 flingBehavior: 松手按手速落到一张卡的左缘贴着行首 (contentPadding 的起点) 的位置,
+ * 1 秒内停稳 ([TvTouchScrollPhysics.rowLanding]、[TvTouchScrollPhysics.rowLandingSpec]; 同原生横排行). 松手没速度也落 (Compose 拖完总会调甩动).
+ * 落点预估出了两头照 [tvTouchFlingBehavior] 甩出去, 到头交给拉过头的效果冲出去再弹回.
+ */
+@Composable
+fun rememberTvRowLandingFlingBehavior(state: LazyListState): FlingBehavior {
+    val fallback = tvTouchFlingBehavior()
+    val density = LocalDensity.current.density
+    return remember(state, fallback, density) {
+        TvRowLandingFlingBehavior(state, fallback, TvTouchScrollPhysics.MIN_FLING_VELOCITY_DP * density)
+    }
+}
+
+private class TvRowLandingFlingBehavior(
+    private val state: LazyListState,
+    private val fallback: FlingBehavior,
+    private val minVelocity: Float,
+) : FlingBehavior {
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        val distance = state.layoutInfo.rowStops()?.let { TvTouchScrollPhysics.rowLanding(initialVelocity, it, minVelocity) }
+            ?: return with(fallback) { performFling(initialVelocity) }
+        if (abs(distance) < 0.5f) return 0f
+        withContext(UnscaledMotion) {
+            var last = 0f
+            AnimationState(initialValue = 0f, initialVelocity = initialVelocity).animateTo(distance, TvTouchScrollPhysics.rowLandingSpec) {
+                val delta = value - last
+                val consumed = scrollBy(delta)
+                last = value
+                if (abs(delta - consumed) > 0.5f) cancelAnimation()
+            }
+        }
+        return 0f
+    }
+}
+
+/** 横排卡片行此刻的停位 (见 [TvRowStops]): 卡片间距取第一张露出的卡 + 列距; 一张都没排出来时 null. */
+private fun LazyListLayoutInfo.rowStops(): TvRowStops? {
+    val first = visibleItemsInfo.firstOrNull() ?: return null
+    // 列表的偏移从 contentPadding 的起点算: 卡的偏移为 0 = 左缘贴着行首
+    val step = (first.size + mainAxisItemSpacing).toFloat()
+    val min = (first.offset - first.index * step).coerceAtMost(0f)
+    // 最后一张的右缘贴着行尾 (视口末端减去后面的 contentPadding) 时滚到底
+    val lastEnd = first.offset + (totalItemsCount - 1 - first.index) * step + first.size
+    val max = (lastEnd - (viewportEndOffset - afterContentPadding)).coerceAtLeast(min)
+    return TvRowStops(phase = first.offset.toFloat(), step = step, min = min, max = max)
+}
+
 private object UnscaledMotion : MotionDurationScale {
     override val scaleFactor: Float get() = 1f
 }
+
+/** 判「停在停靠位上」时拉过头量允许差多少 (px): 停靠位对应的拉过头量是算出来的浮点数. */
+private const val RESTING_TOLERANCE = 0.5f
 
 private data object TvTouchOverscrollFactory : OverscrollFactory {
     override fun createOverscrollEffect(): OverscrollEffect = TvTouchOverscrollEffect()
@@ -127,18 +183,47 @@ private data object TvTouchOverscrollFactory : OverscrollFactory {
 interface TvTouchDetentOverscroll : OverscrollEffect {
     val pullPx: Float
 
+    /** 停在停靠位上 (不在弹). */
+    val restingOnDetent: Boolean
+
+    /** 松手时定了吸到停靠位, 正在弹过去 (下拉刷新在这一刻就开始转, 不等落定). */
+    val settlingToDetent: Boolean
+
     suspend fun collapse()
+
+    /**
+     * 不经手指拉开到停靠位 (弹过去, 同拉过停靠位松手; 下拉刷新的用法: 点底栏那一格时照拉下来刷新的样子出圈, 见 [settlingToDetent]);
+     * 此刻没有停靠位就不动.
+     */
+    suspend fun expand()
+
+    /** 当场停到停靠位上, 不弹 (返回本页时恢复, 如探索页的大图状态); 此刻没有停靠位就不动, 返回 false. */
+    fun restOnDetent(): Boolean
+
+    /**
+     * 下拉刷新的用法里挂在列表的 modifier 上 (nestedScroll), 不满一屏也拉得开: 滚不动的列表框架不把拖动交给拉过头 ([applyToScroll] 不会被调),
+     * 在这里接列表没用掉的那截, 拉开、收回、松手都同满一屏的. 只管起点那头.
+     */
+    val shortListPull: NestedScrollConnection
 }
 
 /**
- * 同 [tvTouchScroll] 那套 iOS 拉过头, 起点那头多一档停靠位 ([startDetent], px, 内容挪的量; 0 = 没有, 随时可变): 停靠位以内跟手, 拉到停靠位就到底
+ * 同 [tvTouchScroll] 那套 iOS 拉过头, 起点那头多一档停靠位 ([startDetent], px, 内容挪的量; 0 = 没有, 随时可变): 停靠位以内跟手, 过了停靠位照橡皮筋接着拉得动
  * ([TvTouchScrollPhysics.detentOffset]); 松手按落点预估吸到停靠位或回 0 ([TvTouchScrollPhysics.detentSettle]); 停在停靠位时往回拖先收回它,
  * 收完再滚内容. 甩到头冲出去不进停靠位. 给列表的 overscrollEffect 用 (iPad 探索页拉出大图).
+ *
+ * 下拉刷新的用法给 [refreshTrigger] (px, 内容挪的量; 0 = 不是这种用法): 从第一下就照橡皮筋越拉越沉, 不在停靠位以内跟手; 松手时内容挪过
+ * [refreshTrigger] 才停在停靠位 (刷新中转圈的那一截), 不看甩的速度, 否则回 0 (下拉刷新的常见做法: 只看拉开到了哪).
  */
 @Composable
-fun rememberTvTouchDetentOverscroll(startDetent: () -> Float): TvTouchDetentOverscroll {
+fun rememberTvTouchDetentOverscroll(
+    orientation: Orientation = Orientation.Vertical,
+    refreshTrigger: () -> Float = { 0f },
+    startDetent: () -> Float,
+): TvTouchDetentOverscroll {
     val detent by rememberUpdatedState(startDetent)
-    return remember { TvTouchOverscrollEffect { detent() } }
+    val trigger by rememberUpdatedState(refreshTrigger)
+    return remember(orientation) { TvTouchOverscrollEffect(orientation, startDetent = { detent() }, refreshTrigger = { trigger() }) }
 }
 
 /**
@@ -147,17 +232,25 @@ fun rememberTvTouchDetentOverscroll(startDetent: () -> Float): TvTouchDetentOver
  * - 松手时拉着: 速度朝里或不动 → [TvTouchScrollPhysics.RELEASE_STIFFNESS] 弹回, 越过边界就停、剩下的速度接着甩内容; 往外甩 → 内容甩不动,
  *   [TvTouchScrollPhysics.BOUNCE_STIFFNESS] 带着速度冲出去再回来.
  * - 甩到头: 惯性不进拉过头; 到头那一帧没滚完的那截 + 剩下的速度起一个 [TvTouchScrollPhysics.BOUNCE_STIFFNESS] 弹簧, 冲出去再回来.
- * - 弹的途中手指按下拖动: 当场停住, 从停住的地方接着拉.
- * - 起点那头有停靠位 ([startDetent], 见 [rememberTvTouchDetentOverscroll]) 时: 停靠位以内跟手; 拉着松手按落点预估吸到停靠位 (就停在那里) 或照上面回 0.
+ * - 弹的途中手指按下拖动: 当场停住, 从停住的地方接着拉 (甩到头冲出去的那下接住后照拉开算: 起点那头能停靠就有停靠位).
+ * - 起点那头有停靠位 ([startDetent], 见 [rememberTvTouchDetentOverscroll]) 时: 停靠位以内跟手, 过了停靠位照橡皮筋; 拉着松手按落点预估吸到停靠位 (就停在那里) 或照上面回 0.
+ *   下拉刷新的用法 ([refreshTrigger] > 0) 照橡皮筋不跟手, 松手时内容挪过它才停在停靠位.
  *
  * 只按一个方向算 (最近一次拖动的方向): 列表都只往一个方向滚.
  */
 private class TvTouchOverscrollEffect(
+    orientation: Orientation? = null,
     private val startDetent: () -> Float = { 0f },
+    private val refreshTrigger: () -> Float = { 0f },
 ) : TvTouchDetentOverscroll {
     private enum class Axis { UNKNOWN, VERTICAL, HORIZONTAL }
 
-    private var axis = Axis.UNKNOWN
+    /** 拉过头的方向: 给了列表方向的 (带停靠位的) 一开始就定了, 否则按最近一次拖动的方向. */
+    private var axis = when (orientation) {
+        Orientation.Vertical -> Axis.VERTICAL
+        Orientation.Horizontal -> Axis.HORIZONTAL
+        null -> Axis.UNKNOWN
+    }
 
     private var size = Size.Zero
 
@@ -186,9 +279,27 @@ private class TvTouchOverscrollEffect(
 
     /**
      * 起点那头这一下拉开时定下的停靠位 (px): 手指从 0 拉开的那一刻取 [startDetent], 回到 0 之前不变 —— 拉着的途中页面换了能不能停靠
-     * (如 hero 态退回轮播的那段过渡刚走完), 同一截拉开的量不会突然换一种算法 (内容当场跳一下). 甩到头冲出去的那一下为 0 (照橡皮筋).
+     * (如 hero 态退回轮播的那段过渡刚走完), 同一截拉开的量不会突然换一种算法 (内容当场跳一下). 甩到头冲出去的那一下为 0 (照橡皮筋),
+     * 手指接住它时重取 (见 [latchStartDetent]).
      */
     private var latchedDetent = 0f
+
+    /** 这一下拉开时定下的下拉刷新触发距离 (px, 同 [latchedDetent] 一起定); 0 = 停靠位以内跟手的那种用法. */
+    private var latchedTrigger = 0f
+
+    /** 拉的方向上的视口长 (橡皮筋按它算). */
+    private val dimension: Float get() = if (axis == Axis.HORIZONTAL) size.width else size.height
+
+    /** 拉过头 [o] (手指的量) 时内容挪多少: 下拉刷新的用法照橡皮筋, 否则停靠位 [d] 以内跟手. */
+    private fun offsetOf(o: Float, d: Float, dimension: Float): Float =
+        if (latchedTrigger > 0f) TvTouchScrollPhysics.rubberBand(o, dimension) else TvTouchScrollPhysics.detentOffset(o, d, dimension)
+
+    /** [offsetOf] 反过来: 内容挪了 [v] 时手指拉过头了多少. */
+    private fun overscrollOf(v: Float, d: Float, dimension: Float): Float =
+        if (latchedTrigger > 0f) TvTouchScrollPhysics.rubberBandInverse(v, dimension) else TvTouchScrollPhysics.detentOverscroll(v, d, dimension)
+
+    /** 停在停靠位 [d] 上时的拉过头量 (手指的量). */
+    private fun restOverscroll(d: Float): Float = overscrollOf(d, d, dimension)
 
     /** 内容此刻挪了多少 (px): [overscroll] 过橡皮筋 (起点那头有停靠位时停靠位以内跟手). */
     private val visible: Offset
@@ -197,8 +308,8 @@ private class TvTouchOverscrollEffect(
             if (size.width == 0f || size.height == 0f) return Offset.Zero
             val d = detent
             return Offset(
-                TvTouchScrollPhysics.detentOffset(o.x, if (axis == Axis.HORIZONTAL) d else 0f, size.width),
-                TvTouchScrollPhysics.detentOffset(o.y, if (axis == Axis.VERTICAL) d else 0f, size.height),
+                if (axis == Axis.HORIZONTAL) offsetOf(o.x, d, size.width) else TvTouchScrollPhysics.rubberBand(o.x, size.width),
+                if (axis == Axis.VERTICAL) offsetOf(o.y, d, size.height) else TvTouchScrollPhysics.rubberBand(o.y, size.height),
             )
         }
 
@@ -207,14 +318,39 @@ private class TvTouchOverscrollEffect(
     override val pullPx: Float get() = visible.along()
 
     /** 停在停靠位上 (不在弹, 拉开的量正好是停靠位). */
-    private val restingOnDetent: Boolean get() = springScope == null && detent > 0f && overscroll.along() == detent
+    override val restingOnDetent: Boolean
+        get() = springScope == null && detent > 0f && abs(overscroll.along() - restOverscroll(detent)) < RESTING_TOLERANCE
 
-    override val isInProgress: Boolean get() = visibleOffset.toOffset().getDistance() > 0.5f
+    /** 正在弹的弹簧的目标是停靠位 (见 [settleTo]); 快照状态 */
+    private var settleTarget by mutableStateOf(0f)
 
-    /** 正在弹的弹簧所在的协程 (甩动那一段的); 手指拖动时取消它. */
-    private var springScope: CoroutineScope? = null
+    override val settlingToDetent: Boolean get() = springScope != null && settleTarget > 0f
+
+    override fun restOnDetent(): Boolean {
+        val d = startDetent().coerceAtLeast(0f)
+        if (d <= 0f || axis == Axis.UNKNOWN) return false
+        springScope?.cancel()
+        springScope = null
+        latchedDetent = d
+        latchedTrigger = refreshTrigger().coerceAtLeast(0f)
+        overscroll = offsetAlong(restOverscroll(d))
+        return true
+    }
+
+    /**
+     * 拉开着、在弹. 停在停靠位上不算: 列表按下时看这个, 是的话这一下当成接住 (当场开始拖, 不等触摸阈值), 里面的点击收不到 ——
+     * 停在大图状态时点下面的卡片会没反应. 停着时照常, 拖过阈值才开始拖 (往回拖照样先收停靠位).
+     */
+    override val isInProgress: Boolean get() = !restingOnDetent && visibleOffset.toOffset().getDistance() > 0.5f
+
+    /**
+     * 正在弹的弹簧所在的协程 (甩动那一段的); 手指拖动时取消它. 是快照状态: [restingOnDetent] 读它, 弹到停靠位停住的那一刻 (拉开的量
+     * 在最后一帧已经到位、不再变) 要让读的地方知道.
+     */
+    private var springScope: CoroutineScope? by mutableStateOf(null)
 
     override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
+        val caughtSpring = springScope != null
         springScope?.cancel()
         springScope = null
         axis = when {
@@ -224,32 +360,79 @@ private class TvTouchOverscrollEffect(
         }
         return when (source) {
             NestedScrollSource.UserInput -> {
-                if (overscroll.along() <= 0f) latchedDetent = startDetent().coerceAtLeast(0f)
+                latchStartDetent(caughtSpring)
                 // 往回拖先收拉过头的那截, 剩下的给内容滚; 内容滚不动的进拉过头
                 val (x, newX) = dragAvailable(delta.x, overscroll.x)
                 val (y, newY) = dragAvailable(delta.y, overscroll.y)
                 overscroll = Offset(newX, newY)
                 val available = Offset(x, y)
-                val unconsumed = available - performScroll(available)
-                // 起点那头有停靠位: 最多拉到停靠位 (拉到底了, 再拉不动)
-                val d = detent
-                val pulled = overscroll + unconsumed
-                overscroll = Offset(
-                    if (axis == Axis.HORIZONTAL) TvTouchScrollPhysics.detentClamp(pulled.x, d) else pulled.x,
-                    if (axis == Axis.VERTICAL) TvTouchScrollPhysics.detentClamp(pulled.y, d) else pulled.y,
-                )
+                val unconsumed = available - fromList { performScroll(available) }
+                overscroll += unconsumed
                 lastFlingUnconsumed = Offset.Zero
                 delta - unconsumed
             }
 
             NestedScrollSource.SideEffect -> {
                 // 惯性不进拉过头: 到头时记下没滚完的量, 甩动停下后由 applyToFling 起弹簧
-                val unconsumed = delta - performScroll(delta)
+                val unconsumed = delta - fromList { performScroll(delta) }
                 lastFlingUnconsumed = unconsumed
                 delta - unconsumed
             }
 
-            else -> performScroll(delta)
+            else -> fromList { performScroll(delta) }
+        }
+    }
+
+    /**
+     * 手指拖动时定起点那头的停靠位 (见 [latchedDetent]): 从 0 拉开时取 [startDetent]; 手指接住正在弹的那一下 ([caughtSpring]) 时, 甩到头冲出去的那下
+     * 没有停靠位, 接住后照拉开算 —— 页面能停靠就换成停靠位, 拉开的量换成此刻看到的位置对应的量 (内容不跳), 拉过一半松手照样停在那里.
+     */
+    private fun latchStartDetent(caughtSpring: Boolean) {
+        val d = startDetent().coerceAtLeast(0f)
+        when {
+            overscroll.along() <= 0f -> {
+                latchedDetent = d
+                latchedTrigger = refreshTrigger().coerceAtLeast(0f)
+            }
+            caughtSpring && latchedDetent == 0f && d > 0f -> {
+                val seen = visible.along()
+                latchedDetent = d
+                latchedTrigger = refreshTrigger().coerceAtLeast(0f)
+                overscroll = offsetAlong(overscrollOf(seen, d, dimension))
+            }
+        }
+    }
+
+    /** 正在经 [applyToScroll] / [applyToFling] 滚列表: 这时 [shortListPull] 听到的是同一下, 不再接一遍 */
+    private var listScrolling = false
+
+    private inline fun <T> fromList(scroll: () -> T): T {
+        val outer = listScrolling
+        listScrolling = true
+        try {
+            return scroll()
+        } finally {
+            listScrolling = outer
+        }
+    }
+
+    override val shortListPull: NestedScrollConnection = object : NestedScrollConnection {
+        private fun pull(available: Offset): Offset {
+            val delta = offsetAlong(available.along())
+            applyToScroll(delta, NestedScrollSource.UserInput) { if (it.along() < 0f) it else Offset.Zero }
+            return delta
+        }
+
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+            if (!listScrolling && source == NestedScrollSource.UserInput && latchedTrigger > 0f && overscroll.along() > 0f) pull(available) else Offset.Zero
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+            if (!listScrolling && source == NestedScrollSource.UserInput && available.along() > 0f && refreshTrigger() > 0f) pull(available) else Offset.Zero
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if (listScrolling || latchedTrigger <= 0f || overscroll.along() <= 0f) return Velocity.Zero
+            applyToFling(available) { Velocity.Zero }
+            return available
         }
     }
 
@@ -264,15 +447,20 @@ private class TvTouchOverscrollEffect(
     }
 
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        // 起点那头拉着松手、落点过了停靠位的一半: 带着手指的速度吸到停靠位, 不甩内容
+        // 起点那头拉着松手、落点过了停靠位的一半 (下拉刷新的用法: 内容挪过触发距离): 带着手指的速度吸到停靠位, 不甩内容
         val d = detent
         val o = overscroll.along()
-        if (d > 0f && o > 0f && TvTouchScrollPhysics.detentSettle(visible.along(), velocity.along(), d) > 0f) {
-            settleTo(d, velocity.along())
+        val settle = d > 0f && o > 0f && if (latchedTrigger > 0f) {
+            visible.along() >= latchedTrigger
+        } else {
+            TvTouchScrollPhysics.detentSettle(visible.along(), velocity.along(), d) > 0f
+        }
+        if (settle) {
+            settleTo(restOverscroll(d), velocity.along())
             return
         }
         val available = releaseFromOverscroll(velocity)
-        val left = available - performFling(available)
+        val left = available - fromList { performFling(available) }
         val unconsumed = lastFlingUnconsumed.along()
         if (unconsumed == 0f && overscroll == Offset.Zero) return
         // 甩到头冲出去 (不是拉着松手的那截): 不进停靠位, 照橡皮筋
@@ -298,6 +486,7 @@ private class TvTouchOverscrollEffect(
         val initialSign = sign(initial)
         var current = velocity
         springScope?.cancel()
+        settleTarget = 0f
         springScope = CoroutineScope(currentCoroutineContext())
         springScope?.run {
             AnimationState(initialValue = initial, initialVelocity = velocity).animateTo(
@@ -321,6 +510,7 @@ private class TvTouchOverscrollEffect(
     /** 拉过头的量 (未经橡皮筋) 带着速度 [velocity] 弹到 [target] (停靠位或 0) 停住, 不越过去接着甩. 被手指拖动取消时停在那里. */
     private suspend fun settleTo(target: Float, velocity: Float) {
         springScope?.cancel()
+        settleTarget = target
         springScope = CoroutineScope(currentCoroutineContext())
         springScope?.run {
             AnimationState(initialValue = overscroll.along(), initialVelocity = velocity).animateTo(
@@ -339,6 +529,14 @@ private class TvTouchOverscrollEffect(
     override suspend fun collapse() {
         if (overscroll == Offset.Zero) return
         settleTo(0f, 0f)
+    }
+
+    override suspend fun expand() {
+        val d = startDetent().coerceAtLeast(0f)
+        if (d <= 0f || axis == Axis.UNKNOWN || dimension <= 0f) return
+        latchedDetent = d
+        latchedTrigger = refreshTrigger().coerceAtLeast(0f)
+        settleTo(restOverscroll(d), 0f)
     }
 
     private fun Offset.along(): Float = when (axis) {

@@ -77,7 +77,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
    已经知道 Bangumi 条目 id 时，可以直接 `api/search/play` 或 `api/search/open`。
 5. 按播放记录接着看：`GET api/history` 找到条目 `id`，然后 `POST api/history/play id=…`。
 6. 缓存几集：`GET api/cache?subject=<条目id>` 拿剧集 id，然后 `POST api/cache/auto subject=… episodes=101,102` 自动挑资源，用 `GET api/cache` 的 `batch` 看进度。想自己挑资源，走 `GET api/cache/candidates` → `POST api/cache/pick`。已有的全部缓存用 `GET api/caches` 查看。
-7. 改设置：`GET api/settings` 里列着能改的通用设置项 (`key`、输入方式、当前值、可选值)，用 `POST api/settings/generic/set key=… value=…` 改。代理、Bangumi 地址等有专门的接口，见「设置、账号与用户」。
+7. 改设置：`GET api/settings` 的 `forms[]` 列着要打字的设置 (表单名、各输入框与当前值、按钮)，用 `POST api/settings/form/save form=… <输入框>=…` 整张存，见「设置、账号与用户」。开关类设置只能在电视上改。
 8. 数据源：`GET api/sources` 拿实例 id，然后启用或停用、调整顺序、测试；数据源订阅在 `api/sources/subs`。
 
 ## 章节
@@ -88,7 +88,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 - 搜索、播放记录、收藏与时间表
 - 缓存：给一部番挑集缓存、自动批量缓存，已有缓存的暂停、继续、删除、播放
 - 数据源与网盘：数据源的启用、排序、测试、导入导出、订阅；网盘、WebDAV、本地文件夹
-- 设置、账号与用户：代理、Bangumi 地址、通用设置项、设置备份、账号登录、多用户
+- 设置、账号与用户：要打字的设置 (代理、镜像与图片地址、字幕组、BT 规则、PikPak 账号等表单)、Bangumi 线路、弹幕屏蔽规则、设置备份、账号登录、多用户
 - 维护：应用更新、反馈、日志、性能诊断、换电视迁移
 - 调试接口 (只有 debug 包)：查改数据库、拦截和统计请求、翻电视设置页、调试开关、播放链路探针
 
@@ -316,7 +316,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 取某次截图的某一层图片。
 - 参数: 路径里 `id` 为 `POST api/player/screenshot` 返回的 id; `layer` 取 `frame`、`subtitles`、`danmaku`、`logo` 之一 (以返回的 `layers` / `logo` 里有的为准)
 - 返回: `frame` / `subtitles` / `danmaku` 为 `image/png` (字幕与弹幕层是透明底); `logo` 为 TMDB 的 logo 原图 (Content-Type 照 TMDB 给的)。不支持 Range。
-- 注意: PNG 在截图后才在后台编码, 编好前请求会等着 (4K 约一两秒, 最多 30 秒, 超时或编码失败回 503)。id 不是最近一张、已过期或该层不存在回 404。
+- 注意: PNG 在截图后才在后台编码, 编好前请求会等着 (Shield 上 4K 约 1 秒, 最多 30 秒, 超时或编码失败回 503)。id 不是最近一张、已过期或该层不存在回 404; 再截一张时上一张没编完的层不再编, 正等着它的请求也回 404。
 
 ### GET api/player/screenshot/logos
 列这部番在 TMDB 上各种语言的全部标题 logo, 供水印挑选。
@@ -554,7 +554,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 
 给某部番挑几集缓存到电视上，以及查看、暂停、继续、删除、播放电视上已有的缓存。`subject` 是 Bangumi 条目 id，可取自其它章节返回的条目 id 或本章 `api/caches` 的 `groups[].id`；`episode` 是剧集 id，取自 `GET api/cache` 的 `episodes[].id`。
 手动缓存：`GET api/cache?subject=` 取剧集 → `GET api/cache/candidates?subject=&episode=` 反复调用，直到 `loading` 为 false → `POST api/cache/pick` 提交 `groups[].items[].id` → 再轮询 `GET api/cache` 看这一集的 `status` / `progress` / `error`。
-自动缓存：`POST api/cache/auto` 提交若干集 id，用 `GET api/cache` 的 `batch` 看进度。已有缓存用 `api/caches` 返回的 `cid` 定位（缓存 id 可能含中文与符号，提交前按 UTF-8 做 URL 编码）。
+自动缓存：`POST api/cache/auto` 提交若干集 id，用 `GET api/cache` 的 `batch` 看进度。已有缓存用 `api/caches` 返回的 `cid` 定位：它是这一份缓存完整身份（资源 + 条目 + 剧集）编成的令牌，以 `~` 开头，原样回传即可（含 `-` `_` 等符号，提交前按 UTF-8 做 URL 编码）。
 BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btStarting` / `tvBackground` 会说明原因。下文引用的 message 是中文界面的原文，文案跟随应用语言。
 
 ### GET api/cache
@@ -608,7 +608,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### GET api/caches
 列出电视上的全部缓存，按番分组，同时返回剩余空间和下载速度。
 - 参数: 无。
-- 返回: `count` 是缓存条数；`used` 是已占用空间，`pending` 是没下完的缓存还差多少；`free` / `total` / `freeLabel` 是新缓存所在盘的空间，`lowSpace` 表示剩余空间不够下完；`downloading` 是正在下载的条数，`speed` 是总速度（如 "1.2 MB/s"）。`btStarting` 表示 BT 服务正在启动，`tvBackground` 表示电视上没打开 Izuko，`bgRestricted` 表示系统限制了后台运行，BT 在后台很快会停。以上大小都是文字。 `groups[]` 含 `id`（条目 id）、`title`、`meta`（如 "已完成 3 / 5 集 · 2.1 GB"）、`cover[]`（按顺序尝试的封面地址）、`blur` 和 `items[]`。每个 item 含 `cid`（缓存 id）、`label`、`st` 状态类别、`text` 状态文字、`progress`（`run` / `paused` 时为 0~100）、`size`（"已下 / 总共" 或总大小）、`speed`、`source`（数据源名）、`watched`（如 "已看 40%"）、`pack`（合集）、`packShare`（同一合集里还有几集）和 `playing`（电视正在播这条）。 `st` 取值为 `run` / `paused` / `done` / `failed` / `merging` / `loading`。`loading` 表示状态还没读出来，例如 BT 服务没连上或盘没接上，原因写在 `text`。
+- 返回: 凡是数「集」的都按集数算，一集的几份算一集。`count` 是有下载的集数；`used` 是已占用空间，`pending` 是没下完的缓存还差多少；`free` / `total` / `freeLabel` 是新缓存所在盘的空间，`lowSpace` 表示剩余空间不够下完；`downloading` 是正在下载的集数，`speed` 是总速度（如 "1.2 MB/s"）。`btStarting` 表示 BT 服务正在启动，`tvBackground` 表示电视上没打开 Izuko，`bgRestricted` 表示系统限制了后台运行，BT 在后台很快会停。以上大小都是文字。 `groups[]` 含 `id`（条目 id）、`title`、`episodes`（这部有下载的集数）、`meta`（如 "已完成 3 / 5 集 · 2.1 GB"，按集数算：一集有一份下好就算下好）、`cover[]`（按顺序尝试的封面地址）、`blur` 和 `items[]`。每个 item 是一份下载，含 `cid`（这一份缓存的 id，见本章开头）、`ep`（这一份是哪部哪一集，同一集的几份相同）、`label`、`st` 状态类别、`text` 状态文字、`progress`（`run` / `paused` 时为 0~100）、`size`（"已下 / 总共" 或总大小）、`speed`、`source`（数据源名）、`watched`（如 "已看 40%"）、`pack`（合集）、`packShare`（同一合集里还有几集）和 `playing`（电视正在播这条）。`st` 取值为 `run` / `paused` / `done` / `failed` / `merging` / `loading`。`loading` 表示状态还没读出来，例如 BT 服务没连上或盘没接上，原因写在 `text`。
 - 注意: 速度按相邻两次调用之间已下载字节数的差计算，第一次调用或两次间隔超过 30 秒时没有速度。网页每 2 秒调用一次。读取超过约 8 秒时返回 "读取缓存失败，请重试"。
 
 ### POST api/caches/play
@@ -626,7 +626,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### POST api/caches/pause
 暂停缓存。可以只暂停一条，也可以一次暂停多条。
 - 参数: `id` 是单条缓存 id；或用 `ids` 传多个缓存 id，用英文逗号分隔，可以跨番。带了 `ids` 时忽略 `id`。
-- 返回: 返回 ok/message，例如 "已暂停" 或 "已暂停 N 集"。
+- 返回: 返回 ok/message，例如 "已暂停" 或 "已暂停 N 集" (N 是这几份的集数，一集的几份算一集)。
 - 注意: 操作在后台执行，状态在下一次 `api/caches` 中更新。涉及没下完的 BT 缓存而 BT 服务没连上时，返回 "BT 服务未连接，请稍后再试"。`ids` 为空时返回 "请先选择要操作的剧集。"；一条都找不到时返回 "找不到所选缓存，请刷新列表。"。
 
 ### POST api/caches/resume
@@ -638,14 +638,15 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 ### POST api/caches/delete
 删除缓存，不可恢复。可以删一条，也可以一次删多条。
 - 参数: `id` 是单条缓存 id；或用 `ids` 传多个缓存 id，用英文逗号分隔，可以跨番。带了 `ids` 时忽略 `id`。
-- 返回: 返回 ok/message。删除完成时为 "已删除「…」" 或 "已删除 N 集缓存"；超时未完成时为 "正在删除…"，此时删除仍在后台继续。
-- 注意: 单条最长等约 10 秒，多条最长等约 30 秒。删除合集里的一集不会立刻腾出空间，同一合集的集都删完后才整体回收。删除时会记下这些缓存用的数据源，在应用重启前，随后 `api/cache/auto` 重下这部番时会沿用它。
+- 返回: 返回 ok/message。删除完成时为 "已删除「…」" 或 "已删除 N 集缓存" (N 是删掉的那几份的集数)；超时未完成时为 "正在删除…"，此时删除仍在后台继续。
+- 注意: 订阅下的那几份也当场删，同电视缓存页。传来的不是 `cid` 令牌（如展示用的缓存 id）的一份都不认：单条回「这条缓存已经不在了，请刷新」，多条回「找不到所选缓存，请刷新列表。」。
+  单条最长等约 10 秒，多条最长等约 30 秒。删除合集里的一集不会立刻腾出空间，同一合集的集都删完后才整体回收。删除时会记下这些缓存用的数据源，在应用重启前，随后 `api/cache/auto` 重下这部番时会沿用它。
 
 ### POST api/caches/delete-subject
-删除一部番在电视上的全部缓存，不可恢复。
-- 参数: `subject` 条目 id（必填）。
-- 返回: 返回 ok/message，例如 "已删除 N 集缓存"；超时时为 "正在删除 N 集，请稍后刷新。"。
-- 注意: 这部番没有缓存时返回 "这部番已经没有缓存了，请刷新"。最长等约 30 秒。和单条删除一样，会记下所用的数据源，供之后的自动缓存沿用。
+删除一部番在电视上的缓存，不可恢复。删的是确认时列着的那几份（`ids`）里此刻还在的：确认框开着时新下好、新开始下的集不删。
+- 参数: `subject` 条目 id（必填）；`ids` 确认时列着的那几份的 `cid`，英文逗号分隔（必填，不给或都不在了时回「这部番已经没有缓存了，请刷新」）。
+- 返回: 返回 ok/message，例如 "已删除 N 集缓存"；超时为 "正在删除 N 集，请稍后刷新。"，删除在后台接着办。
+- 注意: 订阅下的那几份同 `api/caches/delete`，也当场删。这部番没有缓存时返回 "这部番已经没有缓存了，请刷新"。最长等约 30 秒。和单条删除一样，会记下所用的数据源，供之后的自动缓存沿用。
 
 ## 数据源与网盘
 
@@ -861,9 +862,9 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 
 ## 设置、账号与用户
 
-本章接口用来在手机上改电视的设置（代理、Bangumi 连接方式、TMDB 图片、弹幕屏蔽词、通用设置项、PikPak 账号、设置备份），给电视登录或退出 Bangumi，以及管理电视上的多个用户（添加、切换、导入、导出）。
-改设置的顺序：先 `GET api/settings` 读当前值，再 POST 对应接口。改完立即生效，不用重启。
-密码只写不读：返回里只有 `hasPassword`，提交时密码留空表示保留原密码。唯一的例外是设置备份导出，导出内容里带 Bangumi 登录凭据。
+本章接口用来在手机上改电视上要打字的设置（代理、Bangumi 自建镜像与 TMDB 图片地址、字幕组、弹幕屏蔽词、BT 的 tracker 与 Peer 规则、PikPak 账号）和设置备份，给电视登录或退出 Bangumi，以及管理电视上的多个用户（添加、切换、导入、导出）。开关与选项类的设置（PikPak 开关、TMDB 图片用哪个地址等）只能在电视上改；例外是代理方式（`proxy` 表单的 `choice`）、Bangumi 的各条线路（`api/settings/bangumi/routes`）和弹幕屏蔽规则的启停与删除（`api/settings/danmaku/rules`）。
+要打字的设置由电视的设置清单统一给出，都是「表单」：先 `GET api/settings` 读 `forms[]`，再 `POST api/settings/form/save` 整张表单一起存。改完立即生效，不用重启。
+密码只写不读：`forms[]` 里密码框没有 `value`，存过密码时 `placeholder` 是「已设置，留空则不改」，提交时密码留空表示保留原密码。唯一的例外是设置备份导出，导出内容里带 Bangumi 登录凭据。
 账号和各标签的数据都属于当前用户。当前用户是本地用户时（`GET api/account` 返回 `local: true`）不能登录，`api/account` 下的所有 POST 都回 ok=false。
 登录 Bangumi：先调 `GET api/account?host=<IP:端口>`，按返回的 `loginPath` 和 `phoneRelay` 选下面一条路，然后轮询 `GET api/account`，直到 `loggedIn` 为 true。
 - 手机授权（`loginPath` 为 `browser` 且 `phoneRelay` 为 true）：调 `POST api/account/login` 并带上 `host`。把返回的 `url` 交给用户，用户在能连到电视的手机或电脑浏览器里打开并授权，授权完浏览器会自动跳回电视。
@@ -872,88 +873,79 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 账号密码（`loginPath` 为 `web`，或 `loginPath` 为 `browser` 但 `phoneRelay` 为 false）：先调 `POST api/account/weblogin/start`，把返回的验证码图片给用户看，再调 `POST api/account/weblogin/submit` 提交邮箱、密码和验证码。电视会替用户登录 Bangumi 网页并生成个人令牌。
 
 ### GET api/settings
-读取网页「设置」里能改的各项设置的当前值。
+读取网页「设置」里能改的各项。
 - 参数: 无。
 - 返回: 一个对象，没有 ok 字段，包含以下几块：
-  - `proxy`：`mode`（`DISABLED` / `SYSTEM` / `CUSTOM`）、`url`、`username`、`hasPassword`。
-  - `bangumi`：`routes`（`origin` / `custom` / `ech` / `mirrors` 四条线路各自开没开）、`echAvailable`（这台设备有没有加密直连）、`custom`（自建镜像的地址）、`mirrors[]`（社区镜像清单）、`allowCredentials`（登录与收藏同步是否也经过镜像）、`loggedIn`。
-  - `tmdbImages`：`disabled`、`mode`（`AUTO` / `FIXED` / `CUSTOM`）、`fixed`、`custom`、`hosts[]`（可选的图片入口）。
-  - `generic[]`：通用设置项，字段见下一条。
-  - `pikpak`：`enabled`（电视上开没开 PikPak）、`username`、`hasPassword`、`signedIn`（有没有登录会话）。
+  - `forms[]`：要打字的设置，一项一张表单，字段见下一条。只列这台设备上有的（比如不支持 PikPak 的设备没有 `pikpak`）。
   - `front`：`enabled`、`granted`（电视上有没有授予「显示在其他应用的上层」权限）、`needsPermission`（系统要不要这项权限）。
   - `keep`：`enabled`。
-  - `dmfilter`：`enabled`（总开关）、`items[]`（每项为 `{id, regex, on}`）。
   - debug 包另有 `debug` 块，见调试一章。
-- 返回（续）: `generic[]` 每项的字段：
-  - `key`：提交时用的名字。
-  - `page`：网页上的分组，`play` 为播放与弹幕，`bt` 为数据源的 BT 页。
-  - `title`、`description`；`placeholder` 可能没有。
-  - `editor`：编辑方式，取值为 `lines` / `text` / `toggle` / `number` / `choice`。
-  - `value`：当前值。`lines` 是字符串数组，`toggle` 是布尔，`number` 是数字，其余是字符串，也可能是 null。
-  - `status`：可能没有，是一段状态文字。
-  - `action`：可能没有。有这个字段说明可以调 `api/settings/generic/action`，它的值是按钮上的文字。
-  - `number` 类另有 `min` / `max`（可能没有）和 `step: "any"`（表示可以填小数）。
-  - `choice` 类另有 `choices[]`，每项为 `{value, label}`。
+- 返回（续）: `forms[]` 每项的字段：
+  - `key`：表单名，提交时用。
+  - `page`：网页上放在哪，`play` 为播放与弹幕，`network` 为网络，`bt` 为数据源的 BT 页。
+  - `title`；`description` 可能没有。文字都按电视当前的语言给。
+  - `fields[]`：各个输入框，每项为 `{id, kind, label?, placeholder?, url?, value?}`。`kind` 为 `text`（一行）、`password`（没有 `value`）或 `lines`（多行，每行一项，`value` 用换行连起来）；`url: true` 表示填的是网址。
+  - `status`：可能没有，是一段状态文字，可能有好几行（比如 tracker 订阅各自拉到多少、已有哪些屏蔽词）。
+  - `actions[]`：卡片上的按钮，每项为 `{key, label}`，用 `api/settings/form/action` 触发。
+  - `choice`：可能没有，跟着这张表单的单选，为 `{label, value, options[]}`，`value` 是现在选着的，`options[]` 每项为 `{value, label}`，用 `api/settings/form/choose` 改。现在只有 `proxy` 有（代理方式）。
+- 现有的表单（`key`：输入框 `id`，存好之后的效果）：
+  - `proxy`：`url`、`username`、`password`。填了 `url` 就改用这个代理；清空 `url` 表示不用代理（原来是自定义代理时），账号一起清掉。`username` 留空表示不要认证，同时清掉密码。按钮 `test` 按已保存的代理测各项服务。
+  - `bangumiMirror`：`root`，自建 Bangumi 镜像的根域名（如 `bangumi.example.com`）。填了就打开「我自己的镜像」这条线路，清空就关掉它。关掉后一条线路都不剩，或者登录着、只剩社区镜像而登录不经过镜像时，不让清空。
+  - `tmdbImages`：`custom`，TMDB 图片的自定义地址，写成 `https://域名`（可以带路径）或含 `{path}` 的模板。填了就改用它（并打开背景图），清空就回到自动选择。
+  - `danmakuRule`：`regex`，添加一条弹幕屏蔽规则（不区分大小写，按正则解释；只想按字面屏蔽时，`( ) [ ] . * + ?` 前面要加 `\`）。新加的默认启用；已有的列在 `status` 里，启用、停用、删除用 `POST api/settings/danmaku/rules`。
+  - `preferredAlliances`、`excludedAlliances`：`lines`，偏好 / 排除的字幕组，越靠前优先级越高，逗号也算分隔。
+  - `extraTrackers`：`lines`，额外的 tracker，只收 `udp://`、`http://`、`https://`、`ws://`、`wss://` 开头的地址。
+  - `trackerSubscriptions`：`lines`，tracker 列表的订阅地址，只收 http(s) 网址；存下就开始拉，每天重拉一次。按钮 `refresh` 立即重拉。
+  - `peerIpBlackList`、`peerIpRules`：`lines`，IP 或 IP 段（如 `10.0.0.1/24`、`10.0.12.*`、`10.0.24.100-200`）。黑名单总是生效，IP 规则在电视上开了对应开关才生效。
+  - `peerIdRules`、`peerClientRules`：`lines`，按 Peer ID / 客户端名屏蔽的正则，电视上开了对应开关才生效。
+  - `pikpak`：`username`、`password`。`username` 与已保存的不同视为换账号：保存这次传的 `password`（没传就保存为空，之后需要补上），并清掉登录会话；`username` 为空表示删除账号，密码一起清掉；`username` 不变、`password` 不为空表示换密码，并清掉登录会话；两样都没变什么都不改。保存后不会马上登录，下次用到 PikPak 时才登录。「启用 PikPak」开关只能在电视上改。按钮 `test` 用已保存的账号登录并读一次网盘用量。
 
-### POST api/settings/generic/set
-修改一项通用设置。
-- 参数: `key`（必填，取 `generic[].key`）。`value` 按这一项的 `editor` 写：
-  - `lines`：每行一项，用换行分隔。首尾空白和空行会被去掉，重复的行只保留一个；个别项逗号也算分隔。传空串表示清空。
-  - `text`：原样保存。字段可为 null 时，传空串保存为 null。
-  - `toggle`：传 `1` 或 `true` 表示开，其他值（包括空串）表示关。
-  - `number`：整数字段只接受整数，带 `step: "any"` 的字段可以填小数。超出 `min`~`max` 会被拒绝。
-  - `choice`：必须是 `choices[].value` 中的一个；空串也可能是合法选项。
-- 返回: 返回 ok/message。成功时为 "已保存「标题」"，个别项会另起一行附上说明。
-- 注意: 新值整体覆盖旧值，不会追加。改 `lines` 时，要保留的行也要一起传上去。只要有一行格式不对（比如 tracker 地址、IP 规则或正则写错），整次都不保存，message 会指出是哪一行。"没有这一项设置：…" 表示 key 不对，或者这台设备上没有这一项。
+### POST api/settings/form/save
+存一张表单。
+- 参数: `form`（必填，取 `forms[].key`），以及这张表单各输入框的 `id` 与值。没传的输入框按空串处理。
+- 返回: `ok`、`message`、`items[]`（一般为空）、`card`（这张表单存后的样子，字段同 `forms[]` 的一项）。
+- 注意: 整张表单一起存：只想改一个输入框，也要把其他输入框的当前值（`fields[].value`）带上，否则会被清空；密码框例外，留空表示不改。多行框首尾空白和空行会被去掉，重复的只留一个；只要有一行格式不对（比如 tracker 地址、IP 规则或正则写错），整次都不保存，ok=false，message 指出是哪一行。"没有这一项设置：…" 表示 `form` 不对，或者这台设备上没有这张表单。
 
-### POST api/settings/generic/action
-触发某项设置的附加按钮，比如 Tracker 订阅的「立即更新」。
-- 参数: `key`（必填，只对 `generic[]` 里带 `action` 的项有效）。
-- 返回: 返回 ok/message，message 是这次操作的结果。
-- 注意: 同步执行，可能要等联网完成。完成后，`GET api/settings` 里这一项的 `status` 会更新。
+### POST api/settings/form/action
+按表单上的按钮，比如测试代理、立即更新 tracker 订阅、测试 PikPak 登录。
+- 参数: `form`（必填）、`action`（必填，取 `forms[].actions[].key`）。
+- 返回: `ok`、`message`、`items[]`、`card`。测试代理时 `items[]` 每项含 `name`（Bangumi、Bangumi Next、TMDB 接口、TMDB 图床）、`ok`、`text`（成功时为毫秒数，失败时为连接失败）。`card.status` 是按完之后的状态。
+- 注意: 按已保存的设置做，不看还没存的输入。同步执行，要等联网完成：测试代理最长约 25 秒，测试 PikPak 最长约 30 秒，超时返回 ok=false。
 
-### POST api/settings/proxy
-保存代理设置。
-- 参数:
-  - `mode`（必填）：`DISABLED` 表示不用代理，`SYSTEM` 表示跟随系统，`CUSTOM` 表示自定义。
-  - `url`：`CUSTOM` 时必填，例如 `http://192.168.1.2:7890` 或 `socks5://192.168.1.2:1080`。其他模式下忽略这个参数，保留原来的地址。
-  - `username`（可选）：留空表示不用认证，同时清掉密码。
-  - `password`（可选）：留空表示保留原来的密码。
-- 返回: 返回 ok/message。
-- 注意: 想保留认证，每次保存都要带上 `username`。`SYSTEM` 在电视上通常等于不用代理。"代理地址格式不对…" 表示 `url` 不合法。
+### POST api/settings/form/choose
+改表单上的单选，立即生效，输入框里的值不变。
+- 参数: `form`（必填）、`value`（必填，取 `forms[].choice.options[].value`）。
+- 返回: `ok`、`message`、`items[]`（空）、`card`。
+- 注意: 代理方式的取值为 `DISABLED`（禁用）、`SYSTEM`（系统代理，电视上通常取不到，等于不用）、`CUSTOM`（用表单里填好的地址，地址空着时不列，出厂带着默认地址）。要留着地址临时停用代理就选 `DISABLED`，不要清空 `url`。取值不在 `options[]` 里时返回 "没有这一项设置：…"。
 
-### POST api/settings/proxy/test
-按当前已保存的代理，测试各项服务能不能连上。
+### GET api/settings/danmaku/rules
+读取弹幕屏蔽规则。
 - 参数: 无。
-- 返回:
-  - `ok`。
-  - `message`："全部连接正常" 或 "部分服务连不上"。
-  - `items[]`：每项含 `name`（Bangumi、Bangumi Next、TMDB 接口、TMDB 图床）、`ok`、`text`。`text` 成功时为毫秒数（如 "123 ms"），失败时为 "连接失败"。
-- 注意: 最长约 25 秒，超时返回 ok=false 和 "测试超时"。
+- 返回: `ok`、`message`（空）、`enabled`（总开关，关着时所有规则都不生效）、`rules[]`，每项为 `{id, regex, name?, on}`。
 
-### POST api/settings/bangumi
-设置 Bangumi 的连接方式，即开启哪几条线路。
-- 参数:
-  - `routes`（必填，固定传 `1`）。不传会返回 "无效的连接方式"。
-  - `route_origin`、`route_custom`、`route_ech`、`route_mirrors`：分别对应官方直连、自建镜像、加密直连、社区镜像。传 `1` 表示开这条线路，不传或传其他值表示关。至少要开一条。
-  - `custom`：自建镜像的根域名，例如 `bangumi.example.com`。开了 `route_custom` 时必填。
-  - `cred`：传 `1` 表示登录与收藏同步也经过镜像，不传表示关。
-- 返回: 返回 ok/message。
-- 注意: 这组设置整体覆盖，没传的线路和 `cred` 都会被关掉。提交前，先从 `GET api/settings` 的 `bangumi.routes` / `allowCredentials` 读出要保留的值，一起传上。如果登录着、只剩社区镜像、`cred` 又关着，所有需要登录的请求（收藏、进度）都会失败，服务端不会阻止这种组合。`echAvailable` 为 false 的设备不能用加密直连。
+### POST api/settings/danmaku/rules
+启停或删除弹幕屏蔽规则，立即生效，正在播放的弹幕会马上重新过滤。添加用 `POST api/settings/form/save`（`form=danmakuRule`）。
+- 参数: `op`（必填）：`enable` 改总开关，`toggle` 启停一条，`delete` 删除一条；`id`：`toggle`、`delete` 必填，取 `rules[].id`；`on`：`enable`、`toggle` 用，传 `1` 表示开，其他值表示关。
+- 返回: 同 GET，内容是改完的样子。
+- 注意: 删除不能撤销，先跟用户确认。规则已经不在时返回 "找不到这条屏蔽词"。
+
+### GET api/settings/bangumi/routes
+读取「Bangumi 连接方式」卡片：四条线路的开关，以及「登录与收藏同步也经过镜像」。
+- 参数: 无。
+- 返回: `title`、`description`、`items[]`，没有 ok 字段。`items[]` 每项为 `{key, title, description, on}`，按尝试的先后排：`origin`（官方直连）、`custom`（我自己的镜像）、`ech`（加密直连）、`mirrors`（社区镜像）、`credentials`（登录与收藏同步也经过镜像，不是线路）。文字按电视当前的语言给。
+- 注意: 用不上的不列：`custom` 要先在表单 `bangumiMirror` 里填好地址，`ech` 要这台设备支持，`credentials` 只在 `mirrors` 开着时有。
+
+### POST api/settings/bangumi/routes
+改其中一项，立即生效。
+- 参数: `key`（必填，取 `items[].key`）；`on`：传 `1` 表示开，其他值表示关；`answer`：回答 `ask` 时才传。
+- 返回: `ok`、`message`、`card`（改后的样子，字段同 GET），要先问用户时还有 `ask`。
+- 注意: 带 `ask` 时 ok=false，设置没有改。`ask` 含 `title`（可能没有）、`text`、`choices[]`（`{answer, label, danger?}`）、`cancel`；把用户选的 `answer` 连同原来的 `key`、`on` 再提交一次才会改。两种情况会问：打开 `credentials`（登录凭据会经过第三方，`answer` 为 `confirm`；登录着且只剩社区镜像时关掉它也问），以及登录着改成只剩社区镜像（`allow` = 允许凭据经过镜像，`logout` = 先退出登录）。这些要用户自己选，不要替用户回答。关掉最后一条能用的线路会被拒绝（"至少要开一条线路…"）。没列在 `items[]` 里的 `key` 返回 "没有这一项设置：…"。
 
 ### POST api/settings/bangumi/cred
 只修改「登录与收藏同步也经过镜像」这一项，线路设置不变。
 - 参数: `on`：传 `1` 表示开，其他值表示关。
 - 返回: 返回 ok/message。
 - 注意: 经第三方镜像连接时，不开这一项就登录不了。开了之后，登录凭据也会经过第三方镜像。
-
-### POST api/settings/tmdb-images
-设置 TMDB 背景图从哪里加载。
-- 参数:
-  - `choice`（必填），取值为：`auto`（自动选择入口）、`off`（不加载 TMDB 背景图）、`custom`（用 `custom` 参数里的地址），或者 `tmdbImages.hosts[]` 中的某个地址（只用这一个）。
-  - `custom`：`choice=custom` 时必填。写成 `https://域名`（可以带路径），或者写成含 `{path}` 的模板。
-- 返回: 返回 ok/message。
-- 注意: "认不出这个地址…" 表示 `custom` 不合法。"无效的选项" 表示 `choice` 不是上面几种之一。
 
 ### POST api/settings/front
 开关「从手机打开 Izuko」。开启并授权后，网页让电视换页面、或者操作播放器时，如果 Izuko 不在前台，会先把它切到前台。
@@ -966,45 +958,6 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 参数: `on`：传 `1` 表示开，其他值表示关。
 - 返回: `ok`、`message`、`enabled`。
 - 注意: Android 12 及以上，在 Izuko 处于后台时开启，要等下次打开 Izuko 才生效，message 里会说明。
-
-### POST api/settings/dmfilter/switch
-开关弹幕屏蔽词功能。
-- 参数: `on`：传 `1` 表示开，其他值表示关。
-- 返回: 返回 ok/message。
-- 注意: 立即生效，正在播放的弹幕会马上按新规则重新过滤。
-
-### POST api/settings/dmfilter/add
-添加一条弹幕屏蔽词。
-- 参数: `regex`（必填）：要屏蔽的词或正则，不区分大小写，首尾空白会被去掉。
-- 返回: 返回 ok/message。新条目的 id 要从 `GET api/settings` 的 `dmfilter.items[]` 里取。
-- 注意: 新加的条目默认启用。内容按正则解释，只想按字面屏蔽时，`( ) [ ] . * + ?` 前面要加 `\`。正则写错会返回 "正则写法有误…"，已经有相同条目会返回 "这条已经有了"。
-
-### POST api/settings/dmfilter/toggle
-启用或停用一条屏蔽词。
-- 参数: `id`（必填，取 `dmfilter.items[].id`）；`on`：传 `1` 表示启用，其他值表示停用。
-- 返回: 返回 ok/message，成功时 message 为空串。
-- 注意: 返回 "找不到这条屏蔽词" 表示 id 不对。
-
-### POST api/settings/dmfilter/delete
-删除一条屏蔽词。
-- 参数: `id`（必填）。
-- 返回: 返回 ok/message。
-
-### POST api/settings/pikpak
-保存 PikPak 账号。「启用 PikPak」开关只能在电视上改。
-- 参数: `username`（首尾空白会被去掉）和 `password`，按以下规则处理：
-  - `username` 与已保存的不同：视为换账号。保存这次传的 `password`（没传就保存为空，之后需要补上），并清掉登录会话。
-  - `username` 为空：删除账号，密码也一起清掉。
-  - `username` 不变、`password` 不为空：更换密码，并清掉登录会话。
-  - `username` 不变、`password` 为空：什么都不改。
-- 返回: `ok`（总是 true）、`message`、`pikpak`（字段同 `GET api/settings` 的 `pikpak`）。
-- 注意: 每次都要带上 `username`，不带等于删除账号。保存后不会马上登录，下次用到 PikPak 时才登录。想当场验证，调 `api/settings/pikpak/test`。
-
-### POST api/settings/pikpak/test
-用已保存的账号登录 PikPak，并读一次网盘用量。
-- 参数: 无。
-- 返回: 返回 ok/message，成功时为 "登录成功，网盘剩余 …"。
-- 注意: 最长约 30 秒。返回 "先在电视上打开「启用 PikPak」…"，说明电视上没开 PikPak 或账号信息不全。返回 "这台设备不支持 PikPak"，说明这台设备不能用 PikPak。
 
 ### GET api/settings/backup/export
 导出当前应用设置的备份。
@@ -1072,7 +1025,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 开始账号密码登录，取回第一张验证码。
 - 参数: 无。
 - 返回: `ok` 和 `captcha`。`captcha` 是验证码图片的 data URL，形如 `data:image/…;base64,…`。失败时返回 `message`。
-- 注意: 调用时会放弃正在等待的授权。验证码要给用户看，base64 解码后就是图片。最长约 40 秒。返回 "现在没有不经第三方、能连到 Bangumi 的线路…" 时，要先通过 `api/settings/bangumi` 打开加密直连。
+- 注意: 调用时会放弃正在等待的授权。验证码要给用户看，base64 解码后就是图片。最长约 40 秒。返回 "现在没有不经第三方、能连到 Bangumi 的线路…" 时，要先通过 `POST api/settings/bangumi/routes` 打开加密直连。
 
 ### POST api/account/weblogin/captcha
 换一张验证码。
@@ -1288,9 +1241,9 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 读「反馈」页的全部状态: 工单服务开没开、草稿与附件、可附的性能报告、提交过的反馈与回复。
 - 参数: 无。
 - 返回:
-  - `device`: 本机反馈编号; `tickets`: 工单服务是否开放 (false 时不能录制和提交); `limits{recordMs, maxLead, maxPhotos, photoBytes, minSummary, minDescription}`: 各项上限。
+  - `device`: 本机反馈编号; `tickets`: 工单服务是否开放 (false 时不能录制和提交); `limits{recordMs, maxLead, recentMinutes[], recentDefault, maxPhotos, photoBytes, minSummary, minDescription}`: 各项上限。
   - `recording{target, elapsed}`: 正在录的那段 (`elapsed` 毫秒), 没在录时没有。
-  - `drafts`: 以 target 为键的草稿, 每份 `{recorded{from, to}, lead, reports[], photos[{id, size}], texts{}}`; `recorded` 是录好的时间段 (毫秒时间戳), `lead` 是日志往前多截的分钟数。
+  - `drafts`: 以 target 为键的草稿, 每份 `{recorded{from, to}, lead, recent{at, minutes}, reports[], photos[{id, size}], texts{}}`; `recorded` 是录好的时间段 (毫秒时间戳), `lead` 是日志往前多截的分钟数; `recent` 是附上的「刚才的日志」(`at` 那一刻往前 `minutes` 分钟), 与 `recorded` 只有一样。
   - `reports[]`: 可附的性能报告 (最多 12 份, 新的在前), 每份 `{id, kind, seconds, page, time, headline}`。
   - `checkedAt`: 上次查处理结果的时刻; `items[]`: 提交过的反馈, 每条 `kind` (`TICKET` 故障工单、`LOGO` 标题 logo、`ENTRY` 对应作品)、`issue`、`state` (`OPEN`、`ACCEPTED`、`REJECTED`、`CLOSED`)、`summary`、`at` (提交时刻, 毫秒)、`unread` (有新回复)、`replies[{maintainer, at, body, files[]}]`; 故障工单另有 `description`、`files[]`、`pending[]` (还没传上去的附件)、`uploading`、`apks[]` (回复里的测试包链接)。
 - 注意: 读的时候顺带结束已录满的现场录制, 并去掉草稿里已经不在的附件。
@@ -1299,12 +1252,18 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 现场录制: 开始、结束、放弃, 或去掉录好的那段 (日志按录制期间截)。
 - 参数: `target`, 可选, 缺省 0; `action`, 必填, `start` / `stop` / `cancel` / `remove`。`stop` 与 `cancel` 作用于正在录的那段, 不看 `target`。
 - 返回 ok/message。`action` 不认识时 ok=false、message 为空。
-- 注意: 工单服务没开放时回「故障反馈还没开放」; 别的 target 正在录时 `start` 回「另一条反馈正在现场录制，先结束那一段」。`start` 会丢掉这份草稿之前录好的那段。最长 5 分钟 (`limits.recordMs`), 到点自动结束。录制期间要有人在电视上把问题复现一遍。
+- 注意: 工单服务没开放时回「故障反馈还没开放」; 别的 target 正在录时 `start` 回「另一条反馈正在现场录制，先结束那一段」。`start` 会丢掉这份草稿之前录好的那段和附上的「刚才的日志」。最长 5 分钟 (`limits.recordMs`), 到点自动结束。录制期间要有人在电视上把问题复现一遍。
 
 ### POST api/feedback/lead
 设置日志从录制开始前几分钟截起。
 - 参数: `target`, 可选, 缺省 0; `minutes`, 0 ~ 5 (`limits.maxLead`), 超出按边界算, 不是数字算 0。
 - 返回 ok/message。
+
+### POST api/feedback/recent
+附上刚才几分钟的日志 (问题刚发生过、不用再复现时), 换长短, 或去掉。
+- 参数: `target`, 可选, 缺省 0; `action`, 必填, `attach` / `range` / `remove`; `minutes`, 只有 `range` 用, 取 `limits.recentMinutes` 里的 (5 / 10 / 30 / 180 / 1440, 网页上满 60 的写成小时), 别的值不改。
+- 返回 ok/message。`action` 不认识时 ok=false、message 为空。
+- 注意: `attach` 截到此刻为止, 默认往前 10 分钟 (`limits.recentDefault`), 已经附着时重新截到此刻、长短照旧; 会丢掉这份草稿录好的那段。`range` 不动截到的时刻, 没附着时什么都不做。正在给同一个 target 录制时 `attach` 回「还在现场录制，先点「结束」」。
 
 ### POST api/feedback/text
 暂存草稿里写到一半的文字, 给网页重新打开时填回去; 提交接口不读这里, 文字由提交接口自己带。
@@ -1338,7 +1297,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 提交新的故障工单, 附件取 target 0 的草稿。
 - 参数: `summary`, 必填, 一句话说明问题, 4 ~ 80 字; `description`, 必填, 怎么操作会出问题、看到了什么, 5 ~ 4000 字。
 - 返回: 成功时 `{"ok":true,"issue":<工单号>,"message":"已提交，工单 #N。附件正在上传。"}`; 失败时返回 ok/message。
-- 注意: 会在维护者的工单服务里真的开一张工单, 日志 (`log.gz`) 和照片随后在后台上传 (看 `items[].pending` / `uploading`), 不要为了试接口提交。草稿 0 必须有一段录好的现场录制, 否则回「新反馈要带一段现场录制…」; 还在录时回「还在现场录制，先点「结束」」。最多等 30 秒。其它常见失败: 「连不上工单服务，检查电视的网络后再试」、「提交太频繁，过一会儿再试」、「还有 N 张工单在处理中，处理完再提交新的」、「这台电视暂时不能提交故障反馈」、「故障反馈还没开放」。
+- 注意: 会在维护者的工单服务里真的开一张工单, 日志 (`log.gz`, 应用日志前面带着此刻的订阅记录: 整机与当前用户档各一行 JSON) 和照片随后在后台上传 (看 `items[].pending` / `uploading`), 不要为了试接口提交。草稿 0 必须有日志 (刚才的日志或录好的现场录制), 否则回「新反馈要附上日志…」; 还在录时回「还在现场录制，先点「结束」」。最多等 30 秒。其它常见失败: 「连不上工单服务，检查电视的网络后再试」、「提交太频繁，过一会儿再试」、「还有 N 张工单在处理中，处理完再提交新的」、「这台电视暂时不能提交故障反馈」、「故障反馈还没开放」。
 
 ### POST api/feedback/reply
 给一张工单补充文字和附件, 附件取 target = issue 号的那份草稿。

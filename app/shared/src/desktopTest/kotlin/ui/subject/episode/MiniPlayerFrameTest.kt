@@ -10,26 +10,32 @@
 package me.him188.ani.app.ui.subject.episode
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import me.him188.ani.app.ui.framework.AniComposeUiTest
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** 应用内小窗的框: 拖动吸角、捏合缩放、双击切两档. 区域 1000×600 (dp), 默认宽 0.28 = 280, 在右下角. */
+/** 应用内小窗的框: 拖动吸角、拖到边上收起、捏合缩放、双击切两档. 区域 1000×600 (dp), 默认宽 0.28 = 280, 在右下角. */
 class MiniPlayerFrameTest {
     private val corner = mutableIntStateOf(MINI_PLAYER_DEFAULT_CORNER)
     private val widthFraction = mutableFloatStateOf(MINI_PLAYER_SMALL_FRACTION)
@@ -67,6 +73,95 @@ class MiniPlayerFrameTest {
         val b = bounds()
         assertEquals(0f, b.left.value, 1f)
         assertEquals(0f, b.top.value, 1f)
+    }
+
+    @Test
+    fun `dragging past the side edge stashes it and a tap brings it back`() = runAniComposeUiTest {
+        val stashed = mutableStateOf(false)
+        setContent {
+            Box(Modifier.size(1000.dp, 600.dp)) {
+                MiniPlayerFrame(corner, widthFraction, onTap = { taps++ }, stashed = stashed, video = {}, controls = {})
+            }
+        }
+        waitForIdle()
+        onNodeWithTag(TOUCH_MINI_PLAYER_TAG).performTouchInput {
+            swipe(center, center + Offset(width * 0.8f, 0f), durationMillis = 300)
+        }
+        mainClock.advanceTimeBy(1000)
+        waitForIdle()
+        assertTrue(stashed.value)
+        // 只露左边一条
+        assertEquals(1000f - MINI_PLAYER_STASH_PEEK.value, bounds().left.value, 1f)
+        assertEquals(600f, bounds().bottom.value, 1f)
+
+        // 点露出来的那一条: 回到右下角, 不算点小窗
+        onNodeWithTag(TOUCH_MINI_PLAYER_TAG).performTouchInput { click(Offset(10f, height / 2f)) }
+        mainClock.advanceTimeBy(1000)
+        waitForIdle()
+        assertFalse(stashed.value)
+        assertEquals(1000f, bounds().right.value, 1f)
+        assertEquals(0, taps)
+    }
+
+    /** 底下让开 [inset] (底栏), 最低能停到离底边 20; 小窗高 157.5 */
+    private fun AniComposeUiTest.setFrameAboveBar(inset: () -> Dp, lowered: MutableState<Boolean>) {
+        setContent {
+            Box(Modifier.size(1000.dp, 600.dp)) {
+                MiniPlayerFrame(
+                    corner, widthFraction, onTap = { taps++ },
+                    padding = PaddingValues(bottom = inset()), lowestBottom = 20.dp, lowered = lowered,
+                    video = {}, controls = {},
+                )
+            }
+        }
+        waitForIdle()
+    }
+
+    private fun AniComposeUiTest.dragBy(dy: Dp, millis: Long) {
+        onNodeWithTag(TOUCH_MINI_PLAYER_TAG).performTouchInput { swipe(center, center + Offset(0f, dy.toPx()), durationMillis = millis) }
+        mainClock.advanceTimeBy(1000)
+        waitForIdle()
+    }
+
+    @Test
+    fun `dragging below the bar rests on it and dragging up goes back above`() = runAniComposeUiTest {
+        val lowered = mutableStateOf(false)
+        setFrameAboveBar({ 150.dp }, lowered)
+        assertEquals(450f, bounds().bottom.value, 1f)
+
+        dragBy(110.dp, millis = 600)
+        assertTrue(lowered.value)
+        assertEquals(580f, bounds().bottom.value, 1f)
+
+        dragBy((-110).dp, millis = 600)
+        assertFalse(lowered.value)
+        assertEquals(3, corner.intValue)
+        assertEquals(450f, bounds().bottom.value, 1f)
+    }
+
+    @Test
+    fun `a flick down from the top stops above the bar`() = runAniComposeUiTest {
+        val lowered = mutableStateOf(false)
+        corner.intValue = 1
+        setFrameAboveBar({ 150.dp }, lowered)
+        assertEquals(0f, bounds().top.value, 1f)
+
+        dragBy(250.dp, millis = 60)
+        assertEquals(3, corner.intValue)
+        assertFalse(lowered.value)
+        assertEquals(450f, bounds().bottom.value, 1f)
+    }
+
+    @Test
+    fun `resting above the bar follows it when it collapses`() = runAniComposeUiTest {
+        val inset = mutableStateOf(150.dp)
+        setFrameAboveBar({ inset.value }, mutableStateOf(false))
+        assertEquals(450f, bounds().bottom.value, 1f)
+
+        inset.value = 90.dp
+        mainClock.advanceTimeBy(1000)
+        waitForIdle()
+        assertEquals(510f, bounds().bottom.value, 1f)
     }
 
     @Test

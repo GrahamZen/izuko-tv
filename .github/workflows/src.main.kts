@@ -1074,8 +1074,7 @@ val commonIgnoredPaths = listOf(
 workflow(
     name = "Build",
     on = listOf(
-        // 其他分支的提交由 PR 构建. 同一个提交同时触发 push 与 pull_request 会重复运行整个 workflow.
-        Push(branches = listOf("main", "release/**"), pathsIgnore = commonIgnoredPaths),
+        // 推送分支 (包括 main) 不构建: 只有推 tag 触发 CI (release.yml、fork-release.yml、fork-legacy-build.yml).
         PullRequest(pathsIgnore = commonIgnoredPaths),
         // 没有 PR 的分支需要构建时手动运行.
         WorkflowDispatch(),
@@ -2255,6 +2254,21 @@ class WithMatrix(
             tasks = arrayOf(":ci-helper:prepareDevBuildDesktopPackage"),
             env = mapOf("DEV_BUILD_PACKAGE_NAME" to packageName),
         )
+        if (matrix.isMacOS) {
+            // macOS 的更新脚本解压后要先通过签名校验才替换 .app. 打包后改动过 .app 而没有重签时这里会失败.
+            run(
+                name = "Verify code signature in $packageName",
+                shell = Shell.Bash,
+                command = shell(
+                    $$"""
+                        VERIFY_DIR="$(mktemp -d)"
+                        unzip -q "ci-helper/build/dev-build-package/$$packageName" -d "$VERIFY_DIR"
+                        codesign --verify --deep --strict "$VERIFY_DIR"/*.app
+                        rm -rf "$VERIFY_DIR"
+                    """.trimIndent(),
+                ),
+            )
+        }
         for (fileName in listOf(packageName, ArtifactNames.desktopPackageManifest(matrix.os, matrix.arch))) {
             uploadFileArtifact(
                 path = "ci-helper/build/dev-build-package/$fileName",

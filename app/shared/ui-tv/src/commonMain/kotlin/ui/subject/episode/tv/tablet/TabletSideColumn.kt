@@ -77,6 +77,7 @@ import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSummaryCard
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.all_episodes_tab_specials
@@ -95,7 +96,8 @@ import me.him188.ani.app.ui.subject.details.sections.episodeMetaText
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
-import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSourceSummary
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSourcePanel
 import me.him188.ani.app.ui.subject.episode.list.gridSpecialEpisodes
 import org.jetbrains.compose.resources.stringResource
 
@@ -142,6 +144,7 @@ internal fun TabletSideColumn(
                 Column(Modifier.fillMaxSize()) {
                     // 离顶 12dp; 贴着屏幕顶边时是离状态栏下沿 12dp (电量图标会压在卡片上沿, 见 LocalTabletTopInset)
                     TabletSourceSummaryCard(
+                        vm,
                         page,
                         tablet,
                         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp + LocalTabletTopInset.current),
@@ -163,7 +166,9 @@ internal fun TabletSideColumn(
  * 整张卡外面按卡片自己的圆角铺一层玻璃色 (透出整页的模糊底, 同详情页的胶囊), 形状同上游, 不叠出深浅.
  */
 @Composable
-internal fun TabletSourceSummaryCard(page: EpisodePageState, tablet: TabletPlayerState, modifier: Modifier = Modifier) {
+internal fun TabletSourceSummaryCard(vm: EpisodeViewModel, page: EpisodePageState, tablet: TabletPlayerState, modifier: Modifier = Modifier) {
+    // 遥控模式: 写电视选中的数据源
+    if (tvRemoteSourceSummary(vm, onClick = { tablet.toggle(TabletSidePanel.SOURCES) }, modifier)) return
     Box(modifier.clip(CardDefaults.shape).background(glassContainerColor())) {
         MaterialTheme(
             colorScheme = MaterialTheme.colorScheme.copy(
@@ -198,9 +203,29 @@ private fun TabletPanelContent(
             onClose = { tablet.closeShown() },
             // 全屏抽屉里选了一集就收起 (分栏的右栏留着, 接着能看下一集是哪集)
             onPicked = { if (tablet.fullScreen) tablet.closeShown() },
+            onOpenDetails = { episodeId, order -> tablet.openEpisodeDetails(episodeId, order) },
         )
 
-        TabletSidePanel.SOURCES -> TabletSourcePanel(vm, page, tablet, onClose = { tablet.closeShown() })
+        TabletSidePanel.EPISODE_DETAILS -> {
+            val details = tablet.episodeDetails
+            if (details == null) {
+                // 那一集没存 (见 TabletPlayerState.episodeDetails), 退回上一层
+                SideEffect { tablet.pop() }
+            } else {
+                TabletEpisodeDetailsPanel(
+                    vm,
+                    details,
+                    onNavigate = { tablet.moveEpisodeDetails(it) },
+                    // 从选集推进来的有 ← (全屏抽屉总是从选集进来; 分栏叠在别的面板上面时)
+                    onBack = if (tablet.fullScreen || tablet.panels.size > 1) ({ tablet.pop() }) else null,
+                    onClose = { tablet.closeShown() },
+                )
+            }
+        }
+
+        TabletSidePanel.SOURCES -> if (!tvRemoteSourcePanel(vm, tablet, onClose = { tablet.closeShown() })) { // 遥控模式: 同一个面板, 照电视的数据
+            TabletSourcePanel(vm, page, tablet, onClose = { tablet.closeShown() })
+        }
 
         TabletSidePanel.DETAILS -> TabletDetailsPanel(vm, onClose = { tablet.closeShown() })
 
@@ -218,11 +243,14 @@ private fun TabletPanelContent(
                 // 那一楼没存 (见 TabletPlayerState.thread), 退回评论列表
                 SideEffect { tablet.pop() }
             } else {
-                TabletThreadPanel(thread, onBack = { tablet.pop() }, onClose = { tablet.closeShown() })
+                TabletThreadRefreshEffect(vm.episodeCommentState.list, thread, onFresh = tablet::refreshThread)
+                TabletThreadPanel(thread, page.episodePresentation.episodeId, onBack = { tablet.pop() }, onClose = { tablet.closeShown() })
             }
         }
 
         TabletSidePanel.DANMAKU -> TabletDanmakuPanel(vm, page, overlay, tablet, onClose = { tablet.closeShown() })
+
+        TabletSidePanel.MANUAL_SEARCH -> TabletManualSearchPanel(vm, tablet)
     }
 }
 
@@ -261,7 +289,7 @@ internal fun TabletPanelHeader(
         ) {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = null)
                 }
             }
             Column(Modifier.weight(1f)) {
@@ -346,7 +374,7 @@ private fun TabletEpisodeViewToggle(numbers: Boolean, onChange: (Boolean) -> Uni
 /**
  * 全部选集: 栏顶 ✕ 左边「剧照卡 / 只显示集号」的切换 (同全部选集弹窗放在关闭旁边, 用的是同一份
  * [tvAllEpisodesNumberMode], 两处一起变); 下面正片 / 特别篇两个标签 (没有特别篇时不显示); 剧照卡两列 (同平板详情页的选集卡, 没剧照的是文字卡), 集号格按宽排 ([TvPadEpisodeNumberCell]).
- * 点卡片换到那一集 (点正在播的那一集只收面板, 不重新起播); 长按开本集详情 (标记看过 / 取消看过).
+ * 点卡片换到那一集 (点正在播的那一集只收面板, 不重新起播); 长按推进这一集的详情 ([onOpenDetails], 见 TabletEpisodeDetailsPanel).
  * 数据同播放器的选集条: 分集列表走播放器自己的那条, 剧照 / 进度 / 时长 / 集名取条目详情状态.
  */
 @Composable
@@ -354,6 +382,7 @@ private fun TabletEpisodesPanel(
     vm: EpisodeViewModel,
     onClose: () -> Unit,
     onPicked: () -> Unit,
+    onOpenDetails: (episodeId: Int, order: List<Int>) -> Unit,
 ) {
     val episodeList by vm.episodeListUiStateFlow.collectAsStateWithLifecycle()
     val loadState by vm.episodeDetailsState.subjectDetailsStateLoader.state.collectAsStateWithLifecycle()
@@ -361,7 +390,6 @@ private fun TabletEpisodesPanel(
     val stills by remember(state) { state?.tmdbEpisodeStillsFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
     val playProgress by remember(state) { state?.playProgressFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
     val runtimes by remember(state) { state?.tmdbEpisodeRuntimesFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
-    val overviews by remember(state) { state?.tmdbEpisodeOverviewsFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
     val names by remember(state) { state?.tmdbEpisodeNamesFlow ?: emptyFlow() }.collectAsStateWithLifecycle(emptyMap())
 
     val specialsPlacement = LocalThemeSettings.current.tvEpisodeSpecials
@@ -373,7 +401,6 @@ private fun TabletEpisodesPanel(
     val shown = if (showSpecials && specials.isNotEmpty()) specials else main
 
     val navigator = LocalNavigator.current
-    var detailsTarget by remember { mutableStateOf<EpisodeListItem?>(null) }
     val gridState = rememberLazyGridState()
     var aligned by rememberSaveable { mutableStateOf(false) }
     val currentIndex = shown.indexOfFirst { it.episodeId == currentEpisodeId }
@@ -426,7 +453,7 @@ private fun TabletEpisodesPanel(
                             pickTabletEpisode(vm, navigator, item.episodeId)
                             onPicked()
                         },
-                        onLongClick = { detailsTarget = item },
+                        onLongClick = { onOpenDetails(item.episodeId, shown.map { it.episodeId }) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     return@items
@@ -442,7 +469,7 @@ private fun TabletEpisodesPanel(
                             pickTabletEpisode(vm, navigator, item.episodeId)
                             onPicked()
                         },
-                        onLongClick = { detailsTarget = item },
+                        onLongClick = { onOpenDetails(item.episodeId, shown.map { it.episodeId }) },
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                     )
                     episodeMetaText(runtimes[item.episodeId], item.airDate)?.let {
@@ -458,19 +485,6 @@ private fun TabletEpisodesPanel(
         }
     }
 
-    detailsTarget?.let { target ->
-        TabletEpisodeDetailsDialog(
-            vm,
-            target,
-            episodes = shown,
-            stills = stills,
-            runtimes = runtimes,
-            overviews = overviews,
-            names = names,
-            onNavigate = { detailsTarget = it },
-            onDismiss = { detailsTarget = null },
-        )
-    }
 }
 
 /**

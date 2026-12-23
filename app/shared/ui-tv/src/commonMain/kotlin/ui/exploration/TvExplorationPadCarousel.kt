@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -38,6 +39,7 @@ import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_DOT_SELECTED
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_SECONDARY_BUTTON_ALPHA
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_TEXT_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TvPadHeroLayer
+import me.him188.ani.app.ui.foundation.tv.wall.TvCarouselCardMenuEntry
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallPagerDots
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_schedule
@@ -52,7 +54,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * 轮播区的画面与文字 (压在卡片列表底下): [source] 是轮播这一部; 文字块下面留出按钮那一排 (按钮另起一层, 见 [TvPadCarouselButtons]).
- * 换一部的过渡固定一种 (同自动翻页), 手势不拖着画面走. [backdropShift] / [pull] 见 [TvPadHeroLayer].
+ * 换一部的过渡固定一种 (同自动翻页), 手势不拖着画面走. [alpha] (整块的不透明度, 分到图、文字、圆点各层上) / [backdropShift] / [pull] 见 [TvPadHeroLayer].
  */
 @Composable
 internal fun TvPadCarouselLayer(
@@ -62,6 +64,7 @@ internal fun TvPadCarouselLayer(
     textStart: Dp,
     pageWidth: Dp,
     modifier: Modifier = Modifier,
+    alpha: () -> Float = { 1f },
     backdropShift: () -> Float = { 0f },
     pull: () -> Float = { 0f },
 ) {
@@ -71,6 +74,8 @@ internal fun TvPadCarouselLayer(
         textBottom = TV_PAD_CAROUSEL_TEXT_BOTTOM,
         pageWidth = pageWidth,
         modifier = modifier,
+        backdropAlpha = alpha,
+        textAlpha = alpha,
         backdropShift = backdropShift,
         pull = pull,
     ) {
@@ -128,9 +133,21 @@ internal fun TvPadCarouselButtons(
 
 /** 平板版的小一号圆点 (同安卓平板模式的 TvNativeExploreView) */
 @Composable
-private fun TvPadCarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
+internal fun TvPadCarouselDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
     val geometry = with(LocalDensity.current) {
         remember(this) { TvPagerDotsGeometry(TV_PAD_CAROUSEL_DOT.toPx(), TV_PAD_CAROUSEL_DOT_SELECTED.toPx(), TV_PAD_CAROUSEL_DOT_GAP.toPx()) }
     }
     TvWallPagerDots(count, selected, geometry, MaterialTheme.colorScheme.onSurface, modifier)
+}
+
+/**
+ * 轮播这一部长按出系统的菜单 (iPad): 整个轮播区 (点了进详情页的那一块) 当作一张横卡, 同 iPhone 的轮播 (见 TvCarouselCardMenuEntry);
+ * 大图用轮播画着的那张横图 (要打码的不给)。[area] 现取轮播区在窗口里的框, 轮播淡没或换成聚焦卡时给空框 (不认); 文字藏着 (滚动、连按换部) 时不登记。
+ */
+@Composable
+internal fun TvPadCarouselMenuEntry(source: TvNativeHeroSource?, area: () -> Rect, onOpen: () -> Unit) {
+    val text = source?.text ?: return
+    val image = source.backdrop?.takeIf { it.subjectId == text.subjectId && !it.obscure }?.url
+        ?: source.wall?.takeIf { it.sharp && it.subjectId == text.subjectId }?.url
+    TvCarouselCardMenuEntry(text.subjectId, text, image, area, cornerPx = 0f, onOpen = onOpen)
 }

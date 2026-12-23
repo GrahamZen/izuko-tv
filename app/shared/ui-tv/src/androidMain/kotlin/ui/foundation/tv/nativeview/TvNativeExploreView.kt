@@ -121,11 +121,18 @@ class TvNativeExploreView(
     // 页面给的数据
     // ------------------------------------------------------------------
 
-    fun update(style: TvNativeWallStyle, metrics: TvNativeExploreMetrics, heroTextStyle: TvNativeHeroTextStyle, buttonStyle: TvNativeHeroButtonStyle) {
+    /** [wideStyle] = 横版行 (继续观看的下一集剧照) 的卡片样式, 见 [TvNativeExploreItem.Row.wide]. */
+    fun update(
+        style: TvNativeWallStyle,
+        metrics: TvNativeExploreMetrics,
+        heroTextStyle: TvNativeHeroTextStyle,
+        buttonStyle: TvNativeHeroButtonStyle,
+        wideStyle: TvNativeWallStyle? = null,
+    ) {
         primaryButton.style = buttonStyle
         scheduleButton.style = buttonStyle
         (scheduleButton.layoutParams as LinearLayout.LayoutParams).topMargin = metrics.buttonGapPx
-        update(style, metrics, heroTextStyle)
+        update(style, metrics, heroTextStyle, wideStyle)
         applyDotsGeometry(padHero)
     }
 
@@ -412,11 +419,14 @@ class TvNativeExploreView(
         return rawX >= location[0] && rawX < location[0] + view.width && rawY >= location[1] && rawY < location[1] + view.height
     }
 
-    /** 轮播区: 正显示轮播 (不是聚焦卡、没滚出屏), 指示圆点那条线以上 (卡片行都在它下面). */
+    /**
+     * 轮播区: 正显示轮播 (不是聚焦卡、没滚出屏), 指示圆点此刻画着的那条线以上 (卡片行都在它下面). 线照圆点视图的实际位置取 (平板版画法的
+     * 圆点在轮播区底边, 比电视版的高; 随滚动、往下拉一起挪).
+     */
     private fun inCarouselSwipeArea(x: Float, y: Float): Boolean {
-        val line = metrics.carouselDots ?: return false
-        val pull = list.touchPullPx.coerceAtLeast(0f)
-        return !showsCard && !carouselGone && carouselAlpha() >= 0.5f && y < line.centerYPx - carouselShift() + line.geometry.dot + pull
+        val view = dots ?: return false
+        val line = (view.top + view.bottom) / 2f + view.translationY + view.geometry.dot
+        return !showsCard && !carouselGone && carouselAlpha() >= 0.5f && y < line
     }
 
     // ------------------------------------------------------------------
@@ -467,6 +477,20 @@ class TvNativeExploreView(
     /** 上次换遮罩时往下拉的进度. */
     private var lastTreatmentReveal = 0f
 
+    /** 回到本页时要恢复大图状态 (见 [bigCarousel]): 等到能拉出大图、停靠位量出来的那一帧摆回去. */
+    private var restoreBigCarousel = false
+
+    /**
+     * 停在大图状态 (拉到停靠位停住的): 页面离开时记下 (进新番时间表、点轮播进详情页再回来), 回到本页 (视图重建) 时给回来,
+     * 能拉出大图的那一帧当场摆回停靠位, 不弹.
+     */
+    override var bigCarousel: Boolean
+        get() = list.touchRestingOnDetent || restoreBigCarousel
+        set(value) {
+            restoreBigCarousel = value
+            if (value) applyFrame()
+        }
+
     /** 按此刻的滚动量、hero 态进度、尺寸插值, 摆背景图 / 文字 / 指示器, 算各项的淡化. 只动 RenderNode 属性. */
     override fun applyFrame() {
         val m = metrics
@@ -498,6 +522,10 @@ class TvNativeExploreView(
                 imageRightPx = backdrop.right.toFloat(),
                 textStartPx = (m.bleedLeftPx + m.heroStartPx).toFloat(),
             )
+            if (restoreBigCarousel && list.touchDetentPx > 0f) {
+                restoreBigCarousel = false
+                list.restOnTouchDetent()
+            }
         } else {
             list.touchDetentPx = 0f
             if (list.touchRestingOnDetent) list.collapseTouchDetent()

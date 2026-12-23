@@ -58,9 +58,14 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.layout.Layout
 import kotlinx.coroutines.launch
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** 正文右侧为滚动条预留的宽度. */
@@ -76,7 +81,8 @@ private const val SCROLL_ANIM_MS = 120
  * (遥控器上每个焦点停留点都要一次按键, 而正文一旦可聚焦就有「按下键是滚动还是移到下一行」的
  * 歧义), 全文改由显式入口开本弹窗读 —— 弹窗是模态, 里面没有别的焦点目标, 上下键滚动天然无歧义.
  *
- * 滚动按**精确行界**推进: 视口能放下几整行按排版结果算, 底边永远落在行界上, 不露半行.
+ * 视口高就是整几行 (先量底下的按钮, 剩下的高里放得下几整行按排版结果算), 按钮紧跟在正文下面, 不满一行的零头留在按钮下方:
+ * 底边落在行界上, 不露半行; 一颗、两颗按钮都一样. 滚动也按**精确行界**推进.
  * 不用标称行高估算 —— 首行的字体内衬会摊不平, 差几像素就会裁掉末行.
  *
  * 按键分工: 上下 = 滚动全文, 确认 = 触发操作按钮, 返回 = 关闭. [action] 只放**一个**按钮
@@ -113,6 +119,11 @@ fun AniScrollableTextDialog(
      */
     action: (@Composable (Modifier) -> Unit)? = null,
     /**
+     * 底部按钮 ([action]) 上面的另一颗按钮; 收到的 Modifier 必须挂上 (弹窗靠它送焦点、认出焦点在它上面). 有它时上下键先在两颗按钮之间走:
+     * 焦点在 [action] 上按上到它, 在它上面按下回 [action]; 焦点在它上面再按上、在 [action] 上按下照常滚正文.
+     */
+    topAction: (@Composable (Modifier) -> Unit)? = null,
+    /**
      * 底行右端的一行元信息 (如 "24 分钟 · 2024-01-15"): 与 [action] 同一行右对齐, 字号同正文.
      *
      * 由本弹窗而不是调用方渲染: 有背景图时正文要靠投影而非压暗背景来保证可读 (见 [background]),
@@ -123,6 +134,9 @@ fun AniScrollableTextDialog(
 ) {
     val textScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val actionFocus = remember { FocusRequester() }
+    val topFocus = remember { FocusRequester() }
+    var topFocused by remember { mutableStateOf(false) }
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var fitLines by remember { mutableStateOf(1) }
     var topLine by remember(text) { mutableStateOf(0) }
@@ -155,7 +169,7 @@ fun AniScrollableTextDialog(
     AniCenteredPanelDialog(
         onDismissRequest = onDismissRequest,
         title = {
-            Text(title, style = aniPanelTitleStyle.copy(shadow = titleShadow))
+            AniSelectionContainer { Text(title, style = aniPanelTitleStyle.copy(shadow = titleShadow)) }
         },
         background = background,
         aspectRatio = aspectRatio,
@@ -164,21 +178,108 @@ fun AniScrollableTextDialog(
         // **必须在面板里面读**: 有背景图时白色是面板的 Surface 给的 (见 AniCenteredPanelDialog 的 contentColor),
         // 在外面读到的是弹窗宿主那一层的颜色 —— 浅色主题下是黑的, 压在剧照上看不清 (用户 10-01 报的日期那一行)
         val contentColor = LocalContentColor.current
-        Column(
-            Modifier.fillMaxSize()
+        val bodyStyle = MaterialTheme.typography.bodyLarge.copy(shadow = bodyShadow)
+        val measurer = rememberTextMeasurer()
+        Layout(
+            content = {
+                // 正文: 视口高是整几行 (下面量的时候定), 方向键按行滚
+                Box(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxSize().verticalScroll(textScroll)) {
+                        AniSelectionContainer {
+                            Text(
+                                text,
+                                Modifier.fillMaxWidth().padding(end = SCROLLBAR_RESERVE),
+                                style = bodyStyle,
+                                onTextLayout = { layout = it },
+                            )
+                        }
+                    }
+                    // 右侧滚动条: 轨道与视口同高, 滑块位置/长度按滚动进度与视口占比算
+                    if (textScroll.maxValue > 0) {
+                        BoxWithConstraints(
+                            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(4.dp),
+                        ) {
+                            val total = (textScroll.maxValue + textScroll.viewportSize).coerceAtLeast(1)
+                            Box(
+                                Modifier.fillMaxSize().clip(CircleShape)
+                                    .background(contentColor.copy(alpha = 0.24f)),
+                            )
+                            Box(
+                                Modifier
+                                    .offset(y = maxHeight * (textScroll.value.toFloat() / total))
+                                    .fillMaxWidth()
+                                    .height(maxHeight * (textScroll.viewportSize.toFloat() / total))
+                                    .clip(CircleShape)
+                                    .background(contentColor.copy(alpha = 0.72f)),
+                            )
+                        }
+                    }
+                }
+                // 底行: 左边唯一的操作按钮, 右端可选的一行元信息 (见 [meta]).
+                //
+                // 元信息**不放在正文里**: 正文是可滚动的长简介, 元信息跟着滚出视口就等于没有;
+                // 而它与按钮同处一行时, 面板底边成了一条完整的信息带 (做什么 | 这一集多长、哪天播),
+                // 上方的标题与正文都不必为它让位.
+                // 有 [topAction] 时两颗按钮上下叠着, 彼此挨近 ([STACKED_ACTION_GAP]); 按钮同正文之间是 [BODY_ACTION_GAP]
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(STACKED_ACTION_GAP)) {
+                    topAction?.invoke(Modifier.focusRequester(topFocus).onFocusChanged { topFocused = it.isFocused })
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (action != null) {
+                            action(
+                                // 弹窗自身不分配焦点, 显式送进来; 锚点附着即送, 不重试
+                                Modifier.tvWindowInitialFocus().focusRequester(actionFocus),
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(1.dp)
+                                    .tvWindowInitialFocus()
+                                    .focusable(),
+                            )
+                        }
+                        if (meta != null) {
+                            Text(
+                                meta,
+                                // 占满按钮之外的整段并右对齐: 按钮文案长短不一 (「标记看过」/「取消看过」),
+                                // 贴着按钮摆的话这一行会跟着左右晃.
+                                //
+                                // 右边距要与**正文**取齐 ([SCROLLBAR_RESERVE]): 正文恒为滚动条留着那一段
+                                // (哪怕没滚动条), 本行不留的话右缘会比正文多伸出 12dp —— 两行右端对不齐
+                                Modifier.weight(1f).padding(end = SCROLLBAR_RESERVE),
+                                color = contentColor.copy(alpha = 0.75f),
+                                // **字号跟正文 (简介) 同档, 不跟按钮**: 按钮文字外面还包着一圈按钮本体,
+                                // 视觉重量本来就比裸文字大, 字号再取齐反而显得这一行比按钮小一号
+                                // (2026-09-07 用户反馈). 与正文同档之后, 面板里所有裸文字是一个尺度
+                                style = MaterialTheme.typography.bodyLarge.copy(shadow = bodyShadow),
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize()
                 // 本弹窗可能被长按开出来 (按住途中已弹出, 见 tvLongPressKey), 而打开后焦点又
                 // 直接送到 action 按钮上 —— 不吞掉那次按住的残余确认键, 按钮会当场被按下.
                 // 短按开出来的场合它也安全 (见 consumeHeldConfirmKey), 所以恒挂.
                 .consumeHeldConfirmKey()
                 .onPreviewKeyEvent { event ->
                     when (event.key) {
+                        // 有 topAction 时先在两颗按钮之间走 (见 topAction)
                         Key.DirectionUp -> {
-                            if (event.type == KeyEventType.KeyDown) scrollByLines(-scrollLines)
+                            if (event.type == KeyEventType.KeyDown) {
+                                if (topAction != null && !topFocused) runCatching { topFocus.requestFocus() } else scrollByLines(-scrollLines)
+                            }
                             true
                         }
 
                         Key.DirectionDown -> {
-                            if (event.type == KeyEventType.KeyDown) scrollByLines(scrollLines)
+                            if (event.type == KeyEventType.KeyDown) {
+                                if (topAction != null && topFocused) runCatching { actionFocus.requestFocus() } else scrollByLines(scrollLines)
+                            }
                             true
                         }
 
@@ -194,88 +295,53 @@ fun AniScrollableTextDialog(
                         else -> false
                     }
                 },
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val l = layout
-                if (l != null && l.lineCount > 0) {
-                    var n = 0
-                    val availablePx = constraints.maxHeight.toFloat()
-                    while (n < l.lineCount && l.getLineBottom(n) <= availablePx) n++
-                    fitLines = n.coerceAtLeast(1)
-                }
-                Column(Modifier.fillMaxSize().verticalScroll(textScroll)) {
-                    Text(
-                        text,
-                        Modifier.fillMaxWidth().padding(end = SCROLLBAR_RESERVE),
-                        style = MaterialTheme.typography.bodyLarge.copy(shadow = bodyShadow),
-                        onTextLayout = { layout = it },
-                    )
-                }
-                // 右侧滚动条: 轨道与视口同高, 滑块位置/长度按滚动进度与视口占比算
-                if (textScroll.maxValue > 0) {
-                    BoxWithConstraints(
-                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(4.dp),
-                    ) {
-                        val total = (textScroll.maxValue + textScroll.viewportSize).coerceAtLeast(1)
-                        Box(
-                            Modifier.fillMaxSize().clip(CircleShape)
-                                .background(contentColor.copy(alpha = 0.24f)),
-                        )
-                        Box(
-                            Modifier
-                                .offset(y = maxHeight * (textScroll.value.toFloat() / total))
-                                .fillMaxWidth()
-                                .height(maxHeight * (textScroll.viewportSize.toFloat() / total))
-                                .clip(CircleShape)
-                                .background(contentColor.copy(alpha = 0.72f)),
-                        )
-                    }
-                }
-            }
-            // 底行: 左边唯一的操作按钮, 右端可选的一行元信息 (见 [meta]).
-            //
-            // 元信息**不放在正文里**: 正文是可滚动的长简介, 元信息跟着滚出视口就等于没有;
-            // 而它与按钮同处一行时, 面板底边成了一条完整的信息带 (做什么 | 这一集多长、哪天播),
-            // 上方的标题与正文都不必为它让位.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (action != null) {
-                    action(
-                        // 弹窗自身不分配焦点, 显式送进来; 锚点附着即送, 不重试
-                        Modifier.tvWindowInitialFocus(),
-                    )
-                } else {
-                    Box(
-                        Modifier.size(1.dp)
-                            .tvWindowInitialFocus()
-                            .focusable(),
-                    )
-                }
-                if (meta != null) {
-                    Text(
-                        meta,
-                        // 占满按钮之外的整段并右对齐: 按钮文案长短不一 (「标记看过」/「取消看过」),
-                        // 贴着按钮摆的话这一行会跟着左右晃.
-                        //
-                        // 右边距要与**正文**取齐 ([SCROLLBAR_RESERVE]): 正文恒为滚动条留着那一段
-                        // (哪怕没滚动条), 本行不留的话右缘会比正文多伸出 12dp —— 两行右端对不齐
-                        Modifier.weight(1f).padding(end = SCROLLBAR_RESERVE),
-                        color = contentColor.copy(alpha = 0.75f),
-                        // **字号跟正文 (简介) 同档, 不跟按钮**: 按钮文字外面还包着一圈按钮本体,
-                        // 视觉重量本来就比裸文字大, 字号再取齐反而显得这一行比按钮小一号
-                        // (2026-09-07 用户反馈). 与正文同档之后, 面板里所有裸文字是一个尺度
-                        style = MaterialTheme.typography.bodyLarge.copy(shadow = bodyShadow),
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                    )
-                }
+        ) { measurables, constraints ->
+            // 先量底下的按钮, 剩下的高里放得下几整行正文, 视口就那么高, 按钮紧跟在它下面 (隔 [BODY_ACTION_GAP]);
+            // 不满一行的零头留在按钮下面 —— 视口不落在行界上时底边会切掉半行字
+            val width = constraints.maxWidth
+            val actions = measurables[1].measure(constraints.copy(minHeight = 0))
+            val gap = BODY_ACTION_GAP.roundToPx()
+            val room = if (constraints.hasBoundedHeight) (constraints.maxHeight - actions.height - gap).coerceAtLeast(0) else Int.MAX_VALUE
+            val lines = measurer.measure(text, bodyStyle, constraints = Constraints(maxWidth = (width - SCROLLBAR_RESERVE.roundToPx()).coerceAtLeast(0)))
+            val fit = wholeLinesIn(lines, room, bodyStyle.lineHeight.takeIf { it.isSp }?.toPx())
+            fitLines = fit.lines
+            val viewport = measurables[0].measure(Constraints.fixed(width, fit.height))
+            val height = if (constraints.hasBoundedHeight) constraints.maxHeight else fit.height + gap + actions.height
+            layout(width, height) {
+                viewport.place(0, 0)
+                actions.place(0, fit.height + gap)
             }
         }
     }
+}
+
+/**
+ * 上下叠着的两颗按钮 ([AniScrollableTextDialog] 的 topAction 与 action) 之间的距离: 同 Material 3 弹窗按钮的间距 (并排、放不下叠起来都是 8dp),
+ * 也同取消订阅确认里竖排那一列. 按钮画 40dp 高、占 48dp (最小触摸区), 看得见的间隔是 8 + 4 + 4 = 16dp;
+ * 外层 16dp 是正文与按钮之间的, 两颗按钮照它隔开 (看得见 24dp) 就像两块不相干的东西.
+ */
+private val STACKED_ACTION_GAP = 8.dp
+
+/** 正文与底下按钮之间的距离 */
+private val BODY_ACTION_GAP = 16.dp
+
+/** [wholeLinesIn] 的结果: 放得下 [lines] 整行, 到最后一整行的底 [height] 像素 */
+private class WholeLines(val lines: Int, val height: Int)
+
+/**
+ * 高 [room] 像素里放得下几整行正文 [text] 与到最后一整行的底有多高. 正文没那么多行时照行高往下推 (有第二行时取第一、二行底的差, 没有时 [lineHeight],
+ * 再没有时第一行的高): 长短不同的正文 (左右换集) 视口一样高, 按钮不跟着上下挪. 一行都放不下时为一行、高 [room].
+ */
+private fun wholeLinesIn(text: TextLayoutResult, room: Int, lineHeight: Float?): WholeLines {
+    if (room == Int.MAX_VALUE) return WholeLines(text.lineCount.coerceAtLeast(1), ceil(text.size.height.toFloat()).toInt())
+    val last = text.lineCount - 1
+    if (last < 0) return WholeLines(1, room)
+    val step = if (text.lineCount >= 2) text.getLineBottom(1) - text.getLineBottom(0) else lineHeight ?: (text.getLineBottom(0) - text.getLineTop(0))
+    fun bottomOf(line: Int): Float = if (line <= last) text.getLineBottom(line) else text.getLineBottom(last) + (line - last) * step
+    var fit = 0
+    while (step > 0f && bottomOf(fit) <= room) fit++
+    if (fit == 0) return WholeLines(1, room)
+    return WholeLines(fit, ceil(bottomOf(fit - 1)).toInt().coerceAtMost(room))
 }
 
 /**

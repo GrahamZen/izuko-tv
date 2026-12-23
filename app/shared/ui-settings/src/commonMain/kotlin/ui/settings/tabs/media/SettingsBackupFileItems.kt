@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
+import io.github.vinceglb.filekit.dialogs.openFilePicker
 import io.github.vinceglb.filekit.dialogs.openFileSaver
 import io.github.vinceglb.filekit.readBytes
 import io.github.vinceglb.filekit.write
@@ -87,10 +88,7 @@ internal fun SettingsScope.SettingsBackupFileItems(state: CacheDirectoryGroupSta
         onClick = {
             scope.launch {
                 val saved = try {
-                    val data = state.onGetBackupData()
-                    val target = FileKit.openFileSaver(suggestedName = backupFileName(), extension = "json")
-                    if (target != null) withContext(Dispatchers.IO_) { target.write(data.encodeToByteArray()) }
-                    target != null
+                    saveSettingsBackupFile(state.onGetBackupData())
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -129,6 +127,22 @@ internal fun SettingsScope.SettingsBackupFileItems(state: CacheDirectoryGroupSta
             },
         )
     }
+}
+
+/**
+ * 让用户选个地方把设置备份 [data] 存成文件 (`izuko-settings-日期.json`): 存好返回 true, 取消返回 false; 写不成抛异常.
+ * 不在界面里也能调 (触屏版设置页的「导出成文件」那一行).
+ */
+suspend fun saveSettingsBackupFile(data: String): Boolean {
+    val target = FileKit.openFileSaver(suggestedName = backupFileName(), extension = "json") ?: return false
+    withContext(Dispatchers.IO_) { target.write(data.encodeToByteArray()) }
+    return true
+}
+
+/** 让用户选一个设置备份文件 (json / txt, 剪贴板里的备份存成文本文件也行) 读出来; 取消返回 null, 读不出来抛异常. */
+suspend fun pickSettingsBackupFile(): String? {
+    val file = FileKit.openFilePicker(type = FileKitType.File("json", "txt")) ?: return null
+    return withContext(Dispatchers.IO_) { file.readBytes().decodeToString() }
 }
 
 /** 导出的文件名: `izuko-settings-20261126` (扩展名另给). */

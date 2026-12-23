@@ -17,6 +17,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -28,7 +32,8 @@ import kotlin.test.assertTrue
 
 /**
  * 探索页在触屏设备上的轮播 (见 [TvNativeExploreView.touchInput]): hero 按钮第一下点就是点击, 轮播区左右滑翻轮播;
- * 触摸开关关着 (电视) 时这些都不装. 触摸经 Instrumentation.sendPointerSync 走窗口的输入派发 (同真触摸).
+ * 触摸开关关着 (电视) 时这些都不装. 平板模式下页面的拉过头 / 大图停靠位, 横排卡片行的方向锁与松手落位 (TvNativeTouchScroll).
+ * 触摸经 Instrumentation.sendPointerSync 走窗口的输入派发 (同真触摸).
  */
 class TvNativeExploreTouchTest {
     private val host = TvNativeTestHost()
@@ -71,7 +76,11 @@ class TvNativeExploreTouchTest {
         buildView()
     }
 
-    private fun buildView() {
+    /**
+     * 探索页: 轮播 + 推荐一行; [moreRows] 行再往下排 (要能往下滚时用). [inCompose] = 同应用里一样挂在 Compose 的 AndroidView 里
+     * (触摸经 Compose 的指针派发转给原生视图), 否则直接挂在窗口上.
+     */
+    private fun buildView(moreRows: Int = 0, inCompose: Boolean = false) {
         host.onMain {
             val style = testWallStyle()
             view = TvNativeExploreView(
@@ -90,9 +99,17 @@ class TvNativeExploreTouchTest {
                     TvNativeExploreItem.Spacer("spacer"),
                     TvNativeExploreItem.Header("rec-header", "推荐"),
                     TvNativeExploreItem.Row(REC, testCards(12, "推荐")),
-                ),
+                ) + (1..moreRows).flatMap {
+                    listOf(TvNativeExploreItem.Header("more-header-$it", "更多 $it"), TvNativeExploreItem.Row("more-$it", testCards(12, "更多 $it")))
+                },
             )
-            host.root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            val fill = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            if (inCompose) {
+                val explore = view
+                host.root.addView(ComposeView(host.activity).apply { setContent { AndroidView({ explore }, Modifier.fillMaxSize()) } }, fill)
+            } else {
+                host.root.addView(view, fill)
+            }
         }
         host.waitUntil("页面排好") { view.isLaidOut }
         host.onMain { view.focusHeroButton(0) }
@@ -281,7 +298,7 @@ class TvNativeExploreTouchTest {
             val card = host.onMain { list.findViewHolderForAdapterPosition(2)!!.itemView }
             val cardY = screenY(card)
             val y0 = host.onMain { view.height * 0.6f }
-            // 一直往下拉到拉不动再松手: 停在那里 (停靠位就是能拉到的最低处), 标题以下几行淡没, 卡片真的挪下去 (点击的位置跟着走)
+            // 一直往下拉 (过了停靠位还拉得动, 照橡皮筋) 再松手: 落回停靠位停在那里, 标题以下几行淡没, 卡片真的挪下去 (点击的位置跟着走)
             drag(y0, 40f, 16)
             host.waitUntil("停在大图状态", timeoutMillis = 3000) { list.touchRestingOnDetent }
             val detent = host.onMain { list.touchDetentPx }
@@ -369,10 +386,10 @@ class TvNativeExploreTouchTest {
         host.instrumentation.waitForIdleSync()
     }
 
-    /** 平板模式的探索页, 卡片行与行在屏幕上的中线. */
-    private fun tabletRow(): Triple<TvNativeExploreList, TvNativeRowView, Pair<Float, Float>> {
-        host.onMain { host.root.removeView(view) }
-        buildView()
+    /** 平板模式的探索页 (参数见 [buildView]), 卡片行与行在屏幕上的中线. */
+    private fun tabletRow(moreRows: Int = 0, inCompose: Boolean = false): Triple<TvNativeExploreList, TvNativeRowView, Pair<Float, Float>> {
+        host.onMain { host.root.removeAllViews() }
+        buildView(moreRows, inCompose)
         host.onMain {
             view.touchInput = true
             view.padHero = true
@@ -381,6 +398,38 @@ class TvNativeExploreTouchTest {
         val row = find(TvNativeRowView::class.java)
         val (x, y) = centerOf(row)
         return Triple(find(TvNativeExploreList::class.java), row, x - width() * 0.2f to y)
+    }
+
+    @Test
+    fun `in tablet mode catching the bounce of a fling into the top and pulling past half the detent holds the big picture`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            host.onMain { host.root.removeView(view) }
+            buildView(moreRows = 20)
+            host.onMain {
+                view.touchInput = true
+                view.padHero = true
+            }
+            host.waitUntil("平板版画法排好") { view.isLaidOut && !view.isLayoutRequested }
+            val list = find(TvNativeExploreList::class.java)
+            host.onMain { list.scrollBy(0, view.height / 2) }
+            host.instrumentation.waitForIdleSync()
+            assertTrue(host.onMain { list.scrolledPx() } > 0, "先往下滚了一截")
+            // 往下甩回顶上: 到头冲出去 (这一下没有停靠位, 照橡皮筋)
+            val x = width() * 0.6f
+            val h = host.onMain { view.height.toFloat() }
+            stroke((0..6).map { x to h * 0.3f + h * 0.08f * it }, stepMillis = 10)
+            host.waitUntil("甩到头冲出去", timeoutMillis = 3000) { list.touchPullPx > 0f }
+            // 弹的途中手指接住, 慢慢往下拉过停靠位的一半, 停住松手: 照拉开算, 停在大图上 (不是弹回轮播)
+            val detent = host.onMain { list.touchDetentPx }
+            assertTrue(detent > 0f)
+            val steps = (detent / 30f).toInt() + 2
+            drag(h * 0.3f, 30f, steps)
+            host.waitUntil("停在大图状态", timeoutMillis = 3000) { list.touchRestingOnDetent }
+            assertEquals(detent, host.onMain { list.touchPullPx }, 1f)
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
     }
 
     @Test
@@ -411,6 +460,116 @@ class TvNativeExploreTouchTest {
             }
             // 拉过停靠位一半的停在大图上, 不到的弹回
             host.waitUntil("松手停稳", timeoutMillis = 3000) { list.touchPullPx == 0f || list.touchRestingOnDetent }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode inside Compose a mostly vertical drag starting on a row moves the page`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (list, row, start) = tabletRow(moreRows = 3, inCompose = true)
+            val offset = host.onMain { list.computeVerticalScrollOffset() }
+            // 往上推: 整页往下滚 (Compose 那一层不能把手势取消掉)
+            dragOnRow(start.first, start.second, stepX = 4f, stepY = -30f, steps = 10) {
+                assertTrue(host.onMain { list.computeVerticalScrollOffset() } > offset, "整页跟着手指滚")
+                assertTrue(host.onMain { row.scrollState } != RecyclerView.SCROLL_STATE_DRAGGING, "这一行没在拖")
+            }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode inside Compose a sideways drag at the row start with a little vertical drift stays in the row`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (list, row, start) = tabletRow(moreRows = 3, inCompose = true)
+            val offset = host.onMain { list.computeVerticalScrollOffset() }
+            dragOnRow(start.first, start.second, stepX = 30f, stepY = -6f, steps = 10) {
+                assertEquals(RecyclerView.SCROLL_STATE_DRAGGING, host.onMain { row.scrollState }, "手势归这一行")
+                assertEquals(offset, host.onMain { list.computeVerticalScrollOffset() }, "整页没滚")
+            }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode a swipe just above the carousel dots switches the carousel and a swipe on the row does not`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (_, _, start) = tabletRow(moreRows = 3, inCompose = true)
+            // 平板版画法的圆点在轮播区底边 (比电视版的高), 圆点上面一点照样是轮播区
+            val (_, dotsY) = centerOf(find(TvNativeCarouselDotsView::class.java))
+            swipe(width() * 0.7f, width() * 0.2f, dotsY - 24f)
+            assertEquals(listOf(1), listener.switchCarousel)
+            // 圆点下面的卡片行: 横滑归这一行, 不翻轮播
+            val (x, y) = start
+            swipe(x + 300f, x - 100f, y)
+            assertEquals(listOf(1), listener.switchCarousel)
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    /** 有一张卡的左缘贴在行首停靠线上. 主线程上调 (host.waitUntil 的条件就在主线程上). */
+    private fun TvNativeRowView.cardOnStartLine(): Boolean = (0 until childCount).any { getChildAt(it).left == paddingLeft }
+
+    @Test
+    fun `in tablet mode a fling on a row lands with a card on the row start line within a second`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (_, row, start) = tabletRow(moreRows = 3, inCompose = true)
+            val (x, y) = start
+            // 横着往左甩 (约 4000 px/s): 落点在行中间
+            stroke((0..6).map { x + 300f - it * 64f to y }, stepMillis = 16)
+            val released = SystemClock.uptimeMillis()
+            host.waitUntil("这一行在落位") { row.scrollState == RecyclerView.SCROLL_STATE_SETTLING }
+            host.waitUntil("停稳", timeoutMillis = 3000) { row.scrollState == RecyclerView.SCROLL_STATE_IDLE }
+            val took = SystemClock.uptimeMillis() - released
+            assertTrue(took < 1200, "松手到停稳 $took ms")
+            assertTrue(host.onMain { row.leftIndex() } > 0, "往后翻了")
+            assertTrue(host.onMain { row.cardOnStartLine() },"停在一张卡贴着行首的位置")
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode a vertical drag on a row that is still landing stays in the row`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (list, row, start) = tabletRow(moreRows = 3, inCompose = true)
+            val (x, y) = start
+            stroke((0..6).map { x + 300f - it * 64f to y }, stepMillis = 16)
+            host.waitUntil("这一行在落位") { row.scrollState == RecyclerView.SCROLL_STATE_SETTLING }
+            val offset = host.onMain { list.computeVerticalScrollOffset() }
+            // 行还在动时按下去: 整个手势归这一行, 竖着推整页也不动
+            dragOnRow(x, y, stepX = 4f, stepY = -30f, steps = 10) {
+                assertEquals(offset, host.onMain { list.computeVerticalScrollOffset() }, "整页没滚")
+            }
+            host.waitUntil("松手后落到卡片上", timeoutMillis = 3000) { row.scrollState == RecyclerView.SCROLL_STATE_IDLE && row.cardOnStartLine() }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode a vertical drag on a row that is still bouncing stays in the row`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (list, row, start) = tabletRow(moreRows = 3, inCompose = true)
+            val (x, y) = start
+            // 行首往右拉一截松手 (拉过头画在这一行的动画矩阵上): 弹回去的途中竖着推
+            stroke((0..8).map { x + it * 30f to y }, stepMillis = 40)
+            host.waitUntil("这一行在弹") { row.animationMatrix != null }
+            val offset = host.onMain { list.computeVerticalScrollOffset() }
+            dragOnRow(x, y, stepX = 4f, stepY = -30f, steps = 10) {
+                assertEquals(offset, host.onMain { list.computeVerticalScrollOffset() }, "整页没滚")
+            }
+            host.waitUntil("这一行弹回原位") { row.animationMatrix == null }
         } finally {
             TvNativeTouchScroll.enabled = false
         }

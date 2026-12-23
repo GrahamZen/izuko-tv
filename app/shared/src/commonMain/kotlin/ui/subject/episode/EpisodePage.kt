@@ -89,6 +89,7 @@ import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.domain.comment.CommentContext
 import me.him188.ani.app.domain.media.player.data.suppliedFramePreview
+import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.pip.LocalPictureInPictureController
 import me.him188.ani.app.pip.NoOpPictureInPictureController
@@ -136,9 +137,11 @@ import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastMedium
 import me.him188.ani.app.ui.foundation.layout.isWidthCompact
 import me.him188.ani.app.ui.foundation.layout.rememberFullscreenStatusBarReserve
 import me.him188.ani.app.ui.foundation.layout.setRequestFullScreen
+import me.him188.ani.app.ui.foundation.layout.PhoneStatusBar
 import me.him188.ani.app.ui.foundation.layout.setSystemBarVisible
 import me.him188.ani.app.ui.foundation.layout.setSystemBarsVisible
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.pagerTabIndicatorOffset
@@ -268,7 +271,7 @@ private fun EpisodeScreenContent(
     }
 
     val fullscreenState = rememberEpisodeFullscreenState(vm)
-    BackHandler(enabled = fullscreenState.isFullscreen) { fullscreenState.request(false) }
+    BackHandlerWithGesture(enabled = fullscreenState.isFullscreen) { fullscreenState.request(false) }
 
     // image viewer
     val imageViewer = rememberImageViewerHandler()
@@ -312,7 +315,9 @@ private fun EpisodeScreenContent(
     // 将本地视频文件拖入窗口, 即在当前剧集播放该文件
     WindowDropHandlerEffect(rememberEpisodeVideoDropHandler { vm.playDroppedFile(it) })
 
-    DarkStatusBarAppearance()
+    val immersiveShellHidesBars = rememberImmersiveShellPlayerHidesSystemBars()
+    // 沉浸式外壳的手机竖屏播放页, 状态栏压在视频上方跟主题走的页面底色上, 不用白图标
+    if (!(immersiveShellHidesBars && PhoneStatusBar.visible)) DarkStatusBarAppearance()
 
     if (vm.videoScaffoldConfig.autoFullscreenOnLandscapeMode) {
         ScreenRotationEffect {
@@ -329,11 +334,10 @@ private fun EpisodeScreenContent(
         }
     }
 
-    val immersiveShellHidesBars = rememberImmersiveShellPlayerHidesSystemBars()
     LaunchedEffect(vm.isFullscreen) {
         // Update system bar visibility whenever fullscreen state changes
         context.setSystemBarVisible(window, !vm.isFullscreen)
-        if (immersiveShellHidesBars) context.setSystemBarsVisible(window, statusBar = false, navigationBar = false)
+        if (immersiveShellHidesBars) context.setSystemBarsVisible(window, statusBar = PhoneStatusBar.visible, navigationBar = false)
     }
 
     // 只有在首次进入的时候需要设置
@@ -422,7 +426,6 @@ private fun EpisodeScreenContent(
                     LocalImageViewerHandler provides imageViewer,
                     LocalPictureInPictureController provides pictureInPictureController,
                 ) {
-                    LocalEpisodePageAttachment.current?.Content(vm, page)
                     val screenVariant = LocalEpisodeScreenVariant.current
                     if (screenVariant != null) {
                         // 播放页变体 (如遥控器形态的全屏播放器: 统一按键路由/浮出面板/详情页覆盖层)
@@ -472,6 +475,7 @@ private fun EpisodeScreenContent(
     }
 
     vm.mediaResolver.ComposeContent()
+    LocalEpisodeScreenOverlay.current?.invoke()
 }
 
 /**
@@ -679,7 +683,7 @@ private fun EpisodeScreenSidebar(
                                 page.loadError?.let { vm.retryLoad(it) }
                             },
                             danmakuListState = vm.danmakuListState.collectAsStateWithLifecycle().value,
-                            hideSelectorOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelectForCurrentUi(),
+                            hideSelectorOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelect,
                             onBeforeOpenMediaSelector = {
                                 if (vm.mediaSelectorMode == null && !page.isLoading) {
                                     vm.mediaSelectorMode = page.initialMediaSelectorMode
@@ -845,7 +849,7 @@ private fun EpisodeScreenPhoneDetails(
                             vm.mediaSelectorMode = page.initialMediaSelectorMode
                         }
                     },
-                    hideSelectorOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelectForCurrentUi(),
+                    hideSelectorOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelect,
                     onMediaSelectorShown = { vm.onMediaSelectorShown() },
                     onMediaSelectorHidden = { vm.onMediaSelectorHidden() },
                     fullSearch = vm.fullMediaSearch.collectAsStateWithLifecycle().value,
@@ -1280,7 +1284,7 @@ private fun EpisodeVideo(
                                 fetchRequest = page.fetchRequest,
                                 onFetchRequestChange = { vm.updateFetchRequest(it) },
                                 manualBrowseState = vm.manualBrowseState,
-                                hideOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelectForCurrentUi(),
+                                hideOnSelect = vm.videoScaffoldConfig.hideSelectorOnSelect,
                                 fullSearch = vm.fullMediaSearch.collectAsStateWithLifecycle().value,
                                 onFullSearchChange = { vm.setFullMediaSearch(it) },
                             )
@@ -1460,7 +1464,7 @@ private fun AutoPauseEffect(
     enabled: Boolean,
     pictureInPictureController: PictureInPictureController,
 ) {
-    if (LocalIsPreviewing.current || !enabled) return
+    if (LocalIsPreviewing.current || !enabled || viewModel.player is TvRemotePlayer) return // 遥控模式: 手机退到后台不暂停电视
     // 有保留会话宿主时这件事整个归它, 见 KDoc
     if (LocalPlaybackSessionEntry.current !== PlaybackSessionEntry.None) return
 

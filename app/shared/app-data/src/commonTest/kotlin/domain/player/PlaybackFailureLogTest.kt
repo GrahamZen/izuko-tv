@@ -14,6 +14,7 @@ import me.him188.ani.app.domain.media.createTestMediaProperties
 import me.him188.ani.app.domain.player.PlaybackFailureLog.Reason
 import me.him188.ani.app.domain.player.PlaybackFailureLog.Stage
 import me.him188.ani.app.domain.player.extension.PlaybackFailureReportExtension
+import me.him188.ani.app.platform.PlaybackTrace
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.MediaSourceLocation
@@ -108,6 +109,37 @@ class PlaybackFailureLogTest {
 
         PlaybackFailureLog.start(1, 11)
         assertEquals(emptyList(), PlaybackFailureLog.report.value!!.entries)
+    }
+
+    @Test
+    fun `an entry carries what happened before and shortly after the failure`() {
+        PlaybackTrace.note("output gone")
+        PlaybackFailureLog.start(3, 30)
+        PlaybackFailureLog.record(3, 30, media, Stage.PLAYBACK, Reason.PLAYER_ERROR, FakeThrowable("Detaching surface timed out."))
+        val entry = PlaybackFailureLog.report.value!!.entries.single()
+        assertEquals("output gone", entry.events().last().text)
+
+        // 出错之后才释放完的也带上, 很久以后的不带
+        val later = PlaybackTrace.Event(entry.timeMillis + 5_000, "decoder released")
+        val muchLater = PlaybackTrace.Event(entry.timeMillis + 600_000, "another episode")
+        val recent = PlaybackTrace.recent() + later + muchLater
+        assertEquals(listOf("output gone", "decoder released"), entry.events(recent).takeLast(2).map { it.text })
+        // 出错前的那几条滚动掉之后照样有
+        assertEquals(listOf("output gone", "decoder released"), entry.events(listOf(later, muchLater)).takeLast(2).map { it.text })
+    }
+
+    @Test
+    fun `events with the same stack keep it only once`() {
+        PlaybackFailureLog.start(4, 40)
+        PlaybackFailureLog.record(4, 40, media, Stage.PLAYBACK, Reason.PLAYER_ERROR, null)
+        val entry = PlaybackFailureLog.report.value!!.entries.single()
+        fun event(text: String) = PlaybackTrace.Event(entry.timeMillis + 1, text)
+        val recent = PlaybackTrace.recent() +
+            listOf(event("after 500 ms\n at a\n at b"), event("after 1500 ms\n at a\n at b"), event("elsewhere\n at c"))
+        assertEquals(
+            listOf("after 500 ms (same stack as a later event)", "after 1500 ms\n at a\n at b", "elsewhere\n at c"),
+            entry.events(recent).takeLast(3).map { it.text },
+        )
     }
 
     @Test

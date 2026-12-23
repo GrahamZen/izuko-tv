@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.feedback
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -23,15 +24,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +51,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -57,6 +69,7 @@ import me.him188.ani.app.data.repository.feedback.FeedbackRecordRepository
 import me.him188.ani.app.domain.feedback.FeedbackTickets
 import me.him188.ani.app.domain.feedback.FeedbackTickets.SubmitResult
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
@@ -68,13 +81,13 @@ import me.him188.ani.app.ui.foundation.widgets.aniGlassItemColor
 import me.him188.ani.app.ui.foundation.widgets.aniPanelSubtitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.foundation.widgets.aniVerticalScrollFade
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.notice.feedbackPlainText
 import me.him188.ani.app.ui.lang.touch_feedback_apk_busy
 import me.him188.ani.app.ui.lang.touch_feedback_apk_install
 import me.him188.ani.app.ui.lang.touch_feedback_apk_permission
 import me.him188.ani.app.ui.lang.touch_feedback_apk_unsupported
-import me.him188.ani.app.ui.lang.touch_feedback_attach
 import me.him188.ani.app.ui.lang.touch_feedback_attachments
 import me.him188.ani.app.ui.lang.touch_feedback_back
 import me.him188.ani.app.ui.lang.touch_feedback_cancel
@@ -87,7 +100,6 @@ import me.him188.ani.app.ui.lang.touch_feedback_err_description_short
 import me.him188.ani.app.ui.lang.touch_feedback_err_summary_long
 import me.him188.ani.app.ui.lang.touch_feedback_err_summary_short
 import me.him188.ani.app.ui.lang.touch_feedback_err_text_long
-import me.him188.ani.app.ui.lang.touch_feedback_github
 import me.him188.ani.app.ui.lang.touch_feedback_new
 import me.him188.ani.app.ui.lang.touch_feedback_not_ready
 import me.him188.ani.app.ui.lang.touch_feedback_pending
@@ -149,7 +161,7 @@ internal fun TouchFeedbackDialog(screen: TouchFeedback.Screen) {
                 })
 
                 is TouchFeedback.Screen.Conversation -> FeedbackConversation(
-                    records.items.firstOrNull { it.kind == screen.kind && it.issue == screen.issue },
+                    records.touchTicketFor(screen),
                     records, tickets, onNote,
                 )
             }
@@ -168,24 +180,20 @@ internal fun TouchFeedbackDialog(screen: TouchFeedback.Screen) {
 @Composable
 private fun FeedbackHeader(
     title: String,
-    subtitle: String?,
-    onBack: (() -> Unit)?,
-    actions: @Composable RowScope.() -> Unit = {},
+    subtitle: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) {
-            AniFocusIconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Lang.touch_feedback_back))
-            }
+        AniFocusIconButton(onClick = onBack) {
+            Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.touch_feedback_back))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = aniPanelTitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) {
-                Text(
-                    subtitle, style = aniPanelSubtitleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                subtitle, style = aniPanelSubtitleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
     }
@@ -193,7 +201,10 @@ private fun FeedbackHeader(
 
 // ------------------------------------------------------------------ 写反馈
 
-/** 写新反馈: 问题、描述、附件 (必须带现场录制, 见 [FeedbackTickets.submit]); 写到一半的文字存在草稿里. */
+/**
+ * 写新反馈, 照 iOS 的表单: 顶上「取消 · 写反馈 · 提交」([FeedbackFormHeader]; 取消关掉表单回「我的反馈」, 草稿留着), 问题与描述一组 (占位字写怎么填),
+ * 下面附件 ([TouchFeedbackAttachments]; 必须带现场录制, 见 [FeedbackTickets.submit]). 写到一半的文字存在草稿里.
+ */
 @Composable
 private fun ColumnScope.FeedbackNew(
     records: FeedbackRecords,
@@ -206,30 +217,33 @@ private fun ColumnScope.FeedbackNew(
     val description = rememberDraftText(tickets, FeedbackTickets.NEW, "description", draft.texts["description"])
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    FeedbackHeader(stringResource(Lang.touch_feedback_new), subtitle = null, onBack = { TouchFeedback.back() })
-    val scroll = rememberScrollState()
-    Column(
-        Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        AniOutlinedTextField(
-            summary.value, { summary.change(it) }, Modifier.fillMaxWidth(),
-            label = { Text(stringResource(Lang.touch_feedback_summary)) },
-            placeholder = { Text(stringResource(Lang.touch_feedback_summary_hint)) },
-            singleLine = true,
-        )
-        AniOutlinedTextField(
-            description.value, { description.change(it) }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
-            label = { Text(stringResource(Lang.touch_feedback_description)) },
-            placeholder = { Text(stringResource(Lang.touch_feedback_description_hint)) },
-        )
-        Text(stringResource(Lang.touch_feedback_attach), style = MaterialTheme.typography.labelLarge)
-        TouchFeedbackAttachments(FeedbackTickets.NEW, draft, records.recording, tickets, onNote)
+
+    // 提交交给 tickets 在后台做 (这一页关了照样做完, 见 submitInBackground), 这里只等结果; 等的时候字与附件都不能改
+    suspend fun await(submission: Deferred<SubmitResult>) {
+        busy = true
+        onNote(null)
+        val result = withTimeoutOrNull(30.seconds) { submission.await() }
+        touchFeedbackLogger.info { "[TouchFeedback] 提交新反馈: ${result ?: "30 秒没回"}" }
+        busy = false
+        if (result is SubmitResult.Submitted) {
+            // 草稿已随提交清掉: 这两个框里的字别再存回去
+            summary.discard()
+            description.discard()
+            onSubmitted(result.issue, getStringOffMain(Lang.touch_feedback_submitted, result.issue))
+        } else {
+            onNote(FeedbackNote(submitFailureText(result), error = true))
+        }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        AniFocusActionButton(
-            onClick = {
-                if (busy) return@AniFocusActionButton
+    // 上次打开时交的还在后台交: 这一页照「正在提交」画、接着等它的结果, 不另写一份
+    LaunchedEffect(tickets) { tickets.pending(FeedbackTickets.NEW)?.let { await(it) } }
+    FeedbackFormHeader(
+        title = stringResource(Lang.touch_feedback_new),
+        onCancel = { TouchFeedback.back() },
+        submitLabel = stringResource(Lang.touch_feedback_submit),
+        submitting = busy,
+        submitEnabled = tickets.available,
+        onSubmit = {
+            if (!busy) {
                 scope.launch {
                     val s = summary.value.trim()
                     val d = description.value.trim()
@@ -246,30 +260,107 @@ private fun ColumnScope.FeedbackNew(
                         onNote(FeedbackNote(invalid, error = true))
                         return@launch
                     }
-                    busy = true
-                    onNote(null)
-                    val result = withTimeoutOrNull(30.seconds) { tickets.submit(s, d, FeedbackSources) }
-                    touchFeedbackLogger.info { "[TouchFeedback] 提交新反馈: ${result ?: "30 秒没回"}" }
-                    busy = false
-                    if (result is SubmitResult.Submitted) {
-                        // 草稿已随提交清掉: 这两个框里的字别再存回去
-                        summary.discard()
-                        description.discard()
-                        onSubmitted(result.issue, getStringOffMain(Lang.touch_feedback_submitted, result.issue))
-                    } else {
-                        onNote(FeedbackNote(submitFailureText(result), error = true))
-                    }
+                    await(tickets.submitInBackground(s, d, FeedbackSources))
                 }
-            },
-            loading = busy,
-            enabled = tickets.available,
-        ) {
-            Text(stringResource(Lang.touch_feedback_submit), style = MaterialTheme.typography.labelLarge)
+            }
+        },
+    )
+    val scroll = rememberScrollState()
+    Column(
+        Modifier.weight(1f, fill = false).aniVerticalScrollFade(scroll).verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        FeedbackFormGroup {
+            FeedbackFormField(
+                summary.value, { summary.change(it) },
+                label = stringResource(Lang.touch_feedback_summary),
+                placeholder = stringResource(Lang.touch_feedback_summary_hint),
+                singleLine = true,
+                enabled = !busy,
+            )
+            FeedbackFormDivider(start = 16.dp)
+            FeedbackFormField(
+                description.value, { description.change(it) },
+                label = stringResource(Lang.touch_feedback_description),
+                placeholder = stringResource(Lang.touch_feedback_description_hint),
+                singleLine = false,
+                modifier = Modifier.heightIn(min = 120.dp),
+                enabled = !busy,
+            )
+        }
+        // 发送期间字与附件都不能改: 发的是点下去那一刻的, 发成了整份草稿清掉, 期间改的会丢 (删掉的附件文件也没了)
+        TouchFeedbackAttachments(FeedbackTickets.NEW, draft, records.recording, tickets, onNote, enabled = !busy)
+    }
+}
+
+/** 表单顶上一行 (同 iOS 表单的导航栏): 左边「取消」、正中标题、右边「提交」(实心主题色; 提交中转圈, 不能提交时灰掉). */
+@Composable
+private fun FeedbackFormHeader(
+    title: String,
+    onCancel: () -> Unit,
+    submitLabel: String,
+    submitting: Boolean,
+    submitEnabled: Boolean,
+    onSubmit: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+        FilledTonalButton(onClick = onCancel, Modifier.align(Alignment.CenterStart), shape = CircleShape) {
+            Text(stringResource(Lang.touch_feedback_cancel), style = MaterialTheme.typography.labelLarge)
+        }
+        Text(
+            title,
+            Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Button(onClick = onSubmit, Modifier.align(Alignment.CenterEnd), enabled = submitEnabled && !submitting, shape = CircleShape) {
+            if (submitting) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            } else {
+                Text(submitLabel, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
 
+/** 表单里的一个输入框: 没有边框与底色 (在分组的浅底上), 占位字写怎么填; [label] 给读屏. */
+@Composable
+private fun FeedbackFormField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    singleLine: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    TextField(
+        value,
+        onValueChange,
+        modifier.fillMaxWidth().semantics { contentDescription = label },
+        enabled = enabled,
+        placeholder = { Text(placeholder) },
+        singleLine = singleLine,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
 // ------------------------------------------------------------------ 会话
+
+/** 标题修正、条目修正和工单可以同号。触屏的补充面板只接受工单。 */
+internal fun FeedbackRecords.touchTicketFor(screen: TouchFeedback.Screen.Conversation): FeedbackRecord? {
+    if (screen.kind != FeedbackKind.TICKET) return null
+    return items.firstOrNull { it.kind == screen.kind && it.issue == screen.issue }
+}
 
 /**
  * 一条反馈的会话: 描述在前, 之后维护者的回复与用户的补充按时间排, 像聊天. 故障工单还开着时下面可以接着补充 (文字与附件);
@@ -287,7 +378,7 @@ private fun ColumnScope.FeedbackConversation(
         LaunchedEffect(Unit) { TouchFeedback.back() }
         return
     }
-    LaunchedEffect(record.unread) { if (record.unread) tickets.markRead() }
+    LaunchedEffect(record.unread) { if (record.unread) tickets.markRead(record.kind, record.issue) }
     var confirmDelete by remember { mutableStateOf(false) }
     FeedbackHeader(feedbackTitle(record), feedbackHeader(record), onBack = { TouchFeedback.back(record) }) {
         if (record.state != FeedbackState.OPEN) {
@@ -297,7 +388,8 @@ private fun ColumnScope.FeedbackConversation(
         }
     }
     val state = rememberLazyListState()
-    val messages = remember(record) { conversationOf(record) }
+    // 未读标记和上传进度不影响消息正文。
+    val messages = remember(record.submittedAt, record.description, record.files, record.replies) { conversationOf(record) }
     // 打开时停在最新的那条
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) state.scrollToItem(messages.lastIndex) }
     LazyColumn(
@@ -307,21 +399,11 @@ private fun ColumnScope.FeedbackConversation(
     ) {
         items(messages.size) { i -> FeedbackBubble(messages[i], record.apks) }
         if (record.apks.isNotEmpty()) item { TestBuilds(record, onNote) }
-        record.kind.publicRepository?.let { repo ->
-            item {
-                SelectionContainer {
-                    Text(
-                        stringResource(Lang.touch_feedback_github, "https://github.com/$repo/issues/${record.issue}"),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
     }
-    if (record.kind == FeedbackKind.TICKET) PendingUploads(record, tickets, onNote)
-    if (record.kind == FeedbackKind.TICKET && record.state == FeedbackState.OPEN) {
+    PendingUploads(record, tickets, onNote)
+    if (record.state == FeedbackState.OPEN) {
         ReplyComposer(record.issue, records, tickets, onNote)
-    } else if (record.kind == FeedbackKind.TICKET) {
+    } else {
         Text(stringResource(Lang.touch_feedback_closed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (confirmDelete) {
@@ -351,7 +433,7 @@ private fun ColumnScope.FeedbackConversation(
 private class FeedbackMessage(val mine: Boolean, val time: String, val body: String, val files: List<String>)
 
 private fun conversationOf(r: FeedbackRecord): List<FeedbackMessage> = buildList {
-    if (r.kind == FeedbackKind.TICKET) add(FeedbackMessage(true, feedbackTime(r.submittedAt), r.description.orEmpty(), r.files))
+    add(FeedbackMessage(true, feedbackTime(r.submittedAt), r.description.orEmpty(), r.files))
     for (reply in r.replies) add(FeedbackMessage(!reply.fromMaintainer, feedbackTime(reply.at), reply.body, reply.files))
 }
 
@@ -370,7 +452,7 @@ private fun FeedbackBubble(message: FeedbackMessage, apks: List<String>) {
                     style = MaterialTheme.typography.labelSmall,
                 )
                 val text = if (message.mine) message.body.trim() else feedbackPlainText(message.body, apks)
-                if (text.isNotEmpty()) SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
+                if (text.isNotEmpty()) AniSelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
                 if (message.files.isNotEmpty()) {
                     Text(stringResource(Lang.touch_feedback_attachments, message.files.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
                 }
@@ -388,7 +470,7 @@ private fun TestBuilds(record: FeedbackRecord, onNote: (FeedbackNote?) -> Unit) 
         Text(stringResource(Lang.touch_feedback_test_builds), style = MaterialTheme.typography.labelLarge)
         for (url in record.apks) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SelectionContainer { Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                AniSelectionContainer { Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (installer == null) {
                     Text(stringResource(Lang.touch_feedback_apk_unsupported), style = MaterialTheme.typography.bodySmall)
                 } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -453,13 +535,32 @@ private fun ReplyComposer(issue: Int, records: FeedbackRecords, tickets: Feedbac
     val body = rememberDraftText(tickets, issue, "body", draft.texts["body"])
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+
+    // 同新反馈: 交给 tickets 在后台发 (这一页关了照样发完、记在本机), 这里只等结果
+    suspend fun await(submission: Deferred<SubmitResult>) {
+        busy = true
+        onNote(null)
+        val result = withTimeoutOrNull(30.seconds) { submission.await() }
+        touchFeedbackLogger.info { "[TouchFeedback] 补充 #$issue: ${result ?: "30 秒没回"}" }
+        busy = false
+        if (result is SubmitResult.Submitted) {
+            body.clear()
+            onNote(FeedbackNote(getStringOffMain(Lang.touch_feedback_replied)))
+        } else {
+            onNote(FeedbackNote(submitFailureText(result), error = true))
+        }
+    }
+    // 上次打开时发的还在后台发: 接着等它的结果
+    LaunchedEffect(tickets, issue) { tickets.pending(issue)?.let { await(it) } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TouchFeedbackAttachments(issue, draft, records.recording, tickets, onNote)
+        // 发送期间字与附件都不能改 (同新反馈)
+        TouchFeedbackAttachments(issue, draft, records.recording, tickets, onNote, enabled = !busy)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
             AniOutlinedTextField(
                 body.value, { body.change(it) }, Modifier.weight(1f).heightIn(min = 56.dp),
                 placeholder = { Text(stringResource(Lang.touch_feedback_reply_hint)) },
                 maxLines = 5,
+                enabled = !busy,
             )
             AniFocusActionButton(
                 onClick = {
@@ -470,17 +571,7 @@ private fun ReplyComposer(issue: Int, records: FeedbackRecords, tickets: Feedbac
                             onNote(FeedbackNote(getStringOffMain(Lang.touch_feedback_err_text_long, FeedbackTextLimits.MAX_DESCRIPTION), error = true))
                             return@launch
                         }
-                        busy = true
-                        onNote(null)
-                        val result = withTimeoutOrNull(30.seconds) { tickets.reply(issue, text, FeedbackSources) }
-                        touchFeedbackLogger.info { "[TouchFeedback] 补充 #$issue: ${result ?: "30 秒没回"}" }
-                        busy = false
-                        if (result is SubmitResult.Submitted) {
-                            body.clear()
-                            onNote(FeedbackNote(getStringOffMain(Lang.touch_feedback_replied)))
-                        } else {
-                            onNote(FeedbackNote(submitFailureText(result), error = true))
-                        }
+                        await(tickets.replyInBackground(issue, text, FeedbackSources))
                     }
                 },
                 loading = busy,

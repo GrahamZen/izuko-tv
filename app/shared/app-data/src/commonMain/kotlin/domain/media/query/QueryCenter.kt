@@ -29,6 +29,7 @@ import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * 查询中心: 接查询 ([Query]), 按站排队, 必要时真发请求, 给出状态与结果. 它不知道请求来自谁, 只认请求的属性. 设计见
@@ -41,7 +42,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * 3. 源标了不让后台查询 ([MediaSourceTags.NO_BACKGROUND_QUERY]) 而这次不是用户按的: 当场到头 ([QueryState.NotAllowed]);
  *    源打不开记住的位置 ([QueryExecution.canOpen]): 当场改成同档的搜索, 不记账;
  * 4. 被全局挡着 ([QueryHolds]) 时等放开;
- * 5. 站点在冷却 ([SiteCooling]) 时直接给 [QueryState.Cooling], 不发 (用户按的 [Urgency.Interactive] 照查);
+ * 5. 站点在冷却 ([SiteCooling]) 时直接给 [QueryState.Cooling], 不发 (用户按的 [Urgency.Interactive] 照查); 站刚连不上
+ *    ([UNREACHABLE_FOR] 以内) 时照那一次的原因答 [FailureKind.Unreachable], 不发 (用户按的照查);
  * 6. 这个站这一小时的额度 ([SiteBudget]) 用完了等到能发;
  * 7. 按站排队 ([SiteQueue]), 轮到了真发 ([QueryExecution]), 记账;
  * 8. 记住的位置失效时当场照搜索名对同一个源搜一次 (同档), 结果并到这个查询上; 位置上的集比上一次少也算失效.
@@ -92,6 +94,26 @@ class QueryCenter internal constructor(
     private val running = HashMap<QueryKey, Running>()
     private val followUps = HashMap<QueryKey, FollowUp>()
 
+    /** 刚连不上的站 (排队的键, 见 [queueKeyOf]) → 那一次的原因、到几时为止不再发 (见 [UNREACHABLE_FOR]); 查成了就去掉 */
+    private val unreachable = HashMap<String, Pair<String, Long>>()
+
+    /** 各源最近一次答上来的时刻 (订阅判这一路打不开还是断网, 见 [answeredSince]) */
+    private val answerTimes = SourceAnswerTimes()
+
+    /** [sinceMillis] 以后有 [except] 以外的数据源的查询答上来过 (谁发的都算; 只在内存里, 不另发请求) */
+    fun answeredSince(sinceMillis: Long, except: Set<String> = emptySet()): Boolean = answerTimes.answeredSince(sinceMillis, except)
+
+    /**
+     * 只看存着的: [query] 那个键存着的、晚于它要的时刻的结果 ([QueryState.Done], 没发请求); 没存着、存着的太旧为 null. 不排队、不发请求
+     * (订阅照新偏好重挑版本只用存着的结果).
+     */
+    suspend fun stored(query: Query): QueryState? {
+        if (query.what is QueryWhat.Latest) return null
+        val stored = store.get(query.key)?.takeIf { it.fetchedAt >= query.fetchedAfter } ?: return null
+        log.add(query.key, query.urgency, QueryLog.Event.FromStore, "stored only: fetchedAt=${stored.fetchedAt}, ${stored.media.size} media")
+        return QueryState.Done(stored.toResult(), stored.fetchedAt, sent = false)
+    }
+
     /** 提交 [query]; 给出这个查询 (按键, 同键的共用一份) 的状态. 这样交来的不会被自动撤 (见 [answer]) */
     fun submit(query: Query): StateFlow<QueryState> = synchronized(lock) {
         val (state, waiting) = enqueueLocked(query)
@@ -114,11 +136,7 @@ class QueryCenter internal constructor(
         try {
             return waiting.answer.await()
         } finally {
-            val abandoned = synchronized(lock) {
-                waiting.waiters--
-                !waiting.answer.isCompleted && waiting.waiters == 0 && !waiting.submitted
-            }
-            if (abandoned) abandon(key, waiting)
+            leave(key, waiting)
         }
     }
 
@@ -143,17 +161,34 @@ class QueryCenter internal constructor(
         return state.asStateFlow() to waiting
     }
 
-    /** 经 [answer] 等 [waiting] 的都不等了: 撤掉它 (是查完再查的那一次就不再查; 是在查的那一次就停下) */
-    private fun abandon(key: QueryKey, waiting: Waiting) {
-        val followUp = synchronized(lock) { followUps[key]?.takeIf { it.waiting === waiting }?.also { followUps.remove(key) } }
-        if (followUp != null) {
-            followUp.waiting.answer.complete(QueryState.Idle)
-            log.add(key, followUp.query.urgency, QueryLog.Event.Withdrawn, "nobody waits for the run after the running one")
-            return
+    /**
+     * 经 [answer] 等着 [waiting] 的少了一个; 再没人等时撤掉它 (是查完再查的那一次就不再查; 是在查的那一次就停下). 有没有人等、让出 [key] 在同一次锁里定:
+     * 同一刻又交来的要么赶在前面并进来 (就不撤), 要么另起一次, 不会并进停下的这一次.
+     */
+    private fun leave(key: QueryKey, waiting: Waiting) {
+        val stopped = synchronized(lock) {
+            waiting.waiters--
+            if (waiting.answer.isCompleted || waiting.waiters > 0 || waiting.submitted) return
+            val followUp = followUps[key]?.takeIf { it.waiting === waiting }
+            if (followUp != null) {
+                followUps.remove(key)
+                log.add(key, followUp.query.urgency, QueryLog.Event.Withdrawn, "nobody waits for the run after the running one")
+                return
+            }
+            val entry = running[key]?.takeIf { it.waiting === waiting } ?: return
+            log.add(key, entry.urgency.value, QueryLog.Event.Withdrawn, "nobody waits")
+            detachLocked(key, entry)
+            entry
         }
-        val entry = synchronized(lock) { running[key]?.takeIf { it.waiting === waiting } } ?: return
-        log.add(key, entry.urgency.value, QueryLog.Event.Withdrawn, "nobody waits")
-        stop(key, entry)
+        stopped.job.cancel()
+    }
+
+    /** 停下 [entry] 以前先让出 [key]: 之后交来的另起一次; 排在它后面的那一次当场开始 */
+    private fun detachLocked(key: QueryKey, entry: Running) {
+        if (running[key] !== entry) return
+        running.remove(key)
+        states[key]?.value = QueryState.Idle
+        followUps.remove(key)?.let { startLocked(it.query, stateLocked(key), it.waiting) }
     }
 
     private fun startLocked(query: Query, state: MutableStateFlow<QueryState>, waiting: Waiting): Waiting {
@@ -190,18 +225,15 @@ class QueryCenter internal constructor(
 
     /** 不要 [key] 了 (谁交的都不要了): 在查的停下 (已经发出的请求照完), 等着它的拿到 [QueryState.Idle] */
     fun withdraw(key: QueryKey) {
-        val (entry, followUp) = synchronized(lock) { running[key] to followUps.remove(key) }
+        val (entry, followUp) = synchronized(lock) {
+            val followUp = followUps.remove(key)
+            running[key]?.also { detachLocked(key, it) } to followUp
+        }
         followUp?.waiting?.answer?.complete(QueryState.Idle)
         entry ?: return
         log.add(key, entry.urgency.value, QueryLog.Event.Withdrawn)
-        stop(key, entry)
-    }
-
-    /** 停下在查的 [entry]: 等它的拿到 [QueryState.Idle] */
-    private fun stop(key: QueryKey, entry: Running) {
         entry.waiting.answer.complete(QueryState.Idle)
         entry.job.cancel()
-        synchronized(lock) { states[key]?.value = QueryState.Idle }
     }
 
     /** 不要 [key] 存着的结果了 (下次真查); [key] 为 null 时全不要 */
@@ -280,6 +312,13 @@ class QueryCenter internal constructor(
                 log.add(key, entry.urgency.value, QueryLog.Event.Held, hold.toString())
             }
             val urgency = entry.urgency.value
+            if (urgency != Urgency.Interactive) {
+                unreachableOf(queueKey)?.let { (reason, until) ->
+                    state.value = QueryState.Failed(reason, FailureKind.Unreachable)
+                    log.add(key, urgency, QueryLog.Event.Failed, "the site was unreachable a moment ago, not sent until $until")
+                    return
+                }
+            }
             if (site != null && urgency != Urgency.Interactive) {
                 cooling?.coolingUntil(site)?.let { until ->
                     state.value = QueryState.Cooling(until)
@@ -302,7 +341,9 @@ class QueryCenter internal constructor(
                 val now = entry.urgency.value
                 val held = holds.holdOf(now, driveId) != null
                 val cooled = site != null && now != Urgency.Interactive && cooling?.coolingUntil(site) != null
-                if (held || cooled) return@run null
+                // 排着的时候同一个站刚连不上: 不发, 让出去 (再看一遍时照它答)
+                val unreachableNow = now != Urgency.Interactive && unreachableOf(queueKey) != null
+                if (held || cooled || unreachableNow) return@run null
                 if (site != null) budget.recordSent(site)
                 val sentAt = clock()
                 // 发的这一刻定下: 带上此刻最严的「要晚于」(源里的内容缓存早于它时重开位置)
@@ -316,8 +357,35 @@ class QueryCenter internal constructor(
             } ?: continue
             val (sentAt, outcome) = attempt
             if (outcome is QueryExecution.Outcome.DriveLogin) driveId = outcome.driveId
+            rememberReachability(queueKey, outcome)
+            answerTimes.record(query.sourceId, outcome, clock())
             val finished = settle(query, entry, state, stored, sentAt, outcome)
             if (finished) return
+        }
+    }
+
+    /**
+     * 真发一次连不上 (超时、站挂了、5xx) 的站, [UNREACHABLE_FOR] 以内不是用户按的查询不再发, 照这一次的原因答 —— 打开版本列表、后台的查询
+     * 不一次次去撞同一个挂了的站; 用户按的照查. 查成了就不记.
+     */
+    private fun rememberReachability(queueKey: String, outcome: QueryExecution.Outcome) {
+        when {
+            outcome is QueryExecution.Outcome.Failed && outcome.kind == FailureKind.Unreachable ->
+                synchronized(lock) { unreachable[queueKey] = outcome.reason to clock() + UNREACHABLE_FOR.inWholeMilliseconds }
+
+            outcome is QueryExecution.Outcome.Found || outcome is QueryExecution.Outcome.Feed ->
+                synchronized(lock) { unreachable.remove(queueKey) }
+        }
+    }
+
+    /** [queueKey] 那个站刚连不上时那一次的原因与到几时为止; 没有或过了为 null */
+    private fun unreachableOf(queueKey: String): Pair<String, Long>? = synchronized(lock) {
+        val (reason, until) = unreachable[queueKey] ?: return@synchronized null
+        if (clock() >= until) {
+            unreachable.remove(queueKey)
+            null
+        } else {
+            reason to until
         }
     }
 
@@ -403,7 +471,9 @@ class QueryCenter internal constructor(
     }
 
     private fun finished(key: QueryKey, entry: Running) = synchronized(lock) {
-        if (running[key] === entry) running.remove(key)
+        // 停下的那一次已经让出来了 (见 [detachLocked]), 现在的 [key] 不是它的
+        if (running[key] !== entry) return@synchronized
+        running.remove(key)
         trimStatesLocked()
         val next = followUps.remove(key) ?: return@synchronized
         startLocked(next.query, stateLocked(key), next.waiting)
@@ -425,6 +495,9 @@ class QueryCenter internal constructor(
 
     private companion object {
         const val MAX_STATES = 1000
+
+        /** 连不上的站多久以内不是用户按的不再发: 打开版本列表、换偏好重挑、后台查询挨着来时不一次次撞同一个挂了的站 */
+        val UNREACHABLE_FOR = 5.minutes
 
         /** 排队按站; 没有站的 (账号查的源、本地缓存) 一个源排一队 */
         fun queueKeyOf(instance: MediaSourceInstance): String = siteOf(instance) ?: "source:${instance.mediaSourceId}"

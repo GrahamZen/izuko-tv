@@ -21,6 +21,7 @@ import androidx.leanback.widget.GridLayoutManager
 import androidx.leanback.widget.HorizontalGridView
 import androidx.recyclerview.widget.RecyclerView
 import me.him188.ani.app.ui.foundation.tv.TvKeyRepeatGate
+import me.him188.ani.app.ui.foundation.tv.TvRowStops
 import kotlin.math.abs
 
 /**
@@ -89,6 +90,8 @@ abstract class TvNativeStripView(
 
     private val scrollSpeed = TvNativeScrollSpeed().also { addOnScrollListener(it) }
 
+    private val touchScroll: TvNativeTouchScrollHandle
+
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         val caught = tapStopsScroll() && stopScrollOnTouchDown(e, scrollSpeed)
         return super.onInterceptTouchEvent(e) || caught
@@ -123,7 +126,7 @@ abstract class TvNativeStripView(
         layoutManager?.isItemPrefetchEnabled = true
         (layoutManager as? GridLayoutManager)?.setFocusOutAllowed(true, false)
         setSmoothScrollByBehavior(scroll)
-        TvNativeTouchScroll.install(this)
+        touchScroll = TvNativeTouchScroll.install(this, stops = ::touchStops)
         itemAnimator = null
         addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -131,10 +134,7 @@ abstract class TvNativeStripView(
             }
 
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                if (newState == SCROLL_STATE_DRAGGING) touchDriven = true
                 if (newState == SCROLL_STATE_IDLE) {
-                    restingFree = touchDriven
-                    touchDriven = false
                     alignWhenIdle()
                     fireSettled()
                 }
@@ -143,20 +143,43 @@ abstract class TvNativeStripView(
         addOnLayoutCompletedListener { onRowMoved() }
     }
 
-    /** 这一段滚动是手指拖出来的 (进过 SCROLL_STATE_DRAGGING, 之后的惯性也算; 只有触摸会进, 电视上恒 false). */
-    private var touchDriven = false
-
     /**
-     * 行此刻停在手指拖到的地方 (触屏上拖完 / 甩完停住): 停在哪是哪, 不贴齐卡片列 (同纵向列表按触屏的规矩走), 回收重绑时连同露出的那截摆回
-     * 原处 (见 [restingOffsetPx]). 遥控器再滚一次之后回到贴齐的停位.
+     * 停稳时 (以及从回收缓存里拿回来重新上屏时) 把行对齐到合法的停位: 钉死锚点时选中的那张对回停靠线; 平板模式由触屏滚动从静止落到最近的停位
+     * ([touchStops]; 手指按着时等抬起, 见 [TvNativeTouchScrollHandle.landBetweenStops]), 不当场跳; 其余当场贴齐卡片列 ([snapToColumns]).
      */
-    private var restingFree = false
-
-    /** 停稳时 (以及从回收缓存里拿回来重新上屏时) 把行对齐到合法的停位; 默认贴齐卡片列 ([snapToColumns]), 钉死锚点时选中的那张对回停靠线. */
     protected open fun alignWhenIdle() = when {
         anchored -> dockSelected()
-        !restingFree -> snapToColumns()
-        else -> Unit
+        TvNativeTouchScroll.enabled -> touchScroll.landBetweenStops()
+        else -> snapToColumns()
+    }
+
+    /**
+     * 触屏松手落位用的停位 (见 [TvNativeTouchScroll.install]): 某张卡的左缘贴在行首停靠线上 (各卡定宽, 相距 [stepPx]); 往回到第一张贴着
+     * 停靠线、往前到最后一张贴着行尾留白线 (钉死锚点时最后一张贴着停靠线, 见 onSizeChanged). 一张都没排出来时 null.
+     */
+    private fun touchStops(): TvRowStops? {
+        val (first, firstPos) = firstLaidOut() ?: return null
+        val step = stepPx.toFloat()
+        val firstLeft = first.left - firstPos * step
+        val min = (firstLeft - paddingLeft).coerceAtMost(0f)
+        val lastRight = firstLeft + (itemCount - 1) * step + (stepPx - spacingPx)
+        val max = (lastRight - (width - paddingRight)).coerceAtLeast(min)
+        return TvRowStops(phase = (first.left - paddingLeft).toFloat(), step = step, min = min, max = max)
+    }
+
+    /** 排出来的卡里位置最靠前的那张与它的位置. */
+    private fun firstLaidOut(): Pair<View, Int>? {
+        var first: View? = null
+        var firstPos = Int.MAX_VALUE
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val pos = getChildAdapterPosition(child)
+            if (pos in 0 until firstPos) {
+                first = child
+                firstPos = pos
+            }
+        }
+        return first?.let { it to firstPos }
     }
 
     /** 钉死锚点: 停稳时选中的那张没停在停靠线上 (平滑滚动半路被打断) 就挪过去. */
@@ -240,9 +263,6 @@ abstract class TvNativeStripView(
     /** 行首在第几张 (第一张完整露在行首停靠线右边的卡), 回收重绑时用来恢复. */
     fun leftIndex(): Int = leftChild()?.let { getChildAdapterPosition(it).coerceAtLeast(0) } ?: 0
 
-    /** 停在手指拖到的地方时 ([restingFree]) 行首那张 ([leftIndex]) 离行首停靠线往右多远 (px), 回收重绑时交回 [placeAfterSubmit]; 贴齐时 0. */
-    fun restingOffsetPx(): Int = if (restingFree) leftChild()?.let { (it.left - paddingLeft).coerceAtLeast(0) } ?: 0 else 0
-
     private fun leftChild(): View? {
         for (i in 0 until childCount) {
             val child = getChildAt(i)
@@ -253,17 +273,14 @@ abstract class TvNativeStripView(
 
     /**
      * 适配器换了数据之后定行首与选中 ([count] = 新的张数, [leftIndex] = 回收前 / 跨导航记下的行首, [columns] = 屏上完整放得下几张,
-     * [focusIndex] = 选中哪张, 落在屏上那几张里; -1 = 行首那张; [leftOffsetPx] = 手指拖完停在两张之间时行首那张往右露出多少, 见
-     * [restingOffsetPx]). 按需挪下 leanback 的布局不滚到选中的那张 (第一次布局从第 0 张排起), 行首由这一次布局完成时按定宽挪到位 (见 [onLayout]).
+     * [focusIndex] = 选中哪张, 落在屏上那几张里; -1 = 行首那张). 按需挪下 leanback 的布局不滚到选中的那张 (第一次布局从第 0 张排起),
+     * 行首由这一次布局完成时按定宽挪到位 (见 [onLayout]).
      */
-    protected fun placeAfterSubmit(count: Int, leftIndex: Int, columns: Int, focusIndex: Int, leftOffsetPx: Int = 0) {
+    protected fun placeAfterSubmit(count: Int, leftIndex: Int, columns: Int, focusIndex: Int) {
         if (count == 0) {
             pendingLeft = -1
-            restingFree = false
             return
         }
-        restingFree = !anchored && leftOffsetPx > 0
-        pendingLeftOffset = if (restingFree) leftOffsetPx else 0
         if (anchored) {
             // 钉死锚点: 行首就是选中的那张, 最后一张也停得到停靠线
             val left = (if (focusIndex >= 0) focusIndex else leftIndex).coerceIn(0, count - 1)
@@ -299,9 +316,6 @@ abstract class TvNativeStripView(
     /** [placeAfterSubmit] 之后这一次布局完成时要挪到的行首, -1 = 没有. */
     private var pendingLeft = -1
 
-    /** [pendingLeft] 那张往右露出多少 (px, 见 [restingOffsetPx]). */
-    private var pendingLeftOffset = 0
-
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         restorePendingLeft()
@@ -320,18 +334,8 @@ abstract class TvNativeStripView(
         if (left < 0 || childCount == 0) return
         pendingLeft = -1
         // 各卡定宽: 由排出来的第一张推出行首那张此刻离停靠线多远, 一次挪到位 (还在这一次布局里, 第一帧就是对的)
-        var first: View? = null
-        var firstPos = Int.MAX_VALUE
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            val pos = getChildAdapterPosition(child)
-            if (pos in 0 until firstPos) {
-                first = child
-                firstPos = pos
-            }
-        }
-        if (first == null) return
-        val dx = first.left - paddingLeft + (left - firstPos) * stepPx - pendingLeftOffset
+        val (first, firstPos) = firstLaidOut() ?: return
+        val dx = first.left - paddingLeft + (left - firstPos) * stepPx
         if (dx != 0) scrollBy(dx, 0)
     }
 

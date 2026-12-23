@@ -69,6 +69,11 @@ class DebugConsoleConfig(
     val screenshotPng: suspend () -> ByteArray?,
     /** 放进系统剪贴板. */
     val copyText: (String) -> Unit,
+    /**
+     * 原生视图层级的文字版 (一行一个视图: 类名、图层、位置大小、底色、透明度…, 见 `api/views`), 在主线程上调; [coloredOnly] 时只列有底色的.
+     * 平台没有时 null.
+     */
+    val viewTree: ((coloredOnly: Boolean) -> String)? = null,
 )
 
 /**

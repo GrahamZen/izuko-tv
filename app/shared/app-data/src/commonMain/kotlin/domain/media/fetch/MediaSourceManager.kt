@@ -316,6 +316,7 @@ class MediaSourceManagerImpl(
                         ScopedHttpClientUserAgent.BROWSER,
                         cookieJar = webSourceCookieJar,
                         identityRegistry = webSourceIdentityRegistry,
+                        pageCache = selectorMediaSourceEpisodeCacheRepository.pageCache,
                     ),
                 ),
             )

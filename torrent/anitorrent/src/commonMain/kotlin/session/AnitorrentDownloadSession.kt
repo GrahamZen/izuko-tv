@@ -477,7 +477,13 @@ class AnitorrentDownloadSession(
         val metadataReady = state?.isMetadataReady() == true
         if (actualTorrentInfo.isActive && handleIsValid && metadataReady) {
             logger.info { "[$handleId] reloadFiles" }
-            val info = handle.reloadFile() // split to multiple lines for debugging
+            val info = try {
+                handle.reloadFile() // split to multiple lines for debugging
+            } catch (_: TorrentHandleReleasedException) {
+                // 刚看过还有效, 读文件信息前会话关了、句柄释放了: 不再读
+                logger.info { "[$handleId] reloadFiles: the handle was released meanwhile" }
+                return false
+            }
             if (info.fileCount == 0 && !force) {
                 logger.debug { "[$handleId] reloadFiles fileCount is 0, actualTorrentInfo=$actualTorrentInfo handleIsValid=$handleIsValid, state=$state, metadataReady=$metadataReady" }
                 return false
@@ -764,6 +770,9 @@ class AnitorrentDownloadSession(
         for (tracker in trackers) handle.addTracker(tracker, 0, 0)
         logger.info { "[$handleId] Added ${trackers.size} trackers" }
     }
+
+    /** 网络恢复后重新连 peer, 见 [TorrentHandle.reconnectPeers] */
+    fun reconnectPeers(): Boolean = handle.reconnectPeers()
 
     private fun createPiecePriorities(): PiecePriorities {
         return object : PiecePriorities {

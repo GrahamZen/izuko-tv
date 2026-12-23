@@ -22,7 +22,7 @@ iOS 上识别网站图片验证码用 onnxruntime (见 `IosOnnxImageCaptchaRecog
 
 ## 怎么用
 
-`:app:shared:application:fetchOnnxruntimeC` 调 `fetch-onnxruntime-c.sh` 把 C 库解到 `build/onnxruntime-c/`; Kotlin 那边的 `podInstallSynthetic*`
+`:app:shared:application:fetchOnnxruntimeC` 调 `fetch-onnxruntime-c.sh` 把 C 库解到 `build/onnxruntime-c/`; Kotlin 那边的 `podGen*` (生成 Pods 工程, 编译时就跑)、`podInstallSynthetic*`
 与宿主工程 `:app:ios:podInstall` 都依赖它。下载的包缓存在 `build/onnxruntime-c-download/`, CI 用 actions/cache 留着这个目录。
 
 换版本时: 两份 podspec 换成新版本的原文, `objectivec/` 换成新版本的源码, 脚本里改版本号与校验值, `IosOnnxImageCaptchaRecognizer` 按新版本的接口核对。

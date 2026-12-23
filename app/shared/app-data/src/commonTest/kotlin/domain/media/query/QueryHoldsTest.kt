@@ -98,11 +98,12 @@ class QueryHoldsTest {
     }
 
     @Test
-    fun `low memory stops bulk queries and the console can simulate holds`() = runTest {
+    fun `low memory stops every query and the console can simulate holds`() = runTest {
         val case = Case(this)
         case.lowMemory = true
         assertEquals(QueryHold.LowMemory, case.holds.holdOf(Urgency.Bulk, null))
-        assertNull(case.holds.holdOf(Urgency.Periodic, null))
+        assertEquals(QueryHold.LowMemory, case.holds.holdOf(Urgency.Periodic, null))
+        assertEquals(QueryHold.LowMemory, case.holds.holdOf(Urgency.Interactive, null), "用户按的也停")
         case.lowMemory = false
         case.holds.simulate(QueryHolds.Simulated.Offline, on = true)
         assertEquals(QueryHold.Offline, case.holds.holdOf(Urgency.Interactive, null))

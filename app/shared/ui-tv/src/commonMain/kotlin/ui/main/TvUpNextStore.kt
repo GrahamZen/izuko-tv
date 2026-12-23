@@ -14,9 +14,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.player.EpisodeHistory
@@ -27,10 +32,13 @@ import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.newestAiredDateStringOrNull
 import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
+import me.him188.ani.app.domain.episode.EpisodeTimeline
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.ui.foundation.playback.RetainedPlaybackSessionInfo
 import me.him188.ani.app.ui.foundation.tv.TvHeroMediaCache
 import me.him188.ani.app.ui.foundation.tv.prefetchTvBackdrop
+import me.him188.ani.app.ui.subject.episode.LocalNowPlaying
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.logger
@@ -60,25 +68,41 @@ data class TvUpNextTarget(
     val continuing: Boolean get() = positionMillis > 0
 }
 
+/** 常驻条第一页使用的播放目标。空目标表示已确认没有可播内容，和仍在读取冷启动数据区分。 */
+data class TouchPlaybackChoice(val target: TvUpNextTarget?, val hasSession: Boolean)
+
+internal fun touchPlaybackChoice(
+    session: RetainedPlaybackSessionInfo?,
+    next: TvUpNextTarget?,
+    historyReady: Boolean,
+): TouchPlaybackChoice? {
+    if (session == null) return if (historyReady) TouchPlaybackChoice(next, false) else null
+    val same = next?.takeIf { session.isSameEpisodeAs(it.subjectId, it.episodeId) }
+    return TouchPlaybackChoice(
+        TvUpNextTarget(
+            subjectId = session.subjectId,
+            episodeId = session.episodeId,
+            subjectTitle = session.subjectTitle.ifBlank { same?.subjectTitle.orEmpty() },
+            episodeSort = session.episodeSort.ifBlank { same?.episodeSort.orEmpty() },
+            positionMillis = 0L,
+            durationMillis = 0L,
+        ),
+        hasSession = true,
+    )
+}
+
+/** 触屏端历史保留完播进度。删除只代表移除历史，不应据此生成下一集推荐。 */
+internal fun touchPlaybackHistory(records: List<EpisodeHistory>): EpisodeHistory? =
+    records.firstOrNull { !it.isDeleted && it.subjectId != null }
+
 /**
  * **进程级的"接下来播放"**: 没有后台会话时, 动作面板那张卡显示什么.
  *
- * ## 数据从哪来
- *
- * 只看**播放进度表最新的那一条** ([EpisodePlayHistoryRepository.allHistoriesFlow] 已按
- * `max(updatedAt, deletedAt)` 倒序). 关键在于那张表是**软删除**的 —— 看完一集时
- * `RememberPlayProgressExtension` 会 `remove`, 而 `remove` 只打 `deletedAtMillis` 墓碑留着做同步,
- * 本地没有任何硬删除. 于是同一条记录能回答两个问题:
- *
- * - `!isDeleted` → 那一集**没看完** → 就播它 (接着上次的位置);
- * - `isDeleted` → 那一集**看完了** (或被用户在播放历史页删了) → 取同一部里的**下一集**.
- *
- * 因此**不需要另存一份"上次看的是哪一集"**. (早先做过一个 `LastPlayedEpisode` 记录, 理由是
- * "进度表看完就删" —— 那是把 active 流的过滤条件当成了数据本身.)
+ * 手机和平板从最新的可用记录决定续播或下一集。电视与网页沿用删除标记判断下一集。
  *
  * "下一集"按**剧集列表位置**取, 不按 `SubjectProgressInfo` 的「看过」标记推: `autoMarkDone` 用户
  * 可以关, 关了的话看完也不会有标记, 推出来的"下一集"还是刚看完那一集. 未播出的用
- * [isKnownOnAir] 拦掉 (**不能用 `isKnownCompleted` 取反** —— SP/OVA 常常没有日期, 取反会把它们
+ * [EpisodeTimeline.isUpcoming] 拦掉 (**不能用 `isReleased` 取反** —— SP/OVA 常常没有日期, 取反会把它们
  * 当成"还没播").
  *
  * ## 为什么是进程级单例而不是 ViewModel
@@ -98,23 +122,39 @@ object TvUpNextStore {
     var target: TvUpNextTarget? by mutableStateOf(null)
         private set
 
+    private var touchHistoryReady by mutableStateOf(false)
+
+    /** iOS 快捷操作的副标题和点击入口共用触屏目标。冷启动先等待首个结果，有保留会话时直接使用该会话。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val touchPlaybackChoices: Flow<TouchPlaybackChoice> = LocalNowPlaying.holder.flatMapLatest { holder ->
+        snapshotFlow { touchPlaybackChoice(holder?.session, target, touchHistoryReady) }
+    }.filterNotNull()
+
     /**
      * 跟着播放进度表算, 一直跑到进程结束. 由 TV 根部起一次.
      *
      * `collectLatest`: 记录变化比查询快时 (连着播完几集) 只算最后那一次.
      */
-    suspend fun run() {
+    suspend fun run(touch: Boolean) {
         val history = GlobalKoin.get<EpisodePlayHistoryRepository>()
         val subjects = GlobalKoin.get<SubjectCollectionRepository>()
-        history.allHistoriesFlow
-            .map { it.firstOrNull() }
-            .distinctUntilChanged()
-            .collectLatest { latest ->
-                val resolved = if (latest == null) null else resolve(latest, subjects)
-                target = resolved?.target
-                // 先给卡片, 再去取图: 图慢也不该让"接下来播放"这张卡晚出来
-                resolved?.let { warmImages(it) }
-            }
+        try {
+            history.allHistoriesFlow
+                .map { if (touch) touchPlaybackHistory(it) else it.firstOrNull() }
+                .distinctUntilChanged()
+                .collectLatest { latest ->
+                    if (touch) touchHistoryReady = false
+                    val resolved = latest?.let {
+                        resolve(it, subjects, advance = if (touch) it.isFinished else it.isDeleted)
+                    }
+                    target = resolved?.target
+                    if (touch) touchHistoryReady = true
+                    // 先给卡片, 再去取图: 图慢也不该让"接下来播放"这张卡晚出来
+                    resolved?.let { warmImages(it) }
+                }
+        } finally {
+            if (touch) touchHistoryReady = false
+        }
     }
 
     /**
@@ -127,6 +167,7 @@ object TvUpNextStore {
     private suspend fun resolve(
         latest: EpisodeHistory,
         subjects: SubjectCollectionRepository,
+        advance: Boolean = latest.isDeleted,
     ): Resolved? {
         val subjectId = latest.subjectId ?: return null // 很老的记录可能没有条目 id, 那就没得跳
         // 条目信息两件事都要用: 看完那一路要剧集列表才知道下一集是谁, 而**两路都要它来取图**
@@ -137,7 +178,7 @@ object TvUpNextStore {
                 .onFailure { logger.error(it) { "Failed to load subject $subjectId for up-next" } }
                 .getOrNull()
         }
-        if (!latest.isDeleted) {
+        if (!advance) {
             // 没看完: 就播它. 剧名/集号/时长在进度记录里本来就有, 条目信息拿不到也不影响这张卡
             return Resolved(
                 TvUpNextTarget(
@@ -159,7 +200,7 @@ object TvUpNextStore {
         val index = episodes.indexOfFirst { it.episodeId == latest.episodeId }
         if (index < 0) return null
         val next = episodes.getOrNull(index + 1) ?: return null // 最后一集看完了: 没有下一集
-        if (next.episodeInfo.isKnownOnAir(collection.recurrence)) return null // 下一集还没播
+        if (collection.episodeTimeline().isUpcoming(next.episodeId)) return null // 下一集还没播
         return Resolved(
             TvUpNextTarget(
                 subjectId = subjectId,

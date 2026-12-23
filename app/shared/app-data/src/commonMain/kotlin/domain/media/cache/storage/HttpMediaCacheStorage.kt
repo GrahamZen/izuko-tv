@@ -144,7 +144,7 @@ class HttpMediaCacheStorage(
     }
 }
 
-private class PendingHttpMediaCache(
+internal class PendingHttpMediaCache(
     override val origin: Media,
     override val metadata: MediaCacheMetadata,
 ) : MediaCache {

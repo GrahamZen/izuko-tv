@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
-import me.him188.ani.app.data.models.feedback.FeedbackKind
 import me.him188.ani.app.data.models.feedback.FeedbackRecord
 import me.him188.ani.app.data.models.feedback.FeedbackState
 import me.him188.ani.app.data.network.FeedbackTicketService.CreateResult
@@ -35,20 +34,11 @@ import me.him188.ani.app.ui.lang.touch_feedback_err_too_large
 import me.him188.ani.app.ui.lang.touch_feedback_err_too_many_open
 import me.him188.ani.app.ui.lang.touch_feedback_err_unreachable
 import me.him188.ani.app.ui.lang.tv_settings_feedback_header
-import me.him188.ani.app.ui.lang.tv_settings_feedback_joined
-import me.him188.ani.app.ui.lang.tv_settings_feedback_kind_entry
-import me.him188.ani.app.ui.lang.tv_settings_feedback_kind_logo
 import me.him188.ani.app.ui.lang.tv_settings_feedback_kind_ticket
-import me.him188.ani.app.ui.lang.tv_settings_feedback_state_accepted
 import me.him188.ani.app.ui.lang.tv_settings_feedback_state_closed
 import me.him188.ani.app.ui.lang.tv_settings_feedback_state_not_planned
 import me.him188.ani.app.ui.lang.tv_settings_feedback_state_open
-import me.him188.ani.app.ui.lang.tv_settings_feedback_state_rejected
 import me.him188.ani.app.ui.lang.tv_settings_feedback_state_resolved
-import me.him188.ani.app.ui.lang.tv_settings_feedback_title_entry
-import me.him188.ani.app.ui.lang.tv_settings_feedback_title_entry_id
-import me.him188.ani.app.ui.lang.tv_settings_feedback_title_logo
-import me.him188.ani.app.ui.lang.tv_settings_feedback_title_logo_id
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
@@ -59,7 +49,7 @@ internal class FeedbackNote(val text: String, val error: Boolean = false)
 internal suspend fun submitFailureText(result: SubmitResult?): String = when (result) {
     null -> getStringOffMain(Lang.touch_feedback_err_unreachable)
     is SubmitResult.Submitted -> ""
-    SubmitResult.NoRecording -> getStringOffMain(Lang.touch_feedback_err_no_recording)
+    SubmitResult.NoLog -> getStringOffMain(Lang.touch_feedback_err_no_recording)
     SubmitResult.StillRecording -> getStringOffMain(Lang.touch_feedback_err_still_recording)
     SubmitResult.Empty -> getStringOffMain(Lang.touch_feedback_err_empty)
     is SubmitResult.NotSent -> when (result.outcome) {
@@ -85,37 +75,23 @@ internal suspend fun submitFailureText(result: SubmitResult?): String = when (re
     }
 }
 
-/** 一条反馈的标题: 故障工单是那句话, 修正请求是「《作品》的标题 logo」之类 (同设置里的「我的反馈」). */
+/** 触屏工单会话的标题。 */
 @Composable
-internal fun feedbackTitle(r: FeedbackRecord): String = when (r.kind) {
-    FeedbackKind.TICKET -> r.summary?.takeIf { it.isNotBlank() } ?: stringResource(Lang.tv_settings_feedback_kind_ticket)
-    FeedbackKind.LOGO -> r.subjectName?.takeIf { it.isNotBlank() }?.let { stringResource(Lang.tv_settings_feedback_title_logo, it) }
-        ?: stringResource(Lang.tv_settings_feedback_title_logo_id, r.subjectId ?: 0)
+internal fun feedbackTitle(r: FeedbackRecord): String =
+    r.summary?.takeIf { it.isNotBlank() } ?: stringResource(Lang.tv_settings_feedback_kind_ticket)
 
-    FeedbackKind.ENTRY -> r.subjectName?.takeIf { it.isNotBlank() }?.let { stringResource(Lang.tv_settings_feedback_title_entry, it) }
-        ?: stringResource(Lang.tv_settings_feedback_title_entry_id, r.subjectId ?: 0)
-}
-
-/** 「故障工单 #12 · 处理中」(跟着别人提的修正再加一句). */
 @Composable
 internal fun feedbackHeader(r: FeedbackRecord): String {
-    val kind = stringResource(
-        when (r.kind) {
-            FeedbackKind.TICKET -> Lang.tv_settings_feedback_kind_ticket
-            FeedbackKind.LOGO -> Lang.tv_settings_feedback_kind_logo
-            FeedbackKind.ENTRY -> Lang.tv_settings_feedback_kind_entry
-        },
-    )
+    val kind = stringResource(Lang.tv_settings_feedback_kind_ticket)
     val state = stringResource(
         when (r.state) {
             FeedbackState.OPEN -> Lang.tv_settings_feedback_state_open
-            FeedbackState.ACCEPTED -> if (r.kind == FeedbackKind.TICKET) Lang.tv_settings_feedback_state_resolved else Lang.tv_settings_feedback_state_accepted
-            FeedbackState.REJECTED -> if (r.kind == FeedbackKind.TICKET) Lang.tv_settings_feedback_state_not_planned else Lang.tv_settings_feedback_state_rejected
+            FeedbackState.ACCEPTED -> Lang.tv_settings_feedback_state_resolved
+            FeedbackState.REJECTED -> Lang.tv_settings_feedback_state_not_planned
             FeedbackState.CLOSED -> Lang.tv_settings_feedback_state_closed
         },
     )
-    val header = stringResource(Lang.tv_settings_feedback_header, kind, r.issue, state)
-    return if (r.joinedExisting) header + " · " + stringResource(Lang.tv_settings_feedback_joined) else header
+    return stringResource(Lang.tv_settings_feedback_header, kind, r.issue, state)
 }
 
 /** `MM-dd HH:mm` (本地时间). */

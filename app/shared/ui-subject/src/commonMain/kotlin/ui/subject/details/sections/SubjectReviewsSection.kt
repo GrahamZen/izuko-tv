@@ -77,6 +77,7 @@ import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBarPadding
 import me.him188.ani.app.ui.foundation.layout.rememberConnectedScrollState
 import me.him188.ani.app.ui.foundation.tv.ProvideRingOnlyFocus
+import me.him188.ani.app.ui.foundation.widgets.AniBottomSheetDefaults
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
@@ -176,7 +177,23 @@ fun ReviewsSummarySection(
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TV_REVIEW_HEADER_GAP)) {
         // **不放评分汇总**: hero 的信息带上已经有分数了 (用户 2026-09-15 指出重复)
-        SectionHeader(stringResource(Lang.subject_details_tab_comments))
+        // 标题后面写一共多少条 (同「查看全部」弹窗的标题), 不知道或 0 条时不写
+        Row {
+            Text(
+                stringResource(Lang.subject_details_tab_comments),
+                Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            totalCount?.takeIf { it > 0 }?.let { count ->
+                Text(
+                    remember(count) { groupThousands(count) },
+                    Modifier.alignByBaseline().padding(start = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            }
+        }
         BoxWithConstraints {
             // **卡的尺寸两边一样, 变的是张数**: 独立页第四页是整屏宽 (放得下 3 张), 播放器内嵌介绍页的
             // 评价在右列 (左边还占着一列海报/评分), 只放得下 2 张. 按窄的那边把卡改小的话两个页面的评价
@@ -523,12 +540,11 @@ fun SubjectCommentsSheet(
     if (LocalAniUiBehavior.current.panelsAsCenteredDialogs) {
         val gridComments = state.list.collectAsLazyPagingItemsWithLifecycle()
         CommentsGridDialog(
-            title = stringResource(Lang.subject_details_tab_comments) +
-                    (state.count?.takeIf { it > 0 }
-                        ?.let { " · " + remember(it) { groupThousands(it) } } ?: ""),
+            title = stringResource(Lang.subject_details_tab_comments),
             comments = gridComments,
             onDismissRequest = onDismissRequest,
             showRating = true,
+            count = state.count,
             initialFocusIndex = initialFocusIndex,
             headerAction = {
                 // 评分弹窗关掉之后焦点还回本按钮 (它自己是另一个弹窗窗口里的元素,
@@ -547,6 +563,7 @@ fun SubjectCommentsSheet(
     ModalBottomSheet(
         onDismissRequest,
         modifier = modifier.windowSizeCap().desktopTitleBarPadding().statusBarsPadding(), // iOS 转屏 (见 windowSizeCap)
+        sheetMaxWidth = AniBottomSheetDefaults.sheetMaxWidth(), // 手机的排法上满宽
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         contentWindowInsets = {
             BottomSheetDefaults.windowInsets

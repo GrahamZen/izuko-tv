@@ -66,7 +66,7 @@ import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
 import me.him188.ani.app.ui.foundation.layout.ListDetailAnimatedPane
 import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.paneHorizontalPadding
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 
 
 /**
@@ -139,7 +139,7 @@ fun <T> AniListDetailPaneScaffold(
     layoutParameters: ListDetailLayoutParameters = ListDetailLayoutParameters.calculate(navigator.scaffoldDirective),
 ) {
     val coroutineScope = rememberCoroutineScope()
-    BackHandler(navigator.canNavigateBack()) {
+    BackHandlerWithGesture(navigator.canNavigateBack()) {
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { // start immediately to change state
             navigator.navigateBack()
         }

@@ -14,7 +14,9 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ServerResponseException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import me.him188.ani.app.domain.foundation.SourcePageFreshness
 import kotlinx.io.IOException
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
 import me.him188.ani.app.domain.media.continuation.PlaybackLineage
@@ -69,12 +71,9 @@ internal class QueryExecution(
 
     /** 对 [instance] (站 [site], 用账号查的源与本地缓存为 null) 真发 [query]; 搜索边查边把已有的交给 [onPartial] */
     suspend fun run(query: Query, instance: MediaSourceInstance, site: String?, onPartial: (List<Media>) -> Unit): Outcome = try {
+        // 数据源这次发的页面也要晚于它: 早于它记下的共用页面不用 (见 SourcePageCache)
         withTimeout(timeoutOf(query.urgency)) {
-            when (val what = query.what) {
-                is QueryWhat.Search -> search(what.request.copy(fetchedAfter = query.fetchedAfter), instance, site, onPartial)
-                is QueryWhat.Location -> location(what, query.fetchedAfter, site)
-                QueryWhat.Latest -> latest(query.sourceId, instance, site)
-            }
+            withContext(SourcePageFreshness(query.fetchedAfter)) { runNow(query, instance, site, onPartial) }
         }
     } catch (e: TimeoutCancellationException) {
         Outcome.Failed("timed out after ${timeoutOf(query.urgency)}", FailureKind.Unreachable)
@@ -83,6 +82,13 @@ internal class QueryExecution(
     } catch (e: Throwable) {
         outcomeOf(e, instance, site, location = query.what is QueryWhat.Location)
     }
+
+    private suspend fun runNow(query: Query, instance: MediaSourceInstance, site: String?, onPartial: (List<Media>) -> Unit): Outcome =
+        when (val what = query.what) {
+            is QueryWhat.Search -> search(what.request.copy(fetchedAfter = query.fetchedAfter), instance, site, onPartial)
+            is QueryWhat.Location -> location(what, query.fetchedAfter, site)
+            QueryWhat.Latest -> latest(query.sourceId, instance, site)
+        }
 
     private suspend fun search(request: MediaFetchRequest, instance: MediaSourceInstance, site: String?, onPartial: (List<Media>) -> Unit): Outcome {
         val sized = observed(site) { instance.source.fetchWithSeriesName(request) }

@@ -54,6 +54,7 @@ import me.him188.ani.app.domain.media.download.AddDownloadUseCase
 import me.him188.ani.app.domain.media.download.AddDownloadUseCaseImpl
 import me.him188.ani.app.domain.media.download.DownloadRequestSessionFactory
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
+import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeCacheSelection
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuations
@@ -158,7 +159,7 @@ fun KoinApplication.useCaseModules() = module {
             ),
         )
     }
-    single<PlaybackLineageSelection> { PlaybackLineageSelection(get(), get(), PreferencesRememberedSourceForgetter(get())) }
+    single<PlaybackLineageSelection> { PlaybackLineageSelection(get(), get(), PreferencesRememberedSourceForgetter(get()), getOrNull() ?: BorrowedLineages.None) }
     single<SourceSelectionService> { sourceSelectionServiceOf(getKoin()) }
     single<EpisodeCacheSelection> {
         val koin = getKoin()

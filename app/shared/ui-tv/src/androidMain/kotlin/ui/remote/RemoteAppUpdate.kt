@@ -305,7 +305,7 @@ internal actual object RemoteAppUpdate {
         }
     }
 
-    /** Izuko 回到前台 (见 [TvRemoteControl.setTvForeground]): 有等着打开的授权页 / 安装确认就打开. */
+    /** Izuko 回到前台 (见 [TvRemoteControl.pageStarted]): 有等着打开的授权页 / 安装确认就打开. */
     fun onTvForeground() {
         val ctx = context ?: return
         if (pendingPermission) {

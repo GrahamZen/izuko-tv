@@ -92,8 +92,7 @@ class RssMediaSource(
     }
 
     override val siteWideFeedUrl: String?
-        get() = searchConfig.searchUrl.takeIf { kind == MediaSourceKind.BitTorrent && "{keyword}" in it }
-            ?.replace("{keyword}", "")?.replace("{page}", "1")
+        get() = searchConfig.searchUrl.takeIf { kind == MediaSourceKind.BitTorrent }?.let(::rssSiteWideFeedUrlOf)
 
     private val arguments =
         config.deserializeArgumentsOrNull(RssMediaSourceArguments.serializer()) ?: RssMediaSourceArguments.Default

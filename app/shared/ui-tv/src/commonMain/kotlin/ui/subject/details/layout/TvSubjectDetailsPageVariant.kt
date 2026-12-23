@@ -66,7 +66,6 @@ object TvSubjectDetailsPageVariant : SubjectDetailsPageVariant {
                 showTopBar = showTopBar,
                 windowInsets = windowInsets,
                 backgroundPalette = backgroundPalette,
-                onClickOpenExternal = onClickOpenExternal,
                 onCoverImageSuccess = onCoverImageSuccess,
                 onClickCache = onClickCache,
                 videoBackground = videoBackground,

@@ -149,6 +149,35 @@ class TvNativeWallBackdropView(
     /** 模糊层解好一张就交出来 (地址、这一档、模糊小图); 平板模式拿去给详情页、播放页接着铺 (见 tvRememberTouchBlurredBackdrop). */
     internal var onBlurLoaded: ((url: String, spec: TvBackdropBlurSpec, bitmap: Bitmap) -> Unit)? = null
 
+    /**
+     * 对焦的终点不是清晰原图而是这一档模糊 (平板: 详情页没有首屏大图, 铺的是这一档的整屏模糊底); null = 照常对焦到清晰图.
+     * 清晰层照这一档解 (解好的同样经 [onBlurLoaded] 交出去, 详情页进来第一帧就有), 照 [focusMaskColor] / [focusTextColor] 压暗 (同详情页那一层),
+     * 先问 [focusBitmapOf] 有没有现成的 (返回时恢复点开的样子第一帧就铺上). 不登记放大转场、不取色.
+     */
+    internal var focusBlur: TvBackdropBlurSpec? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            clearSharp()
+            target?.takeIf { it.sharp }?.let { scheduleSharp() }
+        }
+
+    /** [focusBlur] 那一档压暗的底色 (带起步的透明度) 与压在上面的文字色, 同详情页那一层的算法 (见 tvBackdropMaskAlpha). */
+    var focusMaskColor: Int = Color.TRANSPARENT
+    var focusTextColor: Int = Color.WHITE
+
+    /** [focusBlur] 那一档现成的模糊小图 (平板模式最近解过的几张里); null = 没有, 照常解. */
+    internal var focusBitmapOf: ((url: String, spec: TvBackdropBlurSpec) -> Bitmap?)? = null
+
+    /**
+     * 有 [focusBlur] 时整屏铺满的换了一档就交出来 (地址、这一档): 对焦到位 = [focusBlur] 那一档, 倒放回去 = 模糊层那一档 ([blur]).
+     * 平板模式拿去记成此刻铺着的那一张, 接着进的详情页、播放页从这一档接 (见 tvTouchBlurredBackdropShown).
+     */
+    internal var onLevelShown: ((url: String, spec: TvBackdropBlurSpec) -> Unit)? = null
+
+    /** 清晰层上一次的透明度: 判整屏铺满的那一档换没换 (见 [onLevelShown]). */
+    private var shownSharpAlpha = 0f
+
     /** 模糊层换图交叉淡入; false (流畅档) = 解好当场换. */
     var crossfade: Boolean = true
 
@@ -247,6 +276,9 @@ class TvNativeWallBackdropView(
 
     val currentTarget: TvNativeWallBackdropTarget? get() = target
 
+    /** 模糊层最上面露着的那张 (解好了、不在淡出) 的目标; 一张都还没露出来为 null. */
+    val shownTarget: TvNativeWallBackdropTarget? get() = slots.lastOrNull { it.shown && !it.leaving }?.target
+
     /** 当前目标的清晰图已解好. */
     val sharpReady: Boolean get() = target?.let { it.sharp && it.url == sharpUrl } == true
 
@@ -300,6 +332,7 @@ class TvNativeWallBackdropView(
         startPendingSwap()
         val t = target ?: return
         if (!t.sharp || t.url == sharpUrl || sharpRequested) return
+        if (takeCachedFocus(t)) return
         sharpJob?.cancel()
         sharpJob = scope.launch { loadSharp(t) }
     }
@@ -546,13 +579,57 @@ class TvNativeWallBackdropView(
     }
 
     private suspend fun loadSharp(t: TvNativeWallBackdropTarget) {
+        if (takeCachedFocus(t)) return
         sharpRequested = true
         awaitSize()
         awaitPrefetch(t.url)
+        val focus = focusBlur
+        if (focus != null) {
+            TvNativeImages.loadBlurredBackdrop(
+                sketch, sharpImage, t.url, width, height,
+                longEdgePx = focus.longEdgePx,
+                blurRadiusPx = focus.radiusPx,
+                coverWidthPx = coverWidthPx,
+                coverHeightPx = coverHeightPx,
+            ) { bitmap ->
+                if (bitmap != null && target?.url == t.url && focusBlur == focus) {
+                    onBlurLoaded?.invoke(t.url, focus, bitmap)
+                    onFocusBlurLoaded(bitmap)
+                }
+            }
+            return
+        }
         // 透明度由 applySharpness 管: 请求先按 0 挂上, 解好再按对焦程度显示
         TvNativeImages.loadBackdrop(sketch, sharpImage, t.url, width, height, alpha = 0f) { bitmap ->
             if (target?.url == t.url) onSharpLoaded(bitmap)
         }
+    }
+
+    /** [focusBlur] 那一档已经有现成的 (见 [focusBitmapOf]): 当场铺上, 不解. 返回是否用上了. */
+    private fun takeCachedFocus(t: TvNativeWallBackdropTarget): Boolean {
+        val focus = focusBlur ?: return false
+        val bitmap = focusBitmapOf?.invoke(t.url, focus) ?: return false
+        sharpJob?.cancel()
+        sharpJob = null
+        sharpRequested = true
+        sharpImage.setImageBitmap(bitmap)
+        onFocusBlurLoaded(bitmap)
+        return true
+    }
+
+    /** [focusBlur] 那一档的清晰层压暗: 照详情页那一层的算法 (这张图最难看清字那一处的亮度), 对焦全程不变. null = 不压. */
+    private var focusMask: PorterDuffColorFilter? = null
+
+    private fun onFocusBlurLoaded(bitmap: Bitmap) {
+        val pixels = tvBackdropMeasureSample(bitmap).pixels
+        val maskLuminance = tvRelativeLuminance(focusMaskColor)
+        val textLuminance = tvRelativeLuminance(focusTextColor)
+        val lightText = textLuminance >= maskLuminance
+        val a = tvBackdropMaskAlpha(tvBackdropWorstLuminance(pixels, lightText), maskLuminance, textLuminance, (focusMaskColor ushr 24) / 255f)
+        val alpha = (a * 255f).roundToInt()
+        focusMask = if (alpha <= 0) null else PorterDuffColorFilter((focusMaskColor and 0xFFFFFF) or (alpha shl 24), PorterDuff.Mode.SRC_ATOP)
+        sharpMaskAlpha = -1
+        onSharpLoaded(bitmap)
     }
 
     private fun onSharpLoaded(bitmap: Bitmap) {
@@ -561,7 +638,7 @@ class TvNativeWallBackdropView(
         // 先传到 GPU (渲染线程上异步传): 对焦那一帧不用再现传一整张 1280 图
         bitmap.prepareToDraw()
         val subjectId = t.subjectId
-        if (subjectId != null && SubjectSeedColorCache[subjectId] == null) {
+        if (focusBlur == null && subjectId != null && SubjectSeedColorCache[subjectId] == null) {
             // 提前取色: 与详情页共用同一个取色函数 (同 TvNativeBackdropView)
             val imageBitmap = bitmap.asImageBitmap()
             scope.launch { SubjectSeedColorCache[subjectId] = imageBitmap.subjectSeedColor() }
@@ -582,7 +659,21 @@ class TvNativeWallBackdropView(
         applySharpMask()
         val covered = sharpCovers()
         for (s in slots) s.image.visibility = if (covered) INVISIBLE else VISIBLE
-        if (ready && !published) publishZoom()
+        if (ready && !published && focusBlur == null) publishZoom()
+        reportLevelShown(alpha)
+    }
+
+    /** 清晰层到满 / 退回 0 时交出整屏铺满的那一档 (见 [onLevelShown]); 只在有 [focusBlur] 时. */
+    private fun reportLevelShown(alpha: Float) {
+        val before = shownSharpAlpha
+        shownSharpAlpha = alpha
+        val focus = focusBlur ?: return
+        val t = target ?: return
+        if (before == alpha) return
+        when {
+            alpha >= 1f -> onLevelShown?.invoke(t.url, focus)
+            alpha <= 0f -> onLevelShown?.invoke(t.url, blur)
+        }
     }
 
     /** 清晰层此刻压着的那份压暗的不透明度 (0..255), 没变就不重设. */
@@ -593,6 +684,12 @@ class TvNativeWallBackdropView(
      * 看着是对焦而不是换了张亮图. 压暗用颜色滤镜画在同一次绘制里 (不另开一层); 对焦满了撤掉滤镜.
      */
     private fun applySharpMask() {
+        if (focusBlur != null) {
+            if (sharpMaskAlpha == FOCUS_MASK_APPLIED) return
+            sharpMaskAlpha = FOCUS_MASK_APPLIED
+            sharpImage.colorFilter = focusMask
+            return
+        }
         val alpha = (currentMaskAlpha() * (1f - sharpness.coerceIn(0f, 1f))).roundToInt()
         if (alpha == sharpMaskAlpha) return
         sharpMaskAlpha = alpha
@@ -806,3 +903,6 @@ internal fun tvBackdropCropSampler(sample: TvBackdropSample, rect: RectF, frame:
         mask = 0f, maskColor = 0,
     )
 }
+
+/** 清晰层用 [TvNativeWallBackdropView.focusBlur] 那一档的压暗时 sharpMaskAlpha 记的值 (不是透明度). */
+private const val FOCUS_MASK_APPLIED = 1000

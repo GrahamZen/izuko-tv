@@ -41,7 +41,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -51,28 +50,32 @@ import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
 import me.him188.ani.app.data.models.episode.preferredDisplayName
 import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.data.models.preference.NsfwMode
+import me.him188.ani.app.data.models.preference.TvContinueWatching
 import me.him188.ani.app.data.models.subject.preferredDisplayName
 import me.him188.ani.app.data.models.subject.tvPrefersTmdbText
 import me.him188.ani.app.data.models.subject.tvUseOriginalTitle
 import me.him188.ani.app.data.network.toTmdbLanguage
 import me.him188.ani.app.data.repository.subject.SubjectNsfw
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
-import me.him188.ani.app.data.models.subject.toTmdbMatchHints
+import me.him188.ani.app.data.network.SeriesGraphTableRepository
 import me.him188.ani.app.data.network.SubjectService
 import me.him188.ani.app.data.network.TmdbImageService
 import me.him188.ani.app.data.network.TrendsRepository
-import me.him188.ani.app.data.network.newestAiredDateStringOrNull
 import me.him188.ani.app.data.network.tmdbStillHeroSizeUrl
 import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.mapAirDate
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.foundation.BangumiEndpointProvider
+import me.him188.ani.app.domain.subscription.SubscriptionReads
 import me.him188.ani.app.platform.perf.PerfTimeline
-import me.him188.ani.app.ui.foundation.tv.getTvEpisodeMedia
-import me.him188.ani.app.ui.main.TvContinueEpisode
-import me.him188.ani.app.ui.main.tvContinueEpisode
+import me.him188.ani.app.ui.main.continueWatchingLandscapeImage
+import me.him188.ani.app.ui.main.TvContinueWatchingNextSeasons
+import me.him188.ani.app.ui.main.TvContinueWatchingPick
+import me.him188.ani.app.ui.main.TvContinueWatchingSources
+import me.him188.ani.app.ui.main.tvContinueWatchingPicks
+import me.him188.ani.app.ui.main.tvContinueWatchingTicks
+import me.him188.ani.app.ui.main.withWatchedHere
 import me.him188.ani.app.ui.subject.collection.TvContinueWatchingLines
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
@@ -81,9 +84,9 @@ import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.logging.warn
 import org.koin.core.Koin
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -93,10 +96,12 @@ import androidx.compose.ui.text.intl.Locale as ComposeLocale
 /**
  * 向安卓系统主屏 (Android TV / Google TV launcher) 写入预览频道内容:
  *
- * - 系统 "继续观看" (Watch Next) 行: 当前在看的番剧, 按最近看过排序. 还没看的 (一集没标看过, 正片也没有播放记录)
- *   是竖海报, 点了进条目详情页; 有进度的按接着看的那一集画横图 (TMDB 单集剧照, 没有就用整部背景图), 点了直接进播放器
- *   (追平连载、下一集还没播时进详情页). 接着看哪一集见 tvContinueEpisode. 用户在这一行里移除一张卡 = 把这部标成搁置,
- *   在频道卡片上「添加到接下来播放」= 标成在看 (见 TvPlayNextSync)
+ * - 系统 "继续观看" (Watch Next) 行: 同探索页「继续观看」那一行 (设置「继续观看」, 见 TvContinueWatching): 在看的番 / 订了的番里有下一集能看的
+ *   是竖海报, 订阅的下一集是那一集的横图 (TMDB 单集剧照, 没有就用整部背景图, 都没有退回竖海报; 看完了的番接上下一季); 都按播出日排 (见 tvContinueWatchingPicks,
+ *   写成依次递减的 last_engagement 时刻). 有接着看的那一集的 (还没开始看的是第一集) 点了直接进播放器, 追平连载、看完的进详情页.
+ *   接着看哪一集同 hero 与播放键 (见 TvContinueWatchingPick), 新的一集到点播出时当场换上 (只按本地的放送时刻重算, 见 tvContinueWatchingTicks).
+ *   用户在这一行里移除一张卡 / 在频道卡片上「添加到接下来播放」改收藏还是订阅跟着设置「主屏操作」(见 TvPlayNextSync):
+ *   收藏 = 移除标成搁置、添加标成在看; 订阅 = 移除取消订阅带出这张卡的那一部、添加照「订阅时默认」订阅. 移除的卡挡到它换了一集再写回去.
  * - 自建 "热门动画" 频道: 最近热门番剧 (探索页同款数据), 点了进条目详情页
  *
  * 跳转走 `ani://subjects/...` / `ani://episodes/...` 深链接 (见 ResolveEpisodeLinkUseCase).
@@ -220,38 +225,74 @@ object TvHomeChannels {
         settingsRepository: SettingsRepository,
         playNext: TvPlayNextSync,
     ) {
+        val collections = koin.get<SubjectCollectionRepository>()
+        val subscriptions = koin.get<SubscriptionReads>()
+        // 放什么同探索页「继续观看」那一行 (设置「继续观看」)
+        val mode = settingsRepository.themeSettings.flow.map { it.tvContinueWatching }.distinctUntilChanged()
+        val nextSeasons = TvContinueWatchingNextSeasons(collections, koin.get<SeriesGraphTableRepository>())
+        val sources = mode.flatMapLatest { m ->
+            val list = when (m) {
+                TvContinueWatching.Doing ->
+                    collections.mostRecentlyUpdatedSubjectCollectionsFlow(WATCH_NEXT_LIMIT, listOf(UnifiedCollectionType.DOING))
+                        .map { TvContinueWatchingSources(it) }
+
+                else -> {
+                    // 并上本机记的看过 (同探索页, 见 TvContinueWatchingWatchedHere.kt)
+                    val subscribed = subscriptions.subscriptionsFlow.map { it.keys }.distinctUntilChanged()
+                        .flatMapLatest { ids -> collections.subjectCollectionsOfflineFlow(ids) }
+                        .withWatchedHere(subscriptions.watchedHereFlow)
+                    // 订阅的下一集那一种跨季 (同探索页, 见 TvContinueWatchingNextSeasons)
+                    if (m == TvContinueWatching.NextEpisodes) {
+                        nextSeasons.withNextSeasons(subscribed).combine(subscriptions.watchedHereFlow) { s, watched -> s.withWatchedHere(watched) }
+                    } else {
+                        subscribed.map { TvContinueWatchingSources(it) }
+                    }
+                }
+            }
+            list.map { m to it }
+        }
         val entries = combine(
-            koin.get<SubjectCollectionRepository>()
-                .mostRecentlyUpdatedSubjectCollectionsFlow(WATCH_NEXT_LIMIT, listOf(UnifiedCollectionType.DOING)),
+            sources,
             // NSFW 设置一变也重算 (见 toWatchNextEntry)
             SubjectNsfw.mode,
-            // 含看完一集留下的墓碑 (见 tvContinueEpisode); 卡片上的进度条取最后记下的进度
+            // 接着看的那一集看到一半时, 卡片上的进度条取最后记下的进度
             koin.get<EpisodePlayHistoryRepository>().allHistoriesFlow,
-            // 下一集播出、「新集」过期都只随时间变, 数据不动也要定时重算
-            flow {
-                while (true) {
-                    emit(Clock.System.now())
-                    delay(TIME_RECHECK_INTERVAL)
-                }
-            },
+            // 下一集播出、「新集」过期都只随时间变, 数据不动也要重算: 到这几部下一集播出的时刻就算 (只用本地的放送时刻, 不发请求),
+            // 最长隔 TIME_RECHECK_INTERVAL
+            sources.flatMapLatest { (_, s) -> tvContinueWatchingTicks(s.infos + s.nextSeasons.values, TIME_RECHECK_INTERVAL) },
             // 「显示原名」一改, 标题与集名跟着换
             settingsRepository.uiSettings.flow,
-        ) { list, _, histories, now, ui ->
+        ) { (m, sourcesNow), _, histories, now, ui ->
+            val list = sourcesNow.infos
             val historyByEpisode = histories.associateBy { it.episodeId }
             val useOriginalTitle = tvUseOriginalTitle(ui.subjectAppearance.useOriginalTitle, Locale.getDefault().language)
             // 非中文界面没开「显示原名」: 看过的番用 TMDB 标题 (只查持久缓存, 不发请求; 同 SubjectInfo.tvTitle)
             val tmdbLanguage = ComposeLocale(Locale.getDefault().toLanguageTag()).toTmdbLanguage()
             val tmdbTitles = if (!ui.subjectAppearance.useOriginalTitle && tvPrefersTmdbText(tmdbLanguage)) {
-                tmdb.peekCachedEpisodeStills(list.map { it.subjectId }, tmdbLanguage)
+                tmdb.peekCachedEpisodeStills((list + sourcesNow.nextSeasons.values).map { it.subjectId }, tmdbLanguage)
                     .mapNotNull { (id, stills) -> stills.subjectTitle?.let { id to it } }.toMap()
             } else {
                 emptyMap()
             }
             // 简介前面写追更信息, 同探索页继续观看卡片的第二行 (每次现取文案, 跟着界面语言)
             val progressLines = TvContinueWatchingLines.load()
-            list.mapNotNull { info ->
-                info.toWatchNextEntry(historyByEpisode, now, useOriginalTitle, tmdbTitles[info.subjectId], progressLines.of(info, now))
-                    ?.let { it to info }
+            // 选与排同探索页 (订阅那两种只放有下一集能看的); 主屏按 last_engagement 从新到旧排, 照这个先后写成依次递减的时刻
+            // (播出时刻在前, 算不出的接在后面)
+            val picks = tvContinueWatchingPicks(
+                list, historyByEpisode, now, onlyWatchable = m != TvContinueWatching.Doing, nextSeasonOf = sourcesNow.nextSeasonOf,
+            )
+            var previous = Long.MAX_VALUE
+            picks.mapNotNull { pick ->
+                val info = pick.info
+                pick.toWatchNextEntry(now, useOriginalTitle, tmdbTitles[info.subjectId], progressLines.of(info, now))
+                    ?.let { entry ->
+                        val engagement = minOf(pick.airedAt?.toEpochMilliseconds() ?: entry.lastEngagementTimeMillis, previous - 1)
+                        previous = engagement
+                        entry.copy(
+                            lastEngagementTimeMillis = engagement,
+                            landscape = m == TvContinueWatching.NextEpisodes,
+                        ) to info
+                    }
             }
         }
         // 封面按线路换站 (见类注释), 线路一换这一行跟着重写
@@ -274,7 +315,12 @@ object TvHomeChannels {
                     // 调用方在主线程的 lifecycleScope 里
                     val cards = withContext(Dispatchers.IO_) {
                         pairs.map { (entry, info) ->
-                            async { WatchNextCard(entry, entry.episode?.let { resolveLandscapeImage(tmdb, settingsRepository, info, it.episodeId) }) }
+                            async {
+                                val landscape = entry.episode?.takeIf { entry.landscape }?.let {
+                                    tmdb.continueWatchingLandscapeImage(settingsRepository, info, it.episodeId, ::tmdbStillHeroSizeUrl)
+                                }
+                                WatchNextCard(entry, landscape)
+                            }
                         }.awaitAll()
                     }
                     watchNextMutex.withLock {
@@ -309,11 +355,16 @@ object TvHomeChannels {
         val description: String,
         val posterUri: String,
         val lastEngagementTimeMillis: Long,
-        /** 有进度时要播的那一集; null = 还没看, 竖海报进详情页. */
+        /** 有进度时要播的那一集; null = 还没看, 进详情页. */
         val episode: WatchNextEpisode?,
-    )
+        /** 按 [episode] 画横图 (设置「继续观看」选了订阅的下一集); 否则竖海报. */
+        val landscape: Boolean = false,
+    ) {
+        /** 卡上那一集: 分集 id, 0 = 进详情页的卡 (见 TvPlayNextSync.dismissed) */
+        val episodeKey: Int get() = episode?.episodeId ?: 0
+    }
 
-    /** 有进度的条目接着看的那一集: 卡片按它画横图, 点了直接进播放器 (追平连载、下一集还没播时进详情页). */
+    /** 有进度的条目接着看的那一集: 点了直接进播放器 (追平连载、下一集还没播时进详情页); 订阅的下一集那一种按它画横图. */
     private data class WatchNextEpisode(
         val episodeId: Int,
         val sort: EpisodeSort,
@@ -326,7 +377,7 @@ object TvHomeChannels {
         val durationMillis: Long?,
     )
 
-    /** 写进主屏的一张卡: [landscapeImageUri] 为 null 时 (还没看, 或 TMDB 没有横图) 画竖海报. */
+    /** 写进主屏的一张卡: [landscapeImageUri] 为 null 时 (不是横图那一种, 或 TMDB 没有横图) 画竖海报. */
     private data class WatchNextCard(
         val entry: WatchNextEntry,
         val landscapeImageUri: String?,
@@ -334,46 +385,32 @@ object TvHomeChannels {
 
     /**
      * 没有海报的条目不写进主屏 (卡片会是一块空白). NSFW 作品在设置不是「显示」时也不写: 主屏是系统画的, 打不了码 (见 SubjectNsfw).
-     * 接着看哪一集见 [tvContinueEpisode]. 要播的下一集是最近 [NEW_EPISODE_WINDOW] 内播出的, 标成「新集」(WATCH_NEXT_TYPE_NEW),
-     * 排序时间取播出时刻, 在追的番一更新就排到这一行前面.
+     * 接着看的那一集同探索页那一行与 hero ([TvContinueWatchingPick.episode]): 有就点了直接进播放器, 看到一半写 CONTINUE + 进度,
+     * 最近 [NEW_EPISODE_WINDOW] 内播出的标成「新集」(WATCH_NEXT_TYPE_NEW); 没有 (追平、看完) 的进详情页. 排序时间由调用方按播出日写.
      *
-     * @param historyByEpisode 播放记录 (含墓碑), 按分集 id.
      * @param tmdbTitle 非中文界面没开「显示原名」时的 TMDB 标题 (见 SubjectInfo.tvTitle); null 时按 [useOriginalTitle] 取 Bangumi 的.
      * @param progressLine 追更信息 (见 TvContinueWatchingLines), 写在简介前面; null = 只写简介.
      */
-    private fun SubjectCollectionInfo.toWatchNextEntry(
-        historyByEpisode: Map<Int, EpisodeHistory>,
+    private fun TvContinueWatchingPick.toWatchNextEntry(
         now: Instant,
         useOriginalTitle: Boolean,
         tmdbTitle: String?,
         progressLine: String?,
     ): WatchNextEntry? {
-        val subject = subjectInfo
+        val subject = info.subjectInfo
         if (subject.imageLarge.isBlank()) return null
         if (SubjectNsfw.modeOf(subject.subjectId) != NsfwMode.DISPLAY) return null
-        var engagementMillis = lastUpdated
-        val episode = when (val target = tvContinueEpisode(episodes, historyByEpisode) { it.isKnownOnAir(recurrence, now) }) {
-            TvContinueEpisode.NotStarted -> null
-            is TvContinueEpisode.Play -> {
-                val airedAt = recurrence.mapAirDate(target.episode.episodeInfo.airDate)
-                val isNew = target.resume == null && airedAt != null && airedAt <= now && now - airedAt <= NEW_EPISODE_WINDOW
-                if (isNew) engagementMillis = maxOf(engagementMillis, airedAt.toEpochMilliseconds())
-                target.episode.toWatchNextEpisode(
-                    link = episodeDeepLink(subject.subjectId, target.episode, episodes),
-                    watchNextType = when {
-                        target.resume != null -> TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE
-                        isNew -> TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEW
-                        else -> TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT
-                    },
-                    resume = target.resume,
-                    useOriginalTitle = useOriginalTitle,
-                )
-            }
-            // 还没播的集进播放器也没得放, 去详情页看更新时间
-            is TvContinueEpisode.Upcoming -> target.episode.toWatchNextEpisode(
-                link = subjectDeepLink(subject.subjectId).toString(),
-                watchNextType = TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT,
-                resume = null,
+        val episode = episode?.let { target ->
+            val airedAt = info.episodeTimeline()[target.episodeId]?.let { Instant.fromEpochMilliseconds(it.releaseMillis) }
+            val isNew = resume == null && airedAt != null && airedAt <= now && now - airedAt <= NEW_EPISODE_WINDOW
+            target.toWatchNextEpisode(
+                link = episodeDeepLink(subject.subjectId, target, info.episodes),
+                watchNextType = when {
+                    resume != null -> TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE
+                    isNew -> TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEW
+                    else -> TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT
+                },
+                resume = resume,
                 useOriginalTitle = useOriginalTitle,
             )
         }
@@ -383,7 +420,7 @@ object TvHomeChannels {
             description = listOfNotNull(progressLine, formatDescription(subject.summary).ifEmpty { null })
                 .joinToString(" · ").take(DESCRIPTION_MAX_LENGTH),
             posterUri = subject.imageLarge,
-            lastEngagementTimeMillis = engagementMillis,
+            lastEngagementTimeMillis = info.lastUpdated,
             episode = episode,
         )
     }
@@ -404,59 +441,35 @@ object TvHomeChannels {
             durationMillis = resume?.durationMillis?.takeIf { it > 0 },
         )
 
-    /** 本应用名下的「接下来播放」行 (TvProvider 只返回本应用写的, 含系统替用户复制进来的). */
-    private fun ownWatchNextRows(context: Context): List<WatchNextProgram> =
-        context.contentResolver.query(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null, null, null)?.use { cursor ->
-            buildList { while (cursor.moveToNext()) add(WatchNextProgram.fromCursor(cursor)) }
-        }.orEmpty()
-
     /**
-     * 有进度的卡片用的横图: 要播那一集的 TMDB 剧照 (w1280 档), 没有就用整部背景图; 都没有 (或这次没取到) 返回 null, 卡片退回竖海报.
-     * 两者都有永久缓存, 只有第一次见到的条目会走网络.
+     * 本应用名下的「接下来播放」行 (TvProvider 只返回本应用写的, 含系统替用户复制进来的).
+     * 系统查询没给结果时为 null: 读不出不等于这一行空了, 调用方这一轮不对账、不重写 (见 [TvPlayNextSync.detect]).
      */
-    private suspend fun resolveLandscapeImage(
-        tmdb: TmdbImageService,
-        settingsRepository: SettingsRepository,
-        info: SubjectCollectionInfo,
-        episodeId: Int,
-    ): String? {
-        val still = try {
-            tmdb.getTvEpisodeMedia(info.subjectId, info.subjectInfo, info.episodes, settingsRepository)?.get(episodeId)?.stillUrl
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
+    private fun ownWatchNextRows(context: Context): List<WatchNextProgram>? {
+        val rows = context.contentResolver.query(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null, null, null)?.use { cursor ->
+            buildList { while (cursor.moveToNext()) add(WatchNextProgram.fromCursor(cursor)) }
         }
-        if (still != null) return tmdbStillHeroSizeUrl(still)
-        return try {
-            tmdb.getBackdropUrl(
-                info.subjectId,
-                info.subjectInfo.name,
-                activeAsOfDate = info.episodes.newestAiredDateStringOrNull(),
-                hints = info.subjectInfo.toTmdbMatchHints(),
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
+        if (rows == null) logger.warn { "Play Next: the watch-next row could not be read, skipped this round" }
+        return rows
     }
 
     /**
-     * 系统"继续观看"行: 全量重写为当前在看列表 (先删本 app 写过的行再插入, 免去 diff).
+     * 系统"继续观看"行: 全量重写为 [cards] (先删本 app 写过的行再插入, 免去 diff).
      * TvProvider 查询只会返回本 app 写入的行, 不会误删其他 app 的数据.
      *
-     * 先对一遍用户的操作 ([TvPlayNextSync]): 刚被移除的这一轮就不写了 (收藏随后改成搁置); 用户在频道卡片上「添加到接下来播放」
-     * 时系统复制进来的卡 (类型 WATCHLIST, 我们自己不写这种) 留着, 除非这部已经在要写的卡里 (标成在看后由我们按集画的那张替掉);
+     * 先对一遍用户的操作 ([TvPlayNextSync]): 移除过的卡挡到它换了一集再写 (见 [TvPlayNextSync.dismissed]); 用户在频道卡片上「添加到接下来播放」
+     * 时系统复制进来的卡 (类型 WATCHLIST, 我们自己不写这种) 留着, 除非这部已经在要写的卡里 (标成在看 / 订阅后由我们按集画的那张替掉);
      * 这一行是别的用户写的时连手动卡一起删 (那是别人加的, 留着会算成当前用户加的).
+     * 读不出这一行时这一轮不对账也不重写 (删不掉旧的, 也分不出哪些是用户移除的), 记录留着, 下次退到后台或这一行要放的变了再写.
      */
     private fun writeWatchNext(context: Context, cards: List<WatchNextCard>, playNext: TvPlayNextSync) {
         PerfTimeline.mark("后台任务", "写主屏「继续观看」")
         val resolver = context.contentResolver
-        val existing = ownWatchNextRows(context)
+        val existing = ownWatchNextRows(context) ?: return
         val changes = playNext.detect(existing)
         playNext.apply(changes)
-        val toWrite = cards.filterNot { it.entry.subjectId in changes.removed }
+        val dismissed = playNext.dismissed(cards.associate { it.entry.subjectId to it.entry.episodeKey })
+        val toWrite = cards.filterNot { it.entry.subjectId in changes.removed || it.entry.subjectId in dismissed }
         val cardSubjects = toWrite.mapTo(HashSet()) { it.entry.subjectId }
         playNext.beginRewrite()
         for (row in existing) {
@@ -465,6 +478,7 @@ object TvHomeChannels {
             ) {
                 continue
             }
+            if (row.watchNextType == TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_WATCHLIST) playNext.forgetManual(row.id)
             resolver.delete(TvContractCompat.buildWatchNextProgramUri(row.id), null, null)
         }
 
@@ -498,7 +512,10 @@ object TvHomeChannels {
             resolver.insert(TvContractCompat.WatchNextPrograms.CONTENT_URI, builder.build().toContentValues())
                 ?.let { written[ContentUris.parseId(it)] = entry.subjectId }
         }
-        playNext.endRewrite(written)
+        playNext.endRewrite(
+            written,
+            episodes = toWrite.associate { it.entry.subjectId to it.entry.episodeKey },
+        )
         logger.info {
             val images = imageHosts(toWrite.map { (entry, landscapeImageUri) -> landscapeImageUri ?: entry.posterUri })
             "Watch-next row updated (${toWrite.size}, images on $images): " + toWrite.joinToString { (entry, landscapeImageUri) ->

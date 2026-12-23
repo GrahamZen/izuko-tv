@@ -13,8 +13,8 @@ package me.him188.ani.app.ui.remote
  * Web 控制台底栏的「数据源」标签: 顶上一排分段 (列表 / 订阅 / 网盘 / 本地 / BT) 与右边的「+」, 下面各页的容器.
  *
  * 各页的内容由各自的脚本画: 列表与添加表单 (`#src-list` / `#src-add`) 是 SOURCES_SCRIPT, 订阅 (`#src-subs`) 是 SUBS_SCRIPT,
- * 云盘卡片 (`#src-drives`) 与本地文件夹、WebDAV 卡片 (`#src-local`) 是 CLOUD_DRIVE_SCRIPT, BT 页的设置项 (`#src-bt`) 是
- * SETTINGS_SCRIPT 按清单的 `page` 分过来的, PikPak (`#set-pikpak`) 是 SETTINGS_EXTRAS_SCRIPT.
+ * 云盘卡片 (`#src-drives`) 与本地文件夹、WebDAV 卡片 (`#src-local`) 是 CLOUD_DRIVE_SCRIPT, BT 页的设置项 (`#src-bt`: tracker、
+ * Peer 规则、PikPak 账号) 是 SETTINGS_SCRIPT 按设置清单里表单的 `page` 分过来的.
  * 分段切换与地址栏 (`#sources/页名`) 在 SCRIPT 的 `showSrcTab` 里; 这里是「+」、它弹的小菜单与添加面板.
  */
 internal val SOURCES_TAB_HTML = """
@@ -38,7 +38,6 @@ internal val SOURCES_TAB_HTML = """
 <div class="src-pane" data-stab="bt" hidden>
 <p class="hint">BT 源怎么连接、怎么下载；BT 源本身的启用停用在「列表」里。</p>
 <div id="src-bt"></div>
-<div id="set-pikpak"></div>
 </div>
 </section>
 <div id="add-sheet" class="sheet" hidden>

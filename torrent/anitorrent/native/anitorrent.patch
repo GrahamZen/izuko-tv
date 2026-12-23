@@ -41,7 +41,7 @@ index bc9dc9aa..c2751925 100644
  %include "cpp/include/anitorrent.hpp"
  
 diff --git a/anitorrent-native/cpp/include/session_t.hpp b/anitorrent-native/cpp/include/session_t.hpp
-index 760a3143..8c768ddd 100644
+index 760a3143..528db4a9 100644
 --- a/anitorrent-native/cpp/include/session_t.hpp
 +++ b/anitorrent-native/cpp/include/session_t.hpp
 @@ -8,8 +8,11 @@
@@ -65,10 +65,14 @@ index 760a3143..8c768ddd 100644
      // session_settings_t is owned by Java and will be destroyed after this call
      void start(const session_settings_t &settings);
      void apply_settings(const session_settings_t &settings);
-@@ -92,9 +97,19 @@ class session_t final {
+@@ -92,9 +97,23 @@ class session_t final {
  
      void post_session_stats() const;
  
++    /// 重新打开监听与对外连接的套接字, 重新做端口映射 (路由器重启后映射就没了). libtorrent 在安卓上收不到网络变化,
++    /// 由调用方在网络恢复时调. 不阻塞.
++    void reopen_network_sockets() const;
++
 +    /// 写盘回调 (见 write_back_listener_t), nullptr 关闭. 返回后不再有对旧回调的调用. 回调对象由调用方持有.
 +    void set_write_back_listener(write_back_listener_t *listener);
 +
@@ -86,10 +90,10 @@ index 760a3143..8c768ddd 100644
  };
  }
 diff --git a/anitorrent-native/cpp/include/torrent_handle_t.hpp b/anitorrent-native/cpp/include/torrent_handle_t.hpp
-index 23f5d5d5..55f7420a 100644
+index 23f5d5d5..9c28f334 100644
 --- a/anitorrent-native/cpp/include/torrent_handle_t.hpp
 +++ b/anitorrent-native/cpp/include/torrent_handle_t.hpp
-@@ -50,6 +50,24 @@ class torrent_handle_t final {
+@@ -50,6 +50,31 @@ class torrent_handle_t final {
  
      void set_file_priority(int index, uint8_t priority) const;
  
@@ -110,6 +114,13 @@ index 23f5d5d5..55f7420a 100644
 +
 +    /** discard_file 还有没有东西可丢: libtorrent 还有完全落在这个文件里的分块. */
 +    bool has_discardable_data(int index) const;
++
++    /**
++     * 网络恢复后重新连 peer: 把 peer 列表里每个 peer 的失败次数清零 (断网期间连不上的 peer 失败到上限后
++     * libtorrent 不再连它们, 只有 tracker 再报一次才减一), 再立刻向所有 tracker 报到 (不管它们给的最短间隔),
++     * 向 DHT 与本地发现各查一次. 连着的 peer 不断开. 不阻塞; 句柄无效时什么都不做.
++     */
++    void reconnect_peers() const;
 +
      void get_peers(std::vector<anilt::peer_info_t> &peers) const;
  
@@ -266,7 +277,7 @@ index 3418bf0a..41dbe239 100644
          data.data_ = write_resume_data_buf(params);
          listener.on_save_resume_data(handle.id(), data);
 diff --git a/anitorrent-native/cpp/src/session_t.cpp b/anitorrent-native/cpp/src/session_t.cpp
-index 90c0c0f5..9f39902b 100644
+index 90c0c0f5..f309121f 100644
 --- a/anitorrent-native/cpp/src/session_t.cpp
 +++ b/anitorrent-native/cpp/src/session_t.cpp
 @@ -13,6 +13,8 @@
@@ -324,8 +335,25 @@ index 90c0c0f5..9f39902b 100644
  }
  
  void session_t::resume() const {
+@@ -372,4 +395,16 @@ void session_t::post_session_stats() const {
+     }
+ }
+ 
++void session_t::reopen_network_sockets() const {
++    function_printer_t _fp("session_t::reopen_network_sockets");
++    guard_global_lock;
++    try {
++        if (const auto session = session_; session && session->is_valid()) {
++            session->reopen_network_sockets();
++        }
++    } catch (const std::exception &) {
++        // 会话正在关
++    }
++}
++
+ } // namespace anilt
 diff --git a/anitorrent-native/cpp/src/torrent_handle_t.cpp b/anitorrent-native/cpp/src/torrent_handle_t.cpp
-index 9019d14c..1e628c60 100644
+index 9019d14c..1ed74fa7 100644
 --- a/anitorrent-native/cpp/src/torrent_handle_t.cpp
 +++ b/anitorrent-native/cpp/src/torrent_handle_t.cpp
 @@ -1,8 +1,20 @@
@@ -349,7 +377,7 @@ index 9019d14c..1e628c60 100644
  
  namespace anilt {
  torrent_handle_t::reload_file_result_t torrent_handle_t::reload_file() {
-@@ -137,6 +149,185 @@ void torrent_handle_t::set_file_priority(const int index, const uint8_t priority
+@@ -137,6 +149,200 @@ void torrent_handle_t::set_file_priority(const int index, const uint8_t priority
      }
  }
  
@@ -529,6 +557,21 @@ index 9019d14c..1e628c60 100644
 +        return false;
 +    } catch (const std::exception &) {
 +        return false;
++    }
++}
++
++void torrent_handle_t::reconnect_peers() const {
++    function_printer_t _fp("torrent_handle_t::reconnect_peers");
++    guard_global_lock;
++    try {
++        if (const auto handle = handle_; handle && handle->is_valid()) {
++            handle->clear_peer_failcounts();
++            handle->force_reannounce(0, -1, libtorrent::torrent_handle::ignore_min_interval);
++            handle->force_dht_announce();
++            handle->force_lsd_announce();
++        }
++    } catch (const std::exception &) {
++        // 种子刚被移除
 +    }
 +}
 +
@@ -861,7 +904,7 @@ index 00000000..8fa6dd59
 +}
 +} // namespace anilt
 diff --git a/anitorrent-native/gen/cpp/anitorrent_wrap.cpp b/anitorrent-native/gen/cpp/anitorrent_wrap.cpp
-index 826759e0..6787fb70 100644
+index 826759e0..cd33fd6d 100644
 --- a/anitorrent-native/gen/cpp/anitorrent_wrap.cpp
 +++ b/anitorrent-native/gen/cpp/anitorrent_wrap.cpp
 @@ -781,7 +781,7 @@ namespace Swig {
@@ -958,7 +1001,7 @@ index 826759e0..6787fb70 100644
      jthrowable swigerror = jenv->ExceptionOccurred();
      if (swigerror) {
        Swig::DirectorException::raise(jenv, swigerror);
-@@ -3493,6 +3555,50 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_torren
+@@ -3493,6 +3555,61 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_torren
  }
  
  
@@ -1006,10 +1049,21 @@ index 826759e0..6787fb70 100644
 +}
 +
 +
++SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_torrent_1handle_1t_1reconnect_1peers(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_) {
++  anilt::torrent_handle_t *arg1 = (anilt::torrent_handle_t *) 0 ;
++  
++  (void)jenv;
++  (void)jcls;
++  (void)jarg1_;
++  arg1 = *(anilt::torrent_handle_t **)&jarg1; 
++  ((anilt::torrent_handle_t const *)arg1)->reconnect_peers();
++}
++
++
  SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_torrent_1handle_1t_1get_1peers(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jlong jarg2, jobject jarg2_) {
    anilt::torrent_handle_t *arg1 = (anilt::torrent_handle_t *) 0 ;
    std::vector< anilt::peer_info_t > *arg2 = 0 ;
-@@ -4854,6 +4960,85 @@ SWIGEXPORT jlong JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_creat
+@@ -4854,6 +4971,85 @@ SWIGEXPORT jlong JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_creat
  }
  
  
@@ -1095,7 +1149,7 @@ index 826759e0..6787fb70 100644
  SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_session_1settings_1t_1download_1rate_1limit_1set(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jint jarg2) {
    anilt::session_settings_t *arg1 = (anilt::session_settings_t *) 0 ;
    int arg2 ;
-@@ -5327,6 +5512,18 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_new_1e
+@@ -5327,6 +5523,18 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_new_1e
  }
  
  
@@ -1114,11 +1168,22 @@ index 826759e0..6787fb70 100644
  SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_session_1t_1start(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jlong jarg2, jobject jarg2_) {
    anilt::session_t *arg1 = (anilt::session_t *) 0 ;
    anilt::session_settings_t *arg2 = 0 ;
-@@ -5511,14 +5708,52 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_sessio
+@@ -5511,14 +5719,63 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_sessio
  }
  
  
 -SWIGEXPORT jlong JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_new_1session_1t(JNIEnv *jenv, jclass jcls) {
++SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_session_1t_1reopen_1network_1sockets(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_) {
++  anilt::session_t *arg1 = (anilt::session_t *) 0 ;
++  
++  (void)jenv;
++  (void)jcls;
++  (void)jarg1_;
++  arg1 = *(anilt::session_t **)&jarg1; 
++  ((anilt::session_t const *)arg1)->reopen_network_sockets();
++}
++
++
 +SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_session_1t_1set_1write_1back_1listener(JNIEnv *jenv, jclass jcls, jlong jarg1, jobject jarg1_, jlong jarg2, jobject jarg2_) {
 +  anilt::session_t *arg1 = (anilt::session_t *) 0 ;
 +  anilt::write_back_listener_t *arg2 = (anilt::write_back_listener_t *) 0 ;
@@ -1171,7 +1236,7 @@ index 826759e0..6787fb70 100644
    return jresult;
  }
  
-@@ -5558,7 +5793,7 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_swig_1
+@@ -5558,7 +5815,7 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_swig_1
    static struct {
      const char *method;
      const char *signature;
@@ -1180,7 +1245,7 @@ index 826759e0..6787fb70 100644
      {
        "SwigDirector_event_listener_t_on_checked", "(Lorg/openani/anitorrent/binding/event_listener_t;J)V" 
      },
-@@ -5595,6 +5830,9 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_swig_1
+@@ -5595,6 +5852,9 @@ SWIGEXPORT void JNICALL Java_org_openani_anitorrent_binding_anitorrentJNI_swig_1
      {
        "SwigDirector_peer_filter_t_on_filter", "(Lorg/openani/anitorrent/binding/peer_filter_t;J)Z" 
      },
@@ -1232,19 +1297,20 @@ index ebeb45e6..799b6927 100644
      return anitorrentJNI.lt_version();
    }
 diff --git a/anitorrent-native/gen/java/org/openani/anitorrent/binding/anitorrentJNI.java b/anitorrent-native/gen/java/org/openani/anitorrent/binding/anitorrentJNI.java
-index ebdf4c4c..3661bb45 100644
+index ebdf4c4c..2de76478 100644
 --- a/anitorrent-native/gen/java/org/openani/anitorrent/binding/anitorrentJNI.java
 +++ b/anitorrent-native/gen/java/org/openani/anitorrent/binding/anitorrentJNI.java
-@@ -98,6 +98,8 @@ public class anitorrentJNI {
+@@ -98,6 +98,9 @@ public class anitorrentJNI {
    public final static native void torrent_handle_t_resume(long jarg1, torrent_handle_t jarg1_);
    public final static native void torrent_handle_t_ignore_all_files(long jarg1, torrent_handle_t jarg1_);
    public final static native void torrent_handle_t_set_file_priority(long jarg1, torrent_handle_t jarg1_, int jarg2, short jarg3);
 +  public final static native int torrent_handle_t_discard_file(long jarg1, torrent_handle_t jarg1_, int jarg2, String jarg3);
 +  public final static native boolean torrent_handle_t_has_discardable_data(long jarg1, torrent_handle_t jarg1_, int jarg2);
++  public final static native void torrent_handle_t_reconnect_peers(long jarg1, torrent_handle_t jarg1_);
    public final static native void torrent_handle_t_get_peers(long jarg1, torrent_handle_t jarg1_, long jarg2, PeerInfoList jarg2_);
    public final static native String torrent_handle_t_make_magnet_uri(long jarg1, torrent_handle_t jarg1_);
    public final static native long new_torrent_handle_t();
-@@ -191,6 +193,12 @@ public class anitorrentJNI {
+@@ -191,6 +194,12 @@ public class anitorrentJNI {
    public final static native void peer_filter_t_change_ownership(peer_filter_t obj, long cptr, boolean take_or_release);
    public final static native long parse_peer_info(long jarg1, long jarg2);
    public final static native long create_peer_filter(long jarg1, long jarg2);
@@ -1257,7 +1323,7 @@ index ebdf4c4c..3661bb45 100644
    public final static native void session_settings_t_download_rate_limit_set(long jarg1, session_settings_t jarg1_, int jarg2);
    public final static native int session_settings_t_download_rate_limit_get(long jarg1, session_settings_t jarg1_);
    public final static native void session_settings_t_upload_rate_limit_set(long jarg1, session_settings_t jarg1_, int jarg2);
-@@ -224,6 +232,7 @@ public class anitorrentJNI {
+@@ -224,6 +233,7 @@ public class anitorrentJNI {
    public final static native long new_new_event_listener_t();
    public final static native void new_event_listener_t_director_connect(new_event_listener_t obj, long cptr, boolean mem_own, boolean weak_global);
    public final static native void new_event_listener_t_change_ownership(new_event_listener_t obj, long cptr, boolean take_or_release);
@@ -1265,18 +1331,19 @@ index ebdf4c4c..3661bb45 100644
    public final static native void session_t_start(long jarg1, session_t jarg1_, long jarg2, session_settings_t jarg2_);
    public final static native void session_t_apply_settings(long jarg1, session_t jarg1_, long jarg2, session_settings_t jarg2_);
    public final static native void session_t_resume(long jarg1, session_t jarg1_);
-@@ -235,7 +244,9 @@ public class anitorrentJNI {
+@@ -235,7 +245,10 @@ public class anitorrentJNI {
    public final static native void session_t_set_peer_filter(long jarg1, session_t jarg1_, long jarg2, peer_filter_t jarg2_);
    public final static native void session_t_wait_for_alert(long jarg1, session_t jarg1_, int jarg2);
    public final static native void session_t_post_session_stats(long jarg1, session_t jarg1_);
 -  public final static native long new_session_t();
++  public final static native void session_t_reopen_network_sockets(long jarg1, session_t jarg1_);
 +  public final static native void session_t_set_write_back_listener(long jarg1, session_t jarg1_, long jarg2, write_back_listener_t jarg2_);
 +  public final static native void session_t_write_back_done(long jarg1, session_t jarg1_, String jarg2);
 +  public final static native long session_t_write_back_forced_releases(long jarg1, session_t jarg1_);
    public final static native void delete_session_t(long jarg1);
    public final static native String lt_version();
    public final static native void install_signal_handlers();
-@@ -276,6 +287,9 @@ public class anitorrentJNI {
+@@ -276,6 +289,9 @@ public class anitorrentJNI {
    public static boolean SwigDirector_peer_filter_t_on_filter(peer_filter_t jself, long arg0) {
      return jself.on_filter(new peer_info_t(arg0, false));
    }
@@ -1287,7 +1354,7 @@ index ebdf4c4c..3661bb45 100644
      jself.on_new_events();
    }
 diff --git a/anitorrent-native/gen/java/org/openani/anitorrent/binding/session_t.java b/anitorrent-native/gen/java/org/openani/anitorrent/binding/session_t.java
-index b88268c1..a83ec8d0 100644
+index b88268c1..fc528590 100644
 --- a/anitorrent-native/gen/java/org/openani/anitorrent/binding/session_t.java
 +++ b/anitorrent-native/gen/java/org/openani/anitorrent/binding/session_t.java
 @@ -48,6 +48,10 @@ public class session_t {
@@ -1301,12 +1368,16 @@ index b88268c1..a83ec8d0 100644
    public void start(session_settings_t settings) {
      anitorrentJNI.session_t_start(swigCPtr, this, session_settings_t.getCPtr(settings), settings);
    }
-@@ -92,8 +96,16 @@ public class session_t {
+@@ -92,8 +96,20 @@ public class session_t {
      anitorrentJNI.session_t_post_session_stats(swigCPtr, this);
    }
  
 -  public session_t() {
 -    this(anitorrentJNI.new_session_t(), true);
++  public void reopen_network_sockets() {
++    anitorrentJNI.session_t_reopen_network_sockets(swigCPtr, this);
++  }
++
 +  public void set_write_back_listener(write_back_listener_t listener) {
 +    anitorrentJNI.session_t_set_write_back_listener(swigCPtr, this, write_back_listener_t.getCPtr(listener), listener);
 +  }
@@ -1321,10 +1392,10 @@ index b88268c1..a83ec8d0 100644
  
  }
 diff --git a/anitorrent-native/gen/java/org/openani/anitorrent/binding/torrent_handle_t.java b/anitorrent-native/gen/java/org/openani/anitorrent/binding/torrent_handle_t.java
-index 1707da7f..724435ab 100644
+index 1707da7f..a215b827 100644
 --- a/anitorrent-native/gen/java/org/openani/anitorrent/binding/torrent_handle_t.java
 +++ b/anitorrent-native/gen/java/org/openani/anitorrent/binding/torrent_handle_t.java
-@@ -117,6 +117,14 @@ public class torrent_handle_t {
+@@ -117,6 +117,18 @@ public class torrent_handle_t {
      anitorrentJNI.torrent_handle_t_set_file_priority(swigCPtr, this, index, priority);
    }
  
@@ -1334,6 +1405,10 @@ index 1707da7f..724435ab 100644
 +
 +  public boolean has_discardable_data(int index) {
 +    return anitorrentJNI.torrent_handle_t_has_discardable_data(swigCPtr, this, index);
++  }
++
++  public void reconnect_peers() {
++    anitorrentJNI.torrent_handle_t_reconnect_peers(swigCPtr, this);
 +  }
 +
    public void get_peers(PeerInfoList peers) {

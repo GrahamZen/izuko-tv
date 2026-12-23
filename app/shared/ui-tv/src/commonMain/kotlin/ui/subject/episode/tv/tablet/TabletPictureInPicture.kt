@@ -33,7 +33,8 @@ import me.him188.ani.utils.platform.isAndroid
  *
  * 回桌面会进小窗、或已经在小窗里时, 告诉会话宿主应用退到后台别按暂停 ([EpisodeViewModel.setAutoPictureInPictureArmed]):
  * iOS 进小窗时先报退到后台, 不登记的话保留会话当场把小窗按停, 小窗里再点播放也会被立刻按回去.
- * 安卓进小窗只派发 ON_PAUSE, 应用仍算在前台; 关掉小窗是 ON_STOP, 照旧暂停.
+ * 安卓进小窗只派发 ON_PAUSE, 应用仍算在前台; 关掉小窗、或小窗没进成 (系统设置里关了这个应用的画中画) 是 ON_STOP, 照旧暂停
+ * (宿主在安卓上不看登记, 见 RetainedPlaybackSessionHolder 第 2 条).
  *
  * 控制器用播放页外层 (EpisodeScreen) 提供的那一个 ([LocalPictureInPictureController]): 一个 Activity 只能有一份小窗参数,
  * 再建一个的话两边各自在播放状态变化时写参数, 谁后写算谁的.

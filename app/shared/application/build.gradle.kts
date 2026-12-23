@@ -58,7 +58,8 @@ kotlin {
                 layout.buildDirectory.dir("onnxruntime-c-download").get().asFile.absolutePath,
             )
         }
-        tasks.matching { it.name.startsWith("podInstallSynthetic") }.configureEach { dependsOn(fetchOnnxruntimeC) }
+        // 生成 Pods 工程 (podGen*, 编译时就跑) 与装 Pods 都要这个目录在: 只挂在装 Pods 上的话, 干净的工作区一编译就报目录不存在
+        tasks.matching { it.name.startsWith("podInstallSynthetic") || it.name.startsWith("podGen") }.configureEach { dependsOn(fetchOnnxruntimeC) }
 
         // Sentry requires cocoapods for its dependencies
         extensions.configure<CocoapodsExtension> {

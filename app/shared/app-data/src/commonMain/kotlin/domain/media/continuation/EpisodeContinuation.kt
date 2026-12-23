@@ -31,6 +31,12 @@ interface EpisodeContinuation {
      */
     fun continues(lineage: PlaybackLineage, candidate: Media): Boolean
 
+    /**
+     * [candidate] 就是 [lineage] 记着的那一条资源本身 (BT 整季包记着挑中的那个种子): 线索上的几条里先取它
+     * (同一个组同规格的整季包可能有好几个, 如 v1、v2). 线索不记哪一条的为 false.
+     */
+    fun isOrigin(lineage: PlaybackLineage, candidate: Media): Boolean = false
+
     /** 候选里没有时按 [lineage] 直接去取 [request] 那一集; 不归这一类管的线索返回 [LineageResolution.NotFound]. */
     suspend fun resolve(lineage: PlaybackLineage, request: MediaFetchRequest): LineageResolution
 
@@ -96,6 +102,9 @@ class EpisodeContinuations(private val continuations: List<EpisodeContinuation>)
 
     override fun continues(lineage: PlaybackLineage, candidate: Media): Boolean =
         continuations.any { it.continues(lineage, candidate.continuationTarget) }
+
+    override fun isOrigin(lineage: PlaybackLineage, candidate: Media): Boolean =
+        continuations.any { it.isOrigin(lineage, candidate.continuationTarget) }
 
     override suspend fun resolve(lineage: PlaybackLineage, request: MediaFetchRequest): LineageResolution {
         for (continuation in continuations) {

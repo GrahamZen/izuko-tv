@@ -84,9 +84,12 @@ object DeviceMigrationDataFiles {
         return if (baseName in rules.excluded) DataFileOwner.Excluded else owner
     }
 
-    /** 整机的那些 (旧电视交出) */
-    fun deviceFiles(dataDir: SystemPath, rules: DeviceMigrationFileRules): List<DeviceMigrationFile> =
-        filesOf(dataDir, rules) { it == DataFileOwner.Device }.map { (file, _) -> DeviceMigrationFile.of(file.name, file.readBytes()) }
+    /** 整机的那些 (旧电视交出; 登记了交出前怎么改的照它改, 见 [DataFileRule.Merged.export]) */
+    suspend fun deviceFiles(dataDir: SystemPath, rules: DeviceMigrationFileRules): List<DeviceMigrationFile> =
+        filesOf(dataDir, rules) { it == DataFileOwner.Device }.map { (file, _) ->
+            val bytes = file.readBytes()
+            DeviceMigrationFile.of(file.name, rules.merged[file.name]?.export?.invoke(bytes) ?: bytes)
+        }
 
     /** [profileId] 号用户的那些, 名字不带用户后缀 (旧电视交出) */
     fun profileFiles(dataDir: SystemPath, profileId: Int, rules: DeviceMigrationFileRules): List<DeviceMigrationFile> =

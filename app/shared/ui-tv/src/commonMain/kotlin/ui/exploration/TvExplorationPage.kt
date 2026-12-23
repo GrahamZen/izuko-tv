@@ -9,6 +9,8 @@
 
 package me.him188.ani.app.ui.exploration
 
+import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
+import androidx.compose.runtime.key
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -16,6 +18,7 @@ import me.him188.ani.app.data.models.recommend.preferredDisplayName
 import me.him188.ani.app.data.models.subject.preferredDisplayName
 import me.him188.ani.app.data.network.RecommendationRefreshProgress
 import me.him188.ani.app.domain.episode.GetAnimeScheduleFlowUseCase
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AniStartupProgress
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallTone
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
@@ -82,6 +87,7 @@ import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.tv.tvTmdbTitleOr
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
@@ -96,7 +102,6 @@ import me.him188.ani.app.ui.foundation.isAutoRepeat
 import me.him188.ani.app.ui.foundation.focus.TvFocusRestoreClaim
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
-import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_HERO_TUNING
@@ -106,6 +111,7 @@ import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_HERO_ROW_TOP
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_REFERENCE_PAGE_HEIGHT
 import me.him188.ani.app.ui.foundation.tv.tvHeroScaleShift
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
+import me.him188.ani.app.ui.foundation.tv.TvFocusRing
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallScaled
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallGrid
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallToneSource
@@ -126,7 +132,6 @@ import me.him188.ani.app.ui.foundation.tv.tvHeroBackdropUrl
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_LOCK_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_READY_BUDGET
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
-import me.him188.ani.app.ui.foundation.tv.TV_PAGE_END_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PAGE_HINT_BOTTOM_PAD
 import me.him188.ani.app.ui.foundation.tv.TV_PORTRAIT_CARD_COVER_RATIO
 import me.him188.ani.app.ui.foundation.tv.tvHeroSecondaryContentColor
@@ -149,7 +154,11 @@ import me.him188.ani.app.ui.lang.exploration_rec_top_rated
 import me.him188.ani.app.ui.lang.exploration_rec_trending
 import me.him188.ani.app.ui.lang.exploration_recommendations
 import me.him188.ani.app.ui.main.TvWallScaleEntry
+import me.him188.ani.app.ui.main.tvPageEndPad
+import me.him188.ani.app.ui.main.tvRailInset
+import me.him188.ani.app.ui.main.tvRailInsetCollapsed
 import me.him188.ani.app.ui.subject.collection.components.EditCollectionTypeDropDown
+import me.him188.ani.app.ui.main.TvContinueWatchingPick
 import me.him188.ani.app.ui.subject.details.layout.TvRewatchMenuItem
 import me.him188.ani.app.ui.subject.details.layout.rememberTvRewatches
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -182,6 +191,8 @@ import me.him188.ani.app.ui.foundation.tv.TvHeroImagePrefetch
 import me.him188.ani.app.ui.foundation.tv.isOriginalSizeTmdbUrl
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvScrollActivity
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 /**
  * TV 沉浸式探索页 (海报墙): 顶上是热门轮播 (轮播条目的 TMDB 背景图 + 标题 / 评分连载 / 简介 + 「立即观看」「新番时间表」两颗按钮
@@ -427,36 +438,49 @@ private fun TvExplorationPageContent(
     // 导航发出后本页收到的确认键由条目装饰器吞掉 (不在栈顶), 锁在那之后本来就不再起作用
     val pageForeground = LocalPageIsForeground.current
     LaunchedEffect(pageForeground) {
-        snapshotFlow { pageForeground.value }.collect { if (it && pendingNav == null) navLocked = false }
+        snapshotFlow { pageForeground.value }.collect {
+            if (it && pendingNav == null) navLocked = false
+        }
     }
-    val navigateToSubject: (subjectId: Int, name: String, cover: String, source: String) -> Unit =
-        { subjectId, name, cover, source ->
-            if (!navLocked) {
-                Analytics.recordEvent(SubjectEnter) {
-                    put("source", source)
-                    put("subject_id", subjectId)
+    fun navigateToSubject(subjectId: Int, name: String, cover: String, source: String) {
+        if (!navLocked) {
+            Analytics.recordEvent(SubjectEnter) {
+                put("source", source)
+                put("subject_id", subjectId)
+            }
+            lockNavigationForTransition()
+            pendingNav = scope.launch {
+                withTimeoutOrNull(TV_NAV_READY_BUDGET) {
+                    // tvHeroBackdropReady 读的是服务层热表 (快照可观察), 预取一落表这里就放行
+                    snapshotFlow {
+                        infoCache[subjectId] != null && tmdb.tvHeroBackdropReady(subjectId)
+                    }.first { it }
                 }
-                lockNavigationForTransition()
-                pendingNav = scope.launch {
-                    withTimeoutOrNull(TV_NAV_READY_BUDGET) {
-                        // tvHeroBackdropReady 读的是服务层热表 (快照可观察), 预取一落表这里就放行
-                        snapshotFlow {
-                            infoCache[subjectId] != null && tmdb.tvHeroBackdropReady(subjectId)
-                        }.first { it }
-                    }
-                    pendingNav = null
-                    navigator.navigateSubjectDetails(
-                        subjectId = subjectId,
-                        placeholder = SubjectDetailPlaceholder(id = subjectId, name = name, coverUrl = cover),
-                    )
-                    unlockNavigationAfterTransition()
-                }
+                pendingNav = null
+                navigator.navigateSubjectDetails(
+                    subjectId = subjectId,
+                    placeholder = SubjectDetailPlaceholder(id = subjectId, name = name, coverUrl = cover),
+                )
+                unlockNavigationAfterTransition()
             }
         }
+    }
     // 立即观看: 直接进播放页 —— 有观看进度接着播下一集, 没有则从第一集开始.
     // 分集信息是卡片聚焦后才去拉的: 还没到 (触屏上点之前卡片没聚焦过, 遥控器上聚焦后马上按) 就当场取, 等到有能播的那一集
     // (条目那一行先进库、分集稍后才到, 只有条目的那一份不算), 最多等 [TV_PLAY_INFO_BUDGET_MILLIS]; 取不到才进详情页, 保证点击总有响应
     fun SubjectCollectionInfo.episodeToPlay(): Int? = progressInfo.nextEpisodeIdToPlay ?: episodes.firstOrNull()?.episodeId
+    // 继续观看的横版卡 (订阅的下一集): 卡上写的就是这一集, 直接播它
+    val navigateToEpisode: (subjectId: Int, episodeId: Int, source: String) -> Unit = { subjectId, episodeId, source ->
+        if (!navLocked) {
+            lockNavigationForTransition()
+            Analytics.recordEvent(SubjectEnter) {
+                put("source", source)
+                put("subject_id", subjectId)
+            }
+            navigator.navigateEpisodeDetails(subjectId, episodeId)
+            unlockNavigationAfterTransition()
+        }
+    }
     val navigateToPlay: (subjectId: Int, name: String, cover: String, source: String) -> Unit =
         { subjectId, name, cover, source ->
             fun play(episodeId: Int) {
@@ -508,13 +532,14 @@ private fun TvExplorationPageContent(
             { expanded, onDismiss ->
                 val type = infoCache[subjectId]?.collectionType ?: UnifiedCollectionType.NOT_COLLECTED
                 val rewatch = rewatches.of(subjectId)
+                val hereFlow = LocalTvSubscribeFlow.current
                 EditCollectionTypeDropDown(
                     currentType = type.takeUnless { rewatch.rewatching },
                     expanded = expanded,
                     onDismissRequest = onDismiss,
                     onClick = { action ->
                         scope.launch {
-                            runCatching { setCollectionTypeUseCase(subjectId, action.type) }
+                            runCatching { hereFlow.changeCollectionHere(subjectId, "", toaster) { setCollectionTypeUseCase(subjectId, action.type) } }
                                 .onFailure { toaster.showLoadError(LoadError.fromException(it)) }
                         }
                     },
@@ -523,6 +548,7 @@ private fun TvExplorationPageContent(
                     // 摆在长按的那张卡旁边 (右边放得下放右边, 否则左边), 不压住封面
                     positionProvider = rememberTvBesideAnchorPositionProvider(),
                     trailingItems = { TvRewatchMenuItem(rewatch, type, onDismiss) },
+                    leadingItems = { TvSubscribeMenuItem(subjectId, infoCache[subjectId]?.subjectInfo?.displayName, onDismiss) },
                 )
             }
         }
@@ -536,6 +562,8 @@ private fun TvExplorationPageContent(
     // 用户静止一段时间后自动轮播下一个.
     val trending = state.trendingSubjectInfoPager
     val carouselSize = minOf(trending.itemCount, TV_CAROUSEL_MAX_DOTS)
+    // 手机上轮播首尾相接 (两边都露着卡), 第一部往回翻到最后一部; 别处第一部按左交给侧边栏
+    val carouselWraps = isTouchPhone()
     var carouselIndex by rememberSaveable { mutableIntStateOf(0) }
     // 每次用户手动切换 +1, 用作自动轮播 LaunchedEffect 的 key: 手动操作即重置计时
     var carouselInteraction by remember { mutableIntStateOf(0) }
@@ -550,7 +578,8 @@ private fun TvExplorationPageContent(
     val switchCarousel: (Int) -> Unit = { delta ->
         if (carouselSize > 0) {
             carouselAutoAdvanced = false
-            carouselIndex = ((carouselIndex + delta) % carouselSize + carouselSize) % carouselSize
+            // 从此刻画着的那一部翻 (热门变少了时记着的位置可能超出, 同 carouselItem 夹住)
+            carouselIndex = ((carouselIndex.coerceIn(0, carouselSize - 1) + delta) % carouselSize + carouselSize) % carouselSize
             carouselInteraction++
         }
     }
@@ -575,12 +604,18 @@ private fun TvExplorationPageContent(
     // 未登录的推荐 (一整组 FEED) 按屏上完整放得下的张数切行: 一行正好排满、不横向溢出, 往下多排几行;
     // 登录后的分组一组一条横滑行 (见 tvRecRowsOf)
     val recRows = remember(recGroups, wallColumns) { tvRecRowsOf(recGroups, wallColumns) }
-    val hasFollowed = followedItems.itemCount > 0
+    // 「继续观看」那一行放的: 设置里选在看 (上面这份) / 订阅 / 订阅的下一集, 都按播出日排 (见 TvContinueWatchingRow); 下面这一行的卡、hero、
+    // 长按菜单、播放键都按它的下标取
+    val continueRow = rememberTvContinueWatchingRow(followedItems.itemSnapshotList)
+    val continueImages = rememberTvContinueWatchingImages(continueRow)
+    val hasFollowed = continueRow.items.isNotEmpty()
+    // 横版卡 (订阅的下一集) 上长按开的那一集的介绍 (见 TvContinueEpisodeDialog); null = 没开
+    var continueEpisodeDialog by remember { mutableStateOf<TvContinueWatchingPick?>(null) }
     // 非中文界面: 看过的番的 TMDB 标题从持久缓存补进共享表, 卡片直接用 (见 rememberTvTmdbTitles; 中文界面是空操作)
-    val followedSnapshot = followedItems.itemSnapshotList
+    val followedSnapshot = continueRow.items
     FillTvTmdbTextsFromCache(
         remember(followedSnapshot, recFlat) {
-            followedSnapshot.mapNotNull { it?.subjectInfo?.subjectId } + recFlat.map { it.bangumiId }
+            followedSnapshot.map { it.subjectInfo.subjectId } + recFlat.map { it.bangumiId }
         },
     )
     // 推荐真的在现算 (有进度才算: 缓存还新鲜时不报进度, 那时推荐只是还没从库里读出来)、又没有继续观看:
@@ -839,6 +874,20 @@ private fun TvExplorationPageContent(
             }
         }
     }
+    // 卡片墙上露着的轮播文字 (评分、简介) 要轮播那一部的条目信息, 而上面那张表平时只跟着聚焦的那张写: 返回本页时焦点直接回到卡片行,
+    // 轮播一次都没聚焦过, 不补的话那截文字一直只有标题. 换到哪一部就补哪一部 (进程缓存, 没有再读本地库), 简介一并取上.
+    // 在 snapshotFlow 里读轮播那一部: 在组合里读的话轮播每换一页整页都要重组 (同上面 carouselIndex 的做法)
+    LaunchedEffect(Unit) {
+        snapshotFlow { carouselHeroTarget?.subjectId }.distinctUntilChanged().collectLatest { subjectId ->
+            subjectId ?: return@collectLatest
+            val info = infoCache[subjectId]
+                ?: TvHeroMediaCache.peekSubjectInfo(subjectId)
+                ?: collectionRepo.subjectCollectionOffline(subjectId)?.also { TvHeroMediaCache.putSubjectInfo(subjectId, it) }
+                ?: return@collectLatest
+            if (subjectId !in infoCache) infoCache[subjectId] = info
+            tmdb.prefetchTvTmdbSummary(info)
+        }
+    }
     // 轮播条目的背景图下载进磁盘 (整机共用的图片缓存, 换人重启后也在). 原图档不投机下载, 理由同邻居预热
     val prefetchCarouselImage: (Int) -> Unit = { subjectId ->
         tmdb.tvHeroBackdropUrl(subjectId, fullVisualEffects = false, preferNextEpisodeStill = false)
@@ -877,15 +926,17 @@ private fun TvExplorationPageContent(
         // 退出面板这类对话框盖在上面, 或应用在后台) 时不计时: 换图会连带 hero 媒体解析 / 预取 / 解码大图 / 重组, 全是白做.
         // 回到前台后**重新计时** —— 不能"等满 6 秒再等前台", 那样停久了一回来就立刻换图: 缩回刚落地画面就跳, hero 地址也对不上缩回那张
         // (撤层要等到就绪超时). 2026-09-15 审查
-        // 轮播上按「立即观看」正在对焦 / 停在点开的样子 (见 TvNativeExploreView.heroBlur) 时也不计时: 换图会把对焦的背景换走
+        // 轮播上按「立即观看」正在对焦 / 停在点开的样子 (见 TvNativeExploreView.heroBlur) 时也不计时: 换图会把对焦的背景换走;
+        // 卡片长按抬着 (系统菜单开着、拖着) 时也不计时, 收起时要落回原来那一部 (见 TvWallCardSystemMenu.lifted)
         snapshotFlow {
-            pageForeground.value && windowInfo.isWindowFocused && !nativeState.wallOpening && !nativeState.wallOpened
+            pageForeground.value && windowInfo.isWindowFocused && !nativeState.wallOpening && !nativeState.wallOpened &&
+                !TvWallCardSystemMenu.lifted
         }.collectLatest { active ->
             if (!active) return@collectLatest
             while (true) {
                 delay(TV_CAROUSEL_AUTO_ADVANCE_MILLIS)
                 carouselAutoAdvanced = true
-                carouselIndex = (carouselIndex + 1) % carouselSize
+                carouselIndex = (carouselIndex.coerceIn(0, carouselSize - 1) + 1) % carouselSize
             }
         }
     }
@@ -953,6 +1004,21 @@ private fun TvExplorationPageContent(
     // 主按钮 —— 发起方可能在别的 tab / 别的目的地 (那一刻本页还没组合出来), 只能留一个标志,
     // 这里看到就消费. heroFocusRequest 由 TvExplorationNativeWall 转给原生视图送焦, 焦点落到按钮上时
     // 原生视图自己回卡片墙、列表回顶
+    continueEpisodeDialog?.let { pick ->
+        TvContinueEpisodeDialog(
+            pick, scope,
+            // 同在别处点开这部: 进详情页, 不落到哪一集
+            onOpenDetails = {
+                val info = pick.info.subjectInfo
+                navigateToSubject(
+                    info.subjectId,
+                    tvTmdbTitleOr(info.subjectId, usesTmdbTitle) { info.preferredDisplayName(useOriginalTitle) },
+                    info.imageLarge,
+                    "home_followed_episode",
+                )
+            },
+        ) { continueEpisodeDialog = null }
+    }
     val backLongPressHost = LocalTvBackLongPressHost.current
     if (backLongPressHost != null) {
         LaunchedEffect(backLongPressHost) {
@@ -1008,7 +1074,7 @@ private fun TvExplorationPageContent(
     // 等的就是这两样. 聚焦时做; 触屏上没有 hero 态的两档 (直接进详情页 / 直接播放) 点卡不聚焦, 手指按下时做 (见 onCardPressed)
     fun focusItemOf(rowKey: String, index: Int) {
         if (rowKey == TV_FOLLOWED_ROW_KEY) {
-            followedItems.peekOrNull(index)?.let {
+            continueRow.getOrNull(index)?.let {
                 onFocusItem(
                     it.subjectInfo.subjectId,
                     tvTmdbTitleOr(it.subjectInfo.subjectId, usesTmdbTitle) { it.subjectInfo.preferredDisplayName(useOriginalTitle) },
@@ -1018,10 +1084,10 @@ private fun TvExplorationPageContent(
                     // 只取本行顺方向 (左边刚来过必然是热的); 整行都是"在看", 邻居走单集剧照那一档
                     TvHeroNeighbors(
                         singleStep = listOfNotNull(
-                            followedItems.peekOrNull(index + 1)?.subjectInfo?.subjectId?.let { id -> TvHeroNeighbor(id, true) },
+                            continueRow.getOrNull(index + 1)?.subjectInfo?.subjectId?.let { id -> TvHeroNeighbor(id, true) },
                         ),
                         urlOnly = listOfNotNull(
-                            followedItems.peekOrNull(index + 2)?.subjectInfo?.subjectId?.let { id -> TvHeroNeighbor(id, true) },
+                            continueRow.getOrNull(index + 2)?.subjectInfo?.subjectId?.let { id -> TvHeroNeighbor(id, true) },
                         ),
                     ),
                 )
@@ -1058,8 +1124,12 @@ private fun TvExplorationPageContent(
             // 「海报上按确定」选直接播放: 同播放键 (见 navigateToPlay); 另两档进详情页 (钉死锚点版式一样)
             val play = posterConfirm == TvPosterConfirmAction.Play
             if (rowKey == TV_FOLLOWED_ROW_KEY) {
-                followedItems.peekOrNull(index)?.subjectInfo?.let {
-                    if (play) {
+                // 横版的 (订阅的下一集) 卡上就是要播的那一集: 不看「海报上按确定」, 一律开播 (同 Infuse、各家视频应用的继续观看)
+                val wideEpisode = continueRow.picks.getOrNull(index)?.episode?.takeIf { continueRow.wide }
+                continueRow.getOrNull(index)?.subjectInfo?.let {
+                    if (wideEpisode != null) {
+                        navigateToEpisode(it.subjectId, wideEpisode.episodeId, "home_followed_play")
+                    } else if (play) {
                         navigateToPlay(it.subjectId, tvTmdbTitleOr(it.subjectId, usesTmdbTitle) { it.preferredDisplayName(useOriginalTitle) }, it.imageLarge, "home_followed_play")
                     } else {
                         navigateToSubject(it.subjectId, tvTmdbTitleOr(it.subjectId, usesTmdbTitle) { it.preferredDisplayName(useOriginalTitle) }, it.imageLarge, "home_followed")
@@ -1077,17 +1147,21 @@ private fun TvExplorationPageContent(
         }
 
         override fun onCardLongPress(rowKey: String, index: Int, anchor: Rect) {
+            // 横版卡上就是那一集: 长按开它的介绍 (在里面标看过, 这一行换成下一集; 「查看详情」进详情页落到那一集), 不开收藏菜单
+            if (rowKey == TV_FOLLOWED_ROW_KEY && continueRow.wide) {
+                continueRow.picks.getOrNull(index)?.takeIf { it.episode != null }?.let { continueEpisodeDialog = it }
+                return
+            }
             val subjectId = if (rowKey == TV_FOLLOWED_ROW_KEY) {
-                followedItems.peekOrNull(index)?.subjectInfo?.subjectId
+                continueRow.getOrNull(index)?.subjectInfo?.subjectId
             } else {
                 nativeRecItemAt(rowKey, index)?.bangumiId
             }
             if (subjectId != null) nativeState.menu = subjectId to anchor
         }
 
+        // 继续观看一行是整份列表 (在看的分页一次给全, 订阅的读本地库), 没有往后取的分页要报访问位置; 触屏上推荐行绑到行尾附近时往后接
         override fun onBindCard(rowKey: String, index: Int) {
-            // 分页的访问提示: 绑到哪张, 继续观看就往后取到哪 (按下标读一次 followedItems 即向分页报告访问位置)
-            if (rowKey == TV_FOLLOWED_ROW_KEY && index in 0 until followedItems.itemCount) followedItems[index]
             if (touchInput) extendOnTailBound(rowKey, index)
         }
 
@@ -1110,8 +1184,8 @@ private fun TvExplorationPageContent(
         }
 
         override fun onSwitchCarousel(delta: Int): Boolean {
-            // 第一个条目按左不翻: 交给侧边栏
-            if (delta < 0 && carouselIndex <= 0) return false
+            // 第一个条目按左不翻: 交给侧边栏 (手机上首尾相接, 照翻)
+            if (delta < 0 && carouselIndex <= 0 && !carouselWraps) return false
             switchCarousel(delta)
             return true
         }
@@ -1172,8 +1246,13 @@ private fun TvExplorationPageContent(
                     true
                 } ?: false
 
-                rowKey == TV_FOLLOWED_ROW_KEY -> followedItems.peekOrNull(focusedCardIndex)?.subjectInfo?.let {
-                    navigateToPlay(it.subjectId, tvTmdbTitleOr(it.subjectId, usesTmdbTitle) { it.preferredDisplayName(useOriginalTitle) }, it.imageLarge, "home_followed_play")
+                rowKey == TV_FOLLOWED_ROW_KEY -> continueRow.getOrNull(focusedCardIndex)?.subjectInfo?.let {
+                    val wideEpisode = continueRow.picks.getOrNull(focusedCardIndex)?.episode?.takeIf { continueRow.wide }
+                    if (wideEpisode != null) {
+                        navigateToEpisode(it.subjectId, wideEpisode.episodeId, "home_followed_play")
+                    } else {
+                        navigateToPlay(it.subjectId, tvTmdbTitleOr(it.subjectId, usesTmdbTitle) { it.preferredDisplayName(useOriginalTitle) }, it.imageLarge, "home_followed_play")
+                    }
                     true
                 } ?: false
 
@@ -1217,7 +1296,7 @@ private fun TvExplorationPageContent(
             .focusGroup(),
     ) {
         // 原生海报墙的几何见 tvExplorationWallLayout
-        val nativeItems = rememberTvExplorationNativeItems(hasFollowed, followedItems, recRows, recFlat, playHistories)
+        val nativeItems = rememberTvExplorationNativeItems(continueRow, continueImages, recRows, recFlat, playHistories)
         TvExplorationNativeSources(
             state = nativeState,
             heroPipeline = heroPipeline,
@@ -1233,9 +1312,24 @@ private fun TvExplorationPageContent(
             summaryFallbackCache = summaryFallbackCache,
             playHistories = { playHistories },
         )
-        TvExplorationNativeWall(
+        // 手机上热门取不到时不留轮播那一块 (见 rememberPhoneNoCarousel); 海报墙的几何建好就不再变, 两种之间换时重建它
+        val phoneNoCarousel = rememberPhoneNoCarousel(trending)
+        val phoneStrip = rememberPhoneCarouselStrip(trending, carouselSize) { carouselIndex }
+        // 手机首页下拉刷新 = 动作面板的「刷新本页」+「换一批」(手机没有动作面板, 见 TvExplorationPhoneRefresh.kt)
+        val phoneRefresh = rememberPhoneHomeRefresh(
+            onRefresh = {
+                state.refreshFollowedSubjects()
+                shuffleRequestedAt.value = TimeSource.Monotonic.markNow()
+                state.shuffleRecommendations()
+            },
+            busy = { recRecomputing },
+        ).takeIf { isTouchPhone() }
+        key(phoneNoCarousel) { CompositionLocalProvider(
+            LocalPhoneCarouselStrip provides phoneStrip,
+            LocalPhoneHomeRefresh provides phoneRefresh,
+        ) { TvExplorationNativeWall(
             state = nativeState,
-            metrics = wallLayout.metrics,
+            metrics = if (phoneNoCarousel) phoneMetricsWithoutCarousel(wallLayout.metrics) else wallLayout.metrics,
             cardWidth = wallLayout.cardWidth,
             items = nativeItems,
             carouselCount = carouselSize,
@@ -1252,7 +1346,7 @@ private fun TvExplorationPageContent(
             menuFor = collectionMenuFor,
             rowsRestart = recRowsRestart,
             modifier = nativePlayKeyModifier,
-        )
+        ) } }
 
         // 推荐区空着、又真的在重算时, 左下角说进行到哪了; 已经有内容时的后台重算不打扰人
         val recProgress by recProgressState
@@ -1261,7 +1355,7 @@ private fun TvExplorationPageContent(
                 progress,
                 // 页面从屏幕左缘铺起 (侧边栏盖在上面, 见 TvMainScreenLayout), 左边让开侧边栏
                 Modifier.align(Alignment.BottomStart)
-                    .padding(start = TvNavigationRailDefaults.CollapsedWidth + TV_EXPLORATION_START_PAD, bottom = TV_PAGE_HINT_BOTTOM_PAD),
+                    .padding(start = tvRailInset() + TV_EXPLORATION_START_PAD, bottom = TV_PAGE_HINT_BOTTOM_PAD),
             )
         }
     }
@@ -1685,7 +1779,7 @@ internal class TvExplorationWallLayout(
  */
 @Composable
 internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
-    val railWidth = TvNavigationRailDefaults.CollapsedWidth
+    val railWidth = tvRailInset()
     val cardScale = LocalTvPosterWallScale.current
     val pageWindowSize = with(LocalDensity.current) {
         val size = LocalWindowInfo.current.containerSize
@@ -1707,7 +1801,7 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
     val wallRowSpacing = TV_POSTER_WALL_ROW_SPACING * cardScale
     val metrics = with(LocalDensity.current) {
         val pageWidth = pageWindowSize.width - railWidth
-        val heroContentWidth = pageWidth - TV_EXPLORATION_START_PAD - TV_PAGE_END_PAD
+        val heroContentWidth = pageWidth - TV_EXPLORATION_START_PAD - tvPageEndPad()
         val backdropHeightPx = (pageWindowSize.height * TV_WALL_BACKDROP_HEIGHT).roundToPx()
         val cardHeight = wallCardWidth / TV_PORTRAIT_CARD_COVER_RATIO
         // 页面比参照高高 (界面缩放调小) 时背景图跟着变大, 图下面的东西一起下移 (见 tvHeroScaleShift), 挪出来的高度给简介, 100% 时都是 0:
@@ -1743,7 +1837,7 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
                 heroShiftPx,
             // 横滑行行首停靠线 = 内容区左缘: 原生视图从屏幕左缘画起, 越过停靠线的卡从侧边栏底下可见地滑出屏幕
             rowStartPx = (railWidth + TV_EXPLORATION_START_PAD).roundToPx(),
-            endPadPx = TV_PAGE_END_PAD.roundToPx(),
+            endPadPx = tvPageEndPad().roundToPx(),
             fadeDistancePx = TV_CARD_FADE_DISTANCE.toPx(),
             carouselBottomPx = carouselBottomPx,
             overhangPx = overhangPx,
@@ -1752,7 +1846,7 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
             cardBackdropScale = TV_CARD_HERO_TUNING.backdropHeight / TV_WALL_BACKDROP_HEIGHT,
             heroStartPx = TV_EXPLORATION_START_PAD.roundToPx(),
             heroTopPx = TV_EXPLORATION_HERO_TOP.roundToPx(),
-            heroEndPadPx = TV_PAGE_END_PAD.roundToPx(),
+            heroEndPadPx = tvPageEndPad().roundToPx(),
             heroBlockPx = TV_HERO_BLOCK_HEIGHT.roundToPx() + heroShiftPx,
             heroBlockExpandedPx = TV_HERO_BLOCK_HEIGHT_EXPANDED.roundToPx() + carouselShiftPx,
             titleWidthPx = (heroContentWidth * TV_CAROUSEL_HERO_TUNING.titleWidth).roundToPx(),
@@ -1765,20 +1859,29 @@ internal fun tvExplorationWallLayout(): TvExplorationWallLayout {
                     TV_CAROUSEL_INDICATOR_OFFSET.roundToPx() + carouselShiftPx,
                 geometry = TvPagerDotsGeometry.of(this),
             ),
+            // 继续观看的横版卡比竖海报矮 (见 tvExploreWideCardSize): 那一行按它的卡高算
+            wideRowPx = (tvExploreWideCardSize(wallCardWidth, wallColumns, TvFocusRing.Gap * cardScale).height + wallLabelHeight + wallRowSpacing).roundToPx(),
+            wideColumns = tvExploreWideColumns(wallColumns),
         )
+    }
+    // 手机: 轮播按竖版封面的摆法定高 (见 TvExplorationPhoneCarousel.kt)
+    if (isTouchPhone()) {
+        val heightPx = with(LocalDensity.current) { phoneCarouselHeight(pageWindowSize.width - railWidth).roundToPx() }
+        return TvExplorationWallLayout(wallColumns, wallCardWidth, metrics.forTouchPhone(heightPx).aboveTouchPhoneTabBar())
     }
     return TvExplorationWallLayout(wallColumns, wallCardWidth, metrics)
 }
 
 /**
  * 探索页海报墙卡片区的内容宽度: 窗口宽减去收起的侧边栏、左留白与右边距. 列数与卡宽按它算 ([tvExplorationWallLayout]), 「海报墙大小」
- * 滑块的档位也按它算. 窗口还没测量时按 1080p 电视的宽度算 (同 [tvExplorationWallLayout]).
+ * 滑块的档位也按它算. iPad 上侧边栏展开着也照收起时算: 一行本来就横着滑, 卡片大小不变、整行往右挪. 窗口还没测量时按 1080p 电视的宽度算
+ * (同 [tvExplorationWallLayout]).
  */
 @Composable
 internal fun tvExplorationWallContentWidth(): Dp {
     val width = LocalWindowInfo.current.containerSize.width
     val windowWidth = with(LocalDensity.current) { if (width > 0) width.toDp() else TV_EXPLORATION_FALLBACK_WINDOW_WIDTH }
-    return windowWidth - TvNavigationRailDefaults.CollapsedWidth - TV_EXPLORATION_START_PAD - TV_PAGE_END_PAD
+    return windowWidth - tvRailInsetCollapsed() - TV_EXPLORATION_START_PAD - tvPageEndPad()
 }
 
 /**

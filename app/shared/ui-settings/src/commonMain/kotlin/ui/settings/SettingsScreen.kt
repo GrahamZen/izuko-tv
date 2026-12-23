@@ -156,6 +156,7 @@ import me.him188.ani.app.ui.lang.settings_tab_player
 import me.him188.ani.app.ui.lang.settings_tab_proxy
 import me.him188.ani.app.ui.lang.settings_tab_settings_backup
 import me.him188.ani.app.ui.lang.settings_tab_storage
+import me.him188.ani.app.ui.lang.settings_tab_subscription
 import me.him188.ani.app.ui.lang.settings_tab_theme
 import me.him188.ani.app.ui.lang.settings_tab_update
 import me.him188.ani.app.ui.settings.account.ProfileGroup
@@ -213,7 +214,7 @@ fun SettingsScreen(
      * 前往扫码登录其他设备. 为 `null` (当前平台不能扫码) 时不显示入口
      */
 ) {
-    if (settingsScreenVariantShown(vm, onNavigateToBangumiOAuth, loadOpenSourceLibrariesJsons, modifier, initialTab, windowInsets, navigationIcon)) return
+    if (settingsScreenVariantShown(vm, loadOpenSourceLibrariesJsons, modifier, initialTab)) return
     // 界面缩放改动后, 离开设置页时把窗口层 (弹窗/菜单) 一并对齐
     UiScaleSyncEffect()
 
@@ -434,6 +435,7 @@ fun SettingsScreen(
                             SettingsTab.ABOUT -> {} // see above
                             SettingsTab.DEBUG -> {}
                             SettingsTab.LOG -> {}
+                            SettingsTab.SUBSCRIPTION -> {} // 只在设置清单里 (TvSettingsEntriesSubscribe)
                             null -> {}
                         }
                     }
@@ -1173,6 +1175,7 @@ private fun getIcon(tab: SettingsTab): ImageVector {
         SettingsTab.PLAYER -> Icons.Outlined.SmartDisplay
         SettingsTab.MEDIA_SOURCE -> Icons.Outlined.Subscriptions
         SettingsTab.MEDIA_SELECTOR -> Icons.Outlined.FilterList
+        SettingsTab.SUBSCRIPTION -> Icons.Outlined.Subscriptions
         SettingsTab.PROXY -> Icons.Outlined.VpnKey
         SettingsTab.BT -> Icons.Filled.P2p
 //        SettingsTab.CACHE -> Icons.Rounded.Download // Icons.Outlined.Download 太 sharp 了
@@ -1194,6 +1197,7 @@ private fun getName(tab: SettingsTab): String {
         SettingsTab.PLAYER -> stringResource(Lang.settings_tab_player)
         SettingsTab.MEDIA_SOURCE -> stringResource(Lang.settings_tab_media_source)
         SettingsTab.MEDIA_SELECTOR -> stringResource(Lang.settings_tab_media_selector)
+        SettingsTab.SUBSCRIPTION -> stringResource(Lang.settings_tab_subscription)
         SettingsTab.PROXY -> stringResource(Lang.settings_tab_proxy)
         SettingsTab.BT -> stringResource(Lang.settings_tab_bt)
 //        SettingsTab.CACHE -> stringResource(Lang.settings_tab_cache)

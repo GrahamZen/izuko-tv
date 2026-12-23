@@ -59,14 +59,15 @@ expect fun encodeQrCode(content: String): QrCodeMatrix?
  * 深色, 就是常规极性. 宿主要保证底色与 [foreground] 有足够明暗对比 (默认配色在 M3 的 surface 系上都够).
  * 该平台编不出码时不画码 (见 [encodeQrCode]).
  *
- * 触屏 ([LocalTvTouchInputEnabled]) 上码是网址时可以点, 用这台设备打开 (本机打不开时 `ProvideOpenLinkFallback` 弹兜底);
+ * 触屏 ([LocalTvTouchInputEnabled]) 上码可以点: 给了 [onTap] 做它, 否则码是网址时用这台设备打开 (本机打不开时 `ProvideOpenLinkFallback` 弹兜底);
  * 该平台编不出码时 (iOS) 换成一颗「打开链接」按钮. 电视上码只给手机扫.
  *
  * @param modifier 码本体的尺寸 (不含留白), 用 `size(...)` 给.
  * @param quietZone 四周留白 (透明, 只占位): 扫码器要靠它定位, 规范要求至少 4 个模块宽. 一个 36 字符的
  *   http 地址是 29 模块, 码 240dp 时一模块 ≈ 8dp, 默认 32dp 正好; 码画得更小时按比例给.
  * @param background 非 Unspecified 时在留白范围内铺这个底色 (圆角卡), 给宿主底色对比不够的场合用.
- * @param openOnTap 触屏上点码打开网址. 码不是给浏览器的 (如网盘登录码要网盘 App 扫)、或者本来就是打不开时的兜底码, 传 false.
+ * @param openOnTap 触屏上点码打开网址. 本来就是打不开时的兜底码传 false.
+ * @param onTap 触屏上点码做的事, 给了就不按网址打开 (如网盘登录码: 内容是网页地址, 但要唤起网盘 App 确认, 浏览器打开登不上).
  */
 @Composable
 fun QrCodeImage(
@@ -76,19 +77,26 @@ fun QrCodeImage(
     foreground: Color = MaterialTheme.colorScheme.primary,
     background: Color = Color.Unspecified,
     openOnTap: Boolean = true,
+    onTap: (() -> Unit)? = null,
 ) {
     val matrix = remember(content) { encodeQrCode(content) }
     val uriHandler = LocalUriHandler.current
-    val openable = openOnTap && LocalTvTouchInputEnabled.current && isWebLink(content)
+    val touch = LocalTvTouchInputEnabled.current
+    val tap: (() -> Unit)? = when {
+        !touch -> null
+        onTap != null -> onTap
+        openOnTap && isWebLink(content) -> { { uriHandler.openUri(content) } }
+        else -> null
+    }
     if (matrix == null) {
-        if (openable) {
-            AniFocusActionButton(onClick = { uriHandler.openUri(content) }) { Text(stringResource(Lang.foundation_qr_open_link)) }
+        if (tap != null) {
+            AniFocusActionButton(onClick = tap) { Text(stringResource(Lang.foundation_qr_open_link)) }
         }
         return
     }
     Box(
         Modifier
-            .then(if (openable) Modifier.clip(QR_SHAPE).clickable { uriHandler.openUri(content) } else Modifier)
+            .then(if (tap != null) Modifier.clip(QR_SHAPE).clickable(onClick = tap) else Modifier)
             .then(if (background.isSpecified) Modifier.background(background, QR_SHAPE) else Modifier)
             .padding(quietZone),
     ) {

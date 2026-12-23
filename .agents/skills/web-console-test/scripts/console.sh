@@ -24,7 +24,7 @@ cmd_url() {
   line=$(adb -s "$SERIAL" logcat -d -v brief 2>/dev/null | grep -E "\( *$pid\).*Remote control reachable at" | tail -1 || true)
   if [ -z "$line" ]; then
     # logcat rotated: the package's own app.log (debuggable builds only), whose last line belongs to the running process
-    line=$(adb -s "$SERIAL" exec-out run-as "$pkg" cat files/logs/app.log 2>/dev/null | grep "Remote control reachable at" | tail -1 || true)
+    line=$(adb -s "$SERIAL" exec-out run-as "$pkg" cat files/logs/app.log 2>/dev/null | grep -a "Remote control reachable at" | tail -1 || true)
   fi
   [ -n "$line" ] || die "pid $pid has not logged its console address (restart the app, or open the console page once)"
   echo "$line" | grep -oE "http://[^ ]+/" > "$URL_FILE"
@@ -146,7 +146,7 @@ items = d.get("debug")
 if items is None:
     print("no debug group: not a debug build"); sys.exit()
 if not items:
-    print("debug group is empty: declare switches in DevSwitches (app-platform) or register settings in RemoteSettingsCatalog.debugItems")
+    print("debug group is empty: declare switches in DevSwitches (app-platform) or register settings in RemoteDebugSettings.items")
 for g in items:
     kind = g.get("editor")
     if kind == "number" and "min" in g:

@@ -43,6 +43,8 @@ internal class TvPlayerShot(
     val danmaku: Bitmap?,
     /** 截图时的播放位置 (毫秒). */
     val positionMillis: Long,
+    /** 主线程上取各层各用了多久, 写日志用, 如「frame 120ms, subtitles 4ms, danmaku 85ms」. */
+    val timings: String,
 )
 
 /**
@@ -60,14 +62,22 @@ internal object TvPlayerScreenshots {
      */
     suspend fun capture(): TvPlayerShot? = withContext(Dispatchers.Main.immediate) {
         val player = player ?: return@withContext null
+        val started = System.nanoTime()
         val frame = player.captureAndroidVideoFrame() ?: return@withContext null
+        val frameDone = System.nanoTime()
         val width = frame.bitmap.width
         val height = frame.bitmap.height
+        val subtitles = runCatching { player.captureAndroidSubtitles(frame.rectInWindow, width, height) }.getOrNull()
+        val subtitlesDone = System.nanoTime()
+        val danmakuLayer = danmaku?.let { runCatching { it.capture(frame.rectInWindow, width, height) }.getOrNull() }
+        val danmakuDone = System.nanoTime()
         TvPlayerShot(
             frame = frame.bitmap,
-            subtitles = runCatching { player.captureAndroidSubtitles(frame.rectInWindow, width, height) }.getOrNull(),
-            danmaku = danmaku?.let { runCatching { it.capture(frame.rectInWindow, width, height) }.getOrNull() },
+            subtitles = subtitles,
+            danmaku = danmakuLayer,
             positionMillis = player.currentPositionMillis.value,
+            timings = "frame ${(frameDone - started) / 1_000_000}ms, subtitles ${(subtitlesDone - frameDone) / 1_000_000}ms, " +
+                    "danmaku ${(danmakuDone - subtitlesDone) / 1_000_000}ms",
         )
     }
 

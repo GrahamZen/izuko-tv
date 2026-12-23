@@ -14,6 +14,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.os.Build
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -22,6 +23,7 @@ import android.view.animation.Interpolator
 import android.view.animation.LinearInterpolator
 import android.widget.EdgeEffect
 import androidx.recyclerview.widget.RecyclerView
+import me.him188.ani.app.ui.foundation.tv.TvRowStops
 import me.him188.ani.app.ui.foundation.tv.TvTouchScrollPhysics
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -33,8 +35,10 @@ import kotlin.math.sign
  *   停稳后的逻辑都不用改.
  * - 拉过头: 橡皮筋, 内容跟着手指挪一截, 往回拖先收这一截; 松手照速度弹回 (朝里甩得够快时越过边界接着甩内容).
  * - 甩到头: 到头那一帧停下, 带着那一刻的速度冲出去一点再弹回.
- * - 起点那头可以有一档停靠位 (探索页拉出大图, 见 [install] 的 startDetent): 拉开后停在那里, 往回拖先收回.
- * - 横排列表锁方向: 一下手势横着的多就整个归这一行 (拉到头也不交给外面竖着滚的列表), 竖着的多才交出去.
+ * - 起点那头可以有一档停靠位 (探索页拉出大图, 见 [install] 的 startDetent): 过了它还拉得动 (橡皮筋), 松手落在它上面停住, 往回拖先收回.
+ * - 横排卡片行 (见 [install] 的 stops) 不照减速滑: 松手按手速落到一张卡的左缘贴着行首的位置 ([TvTouchScrollPhysics.rowLanding]).
+ * - 横排列表锁方向: 行停着时一下手势横着的多就整个归这一行 (拉到头也不交给外面竖着滚的列表), 竖着的多才交出去; 行还在动 (落位、甩、弹) 时
+ *   按下去整个手势都归这一行.
  *
  * 只在 [enabled] 时起作用 (TV 根部按平板模式给). 电视上没有手指拖动与甩动, 这几条路本来也走不到, 另外关着时一律交回系统默认.
  * 回弹默认画在动画矩阵上 (View.setAnimationMatrix, 安卓 10 起): 列表自己的位移被页面拿去做 hero 上移、换页滑动, 叠在上面互不干扰; 更老的系统只换减速、
@@ -49,18 +53,20 @@ object TvNativeTouchScroll {
      * 给 [list] 装上 (建列表时调一次, 放在列表自己设完 overScrollMode 之后): 平板模式下把拉过头打开 —— 有的列表为了不要安卓的拉伸效果关掉了它,
      * 关着的话系统根本不报拉过头.
      *
-     * @param startDetent 起点那头的停靠位 (px, 内容挪的量; 0 = 没有, 每次用时现取): 停靠位以内跟手, 松手按落点预估吸到停靠位 (停在那里) 或回 0,
+     * @param startDetent 起点那头的停靠位 (px, 内容挪的量; 0 = 没有, 每次用时现取): 停靠位以内跟手、过了照橡皮筋, 松手按落点预估吸到停靠位 (停在那里) 或回 0,
      * 停在那里时往回拖先收回它 (见 [TvTouchScrollPhysics.detentSettle]).
      * @param place 给了就由调用方按拉过头的量 (px, 橡皮筋之后; 起点那头拉开为正, 回到 0 也报) 挪列表与跟着动的东西 (真挪, 点击与框的位置跟着走;
      * 停在停靠位上要这样). 没给时画在列表的动画矩阵上 (只是画面, 安卓 10 起).
+     * @param stops 横排卡片行此刻的停位 (每次松手时现取; null = 还没排出来): 给了就松手落位, 不照减速滑.
      */
     internal fun install(
         list: RecyclerView,
         startDetent: (() -> Float)? = null,
+        stops: (() -> TvRowStops?)? = null,
         place: ((Float) -> Unit)? = null,
     ): TvNativeTouchScrollHandle {
         if (enabled) list.overScrollMode = View.OVER_SCROLL_ALWAYS
-        val physics = ListPhysics(list, startDetent, place)
+        val physics = ListPhysics(list, startDetent, stops, place)
         list.onFlingListener = physics
         list.edgeEffectFactory = physics.edges
         list.addOnScrollListener(physics.watcher)
@@ -76,12 +82,21 @@ internal interface TvNativeTouchScrollHandle {
 
     /** 起点那头拉开着 (停在停靠位或半路) 就弹回 0. */
     fun collapseStart()
+
+    /** 当场停到起点那头的停靠位上, 不弹 (返回本页时恢复大图状态); 此刻没有停靠位就不动. */
+    fun restOnStartDetent()
+
+    /**
+     * 横排卡片行 (装时给了 stops) 停着、停在两个停位之间时从静止落到最近的停位; 手指按着时等抬起再落. 等这一下事件 / 滚动回调派发完再看.
+     */
+    fun landBetweenStops()
 }
 
-/** 一个列表上的甩动与拉过头; [startDetent] / [place] 见 [TvNativeTouchScroll.install]. */
+/** 一个列表上的甩动与拉过头; [startDetent] / [stops] / [place] 见 [TvNativeTouchScroll.install]. */
 private class ListPhysics(
     private val list: RecyclerView,
     private val startDetent: (() -> Float)?,
+    private val stops: (() -> TvRowStops?)?,
     private val place: ((Float) -> Unit)?,
 ) : RecyclerView.OnFlingListener(), TvNativeTouchScrollHandle {
     /** 横着滚的列表. 多列的 VerticalGridView 横向也报能滚 (leanback), 能竖着滚的一律按竖向算. */
@@ -108,6 +123,12 @@ private class ListPhysics(
     override val restingOnStartDetent: Boolean get() = edges.restingOnStartDetent
 
     override fun collapseStart() = edges.collapseStart()
+
+    override fun restOnStartDetent() = edges.restOnStartDetent()
+
+    override fun landBetweenStops() {
+        if (stops != null) list.post(landFromRest)
+    }
 
     /**
      * 一下甩动. 平滑滚动 (OverScroller 的 startScroll) 每帧滚到「时长内的比例 × 总距离」, 时间取动画时钟 —— 这里按同样的算法得出它这一帧要滚到哪
@@ -155,8 +176,29 @@ private class ListPhysics(
             list.stopScroll()
             return true
         }
-        // 不够快不甩, 当场停 (返回 true 免得系统照它的曲线甩)
-        if (!startFling(v)) list.stopScroll()
+        // 横排卡片行落位 (落点预估出了两头才照常甩); 不够快不甩, 当场停 (返回 true 免得系统照它的曲线甩)
+        if (!land(v) && !startFling(v)) list.stopScroll()
+        return true
+    }
+
+    /**
+     * 横排卡片行 ([stops]) 以 [velocity] (px/s, 列表滚动方向为正; 松手太慢系统不报甩动时为 0) 落位: 平滑滚动按落位曲线
+     * ([TvTouchScrollPhysics.rowLandingSpec]) 滚到停位. 不是横排卡片行、还没排出来、落点预估出了两头 (照常甩) 时返回 false.
+     */
+    private fun land(velocity: Float): Boolean {
+        val stops = stops?.invoke() ?: return false
+        val distance = TvTouchScrollPhysics.rowLanding(velocity, stops, minFlingVelocity) ?: return false
+        val px = distance.roundToInt()
+        if (px == 0) {
+            list.stopScroll()
+            return true
+        }
+        val spec = TvTouchScrollPhysics.rowLandingSpec
+        val nanos = spec.getDurationNanos(0f, px.toFloat(), velocity)
+        val interpolator = Interpolator { u ->
+            if (u >= 1f) 1f else spec.getValueFromNanos((u * nanos).toLong(), 0f, px.toFloat(), velocity) / px
+        }
+        list.smoothScrollBy(if (horizontal) px else 0, if (horizontal) 0 else px, interpolator, (nanos / 1_000_000L).toInt().coerceAtLeast(1))
         return true
     }
 
@@ -188,7 +230,19 @@ private class ListPhysics(
         edges.bounce(f.velocityAt(millis), unconsumed)
     }
 
+    /** 上一次自己滚 (落位、甩) 停下的时刻 (SystemClock.uptimeMillis; 走完或被停住都算), 见 [movingAt]. */
+    private var settledAtMillis = Long.MIN_VALUE
+
+    /**
+     * 按下 (事件时刻 [eventMillis]) 时列表还在动: 在自己滚、在弹, 或者是这一下按下才停住的 (列表的 onInterceptTouchEvent 先停住再交给
+     * 这里, 见 stopScrollOnTouchDown).
+     */
+    private fun movingAt(eventMillis: Long): Boolean =
+        list.scrollState == RecyclerView.SCROLL_STATE_SETTLING || settledAtMillis >= eventMillis || edges.animating
+
     val watcher = object : RecyclerView.OnScrollListener() {
+        private var state = RecyclerView.SCROLL_STATE_IDLE
+
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
             val f = fling ?: return
             f.travelled += if (horizontal) dx else dy
@@ -200,6 +254,8 @@ private class ListPhysics(
          * 到头那一帧正好一点都没滚 (上一帧刚好停在边上) 时没有 onScrolled, 与手指按下接住分不清: 等这一下触摸事件派发完再看有没有按下.
          */
         override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (state == RecyclerView.SCROLL_STATE_SETTLING && newState != RecyclerView.SCROLL_STATE_SETTLING) settledAtMillis = SystemClock.uptimeMillis()
+            state = newState
             if (newState == RecyclerView.SCROLL_STATE_SETTLING) return
             val f = fling ?: return
             fling = null
@@ -220,9 +276,11 @@ private class ListPhysics(
     }
 
     /**
-     * 横排列表的方向锁 (横排卡片行在竖着滚的页面里): 按下时先不让外面的列表接手势; 手指挪过触摸阈值时竖着的多就放给外面, 横着的多就一直归这一行,
-     * 拉到头 (橡皮筋) 也不放. 不锁的话 RecyclerView 要真滚动了才拦外面, 行首往右、行尾往左拉时滚不动, 手指带一点竖向外面的列表就把手势抢走,
-     * 整页被拉动、这一行不动.
+     * 横排列表的方向锁 (横排卡片行在竖着滚的页面里). 按下时行还在动 ([movingAt]: 落位、甩、弹) —— 这一下整个归这一行, 当场拦住外面
+     * (同系统列表的「按住接住」; 行停得快, 见 [land]). 行停着: 手指挪过触摸阈值时横着的多 (含相等) 这一下就整个归这一行, 拉到头 (橡皮筋)
+     * 也不放; 竖着的多什么都不做, 外面竖着滚的页面照它自己的阈值接走. 不锁的话 RecyclerView 要真滚动了才拦外面, 行首往右、行尾往左拉时滚不动,
+     * 手指带一点竖向外面就把手势抢走. 只拦不放 (不先拦再放): 外面是 Compose (AndroidView) 时, 拦着的途中放开的那一下整个手势被取消
+     * (PointerInteropFilter 把自己在 Initial 阶段吃掉的事件当成 Compose 抢走了), 竖着滑页面不动.
      */
     private var lockFrom: PointF? = null
 
@@ -231,11 +289,12 @@ private class ListPhysics(
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     touchDowns++
+                    fingerDown = true
+                    restLandedFrom = Float.NaN
                     passDownOnDetent = edges.restingOnStartDetent
                     lockFrom = null
                     if (TvNativeTouchScroll.enabled && horizontal) {
-                        lockFrom = PointF(e.rawX, e.rawY)
-                        list.parent?.requestDisallowInterceptTouchEvent(true)
+                        if (movingAt(e.eventTime)) list.parent?.requestDisallowInterceptTouchEvent(true) else lockFrom = PointF(e.rawX, e.rawY)
                     }
                 }
 
@@ -244,10 +303,35 @@ private class ListPhysics(
                     lockFrom?.let { from -> decideAxis(from, e) }
                 }
 
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    fingerDown = false
+                    passDownOnDetent = false
+                    // 松手太慢系统不报甩动、按住接住了还在落位的行、手势被外面接走: 停在两个停位之间
+                    landBetweenStops()
+                }
+
                 else -> passDownOnDetent = false
             }
             return false
         }
+    }
+
+    /** 手指按在列表上 (按下到抬起 / 取消). */
+    private var fingerDown = false
+
+    /** 上一次从静止落位时的位置 (停位的 [TvRowStops.min], 即离第一张贴着停靠线多远); 手指按下就清掉. */
+    private var restLandedFrom = Float.NaN
+
+    /**
+     * 见 [landBetweenStops]: 推迟到这一下派发完 —— 系统处理抬起时才报甩动 (那时就落位了)、松开拉过头. 上一次就是从这里落的 (落位没走动:
+     * 算出来的尽头比列表实际滚得到的远一点) 不再落, 免得每停一次又滚一次.
+     */
+    private val landFromRest = Runnable {
+        if (!TvNativeTouchScroll.enabled || fingerDown || list.scrollState != RecyclerView.SCROLL_STATE_IDLE || edges.animating) return@Runnable
+        val at = stops?.invoke()?.min ?: return@Runnable
+        if (at == restLandedFrom) return@Runnable
+        restLandedFrom = at
+        land(0f)
     }
 
     /** 手指从 [from] 挪过触摸阈值时定这一下归谁 (见 [lockFrom]). */
@@ -256,7 +340,7 @@ private class ListPhysics(
         val dy = abs(e.rawY - from.y)
         if (maxOf(dx, dy) <= ViewConfiguration.get(list.context).scaledTouchSlop) return
         lockFrom = null
-        if (dy > dx) list.parent?.requestDisallowInterceptTouchEvent(false)
+        if (dx >= dy) list.parent?.requestDisallowInterceptTouchEvent(true)
     }
 
     val edges = Edges()
@@ -264,7 +348,7 @@ private class ListPhysics(
     /**
      * 拉过头 (橡皮筋) 与弹回. RecyclerView 按四个方向各要一个 EdgeEffect, 这里给的都画不出东西 (不要安卓的拉伸 / 光晕), 只记手指拉过头多少,
      * 内容按它挪 ([place]). [pull] = 手指拉过头多少 (未经橡皮筋): 起点那头 (左 / 上) 为正、终点那头为负. 弹簧推的是它.
-     * 起点那头有停靠位 ([startDetentPx]) 时停靠位以内跟手、拉到停靠位就到底 ([TvTouchScrollPhysics.detentOffset]), 松手按落点预估吸到停靠位或回 0.
+     * 起点那头有停靠位 ([startDetentPx]) 时停靠位以内跟手、过了停靠位照橡皮筋 ([TvTouchScrollPhysics.detentOffset]), 松手按落点预估吸到停靠位或回 0.
      */
     inner class Edges : RecyclerView.EdgeEffectFactory() {
         private var pull = 0f
@@ -288,7 +372,8 @@ private class ListPhysics(
 
         /**
          * 起点那头这一下拉开时定下的停靠位 (px): 从 0 拉开的那一刻取 [startDetentPx], 回到 0 之前不变 —— 拉着的途中页面换了能不能停靠
-         * (如 hero 态退回轮播的那段过渡刚走完), 同一截拉开的量不会突然换一种算法 (内容当场跳一下).
+         * (如 hero 态退回轮播的那段过渡刚走完), 同一截拉开的量不会突然换一种算法 (内容当场跳一下). 甩到头冲出去的那下为 0, 手指接住它时重取
+         * (见 [latchStartDetent]).
          */
         private var latchedDetent = 0f
 
@@ -304,16 +389,29 @@ private class ListPhysics(
 
         /** 这一头的拉出量加 [deltaPx] (可为负, 最多推回到 0); 返回实际变了多少. 弹的途中被手指按住 (加 0) 就停在那里. */
         fun pullBy(sign: Float, deltaPx: Float): Float {
+            if (sign > 0f) latchStartDetent()
             val before = pulled(sign)
-            if (sign > 0f && pull <= 0f) latchedDetent = startDetentPx
-            // 起点那头有停靠位: 最多拉到停靠位 (拉到底了, 再拉不动)
-            val raw = (before + deltaPx).coerceAtLeast(0f)
-            val after = if (sign > 0f) TvTouchScrollPhysics.detentClamp(raw, latchedDetent) else raw
+            val after = (before + deltaPx).coerceAtLeast(0f)
             if (before == 0f && after == 0f) return 0f
             stopSpring()
             pull = after * sign
             place()
             return after - before
+        }
+
+        /**
+         * 手指拉起点那头时定停靠位 (见 [latchedDetent]): 从 0 拉开时取 [startDetentPx]; 手指接住正在弹的那一下时, 甩到头冲出去的那下没有停靠位,
+         * 接住后照拉开算 —— 页面能停靠就换成停靠位, 拉出量换成此刻看到的位置对应的量 (内容不跳), 拉过一半松手照样停在那里.
+         */
+        private fun latchStartDetent() {
+            val d = startDetentPx
+            when {
+                pull <= 0f -> latchedDetent = d
+                spring != null && latchedDetent == 0f && d > 0f -> {
+                    pull = TvTouchScrollPhysics.detentOverscroll(visible(), d, dimension)
+                    latchedDetent = d
+                }
+            }
         }
 
         /** 拉着松手, 速度小到系统不算甩: 从静止弹回 (起点那头有停靠位时按位置吸到停靠位或回 0). */
@@ -348,6 +446,16 @@ private class ListPhysics(
             if (pull == 0f) latchedDetent = 0f
             pull -= unconsumed
             springTo(0f, TvTouchScrollPhysics.BOUNCE_STIFFNESS, -scrollVelocity, handOff = false)
+        }
+
+        /** 当场停到起点那头的停靠位上 (见 [TvNativeTouchScrollHandle.restOnStartDetent]). */
+        fun restOnStartDetent() {
+            val d = startDetentPx
+            if (d <= 0f) return
+            stopSpring()
+            latchedDetent = d
+            pull = d
+            place()
         }
 
         /** 起点那头拉开着 (停在停靠位或半路) 就弹回 0. */

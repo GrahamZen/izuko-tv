@@ -42,7 +42,12 @@
 		<true/>
 	</dict>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchIcon</string>
+	</dict>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>armv7</string>
@@ -64,6 +69,12 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Izuko TV uses the camera to scan the QR code shown on another device, such as your TV, to import its settings.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Izuko TV saves an episode still to your photo library when you choose Save to Photos.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_izuko._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Izuko TV connects to devices on your local network, such as your TV, to import their settings.</string>
 	<key>CFBundleURLTypes</key>

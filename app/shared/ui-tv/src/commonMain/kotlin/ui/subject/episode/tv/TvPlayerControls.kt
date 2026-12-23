@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.diagnostics.TraceSection
+import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.TvZoomedImageOverlay
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
@@ -49,6 +50,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -211,6 +213,8 @@ import org.openani.mediamp.features.audioTracks
 import org.openani.mediamp.features.subtitleTracks
 import kotlin.math.roundToInt
 import kotlin.time.Duration
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.changeCollectionHere
 
 // ---- 布局调参 ----
 
@@ -1329,6 +1333,8 @@ internal fun TvPlayerProgressRow(
     /** 此刻能不能聚焦: 控制层休眠 (收起淡完、仍留在组合里) 时不能. 读在焦点属性里, 翻转不重组本行. */
     focusable: () -> Boolean,
     modifier: Modifier = Modifier,
+    /** 触屏上点进度条两端的时间 (见 TabletJumpToTimeDialog); null = 点了没反应. */
+    onTimeClick: (() -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -1343,10 +1349,13 @@ internal fun TvPlayerProgressRow(
         // 拖动时暂不暂停与遥控器同一个设置 (见 TvScrubPlayback); 松手后恢复按下前的状态由 tvProgressTouchSeek 自己做
         val pause = remember(vm, player) { { if (vm.videoScaffoldConfig.pauseVideoOnScrub) player.pause() } }
         val play = remember(player) { { player.play() } }
-        val onInteraction = remember(overlay) { { overlay.markInteraction() } }
+        // 控制层正在淡出时按上来的: 先把它叫回来. 不然淡完连同这一行被摘掉, 系统补的抬起让这一下按在落点上提交, 之后的拖动全丢
+        val onInteraction = remember(overlay) {
+            { if (overlay.layer == TvPlayerLayer.CONTROLS) overlay.markInteraction() else overlay.showControls(focusProgress = false) }
+        }
         Modifier
             .onPlaced { touchGeometry.row = it }
-            .tvProgressTouchSeek(touchGeometry, progressSliderState, isPlaying, pause, play, onInteraction)
+            .tvProgressTouchSeek(touchGeometry, progressSliderState, isPlaying, pause, play, onInteraction, onTimeClick)
             .padding(vertical = TV_PROGRESS_TOUCH_PAD_V)
     }
     Row(
@@ -1856,13 +1865,16 @@ private fun TvPlayerCollectionButton(
         val rewatch = rememberTvSubjectRewatch(vm.subjectId)
         val scope = rememberCoroutineScope()
         val toaster = LocalToaster.current
+        val hereFlow = LocalTvSubscribeFlow.current
         EditCollectionTypeDropDown(
             currentType = presentation.selfCollectionType.takeUnless { rewatch.rewatching },
             expanded = dropdownExpanded,
             onDismissRequest = { dropdownExpanded = false },
             onClick = {
-                scope.launch { state.setSelfCollectionType(it.type)?.let(toaster::showLoadError) }
+                scope.launch { hereFlow.changeCollectionHere(vm.subjectId, "", toaster) { state.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
             },
+            // 第一项「订阅 / 取消订阅」, 同长按海报与详情页的收藏菜单 (番名订阅时从本地条目读)
+            leadingItems = { TvSubscribeMenuItem(vm.subjectId, null, onDismissRequest = { dropdownExpanded = false }) },
             trailingItems = {
                 TvRewatchMenuItem(rewatch, presentation.selfCollectionType, onDismissRequest = { dropdownExpanded = false })
             },
@@ -2058,13 +2070,23 @@ private fun Modifier.tvProgressTouchSeek(
     pause: () -> Unit,
     play: () -> Unit,
     onInteraction: () -> Unit,
-): Modifier = pointerInput(geometry, state, isPlaying, pause, play, onInteraction) {
+    onTimeClick: (() -> Unit)?,
+): Modifier = pointerInput(geometry, state, isPlaying, pause, play, onInteraction, onTimeClick) {
     val slack = TV_PROGRESS_TOUCH_SLACK_H.toPx()
     awaitEachGesture {
         val down = awaitFirstDown()
         val (left, width) = geometry.span() ?: return@awaitEachGesture
-        // 两端的时间文字不算: 点在时间上跳到片头/片尾太意外
-        if (down.position.x < left - slack || down.position.x > left + width + slack) return@awaitEachGesture
+        // 两端的时间文字不算: 点在时间上跳到片头/片尾太意外. 点一下 (按下没拖开) 交给 onTimeClick
+        if (down.position.x < left - slack || down.position.x > left + width + slack) {
+            if (onTimeClick != null && state.totalDurationMillis > 0L) {
+                waitForUpOrCancellation()?.let {
+                    it.consume()
+                    onInteraction()
+                    onTimeClick()
+                }
+            }
+            return@awaitEachGesture
+        }
         if (state.totalDurationMillis <= 0L) return@awaitEachGesture // 时长未知 (刚起播/直播)
         fun ratioAt(x: Float) = ((x - left) / width).coerceIn(0f, 1f)
 

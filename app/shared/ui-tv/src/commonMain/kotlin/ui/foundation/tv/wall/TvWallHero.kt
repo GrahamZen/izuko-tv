@@ -328,6 +328,17 @@ internal fun TvWallBlurBackdrop(
 
 @Composable
 private fun TvWallBlurImage(url: String, size: IntSize, spec: TvBackdropBlurSpec, maskColor: Color, textColor: Color) {
+    val shown = rememberTvWallBlurred(url, size, spec) ?: return
+    val maskAlpha = remember(shown, maskColor, textColor) { shown.maskAlpha(maskColor, textColor) }
+    TvWallBlurredImage(shown, mask = if (maskAlpha > 0f) maskColor.copy(alpha = maskAlpha) else null)
+}
+
+/**
+ * [url] 按 [spec] 解好的模糊小图 (同原生的模糊层与详情页同一个缓存键), 铺在 [size] 这么大的一块上; 解好前 null, 换了程度先留着旧图.
+ * 平板模式解好的交给详情页、播放页接着铺 (从 hero / 轮播点进去底接得上, 见 tvRememberTouchBlurredBackdrop).
+ */
+@Composable
+internal fun rememberTvWallBlurred(url: String, size: IntSize, spec: TvBackdropBlurSpec): TvWallBlurred? {
     val sketch = LocalSketch.current
     val context = LocalPlatformContext.current
     val touch = LocalTvTouchInputEnabled.current
@@ -337,25 +348,27 @@ private fun TvWallBlurImage(url: String, size: IntSize, spec: TvBackdropBlurSpec
         if (image?.spec == spec) return@LaunchedEffect
         val fetched = tvFetchBlurredBackdrop(sketch, context, url, size.width, size.height, spec) ?: return@LaunchedEffect
         image = TvWallBlurred(fetched.bitmap, spec, fetched.worstForLightText, fetched.worstForDarkText)
-        // 平板模式: 解好的模糊底给详情页、播放页接着铺 (从 hero 点进去底接得上)
         if (touch) tvRememberTouchBlurredBackdrop(url, spec, windowSize, fetched)
     }
-    val shown = image ?: return
-    val maskAlpha = remember(shown, maskColor, textColor) { shown.maskAlpha(maskColor, textColor) }
+    return image
+}
+
+/** 一张解好的模糊小图拉伸铺满; [mask] 压暗画在同一次绘制里 (只盖有图处), 不另开一层. */
+@Composable
+internal fun TvWallBlurredImage(image: TvWallBlurred, modifier: Modifier = Modifier, mask: Color? = null) {
     Image(
-        shown.bitmap,
+        image.bitmap,
         contentDescription = null,
-        Modifier.fillMaxSize(),
+        modifier.fillMaxSize(),
         contentScale = ContentScale.Crop,
-        // 压暗画在同一次绘制里 (只盖有图处), 不另开一层
-        colorFilter = if (maskAlpha > 0f) ColorFilter.tint(maskColor.copy(alpha = maskAlpha), BlendMode.SrcAtop) else null,
+        colorFilter = mask?.let { ColorFilter.tint(it, BlendMode.SrcAtop) },
         // 模糊后的图没有细节, 双线性放大就看不出是小图
         filterQuality = FilterQuality.Low,
     )
 }
 
 /** 解好的模糊小图与量好的亮度 (同详情页的模糊底). */
-private class TvWallBlurred(
+internal class TvWallBlurred(
     val bitmap: ImageBitmap,
     val spec: TvBackdropBlurSpec,
     private val worstForLightText: Float,

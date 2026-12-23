@@ -29,6 +29,12 @@ interface TorrentManagerSession<Handle : TorrentHandle, AddInfo : TorrentAddInfo
     fun resume()
 
     fun applyConfig(config: TorrentDownloaderConfig)
+
+    /**
+     * 重新打开监听与对外连接的套接字、重新做端口映射, 见 anitorrent 的 `session_t::reopen_network_sockets`.
+     * 原生库没有这个函数时返回 false.
+     */
+    fun reopenNetworkSockets(): Boolean = false
 }
 
 /**
@@ -71,7 +77,16 @@ interface TorrentHandle {
      * [discardFile] 对文件 [index] 还有没有东西可丢: libtorrent 还有完全落在这个文件里的分块, 或者那一段还占着磁盘.
      */
     fun hasDiscardableData(index: Int): Boolean = false
+
+    /**
+     * 网络恢复后重新连 peer, 见 anitorrent 的 `torrent_handle_t::reconnect_peers`: 断网期间连不上而被记了失败的 peer 重新可连,
+     * 立刻向 tracker、DHT 与本地发现要 peer. 连着的不断开. 原生库没有这个函数时返回 false.
+     */
+    fun reconnectPeers(): Boolean = false
 }
+
+/** 句柄已经释放 ([TorrentManagerSession.releaseHandle]) 以后还要读它的文件信息 ([TorrentHandle.reloadFile]) */
+class TorrentHandleReleasedException(id: HandleId) : IllegalStateException("Torrent handle $id has been released")
 
 
 interface TorrentAddInfo {

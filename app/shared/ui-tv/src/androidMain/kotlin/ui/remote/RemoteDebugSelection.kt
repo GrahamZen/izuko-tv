@@ -31,7 +31,7 @@ import org.koin.mp.KoinPlatform
 /**
  * 调试: 用选源服务 ([SourceSelectionService]) 看播放器当前这一集的结果分成哪些版本, 对照选源面板. 只有 debug 包能用.
  *
- * `GET api/debug/selection/versions[?prefs=default]`: 版本 (名字、类别、偏好内外、排除原因、分辨率、字幕、每集大小、合集、出到第几集、
+ * `GET api/debug/selection/versions[?prefs=default]`: 版本 (名字、类别、偏好内外、偏好内的在偏好里的档 (`rank`: 分辨率.字幕语言.字幕组)、排除原因、分辨率、字幕、每集大小、合集、出到第几集、
  * 搜到几次、最好的那条), 只按偏好挑的版本 (`preferred`), 挑不出就兜底的那一条 (`best`). 偏好默认是播放的那套
  * (这部作品记的叠在默认偏好上); `prefs=default` 时只用默认偏好, 看不带这部作品手选记录时挑什么.
  */
@@ -78,6 +78,7 @@ internal object RemoteDebugSelection {
         put("name", version.name)
         put("category", version.category.name)
         put("standing", version.standing.name)
+        version.preferenceRank?.let { put("rank", "${it.resolution}.${it.language}.${it.alliance}") }
         version.excludedBy?.let { put("excludedBy", it::class.simpleName) }
         put("kindListed", version.kindListed)
         put("source", version.mediaSourceId)

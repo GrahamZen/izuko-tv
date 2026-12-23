@@ -58,6 +58,10 @@ internal val FAIL_SCRIPT = """
   function el(id) { return document.getElementById(id); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function clock(ms) { var d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  // 出错前后播放器与画面的经过, 一行一件, 带毫秒, 新的在上面
+  function eventLines(e) {
+    return (e.events || []).map(function (x) { return clock(x.time) + '.' + ('00' + x.time % 1000).slice(-3) + ' ' + x.text; });
+  }
   function build() {
     sheet = document.createElement('div');
     sheet.id = 'fail-sheet';
@@ -81,9 +85,10 @@ internal val FAIL_SCRIPT = """
       (e.title ? '<div class="fail-title">' + window.esc(e.title) + '</div>' : '') +
       (e.network ? '<div class="fail-root">' + T('电视连不上资源服务器（域名解析失败、连接失败或超时）。换个数据源，或检查电视的网络与 DNS 设置。') + '</div>' : '') +
       (root ? '<div class="fail-root">' + window.esc(root) + '</div>' : '') +
-      (causes.length > 1 || e.stack
+      (causes.length > 1 || e.stack || (e.events || []).length
         ? '<details><summary>' + T('详细信息') + '</summary>' +
           (causes.length > 1 ? '<ol class="fail-chain">' + causes.map(function (c) { return '<li>' + window.esc(c) + '</li>'; }).join('') + '</ol>' : '') +
+          ((e.events || []).length ? '<pre class="fail-stack">' + window.esc(eventLines(e).join(NL)) + '</pre>' : '') +
           (e.stack ? '<pre class="fail-stack">' + window.esc(e.stack) + '</pre>' : '') + '</details>'
         : '') +
       '</div>';
@@ -102,7 +107,7 @@ internal val FAIL_SCRIPT = """
   }
   function entryText(e) {
     return ['[' + clock(e.time) + '] ' + e.reason + ' · ' + [e.stage, e.source, e.host].filter(function (x) { return x; }).join(' · '),
-      e.title || ''].concat(e.causes || []).concat(e.stack ? ['', e.stack] : []).join(NL);
+      e.title || ''].concat(e.causes || []).concat((e.events || []).length ? [''].concat(eventLines(e)) : []).concat(e.stack ? ['', e.stack] : []).join(NL);
   }
   function reportText() {
     var parts = [T('播放失败报告') + (subjectTitle ? ' · ' + subjectTitle : '')].concat((data ? data.entries : []).map(entryText));

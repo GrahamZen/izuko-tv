@@ -24,11 +24,15 @@ import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.topic.EpisodeRange
 import me.him188.ani.datasources.api.topic.SubtitleLanguage
+import kotlinx.serialization.Serializable
 import kotlin.reflect.KClass
 
 /** 一个版本对这套偏好的结果 */
 enum class VersionStanding {
-    /** 满足偏好: 只按偏好挑也挑得出它里面的一条 (类别在「数据源类型的先后」里 ([Version.kindListed]), 分辨率、字幕语言对得上) */
+    /**
+     * 满足偏好: 只按偏好挑也挑得出它里面的一条 (类别在「数据源类型的先后」里 ([Version.kindListed]), 分辨率、字幕语言对得上;
+     * 这部作品播放时记下的字幕组、分辨率、字幕语言、数据源都对得上, 同播放时自动选源的偏好内候选)
+     */
     PREFERRED,
 
     /** 没被排除, 但不满足偏好: 类别不在「数据源类型的先后」里 ([Version.kindListed] 为 false), 或类别在而别的对不上 */
@@ -36,6 +40,19 @@ enum class VersionStanding {
 
     /** 这一集在这条线索上的资源都被选源器排除了 */
     EXCLUDED,
+}
+
+/** 不满足偏好的版本 ([VersionStanding.NOT_PREFERRED]) 差在哪 (见 [Version.mismatches]); 订阅记下没有版本的原因时也存它 */
+@Serializable
+enum class VersionMismatch {
+    /** 类别不在「数据源类型的先后」里 */
+    KIND,
+
+    /** 分辨率不在偏好里 */
+    RESOLUTION,
+
+    /** 字幕语言不在偏好里 */
+    LANGUAGE,
 }
 
 /**
@@ -50,8 +67,19 @@ enum class VersionStanding {
  *   先后不限、不归类的源都算在里面
  * @property episodeSizeBytes 一集多大: 合集按集数摊; 不知道大小为 null
  * @property batch [best] 是合集 (一个种子里几集)
- * @property latestEpisode 结果里这条线索上出到的最大一集 (含别的集的资源); 认不出集号为 null
+ * @property latestEpisode 结果里这条线索上出到的最大一集 (含别的集的资源), 写季内集号的线索换成这部作品的集号 ([LineageNumbering]); 认不出集号为 null
  * @property occurrences 这一集在这条线索上搜到几条 (几个站收了同一个种子算几次)
+ * @property episodesCovered 结果里这条线索上有的不同正片集数 (含别的集的资源; 认不出集号的整季包当全有, 为 [Int.MAX_VALUE])
+ * @property coveredEpisodes 结果里这条线索上的资源写明了的正片集号 (含别的集的资源; 合集只算它写着的几集, 集号同 [latestEpisode] 换成这部作品的);
+ *   认不出集号的整季包不在里面 (看 [episodesCovered])
+ * @property preferenceRank 偏好内的版本 [best] 在这套偏好里排第几档; 偏好外、被排除的为 null
+ * @property behind 还没发这一集: 上一集有, 这一集在这条线索上还没有 (见 [SourceSelectionService.versions] 的 `previous`);
+ *   这时 [media]、[best]、[standing] 都照上一集
+ * @property mismatches 不满足偏好的版本 [best] 差在哪; 满足偏好的、被排除的为空
+ * @property releasedAt 结果里这条线索上各集最早的发布时刻 (只算单集的资源, 发布时刻不知道的不算; 集号同 [latestEpisode] 换成这部作品的):
+ *   订阅照它算这一路平常比播出晚多久 (见 rules.VersionRules.recentLagsOf)
+ * @property pinnable 能不能指定成整部的版本 (订阅设计 J1.4): 因「不是这部」「别的季」「开播前很早就发了」被排除的不能 (照 J1.4 核对永远取不到集),
+ *   列在「已排除」里写原因; 因偏好被排除的 (排除的字幕组、标题词、没字幕) 与没被排除的能
  */
 data class Version(
     val lineage: PlaybackLineage,
@@ -69,6 +97,24 @@ data class Version(
     val batch: Boolean,
     val latestEpisode: EpisodeSort?,
     val occurrences: Int,
+    val episodesCovered: Int = 0,
+    val preferenceRank: PreferenceRank? = null,
+    val behind: Boolean = false,
+    val mismatches: Set<VersionMismatch> = emptySet(),
+    val releasedAt: Map<EpisodeSort, Long> = emptyMap(),
+    val coveredEpisodes: Set<EpisodeSort> = emptySet(),
+    /** 这行实际合并进来的其它版本键。订阅列表照它认当前版本与上次使用，不影响选源或下载用的线索。 */
+    internal val mergedKeys: Set<String> = emptySet(),
+) {
+    val pinnable: Boolean get() = excludedBy !in NOT_THIS_WORK
+}
+
+/** 照作品、季核对就不是这一部这一季的排除原因: 这样被排除的版本不能指定 ([Version.pinnable]) */
+private val NOT_THIS_WORK: Set<MediaExclusionReason> = setOf(
+    MediaExclusionReason.SubjectNameMismatch,
+    MediaExclusionReason.FromSequelSeason,
+    MediaExclusionReason.FromSeriesSeason,
+    MediaExclusionReason.PublishedBeforeAiring,
 )
 
 /**
@@ -78,7 +124,6 @@ data class Version(
 private val EXCLUSION_CLOSENESS: List<KClass<out MediaExclusionReason>> = listOf(
     MediaExclusionReason.UnknownVolumeEpisodes::class,
     MediaExclusionReason.EpisodeMismatch::class,
-    MediaExclusionReason.SingleEpisodeForCompleteSubject::class,
     MediaExclusionReason.ExcludedAlliance::class,
     MediaExclusionReason.ExcludedTitle::class,
     MediaExclusionReason.MediaWithoutSubtitle::class,
@@ -104,8 +149,7 @@ val PlaybackLineage.category: SourceCategory
 
 /**
  * 版本给人看的名字: BT 是字幕组、分辨率与字幕语言 (「喵萌奶茶屋 1080P 简中」), 在线是数据源与线路 (「ANi (直链) · ANi」),
- * 网盘是文件认出的发布名, 后面补上分享在站点上的剧名 (没有时是分享里的路径) 或自己网盘里的文件夹路径 (见 [driveNameOf]).
- * [sourceName] 是数据源的名字, 不知道为 null.
+ * 网盘同 BT 的写法, 发布名从文件认 (「NoxiaAI 4K 简中」, 见 [driveNameOf]). [sourceName] 是数据源的名字, 不知道为 null.
  */
 internal fun versionNameOf(lineage: PlaybackLineage, best: Media, sourceName: String?): String = when (lineage) {
     is TorrentLineage -> listOf(
@@ -115,48 +159,22 @@ internal fun versionNameOf(lineage: PlaybackLineage, best: Media, sourceName: St
     ).filter { it.isNotBlank() }.joinToString(" ")
 
     is WebSourceLineage -> listOf(sourceName ?: lineage.subjectName, lineage.channel).filter { it.isNotBlank() }.joinToString(" · ")
-    is DriveShareLineage -> driveNameOf(best.originalTitle, lineage.share.siteTitle.ifBlank { lineage.share.path.joinToString("/") }, lineage.share.path.lastOrNull())
-    is DriveFolderLineage -> driveNameOf(best.originalTitle, lineage.folder.path.joinToString("/"), null)
+    // 认不出发布名时用所在文件夹的名字, 分享没有文件夹时用它在站点上的剧名
+    is DriveShareLineage -> driveVersionNameOf(best, lineage.share.path.lastOrNull().orEmpty().ifBlank { lineage.share.siteTitle }, sourceName)
+    is DriveFolderLineage -> driveVersionNameOf(best, lineage.folder.path.lastOrNull().orEmpty(), sourceName)
 }.ifBlank { sourceName.orEmpty() }.ifBlank { best.originalTitle }
 
-/**
- * 网盘版本的名字: 资源标题 [title] 里认出的发布名 (见 [driveReleaseNameOf]; 认不出时用所在文件夹的名字 [folder]) 在前,
- * 分享在站点上的剧名或文件夹路径 [place] 补在后面: 同一个分享里几个发布各成一个版本时名字分得开.
- */
-internal fun driveNameOf(title: String, place: String, folder: String?): String {
-    val release = driveReleaseNameOf(title).ifBlank { folder.orEmpty() }
-    return listOf(release, place).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-}
+private fun driveVersionNameOf(best: Media, fallback: String, sourceName: String?): String =
+    driveNameOf(best.originalTitle, fallback, best.properties.resolution, best.properties.subtitleLanguageIds, sourceName)
 
 /**
- * 网盘资源标题 (「分享在站点上的剧名 / 文件夹 / 文件名」, 自己网盘是「文件夹 / 文件名」) 里的发布名: 从文件名往前, 每一段开头方括号里的
- * (「[LoliHouse] 黑暗召唤师… - 05 [WebRip 1080p]」→「LoliHouse」). 不算发布名的: 方括号里只是集数、分辨率、季、月份的;
- * 方括号里是存放的地方的 (「[某某网盘]番名」); 方括号后面紧跟冒号的是栏目名 (分享标题「【标题】：孤独摇滚！ (2022) 1080P 全集」). 认不出为空.
+ * 一集多大: 合集按它含的集数摊; 没列集号的 (整季包) 按这部的正片集数 [mainEpisodes] 摊, 也不知道时不知道 (不当整包是一集, 免得算成大得出格).
+ * 不知道大小为 null.
  */
-internal fun driveReleaseNameOf(title: String): String {
-    for (part in title.split(" / ").asReversed()) {
-        val bracket = LEADING_BRACKET.find(part.trim()) ?: continue
-        if (bracket.groups[2] != null) continue
-        val name = bracket.groupValues[1].trim()
-        if (name.isNotEmpty() && !NOT_A_RELEASE.matches(name)) return TorrentReleaseGroup.label(name)
-    }
-    return ""
-}
-
-/** 开头的方括号, 第 2 组是紧跟着的冒号 (有冒号时是栏目名) */
-private val LEADING_BRACKET = Regex("""^[\[【]([^\]】]{1,40})[\]】]\s*([:：])?""")
-
-/** 开头方括号里不是发布名的: 集数、分辨率、季 (S01、第二季)、月份 (10月新番)、存放的地方 (以「网盘」「云盘」结尾的) */
-private val NOT_A_RELEASE = Regex("""(?i)\d+|\d{3,4}[pi]|[48]k|s\d+(e\d+)?|第.{1,3}[季期]|\d{1,2}月.*|.*(网盘|網盤|云盘|雲端硬碟)""")
-
-/** 一集多大: 合集按它含的集数摊 (认不出几集的按出到的最大集号摊); 不知道大小为 null */
-internal fun episodeSizeOf(media: Media, batch: Boolean): Long? {
+internal fun episodeSizeOf(media: Media, batch: Boolean, mainEpisodes: Int? = null): Long? {
     val size = media.properties.size.inBytes.takeIf { it > 0 } ?: return null
     if (!batch) return size
-    val range = media.episodeRange
-    val episodes = range?.knownSorts?.count()?.takeIf { it > 0 }
-        ?: range?.knownSorts?.maxOrNull()?.number?.toInt()
-        ?: 1
+    val episodes = media.episodeRange?.knownSorts?.count()?.takeIf { it > 0 } ?: mainEpisodes ?: return null
     return size / episodes.coerceAtLeast(1)
 }
 

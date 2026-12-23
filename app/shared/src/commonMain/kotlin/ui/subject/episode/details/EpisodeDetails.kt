@@ -232,7 +232,7 @@ fun EpisodeDetails(
      * 入口按钮 (onClickManualSelect / onClickSwitchSource) 打开容器前调用一次; 宿主在这里锁存模式.
      */
     onBeforeOpenMediaSelector: () -> Unit = {},
-    /** 选中一个数据源后是否顺手关掉选择器, 宿主按界面形态取值, 见 `hideSelectorOnSelectForCurrentUi`. */
+    /** 选中一个数据源后是否顺手关掉选择器, 宿主照设置 `VideoScaffoldConfig.hideSelectorOnSelect` 给. */
     hideSelectorOnSelect: Boolean = false,
     /** 选源面板打开 / 关闭, 见 `EpisodeViewModel.onMediaSelectorShown` 与 `onMediaSelectorHidden`. */
     onMediaSelectorShown: () -> Unit = {},

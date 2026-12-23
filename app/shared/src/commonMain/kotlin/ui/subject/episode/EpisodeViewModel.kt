@@ -91,7 +91,6 @@ import me.him188.ani.app.domain.comment.PostCommentUseCase
 import me.him188.ani.app.domain.danmaku.DanmakuRepository
 import me.him188.ani.app.domain.danmaku.SetDanmakuEnabledUseCase
 import me.him188.ani.app.domain.danmaku.rememberSourceSwitches
-import me.him188.ani.app.domain.episode.EpisodeCompletionContext.isKnownOnAir
 import me.him188.ani.app.domain.episode.EpisodeDanmakuLoader
 import me.him188.ani.app.domain.episode.EpisodeFetchSelectPlayState
 import me.him188.ani.app.domain.episode.EpisodeSession
@@ -103,6 +102,7 @@ import me.him188.ani.app.domain.episode.SubjectEpisodeInfoBundle
 import me.him188.ani.app.domain.episode.SubjectRecommendation
 import me.him188.ani.app.domain.episode.UnsafeEpisodeSessionApi
 import me.him188.ani.app.domain.episode.episodeIdFlow
+import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.episode.findNeighborEpisode
 import me.him188.ani.app.domain.episode.getCurrentEpisodeId
 import me.him188.ani.app.domain.episode.infoBundleFlow
@@ -133,6 +133,7 @@ import me.him188.ani.app.domain.mediasource.instance.GetMediaSourceInstancesUseC
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
 import me.him188.ani.app.domain.player.CacheProgressProvider
 import me.him188.ani.app.domain.player.extension.AnalyticsExtension
+import me.him188.ani.app.domain.player.extension.BareMagnetSwapExtension
 import me.him188.ani.app.domain.player.extension.CacheOnBtPlayExtension
 import me.him188.ani.app.domain.player.extension.EpisodeExitAnalyticsExtension
 import me.him188.ani.app.domain.player.extension.MarkAsWatchedExtension
@@ -162,6 +163,8 @@ import me.him188.ani.app.domain.player.extension.UserResumedSources
 import me.him188.ani.app.domain.settings.GetDanmakuRegexFilterListFlowUseCase
 import me.him188.ani.app.domain.together.TogetherPlayerExtension
 import me.him188.ani.app.domain.together.playbackAutomationSuppressed
+import me.him188.ani.app.domain.tvremote.TvRemoteHandoff
+import me.him188.ani.app.domain.tvremote.TvRemoteSession
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsUseCase
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.EpisodeNavigationGuardRegistry
@@ -385,7 +388,9 @@ open class EpisodeViewModel(
 
     private val tasker = SingleTaskExecutor(backgroundScope.coroutineContext)
 
-    val player: MediampPlayer = playerStateFactory
+    private val tvRemote = TvRemoteSession.open(koin, backgroundScope.coroutineContext, subjectId) // 手机遥控电视: 播放器接电视
+
+    val player: MediampPlayer = tvRemote?.player ?: playerStateFactory
         .create(context, backgroundScope.coroutineContext)
         .apply {
             if (!isMpv()) return@apply
@@ -436,7 +441,8 @@ open class EpisodeViewModel(
 
     /**
      * 此刻允许「回桌面自动进系统小窗」: 播放页或触屏小窗的小窗策略登记着 ([setAutoPictureInPictureArmed]). 这时应用退到后台不该按暂停:
-     * 小窗或后台续播交给系统 (iOS 进小窗时也会先报退到后台), 见 `RetainedPlaybackSessionHolder` 第 2 条.
+     * 小窗或后台续播交给系统 (iOS 进小窗时也会先报退到后台), 见 `RetainedPlaybackSessionHolder` 第 2 条; 安卓上宿主不看它
+     * (进了小窗应用仍算在前台, 停到后台就是没进成).
      */
     val autoPictureInPictureArmed: Boolean get() = autoPictureInPictureOwners.isNotEmpty()
 
@@ -499,7 +505,7 @@ open class EpisodeViewModel(
     @OptIn(UnsafeEpisodeSessionApi::class)
     protected val fetchPlayState = EpisodeFetchSelectPlayState(
         subjectId, initialEpisodeId, player, backgroundScope,
-        extensions = listOf(
+        extensions = tvRemote?.extensions(playbackSpeedOverride) ?: listOf(
             AnalyticsExtension,
             EpisodeExitAnalyticsExtension,
             MediaFetchAnalyticsExtension,
@@ -515,6 +521,7 @@ open class EpisodeViewModel(
                 getNextEpisode = { currentEpisodeId -> computeAutoPlayNextEpisodeId(currentEpisodeId) },
             ),
             SwitchMediaOnPlayerErrorExtension,
+            BareMagnetSwapExtension,
             PlaybackStallReopenExtension, // 连接卡死时原地重开 (iOS 报)
             SearchAfterNetworkOutageExtension,
             SeekPreviewDecoderFaultExtension,
@@ -543,6 +550,7 @@ open class EpisodeViewModel(
                 return withContext(Dispatchers.Main) { this@EpisodeViewModel.isFullscreen }
             }
         },
+        createFetchSession = tvRemote?.let { it::emptyFetchSession },
     )
 
     val mediaResolver: MediaResolver get() = fetchPlayState.playerSession.mediaResolver
@@ -551,7 +559,7 @@ open class EpisodeViewModel(
     var playbackStartGate: PlaybackStartGate by fetchPlayState.playerSession::startGate
 
     /** 「打开时先不播放」(平板模式), 见 [PlaybackStartHold] */
-    val startHold = PlaybackStartHold { fetchPlayState.episodeSessionFlow.value.episodeId }.also { fetchPlayState.playerSession.startHold = it }
+    val startHold = PlaybackStartHold { fetchPlayState.episodeSessionFlow.value.episodeId }.also { fetchPlayState.playerSession.startHold = TvRemoteHandoff.startGate(subjectId, player, { fetchPlayState.episodeSessionFlow.value.episodeId }, it) }
 
     /**
      * 选择器模式, 会话内保持; null = 尚未锁存, 宿主用 `vm.mediaSelectorMode ?: page.initialMediaSelectorMode`.
@@ -686,10 +694,10 @@ open class EpisodeViewModel(
         val nextEpisode = episodeCollectionsFlow.first()
             .findNeighborEpisode(currentEpisodeId, offset = 1) ?: return null
 
-        // 只拦"确定还没播出"的下一集. 不能写成 !isKnownCompleted —— 那是"一定已播出"的
+        // 只拦"确定还没播出"的下一集. 不能写成 !isReleased —— 那是"一定已播出"的
         // 否定即"不确定播没播", 而 SP / OVA 常常没有播出日期, 会被一律当成没开播, 于是
         // 下一集是 SP 时既不自动连播、播放器也不显示"下一集"按钮
-        return if (nextEpisode.episodeInfo.isKnownOnAir(subject.recurrence)) null else nextEpisode.episodeId
+        return if (subject.episodeTimeline().isUpcoming(nextEpisode.episodeId)) null else nextEpisode.episodeId
     }
 
     @UnsafeEpisodeSessionApi
@@ -949,8 +957,9 @@ open class EpisodeViewModel(
     @OptIn(UnsafeEpisodeSessionApi::class)
     val episodeSelectorState: EpisodeSelectorState = EpisodeSelectorState(
         itemsFlow = episodeCollectionsFlow.combine(subjectCollectionFlow) { list, subject ->
+            val timeline = subject.episodeTimeline()
             list.map {
-                it.toPresentation(subject.recurrence)
+                it.toPresentation(timeline)
             }
         },
         onSelect = {
@@ -1240,7 +1249,7 @@ open class EpisodeViewModel(
             } else { // modern JVM will optimize out the Pair creation
                 Pair(
                     subjectEpisodeBundle.subjectInfo.toPresentation(),
-                    subjectEpisodeBundle.episodeCollectionInfo.toPresentation(subjectEpisodeBundle.subjectCollectionInfo.recurrence),
+                    subjectEpisodeBundle.episodeCollectionInfo.toPresentation(subjectEpisodeBundle.subjectCollectionInfo.episodeTimeline()),
                 )
             }
 
@@ -1516,7 +1525,7 @@ open class EpisodeViewModel(
      * memory != null → `select(media)` 后写记忆; 否则 `selectTemporarily(media)`.
      * 记忆写入失败只记日志: select 已经发生, 页面按成功关闭.
      */
-    private suspend fun playBrowsedMedia(media: Media, memory: ManualBrowseMemory?) {
+    suspend fun playBrowsedMedia(media: Media, memory: ManualBrowseMemory?) { // 手机遥控电视的手动查找也走它 (RemotePhoneManualBrowse)
         val mediaSelector = mediaSelectorOfCurrentEpisode() ?: return
         if (memory != null) {
             mediaSelector.select(media)

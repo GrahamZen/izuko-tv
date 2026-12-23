@@ -253,7 +253,7 @@ class CloudDriveMediaSource(
             folders: List<String> = emptyList(),
         ): Media {
             val protocol = service.protocol
-            val details = RawTitleParser.getDefault().parse((folders + file.fileName).joinToString(" "))
+            val details = RawTitleParser.getDefault().parse((folders + file.fileName).joinToString(" ").withoutAudioMarkers())
             val resolution = details.resolution
                 ?: Resolution.entries.lastOrNull { it.size <= file.videoHeight && file.videoHeight > 0 }
                 ?: Resolution.R1080P

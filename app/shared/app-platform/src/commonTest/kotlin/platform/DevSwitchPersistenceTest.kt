@@ -75,6 +75,7 @@ class DevSwitchPersistenceTest {
             val expected: Any = when (switch) {
                 is ToggleSwitch -> true
                 is NumberSwitch -> 1f
+                is TextSwitch -> "1"
                 is ChoiceSwitch -> switch.value // "1" 不是合法选项, 保持原样
             }
             assertEquals(expected, switch.value, switch.key)

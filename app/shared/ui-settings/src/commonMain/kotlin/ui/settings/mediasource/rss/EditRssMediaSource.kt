@@ -14,6 +14,10 @@ package me.him188.ani.app.ui.settings.mediasource.rss
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -73,7 +77,7 @@ import me.him188.ani.app.ui.foundation.layout.currentWindowAdaptiveInfo1
 import me.him188.ani.app.ui.foundation.layout.isWidthAtLeastMedium
 import me.him188.ani.app.ui.foundation.layout.only
 import me.him188.ani.app.ui.foundation.layout.panePadding
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.stateOf
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.widgets.AniDropdownMenu
@@ -264,7 +268,7 @@ fun EditRssMediaSourceScreen(
         containerColor = AniThemeDefaults.pageContentBackgroundColor,
         contentWindowInsets = windowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     ) { paddingValues ->
-        BackHandler(navigator.canNavigateBack()) {
+        BackHandlerWithGesture(navigator.canNavigateBack()) {
             coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 navigator.navigateBack()
             }
@@ -272,6 +276,12 @@ fun EditRssMediaSourceScreen(
 
         val panePadding = currentWindowAdaptiveInfo1().windowSizeClass.panePadding
         val panePaddingVertical = panePadding.only(PaddingValuesSides.Vertical)
+        // 底部让开的那一截 (系统区域, 手机上连同底栏) 放进各栏的列表里: 列表铺到屏底, 末行滚得出来, 不在底栏上面留一块空白
+        val layoutDirection = LocalLayoutDirection.current
+        val paneContentPadding = PaddingValues(
+            top = panePaddingVertical.calculateTopPadding(),
+            bottom = panePaddingVertical.calculateBottomPadding() + paddingValues.calculateBottomPadding(),
+        )
         ListDetailPaneScaffold(
             navigator.scaffoldDirective,
             navigator.scaffoldValue.convert(ExtraPaneForNestedDetails),
@@ -280,7 +290,7 @@ fun EditRssMediaSourceScreen(
                     RssEditPane(
                         state = state,
                         Modifier.fillMaxSize(),
-                        contentPadding = panePaddingVertical,
+                        contentPadding = paneContentPadding,
                     )
                 }
             },
@@ -294,12 +304,16 @@ fun EditRssMediaSourceScreen(
                             }
                         },
                         Modifier.fillMaxSize(),
-                        contentPadding = panePaddingVertical,
+                        contentPadding = paneContentPadding,
                     )
                 }
             },
             Modifier
-                .padding(paddingValues)
+                .padding(
+                    start = paddingValues.calculateStartPadding(layoutDirection),
+                    top = paddingValues.calculateTopPadding(),
+                    end = paddingValues.calculateEndPadding(layoutDirection),
+                )
                 .consumeWindowInsets(paddingValues)
                 .padding(panePadding.only(PaddingValuesSides.Horizontal)),
             extraPane = {
@@ -328,7 +342,7 @@ fun EditRssMediaSourceScreen(
                                 mediaDetailsColumn = mediaDetailsColumn,
                                 Modifier
                                     .fillMaxSize(),
-                                contentPadding = panePaddingVertical,
+                                contentPadding = paneContentPadding,
                             )
                         }
                     }

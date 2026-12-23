@@ -29,7 +29,7 @@ interface PlayerTrackChooser {
     fun onManualAudio(candidate: TrackCandidate?)
 }
 
-/** 能按 [PlayerTrackChooser] 选轨的播放器 (Android 的 ExoPlayer 后端). */
+/** 能按 [PlayerTrackChooser] 选轨的播放器 (Android 的 ExoPlayer 后端; iOS 上是补上的音轨, 见 [AttachedAudioTracks]). */
 interface TrackChooserHost {
     /** 只在主线程读写; null = 不管, 维持播放器自己的选择. */
     var trackChooser: PlayerTrackChooser?

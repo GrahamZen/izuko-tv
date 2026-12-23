@@ -89,6 +89,7 @@ data class TvNativeWallBackdropTarget(
  * 展示还没跟上 (按下即压暗要等它放开), [rawSubjectId] = 此刻真实的目标 (换了就压暗), [text] = 文字 (null = 滚动 / 连发中藏起来),
  * [autoAdvanced] = 这次换页是自动轮播推进的 (文字用放慢的过渡), [wall] = hero 态整屏模糊背景铺的图 (开了「hero 态铺模糊背景」才用,
  * 见 [TvNativeHeroStage.heroBlur]): 整部的横版背景图 —— 继续观看的条目 [backdrop] 是单集剧照时它也还是整部那张, 就是详情页的背景.
+ * [cover] = 这一部的竖版封面 (手机上探索页的轮播铺的就是它, 见 TvExplorationPhoneCarousel.kt).
  */
 @Immutable
 data class TvNativeHeroSource(
@@ -98,6 +99,7 @@ data class TvNativeHeroSource(
     val text: TvNativeHeroText?,
     val autoAdvanced: Boolean = false,
     val wall: TvNativeWallBackdropTarget? = null,
+    val cover: TvNativeBackdropTarget? = null,
 )
 
 /** 模糊层换图的交叉淡入. */

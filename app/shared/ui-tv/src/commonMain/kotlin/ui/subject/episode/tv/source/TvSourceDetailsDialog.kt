@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.subject.episode.tv.source
 
+import me.him188.ani.app.ui.foundation.isAutoRepeat
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,8 @@ import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.tv.TV_NAV_SETTLE_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TvNavigationSettle
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.tvTouchVerticalSwipe
 import me.him188.ani.app.ui.foundation.tvOverlayWindowKeys
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
@@ -63,6 +66,7 @@ import me.him188.ani.app.ui.foundation.widgets.CENTERED_PANEL_TITLE_GAP
 import me.him188.ani.app.ui.foundation.widgets.aniPanelTitleStyle
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_source_detail_nav_hint
+import me.him188.ani.app.ui.lang.tv_source_detail_nav_hint_touch
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -132,7 +136,7 @@ internal fun TvSourceDetailsDialog(
             TvDetailsButton(button.label, key = button.action::class.simpleName ?: button.label) { onAction(button.action) }
         },
         position = position,
-        onNavigate = onNavigate,
+        onNavigate = { delta, _ -> onNavigate(delta) },
         onDismiss = onDismiss,
     )
 }
@@ -140,7 +144,7 @@ internal fun TvSourceDetailsDialog(
 /**
  * 详情弹窗底下的一颗按钮.
  *
- * [key] 是它占的那一格: 上下键换了一条以后焦点留在 [key] 相同的那颗上 (同一格的字可以变, 如「下载」变「取消下载」), 新的一条没有这一格就回到最右那颗.
+ * [key] 是它占的那一格: 上下键换了一条以后焦点留在 [key] 相同的那颗上 (同一格的字可以变, 如「下载」变「取消下载」), 新的一条没有这一格就回到最右的普通按钮.
  * [widthLabels] = 这一格会轮流写的几种字: 照最长的留宽, 换一条时整排按钮不挪 (同字里有数字的按钮照两位数留宽一个道理).
  * [danger] = 删除这类: 字是错误色.
  */
@@ -165,8 +169,9 @@ internal fun TvDetailsDialog(
     note: String,
     buttons: List<TvDetailsButton>,
     position: String,
-    onNavigate: (Int) -> Unit,
+    onNavigate: (delta: Int, held: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    landingKey: String? = null,
 ) {
     AniCenteredPanelDialog(
         onDismissRequest = onDismiss,
@@ -182,6 +187,7 @@ internal fun TvDetailsDialog(
             note = note,
             buttons = buttons,
             onNavigate = onNavigate,
+            landingKey = landingKey,
             modifier = Modifier
                 // 长按开出来的: 按住的那次确定键剩下的连发与抬起不能落到按钮上
                 .consumeHeldConfirmKey()
@@ -193,7 +199,8 @@ internal fun TvDetailsDialog(
 
 /**
  * 详情弹窗的正文: 标题 (右上角 [position]) 下面信息分两段 —— 取值只有几个字的 ([TvSourceDetailField.short]) 排成四列的表格 (名称在上、取值在下),
- * 长短不定的一项一行排在下面; 最底下一行左边是提示, 右边是按钮 ([TvDetailsButtonRow]). 上下键换上一条 / 下一条 ([onNavigate]), 左右键在按钮之间走.
+ * 长短不定的一项一行排在下面; 最底下一行左边是提示, 右边是按钮 ([TvDetailsButtonRow]). 上下键换上一条 / 下一条 ([onNavigate]: 往后几条, 带上是不是按住的连发),
+ * 左右键在按钮之间走. 触屏上上下滑换 (上滑看下一条, 同下键), 左下角的提示照触屏写.
  * 标题与信息那一块至少有一条完整信息那么高 ([TV_DETAILS_INFO_MIN_HEIGHT]), 更长的撑高以后只长不缩 (换到信息少的一条时下面空着),
  * 底下一行照按钮的高 (没有按钮的一条也是): 换一条、信息后补上时弹窗都不变形状, 按钮不跟着上下挪.
  */
@@ -206,8 +213,9 @@ internal fun TvDetailsBody(
     fields: List<TvSourceDetailField>,
     note: String,
     buttons: List<TvDetailsButton>,
-    onNavigate: (Int) -> Unit,
+    onNavigate: (delta: Int, held: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    landingKey: String? = null,
 ) {
     val secondary = LocalContentColor.current.copy(alpha = TV_SOURCE_DETAILS_SECONDARY_ALPHA)
     Column(
@@ -215,13 +223,13 @@ internal fun TvDetailsBody(
             when (event.key) {
                 // 这一层只有底下一排能聚焦, 上下本来没有去处
                 Key.DirectionUp, Key.DirectionDown -> {
-                    if (event.type == KeyEventType.KeyDown) onNavigate(if (event.key == Key.DirectionUp) -1 else 1)
+                    if (event.type == KeyEventType.KeyDown) onNavigate(if (event.key == Key.DirectionUp) -1 else 1, event.isAutoRepeat == true)
                     true
                 }
 
                 else -> false
             }
-        },
+        }.tvTouchVerticalSwipe { delta -> onNavigate(delta, false) },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.tvGrowOnlyHeight().heightIn(min = TV_DETAILS_INFO_MIN_HEIGHT), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -266,33 +274,34 @@ internal fun TvDetailsBody(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                stringResource(Lang.tv_source_detail_nav_hint),
+                stringResource(if (LocalTvTouchInputEnabled.current) Lang.tv_source_detail_nav_hint_touch else Lang.tv_source_detail_nav_hint),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium,
                 color = secondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            TvDetailsButtonRow(buttons)
+            TvDetailsButtonRow(buttons, landingKey)
         }
     }
 }
 
 /**
- * 详情弹窗底下靠右的一排按钮 (弹窗按钮的规矩: 按字定宽、高 40、间距 12, 主按钮在最右). 打开时焦点在最右那颗;
+ * 详情弹窗底下靠右的一排按钮 (弹窗按钮的规矩: 按字定宽、高 40、间距 12, 主按钮在最右). 打开时焦点在最右那颗 (给了 [landingKey] 且有那一格时落它);
  * 换了一条 ([buttons] 变了) 焦点留在 [TvDetailsButton.key] 相同的那颗上 —— 每一格按 key 留着同一个节点, 只换字, 不会先按没聚焦画一帧再亮;
- * 那一格没了就回最右那颗. 一颗都没有 (缓存未完成) 时焦点停在一个隐形节点上, 上下键照样能换.
+ * 那一格没了就回最右的普通按钮. 一颗都没有 (缓存未完成) 时焦点停在一个隐形节点上, 上下键照样能换.
  */
 @Composable
-private fun TvDetailsButtonRow(buttons: List<TvDetailsButton>) {
+private fun TvDetailsButtonRow(buttons: List<TvDetailsButton>, landingKey: String?) {
     val keys = if (buttons.isEmpty()) listOf(TV_DETAILS_NO_BUTTON_KEY) else buttons.map { it.key }
+    val landing = landingKey?.takeIf { it in keys } ?: keys.last()
     val requesters = remember { HashMap<String, FocusRequester>() }
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
     // 焦点最后落在哪一格; 焦点落过一次以后不再按「打开时的落点」抢焦点
     var focusedKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(keys) {
         val held = focusedKey ?: return@LaunchedEffect
-        if (held !in keys) runCatching { requester(keys.last()).requestFocus() }
+        if (held !in keys) runCatching { requester(tvDetailsFallbackButtonKey(buttons)).requestFocus() }
     }
     fun Modifier.slot(key: String): Modifier = this
         .focusRequester(requester(key))
@@ -307,13 +316,13 @@ private fun TvDetailsButtonRow(buttons: List<TvDetailsButton>) {
                     .slot(TV_DETAILS_NO_BUTTON_KEY).tvWindowInitialFocus(initial).focusable(),
             )
         }
-        buttons.forEachIndexed { i, button ->
+        buttons.forEach { button ->
             key(button.key) {
                 AniFocusActionButton(
                     onClick = button.onClick,
                     modifier = Modifier
                         .slot(button.key)
-                        .tvWindowInitialFocus(initial && i == buttons.lastIndex)
+                        .tvWindowInitialFocus(initial && button.key == landing)
                         .then(tvReservedButtonWidth(button.widthLabels))
                         .widthIn(max = TV_DETAILS_BUTTON_MAX_WIDTH),
                     accentColor = if (button.danger) MaterialTheme.colorScheme.error else Color.Unspecified,
@@ -376,6 +385,10 @@ private const val TV_SOURCE_DETAILS_SECONDARY_ALPHA = 0.7f
  * 标题与信息那一块至少多高: 一条完整的信息 (三行标题、副标题、两行四列的表格、两行长短不定的) 放得下 (同系列简介那样定高, 换一条、信息后补上时不变形状)
  */
 private val TV_DETAILS_INFO_MIN_HEIGHT = 280.dp
+
+/** 下载等操作消失时，焦点优先落到普通按钮，避免下一次按确定误删文件。 */
+internal fun tvDetailsFallbackButtonKey(buttons: List<TvDetailsButton>): String =
+    buttons.lastOrNull { !it.danger }?.key ?: buttons.lastOrNull()?.key ?: TV_DETAILS_NO_BUTTON_KEY
 
 /** 按钮的高 ([AniFocusActionButton]: 上下内边距 10 + 一行按钮字) */
 private val TV_DETAILS_BUTTON_HEIGHT = 40.dp

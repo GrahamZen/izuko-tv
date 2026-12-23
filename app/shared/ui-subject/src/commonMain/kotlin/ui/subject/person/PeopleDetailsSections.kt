@@ -56,6 +56,7 @@ import me.him188.ani.app.tools.formatDateTime
 import me.him188.ani.app.ui.comment.CommentState
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.external.placeholder.placeholder
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.ImageViewer
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.ProvideTouchShellUiBehavior
@@ -70,6 +71,7 @@ import me.him188.ani.app.ui.foundation.rememberImageViewerHandler
 import me.him188.ani.app.ui.foundation.tv.tvCardTextInset
 import me.him188.ani.app.ui.foundation.tv.tvFocusableCard
 import me.him188.ani.app.ui.foundation.tv.tvReadableBlock
+import me.him188.ani.app.ui.foundation.widgets.AniBottomSheetDefaults
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.richtext.RichTextDefaults
@@ -230,23 +232,27 @@ internal fun PeopleHeaderRow(
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(
-                displayName,
-                Modifier.placeholder(isPlaceholder),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!originalName.isNullOrBlank() && originalName != displayName) {
+            AniSelectionContainer {
                 Text(
-                    originalName,
-                    Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    displayName,
+                    Modifier.placeholder(isPlaceholder),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (!originalName.isNullOrBlank() && originalName != displayName) {
+                AniSelectionContainer {
+                    Text(
+                        originalName,
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Text(
                 metaLine,
@@ -269,22 +275,26 @@ internal fun PeopleTitleBlock(
     isPlaceholder: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            displayName,
-            Modifier.placeholder(isPlaceholder),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!originalName.isNullOrBlank() && originalName != displayName) {
+        AniSelectionContainer {
             Text(
-                originalName,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                displayName,
+                Modifier.placeholder(isPlaceholder),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (!originalName.isNullOrBlank() && originalName != displayName) {
+            AniSelectionContainer {
+                Text(
+                    originalName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Text(
             metaLine,
@@ -315,11 +325,12 @@ internal fun PeopleInfoTable(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    row.value,
-                    Modifier.weight(1f).padding(start = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                AniSelectionContainer(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(
+                        row.value,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }
@@ -333,14 +344,17 @@ internal fun PeopleSubjectCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     width: Dp = 96.dp,
+    /** 长按出的预览 (iPhone / iPad, 见 [PeopleCardPreview]); null = 不出 */
+    preview: PeopleCardPreview? = null,
 ) {
+    val previewed = rememberPeopleCardPreview(preview, MaterialTheme.shapes.small, onClick)
     // 描边、内缩与"关掉涟漪焦点层"都只为遥控器示焦服务, 必须一起跟着形态走 —— 见 tvFocusableCard
     val textInset = tvCardTextInset()
     Column(
-        modifier.width(width).tvFocusableCard(onClick),
+        modifier.width(width).tvFocusableCard(previewed.onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO).clip(MaterialTheme.shapes.small)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(COVER_WIDTH_TO_HEIGHT_RATIO).clip(MaterialTheme.shapes.small).then(previewed.imageModifier)) {
             AvatarImage(subject.imageLarge, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
         Text(
@@ -380,16 +394,19 @@ internal fun PeoplePortraitCard(
     modifier: Modifier = Modifier,
     width: Dp = PersonCastCardWidth,
     circleCrop: Boolean = false,
+    /** 长按出的预览 (iPhone / iPad, 见 [PeopleCardPreview]); null = 不出 */
+    preview: PeopleCardPreview? = null,
 ) {
+    val previewed = rememberPeopleCardPreview(preview, if (circleCrop) CircleShape else MaterialTheme.shapes.small, onClick)
     // 描边与文字内缩一起跟着形态走, 同 [PeopleSubjectCard]
     val textInset = tvCardTextInset()
     Column(
-        modifier.width(width).tvFocusableCard(onClick),
+        modifier.width(width).tvFocusableCard(previewed.onClick),
         horizontalAlignment = if (circleCrop) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (circleCrop) {
-            Box(Modifier.size(width).clip(CircleShape)) {
+            Box(Modifier.size(width).clip(CircleShape).then(previewed.imageModifier)) {
                 AvatarImage(
                     imageUrl,
                     Modifier.matchParentSize(),
@@ -398,7 +415,7 @@ internal fun PeoplePortraitCard(
                 )
             }
         } else {
-            Box(Modifier.size(width, width * 4 / 3).clip(MaterialTheme.shapes.small)) {
+            Box(Modifier.size(width, width * 4 / 3).clip(MaterialTheme.shapes.small).then(previewed.imageModifier)) {
                 AvatarImage(
                     imageUrl,
                     Modifier.matchParentSize(),
@@ -597,12 +614,11 @@ internal fun PersonCommentsSheet(
         val gridComments = state.list.collectAsLazyPagingItemsWithLifecycle()
         ProvideTouchShellUiBehavior {
             CommentsGridDialog(
-                title = state.count?.takeIf { it > 0 }?.let {
-                    stringResource(Lang.person_details_comments) + " · " + remember(it) { groupThousands(it) }
-                } ?: stringResource(Lang.person_details_comments),
+                title = stringResource(Lang.person_details_comments),
                 comments = gridComments,
                 onDismissRequest = onDismissRequest,
                 showRating = false,
+                count = state.count,
             )
         }
         return
@@ -616,6 +632,7 @@ internal fun PersonCommentsSheet(
     ModalBottomSheet(
         onDismissRequest,
         modifier = modifier.windowSizeCap(), // iOS 转屏 (见 windowSizeCap)
+        sheetMaxWidth = AniBottomSheetDefaults.sheetMaxWidth(), // 手机的排法上满宽
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth()) {

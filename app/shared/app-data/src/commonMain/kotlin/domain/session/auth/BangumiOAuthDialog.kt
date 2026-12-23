@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.Adjust
@@ -41,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.domain.mediasource.web.captcha.TvWebInputMode
+import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isIos
 
 /**
  * bangumi 授权用的全屏浏览器. 挂在 app 根部 (与验证码那个对话框同一处), 消费
@@ -60,6 +64,8 @@ import me.him188.ani.app.domain.mediasource.web.captcha.TvWebInputMode
 fun BangumiOAuthDialogHost(
     manager: BangumiOAuthManager,
     onOpenExternally: ((String) -> Unit)? = null,
+    /** 有 [onOpenExternally] 时栏顶下面写的一句 (改用系统浏览器的后果, 如发评论要再登录一次网站); null 不写. */
+    externalBrowserNote: String? = null,
 ) {
     val state by manager.state.collectAsState()
     val authorizing = state as? BangumiOAuthManager.State.Authorizing ?: return
@@ -85,7 +91,7 @@ fun BangumiOAuthDialogHost(
                         modifier = Modifier.align(Alignment.CenterStart),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            if (currentPlatform().isIos()) Icons.Rounded.ArrowBackIosNew else Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "返回",
                             tint = Color.White,
                         )
@@ -131,6 +137,14 @@ fun BangumiOAuthDialogHost(
                             )
                         }
                     }
+                }
+                if (onOpenExternally != null && externalBrowserNote != null) {
+                    Text(
+                        externalBrowserNote,
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
                 }
                 Box(Modifier.fillMaxWidth().height(4.dp)) {
                     val isLoading by browser.isLoading.collectAsState()

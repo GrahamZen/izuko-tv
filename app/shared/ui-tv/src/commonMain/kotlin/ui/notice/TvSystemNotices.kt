@@ -45,6 +45,8 @@ import me.him188.ani.utils.platform.currentTimeMillis
 import org.koin.mp.KoinPlatform
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.milliseconds
+import me.him188.ani.app.ui.subscription.touch.TouchReminderKeys
+import me.him188.ani.app.ui.subscription.touch.TouchSubscriptions
 
 /**
  * 应用内的通知转成系统通知 (见 docs/contributing/code/notices.md「系统通知」): 应用不在前台时新来的、[TvSystemNoticePolicy] 里那几种的通知,
@@ -54,8 +56,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * 「新来的」= 应用在前台时没见过的: 在前台 (或设置关着) 时列着的都算已经处理过, 记下不发; 进了后台之后新出现的 (键或时间变了) 才发.
  * 发过的记在 [start] 给的文件里, 进程被收掉、在后台重新起来也不重发.
  *
- * 只有有系统通知的平台 (iOS) 在启动时 [start]; 后台刷新 ([BackgroundRefresh]) 里登记了取通知与发通知两件活.
- * 装好后头一次到前台时向系统要权限 ([askOnFirstLaunch]).
+ * 只有有系统通知的平台在启动时 [start]: iOS, 与平板模式的安卓 (见 [attachTabletSystemNotices]; 电视模式不发).
+ * 后台刷新 ([BackgroundRefresh]) 里登记了取通知与发通知两件活. 装好后头一次到前台时向系统要权限 ([askOnFirstLaunch]).
  */
 object TvSystemNotices {
     private const val MAX_RECORDS = 300
@@ -103,8 +105,9 @@ object TvSystemNotices {
 
     /**
      * 开始: 记录存在 [recordFile]. 一个进程一次, 启动时 (界面组合之前) 调. 顺带接上通知中心 ([TvNotices.install]), 后台刷新时没有界面也算得出通知.
+     * [beforeFirstAsk]: 头一次要权限之前先等它 (安卓平板等首次引导走完, 权限框不盖在引导上).
      */
-    fun start(notifier: SystemNotifier, recordFile: SystemPath) {
+    fun start(notifier: SystemNotifier, recordFile: SystemPath, beforeFirstAsk: suspend () -> Unit = {}) {
         if (this.notifier != null) return
         this.notifier = notifier
         this.file = recordFile
@@ -130,11 +133,13 @@ object TvSystemNotices {
         }
         scope.launch {
             notifier.opened.collect { payload ->
+                // 基础订阅的播出提醒 (到点排的那几条) 由它自己的宿主接 (见 TouchSubscriptionReminderHost)
+                if (TouchReminderKeys.subjectOf(payload) != null) return@collect
                 logger.info { "System notification opened: $payload" }
                 openNotice(payload)
             }
         }
-        scope.launch { askOnFirstLaunch(notifier) }
+        scope.launch { askOnFirstLaunch(notifier, beforeFirstAsk) }
     }
 
     /**
@@ -154,9 +159,11 @@ object TvSystemNotices {
      * 装好后头一次到前台 (系统还没问过权限) 就向系统要权限: 允许了同时打开设置「系统通知」, 不允许就留着关.
      * 系统每次安装只弹一次; 之后在设置里打开时, 被拒绝过的提示去系统设置.
      */
-    private suspend fun askOnFirstLaunch(notifier: SystemNotifier) {
+    private suspend fun askOnFirstLaunch(notifier: SystemNotifier, beforeFirstAsk: suspend () -> Unit) {
         notifier.appActive.first { it }
         if (notifier.authorization() != SystemNotificationAuthorization.NotDetermined) return
+        beforeFirstAsk()
+        notifier.appActive.first { it }
         // 等第一屏起来再弹, 不盖在启动画面上
         delay(FIRST_ASK_DELAY)
         if (notifier.authorization() != SystemNotificationAuthorization.NotDetermined) return
@@ -182,7 +189,8 @@ object TvSystemNotices {
         val plan = planSystemNotices(
             shown.map { SystemNoticeCandidate(systemNoticeId(it), it.key, it.kind.id, it.entry.seen) },
             before,
-            kinds = TvSystemNoticePolicy.kinds,
+            // 手机与 iPad 上新剧集已经按播出时刻排成到点的系统通知 (见 TouchSubscriptions), 这里不再转
+            kinds = if (TouchSubscriptions.active.value) TvSystemNoticePolicy.kinds - TvSubscribeNewEpisodeNotice.id else TvSystemNoticePolicy.kinds,
             postNew = enabled && !active && primed,
         )
         primed = true
@@ -209,11 +217,12 @@ object TvSystemNotices {
 }
 
 /**
- * 发不发系统通知的种类: 在这里加一行就接上一种. 只放「用户不在应用里时也想马上知道」的事 (见通知设计第 8 条), 而且要在这个平台上真有的:
- * iPad 上现在只有反馈的回复与处理结果 (公告、新版本等其余种类只在应用里列; 订阅的通知还在订阅分支上).
+ * 发不发系统通知的种类: 在这里加一行就接上一种. 只放「用户不在应用里时也想马上知道」的事 (见通知设计 7.1):
+ * 反馈的回复与处理结果、订阅的新剧集更新了、系列有新作 (用户为这个系列开了新作通知).
+ * 要处理的订阅事务 (已查到版本、出了问题、下载被挡着等)、公告、新版本、待处理的收藏只在应用里列.
  */
 internal object TvSystemNoticePolicy {
-    val kinds: Set<String> = setOf(FeedbackNotices.KIND)
+    val kinds: Set<String> = setOf(FeedbackNotices.KIND, TvSubscribeNewEpisodeNotice.id, TvSubscribeNewWorksNotice.id)
 }
 
 /** 一条通知的系统通知 id: 键与时间 (同一件事有了新的一次算新的一条, 同通知气泡). */

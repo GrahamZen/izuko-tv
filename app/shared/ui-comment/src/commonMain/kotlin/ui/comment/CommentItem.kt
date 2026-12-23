@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -77,6 +76,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import me.him188.ani.app.tools.formatDateTime
+import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalIsPreviewing
 import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -229,7 +229,7 @@ fun CommentItem(
                     comment.content.withDefaultFontSize(CommentItemDefaults.ContentFontSize)
                 }
                 // 允许划选复制正文. 长按选择文本会优先于长按唤出菜单, 菜单仍可通过正文以外的区域长按或右键唤出.
-                SelectionContainer {
+                AniSelectionContainer {
                     RichText(
                         elements = scaledContent.elements,
                         modifier = Modifier.fillMaxWidth(),
@@ -707,7 +707,7 @@ object CommentItemDefaults {
     }
 
     /**
-     * 简要回复块, 对应 Figma "reply": surfaceContainerHigh 圆角 10 (另一套底色见 [LocalCommentItemStyle]), 每条回复一行
+     * 简要回复块, 对应 Figma "reply": surfaceContainerHigh 圆角 10, 每条回复一行
      * "作者名 内容", 底部为 "展开 N 条回复".
      */
     @Composable
@@ -751,14 +751,14 @@ object CommentItemDefaults {
             Surface(
                 onClick = onClickExpand,
                 modifier = modifier.fillMaxWidth(),
-                color = commentRepliesContainerColor(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(10.dp),
             ) { content() }
         } else {
             Surface(
                 modifier = modifier.fillMaxWidth(),
-                color = commentRepliesContainerColor(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(10.dp),
             ) { content() }
@@ -769,7 +769,7 @@ object CommentItemDefaults {
 /**
  * 将默认字号的文本缩放到 [target], BBCode 显式指定的字号按同比例缩放.
  */
-internal fun UIRichText.withDefaultFontSize(target: Float): UIRichText {
+fun UIRichText.withDefaultFontSize(target: Float): UIRichText {
     val factor = target / RichTextDefaults.FontSize
     if (factor == 1f) return this
     return UIRichText(elements.map { it.scaleFontSize(factor) })

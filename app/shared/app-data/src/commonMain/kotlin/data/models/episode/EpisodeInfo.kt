@@ -32,7 +32,7 @@ data class EpisodeInfo(
      * 条目所在地区的上映日期. 通常来说是日本时区 (UTC+9)
      */
     val airDate: PackedDate = PackedDate.Invalid,
-    @Deprecated("No longer provided")
+    /** Bangumi 上这一集的吐槽条数, 取分集那一刻的; 没有或不知道为 0 */
     val comment: Int = 0,
 //    /** 维基人填写的原始时长 */
 //    val duration: String = "",

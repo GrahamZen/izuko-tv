@@ -45,7 +45,7 @@ internal object MediaSelectionDecider {
         val selectedResolution = mergedPreference.resolution
         val selectedAlliance = mergedPreference.alliance
         val selectedMediaSource = mergedPreference.mediaSourceId
-        val allianceRegexes = mergedPreference.alliancePatterns.orEmpty().map { it.toRegex() }
+        val allianceRegexes = preferredAllianceRegexes(mergedPreference.alliancePatterns)
         val shouldPreferSeasons = mediaSelectorContext.subjectFinished == true
                 && mediaSelectorSettings.preferSeasons
 

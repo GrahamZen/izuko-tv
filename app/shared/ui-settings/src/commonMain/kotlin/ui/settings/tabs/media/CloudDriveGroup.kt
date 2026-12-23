@@ -9,13 +9,11 @@
 
 package me.him188.ani.app.ui.settings.tabs.media
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,9 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,10 +46,8 @@ import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveQrLoginState
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveService
 import me.him188.ani.app.domain.mediasource.clouddrive.DriveMobileOpen
 import me.him188.ani.app.ui.foundation.lan.QrCodeImage
-import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
-import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_account
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_app_fallback
@@ -73,7 +67,6 @@ import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_expires_in
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_failed
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_loading
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_open_app
-import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_open_app_failed
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_refresh
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_success
 import me.him188.ani.app.ui.lang.settings_media_cloud_drive_qr_title
@@ -270,8 +263,12 @@ internal fun SettingsScope.CloudDriveGroup(state: CloudDriveGroupState) {
     }
 }
 
+/**
+ * 网盘扫码登录弹窗: 照 [state] 画 (二维码、过期倒计时、各步的说明); 平板与手机上点码唤起这台设备上的网盘 App 确认 ([mobileOpen]).
+ * 设置页登录这台设备的网盘; 手机遥控电视时同一个弹窗登录电视的网盘 (状态由电视给, 见 ui-tv 的 TvRemoteDriveLogin).
+ */
 @Composable
-private fun CloudDriveQrLoginDialog(
+fun CloudDriveQrLoginDialog(
     state: CloudDriveQrLoginState,
     driveName: String,
     appName: String,
@@ -281,10 +278,7 @@ private fun CloudDriveQrLoginDialog(
 ) {
     val canRefresh = state is CloudDriveQrLoginState.Expired || state is CloudDriveQrLoginState.Failed
     // 平板模式下点码唤起这台设备上的网盘 App 确认 (协议给了唤起链接时); 遥控器上码不可点, 一切照旧
-    val appLinks = (state as? CloudDriveQrLoginState.WaitingForScan)?.qrContent
-        ?.takeIf { LocalTvTouchInputEnabled.current }
-        ?.let { mobileOpen?.androidLinks(it) }
-        .orEmpty()
+    val qrTap = rememberDriveLoginQrTap((state as? CloudDriveQrLoginState.WaitingForScan)?.qrContent.orEmpty(), mobileOpen, appName)
     AniAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Lang.settings_media_cloud_drive_qr_title, driveName)) },
@@ -296,7 +290,7 @@ private fun CloudDriveQrLoginDialog(
             ) {
                 Box(Modifier.size(QR_SIZE), contentAlignment = Alignment.Center) {
                     when (state) {
-                        is CloudDriveQrLoginState.WaitingForScan -> CloudDriveQrCode(state.qrContent, appLinks, appName)
+                        is CloudDriveQrLoginState.WaitingForScan -> CloudDriveQrCode(state.qrContent, qrTap)
 
                         CloudDriveQrLoginState.Loading, CloudDriveQrLoginState.Confirmed -> CircularProgressIndicator()
                         else -> {}
@@ -316,7 +310,7 @@ private fun CloudDriveQrLoginDialog(
                 )
                 if (state is CloudDriveQrLoginState.WaitingForScan) {
                     QrExpiryCountdown(state.expiresAtMillis)
-                    if (appLinks.isNotEmpty()) {
+                    if (qrTap != null) {
                         Text(
                             stringResource(Lang.settings_media_cloud_drive_qr_open_app, appName),
                             style = MaterialTheme.typography.bodyMedium,
@@ -338,32 +332,18 @@ private fun CloudDriveQrLoginDialog(
     )
 }
 
-/**
- * 登录二维码. 有 [appLinks] (平板模式且协议给了唤起链接, 见 [DriveMobileOpen.androidLinks]) 时点码依次试着唤起这台设备上的网盘 App,
- * 在 App 里确认登录; 二维码内容本身是普通网页地址, 直接打开会被浏览器接走. 一个都唤不起 (没装) 时提示用手机扫.
- */
+/** 登录二维码. 点码做 [onTap] (平板模式下唤起网盘 App, 见 [rememberDriveLoginQrTap]); null = 只给手机扫. */
 @Composable
-private fun CloudDriveQrCode(content: String, appLinks: List<String>, appName: String) {
-    val uriHandler = LocalUriHandler.current
-    val toaster = LocalToaster.current
-    val openFailed = stringResource(Lang.settings_media_cloud_drive_qr_open_app_failed, appName)
+private fun CloudDriveQrCode(content: String, onTap: (() -> Unit)?) {
     QrCodeImage(
         content,
-        Modifier.size(QR_SIZE).then(
-            if (appLinks.isEmpty()) {
-                Modifier
-            } else {
-                Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                    val opened = appLinks.any { link -> runCatching { uriHandler.openUri(link) }.isSuccess }
-                    if (!opened) toaster.toast(openFailed)
-                }
-            },
-        ),
+        Modifier.size(QR_SIZE),
         quietZone = 12.dp,
         // 深色码浅色底, 各种扫码器都认
         foreground = Color.Black,
         background = Color.White,
         openOnTap = false,
+        onTap = onTap,
     )
 }
 

@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
-import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
@@ -73,6 +72,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.rememberTvNativeWallStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.toTvNativeTextStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvNativeWriteSnapshot
+import me.him188.ani.app.ui.foundation.tv.nativeview.useComposeWalls
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
 import me.him188.ani.app.ui.foundation.tv.tvPageBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
@@ -83,6 +83,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_schedule
 import me.him188.ani.app.ui.lang.exploration_tv_watch_now
 import me.him188.ani.app.ui.subject.details.layout.tvRememberTouchBlurredBackdrop
+import me.him188.ani.app.ui.subject.details.sections.EPISODE_CARD_CORNER
 import org.jetbrains.compose.resources.stringResource
 
 /** 安卓上画面就是原生视图. */
@@ -109,8 +110,8 @@ internal actual fun TvExplorationNativeWall(
     modifier: Modifier,
     rowsRestart: TvRecRowsRestart?,
 ) {
-    // 调试开关: 换成 Compose 版 (iOS 上画的那一套) 对照
-    if (DevSwitches.tvComposeWalls.value) {
+    // 手机与调试开关: 换成 Compose 版 (iOS 上画的那一套, 见 useComposeWalls)
+    if (useComposeWalls) {
         TvExplorationComposeWall(
             state, metrics, cardWidth, items, carouselCount, carouselIndex, fadeColor, geometry, splitGate, listener,
             cardFocusRequest, heroFocusRequest, farJumpRow, focusedRowKey, focusedCardIndex, menuFor, modifier, rowsRestart,
@@ -144,6 +145,19 @@ internal actual fun TvExplorationNativeWall(
         countBadge = true,
         fixedAnchor = fixedAnchor,
     )
+    // 继续观看的横版卡 (订阅的下一集剧照, 见 TvNativeExploreItem.Row.wide 与 tvExploreWideCardSize); 那一行的行高在几何里 (wideRowPx).
+    // 聚焦放大同竖海报的倍数: 邻卡不放大, 聚焦那张每边伸进列距约 12 dp, 碰不到邻卡 (列距 20 dp; tvOS 也只放大进卡与卡之间的空隙).
+    // 圆角同详情页选集卡 (都是分集剧照), 不跟竖海报
+    val wideCard = tvExploreWideCardSize(cardWidth, metrics.columns, TvFocusRing.Gap * LocalTvPosterWallScale.current)
+    val wideStyle = rememberTvNativeWallStyle(
+        wideCard.width,
+        tvExploreWideColumns(metrics.columns),
+        columnSpacing = if (fixedAnchor) TV_EXPLORE_FIXED_ANCHOR_COLUMN_SPACING else TV_POSTER_WALL_COLUMN_SPACING,
+        cardHeight = wideCard.height,
+        labelVibrancy = heroBlur,
+        fixedAnchor = fixedAnchor,
+        corner = EPISODE_CARD_CORNER,
+    )
     val ringStyle = rememberTvNativeAnchorRingStyle(style)
     val textStyle = rememberTvNativeHeroTextStyle(titleMaxLines = 1, lineSpacing = 10.dp)
     val tvButtonStyle = rememberTvNativeHeroButtonStyle()
@@ -174,14 +188,17 @@ internal actual fun TvExplorationNativeWall(
     Box(modifier.onGloballyPositioned { pagePosition = it.positionInWindow() }) {
         TvNativeHost(
             factory = { context ->
+                // 触屏上窗口宽变了重建: 停在换下来的那个视图正看着的那一行 (两边的行高、轮播区高都不同, 按像素恢复会错行)
+                val scrollPx = state.view?.takeIf { touchInput }?.scrolledPxIn(metrics) ?: state.savedScrollPx
                 TvNativeExploreView(context, sketch, scope, style, metrics, textStyle, buttonStyle, headerStyle).also { view ->
                     // 建行之前定: 横滑行建出来就是钉死锚点的
                     view.fixedAnchor = fixedAnchor
                     view.composeRoot = composeRoot
                     view.restore(
-                        state.savedScrollPx, state.savedRowLeft, state.savedRowFocused,
+                        scrollPx, state.savedRowLeft, state.savedRowFocused,
                         focusedRowKey(), focusedCardIndex(), state.heroActive && heroEnabled,
                     )
+                    view.bigCarousel = state.bigCarousel
                     view.heroText.onShownSubjectChanged = { state.titleSubjectId = it }
                     state.surface = view
                 }
@@ -249,7 +266,7 @@ internal actual fun TvExplorationNativeWall(
                     wb.coverHeightPx = style.coverHeightPx
                     wb.crossfade = visualEffects.transitions
                 }
-                view.update(style, metrics, textStyle, buttonStyle)
+                view.update(style, metrics, textStyle, buttonStyle, wideStyle)
                 // 平板版画法的按钮只有字 (同 iPad)
                 view.setButtons(watchNow, playIcon.takeUnless { padHero }, schedule, scheduleIcon.takeUnless { padHero })
                 view.setItems(items)
@@ -261,8 +278,9 @@ internal actual fun TvExplorationNativeWall(
                 view.setCarousel(carouselCount, selected, dotColor)
             },
             modifier = Modifier.focusRequester(state.focusRequester),
-            // 海报墙大小、钉死锚点一变整块重建: 卡片视图的尺寸与横滑行的滚法建好就定了. 停位与各行停在哪张存在 state 里, 新视图照返回本页那样恢复 (见 factory)
-            rebuildKey = LocalTvPosterWallScale.current to fixedAnchor,
+            // 海报墙大小、钉死锚点一变整块重建: 卡片视图的尺寸与横滑行的滚法建好就定了. 停位与各行停在哪张存在 state 里, 新视图照返回本页那样恢复 (见 factory).
+            // 触屏上窗口宽会变 (分屏、转屏), 列数与卡宽跟着变, 同样重建
+            rebuildKey = Triple(LocalTvPosterWallScale.current, fixedAnchor, metrics.pageWidthPx.takeIf { touchInput }),
         )
         // 长按卡片的收藏菜单: 锚在那张卡的封面上 (原生视图报上来的封面框, 窗口坐标)
         // 收起时照样组合着上一次的目标, 菜单淡完才撤 (见 rememberTvMenuTarget)

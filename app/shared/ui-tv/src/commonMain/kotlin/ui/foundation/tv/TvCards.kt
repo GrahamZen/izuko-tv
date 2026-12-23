@@ -141,7 +141,9 @@ fun TvPortraitCard(
             .tvFocusRing(TV_PORTRAIT_CARD_CORNER + TvFocusRing.Gap, enabled = showFocusRing),
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().padding(TvFocusRing.Gap),
+            // 触屏上按住缩一点、压暗 (聚焦态只由描边表达, 触屏按下没有别的反应)
+            modifier = Modifier.fillMaxSize().padding(TvFocusRing.Gap)
+                .tvTouchPressFeedback(interactionSource, RoundedCornerShape(TV_PORTRAIT_CARD_CORNER)),
             shape = RoundedCornerShape(TV_PORTRAIT_CARD_CORNER),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -969,8 +971,8 @@ val TV_GRID_START_BLEED = 16.dp
 /** 聚焦放大倍数 ("放大 + 描边"样式). Compose for TV 的卡片与 Leanback 的中号卡都是 1.1. */
 const val TV_CARD_FOCUS_SCALE = 1.10f
 
-/** "仅放大"样式的倍数: 没有描边, 大一档补足醒目程度. */
-const val TV_CARD_FOCUS_SCALE_WITHOUT_RING = 1.12f
+/** "仅放大"样式的倍数: 没有描边, 大一档补足醒目程度 (即抬起式示焦的倍数, 见 [TV_FOCUS_LIFT_SCALE]). */
+const val TV_CARD_FOCUS_SCALE_WITHOUT_RING = TV_FOCUS_LIFT_SCALE
 
 /**
  * 聚焦格淡入淡出 / 卡片放大缩回的时长, 同 Leanback 放大的默认值 (也是 Material 小部件状态变化的短时长档).

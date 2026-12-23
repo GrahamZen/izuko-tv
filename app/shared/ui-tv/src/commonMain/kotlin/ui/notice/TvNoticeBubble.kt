@@ -68,17 +68,21 @@ import me.him188.ani.app.ui.foundation.focus.tvFocusAnchor
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY4
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_GRAY6_LIGHT
+import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvAmbientMarquee
 import me.him188.ani.app.ui.foundation.tvLongPressKey
+import me.him188.ani.app.ui.main.touchPhoneTopInsets
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
  * 右上角的通知横幅 (样子照 tvOS 的系统提醒): 左边图标 [icon] (第一条通知说的是哪一部作品时画它的封面 [cover], 裁成方的), 右边两行 —— [title] (第一条通知的标题) 与 [hint] (怎么按, 几条时带「还有 N 条」).
- * 横幅本身就是一颗按钮: 短按确定 [onAction] (出来后 [TV_NOTICE_BANNER_CONFIRM_GUARD] 内的不算), 长按 [onLongAction]; 按返回、10 秒没动作 [onDismiss].
+ * 横幅本身就是一颗按钮: 短按确定 [onAction] (出来后 [TV_NOTICE_BANNER_CONFIRM_GUARD] 内的不算), 长按 [onLongAction]; 按返回、露着 10 秒没动作 ([countdown]) [onDismiss].
  * 内容由 [TvNoticeHost] 定 ([TvNoticeBubbles.show]), 两种都由显示的一方撤掉.
  */
 @Immutable
@@ -92,7 +96,37 @@ internal class TvNoticeBubble(
     val cover: TvNoticeCoverImage? = null,
     /** 第一条通知说的是哪一部作品时它的名字: 第一行写它, [title] 挪到第二行 [hint] 前面; null = 第一行写 [title] */
     val lead: String? = null,
+    /** 自己淡出的倒计时: 同一批横幅换了样子 (盖着它的弹窗关掉后重新挂上) 也用同一个, 接着剩下的走 */
+    val countdown: TvNoticeBannerCountdown = TvNoticeBannerCountdown(),
 )
+
+/**
+ * 横幅自己淡出的倒计时 ([TV_NOTICE_BUBBLE_AUTO_DISMISS]): 只在横幅露着、窗口有焦点时走; 被盖住 (通知弹窗开着、别的窗口盖在上面) 时停,
+ * 拿掉以后接着剩下的走, 不重新计 (docs/contributing/code/notices.md 5.1). 同一批横幅共用一个, 换成新的一批时 [TvNoticeHost] 换新的.
+ * 只在主线程上用.
+ */
+internal class TvNoticeBannerCountdown(
+    private val total: Duration = TV_NOTICE_BUBBLE_AUTO_DISMISS,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+) {
+    private var used = Duration.ZERO
+    private var runningSince: TimeMark? = null
+
+    /** 还剩多久 (走着时随时间减少) */
+    val remaining: Duration
+        get() = (total - used - (runningSince?.elapsedNow() ?: Duration.ZERO)).coerceAtLeast(Duration.ZERO)
+
+    /** 横幅露出来了: 从剩下的接着走 (已经在走时不动) */
+    fun resume() {
+        if (runningSince == null) runningSince = timeSource.markNow()
+    }
+
+    /** 横幅被盖住、撤掉了: 停下, 记下走过的 */
+    fun pause() {
+        runningSince?.let { used += it.elapsedNow() }
+        runningSince = null
+    }
+}
 
 /** 此刻要画的通知横幅, 与眼前有没有地方画它 (见 [TvNoticeBubbleHost]). */
 internal object TvNoticeBubbles {
@@ -141,6 +175,7 @@ internal val TV_NOTICE_BANNER_CONFIRM_GUARD = 500.milliseconds
  * 横幅位: 画 [TvNoticeBubbles.current], 在页面内容区的右上角, 盖在页面上面 (见 docs/contributing/code/notices.md). 有侧边栏的页面各挂一个,
  * 挂在侧边栏旁边、同它一起在 (侧边栏不画的时候这里也不挂): 眼前有横幅位才弹横幅 ([TvNoticeBubbles.canShow]). [enabled] 为 false 时
  * 这一页此刻不弹 (搜索页挑关键词时: 横幅会拿走输入框的焦点).
+ * 遥控器上横幅出来时拿焦点, 收起时 (按返回、方向键、到时候自己走) 焦点还给页面上原来那一颗 ([TvNoticeFocusReturn]; 挂横幅位的页面不用另接).
  */
 @Composable
 fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
@@ -160,18 +195,38 @@ fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
     val focusDriven = LocalAniUiBehavior.current.focusDrivenNavigation
 
     // 遥控器上: 横幅出现时把焦点送到它身上. 动画尚未组合出横幅时请求会悬挂, 等锚点真正附着后由 Resolver 送达, 不再逐帧重发 requestFocus.
+    // 送之前记下页面上此刻持焦的那一颗 (横幅已经拿着焦点、又换了一条的不重记), 收起时还回去 (见下面, TvNoticeFocusReturn)
     val focus = rememberTvFocusScope()
+    val focusReturn = rememberTvNoticeFocusReturn()
+    var bannerFocused by remember { mutableStateOf(false) }
     LaunchedEffect(focusDriven, bubble) {
-        if (focusDriven && bubble != null) focus.request(TvNoticeBubbleFocus.Banner)
+        if (focusDriven && bubble != null) {
+            if (!bannerFocused) focusReturn.capture()
+            focus.request(TvNoticeBubbleFocus.Banner)
+        }
+    }
+    // 收起时先把焦点还给原来那一颗, 再撤横幅: 淡出的那几帧里横幅还在、焦点还在它身上, 这时送回去, 页面一直有焦点, 不走页面自己的补救
+    // (那条只认区块, 详情页会落「开始观看」). 横幅的操作去了别的页 (这一页不在前台) 的不还, 焦点归那一页管
+    val pageForeground = LocalPageIsForeground.current
+    LaunchedEffect(shown) {
+        if (shown) return@LaunchedEffect
+        if (tvNoticeReturnsFocus(bannerFocused, pageForeground.value)) focusReturn.restore() else focusReturn.forget()
     }
 
-    // 没动作自己淡出 (同按返回), 不一直挡着右上角. 窗口没有焦点时不计时: 启动时弹出的 Web 控制台二维码、
-    // 更新的授权弹窗 (都是独立窗口) 正好盖在这里, 计时照走的话, 用户关掉它们时横幅往往已经没了 (2026-09-23 真机); 应用切到后台同理
+    // 没动作自己淡出 (同按返回), 不一直挡着右上角. 窗口没有焦点时停下、有了接着剩下的走 (见 TvNoticeBannerCountdown): 启动时弹出的
+    // Web 控制台二维码、更新的授权弹窗 (都是独立窗口) 正好盖在这里, 计时照走的话, 用户关掉它们时横幅往往已经没了 (2026-09-23 真机);
+    // 应用切到后台同理. 横幅被通知弹窗盖住时撤下 (bubble 为 null), 同样停下
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(bubble, windowFocused) {
         val current = bubble
         if (current != null && windowFocused) {
-            delay(TV_NOTICE_BUBBLE_AUTO_DISMISS)
+            val countdown = current.countdown
+            countdown.resume()
+            try {
+                delay(countdown.remaining)
+            } finally {
+                countdown.pause()
+            }
             current.onDismiss()
         }
     }
@@ -185,7 +240,6 @@ fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
     //
     // 横幅出来时才组合这个返回处理 (不是一直挂着、只切开关): 返回处理按注册先后、后注册的先接, 切过标签页的话那一页自己的处理
     // 比一直挂着的更晚注册, 会抢在前面
-    var bannerFocused by remember { mutableStateOf(false) }
     if (shown && (focusDriven || bannerFocused)) BackHandler { bubble?.onDismiss() }
 
     // 焦点导航设备: 横幅在场时按方向键 = 收起横幅 (同按返回, 焦点回到页面上原来那一项), 这一下不往页面里传; 再按才在页面上走.
@@ -194,14 +248,17 @@ fun BoxScope.TvNoticeBubbleHost(enabled: Boolean = true) {
     // 挑中背后原生页面的视图, 所以在这里直接吃掉
     val dismissOnArrows = focusDriven && shown
 
+    // 手机 (isTouchPhone) 屏窄: 从顶上正中落下 (同系统通知), 不挤在右上角
+    val phone = isTouchPhone()
     AniAnimatedVisibility(
         visible = shown,
         modifier = Modifier
-            .align(Alignment.TopEnd)
+            .align(if (phone) Alignment.TopCenter else Alignment.TopEnd)
             // 页面里别的层有抬高的 (详情页的侧边栏): 横幅同它一档, 盖在内容上面
             .zIndex(1f)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = TV_NOTICE_BANNER_TOP, end = TV_NOTICE_BANNER_END)
+            // 手机上让开状态栏与灵动岛 / 挖孔 (见 touchPhoneTopInsets); 别的形态照状态栏
+            .windowInsetsPadding(if (phone) touchPhoneTopInsets else WindowInsets.statusBars)
+            .padding(top = TV_NOTICE_BANNER_TOP, end = if (phone) 0.dp else TV_NOTICE_BANNER_END)
             .tvFocusNavSignal(focus)
             .onFocusChanged { bannerFocused = it.hasFocus }
             .ifThen(dismissOnArrows) {
@@ -233,7 +290,7 @@ private enum class TvNoticeBubbleFocus : TvFocusKey { Banner }
 @Composable
 private fun TvNoticeBanner(bubble: TvNoticeBubble, modifier: Modifier) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val background = (if (dark) TV_POSTER_WALL_GRAY4 else TV_POSTER_WALL_GRAY6_LIGHT).copy(alpha = TV_NOTICE_BANNER_ALPHA)
+    val background = LocalAniSurfacePalette.current.tones(dark).let { if (dark) it.platter else it.raised }.copy(alpha = TV_NOTICE_BANNER_ALPHA)
     val content = if (dark) Color.White else MaterialTheme.colorScheme.onSurface
     val secondary = if (dark) TV_NOTICE_BANNER_SECONDARY_DARK else MaterialTheme.colorScheme.onSurfaceVariant
     val shape = RoundedCornerShape(TV_NOTICE_BANNER_CORNER)

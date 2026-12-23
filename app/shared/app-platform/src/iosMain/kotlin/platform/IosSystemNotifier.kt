@@ -48,7 +48,7 @@ import kotlin.coroutines.resume
  * (点通知冷启动时, 系统把点了哪条交给那时已经设好的代理). 应用在前台时来的也照样弹横幅 (平常只在后台发, 前台的是调试接口发的).
  */
 object IosSystemNotifier : SystemNotifier {
-    private const val PAYLOAD_KEY = "izuko.payload"
+    internal const val PAYLOAD_KEY = "izuko.payload"
 
     private val logger = logger<IosSystemNotifier>()
     private val center: UNUserNotificationCenter get() = UNUserNotificationCenter.currentNotificationCenter()
@@ -102,15 +102,20 @@ object IosSystemNotifier : SystemNotifier {
     }
 
     override fun post(notification: SystemNotification) {
+        val request = UNNotificationRequest.requestWithIdentifier(notification.id, content(notification), null)
+        center.addNotificationRequest(request) { error ->
+            if (error != null) logger.info { "Failed to post system notification ${notification.id}: ${error.localizedDescription}" }
+        }
+    }
+
+    /** 一条通知的内容: 标题、正文、按 [SystemNotification.group] 收成一组, 点开时交回的 payload 放在 userInfo 里 ([extra] 一并放进去). */
+    internal fun content(notification: SystemNotification, extra: Map<Any?, Any?> = emptyMap()): UNMutableNotificationContent {
         val content = UNMutableNotificationContent()
         content.setTitle(notification.title)
         notification.body?.let { content.setBody(it) }
         notification.group?.let { content.setThreadIdentifier(it) }
-        content.setUserInfo(mapOf<Any?, Any?>(PAYLOAD_KEY to notification.payload))
-        val request = UNNotificationRequest.requestWithIdentifier(notification.id, content, null)
-        center.addNotificationRequest(request) { error ->
-            if (error != null) logger.info { "Failed to post system notification ${notification.id}: ${error.localizedDescription}" }
-        }
+        content.setUserInfo(mapOf<Any?, Any?>(PAYLOAD_KEY to notification.payload) + extra)
+        return content
     }
 
     override fun remove(ids: Collection<String>) {

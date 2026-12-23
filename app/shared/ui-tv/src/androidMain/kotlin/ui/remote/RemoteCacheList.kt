@@ -28,10 +28,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import me.him188.ani.app.data.models.preference.NsfwMode
+import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.repository.subject.SubjectNsfw
 import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
+import me.him188.ani.app.domain.media.cache.CachePlayRequests
 import me.him188.ani.app.domain.media.cache.MediaCache
+import me.him188.ani.app.domain.media.cache.mediaCacheKey
 import me.him188.ani.app.domain.media.download.MediaDownloadManager
 import me.him188.ani.app.domain.media.cache.MediaCacheState
 import me.him188.ani.app.domain.media.cache.engine.TorrentEngineAccess
@@ -67,7 +70,7 @@ import kotlin.time.Duration.Companion.seconds
  * BT 缓存的流挂在建缓存时就定下的句柄上 (`flowOf(句柄)`), Android 上文件进度经 torrent 服务回调, 服务端从 StateFlow 收,
  * 订阅即回当前值 —— 读一次就是一次跨进程注册 + 注销, 只有没下完的 BT 缓存走这条 (下完的恢复成本地文件, 值是常量).
  * 速度按两次请求之间已下载字节数的差算: 电视缓存管理页同样按文件进度算, 不用 sessionStats (合集的那个是整个种子的).
- * 暂停 / 继续 / 删除同缓存管理页: 按 cacheId 找缓存; 删除 (单集, 或番名那一行的整部删除) 走 [MediaDownloadManager.deleteDownload]
+ * 暂停 / 继续 / 删除同缓存管理页: 网页回传每一份的完整身份 ([RemoteCacheIds]), 照它找缓存; 删除 (单集, 或番名那一行的整部删除) 走 [MediaDownloadManager.deleteDownload]
  * (顺带清掉用不上的弹幕缓存).
  */
 internal object RemoteCacheList {
@@ -87,7 +90,7 @@ internal object RemoteCacheList {
      */
     private class Sample(val bytes: Long, val nanos: Long, val speed: Long?, val zeroStreak: Int = 0)
 
-    /** cacheId → 上一次的样本, 算下载速度用; 已经不在列表里的每次请求时清掉. */
+    /** 一份缓存 ([remoteId]) → 上一次的样本, 算下载速度用; 已经不在列表里的每次请求时清掉. */
     private val samples = ConcurrentHashMap<String, Sample>()
 
     /** 处理 `api/caches` 下的请求; 路径或方法不认识返回 null. [uiScope] 用来在主线程上跳页面 (点一集播放 / 点番名开详情). */
@@ -161,13 +164,27 @@ internal object RemoteCacheList {
         val sourceNames: Map<String, String>,
         /** episodeId → 看到了百分之几 (有播放记录的集). */
         val watched: Map<Int, Int>,
+        /** 没下完、还没恢复进下载列表的 BT 缓存有几集 (BT 服务没连上时恢复不出来, 见 [unrestoredTorrentEpisodes]) */
+        val btWaiting: Int = 0,
     )
+
+    /**
+     * 没下完、还没恢复进下载列表的 BT 缓存有几集: 整机的 BT 缓存记录里没下完、下载列表里却没有的. 应用在后台被重启后 BT 服务连上之前
+     * 这些恢复不出来; 读不出记录时算 0.
+     */
+    private suspend fun unrestoredTorrentEpisodes(listed: List<MediaCache>): Int {
+        val mediaIds = listed.mapTo(HashSet()) { it.origin.mediaId }
+        val episodes = withTimeoutOrNull(FLOW_TIMEOUT) {
+            runCatching { KoinPlatform.getKoin().get<DeviceAniDatabase>().database.torrentCacheInfoDao().getAllEpisodes().first() }.getOrNull()
+        }.orEmpty()
+        return episodes.count { !it.completed && it.mediaId !in mediaIds }
+    }
 
     private suspend fun readSnapshot(): Snapshot = coroutineScope {
         val caches = cacheManager.downloads.first()
             .map { it.cache }
             .filter { !it.isDeleted.value }
-            .distinctBy { it.cacheId }
+            .distinctBy { it.mediaCacheKey }
         // 各条并发读、各自限时: 某一条的流迟迟不出值, 不拖住整张表
         val skipReason = torrentSkipReason()
         val torrentTimedOut = AtomicBoolean(false)
@@ -209,7 +226,7 @@ internal object RemoteCacheList {
             if (h.isDeleted || h.positionMillis <= 0 || duration == null) null
             else h.episodeId to (h.positionMillis * 100 / duration).toInt().coerceIn(0, 100)
         }.toMap()
-        Snapshot(rows, sourceNames, watched)
+        Snapshot(rows, sourceNames, watched, unrestoredTorrentEpisodes(caches))
     }
 
     /**
@@ -303,15 +320,15 @@ internal object RemoteCacheList {
             ?: return result(false, tr("读取缓存失败，请重试"))
         val rows = snapshot.rows
         val now = System.nanoTime()
-        samples.keys.retainAll(rows.mapTo(HashSet()) { it.cache.cacheId })
+        samples.keys.retainAll(rows.mapTo(HashSet()) { it.cache.remoteId })
         val speeds = HashMap<String, Long>()
         for (r in rows) {
             val bytes = r.downloadedBytes ?: continue
             if (r.state != MediaCacheState.IN_PROGRESS || r.merging) continue
-            speedOf(r.cache.cacheId, bytes, now)?.let { speeds[r.cache.cacheId] = it }
+            speedOf(r.cache.remoteId, bytes, now)?.let { speeds[r.cache.remoteId] = it }
         }
         // 合集里还有集在进字节的种子: 同一个种子里缓存的几集按集数顺序一集集下, 别的集没进字节是在排队, 不是没有来源
-        val movingPacks = rows.filter { it.isPack && it.cache.cacheId in speeds && !it.isStalled() }
+        val movingPacks = rows.filter { it.isPack && it.cache.remoteId in speeds && !it.isStalled() }
             .mapTo(HashSet()) { it.cache.origin.mediaId }
         // 合集: 同一个种子眼下还有几集在缓存里 —— 删掉其中一集不腾空间, 要等它们都删了才整个回收 (见 TorrentMediaCacheEngine)
         val packCounts = rows.filter { it.isPack }.groupingBy { it.cache.origin.mediaId }.eachCount()
@@ -325,7 +342,7 @@ internal object RemoteCacheList {
                 val done = r.downloadedBytes
                 if (total != null && done != null) maxOf(total - done, 0L) else 0L
             }
-        val downloading = rows.count { it.state == MediaCacheState.IN_PROGRESS && !it.merging }
+        val downloading = remoteEpisodeCount(rows.filter { it.state == MediaCacheState.IN_PROGRESS && !it.merging }) { it.cache.mediaCacheKey }
         val speedSum = speeds.values.sum()
         // 同电视缓存管理页: 有没下完的番排前面, 其余按最近一次缓存的时间
         val groups = rows.groupBy { it.metadata.subjectId }.values.sortedWith(
@@ -335,9 +352,11 @@ internal object RemoteCacheList {
         val names = displayNamesOf(groups.map { it.first().subjectId })
         return buildJsonObject {
             put("ok", true)
-            put("count", rows.size)
+            put("count", remoteEpisodeCount(rows) { it.cache.mediaCacheKey })
             // 顶上说清楚现在是哪种情况: 服务正在冷启动 (十几秒), 还是电视上压根没打开 Ani (那就不会开始下)
-            if (torrentStarting() && rows.any { it.cache.needsTorrentService }) {
+            // 没恢复出来的 BT 缓存列表里看不到: 照样说 BT 服务的事, 不然看着像下载没了
+            if (snapshot.btWaiting > 0) put("btWaiting", snapshot.btWaiting)
+            if (torrentStarting() && (rows.any { it.cache.needsTorrentService } || snapshot.btWaiting > 0)) {
                 if (TvRemoteControl.isTvForeground()) put("btStarting", true) else put("tvBackground", true)
             }
             // 系统限制了 Ani 后台运行: 有没下完的 BT 缓存时提前说, 免得用户切走以后才发现停了 (见 isBackgroundRestricted)
@@ -364,18 +383,20 @@ internal object RemoteCacheList {
                     }
                     put("title", names[g.first().subjectId] ?: subjectTitle(m))
                     val size = g.sumOf { it.totalBytes ?: 0L }
-                    val done = g.count { it.state == MediaCacheState.COMPLETED }
-                    put("meta", tr("已完成 {0} / {1} 集", done, g.size) + if (size > 0) " · ${size.bytes}" else "")
+                    val tally = remoteEpisodeTally(g, { it.cache.mediaCacheKey }) { it.state == MediaCacheState.COMPLETED }
+                    put("episodes", tally.episodes)
+                    put("meta", tr("已完成 {0} / {1} 集", tally.done, tally.episodes) + if (size > 0) " · ${size.bytes}" else "")
                     putJsonArray("items") {
                         for (r in g.sortedBy { it.metadata.episodeSort }) addJsonObject {
                             val (st, text) = statusOf(r, movingPacks)
-                            put("cid", r.cache.cacheId)
+                            put("cid", r.cache.remoteId)
+                            put("ep", remoteEpisodeId(r.cache.mediaCacheKey))
                             put("label", episodeLabel(r.metadata))
                             put("st", st)
                             put("text", text)
                             if (st == "run" || st == "paused") put("progress", r.percent)
                             sizeText(r)?.let { put("size", it) }
-                            speeds[r.cache.cacheId]?.let { put("speed", "${it.bytes}/s") }
+                            speeds[r.cache.remoteId]?.let { put("speed", "${it.bytes}/s") }
                             snapshot.sourceNames[r.cache.origin.mediaSourceId]?.let { put("source", it) }
                             snapshot.watched[r.episodeId]?.let { put("watched", tr("已看 {0}%", it)) }
                             if (r.isPack) {
@@ -434,11 +455,11 @@ internal object RemoteCacheList {
     }
 
     /** 连着 [NO_SOURCE_STRIKES] 次采样一个字节都没进 */
-    private fun Row.isStalled(): Boolean = (samples[cache.cacheId]?.zeroStreak ?: 0) >= NO_SOURCE_STRIKES
+    private fun Row.isStalled(): Boolean = (samples[cache.remoteId]?.zeroStreak ?: 0) >= NO_SOURCE_STRIKES
 
     /** 按上次读到的样本算这条缓存的下载速度 (字节/秒); 头一回读到或隔得太久返回 null, 等下一次. */
-    private fun speedOf(cacheId: String, bytes: Long, now: Long): Long? {
-        val prev = samples[cacheId]
+    private fun speedOf(id: String, bytes: Long, now: Long): Long? {
+        val prev = samples[id]
         if (prev != null) {
             val gap = now - prev.nanos
             // 两台手机同时开着这个标签: 间隔太短算不准, 沿用上一次的
@@ -447,11 +468,11 @@ internal object RemoteCacheList {
                 val speed = (maxOf(bytes - prev.bytes, 0L).toDouble() * 1_000_000_000L / gap).toLong()
                 // 连着几次一个字节都没进: 多半是没有可用来源 (种子冷), 不是卡住 —— 列表上说一句
                 val zeroStreak = if (speed <= 0) prev.zeroStreak + 1 else 0
-                samples[cacheId] = Sample(bytes, now, speed, zeroStreak)
+                samples[id] = Sample(bytes, now, speed, zeroStreak)
                 return speed
             }
         }
-        samples[cacheId] = Sample(bytes, now, null)
+        samples[id] = Sample(bytes, now, null)
         return null
     }
 
@@ -494,6 +515,8 @@ internal object RemoteCacheList {
         logger.info {
             "Remote cache play: subject=$subjectId ep=$episodeId cacheId=${cache.cacheId} state=$state canPlay=$canPlay"
         }
+        // 从缓存页点的就播缓存 (没下完的 BT 也播), 见 CachePlayRequests
+        CachePlayRequests.mark(subjectId, episodeId)
         // 电视正在播这部番时就地换集, 不再叠一个新的播放页 (见 TvRemoteControl.playEpisode)
         val how = TvRemoteControl.playEpisode(nav, uiScope, subjectId, episodeId) {
             logger.warn(it) { "Failed to start playback from remote cache list" }
@@ -548,20 +571,13 @@ internal object RemoteCacheList {
     }
 
     /**
-     * 长按多选后一次暂停 / 继续 (`ids` = 逗号分隔的 cacheId, 可以跨番; 同多选删除). 逐条做, 一条失败不耽误后面的;
+     * 长按多选后一次暂停 / 继续 (`ids` = 逗号分隔的 id ([RemoteCacheIds]), 可以跨番; 同多选删除). 逐条做, 一条失败不耽误后面的;
      * 都放后台, 状态随网页下一次刷新变过来 (同单条 [setPaused]).
      */
     private fun setPausedMany(request: LanHttpRequest, paused: Boolean): JsonObject {
-        val ids = request.formFields()["ids"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val ids = idsOf(request)
         if (ids.isEmpty()) return result(false, tr("请先选择要操作的剧集。"))
-        val caches = runBlocking {
-            withTimeoutOrNull(OP_TIMEOUT) {
-                cacheManager.downloads.first()
-                    .map { it.cache }
-                    .filter { !it.isDeleted.value && it.cacheId in ids }
-                    .distinctBy { it.cacheId }
-            }
-        } ?: return result(false, tr("缓存读取失败，请重试。"))
+        val caches = resolve(ids) ?: return result(false, tr("缓存读取失败，请重试。"))
         if (caches.isEmpty()) return result(false, tr("找不到所选缓存，请刷新列表。"))
         // 服务没连上时这些调用会一直阻塞 (见 torrentReadable), 同单条
         if (caches.any { it.needsTorrentService } && !torrentReadable()) {
@@ -578,15 +594,16 @@ internal object RemoteCacheList {
                 }
             }
         }
-        return result(true, if (paused) tr("已暂停 {0} 集", caches.size) else tr("继续下载 {0} 集", caches.size))
+        return result(true, if (paused) tr("已暂停 {0} 集", caches.episodeCount()) else tr("继续下载 {0} 集", caches.episodeCount()))
     }
 
     /**
-     * 删除 (同缓存管理页; 不可逆, 网页上先确认). 等逻辑删除落地再回话, 刷新列表时它就不在了; 物理清理在存储自己的作用域里接着跑.
-     * 删除本身在本对象的作用域里跑, 限时等不到也不会被取消.
+     * 删除 (同缓存管理页; 不可逆, 网页上先确认): 当场删这一份, 订阅下的也一样. 等逻辑删除落地再回话, 刷新列表时它就不在了;
+     * 物理清理在存储自己的作用域里接着跑. 删除本身在本对象的作用域里跑, 限时等不到也不会被取消.
      */
     private fun delete(request: LanHttpRequest): JsonObject {
-        val cache = findCache(request) ?: return result(false, tr("这条缓存已经不在了，请刷新"))
+        val id = request.formFields()["id"].orEmpty()
+        val cache = resolve(setOf(id))?.firstOrNull() ?: return result(false, tr("这条缓存已经不在了，请刷新"))
         val m = cache.metadata
         val subjectId = m.subjectId.toIntOrNull() ?: 0
         val episodeId = m.episodeId.toIntOrNull() ?: 0
@@ -602,26 +619,34 @@ internal object RemoteCacheList {
     }
 
     /**
-     * 长按多选删除 (`ids` = 逗号分隔的 cacheId, 可以跨番): 逐条删, 取证日志同单集删除; 一条失败不耽误后面的.
-     * 限时等不到也不会被取消 (同 [delete]).
+     * 长按多选删除 (`ids` = 逗号分隔的 id ([RemoteCacheIds]), 可以跨番): 逐条删, 取证日志同单集删除; 一条失败不耽误后面的.
+     * 限时等不到也不会被取消 (同 [delete]); 订阅下的也当场删.
      */
     private fun deleteMany(request: LanHttpRequest): JsonObject {
-        val ids = request.formFields()["ids"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val ids = idsOf(request)
         if (ids.isEmpty()) return result(false, tr("请先选择要删除的剧集。"))
-        val caches = findCaches(ids) ?: return result(false, tr("缓存读取失败，请重试。"))
+        val caches = resolve(ids) ?: return result(false, tr("缓存读取失败，请重试。"))
         if (caches.isEmpty()) return result(false, tr("找不到所选缓存，请刷新列表。"))
         val finished = deleteAll(caches, "multi-select")
-        return result(true, if (finished) tr("已删除 {0} 集缓存", caches.size) else tr("正在删除 {0} 集，请稍后刷新。", caches.size))
+        return result(true, if (finished) tr("已删除 {0} 集缓存", caches.episodeCount()) else tr("正在删除 {0} 集，请稍后刷新。", caches.episodeCount()))
     }
 
-    /** 按 cacheId 找还在的缓存; 读不出来返回 null (同多选删除的超时口径). */
+    /** 多选回传的 `ids` (逗号分隔; 令牌里没有逗号) */
+    private fun idsOf(request: LanHttpRequest): Set<String> =
+        request.formFields()["ids"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    /** 还在的缓存 (没被删的; 同一份只列一次) */
+    private suspend fun liveCaches(): List<MediaCache> =
+        cacheManager.downloads.first().map { it.cache }.filter { !it.isDeleted.value }.distinctBy { it.mediaCacheKey }
+
+    /** 网页回传的 [ids] 认出是哪几份 ([RemoteCacheIds.resolve]); 读不出来返回 null (同多选删除的超时口径). */
+    private fun resolve(ids: Set<String>): List<MediaCache>? = runBlocking {
+        withTimeoutOrNull(OP_TIMEOUT) { RemoteCacheIds.resolve(ids, liveCaches()) { it.mediaCacheKey } }
+    }
+
+    /** 按 cacheId 找还在的缓存 (自动批量记下的是它新建的那几份的 cacheId); 读不出来返回 null. */
     private fun findCaches(ids: Set<String>): List<MediaCache>? = runBlocking {
-        withTimeoutOrNull(OP_TIMEOUT) {
-            cacheManager.downloads.first()
-                .map { it.cache }
-                .filter { !it.isDeleted.value && it.cacheId in ids }
-                .distinctBy { it.cacheId }
-        }
+        withTimeoutOrNull(OP_TIMEOUT) { liveCaches().filter { it.cacheId in ids } }
     }
 
     /**
@@ -655,36 +680,18 @@ internal object RemoteCacheList {
     }
 
     /**
-     * 整部删除 (网页上番名那一行的「删除全部」, 先确认): 这部番在本机的全部缓存逐条删, 同缓存管理页的多选删除.
-     * 合集的文件要等同一个种子的集都删了才整个回收, 整部删正好一起删掉.
+     * 整部删除 (网页上番名那一行的「删除全部」, 先确认): 确认框打开时这部番列着的那几份 (`ids`, 见 [remoteSubjectDeletionTargets]) 里此刻还在的逐条删,
+     * 同缓存管理页的多选删除 ([deleteAll], 订阅下的也当场删); 确认框开着时新下好的、新开始下的不删. 合集的文件要等同一个种子的集都删了才整个回收.
      */
     private fun deleteSubject(request: LanHttpRequest): JsonObject {
         val subjectId = request.formFields()["subject"]?.toIntOrNull() ?: return result(false, tr("无效的条目"))
+        val ids = idsOf(request)
         val caches = runBlocking {
-            withTimeoutOrNull(OP_TIMEOUT) {
-                cacheManager.downloads.first()
-                    .map { it.cache }
-                    .filter { !it.isDeleted.value && it.metadata.subjectId.toIntOrNull() == subjectId }
-                    .distinctBy { it.cacheId }
-            }
+            withTimeoutOrNull(OP_TIMEOUT) { remoteSubjectDeletionTargets(subjectId, ids, liveCaches()) { it.mediaCacheKey } }
         } ?: return result(false, tr("读取缓存失败，请重试"))
         if (caches.isEmpty()) return result(false, tr("这部番已经没有缓存了，请刷新"))
-        RemoteCache.rememberDeleted(subjectId, caches)
-        val deletion = scope.async {
-            for (cache in caches) {
-                val m = cache.metadata
-                val episodeId = m.episodeId.toIntOrNull() ?: 0
-                // 每条都留一行, 取证词同单集删除 (Delete cache requested)
-                logger.info {
-                    "Delete cache requested from remote control (whole subject): subject=$subjectId ep=$episodeId " +
-                            "sort=${m.episodeSort} cacheId=${cache.cacheId}"
-                }
-                // 一条失败不耽误后面的
-                logDeleteFailure(cache.cacheId) { cacheManager.deleteDownload(cache) }
-            }
-        }
-        val finished = runBlocking { withTimeoutOrNull(DELETE_ALL_TIMEOUT) { deletion.await(); true } } ?: false
-        return result(true, if (finished) tr("已删除 {0} 集缓存", caches.size) else tr("正在删除 {0} 集，请稍后刷新。", caches.size))
+        val finished = deleteAll(caches, "whole subject")
+        return result(true, if (finished) tr("已删除 {0} 集缓存", caches.episodeCount()) else tr("正在删除 {0} 集，请稍后刷新。", caches.episodeCount()))
     }
 
     /**
@@ -701,16 +708,26 @@ internal object RemoteCacheList {
         }
     }
 
+    /**
+     * 点播、暂停 / 继续认的那一份 ([RemoteCacheIds]; 不是令牌的不认).
+     */
     private fun findCache(request: LanHttpRequest): MediaCache? {
-        val id = request.formFields()["id"].orEmpty()
-        if (id.isEmpty()) return null
+        val key = RemoteCacheIds.keyOf(request.formFields()["id"].orEmpty()) ?: return null
         // 挂起着读而不用 `findDownload` (它同步读 `downloads.value`): `downloads` 是
         // stateIn(Eagerly, emptyList()) 的, app 刚起来、存储还没给出首个列表时同步读会拿到那个空初值,
         // 表现为列表里明明有、点播放却说「这条缓存已经不在了」。原来的实现也是挂起等的。
         return runBlocking {
-            withTimeoutOrNull(OP_TIMEOUT) { cacheManager.downloads.first().firstOrNull { it.id == id }?.cache }
+            withTimeoutOrNull(OP_TIMEOUT) {
+                cacheManager.downloads.first().map { it.cache }.firstOrNull { it.mediaCacheKey == key }
+            }
         }
     }
+
+    /** 这一份在网页上的 id (完整身份的令牌, 见 [RemoteCacheIds]) */
+    private val MediaCache.remoteId: String get() = RemoteCacheIds.of(mediaCacheKey)
+
+    /** 这几份一共是几集 (提示只数集, 见 RemoteCacheEpisodes.kt) */
+    private fun List<MediaCache>.episodeCount(): Int = remoteEpisodeCount(this) { it.mediaCacheKey }
 
     /** @param player 电视进了播放页: 网页随后切到「播放器」标签 */
     private fun result(ok: Boolean, message: String, player: Boolean = false): JsonObject = buildJsonObject {

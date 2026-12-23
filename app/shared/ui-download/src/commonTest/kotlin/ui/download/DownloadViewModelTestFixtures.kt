@@ -317,6 +317,7 @@ internal class FakeSettingsRepository : SettingsRepository {
     override val githubDownloadMirrorCache: Settings<RepoHostedListCache> get() = error("Not used")
     override val feedbackEndpointCache: Settings<RepoHostedListCache> get() = error("Not used")
     override val ticketEndpointCache: Settings<RepoHostedListCache> get() = error("Not used")
+    override val bangumiStatusHostCache: Settings<RepoHostedListCache> get() = error("Not used")
     override val feedbackRecords: Settings<FeedbackRecords> get() = error("Not used")
     override val videoResolverSettings: Settings<VideoResolverSettings> get() = error("Not used")
     override val anitorrentConfig: Settings<AnitorrentConfig> get() = error("Not used")
@@ -416,6 +417,7 @@ internal class FakeEpisodePreferencesRepository : EpisodePreferencesRepository {
         savedSubjectIds += subjectId
     }
 
+    override suspend fun removeMediaPreference(subjectId: Int) = error("Not used")
     override suspend fun setPreferredWebMediaSource(subjectId: Int, webSourceId: String) = error("Not used")
     override fun getPreferredWebMediaSource(subjectId: Int): Flow<String?> = error("Not used")
     override suspend fun removePreferredWebMediaSource(subjectId: Int) = error("Not used")

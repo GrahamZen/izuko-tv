@@ -44,10 +44,12 @@
 4. 位置查询而源打不开那个位置（`EpisodeContinuation.canOpen`：线索没记位置、记下它的源停用了或认不得条目页，比如 JSON 接口源；只看类型，不联网）：
    在挡、排队、记账之前就改成同档的搜索（见[位置失效](#位置失效)）。
 5. 被全局挡着（`QueryHolds`）：`Held(hold)`，等放开。
-6. 站点在冷却（`SiteCooling`）：直接给 `Cooling`，不发。`Interactive` 照查。
+6. 站点在冷却（`SiteCooling`）：直接给 `Cooling`，不发。站刚连不上（同一个站上一次真发是 `Failed(Unreachable)`，5 分钟以内，`UNREACHABLE_FOR`）：
+   照那一次的原因给 `Failed(reason, Unreachable)`，不发 —— 打开版本列表、换偏好重挑、后台查询挨着来时不一次次撞同一个挂了的站；
+   那个站随后查成一次就不再记。这两样 `Interactive` 都照查。
 7. 这个站这一小时的额度用完了：`Held(Budget(until))`，等到能发。
 8. 按站排队（`SiteQueue`）：`Queued(position)`。轮到了再看一次挡和冷却，还挡着就让出去重来；
-   不挡就记账、`Running(partial)`，真发（`QueryExecution`）。
+   排着的时候同一个站刚连不上的也让出去。不挡就记账、`Running(partial)`，真发（`QueryExecution`）。
 9. 按结果收尾：`Done(sent = true)`、`Failed(reason, kind)`、`Cooling`、`NeedsCaptcha`。网盘报要登录时挡住这个网盘，登录好了接着查。
 
 每一步记进 `QueryLog`（环形，500 条，每条带键）。`withdraw(key)` 停下在查的（已发出的请求照完）；`forget(key)` 丢掉存着的结果。
@@ -61,7 +63,7 @@
 | `Queued(position)` | 排在这个站的第几个（从 1 起） |
 | `Running(results)` | 在查，`results` 是已经交出的（每批或每 20 条交一次） |
 | `Done(result, fetchedAt, sent)` | 查完了；`fetchedAt` 是真发请求的那一刻，照存着的答时也是当初那一刻 |
-| `Failed(reason, kind)` | 查不成，`kind` 分 `Unreachable`（网络）与 `Error`；不存，下次照常查 |
+| `Failed(reason, kind)` | 查不成，`kind` 分 `Unreachable`（网络、超时、5xx）与 `Error`；不存。`Error` 下次照常查，`Unreachable` 的站 5 分钟以内只有 `Interactive` 照查（见第 6 步） |
 | `Cooling(until)` | 站点在拦人，到那时前不发 |
 | `NeedsCaptcha` | 站点回了验证码，不当冷却、不自动重试 |
 | `NotAllowed(reason)` | 这次查不了，也不会自己变（源标了不让后台查询，而这次不是用户按的） |
@@ -71,7 +73,7 @@
 
 等这一次的结果用 `answer(query)`，别自己看状态流：每次提交各有一个完成点，并进在查的那一次就等它；那一次发得早于要的时刻时，
 等的是它查完再查的那一次，前一次的 `Failed` / `Cooling` 不算。被撤回（`withdraw`）时给 `Idle`。
-经 `answer` 等的协程被取消、这一次再没人等着时，这一次就撤掉（还没发的不发）；经 `submit` 交来过的（控制台）不自动撤。
+经 `answer` 等的协程被取消、这一次再没人等着时，这一次就撤掉（还没发的不发）；经 `submit` 交来过的（控制台）不自动撤。撤的同时又交来同一个键的：赶在撤之前的并进来、不撤；撤了以后的另起一次，不会并进正停着的那一次拿到 `Idle`。
 
 ### 真发
 
@@ -81,6 +83,11 @@
 搜索与位置把查询的 `fetchedAfter` 带进请求（`MediaFetchRequest.fetchedAfter`）。网页抓取源、规则源与 JSON 接口源的搜索缓存早于它时，
 只重开记着的条目页，不重新搜索（`SelectorSearchQuery.fetchedAfter`，站点回应记忆 `SiteSearchMemory.page` 的 `notBefore` 同理）；
 缓存比它新、或请求没带它时照旧从缓存出。
+
+数据源发出的页面另有一层短时共用（`SourcePageCache`，装在数据源的 client 上）：同一个地址（连同 Cookie、Referer、Accept、UA）的 GET 5 分钟以内只真发一次，
+正在要的等它回来一起用 —— 同系列几部一起订、一部的几个搜索名、选版本与列版本挨着查时，BT 站、网盘分享搜索这些直接发请求的源同一页只要一次。
+只记成功的、文字类的、不超过 1 MB 的回应（共 8 MB）；真发时把查询的 `fetchedAfter` 放进协程上下文（`SourcePageFreshness`），早于它记下的页面不用。
+有效期不超过用户设的搜索缓存有效期，手动重新查询时随搜索缓存清空。用上的不进请求日志（这一层在记日志的那一层外面），另记一行 `Source page: reused`。
 
 ### 位置失效
 
@@ -94,7 +101,8 @@
 
 - 没网（`NetworkStatus.isAvailable`）：全停。
 - 网盘登录过期（查询报出来的）：查这个网盘的都挡着；网盘账号一有变动就放开再试。
-- 播放页在眼前（`PlaybackActivity` 有这一集、`onScreen`、应用在前台 `appForeground`）或内存低（`SearchConcurrency.isLowMemory`）：停 `Bulk`，别的照常。
+- 内存低（`SearchConcurrency.isLowMemory`）：全停，用户按的也停（低内存的设备同时查很多源会被系统杀掉）；
+- 播放页在眼前（`PlaybackActivity` 有这一集、`onScreen`、应用在前台 `appForeground`）：停 `Bulk`，别的照常。
 
 挡一放开、或等着的查询档提高了（比如用户按的并进一个被播放页挡着的批量查询），当场接着查。内存低没有通知，等着时每 30 秒看一次。
 控制台能模拟没网、播放中、内存低。
@@ -119,8 +127,8 @@
 
 ## 全站最新列表
 
-`Latest` 拉源给的全站最新列表（`SiteWideFeedMediaSource.siteWideFeedUrl`：动漫花园、蜜柑、BT 类的 RSS 源），一个请求看到全站最近发布的资源。
-`LatestFeeds` 第一次拉给出全部标题，之后只给新出的；用条件请求（`ETag` / `Last-Modified`），没变（304）时什么都不给，也不清掉已有的列表。
+`Latest` 拉源给的全站最新列表（`SiteWideFeedMediaSource.siteWideFeedUrl`：动漫花园、蜜柑、BT 类的 RSS 源；RSS 源的照搜索地址去掉关键词，关键词单独占一个查询参数的整个去掉，见 `rssSiteWideFeedUrlOf`：有的站不认空的 `q=`），一个请求看到全站最近发布的资源。
+`LatestFeeds` 第一次拉给出全部条目（标题与发布时刻；没写时区的是北京时间），之后只给新出的，另给此刻列表上的全部条目；用条件请求（`ETag` / `Last-Modified`），没变（304）时不给新的，也不清掉已有的列表。
 同时给出这份列表覆盖多长时间（`coverage`）。标题怎么对上哪一部、隔多久拉，是调用方的事。只存内存，进程重启后下一次拉算第一次。
 
 ## 控制台

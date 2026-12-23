@@ -28,7 +28,9 @@ internal actual object FeedbackPlatform {
     actual fun filesDir(): SystemPath? = TvRemoteControl.filesDir()?.let { Path(it.path).inSystem }
 
     actual fun perfReports(limit: Int): List<FeedbackPerfReport> =
-        TvPerfDiagnostics.reports().take(limit).mapNotNull { perfReportOf(it, text = "") }
+        TvPerfDiagnostics.reports(limit).mapNotNull { perfReportOf(it, text = "") }
+
+    actual fun hasPerfReport(id: String): Boolean = TvPerfDiagnostics.reportFile(id)?.isFile == true
 
     actual fun perfReport(id: String): FeedbackPerfReport? {
         val text = TvPerfDiagnostics.reportFile(id)?.let { runCatching { it.readText() }.getOrNull() } ?: return null
