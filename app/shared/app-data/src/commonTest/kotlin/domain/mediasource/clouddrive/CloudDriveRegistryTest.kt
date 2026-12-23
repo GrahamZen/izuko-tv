@@ -28,6 +28,7 @@ import me.him188.ani.app.domain.media.resolver.EpisodeMetadata
 import me.him188.ani.app.domain.media.resolver.HttpStreamingMediaDataProvider
 import me.him188.ani.app.domain.media.resolver.MediaResolutionException
 import me.him188.ani.app.domain.media.resolver.ResolutionFailures
+import me.him188.ani.app.domain.media.resolver.UnsupportedMediaException
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceSave
 import me.him188.ani.datasources.api.DefaultMedia
 import me.him188.ani.datasources.api.EpisodeSort
@@ -49,6 +50,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import me.him188.ani.app.domain.media.DisguisedContainers
 
 /**
  * 网盘列表: 从保存的「网盘」数据源读出协议、按网盘认资源地址, 以及认领这个网盘以前留下的数据.
@@ -181,6 +183,34 @@ class CloudDriveRegistryTest {
 
         val provider = assertIs<HttpStreamingMediaDataProvider>(resolver.resolve(media, episode))
         assertEquals("https://dl.drive.test/f1", provider.uri)
+    }
+
+    @Test
+    fun `resolver asks for the transcoded stream of a file found to be something else`() = runTest {
+        val test = testRegistry(
+            accounts = accountsOf(TestDrive.loggedIn),
+            client = {
+                mockClient { request ->
+                    when (request.url.encodedPath) {
+                        "/api/files/play" -> reply("""{"code":0,"data":{"streams":[{"quality":"low","available":true,"url":"https://v.drive.test/low","height":270}]}}""")
+                        "/api/files/download" -> reply(downloadJson(request.jsonBody().strings("ids")))
+                        else -> error("unexpected request ${request.url}")
+                    }
+                }
+            },
+        )
+        val drive = assertNotNull(test.registry.awaitService(TestDrive.ID))
+        val resolver = CloudDriveMediaResolver(test.registry)
+        val media = CloudDriveMediaSource.mediaFor(drive, DriveFile("disguised-file", fileName = "Show - 01.mp4", isVideo = true), EpisodeSort(1), null)
+        assertEquals("https://dl.drive.test/disguised-file", assertIs<HttpStreamingMediaDataProvider>(resolver.resolve(media, episode)).uri)
+
+        DisguisedContainers.mark(media.mediaId)
+        assertEquals("https://v.drive.test/low", assertIs<HttpStreamingMediaDataProvider>(resolver.resolve(media, episode)).uri)
+
+        // 只有杜比视界的转码后颜色是错的: 不放转码流, 当作不支持的格式
+        val dolbyVision = CloudDriveMediaSource.mediaFor(drive, DriveFile("disguised-dv", fileName = "Show - 01 DV.mp4", isVideo = true), EpisodeSort(1), null)
+        DisguisedContainers.mark(dolbyVision.mediaId)
+        assertFailsWith<UnsupportedMediaException> { resolver.resolve(dolbyVision, episode) }
     }
 
     @Test

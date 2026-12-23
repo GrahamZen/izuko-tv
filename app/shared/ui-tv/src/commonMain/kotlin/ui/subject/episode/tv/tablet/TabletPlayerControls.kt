@@ -114,6 +114,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.repository.RepositoryRateLimitedException
 import me.him188.ani.app.domain.player.tracks.AudioTrackSupport
+import me.him188.ani.app.domain.player.tracks.selectableAudioTracks
 import me.him188.ani.app.domain.together.TogetherManager
 import me.him188.ani.app.domain.together.TogetherState
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
@@ -193,7 +194,6 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.features.VideoAspectRatio
-import org.openani.mediamp.features.audioTracks
 import org.openani.mediamp.features.subtitleTracks
 import org.openani.mediamp.togglePlayWhenReady
 
@@ -471,7 +471,7 @@ internal fun TabletTrackSwitchers(vm: EpisodeViewModel, overlay: TvPlayerOverlay
             onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) },
         )
     }
-    vm.player.audioTracks?.let {
+    vm.player.selectableAudioTracks?.let {
         TvAudioSwitcher(
             it,
             vm.player as? AudioTrackSupport,

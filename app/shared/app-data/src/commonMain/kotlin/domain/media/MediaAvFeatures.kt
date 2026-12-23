@@ -74,6 +74,16 @@ data class MediaAvFeatures(
         fun of(media: Media): MediaAvFeatures =
             fromTitle(ProbedMediaAvFeatures.fileNameOf(media.mediaId) ?: media.originalTitle) + (ProbedMediaAvFeatures.of(media.mediaId) ?: NONE)
 
+        /**
+         * [media] 的画面只有杜比视界 (profile 5), 没有 HDR10 / SDR 那层底: 颜色要由认得杜比视界的播放器换算, 别的 (网盘的转码流) 放出来发紫发绿.
+         * 网盘读到 profile 时按它; 读不到时看名字写了杜比视界而没写 HDR (带底的一般写 `DV HDR10` `DVHDR`).
+         */
+        fun isDolbyVisionOnly(media: Media): Boolean {
+            of(media).dolbyVisionProfile?.let { return it == 5 }
+            val name = ProbedMediaAvFeatures.fileNameOf(media.mediaId) ?: media.originalTitle
+            return fromTitle(name).dynamicRange == MediaDynamicRange.DolbyVision && !name.contains("HDR", ignoreCase = true)
+        }
+
         private fun word(pattern: String) = Regex("""(?<![A-Za-z0-9])(?:$pattern)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
 
         // 按好坏排, 取第一个认出的

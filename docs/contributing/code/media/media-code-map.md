@@ -182,6 +182,10 @@
     给 TrueHD 补了声道布局，FFmpeg 6.x 没有它解不了 TrueHD）。override 不看设备能不能解，
     所以连 FFmpeg 也放不了的音轨记成 `TrackCandidate.isPlayable = false`，选音轨时不选；
     它们也经 `AudioTrackSupport` 交给选音轨的界面（电视底栏 `TvAudioSwitcher`、手机控制中心）注明并拦下，切过去会报错并被自动换源换掉整个资源。
+    iOS 的音轨由应用补上（mediamp 的 AVKit 后端没有轨道功能）：`IosAudioTracks` 直接管 AVPlayerItem，经 `AttachedAudioTracks` 接到同一套选择与同一个「音轨」按钮，
+    取的地方用 `selectableAudioTracks` / `trackChooserHost`。有的 mp4 把几条音轨写成各自独立又都启用，AVPlayer 会一起放出来，这种只留选中的那条，其余停用并把音量归零。
+    网盘文件名写着 `.mp4`、里面是 mkv 的，本机代理开播前读开头时认出来，记进 `DisguisedContainers`（同一个分享里同一套文件名的其他集也算）再解析一次拿转码流；
+    只有杜比视界的（`MediaAvFeatures.isDolbyVisionOnly`）转码后发紫发绿，不放转码流，报不支持该文件类型、自动换源，选源列表里按「不支持播放」排除。
     播放器报错是因为设备放不了某种编码格式时，`UnsupportedFormat` 从渲染器异常里认出是音频还是画面、哪种格式，
     加载提示据此写成「这台电视放不了…」（H.264 的 10-bit、4:2:2、4:4:4 规格写进名字，如「H.264 10-bit 1080p」）。
     这几种 H.264 规格硬件解码器基本都解不了，有的设备照样解、不报错，只输出一片片错位的色块：

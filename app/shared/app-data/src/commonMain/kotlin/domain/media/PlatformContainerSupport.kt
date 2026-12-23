@@ -23,10 +23,11 @@ fun isContainerUnplayableOnThisPlatform(fileName: String): Boolean =
 
 /**
  * 按文件放的资源 (网盘、直链等 [ResourceLocation.HttpStreamingFile], 标题末尾是文件名) 这台设备的播放器放不了.
- * 选源时按「播放器不支持」排除: 不自动选、默认不列; 打开「显示已排除的资源」手动选它时, 网盘的资源退到转码流 (见 CloudDriveMediaResolver).
+ * 选源时按「播放器不支持」排除: 不自动选、默认不列; 打开「显示已排除的资源」手动选它时, 网盘的资源退到转码流, 转码后颜色会错的报不支持
+ * (见 CloudDriveMediaResolver). 名字看不出、点开才认出来的也在内 (见 [isUnplayableDisguised], 只有 iOS 会记).
  */
 fun Media.isFileContainerUnplayableOnThisPlatform(): Boolean =
-    currentPlatform().isIos() && avPlayerCannotOpenFile()
+    currentPlatform().isIos() && avPlayerCannotOpenFile() || isUnplayableDisguised()
 
 /** [isFileContainerUnplayableOnThisPlatform] 里不看平台的那部分. */
 internal fun Media.avPlayerCannotOpenFile(): Boolean =

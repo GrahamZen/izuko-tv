@@ -30,6 +30,7 @@ import me.him188.ani.utils.httpdownloader.RefreshableHttpDownloader
  */
 internal class HttpCacheSourceRefresher(
     private val mediaResolver: MediaResolver,
+    private val containerCheck: CacheContainerCheck = CacheContainerCheck(enabled = false),
 ) : DownloadSourceRefresher {
     private class Origin(val media: Media, val metadata: MediaCacheMetadata)
 
@@ -49,6 +50,9 @@ internal class HttpCacheSourceRefresher(
         val origin = origins.value[state.downloadId] ?: return null
         val metadata = origin.metadata
         val episode = EpisodeMetadata(metadata.episodeName, metadata.episodeEp, metadata.episodeSort)
-        return mediaResolver.resolveFreshLink(origin.media, episode, allowWebPage = true)?.let { DownloadSource(it.uri, it.headers) }
+        val fresh = containerCheck.refresh(origin.media.mediaId, state.requestHeaders) {
+            mediaResolver.resolveFreshLink(origin.media, episode, allowWebPage = true)
+        }
+        return fresh?.let { DownloadSource(it.uri, it.headers) }
     }
 }
