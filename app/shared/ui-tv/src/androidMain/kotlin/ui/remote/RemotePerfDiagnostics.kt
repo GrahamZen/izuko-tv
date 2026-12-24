@@ -153,7 +153,7 @@ internal object RemotePerfDiagnostics {
 
     private fun delete(request: LanHttpRequest): JsonObject {
         val id = request.formFields()["id"].orEmpty()
-        if (!ID.matches(id) || !TvPerfDiagnostics.deleteReport(id)) return result(false, tr("这份报告已经不在了"))
+        if (!ID.matches(id) || !TvPerfDiagnostics.deleteReport(id)) return result(false, tr("此报告已不存在"))
         return result(true, "")
     }
 

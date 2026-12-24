@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="780" height="634" viewBox="0 0 780 634" fill="none" role="img" aria-labelledby="title description">
   <title id="title">海报浏览与打开方式</title>
-  <desc id="description">默认选择先看简介：用方向键在海报墙选中番剧，按一次确认显示背景大图和简介，再按一次确认进入详情页。也可以在设置、主题与色彩、海报上按确定中选择直接播放或直接进详情页。直接播放会接着上次看到的那集播放，没看过则从第一集开始。</desc>
+  <desc id="description">默认选择先看简介：用方向键在海报墙选中番剧，按一次确定显示背景大图和简介，再按一次确定进入详情页。也可以在设置、主题与色彩、海报上按确定中选择直接播放或直接进详情页。直接播放会接着上次看到的那集播放，没看过则从第一集开始。</desc>
   <defs>
     <linearGradient id="poster-sky" x1="2" y1="0" x2="25" y2="42" gradientUnits="userSpaceOnUse">
       <stop stop-color="#9380bc"/><stop offset="1" stop-color="#c7b6d7"/>
@@ -290,7 +290,7 @@
 
   <rect class="canvas" x=".5" y=".5" width="779" height="633" rx="24"/>
   <text class="eyebrow" x="28" y="31">IZUKO TV / BROWSING</text>
-  <text class="heading" x="28" y="66">从海报到详情，两次确认</text>
+  <text class="heading" x="28" y="66">从海报到详情，按两次确定</text>
   <text class="subheading" x="29" y="90">先看背景大图和简介，再进入详情页。</text>
   <rect class="chip" x="680" y="35" width="72" height="28" rx="14"/>
   <text class="accent" x="716" y="53" text-anchor="middle">浏览</text>
@@ -303,9 +303,9 @@
   <circle class="chip" cx="38" cy="163" r="13"/><text class="step-number" x="38" y="167">1</text>
   <text class="step-label" x="61" y="168">选中海报</text>
   <circle class="chip" cx="292" cy="163" r="13"/><text class="step-number" x="292" y="167">2</text>
-  <text class="step-label" x="315" y="168">按一次确认</text>
+  <text class="step-label" x="315" y="168">按一次确定</text>
   <circle class="chip" cx="546" cy="163" r="13"/><text class="step-number" x="546" y="167">3</text>
-  <text class="step-label" x="569" y="168">再按一次确认</text>
+  <text class="step-label" x="569" y="168">再按一次确定</text>
 
   <use href="#poster-wall" transform="translate(24 188)" filter="url(#screen-shadow)"/>
   <use href="#summary-screen" transform="translate(278 188)" filter="url(#screen-shadow)"/>
@@ -335,7 +335,7 @@
   <rect class="option" x="400" y="460" width="356" height="108" rx="20"/>
   <use href="#detail-screen" transform="translate(414 479) scale(.5)"/>
   <text class="label" x="542" y="490">直接进详情页</text>
-  <text class="detail" x="542" y="515">按一次确认</text>
+  <text class="detail" x="542" y="515">按一次确定</text>
   <text class="detail" x="542" y="536">直接打开详情页</text>
 
   <rect class="footer" x="24" y="588" width="732" height="28" rx="10"/>

@@ -1444,7 +1444,7 @@ actual object TvRemoteControl {
         val handle = player ?: return result(false, tr("电视当前不在播放页"))
         val episodeId = handle.currentEpisodeId ?: return result(false, tr("电视当前不在播放页"))
         val media = handle.candidate(request.formFields()["id"].orEmpty())
-            ?: return result(false, tr("这个数据源已不在列表里，请刷新"))
+            ?: return result(false, tr("列表中未找到此数据源，请刷新后重试"))
         return RemoteCache.cacheMedia(handle.vm.subjectId, episodeId, media)
     }
 
