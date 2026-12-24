@@ -9,10 +9,7 @@
 
 package me.him188.ani.app.domain.tvremote
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import me.him188.ani.app.domain.episode.PlaybackStartGate
 import me.him188.ani.utils.platform.currentTimeMillis
 import org.openani.mediamp.MediampPlayer
 import kotlin.concurrent.Volatile
@@ -61,24 +58,35 @@ object TvRemoteHandoff {
      * 停下它的播放器、记下它播到哪, 马上建起来的新播放页 ([takeOver]) 拿走.
      */
     fun offer(subjectId: Int, episodeId: Int, player: MediampPlayer) {
-        val position = player.currentPositionMillis.value
-        val playing = player.state.value.playWhenReady
+        val progress = progressOf(subjectId, player, episodeId)
         stop(player)
-        offered = Offered(
-            subjectId,
-            player,
-            root = rootOf(player),
-            progress = Progress(episodeOf(player, episodeId) ?: episodeId, position, playing).takeIf { position > 0 },
-            atMillis = currentTimeMillis(),
-        )
+        offered = Offered(subjectId, player, rootOf(player), progress, currentTimeMillis())
     }
+
+    /** [player] (第 [subjectId] 部第 [episodeId] 集) 算不算在播: 刚切过来还没播起来的 (连着切) 照当初交给它时的, 不看它此刻的 (还没装好, 一直是停着) */
+    fun isPlaying(subjectId: Int, episodeId: Int, player: MediampPlayer): Boolean =
+        playingNow(player) || progressOf(subjectId, player, episodeId)?.playing == true
+
+    private fun playingNow(player: MediampPlayer): Boolean = (player as? TvRemotePlayer)?.playingOnTv ?: player.state.value.playWhenReady
 
     /**
      * 新的播放页 (第 [subjectId] 部, 接 [root] 那台电视, null = 在手机上播) 建起来时调: 在场的是同一部番、接的不是同一台的旧页
      * (就是刚才切换了「播放到电视」或换了电视) 就停下它、交回它的进度; 别的情况 (没有旧页、接的同一台、别的番) 不动, 回 null.
-     * 没播起来 (进度 0) 的不交进度, 照样停下.
+     * 没播起来 (进度 0) 的不交进度, 照样停下; 是刚切过来还没播起来的 (连着切), 交当初交给它的那份.
      */
     fun takeOver(subjectId: Int, root: String?): Progress? {
+        root?.let { TvRemoteStop.cancel(it) } // 又在这台电视上播了: 刚才切走时让它停下的作罢
+        val progress = takeProgress(subjectId, root)
+        handBack(subjectId, progress.takeIf { root == null })
+        return progress
+    }
+
+    /** 记下交回手机的 [progress] (见 [BackOnPhone]); null = 没有 (交给了电视, 或没有进度) */
+    internal fun handBack(subjectId: Int, progress: Progress?) {
+        backOnPhone = progress?.let { BackOnPhone(subjectId, it, currentTimeMillis()) }
+    }
+
+    private fun takeProgress(subjectId: Int, root: String?): Progress? {
         // 保留会话交出来的: 就是这一刻交的 (建新页之前), 过了一会儿还没人拿的作废
         val fromSession = offered?.takeIf {
             it.subjectId == subjectId && it.root != root && currentTimeMillis() - it.atMillis < OFFER_TTL_MILLIS
@@ -89,11 +97,64 @@ object TvRemoteHandoff {
         current = null
         // 在场的播放页用的就是刚交出的那个播放器 (保留会话的播放页还开着): 已经停过, 用交出时记的 (再读一次是暂停的, 新的一接手就会停下)
         if (fromSession != null && fromSession.player === page.player) return fromSession.progress
-        val episodeId = episodeOf(page.player, page.episodeId())
-        val position = page.player.currentPositionMillis.value
-        val playing = page.player.state.value.playWhenReady
+        val progress = progressOf(subjectId, page.player, page.episodeId())
         stop(page.player)
-        return episodeId?.takeIf { position > 0 }?.let { Progress(it, position, playing) } ?: fromSession?.progress
+        return progress ?: fromSession?.progress
+    }
+
+    /** 刚交回手机的进度 (第 [subjectId] 部): 手机还没装好这一集 (进度 0) 就又切到电视时, 交出去的还是它 */
+    private class BackOnPhone(val subjectId: Int, val progress: Progress, val atMillis: Long)
+
+    @Volatile
+    private var backOnPhone: BackOnPhone? = null
+
+    /** [followNext] 记的: 哪一部、什么时候 */
+    private class FollowNext(val subjectId: Int, val atMillis: Long)
+
+    @Volatile
+    private var followNext: FollowNext? = null
+
+    /**
+     * 接下来建的第 [subjectId] 部的播放页 / 会话不是用户点的播放 (进程被回收后恢复出来的播放页、退回来的播放页、跟着电视换过去的):
+     * 接电视的话只跟着它, 不叫它播 ([TvRemotePlayer.markFollowOnly]). 记下之后马上就建.
+     */
+    fun followNext(subjectId: Int) {
+        followNext = FollowNext(subjectId, currentTimeMillis())
+    }
+
+    /** 取一次就清掉 (见 [followNext]) */
+    internal fun takeFollowNext(subjectId: Int): Boolean {
+        val marked = followNext
+        followNext = null
+        return marked != null && marked.subjectId == subjectId && currentTimeMillis() - marked.atMillis < OFFER_TTL_MILLIS
+    }
+
+    /** 刚交回手机的第 [subjectId] 部在电视上是停着的: 手机上装好也停着 (见 [startGate]) */
+    fun backPaused(subjectId: Int): Boolean = backOnPhone?.let { it.subjectId == subjectId && !it.progress.playing } == true
+
+    /**
+     * 新建的本机播放页 (第 [subjectId] 部, 播放器 [player], [episodeId] 是它此刻在哪一集) 装好就播之前问的: 刚从电视切回来、电视上停着的那一集装好也停着
+     * (只答一次; 装好之前在手机上按了播放的照播), 别的都问 [then]. 在 [takeOver] 之后马上建.
+     */
+    fun startGate(subjectId: Int, player: MediampPlayer, episodeId: () -> Int, then: PlaybackStartGate): PlaybackStartGate {
+        var paused: Int? = if (backPaused(subjectId)) backOnPhone?.progress?.episodeId else null
+        return PlaybackStartGate {
+            val stay = paused != null && paused == episodeId() && !player.state.value.playWhenReady
+            paused = null
+            !stay && then.admit()
+        }
+    }
+
+    /** 旧的 [player] (第 [subjectId] 部, 播放页在第 [pageEpisodeId] 集) 播到哪; 没播起来时是当初交给它的那份 (见 [takeOver]), 也没有就是 null */
+    private fun progressOf(subjectId: Int, player: MediampPlayer, pageEpisodeId: Int?): Progress? {
+        val episodeId = episodeOf(player, pageEpisodeId) ?: return null
+        // 电视还没跳到交过来的位置: 此刻的是电视自己的进度
+        (player as? TvRemotePlayer)?.startAt?.takeIf { it.episodeId == episodeId }?.let { return it }
+        val position = player.currentPositionMillis.value
+        if (position > 0) return Progress(episodeId, position, playingNow(player))
+        return backOnPhone?.takeIf {
+            player !is TvRemotePlayer && it.subjectId == subjectId && it.progress.episodeId == episodeId && currentTimeMillis() - it.atMillis < BACK_ON_PHONE_TTL_MILLIS
+        }?.progress
     }
 
     /**
@@ -105,20 +166,17 @@ object TvRemoteHandoff {
 
     private fun stop(player: MediampPlayer) {
         if (player is TvRemotePlayer) {
-            // 旧页马上就销毁 (播放器的作用域跟着取消), 暂停不排进它的队列, 直接发. 当场关掉它: 不再读电视、系统媒体控件跟新的
-            // (旧页的 ViewModel 等新页建好之后才清掉, 见 tvRemotePageViewModel).
-            // 先读一下那台电视, 它在放才发: 电视在后台时收到播放器操作会把自己叫到前台, 停着的 (退到后台的电视自己会停) 再发暂停
-            // 只会叫醒不再用的那台; 同一台电视上装着两个 Izuko 时, 还会把刚接手的那个挤到后台
-            val console = player.console
-            detached.launch { if (console.player(previous = null)?.playWhenReady == true) console.control("pause") }
+            TvRemoteStop.stop(player)
+            // 当场关掉它: 不再读电视、系统媒体控件跟新的 (旧页的 ViewModel 等新页建好之后才清掉, 见 tvRemotePageViewModel)
             player.close()
         } else {
             player.pause()
         }
     }
 
-    private val detached = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    /** 保留会话交出的进度多久没人拿就作废 (正常是交出后同一帧里就建新页) */
+    /** 保留会话交出的进度、[followNext] 多久没人拿就作废 (正常是同一帧里就建新页) */
     private const val OFFER_TTL_MILLIS = 10_000L
+
+    /** 交回手机的进度过了这么久手机还没播起来就不算「连着切」了 */
+    private const val BACK_ON_PHONE_TTL_MILLIS = 30_000L
 }

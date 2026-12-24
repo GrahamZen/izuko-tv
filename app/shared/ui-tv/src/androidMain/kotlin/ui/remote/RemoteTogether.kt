@@ -72,6 +72,12 @@ internal object RemoteTogether {
         }
     }
 
+    /** 播放状态 (`api/player`) 里的 `together`: 在房间里时有几个人, 手机遥控的播放页右上角写它; 不在房间里时没有这一项 */
+    fun playerEntries(): Map<String, JsonObject> {
+        val session = (manager.state.value as? TogetherState.InRoom)?.session ?: return emptyMap()
+        return mapOf("together" to buildJsonObject { put("members", session.snapshot.value.members.size) })
+    }
+
     /** 发给朋友的一段话: 房间号与密码都在里面, 朋友在电视上输入或粘贴到自己电视的控制台就能加入 */
     fun inviteText(room: TogetherRoomId): String =
         tr(INVITE_TEMPLATE, formatTogetherRoomNumber(room.number), formatTogetherRoomPassword(room.password))

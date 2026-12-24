@@ -99,10 +99,8 @@ internal fun TabletPhoneTopRow(
                 Box(Modifier.layoutId(TabletPhoneTopAction.RESTART)) { TabletRestartButton(vm, sizes) }
                 Box(Modifier.layoutId(TabletPhoneTopAction.SKIP)) { TabletSkipOpEdButton(vm, sizes) }
                 TabletSpeedSwitcher(vm, overlay, trimmed)
-                if (!remote) {
-                    TabletTogetherStatus(sizes, Modifier.padding(horizontal = 4.dp), countOnly = true)
-                    TabletAirPlayButton(sizes)
-                }
+                TabletTogetherStatus(vm, sizes, Modifier.padding(horizontal = 4.dp), countOnly = true)
+                if (!remote) TabletAirPlayButton(sizes)
                 TvRemoteCastButton(overlay, sizes)
                 TabletTrackSwitchers(vm, overlay, trimmed)
                 if (pictureInPicture?.isSupported == true) {
@@ -111,29 +109,27 @@ internal fun TabletPhoneTopRow(
                     }
                 }
                 TabletVideoEnhancementButton(vm.videoEnhancement, overlay, sizes)
-                if (!remote) {
-                    TabletMoreMenu(
-                        vm, page, overlay, tablet, sizes,
-                        overflow = TabletPhoneTopAction.entries.filter { it in dropped }.map { action ->
-                            when (action) {
-                                TabletPhoneTopAction.RESTART ->
-                                    TabletMenuAction(Icons.Rounded.Replay, stringResource(Lang.video_player_tv_restart)) { vm.player.seekTo(0) }
+                TabletMoreMenu(
+                    vm, page, overlay, tablet, sizes,
+                    overflow = TabletPhoneTopAction.entries.filter { it in dropped }.map { action ->
+                        when (action) {
+                            TabletPhoneTopAction.RESTART ->
+                                TabletMenuAction(Icons.Rounded.Replay, stringResource(Lang.video_player_tv_restart)) { vm.player.seekTo(0) }
 
-                                TabletPhoneTopAction.SKIP -> {
-                                    val seconds = vm.videoScaffoldConfig.opEdSkipDuration.inWholeSeconds
-                                    TabletMenuAction(tabletSkipIcon(seconds), stringResource(Lang.subject_episode_fast_forward_seconds, seconds)) {
-                                        vm.onClickSkipOpEd(vm.player.currentPositionMillis.value)
-                                    }
+                            TabletPhoneTopAction.SKIP -> {
+                                val seconds = vm.videoScaffoldConfig.opEdSkipDuration.inWholeSeconds
+                                TabletMenuAction(tabletSkipIcon(seconds), stringResource(Lang.subject_episode_fast_forward_seconds, seconds)) {
+                                    vm.onClickSkipOpEd(vm.player.currentPositionMillis.value)
                                 }
-
-                                TabletPhoneTopAction.PICTURE_IN_PICTURE ->
-                                    TabletMenuAction(
-                                        Icons.Rounded.PictureInPictureAlt, stringResource(Lang.video_player_enter_picture_in_picture),
-                                    ) { pictureInPicture?.enter() }
                             }
-                        },
-                    )
-                }
+
+                            TabletPhoneTopAction.PICTURE_IN_PICTURE ->
+                                TabletMenuAction(
+                                    Icons.Rounded.PictureInPictureAlt, stringResource(Lang.video_player_enter_picture_in_picture),
+                                ) { pictureInPicture?.enter() }
+                        }
+                    },
+                )
             }
         }
     }
@@ -162,8 +158,7 @@ internal fun TabletPhoneBottomRow(
 }
 
 /**
- * 视频下沿那一行弹幕: 发弹幕的输入框 · 弹幕开关 · 弹幕面板 (列表与设置). 遥控模式不放面板: 列表、设置、导入都是这台设备的;
- * 发弹幕与开关作用在电视上. 打开盖住视频下面的面板时收起输入框.
+ * 视频下沿那一行弹幕: 发弹幕的输入框 · 弹幕开关 · 弹幕面板 (列表与设置). 遥控模式三样都作用在电视上, 面板里是电视的弹幕来源. 打开盖住视频下面的面板时收起输入框.
  */
 @Composable
 internal fun TabletPhoneDanmakuRow(
@@ -184,10 +179,8 @@ internal fun TabletPhoneDanmakuRow(
             modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         TabletDanmakuToggleButton(vm, page, sizes)
-        if (vm.player !is TvRemotePlayer) {
-            TabletBarButton(AniIcons.SubtitleGear, stringResource(Lang.episode_danmaku), sizes) {
-                tablet.toggle(TabletSidePanel.DANMAKU)
-            }
+        TabletBarButton(AniIcons.SubtitleGear, stringResource(Lang.episode_danmaku), sizes) {
+            tablet.toggle(TabletSidePanel.DANMAKU)
         }
     }
 }

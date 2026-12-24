@@ -50,6 +50,8 @@ import kotlin.time.Duration.Companion.seconds
  * - `api/history`: 最近看的番; `api/history/play` (id) 接着看 (同主屏「继续观看」); `api/history/open` (id) 详情页
  * - `api/logs` (lines, grep, file): 日志末尾, 纯文本; `api/logs/files`: 有哪些日志文件
  * - `api/screenshot`: 当前画面 PNG; `api/views` (colored = 1 时只列有底色的): 原生视图层级, 纯文本, 一行一个视图 (iOS, 见 DebugConsoleConfig.viewTree)
+ * - `api/ui`: 屏上的元素; `api/ui/tap` (text) 点、`api/ui/scroll` (dir) 滚, 见 [DebugConsoleUiRoutes]
+ * - `api/tv`: 手机遥控电视的状态与操作 (连接、换一台、「播放到电视」、面板、电视的通知), 见 [DebugConsoleTv]
  * - `api/settings`: 调试开关 (`debug` 一组, 同 Web 控制台); `api/settings/debug/set` (key = dev.<名字>, value)
  * - `api/debug/http` / `api/debug/webview` / `api/debug/resolve` / `api/debug/candidates`: 在这台设备上发请求、开网页、解析候选、列一个源的全部候选, 参数见 [DebugConsoleProbes]
  * - `api/debug/drive-speed`: 量一条网盘直链在这台设备上最多能下多快 (几条连接、每块多大、多少秒), 参数见 [DebugConsoleDriveSpeed]
@@ -172,6 +174,15 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
         "api/views" -> config.viewTree?.let { DebugConsoleResponse.text(it(request.params["colored"] == "1")) }
             ?: DebugConsoleResponse.text("not supported on this platform", 404)
 
+        "api/ui" -> config.ui?.let { DebugConsoleResponse.json(DebugConsoleUiRoutes.list(it, request)) }
+            ?: DebugConsoleResponse.text("not supported on this platform", 404)
+        "api/ui/tap", "api/ui/scroll" -> {
+            val ui = config.ui ?: return result("not supported on this platform")
+            result(if (request.path.endsWith("tap")) DebugConsoleUiRoutes.tap(ui, request) else DebugConsoleUiRoutes.scroll(ui, request))
+        }
+
+        "api/tv" -> DebugConsoleResponse.json(DebugConsoleTv.state())
+
         "api/settings" -> DebugConsoleResponse.json(devSwitches())
         "api/settings/debug/set" -> {
             val key = request.params["key"].orEmpty()
@@ -196,7 +207,11 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
         "api/debug/drive-cookie" -> DebugConsoleResponse.json(DebugConsoleDriveLogin.loginWithCookie(request))
         "api/debug/candidates" -> DebugConsoleResponse.json(DebugConsoleProbes.candidates(request))
 
-        else -> DebugConsoleResponse.text("unknown path ${request.path}", 404)
+        else -> if (request.path.startsWith("api/tv/")) {
+            result(DebugConsoleTv.handle(request.path.removePrefix("api/tv/"), request))
+        } else {
+            DebugConsoleResponse.text("unknown path ${request.path}", 404)
+        }
     }
 }
 

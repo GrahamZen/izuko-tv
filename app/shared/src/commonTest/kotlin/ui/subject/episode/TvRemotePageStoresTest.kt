@@ -65,6 +65,15 @@ class TvRemotePageStoresTest {
     }
 
     @Test
+    fun `opening the episode again gets a new page`() {
+        val stores = Entry().stores
+        val page = pageIn(stores.ownerFor(null))
+        assertNotSame(page, pageIn(stores.ownerFor(null, reopened = 1)))
+        stores.releaseRetired()
+        assertTrue(page.cleared)
+    }
+
+    @Test
     fun `switching back to a tv gets a new page`() {
         val stores = Entry().stores
         val first = pageIn(stores.ownerFor("http://tv/token/"))

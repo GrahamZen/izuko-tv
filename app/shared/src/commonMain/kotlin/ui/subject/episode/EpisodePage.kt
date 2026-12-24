@@ -475,6 +475,7 @@ private fun EpisodeScreenContent(
     }
 
     vm.mediaResolver.ComposeContent()
+    LocalEpisodeScreenOverlay.current?.invoke()
 }
 
 /**

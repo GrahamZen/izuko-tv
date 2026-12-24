@@ -36,6 +36,7 @@ import me.him188.ani.app.domain.mediasource.web.BlockedException
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
 import me.him188.ani.app.domain.tvremote.TvRemotePageFields
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
+import me.him188.ani.app.ui.mediaselect.manual.ManualBrowseState
 import me.him188.ani.datasources.api.source.BrowseChannel
 import me.him188.ani.datasources.api.source.BrowseEpisode
 import me.him188.ani.datasources.api.source.BrowseSubject
@@ -91,8 +92,13 @@ internal object RemotePhoneManualBrowse {
      */
     private fun sources(handle: RemotePlayerHandle?): JsonObject {
         handle ?: return result(false, tr("电视当前不在播放页"))
+        return sourcesOf(handle.vm.manualBrowseState)
+    }
+
+    /** [state] 的源, 写法见 [sources]; 下载页加下载时也用它 (见 RemotePhoneDownloads), 那里没有「记住选择」 */
+    fun sourcesOf(state: ManualBrowseState?): JsonObject {
         val presentation = runBlocking {
-            withTimeoutOrNull(LOAD_WAIT) { handle.vm.manualBrowseState.presentationFlow.first { !it.isPlaceholder } }
+            withTimeoutOrNull(LOAD_WAIT) { state?.presentationFlow?.first { !it.isPlaceholder } }
         } ?: return result(false, tr("数据源还在加载，请稍后再试"))
         return buildJsonObject {
             put("ok", true)
@@ -216,7 +222,7 @@ internal object RemotePhoneManualBrowse {
             }
         }
 
-    private fun instance(id: String?): MediaSourceInstance? {
+    fun instance(id: String?): MediaSourceInstance? {
         id ?: return null
         return runBlocking { instances().first() }
             .firstOrNull { it.instanceId == id && it.isEnabled && it.source.supportsBrowsing }

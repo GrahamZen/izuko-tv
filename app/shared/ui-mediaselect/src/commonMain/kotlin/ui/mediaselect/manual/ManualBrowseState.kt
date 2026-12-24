@@ -87,9 +87,9 @@ data class ManualBrowseTarget(
 class ManualBrowsePick(
     val media: Media,
     private val source: MediaSource,
-    private val subject: BrowseSubject,
-    private val channel: BrowseChannel,
-    private val episodeIndex: Int,
+    val subject: BrowseSubject,
+    val channel: BrowseChannel,
+    val episodeIndex: Int,
     val pickedAs: EpisodeSort,
 ) {
     /**

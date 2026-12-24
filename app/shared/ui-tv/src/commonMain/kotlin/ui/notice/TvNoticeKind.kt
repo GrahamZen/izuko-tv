@@ -55,7 +55,7 @@ interface TvNoticeKind {
 
     /**
      * 这一类在哪个签里看: null = 「通知」签里列一行. 别的签的 id ([TvNoticeTab.id]; 通知的键就是那个签里那一行的键, 如反馈回复在「我的反馈」签)
-     * = 不在「通知」签与手机控制台的通知列表里列, 由那个签自己提醒 (签上的红点) 与标读过; 照样算侧边栏「通知」的数字与通知气泡,
+     * = 不在「通知」签与网页控制台的通知列表里列 (配对的手机与平板照列), 由那个签自己提醒 (签上的红点) 与标读过; 照样算侧边栏「通知」的数字与通知气泡,
      * 气泡上按「查看」开到那个签的那一行.
      */
     val tab: String? get() = null
@@ -136,9 +136,27 @@ data class TvNoticeQr(
  *
  * [quick] 给了 = 它是这一条的第一个操作时, 通知横幅上短按直接做它, 横幅第二行写「按确定键[quick]」
  * (短的动作名, 如「播放」, 不带集号). null = 一按就做不合适 (开始下载安装、取消订阅、不下载这几集这类事先要看说明的), 短按照旧打开通知弹窗.
+ *
+ * [paired] = 在配对的手机与平板上怎么做这个操作 (「电视」面板里这一条的说明底下画成按钮). null = 只能在电视上做 (开的是电视上的弹窗、设置),
+ * 那边写「在电视上打开」.
  */
 @Immutable
-class TvNoticeAction(val label: String, val destination: TvNoticeDestination, val quick: String? = null)
+class TvNoticeAction(val label: String, val destination: TvNoticeDestination, val quick: String? = null, val paired: TvNoticePairedAction? = null)
+
+/** 一个操作在配对的手机与平板上怎么做 (见 docs/contributing/code/notices.md 6A) */
+sealed interface TvNoticePairedAction {
+    /** 在手机上播这一集 (开着「播放到电视」时就播在电视上) */
+    class Play(val subjectId: Int, val episodeId: Int) : TvNoticePairedAction
+
+    /** 在手机上打开这部作品的详情页 */
+    class Details(val subjectId: Int) : TvNoticePairedAction
+
+    /** 在手机上看这一集的介绍卡 (见 [TvNoticeEpisodeIntro]) */
+    class EpisodeIntro(val subjectId: Int, val episodeId: Int) : TvNoticePairedAction
+
+    /** 由电视当场做完 ([TvNoticeDestination.Run] 里不用看电视、不出界面的那些), 结果的提示写在手机上 */
+    data object RunOnTv : TvNoticePairedAction
+}
 
 /** 按确定后去哪. */
 sealed interface TvNoticeDestination {

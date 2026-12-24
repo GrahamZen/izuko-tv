@@ -91,7 +91,7 @@ internal fun rememberTvRemoteManualBrowse(vm: EpisodeViewModel): ManualBrowseSta
     val browse = viewModel(key = "tv-remote-manual-browse-${vm.hashCode()}") {
         TvRemoteManualBrowse(
             player.console,
-            page = player::pageFields,
+            playerBrowseHost(player),
             // 当前集 (默认搜索词、预选哪一集) 照手机这一页的, 同本机手动查找页
             target = vm.manualBrowseState.presentationFlow.filterNot { it.isPlaceholder }.map { it.target }.distinctUntilChanged(),
             webSessionManager = KoinPlatform.getKoin().get(),
@@ -107,12 +107,12 @@ internal fun rememberTvRemoteManualBrowse(vm: EpisodeViewModel): ManualBrowseSta
  * 遥控模式的「手动查找」: 同本机的手动查找页 (TabletManualBrowse, 状态是上游的 [ManualBrowseState]), 只是数据源是电视的 ——
  * [ManualBrowseState] 拿到的每个源都是 [RemoteBrowseSource]: 搜、打开条目都问电视 (`api/player/manual/...`, 电视那边见 RemotePhoneManualBrowse),
  * 点一集让电视把那一集当作此刻这一集播 (同电视手动查找页点一集; 「记住选择」开着时电视记下). 默认选哪个源、「记住选择」开没开照电视的.
- * 手机上不生成能播的资源: [RemoteBrowseSource.createMedia] 给的只是占位, 记下点的是哪一项, [play] 照它发给电视.
+ * 手机上不生成能播的资源: [RemoteBrowseSource.createMedia] 给的只是占位, 记下点的是哪个源的, [play] 照它发给电视.
+ * 投屏时的下载页也用它 (点一集 = 当作要下载的资源), 两处不同的在 [TvRemoteBrowseHost].
  */
 internal class TvRemoteManualBrowse(
     private val console: TvRemoteConsole,
-    /** 手机这一页是哪部番的哪一集 ([TvRemotePlayer.pageFields]): 点一集、改「记住选择」时一起发给电视, 电视此刻不在这一集就不动 */
-    private val page: () -> Array<Pair<String, String>>,
+    private val host: TvRemoteBrowseHost,
     target: Flow<ManualBrowseTarget?>,
     webSessionManager: WebSessionManager,
 ) : AbstractViewModel() {
@@ -128,10 +128,8 @@ internal class TvRemoteManualBrowse(
     /** 电视没做成时它给的原因, 界面上提示 */
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
-    /** 点一集时 [RemoteBrowseSource.createMedia] 记下的那一项 ([ManualBrowseState.play] 一次只播一个, 留最近一次就够) */
-    private class Picked(val mediaId: String, val instanceId: String, val subject: BrowseSubject, val channel: String?, val episode: BrowseEpisode)
-
-    private var picked: Picked? = null
+    /** 点一集时 [RemoteBrowseSource.createMedia] 记下它是哪个源的: 资源编号与源的实例编号 ([ManualBrowseState.play] 一次只播一个, 留最近一次就够) */
+    private var picked: Pair<String, String>? = null
 
     val state = ManualBrowseState(
         browsableSources = sources.filterNotNull(),
@@ -141,7 +139,7 @@ internal class TvRemoteManualBrowse(
         rememberSelection = rememberSelection,
         onRememberSelectionChange = { remember ->
             rememberSelection.value = remember
-            request(PATH_REMEMBER, "remember" to flag(remember), *page())
+            request(PATH_REMEMBER, "remember" to flag(remember), *host.page())
         },
         onPlay = { pick, memory -> play(pick, memory) },
         backgroundScope = backgroundScope,
@@ -150,7 +148,7 @@ internal class TvRemoteManualBrowse(
     /** 读电视上能浏览的源与默认选哪个; 读不到 (连不上、电视不在播放页、旧版电视) 当作没有源, 下次打开手动查找再读 */
     fun loadSources() {
         backgroundScope.launch {
-            val o = console.getJson(PATH_SOURCES)
+            val o = host.sources()
             if (o == null || (o["ok"] as? JsonPrimitive)?.booleanOrNull != true) {
                 (o?.get("message") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { _messages.tryEmit(it) }
                 if (sources.value == null) sources.value = emptyList()
@@ -179,19 +177,8 @@ internal class TvRemoteManualBrowse(
     }
 
     private suspend fun play(pick: ManualBrowsePick, memory: ManualBrowseMemory?) {
-        val p = picked?.takeIf { it.mediaId == pick.media.mediaId } ?: error("Picked episode not recorded")
-        val fields = buildList {
-            add("id" to p.instanceId)
-            add("subject" to json.encodeToString(BrowseSubject.serializer(), p.subject))
-            add("episode" to json.encodeToString(BrowseEpisode.serializer(), p.episode))
-            p.channel?.let { add("channel" to it) }
-            add("remember" to flag(memory != null))
-            memory?.let {
-                add("channelIndex" to it.channelIndex.toString())
-                add("episodeIndex" to it.episodeIndex.toString())
-            }
-        }
-        request(PATH_PLAY, *fields.toTypedArray(), *page())
+        val instanceId = picked?.takeIf { (mediaId, _) -> mediaId == pick.media.mediaId }?.second ?: error("Picked episode not recorded")
+        request(host.playPath, "id" to instanceId, *host.playFields(pick, memory).toTypedArray(), *host.page())
     }
 
     /** 发给电视; 电视没做成时弹它给的原因并抛出 (手动查找页据此写「加载失败」, 播放时提示播不了) */
@@ -234,7 +221,7 @@ internal class TvRemoteManualBrowse(
 
         override fun createMedia(subject: BrowseSubject, channelName: String?, episode: BrowseEpisode, episodeSort: EpisodeSort?): Media {
             val mediaId = "$instanceId:${episode.url}"
-            picked = Picked(mediaId, instanceId, subject, channelName, episode)
+            picked = mediaId to instanceId
             return DefaultMedia(
                 mediaId = mediaId,
                 mediaSourceId = mediaSourceId,
@@ -259,10 +246,8 @@ internal class TvRemoteManualBrowse(
     }
 
     private companion object {
-        const val PATH_SOURCES = "api/player/manual/sources"
         const val PATH_SEARCH = "api/player/manual/search"
         const val PATH_BROWSE = "api/player/manual/browse"
-        const val PATH_PLAY = "api/player/manual/play"
         const val PATH_REMEMBER = "api/player/manual/remember"
 
         /** 占位资源的地址: 这份资源不在手机上播 */
@@ -270,8 +255,41 @@ internal class TvRemoteManualBrowse(
 
         val json = Json { ignoreUnknownKeys = true }
 
-        fun flag(value: Boolean) = if (value) "1" else "0"
-
         fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
     }
 }
+
+/**
+ * 「手动查找」开在手机的哪一页上: 播放页 ([playerBrowseHost], 点一集让电视播) 或电视的下载页 ([TvRemoteDownloadsClient.browseHost], 点一集当作要下载的资源).
+ */
+internal class TvRemoteBrowseHost(
+    /** 电视上能浏览的源与默认选哪个 (见 RemotePhoneManualBrowse.sources); 读不到是 null */
+    val sources: suspend () -> JsonObject?,
+    /** 点一集发到电视的哪个接口 */
+    val playPath: String,
+    /** 点一集时除了源的编号还带什么 */
+    val playFields: (pick: ManualBrowsePick, memory: ManualBrowseMemory?) -> List<Pair<String, String>>,
+    /** 手机这一页是哪部番的哪一集: 点一集、改「记住选择」时一起发给电视, 电视此刻不在这一集就不动 */
+    val page: () -> Array<Pair<String, String>>,
+)
+
+/** 播放页上的手动查找: 点的那一集当作电视此刻这一集播, 「记住选择」开着时一起记下位置 */
+private fun playerBrowseHost(player: TvRemotePlayer) = TvRemoteBrowseHost(
+    sources = { player.console.getJson("api/player/manual/sources") },
+    playPath = "api/player/manual/play",
+    playFields = { pick, memory ->
+        buildList {
+            add("subject" to Json.encodeToString(BrowseSubject.serializer(), pick.subject))
+            add("episode" to Json.encodeToString(BrowseEpisode.serializer(), pick.channel.episodes[pick.episodeIndex]))
+            pick.channel.name?.let { add("channel" to it) }
+            add("remember" to flag(memory != null))
+            memory?.let {
+                add("channelIndex" to it.channelIndex.toString())
+                add("episodeIndex" to it.episodeIndex.toString())
+            }
+        }
+    },
+    page = player::pageFields,
+)
+
+private fun flag(value: Boolean) = if (value) "1" else "0"

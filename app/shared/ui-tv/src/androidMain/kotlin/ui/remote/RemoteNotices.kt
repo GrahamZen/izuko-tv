@@ -11,7 +11,10 @@ package me.him188.ani.app.ui.remote
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
@@ -24,6 +27,9 @@ import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.repository.subject.SubjectNsfw
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
+import me.him188.ani.app.ui.foundation.widgets.Toaster
+import me.him188.ani.app.ui.notice.TvNoticeDestination
+import me.him188.ani.app.ui.notice.TvNoticePairedAction
 import me.him188.ani.app.ui.notice.TvNoticeTab
 import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.notice.listed
@@ -31,37 +37,44 @@ import me.him188.ani.app.ui.notice.listed
 /**
  * 手机控制台上的通知 (见 docs/contributing/code/notices.md「手机控制台」): 与电视上同一份列表.
  *
- * - `GET api/notices`: 列表 (那句话在电视上算好、读没读过、控制台去处、有没有电视去处);
+ * - `GET api/notices`: 列表 (那句话在电视上算好、看没看过、读没读过、控制台去处、有没有电视去处); 配对的手机与平板 (app-data 的 TvRemoteNotices)
+ *   带 `all=1` 读它: 连在别的签里看的那几类 (反馈回复) 一起, 另要的几样见 [putForPhone];
  * - `POST api/notices/seen` (`key` 可多个): 这几条在网页上显示到屏幕上了 (网页上整条字都写着), 算读过 (也就看过) —— 电视下次进应用不为它们弹,
- *   电视通知弹窗里它们前面不画点;
- * - `POST api/notices/open` (`key`): 电视上打开通知弹窗、停在这一条 (手机上处理不了的那几种; 说明与操作在电视上看、挑).
+ *   电视通知弹窗里它们前面不画点; 带 `only=seen` (手机的「电视」面板列出来了, 说明还没看) 时只算看过;
+ * - `POST api/notices/open` (`key`): 电视上打开通知弹窗、停在这一条 (手机上处理不了的那几种; 说明与操作在电视上看、挑);
+ * - `POST api/notices/act` (`key`、`action` = 操作的字): 当场做这一条的这个操作, 只收 [TvNoticePairedAction.RunOnTv] 的 (配对的手机与平板用).
  *
- * 实时提示搭在网页每 2 秒一次的 `api/notice` 上 ([putPoll]): 回包带新的几条, 网页亮红点、弹一条提示.
+ * 实时提示搭在网页每 2 秒一次的 `api/notice` 上 ([putPoll]): 回包带新的几条, 网页亮红点、弹一条提示; 手机看里面的标记, 变了才重读列表.
  */
 internal object RemoteNotices {
     const val PATH = "api/notices"
     const val PATH_SEEN = "api/notices/seen"
     const val PATH_OPEN = "api/notices/open"
+    const val PATH_ACT = "api/notices/act"
 
     /** 回包里最多带几条新的 (网页只拿来比有没有新来的、弹一条提示). */
     private const val POLL_ITEMS = 5
+
+    /** 当场做的操作 (存一笔记录, 或订上几部) 至多等多久才回话; 手机那边等得更久 */
+    private const val ACT_WAIT_MILLIS = 5_000L
 
     fun handle(request: LanHttpRequest, navigator: AniNavigator?, scope: CoroutineScope): JsonObject? {
         TvNotices.install()
         val get = request.method == "GET"
         val post = request.method == "POST"
         return when {
-            request.path == PATH && get -> list()
+            request.path == PATH && get -> list(all = "all=1" in request.query.split('&'))
             request.path == PATH_SEEN && post -> seen(request)
             request.path == PATH_OPEN && post -> open(request, navigator, scope)
+            request.path == PATH_ACT && post -> act(request, scope)
             else -> null
         }
     }
 
-    private fun list(): JsonObject = buildJsonObject {
+    private fun list(all: Boolean): JsonObject = buildJsonObject {
         putJsonArray("items") {
-            // 在别的签里看的那几类 (反馈回复) 不列: 控制台有它们自己的页面
-            for (n in TvNotices.shown.value.orEmpty().filter { it.kind.listed }) {
+            // 在别的签里看的那几类 (反馈回复) 网页的铃铛里不列: 控制台有它们自己的页面与红点; 手机的「电视」面板没有, 要连它们一起 (all)
+            for (n in TvNotices.shown.value.orEmpty().filter { all || it.kind.listed }) {
                 addJsonObject {
                     put("key", n.key)
                     put("text", n.title)
@@ -76,6 +89,7 @@ internal object RemoteNotices {
                     put("pending", n.entry.pending)
                     n.kind.consoleHref(n.notice)?.let { put("href", it) }
                     put("tv", n.actions.isNotEmpty())
+                    putForPhone(n)
                     // 说明里的外部链接: 网页上是可点的链接
                     n.detail?.qr?.let { qr ->
                         putJsonObject("link") {
@@ -89,8 +103,10 @@ internal object RemoteNotices {
     }
 
     private fun seen(request: LanHttpRequest): JsonObject {
-        val keys = request.formFieldList().filter { it.first == "key" }.map { it.second }.toSet()
-        TvNotices.markRead(TvNotices.shown.value.orEmpty().filter { it.key in keys })
+        val fields = request.formFieldList()
+        val keys = fields.filter { it.first == "key" }.map { it.second }.toSet()
+        val listed = TvNotices.shown.value.orEmpty().filter { it.key in keys }
+        if ("only" to "seen" in fields) TvNotices.markSeen(listed) else TvNotices.markRead(listed)
         return result(true, "")
     }
 
@@ -109,11 +125,34 @@ internal object RemoteNotices {
         return result(true, tr("已在电视上打开"))
     }
 
+    /** 做这一条的操作: 照字找 (列表在手机读到以后变过时不会做成别的), 做它弹的提示写回手机; 慢的不等到底, 照样做完 */
+    private fun act(request: LanHttpRequest, scope: CoroutineScope): JsonObject {
+        val fields = request.formFieldList().toMap()
+        val item = TvNotices.shown.value.orEmpty().firstOrNull { it.key == fields["key"] }
+        val run = item?.actions?.firstOrNull { it.label == fields["action"] && it.paired == TvNoticePairedAction.RunOnTv }?.destination as? TvNoticeDestination.Run
+            ?: return result(false, tr("这条通知已经处理过了"))
+        TvNotices.markReadKeys(listOf(item.key))
+        val said = MutableStateFlow("")
+        val done = scope.launch {
+            run.run(
+                object : Toaster {
+                    override fun toast(text: String) {
+                        said.value = text
+                    }
+                },
+            )
+        }
+        runBlocking { withTimeoutOrNull(ACT_WAIT_MILLIS) { done.join() } }
+        return result(true, said.value)
+    }
+
     /** 网页每 2 秒的 `api/notice` 里带上: 有几条新的, 最新几条的键与那句话 (网页据此亮红点、弹一条提示). */
     fun putPoll(builder: JsonObjectBuilder) {
-        val fresh = TvNotices.shown.value.orEmpty().filter { it.kind.listed && !it.entry.seen }
+        val shown = TvNotices.shown.value.orEmpty()
+        val fresh = shown.filter { it.kind.listed && !it.entry.seen }
         builder.putJsonObject("notices") {
             put("fresh", fresh.size)
+            put("rev", remoteNoticesRevision(shown))
             putJsonArray("items") {
                 for (n in fresh.take(POLL_ITEMS)) addJsonObject {
                     put("k", n.key)

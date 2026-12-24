@@ -130,6 +130,7 @@ internal object TvSubscribeCollectionNotice : TvNoticeKind {
                 TvCollectionAskAction.SUBSCRIBE_ALL -> TvNoticeAction(
                     getStringOffMain(Lang.tv_notice_subscribe_collection_subscribe_all, subscribingIds.size),
                     TvNoticeDestination.Run { toaster -> tvSubscribeSubscribeAsked(model, subscribingIds, toaster) },
+                    paired = TvNoticePairedAction.RunOnTv,
                 )
 
                 // 旁边有「订阅这 N 部作品」时这一颗是挑几部的: 写「选择作品…」, 两侧都有时照旧写动作
@@ -150,11 +151,13 @@ internal object TvSubscribeCollectionNotice : TvNoticeKind {
                 TvCollectionAskAction.UNSUBSCRIBE_ALL -> TvNoticeAction(
                     getStringOffMain(Lang.tv_notice_subscribe_collection_unsubscribe_all, leavingIds.size),
                     TvNoticeDestination.Run { toaster -> tvSubscribeUnsubscribeAsked(model, leavingIds, toaster) },
+                    paired = TvNoticePairedAction.RunOnTv,
                 )
 
                 TvCollectionAskAction.DISMISS -> TvNoticeAction(
                     getStringOffMain(Lang.tv_notice_subscribe_collection_dismiss),
                     TvNoticeDestination.Run { toaster -> tvSubscribeDismissAsked(model, plan.dismissing, toaster) },
+                    paired = TvNoticePairedAction.RunOnTv,
                 )
             }
         }

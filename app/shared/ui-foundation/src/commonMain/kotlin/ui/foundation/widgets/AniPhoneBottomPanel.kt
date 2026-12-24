@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +45,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +97,8 @@ internal fun AniPhoneBottomPanel(
     maxWidth: Dp = Dp.Unspecified,
     /** true = 面板高到状态栏下面 (整页盖住, 不露出下面页面的一截); false = 跟着内容, 最高屏高的 [PHONE_PANEL_MAX_HEIGHT_FRACTION] */
     coverPage: Boolean = false,
+    /** true = 内容画到屏幕底边, 底边的留白交给内容 ([LocalAniPanelBottomPadding]); false = 内容停在留白上方 */
+    contentToEdge: Boolean = false,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -197,12 +202,15 @@ internal fun AniPhoneBottomPanel(
             contentColor = if (background != null) Color.White else MaterialTheme.colorScheme.onSurface,
         ) {
             ProvideAniGlassPanelContent {
-                Box {
+                val innerPages = rememberAniPanelInnerPages()
+                Box(innerPages.swipeBack()) {
                     if (background != null) {
                         background()
                         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = PHONE_PANEL_SCRIM_ALPHA)))
                     }
-                    Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                    val navigationBars = WindowInsets.navigationBars
+                    val bottomPadding = if (contentToEdge) navigationBars.asPaddingValues().calculateBottomPadding() + PHONE_PANEL_BOTTOM_GAP else 0.dp
+                    Column(Modifier.windowInsetsPadding(if (contentToEdge) navigationBars.only(WindowInsetsSides.Horizontal) else navigationBars)) {
                         // 拖动条: 只是个样子, 整块面板都能拖
                         Box(
                             Modifier
@@ -216,14 +224,16 @@ internal fun AniPhoneBottomPanel(
                                     .background(LocalContentColor.current.copy(alpha = 0.3f), CircleShape),
                             )
                         }
-                        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+                        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = if (contentToEdge) 0.dp else PHONE_PANEL_BOTTOM_GAP)) {
                             title?.let {
                                 ProvideTextStyle(aniPanelTitleStyle) {
                                     Row(Modifier.fillMaxWidth().padding(bottom = CENTERED_PANEL_TITLE_GAP)) { it() }
                                 }
                             }
                             // 面板里的小块与行换成面板那一档 (深色下比面板底亮一档), 见 ProvidePanelSurfaces
-                            ProvidePanelSurfaces { content(dismiss) }
+                            CompositionLocalProvider(LocalAniPanelBottomPadding provides bottomPadding, LocalAniPanelInnerPages provides innerPages) {
+                                ProvidePanelSurfaces { content(dismiss) }
+                            }
                         }
                     }
                 }
@@ -231,6 +241,15 @@ internal fun AniPhoneBottomPanel(
         }
     }
 }
+
+/**
+ * 面板内容末尾要留的空: 手机上内容画到屏幕底边的面板 (`phoneContentToEdge`) 里是系统导航条加底边留白, 放在滚动区里面 (滚到底时最后一行不压在导航条上);
+ * 别的面板自己留好了, 是 0.
+ */
+val LocalAniPanelBottomPadding = compositionLocalOf { 0.dp }
+
+/** 内容到面板底边 (让开系统导航条之后) 的留白. */
+private val PHONE_PANEL_BOTTOM_GAP = 16.dp
 
 /** 底部面板最高占屏高的比例: 顶上留一截露出下面的页面, 看得出是从底下升起来的面板. */
 private const val PHONE_PANEL_MAX_HEIGHT_FRACTION = 0.9f

@@ -12,6 +12,10 @@ package me.him188.ani.app.ui.subject.episode.tv.remote
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import me.him188.ani.app.domain.tvremote.TvRemoteHandoff
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
@@ -30,5 +34,11 @@ internal fun TvRemoteHandoffEffect(vm: EpisodeViewModel) {
     // 手机上打开 / 回到遥控模式的播放页 (动作面板的播放卡片、小窗展开回来): 电视退出了播放页的话把它拉回来.
     // 播放页开着时电视上按返回退出的不拉 (这一页不重新组合), 视频框写「电视已退出播放页」给按钮
     val player = vm.player as? TvRemotePlayer ?: return
-    LaunchedEffect(player) { player.bringBackIfLeft() }
+    // 只在点开这一页时拉一次: 界面重建 (深浅色、分屏、进程被回收后恢复)、从别的页退回来都不是用户要播
+    var broughtBack by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(player) {
+        if (broughtBack) return@LaunchedEffect
+        broughtBack = true
+        player.bringBackIfLeft()
+    }
 }

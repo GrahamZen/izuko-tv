@@ -66,18 +66,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.models.preference.TogetherRecentRoom
-import me.him188.ani.app.domain.together.TogetherConnectionState
 import me.him188.ani.app.domain.together.TogetherInvite
-import me.him188.ani.app.domain.together.TogetherManager
 import me.him188.ani.app.domain.together.TogetherMember
 import me.him188.ani.app.domain.together.TogetherMemberActivity
 import me.him188.ani.app.domain.together.TogetherMemberState
 import me.him188.ani.app.domain.together.TogetherNoBrokersException
 import me.him188.ani.app.domain.together.TogetherRoomEmptyException
 import me.him188.ani.app.domain.together.TogetherRoomId
-import me.him188.ani.app.domain.together.TogetherSession
 import me.him188.ani.app.domain.together.TogetherSituation
-import me.him188.ani.app.domain.together.TogetherState
 import me.him188.ani.app.domain.together.TogetherWrongPasswordException
 import me.him188.ani.app.domain.together.activity
 import me.him188.ani.app.domain.together.formatTogetherRoomNumber
@@ -107,6 +103,7 @@ import me.him188.ani.app.ui.lang.tv_together_disband
 import me.him188.ani.app.ui.lang.tv_together_disband_confirm
 import me.him188.ani.app.ui.lang.tv_together_disband_confirm_action
 import me.him188.ani.app.ui.lang.tv_together_follow_host
+import me.him188.ani.app.ui.lang.tv_together_for_tv
 import me.him188.ani.app.ui.lang.tv_together_headline_host_idle
 import me.him188.ani.app.ui.lang.tv_together_headline_host_offline
 import me.him188.ani.app.ui.lang.tv_together_headline_waiting
@@ -158,10 +155,12 @@ import me.him188.ani.app.ui.lang.tv_together_toast_disbanded
 import me.him188.ani.app.ui.lang.tv_together_toast_joined
 import me.him188.ani.app.ui.lang.tv_together_toast_left
 import me.him188.ani.app.ui.lang.tv_together_toast_password_changed
+import me.him188.ani.app.ui.lang.tv_together_this_tv
 import me.him188.ani.app.ui.lang.tv_together_toast_transferring
 import me.him188.ani.app.ui.lang.tv_together_transfer_action
 import me.him188.ani.app.ui.lang.tv_together_transfer_confirm
 import me.him188.ani.app.ui.lang.tv_together_transfer_hint
+import me.him188.ani.app.ui.lang.tv_together_tv_unreachable
 import me.him188.ani.app.ui.lang.tv_together_viewer
 import me.him188.ani.app.ui.lang.tv_together_you
 import me.him188.ani.app.ui.lang.watch_together_title
@@ -174,49 +173,59 @@ import org.jetbrains.compose.resources.stringResource
  * 在房间里时看此刻在做什么、成员、房间号与密码, 开关「跟随房主播放」, 房主可以在成员卡片上按确定转让房主、更换密码 (只有房间的主人), 离开或解散。
  * 两种都是左右两栏: 左边是这台电视的事, 右边是手机上的事 (扫码打开控制台的「一起看」卡片)。没有「关闭」按钮, 按返回关。
  * 触屏 (平板) 上邀请还能在设备自己身上复制 (长按房间号与密码) 与粘贴 (粘贴进输入框直接加入), 二维码照样在。
- * 入口在长按返回的动作面板与播放器按钮行, 见 [TvTogetherEntry]。
+ * 入口在长按返回的动作面板与播放器按钮行, 见 [TvTogetherEntry]。操作的是遥控着的电视的房间时, 标题下面写明用于哪台电视 ([TogetherRoomControl.tvName])。
  *
  * 弹窗开着时同步照常进行 (它是独立窗口, 底下的页面活着): 成员可能在弹窗开着时被带进房主那一集, 弹窗不用管。
  */
 @Composable
-internal fun TvTogetherDialog(manager: TogetherManager, onDismissRequest: () -> Unit) {
-    val state by manager.state.collectAsState()
+internal fun TvTogetherDialog(control: TogetherRoomControl, onDismissRequest: () -> Unit) {
+    val state by control.state.collectAsState(remember(control) { control.initialState })
     // 弹窗这一层的作用域: 里面的内容随房间状态换 (加入成功、离开), 动作与它之后的提示不能跟着被换掉的那一块一起取消
     val scope = rememberCoroutineScope()
-    val session = (state as? TogetherState.InRoom)?.session
     AniCenteredPanelDialog(
         onDismissRequest = onDismissRequest,
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Lang.watch_together_title), Modifier.weight(1f))
-                if (session != null) RoomStatus(session)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(Lang.watch_together_title))
+                    control.tvName?.let {
+                        Text(
+                            stringResource(Lang.tv_together_for_tv, it),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                (state as? TogetherRoomUiState.Inside)?.let { RoomStatus(it) }
             }
         },
         heightFraction = null,
         maxWidth = DIALOG_MAX_WIDTH,
     ) {
         when (val current = state) {
-            is TogetherState.InRoom -> RoomContent(manager, current.session, scope)
+            is TogetherRoomUiState.Inside -> RoomContent(control, current, scope)
             // 房主换了人, 正以新的身份回同一个房间 (要重新连代理, 慢的设备上几秒): 不显示成没在房间里
-            is TogetherState.Joining if current.handoff -> HandoffContent()
+            TogetherRoomUiState.Handoff -> WaitingContent(stringResource(Lang.tv_together_switching_host))
+            is TogetherRoomUiState.Loading ->
+                WaitingContent(if (current.failed) stringResource(Lang.tv_together_tv_unreachable) else null, spinning = !current.failed)
             // 同一处调用: 空闲 → 正在加入时内容不重建, 输入的房间号、密码与焦点都留着
-            else -> EntryContent(manager, scope, joiningNumber = (current as? TogetherState.Joining)?.number)
+            is TogetherRoomUiState.Outside -> EntryContent(control, scope, joiningNumber = current.joiningNumber)
         }
     }
 }
 
 /** 标题右边的房间状态: 绿点 = 连着, 黄点 = 正在重新连接 */
 @Composable
-private fun RoomStatus(session: TogetherSession) {
-    val connection by session.connection.collectAsState()
-    val reconnecting = connection == TogetherConnectionState.RECONNECTING
+private fun RoomStatus(room: TogetherRoomUiState.Inside) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(if (reconnecting) STATUS_RECONNECTING else STATUS_CONNECTED))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (room.reconnecting) STATUS_RECONNECTING else STATUS_CONNECTED))
         Text(
             stringResource(
                 when {
-                    reconnecting -> Lang.tv_together_reconnecting
-                    session.isHost -> Lang.tv_together_status_open
+                    room.reconnecting -> Lang.tv_together_reconnecting
+                    room.isHost -> Lang.tv_together_status_open
                     else -> Lang.tv_together_status_joined
                 },
             ),
@@ -250,29 +259,40 @@ private fun TwoColumns(left: @Composable ColumnScope.() -> Unit, right: @Composa
     }
 }
 
-/** 换房主的那几秒: 正以新的身份回同一个房间, 回去了就换成房间里的样子 */
+/** 换房主的那几秒 (回去了就换成房间里的样子)、还没读到电视的房间时: 转圈与一句话; 连不上电视时只有那句话 */
 @Composable
-private fun HandoffContent() {
+private fun WaitingContent(text: String?, spinning: Boolean = true) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = HANDOFF_MIN_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(stringResource(Lang.tv_together_switching_host), style = MaterialTheme.typography.titleMedium)
+        if (spinning) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+        if (text != null) {
+            if (spinning) Spacer(Modifier.width(12.dp))
+            Text(text, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 
 /** 加入为什么没成 */
-private enum class JoinFailure { UNREACHABLE, NO_SERVERS, EMPTY, WRONG_PASSWORD }
+private sealed interface JoinFailure {
+    data object Unreachable : JoinFailure
+    data object NoServers : JoinFailure
+    data object Empty : JoinFailure
+    data object WrongPassword : JoinFailure
+
+    /** 房间在电视上时: 电视给的那句 */
+    data class Told(val message: String) : JoinFailure
+}
 
 /** 开房间、加入失败的原因 */
 private fun joinFailureOf(throwable: Throwable): JoinFailure = when (throwable) {
-    is TogetherNoBrokersException -> JoinFailure.NO_SERVERS
-    is TogetherRoomEmptyException -> JoinFailure.EMPTY
-    is TogetherWrongPasswordException -> JoinFailure.WRONG_PASSWORD
-    else -> JoinFailure.UNREACHABLE
+    is TogetherNoBrokersException -> JoinFailure.NoServers
+    is TogetherRoomEmptyException -> JoinFailure.Empty
+    is TogetherWrongPasswordException -> JoinFailure.WrongPassword
+    is TogetherControlException -> throwable.message?.takeIf { it.isNotBlank() }?.let(JoinFailure::Told) ?: JoinFailure.Unreachable
+    else -> JoinFailure.Unreachable
 }
 
 /** 不在房间里时从哪一处进房间 (转圈画在它上面) */
@@ -293,14 +313,14 @@ private enum class EntryAction {
  * @param joiningNumber 正在进的房间号; 不在进房间时为 null
  */
 @Composable
-private fun EntryContent(manager: TogetherManager, scope: CoroutineScope, joiningNumber: String?) {
+private fun EntryContent(control: TogetherRoomControl, scope: CoroutineScope, joiningNumber: String?) {
     val toaster = LocalToaster.current
     var number by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var failure by remember { mutableStateOf<JoinFailure?>(null) }
-    val recentRooms by manager.recentRooms.collectAsState()
+    val recentRooms by control.recentRooms.collectAsState()
     var showRecent by remember { mutableStateOf(false) }
-    val ownNumber by produceState<String?>(null) { value = manager.ownRoom().number }
+    val ownNumber by produceState<String?>(null) { value = control.ownNumber() }
     val joining = joiningNumber != null
     // 这里按下的那一处; 进完 (成没成) 清掉
     var pressed by remember { mutableStateOf<EntryAction?>(null) }
@@ -315,17 +335,16 @@ private fun EntryContent(manager: TogetherManager, scope: CoroutineScope, joinin
     val joinedText = stringResource(Lang.tv_together_toast_joined)
     val room = TogetherRoomId.of(number, password)
 
-    /** 加入 [target]。从最近的房间里选的, 房主换过密码时清空密码, 输入新密码再加入 (进成了, 记下的密码跟着换) */
-    fun joinRoom(target: TogetherRoomId, from: EntryAction) {
+    /** 用 [join] 进 [number] 那个房间。从最近的房间里选的, 房主换过密码时清空密码, 输入新密码再加入 (进成了, 记下的密码跟着换) */
+    fun joinRoom(number: String, from: EntryAction, join: suspend () -> Result<Boolean>) {
         if (joining) return
         failure = null
         pressed = from
         scope.launch {
-            manager.join(target)
-                .onSuccess {
+            join()
+                .onSuccess { hosting ->
                     // 填的是自己的房间号与密码: 打开的是自己的房间, 自己是房主
-                    val hosting = (manager.state.value as? TogetherState.InRoom)?.session?.isHost == true
-                    toaster.toast(if (hosting) createdText.replace("%1\$s", formatTogetherRoomNumber(target.number)) else joinedText)
+                    toaster.toast(if (hosting) createdText.replace("%1\$s", formatTogetherRoomNumber(number)) else joinedText)
                 }
                 .onFailure {
                     failure = joinFailureOf(it)
@@ -335,12 +354,14 @@ private fun EntryContent(manager: TogetherManager, scope: CoroutineScope, joinin
         }
     }
 
+    fun joinRoom(target: TogetherRoomId) = joinRoom(target.number, EntryAction.JOIN) { control.join(target) }
+
     // 粘贴进输入框的是朋友发来的整段邀请 (认得出房间号与密码): 两个框都填好直接加入, 与控制台的粘贴邀请一样
     fun acceptInvite(text: String): Boolean {
         val target = TogetherInvite.parse(text) ?: return false
         number = target.number
         password = target.password
-        joinRoom(target, EntryAction.JOIN)
+        joinRoom(target)
         return true
     }
 
@@ -360,8 +381,8 @@ private fun EntryContent(manager: TogetherManager, scope: CoroutineScope, joinin
                         failure = null
                         pressed = EntryAction.CREATE
                         scope.launch {
-                            manager.createRoom()
-                                .onSuccess { toaster.toast(createdText.replace("%1\$s", formatTogetherRoomNumber(it.number))) }
+                            control.create()
+                                .onSuccess { toaster.toast(createdText.replace("%1\$s", formatTogetherRoomNumber(it))) }
                                 .onFailure { failure = joinFailureOf(it) }
                             pressed = null
                         }
@@ -410,21 +431,20 @@ private fun EntryContent(manager: TogetherManager, scope: CoroutineScope, joinin
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 AniFocusActionButton(
-                    onClick = { room?.let { joinRoom(it, EntryAction.JOIN) } },
+                    onClick = { room?.let { joinRoom(it) } },
                     enabled = room != null && (!joining || busyOn == EntryAction.JOIN),
                     loading = busyOn == EntryAction.JOIN,
                 ) { Text(stringResource(Lang.tv_together_join)) }
             }
             failure?.let {
                 Text(
-                    stringResource(
-                        when (it) {
-                            JoinFailure.UNREACHABLE -> Lang.tv_together_join_failed
-                            JoinFailure.NO_SERVERS -> Lang.tv_together_join_no_servers
-                            JoinFailure.EMPTY -> Lang.tv_together_join_empty
-                            JoinFailure.WRONG_PASSWORD -> Lang.tv_together_join_wrong_password
-                        },
-                    ),
+                    when (it) {
+                        JoinFailure.Unreachable -> stringResource(Lang.tv_together_join_failed)
+                        JoinFailure.NoServers -> stringResource(Lang.tv_together_join_no_servers)
+                        JoinFailure.Empty -> stringResource(Lang.tv_together_join_empty)
+                        JoinFailure.WrongPassword -> stringResource(Lang.tv_together_join_wrong_password)
+                        is JoinFailure.Told -> it.message
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -435,7 +455,7 @@ private fun EntryContent(manager: TogetherManager, scope: CoroutineScope, joinin
                 // 触屏 (平板): 邀请多半就在这台设备上, 粘贴进左边的输入框就加入; 在手机上的照样扫码去控制台粘贴
                 ColumnHeading(stringResource(Lang.tv_together_join_by_invite))
                 HintText(stringResource(Lang.tv_together_paste_invite_hint))
-                ConsoleQrCode(stringResource(Lang.tv_together_qr_caption_join_touch))
+                if (!control.onTv) ConsoleQrCode(stringResource(Lang.tv_together_qr_caption_join_touch))
             } else {
                 // 朋友发来的邀请在手机上: 扫码打开自己电视的控制台, 粘贴进去就加入, 不用拿遥控器输 14 位数字
                 ColumnHeading(stringResource(Lang.tv_together_join_by_phone))
@@ -447,12 +467,10 @@ private fun EntryContent(manager: TogetherManager, scope: CoroutineScope, joinin
     if (showRecent && recentRooms.isNotEmpty()) {
         RecentRoomsDialog(recentRooms, onDismissRequest = { showRecent = false }) { recent ->
             showRecent = false
-            TogetherRoomId.of(recent.number, recent.password)?.let { target ->
-                // 选的房间填进输入框再进: 看得到进的是哪个房间, 密码不对时改了密码就能再试
-                number = recent.number
-                password = recent.password
-                joinRoom(target, EntryAction.RECENT)
-            }
+            // 选的房间填进输入框再进: 看得到进的是哪个房间, 密码不对时改了密码就能再试 (房间在电视上时密码由电视记着, 这里是空的)
+            number = recent.number
+            password = recent.password
+            joinRoom(recent.number, EntryAction.RECENT) { control.joinRecent(recent) }
         }
     }
 }
@@ -485,10 +503,10 @@ private sealed interface Confirming {
 
 /** 在房间里: 左边此刻在做什么与成员, 右边邀请朋友 (二维码、房间号、密码), 底下跟随开关、更换密码、离开 / 解散 */
 @Composable
-private fun RoomContent(manager: TogetherManager, session: TogetherSession, scope: CoroutineScope) {
+private fun RoomContent(control: TogetherRoomControl, room: TogetherRoomUiState.Inside, scope: CoroutineScope) {
     val toaster = LocalToaster.current
-    val snapshot by session.snapshot.collectAsState()
-    val following by session.following.collectAsState()
+    val snapshot = room.snapshot
+    val following = room.following
     var confirming by remember { mutableStateOf<Confirming?>(null) }
     val leftText = stringResource(Lang.tv_together_toast_left)
     val disbandedText = stringResource(Lang.tv_together_toast_disbanded)
@@ -498,7 +516,7 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
     // 换密码要关掉房间再用新密码重开; 重开没成 (连不上服务) 时人已经不在房间里了, 说一声
     val changePassword: () -> Unit = {
         scope.launch {
-            manager.changePassword()
+            control.changePassword()
                 .onSuccess { toaster.toast(passwordChangedText) }
                 .onFailure { toaster.toast(joinFailedText) }
         }
@@ -507,7 +525,7 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
     val playing = snapshot.playback?.info
     val watchingHeadline = playing?.let { stringResource(Lang.tv_together_headline_watching, it.subjectName, it.episodeSort) }.orEmpty()
     // 标题与说明都照这台设备的处境写 (先看模式, 再看房主在不在; 控制台卡片同一套)
-    val (headline, detail) = when (togetherSituation(snapshot, session.isHost, following)) {
+    val (headline, detail) = when (togetherSituation(snapshot, room.isHost, following)) {
         TogetherSituation.HOST_IDLE -> stringResource(Lang.tv_together_headline_host_idle) to stringResource(Lang.tv_together_host_idle_hint)
         TogetherSituation.HOST_WATCHING -> watchingHeadline to stringResource(Lang.tv_together_host_hint)
         TogetherSituation.MEMBER_FREE -> stringResource(Lang.tv_together_state_free) to stringResource(Lang.tv_together_member_free)
@@ -527,7 +545,7 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
             Spacer(Modifier.height(4.dp))
             // 房主在别人的卡片上按确定可以转让房主 (掉线的不行); 说明放在标题同一行, 弹窗不长高
             fun transferable(member: TogetherMember) =
-                session.isHost && member.memberId != session.selfId && member.state != TogetherMemberState.DISCONNECTED
+                room.isHost && member.memberId != room.selfId && member.state != TogetherMemberState.DISCONNECTED
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(Lang.tv_together_members, snapshot.members.size),
@@ -558,7 +576,8 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
                     for (member in snapshot.members) {
                         MemberCard(
                             member,
-                            isSelf = member.memberId == session.selfId,
+                            isSelf = member.memberId == room.selfId,
+                            onTv = control.onTv,
                             onClick = if (transferable(member)) ({ confirming = Confirming.Transfer(member) }) else null,
                         )
                     }
@@ -569,13 +588,13 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
             // 扫码在手机上打开控制台的这张卡片, 复制邀请发给朋友; 触屏 (平板) 上还能长按房间号与密码那一块直接复制邀请
             val touch = LocalTvTouchInputEnabled.current
             ColumnHeading(stringResource(Lang.tv_together_invite_heading))
-            ConsoleQrCode(stringResource(Lang.tv_together_qr_caption))
+            if (!control.onTv) ConsoleQrCode(stringResource(Lang.tv_together_qr_caption))
             Column(
-                Modifier.padding(top = 4.dp).then(if (touch) Modifier.longPressCopyInvite(session.roomId) else Modifier),
+                Modifier.padding(top = 4.dp).then(if (touch) Modifier.longPressCopyInvite(room.roomId) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                LabeledValue(stringResource(Lang.tv_together_room_number), formatTogetherRoomNumber(session.roomId.number))
-                LabeledValue(stringResource(Lang.tv_together_password), formatTogetherRoomPassword(session.roomId.password))
+                LabeledValue(stringResource(Lang.tv_together_room_number), formatTogetherRoomNumber(room.roomId.number))
+                LabeledValue(stringResource(Lang.tv_together_password), formatTogetherRoomPassword(room.roomId.password))
             }
             HintText(
                 if (touch) {
@@ -601,14 +620,14 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
                     confirming = null
                     when (pending) {
                         Confirming.Disband -> scope.launch {
-                            manager.leave()
+                            control.leave()
                             toaster.toast(disbandedText)
                         }
 
                         Confirming.ChangePassword -> changePassword()
                         is Confirming.Transfer -> scope.launch {
                             toaster.toast(transferringText.replace("%1\$s", transferTo.orEmpty()))
-                            manager.transferHost(pending.member.memberId)
+                            control.transferHost(pending.member.memberId)
                         }
                     }
                 },
@@ -640,13 +659,13 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
     } else {
         // 没有「关闭」: 按返回关。默认焦点落在第一颗 (房主: 更换密码, 房间里有别人时先确认; 成员: 跟随开关, 再按一次就切回来)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (session.isHost) {
+            if (room.isHost) {
                 // 被请来临时当房主的看不到「更换密码」: 房间是别人的, 密码只有房间的主人能换
-                if (session.ownsRoom) {
+                if (room.ownsRoom) {
                     AniFocusActionButton(
                         onClick = {
                             // 房间里有别人时先确认: 换了密码他们要重新加入
-                            val othersOnline = snapshot.members.any { it.memberId != session.selfId && it.state != TogetherMemberState.DISCONNECTED }
+                            val othersOnline = snapshot.members.any { it.memberId != room.selfId && it.state != TogetherMemberState.DISCONNECTED }
                             if (othersOnline) confirming = Confirming.ChangePassword else changePassword()
                         },
                         modifier = Modifier.tvWindowInitialFocus(),
@@ -654,7 +673,7 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
                 }
                 AniFocusActionButton(
                     onClick = { confirming = Confirming.Disband },
-                    modifier = if (session.ownsRoom) Modifier else Modifier.tvWindowInitialFocus(),
+                    modifier = if (room.ownsRoom) Modifier else Modifier.tvWindowInitialFocus(),
                     accentColor = MaterialTheme.colorScheme.error,
                 ) {
                     Text(stringResource(Lang.tv_together_disband))
@@ -663,13 +682,13 @@ private fun RoomContent(manager: TogetherManager, session: TogetherSession, scop
                 AniFocusChip(
                     text = stringResource(Lang.tv_together_follow_host),
                     selected = following,
-                    onClick = { scope.launch { manager.setFollowing(!following) } },
+                    onClick = { scope.launch { control.setFollowing(!following) } },
                     modifier = Modifier.tvWindowInitialFocus(),
                 )
                 AniFocusActionButton(
                     onClick = {
                         scope.launch {
-                            manager.leave()
+                            control.leave()
                             toaster.toast(leftText)
                         }
                     },
@@ -755,10 +774,11 @@ private fun memberName(member: TogetherMember): String =
 /**
  * 一个人一张卡: 头像、名字与身份 (房主 / 成员, 是不是自己)、此刻在看什么。
  *
+ * @param onTv 房间在电视上 (手机遥控着): 自己那张写「此电视」
  * @param onClick 按确定时 (房主在别人的卡片上: 转让房主); 为 null 时卡片只为能用遥控器翻列表才吃焦点
  */
 @Composable
-private fun MemberCard(member: TogetherMember, isSelf: Boolean, onClick: (() -> Unit)? = null) {
+private fun MemberCard(member: TogetherMember, isSelf: Boolean, onTv: Boolean, onClick: (() -> Unit)? = null) {
     CardRow(onClick) {
         PersonAvatar()
         Spacer(Modifier.width(12.dp))
@@ -766,7 +786,7 @@ private fun MemberCard(member: TogetherMember, isSelf: Boolean, onClick: (() -> 
             Text(memberName(member), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val role = stringResource(if (member.isHost) Lang.tv_together_role_host else Lang.tv_together_role_member)
             Text(
-                if (isSelf) role + " · " + stringResource(Lang.tv_together_you) else role,
+                if (isSelf) role + " · " + stringResource(if (onTv) Lang.tv_together_this_tv else Lang.tv_together_you) else role,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

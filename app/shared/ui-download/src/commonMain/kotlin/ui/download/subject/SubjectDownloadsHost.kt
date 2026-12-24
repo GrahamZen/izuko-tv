@@ -9,7 +9,6 @@
 
 package me.him188.ani.app.ui.download.subject
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,13 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.platform.PermissionManager
-import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
-import me.him188.ani.app.ui.foundation.widgets.AniTextButton
-import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.cache_subject_cancel
-import me.him188.ani.app.ui.lang.downloads_operation_failed
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
-import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
 
 /**
@@ -75,12 +68,6 @@ internal fun SubjectDownloadsHost(
             onCancel = presenter::cancelRequest,
         )
     }
-    if (failedOperations > 0) {
-        AniAlertDialog(
-            onDismissRequest = presenter::dismissOperationFailures,
-            text = { Text(stringResource(Lang.downloads_operation_failed, failedOperations)) },
-            confirmButton = { AniTextButton(onClick = presenter::dismissOperationFailures) { Text(stringResource(Lang.cache_subject_cancel)) } },
-        )
-    }
+    if (failedOperations > 0) DownloadOperationsFailedDialog(failedOperations, onDismiss = presenter::dismissOperationFailures)
     content(state, actions, presenter.sourceInfoProvider)
 }

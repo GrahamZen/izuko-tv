@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import me.him188.ani.app.domain.tvremote.TvRemoteHandoff
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.tvremote.TvRemoteNowPlaying
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
@@ -54,11 +55,11 @@ private val logger = logger("TvRemoteFollow")
  * (电视上另点了一部、网页控制台上换的、自动连播到续作…) 时 TvRemoteExtension 报给播放器 ([me.him188.ani.app.domain.tvremote.TvRemotePlayer.tvMovedTo]),
  * 这里接着换:
  * - 手机正开着播放页: 退掉这一页、开电视在播的那一页 (返回时回到进播放页之前那一页);
- * - 不在播放页 (小窗、动作面板上的保留会话): 保留会话换成那一集 (同动作面板的「在后台准备」).
+ * - 不在播放页 (小窗、动作面板上的保留会话): 保留会话换成那一集 (同动作面板的「在后台准备」), 小窗弹没弹照旧.
  * 电视本来就在播那一集, 新的一页 / 会话不会再叫它. 同一部番里换集播放页自己就地跟, 不走这里.
  *
- * 「播放到电视」开关或接的电视变了 (不管在哪儿拨的: 改的都是 [TvRemoteLink]): 退在后台的会话当场按新模式重建、进度交过去
- * ([RetainedPlaybackSessionHolder.followRemoteMode]); 播放页开着时那一页自己重建.
+ * 「播放到电视」开关或接的电视变了 (不管在哪儿拨的: 改的都是 [TvRemoteLink]): 退在后台的会话按新模式重建、进度交过去, 只是跟着电视的在手机上结束,
+ * 停着的在电视上已经有一集时改成跟着电视 ([RetainedPlaybackSessionHolder.followRemoteMode]); 播放页开着时那一页自己重建.
  *
  * 开着「播放到电视」时手机像开着网页控制台 (docs 的「常驻条与动作面板跟着电视」): 应用在前台而手机上没有接电视的播放器时一直读电视
  * ([TvRemoteWatch.watch]), 电视上有播放器就建一个跟着它的会话 ([BackgroundStart.Follow]), 常驻条、动作面板、锁屏照电视写;
@@ -84,13 +85,17 @@ fun TvRemoteFollowEffect(navigator: AniNavigator, backStack: List<NavRoutes>, ho
                 when {
                     currentBackStack.lastOrNull() is NavRoutes.EpisodeDetail -> {
                         logger.info { "Following the TV to subject $subjectId episode $episodeId: replacing the player page" }
+                        TvRemoteHandoff.followNext(subjectId)
                         navigator.popBackStack()
                         navigator.navigateEpisodeDetails(subjectId, episodeId, force = true)
                     }
 
                     retained != null && retained.currentViewModel?.player === player -> {
                         logger.info { "Following the TV to subject $subjectId episode $episodeId: replacing the retained session" }
-                        retained.startInBackground(subjectId, episodeId, context)
+                        TvRemoteHandoff.followNext(subjectId)
+                        // 只是跟着电视的 (没弹小窗) 换过去还是只跟着
+                        val quietly = retained.followingQuietly === retained.currentViewModel
+                        retained.startInBackground(subjectId, episodeId, context, if (quietly) BackgroundStart.Follow else BackgroundStart.Prepare)
                     }
                 }
             }
@@ -138,8 +143,8 @@ fun TvRemoteFollowEffect(navigator: AniNavigator, backStack: List<NavRoutes>, ho
     LaunchedEffect(navigator) {
         val link = GlobalKoin.getOrNull<TvRemoteLink>() ?: return@LaunchedEffect
         // 此刻接哪台 (控制台地址, null = 在手机上播): 开关、换电视、断开都会变它
-        link.target.map { it?.takeIf { t -> t.enabled }?.root }.distinctUntilChanged().collect { root ->
-            currentHolder?.followRemoteMode(toTv = root != null, context)
+        link.target.map { it?.takeIf { t -> t.enabled }?.root }.distinctUntilChanged().collectLatest { root ->
+            currentHolder?.followRemoteMode(root?.let(link::console), context)
         }
     }
     LaunchedEffect(lifecycle) {

@@ -111,6 +111,9 @@ object TvRemoteWatch {
         }
     }
 
+    /** 问一次 [console] 那台电视上此刻是哪一集 (可跟的, 见 [followTarget]); null = 没有播放器, 或连不上 */
+    suspend fun showingOn(console: TvRemoteConsole): Pair<Int, Int>? = console.player(null)?.let { followTarget(console.root, it) }
+
     /**
      * 读到 [root] 那台电视的 [snapshot] 后跟哪一集 (subjectId, episodeId); null = 不跟: 电视上没有播放器、不知道哪一集、
      * 是手机上刚关掉的那一集。电视上没了播放器、或换了别的一集时, 刚关掉的那一集作废 (之后再播它照样跟)。

@@ -198,6 +198,15 @@ internal object RemotePlayerExtras {
         put("message", message)
     }
 
+    /** 匹配方式的代号, 手机遥控按它定胶囊的颜色 (精确与否) */
+    private fun danmakuMatchKind(method: DanmakuMatchMethod): String = when (method) {
+        is DanmakuMatchMethod.Exact -> "exact"
+        is DanmakuMatchMethod.ExactId -> "id"
+        is DanmakuMatchMethod.ExactSubjectFuzzyEpisode -> "episode"
+        is DanmakuMatchMethod.Fuzzy -> "fuzzy"
+        DanmakuMatchMethod.NoMatch -> "none"
+    }
+
     /** 设备放不了的音轨 (见 [AudioTrackSupport]): mediamp 音轨 id → 格式名. */
     private fun unplayableAudio(handle: RemotePlayerHandle): Map<String, String> =
         (handle.vm.player as? AudioTrackSupport)?.unplayableAudioTracks?.value.orEmpty()
@@ -364,6 +373,9 @@ internal object RemotePlayerExtras {
                     put("count", r.matchInfo.count)
                     put("on", r.config.enabled)
                     put("shift", r.config.shiftMillis)
+                    // 手机遥控照这两项画同一颗胶囊、重新匹配时交回来 (见 TvRemoteDanmakuSources)
+                    put("provider", r.providerId.id)
+                    put("kind", danmakuMatchKind(r.matchInfo.method))
                     when (val m = r.matchInfo.method) {
                         is DanmakuMatchMethod.Exact -> {
                             put("method", tr("精确匹配"))

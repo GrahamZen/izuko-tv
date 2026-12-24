@@ -120,7 +120,7 @@ import me.him188.ani.app.ui.foundation.focus.tvFocusAnchor
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.ifThen
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
@@ -418,7 +418,7 @@ fun TvOnboardingPage(
     // 检测网络的第二页按返回回第一页, 第一页回欢迎页. 欢迎页: 从登录层返回来的, 本页下面压着主页, 返回键吞掉 ——
     // 不然弹出本页就露出主页, 连接方式都没选就离开了引导; 全新启动时下面没有别的页, 不接, 照常退出应用
     // (下次打开还是从引导开始)
-    BackHandler(enabled = !welcome || navigator.backStack.size > 1) {
+    BackHandlerWithGesture(enabled = !welcome || navigator.backStack.size > 1) {
         when {
             welcome -> {}
             page == NetworkPage.Images -> page = NetworkPage.Bangumi

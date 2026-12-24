@@ -84,9 +84,9 @@ internal object TvRemoteSourcesCodec {
 
     // region media
 
-    private fun encodeMedia(m: Media): JsonElement = json.encodeToJsonElement(DefaultMedia.serializer(), m.flattened())
+    fun encodeMedia(m: Media): JsonElement = json.encodeToJsonElement(DefaultMedia.serializer(), m.flattened())
 
-    private fun decodeMedia(e: JsonElement): Media? =
+    fun decodeMedia(e: JsonElement): Media? =
         if (e is JsonObject) runCatching { json.decodeFromJsonElement(DefaultMedia.serializer(), e) }.getOrNull() else null
 
     private fun Media.flattened(): DefaultMedia = this as? DefaultMedia ?: DefaultMedia(

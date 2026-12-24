@@ -30,6 +30,7 @@ import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.downloads.rememberTvSubscribeRailCount
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.main.touchTvRailItem
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -201,7 +202,7 @@ data class TvRailAvatarAction(
 )
 
 /**
- * 组装主页与详情页侧边栏共用的条目列表 (通知 + 搜索 + 主页各 tab + 设置), 两处只差点击行为
+ * 组装主页与详情页侧边栏共用的条目列表 (平板多一项电视 + 通知 + 搜索 + 主页各 tab + 设置), 两处只差点击行为
  * (主页直接切 tab, 详情页先弹回主页再切). 焦点进入侧边栏时总是落到"探索"上. [currentPage] = 主页此刻在哪一页 (别处为 null).
  */
 @Composable
@@ -214,6 +215,7 @@ fun buildTvRailItems(
     // 「通知」: 打开通知中心 (见 TvNotices), 有没看过的通知时带红底的数字 (几条). 常驻在头像下、搜索上, 有没有通知位置都不变;
     // 弹窗就地打开, 关了焦点回到这一项
     val touch = LocalTvTouchInputEnabled.current
+    if (touch) add(touchTvRailItem()) // 平板: 头像下面第一项「电视」
     add(
         TvNavRailItem(
             icon = Icons.Rounded.Notifications,

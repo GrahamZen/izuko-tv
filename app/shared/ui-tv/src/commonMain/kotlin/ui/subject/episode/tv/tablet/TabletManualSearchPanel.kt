@@ -72,7 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.foundation.AsyncImage
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -163,7 +163,7 @@ internal fun TabletManualBrowse(
     }
     val opened = presentation.openedSubject
     // 缓存页的弹窗里返回键走到这里 (播放页另由 TabletPlayerState.innerBack 先收)
-    BackHandler(enabled = opened != null, onBack = state::closeSubject)
+    BackHandlerWithGesture(enabled = opened != null, onBack = state::closeSubject)
 
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current

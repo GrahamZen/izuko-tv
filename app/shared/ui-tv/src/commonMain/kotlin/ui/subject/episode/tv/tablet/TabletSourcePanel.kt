@@ -180,7 +180,6 @@ import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDriveLoginDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceBadgeChips
-import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceKeywordsDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.excludeAllianceInSettings
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceBadgesOf
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceType
@@ -266,10 +265,13 @@ internal fun TabletSourcePanel(
         if (request == null) {
             editingKeywords = false
         } else {
-            TvSourceKeywordsDialog(
-                request = request,
-                default = page.defaultFetchRequest,
-                onSubmit = { vm.updateFetchRequest(it) },
+            val terms = TabletSearchTerms.of(request)
+            TabletKeywordsDialog(
+                terms,
+                onSubmit = { vm.updateFetchRequest(request.withTerms(it)) },
+                onReset = page.defaultFetchRequest?.let { TabletSearchTerms.of(it) }?.takeIf { it != terms }?.let { default ->
+                    { vm.updateFetchRequest(request.withTerms(default)) }
+                },
                 onDismiss = { editingKeywords = false },
             )
         }

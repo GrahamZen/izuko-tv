@@ -19,7 +19,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
+import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.ui.foundation.theme.AniTheme
@@ -279,6 +282,13 @@ internal class TabletPlayerBackKeys(
     private val onNothingLeft: () -> Unit,
 ) {
     private var armed = false
+
+    /** 平台的返回手势 (iOS 左边缘右滑) 同一套: 收平板自己的一层; 没东西可收或 [blocked] 时不接, 照常离开播放页. */
+    @Composable
+    fun GestureHandler() {
+        val enabled by remember { derivedStateOf { state.canGoBack && !blocked() } }
+        PlatformBackGestureHandler(enabled) { state.back() }
+    }
 
     fun onPreviewKeyEvent(event: KeyEvent): Boolean {
         if (event.key != Key.Back && event.key != Key.Escape) return false

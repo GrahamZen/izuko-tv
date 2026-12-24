@@ -67,9 +67,17 @@ import kotlin.math.roundToInt
  */
 object TvTogetherEntry {
     private val _dialogVisible = MutableStateFlow(false)
+
+    /** 弹窗操作的房间; null = 这台设备自己的 */
+    internal var control: TogetherRoomControl? = null
+        private set
     val dialogVisible: StateFlow<Boolean> = _dialogVisible.asStateFlow()
 
-    fun open() {
+    fun open() = openFor(null)
+
+    /** 打开弹窗, 操作 [control] 那台设备的房间 (手机遥控电视时是电视的); null = 这台设备自己的 */
+    internal fun openFor(control: TogetherRoomControl?) {
+        this.control = control
         _dialogVisible.value = true
     }
 
@@ -192,7 +200,10 @@ fun TvTogetherHost(navigator: AniNavigator, playback: PlaybackSessionEntry = Pla
     }
 
     val dialogVisible by TvTogetherEntry.dialogVisible.collectAsState()
-    if (dialogVisible) TvTogetherDialog(manager, onDismissRequest = TvTogetherEntry::dismiss)
+    if (dialogVisible) {
+        val control = remember(manager) { TvTogetherEntry.control ?: LocalTogetherRoomControl(manager) }
+        TvTogetherDialog(control, onDismissRequest = TvTogetherEntry::dismiss)
+    }
 }
 
 /** 提示里成员的名字: 没有名字的 (没登录 Bangumi) 是「观众 + 编号头几位」, 同弹窗里的卡片 */

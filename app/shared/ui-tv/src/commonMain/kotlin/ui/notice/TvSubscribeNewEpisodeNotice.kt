@@ -123,7 +123,7 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
         val sorts = sortsOf(notice)
         val sort = sorts.firstOrNull() ?: return null
         val title = notice.args[ARG_TITLE].orEmpty()
-        if (finishedTotalOf(notice) != null) return finishedDetail(notice, play, subjectId, sort, sorts.size, title)
+        if (finishedTotalOf(notice) != null) return finishedDetail(notice, play, subjectId, episodeId, sort, sorts.size, title)
         val (state, stated) = when {
             downloadedOf(notice) -> Lang.tv_notice_subscribe_new_episode_downloaded to sorts
             downloadingOf(notice) -> Lang.tv_notice_subscribe_new_episode_downloading to downloadingSortsOf(notice)
@@ -136,11 +136,15 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
                 TvNoticeParagraph(getStringOffMain(Lang.tv_notice_subscribe_new_episode_clears)),
             ),
             actions = listOf(
-                TvNoticeAction(getStringOffMain(Lang.tv_subscribe_play, sort), play, quick = getStringOffMain(Lang.video_player_play)),
+                TvNoticeAction(
+                    getStringOffMain(Lang.tv_subscribe_play, sort), play, quick = getStringOffMain(Lang.video_player_play),
+                    paired = TvNoticePairedAction.Play(subjectId, episodeId),
+                ),
                 TvNoticeAction(
                     // 一批有几集时写明是哪一集的 (同「播放第 N 集」)
                     if (sorts.size > 1) getStringOffMain(Lang.tv_notice_subscribe_episode_intro_of, sort) else getStringOffMain(Lang.tv_notice_subscribe_episode_intro),
                     TvNoticeDestination.Dialog { onDismiss -> TvNoticeEpisodeIntro(subjectId, episodeId, title, onDismiss) },
+                    paired = TvNoticePairedAction.EpisodeIntro(subjectId, episodeId),
                 ),
             ),
             subject = summary(notice),
@@ -150,7 +154,9 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
     /**
      * 已完结通知的右栏: 还有几集没看、本机下好了几集、看完消失; 操作「播放第 N 集」(最早没看的一集, 横幅上短按做它) 与「查看详情」(这部作品的详情页)
      */
-    private suspend fun finishedDetail(notice: Notice, play: TvNoticeDestination, subjectId: Int, sort: String, unwatched: Int, title: String): TvNoticeDetail {
+    private suspend fun finishedDetail(
+        notice: Notice, play: TvNoticeDestination, subjectId: Int, episodeId: Int, sort: String, unwatched: Int, title: String,
+    ): TvNoticeDetail {
         val downloadedCount = notice.args[ARG_DOWNLOADED_COUNT]?.toIntOrNull() ?: 0
         return TvNoticeDetail(
             body = listOfNotNull(
@@ -159,10 +165,14 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
                 TvNoticeParagraph(getStringOffMain(Lang.tv_notice_subscribe_new_episode_clears)),
             ),
             actions = listOf(
-                TvNoticeAction(getStringOffMain(Lang.tv_subscribe_play, sort), play, quick = getStringOffMain(Lang.video_player_play)),
+                TvNoticeAction(
+                    getStringOffMain(Lang.tv_subscribe_play, sort), play, quick = getStringOffMain(Lang.video_player_play),
+                    paired = TvNoticePairedAction.Play(subjectId, episodeId),
+                ),
                 TvNoticeAction(
                     getStringOffMain(Lang.tv_notice_subscribe_finished_details),
                     TvNoticeDestination.Page { it.navigateSubjectDetails(subjectId, SubjectDetailPlaceholder(subjectId, name = title)) },
+                    paired = TvNoticePairedAction.Details(subjectId),
                 ),
             ),
             subject = summary(notice),

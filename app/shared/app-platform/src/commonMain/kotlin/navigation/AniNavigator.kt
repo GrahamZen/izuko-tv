@@ -105,6 +105,7 @@ interface AniNavigator {
         if (!force && !EpisodeNavigationGuardRegistry.checkOrNotifyDenied(subjectId, episodeId)) {
             return
         }
+        EpisodePageRequests.record(NavRoutes.EpisodeDetail(subjectId, episodeId))
         // 避免同一个剧集在栈中重复出现
         popBackStack(NavRoutes.EpisodeDetail(subjectId, episodeId), inclusive = true)
         navigate(NavRoutes.EpisodeDetail(subjectId, episodeId))

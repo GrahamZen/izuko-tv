@@ -661,6 +661,8 @@ private fun TouchPhoneTabRow(
                 val itemPx = itemWidth.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    // 认下这一下: 不然根上当成点了空白处, 把正在打字的输入框的焦点清掉 (见 clearFocusOnUnhandledTap)
+                    down.consume()
                     press.x = down.position.x
                     var lastX = down.position.x
                     var inside = true
@@ -1160,7 +1162,7 @@ private fun TouchPhoneAccessoryCastButton(colors: TouchPhoneGlassColors) {
         Modifier
             .size(TOUCH_PHONE_ACCESSORY_BUTTON)
             .clip(CircleShape)
-            .clickable(onClickLabel = label) { scope.launch { link.setEnabled(!t.enabled) } }
+            .clickable(onClickLabel = label) { scope.launch { link.toggleEnabled() } }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

@@ -39,10 +39,10 @@ import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.foundation.ImageViewer
 import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
 import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
 import me.him188.ani.app.ui.foundation.rememberImageViewerHandler
 import me.him188.ani.app.ui.foundation.stateOf
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
+import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
 import me.him188.ani.app.ui.subject.episode.tv.tablet.EpisodeCommentComposerHost
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletCommentsPanel
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletThreadPanel
@@ -84,7 +84,7 @@ internal fun TouchEpisodeCommentsSheet(episodeId: Int, onDismiss: () -> Unit) {
                         gridState = grid,
                     )
                 } else {
-                    BackHandler { thread = null }
+                    AniPanelInnerBackHandler { thread = null }
                     TabletThreadRefreshEffect(state.list, open, onFresh = { fresh -> if (thread?.stableId == fresh.stableId) thread = fresh })
                     TabletThreadPanel(open, episodeId, onBack = { thread = null }, onClose = onDismiss)
                 }

@@ -62,7 +62,7 @@ import kotlin.math.roundToInt
  * [AniUiBehavior.panelsAsCenteredDialogs][me.him188.ani.app.ui.foundation.AniUiBehavior.panelsAsCenteredDialogs]
  * 决定.
  *
- * 返回键由 [Dialog] 自行消费 (独立窗口), 调用方无需再装 BackHandler.
+ * 返回键由 [Dialog] 自行消费 (独立窗口), 调用方无需再装 BackHandler; 面板里往里翻了一页的, 那一页的返回用 [AniPanelInnerBackHandler].
  *
  * 叠在另一个面板里开的 (内容里再开的面板弹窗) 是实底; 下面那层给了 [stackSameFrame] 时照它的框定宽高 (同宽同位置), [confirm] 的确认框照自己的大小.
  * 规矩见 AniPanelStack.kt.
@@ -90,6 +90,11 @@ fun AniCenteredPanelDialog(
     phoneMaxWidth: Dp = Dp.Unspecified,
     /** 手机上底部面板高到状态栏下面 (整页盖住, 不露出下面页面的一截); 默认跟着内容、最高屏高的九成. 平板与电视上不起作用 */
     phoneCoversPage: Boolean = false,
+    /**
+     * 手机上底部面板的内容一直画到屏幕底边 (长内容滚动时不在系统导航条上方齐齐截断); 内容自己在末尾 (滚动区里面) 留出 [LocalAniPanelBottomPadding].
+     * 平板与电视上不起作用 (那个值是 0)
+     */
+    phoneContentToEdge: Boolean = false,
     /**
      * 满幅铺在面板里的背景 (如剧照), 上方自动压一层遮罩保证正文可读.
      *
@@ -126,7 +131,7 @@ fun AniCenteredPanelDialog(
         // 0.35 接近 M3 给模态遮罩的 32%, 面板边界照样分得清, 下层页面/视频还透得出来
         DialogWindowDimAmount(CENTERED_PANEL_WINDOW_DIM)
         // 手机: 从底下升起的面板, 见 AniPhoneBottomPanel.kt
-        if (isTouchPhone()) return@AniDialog AniPhoneBottomPanel(onDismissRequest, title, background, dismissOnClickOutside, phoneMaxWidth, phoneCoversPage) { content() }
+        if (isTouchPhone()) return@AniDialog AniPhoneBottomPanel(onDismissRequest, title, background, dismissOnClickOutside, phoneMaxWidth, phoneCoversPage, phoneContentToEdge) { content() }
         if (sideNav == null || !LocalTvTouchInputEnabled.current) {
             CenteredPanel(onDismissRequest, title, widthFraction, heightFraction, aspectRatio, maxWidth, background, panel, content)
         } else {
@@ -205,9 +210,10 @@ private fun CenteredPanel(
         contentColor = if (background != null) Color.White else MaterialTheme.colorScheme.onSurface,
     ) {
         // 面板里的项目换成玻璃底、对话框按钮画成动作按钮, 见 ProvideAniGlassPanelContent; 内容里再开的面板照这一层的框 (要同框时)
-        CompositionLocalProvider(LocalAniPanelFrame provides measured.takeIf { layout.providesFrame }) {
+        val innerPages = rememberAniPanelInnerPages()
+        CompositionLocalProvider(LocalAniPanelFrame provides measured.takeIf { layout.providesFrame }, LocalAniPanelInnerPages provides innerPages) {
             ProvideAniGlassPanelContent {
-                Box {
+                Box(innerPages.swipeBack()) {
                     if (background != null) {
                         background()
                         // 遮罩: 背景图的亮度/花色不可控, 压到足够暗才能保证任意图上正文都读得清

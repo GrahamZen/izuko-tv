@@ -13,6 +13,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,6 +24,8 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
+import me.him188.ani.app.ui.subject.episode.tv.remote.KEY_DOWNLOAD
+import me.him188.ani.app.ui.subject.episode.tv.remote.encodeShareDownload
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteSourcesCodec
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -203,3 +206,7 @@ internal object RemotePhonePlayback {
     /** 手机推算的进度与电视的差出这么多算电视上拖了进度 (手机自己推的本来就有几百毫秒的误差) */
     private const val JUMP_TOLERANCE_MILLIS = 2_500L
 }
+
+/** 播放状态 (`api/player`) 里的 `download`: 正在播的那条的播放地址, 手机投屏时「外部链接」菜单要用 (见 tvShareDataOf); 没有能给的时不带这一项 */
+internal fun RemotePlayerHandle.playingDownload(): Map<String, JsonElement> =
+    encodeShareDownload(page?.shareData?.download)?.let { mapOf(KEY_DOWNLOAD to it) }.orEmpty()

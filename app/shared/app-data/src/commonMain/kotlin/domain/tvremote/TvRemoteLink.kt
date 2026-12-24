@@ -119,6 +119,11 @@ class TvRemoteLink(
     /** 连着的电视; null = 没连过或断开了 */
     val target: StateFlow<TvRemoteTarget?> = _target.asStateFlow()
 
+    private val _loaded = MutableStateFlow(false)
+
+    /** 启动时存着的读完了 ([target] 从这时起作数) */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     /** 绑定过的电视, 最近用过的在前 (含 [target] 那一台) */
     val known: StateFlow<List<KnownTv>> = _known.asStateFlow()
 
@@ -201,6 +206,7 @@ class TvRemoteLink(
             lock.withLock {
                 val target = cache.read()
                 _target.value = target
+                _loaded.value = true
                 // 只记过当前这台的 (还没有列表时) 也把它放进列表
                 _known.value = knownCache.read().orEmpty()
                     .let { list -> if (target != null && list.none { it.root == target.root }) list + KnownTv(target.root) else list }
@@ -210,6 +216,9 @@ class TvRemoteLink(
             _target.value?.root?.let { root -> if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root) }
         }
     }
+
+    /** [root] 那台电视写给用户看的名字: 它报的名字, 没报过 (旧版电视) 时是 `IP:端口` */
+    fun nameOf(root: String): String = (_known.value.firstOrNull { it.root == root } ?: KnownTv(root)).let { it.name.ifBlank { it.host } }
 
     /** 打开播放页时接哪台电视: 连着且开着「播放到电视」时是它, 否则 null (在手机上播) */
     fun activeConsole(): TvRemoteConsole? = target.value?.takeIf { it.enabled }?.let { console(it.root) }
@@ -369,6 +378,9 @@ class TvRemoteLink(
     }
 
     suspend fun setEnabled(enabled: Boolean) = update(target = { it?.copy(enabled = enabled) })
+
+    /** 切换「播放到电视」(投屏键): 照存着的那一份反过来, 连点时每一下都算 (界面上的状态可能还没跟上) */
+    suspend fun toggleEnabled() = update(target = { it?.copy(enabled = !it.enabled) })
 
     /** 断开当前这台 (列表里还留着, 点一下就能连回去) */
     suspend fun disconnect() = update(target = { null })

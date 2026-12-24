@@ -82,6 +82,7 @@ internal fun NavRoutes.isTouchUpstreamPage(): Boolean = when (this) {
     is NavRoutes.PersonDetail,
     is NavRoutes.CharacterDetail,
     is NavRoutes.SubjectCaches,
+    is NavRoutes.TvSubjectCaches,
     is NavRoutes.EditMediaSource,
     is NavRoutes.TorrentPeerSettings -> true
 

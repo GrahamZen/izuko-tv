@@ -74,6 +74,8 @@ class DebugConsoleConfig(
      * 平台没有时 null.
      */
     val viewTree: ((coloredOnly: Boolean) -> String)? = null,
+    /** 屏上的元素 (见 `api/ui`); 平台没有时 null. */
+    val ui: DebugConsoleUi? = null,
 )
 
 /**

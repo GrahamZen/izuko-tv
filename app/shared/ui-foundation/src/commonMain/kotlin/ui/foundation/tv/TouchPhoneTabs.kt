@@ -243,7 +243,7 @@ fun NavRoutes.showsTouchPhoneBar(): Boolean = when (this) {
     is NavRoutes.EpisodeDetail,
     is NavRoutes.OAuthAuthorize,
     NavRoutes.TvOnboarding,
-    NavRoutes.TvWebConsole,
+    is NavRoutes.TvWebConsole,
     is NavRoutes.Settings,
     is NavRoutes.EditMediaSource,
     NavRoutes.TorrentPeerSettings,

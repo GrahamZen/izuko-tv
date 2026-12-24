@@ -51,6 +51,7 @@ import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.details.DanmakuListState
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteDanmakuPanel
 import me.him188.ani.app.ui.subject.episode.video.settings.EpisodeVideoSettings
 import me.him188.ani.app.ui.subject.episode.video.settings.EpisodeVideoSettingsViewModel
 import me.him188.ani.app.ui.subject.episode.video.sidesheet.DanmakuRegexFilterSettings
@@ -72,6 +73,8 @@ internal fun TabletDanmakuPanel(
     tablet: TabletPlayerState,
     onClose: () -> Unit,
 ) {
+    // 遥控模式: 同样的面板, 来源与导入都是电视的
+    if (tvRemoteDanmakuPanel(vm, page, overlay, onClose)) return
     val state by vm.danmakuListState.collectAsStateWithLifecycle()
     val settingsShown = tablet.danmakuSettingsShown
     Column(Modifier.fillMaxSize()) {
@@ -84,7 +87,8 @@ internal fun TabletDanmakuPanel(
             trailing = { TextButton(onClick = { importShown = true }) { Text(stringResource(Lang.tablet_danmaku_import)) } },
         )
         if (importShown) {
-            TabletDanmakuImportDialog(vm, page.episodePresentation.episodeId, onDismissRequest = { importShown = false })
+            val episodeId = page.episodePresentation.episodeId
+            TabletDanmakuImportDialog(remember(vm, episodeId) { LocalDanmakuImportTarget(vm, episodeId) }, onDismissRequest = { importShown = false })
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TabletTabChip(

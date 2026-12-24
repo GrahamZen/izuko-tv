@@ -44,13 +44,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.him188.ani.app.domain.danmaku.imported.DanmakuImporter
-import me.him188.ani.app.domain.danmaku.imported.DanmakuLinkImportResult
-import me.him188.ani.app.domain.danmaku.imported.ImportedDanmakuBatch
-import me.him188.ani.app.domain.danmaku.imported.ImportedDanmakuProvider
-import me.him188.ani.app.domain.danmaku.imported.ImportedDanmakuStore
-import me.him188.ani.app.domain.danmaku.server.DanmakuServerRegistry
-import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
@@ -60,82 +53,62 @@ import me.him188.ani.app.ui.lang.tablet_danmaku_import
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_choose
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_count
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_delete
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_done
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_done_link
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_empty_file
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_file
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_file_hint
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_hint
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_link
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_link_empty
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_link_failed
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_link_invalid
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_link_no_server
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_link_placeholder
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_link_timeout
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_list
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_not_danmaku
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_read_failed
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_title
 import me.him188.ani.app.ui.lang.tablet_danmaku_import_too_large
-import me.him188.ani.app.ui.lang.tablet_danmaku_import_unknown_error
-import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
-import me.him188.ani.danmaku.api.provider.DanmakuProviderId
-import me.him188.ani.danmaku.api.provider.Imported
 import me.him188.ani.utils.coroutines.IO_
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 平板播放页弹幕面板栏顶的「导入」(同 Web 控制台播放器里的导入弹幕): 只给正在播的这一集 ([episodeId]), 从文件 (B 站 XML 或弹弹 play 的 JSON)
- * 或按视频页链接经弹幕服务器取 (没有能按链接取的服务器时不列这一段); 已导入的一批批列在下面, 能删。导入、删除后当场换成最新的结果显示。
+ * 平板播放页弹幕面板栏顶的「导入」(同 Web 控制台播放器里的导入弹幕): 只给正在播的这一集, 从文件 (B 站 XML 或弹弹play 导出的 JSON)
+ * 或按视频页链接经弹幕服务器取 (没有能按链接取的服务器时不列这一段); 已导入的一批批列在下面, 能删。导入到哪里由 [target] 定.
  */
 @Composable
-internal fun TabletDanmakuImportDialog(vm: EpisodeViewModel, episodeId: Int, onDismissRequest: () -> Unit) {
-    val importer = remember { GlobalKoin.get<DanmakuImporter>() }
-    val store = remember { GlobalKoin.get<ImportedDanmakuStore>() }
-    val provider = remember { GlobalKoin.get<ImportedDanmakuProvider>() }
-    val registry = remember { GlobalKoin.get<DanmakuServerRegistry>() }
+internal fun TabletDanmakuImportDialog(target: DanmakuImportTarget, onDismissRequest: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val subjectId = vm.subjectId
-    var batches by remember { mutableStateOf<List<ImportedDanmakuBatch>>(emptyList()) }
+    var batches by remember { mutableStateOf<List<DanmakuImportTarget.Batch>>(emptyList()) }
     var canLink by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
-        batches = store.list(subjectId, episodeId)
-        // 播放器里这一集的「导入的弹幕」换成最新的 (删光时那一项弹幕源随之消失)
-        vm.onMatchingDanmakuComplete(DanmakuProviderId.Imported, provider.results(subjectId, episodeId))
+        target.list()?.let {
+            batches = it.batches
+            canLink = it.canLink
+        }
     }
-    LaunchedEffect(subjectId, episodeId) {
-        batches = store.list(subjectId, episodeId)
-        canLink = registry.providers().any { it.supportsLinkImport }
+
+    /** 做一件事, 写出结果那句, 做成了重列一遍; 返回做成了没有 */
+    suspend fun act(block: suspend () -> DanmakuImportTarget.Outcome): Boolean {
+        val outcome = block()
+        message = outcome.message.ifEmpty { null }
+        if (outcome.ok) refresh()
+        return outcome.ok
     }
+    LaunchedEffect(target) { refresh() }
 
     val picker = rememberFilePickerLauncher(type = FileKitType.File("xml", "json")) { file ->
         if (file == null) return@rememberFilePickerLauncher
         busy = true
         scope.launch {
-            message = try {
+            try {
                 if (file.size() > MAX_FILE_BYTES) {
-                    getStringOffMain(Lang.tablet_danmaku_import_too_large)
+                    message = getStringOffMain(Lang.tablet_danmaku_import_too_large)
                 } else {
                     val bytes = withContext(Dispatchers.IO_) { file.readBytes() }
-                    val batch = importer.importFile(subjectId, episodeId, file.name, bytes)
-                    when {
-                        batch == null -> getStringOffMain(Lang.tablet_danmaku_import_not_danmaku)
-                        batch.count == 0 -> getStringOffMain(Lang.tablet_danmaku_import_empty_file)
-                        else -> {
-                            refresh()
-                            getStringOffMain(Lang.tablet_danmaku_import_done, batch.count)
-                        }
-                    }
+                    act { target.importFile(file.name, bytes) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                getStringOffMain(Lang.tablet_danmaku_import_read_failed)
+                message = getStringOffMain(Lang.tablet_danmaku_import_read_failed)
             }
             busy = false
         }
@@ -186,22 +159,7 @@ internal fun TabletDanmakuImportDialog(vm: EpisodeViewModel, episodeId: Int, onD
                         onClick = {
                             busy = true
                             scope.launch {
-                                message = when (val r = importer.importLink(subjectId, episodeId, link)) {
-                                    is DanmakuLinkImportResult.Success -> {
-                                        link = ""
-                                        refresh()
-                                        getStringOffMain(Lang.tablet_danmaku_import_done_link, r.batch.count, r.serverName)
-                                    }
-
-                                    DanmakuLinkImportResult.InvalidLink -> getStringOffMain(Lang.tablet_danmaku_import_link_invalid)
-                                    DanmakuLinkImportResult.NoServer -> getStringOffMain(Lang.tablet_danmaku_import_link_no_server)
-                                    DanmakuLinkImportResult.Empty -> getStringOffMain(Lang.tablet_danmaku_import_link_empty)
-                                    DanmakuLinkImportResult.Timeout -> getStringOffMain(Lang.tablet_danmaku_import_link_timeout)
-                                    is DanmakuLinkImportResult.Failed -> getStringOffMain(
-                                        Lang.tablet_danmaku_import_link_failed,
-                                        r.message ?: getStringOffMain(Lang.tablet_danmaku_import_unknown_error),
-                                    )
-                                }
+                                if (act { target.importLink(link) }) link = ""
                                 busy = false
                             }
                         },
@@ -223,11 +181,7 @@ internal fun TabletDanmakuImportDialog(vm: EpisodeViewModel, episodeId: Int, onD
                         )
                         TextButton(
                             onClick = {
-                                scope.launch {
-                                    store.remove(subjectId, episodeId, batch.id)
-                                    message = null
-                                    refresh()
-                                }
+                                scope.launch { act { target.delete(batch.id) } }
                             },
                         ) {
                             Text(stringResource(Lang.tablet_danmaku_import_delete), color = MaterialTheme.colorScheme.error)

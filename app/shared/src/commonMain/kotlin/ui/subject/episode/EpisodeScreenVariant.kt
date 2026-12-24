@@ -42,3 +42,8 @@ val LocalEpisodeScreenVariant = staticCompositionLocalOf<EpisodeScreenVariant?> 
  * 不露出外层底色. null (默认) = 不画.
  */
 val LocalEpisodeScreenPlaceholder = staticCompositionLocalOf<(@Composable (EpisodeViewModel, Modifier) -> Unit)?> { null }
+
+/**
+ * 播放页上的弹层, 画在 [LocalEpisodeScreenVariant] 外面: 页面按新的重建 (切换「播放到电视」、换电视) 时留着. null (默认) = 没有.
+ */
+val LocalEpisodeScreenOverlay = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }

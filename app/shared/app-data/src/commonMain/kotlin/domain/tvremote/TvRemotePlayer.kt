@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.platform.currentTimeMillis
 import org.openani.mediamp.InternalForInheritanceMediampApi
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
@@ -258,16 +260,26 @@ class TvRemotePlayer(
     @Volatile
     private var followOnly = false
 
+    /** [followOnly] 说的是哪一集; null = 第一集, 不管是哪一集 */
+    @Volatile
+    private var followOnlyEpisode: Int? = null
+
     /**
      * 这个播放器是手机建来跟着电视的 (开着「播放到电视」而手机上没有会话时电视上本来就有播放器, 见 [TvRemoteWatch]): 第一集开始时
      * 不叫电视做任何事 (电视退出播放页后留着的后台会话也不叫回前台), 只读; 之后在手机上换集照常叫电视。
+     * 不是用户点开的播放页、跟着电视换过去的一集 ([episodeId]) 也是这样: 电视播什么由电视定, 用户没点播放就不叫它。
      */
-    fun markFollowOnly() {
+    fun markFollowOnly(episodeId: Int? = null) {
+        followOnlyEpisode = episodeId
         followOnly = true
     }
 
-    /** 见 [markFollowOnly]; 取一次就清掉 (TvRemoteExtension 第一集开始时取) */
-    internal fun takeFollowOnly(): Boolean = followOnly.also { followOnly = false }
+    /** 见 [markFollowOnly]; 取一次就清掉 (TvRemoteExtension 每一集开始时取) */
+    internal fun takeFollowOnly(episodeId: Int): Boolean {
+        val marked = followOnly && followOnlyEpisode.let { it == null || it == episodeId }
+        followOnly = false
+        return marked
+    }
 
     /**
      * 系统媒体控件与应用内小窗上的封面 (图片字节, 见 [TvRemoteNowPlayingCard.artwork]); 有人看着时才取, 两处共用一份.
@@ -287,6 +299,18 @@ class TvRemotePlayer(
         // 播放页的 ViewModel 清掉时作用域跟着取消, 不一定调 [close]
         scope.coroutineContext.job.invokeOnCompletion { TvRemoteNowPlaying.closed(this@TvRemotePlayer) }
     }
+
+    /**
+     * 切到这台电视时手机 (或原来那台电视) 播到哪、在不在播 (见 [TvRemoteHandoff]): 电视播起那一集后跳过去 (TvRemoteExtension), 跳完或换了集就是 null.
+     * 还没跳就又切走时原样传给下一个. 跳之前在手机上按了播放 / 暂停的照新的来.
+     */
+    @Volatile
+    internal var startAt: TvRemoteHandoff.Progress? = null
+
+    /** 电视最近一次确实在播的播放页那一集: 手机换了集、电视还没换过去时是上一集 (这时切走, 电视还在放它, 见 [TvRemoteStop]) */
+    @Volatile
+    internal var lastOnPage: Pair<Int, Int>? = null
+        private set
 
     /** 播放页要换集了: 接下来那一下暂停只改本地. */
     fun beginSwitch() {
@@ -308,11 +332,11 @@ class TvRemotePlayer(
 
     // region 让电视播
 
-    /** 手机最近一次让电视播的那一集 (见 [askToPlay]): 第 [subjectId] 部第 [episodeId] 集, 发出时电视状态的版本 [sentAtVersion] 与时刻 [sentAt]. */
+    /** 手机最近一次让电视播的那一集 (见 [askToPlay]): 第 [subjectId] 部第 [episodeId] 集, 发出时电视在播的那一集 [before] (没在播是 null) 与时刻 [sentAt]. */
     class PlayRequest internal constructor(
         val subjectId: Int,
         val episodeId: Int,
-        internal val sentAtVersion: String?,
+        internal val before: Pair<Int?, Int?>?,
         internal val sentAt: TimeMark,
     )
 
@@ -321,9 +345,11 @@ class TvRemotePlayer(
     /**
      * 让电视播第 [subjectId] 部的 [episodeId] (同 [TvRemoteConsole.play]), 记下这一次: 视频框与动作面板照它分「电视还在换过来」
      * ([awaitingSwitch]) 与「电视在播别的」. 电视不肯播就不用等它换过来, 记的这一次随即清掉.
+     * 播放器关掉以后 (切走了, 旧页的扩展还没销毁) 不再叫, 抛取消.
      */
     suspend fun askToPlay(subjectId: Int, episodeId: Int): TvRemoteResult {
-        val request = PlayRequest(subjectId, episodeId, _snapshot.value?.version, TimeSource.Monotonic.markNow())
+        scope.coroutineContext.job.ensureActive()
+        val request = PlayRequest(subjectId, episodeId, _snapshot.value?.shown(), TimeSource.Monotonic.markNow())
         _playRequest.value = request
         val result = console.play(subjectId, episodeId)
         if (result is TvRemoteResult.Rejected) _playRequest.compareAndSet(request, null)
@@ -331,16 +357,18 @@ class TvRemotePlayer(
     }
 
     /**
-     * 刚让电视播第 [subjectId] 部的 [episodeId]、电视还在换过来: 请求发出不到 [PLAY_REQUEST_WAIT], 而且电视之后还没报过别的
-     * ([snapshot] 的版本没变, 或电视报「没在播」: 换播放页的那一下). 电视报了新的状态、在播别的 (被控制台等别处换走了、没换成), 就不算.
+     * 刚让电视播第 [subjectId] 部的 [episodeId]、电视还在换过来: 请求发出不到 [PLAY_REQUEST_WAIT], 而且电视 ([snapshot]) 还停在请求之前那一集上
+     * (换集前它自己先报的变化不算换走), 或报「没在播」(换播放页的那一下). 电视换到了别的 (被控制台等别处换走了) 就不算.
      * 手机没让电视播过 (比如从小窗回到播放页) 也不算: 照电视此刻的样子写.
      */
     fun awaitingSwitch(subjectId: Int, episodeId: Int, snapshot: TvPlayerSnapshot? = _snapshot.value): Boolean {
         val request = _playRequest.value ?: return false
         if (request.subjectId != subjectId || request.episodeId != episodeId) return false
         if (request.sentAt.elapsedNow() >= PLAY_REQUEST_WAIT) return false
-        return snapshot == null || snapshot.version == request.sentAtVersion || !snapshot.available
+        return snapshot == null || !snapshot.available || snapshot.shown() == request.before
     }
+
+    private fun TvPlayerSnapshot.shown(): Pair<Int?, Int?>? = if (available) this.subjectId to this.episodeId else null
 
     /** 播放页这一集 ([endSwitch]) 是不是 [awaitingSwitch]: 随电视的状态变, 请求过了 [PLAY_REQUEST_WAIT] 自己变回 false. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -373,6 +401,18 @@ class TvRemotePlayer(
         return available && this.subjectId == subjectId && (this.episodeId == null || this.episodeId == episodeId)
     }
 
+    /**
+     * 切回手机时电视算不算在播: 电视在换集、找源、装载的那一阵读到的是停着 (装好自己就播), 换到了别的集时 [state] 也当作没在播, 这两种照电视真正在做的算;
+     * 在这一集上刚按了暂停的不算.
+     */
+    internal val playingOnTv: Boolean
+        get() {
+            if (state.value.playWhenReady) return true
+            val tv = snapshot.value?.takeIf { it.available } ?: return false
+            if (pendingPlayWhenReady?.value == false) return false
+            return tv.status == "idle" || tv.status == "opening" || (tv.playWhenReady && !tv.matchesPage())
+        }
+
     // region polling
 
     private suspend fun pollLoop() {
@@ -392,6 +432,7 @@ class TvRemotePlayer(
                 failures = 0
                 _reachable.value = true
                 _snapshot.value = next
+                if (next.matchesPage()) lastOnPage = expected
                 apply(next)
             }
             delay(
@@ -571,6 +612,7 @@ class TvRemotePlayer(
      */
     private fun setPlayWhenReady(playWhenReady: Boolean) {
         val page = expected
+        startAt = startAt?.copy(playing = playWhenReady)
         if (page != null && offPage()) {
             if (playWhenReady) {
                 send("play this episode") { askToPlay(page.first, page.second) }
@@ -610,6 +652,7 @@ class TvRemotePlayer(
      * 电视本来就停在这一集上时那边什么也不发, 由这里补这一下。等不到就不发 (电视在播别的, 发了会作用到别的上)。
      */
     suspend fun playOnceShown(subjectId: Int, episodeId: Int) {
+        val requestedAt = currentTimeMillis()
         val shown = withTimeoutOrNull(PLAY_REQUEST_WAIT) {
             _snapshot.filterNotNull().first {
                 it.available && !it.background && it.subjectId == subjectId && (it.episodeId == null || it.episodeId == episodeId)
@@ -617,6 +660,8 @@ class TvRemotePlayer(
         }
         when {
             shown == null -> logger.info { "play requested: the TV did not show episode $episodeId within $PLAY_REQUEST_WAIT, not sent" }
+            // 应用被系统挂起过 (iPhone 锁屏): 早就不是用户刚按的了
+            currentTimeMillis() - requestedAt > PLAY_REQUEST_WAIT.inWholeMilliseconds * 2 -> logger.info { "play requested too long ago, not sent" }
             shown.playWhenReady -> logger.info { "play requested: the TV is already playing episode $episodeId" }
             else -> {
                 logger.info { "play requested: the TV is paused on episode $episodeId, sending play" }

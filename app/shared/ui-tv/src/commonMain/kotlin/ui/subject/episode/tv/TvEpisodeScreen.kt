@@ -105,6 +105,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemotePlayerStats
 import me.him188.ani.app.utils.formatSpeedValue
 import me.him188.ani.app.ui.foundation.LocalSketch
 import me.him188.ani.app.ui.subject.details.sections.episodeStillImageUrl
@@ -1786,6 +1787,7 @@ fun TvEpisodeScreenContent(
             )
         }
     }
+    tabletBackKeys?.GestureHandler()
     val navigator = LocalNavigator.current
     // 平板分栏时视频外跟这一份主题 (下面的强制深色之前的), 见 TabletPlayerFrame
     val pageTheme = LocalThemeSettings.current
@@ -2020,7 +2022,7 @@ fun TvEpisodeScreenContent(
                 }
 
                 // 播放器统计悬浮层 (三个点菜单开关)
-                if (overlay.showPlayerStats) {
+                if (overlay.showPlayerStats && !tvRemotePlayerStats(vm, Modifier.padding(12.dp))) {
                     val playerStats by rememberPlayerStatsState(vm.player)
                     // 平板: ⋮ 里「播放信息」再点一次收起, 不提键盘快捷键; 离开画面圆角边
                     PlayerStatsOverlay(

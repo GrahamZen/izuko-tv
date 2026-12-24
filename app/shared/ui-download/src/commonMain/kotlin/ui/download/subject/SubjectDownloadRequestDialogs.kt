@@ -60,20 +60,14 @@ import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaSourceResultsFilterer
 import me.him188.ani.app.domain.media.fetch.restart
 import me.him188.ani.app.domain.media.selector.MediaSelector
-import me.him188.ani.app.ui.download.rejectionText
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBar
 import me.him188.ani.app.ui.foundation.layout.desktopTitleBarPadding
 import me.him188.ani.app.ui.foundation.widgets.AniBottomSheetDefaults
-import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniButton
-import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_management_episode_label
 import me.him188.ani.app.ui.lang.cache_subject_cache
-import me.him188.ani.app.ui.lang.cache_subject_cancel
-import me.him188.ani.app.ui.lang.downloads_create_failed
-import me.him188.ani.app.ui.lang.downloads_create_failed_cause
 import me.him188.ani.app.ui.lang.downloads_episode_picker_all
 import me.him188.ani.app.ui.lang.downloads_episode_picker_back
 import me.him188.ani.app.ui.lang.downloads_episode_picker_current
@@ -85,7 +79,6 @@ import me.him188.ani.app.ui.lang.downloads_episode_picker_selected_count
 import me.him188.ani.app.ui.lang.downloads_episode_picker_title
 import me.him188.ani.app.ui.lang.downloads_episode_picker_unmatched
 import me.him188.ani.app.ui.lang.media_selector_sources
-import me.him188.ani.app.ui.lang.subject_episode_video_loading_cause_unsupported_media
 import me.him188.ani.app.ui.mediafetch.MediaSelectorState
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
@@ -184,22 +177,7 @@ internal fun SubjectDownloadRequestDialogs(
             )
         }
     }
-    if (state.failed) {
-        AniAlertDialog(
-            onDismissRequest = onCancel,
-            text = {
-                Column {
-                    Text(stringResource(Lang.downloads_create_failed))
-                    val cause = state.rejection?.let { rejectionText(it) }
-                        ?: Lang.subject_episode_video_loading_cause_unsupported_media.takeIf { state.unsupported }
-                    cause?.let { Text(stringResource(Lang.downloads_create_failed_cause, stringResource(it))) }
-                }
-            },
-            confirmButton = {
-                AniTextButton(onClick = onCancel) { Text(stringResource(Lang.cache_subject_cancel)) }
-            },
-        )
-    }
+    if (state.failed) DownloadCreateFailedDialog(state.rejection, state.unsupported, onDismiss = onCancel)
 }
 
 /**

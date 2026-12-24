@@ -155,6 +155,20 @@ class SubjectMediaFetchSessionsTest {
         sessions.close()
     }
 
+    @Test
+    fun `reusing looks up local caches again`() = runTest {
+        // 看第 1 集时下好了第 2 集: 切过去要看得到它
+        val cache = FakeSource("local", MediaSourceFetchState.Succeed(0), MediaSourceKind.LocalCache)
+        val online = FakeSource("online", MediaSourceFetchState.Succeed(0))
+        val sessions = SubjectMediaFetchSessions(backgroundScope) { FakeSession(it, listOf(cache, online)) }
+
+        sessions.get(request(1))
+        sessions.get(request(2))
+        sessions.get(request(1))
+        assertEquals(listOf(2, 0), listOf(cache, online).map { it.restarts })
+        sessions.close()
+    }
+
     private class FakeSession(
         request: MediaFetchRequest,
         override val mediaSourceResults: List<MediaSourceFetchResult> = emptyList(),
@@ -174,12 +188,15 @@ class SubjectMediaFetchSessionsTest {
         override fun setFetchRequest(request: MediaFetchRequest) = Unit
     }
 
-    private class FakeSource(id: String, initial: MediaSourceFetchState) : MediaSourceFetchResult {
+    private class FakeSource(
+        id: String,
+        initial: MediaSourceFetchState,
+        override val kind: MediaSourceKind = MediaSourceKind.WEB,
+    ) : MediaSourceFetchResult {
         var restarts = 0
         override val instanceId = id
         override val mediaSourceId = id
         override val sourceInfo = MediaSourceInfo(id)
-        override val kind = MediaSourceKind.WEB
         override val state = MutableStateFlow(initial)
         override val results: Flow<List<Media>> = flowOf(emptyList())
         override fun restart() {

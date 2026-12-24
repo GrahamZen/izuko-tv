@@ -60,6 +60,7 @@ import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
 import me.him188.ani.app.ui.foundation.focus.rememberTvGridFocus
 import me.him188.ani.app.ui.foundation.focus.tvFocusNavSignal
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 import me.him188.ani.app.ui.foundation.navigation.OnReturnToForeground
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
@@ -483,6 +484,8 @@ internal fun <T, I : Any> TvTabWallPage(
         }
     }
     BackHandler(enabled = nativeState.heroActive) { heroBack() }
+    // 平台的返回手势 (iPad 右滑) 也先回卡片墙; 只有 hero 态的一页没有卡片墙可回, 手势照常离开
+    PlatformBackGestureHandler(enabled = nativeState.heroActive && heroOnly == null) { heroBack() }
     // 触屏没有返回键: 订阅页的订阅详情在侧边栏左上角给「返回」(只有 hero 态的一页自己在左上角摆, 见下方根上)
     TvShellBackEffect(enabled = nativeState.heroActive && heroOnly == null && heroLanding != null) { heroBack() }
     val playKeyModifier = tvPlayKeyShortPress(

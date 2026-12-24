@@ -8669,7 +8669,7 @@ private val UPDATE_SCRIPT = """
   picker.hidden = true;
   document.body.appendChild(picker);
   // up: 正在上传 { size, sent, finishing }; err: 卡片上的操作 (检查、下载安装、上传、授权) 没成的原因, 不弹 toast,
-  // 像安装失败一样用红字留在状态 / 进度条那一行, 直到下一次操作; waitRestart: 等确认安装时电视上的 Izuko 关掉了 (点了「更新」会这样, 内存紧张时确认框一弹出系统也会回收它, 网页分不出是哪种), 等它重新打开.
+  // 像安装失败一样用红字留在状态 / 进度条那一行, 直到下一次操作; waitRestart: 安装时电视上的 Izuko 关掉了 (不弹确认的装完就关, 弹确认的点了「更新」会这样, 内存紧张时确认框一弹出系统也会回收它, 网页分不出是哪种), 等它重新打开.
   // 安装前要先有「安装未知应用」的授权: permAsked = 已请电视打开授权页, 等授权 (Android 11 起授权会让 Izuko 重启;
   // Izuko 在后台时授权页等它回到前台才打开, 期间 permPending); permSkip = 这台电视打不开授权页, 直接装 (anyway=1), 由系统询问
   // line: 挑的下载线路 (域名), 空 = 自动; 只在这个网页里记着, 下次打开还是自动
@@ -8690,7 +8690,7 @@ private val UPDATE_SCRIPT = """
       if (d.checking || j.busy || j.phase === 'confirm' || j.phase === 'waiting_front') later(1000);
       else if (permAsked) later(2000);
     }).catch(function () {
-      if (last && (waitRestart || last.job.phase === 'confirm')) {
+      if (last && (waitRestart || last.job.phase === 'confirm' || last.job.phase === 'preparing')) {
         waitRestart = true;
         render(last);
         later(2000);
@@ -8784,7 +8784,8 @@ private val UPDATE_SCRIPT = """
       ? '<div class="row"><button type="button" class="primary" data-upd="perm"' + (busy ? ' disabled' : '') + '>' + T('在电视上允许安装应用') + '</button></div>' +
         '<p class="hint">' + T('电视还没允许 Izuko TV 安装应用，要先允许一次：在电视上打开的授权页里，把 Izuko TV 的「允许」打开。') + '</p>'
       : '<div class="row"><button type="button" class="ghost" data-upd="pick"' + (busy ? ' disabled' : '') + '>' + T('上传安装包') + '</button></div>';
-    h += '<p class="hint">' + T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Izuko TV 会关闭，在电视上重新打开即可。') + '</p></div>';
+    h += '<p class="hint">' + (d.noConfirm ? T('装完 Izuko TV 会关闭，在电视上重新打开即可。')
+      : T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Izuko TV 会关闭，在电视上重新打开即可。')) + '</p></div>';
     setHtml(box, h);
   }
   box.addEventListener('click', function (e) {
@@ -8954,7 +8955,7 @@ private val HELP_SCRIPT = """
     T('右滑缓存，左滑删除，滑过一半松手直接执行；长按一行可以多选，一起删除。')
   ]) + sec(T('应用更新'), [
     T('「检查更新」后可以直接下载并安装新版本；也可以「上传安装包」，用手机上下好的安装包更新或装测试版，卡片上会显示传的是哪个包。'),
-    T('安装时电视上会弹出确认框，用遥控器点「安装」或「更新」；装不上时这里会显示原因。')
+    T('安卓 11 及以下的电视安装时会弹出确认框，用遥控器点「安装」或「更新」；装不上时这里会显示原因。')
   ]) + sec(T('其他'), [
     T('设置分成几组，点一组进去修改；点左上角的返回或用手机的返回键回到上一级。最上面的搜索框可以直接找某一项设置。'),
     T('「这台手机」里的设置只影响这台手机；代理、弹幕屏蔽词改完立即生效；「维护」里可以下载电视的日志。')

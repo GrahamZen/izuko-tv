@@ -93,7 +93,11 @@ internal object TvSubscribeReviewNotice : TvNoticeKind {
         val actions = listOf(
             TvNoticeAction(each, TvNoticeDestination.Dialog { onDismiss -> TvSubscribeReviewDialog(ids, startSubjectId = null, onDismiss) }, quick = each),
             // 「全部标为已读」: 看过的就是此刻列着的这几部 (右栏写不下的也算)
-            TvNoticeAction(getStringOffMain(Lang.tv_notice_subscribe_review_seen_all), TvNoticeDestination.Run { toaster -> markSeen(ids.toSet(), toaster) }),
+            TvNoticeAction(
+                getStringOffMain(Lang.tv_notice_subscribe_review_seen_all),
+                TvNoticeDestination.Run { toaster -> markSeen(ids.toSet(), toaster) },
+                paired = TvNoticePairedAction.RunOnTv,
+            ),
         )
         return TvNoticeDetail(body, actions)
     }
