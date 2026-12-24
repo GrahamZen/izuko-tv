@@ -12,6 +12,7 @@ package me.him188.ani.app.videoplayer.screenshot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.unit.DpRect
@@ -26,6 +27,8 @@ import me.him188.ani.utils.coroutines.runCatchingCancellable
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.openani.mediamp.MediampPlayer
+import org.openani.mediamp.avkit.AVKitMediampPlayer
+import platform.AVFoundation.isExternalPlaybackActive
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSData
 import platform.Foundation.NSTemporaryDirectory
@@ -47,14 +50,20 @@ import platform.UIKit.popoverPresentationController
 import kotlin.coroutines.resume
 
 /**
- * iOS 使用 AVKit 后端, 它没有读取当前帧的能力, 因此本机播放不支持截图, 播放器不显示截图按钮.
- * 别处截好的画面 (遥控着的电视的) 存进系统相册 (只要「添加」权限), 另在临时目录留一份给预览、分享与复制.
+ * 本机播放的画面由 [IosVideoFrameGrabber] 取, 先取画面再申请权限: 截到的是点下那一刻的 (第一次申请时视频还在往下放).
+ * 隔空播放时画面在别的设备上解码, 这台设备拿不到, 报不支持.
+ *
+ * 画面 (本机的, 或遥控着的电视截好的) 存进系统相册 (只要「添加」权限), 另在临时目录留一份给预览、分享与复制.
  */
 private object IosPlayerScreenshotCapturer : PlayerScreenshotCapturer {
-    override fun isSupported(player: MediampPlayer): Boolean = false
+    override fun isSupported(player: MediampPlayer): Boolean = player is AVKitMediampPlayer
 
-    override suspend fun capture(player: MediampPlayer, fileName: String): PlayerScreenshotResult =
-        PlayerScreenshotResult.Failure(PlayerScreenshotFailure.Unsupported)
+    override suspend fun capture(player: MediampPlayer, fileName: String): PlayerScreenshotResult {
+        val avPlayer = (player as? AVKitMediampPlayer)?.impl ?: return PlayerScreenshotResult.Failure(PlayerScreenshotFailure.Unsupported)
+        if (avPlayer.isExternalPlaybackActive()) return PlayerScreenshotResult.Failure(PlayerScreenshotFailure.Unsupported)
+        val frame = IosVideoFrameGrabber.grab(avPlayer) ?: return PlayerScreenshotResult.Failure(PlayerScreenshotFailure.NoFrame)
+        return save(frame.asComposeImageBitmap(), fileName)
+    }
 
     override suspend fun save(image: ImageBitmap, fileName: String): PlayerScreenshotResult {
         if (!requestAddPermission()) return PlayerScreenshotResult.Failure(PlayerScreenshotFailure.PermissionDenied)

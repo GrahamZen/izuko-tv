@@ -43,8 +43,6 @@ import platform.AVFoundation.timebase
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimebaseGetRate
 import platform.CoreMedia.kCMTimeZero
-import platform.UIKit.UIApplication
-import platform.UIKit.UIApplicationState
 
 /**
  * 盯着播放器此刻登记的视频图层 (见 [IosVideoLayerRegistry.register]), 播放卡住了就拨一下.
@@ -52,7 +50,7 @@ import platform.UIKit.UIApplicationState
  * 两种卡法. 一是 AVPlayer 报在播、速率不为 0、缓冲也够, item 的时钟 (`timebase`) 却一直不启动: 当前时间不走, 画面停在一帧上或黑着.
  * 偶发在开播的立即播放之后, 不挑源, 跟音频会话与图层无关; 正常开播时钟在 1 秒内启动. 二是在播而图层一直没出过一帧 (`isReadyForDisplay` 为 false).
  *
- * 时钟 [STALL_MILLIS] 不启动, 或者应用没退到后台而图层 [NO_FRAME_MILLIS] 没出帧, 就暂停、原地精确 seek、再播放 (暂停与播放经 [MediampPlayer], 状态跟着走),
+ * 时钟 [STALL_MILLIS] 不启动, 或者图层该有画面 ([IosSystemPictureInPicture.appLayersShouldShow]) 却 [NO_FRAME_MILLIS] 没出帧, 就暂停、原地精确 seek、再播放 (暂停与播放经 [MediampPlayer], 状态跟着走),
  * 每条视频 (换源、换集换了 item) 最多拨 [MAX_NUDGES] 次. 盯到这块图层被换掉为止. 这几样状态一变就记一行日志 (`[PiP] 图层 …`);
  * item 打不开时把 AVPlayer 自己的错误记录也记下来 (见 [IosAvPlayerErrorLog]).
  *
@@ -70,6 +68,7 @@ internal object IosVideoLayerWake {
 
     fun watch(player: MediampPlayer, avPlayer: AVPlayer, layer: AVPlayerLayer, isCurrent: () -> Boolean) {
         IosAvPlayerErrorLog.install()
+        IosPictureInPictureHold.install()
         job?.cancel()
         job = scope.launch {
             val tag = "图层 ${layer.hashCode()}"
@@ -133,9 +132,8 @@ internal object IosVideoLayerWake {
                     avPlayer.rate = desiredSpeed
                 }
 
-                // 应用退到后台时这块图层不在屏幕上 (画面由系统小窗接走, 或者根本没人看), 没出帧不算卡住: 拨了会在系统小窗里看到播放与暂停来回跳
-                val onScreen = UIApplication.sharedApplication.applicationState != UIApplicationState.UIApplicationStateBackground
-                noFrameMillis = if (playing && hasVideo && !ready && onScreen) noFrameMillis + POLL_MILLIS else 0L
+                // 画面去了系统小窗时拨一下, 用户会看到播放与暂停来回跳
+                noFrameMillis = if (playing && hasVideo && !ready && IosSystemPictureInPicture.appLayersShouldShow) noFrameMillis + POLL_MILLIS else 0L
                 stalledMillis = if (playing && keepUp && clockRate == 0.0) stalledMillis + POLL_MILLIS else 0L
                 if ((noFrameMillis >= NO_FRAME_MILLIS || stalledMillis >= STALL_MILLIS) && nudges < MAX_NUDGES) {
                     nudges++

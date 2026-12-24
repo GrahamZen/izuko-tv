@@ -460,10 +460,14 @@ private fun TabletTopBar(
                     TabletMoreMenu(vm, page, overlay, tablet, sizes)
                 }
             }
-            // 全屏时标题下面一颗收藏 (同哔哩哔哩全屏的「追番」): 视频下面那颗全屏时看不到. 与标题左边对齐
+            // 全屏时标题下面放收藏 (同哔哩哔哩全屏的「追番」) 与订阅: 视频下面那两颗全屏时看不到. 与标题左边对齐
             if (tablet.fullScreen) {
-                Box(Modifier.padding(start = sizes.edge - 4.dp + sizes.button + 10.dp, top = 8.dp)) {
+                Row(
+                    Modifier.padding(start = sizes.edge - 4.dp + sizes.button + 10.dp, top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     TabletCollectionButton(vm, overlay, hostsDialogs = false)
+                    TabletSubscribeButton(vm)
                 }
             }
         }
@@ -668,7 +672,7 @@ internal fun TabletMoreMenu(
                     chevron = true,
                 ) { aspectPage = true }
             }
-            if (tablet.fullScreen && links != null) {
+            if (tablet.fullScreen) {
                 TabletMenuRow(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Lang.subject_episode_external_links), chevron = true) {
                     close()
                     sharing = true
@@ -689,7 +693,7 @@ internal fun TabletMoreMenu(
             }
         }
         // 外部链接 (全屏时从 ⋮ 打开): 同视频下面那颗, 复制地址、外部应用播放、打开来源网页
-        if (links != null) ShareEpisodeDropdown(links, sharing, onDismissRequest = { sharing = false })
+        ShareEpisodeDropdown(links, sharing, onDismissRequest = { sharing = false })
     }
 }
 

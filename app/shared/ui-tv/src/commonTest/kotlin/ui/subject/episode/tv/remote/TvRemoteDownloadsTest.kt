@@ -9,10 +9,19 @@
 
 package me.him188.ani.app.ui.subject.episode.tv.remote
 
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import me.him188.ani.app.domain.media.createTestDefaultMedia
 import me.him188.ani.app.domain.media.createTestMediaProperties
 import me.him188.ani.app.domain.media.download.DownloadEpisodeOption
@@ -35,11 +44,6 @@ import me.him188.ani.datasources.api.topic.FileSize.Companion.megaBytes
 import me.him188.ani.datasources.api.topic.ResourceLocation
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.utils.httpdownloader.DownloadRejection
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class TvRemoteDownloadsTest {
     private val media = createTestDefaultMedia(
@@ -173,19 +177,38 @@ class TvRemoteDownloadsTest {
     }
 
     @Test
-    fun `share links leave out addresses that only open on the TV`() {
-        fun roundTrip(download: ResourceLocation?) =
-            decodeShareLinks(Json.parseToJsonElement(encodeShareLinks(MediaShareData("https://example.com/watch", download)).toString()).jsonObject)
+    fun `share links are the selected candidate and the address being played`() {
+        fun tvState(selectedId: String, download: ResourceLocation?) = tvShareDataOf(
+            Json.parseToJsonElement(
+                buildJsonObject {
+                    put("selectedId", selectedId)
+                    encodeShareDownload(download)?.let { put(KEY_DOWNLOAD, it) }
+                    putJsonArray("groups") {
+                        for (id in listOf("a", "b")) addJsonObject {
+                            putJsonArray("items") {
+                                addJsonObject {
+                                    put("id", id)
+                                    put("url", "https://example.com/$id")
+                                }
+                            }
+                        }
+                    }
+                }.toString(),
+            ).jsonObject,
+        )
 
         val magnet = ResourceLocation.MagnetLink("magnet:?xt=urn:btih:1")
-        assertEquals(MediaShareData("https://example.com/watch", magnet), roundTrip(magnet))
+        assertEquals(MediaShareData("https://example.com/b", magnet), tvState("b", magnet))
         val stream = ResourceLocation.HttpStreamingFile("https://example.com/a.m3u8")
-        assertEquals(stream, roundTrip(stream).download)
-        assertNull(roundTrip(ResourceLocation.LocalFile("/storage/emulated/0/a.mkv")).download)
-        assertNull(roundTrip(ResourceLocation.HttpStreamingFile("http://127.0.0.1:8080/a")).download)
-        assertNull(roundTrip(ResourceLocation.HttpStreamingFile("http://localhost:8080/a")).download)
-        assertEquals(MediaShareData(null, null), decodeShareLinks(JsonObject(emptyMap())))
+        assertEquals(stream, tvState("a", stream).download)
+        // 只有在电视上才打得开的不给
+        assertNull(tvState("a", ResourceLocation.LocalFile("/storage/emulated/0/a.mkv")).download)
+        assertNull(tvState("a", ResourceLocation.HttpStreamingFile("http://127.0.0.1:8080/a")).download)
+        assertNull(tvState("a", ResourceLocation.HttpStreamingFile("http://localhost:8080/a")).download)
+        // 选中的不在列表里 (被排除的) 只少来源网页; 什么都没选
+        assertEquals(MediaShareData(null, magnet), tvState("gone", magnet))
+        assertEquals(MediaShareData(null, null), tvShareDataOf(JsonObject(emptyMap())))
         // 认不出的写法 (更新的电视) 只少这一条
-        assertNull(decodeShareLinks(JsonObject(mapOf("download" to JsonPrimitive("?")))).download)
+        assertNull(tvShareDataOf(JsonObject(mapOf(KEY_DOWNLOAD to JsonPrimitive("?")))).download)
     }
 }

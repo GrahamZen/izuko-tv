@@ -2648,6 +2648,7 @@
     <string name="tv_subscribe_guide_aired_done_step3">看完提醒中的所有劇集後，提醒會自動消失；作品完結時也會通知你。</string>
     <string name="tv_subscribe_guide_aired_done_step4">不再關注時，再次選擇「訂閱」即可取消訂閱。</string>
     <string name="tv_subscribe_guide_add_how">長按作品海報，或開啟詳情頁的收藏選單，選擇「訂閱」。</string>
+    <string name="tv_subscribe_guide_add_how_touch">長按作品海報，或開啟詳情頁，選擇「訂閱」。</string>
     <string name="tv_subscribe_guide_add_tip_title">僅訂閱當前作品</string>
     <string name="tv_subscribe_guide_add_tip">焦點預設在 ③「訂閱」上，按確定鍵即可。</string>
     <string name="tv_subscribe_guide_add_tip_touch">點按 ③「訂閱」即可。</string>

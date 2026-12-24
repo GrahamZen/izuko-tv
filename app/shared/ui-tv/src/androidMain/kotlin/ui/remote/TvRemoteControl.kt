@@ -1399,7 +1399,7 @@ actual object TvRemoteControl {
                 fullSource = request.queryParam("full")?.takeIf { it.isNotEmpty() },
             )
             // 播放器页「添加网盘分享」「从某某挑」的按钮按已配置的网盘画, 见 RemoteCloudDrive.playerDrives
-            val base = JsonObject(handle.stateJson(filter) + ("drives" to RemoteCloudDrive.playerDrives()) + RemotePlaybackFailures.stateEntries(handle) + RemoteTogether.playerEntries() + handle.shareLinks())
+            val base = JsonObject(handle.stateJson(filter) + ("drives" to RemoteCloudDrive.playerDrives()) + RemotePlaybackFailures.stateEntries(handle) + RemoteTogether.playerEntries() + handle.playingDownload())
             // 后台会话: 附上它进行到哪一步了 (已就绪 / 准备中 / 出问题), 手机卡片上直接看得出来.
             // 前台播放页只在还没播起来时附 (手机上换了源 / 集, 卡片上看得到「准备中 · 已查完 9/14 个数据源」→「缓冲中」)
             val session = if (handle.background) sessionStatusJson() else foregroundSessionStatusJson(handle)

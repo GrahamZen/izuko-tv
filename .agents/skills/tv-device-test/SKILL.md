@@ -103,6 +103,23 @@ SERIAL=10.0.0.250:5555 $D/hid.sh keys "D:600 HOLD_D:1200 OK:800 BACK:800"
   `hold <host>` instead holds back what that host sends until the line is removed (release within the app's 30 s read timeout).
 - Pressing back and down at the same time on the Sony is the system's TalkBack shortcut.
 
+### 播放到电视的时序矩阵 (`scripts/castmx/`)
+
+手机 (模拟器) 与一台真电视, 摆好两边的播放状态 → 拨「播放到电视」→ 两头每 0.25 秒采样, 打印变化并照 `docs/contributing/code/tv-remote.md`
+「中途切换」「没点播放就不叫电视播」判定。改了投屏的交接就重跑一遍, 全部约 80 格 40 分钟。
+
+| 脚本 | 测什么 |
+|---|---|
+| `on_from_page.py` / `on_from_mini.py` | 开投屏: 手机在播放页 / 在小窗或没在播 × 电视的各种状态 (没有自动判定的几格看打印) |
+| `off.py` | 关投屏: 手机在播放页 / 小窗 / 只是跟着 × 电视的各种状态 |
+| `quick_from_off.py` / `quick_from_on.py` | 隔 0.3 / 1 / 3 秒连拨 2、3 下 |
+| `mixed.py` | 拨的前后一秒里换集、暂停、跳转、退出播放页 |
+| `entry.py <隔几秒> [A B …]` | 进应用时电视会不会自己播 (进程被回收、手机界面重建、电视先连不上…), 全程不点播放 |
+
+准备: 两边装同一个 debug2, 手机连着这台电视 (模拟器够不到局域网时 `adb forward` + `adb reverse` 接一条, 用 41993 → 电视的 41893, 手机的 41893 → 41994);
+`$CASTMX_STATE/rtv/url`、`rph/url` 写两边的控制台地址 (`console.sh url` 取); 手机界面用英文。`CASTMX_TV` / `CASTMX_PHONE` 换设备。
+测试的番会留下观看记录, 跑完在两边删掉。片源站慢时「缓冲着」算在播, 只看停没停。
+
 ## 5. Measuring frames
 
 - Read `dumpsys gfxinfo <pkg> framestats` **by column name**: the Shield (Android 11) prints the old 17 columns (`FrameCompleted` at

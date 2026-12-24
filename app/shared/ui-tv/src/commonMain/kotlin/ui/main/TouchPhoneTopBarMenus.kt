@@ -36,16 +36,14 @@ import me.him188.ani.app.ui.lang.touch_phone_card_play
 import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_subscribe_list_title
 import me.him188.ani.app.ui.subject.details.layout.TvPhoneDetailsMoreRequest
-import me.him188.ani.app.ui.lang.subject_details_tv_feedback
 import me.him188.ani.app.ui.lang.comment_open_in_bangumi
 import me.him188.ani.app.ui.lang.watch_together_title
-import me.him188.ani.app.ui.lang.touch_phone_share
 import org.jetbrains.compose.resources.stringResource
 
 /*
  * iPhone 系统顶栏里几颗按钮长按出的菜单 (系统顶栏按钮长按是出菜单, 见 PhoneTopButton.menu), 由 TouchPhoneNativeTopBarHost 挂上、点了交回这里:
  * - 返回键: 往回的几页 (同系统返回键长按列出的历史), 选了退回那一页;
- * 另有详情页的「⋯」: 点了直接出 (不是长按), 分享、一起看、在 Bangumi 打开、反馈, 选了交给详情页去做 (见 TvPhoneDetailsMoreRequest)。
+ * 另有详情页的「⋯」: 点了直接出 (不是长按), 一起看、在 Bangumi 打开, 选了交给详情页去做 (见 TvPhoneDetailsMoreRequest)。
  */
 
 /** 返回键长按的那一项; 后面是那一页在导航栈里的位置 */
@@ -90,20 +88,16 @@ internal fun rememberTouchPhoneBackMenu(backStack: List<NavRoutes>?): List<Phone
 }
 
 /**
- * 详情页右上角「⋯」点了出的系统菜单 (同 Compose 画的那份, 见 TvPhoneDetailsMoreButton): 分享、一起看、在 Bangumi 打开、反馈。
+ * 详情页右上角「⋯」点了出的系统菜单 (同 Compose 画的那份, 见 TvPhoneDetailsMoreButton): 一起看、在 Bangumi 打开。
  */
 @Composable
 internal fun rememberTouchPhoneDetailsMoreMenu(): List<PhoneAccessoryMenuItem> {
-    val share = stringResource(Lang.touch_phone_share)
     val together = stringResource(Lang.watch_together_title)
     val external = stringResource(Lang.comment_open_in_bangumi)
-    val feedback = stringResource(Lang.subject_details_tv_feedback)
-    return remember(share, together, external, feedback) {
+    return remember(together, external) {
         listOf(
-            PhoneAccessoryMenuItem(DETAILS_MORE_PREFIX + TvPhoneDetailsMoreRequest.SHARE, share, null, "square.and.arrow.up"),
             PhoneAccessoryMenuItem(DETAILS_MORE_PREFIX + TvPhoneDetailsMoreRequest.TOGETHER, together, null, "person.2"),
             PhoneAccessoryMenuItem(DETAILS_MORE_PREFIX + TvPhoneDetailsMoreRequest.OPEN_EXTERNAL, external, null, "arrow.up.right.square"),
-            PhoneAccessoryMenuItem(DETAILS_MORE_PREFIX + TvPhoneDetailsMoreRequest.FEEDBACK, feedback, null, "exclamationmark.bubble"),
         )
     }
 }

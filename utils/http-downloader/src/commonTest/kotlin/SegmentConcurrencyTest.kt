@@ -70,6 +70,37 @@ class SegmentConcurrencyTest {
     }
 
     @Test
+    fun `slow connections reach their maximum in half a minute`() {
+        val c = SegmentConcurrency(initial = SLOW_CONNECTIONS_HINT, max = MAX_SLOW_SEGMENTS, slowConnections = true)
+        val limits = c.run(6) { it / 32.0 } // 每条连接 32 KB/s
+        assertEquals(listOf(16, 32, 32, 48, 48, 48), limits) // 每个窗口 5 秒
+        assertEquals(48, c.settled)
+        assertTrue(c.run(60) { it / 32.0 }.all { it == 48 }, "never tries fewer")
+    }
+
+    @Test
+    fun `slow connections that slow down after a while still count as faster together`() {
+        val c = SegmentConcurrency(initial = SLOW_CONNECTIONS_HINT, max = MAX_SLOW_SEGMENTS, slowConnections = true)
+        var window = 0
+        // 真机: 16 路 791 KiB/s, 开到 32 路时 957, 之后每条越来越慢
+        val limits = c.run(6) { it * listOf(49, 49, 30, 30, 22, 20)[window++] / 1024.0 }
+        assertEquals(48, limits.last(), "$limits")
+    }
+
+    @Test
+    fun `slow connections go back when more are clearly slower and when they fail`() {
+        val c = SegmentConcurrency(initial = SLOW_CONNECTIONS_HINT, max = MAX_SLOW_SEGMENTS, slowConnections = true)
+        val limits = c.run(6) { if (it <= 20) 1.0 else 0.5 }
+        assertEquals(listOf(16, 32), limits.take(2))
+        assertTrue(limits.last() <= 20, "$limits")
+        val atTop = SegmentConcurrency(initial = 48, max = MAX_SLOW_SEGMENTS, rampUp = false, slowConnections = true)
+        atTop.run(3) { it / 32.0 }
+        atTop.failed()
+        assertEquals(36, atTop.run(1) { it / 32.0 }.single())
+        assertTrue(48 in atTop.run(30) { it / 32.0 }, "climbs again later")
+    }
+
+    @Test
     fun `starts from a learned number without doubling`() {
         val c = SegmentConcurrency(initial = 10, max = 32, rampUp = false)
         val limits = c.run(4) { minOf(it, 10).toDouble() }

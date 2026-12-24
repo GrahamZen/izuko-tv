@@ -19,6 +19,8 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -192,6 +194,53 @@ class SegmentClientsTest {
     }
 
     @Test
+    fun `downloads with slow connections have their own limit`() = runTest(dispatcher) {
+        SystemFileSystem.createDirectories(tempDir)
+        val counting = Mutex()
+        val inFlight = mutableMapOf<String, Int>()
+        val most = mutableMapOf<String, Int>()
+        var mostTogether = 0
+        val downloader = KtorHttpDownloader(
+            client = client { request ->
+                if (request.headers[HttpHeaders.Range] != PROBE_RANGE) {
+                    val name = request.url.encodedPath
+                    counting.withLock {
+                        val now = (inFlight[name] ?: 0) + 1
+                        inFlight[name] = now
+                        most[name] = maxOf(most[name] ?: 0, now)
+                        mostTogether = maxOf(mostTogether, inFlight.values.sum())
+                    }
+                    delay(300)
+                    counting.withLock { inFlight[name] = inFlight.getValue(name) - 1 }
+                }
+                rangeResponse(request)
+            },
+            fileSystem = SystemFileSystem,
+            baseSaveDir = tempDir,
+            parentScope = CoroutineScope(SupervisorJob() + dispatcher),
+            ioDispatcher = dispatcher,
+            maxGlobalSegments = 1,
+        ).also { downloaders += it }
+        val slow = DownloadOptions(maxConcurrentSegments = SLOW_CONNECTIONS_HINT, adaptiveConcurrency = true)
+        val fast = DownloadOptions(maxConcurrentSegments = 4, adaptiveConcurrency = true)
+        val downloads = mapOf("slow" to slow, "fast" to fast)
+        downloads.forEach { (name, options) ->
+            downloader.downloadWithId(url = "https://dl.drive.test/$name.mp4", downloadId = DownloadId(name), options = options)
+        }
+        downloads.keys.forEach { downloader.joinDownload(DownloadId(it)) }
+        assertEquals(mapOf("/slow.mp4" to SEGMENTS, "/fast.mp4" to 1), most)
+        assertEquals(SEGMENTS + 1, mostTogether) // 慢的那个占满时, 别的照样下
+    }
+
+    @Test
+    fun `each limit lends its own lanes`() {
+        val lanes = mutableListOf<Int>()
+        val any = idleClients(1).single()
+        SegmentLimits(maxSegments = 4) { lane -> lanes += lane; any }
+        assertEquals(List(4 + MAX_SLOW_SEGMENTS) { it }, lanes)
+    }
+
+    @Test
     fun `a tuned download starts from at least the given number`() = runTest(dispatcher) {
         SystemFileSystem.createDirectories(tempDir)
         val counting = Mutex()
@@ -222,6 +271,43 @@ class SegmentClientsTest {
         assertEquals(1, mostOf("fixed", DownloadOptions(maxConcurrentSegments = 1))) // 不自己调的照旧
     }
 
+    /** 量速度要当场知道收到了多少: 慢连接攒够一次进度要二十多秒, 比量速度的窗口还长 */
+    @Test
+    fun `bytes are counted for tuning before there is enough to report progress`() = runTest(dispatcher) {
+        SystemFileSystem.createDirectories(tempDir)
+        val body = ByteChannel()
+        val slow = client { respond(body, HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentLength, "$SLOW_SEGMENT_SIZE")) }
+        val read = Channel<Int>(Channel.UNLIMITED)
+        var reported = 0L
+        val downloader = object : KtorHttpDownloader(
+            client = slow,
+            fileSystem = SystemFileSystem,
+            baseSaveDir = tempDir,
+            parentScope = CoroutineScope(SupervisorJob() + dispatcher),
+            ioDispatcher = dispatcher,
+        ) {
+            suspend fun segment() = downloadSingleSegment(
+                SegmentInfo(
+                    index = 0, url = "https://dl.drive.test/slow.mp4", isDownloaded = false, byteSize = SLOW_SEGMENT_SIZE,
+                    relativeTempFilePath = "0.part", rangeStart = 0, rangeEnd = SLOW_SEGMENT_SIZE - 1,
+                ),
+                DownloadOptions(),
+                onRead = { read.trySend(it) },
+                onReceived = { reported += it },
+            )
+        }.also { downloaders += it }
+        val job = launch { downloader.segment() }
+        body.writeFully(ByteArray(FIRST_BYTES))
+        body.flush()
+        var counted = 0
+        while (counted < FIRST_BYTES) counted += read.receive()
+        assertEquals(0L, reported)
+        body.writeFully(ByteArray(SLOW_SEGMENT_SIZE.toInt() - FIRST_BYTES))
+        body.flushAndClose()
+        job.join()
+        assertEquals(SLOW_SEGMENT_SIZE, reported)
+    }
+
     /** 按 Range 回零字节 */
     private fun MockRequestHandleScope.rangeResponse(request: HttpRequestData): HttpResponseData {
         val range = request.headers[HttpHeaders.Range]?.removePrefix("bytes=")?.split("-")
@@ -242,6 +328,8 @@ class SegmentClientsTest {
         const val PROBE_RANGE = "bytes=0-0"
         const val SEGMENTS = 3
         const val LANES = 16
+        const val FIRST_BYTES = 64 * 1024
+        const val SLOW_SEGMENT_SIZE = 128 * 1024L
 
         // 三段 (每段 5 MiB)
         const val FILE_SIZE = 3 * 5 * 1024 * 1024L

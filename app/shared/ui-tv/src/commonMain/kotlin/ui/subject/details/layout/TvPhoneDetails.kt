@@ -143,22 +143,13 @@ import me.him188.ani.app.ui.main.rememberTouchPhoneShareText
 import me.him188.ani.app.ui.foundation.session.TV_IOS_BACK_CIRCLE
 import me.him188.ani.app.ui.foundation.session.TV_IOS_BACK_TOUCH
 import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
+import me.him188.ani.app.ui.foundation.widgets.checkedSemantics
 import me.him188.ani.app.ui.lang.touch_phone_more
 import me.him188.ani.app.ui.lang.touch_phone_share
-import me.him188.ani.app.ui.lang.watch_together_title
 import me.him188.ani.app.ui.lang.comment_open_in_bangumi
+import me.him188.ani.app.ui.lang.watch_together_title
+import me.him188.ani.app.ui.subscription.touch.rememberSubscribeToggle
 import org.jetbrains.compose.resources.stringResource
-import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
-import androidx.compose.runtime.collectAsState
-import me.him188.ani.app.ui.lang.tv_subscribe_subscribe
-import me.him188.ani.app.ui.lang.touch_subscribe_details_subscribed
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Notifications
-import me.him188.ani.app.ui.subscription.touch.touchBasicSubscriptionsAvailable
-import me.him188.ani.app.ui.subscription.touch.TouchSubscriptions
-import me.him188.ani.app.domain.usecase.GlobalKoin
-import me.him188.ani.app.domain.subscription.SubscriptionReads
-import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 
 /*
  * 手机上 (isTouchPhone) 详情页的头部与跟着滚动出来的顶栏 (照 iPhone 设计稿方案 1, 平板版见 SubjectDetailsPadPage 的 TvPadDetailsHeader):
@@ -172,7 +163,7 @@ import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
  *   标签至多两行, 放不下时末行最后是「更多标签」, 点了原地展开全部, 末尾「收起」。
  * - 往下滑: 标题滑进顶上那条下面时, 顶上出一条带标题的栏 (返回键仍是页面左上角那颗)。栏的底是页面底下那层在栏所在位置的那一截
  *   (同一张底的磨砂一块, 见 [TvPhoneDetailsBarBackdrop]), 挨着内容的边羽化。屏底是底栏与常驻条 (推进来的页上照样在, 见 TouchPhoneChromeHost)。
- * - 右上角: 投屏, 与「更多」([TvPhoneDetailsMoreButton]: 分享、一起看、在 Bangumi 打开、反馈)。
+ * - 右上角: 投屏, 与「更多」([TvPhoneDetailsMoreButton]: 一起看、在 Bangumi 打开)。
  */
 
 /**
@@ -247,6 +238,16 @@ internal fun TvPhoneDetailsHeader(
                 TvPhoneCollectAction(state, info, uiState, selfInfo, onClickLogin, Modifier.weight(1f))
                 TvPhoneSubscribeAction(info)
                 onClickCache?.let { TvPhoneSmallAction(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), it) }
+                val share = rememberTouchPhoneShareText()
+                TvPhoneSmallAction(Icons.Rounded.IosShare, stringResource(Lang.touch_phone_share)) {
+                    share("${info.displayName} https://bgm.tv/subject/${info.subjectId}")
+                }
+                // 反馈: 标题 logo 不对 / 对应的作品不对
+                var feedbackOpen by remember { mutableStateOf(false) }
+                TvPhoneSmallAction(Icons.Outlined.Feedback, stringResource(Lang.subject_details_tv_feedback)) { feedbackOpen = true }
+                if (feedbackOpen) {
+                    TvSubjectFeedbackDialog(info.subjectId, info.displayName, info.name) { feedbackOpen = false }
+                }
             }
             TvPhoneDetailsSummary(
                 displaySummary,
@@ -501,10 +502,6 @@ internal fun TvPhoneCollectAction(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 onClick = { scope.launch { state.setSelfCollectionType(it.type)?.let(toaster::showLoadError) } },
-                // 最前面「订阅」: 只在有订阅弹窗的地方 (手机上的基础订阅单独一格, 见 TvPhoneSubscribeAction)
-                leadingItems = {
-                    if (LocalTvSubscribeFlow.current != null) TvSubscribeMenuItem(info.subjectId, info.displayName, onDismissRequest = { expanded = false })
-                },
                 trailingItems = { TvRewatchMenuItem(rewatch, type, onDismissRequest = { expanded = false }) },
             )
         }
@@ -512,26 +509,19 @@ internal fun TvPhoneCollectAction(
 }
 
 
-/**
- * 「订阅」一格 (手机上的基础订阅, 没有订阅弹窗的地方): 点了直接订上或取消 (连同系列的新作通知, 见 TouchSubscriptions.setSubscribed);
- * 订着时主题色、铃铛带响、写「已订阅」。订没订还没读出来时、有订阅弹窗的地方 (电视、安卓平板, 订阅在收藏菜单里) 不出。
- */
+/** 「订阅」一格 (见 [rememberSubscribeToggle]): 订着时主题色、铃铛带响、写「已订阅」。订没订还没读出来时不出。 */
 @Composable
 private fun RowScope.TvPhoneSubscribeAction(info: SubjectInfo) {
-    if (!touchBasicSubscriptionsAvailable || LocalTvSubscribeFlow.current != null) return
-    val reads = remember { GlobalKoin.getOrNull<SubscriptionReads>() } ?: return
-    val subscribed by remember(reads, info.subjectId) { reads.subscribedFlow(info.subjectId) }
-        .collectAsState(initial = reads.subscribedNow(info.subjectId))
-    val current = subscribed ?: return
-    val toaster = LocalToaster.current
+    val subscribe = rememberSubscribeToggle(info.subjectId, info.displayName) ?: return
     TvPhoneActionBox(
-        if (current) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
-        stringResource(if (current) Lang.touch_subscribe_details_subscribed else Lang.tv_subscribe_subscribe),
-        tint = if (current) MaterialTheme.colorScheme.primary else null,
-        onClick = { TouchSubscriptions.setSubscribed(info.subjectId, subscribe = !current, toaster, name = info.displayName) },
-        modifier = Modifier.weight(1f),
+        subscribe.icon,
+        subscribe.label(),
+        tint = if (subscribe.subscribed) MaterialTheme.colorScheme.primary else null,
+        onClick = subscribe.toggle,
+        modifier = Modifier.weight(1f).checkedSemantics(subscribe.subscribed),
     )
 }
+
 /** 小按钮那一排里的一格: 图标在上、字在下, 等分一排。 */
 @Composable
 private fun RowScope.TvPhoneSmallAction(icon: ImageVector, label: String, onClick: () -> Unit) {
@@ -794,18 +784,16 @@ internal object TvPhoneDetailsTopTitle {
  * 选了哪一项写进 [action], 页面 ([TvPhoneDetailsMoreButton]) 照它做。
  */
 internal object TvPhoneDetailsMoreRequest {
-    const val SHARE = "share"
     const val TOGETHER = "together"
     const val OPEN_EXTERNAL = "external"
-    const val FEEDBACK = "feedback"
 
     /** 系统菜单里选了的那一项 (上面几个之一); 在前台的那个详情页做完清掉 */
     var action: String? by mutableStateOf(null)
 }
 
 /**
- * 详情页右上角的「更多」(同 iOS 顶栏的「⋯」, 次要的动作收在这里): 分享 (名字与 Bangumi 链接)、一起看、在 Bangumi 打开 ([onClickOpenExternal])、
- * 反馈 (标题 logo 不对 / 对应的作品不对, 见 TvSubjectFeedbackDialog)。菜单从这颗下面贴着弹出。
+ * 详情页右上角的「更多」(同 iOS 顶栏的「⋯」, 次要的动作收在这里): 一起看、在 Bangumi 打开 ([onClickOpenExternal])。
+ * 菜单从这颗下面贴着弹出。
  * [drawButton] 为 false 时 (这一颗与菜单都由系统画) 只留同样大小的空位, 系统菜单里选了的经 [TvPhoneDetailsMoreRequest] 交过来照样做。
  */
 @Composable
@@ -815,18 +803,10 @@ internal fun TvPhoneDetailsMoreButton(
     drawButton: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var feedbackOpen by remember { mutableStateOf(false) }
-    if (feedbackOpen) {
-        TvSubjectFeedbackDialog(info.subjectId, info.displayName, info.name) { feedbackOpen = false }
-    }
-    val share = rememberTouchPhoneShareText()
-    val shareText = "${info.displayName} https://bgm.tv/subject/${info.subjectId}"
     val run: (String) -> Unit = { action ->
         when (action) {
-            TvPhoneDetailsMoreRequest.SHARE -> share(shareText)
             TvPhoneDetailsMoreRequest.TOGETHER -> openTogether()
             TvPhoneDetailsMoreRequest.OPEN_EXTERNAL -> onClickOpenExternal()
-            TvPhoneDetailsMoreRequest.FEEDBACK -> feedbackOpen = true
         }
     }
     // 系统画的菜单里选了一项: 在前台的这一页去做 (栈里底下的详情页不动)
@@ -855,14 +835,6 @@ internal fun TvPhoneDetailsMoreButton(
         }
         AniDropdownMenu(expanded = open, onDismissRequest = close) {
             AniDropdownMenuItem(
-                text = { Text(stringResource(Lang.touch_phone_share)) },
-                onClick = {
-                    close()
-                    run(TvPhoneDetailsMoreRequest.SHARE)
-                },
-                trailingIcon = { Icon(Icons.Rounded.IosShare, contentDescription = null) },
-            )
-            AniDropdownMenuItem(
                 text = { Text(stringResource(Lang.watch_together_title)) },
                 onClick = {
                     close()
@@ -877,14 +849,6 @@ internal fun TvPhoneDetailsMoreButton(
                     run(TvPhoneDetailsMoreRequest.OPEN_EXTERNAL)
                 },
                 trailingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-            )
-            AniDropdownMenuItem(
-                text = { Text(stringResource(Lang.subject_details_tv_feedback)) },
-                onClick = {
-                    close()
-                    run(TvPhoneDetailsMoreRequest.FEEDBACK)
-                },
-                trailingIcon = { Icon(Icons.Outlined.Feedback, contentDescription = null) },
             )
         }
     }

@@ -82,7 +82,6 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.danmaku.DanmakuEditorState
 import me.him188.ani.app.ui.comment.UIRichText
-import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.icons.AniIcons
@@ -144,7 +143,7 @@ import me.him188.ani.app.ui.foundation.AniSelectionContainer
  * 视频下面那一块 (分栏与竖屏): 正在看的这一部、这一集, 往下滑.
  *
  * 手机竖屏时最上面固定一行弹幕 (发弹幕、开关、面板, 见 [TabletPhoneDanmakuRow]), 不跟着滚; 下面那一排里就没有「弹幕」.
- * 从上往下: 作品名 + 收藏状态 → 「第 N 集 集名 · ★ 评分 … 详情 ›」(点开右栏的详情)
+ * 从上往下: 作品名 + 收藏状态、订阅 → 「第 N 集 集名 · ★ 评分 … 详情 ›」(点开右栏的详情)
  * → 带字的图标 (弹幕 · 下载 · 一起看 · 外部链接) → 选集 (标题行写连载状态与总集数、点开右栏的完整选集, 下面一排集卡片, 见 [TabletEpisodeSection])
  * → 竖屏时当前数据源卡片 (横屏在右栏顶上)
  * → 评论卡片 (露一条, 点开右栏的评论) → 系列 (关联作品的封面卡片) → 竖屏时再接相关推荐 (横屏在右栏).
@@ -216,7 +215,10 @@ private fun TabletBelowVideoContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TabletCollectionButton(vm, overlay)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TabletCollectionButton(vm, overlay)
+                    TabletSubscribeButton(vm)
+                }
             }
             val episode = page.episodePresentation
             val meta = buildList {
@@ -336,8 +338,6 @@ internal fun TabletCollectionButton(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             onClick = { scope.launch { hereFlow.changeCollectionHere(vm.subjectId, "", toaster) { state.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) } },
-            // 第一项「订阅 / 取消订阅」, 同电视播放器的收藏钮
-            leadingItems = { TvSubscribeMenuItem(vm.subjectId, null, onDismissRequest = { expanded = false }) },
             trailingItems = {
                 TvRewatchMenuItem(rewatch, presentation.selfCollectionType, onDismissRequest = { expanded = false })
             },
@@ -398,7 +398,7 @@ private fun TabletActionsRow(
             openTogether(vm)
         }
         val links = playbackShareData(vm, page)
-        if (links != null) Box(cell) {
+        Box(cell) {
             TabletActionButton(
                 Icons.AutoMirrored.Rounded.OpenInNew,
                 stringResource(Lang.subject_episode_external_links),

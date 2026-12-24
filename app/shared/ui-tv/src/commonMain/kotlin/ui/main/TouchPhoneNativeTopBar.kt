@@ -139,7 +139,7 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
                 left = listOf(back()),
                 right = listOfNotNull(
                     PhoneTopButton(TOP_CAST, if (casting) "tv.fill" else "tv", active = casting, group = 1).takeIf { known.isNotEmpty() },
-                    // 「⋯」点了直接出系统的菜单 (分享、一起看、在 Bangumi 打开、反馈), 选了交给详情页做 (见 TvPhoneDetailsMoreRequest)
+                    // 「⋯」点了直接出系统的菜单 (一起看、在 Bangumi 打开), 选了交给详情页做 (见 TvPhoneDetailsMoreRequest)
                     PhoneTopButton(TOP_MORE, "ellipsis", group = 1, menu = rememberTouchPhoneDetailsMoreMenu(), menuOnTap = true),
                 ),
                 // 滚过头部的番名后中间写番名 (见 TvPhoneDetailsTopTitle)

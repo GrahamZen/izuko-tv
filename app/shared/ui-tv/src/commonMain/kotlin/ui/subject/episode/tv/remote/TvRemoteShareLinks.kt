@@ -14,40 +14,41 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.ui.episode.share.MediaShareData
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.datasources.api.topic.ResourceLocation
 
-/**
- * 播放页「外部链接」菜单要的链接: 投屏时是电视正在播的那条 (`api/player` 的 [KEY_LINKS]), 平时是本机的. 旧版电视不给时为 null, 调用方不放这一项.
- */
+/** 播放页「外部链接」菜单要的链接: 平时是本机的, 投屏时是电视正在播的那条 (见 [tvShareDataOf]). */
 @Composable
-internal fun playbackShareData(vm: EpisodeViewModel, page: EpisodePageState): MediaShareData? {
+internal fun playbackShareData(vm: EpisodeViewModel, page: EpisodePageState): MediaShareData {
     val player = vm.player as? TvRemotePlayer ?: return page.shareData
     val snapshot by player.snapshot.collectAsState()
-    val links = snapshot?.content?.get(KEY_LINKS) as? JsonObject
-    return remember(links) { links?.let(::decodeShareLinks) }
+    val content = snapshot?.content
+    return remember(content) { content?.let(::tvShareDataOf) ?: MediaShareData(null, null) }
 }
 
-/** [MediaShareData] 在电视与手机之间的写法; 只有在电视上才打得开的地址 (电视存储里的文件、电视本机的转发) 不给. */
-internal fun encodeShareLinks(data: MediaShareData): JsonObject = buildJsonObject {
-    data.websiteUrl?.let { put("web", it) }
-    data.download?.takeUnless { it is ResourceLocation.LocalFile || LOOPBACK.containsMatchIn(it.uri) }
-        ?.let { put("download", Json.encodeToJsonElement(ResourceLocation.serializer(), it)) }
+/** 电视的播放状态 (`api/player`) 里正在播的那条: 来源网页是候选列表里选中那一项的 `url`, 播放地址 (视频流、种子) 是 [KEY_DOWNLOAD]. */
+internal fun tvShareDataOf(content: JsonObject): MediaShareData {
+    val selectedId = content.string("selectedId")
+    val selected = content.objects("groups").flatMap { it.objects("items") }.firstOrNull { it.string("id") == selectedId }
+    return MediaShareData(
+        websiteUrl = selected?.string("url")?.ifEmpty { null },
+        download = content[KEY_DOWNLOAD]?.let { runCatching { Json.decodeFromJsonElement(ResourceLocation.serializer(), it) }.getOrNull() },
+    )
 }
 
-internal fun decodeShareLinks(o: JsonObject): MediaShareData = MediaShareData(
-    websiteUrl = (o["web"] as? JsonPrimitive)?.contentOrNull,
-    download = o["download"]?.let { runCatching { Json.decodeFromJsonElement(ResourceLocation.serializer(), it) }.getOrNull() },
-)
+/** 电视给手机的播放地址 ([KEY_DOWNLOAD]); 只有在电视上才打得开的 (电视存储里的文件、电视本机的转发) 为 null, 不给. */
+internal fun encodeShareDownload(download: ResourceLocation?): JsonElement? = download
+    ?.takeUnless { it is ResourceLocation.LocalFile || LOOPBACK.containsMatchIn(it.uri) }
+    ?.let { Json.encodeToJsonElement(ResourceLocation.serializer(), it) }
 
-internal const val KEY_LINKS = "links"
+private fun JsonObject.objects(key: String): List<JsonObject> = (this[key] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+
+internal const val KEY_DOWNLOAD = "download"
 
 private val LOOPBACK = Regex("^https?://(127\\.|localhost\\b|\\[::1])", RegexOption.IGNORE_CASE)

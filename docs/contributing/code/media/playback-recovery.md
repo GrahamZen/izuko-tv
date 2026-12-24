@@ -75,7 +75,7 @@ HTTP 客户端取那一段是通的（iPad 播网页源的 mp4 实测，源站�
 平常播放由 AVPlayer 直连源站。`IosDataStall`（由 `IosVideoLayerWake` 盯着）在缓冲 8 秒一点没长时请求原地重开（`PlaybackStallReopen`），
 请求了还卡着（重开被下面的间隔挡掉、次数用完）就等一倍久再请求一次（16、32 秒……最多隔 64 秒，缓冲又长了回到 8 秒）；
 `PlaybackStallReopenExtension` 收到后在 `StalledMediaRoute` 记下这个播放器卡在这条资源上，再 `reloadCurrentMedia` 重新取地址、回到卡住的位置，
-不拉黑、不换源。`PlayerSession` 装资源时问 `ParallelRangePlayback`：是记下的那条、公网地址（地址不带 `.m3u8`、内容不是播放列表、源站认范围请求）
+不拉黑、不换源；系统小窗开着时小窗留着（见 [touch-phone-system.md](../touch-phone-system.md)）。`PlayerSession` 装资源时问 `ParallelRangePlayback`：是记下的那条、公网地址（地址不带 `.m3u8`、内容不是播放列表、源站认范围请求）
 就经本机代理播（网盘原文件多连接取用的同一套）：AVPlayer 只连 `127.0.0.1`，代理用应用自己的客户端开两条通道，按块向源站要准范围，
 读到一半断了、读超时（15 秒没数据）或源站回得比要的短，从断开处接着要；一点没拿到就出错的重试 3 次。
 这个播放器之后再装同一条（地址过期、断网恢复后重装）也经代理；装了别的资源（换集、换源）就忘掉那条，回到直连，播放会话关掉时也忘掉。

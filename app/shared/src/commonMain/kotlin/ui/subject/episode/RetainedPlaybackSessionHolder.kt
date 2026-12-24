@@ -753,7 +753,7 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
                     // 回到前台那一下是根部的 ON_START 先把 appForeground 置起来, 播放页
                     // `AutoPauseEffect` 的 ON_START 恢复播放随后才到 —— 本 collector 手上的那份值
                     // 可能还是上一轮的, 落地前再读一次现值, 否则刚恢复的播放会被当场按回去
-                    if (pageVisible && appForeground.value) return@collect
+                    if (pageVisible && (appForeground.value || systemPictureInPictureShowing.value > 0)) return@collect
                     // 播放页上允许回桌面自动进系统小窗时, 退到后台不按: 进了小窗或在后台接着放都交给系统,
                     // 同 AutoPauseEffect (iOS 进小窗时也先报退到后台, 这里一按小窗就停了).
                     // 安卓进了小窗整个窗口缩进去、只派发 ON_PAUSE, 应用仍算在前台, 上面那一句就放过了; 走到这里是没进成
@@ -784,7 +784,8 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
                 vm.player.state.map { it.playWhenReady }.distinctUntilChanged(),
                 systemPictureInPictureShowing,
             ) { pausedBySystem ->
-                if (!playerPageVisible.value) return@watchPausesByGoingToBackground
+                // 回到前台时第 2 条已经接着播并消了账, 迟到的那一次不用再记
+                if (!playerPageVisible.value || vm.autoPausedOffPage == pausedBySystem) return@watchPausesByGoingToBackground
                 logger.info {
                     if (pausedBySystem) "App in background without picture-in-picture, the system paused playback; it resumes when the app is back"
                     else "Playback went on in the background after the system paused it"
@@ -1026,7 +1027,8 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
             logger.info { "Opening the media paused: it was paused before switching where it plays" }
             return false
         }
-        if (playerPageVisible.value && appForeground.value) return true
+        // 系统小窗开着时画面就在眼前 (小窗里换视频: 缓冲卡死后原地重开、换源), 装好接着播
+        if (playerPageVisible.value && (appForeground.value || systemPictureInPictureShowing.value > 0)) return true
         vm.autoPausedOffPage = true
         logger.info { "Player not on screen, opening the media paused; it starts when the player page is back" }
         return false
