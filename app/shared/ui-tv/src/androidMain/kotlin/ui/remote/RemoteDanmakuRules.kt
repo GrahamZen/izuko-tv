@@ -98,16 +98,16 @@ internal val DANMAKU_RULES_SCRIPT = """
     var typed = box.querySelector('input[name=regex]');
     typed = typed ? typed.value : '';
     box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('弹幕屏蔽词') + '</div>' +
-      '<label class="toggle"><input type="checkbox" data-dmr="enable"' + (d.enabled ? ' checked' : '') + '>' + T('启用屏蔽（关掉后下面的规则都不生效）') + '</label>' +
+      '<label class="toggle"><input type="checkbox" data-dmr="enable"' + (d.enabled ? ' checked' : '') + '>' + T('启用屏蔽（关闭后下面的规则都不生效）') + '</label>' +
       (d.rules.length ? '<div class="dmr-list">' + d.rules.map(function (x) {
         return '<div class="dmr-item"><label><input type="checkbox" data-dmr="toggle" data-id="' + esc(x.id) + '"' + (x.on ? ' checked' : '') + '>' +
           '<span><code>' + esc(x.regex) + '</code>' + (x.name ? '<small>' + esc(x.name) + '</small>' : '') + '</span></label>' +
           '<button type="button" class="sub-del icb" data-dmr="delete" data-id="' + esc(x.id) + '" data-name="' + esc(x.name || x.regex) +
           '" aria-label="' + T('删除') + '" title="' + T('删除') + '">' + window.ICONS.trash + '</button></div>';
-      }).join('') + '</div>' : '<p class="hint">' + T('还没有屏蔽词') + '</p>') +
-      '<form class="sub-add"><input type="text" name="regex" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + T('要屏蔽的词，支持正则') + '">' +
+      }).join('') + '</div>' : '<p class="hint">' + T('暂无屏蔽词') + '</p>') +
+      '<form class="sub-add"><input type="text" name="regex" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + T('输入屏蔽词，支持正则表达式') + '">' +
       '<button type="submit" class="primary">' + T('添加') + '</button></form>' +
-      '<p class="hint">' + T('改完立即生效，正在播放的弹幕会马上按新规则重新过滤。') + '</p></div>';
+      '<p class="hint">' + T('修改立即生效，正在播放的弹幕也会按新规则重新过滤。') + '</p></div>';
     box.querySelector('input[name=regex]').value = typed;
   }
   function load() { return getJson('${RemoteDanmakuRules.PATH}').then(render).catch(function () {}); }
@@ -151,14 +151,14 @@ internal val DANMAKU_RULES_STYLE = """
 
 /** 卡片上与服务端回的字 (译文表见 [REMOTE_I18N_TABLE]); 「删除」「添加」这类别处也用的在大表里. */
 internal fun danmakuRulesTexts() = listOf(
-    RemoteText("启用屏蔽（关掉后下面的规则都不生效）", "Enable filtering (when off, none of the rules below apply)", "啟用屏蔽（關掉後下面的規則都不生效）", "啟用遮蔽（關掉後下面的規則都不生效）"),
-    RemoteText("还没有屏蔽词", "No filters yet", "還沒有屏蔽詞", "還沒有遮蔽詞"),
-    RemoteText("要屏蔽的词，支持正则", "Word to block (regex supported)", "要屏蔽的詞，支持正則", "要遮蔽的詞，支援正則"),
+    RemoteText("启用屏蔽（关闭后下面的规则都不生效）", "Enable filtering (when off, none of the rules below apply)", "啟用屏蔽（關閉後下面的規則都不生效）", "啟用遮蔽（關閉後下面的規則都不生效）"),
+    RemoteText("暂无屏蔽词", "No filters yet", "暫無屏蔽詞", "暫無遮蔽詞"),
+    RemoteText("输入屏蔽词，支持正则表达式", "Word to block (regex supported)", "輸入屏蔽詞，支持正則表達式", "輸入遮蔽詞，支援正規表示式"),
     RemoteText(
-        "改完立即生效，正在播放的弹幕会马上按新规则重新过滤。",
-        "Changes apply immediately; the danmaku on screen is refiltered with the new rules right away.",
-        "改完立即生效，正在播放的彈幕會馬上按新規則重新過濾。",
-        "改完立即生效，正在播放的彈幕會馬上按新規則重新過濾。",
+        "修改立即生效，正在播放的弹幕也会按新规则重新过滤。",
+        "Changes apply immediately, including to the danmaku on screen.",
+        "修改立即生效，正在播放的彈幕也會按新規則重新過濾。",
+        "修改立即生效，正在播放的彈幕也會按新規則重新過濾。",
     ),
     RemoteText("已启用弹幕屏蔽", "Danmaku filter on", "已啟用彈幕屏蔽", "已啟用彈幕遮蔽"),
     RemoteText("已关闭弹幕屏蔽", "Danmaku filter off", "已關閉彈幕屏蔽", "已關閉彈幕遮蔽"),

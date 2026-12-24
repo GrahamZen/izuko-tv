@@ -13,6 +13,7 @@ from aiohttp import web, ClientSession, ClientTimeout, TCPConnector
 HERE = Path(sys.argv[1])
 WORLD, USER, LOG = HERE / "world.json", HERE / "user.json", HERE / "requests.jsonl"
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8899
+TV_PORT = 8899  # the port the TV reaches this server on (adb reverse), whatever PORT is here: for every address in an answer
 JST = dt.timezone(dt.timedelta(hours=9)); CST = dt.timezone(dt.timedelta(hours=8))
 HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authorization", "proxy-authenticate",
        "host", "content-length", "accept-encoding", "x-izuko-origin", "content-encoding"}
@@ -102,8 +103,13 @@ def release_items(w):
     return sorted(out, key=lambda x: x[0], reverse=True)
 
 
+def recent(items):
+    """What a site-wide list shows: the last day (the app asks a list that covers days only every two hours)"""
+    return [x for x in items if (now() - x[0]).total_seconds() < 86400]
+
+
 def sha_hex(r): return r["infohash"]
-def magnet(r): return "magnet:?xt=urn:btih:" + base64.b32encode(bytes.fromhex(sha_hex(r))).decode() + "&dn=&tr=" + urllib.parse.quote(f"http://127.0.0.1:{PORT}/announce", safe="")
+def magnet(r): return "magnet:?xt=urn:btih:" + base64.b32encode(bytes.fromhex(sha_hex(r))).decode() + "&dn=&tr=" + urllib.parse.quote(f"http://127.0.0.1:{TV_PORT}/announce", safe="")
 
 
 def rss_item(site, t, r):
@@ -113,7 +119,7 @@ def rss_item(site, t, r):
         return (f'<item><guid isPermaLink="false">{title}</guid><link>https://mikanani.me/Home/Episode/{h}</link><title>{title}</title>'
                 f'<description>{title}[{mb}]</description><torrent xmlns="https://mikanani.me/0.1/"><link>https://mikanani.me/Home/Episode/{h}</link>'
                 f'<contentLength>{size}</contentLength><pubDate>{when}</pubDate></torrent><enclosure type="application/x-bittorrent" length="{size}" '
-                f'url="http://127.0.0.1:{PORT}/bt/{h}.torrent" /></item>')
+                f'url="http://127.0.0.1:{TV_PORT}/bt/{h}.torrent" /></item>')
     if site == "garden":
         return (f'<item><title>{title}</title><link>https://animes.garden/detail/mikan/{h}</link><guid isPermaLink="true">https://animes.garden/detail/mikan/{h}</guid>'
                 f'<pubDate>{email.utils.format_datetime(t.astimezone(dt.timezone.utc), usegmt=True)}</pubDate><enclosure url="{html.escape(magnet(r))}" length="{size}" type="application/x-bittorrent"/></item>')
@@ -197,7 +203,7 @@ def local_site(w, host, path, q):
     low = path.lower(); items = release_items(w); rss = lambda site, xs: web.Response(text=add_items('<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>fake</title></channel></rss>', site, [x for x in xs if site in x[1]["sites"]]), content_type="text/xml")
     html_page = lambda b="": web.Response(text=f"<html><body>{b}</body></html>", content_type="text/html")
     if re.search(r"mikan(ime\.tv|ani\.me)$", host):
-        if low == "/rss/classic": return rss("mikan", items)
+        if low == "/rss/classic": return rss("mikan", recent(items))
         if low == "/rss/search": return rss("mikan", [x for x in items if matches(x[1], q.get("searchstr", "").split())])
         if low == "/home/search":
             k = q.get("searchstr", "").strip(); add = "".join(f'<li><a href="/Home/Bangumi/{c["mikan"]}" target="_blank"><div class="an-info"><div class="an-info-group"><div class="an-text" title="{c["name"]}">{c["name"]}</div></div></div></a></li>' for c in (stage(w, s) for s in w["subjects"].values()) if c.get("mikan") and k and any(k in n for n in (c["name"], c["name_ja"])))
@@ -258,12 +264,13 @@ def transform(w, host, path, q, text):
             if not t or not cur.get("in_schedule", True): continue
             b = t(0).astimezone(dt.timezone.utc)
             if f"{b:%Y-%m}" != f"{g[1]}-{g[2]}": continue
-            iso = b.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-            d.append({"title": cur["name_ja"], "titleTranslate": {"zh-Hans": [cur["name"]]}, "type": "tv", "lang": "ja", "officialSite": "", "begin": iso, "broadcast": f"R/{iso}/P7D", "end": "", "comment": "", "sites": [{"site": "bangumi", "id": i}]})
+            utc = lambda t: t.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            iso = utc(b); sites = [{"site": site, "id": "", "begin": utc(b + dt.timedelta(minutes=m))} for site, m in cur.get("site_begins", {}).items()]
+            d.append({"title": cur["name_ja"], "titleTranslate": {"zh-Hans": [cur["name"]]}, "type": "tv", "lang": "ja", "officialSite": "", "begin": iso, "broadcast": f"R/{iso}/P7D", "end": "", "comment": "", "sites": [{"site": "bangumi", "id": i}] + sites})
         return json.dumps(d, ensure_ascii=False)
     if re.search(r"mikan(ime\.tv|ani\.me)$", host):
         low = path.lower(); items = [x for x in release_items(w) if "mikan" in x[1]["sites"]]
-        if low == "/rss/classic": return add_items(text, "mikan", items)
+        if low == "/rss/classic": return add_items(text, "mikan", recent(items))
         if low == "/rss/search": return add_items(text, "mikan", [x for x in items if matches(x[1], q.get("searchstr", "").split())])
         if low == "/home/search":
             add = ""
@@ -276,9 +283,9 @@ def transform(w, host, path, q, text):
             return text.replace("</body>", f'<ul class="list-inline an-ul">{add}</ul></body>', 1) if k < 0 else text[:text.find(">", k) + 1] + add + text[text.find(">", k) + 1:]
         return None
     if "animes.garden" in host or "garden.breadio" in host:
-        if path == "/feed.xml": return add_items(text, "garden", [x for x in release_items(w) if "garden" in x[1]["sites"] and matches(x[1], q.get("search", "").split())])
+        if path == "/feed.xml": return add_items(text, "garden", [x for x in (release_items(w) if q.get("search") else recent(release_items(w))) if "garden" in x[1]["sites"] and matches(x[1], q.get("search", "").split())])
     if "dmhy.org" in host and path == "/topics/rss/rss.xml":
-        return add_items(text, "dmhy", [x for x in release_items(w) if "dmhy" in x[1]["sites"] and matches(x[1], q.get("keyword", "").split())])
+        return add_items(text, "dmhy", [x for x in (release_items(w) if q.get("keyword") else recent(release_items(w))) if "dmhy" in x[1]["sites"] and matches(x[1], q.get("keyword", "").split())])
     return None
 
 

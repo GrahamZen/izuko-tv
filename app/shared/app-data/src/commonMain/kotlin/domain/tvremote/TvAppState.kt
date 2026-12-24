@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
@@ -34,6 +35,10 @@ data class TvAppState(
     val bgRestricted: Boolean,
     /** 电视播放记录变到哪 (电视的钟, 见 TvSyncData 的 historyMarker); 旧版电视不给时 0 */
     val historyAt: Long = 0,
+    /** 电视通知列表的标记: 变了 = 列表 (含看没看过) 变了, 见 [TvRemoteNotices]; 电视不给通知时 null */
+    val noticesMarker: String? = null,
+    /** 电视此刻是哪个用户 (电视上用户档的编号): 通知是按人的, 换了人就是另一份 */
+    val user: String? = null,
 ) {
     /** 「打开 Izuko」那颗按钮此刻做什么 (同网页控制台「不在前台」那一条的三态). */
     val frontAction: TvFrontAction
@@ -54,6 +59,11 @@ data class TvAppState(
                 cachePending = flag("cachePending"),
                 bgRestricted = flag("bgRestricted"),
                 historyAt = (json["historyAt"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                // 旧版电视没有标记: 拿这一段本身 (没看过的条数与最新几条) 当标记
+                noticesMarker = (json["notices"] as? JsonObject)?.let { notices ->
+                    (notices["rev"] as? JsonPrimitive)?.contentOrNull ?: notices.toString()
+                },
+                user = (json["user"] as? JsonPrimitive)?.contentOrNull,
             )
         }
     }

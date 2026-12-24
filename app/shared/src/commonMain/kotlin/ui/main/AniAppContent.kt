@@ -927,7 +927,7 @@ private fun AniAppContentImpl(
                 entry<NavRoutes.TvWebConsole> { route ->
                     // 手机里打开电视的 Web 控制台, 页面实现在 ui-tv; 拿不到就退出这一页
                     val page = LocalTouchPhoneWebConsolePage.current
-                    if (page != null) page(Modifier.fillMaxSize()) else LaunchedEffect(Unit) { aniNavigator.popBackStack(route, inclusive = true) }
+                    if (page != null) page(route.page, Modifier.fillMaxSize()) else LaunchedEffect(Unit) { aniNavigator.popBackStack(route, inclusive = true) }
                 }
                 entry<NavRoutes.SubscriptionList> { route ->
                     // 手机与 iPad 的全部订阅, 页面实现在 ui-tv; 拿不到就退出这一页

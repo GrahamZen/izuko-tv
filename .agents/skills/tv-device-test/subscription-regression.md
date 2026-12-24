@@ -67,23 +67,28 @@ $P clean <s1>,<s2>,<s3>                        # on an emulator or a test TV onl
 
 ## Simulated airing
 
-`scripts/subsim.py` takes about 40 made-up works through weeks of updates on a real TV. A fake server on this computer answers the app's
+`scripts/subsim.py` takes about 55 made-up works through weeks of updates on a real TV. A fake server on this computer answers the app's
 requests (debug switch `dev.fakeServer`): it passes everything on to Bangumi and the sites and changes only what a scenario makes up, so
 selection, look times, downloads, BT and notices are the real ones. Each work has an expected end state with a deadline.
 
 ```bash
 Sim="uv run --no-project python -I .agents/skills/tv-device-test/scripts/subsim.py"
 $Sim list                                   # the works, when they air, what each must end up as
-$Sim run --out D:/Documents/izuko-test-logs/<date>-<device>-subsim --apk <a debug3 build>       # everything: three runs one after another, about 5 hours
-$Sim run --out … --groups kill,wifi                                                             # some groups, about 1 hour and 45 minutes a run
+$Sim run --out D:/Documents/izuko-test-logs/<date>-<device>-subsim --apk <a debug3 build>       # everything: eight runs one after another, about 8 hours plus setting up each
+$Sim run --out … --groups kill                                                                  # some groups; `list` says how many minutes a run takes
 $Sim restore --out …                        # when a run was interrupted: subscriptions, profile, switch, console settings back
 ```
 
 - **On its own package** (debug3): it drops every subscription there. Ask the user first: it switches a user profile on the screen at the
   start and the end, turns Wi-Fi off for 6 minutes (`wifi`) and restarts the TV (`boot`).
+- **On a package that holds subscriptions to keep** (debug2): put its data aside first (move the app's data directories with `run-as`, move them back
+  afterwards; that needs the user's OK) and run with `--own-data`. The app then starts as a fresh install and everything runs in its only
+  profile, so no profile is switched and the screen is not needed. Without `--own-data` the run goes into a profile `subsim` of its own.
+- **Where `run-as` may not start services** (Sony, Android 12) the script opens the app and leaves it with HOME instead of starting it in the background:
+  the TV is awake for that, and the home screen stays.
 - **Stop the release app and the other debug packages first** and start them again afterwards: with several of them resident the system
   keeps killing the one under test.
-- **The groups go in three runs** (`air,sites`, `user,kill,bt`, `wan,wifi,boot`), each with its own folder: the app asks a site at most 30 times an
+- **The groups go in eight runs** (`air,sites`, `user`, `kill`, `bt`, `wan,wifi,boot`, `notice`, `aired`, `airedswitch`), each with its own folder: the app asks a site at most 30 times an
   hour, and more works than one part has would use that up, which no real week does. A few works picked with `--only` go in one run, whatever
   their groups.
 - A work that fails: `app-*.log`, `requests.jsonl` (what the app asked for, what it got) and `plan.json` in the output folder.
@@ -97,6 +102,9 @@ $Sim restore --out …                        # when a run was interrupted: subs
 | `user` | turn downloading off, change the version, delete a finished and a running episode, want a skipped one again, download a finished one again from another version, unsubscribe, a version that goes late (another group has the episode; only a release outside the preference has it; a work that does not download) | O2 O4 O5 O6 O7 O10 O12 J1.6 J5.1 J5.2 J7.3 J7.6 J7.7 N3 A4 A10 A13 A15 A18 A21 A27 A42 A220 |
 | `kill` `bt` `boot` | the app, only the BT service, the TV restarted while works are each at another step (waiting, selecting, creating the download, torrent info, downloading, seeding); after `boot` nobody opens the app | E13 P1 P2 A45 A209 A213 |
 | `wan` `wifi` | the internet does not answer while the system reports a network; no network at all | D6 E11 A214 |
+| `notice` | new-episode notices when the download starts | E7 A222 |
+| `aired` | works that do not download, told when the episode airs (播出后): a premiere on no list, Bangumi a week behind a site-wide list, aired before subscribing, a version asked for afterwards; how much later than the air time it is told: the last two episodes came 20 minutes or 3 hours late (written into the app before the run), a site its releases follow starts 20 minutes after TV, the lag of this episode is kept | 11.1a A230–A232 A234 A267–A269 A275 |
+| `airedswitch` | switching from 找到资源后 to 播出后 with a work without a version | 11.1a A236 |
 
 ## Core (console)
 
@@ -225,7 +233,7 @@ Reading the findings:
 | # | What |
 |---|---|
 | U1 | Long-press menu, first item 「订阅」, checked while subscribed (OK on the checked one unsubscribes, confirm per 操作前确认); 「订阅详情」 under it only while subscribed, on the details page's collect button. On 探索, 追番, 搜索, 新番时间表 and the subscribe page wall; the collect button on the details page and in the player |
-| U2 | Guide: opens by itself the first time the profile opens the subscribe page, once after 本版新功能 (with 「关闭订阅功能」). One page, nothing cut off or scrolling in 简体 / 繁體 / English: the subscribe page sketch at the top left, the settings and buttons at the top right, the three points side by side below; 连载中的作品 / 已完结的作品 each 只看更新 / 下载 (no confirm choice here: 下载 keeps an automatic class automatic, otherwise it is 下载前确认); no 「版本偏好 ›」 (version preferences are not asked here; the third point on the left says subscriptions that download prefer BT and cloud drive by default); 「导入收藏 ›」; focus lands on 「使用以上设置」 once the dialog window has focus (never no focus, never a settings row first); 「使用以上设置」 saves, 「跳过」 / BACK changes nothing |
+| U2 | Guide: opens by itself the first time the profile opens the subscribe page, once after 本版新功能 (only on Track a release / 跟踪版本; two route cards, no turn-off card). One page, nothing cut off or scrolling in 简体 / 繁體 / English: the subscribe page sketch at the top left, the settings and buttons at the top right, the three points side by side below; 连载中的作品 / 已完结的作品 each 只看更新 / 下载 (no confirm choice here: 下载 keeps an automatic class automatic, otherwise it is 下载前确认); no 「版本偏好 ›」 (version preferences are not asked here; the third point on the left says subscriptions that download prefer BT and cloud drive by default); 「导入收藏 ›」; focus lands on 「使用以上设置」 once the dialog window has focus (never no focus, never a settings row first); 「使用以上设置」 saves, 「跳过」 / BACK changes nothing |
 | U3 | Subscribe dialog: a spinner only when reading is slow; headline as the design says; 同系列作品 one chip per work (short names, the focused one's full name and facts on the line below, 「勾选要订阅的作品。去掉勾选可取消订阅。长按查看简介。」 when focus is elsewhere; subscribed ones start ticked), 新作通知 one check 「有新作时通知我」 with its caption, ticked when the series has it on and, from the menu's 「订阅」, also when it has not (订阅设置 / 编辑 show it as it is); the sentence under it follows the ticks (the dialog never changes size); focus starts on 订阅. Long press on a chip: the work's intro with 「查看详情」 and 「选择 / 取消选择」, the focus landing on 「选择」 directly (never on 「查看详情」 first), pager dots standing on the right of the panel (one per work of the row, the current one a vertical pill; they only show the position and never take focus); UP/DOWN switch to the previous / next work and wrap from the last to the first (holding keeps switching and stops at the end; a new press then wraps), LEFT/RIGHT only walk the buttons and stop at the ends, a tap on a dot jumps there on touch. The subscribe dialog and what replaces it (the intro, the reading spinner, another work's subscribe dialog, the unsubscribe confirm) switch windows without animation and without a gap (the dim stays, no blink); the first open and the last close animate |
 | U4 | Same dialog as 订阅设置 in the subscription detail (保存 only closes when nothing changed) and as 「编辑」 of a new-works card (等待开播: 「「X」系列新作通知」, 「等待新作公布」 / 「已发现 N 部新作」; its detail lists the found works, 「编辑」 and 「关闭新作通知」) |
 | U5 | 「已查到版本」: one notice per class, lines as the design writes them (自动 / 指定 / 已开始下载 / 确认后下载 / 已开始下载 N 集); actions 逐部确认 (banner short press), 全部确认 (only with works that have a version; it leaves the others), 修改默认设置; in a class that confirms downloads the works still looking for a version or waiting for releases are listed last with 「开播后查找版本」 (told misses are only in 「暂无…」), and a notice with only those is titled 「N 部…待确认下载」 and does not banner; every entry stays until confirmed (review dialog save, 全部确认, or changing its version or download in subscription details). Works without a matching version are in 「N 部作品暂无可用版本」 instead, which stays after being read and drops a work once it has a version; its 「选择版本…」 is the version list one work per page with pager dots below the list in the middle (not focusable; LEFT/RIGHT at the end switch works, landing on the first row or staying on 「N 部作品 ›」 when switched from it; 「N 部作品 ›」 after 「更改版本偏好 ›」 in the title row opens the list of the works and picking one lands back on it (the list and 更改版本偏好 are windows of their own: switching to them and back has no animation and no gap); a tap on a dot jumps there on touch), choosing a version pins it, drops the work and its dot and moves to the next one, the last one closes the list; the body has no 「「选择版本…」为第一部选择…」 / 「另有 N 部…」 sentences. A batch of new subscriptions banners once when its class finishes being looked up |

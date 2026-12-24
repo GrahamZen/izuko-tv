@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.tvremote
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -96,6 +97,14 @@ class TvRemoteSync(
     private val _status = MutableStateFlow<TvSyncStatus>(TvSyncStatus.Idle)
     val status: StateFlow<TvSyncStatus> = _status.asStateFlow()
 
+    /** 哪台电视 (控制台地址) 上是不是别的用户, 照最近一次问到的 ([otherUserAfter]) */
+    private val lastAnswer = MutableStateFlow<Pair<String, Boolean>?>(null)
+
+    /** 连着的那台电视上此刻是不是别的用户; null = 还没问清 (刚连上、刚换到这一台、电视上刚换了用户) */
+    val otherUser: Flow<Boolean?> = combine(link.target.map { it?.root }, lastAnswer) { root, answer ->
+        answer?.second?.takeIf { answer.first == root }
+    }.distinctUntilChanged()
+
     private val running = Mutex()
 
     /** 「同步」按了几下 (或有了新记录时同步失败了): 变了就在当前这台上从头来一轮 (马上同步, 不成再按间隔重试) */
@@ -136,8 +145,17 @@ class TvRemoteSync(
             store().subscriptions.changes.collect { if (_status.value is TvSyncStatus.Done) events.request() }
         }
         scope.launch {
+            var userOn: Pair<String, String?>? = null
             link.polledAppStates.collect { state ->
                 val root = link.target.value?.root ?: return@collect
+                val before = userOn
+                userOn = root to state.user
+                if (before != null && before.first == root && before.second != state.user) {
+                    logger.info { "TV sync: the user on the TV changed, asking again" }
+                    lastAnswer.value = null
+                    manual.value++
+                    return@collect
+                }
                 val seen = markers.value[root] ?: return@collect
                 if (state.historyAt > seen && _status.value is TvSyncStatus.Done) events.request()
             }
@@ -171,6 +189,7 @@ class TvRemoteSync(
             TvSyncStatus.Failed(TvSyncFailure.ERROR)
         }
         _status.value = result
+        otherUserAfter(result, before = lastAnswer.value?.takeIf { it.first == root }?.second)?.let { lastAnswer.value = root to it }
         result
     }
 
@@ -274,4 +293,13 @@ class TvRemoteSync(
         /** 第一次 (全部) 时几千条记录在电视上合库也就几秒, 放宽些 */
         val SYNC_TIMEOUT = 60.seconds
     }
+}
+
+/** 同步出了结果 [result] 之后, 那台电视上是不是别的用户; [before] = 之前问到的, null = 问不出来 (连不上) */
+internal fun otherUserAfter(result: TvSyncStatus, before: Boolean?): Boolean? = when ((result as? TvSyncStatus.Failed)?.reason) {
+    TvSyncFailure.MISMATCH -> true
+    TvSyncFailure.UNREACHABLE -> before
+    TvSyncFailure.ERROR -> before ?: false
+    // 同步成了、电视上的 Izuko 没有同步接口、两边有一边没登录
+    else -> false
 }

@@ -105,7 +105,7 @@ internal object RemoteScreenshot {
 
     private fun capture(player: RemotePlayerHandle?): JsonObject {
         if (player == null) return result(false, tr("电视当前不在播放页"))
-        if (player.background) return result(false, tr("电视上没有打开播放器，截不了图"))
+        if (player.background) return result(false, tr("电视上没有打开播放器，无法截图"))
         // 手机已经换到这一张了, 上一张留着只会跟这一张抢 CPU 和内存
         last?.let {
             last = null
@@ -117,7 +117,7 @@ internal object RemoteScreenshot {
         if (shot == null) {
             val timedOut = captureMillis >= CAPTURE_TIMEOUT.inWholeMilliseconds
             logger.info { "Remote screenshot: no frame after ${captureMillis}ms${if (timedOut) " (timed out)" else ""}" }
-            return result(false, tr("电视上现在没有显示播放画面（可能休眠了，或者切到了别的应用），截不了图"))
+            return result(false, tr("电视当前没有显示播放画面（可能已休眠或切换到其他应用），无法截图"))
         }
         // 视频层读回全黑: 有的设备 (如晶晨) 硬解的视频由芯片自己的通道直接上屏, 应用读不到; 网页上弹窗说明, 不出一张黑图.
         // 这台截到过正常画面的话, 全黑就是那一刻画面本来是黑的 (转场), 照常给

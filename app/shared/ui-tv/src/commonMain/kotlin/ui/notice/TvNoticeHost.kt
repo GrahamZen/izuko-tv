@@ -71,6 +71,7 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
     }
     // 预热通知弹窗 (原生视图): 手机上通知是整页 (见 TvNoticeDialog), 用不着
     if (!isTouchPhone()) PrewarmTvNoticePlatform { onMainPage() && nothingCovering() && TvNotices.dialog.value == null }
+    if (LocalTvTouchInputEnabled.current) TouchTvNotices() // 手机与平板: 「电视」面板与配对的电视上的通知
     val currentOnMainPage by rememberUpdatedState(onMainPage)
     val currentOnBannerPage by rememberUpdatedState(onBannerPage)
     val toaster = LocalToaster.current

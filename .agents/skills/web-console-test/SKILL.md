@@ -56,7 +56,7 @@ $C open-player                   # bring a retained background session back to t
 Raw calls: `$C get api/player`, `$C post api/player/control action=seek ms=60000`, `$C post api/player/episode id=1704817`
 (episode ids are in `GET api/player` → `episodes[{id, label, current}]`). A value with non-ASCII text (web-source candidate ids
 and cache ids such as `api/caches/play id=孤独摇滚！-937291386` contain Chinese) gets mangled on the Windows command line: write it to
-a UTF-8 file and pass `key@file` (curl reads it from the file), as `select` does; otherwise the app answers `这个数据源已不在列表里` /
+a UTF-8 file and pass `key@file` (curl reads it from the file), as `select` does; otherwise the app answers `列表中未找到此数据源` /
 `这条缓存已经不在了`.
 
 - `GET api/player` → `available`, `background`, `selectedSource`, `selectedId`, `groups[{name, items[{id, title, size, resolution, url}]}]`,

@@ -65,6 +65,7 @@ import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
+import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
@@ -357,6 +358,7 @@ internal fun TabletDrivePickFrame(
         maxWidth = 760.dp,
         dismissOnClickOutside = false,
     ) {
+        AniPanelInnerBackHandler(enabled = state.canGoUp) { state.up() }
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (drives.size > 1) {
                 Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = tvTouchFlingBehavior()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

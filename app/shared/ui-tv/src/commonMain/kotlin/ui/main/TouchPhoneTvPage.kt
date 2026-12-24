@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.FilledTonalButton
@@ -56,11 +58,16 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import me.him188.ani.app.domain.tvremote.KnownTv
+import me.him188.ani.app.domain.tvremote.TvLaunchQrMode
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
+import me.him188.ani.app.domain.tvremote.TvRemoteNotices
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
 import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
+import me.him188.ani.app.ui.foundation.widgets.LocalAniPanelBottomPadding
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_remote_checking
 import me.him188.ani.app.ui.lang.touch_phone_remote_connected
@@ -80,45 +87,110 @@ import me.him188.ani.app.ui.lang.tv_remote_address_copied
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Language
+import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_phone_web_console_summary
+import me.him188.ani.app.ui.lang.touch_tv_launch_qr
+import me.him188.ani.app.ui.lang.touch_tv_notices_title
+import me.him188.ani.app.ui.lang.tv_rail_back
 
 /**
- * 手机的「电视」面板 (从底下升起): 常驻条按住出的菜单、详情页与播放器的投屏按钮、动作面板里「播放到电视」那一行打开它;
- * 账户面板 (头像) 的「电视」一行在同一个面板里翻到这一页 ([TouchPhoneTvPanelContent])。见 docs/contributing/code/tv-remote.md「连接」:
+ * 「电视」面板 (手机上从底下升起, 平板上居中): 头像旁边的「电视」([TouchTvPanel])、常驻条按住出的菜单、详情页与播放器的投屏按钮、动作面板里「播放到电视」那一行打开它。
+ * 见 docs/contributing/code/tv-remote.md「连接」, 从上往下:
  * - 当前电视: 电视报的名字 (旧版电视写 `IP:端口`)、这会儿连不连得上 (打开面板、换了电视时读一次), 名字右边「打开 Izuko」
- *   (电视上没在显示 Izuko 时切过去, 三态同网页控制台; 在显示时变灰); 「播放到电视」开关 (打开时顺手开电视上的「从手机打开 Izuko」,
- *   见 TvRemoteLink.followFront); 电视上的二维码弹窗开着时这台手机怎么办 (每次询问 / 自动关闭 / 保持显示, 见 TouchPhoneLaunchQrBanner); 断开;
- * - 绑定过的电视 ([TvRemoteLink.known], 最近用过的在前): 点一台换过去, 垃圾桶删掉;
+ *   (电视上没在显示 Izuko 时切过去, 三态同网页控制台; 在显示时变灰);
+ * - 电视的通知: 最近几条与「全部通知」, 点一条在这个面板里翻到它的说明 (见 TouchTvPanelNotices.kt);
+ * - 「播放到电视」开关 (打开时顺手开电视上的「从手机打开 Izuko」, 见 TvRemoteLink.followFront)、Web 控制台、同步观看数据、断开;
+ *   选过「电视上的二维码仍在显示」以后怎么办 (自动关闭 / 保持显示, 见 TouchPhoneLaunchQrBanner) 的多一行, 在这里改回来;
+ * - 绑定过的电视 ([TvRemoteLink.known], 最近用过的在前): 点一台换过去, 垃圾桶删掉; 附近还没绑定的;
  * - 「扫码添加电视」: 同动作面板里的连接页 (扫码或输入控制台地址), 连上的那台排到最前并成为当前电视.
  *
  * 长按当前电视那张卡或绑定过的一台, 复制它的控制台地址 (完整的 `http://IP:端口/token/`, 能直接在浏览器里打开或贴进连接页).
+ *
+ * @param noticeKey 打开就翻到电视的这一条通知 (点了横幅)
  */
 @Composable
-internal fun TouchPhoneTvPage(onDismiss: () -> Unit) {
+internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) {
+    // 翻到的那几页, 最后一个是眼前的; 空 = 面板第一页
+    var pages by remember(noticeKey) { mutableStateOf<List<TvPanelPage>>(listOfNotNull(noticeKey?.let(TvPanelPage::Notice))) }
+    val back = { pages = pages.dropLast(1) }
+    val rootScroll = rememberScrollState()
+    val listScroll = rememberScrollState()
+    val navigator = LocalNavigator.current
+    val leaveTo = { navigate: (AniNavigator) -> Unit ->
+        onDismiss()
+        navigate(navigator)
+    }
+    val openConsole = { page: String? -> leaveTo { it.navigate(NavRoutes.TvWebConsole(page)) } }
+    val notices = remember { GlobalKoin.get<TvRemoteNotices>() }
+    val openNotice = { key: String ->
+        val consolePage = notices.consolePageOf(key)
+        if (consolePage != null) openConsole(consolePage) else pages = pages + TvPanelPage.Notice(key)
+    }
     // 配色同账户面板 (分组列表: 浅色下 #F2F2F7 底加白色分组, 见 TouchPhoneGroupedTheme): 从哪一处打开都是同一个样子
     TvDetailsTheme {
         TouchPhoneGroupedTheme {
             // 从底下升起的面板 (手机上 AniCenteredPanelDialog 画成底部面板), 同常见的投屏面板
-            AniCenteredPanelDialog(onDismissRequest = onDismiss, title = { Text(stringResource(Lang.touch_phone_tv_title)) }) {
-                TouchPhoneTvPanelContent(onDismiss)
+            AniCenteredPanelDialog(
+                onDismissRequest = onDismiss,
+                title = {
+                    // 有没有「←」标题行都一样高: 翻页时内容不上下跳
+                    Row(Modifier.heightIn(min = TITLE_ROW), verticalAlignment = Alignment.CenterVertically) {
+                        if (pages.isNotEmpty()) IconButton(onClick = back) {
+                            Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.tv_rail_back))
+                        }
+                        Text(stringResource(if (pages.isEmpty()) Lang.touch_phone_tv_title else Lang.touch_tv_notices_title))
+                    }
+                },
+                // 几页一样高 (手机上占满到状态栏下面, 平板上撑到居中面板的最高): 翻到一条短的说明时面板不跟着变矮
+                phoneCoversPage = true,
+                // 列着通知与几台电视, 常常要滚
+                phoneContentToEdge = true,
+            ) {
+                val bottom = LocalAniPanelBottomPadding.current
+                AniPanelInnerBackHandler(enabled = pages.isNotEmpty(), onBack = back)
+                TouchPanelPages(pages, depthOf = { it.size }) { shown -> when (val page = shown.lastOrNull()) {
+                    null -> Column(Modifier.fillMaxHeight().verticalScroll(rootScroll).padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TouchPhoneTvPanelContent(
+                            onConsole = { openConsole(null) },
+                            onNotice = openNotice,
+                            onNotices = { pages = pages + TvPanelPage.Notices },
+                        )
+                    }
+
+                    TvPanelPage.Notices -> Column(Modifier.fillMaxHeight().verticalScroll(listScroll).padding(bottom = bottom)) {
+                        TouchTvNoticeList(onOpen = openNotice)
+                    }
+
+                    is TvPanelPage.Notice -> Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = bottom)) {
+                        TouchTvNoticeDetail(page.key, onConsole = openConsole, onNavigate = leaveTo, onDone = back)
+                    }
+                } }
             }
         }
     }
 }
 
-/** 「电视」面板里的内容 (见 [TouchPhoneTvPage]); [onDismiss] 关掉整个面板 (点了 Web 控制台时)。 */
+/** 面板里翻到的一页 */
+private sealed interface TvPanelPage {
+    data object Notices : TvPanelPage
+    data class Notice(val key: String) : TvPanelPage
+}
+
+/** 「电视」面板的第一页 (见 [TouchPhoneTvPage]) */
 @Composable
-internal fun TouchPhoneTvPanelContent(onDismiss: () -> Unit) {
+private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: String) -> Unit, onNotices: () -> Unit) {
     val link = remember { GlobalKoin.get<TvRemoteLink>() }
     val target by link.target.collectAsState()
     val known by link.known.collectAsState()
+    val launchQrMode by link.launchQrMode.collectAsState()
     val scope = rememberCoroutineScope()
-    val navigator = LocalNavigator.current
     var adding by remember { mutableStateOf(false) }
     // 当前这台连不连得上: null = 正在读
     var reachable by remember { mutableStateOf<Boolean?>(null) }
@@ -146,127 +218,136 @@ internal fun TouchPhoneTvPanelContent(onDismiss: () -> Unit) {
         link.localNetworkDenied.drop(1).filter { !it }.collect { check() }
     }
 
-    Column(
-        Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SectionLabel(stringResource(Lang.touch_phone_tv_current))
-        val t = target
-        val current = known.firstOrNull { it.root == t?.root }
-        Group {
-            if (t == null) {
+    val t = target
+    SectionLabel(stringResource(Lang.touch_phone_tv_current))
+    val current = known.firstOrNull { it.root == t?.root }
+    Group {
+        if (t == null) {
+            Text(
+                stringResource(Lang.touch_phone_remote_not_connected),
+                Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            val host = current?.host ?: t.root
+            Row(
+                Modifier.fillMaxWidth()
+                    .pointerInput(t.root) { detectTapGestures(onLongPress = { copyAddress(t.root) }) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Tv, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        current?.name?.ifBlank { null } ?: host,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        when {
+                            reachable == null -> stringResource(Lang.touch_phone_remote_checking, host)
+                            reachable == false && localNetworkDenied -> stringResource(Lang.touch_phone_local_network_denied)
+                            reachable == false -> stringResource(Lang.touch_phone_remote_unreachable_short, host)
+                            outdated -> stringResource(Lang.touch_phone_remote_tv_outdated)
+                            else -> stringResource(Lang.touch_phone_remote_connected, host)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (reachable == false || outdated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // 电视上没在显示 Izuko 时点了切过去 (三态同网页控制台), 在显示时变灰
+                if (reachable == true && !outdated) TouchPhoneTvFrontButton(appState, front)
+                if (reachable == false && localNetworkDenied) LocalNetworkSettingsButton()
+            }
+            // 电视上没在显示 Izuko: 那句说明 (同动作面板那一行)
+            if (appState?.away == true) {
                 Text(
-                    stringResource(Lang.touch_phone_remote_not_connected),
-                    Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
+                    tvAwayText(appState),
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                val host = current?.host ?: t.root
-                Row(
-                    Modifier.fillMaxWidth()
-                        .pointerInput(t.root) { detectTapGestures(onLongPress = { copyAddress(t.root) }) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Tv, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            current?.name?.ifBlank { null } ?: host,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            when {
-                                reachable == null -> stringResource(Lang.touch_phone_remote_checking, host)
-                                reachable == false && localNetworkDenied -> stringResource(Lang.touch_phone_local_network_denied)
-                                reachable == false -> stringResource(Lang.touch_phone_remote_unreachable_short, host)
-                                outdated -> stringResource(Lang.touch_phone_remote_tv_outdated)
-                                else -> stringResource(Lang.touch_phone_remote_connected, host)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (reachable == false || outdated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    // 电视上没在显示 Izuko 时点了切过去 (三态同网页控制台), 在显示时变灰
-                    if (reachable == true && !outdated) TouchPhoneTvFrontButton(appState, front)
-                    if (reachable == false && localNetworkDenied) LocalNetworkSettingsButton()
-                }
-                // 电视上没在显示 Izuko: 那句说明 (同动作面板那一行)
-                if (appState?.away == true) {
-                    Text(
-                        tvAwayText(appState),
-                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Divider()
-                // 在应用里打开这台电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clickable {
-                            onDismiss()
-                            navigator.navigate(NavRoutes.TvWebConsole)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(Lang.touch_phone_web_console), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            stringResource(Lang.touch_phone_web_console_summary),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Divider()
-                // 连上电视时同步观看数据: 到哪一步了、没同步的原因、「同步」(见 TouchPhoneTvSyncRow)
-                TouchPhoneTvSyncRow()
-                Divider()
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(Lang.touch_phone_remote_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    TouchSwitch(checked = t.enabled, onCheckedChange = { enabled -> scope.launch { link.setEnabled(enabled) } })
-                }
-                Divider()
-                TextButton(onClick = { scope.launch { link.disconnect() } }, Modifier.padding(horizontal = 4.dp)) {
-                    Text(stringResource(Lang.touch_phone_remote_disconnect), color = MaterialTheme.colorScheme.error)
-                }
             }
         }
+    }
 
-        if (known.isNotEmpty()) {
-            SectionLabel(stringResource(Lang.touch_phone_tv_known))
-            Group {
-                known.forEachIndexed { index, tv ->
-                    if (index > 0) Divider()
-                    KnownTvRow(
-                        tv,
-                        inUse = tv.root == t?.root,
-                        onClick = { if (tv.root != t?.root) scope.launch { link.switchTo(tv.root) } },
-                        onForget = { scope.launch { link.forget(tv.root) } },
-                        onLongClick = { copyAddress(tv.root) },
-                    )
-                }
+    // 断开、没读到时没有这一段
+    TouchTvNoticesSection(onOpen = onNotice, onAll = onNotices)
+
+    if (t != null) Group {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = SINGLE_LINE_ROW).padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Cast, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(Lang.touch_phone_remote_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            TouchSwitch(checked = t.enabled, onCheckedChange = { enabled -> scope.launch { link.setEnabled(enabled) } })
+        }
+        Divider()
+        // 在应用里打开这台电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onConsole).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(Lang.touch_phone_web_console), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(Lang.touch_phone_web_console_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Divider()
+        // 连上电视时同步观看数据: 到哪一步了、没同步的原因、「同步」(见 TouchPhoneTvSyncRow)
+        TouchPhoneTvSyncRow()
+        if (launchQrMode != TvLaunchQrMode.Ask) {
+            Divider()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = SINGLE_LINE_ROW).padding(start = 16.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Lang.touch_tv_launch_qr), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                TvLaunchQrModeChooser(launchQrMode) { picked -> scope.launch { link.setLaunchQrMode(picked) } }
             }
         }
-
-        // 局域网里找到的、还没绑定的电视: 点了在电视上确认就连上 (见 TouchPhoneNearbyTvs)
-        TouchPhoneNearbyTvs(link, known)
-
-        FilledTonalButton(onClick = { adding = true }, Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, Modifier.padding(end = 8.dp))
-            Text(stringResource(Lang.touch_phone_tv_add))
+        Divider()
+        TextButton(onClick = { scope.launch { link.disconnect() } }, Modifier.padding(horizontal = 4.dp)) {
+            Text(stringResource(Lang.touch_phone_remote_disconnect), color = MaterialTheme.colorScheme.error)
         }
+    }
+
+    if (known.isNotEmpty()) {
+        SectionLabel(stringResource(Lang.touch_phone_tv_known))
+        Group {
+            known.forEachIndexed { index, tv ->
+                if (index > 0) Divider()
+                KnownTvRow(
+                    tv,
+                    inUse = tv.root == t?.root,
+                    onClick = { if (tv.root != t?.root) scope.launch { link.switchTo(tv.root) } },
+                    onForget = { scope.launch { link.forget(tv.root) } },
+                    onLongClick = { copyAddress(tv.root) },
+                )
+            }
+        }
+    }
+
+    // 局域网里找到的、还没绑定的电视: 点了在电视上确认就连上 (见 TouchPhoneNearbyTvs)
+    TouchPhoneNearbyTvs(link, known)
+
+    FilledTonalButton(onClick = { adding = true }, Modifier.fillMaxWidth()) {
+        Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, Modifier.padding(end = 8.dp))
+        Text(stringResource(Lang.touch_phone_tv_add))
     }
     if (adding) TouchPhoneRemoteConnectDialog(link, onDismiss = { adding = false })
 }
@@ -275,7 +356,7 @@ internal fun TouchPhoneTvPanelContent(onDismiss: () -> Unit) {
 @Composable
 private fun KnownTvRow(tv: KnownTv, inUse: Boolean, onClick: () -> Unit, onForget: () -> Unit, onLongClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        Modifier.fillMaxWidth().heightIn(min = SINGLE_LINE_ROW)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -319,6 +400,12 @@ private fun rememberCopyConsoleAddress(): (String) -> Unit {
         }
     }
 }
+
+/** 面板标题行的高 (「←」按钮的点按区) */
+private val TITLE_ROW = 48.dp
+
+/** 只有一行字的行至少这么高: 与写着两行字的那些行排在一起不显得挤 */
+private val SINGLE_LINE_ROW = 56.dp
 
 @Composable
 internal fun SectionLabel(text: String) {

@@ -97,6 +97,41 @@ class TvRemoteStopTest {
     }
 
     @Test
+    fun `an episode the TV keeps loading is paused once it starts however long it takes`() = runTest {
+        val tv = FakeTv(tvState(EPISODE, "idle", playing = false))
+        realTime {
+            val job = Job()
+            val stopping = CoroutineScope(coroutineContext + job).launch {
+                tv.console.pauseEpisode(SUBJECT to EPISODE, starting = false, startWait = 600.milliseconds)
+            }
+            // 早就过了等它换过来的时间, 还在装
+            delay(3.seconds)
+            assertEquals(emptyList(), tv.posts.value)
+            tv.state = tvState(EPISODE, "ready", playing = true)
+            withTimeout(5.seconds) { tv.posts.first { it.isNotEmpty() } }
+            stopping.join()
+            job.cancel()
+        }
+        assertEquals(listOf(PAUSE), tv.posts.value)
+    }
+
+    @Test
+    fun `waiting ends when the TV leaves the episode it was loading`() = runTest {
+        val tv = FakeTv(tvState(EPISODE, "opening", playing = false))
+        realTime {
+            val job = Job()
+            val stopping = CoroutineScope(coroutineContext + job).launch {
+                tv.console.pauseEpisode(SUBJECT to EPISODE, starting = false, startWait = 600.milliseconds)
+            }
+            delay(1.seconds)
+            tv.state = tvState(OTHER_EPISODE, "ready", playing = true)
+            withTimeout(6.seconds) { stopping.join() }
+            job.cancel()
+        }
+        assertEquals(emptyList(), tv.posts.value)
+    }
+
+    @Test
     fun `the previous episode the TV still plays is paused when the phone has just picked another`() = runTest {
         val tv = FakeTv(tvState(OTHER_EPISODE, "ready", playing = true))
         realTime { withTimeout(5.seconds) { tv.console.pauseEpisode(SUBJECT to EPISODE, starting = false, previous = SUBJECT to OTHER_EPISODE) } }

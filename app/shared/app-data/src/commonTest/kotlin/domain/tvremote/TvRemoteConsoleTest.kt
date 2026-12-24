@@ -293,12 +293,15 @@ class TvRemoteConsoleTest {
         val state = real {
             console(MockEngine { request ->
                 url = request.url.toString()
-                respond("""{"seq":0,"away":true,"launchDialog":true,"notices":{"fresh":0,"items":[]},"frontOn":true,"frontGranted":false,"cachePending":true}""")
+                respond("""{"seq":0,"away":true,"user":"u1","launchDialog":true,"notices":{"fresh":0,"rev":"r1","items":[]},"frontOn":true,"frontGranted":false,"cachePending":true}""")
             }).appState()
         }
         assertEquals(root + "api/notice", url)
         assertEquals(
-            TvAppState(away = true, frontOn = true, frontGranted = false, launchDialog = true, cachePending = true, bgRestricted = false),
+            TvAppState(
+                away = true, frontOn = true, frontGranted = false, launchDialog = true, cachePending = true, bgRestricted = false,
+                noticesMarker = "r1", user = "u1",
+            ),
             state,
         )
         assertEquals(TvFrontAction.HowToGrant, state!!.frontAction)

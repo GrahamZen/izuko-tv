@@ -1787,6 +1787,7 @@ fun TvEpisodeScreenContent(
             )
         }
     }
+    tabletBackKeys?.GestureHandler()
     val navigator = LocalNavigator.current
     // 平板分栏时视频外跟这一份主题 (下面的强制深色之前的), 见 TabletPlayerFrame
     val pageTheme = LocalThemeSettings.current

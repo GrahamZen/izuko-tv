@@ -33,6 +33,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ACTIVITY, SERVICE = "me.him188.ani.android.activity.MainActivity", "me.him188.ani.android.tv.RemoteKeepAliveService"
 PREFS = "shared_prefs/tv_remote_search_input.xml"
+COORDINATOR = "files/subscription_coordinator.json"
 GROUPS = ["air", "sites", "user", "kill", "bt", "wan", "wifi", "boot", "notice", "aired", "airedswitch"]
 # The TV always uses 8899 (fake server) and 6999 (seeds); on this computer they can be moved (SUBSIM_PORT, SUBSIM_SEED_PORT) to run two TVs at once
 PORTS = {"8899": os.environ.get("SUBSIM_PORT", "8899"), "6999": os.environ.get("SUBSIM_SEED_PORT", "6999")}
@@ -71,7 +72,7 @@ class Plan:
         v = (subject * 31 + self.salt) & 0xFFFFFFFF
         return abs(v - 2 ** 32 if v >= 2 ** 31 else v) % 30
 
-    def show(self, key, rows, what, by, expect, ep=5, look=None, air=None, sites=None, ani=False, released=None, download=True, **subject):
+    def show(self, key, rows, what, by, expect, ep=5, look=None, air=None, sites=None, ani=False, released=None, download=True, lag=None, **subject):
         """Episode [ep] airs at [air], or so that the TV looks for it at [look]; by [by] it must match [expect] (see check)"""
         fits = [p for p in self.pool if look is None or self.offset(p["id"]) <= max(look - 1, 0)] or self.pool
         p = fits[0] if look is None else max(fits, key=lambda x: self.offset(x["id"]) <= 20)
@@ -80,7 +81,7 @@ class Plan:
         n = str(p["id"])
         self.world["subjects"][n] = {"name": p["cn"], "name_ja": p["ja"], "mikan": 99700 + len(self.shows), "begin": self.at(air - (ep - 1) * 10080), **subject}
         s = dict(p, key=key, rows=rows, what=what, ep=ep, ep_id=p["eps"][ep - 1], air=air, look=air + self.offset(p["id"]), by=by, expect=expect, finish=subject.get("episodes_listed") == ep - 1,
-                 download=download)
+                 download=download, lag=lag)
         self.shows.append(s)
         self.user["collections"][n] = {"type": 3 if ep > 1 else 1, "updatedAt": int(time.time())}
         if ep > 1:
@@ -182,6 +183,17 @@ class Plan:
                       dict(stage="DOWNLOADED", version=True), ep=1, air=k - 30, download=False)
         self.release(s, 1, k - 20)
         self.event(k, "ask")
+        # the lists had the last two episodes 20 minutes after they aired (written into the app before the run, see learned_lag): this one is told then, not at its air time
+        self.show("aired-lag", "11.1a A267", "the last two episodes came 20 minutes late, this one is on no list: told 20 minutes after it airs", k + 32,
+                  dict(told, stage="AVAILABLE", not_before=k + 24), air=k + 4, released=3, lag=20, download=False)
+        s = self.show("aired-lag-seen", "11.1a A268", "the last two episodes came 3 hours late, this one is on the lists 5 minutes after it airs: told from the list", k + 45,
+                      dict(told, stage="AVAILABLE"), air=k + 4, released=3, lag=180, download=False)
+        self.release(s, 5, k + 9)
+        self.show("aired-site", "11.1a A275", "nothing known of earlier episodes, a site its releases follow starts 20 minutes after TV: told then", k + 30,
+                  dict(told, stage="AVAILABLE", not_before=k + 22), ep=1, air=k + 2, download=False, site_begins={"gamer": 20})
+        s = self.show("aired-learn", "11.1a A269", "told at the air time, on the lists 10 minutes later: how late it came is kept", k + 45,
+                      dict(told, stage="AVAILABLE", seen=10), ep=1, air=k + 2, download=False)
+        self.release(s, 1, k + 12)
         return k + 8
 
     def group_airedswitch(self, k):
@@ -253,7 +265,7 @@ class Plan:
 
 class Device:
     def __init__(self, serial, pkg, out):
-        self.d, self.p, self.out, self.url, self.port = serial, pkg, out, None, None
+        self.d, self.p, self.out, self.url, self.port, self.starts_service = serial, pkg, out, None, None, True
 
     def adb(self, *a, timeout=120, stdin=None, binary=False):
         try:
@@ -281,10 +293,22 @@ class Device:
         return self.sh(f"pidof {self.p}{suffix}").strip()
 
     def launch(self):
-        """In the background, as the wake alarm does it: the screen stays as it is"""
-        self.sh(f"cmd deviceidle tempwhitelist -d 300000 {self.p}; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n {self.p}/androidx.profileinstaller.ProfileInstallReceiver; "
-                f"run-as {self.p} am start-foreground-service --user 0 -n {self.p}/{SERVICE}")
-        self.find_console()
+        """In the background, as the wake alarm does it: the screen stays as it is. Where run-as may not start services (Sony, Android 12: exit code 255)
+        the app is opened and left with HOME, which keeps the service running (keep_alive_on_exit)"""
+        out = self.sh(f"cmd deviceidle tempwhitelist -d 300000 {self.p}; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n {self.p}/androidx.profileinstaller.ProfileInstallReceiver; "
+                      f"run-as {self.p} am start-foreground-service --user 0 -n {self.p}/{SERVICE}; echo started=$?")
+        self.starts_service = "started=0" in out
+        if self.starts_service:
+            return self.find_console()
+        # a photo screen saver may cover the app right after the TV wakes, and what is covered before its service runs gets no more CPU: opened again
+        for _ in range(4):
+            self.sh(f"input keyevent KEYCODE_WAKEUP; sleep 2; am start -n {self.p}/{ACTIVITY}")
+            if self.find_console(40):
+                break
+        else:
+            say("the console did not come up")
+        time.sleep(60)  # a slow TV is still drawing the first page: leaving it now ends in an ANR
+        self.sh("input keyevent KEYCODE_HOME")
 
     def find_console(self, wait=60):
         for _ in range(wait // 2):
@@ -320,6 +344,7 @@ class Run:
         os.makedirs(self.out, exist_ok=True)
         self.args, self.dev, self.procs, self.results, self.stop = args, Device(args.serial, args.package, self.out), [], {}, False
         self.down_until, self.replaced_from = 0, {}  # replaced_from: subject → the copies before the replace event
+        self.told_at = {}  # subject → the minute its notice was first there (shows that must not be told too early)
         self.missing_before = {}  # subject → listed in the notice of works without a version when the aired-on event came
 
     def file(self, name):
@@ -374,9 +399,13 @@ class Run:
             prefs = re.sub(rf'\s*<boolean name="{key}"[^>]*/>', "", prefs).replace("</map>", f'    <boolean name="{key}" value="{value}" />\n</map>')
         d.write(PREFS, prefs.encode())
         d.launch()
-        user = next((u for u in d.call("GET", "api/profiles").get("users", []) if u["name"] == "subsim"), None) or d.call("POST", "api/profiles/add", name="subsim", kind="bangumi")
-        self.profile = user["id"]
-        self.switch_profile(self.profile)
+        if self.args.own_data:
+            self.profile = next(u["id"] for u in d.call("GET", "api/profiles").get("users", []) if u["primary"])
+            d.call("POST", "api/debug/notices/clear")  # the runs before this one were in the same profile
+        else:
+            user = next((u for u in d.call("GET", "api/profiles").get("users", []) if u["name"] == "subsim"), None) or d.call("POST", "api/profiles/add", name="subsim", kind="bangumi")
+            self.profile = user["id"]
+            self.switch_profile(self.profile)
         d.call("POST", "api/settings/debug/set", key="dev.fakeServer", value="http://127.0.0.1:8899")
         say("login", d.call("POST", "api/account/token", token="subsim", days=30).get("message"))
         d.call("POST", "api/debug/prep/clean", subjects=",".join(str(p["id"]) for p in json.load(open(os.path.join(HERE, "subsim_pool.json"), encoding="utf-8"))))
@@ -395,7 +424,7 @@ class Run:
         d.find_console()
         say("profile", profile, d.call("POST", "api/profiles/switch", id=profile).get("ok"))
         time.sleep(14)
-        d.sh("input keyevent KEYCODE_HOME; sleep 2; input keyevent KEYCODE_SLEEP")
+        d.sh("input keyevent KEYCODE_HOME" + ("; sleep 2; input keyevent KEYCODE_SLEEP" if d.starts_service else ""))
         d.sh(f"am force-stop {d.p}")
         d.launch()
 
@@ -407,7 +436,7 @@ class Run:
         d.call("POST", "api/settings/debug/set", key="dev.fakeServer", value="")
         d.call("POST", "api/subscribe-settings/no-download-notice", notice="FOUND")
         users = d.call("GET", "api/profiles").get("users", [])
-        mine = next((u for u in users if u["name"] == "subsim"), None)
+        mine = next((u for u in users if u["name"] == "subsim"), None) if not self.args.own_data else None
         if mine:
             if mine["current"]:
                 self.switch_profile(next(u["id"] for u in users if u["primary"]))
@@ -429,8 +458,8 @@ class Run:
         time.sleep(8)
         self.setup()
         d.launch()
-        # a package that never had the subscriptions on (a fresh install) does not run the coordinator
-        d.call("POST", "api/debug/subscribe/set", onboarded=1, introduced=1, enabled=1)
+        # a fresh install is on airing alerts (basic subscriptions): marking the guide done puts it on tracking a release
+        d.call("POST", "api/debug/subscribe/set", onboarded=1, introduced=1)
         if "notice" in groups:
             d.call("POST", "api/subscribe-settings/new-episode-notice", timing="DOWNLOAD_STARTED")
         if "aired" in groups or "airedswitch" in groups:  # airedswitch switches it at its event
@@ -441,7 +470,7 @@ class Run:
         for _ in range(30):  # an emulator takes longer to write it
             time.sleep(3)
             try:
-                salt = json.loads(d.read("files/subscription_coordinator.json") or "{}").get("salt")
+                salt = json.loads(d.read(COORDINATOR) or "{}").get("salt")
             except ValueError:
                 salt = None
             if salt:
@@ -467,6 +496,7 @@ class Run:
             if all(states.get(s["id"], {}).get("version") for s in self.plan.shows if s["ep"] > 1):
                 break
         self.age_finished()
+        self.learned_lag()
         d.launch()
         for e in self.plan.events:
             threading.Thread(target=self.event, args=(e,), daemon=True).start()
@@ -475,6 +505,17 @@ class Run:
             d.call("POST", "api/subscribe-settings/new-episode-notice", timing="DOWNLOADED")
         if "aired" in groups or "airedswitch" in groups:
             d.call("POST", "api/subscribe-settings/no-download-notice", notice="FOUND")
+
+    def learned_lag(self):
+        """With the app stopped: the shows with a [lag] had their last two episodes on the lists that many minutes after they aired"""
+        d, shows = self.dev, [s for s in self.plan.shows if s.get("lag") is not None]
+        if not shows:
+            return
+        state = json.loads(d.read(COORDINATOR))
+        for s in shows:
+            seen = lambda weeks: int((self.plan.t0 + dt.timedelta(minutes=s["air"] - 10080 * weeks + s["lag"])).timestamp() * 1000)
+            state["subjects"][str(s["id"])]["feedSeen"] = {str(s["eps"][s["ep"] - 1 - weeks]): seen(weeks) for weeks in (1, 2)}
+        d.write(COORDINATOR, json.dumps(state, ensure_ascii=False).encode())
 
     def age_finished(self):
         """With the app stopped: the sites' hourly budget starts over (subscribing many shows at once used it up), and the finished shows count as read a day ago"""
@@ -492,7 +533,7 @@ class Run:
 
     def edit_room(self, *statements):
         """With the app stopped: runs [statements] on the database of the subsim profile (none yet: nothing to do)"""
-        d, name = self.dev, f"ani_room_database_user{self.profile}.db"  # every profile has its own
+        d, name = self.dev, "ani_room_database_main.db" if self.args.own_data else f"ani_room_database_user{self.profile}.db"  # every profile has its own
         for suffix in ("", "-wal", "-shm"):
             open(self.file("room.db" + suffix), "wb").write(d.read(f"databases/{name}{suffix}", binary=True))
         if not os.path.getsize(self.file("room.db")):
@@ -579,8 +620,9 @@ class Run:
 
     def pin(self, subject, group):
         d = self.dev
-        d.call("POST", "api/debug/prep/versions", subject=subject)
-        for _ in range(40):
+        for n in range(120):
+            if n % 10 == 0:  # asked before the episodes are read, the list ends empty: ask again (a listing under way goes on)
+                d.call("POST", "api/debug/prep/versions", subject=subject)
             time.sleep(1)
             v = d.call("GET", "api/debug/prep/versions", quiet=True, subject=subject)
             i = next((i for i, x in enumerate(v.get("versions") or []) if x["category"] == "BT" and x["label"].startswith(group)), None)
@@ -604,7 +646,7 @@ class Run:
         notices = notices if notices is not None else self.dev.call("GET", "api/debug/notices", quiet=True).get("items", [])
         return any(i["key"] == "subscription.missing" and (s["cn"] in json.dumps(i, ensure_ascii=False) or s["ja"] in json.dumps(i, ensure_ascii=False)) for i in notices)
 
-    def check(self, s, states, notices):
+    def check(self, s, states, notices, minute):
         """What is missing for [s] to be as expected; empty when it holds"""
         want, now, miss = s["expect"], states.get(s["id"]), []
         if want.get("subscribed") is False:
@@ -648,8 +690,17 @@ class Run:
             mine = [i for i in notices if i["key"] == f"subscription.newEpisode:{s['id']}"]
             if not mine:
                 miss.append("no notice")
-            elif isinstance(want["notice"], str) and not any(want["notice"] in json.dumps(i, ensure_ascii=False) for i in mine):
+            elif want.get("not_before") and s["id"] not in self.told_at:
+                self.told_at[s["id"]] = minute
+            if mine and self.told_at.get(s["id"], 1e9) < want.get("not_before", 0) - 0.5:
+                miss.append(f"told at {self.told_at[s['id']]:.0f} min, before {want['not_before']}")
+            if mine and isinstance(want["notice"], str) and not any(want["notice"] in json.dumps(i, ensure_ascii=False) for i in mine):
                 miss.append(f"the notice does not say {want['notice']}: {mine[0].get('title')} / {mine[0].get('body')}")
+        if "seen" in want:
+            at = json.loads(self.dev.read(COORDINATOR) or "{}").get("subjects", {}).get(str(s["id"]), {}).get("feedSeen", {}).get(str(s["ep_id"]))
+            late = None if at is None else (at / 1000 - self.plan.t0.timestamp()) / 60 - s["air"]
+            if late is None or abs(late - want["seen"]) > 1:
+                miss.append(f"on the lists {late} minutes late instead of {want['seen']}")
         return miss
 
     def watch(self):
@@ -665,7 +716,7 @@ class Run:
                     continue
             notices = self.dev.call("GET", "api/debug/notices", quiet=True).get("items", [])
             for key, s in list(open_.items()):
-                miss = self.check(s, states, notices)
+                miss = self.check(s, states, notices, minute)
                 settles = s["expect"].get("stage") in ("NOT_AIRED", "DELETED", "SKIPPED", "AVAILABLE")
                 if not miss and not settles or minute >= s["by"]:
                     self.results[key] = (not miss, f"{minute:.0f} min" + ("" if not miss else ": " + ", ".join(miss)))
@@ -699,13 +750,17 @@ def main():
     a.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL", "10.0.0.203:5555"))
     a.add_argument("--groups", default=",".join(GROUPS))
     a.add_argument("--only", help="only the shows whose key starts with one of these (wan:creating,premiere)")
+    a.add_argument("--own-data", action="store_true", help="the package's data was put aside, so it starts as a fresh install: runs in the only profile, which "
+                   "needs no screen (switching profiles does)")
     a.add_argument("--keep", action="store_true", help="leave the subscriptions and the profile on the device at the end")
     args = a.parse_args()
     if args.command == "list":
-        plan = Plan(dt.datetime.now().replace(second=0, microsecond=0), 123456, args.groups.split(","), args.only.split(",") if args.only else ())
-        for s in plan.shows:
-            print(f"{s['key']:<16} {s['rows']:<22} airs {s['air']:>5.0f} look {s['look']:>5.0f} by {s['by']:>5.0f}  {s['what']}  {s['expect']}")
-        return print(len(plan.shows), "shows,", round(plan.end), "minutes,", len(plan.pool), "left in the pool")
+        for part in parts_of(args):
+            plan = Plan(dt.datetime.now().replace(second=0, microsecond=0), 123456, part, args.only.split(",") if args.only else ())
+            for s in plan.shows:
+                print(f"{s['key']:<16} {s['rows']:<22} airs {s['air']:>5.0f} look {s['look']:>5.0f} by {s['by']:>5.0f}  {s['what']}  {s['expect']}")
+            print(f"{','.join(part)}: {len(plan.shows)} shows, {round(plan.end)} minutes, {len(plan.pool)} left in the pool\n")
+        return
     if args.command == "run":
         sys.exit(run_parts(args))
     run = Run(args)
@@ -716,11 +771,15 @@ def main():
         run.stop = True
 
 
+def parts_of(args):
+    """The asked groups as they are run: one [PARTS] entry after another (a few shows picked with --only: all in one run)"""
+    asked = args.groups.split(",")
+    return [asked] if args.only else [p for p in ([g for g in part if g in asked] for part in PARTS) if p]
+
+
 def run_parts(args):
-    """The asked groups, one [PARTS] entry after another (a few shows picked with --only: all in one run); each has its own folder when there are
-    several. 0 when everything holds"""
-    asked, out, code = args.groups.split(","), args.out, 0
-    parts = [p for p in ([g for g in part if g in asked] for part in PARTS) if p] if not args.only else [asked]
+    """Runs each of [parts_of], in its own folder when there are several. 0 when everything holds"""
+    parts, out, code = parts_of(args), args.out, 0
     for part in parts:
         args.groups, args.out = ",".join(part), out if len(parts) == 1 else os.path.join(out, "-".join(part))
         run = Run(args)

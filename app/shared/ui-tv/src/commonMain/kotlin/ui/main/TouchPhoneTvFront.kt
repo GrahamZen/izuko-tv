@@ -109,7 +109,8 @@ internal fun tvAwayText(state: TvAppState): String {
         state.bgRestricted -> stringResource(Lang.touch_phone_tv_away_cache_restricted)
         else -> stringResource(Lang.touch_phone_tv_away_cache)
     }
-    return main + cache
+    // 英文两句之间要空一格, 中文句号后不用
+    return if (cache.isNotEmpty() && main.endsWith('.')) "$main $cache" else main + cache
 }
 
 /**
@@ -123,7 +124,7 @@ internal class TouchPhoneTvFront(
     private val scope: CoroutineScope,
     private val toaster: Toaster,
     /** 连不上时提示的那句 (带着这台电视的地址) */
-    private val unreachableText: String,
+    val unreachableText: String,
 ) {
     /** 要弹的框: 问要不要开、说一段话 (怎么授权 / 下一步) */
     var dialog by mutableStateOf<TvFrontDialog?>(null)
@@ -250,7 +251,7 @@ internal fun TouchPhoneTvAwayRow(state: TvAppState, front: TouchPhoneTvFront, mo
 
 /**
  * 连着的那台电视上启动时的二维码弹窗还开着时, 底栏上方浮的那一条 (同网页控制台那一条): 「电视上的二维码仍在显示」、收起 (这一次不再说)、
- * 「关闭电视上的二维码」、「以后:」每次询问 / 自动关闭 / 保持显示 (记在手机上, [TvRemoteLink.launchQrMode]; 「我的 → 电视」里也能改).
+ * 「关闭电视上的二维码」、「以后:」每次询问 / 自动关闭 / 保持显示 (记在手机上, [TvRemoteLink.launchQrMode]; 改过之后「电视」面板里能改回来).
  * 选了自动关闭的, 看到开着就替电视关掉 (这次也顺手关), 不画这一条; 选了保持显示的不画.
  */
 @Composable

@@ -34,7 +34,7 @@
 
 | <img src=".readme/images/features/tv-explore-hero.png" alt="探索页首屏" width="380"/> | <img src=".readme/images/features/tv-explore-more.png" alt="更多推荐" width="380"/> |
 |:---:|:---:|
-| 探索页：热门动画轮播与推荐 | 「因为你喜欢」推荐行，按确认推荐更多相似的作品 |
+| 探索页：热门动画轮播与推荐 | 「因为你喜欢」推荐行，按确定推荐更多相似的作品 |
 | <img src=".readme/images/features/tv-details.png" alt="详情页" width="380"/> | <img src=".readme/images/features/tv-details-episodes.png" alt="选集" width="380"/> |
 | 详情页：评分、标签与收藏人数 | 剧情简介与分集剧照：长按剧照看完整单集介绍 |
 | <img src=".readme/images/features/tv-poster-wall.png" alt="海报墙" width="380"/> | <img src=".readme/images/features/tv-web-console.png" alt="Web 控制台" width="380"/> |
@@ -61,11 +61,11 @@ https://github.com/user-attachments/assets/7f9fe051-a904-4157-a317-b13284390fec
 
 ## 使用说明
 
-在海报上按确认，先看背景大图和简介，再按一次进详情页；也可以设置为直接进详情页或直接播放。在播放器以外，**长按返回键或播放键**打开快捷操作面板。
+在海报上按确定，先看背景大图和简介，再按一次进详情页；也可以设置为直接进详情页或直接播放。在播放器以外，**长按返回键或播放键**打开快捷操作面板。
 
 播放时，常用操作都在这几个按键上：
 
-<img src="docs/guide/images/remote-player.svg" alt="播放器遥控器指南：上键打开选源；确认键播放或暂停，按住默认 2.5 倍速、松开恢复；左右键快退或快进 5 秒，按住或连按预览进度，确认跳转、返回取消；下键显示进度条与控制按钮，方向键在按钮间移动；返回键逐层收起，最后退出播放，长按直接回到画面；播放键播放或暂停，预览时从该位置播放；独立快退、快进键切换上一集、下一集" width="780"/>
+<img src="docs/guide/images/remote-player.svg" alt="播放器遥控器指南：上键打开选源；确定键播放或暂停，按住默认 2.5 倍速、松开恢复；左右键快退或快进 5 秒，按住或连按预览进度，确定键跳转、返回键取消；下键显示进度条与控制按钮，方向键在按钮间移动；返回键逐层收起，最后退出播放，长按直接回到画面；播放键播放或暂停，预览时从该位置播放；独立快退、快进键切换上一集、下一集" width="780"/>
 
 快捷操作面板示意图、浏览流程和小提示见[使用说明](docs/guide/usage.md)；触屏上的用法见[平板](docs/guide/usage.md#平板)和[手机](docs/guide/usage.md#手机)。
 
