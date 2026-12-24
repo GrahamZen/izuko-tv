@@ -139,10 +139,12 @@ class EpisodeServiceImpl(
     }
 
     /**
-     * v0 的 limit 上限是 100, 长番要翻页. [fetch] 返回 (总数, 本页).
+     * 翻页取齐全部分集. [fetch] 返回 (总数, 本页).
      *
-     * 第一页报出总数之后, 其余页同时取 (最多 [PAGE_PARALLELISM] 个在飞), 按页序拼回来: 一千多集的长番
-     * 一页一页翻是十几个来回, 大图区与详情页的选集都在等它落库.
+     * 第一页报出总数之后, 其余页同时取 (最多 [PAGE_PARALLELISM] 个在飞), 按页序拼回来: 大图区与详情页的选集
+     * 都在等它落库.
+     *
+     * 任何一页失败整部就算失败, 所以不请求超过 [MAX_OFFSET] 的页: 那一定是 400. 再往后的分集 v0 给不出来.
      */
     private suspend fun <T> fetchAllPages(fetch: suspend (offset: Int) -> Pair<Int, List<T>>): List<T> = coroutineScope {
         val (total, first) = fetch(0)
@@ -150,7 +152,7 @@ class EpisodeServiceImpl(
         val step = first.size
         if (step == 0 || step >= total) return@coroutineScope first
         val permits = Semaphore(PAGE_PARALLELISM)
-        val rest = (step until minOf(total, MAX_EPISODES) step step)
+        val rest = (step..minOf(total - 1, MAX_OFFSET) step step)
             .map { offset -> async { permits.withPermit { fetch(offset).second } } }
             .awaitAll()
         first + rest.flatten()
@@ -213,15 +215,14 @@ class EpisodeServiceImpl(
     }
 
     private companion object {
-        const val PAGE_SIZE = 100 // v0 的 limit 上限
+        /** v0 分集接口的 limit 上限. 取满才能在 [MAX_OFFSET] 之内拿到一千多集的长番. */
+        const val PAGE_SIZE = 1000
 
-        /** 长番翻页时同时在飞的页数, 见 [fetchAllPages]. 一千多集四页一起取, 一秒多就齐了, 不必一口气全发出去. */
+        /** 翻页时同时在飞的页数, 见 [fetchAllPages]. */
         const val PAGE_PARALLELISM = 4
 
-        /**
-         * 长番 (海贼王一千多集) 的封顶, 防止翻页翻不完.
-         */
-        const val MAX_EPISODES = 3000
+        /** v0 接受的最大 offset, 超过的请求回 400. 加上 [PAGE_SIZE], 一个条目最多取到 2000 集. */
+        const val MAX_OFFSET = 1000
 
         fun HttpStatusCode.isUnauthorized(): Boolean {
             return this == HttpStatusCode.Unauthorized || this == HttpStatusCode.Forbidden
