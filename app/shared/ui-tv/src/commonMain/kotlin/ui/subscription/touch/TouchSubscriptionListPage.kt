@@ -61,7 +61,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.navigation.AniNavigator
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
@@ -136,7 +136,7 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
         selecting = false
         selected = emptySet()
     }
-    BackHandler(enabled = selecting) { exitSelection() }
+    BackHandlerWithGesture(enabled = selecting) { exitSelection() }
     val downloadingOnTv = rememberSubscriptionsDownloadingOnTv().orEmpty()
     if (confirming) {
         TouchUnsubscribeSelectedDialog(

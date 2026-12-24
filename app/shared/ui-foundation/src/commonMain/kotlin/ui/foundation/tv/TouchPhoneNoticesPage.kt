@@ -20,9 +20,9 @@ import androidx.compose.ui.Modifier
 val LocalTouchPhoneNoticesPage: ProvidableCompositionLocal<(@Composable (Modifier) -> Unit)?> = staticCompositionLocalOf { null }
 
 /**
- * 手机上 Web 控制台那一页 (页面导航里的 `NavRoutes.TvWebConsole`) 的内容: 实现在 ui-tv, 由装电视界面的地方提供; 没装时为 null。
+ * 手机上 Web 控制台那一页 (页面导航里的 `NavRoutes.TvWebConsole`) 的内容, 参数是停在哪一页 (`NavRoutes.TvWebConsole.page`): 实现在 ui-tv, 由装电视界面的地方提供; 没装时为 null。
  */
-val LocalTouchPhoneWebConsolePage: ProvidableCompositionLocal<(@Composable (Modifier) -> Unit)?> = staticCompositionLocalOf { null }
+val LocalTouchPhoneWebConsolePage: ProvidableCompositionLocal<(@Composable (page: String?, Modifier) -> Unit)?> = staticCompositionLocalOf { null }
 
 /**
  * 手机与 iPad 上「全部订阅」那一页 (页面导航里的 `NavRoutes.SubscriptionList`) 的内容: 实现在 ui-tv, 由装电视界面的地方提供; 没装时为 null。

@@ -2895,7 +2895,7 @@
     <string name="touch_phone_tv_qr_auto">自动关闭</string>
     <string name="touch_phone_tv_qr_keep">保持显示</string>
     <string name="touch_phone_tv_qr_closed">已关闭二维码。需要时长按遥控器播放键，右上角可重新扫码。</string>
-    <string name="touch_phone_tv_qr_keep_toast">以后不再提醒。请用遥控器关闭电视上的二维码；可在「我的 → 电视」中重新开启提醒。</string>
+    <string name="touch_phone_tv_qr_keep_toast">以后不再提醒。请用遥控器关闭电视上的二维码；可在「电视」中重新开启提醒。</string>
     <string name="touch_phone_tv_qr_hide">收起</string>
     <string name="touch_phone_remote_captcha_on_tv">已在电视上打开验证页，请在电视上完成。</string>
     <string name="touch_phone_remote_screenshot_taking">正在截取电视画面…</string>
@@ -2913,6 +2913,11 @@
     <string name="touch_phone_tv_add">扫码添加电视</string>
     <string name="touch_phone_tv_forget">删除</string>
     <string name="touch_phone_tv_in_use">正在使用</string>
+    <string name="touch_tv_notices_title">电视的通知</string>
+    <string name="touch_tv_notices_all">全部通知</string>
+    <string name="touch_tv_notice_open_on_tv">在电视上打开</string>
+    <string name="touch_tv_notice_open_console">在 Web 控制台中处理</string>
+    <string name="touch_tv_launch_qr">电视上的二维码</string>
     <string name="touch_phone_details_play_on_tv">在电视上播放</string>
     <string name="touch_phone_details_play_on_tv_episode">在电视上播放 %1$s</string>
     <!-- iPhone 常驻条长按的系统菜单 (TouchPhoneAccessoryMenu) -->

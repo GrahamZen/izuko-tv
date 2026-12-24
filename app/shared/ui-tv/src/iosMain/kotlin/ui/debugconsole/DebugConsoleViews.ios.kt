@@ -79,7 +79,7 @@ private val logger = logger("DebugConsoleViews")
 private const val RESIZE_POLL_MILLIS = 100L
 private val RESIZE_DUMP_MILLIS = listOf(0L, 100L, 250L, 500L, 1000L)
 
-private fun appWindows(): List<UIWindow> =
+internal fun appWindows(): List<UIWindow> =
     UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>()
         .flatMap { scene -> scene.windows.filterIsInstance<UIWindow>() }
 

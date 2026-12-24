@@ -9,15 +9,6 @@
 
 package me.him188.ani.app.ui.exploration.search
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +47,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.data.models.schedule.AnimeSeason
 import me.him188.ani.app.data.models.subject.CanonicalTagKind
@@ -67,7 +57,8 @@ import me.him188.ani.app.platform.PhoneFilterRow
 import me.him188.ani.app.platform.PhoneFilterSheet
 import me.him188.ani.app.platform.PhoneFilterSheetListener
 import me.him188.ani.app.platform.platformPhoneSheets
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
+import me.him188.ani.app.ui.main.TouchPanelPages
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
@@ -304,24 +295,9 @@ private fun TouchPhoneFilterSheetPanel(sheet: PhoneFilterSheet, listener: PhoneF
                 }
             },
         ) {
-            if (open != null) BackHandler { openKey = null }
+            AniPanelInnerBackHandler(enabled = open != null) { openKey = null }
             // 高度固定 (占满面板给的那一档, 同 iOS sheet 停在一档高度上), 翻页在里面左右推: 进选项页从右边进来, 退回从左边回来
-            AnimatedContent(
-                targetState = openKey,
-                modifier = Modifier.fillMaxHeight(),
-                // 两页都没有底色、长短不一: 离开的那一页让出一截的同时很快淡掉 (新页短时盖不住旧页的下半截, 不淡就停在那里到动画完),
-                // 退回时回来的那一页稍晚淡入, 不与退出去的那页叠着
-                transitionSpec = {
-                    val forward = targetState != null
-                    val slide = tween<IntOffset>(TOUCH_PHONE_FILTER_SHEET_PUSH_MILLIS, easing = FastOutSlowInEasing)
-                    val enter = slideInHorizontally(slide) { width -> if (forward) width else -width / 3 } +
-                        fadeIn(tween(TOUCH_PHONE_FILTER_SHEET_FADE_MILLIS, delayMillis = if (forward) 0 else TOUCH_PHONE_FILTER_SHEET_FADE_MILLIS / 2))
-                    val exit = slideOutHorizontally(slide) { width -> if (forward) -width / 3 else width } +
-                        fadeOut(tween(TOUCH_PHONE_FILTER_SHEET_FADE_MILLIS))
-                    (enter togetherWith exit) using SizeTransform(clip = true)
-                },
-                label = "filterSheetPage",
-            ) { key ->
+            TouchPanelPages(openKey, depthOf = { if (it == null) 0 else 1 }, Modifier.fillMaxHeight()) { key ->
                 val page = rowOf(key)
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (page != null) {
@@ -369,9 +345,6 @@ private const val TOUCH_PHONE_FILTER_SHEET_HEIGHT = 0.72f
 private val TOUCH_PHONE_FILTER_SHEET_BAR = 48.dp
 private val TOUCH_PHONE_FILTER_SHEET_TITLE_INSET = 72.dp
 
-/** 翻页的推进时长, 与离开那一页淡掉的时长 (毫秒)。 */
-private const val TOUCH_PHONE_FILTER_SHEET_PUSH_MILLIS = 280
-private const val TOUCH_PHONE_FILTER_SHEET_FADE_MILLIS = 150
 
 /** 一组行: 左边名字, 右边现在选的 (灰字, 太长截断) 与 ›。 */
 @Composable

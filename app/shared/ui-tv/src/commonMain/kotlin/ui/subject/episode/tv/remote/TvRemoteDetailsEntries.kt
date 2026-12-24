@@ -41,7 +41,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * 手机详情页右上角的「播放到电视」, 与左上角的返回同一行、同样大小 (同底栏的玻璃圆钮, 见 TouchPhoneGlassCircle; 摆在哪由调用方定, 右边挨着「更多」):
- * 绑定过电视才有 (没用过电视的不多出一颗, 第一台照旧从账户面板 → 「电视」添加); 点了开「电视」面板 (TouchPhoneTvPage),
+ * 绑定过电视才有 (没用过电视的不多出一颗, 第一台从头像旁边的「电视」添加); 点了开「电视」面板 (TouchPhoneTvPage),
  * 开着「播放到电视」时图标换成亮着的那颗 (主题色)。见 docs/contributing/code/tv-remote.md「播放页上的其它入口」。
  */
 @Composable

@@ -101,6 +101,7 @@ import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.isAutoRepeat
 import me.him188.ani.app.ui.foundation.focus.TvFocusRestoreClaim
 import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.session.LocalTvRailEnter
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
@@ -996,7 +997,7 @@ private fun TvExplorationPageContent(
         navLocked = false
     }
     // hero 态: 按返回回卡片墙 (注册在最后, 先拿到). 导航已按下未发出时让给上面那条 (反悔). 钉死锚点版式的 hero 态跟着焦点走, 返回照卡片的分层
-    BackHandler(enabled = nativeState.heroActive && pendingNav == null && !tvExploreFixedAnchor()) {
+    BackHandlerWithGesture(enabled = nativeState.heroActive && pendingNav == null && !tvExploreFixedAnchor()) {
         nativeState.exitHero()
     }
     // 长按返回本页不单独注册: 根部兜底统一弹快捷菜单 (回到主界面 / 回到·关闭正在播放 /

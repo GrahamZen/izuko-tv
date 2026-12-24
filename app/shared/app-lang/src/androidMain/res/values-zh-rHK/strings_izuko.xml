@@ -2875,7 +2875,7 @@
     <string name="touch_phone_tv_qr_auto">自動關閉</string>
     <string name="touch_phone_tv_qr_keep">保持顯示</string>
     <string name="touch_phone_tv_qr_closed">已關閉二維碼。需要時長按遙控器播放鍵，右上角可重新掃碼。</string>
-    <string name="touch_phone_tv_qr_keep_toast">以後不再提醒。請用遙控器關閉電視上的二維碼；可在「我的 → 電視」中重新開啟提醒。</string>
+    <string name="touch_phone_tv_qr_keep_toast">以後不再提醒。請用遙控器關閉電視上的二維碼；可在「電視」中重新開啟提醒。</string>
     <string name="touch_phone_tv_qr_hide">收起</string>
     <string name="touch_phone_remote_captcha_on_tv">已在電視上打開驗證頁，請在電視上完成。</string>
     <string name="touch_phone_remote_screenshot_taking">正在擷取電視畫面…</string>
@@ -2893,6 +2893,11 @@
     <string name="touch_phone_tv_add">掃碼新增電視</string>
     <string name="touch_phone_tv_forget">刪除</string>
     <string name="touch_phone_tv_in_use">正在使用</string>
+    <string name="touch_tv_notices_title">電視的通知</string>
+    <string name="touch_tv_notices_all">全部通知</string>
+    <string name="touch_tv_notice_open_on_tv">在電視上打開</string>
+    <string name="touch_tv_notice_open_console">在 Web 控制台中處理</string>
+    <string name="touch_tv_launch_qr">電視上的二維碼</string>
     <string name="touch_phone_details_play_on_tv">在電視上播放</string>
     <string name="touch_phone_details_play_on_tv_episode">在電視上播放 %1$s</string>
     <!-- iPhone 常驻条长按的系统菜单 (TouchPhoneAccessoryMenu) -->

@@ -185,7 +185,7 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         // 手机的通知中心是页面导航里的一页 (电视、平板上是弹窗), 见 TouchPhoneNoticeRoute
         LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
         // 手机里打开电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
-        LocalTouchPhoneWebConsolePage provides { modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier) },
+        LocalTouchPhoneWebConsolePage provides { page, modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier, page) },
         // 手机与平板投屏时电视上的下载 (见 TvRemoteDownloadsPage)
         LocalTouchTvDownloadsPage provides TouchTvDownloadsPage { subjectId, insets, icon, modifier ->
             TvRemoteDownloadsPage(subjectId, aniNavigator, insets, icon, modifier)

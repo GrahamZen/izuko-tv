@@ -39,6 +39,7 @@ fun startIosDebugConsole(dataDir: SystemPath, logsDir: SystemPath) {
             screenshotPng = { keyWindowPng() },
             copyText = { UIPasteboard.generalPasteboard.string = it },
             viewTree = ::iosViewTree,
+            ui = DebugConsoleUi(::iosDebugUiElements),
         ),
     )
     startIosViewTreeOnResize()

@@ -58,6 +58,8 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
+import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
+import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
@@ -399,6 +401,8 @@ private fun WebDavFolderPickDialog(service: CloudDriveService, onPick: (String) 
         maxWidth = DIALOG_MAX_WIDTH,
         dismissOnClickOutside = false,
     ) {
+        // 触屏: 返回先退一层文件夹 (遥控器上照旧关掉)
+        AniPanelInnerBackHandler(enabled = state.canGoUp && LocalTvTouchInputEnabled.current) { state.up() }
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

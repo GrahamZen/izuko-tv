@@ -151,7 +151,7 @@ private class BackLabels(
         NavRoutes.Schedule -> schedule
         NavRoutes.PlaybackHistory -> history
         NavRoutes.Notices -> notices
-        NavRoutes.TvWebConsole -> webConsole
+        is NavRoutes.TvWebConsole -> webConsole
         NavRoutes.SubscriptionList -> subscriptions
         // 订阅详情只有电视形态有, 手机上走不到
         is NavRoutes.SubscriptionDetail -> names[route.subjectId] ?: details

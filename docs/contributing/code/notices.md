@@ -202,6 +202,32 @@
 | 发版后的「## 通知」 | 只是告知；说明里的 https 链接在网页上是可点的链接；有应用内操作的「在电视上打开」 |
 | 订阅的几种 | 自动下载暂停里空间不够去「缓存」、数据源都连不上去「数据源」；系列有新作、收藏通知、要处理的事、盘的事在电视上打开（订阅弹窗、处理弹窗只在电视上） |
 
+## 6A. 配对的手机与平板
+
+手机与平板应用连着一台电视（「电视」面板，见 [tv-remote.md](tv-remote.md)「连接」）时，电视上的通知也在应用里看。与 6 的网页控制台是同一份通知、同一组接口。
+
+### 6A.1 在哪看
+
+- 头像旁边的「电视」按钮带数字：电视上没看过的有几条。点开的「电视」面板里，当前电视下面列最近 3 条，更多的在「全部通知」里（同一个面板里翻一页，返回回来）。
+- 一条一行，样子同应用自己的通知（类别、封面、时间、没读过的带点）。点了翻到它的说明（「←」、返回键、右滑都回到上一页，见 [touch-phone-system.md](touch-phone-system.md)「右滑返回」），底下是按钮，先后同电视上的操作，第一颗是主色（反馈回复没有说明：点它直接打开控制台的反馈页，回复、刷新都在那里）：
+  - 「在 Web 控制台中处理」：这种通知有控制台去处的（排在最前），在应用里打开控制台、停在那一页；
+  - 电视上的操作里能在这台设备上做的（`TvNoticeAction.paired`）直接列出来：「播放第 N 集」在这台设备上打开播放页（开着「播放到电视」时写「在电视上播放」，播在电视上），「查看详情」打开这台设备上的详情页，「本集介绍」弹应用自己的那张介绍卡（这台设备上也订阅着这一部才有），当场做完的（全部标为已读、订阅或取消订阅这几部、忽略）由电视做，提示写在这台设备上，做好翻回列表；
+  - 「在电视上打开」：别的操作（换资源、换版本、逐部查看这类开电视弹窗的），几个合成一颗，电视打开通知弹窗、停在这一条。电视上没在显示 Izuko、又不让从手机打开时，先照「打开 Izuko」问或说怎么授权。
+- 应用在前台时电视上新来的弹一条横幅，用应用自己通知的那种（手机在顶上那一行按钮下面，平板在右上角）：第一行是电视的名字。点了打开面板、停在这一条的说明。连上电视时已经有的不弹，电视上不弹横幅的也不弹；应用设置里「有新通知时弹出提示」关着时不弹。
+- 应用不在前台时没有提示（不为电视的通知发系统通知）。
+
+### 6A.2 哪些记数字、弹横幅
+
+只有电视知道的事才算：电视上的下载与挑版本、要处理的事、自动下载暂停、电视自己的更新、待处理的本地收藏、电视上提交的反馈有了回复或处理结果（哪台设备上提交的只有那台收得到）。手机自己也会通知的只列出来，不记数字也不弹，免得同一件事说两次：新剧集、系列有新作、收藏通知、Bangumi 服务器故障与恢复、发版后的通知（`TvRemoteNotice.ON_PHONE_TOO`）。
+
+电视上此刻是别的用户时（同步说不是同一个账号，见 tv-remote.md「连上电视时同步」）：照样列，但不记数字、不弹横幅，也不替那个人标看过。是不是同一个人要问过电视才知道（`TvRemoteSync.otherUser`，刚连上、刚换到一台、电视上刚换了用户时要一小会儿）：问清以前不记数字、不弹横幅，在手机上看过的先记着，是同一个人再告诉电视；还没问清又换走了就不告诉。
+
+### 6A.3 看过与读过
+
+- 打开「电视」面板（或「全部通知」）：列出来的都算看过，数字与横幅没了，电视也不会为它们弹。
+- 翻到某一条的说明：这一条算读过，两边的点都没了。
+- 手机上不存通知，也不另记看没看过：列的是此刻连着的那一台电视的，变了就整份重取。换一台电视、电视上换了用户、断开时清空重来，几台电视的不会混在一起；没连着的电视的通知不显示，换过去就看得到。
+
 ## 7. 设置
 
 | 项 | 范围 | 默认 | 位置 |
@@ -230,7 +256,7 @@
 
 | 事 | 类 | 标题 / 摘要 | 去处 | 代替的旧提示 |
 |---|---|---|---|---|
-| 反馈有新回复或处理结果 | 消息（查到时发：一张单一条，键是这张单；时间是维护者最近一条回复或工单更新的时刻，只多了一条回复也算新的；本机删了这张单就不列）。在「我的反馈」签里看：不在「通知」签和控制台的通知里列；「我的反馈」签上的红点提醒（没读过的），打开通知弹窗、焦点到这个签时算看过，在电视 / 控制台看过这张单时算读过 | 「反馈有新回复」「反馈已处理」/ 反馈的标题；类别反馈 | 「我的反馈」签里的这张单（横幅上按确定直接到那里） | 头像上的反馈红点；设置里的「我的反馈」；「通知」签里的反馈那一条 |
+| 反馈有新回复或处理结果 | 消息（查到时发：一张单一条，键是这张单；时间是维护者最近一条回复或工单更新的时刻，只多了一条回复也算新的；本机删了这张单就不列）。在「我的反馈」签里看：不在「通知」签和控制台的通知里列（连着的手机与平板的「电视」面板里列，见 6A.2）；「我的反馈」签上的红点提醒（没读过的），打开通知弹窗、焦点到这个签时算看过，在电视 / 控制台看过这张单时算读过 | 「反馈有新回复」「反馈已处理」/ 反馈的标题；类别反馈 | 「我的反馈」签里的这张单（横幅上按确定直接到那里） | 头像上的反馈红点；设置里的「我的反馈」；「通知」签里的反馈那一条 |
 | 本地档登录后留下的收藏（登录着时） | 跟着状态（有待处理的就一条） | 「本地收藏待处理」/「N 部作品」；类别收藏 | 合并 / 删除的弹窗 | 回首页时自己找时机弹的窗口（去掉） |
 | 有新版本 | 跟着状态（检查到更新的新版本时一条，键带版本号与这次启动的时刻：每次进应用都算新的、弹一次横幅，没更新就下次进应用再提醒（同系统设置上的更新角标：装上之前一直提醒）；装上之前一直列着，下载中、下好了、取消了都在） | 「新版本 1.0.9」/ 第一项改动的名字；类别更新 | 右栏：完整的更新内容（这一版「本次更新」以后的全部，一项改动一个小标题与说明、写全不截断，「已知问题」这类小节标题单独一行；落后几版时逐版写，每版前面一行版本号；焦点在按钮上时上下键翻），最后是「查看详情」：发布页，平板上是一颗在浏览器里打开的按钮，电视上（一般没有浏览器）是给手机扫的码，手机控制台上是链接；一个操作：「自动更新」（通知弹窗收起；还没下就开始下载，正在下载只看进度，下好了就安装。开始下载或看进度时动作面板弹出来、焦点在顶上下载的那一格：进度、✕（下载中是取消下载，下好了或失败了是「先不更新」：那一格收起），下好后「安装」、失败「重新下载」都在那里；按返回关掉面板，还在原来那一页）；控制台上去「设置」里的应用更新 | 右下角的新版本提示卡与下载卡（电视上都不画，下载在动作面板顶上） |
 | 发版后的「## 通知」 | 跟着状态（当前版本的通知一句一条，键是版本与内容） | 冒号前半句 / 后半句；类别公告 | 没有链接时只是告知：右栏正文写后半句，列表里截掉的在右栏看得全；应用内链接是操作按钮，https 链接画成二维码（写法见下） | 只显示通知的那一整页、本版新功能页（启动时与设置里）上的通知卡片（都去掉：只在通知里显示） |
@@ -365,6 +391,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 - **认不出的种类**（降级后读到新版本存的）不列，留到过期清掉。参数都是字符串，以后加取值不影响旧版本读。
 - **从别处处理一条**：`TvNotices.handle(key)`。只有一个操作的直接做（弹窗由 `TvNoticeHost` 直接叠在当时的页面上，不开列表），几个的打开通知列表、焦点在它的第一个操作上（`TvNoticeDialogState.focusAction`）；列表还没算出来或这一条已经不在时，打开列表、焦点在它原来的位置。
 - **控制台**：`GET api/notices` 列表（标题、摘要、封面、时间、读没读过、跟不跟状态、控制台去处、有没有电视去处）；`POST api/notices/seen`（`key` 可多个）标读过（网页上整条字都写着）；`POST api/notices/open`（`key`）让电视打开通知弹窗、停在这一条（`TvNotices.open`，在别的签里看的开到那个签），先把 Izuko 叫回前台。实时提示搭在网页每 2 秒一次的 `api/notice` 上：回包的 `notices` 里有新的几条（标题与摘要）与条数。
+- **配对的手机与平板**：同一组接口。`GET api/notices` 每条另带画成应用里那一行与说明要的几项（`RemoteNoticesForPhone.kt`：种类、类别、看没看过、弹不弹横幅、作品编号与名字、操作 `acts` 与各自怎么做、正文各段）；`POST api/notices/act`（`key`、`action` = 操作的字）让电视当场做一个操作，只收标了 `RunOnTv` 的，回包的 `message` 是它弹的提示；`POST api/notices/seen` 带 `only=seen` 时只标看过（列出来了，还没看内容）；`api/notice` 的 `notices.rev` 是整份列表的标记，手机读到它变了才重取列表。旧版电视没有这几项：只有标题与摘要，标看过就是标读过。
 - **调试**（debug 包）：`GET api/debug/notices` 看列表（类别、标题、摘要、封面、看没看过与读没读过、右栏正文与操作、横幅上短按做的那个）与弹窗开没开；`POST api/debug/notices/post`（`kind`、`key`、`arg.<名>`）发一条消息；`POST api/debug/notices/release`（`title` 可多个）换掉当前版本的「## 通知」；`POST api/debug/notices/clear` 撤回全部消息；`POST api/debug/notices/open` 打开通知弹窗；`POST api/debug/notices/foreground` 当作刚从后台回到前台。
 - **系统通知与后台刷新**（debug 包，iPad 的调试接口与安卓平板的控制台一样）：`GET api/debug/system-notices` 看权限、设置、前后台、发过的与记着的、后台刷新登记的活、间隔、上次向系统要叫醒的情况、最近 30 次后台刷新的记录（系统叫醒的记成 `system`，安卓的闹钟记成 `alarm`）；`POST api/debug/system-notices/test`（`title`、`body`、`key`）发一条测试通知；`POST api/debug/system-notices/authorize` 要权限；`POST api/debug/system-notices/refresh` 马上跑一遍后台刷新；`POST api/debug/system-notices/schedule`（`minutes`）改间隔并马上向系统要一次叫醒。电视模式不接系统通知，`supported` 为 false。
 
@@ -375,7 +402,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | app-data `data/models/notice/Notice.kt` | `Notice`、存下来的 `NoticeLog` |
 | app-data `domain/notice/ProfileNoticeLog.kt` | `NoticeLog` 按用户档存成文件 |
 | app-data `domain/notice/Notices.kt` | 发消息、接来源、合并排序、看过与读过、不知道时间的记第一次出现 |
-| ui-tv `ui/notice/TvNoticeKind.kt` | 种类、右栏正文与去处的接口；操作能不能在横幅上一按就做（`TvNoticeAction.quick`，第一个操作才算：`tvNoticeQuickAction`） |
+| ui-tv `ui/notice/TvNoticeKind.kt` | 种类、右栏正文与去处的接口；操作能不能在横幅上一按就做（`TvNoticeAction.quick`，第一个操作才算：`tvNoticeQuickAction`）；操作在配对的手机与平板上怎么做（`TvNoticeAction.paired`） |
 | ui-tv `ui/notice/TvNoticeCategory.kt` | 类别：名字与图标 |
 | ui-tv `ui/notice/TvNoticeCover.kt` | 左边画的封面：`TvNoticeCover`（哪一部作品、封面地址）、交给界面的 `TvNoticeCoverImage`（带要不要打码）、框的大小、原生行里的 `TvNoticeRowCover` 与 Compose 的 `TvNoticeCoverBox`、`tvNoticeCoverColumn`（列表里有没有带封面的行）。订阅的几种通知经 `tvSubscribeNoticeCover` 给：本地条目里的封面，本地没有的照条目编号取 |
 | ui-tv `ui/notice/TvNotices.kt` | 种类表、列出来的通知、没看过的有几条（`freshCount`，侧边栏「通知」上的数字）、弹窗开没开（打开就把列出来的标看过；点侧边栏开在哪个签：`openFromSideRail` / `tvNoticeSideRailTab`）、开着时新来的几条（`arrivedWhileOpen`）、通知横幅弹过哪一批（`tvNoticesToBubble`）、横幅说的几条跟着列表走（`tvNoticeBannerStillListed`） |
@@ -404,6 +431,10 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | app-data `domain/feedback/FeedbackNotices.kt` | 反馈通知的键、时间与参数；有未读的单发成消息（`FeedbackTickets.start` 里一直看着） |
 | ui-settings `ui/update/TestPackageApks.kt` | 测试包里挑这台设备装得上的那个（同新版本的挑法） |
 | ui-tv `ui/remote/RemoteNotices.kt` | 控制台的接口、铃铛与列表的脚本和样式、译文；顶栏按钮共用的样式 `.head-btn` / `.head-dot` 在 `RemoteControlPage.kt`，顶栏的「反馈」由 `RemoteFeedback.kt` 的脚本插进去（点了经 `window.goSetGroup` 进设置里那一组） |
+| ui-tv `ui/remote/RemoteNoticesForPhone.kt` | 控制台接口里只给配对的手机与平板的几项、列表的标记 `rev`（见 6A） |
+| app-data `domain/tvremote/TvRemoteNotices.kt` | 手机与平板这一头：取连着的那台电视的通知、数字、要弹的、标看过与读过、在电视上打开（见 6A） |
+| ui-tv `ui/main/TouchTvPanelNotices.kt` | 「电视」面板里电视的通知：最近几条、全部、一条的说明与按钮 |
+| ui-tv `ui/notice/TouchTvNotices.kt` | 手机与平板上挂「电视」面板与电视通知的横幅 |
 | ui-tv `ui/remote/RemoteDebugNotices.kt` | 调试接口 |
 | ui-tv `ui/notice/TvSystemNotices.kt` | 系统通知（见 7.1）：发哪些种类（`TvSystemNoticePolicy`）、哪些算新来的、发与撤（`planSystemNotices`）、点开打开通知弹窗停在那一条；后台刷新里登记取反馈回复与发通知两件活；头一次到前台要权限 |
 | app-platform `platform/SystemNotifier.kt`、`platform/BackgroundRefresh.kt` | 系统通知的平台接口（Koin 里有才发）；后台刷新的活的登记表、跑一次的先后与限时、记录 |

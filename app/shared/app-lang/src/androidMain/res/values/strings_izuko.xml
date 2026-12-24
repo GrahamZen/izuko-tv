@@ -2934,7 +2934,7 @@
     <string name="touch_phone_tv_qr_auto">Close automatically</string>
     <string name="touch_phone_tv_qr_keep">Keep showing</string>
     <string name="touch_phone_tv_qr_closed">QR code closed. Long-press Play on the remote, then scan again from the top right.</string>
-    <string name="touch_phone_tv_qr_keep_toast">Won’t remind you again. Close the QR code with the remote; you can turn reminders back on under Me → TV.</string>
+    <string name="touch_phone_tv_qr_keep_toast">Won’t remind you again. Close the QR code with the remote; you can turn reminders back on under TV.</string>
     <string name="touch_phone_tv_qr_hide">Hide</string>
     <string name="touch_phone_remote_captcha_on_tv">Verification opened on the TV. Finish it there.</string>
     <string name="touch_phone_remote_screenshot_taking">Taking a screenshot on the TV…</string>
@@ -2952,6 +2952,11 @@
     <string name="touch_phone_tv_add">Scan to add a TV</string>
     <string name="touch_phone_tv_forget">Remove</string>
     <string name="touch_phone_tv_in_use">In use</string>
+    <string name="touch_tv_notices_title">TV notifications</string>
+    <string name="touch_tv_notices_all">All notifications</string>
+    <string name="touch_tv_notice_open_on_tv">Open on TV</string>
+    <string name="touch_tv_notice_open_console">Handle in web console</string>
+    <string name="touch_tv_launch_qr">QR code on TV</string>
     <string name="touch_phone_details_play_on_tv">Play on TV</string>
     <string name="touch_phone_details_play_on_tv_episode">Watch %1$s on TV</string>
     <!-- iPhone 常驻条长按的系统菜单 (TouchPhoneAccessoryMenu) -->

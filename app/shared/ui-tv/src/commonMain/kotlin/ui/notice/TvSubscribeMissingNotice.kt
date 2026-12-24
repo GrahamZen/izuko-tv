@@ -125,6 +125,7 @@ internal object TvSubscribeMissingNotice : TvNoticeKind {
         return TvNoticeAction(
             getStringOffMain(if (several) Lang.tv_notice_subscribe_missing_details_first else Lang.tv_notice_subscribe_missing_details),
             TvNoticeDestination.Page { it.navigateSubjectDetails(subjectId, SubjectDetailPlaceholder(subjectId, name = title)) },
+            paired = TvNoticePairedAction.Details(subjectId),
         )
     }
 

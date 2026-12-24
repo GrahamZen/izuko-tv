@@ -49,7 +49,7 @@ import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
-import me.him188.ani.app.ui.foundation.navigation.BackHandler
+import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
@@ -73,18 +73,18 @@ import kotlin.time.Duration.Companion.milliseconds
  * 返回先在网页里后退, 退到头才离开这一页。网页视图的平台差异 (文件选择、下载、外链) 见 [TvWebConsoleView]。没连电视时只写一句怎么连。
  */
 @Composable
-fun TouchPhoneWebConsolePage(navigator: AniNavigator, modifier: Modifier = Modifier) {
+fun TouchPhoneWebConsolePage(navigator: AniNavigator, modifier: Modifier = Modifier, page: String? = null) {
     // 配色同「电视」面板与「我的」页 (浅色下是海报墙那套灰阶); 网页照这一层的颜色画 (见 webConsoleUrl)
-    TvDetailsTheme { TouchPhoneWebConsoleContent(navigator, modifier) }
+    TvDetailsTheme { TouchPhoneWebConsoleContent(navigator, modifier, page) }
 }
 
 @Composable
-private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modifier) {
+private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modifier, page: String?) {
     val link = remember { GlobalKoin.get<TvRemoteLink>() }
     val target by link.target.collectAsState()
     val controller = remember { TvWebConsoleController() }
     val close = { navigator.popBackStack() }
-    BackHandler(enabled = controller.canGoBack) { controller.goBack() }
+    BackHandlerWithGesture(enabled = controller.canGoBack) { controller.goBack() }
     // 网页里的后退记录 (单页应用自己压的) 没有回调可接, 隔一会儿问一次
     LaunchedEffect(controller) {
         while (true) {
@@ -145,7 +145,7 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
                 )
             } else {
                 // 换了电视 (或电视换了 IP 被找回来) 就按新地址重开
-                val url = webConsoleUrl(root, palette)
+                val url = webConsoleUrl(root, palette, page)
                 key(url) {
                     TvWebConsoleView(url, controller, Modifier.fillMaxSize())
                 }
@@ -160,9 +160,11 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
 /**
  * 内嵌打开的地址: 控制台首页加 `embed=app` (网页据此不画自己的标题行等) 与这一页的配色 [palette] (见 [rememberWebConsolePalette]),
  * 网页那边见 ui-tv 的 RemoteEmbed。配色变了 (切了深浅色、换了主题色) 地址跟着变, 网页按新的重开。
+ * [page] = 打开就停在网页的哪一页 (如 `settings/maintain`)。
  */
-internal fun webConsoleUrl(root: String, palette: WebConsolePalette): String =
-    root + "?embed=app&scheme=" + (if (palette.dark) "dark" else "light") + "&palette=" + palette.entries.joinToString(",") { (name, color) -> name + ":" + color.toHex() }
+internal fun webConsoleUrl(root: String, palette: WebConsolePalette, page: String? = null): String =
+    root + "?embed=app&scheme=" + (if (palette.dark) "dark" else "light") + "&palette=" + palette.entries.joinToString(",") { (name, color) -> name + ":" + color.toHex() } +
+            page?.let { "#$it" }.orEmpty()
 
 /** 网页用的配色: 深浅 [dark] 与一组 (网页里的颜色变量名, 颜色), 变量名同网页 STYLE 里那组 (不带 `--`); 页面底 [background] 同网页的 bg。 */
 @Immutable

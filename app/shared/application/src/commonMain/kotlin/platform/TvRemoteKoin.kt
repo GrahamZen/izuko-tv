@@ -12,6 +12,7 @@ package me.him188.ani.app.platform
 import kotlinx.coroutines.CoroutineScope
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.tvremote.TvRemoteNearby
+import me.him188.ani.app.domain.tvremote.TvRemoteNotices
 import me.him188.ani.app.domain.tvremote.TvRemoteSync
 import me.him188.ani.app.domain.tvremote.pairingAccountOf
 import me.him188.ani.utils.io.resolve
@@ -45,4 +46,6 @@ internal fun Module.tvRemote(getContext: () -> Context, coroutineScope: Coroutin
             scope = coroutineScope,
         )
     }
+    // 连着的电视上的通知 (见 notices.md「配对的手机与平板」): 顶上「电视」按钮的数字、面板里的列表、横幅
+    single<TvRemoteNotices> { TvRemoteNotices(link = get(), sync = get(), scope = coroutineScope) }
 }

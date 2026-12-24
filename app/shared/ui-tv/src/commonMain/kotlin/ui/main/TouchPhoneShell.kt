@@ -128,7 +128,7 @@ import org.jetbrains.compose.resources.stringResource
  * - 首页顶上: 左边标题, 右边新番时间表与通知一组、再右边头像; 探索页的轮播从屏顶铺下来, 顶栏压在图上、底色透明, 轮播滚出去时变成页底色实色
  *   (见 [TouchPhoneHeaderScrim]); 追番顶上: 左边标题, 右边头像, 列表滚进它与分类签底下时垫一层渐隐的模糊; 订阅顶上同追番 (没有分类签)
  *   (两页都见 [LocalTouchPhoneCollectionScroll]); 下载标签是下载页本身 (它自己的顶栏); 搜索标签是搜索页本身 (见 LocalTouchPhoneSearchTab);
- * - 头像点开账户面板 (账号、播放记录、电视、Web 控制台、一起看、设置, 见 TouchPhoneAccountPanel);
+ * - 头像点开账户面板 (账号、播放记录、一起看、设置, 见 TouchPhoneAccountPanel), 它左边的「电视」点开「电视」面板 (见 TouchTvButton.kt);
  * - 动作面板 (见 TouchPhoneActionPanel) 从 Compose 画的常驻条按住打开; 系统画底栏时 (iPhone iOS 26 起) 常驻条按住是系统菜单, 网络与后台任务在头像面板的「网络」;
  *   刷新、换一批、海报墙大小各页自己有入口, 退出交给系统。
  *
@@ -225,7 +225,7 @@ fun Modifier.touchPhoneTabRowScroll(startBleed: Dp, follow: TouchPhoneTabRowFoll
 }
 
 /** 首页、追番顶上那一行在系统区域以下的高 (上下各 6 + 44)。 */
-private val TOUCH_PHONE_HOME_HEADER_HEIGHT: Dp = 56.dp
+internal val TOUCH_PHONE_HOME_HEADER_HEIGHT: Dp = 56.dp
 
 /** 首页顶栏连同顶上系统区域 ([touchPhoneTopInset]) 的高: 探索页的轮播按它算顶栏什么时候变实色。 */
 @Composable
@@ -422,7 +422,7 @@ internal fun TouchPhoneMainScreen(
 }
 
 /**
- * 一个标签顶上那一行 (首页、追番、订阅、下载共用, 几页同一高度、同一位置): 左边大标题 [title], 右边 [buttons] 加头像 (账户面板).
+ * 一个标签顶上那一行 (首页、追番、订阅、下载共用, 几页同一高度、同一位置): 左边大标题 [title], 右边 [buttons]、「电视」([TouchPhoneTvButton]) 与头像 (账户面板).
  * 这一行的按钮交给系统画时 (iPhone iOS 26 起, 见 TouchPhoneNativeTopBarHost) 只留标题与同样高的位置.
  * [blur] 垫在这一行后面: 往下滚后的那层渐隐模糊 (见 [TouchPhoneHeaderEdgeBlur]).
  */
@@ -450,6 +450,7 @@ private fun TouchPhoneTabHeader(
                 Spacer(Modifier.height(TOUCH_PHONE_HEADER_ITEM))
             } else {
                 buttons()
+                TouchPhoneTvButton()
                 TouchPhoneAvatarButton(selfInfo, onClick = { TouchPhoneAccount.open = true })
             }
         }

@@ -258,15 +258,16 @@ private fun TouchPhoneNoticeSegments(
 /**
  * 列表里的一行: 左边没读过的点、类别方块 (白色图标压在 [TvNoticeColumnItem.tint] 上; 说的是哪一部作品的画封面), 标题 (没读过的加粗) 与时间、›,
  * 主色的签 (状态, 如「处理中」) 一排, 摘要至多两行; 不是最后一行时底下一条细线 (从字那一栏起). [onMarkRead] 非 null 时左滑露出「标为已读」,
- * 松手过一半停在露出来的位置, 不然弹回去; 露着时点这一行先收回去.
+ * 松手过一半停在露出来的位置, 不然弹回去; 露着时点这一行先收回去. [background] 是它所在那一组的底色.
  */
 @Composable
-private fun TouchPhoneNoticeRow(
+internal fun TouchPhoneNoticeRow(
     item: TvNoticeColumnItem,
     now: Long,
     divider: Boolean,
     onClick: () -> Unit,
     onMarkRead: (() -> Unit)?,
+    background: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -299,7 +300,7 @@ private fun TouchPhoneNoticeRow(
             Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .background(scheme.surfaceContainerLow)
+                .background(background)
                 .then(
                     if (onMarkRead == null) {
                         Modifier

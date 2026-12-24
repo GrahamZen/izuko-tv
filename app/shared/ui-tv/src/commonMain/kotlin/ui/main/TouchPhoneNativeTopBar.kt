@@ -16,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,9 +51,9 @@ private val logger = logger("TouchPhoneNativeTopBar")
  * 页面顶上那一行按钮交给平台画 (iPhone 上 iOS 26 起是系统的液态玻璃按钮, 同底栏, 见 [me.him188.ani.app.platform.PlatformPhoneTabBar.setTopButtons]):
  * 有它时 (同 [platformPhoneTabBar] 非 null) 下面几处 Compose 不再画自己的玻璃按钮, 由这里按导航栈最上面是哪一页同步过去:
  *
- * - 首页标签的最上面一页: 右边 新番时间表与通知 (挂没看过的条数) 一组、头像 (账户面板), 同 Compose 的首页顶栏;
- * - 追番标签的最上面一页: 右边 头像 (标题照旧由 Compose 写在左边);
- * - 下载标签的最上面一页: 右边 选择 (进多选) 与头像; 下载页自己画顶栏时 (多选、看着某一部的分集) 没有;
+ * - 首页标签的最上面一页: 右边 新番时间表与通知 (挂没看过的条数) 一组、电视 (电视上没看过的通知带数字, 开着「播放到电视」时亮, 见 TouchTvButton.kt)、头像 (账户面板), 同 Compose 的首页顶栏;
+ * - 追番、订阅标签的最上面一页: 右边 电视与头像 (标题照旧由 Compose 写在左边);
+ * - 下载标签的最上面一页: 右边 选择 (进多选)、电视与头像; 下载页自己画顶栏时 (多选、看着某一部的分集) 没有;
  * - 详情页: 返回 · 播放到电视 (绑定过电视才有, 开着时亮; 点了开电视那一页, 同 [me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDetailsCastButton])
  *   · 更多 (点了直接出系统的菜单, 选了交给详情页做, 见 rememberTouchPhoneDetailsMoreMenu);
  * - 新番时间表: 返回 (标题字照旧由 Compose 写在它右边);
@@ -95,8 +94,6 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
     val known by link.known.collectAsState()
     val target by link.target.collectAsState()
     val fresh = rememberTvNoticesFreshCount()
-    var tvPage by remember { mutableStateOf(false) }
-    if (tvPage) TouchPhoneTvPage(onDismiss = { tvPage = false })
 
     // 返回键长按列出往回的几页 (见 TouchPhoneTopBarMenus.kt)
     // 菜单只在画出返回键的那几种顶栏里现建 (见下面各支), 别的顶栏不为它查番名
@@ -107,6 +104,9 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
     val selfInfo by remember { SelfInfoStateProducer() }.flow.collectAsState(null)
     val avatarUrl = selfInfo?.let { info -> info.selfInfo?.avatarUrl?.takeIf { info.isSessionValid != false && it.isNotBlank() } }
     val account = PhoneTopButton(TOP_ACCOUNT, "person.crop.circle", imageUrl = avatarUrl)
+    // 头像左边的「电视」(同 Compose 画的 TouchPhoneTvButton)
+    val casting = target?.enabled == true
+    val tv = PhoneTopButton(TOP_TV, if (casting) "tv.fill" else "tv", badge = rememberTvRemoteNoticeCount(), active = casting)
     var usesRegistry = false
     val buttons = when {
         // 冷启动的开屏盖着时先不出来 (这一行在 Compose 上面, 开屏盖不住, 见 TouchPhoneLaunchCover)
@@ -116,25 +116,25 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
             right = listOf(
                 PhoneTopButton(TOP_SCHEDULE, "calendar", group = 1),
                 PhoneTopButton(TOP_NOTICES, "bell", badge = fresh, group = 1),
+                tv,
                 account,
             ),
         )
 
-        // 追番、订阅标签: 只有头像 (全部订阅的入口在订阅动态里)
+        // 追番、订阅标签: 只有电视与头像 (全部订阅的入口在订阅动态里)
         top is NavRoutes.Main && (TouchPhoneTabStacks.current == TouchPhoneTab.Collection || TouchPhoneTabStacks.current == TouchPhoneTab.Subscriptions) -> PhoneTopButtons(
             left = emptyList(),
-            right = listOf(account),
+            right = listOf(tv, account),
         )
 
-        // 下载标签: 选择 (进多选) 与头像; 下载页自己画顶栏时 (多选、看着某一部的分集) 照它登记的画 (最下面那一支)
+        // 下载标签: 选择 (进多选)、电视与头像; 下载页自己画顶栏时 (多选、看着某一部的分集) 照它登记的画 (最下面那一支)
         top is NavRoutes.Main && TouchPhoneTabStacks.current == TouchPhoneTab.Downloads && !TouchPhoneDownloadsTab.ownTopBar ->
             PhoneTopButtons(
                 left = emptyList(),
-                right = listOf(downloadSelectionButton(TouchPhoneDownloadsTab.enterSelection != null), account),
+                right = listOf(downloadSelectionButton(TouchPhoneDownloadsTab.enterSelection != null), tv, account),
             )
 
         top is NavRoutes.SubjectDetail -> {
-            val casting = target?.enabled == true
             PhoneTopButtons(
                 left = listOf(back()),
                 right = listOfNotNull(
@@ -156,7 +156,7 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
 
         // 整屏的页 (播放页、授权、首次引导、Web 控制台) 顶上没有这一行
         top == null || top is NavRoutes.EpisodeDetail || top is NavRoutes.OAuthAuthorize ||
-            top == NavRoutes.TvOnboarding || top == NavRoutes.TvWebConsole -> PhoneTopButtons.Empty
+            top == NavRoutes.TvOnboarding || top is NavRoutes.TvWebConsole -> PhoneTopButtons.Empty
 
         // 别的页 (上游的页面、触屏设置、搜索…): 照页面登记的画 (返回或「退出」与右边几颗, 见 TouchTopBarItems); 认不出图标的那颗页面自己画
         else -> {
@@ -211,7 +211,7 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
                         TOP_SCHEDULE -> currentNavigator.navigateSchedule()
                         TOP_ACCOUNT -> TouchPhoneAccount.open = true
                         TOP_SELECT -> TouchPhoneDownloadsTab.enterSelection?.invoke()
-                        TOP_CAST -> tvPage = true
+                        TOP_TV, TOP_CAST -> TouchTvPanel.open()
                     }
                 }
             },
@@ -230,6 +230,7 @@ internal fun touchPhoneNativeTopBar(): Boolean = platformPhoneTabBar != null
 private const val TOP_BACK = "back"
 private const val TOP_NOTICES = "notices"
 private const val TOP_ACCOUNT = "account"
+private const val TOP_TV = "tv"
 private const val TOP_SELECT = "select"
 
 internal fun downloadSelectionButton(enabled: Boolean): PhoneTopButton =
