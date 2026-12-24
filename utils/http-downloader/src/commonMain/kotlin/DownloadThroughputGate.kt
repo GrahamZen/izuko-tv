@@ -16,4 +16,13 @@ package me.him188.ani.utils.httpdownloader
 fun interface DownloadThroughputGate {
     /** 读 [bytes] 个字节之前调用. 不让读时挂起到可以读为止; 可被取消. */
     suspend fun acquire(bytes: Int)
+
+    /**
+     * 同 [acquire], 只是现在完全不让读 (不是限速) 时不等, 当场返回 `false`. 每条连接都很慢的下载用它: 不让读就断开连接,
+     * 等 [acquire] 放行再从断开的地方接着要 (见 [SegmentPartials]).
+     */
+    suspend fun acquireUnlessPaused(bytes: Int): Boolean {
+        acquire(bytes)
+        return true
+    }
 }

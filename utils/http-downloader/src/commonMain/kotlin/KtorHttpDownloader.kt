@@ -12,6 +12,7 @@ package me.him188.ani.utils.httpdownloader
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.timeout
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
@@ -51,8 +52,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
@@ -109,7 +108,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-/** 所有下载一起最多几段在传的默认值. 至少要容得下一个开满并发的下载 (按连接限速的网盘直链对非会员开到 16 段). */
+/** 所有下载一起最多几段在传的默认值, 不含每条连接都很慢的下载 (见 [SegmentLimits]). */
 const val DEFAULT_MAX_GLOBAL_SEGMENTS = 16
 
 /**
@@ -129,12 +128,12 @@ open class KtorHttpDownloader(
     /** 位置 ([DownloadState.location]) 的根目录; 那个位置现在没接上时为 `null`. 没有位置的任务用 [baseSaveDir] */
     private val locationRoot: (location: String) -> Path? = { null },
     /**
-     * 同时下的几段每路用的 client (`lane` 从 0 起, 最多 [maxGlobalSegments] 路, 见 [SegmentClients]);
+     * 同时下的几段每路用的 client (`lane` 从 0 起, 见 [SegmentClients]);
      * `null` 时都用 [client]. [client] 同时发出的请求会被挤进一条 HTTP/2 连接时 (iOS) 给每路一个独立的.
      */
     segmentClient: ((lane: Int) -> ScopedHttpClient)? = null,
-    /** 所有下载一起最多几段在传, 见 [globalSegmentLimit]. */
-    private val maxGlobalSegments: Int = DEFAULT_MAX_GLOBAL_SEGMENTS,
+    /** 所有下载一起最多几段在传; 每条连接都很慢的下载不占这些名额, 另有自己的, 见 [SegmentLimits]. */
+    maxGlobalSegments: Int = DEFAULT_MAX_GLOBAL_SEGMENTS,
     /** 自己调路数的下载至少从几路开始 (提示给的更多就按提示的); 上次调出来的数不受它限制. */
     private val minStartSegments: Int = 1,
 ) : HttpDownloader, RefreshableHttpDownloader {
@@ -242,16 +241,8 @@ open class KtorHttpDownloader(
 
     protected val stateMutex = Mutex()
 
-    /**
-     * 跨所有下载任务的分段并发上限.
-     *
-     * 每个下载各自的 [DownloadOptions.maxConcurrentSegments] 只管自己, 批量缓存一季时任务数一多,
-     * 同时在跑的分段就会线性增长; 而下载线程池是 cached 的 (不能设固定上限, 否则"一个任务等另一个
-     * 任务"时会死锁), 于是阻塞线程数跟着无限涨 —— 内存、调度、系统响应都会再次受影响.
-     * 在这里封顶: 线程池仍可伸缩, 但真正在跑的分段有数.
-     */
-    private val globalSegmentLimit = Semaphore(maxGlobalSegments)
-    private val segmentClients = segmentClient?.let { SegmentClients(List(maxGlobalSegments, it)) }
+    private val segmentLimits = SegmentLimits(maxGlobalSegments, segmentClient)
+    private val partials = SegmentPartials(fileSystem)
 
     /** 各下载主机 (连同起始路数, 见 [downloadSegments]) 上次调出来的路数 (见 [SegmentConcurrency]), 下一次下载从它开始; 只在内存里, 应用重启后重新试 */
     private val learnedConcurrency = MutableStateFlow(persistentMapOf<String, LearnedConcurrency>())
@@ -671,6 +662,8 @@ open class KtorHttpDownloader(
 
         clearSegmentFailure(downloadId)
         creationRejections.update { remove(downloadId) }
+        inFlightBytes.update { remove(downloadId) }
+        partials.forgetAll(rootOfOrNull(removedState.location)?.let { root -> removedState.segments.map { root.resolve(it.relativeTempFilePath) } }.orEmpty())
         deleteDownloadArtifacts(removedState)
         onRemoveDownload(downloadId)
         return true
@@ -1033,7 +1026,7 @@ open class KtorHttpDownloader(
     ): RangeProbe? {
         repeat(RANGE_PROBE_ATTEMPTS) { attempt ->
             try {
-                return if (attempt == 0) probeRangeOnce(url, options, client) else onAnotherConnection { probeRangeOnce(url, options, it) }
+                return if (attempt == 0) probeRangeOnce(url, options, client) else onAnotherConnection(options) { probeRangeOnce(url, options, it) }
             } catch (e: CancellationException) {
                 // 探测超时也是取消异常的一种 (HttpRequestTimeoutException 不是), 只有调用方取消时才往上抛
                 if (!currentCoroutineContext().isActive) throw e
@@ -1056,7 +1049,7 @@ open class KtorHttpDownloader(
         var wait = LATE_PROBE_FIRST_DELAY_MILLIS
         repeat(LATE_PROBE_ATTEMPTS) { attempt ->
             try {
-                val probe = onAnotherConnection { probeRangeOnce(state.url, options, it) }
+                val probe = onAnotherConnection(options) { probeRangeOnce(state.url, options, it) }
                 if (probe == null || !probe.supported) return state
                 val segments = segmentsOf(state.downloadId, state.url, probe)
                 updateState(state.downloadId) { it.copy(segments = segments, totalSegments = segments.size) }
@@ -1077,8 +1070,8 @@ open class KtorHttpDownloader(
     }
 
     /** 换一条连接发: 借一个别的 client (见 [SegmentClients]), 都在用时、没有分开的 client 时用 [client] (超时的那条连接已经关掉了). */
-    private suspend fun <R> onAnotherConnection(block: suspend (ScopedHttpClient) -> R): R {
-        val clients = segmentClients ?: return block(client)
+    private suspend fun <R> onAnotherConnection(options: DownloadOptions, block: suspend (ScopedHttpClient) -> R): R {
+        val clients = segmentLimits.of(options).clients ?: return block(client)
         return clients.useIfFree(otherwise = client, block)
     }
 
@@ -1119,10 +1112,17 @@ open class KtorHttpDownloader(
      * 收到的比这一段该有的短 (响应的 Content-Length, 分段时就是这一段的长度) 抛出、交给重试: 连接中途断开有时读起来就像正常读完,
      * 不查会把半截文件当成下完.
      *
-     * @param onReceived 收到数据就报 (攒够 [PROGRESS_REPORT_BYTES] 报一次, 结束时报剩下的), 进度与速度用
+     * 每条连接都很慢的下载 (见 [keepsPartials]) 从这一段收到一半的地方接着要 (见 [SegmentPartials]), 并且在 [throughputGate] 让停的时候断开连接.
+     * 只停着不读的话每条连接后面还有 1 MB 多的缓冲在收 (Ktor 的响应体 1 MB, 加上系统的接收缓冲), 慢连接要一分多钟才填满:
+     * 几十路一起, 这段时间照样占着网速, 还多占几十 MB 内存, 等于没让路.
+     *
+     * @return 这一段的字节数, 含接着要之前已经收到的
+     * @param onStart 每次发请求之前报从这一段的第几个字节起要 (0 是从头), 这一段的进度从这个数重新算起
+     * @param onRead 每收到一块就报, 调路数用 (见 [SegmentConcurrency]): 一条连接十几 KB/s 时攒够 [PROGRESS_REPORT_BYTES] 要二十多秒,
+     * 比量速度的窗口还长, 攒着报的话量出来忽高忽低
+     * @param onReceived 收到数据就报 (攒够 [PROGRESS_REPORT_BYTES] 报一次, 结束时报剩下的), 进度用
      * @param onContentLength 响应给了长度时报 (整条下的那一段原来不知道多大, 记下来进度才有总大小)
      */
-    @OptIn(ExperimentalAtomicApi::class)
     protected suspend fun downloadSingleSegment(
         segmentInfo: SegmentInfo,
         options: DownloadOptions,
@@ -1133,18 +1133,73 @@ open class KtorHttpDownloader(
         pace: SegmentPace? = null,
         /** 每次等完令牌 (限速、给播放让路) 报等了多久, 调路数时把这段时间排除掉 (见 [SegmentConcurrency]) */
         onGated: (Duration) -> Unit = {},
+        onStart: (from: Long) -> Unit = {},
+        onRead: (bytes: Int) -> Unit = {},
         onReceived: (bytes: Long) -> Unit = {},
+    ): Long {
+        if (!segmentInfo.keepsPartials(options)) {
+            return requestSegment(
+                segmentInfo, options, rateLimiter, root, onContentLength, pace, onGated, onStart, onRead, onReceived,
+                from = 0, partial = null, onPaused = null,
+            )
+        }
+        val file = root.resolve(segmentInfo.relativeTempFilePath)
+        while (true) {
+            // 等在发请求之前: 让停的时候没有连接开着
+            val waitingSince = TimeSource.Monotonic.markNow()
+            throughputGate?.acquire(0)
+            onGated(waitingSince.elapsedNow())
+            var paused = false
+            val size = partials.use(file) { from, partial ->
+                if (from >= segmentInfo.byteSize) return@use from // 正好收完时停下的
+                requestSegment(
+                    segmentInfo, options, rateLimiter, root, onContentLength, pace, onGated, onStart, onRead, onReceived,
+                    from, partial, onPaused = { paused = true },
+                )
+            }
+            if (paused) continue
+            partials.forget(file)
+            return size
+        }
+    }
+
+    /**
+     * 要一段 (从它的第 [from] 个字节起), 接在已经写下的后面写; 返回这一段到现在收到的字节数.
+     *
+     * @param partial 收到多少记在这里, 见 [SegmentPartials]
+     * @param onPaused 给了的话, [throughputGate] 让停时报一声、断开连接返回; 没给时连接留着等放行
+     */
+    @OptIn(ExperimentalAtomicApi::class)
+    private suspend fun requestSegment(
+        segmentInfo: SegmentInfo,
+        options: DownloadOptions,
+        rateLimiter: ByteRateLimiter?,
+        root: Path,
+        onContentLength: suspend (Long) -> Unit,
+        pace: SegmentPace?,
+        onGated: (Duration) -> Unit,
+        onStart: (from: Long) -> Unit,
+        onRead: (bytes: Int) -> Unit,
+        onReceived: (bytes: Long) -> Unit,
+        from: Long,
+        partial: SegmentPartials.Partial?,
+        onPaused: (() -> Unit)?,
     ): Long {
         // If we have a range, add it to the request headers.
         val finalOptions = if (segmentInfo.rangeStart != null && segmentInfo.rangeEnd != null) {
             options.copy(
-                headers = options.headers + ("Range" to "bytes=${segmentInfo.rangeStart}-${segmentInfo.rangeEnd}"),
+                headers = options.headers + ("Range" to "bytes=${segmentInfo.rangeStart + from}-${segmentInfo.rangeEnd}"),
             )
         } else {
             options
         }
         // 被跳到别处的地址直接请求跳到的那里, 见 SegmentRedirects
-        return segmentRedirects.request(segmentInfo.url, finalOptions) { requestUrl, requestOptions -> withSegmentClient { via ->
+        return segmentRedirects.request(segmentInfo.url, finalOptions) { requestUrl, requestOptions -> withSegmentClient(options) { via ->
+        if (partial != null && partial.bytes != from) {
+            // 跳到的地址收了一部分才失败, 接着换原地址再要: 文件里已经不止 from 了
+            throw IOException("Segment index=${segmentInfo.index} got ${partial.bytes} bytes meanwhile, not $from")
+        }
+        onStart(from)
         val requestedAt = TimeSource.Monotonic.markNow()
         httpGet(requestUrl, requestOptions, requestTimeoutMillis = segmentRequestTimeoutMillis(segmentInfo), via) { statement ->
             // 必须使用流式的 execute { }: 无参数的 execute() 会把整个 response body 读进一个
@@ -1153,6 +1208,11 @@ open class KtorHttpDownloader(
             statement.execute { response ->
                 segmentRedirects.learn(segmentInfo.url, requestUrl, response)
                 val segmentPath = root.resolve(segmentInfo.relativeTempFilePath)
+                if (from > 0 && response.status != HttpStatusCode.PartialContent) {
+                    // 回了整个文件, 不能接在后面写: 重试时从头下这一段
+                    partial?.bytes = 0
+                    throw IOException("Segment index=${segmentInfo.index} cannot go on from $from: ${response.status}")
+                }
                 withContext(ioDispatcher) {
                     fileSystem.createDirectories(
                         segmentPath.parent ?: error("Parent dir not found for segmentInfo: $segmentInfo"),
@@ -1163,26 +1223,37 @@ open class KtorHttpDownloader(
                 // fork 这边只保留自己的限速器参数 (见 rateLimiter: 缓存下载会拖垮整机)
                 val channel = response.bodyAsChannel()
                 val expected = response.contentLength()
-                    ?: segmentInfo.rangeEnd?.let { end -> segmentInfo.rangeStart?.let { start -> end - start + 1 } }
-                if (expected != null) onContentLength(expected)
-                val byteSize = copyChannelToFile(channel, segmentPath, rateLimiter, pace, requestedAt, onGated, onReceived)
+                    ?: segmentInfo.rangeEnd?.let { end -> segmentInfo.rangeStart?.let { start -> end - start + 1 - from } }
+                if (expected != null && from == 0L) onContentLength(expected)
+                var paused = false
+                val byteSize = copyChannelToFile(
+                    channel, segmentPath, rateLimiter, pace, requestedAt, onGated, onRead, onReceived,
+                    append = from > 0,
+                    onClosed = { written -> partial?.bytes = from + written },
+                    onPaused = onPaused?.let { report -> { paused = true; report() } },
+                )
+                if (paused) return@execute from + byteSize
                 if (expected != null && byteSize < expected) {
                     throw IOException("Segment index=${segmentInfo.index} cut short: $byteSize of $expected bytes")
                 }
-                byteSize.also {
+                (from + byteSize).also {
                     logger.info { "Segment index=${segmentInfo.index} downloaded, size=$it" }
                 }
             }
         } } }
     }
 
-    private suspend fun <R> withSegmentClient(block: suspend (ScopedHttpClient) -> R): R {
-        val clients = segmentClients ?: return block(client)
+    private suspend fun <R> withSegmentClient(options: DownloadOptions, block: suspend (ScopedHttpClient) -> R): R {
+        val clients = segmentLimits.of(options).clients ?: return block(client)
         return clients.use(block)
     }
 
     /**
      * Reads from [channel] and writes to [filePath], returning the total bytes downloaded.
+     *
+     * @param append 接在 [filePath] 已有内容后面写, 不清空
+     * @param onClosed 文件关掉之后报写了多少字节, 出错、取消时也报
+     * @param onPaused 见 [requestSegment]
      */
     @OptIn(ExperimentalAtomicApi::class)
     private suspend fun copyChannelToFile(
@@ -1192,7 +1263,11 @@ open class KtorHttpDownloader(
         pace: SegmentPace? = null,
         requestedAt: TimeMark = TimeSource.Monotonic.markNow(),
         onGated: (Duration) -> Unit = {},
+        onRead: (bytes: Int) -> Unit = {},
         onReceived: (bytes: Long) -> Unit = {},
+        append: Boolean = false,
+        onClosed: (written: Long) -> Unit = {},
+        onPaused: (() -> Unit)? = null,
     ): Long {
         val totalBytes = AtomicLong(0L)
         var unreported = 0L
@@ -1202,20 +1277,26 @@ open class KtorHttpDownloader(
         val probe = pace?.start(requestedAt)
         var completed = false
         try {
-            openSink(filePath, SYNC_EVERY_BYTES_DOWNLOAD).buffered().use { sink ->
+            openSink(filePath, SYNC_EVERY_BYTES_DOWNLOAD, append).buffered().use { sink ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 withContext(ioDispatcher) {
                     while (true) {
                         // 先取令牌再读: 限速点放在读之前, 网络那头自然被 TCP 窗口顶住,
                         // 不会先把数据吞进内存再丢弃
                         val gateMark = TimeSource.Monotonic.markNow()
-                        throughputGate?.acquire(buffer.size)
+                        if (onPaused == null) {
+                            throughputGate?.acquire(buffer.size)
+                        } else if (throughputGate?.acquireUnlessPaused(buffer.size) == false) {
+                            onPaused()
+                            break
+                        }
                         rateLimiter?.acquire(buffer.size)
                         val waited = gateMark.elapsedNow()
                         gated += waited
                         if (waited > Duration.ZERO) onGated(waited)
                         val bytesRead = channel.readAvailable(buffer, 0, buffer.size)
                         if (bytesRead == -1) break
+                        onRead(bytesRead)
                         sink.write(buffer, startIndex = 0, endIndex = bytesRead)
                         val total = totalBytes.addAndFetch(bytesRead.toLong())
                         if (pace != null && probe != null) {
@@ -1237,6 +1318,7 @@ open class KtorHttpDownloader(
             }
             completed = true
         } finally {
+            onClosed(totalBytes.load())
             if (pace != null && probe != null) pace.finish(probe, completed)
         }
         if (unreported > 0) onReceived(unreported)
@@ -1271,12 +1353,14 @@ open class KtorHttpDownloader(
         // 限了速、或者只剩一段要下 (探不出总长时整个文件就是一段) 不调: 路数说明不了速度, 也不该记下来
         val learnedKey = runCatching { Url(snapshot.url).host }.getOrDefault("") + "#" + requestOptions.maxConcurrentSegments
         val pending = snapshot.segments.count { !it.isDownloaded }
+        val limit = segmentLimits.of(requestOptions)
         val concurrency = if (requestOptions.adaptiveConcurrency && requestOptions.maxBytesPerSecond == null && pending > 1) {
             val learned = learnedConcurrency.value[learnedKey]
             SegmentConcurrency(
                 learned?.connections ?: maxOf(requestOptions.maxConcurrentSegments, minStartSegments),
-                max = maxGlobalSegments,
+                max = limit.max,
                 rampUp = learned == null || learned.ramping,
+                slowConnections = requestOptions.hasSlowConnections,
             )
         } else {
             null
@@ -1286,7 +1370,7 @@ open class KtorHttpDownloader(
             "Downloading ${snapshot.segments.size} segments for $downloadId with concurrency=$initialConcurrency" +
                     "${if (concurrency != null) " (adjusted as it goes)" else ""}, maxBytesPerSecond=${options.maxBytesPerSecond}"
         }
-        val slots = SegmentSlots(initialConcurrency, max = maxOf(initialConcurrency, maxGlobalSegments))
+        val slots = SegmentSlots(initialConcurrency, max = maxOf(initialConcurrency, limit.max))
         // 整个下载共用一个: 限的是本次下载的总吞吐, 而不是每条分段各自的
         val rateLimiter = options.maxBytesPerSecond?.let { ByteRateLimiter(it) { clock.now().toEpochMilliseconds() } }
         val pace = SegmentPace()
@@ -1312,12 +1396,23 @@ open class KtorHttpDownloader(
                     }
                 }
             }
+            // 上次停下时各段收到一半的 (见 SegmentPartials) 先算进进度; 停着的时候它们也留在进度里
+            val pendingFiles = snapshot.segments.filter { !it.isDownloaded }.associateWith { root.resolve(it.relativeTempFilePath) }
+            val kept = pendingFiles.filterKeys { it.keepsPartials(requestOptions) }.entries.associate { (seg, file) -> seg.index to partials.bytesOf(file) }
+            if (kept.isNotEmpty()) {
+                inFlightBytes.update { put(downloadId, kept.values.sum()) }
+            } else if (pendingFiles.values.any { partials.bytesOf(it) > 0 }) {
+                // 上次按慢连接下、留了一半, 这次不是了 (账号档位变了): 从头下
+                inFlightBytes.update { remove(downloadId) }
+                partials.forgetAll(pendingFiles.values)
+            }
             val segmentJobs = snapshot.segments.mapNotNull { seg ->
                 if (seg.isDownloaded) return@mapNotNull null
                 slots.acquire()
                 launch(ioDispatcher, start = CoroutineStart.ATOMIC) {
-                    // 这一段这次尝试已经收到多少 (记进 inFlightBytes 的那部分): 失败重来、下完或取消时从在途里扣掉
-                    var received = 0L
+                    // 这一段已经收到多少 (记进 inFlightBytes 的那部分): 下完时从在途里扣掉; 失败、取消时要从头下的也扣掉
+                    val keepsPartial = seg.index in kept
+                    var received = kept[seg.index] ?: 0L
                     try {
                         val segmentStartedAt = clock.now()
                         // Retry with exponential backoff if download fails
@@ -1325,28 +1420,30 @@ open class KtorHttpDownloader(
                             maxRetries = options.maxRetriesPerSegment,
                             baseDelayMillis = options.baseRetryDelayMillis,
                             onFailure = { attempt, error ->
-                                addInFlightBytes(downloadId, -received)
-                                received = 0L
+                                if (!keepsPartial) {
+                                    addInFlightBytes(downloadId, -received)
+                                    received = 0L
+                                }
                                 concurrency?.failed()
                                 recordSegmentFailure(downloadId, seg.index, attempt, options.maxRetriesPerSegment, error)
                             },
                         ) {
-                            // 全局上限 (见 globalSegmentLimit) 只圈住真正在传输的那一刻.
+                            // 全局上限 (见 SegmentLimits) 只圈住真正在传输的那一刻.
                             // 圈住整个 withRetry 是错的: 退避 delay 也在里面, 而默认 100 次
                             // 重试、单次封顶 30 秒, 一条彻底失效的分段能占着名额四十多分钟 ——
                             // 六条这样的分段 (名额总数) 就让全应用的缓存下载一起停摆.
-                            sources.attempt(seg) { segment, segmentOptions -> globalSegmentLimit.withPermit {
+                            sources.attempt(seg) { segment, segmentOptions -> limit.withPermit {
                                 downloadSegmentAvoidingCrawl(
                                     segment, segmentOptions, rateLimiter, root, pace,
                                     onContentLength = { length -> if (seg.byteSize < 0) setSegmentSize(downloadId, seg.index, length) },
-                                    onRestart = {
-                                        addInFlightBytes(downloadId, -received)
-                                        received = 0L
-                                    },
                                     onGated = { concurrency?.gated(it) },
+                                    onStart = { from ->
+                                        addInFlightBytes(downloadId, from - received)
+                                        received = from
+                                    },
+                                    onRead = { concurrency?.record(it.toLong()) },
                                 ) { bytes ->
                                     received += bytes
-                                    concurrency?.record(bytes)
                                     addInFlightBytes(downloadId, bytes)
                                 }
                             } }
@@ -1355,7 +1452,7 @@ open class KtorHttpDownloader(
                         received = 0L
                         markSegmentDownloaded(downloadId, seg.index, newSize, (clock.now() - segmentStartedAt).inWholeMilliseconds)
                     } finally {
-                        if (received != 0L) addInFlightBytes(downloadId, -received) // 取消或彻底失败
+                        if (received != 0L && !keepsPartial) addInFlightBytes(downloadId, -received) // 取消或彻底失败
                         slots.release()
                     }
                 }
@@ -1374,7 +1471,6 @@ open class KtorHttpDownloader(
 
     /**
      * 下一段; 连接被压慢了 (见 [SegmentPace]) 就当场换个连接重下这一段, 不算失败、不退避, 最多 [SegmentPace.MAX_CRAWL_RETRIES] 次, 之后由它下完.
-     * @param onRestart 重下之前调, 扣掉这一次已经报过的进度
      */
     private suspend fun downloadSegmentAvoidingCrawl(
         segment: SegmentInfo,
@@ -1383,19 +1479,19 @@ open class KtorHttpDownloader(
         root: Path,
         pace: SegmentPace,
         onContentLength: suspend (Long) -> Unit,
-        onRestart: () -> Unit,
         onGated: (Duration) -> Unit,
+        onStart: (from: Long) -> Unit,
+        onRead: (bytes: Int) -> Unit,
         onReceived: (bytes: Long) -> Unit,
     ): Long {
         repeat(SegmentPace.MAX_CRAWL_RETRIES) { retry ->
             try {
-                return downloadSingleSegment(segment, options, rateLimiter, root, onContentLength, pace, onGated, onReceived)
+                return downloadSingleSegment(segment, options, rateLimiter, root, onContentLength, pace, onGated, onStart, onRead, onReceived)
             } catch (e: SegmentConnectionCrawlingException) {
                 logger.info { "Segment index=${segment.index}: ${e.message}, downloading it again (${retry + 1})" }
-                onRestart()
             }
         }
-        return downloadSingleSegment(segment, options, rateLimiter, root, onContentLength, pace = null, onGated, onReceived)
+        return downloadSingleSegment(segment, options, rateLimiter, root, onContentLength, pace = null, onGated, onStart, onRead, onReceived)
     }
 
     /** 不知道多大的那一段 (整条下) 从响应里知道了长度: 记下来, 进度才有总大小 */
@@ -1469,8 +1565,9 @@ open class KtorHttpDownloader(
     /**
      * 带周期 fsync 的输出 (平台不支持则退回普通 sink), 理由见 [openPeriodicSyncSink].
      */
-    private fun openSink(path: Path, syncEveryBytes: Long): RawSink =
-        openPeriodicSyncSink(path.inSystem.absolutePath, syncEveryBytes) ?: fileSystem.sink(path)
+    private fun openSink(path: Path, syncEveryBytes: Long, append: Boolean = false): RawSink =
+        openPeriodicSyncSink(path.inSystem.absolutePath, syncEveryBytes, append) ?: fileSystem.sink(path, append)
+
     protected suspend fun concatenateSegments(
         st: DownloadState,
         finalOutput: Path,

@@ -16,12 +16,12 @@ import me.him188.ani.utils.io.WriteBackCounter
 import java.io.File
 import java.io.FileOutputStream
 
-actual fun openPeriodicSyncSink(absolutePath: String, syncEveryBytes: Long): RawSink? =
-    PeriodicSyncFileSink(File(absolutePath), syncEveryBytes)
+actual fun openPeriodicSyncSink(absolutePath: String, syncEveryBytes: Long, append: Boolean): RawSink? =
+    PeriodicSyncFileSink(File(absolutePath), syncEveryBytes, append)
 
 /** 见 [openPeriodicSyncSink]. 关闭时再 fsync 一次, 保证落盘 (调用方随后会按文件大小校验). */
-private class PeriodicSyncFileSink(file: File, syncEveryBytes: Long) : RawSink {
-    private val stream = FileOutputStream(file)
+private class PeriodicSyncFileSink(file: File, syncEveryBytes: Long, append: Boolean) : RawSink {
+    private val stream = FileOutputStream(file, append)
     private val transferBuffer = ByteArray(64 * 1024)
     private val writeBack = WriteBackCounter(syncEveryBytes)
 

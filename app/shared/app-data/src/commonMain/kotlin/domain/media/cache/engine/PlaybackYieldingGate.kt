@@ -58,22 +58,19 @@ class PlaybackYieldingGate(
     private var windowBytes = 0L
 
     override suspend fun acquire(bytes: Int) {
-        while (true) {
-            when (mutex.withLock { advance(currentPlayback()) }) {
-                Mode.FREE -> {
-                    mutex.withLock { recordFree(bytes) }
-                    return
-                }
-
-                Mode.THROTTLED -> {
-                    mutex.withLock { limiter }?.acquire(bytes)
-                    return
-                }
-
-                // 等到不再需要停为止 (播放结束、或缓冲回来了), 再重新判断. 报不出缓冲时没有新值来, 所以隔一会儿自己再看一次
-                Mode.PAUSED -> withTimeoutOrNull(RECHECK_MILLIS) { playback.first { mutex.withLock { advance(it) } != Mode.PAUSED } }
-            }
+        while (!acquireUnlessPaused(bytes)) {
+            // 等到不再需要停为止 (播放结束、或缓冲回来了), 再重新判断. 报不出缓冲时没有新值来, 所以隔一会儿自己再看一次
+            withTimeoutOrNull(RECHECK_MILLIS) { playback.first { mutex.withLock { advance(it) } != Mode.PAUSED } }
         }
+    }
+
+    override suspend fun acquireUnlessPaused(bytes: Int): Boolean {
+        when (mutex.withLock { advance(currentPlayback()) }) {
+            Mode.FREE -> mutex.withLock { recordFree(bytes) }
+            Mode.THROTTLED -> mutex.withLock { limiter }?.acquire(bytes)
+            Mode.PAUSED -> return false
+        }
+        return true
     }
 
     /** 按 [playback] 更新 [mode] (带进退余量), 进入限速时按当时的速度建限速器. */

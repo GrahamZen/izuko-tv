@@ -14,12 +14,12 @@ import me.him188.ani.utils.io.WriteBackCounter
 
 /**
  * 打开一个每写满 [syncEveryBytes] 字节就 fsync 一次的文件 sink; 平台不支持则返回 null (调用方回落
- * 到普通 sink). 为什么要边写边落盘见 [WriteBackCounter].
+ * 到普通 sink). [append] 时接在文件已有内容后面写. 为什么要边写边落盘见 [WriteBackCounter].
  *
  * 曾经试过换 OkHttp 直接落盘 (堆分配 7.6x -> 1.0x), 实测**照样冻** —— GC 从来不是主因; 而自建 client
  * 会绕开 Ktor 的代理/Cookie/UA/重定向, 对代理用户是静默故障. 所以只换写文件这一步, 请求仍走 Ktor.
  */
-expect fun openPeriodicSyncSink(absolutePath: String, syncEveryBytes: Long): RawSink?
+expect fun openPeriodicSyncSink(absolutePath: String, syncEveryBytes: Long, append: Boolean = false): RawSink?
 
 /** 下载分段时的 fsync 间隔, 见 [WriteBackCounter.SYNC_EVERY_BYTES_DOWNLOAD]. */
 const val SYNC_EVERY_BYTES_DOWNLOAD: Long = WriteBackCounter.SYNC_EVERY_BYTES_DOWNLOAD

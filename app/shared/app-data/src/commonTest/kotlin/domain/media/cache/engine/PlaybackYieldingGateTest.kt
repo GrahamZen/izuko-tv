@@ -98,6 +98,17 @@ class PlaybackYieldingGateTest {
     }
 
     @Test
+    fun `a download that hangs up instead of waiting is told right away`() = runTest {
+        val playback = MutableStateFlow<ActivePlayback?>(ahead(5))
+        val gate = PlaybackYieldingGate(playback, testScheduler.timeSource) { playback.value }
+        assertFalse(gate.acquireUnlessPaused(1024))
+        playback.value = ahead(20) // 限速时照样等令牌, 不断开
+        assertTrue(gate.acquireUnlessPaused(1024))
+        playback.value = ahead(40)
+        assertTrue(gate.acquireUnlessPaused(1024))
+    }
+
+    @Test
     fun `paused downloads wait until the buffer recovers`() = runTest {
         val playback = MutableStateFlow<ActivePlayback?>(ahead(5))
         val gate = PlaybackYieldingGate(playback) { playback.value }

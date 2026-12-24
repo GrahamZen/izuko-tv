@@ -25,8 +25,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 expect fun createCacheDownloadDispatcher(): CoroutineDispatcher
 
 /**
- * 所有缓存下载一起最多几段在传 (见 KtorHttpDownloader 的 maxGlobalSegments). 只是上限: 按连接限速的网盘直链在它以内照实际速度加减,
- * 别的来源开得少, 到不了.
+ * 所有缓存下载一起最多几段在传 (见 KtorHttpDownloader 的 maxGlobalSegments). 只是上限: 网盘会员的直链在它以内照实际速度加减,
+ * 别的来源开得少, 到不了. 网盘非会员每条连接都很慢, 另有自己的名额 (见 `SegmentLimits`), 各平台一样.
  */
 expect val cacheMaxGlobalSegments: Int
 
