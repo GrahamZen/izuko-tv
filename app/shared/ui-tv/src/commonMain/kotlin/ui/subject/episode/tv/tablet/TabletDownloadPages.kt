@@ -73,7 +73,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.media.download.DownloadEpisodeOption
 import me.him188.ani.app.domain.media.fetch.restart
@@ -84,6 +83,7 @@ import me.him188.ani.app.domain.mediasource.clouddrive.cloudDriveLoginRequired
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.download.subject.DownloadEpisodePickerState
+import me.him188.ani.app.ui.download.subject.TvDownloadEpisodeStep
 import me.him188.ani.app.ui.download.subject.TvDownloadMediaPickerArgs
 import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
@@ -118,9 +118,11 @@ import me.him188.ani.app.ui.lang.tv_source_settings
 import me.him188.ani.app.ui.media.rememberMediaDetailsStrings
 import me.him188.ani.app.ui.media.renderSubtitleLanguage
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
+import me.him188.ani.app.ui.mediaselect.manual.ManualBrowseState
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDriveLoginDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceKeywordsDialog
+import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceType
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceTypesFlow
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaFetchRequest
@@ -139,16 +141,79 @@ import org.jetbrains.compose.resources.stringResource
  * 由会话进入选集 ([TabletDownloadEpisodePage], 画在这个窗口里盖在上面, 见 [TvDownloadMediaPickerArgs.episodeStep]). 长按: 打开它在数据源上的链接.
  * 没有完整搜索 (下载的查询本来就查完)、没有「正在播放」.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
     val selector = args.selectorState
     val presentation by selector.presentationFlow.collectAsStateWithLifecycle()
     val results by args.sourceResults.collectAsStateWithLifecycle(MediaSourceResultListPresentation.Empty)
     val request by args.fetchSession.latestRequest.collectAsStateWithLifecycle(null)
-    val sources = results.list
+    val sourceTypes by remember { tvSourceTypesFlow() }.collectAsStateWithLifecycle(emptyMap())
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
+    TabletDownloadSourceContent(
+        TabletDownloadSourceModel(
+            candidates = presentation.filteredCandidates,
+            results = results,
+            sourceTypes = sourceTypes,
+            request = request,
+            title = { stringResource(Lang.tablet_download_title, it) },
+            onPick = args.onSelect,
+            onRefresh = { args.fetchSession.restartSources(includeDisabled = false) },
+            onKeywords = { args.fetchSession.setFetchRequest(it) },
+            onRetrySource = { args.fetchSession.restart(it) },
+            onCaptcha = { scope.launch { selector.resolveCaptcha(it) } },
+            onOpenSettings = {
+                args.onDismiss()
+                navigator.navigateSettings(SettingsTab.MEDIA_SOURCE)
+            },
+            manualBrowse = args.manualBrowse,
+            episodeStep = args.episodeStep,
+            onDismiss = args.onDismiss,
+        ),
+        driveLogin = { driveId, onLoggedIn, onDismiss -> TvDriveLoginDialog(driveId, onLoggedIn, onDismiss) },
+    )
+}
+
+/**
+ * 下载挑资源那一页的数据与操作: 本机照这台设备的选源器给 ([TabletDownloadSourcePage]), 投屏时照电视给 (见 TvRemoteDownloadsPage);
+ * 界面是同一个 ([TabletDownloadSourceContent]).
+ */
+internal class TabletDownloadSourceModel(
+    /** 候选, 含被排除的 */
+    val candidates: List<MaybeExcludedMedia>,
+    val results: MediaSourceResultListPresentation,
+    /** 各数据源 (按实例 id) 是什么类型, 见 TabletSourcePanelModel 的同名项 */
+    val sourceTypes: Map<String, TvSourceType>,
+    /** 此刻的查询条件; 还没读到时 null */
+    val request: MediaFetchRequest?,
+    /** 标题, 参数是第几话 */
+    val title: @Composable (sort: String) -> String,
+    val onPick: (Media) -> Unit,
+    val onRefresh: () -> Unit,
+    /** 改了搜索名的查询条件 */
+    val onKeywords: (MediaFetchRequest) -> Unit,
+    /** 重试 / 接着查一个数据源 (实例 id) */
+    val onRetrySource: (String) -> Unit,
+    /** 去验证一个数据源 (实例 id) */
+    val onCaptcha: (String) -> Unit,
+    val onOpenSettings: () -> Unit,
+    /** null = 不放「手动查找」 */
+    val manualBrowse: ManualBrowseState?,
+    /** 见 [TvDownloadMediaPickerArgs.episodeStep] */
+    val episodeStep: TvDownloadEpisodeStep?,
+    val onDismiss: () -> Unit,
+)
+
+/** [TabletDownloadSourcePage] 的界面, 数据与操作见 [TabletDownloadSourceModel]; [driveLogin] 画登录一个网盘的弹窗. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TabletDownloadSourceContent(
+    model: TabletDownloadSourceModel,
+    driveLogin: @Composable (driveId: String, onLoggedIn: () -> Unit, onDismiss: () -> Unit) -> Unit,
+) {
+    val results = model.results
+    val request = model.request
+    val sources = results.list
 
     var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) }
     // 「类型」一排选中的那一类 (同播放页的数据源面板); 打开时停在「全部」
@@ -160,11 +225,11 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
     var webDetailed by rememberSaveable { mutableStateOf(false) }
     val collapsed = remember { mutableStateMapOf<TabletSourceSection, Boolean>() }
     var editingKeywords by remember { mutableStateOf<MediaFetchRequest?>(null) }
-    var driveLogin by remember { mutableStateOf<String?>(null) }
+    var driveLoginId by remember { mutableStateOf<String?>(null) }
     var manualOpen by rememberSaveable { mutableStateOf(false) }
 
     val detailsStrings = rememberMediaDetailsStrings()
-    val all = presentation.filteredCandidates
+    val all = model.candidates
     val excludedCount = all.count { it is MaybeExcludedMedia.Excluded }
     val inScope = if (showExcluded) all else all.filter { it is MaybeExcludedMedia.Included }
     val candidates = inScope
@@ -175,7 +240,7 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
                 (alliance == null || p.alliance == alliance)
         }
         .sortedBy { if (it is MaybeExcludedMedia.Included) 0 else 1 }
-    val sourceTypes by remember { tvSourceTypesFlow() }.collectAsStateWithLifecycle(emptyMap())
+    val sourceTypes = model.sourceTypes
     val chipSources = sources.filter { it.kind != MediaSourceKind.LocalCache && !it.isDisabled }
     val sections = remember(sources, all, sourceTypes) { tabletSourceSections(sources, all, sourceTypes) }
     // 只看着的那个源换了类时, 选中的类型跟过去 (见 tabletFollowedTypeFilter)
@@ -194,7 +259,7 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
         pausedCount > 0 -> stringResource(Lang.tv_source_search_paused, results.finishedSourceCount, results.enabledSourceCount)
         else -> stringResource(Lang.tv_source_searched, results.enabledSourceCount)
     }
-    val title = request?.let { stringResource(Lang.tablet_download_title, it.episodeSort.toString()) }
+    val title = request?.let { model.title(it.episodeSort.toString()) }
         ?: stringResource(Lang.cache_subject_cache)
     val subtitleLine = listOfNotNull(
         request?.let { it.subjectNameCN ?: it.subjectNames.firstOrNull() },
@@ -202,7 +267,7 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
         status,
     ).joinToString(" · ")
 
-    val pick: (MaybeExcludedMedia) -> Unit = { args.onSelect(it.original) }
+    val pick: (MaybeExcludedMedia) -> Unit = { model.onPick(it.original) }
     val itemMenu: TabletSourceItemMenu = { media, expanded, onDismiss -> TabletDownloadItemMenu(media, expanded, onDismiss) }
     val downloadButton: @Composable (MaybeExcludedMedia) -> Unit = { item ->
         IconButton(onClick = { pick(item) }, Modifier.size(40.dp).clip(CircleShape).background(glassContainerColor())) {
@@ -210,30 +275,27 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
         }
     }
     val actions: @Composable () -> Unit = {
-        TabletSourceTextAction(Icons.Rounded.Refresh, stringResource(Lang.tv_source_refresh)) {
-            args.fetchSession.restartSources(includeDisabled = false)
-        }
-        TabletSourceTextAction(Icons.Rounded.Edit, stringResource(Lang.tv_source_keywords)) {
-            scope.launch { editingKeywords = args.fetchSession.latestRequest.first() }
-        }
-        if (args.manualBrowse != null) {
+        TabletSourceTextAction(Icons.Rounded.Refresh, stringResource(Lang.tv_source_refresh), onClick = model.onRefresh)
+        // 查询条件还没到时没有可改的
+        TabletSourceTextAction(Icons.Rounded.Edit, stringResource(Lang.tv_source_keywords)) { editingKeywords = request }
+        if (model.manualBrowse != null) {
             TabletSourceTextAction(Icons.Rounded.Search, stringResource(Lang.tv_source_manual)) { manualOpen = true }
         }
     }
 
     // 选集那一步画在同一个窗口里、盖在选源上面 (见 TvDownloadEpisodeStep): 两步之间不换窗口, 不会露出底下的缓存页;
     // 选源留在底下, 回来时滚动位置与筛选都还在
-    val episodeStep = args.episodeStep
+    val episodeStep = model.episodeStep
     TabletDownloadWindow(
         onDismiss = {
             when {
                 episodeStep != null -> episodeStep.onBack()
                 manualOpen -> manualOpen = false
-                else -> args.onDismiss()
+                else -> model.onDismiss()
             }
         },
     ) {
-        val manual = args.manualBrowse
+        val manual = model.manualBrowse
         Box(Modifier.fillMaxSize().then(if (episodeStep != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             if (manualOpen && manual != null) {
                 // 手动查找: 点的一集经会话自己进入选集, 不经 onSelect
@@ -253,15 +315,10 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
                         TabletDownloadHeader(
                             title,
                             subtitleLine,
-                            onBack = args.onDismiss,
+                            onBack = model.onDismiss,
                             trailing = {
                                 if (wide) actions()
-                                IconButton(
-                                    onClick = {
-                                        args.onDismiss()
-                                        navigator.navigateSettings(SettingsTab.MEDIA_SOURCE)
-                                    },
-                                ) {
+                                IconButton(onClick = model.onOpenSettings) {
                                     Icon(Icons.Rounded.Tune, contentDescription = stringResource(Lang.tv_source_settings))
                                 }
                             },
@@ -297,7 +354,7 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
                                         // 没登录网盘的源: 点它直接弹登录窗 (登录后它重新查), 不切成只看它
                                         val driveId = id?.let { i -> sources.firstOrNull { it.mediaSourceId == i } }
                                             ?.state?.cloudDriveLoginRequired?.driveId
-                                        if (driveId != null) driveLogin = driveId else sourceFilter = if (sourceFilter == id) null else id
+                                        if (driveId != null) driveLoginId = driveId else sourceFilter = if (sourceFilter == id) null else id
                                     },
                                     modifier = Modifier.padding(top = 8.dp),
                                     grouped = true,
@@ -323,9 +380,9 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
                                     TabletSourceStateHint(
                                         filtered,
                                         hasItems = rows.isNotEmpty(),
-                                        onRetry = { args.fetchSession.restart(filtered.instanceId) },
-                                        onCaptcha = { scope.launch { selector.resolveCaptcha(filtered.instanceId) } },
-                                        onLogin = { driveLogin = it },
+                                        onRetry = { model.onRetrySource(filtered.instanceId) },
+                                        onCaptcha = { model.onCaptcha(filtered.instanceId) },
+                                        onLogin = { driveLoginId = it },
                                     )
                                 }
                             } else if (rows.isEmpty()) {
@@ -392,19 +449,18 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
         TvSourceKeywordsDialog(
             request = current,
             default = null,
-            onSubmit = { args.fetchSession.setFetchRequest(it) },
+            onSubmit = model.onKeywords,
             onDismiss = { editingKeywords = null },
         )
     }
-    driveLogin?.let { driveId ->
-        TvDriveLoginDialog(
+    driveLoginId?.let { driveId ->
+        driveLogin(
             driveId,
-            onLoggedIn = {
+            {
                 // 登录一个网盘, 它的网盘源与分享搜索源都能查了
-                sources.filter { it.state.cloudDriveLoginRequired?.driveId == driveId }
-                    .forEach { args.fetchSession.restart(it.instanceId) }
+                sources.filter { it.state.cloudDriveLoginRequired?.driveId == driveId }.forEach { model.onRetrySource(it.instanceId) }
             },
-            onDismiss = { driveLogin = null },
+            { driveLoginId = null },
         )
     }
 }

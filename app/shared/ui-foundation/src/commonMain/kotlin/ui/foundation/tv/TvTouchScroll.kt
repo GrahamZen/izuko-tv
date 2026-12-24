@@ -37,6 +37,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -198,6 +199,12 @@ interface TvTouchDetentOverscroll : OverscrollEffect {
 
     /** 当场停到停靠位上, 不弹 (返回本页时恢复, 如探索页的大图状态); 此刻没有停靠位就不动, 返回 false. */
     fun restOnDetent(): Boolean
+
+    /**
+     * 下拉刷新的用法里挂在列表的 modifier 上 (nestedScroll), 不满一屏也拉得开: 滚不动的列表框架不把拖动交给拉过头 ([applyToScroll] 不会被调),
+     * 在这里接列表没用掉的那截, 拉开、收回、松手都同满一屏的. 只管起点那头.
+     */
+    val shortListPull: NestedScrollConnection
 }
 
 /**
@@ -359,7 +366,7 @@ private class TvTouchOverscrollEffect(
                 val (y, newY) = dragAvailable(delta.y, overscroll.y)
                 overscroll = Offset(newX, newY)
                 val available = Offset(x, y)
-                val unconsumed = available - performScroll(available)
+                val unconsumed = available - fromList { performScroll(available) }
                 overscroll += unconsumed
                 lastFlingUnconsumed = Offset.Zero
                 delta - unconsumed
@@ -367,12 +374,12 @@ private class TvTouchOverscrollEffect(
 
             NestedScrollSource.SideEffect -> {
                 // 惯性不进拉过头: 到头时记下没滚完的量, 甩动停下后由 applyToFling 起弹簧
-                val unconsumed = delta - performScroll(delta)
+                val unconsumed = delta - fromList { performScroll(delta) }
                 lastFlingUnconsumed = unconsumed
                 delta - unconsumed
             }
 
-            else -> performScroll(delta)
+            else -> fromList { performScroll(delta) }
         }
     }
 
@@ -393,6 +400,39 @@ private class TvTouchOverscrollEffect(
                 latchedTrigger = refreshTrigger().coerceAtLeast(0f)
                 overscroll = offsetAlong(overscrollOf(seen, d, dimension))
             }
+        }
+    }
+
+    /** 正在经 [applyToScroll] / [applyToFling] 滚列表: 这时 [shortListPull] 听到的是同一下, 不再接一遍 */
+    private var listScrolling = false
+
+    private inline fun <T> fromList(scroll: () -> T): T {
+        val outer = listScrolling
+        listScrolling = true
+        try {
+            return scroll()
+        } finally {
+            listScrolling = outer
+        }
+    }
+
+    override val shortListPull: NestedScrollConnection = object : NestedScrollConnection {
+        private fun pull(available: Offset): Offset {
+            val delta = offsetAlong(available.along())
+            applyToScroll(delta, NestedScrollSource.UserInput) { if (it.along() < 0f) it else Offset.Zero }
+            return delta
+        }
+
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+            if (!listScrolling && source == NestedScrollSource.UserInput && latchedTrigger > 0f && overscroll.along() > 0f) pull(available) else Offset.Zero
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+            if (!listScrolling && source == NestedScrollSource.UserInput && available.along() > 0f && refreshTrigger() > 0f) pull(available) else Offset.Zero
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if (listScrolling || latchedTrigger <= 0f || overscroll.along() <= 0f) return Velocity.Zero
+            applyToFling(available) { Velocity.Zero }
+            return available
         }
     }
 
@@ -420,7 +460,7 @@ private class TvTouchOverscrollEffect(
             return
         }
         val available = releaseFromOverscroll(velocity)
-        val left = available - performFling(available)
+        val left = available - fromList { performFling(available) }
         val unconsumed = lastFlingUnconsumed.along()
         if (unconsumed == 0f && overscroll == Offset.Zero) return
         // 甩到头冲出去 (不是拉着松手的那截): 不进停靠位, 照橡皮筋

@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1332,6 +1333,8 @@ internal fun TvPlayerProgressRow(
     /** 此刻能不能聚焦: 控制层休眠 (收起淡完、仍留在组合里) 时不能. 读在焦点属性里, 翻转不重组本行. */
     focusable: () -> Boolean,
     modifier: Modifier = Modifier,
+    /** 触屏上点进度条两端的时间 (见 TabletJumpToTimeDialog); null = 点了没反应. */
+    onTimeClick: (() -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
@@ -1352,7 +1355,7 @@ internal fun TvPlayerProgressRow(
         }
         Modifier
             .onPlaced { touchGeometry.row = it }
-            .tvProgressTouchSeek(touchGeometry, progressSliderState, isPlaying, pause, play, onInteraction)
+            .tvProgressTouchSeek(touchGeometry, progressSliderState, isPlaying, pause, play, onInteraction, onTimeClick)
             .padding(vertical = TV_PROGRESS_TOUCH_PAD_V)
     }
     Row(
@@ -2067,13 +2070,23 @@ private fun Modifier.tvProgressTouchSeek(
     pause: () -> Unit,
     play: () -> Unit,
     onInteraction: () -> Unit,
-): Modifier = pointerInput(geometry, state, isPlaying, pause, play, onInteraction) {
+    onTimeClick: (() -> Unit)?,
+): Modifier = pointerInput(geometry, state, isPlaying, pause, play, onInteraction, onTimeClick) {
     val slack = TV_PROGRESS_TOUCH_SLACK_H.toPx()
     awaitEachGesture {
         val down = awaitFirstDown()
         val (left, width) = geometry.span() ?: return@awaitEachGesture
-        // 两端的时间文字不算: 点在时间上跳到片头/片尾太意外
-        if (down.position.x < left - slack || down.position.x > left + width + slack) return@awaitEachGesture
+        // 两端的时间文字不算: 点在时间上跳到片头/片尾太意外. 点一下 (按下没拖开) 交给 onTimeClick
+        if (down.position.x < left - slack || down.position.x > left + width + slack) {
+            if (onTimeClick != null && state.totalDurationMillis > 0L) {
+                waitForUpOrCancellation()?.let {
+                    it.consume()
+                    onInteraction()
+                    onTimeClick()
+                }
+            }
+            return@awaitEachGesture
+        }
         if (state.totalDurationMillis <= 0L) return@awaitEachGesture // 时长未知 (刚起播/直播)
         fun ratioAt(x: Float) = ((x - left) / width).coerceIn(0f, 1f)
 

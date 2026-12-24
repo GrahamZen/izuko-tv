@@ -82,6 +82,7 @@ import me.him188.ani.app.ui.foundation.tv.rememberTvRailWallSelection
 import me.him188.ani.app.ui.foundation.tv.rememberTvScrollActivityReporter
 import me.him188.ani.app.ui.foundation.tv.tvGridNeighborsOf
 import me.him188.ani.app.ui.foundation.tv.tvPlayKeyShortPress
+import me.him188.ani.app.ui.main.TouchPhoneWallRefreshable
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
 import me.him188.ani.app.ui.main.TvWallScaleEntry
 import me.him188.ani.app.ui.search.LoadErrorCard
@@ -618,7 +619,7 @@ internal fun <T, I : Any> TvTabWallPage(
             // 墙不动的 hero 态 (订阅详情) 里点标题、空白处: 同返回
             onHeroDismissTap = { heroBack() },
         )
-        TvTabWallScope(
+        val wall = TvTabWallScope(
             nativeState = nativeState,
             gridFocus = gridFocus,
             wallLayout = wallLayout,
@@ -658,7 +659,9 @@ internal fun <T, I : Any> TvTabWallPage(
                 }
             },
             flipHeroTab = ::flipHeroTab,
-        ).grid()
+        )
+        // 手机上往下拉同「刷新本页」
+        TouchPhoneWallRefreshable(onRefresh = { currentOnRefresh() }, busy = { items.loading }) { wall.grid() }
         TvTabWallEmptyCancel(
             items = items,
             countSaysEmpty = { currentCounts(currentGridTab()) == 0 },

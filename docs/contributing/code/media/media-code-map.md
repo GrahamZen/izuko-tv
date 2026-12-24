@@ -111,13 +111,23 @@
 4. 拉取 XML 并用 `RssParser` 解析
 5. `convertItemToMedia(...)`
 
+## 播放页在播哪一集
+
+路由（`NavRoutes.EpisodeDetail`）只写进播放页时那一集，页面里换集（选集、自动连播、跟着电视）就地换、不导航。返回栈里的每个播放页
+由 `PlayerPageState` 记着自己在播哪一集与用的哪个会话，被别的页盖住再回来时：
+
+- 会话还在（`RetainedPlaybackSessionHolder.episodeOf`）就以它此刻的一集为准：盖住的时候会话可能自己换了集；
+- 又点开了路由写的那一集（比如从下载页点播放）就回到它，会话与 ViewModel 重新取（`reopened`）。压进去的路由与原来的相等，
+  导航当成还是原来那一页，所以每次点开由 `EpisodePageRequests` 记一个编号，页面照编号认出来。
+
 ## 单个剧集的播放时序
 
 1. `EpisodeSession.fetchSelectFlow` 由 `CreateMediaFetchSelectBundleFlowUseCaseImpl` 创建。
 2. 它根据条目信息、条目的全部剧集和当前剧集构建 `MediaFetchRequest`。
 3. 播放页的 `EpisodeFetchSelectPlayState` 持有条目级的 `SubjectMediaFetchSessions`：
    条目级请求相同（`isSameSubjectQuery`）时切集复用同一个 `MediaFetchSession`，只重建选择器，
-   并对失败或被中途取消的数据源重试一次；否则通过 `MediaSourceManager.createFetchFetchSession(...)`
+   并对失败或被中途取消的数据源重试一次，本地缓存源每次都重查（`restartLocalCaches`，会话建好以后才下完的集也能选到）；
+   否则通过 `MediaSourceManager.createFetchFetchSession(...)`
    创建新会话。会话由播放页作用域持续订阅，不随剧集作用域取消。
 4. `MediaSourceMediaFetcher` 并发调用每个启用实例的 `instance.source.fetch(...)`，
    合并进 `cumulativeResults`。

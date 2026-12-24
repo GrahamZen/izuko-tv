@@ -14,7 +14,8 @@
 | `ui-tv/.../ui/main/TouchPhoneDeepLinks.kt` | 从应用外面打开的地方: 认链接 (`parse`)、记着等主页起好再跳 (`TouchPhoneDeepLinkHost`, 挂在触屏外壳的根上) |
 | `application/src/iosMain/.../ios/IosQuickActions.kt` | 桌面图标长按的快捷操作 (跟着播放记录换) 与 Swift 调的 `openIosUrl` |
 | `app/ios/Animeko/iOSApp.swift` | `PhoneQuickActions`: 照 Kotlin 给的字建快捷操作; 场景代理 `QuickActionSceneDelegate`: 接快捷操作 (冷启动与开着时), 转成链接交给 `openIosUrl`; `onOpenURL` 同样交过去 |
-| `ui-tv/.../ui/main/TouchPhonePullRefresh.kt` | 手机上列表页的下拉刷新 (追番页、新番时间表用) |
+| `ui-tv/.../ui/main/TouchPhonePullRefresh.kt` | 手机上新番时间表的下拉刷新 |
+| `ui-tv/.../ui/main/TouchPhoneWallRefresh.kt` | 手机上追番页的下拉刷新: 页面 (`TvTabWallPage`) 说刷什么, 共用的网格 (`TvWallGridPage`) 每个分类各起一份, 手感与转圈用 `TouchListPullRefresh` |
 | `ui-tv/.../ui/subject/episode/tv/tablet/TabletAirPlayButton.kt` | 播放器右上角的隔空播放按钮 (iOS 是系统的 `AVRoutePickerView`, 安卓不画) |
 | `ui-tv/.../ui/subject/episode/tv/tablet/TabletVideoEnhancementButton.kt` | 播放器右上角的画质增强开关 (手机、平板共用); iOS 的渲染在 `app/ios/Animeko/EnhancedPlayerView.swift` |
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
@@ -38,6 +39,18 @@
 
 不归这里的: 遥控电视的会话 (播放器是 `TvRemotePlayer`) 与有接着电视的播放器时 (`TvRemoteNowPlaying` 不为空) —— 那时系统控件跟着电视, 这里撤掉按钮、清掉「正在播放」。
 没有会话 (关掉了小窗) 时同样撤掉。上一集 / 下一集不接 (系统在有前后跳的按钮时不画它们)。安卓没有本机播放的媒体通知。
+
+**退到后台被系统停下的, 回来接着播。** 设置「切换到其他应用时」选了小窗时, 退到后台不按暂停 (进了系统小窗接着放); 拉下通知中心或锁屏时系统小窗不会起来,
+系统把带画面的播放器停下, 回到前台也不会自己接着播。`watchPausesByGoingToBackground` (`BackgroundSystemPause.kt`) 认出这一下 (退到后台前后那一小段里停的、系统小窗没开着),
+记在会话宿主的账上, 回到前台接着播。之后在锁屏或控制中心上按了暂停的账作废, 回来照旧停着。
+
+**系统小窗开、收期间应用里的视频图层没有画面是正常的。** `IosVideoLayerWake` 看到时钟在走而图层 3 秒没出帧会暂停、原地 seek 再播放 (拨一下会清掉缓冲, 所以要等久一点); 应用不在最前或画面由系统小窗接走时
+(`IosSystemPictureInPicture`: 从小窗要开到收完) 不算, 否则开小窗与回到应用时都会看到播放与暂停来回跳。
+
+**系统小窗开着时换视频, 小窗留着。** 缓冲卡死后原地重开、地址过期、换源都要先清空播放器再装新的, 而播放器里一没有视频系统就当场关掉小窗
+(同一轮主队列里马上装上新的也关; 直接从旧的换成新的才不关, 新的加载不出来也没事)。`PlayerSession.loadMedia` 停下旧的之前与装好 (没装成、被取消) 之后经 `PlayerMediaSwap` 说一声,
+`IosPictureInPictureHold` 在这中间把小窗那块图层接到一个临时的播放器上, 里面是永远在加载的视频 (小窗里是系统的转圈; 空的或加载失败的都顶不住), 同时申请一段后台时间。
+小窗开着时 `PlaybackStartGate` 照放行, 装好接着播。换集不顶: 下一集要先找资源, 不知道要等多久。
 
 ## 桌面快捷操作与从外面打开
 
@@ -66,14 +79,15 @@
 ## 下拉刷新
 
 手机上 (`isTouchPhone`) 的追番页与新番时间表 (首页那份接在轮播的拉过头上, 见 `TvExplorationPhoneRefresh`): 列表停在最上面时往下拉, 顶上出转圈,
-拉过触发距离时轻震一下, 这时松手就刷新, 没拉够松手弹回去。刷的是这一页本来的「刷新本页」(动作面板那颗, 见 `TvPageRefreshHandler`):
+拉过触发距离时轻震一下, 这时松手就刷新, 没拉够松手弹回去。追番页同订阅、通知那几页 (`TouchListPullRefresh`): 海报跟着手指往下走, 标签行下面让出来的那一截出圈, 只有一两部的分类 (不满一屏) 也能拉 (`touchListShortPull`);
+时间表是盖一个圈在上面, 列表不动 (`TouchPhonePullRefresh`)。刷的是这一页本来的「刷新本页」(动作面板那颗, 见 `TvPageRefreshHandler`):
 
 | 页面 | 刷什么 | 什么时候收 |
 |---|---|---|
-| 追番 | 重拉选中的分类 (「追更」是同步在看与想看两类) | 列表重拉完 |
+| 追番 | 重拉选中的分类 | 列表重拉完 |
 | 新番时间表 | 重拉整张时间表 | 时间表不再是占位 |
 
-至少转 0.8 秒 (太快收回像是没刷), 最多转 10 秒 (刷新接着在后台做)。转圈画在页面顶上正中 (时间表在标题那一行下面)。不是手机时都不加。
+至少转 0.8 秒 (太快收回像是没刷), 最多转 10 秒 (刷新接着在后台做)。时间表的转圈画在标题那一行下面正中。不是手机时都不加。
 
 ## 隔空播放 (AirPlay)
 

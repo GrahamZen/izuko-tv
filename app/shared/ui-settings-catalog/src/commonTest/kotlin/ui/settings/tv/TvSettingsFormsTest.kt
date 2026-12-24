@@ -61,6 +61,31 @@ class TvSettingsFormsTest {
         stopKoin()
     }
 
+    /** 代理方式跟着表单 (控制台画在输入框上面): 地址空着时没有「自定义」 (出厂带着默认地址, 所以有); 改成不用时地址与账号都留着, 再选回来接着用 */
+    @Test
+    fun `proxy mode can be turned off and back on without losing the address`() = runTest {
+        val form = TvSettingsForms.proxy
+        val choice = form.choice!!
+        suspend fun options() = choice.options().map { it.first }
+        assertTrue(form.load().values.getValue("url").isNotBlank())
+        assertEquals(listOf("DISABLED", "SYSTEM", "CUSTOM"), options())
+
+        assertTrue(form.save(mapOf("url" to "")).ok)
+        assertEquals(listOf("DISABLED", "SYSTEM"), options())
+
+        assertTrue(form.save(mapOf("url" to "http://192.168.1.2:7890", "username" to "u", "password" to "p")).ok)
+        assertEquals(listOf("DISABLED", "SYSTEM", "CUSTOM"), options())
+        assertEquals("CUSTOM", choice.current())
+
+        assertTrue(choice.select("DISABLED").ok)
+        assertEquals("DISABLED", choice.current())
+        assertEquals("http://192.168.1.2:7890", form.load().values["url"])
+        assertTrue(choice.select("CUSTOM").ok)
+        val config = repository.proxySettings.flow.first().toUIConfig()
+        assertEquals(ProxyUIMode.CUSTOM, config.mode)
+        assertEquals("p", config.manualPassword)
+    }
+
     @Test
     fun `a lines form saves nothing when one line is invalid`() = runTest {
         val form = TvSettingsForms.peerIpRules

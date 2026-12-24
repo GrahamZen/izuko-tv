@@ -38,21 +38,19 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_source_exclude_tv_failed
 import me.him188.ani.app.ui.lang.tv_source_exclude_tv_outdated
 import me.him188.ani.app.ui.lang.tv_source_exclude_tv_unreachable
-import me.him188.ani.app.ui.lang.tv_source_keywords
-import me.him188.ani.app.ui.lang.tv_source_keywords_hint
-import me.him188.ani.app.ui.lang.tv_source_keywords_reset
 import me.him188.ani.app.ui.settings.tabs.media.CloudDriveQrLoginDialog
 import me.him188.ani.app.ui.settings.tv.splitFormLines
-import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceTextInputDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.alliancePattern
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletKeywordsDialog
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletSearchTerms
 import me.him188.ani.utils.platform.currentTimeMillis
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 遥控模式选源面板的「改搜索词」: 同本机那个弹窗 (一行一个名字), 名字取电视此刻的查询条件 (`api/player` 的 `request`),
- * 改好发给电视 (`api/player/request`, 第一行是主搜索名, 集数照旧); 电视用的不是默认条件时多一颗「恢复 Bangumi 名称」(`reset=1`).
+ * 遥控模式选源面板的「修改搜索词」: 同本机那个弹窗 ([TabletKeywordsDialog]), 名字与集数取电视此刻的查询条件 (`api/player` 的 `request`),
+ * 改好发给电视 (`api/player/request`, 第一行是主搜索名); 电视用的不是默认条件时多一颗「恢复默认」(`reset=1`).
  * 电视还没给查询条件 (还在加载、旧版电视) 时不弹.
  */
 @Composable
@@ -70,32 +68,21 @@ internal fun TvRemoteKeywordsDialog(
     val names = (listOf(primary) + (request["others"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
         .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     val isDefault = (content["requestIsDefault"] as? JsonPrimitive)?.booleanOrNull != false
-    TvSourceTextInputDialog(
-        title = stringResource(Lang.tv_source_keywords),
-        initial = names.joinToString("\n"),
-        multiline = true,
-        hint = stringResource(Lang.tv_source_keywords_hint),
-        resetLabel = stringResource(Lang.tv_source_keywords_reset),
-        onReset = if (isDefault) null else {
-            {
-                onDismiss()
-                send(PATH_REQUEST, arrayOf("reset" to "1"))
-            }
+    TabletKeywordsDialog(
+        TabletSearchTerms(names, sort = request.string("sort"), ep = request.string("ep")),
+        onSubmit = { edited ->
+            send(
+                PATH_REQUEST,
+                arrayOf(
+                    "primary" to edited.names.firstOrNull().orEmpty(),
+                    "others" to edited.names.drop(1).joinToString("\n"),
+                    "sort" to edited.sort,
+                    "ep" to edited.ep,
+                ),
+            )
         },
-        onConfirm = { text ->
-            onDismiss()
-            val edited = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            if (edited.isNotEmpty() && edited != names) {
-                send(
-                    PATH_REQUEST,
-                    arrayOf(
-                        "primary" to edited.first(),
-                        "others" to edited.drop(1).joinToString("\n"),
-                        "sort" to request.string("sort"),
-                        "ep" to request.string("ep"),
-                    ),
-                )
-            }
+        onReset = if (isDefault) null else {
+            { send(PATH_REQUEST, arrayOf("reset" to "1")) }
         },
         onDismiss = onDismiss,
     )

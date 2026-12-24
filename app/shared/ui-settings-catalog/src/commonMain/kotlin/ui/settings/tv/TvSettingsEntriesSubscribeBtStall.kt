@@ -28,7 +28,7 @@ import me.him188.ani.app.ui.lang.settings_subscribe_bt_stall_never_description
 /*
  * 设置「订阅」里的「BT 下载停滞时限」(整机一份, 见 [SubscriptionSettings.btStallHours]): 订阅下的 BT 多久没有进度判为下载失败, 几档小时数
  * ([SUBSCRIPTION_BT_STALL_HOURS]) 加「不限」(永不判). 只管订阅下的 BT 没进度; 拿不到种子信息、网盘与在线、手动下载的时限都不归它.
- * 电视、触屏的设置页照这一行画; Web 控制台的卡片读写同一份 (见 ui-tv RemoteSubscribeSettings).
+ * 电视、触屏的设置页照这一行画; Web 控制台不列.
  */
 
 /** 「BT 下载停滞时限」的一档: [hours] 小时没有进度判为下载失败; null = 不限 */

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import me.him188.ani.app.videoplayer.ui.IosSystemPictureInPicture
 import me.him188.ani.app.videoplayer.ui.IosVideoLayerRegistry
 import me.him188.ani.app.videoplayer.ui.findIosVideoLayer
 import me.him188.ani.utils.logging.info
@@ -132,9 +133,13 @@ private class IosPictureInPictureController(
 
     // AVPictureInPictureController.delegate 是 weak 引用, 必须由本类强持有
     private val delegate = Delegate(
+        onWillStart = { takesPicture = true },
         onIsInChanged = ::onPictureInPictureChanged,
         onRestore = ::restore,
-        onFailedToStart = { error -> logger.warn { "[PiP] #$id 系统小窗起不来: ${error.localizedDescription} (${error.code})" } },
+        onFailedToStart = { error ->
+            takesPicture = false
+            logger.warn { "[PiP] #$id 系统小窗起不来: ${error.localizedDescription} (${error.code})" }
+        },
         stop = stop,
     )
 
@@ -293,8 +298,17 @@ private class IosPictureInPictureController(
     /** 系统小窗还开着时页面不要它了 (点了「还原」, 应用内小窗当场换成播放页): 等系统收起再拆, 中途拆掉代理就收不到收起回调 (见 [IosPictureInPictureStop]). */
     private var disposeWhenStopped = false
 
+    /** 画面由这个控制器的系统小窗接走了 (从要开到收完), 见 [IosSystemPictureInPicture]. */
+    private var takesPicture = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) IosSystemPictureInPicture.onTake(pipController.playerLayer) else IosSystemPictureInPicture.onGiveBack(pipController.playerLayer)
+        }
+
     private fun onPictureInPictureChanged(value: Boolean) {
         logger.info { "[PiP] #$id 系统小窗${if (value) "开始" else "收起"}" }
+        takesPicture = value
         if (value != _isInPictureInPicture.value) systemPictureInPictureShowing.value += if (value) 1 else -1
         _isInPictureInPicture.value = value
         if (!value && takingOver) finishTakeover()
@@ -313,6 +327,7 @@ private class IosPictureInPictureController(
             return
         }
         logger.info { "[PiP] #$id 拆控制器" }
+        takesPicture = false
         scope.cancel()
         NSNotificationCenter.defaultCenter.removeObserver(foregroundObserver)
         pipController.removeObserver(possibleObserver, KEY_IS_PICTURE_IN_PICTURE_POSSIBLE)
@@ -344,9 +359,6 @@ private val restoreFinishedTimes = MutableStateFlow(0)
 /** 收尾的等待放在这里: 发起的控制器收起后就拆, 不能用它自己的 scope. */
 private val handoffScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-/** 系统小窗正开着的控制器有几个 (开始 +1, 收起 -1; 见 rememberPictureInPictureController 里等它收起再建). */
-private val systemPictureInPictureShowing = MutableStateFlow(0)
-
 /** 等别的控制器的系统小窗收起最多多久 (点「还原」到收起回调, iPad 上实测约 2 秒). */
 private val SYSTEM_PIP_STOP_WAIT = 5000.milliseconds
 
@@ -355,11 +367,18 @@ private val SYSTEM_PIP_STOP_WAIT = 5000.milliseconds
  * 用户关闭小窗时系统会暂停播放, 播放器状态经 mediamp 状态机自动同步 UI, 无需额外处理.
  */
 private class Delegate(
+    val onWillStart: () -> Unit,
     val onIsInChanged: (Boolean) -> Unit,
     val onRestore: (completion: (Boolean) -> Unit) -> Unit,
     val onFailedToStart: (NSError) -> Unit,
     val stop: IosPictureInPictureStop,
 ) : NSObject(), AVPictureInPictureControllerDelegateProtocol {
+    override fun pictureInPictureControllerWillStartPictureInPicture(
+        pictureInPictureController: AVPictureInPictureController,
+    ) {
+        onWillStart()
+    }
+
     override fun pictureInPictureControllerDidStartPictureInPicture(
         pictureInPictureController: AVPictureInPictureController,
     ) {

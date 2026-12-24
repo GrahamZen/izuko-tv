@@ -80,6 +80,7 @@ import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_VERTICAL_PADDING
 import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
+import me.him188.ani.app.ui.main.touchListShortPull
 import me.him188.ani.app.ui.main.touchPhoneTopInset
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
@@ -119,7 +120,7 @@ internal fun TouchPhoneNoticeList(
     val footers = rows.orEmpty().filter { it.phoneCommand() != null }.mapNotNull { it.summary }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().touchListShortPull(pullRefresh),
             state = listState,
             contentPadding = PaddingValues(top = top, bottom = bottom),
             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),

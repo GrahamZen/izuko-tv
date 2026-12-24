@@ -48,9 +48,9 @@ import platform.CoreMedia.kCMTimeZero
  * 盯着播放器此刻登记的视频图层 (见 [IosVideoLayerRegistry.register]), 播放卡住了就拨一下.
  *
  * 两种卡法. 一是 AVPlayer 报在播、速率不为 0、缓冲也够, item 的时钟 (`timebase`) 却一直不启动: 当前时间不走, 画面停在一帧上或黑着.
- * 偶发在开播的立即播放之后, 不挑源, 跟音频会话与图层无关; 正常开播时钟在 1 秒内启动. 二是在播而图层一直没出过一帧 (`isReadyForDisplay` 为 false).
+ * 偶发在开播的立即播放之后, 不挑源, 跟音频会话与图层无关; 正常开播时钟在 1 秒内启动. 二是时钟在走而图层一直没出过一帧 (`isReadyForDisplay` 为 false).
  *
- * 时钟 [STALL_MILLIS] 不启动, 或者图层 [NO_FRAME_MILLIS] 没出帧, 就暂停、原地精确 seek、再播放 (暂停与播放经 [MediampPlayer], 状态跟着走),
+ * 时钟 [STALL_MILLIS] 不启动, 或者图层该有画面 ([IosSystemPictureInPicture.appLayersShouldShow]) 却 [NO_FRAME_MILLIS] 没出帧, 就暂停、原地精确 seek、再播放 (暂停与播放经 [MediampPlayer], 状态跟着走),
  * 每条视频 (换源、换集换了 item) 最多拨 [MAX_NUDGES] 次. 盯到这块图层被换掉为止. 这几样状态一变就记一行日志 (`[PiP] 图层 …`);
  * item 打不开时把 AVPlayer 自己的错误记录也记下来 (见 [IosAvPlayerErrorLog]).
  *
@@ -68,6 +68,7 @@ internal object IosVideoLayerWake {
 
     fun watch(player: MediampPlayer, avPlayer: AVPlayer, layer: AVPlayerLayer, isCurrent: () -> Boolean) {
         IosAvPlayerErrorLog.install()
+        IosPictureInPictureHold.install()
         job?.cancel()
         job = scope.launch {
             val tag = "图层 ${layer.hashCode()}"
@@ -131,7 +132,8 @@ internal object IosVideoLayerWake {
                     avPlayer.rate = desiredSpeed
                 }
 
-                noFrameMillis = if (playing && hasVideo && !ready) noFrameMillis + POLL_MILLIS else 0L
+                // 画面去了系统小窗时拨一下, 用户会看到播放与暂停来回跳. 时钟没走的那段不算: 刚拨过还在重新缓冲, 接着又拨会让缓冲一再从头来
+                noFrameMillis = if (playing && clockRate > 0.0 && hasVideo && !ready && IosSystemPictureInPicture.appLayersShouldShow) noFrameMillis + POLL_MILLIS else 0L
                 stalledMillis = if (playing && keepUp && clockRate == 0.0) stalledMillis + POLL_MILLIS else 0L
                 if ((noFrameMillis >= NO_FRAME_MILLIS || stalledMillis >= STALL_MILLIS) && nudges < MAX_NUDGES) {
                     nudges++
@@ -157,7 +159,9 @@ internal object IosVideoLayerWake {
     private val logger = logger<IosVideoLayerWake>()
 
     private const val POLL_MILLIS = 250L
-    private const val NO_FRAME_MILLIS = 750L
+
+    /** 播放中换到新的图层 (小窗进播放页) 时, 第一帧可能要 1 秒以上才出来; 拨一下会清掉缓冲, 慢的片源反而更久才有画面 */
+    private const val NO_FRAME_MILLIS = 3000L
     private const val STALL_MILLIS = 1500L
     private const val MAX_NUDGES = 2
 }

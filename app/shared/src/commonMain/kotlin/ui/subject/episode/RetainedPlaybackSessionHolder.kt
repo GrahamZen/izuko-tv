@@ -46,11 +46,13 @@ import me.him188.ani.app.domain.media.fetch.MediaFetchSessionRefresh
 import me.him188.ani.app.domain.media.player.PlaybackActivity
 import me.him188.ani.app.domain.media.selection.TorrentInfoEase
 import me.him188.ani.app.domain.media.selection.torrentInfoEaseOf
+import me.him188.ani.app.domain.tvremote.TvRemoteConsole
 import me.him188.ani.app.domain.tvremote.TvRemoteHandoff
 import me.him188.ani.app.domain.tvremote.TvRemoteSession
 import me.him188.ani.app.domain.player.VideoLoadingState
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.domain.tvremote.TvRemoteWatch
+import me.him188.ani.app.pip.systemPictureInPictureShowing
 import me.him188.ani.app.platform.Context
 import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
@@ -70,10 +72,12 @@ import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentPlatform
 import me.him188.ani.utils.platform.isAndroid
+import me.him188.ani.utils.platform.isIos
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.PlayerState
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -149,6 +153,9 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
     class Session internal constructor(initialInfo: RetainedPlaybackSessionInfo) : ViewModelStoreOwner {
         override val viewModelStore: ViewModelStore = ViewModelStore()
 
+        /** 播放页存着它认回自己的会话 (见 [PlayerPageState.sessionId]). 随机: 进程被回收后恢复出来的播放页存的是上一个进程的, 不能碰巧对上 */
+        val id: Long = Random.nextLong()
+
         /**
          * 这个会话此刻在播哪一集.
          *
@@ -176,6 +183,9 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
      * 且新会话要先搜数据源 (秒级) 才会碰解码器, 见 [onPageDisposed].
      */
     private val sessions = mutableListOf<Session>()
+
+    /** 会话 [sessionId] 此刻在播的一集, 会话已经没了时 null */
+    fun episodeOf(sessionId: Long): Int? = sessions.firstOrNull { it.id == sessionId }?.info?.episodeId?.takeIf { it > 0 }
 
     /** 此刻有播放页组合在场的会话, 按组合先后排列 (末尾是最近进来的那个). */
     private val composedSessions = mutableListOf<Session>()
@@ -241,12 +251,15 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
      * 收起的会话据此出来, 不会被 [guard] 当成「不在眼前的播放」按回暂停。
      */
     fun setPlayingFromSystem(play: Boolean) {
-        val player = currentViewModel?.player ?: return
+        val vm = currentViewModel ?: return
+        val player = vm.player
         logger.info { "From the system media controls: ${if (play) "play" else "pause"}" }
         if (play) {
             requestResume()
             player.play()
         } else {
+            // 用户要停: 之前退到后台那次临时暂停的账作废, 回到应用不接着播
+            vm.autoPausedOffPage = false
             player.pause()
         }
     }
@@ -309,7 +322,10 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
      *
      * 调用方必须把结果 remember 住: 同一个页面每次重组都要拿到同一个 [Session], 见 [Session].
      */
-    fun openSession(subjectId: Int, episodeId: Int): Session {
+    fun openSession(subjectId: Int, episodeId: Int): Session = openSession(subjectId, episodeId, handOver = true)
+
+    /** [handOver] 为 false 时换掉的旧会话只是关掉, 不把进度交给新的 (跟着电视的会话: 电视播什么就是什么, 不能照手机的跳) */
+    private fun openSession(subjectId: Int, episodeId: Int, handOver: Boolean): Session {
         // 只比身份字段: info 上还挂着随条目信息补上的展示字段 (剧名/封面/集号), 拿刚构造的
         // 空壳整体 == 必然不等 -> 每次回播放页都会把热好的会话销毁重建. 见 RetainedPlaybackSessionInfo
         // 播放器跟「播放到电视」对不上的 (刚切换了它) 不接着用: 这一页按新模式重建, 见 TvRemoteHandoff
@@ -324,8 +340,10 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
             return existing
         }
         // 同一集却没接着用的 = 刚切换了「播放到电视」: 停下它, 进度交给马上建的新播放页 (见 TvRemoteHandoff)
-        sessions.firstOrNull { it.info.isSameEpisodeAs(subjectId, episodeId) }?.vm
-            ?.let { TvRemoteHandoff.offer(subjectId, episodeId, it.player) }
+        if (handOver) {
+            sessions.firstOrNull { it.info.isSameEpisodeAs(subjectId, episodeId) }?.vm
+                ?.let { TvRemoteHandoff.offer(subjectId, episodeId, it.player) }
+        }
         // 先销后建: 界面还在场的会话不能动 (它的页面会拿着已 release 的播放器继续渲染),
         // 其余的一律清掉, 不让两个播放器同时占着解码器
         sessions.filter { it !in composedSessions }.forEach {
@@ -363,10 +381,10 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
      *
      * 起来之后播不播 ([start]): [BackgroundStart.Prepare] 照上面的规矩; [BackgroundStart.Play] 让收起过的小窗回来 (看得见了, 装好就播),
      * 接电视的再等电视到了这一集、停着就叫它播 ([TvRemotePlayer.playOnceShown]); [BackgroundStart.Paused] 本机的装好停着
-     * (第 0 条只这一次答「不播」, 不记账, 回到眼前也不自己播), 接电视的由交过去的进度决定 (TvRemoteExtension.jumpTo).
+     * (交回的进度说停着的由 [TvRemoteHandoff.startGate] 拦, 没有进度的由第 0 条只这一次答「不播」; 都不记账, 回到眼前也不自己播), 接电视的由交过去的进度决定 (TvRemoteExtension.jumpToStart).
      */
     override fun startInBackground(subjectId: Int, episodeId: Int, context: Context, start: BackgroundStart): Boolean {
-        val session = openSession(subjectId, episodeId)
+        val session = openSession(subjectId, episodeId, handOver = start != BackgroundStart.Follow)
         session.vm?.let { running ->
             // 已经在跑了 (回到同一集): 不重建; 要播的 ([BackgroundStart.Play], 如拖到播放栏) 照从锁屏按播放那样让收起的小窗出来、接着播
             logger.info { "Background start ($start) for episode $episodeId: the session is already running" }
@@ -398,7 +416,7 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
             followingQuietly = vm
         }
         // 流水线起来之前记上, 第 0 条问到时已经在
-        if (start == BackgroundStart.Paused && remote == null) openPaused = vm
+        if (start == BackgroundStart.Paused && remote == null && !TvRemoteHandoff.backPaused(subjectId)) openPaused = vm
         updateGuard()
         // 会话作用域的后台任务 (自动选源、选中后 loadMedia、自动连播、进度记录……) 全都挂在
         // `EpisodeFetchSelectPlayState.onUIReady` 后面, 而调用它的只有播放页的组合
@@ -423,20 +441,41 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
     private var openPaused: EpisodeViewModel? = null
 
     /**
-     * 「播放到电视」开关或接的电视变了 ([toTv]: 此刻开着「播放到电视」): 当前会话退在后台 (小窗、常驻条上的那个, 没有播放页在场) 且跟此刻的模式对不上,
-     * 就当场按新模式重建, 进度经 TvRemoteHandoff 交过去 ([openSession]), 之前在播就接着播、停着就停着. 播放页开着时那一页自己重建
-     * (rememberTvRemotePageMode), 这里不动. 开关在哪儿拨的都一样 (常驻条、长按菜单、「电视」面板、换电视、断开): 改的都是 TvRemoteLink, 由 TvRemoteFollowEffect 接着调这里.
+     * 「播放到电视」开关或接的电视变了 ([tv]: 此刻接的那台, null = 在手机上播): 当前会话退在后台 (小窗、常驻条上的那个, 没有播放页在场) 且跟此刻的模式对不上时:
+     * - 只是跟着电视的会话 ([followingQuietly]: 手机上没按过播放、没打开过) 只在手机上结束, 电视照旧、手机上什么也不起; 换了一台电视的由 TvRemoteFollowEffect 接着跟新的;
+     * - 停着的切到电视, 而电视上已经有一集 ([TvRemoteWatch.showingOn]): 电视不动, 手机改成跟着它 ([BackgroundStart.Follow]). 问电视的这一会儿里手机上按了播放的照在播的算;
+     * - 其余当场按新模式重建, 进度经 TvRemoteHandoff 交过去 ([openSession]), 之前在播就接着播、停着就停着.
+     *
+     * 播放页开着时那一页自己重建 (rememberTvRemotePageMode), 这里不动. 开关在哪儿拨的都一样 (常驻条、长按菜单、「电视」面板、换电视、断开):
+     * 改的都是 TvRemoteLink, 由 TvRemoteFollowEffect 接着调这里 (又改了时取消上一次的).
      */
-    fun followRemoteMode(toTv: Boolean, context: Context) {
+    suspend fun followRemoteMode(tv: TvRemoteConsole?, context: Context) {
         val session = currentSession ?: return
         val vm = session.vm ?: return
         if (TvRemoteSession.matchesMode(getKoin(), vm.player)) return
-        val where = if (toTv) "the TV" else "the phone"
+        val where = if (tv != null) "the TV" else "the phone"
         if (session in composedSessions) {
             logger.info { "Play-on-TV changed (now on $where): the player page rebuilds episode ${session.info.episodeId} itself" }
             return
         }
-        val playing = vm.player.state.value.playWhenReady
+        if (followingQuietly === vm) {
+            logger.info { "Play-on-TV changed (now on $where): episode ${session.info.episodeId} was only followed, ending it on the phone and leaving the TV alone" }
+            closeOnPhone()
+            return
+        }
+        fun isPlaying() = TvRemoteHandoff.isPlaying(session.info.subjectId, session.info.episodeId, vm.player)
+        if (tv != null && !isPlaying()) {
+            val showing = TvRemoteWatch.showingOn(tv)
+            // 问的这一会儿里手机上关掉了、换了一集、打开了播放页 (那一页自己接电视), 或者已经跟上电视了
+            if (currentSession !== session || session in composedSessions) return
+            if (showing != null && !isPlaying()) {
+                val (subjectId, episodeId) = showing
+                logger.info { "Play-on-TV changed (now on the TV): the phone was paused and the TV already has subject $subjectId episode $episodeId, following it" }
+                startInBackground(subjectId, episodeId, context, BackgroundStart.Follow)
+                return
+            }
+        }
+        val playing = isPlaying()
         logger.info { "Play-on-TV changed (now on $where): moving background session episode ${session.info.episodeId} over (playing=$playing)" }
         startInBackground(
             session.info.subjectId,
@@ -714,7 +753,7 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
                     // 回到前台那一下是根部的 ON_START 先把 appForeground 置起来, 播放页
                     // `AutoPauseEffect` 的 ON_START 恢复播放随后才到 —— 本 collector 手上的那份值
                     // 可能还是上一轮的, 落地前再读一次现值, 否则刚恢复的播放会被当场按回去
-                    if (pageVisible && appForeground.value) return@collect
+                    if (pageVisible && (appForeground.value || systemPictureInPictureShowing.value > 0)) return@collect
                     // 播放页上允许回桌面自动进系统小窗时, 退到后台不按: 进了小窗或在后台接着放都交给系统,
                     // 同 AutoPauseEffect (iOS 进小窗时也先报退到后台, 这里一按小窗就停了).
                     // 安卓进了小窗整个窗口缩进去、只派发 ON_PAUSE, 应用仍算在前台, 上面那一句就放过了; 走到这里是没进成
@@ -735,6 +774,24 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
                     }
                     vm.player.pause()
                 }
+        }
+
+        // 2.1 iOS: 退到后台而系统小窗没起来 (拉下通知中心、锁屏) 时, 播放是系统停的, 第 2 条没有按也没有记账;
+        //     补记上, 回到前台由第 2 条接着播.
+        if (currentPlatform().isIos() && vm.player !is TvRemotePlayer) launch {
+            watchPausesByGoingToBackground(
+                appForeground,
+                vm.player.state.map { it.playWhenReady }.distinctUntilChanged(),
+                systemPictureInPictureShowing,
+            ) { pausedBySystem ->
+                // 回到前台时第 2 条已经接着播并消了账, 迟到的那一次不用再记
+                if (!playerPageVisible.value || vm.autoPausedOffPage == pausedBySystem) return@watchPausesByGoingToBackground
+                logger.info {
+                    if (pausedBySystem) "App in background without picture-in-picture, the system paused playback; it resumes when the app is back"
+                    else "Playback went on in the background after the system paused it"
+                }
+                vm.autoPausedOffPage = pausedBySystem
+            }
         }
 
         // 3. 后台起播就绪 → 通知外面提示用户. 这是用户等的那一下.
@@ -970,7 +1027,8 @@ class RetainedPlaybackSessionHolder : ViewModel(), PlaybackSessionEntry, KoinCom
             logger.info { "Opening the media paused: it was paused before switching where it plays" }
             return false
         }
-        if (playerPageVisible.value && appForeground.value) return true
+        // 系统小窗开着时画面就在眼前 (小窗里换视频: 缓冲卡死后原地重开、换源), 装好接着播
+        if (playerPageVisible.value && (appForeground.value || systemPictureInPictureShowing.value > 0)) return true
         vm.autoPausedOffPage = true
         logger.info { "Player not on screen, opening the media paused; it starts when the player page is back" }
         return false

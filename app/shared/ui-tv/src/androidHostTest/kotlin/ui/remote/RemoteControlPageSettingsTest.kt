@@ -47,9 +47,9 @@ class RemoteControlPageSettingsTest {
         assertEquals(
             mapOf(
                 "account" to listOf("set-profiles", "set-account", "set-history"),
-                "play" to listOf("set-forms-play", "set-dmservers"),
+                "play" to listOf("set-forms-play", "set-dmrules", "set-dmservers"),
                 "subscribe" to listOf("set-subscribe"),
-                "network" to listOf("set-forms-network"),
+                "network" to listOf("set-forms-network", "set-bangumi"),
                 "device" to listOf("set-look", "set-front", "set-keep"),
                 "feedback" to listOf("set-feedback"),
                 "maintain" to listOf("set-update", "set-logs", "set-perf", "set-backup", "set-migrate"),

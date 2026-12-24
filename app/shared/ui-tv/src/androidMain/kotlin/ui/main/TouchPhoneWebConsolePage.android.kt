@@ -130,7 +130,7 @@ internal actual fun TvWebConsoleView(url: String, controller: TvWebConsoleContro
                     override fun canGoBack(): Boolean = web.canGoBack()
                     override fun goBack() = web.goBack()
                     override fun reload() = web.reload()
-                    override fun evaluate(script: String) = web.evaluateJavascript(script, null)
+                    override fun evaluate(script: String, onResult: ((String?) -> Unit)?) = web.evaluateJavascript(script, onResult?.let { ValueCallback(it) })
                 }
                 tag = host
                 controller.attach(host)

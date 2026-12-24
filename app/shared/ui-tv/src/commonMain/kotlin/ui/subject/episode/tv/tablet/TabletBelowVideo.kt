@@ -75,15 +75,13 @@ import me.him188.ani.app.data.models.subject.ContinueWatchingStatus
 import me.him188.ani.app.data.models.subject.RelatedSubjectInfo
 import me.him188.ani.app.data.models.subject.preferredDisplayName
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
-import me.him188.ani.app.domain.together.TogetherManager
-import me.him188.ani.app.domain.together.TogetherState
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
+import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.comment.UIComment
 import me.him188.ani.app.ui.danmaku.DanmakuEditorState
 import me.him188.ani.app.ui.comment.UIRichText
-import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.icons.AniIcons
@@ -132,10 +130,11 @@ import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.app.ui.subject.episode.details.components.ShareEpisodeDropdown
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
-import me.him188.ani.app.ui.together.TvTogetherEntry
+import me.him188.ani.app.ui.subject.episode.tv.remote.openTogether
+import me.him188.ani.app.ui.subject.episode.tv.remote.playbackShareData
+import me.him188.ani.app.ui.subject.episode.tv.remote.playbackTogetherMembers
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.stringResource
-import org.koin.mp.KoinPlatform
 import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.downloads.changeCollectionHere
 import me.him188.ani.app.ui.foundation.AniSelectionContainer
@@ -144,7 +143,7 @@ import me.him188.ani.app.ui.foundation.AniSelectionContainer
  * 视频下面那一块 (分栏与竖屏): 正在看的这一部、这一集, 往下滑.
  *
  * 手机竖屏时最上面固定一行弹幕 (发弹幕、开关、面板, 见 [TabletPhoneDanmakuRow]), 不跟着滚; 下面那一排里就没有「弹幕」.
- * 从上往下: 作品名 + 收藏状态 → 「第 N 集 集名 · ★ 评分 … 详情 ›」(点开右栏的详情)
+ * 从上往下: 作品名 + 收藏状态、订阅 → 「第 N 集 集名 · ★ 评分 … 详情 ›」(点开右栏的详情)
  * → 带字的图标 (弹幕 · 下载 · 一起看 · 外部链接) → 选集 (标题行写连载状态与总集数、点开右栏的完整选集, 下面一排集卡片, 见 [TabletEpisodeSection])
  * → 竖屏时当前数据源卡片 (横屏在右栏顶上)
  * → 评论卡片 (露一条, 点开右栏的评论) → 系列 (关联作品的封面卡片) → 竖屏时再接相关推荐 (横屏在右栏).
@@ -216,7 +215,10 @@ private fun TabletBelowVideoContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TabletCollectionButton(vm, overlay)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TabletCollectionButton(vm, overlay)
+                    TabletSubscribeButton(vm)
+                }
             }
             val episode = page.episodePresentation
             val meta = buildList {
@@ -241,8 +243,7 @@ private fun TabletBelowVideoContent(
             }
         }
 
-        // 遥控模式不放这一排: 弹幕面板、下载、一起看、外部链接都是这台设备上的
-        if (vm.player !is TvRemotePlayer) TabletActionsRow(vm, page, overlay, tablet, phone)
+        TabletActionsRow(vm, page, overlay, tablet, phone)
 
         TabletEpisodeSection(vm, tablet)
 
@@ -337,8 +338,6 @@ internal fun TabletCollectionButton(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             onClick = { scope.launch { hereFlow.changeCollectionHere(vm.subjectId, "", toaster) { state.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) } },
-            // 第一项「订阅 / 取消订阅」, 同电视播放器的收藏钮
-            leadingItems = { TvSubscribeMenuItem(vm.subjectId, null, onDismissRequest = { expanded = false }) },
             trailingItems = {
                 TvRewatchMenuItem(rewatch, presentation.selfCollectionType, onDismissRequest = { expanded = false })
             },
@@ -363,6 +362,7 @@ private fun UnifiedCollectionType.tabletLabel(): String = when (this) {
  * 选集在这一排下面单独一节 ([TabletEpisodeSection]).
  * 全屏时这一排看不到: 弹幕在画面底下那一排, 一起看与外部链接在画面上的 ⋮ 里.
  * [phone] (手机竖屏) 时不放「弹幕」(它在视频下沿那一行), 剩下几颗平分整行宽; 平板上靠左一颗挨一颗.
+ * 投屏时几颗都作用在电视上: 下载开电视的下载页 (TvRemoteDownloadsPage), 外部链接是电视正在播的那条 (见 playbackShareData).
  */
 @Composable
 private fun TabletActionsRow(
@@ -380,8 +380,8 @@ private fun TabletActionsRow(
             onDispose { overlay.onPopupExpandedChanged(false) }
         }
     }
-    val together = remember { KoinPlatform.getKoin().getOrNull<TogetherManager>() }
-    val inRoom = together?.state?.collectAsStateWithLifecycle()?.value is TogetherState.InRoom
+    val remote = vm.player is TvRemotePlayer
+    val inRoom = playbackTogetherMembers(vm) != null
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val cell = if (phone) Modifier.weight(1f) else Modifier
         if (!phone) {
@@ -392,18 +392,19 @@ private fun TabletActionsRow(
             ) { tablet.toggle(TabletSidePanel.DANMAKU) }
         }
         TabletActionButton(Icons.Rounded.Download, stringResource(Lang.subject_episode_cache), cell) {
-            navigator.navigateSubjectCaches(vm.subjectId)
+            if (remote) navigator.navigate(NavRoutes.TvSubjectCaches(vm.subjectId)) else navigator.navigateSubjectCaches(vm.subjectId)
         }
         TabletActionButton(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title), cell, tint = if (inRoom) tabletAccent else null) {
-            TvTogetherEntry.open()
+            openTogether(vm)
         }
+        val links = playbackShareData(vm, page)
         Box(cell) {
             TabletActionButton(
                 Icons.AutoMirrored.Rounded.OpenInNew,
                 stringResource(Lang.subject_episode_external_links),
                 if (phone) Modifier.fillMaxWidth() else Modifier,
             ) { sharing = true }
-            ShareEpisodeDropdown(page.shareData, sharing, onDismissRequest = { sharing = false })
+            ShareEpisodeDropdown(links, sharing, onDismissRequest = { sharing = false })
         }
     }
 }

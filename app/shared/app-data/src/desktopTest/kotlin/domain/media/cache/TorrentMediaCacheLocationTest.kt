@@ -287,6 +287,27 @@ class TorrentMediaCacheLocationTest : AbstractTorrentMediaCacheEngineTest() {
     }
 
     @Test
+    fun `a torrent with nothing on disk yet moves by changing its location`() = runTest {
+        val torrentDir = setUpPackOnInternal(completed = false)
+        torrentDir.deleteRecursively()
+        val storage = createStorage()
+        locations.connect("usb", usbRoot.toKtPath().inSystem)
+
+        val result = moveAllTo("usb", storage)
+
+        assertEquals(MediaCacheMover.Result("usb", moved = 1, failed = 0, skipped = 0, stopReason = null), result)
+        assertEquals("usb", torrentInfoDatabase.get(testMedia.mediaId)?.location)
+    }
+
+    @Test
+    fun `a finished torrent whose files are gone is not moved`() = runTest {
+        setUpPackOnInternal(completed = true).deleteRecursively()
+        createEngine(createTestAnitorrentEngine(backgroundScope.coroutineContext), locations = locations)
+
+        assertEquals(emptyList(), cacheEngine.mover.units())
+    }
+
+    @Test
     fun `a torrent of the playing subject is skipped`() = runTest {
         val torrentDir = setUpPackOnInternal(completed = true)
         val storage = createStorage()

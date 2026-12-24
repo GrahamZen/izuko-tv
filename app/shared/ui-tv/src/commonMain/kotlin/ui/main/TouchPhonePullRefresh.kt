@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 手机上 ([isTouchPhone]) 列表页的下拉刷新 (追番页、新番时间表; 首页那份接在轮播的拉过头上, 见 TvExplorationPhoneRefresh):
+ * 手机上 ([isTouchPhone]) 新番时间表的下拉刷新 (首页那份接在轮播的拉过头上, 见 TvExplorationPhoneRefresh; 追番页见 TouchPhoneWallRefresh.kt):
  * 列表停在最上面时往下拉, 顶上出转圈; 拉过触发距离时轻震一下, 这时松手就刷新 (同动作面板「刷新本页」), 没拉够松手弹回去。
  * 刷新起来后至少转 [MIN_SPIN] (太快收回像是没刷), 之后等页面说刷完了 (`busy` 变 false) 再收, 最多转 [MAX_SPIN] (刷新接着在后台做)。
  * 页面根上挂 [touchPhonePullRefresh], 里面最后画 [TouchPhonePullRefreshIndicator]; 不是手机时两者都什么也不做。

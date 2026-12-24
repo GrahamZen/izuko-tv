@@ -11,6 +11,8 @@ package me.him188.ani.app.videoplayer.screenshot
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.unit.DpRect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,6 +36,7 @@ import org.openani.mediamp.MediampPlayer
 import org.openani.mediamp.features.Screenshots
 import java.io.File
 import java.io.IOException
+import javax.imageio.ImageIO
 
 @Composable
 actual fun rememberPlayerScreenshotCapturer(): PlayerScreenshotCapturer {
@@ -76,6 +79,13 @@ private class DesktopPlayerScreenshotCapturer(
             PlayerScreenshotResult.Success(SavedPlayerScreenshot(preview, fileName, file.absolutePath))
         }.getOrElse { PlayerScreenshotResult.Failure(PlayerScreenshotFailure.SaveFailed(it)) }
     }
+
+    override suspend fun save(image: ImageBitmap, fileName: String): PlayerScreenshotResult = runCatchingCancellable {
+        val file = withContext(Dispatchers.IO_) {
+            screenshotDirectory().resolve(fileName).also { ImageIO.write(image.toAwtImage(), "png", it) }
+        }
+        PlayerScreenshotResult.Success(SavedPlayerScreenshot(image.limitedToPreviewSize(), fileName, file.absolutePath))
+    }.getOrElse { PlayerScreenshotResult.Failure(PlayerScreenshotFailure.SaveFailed(it)) }
 
     private fun screenshotDirectory(): File {
         val pictures = File(System.getProperty("user.home"), "Pictures")

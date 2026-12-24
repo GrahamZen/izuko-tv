@@ -126,6 +126,10 @@ sealed class NavRoutes : NavKey {
     @Serializable
     data class SubscriptionDetail(val subjectId: Int) : NavRoutes()
 
+    /** 手机与平板投屏时一部作品在电视上的下载 (同 [SubjectCaches], 数据是电视的). 页面实现在 ui-tv, 经 `LocalTouchTvDownloadsPage` 注入. */
+    @Serializable
+    data class TvSubjectCaches(val subjectId: Int) : NavRoutes()
+
     /** 手机与 iPad: 订着的全部作品 (订阅页的「全部订阅」). 页面实现在 ui-tv, 经 `LocalTouchSubscriptionListPage` 注入. */
     @Serializable
     data object SubscriptionList : NavRoutes()

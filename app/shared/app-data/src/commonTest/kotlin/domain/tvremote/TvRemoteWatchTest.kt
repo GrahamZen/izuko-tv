@@ -117,6 +117,19 @@ class TvRemoteWatchTest {
     }
 
     @Test
+    fun `asking what is on the TV answers once with its episode or nothing`() = runTest {
+        fun console(token: String, json: String?) = TvRemoteConsole(
+            "http://192.168.1.5:41894/$token/",
+            HttpClient(MockEngine { if (json != null) respond(json, headers = jsonHeaders) else respond("", HttpStatusCode.InternalServerError) }) { install(HttpTimeout) },
+        )
+        withContext(Dispatchers.Default) {
+            assertEquals(12 to 34, TvRemoteWatch.showingOn(console("ask-a", playing)))
+            assertNull(TvRemoteWatch.showingOn(console("ask-b", idle)))
+            assertNull(TvRemoteWatch.showingOn(console("ask-c", null)))
+        }
+    }
+
+    @Test
     fun `watching reports the episode once the TV starts playing`() = runTest {
         var reads = 0
         val engine = MockEngine {

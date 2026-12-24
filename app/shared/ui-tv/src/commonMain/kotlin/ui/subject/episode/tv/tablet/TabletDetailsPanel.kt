@@ -52,7 +52,6 @@ import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_airing_total_episodes_completed
 import me.him188.ani.app.ui.lang.tablet_player_details
-import me.him188.ani.app.ui.lang.tablet_player_open_full_details
 import me.him188.ani.app.ui.rating.FiveRatingStars
 import me.him188.ani.app.ui.subject.details.SubjectDetailsLoadState
 import me.him188.ani.app.ui.subject.details.layout.TvPadCharactersSection
@@ -63,13 +62,14 @@ import me.him188.ani.app.ui.subject.details.layout.rememberTvDetailsDisplaySumma
 import me.him188.ani.app.ui.subject.details.layout.subjectAliasesText
 import me.him188.ani.app.ui.subject.details.layout.subjectMetaLine
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
+import me.him188.ani.app.ui.subject.episode.tv.remote.rememberOpenFullDetails
 import me.him188.ani.app.ui.subject.renderSubjectSeason
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 /**
  * 这一部的详情 (视频下面「详情 ›」打开, 盖住右栏): 海报 + 名字 + 开播季度 + 评分 → 简介 (点了看全文) → 标签 (点了按标签搜索, 同平板详情页)
- * → 角色 → 制作人员 (这两块同平板详情页, 横滑, 「查看全部」开画廊) → 打开完整详情页. 数据同播放器里的条目详情状态, 没到时转圈.
+ * → 角色 → 制作人员 (这两块同平板详情页, 横滑, 「查看全部」开画廊) → 打开完整详情页 (投屏时在电视上打开, 见 rememberOpenFullDetails). 数据同播放器里的条目详情状态, 没到时转圈.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -175,11 +175,12 @@ internal fun TabletDetailsPanel(
             TvPadCharactersSection(allCharacters, uiState.totalCharactersCount, horizontalPadding = 16.dp)
             TvPadStaffSection(allStaff, uiState.totalStaffCount, horizontalPadding = 16.dp)
 
+            val fullDetails = rememberOpenFullDetails(vm, info.subjectId, info.displayName)
             OutlinedButton(
-                onClick = { navigator.navigateSubjectDetails(info.subjectId, placeholder = null) },
+                onClick = fullDetails.open,
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
             ) {
-                Text(stringResource(Lang.tablet_player_open_full_details))
+                Text(fullDetails.label)
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, Modifier.padding(start = 6.dp).size(16.dp))
             }
         }

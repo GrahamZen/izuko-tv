@@ -97,6 +97,7 @@ import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
 import me.him188.ani.app.ui.main.TouchPhoneCollectionScrollReport
 import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
+import me.him188.ani.app.ui.main.touchListShortPull
 import me.him188.ani.app.ui.subject.collection.dayAndClock
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
@@ -184,7 +185,7 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
     }
     Box(modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().touchListShortPull(pullRefresh),
             state = listState,
             contentPadding = contentPadding,
             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),

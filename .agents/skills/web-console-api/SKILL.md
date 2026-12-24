@@ -88,7 +88,7 @@ Izuko TV 在电视上开一个局域网 HTTP 服务，叫 Web 控制台。用户
 - 搜索、播放记录、收藏与时间表
 - 缓存：给一部番挑集缓存、自动批量缓存，已有缓存的暂停、继续、删除、播放
 - 数据源与网盘：数据源的启用、排序、测试、导入导出、订阅；网盘、WebDAV、本地文件夹
-- 设置、账号与用户：要打字的设置 (代理、镜像与图片地址、字幕组、BT 规则、PikPak 账号等表单)、设置备份、账号登录、多用户
+- 设置、账号与用户：要打字的设置 (代理、镜像与图片地址、字幕组、BT 规则、PikPak 账号等表单)、Bangumi 线路、弹幕屏蔽规则、设置备份、账号登录、多用户
 - 维护：应用更新、反馈、日志、性能诊断、换电视迁移
 - 调试接口 (只有 debug 包)：查改数据库、拦截和统计请求、翻电视设置页、调试开关、播放链路探针
 
@@ -862,7 +862,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 
 ## 设置、账号与用户
 
-本章接口用来在手机上改电视上要打字的设置（代理、Bangumi 自建镜像与 TMDB 图片地址、字幕组、弹幕屏蔽词、BT 的 tracker 与 Peer 规则、PikPak 账号）和设置备份，给电视登录或退出 Bangumi，以及管理电视上的多个用户（添加、切换、导入、导出）。开关与选项类的设置（代理模式、Bangumi 线路、PikPak 开关等）只能在电视上改。
+本章接口用来在手机上改电视上要打字的设置（代理、Bangumi 自建镜像与 TMDB 图片地址、字幕组、弹幕屏蔽词、BT 的 tracker 与 Peer 规则、PikPak 账号）和设置备份，给电视登录或退出 Bangumi，以及管理电视上的多个用户（添加、切换、导入、导出）。开关与选项类的设置（PikPak 开关、TMDB 图片用哪个地址等）只能在电视上改；例外是代理方式（`proxy` 表单的 `choice`）、Bangumi 的各条线路（`api/settings/bangumi/routes`）和弹幕屏蔽规则的启停与删除（`api/settings/danmaku/rules`）。
 要打字的设置由电视的设置清单统一给出，都是「表单」：先 `GET api/settings` 读 `forms[]`，再 `POST api/settings/form/save` 整张表单一起存。改完立即生效，不用重启。
 密码只写不读：`forms[]` 里密码框没有 `value`，存过密码时 `placeholder` 是「已设置，留空则不改」，提交时密码留空表示保留原密码。唯一的例外是设置备份导出，导出内容里带 Bangumi 登录凭据。
 账号和各标签的数据都属于当前用户。当前用户是本地用户时（`GET api/account` 返回 `local: true`）不能登录，`api/account` 下的所有 POST 都回 ok=false。
@@ -887,11 +887,12 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
   - `fields[]`：各个输入框，每项为 `{id, kind, label?, placeholder?, url?, value?}`。`kind` 为 `text`（一行）、`password`（没有 `value`）或 `lines`（多行，每行一项，`value` 用换行连起来）；`url: true` 表示填的是网址。
   - `status`：可能没有，是一段状态文字，可能有好几行（比如 tracker 订阅各自拉到多少、已有哪些屏蔽词）。
   - `actions[]`：卡片上的按钮，每项为 `{key, label}`，用 `api/settings/form/action` 触发。
+  - `choice`：可能没有，跟着这张表单的单选，为 `{label, value, options[]}`，`value` 是现在选着的，`options[]` 每项为 `{value, label}`，用 `api/settings/form/choose` 改。现在只有 `proxy` 有（代理方式）。
 - 现有的表单（`key`：输入框 `id`，存好之后的效果）：
   - `proxy`：`url`、`username`、`password`。填了 `url` 就改用这个代理；清空 `url` 表示不用代理（原来是自定义代理时），账号一起清掉。`username` 留空表示不要认证，同时清掉密码。按钮 `test` 按已保存的代理测各项服务。
   - `bangumiMirror`：`root`，自建 Bangumi 镜像的根域名（如 `bangumi.example.com`）。填了就打开「我自己的镜像」这条线路，清空就关掉它。关掉后一条线路都不剩，或者登录着、只剩社区镜像而登录不经过镜像时，不让清空。
   - `tmdbImages`：`custom`，TMDB 图片的自定义地址，写成 `https://域名`（可以带路径）或含 `{path}` 的模板。填了就改用它（并打开背景图），清空就回到自动选择。
-  - `danmakuRule`：`regex`，添加一条弹幕屏蔽规则（不区分大小写，按正则解释；只想按字面屏蔽时，`( ) [ ] . * + ?` 前面要加 `\`）。新加的默认启用；已有的列在 `status` 里，启用、停用、删除只能在电视上。
+  - `danmakuRule`：`regex`，添加一条弹幕屏蔽规则（不区分大小写，按正则解释；只想按字面屏蔽时，`( ) [ ] . * + ?` 前面要加 `\`）。新加的默认启用；已有的列在 `status` 里，启用、停用、删除用 `POST api/settings/danmaku/rules`。
   - `preferredAlliances`、`excludedAlliances`：`lines`，偏好 / 排除的字幕组，越靠前优先级越高，逗号也算分隔。
   - `extraTrackers`：`lines`，额外的 tracker，只收 `udp://`、`http://`、`https://`、`ws://`、`wss://` 开头的地址。
   - `trackerSubscriptions`：`lines`，tracker 列表的订阅地址，只收 http(s) 网址；存下就开始拉，每天重拉一次。按钮 `refresh` 立即重拉。
@@ -910,6 +911,35 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 参数: `form`（必填）、`action`（必填，取 `forms[].actions[].key`）。
 - 返回: `ok`、`message`、`items[]`、`card`。测试代理时 `items[]` 每项含 `name`（Bangumi、Bangumi Next、TMDB 接口、TMDB 图床）、`ok`、`text`（成功时为毫秒数，失败时为连接失败）。`card.status` 是按完之后的状态。
 - 注意: 按已保存的设置做，不看还没存的输入。同步执行，要等联网完成：测试代理最长约 25 秒，测试 PikPak 最长约 30 秒，超时返回 ok=false。
+
+### POST api/settings/form/choose
+改表单上的单选，立即生效，输入框里的值不变。
+- 参数: `form`（必填）、`value`（必填，取 `forms[].choice.options[].value`）。
+- 返回: `ok`、`message`、`items[]`（空）、`card`。
+- 注意: 代理方式的取值为 `DISABLED`（禁用）、`SYSTEM`（系统代理，电视上通常取不到，等于不用）、`CUSTOM`（用表单里填好的地址，地址空着时不列，出厂带着默认地址）。要留着地址临时停用代理就选 `DISABLED`，不要清空 `url`。取值不在 `options[]` 里时返回 "没有这一项设置：…"。
+
+### GET api/settings/danmaku/rules
+读取弹幕屏蔽规则。
+- 参数: 无。
+- 返回: `ok`、`message`（空）、`enabled`（总开关，关着时所有规则都不生效）、`rules[]`，每项为 `{id, regex, name?, on}`。
+
+### POST api/settings/danmaku/rules
+启停或删除弹幕屏蔽规则，立即生效，正在播放的弹幕会马上重新过滤。添加用 `POST api/settings/form/save`（`form=danmakuRule`）。
+- 参数: `op`（必填）：`enable` 改总开关，`toggle` 启停一条，`delete` 删除一条；`id`：`toggle`、`delete` 必填，取 `rules[].id`；`on`：`enable`、`toggle` 用，传 `1` 表示开，其他值表示关。
+- 返回: 同 GET，内容是改完的样子。
+- 注意: 删除不能撤销，先跟用户确认。规则已经不在时返回 "找不到这条屏蔽词"。
+
+### GET api/settings/bangumi/routes
+读取「Bangumi 连接方式」卡片：四条线路的开关，以及「登录与收藏同步也经过镜像」。
+- 参数: 无。
+- 返回: `title`、`description`、`items[]`，没有 ok 字段。`items[]` 每项为 `{key, title, description, on}`，按尝试的先后排：`origin`（官方直连）、`custom`（我自己的镜像）、`ech`（加密直连）、`mirrors`（社区镜像）、`credentials`（登录与收藏同步也经过镜像，不是线路）。文字按电视当前的语言给。
+- 注意: 用不上的不列：`custom` 要先在表单 `bangumiMirror` 里填好地址，`ech` 要这台设备支持，`credentials` 只在 `mirrors` 开着时有。
+
+### POST api/settings/bangumi/routes
+改其中一项，立即生效。
+- 参数: `key`（必填，取 `items[].key`）；`on`：传 `1` 表示开，其他值表示关；`answer`：回答 `ask` 时才传。
+- 返回: `ok`、`message`、`card`（改后的样子，字段同 GET），要先问用户时还有 `ask`。
+- 注意: 带 `ask` 时 ok=false，设置没有改。`ask` 含 `title`（可能没有）、`text`、`choices[]`（`{answer, label, danger?}`）、`cancel`；把用户选的 `answer` 连同原来的 `key`、`on` 再提交一次才会改。两种情况会问：打开 `credentials`（登录凭据会经过第三方，`answer` 为 `confirm`；登录着且只剩社区镜像时关掉它也问），以及登录着改成只剩社区镜像（`allow` = 允许凭据经过镜像，`logout` = 先退出登录）。这些要用户自己选，不要替用户回答。关掉最后一条能用的线路会被拒绝（"至少要开一条线路…"）。没列在 `items[]` 里的 `key` 返回 "没有这一项设置：…"。
 
 ### POST api/settings/bangumi/cred
 只修改「登录与收藏同步也经过镜像」这一项，线路设置不变。
@@ -995,7 +1025,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 开始账号密码登录，取回第一张验证码。
 - 参数: 无。
 - 返回: `ok` 和 `captcha`。`captcha` 是验证码图片的 data URL，形如 `data:image/…;base64,…`。失败时返回 `message`。
-- 注意: 调用时会放弃正在等待的授权。验证码要给用户看，base64 解码后就是图片。最长约 40 秒。返回 "现在没有不经第三方、能连到 Bangumi 的线路…" 时，要先通过 `api/settings/bangumi` 打开加密直连。
+- 注意: 调用时会放弃正在等待的授权。验证码要给用户看，base64 解码后就是图片。最长约 40 秒。返回 "现在没有不经第三方、能连到 Bangumi 的线路…" 时，要先通过 `POST api/settings/bangumi/routes` 打开加密直连。
 
 ### POST api/account/weblogin/captcha
 换一张验证码。

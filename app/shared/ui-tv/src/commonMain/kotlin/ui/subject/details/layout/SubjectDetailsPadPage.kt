@@ -99,7 +99,6 @@ import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.episode.SetEpisodeCollectionTypeRequest
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
-import me.him188.ani.app.ui.downloads.TvSubscribeMenuItem
 import me.him188.ani.app.ui.foundation.AniImageLoadSuccess
 import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
@@ -123,6 +122,8 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.tvBackdropBlurSpec
 import me.him188.ani.app.ui.foundation.tv.tvTitle
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
+import me.him188.ani.app.ui.foundation.widgets.checkedSemantics
+import me.him188.ani.app.ui.subscription.touch.rememberSubscribeToggle
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_details_characters
@@ -260,7 +261,7 @@ fun SubjectDetailsPadPage(
 
     TvPadDetailsScaffold(
         backdropUrl, windowInsets, modifier,
-        // 手机右上角投屏右边的「更多」(分享、一起看、在 Bangumi 打开、反馈)
+        // 手机右上角投屏右边的「更多」(一起看、在 Bangumi 打开)
         phoneTopEnd = { drawButton -> TvPhoneDetailsMoreButton(info, onClickOpenExternal, drawButton) },
     ) { topPadding, startInset ->
         val pad = tvPadDetailsPadding()
@@ -1088,7 +1089,7 @@ internal fun tvPadFlowLines(widths: List<Int>, maxWidth: Int, gap: Int): List<Li
 }
 
 /**
- * 操作: 播放 (见 [TouchDetailsPlayButton]) / 收藏 (五态下拉; 没登录是「登录后收藏」) / 在 Bangumi 打开 / 反馈.
+ * 操作: 播放 (见 [TouchDetailsPlayButton]) / 收藏 (五态下拉; 没登录是「登录后收藏」) / 订阅 (铃铛, 见 [rememberSubscribeToggle]) / 在 Bangumi 打开 / 反馈.
  * 样子同平板海报墙 hero 的胶囊按钮. 全部选集与缓存在选集区的标题行.
  */
 @Composable
@@ -1112,9 +1113,9 @@ private fun TvPadActions(
         contentColor = contentColor,
     )
     Row(
-        // 手机 (isTouchPhone) 一行放不下四颗: 能左右滑, 不把最后一颗挤扁
-        modifier.ifThen(isTouchPhone()) { horizontalScroll(rememberScrollState()) },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // 放不下时能左右滑, 不把最后一颗挤扁
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TouchDetailsPlayButton(state, uiState, onPlay)
@@ -1128,13 +1129,26 @@ private fun TvPadActions(
             TvPadCollectionButton(uiState.collectionTypeEdit, state, info.subjectId, tonalColors)
         }
 
-        FilledTonalIconButton(onClick = onClickOpenExternal, colors = tonalIconColors) {
-            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Bangumi")
-        }
-        // 反馈: 标题 logo 不对 / 对应的作品不对 (见 TvSubjectFeedbackDialog)
+        val subscribe = rememberSubscribeToggle(info.subjectId, info.displayName)
         var feedbackOpen by remember { mutableStateOf(false) }
-        FilledTonalIconButton(onClick = { feedbackOpen = true }, colors = tonalIconColors) {
-            Icon(Icons.Outlined.Feedback, contentDescription = stringResource(Lang.subject_details_tv_feedback))
+        // 点按区比圆大出一圈, 挨着排
+        Row {
+            if (subscribe != null) {
+                FilledTonalIconButton(subscribe.toggle, Modifier.checkedSemantics(subscribe.subscribed), colors = tonalIconColors) {
+                    Icon(
+                        subscribe.icon,
+                        contentDescription = subscribe.label(),
+                        tint = if (subscribe.subscribed) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    )
+                }
+            }
+            FilledTonalIconButton(onClick = onClickOpenExternal, colors = tonalIconColors) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Bangumi")
+            }
+            // 反馈: 标题 logo 不对 / 对应的作品不对 (见 TvSubjectFeedbackDialog)
+            FilledTonalIconButton(onClick = { feedbackOpen = true }, colors = tonalIconColors) {
+                Icon(Icons.Outlined.Feedback, contentDescription = stringResource(Lang.subject_details_tv_feedback))
+            }
         }
         if (feedbackOpen) {
             TvSubjectFeedbackDialog(info.subjectId, info.displayName, info.name) { feedbackOpen = false }
@@ -1192,8 +1206,6 @@ private fun TvPadCollectionButton(
                 onClick = {
                     scope.launch { hereFlow.changeCollectionHere(subjectId, "", toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
                 },
-                // 第一项「订阅 / 取消订阅」, 同电视详情页与长按海报的收藏菜单 (番名订阅时从本地条目读)
-                leadingItems = { TvSubscribeMenuItem(subjectId, null, onDismissRequest = { expanded = false }) },
                 trailingItems = { TvRewatchMenuItem(rewatch, type, onDismissRequest = { expanded = false }) },
             )
         }

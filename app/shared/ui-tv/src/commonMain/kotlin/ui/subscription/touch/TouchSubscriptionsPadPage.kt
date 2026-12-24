@@ -91,6 +91,7 @@ import me.him188.ani.app.ui.lang.touch_subscribe_summary
 import me.him188.ani.app.ui.lang.touch_subscribe_summary_note
 import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
+import me.him188.ani.app.ui.main.touchListShortPull
 import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.app.ui.main.tvRailInsetPending
 import org.jetbrains.compose.resources.stringResource
@@ -409,7 +410,7 @@ private fun PadFeed(
         val feed = if (selected == null) state.feed else state.feed.filter { it.subjectId == selected }
         Box(modifier.fillMaxHeight().clip(RoundedCornerShape(topEnd = PAD_CORNER))) {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().touchListShortPull(pullRefresh),
                 state = listState,
                 contentPadding = PaddingValues(bottom = contentBottom),
                 overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),

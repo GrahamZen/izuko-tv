@@ -163,6 +163,7 @@ import me.him188.ani.app.domain.player.extension.UserResumedSources
 import me.him188.ani.app.domain.settings.GetDanmakuRegexFilterListFlowUseCase
 import me.him188.ani.app.domain.together.TogetherPlayerExtension
 import me.him188.ani.app.domain.together.playbackAutomationSuppressed
+import me.him188.ani.app.domain.tvremote.TvRemoteHandoff
 import me.him188.ani.app.domain.tvremote.TvRemoteSession
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsUseCase
 import me.him188.ani.app.domain.usecase.GlobalKoin
@@ -558,7 +559,7 @@ open class EpisodeViewModel(
     var playbackStartGate: PlaybackStartGate by fetchPlayState.playerSession::startGate
 
     /** 「打开时先不播放」(平板模式), 见 [PlaybackStartHold] */
-    val startHold = PlaybackStartHold { fetchPlayState.episodeSessionFlow.value.episodeId }.also { fetchPlayState.playerSession.startHold = it }
+    val startHold = PlaybackStartHold { fetchPlayState.episodeSessionFlow.value.episodeId }.also { fetchPlayState.playerSession.startHold = TvRemoteHandoff.startGate(subjectId, player, { fetchPlayState.episodeSessionFlow.value.episodeId }, it) }
 
     /**
      * 选择器模式, 会话内保持; null = 尚未锁存, 宿主用 `vm.mediaSelectorMode ?: page.initialMediaSelectorMode`.

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +111,55 @@ class TouchListPullRefreshUiTest {
         onNodeWithTag(LIST).performTouchInput {
             down(Offset(centerX, 20f))
             repeat(6) { moveBy(Offset(0f, 15f), delayMillis = 30) }
+            moveBy(Offset.Zero, delayMillis = 300)
+            up()
+        }
+        mainClock.advanceTimeBy(2000)
+        waitForIdle()
+        assertEquals(0, refreshed)
+        assertEquals(top, onNodeWithTag("item0").getUnclippedBoundsInRoot().top)
+    }
+
+    private fun shortGrid(): @Composable () -> Unit = {
+        refresh = rememberTouchListPullRefresh(onRefresh = { refreshed++; busy = true }, busy = { busy }, enabled = true)!!
+        LazyVerticalGrid(GridCells.Fixed(3), Modifier.size(360.dp, 640.dp).testTag(LIST).touchListShortPull(refresh), overscrollEffect = refresh.overscroll) {
+            items(2) { Box(Modifier.fillMaxWidth().height(60.dp).testTag("item$it")) }
+        }
+    }
+
+    @Test
+    fun `a grid with only a few items can be pulled to refresh`() = runAniComposeUiTest {
+        setContent(shortGrid())
+        val top = onNodeWithTag("item0").getUnclippedBoundsInRoot().top
+        onNodeWithTag(LIST).performTouchInput {
+            down(Offset(centerX, 20f))
+            repeat(20) { moveBy(Offset(0f, 30f), delayMillis = 30) }
+        }
+        assertTrue(onNodeWithTag("item0").getUnclippedBoundsInRoot().top > top + 60.dp, "列表跟着往下走")
+        assertEquals(0, refreshed)
+        onNodeWithTag(LIST).performTouchInput {
+            moveBy(Offset.Zero, delayMillis = 300)
+            up()
+        }
+        mainClock.advanceTimeBy(500)
+        assertEquals(1, refreshed)
+        assertEquals(TOUCH_PULL_REFRESH_DETENT.value, (onNodeWithTag("item0").getUnclippedBoundsInRoot().top - top).value, 2f)
+        Snapshot.withMutableSnapshot { busy = false }
+        waitUntil(timeoutMillis = 5_000) { !refresh.refreshing }
+        mainClock.advanceTimeBy(2000)
+        waitForIdle()
+        assertEquals(top, onNodeWithTag("item0").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun `a grid with only a few items pulled back or pushed up does not refresh`() = runAniComposeUiTest {
+        setContent(shortGrid())
+        val top = onNodeWithTag("item0").getUnclippedBoundsInRoot().top
+        // 拉开又推回去, 再接着往上推: 松手回到原位, 不刷
+        onNodeWithTag(LIST).performTouchInput {
+            down(Offset(centerX, 20f))
+            repeat(20) { moveBy(Offset(0f, 20f), delayMillis = 30) }
+            repeat(30) { moveBy(Offset(0f, -20f), delayMillis = 30) }
             moveBy(Offset.Zero, delayMillis = 300)
             up()
         }

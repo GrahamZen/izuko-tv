@@ -16,10 +16,14 @@ import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
@@ -160,11 +164,7 @@ class TvRemoteConsole(
         } ?: return TvRemoteResult.Unreachable
         // 电视太旧, 没有这个接口: 算电视拒绝 (界面照 outdated 提示), 不当成连不上
         if (noteSupport(path, status)) return TvRemoteResult.Rejected("")
-        val body = answer ?: return TvRemoteResult.Unreachable
-        val json = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return TvRemoteResult.Unreachable
-        val ok = (json["ok"] as? JsonPrimitive)?.booleanOrNull == true
-        val message = (json["message"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        return if (ok) TvRemoteResult.Ok(json) else TvRemoteResult.Rejected(message, json)
+        return answer?.let(::parseResult) ?: TvRemoteResult.Unreachable
     }
 
     /**
@@ -183,6 +183,30 @@ class TvRemoteConsole(
             }
             response.status.value to if (response.status.isSuccess()) response.bodyAsText() else null
         }
+
+    /** 把 [bytes] 放在请求体里发到 [path] ([params] 进地址, 如导入弹幕文件的文件名); 结果同 [post]. */
+    suspend fun postBytes(path: String, bytes: ByteArray, vararg params: Pair<String, String>, timeout: Duration = SLOW_TIMEOUT): TvRemoteResult {
+        val (_, answer) = request(timeout) {
+            val response = client.post(root + path) {
+                expectSuccess = false
+                for ((k, v) in params) parameter(k, v)
+                contentType(ContentType.Application.OctetStream)
+                setBody(bytes)
+                header(HttpHeaders.Connection, "close")
+                timeout { requestTimeoutMillis = timeout.inWholeMilliseconds }
+            }
+            response.status to if (response.status.isSuccess()) response.bodyAsText() else null
+        } ?: return TvRemoteResult.Unreachable
+        return answer?.let(::parseResult) ?: TvRemoteResult.Unreachable
+    }
+
+    /** 电视对一个操作的回包 (`ok` + `message`); 不是 JSON 时当连不上 */
+    private fun parseResult(body: String): TvRemoteResult {
+        val json = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return TvRemoteResult.Unreachable
+        val ok = (json["ok"] as? JsonPrimitive)?.booleanOrNull == true
+        val message = (json["message"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return if (ok) TvRemoteResult.Ok(json) else TvRemoteResult.Rejected(message, json)
+    }
 
     /** 播放控制 (`api/player/control`): play / pause / toggle / mute, 或 seek (ms) / speed (v) / volume (v, 0~1). */
     suspend fun control(action: String, vararg extra: Pair<String, String>): TvRemoteResult =
@@ -343,6 +367,16 @@ class TvRemoteConsole(
         const val PATH_EPISODE = "api/player/episode"
         const val PATH_DANMAKU_ENABLE = "api/player/danmaku/enable"
         const val PATH_DANMAKU_SEND = "api/player/danmaku/send"
+
+        /** 弹幕来源: 开关、时间偏移、重新匹配 (搜条目 → 选集 → 换上), 同网页版控制台 */
+        const val PATH_DANMAKU_SOURCE = "api/player/danmaku/source"
+        const val PATH_DANMAKU_SHIFT = "api/player/danmaku/shift"
+        const val PATH_DANMAKU_SEARCH = "api/player/danmaku/search"
+        const val PATH_DANMAKU_EPISODES = "api/player/danmaku/episodes"
+        const val PATH_DANMAKU_APPLY = "api/player/danmaku/apply"
+
+        /** 给电视正在播的这一集导入弹幕 (列表 / 文件 / 链接 / 删除), 同网页版控制台 */
+        const val PATH_DANMAKU_IMPORT_PREFIX = "api/danmaku/import/"
         const val PATH_TRACK = "api/player/track"
 
         /** 「选择数据源」面板的整份数据与重试一个源, 同 ui-tv 的 RemotePhonePlayback */

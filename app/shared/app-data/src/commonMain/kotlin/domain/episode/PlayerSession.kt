@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.models.preference.HlsAdFilteringMode
@@ -51,6 +52,7 @@ import me.him188.ani.app.domain.player.VideoLoadingState
 import me.him188.ani.app.domain.player.diagnostics.PlayTimeline
 import me.him188.ani.app.domain.player.toLogText
 import me.him188.ani.app.domain.settings.GetVideoScaffoldConfigUseCase
+import me.him188.ani.app.videoplayer.link.PlayerMediaSwap
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.utils.logging.error
 import me.him188.ani.utils.logging.info
@@ -192,16 +194,17 @@ class PlayerSession(
         positionAtHandover: (suspend () -> Long?)? = null,
     ) = coroutineScope {
         val backgroundScope = this
+        PlayerMediaSwap.listener?.let { listener -> coroutineContext.job.invokeOnCompletion { listener.onEnd(player) } }
         // 正在播的已确认接不上: 它接着放已缓冲的, 新的装好再换下来
         val behind = media?.let { next ->
             handover.begin(this, loadedMedia.value?.takeIf { isPlayingFine(it) }, next) {
                 _videoLoadingStateFlow.value = VideoLoadingState.ResolvingSource
-                stopPlayback()
+                stopPlayback(toSwap = true)
             }
         }
         if (behind == null) {
             _videoLoadingStateFlow.value = VideoLoadingState.Initial // 避免一直显示已取消 (.Cancelled)
-            stopPlayback()
+            stopPlayback(toSwap = media != null)
         }
         PlayTimeline.mark("t_stopped")
         if (media == null) {
@@ -258,7 +261,7 @@ class PlayerSession(
                 behind.detach()
                 startAt = positionAtHandover?.invoke() ?: behind.positionMillis ?: startPositionMillis
                 playNow = behind.playWhenReady
-                stopPlayback()
+                stopPlayback(toSwap = true)
                 _loadedMedia.value = media
                 _videoLoadingStateFlow.value = VideoLoadingState.DecodingData(engineKey = (source as? TorrentBackedMediaDataProvider)?.engineKey)
                 behind.close()
@@ -346,10 +349,13 @@ class PlayerSession(
         }
     }
 
-    suspend fun stopPlayback() {
+    suspend fun stopPlayback() = stopPlayback(toSwap = false)
+
+    /** @param toSwap 停下是为了马上装别的 (见 [PlayerMediaSwap]) */
+    private suspend fun stopPlayback(toSwap: Boolean) {
         linkTracker.clear()
         _loadedMedia.value = null
-        stopPlayer()
+        stopPlayer(toSwap)
         PlayTimeline.mark("t_stop_player_done")
         closeHlsPlaybackProxySession()
     }
@@ -390,10 +396,11 @@ class PlayerSession(
         player.close()
     }
 
-    private suspend fun stopPlayer() {
+    private suspend fun stopPlayer(toSwap: Boolean) {
         PlayTimeline.mark("t_stop_to_main")
         withContext(mainDispatcher) {
             PlayTimeline.mark("t_stop_on_main")
+            if (toSwap) PlayerMediaSwap.listener?.onBegin(player)
             player.stopPlayback()
             PlayTimeline.mark("t_stop_main_done")
         }

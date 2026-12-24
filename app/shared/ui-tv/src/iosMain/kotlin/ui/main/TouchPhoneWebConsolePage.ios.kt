@@ -117,8 +117,8 @@ internal actual fun TvWebConsoleView(url: String, controller: TvWebConsoleContro
                 webView.reload()
             }
 
-            override fun evaluate(script: String) {
-                webView.evaluateJavaScript(script, completionHandler = null)
+            override fun evaluate(script: String, onResult: ((String?) -> Unit)?) {
+                webView.evaluateJavaScript(script, completionHandler = onResult?.let { report -> { value, _ -> report(value?.toString()) } })
             }
         }
         controller.attach(host)

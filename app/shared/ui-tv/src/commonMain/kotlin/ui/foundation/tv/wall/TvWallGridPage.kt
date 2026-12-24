@@ -10,7 +10,11 @@
 package me.him188.ani.app.ui.foundation.tv.wall
 
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneScrollToTopEffect
+import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
 import me.him188.ani.app.ui.main.TouchPhoneCollectionScrollReport
+import me.him188.ani.app.ui.main.rememberTouchPhoneWallPull
+import me.him188.ani.app.ui.main.touchListShortPull
+import me.him188.ani.app.ui.main.wallOverscroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -397,12 +401,14 @@ internal fun <T : Any> TvWallGridPage(
             }
             // 手机追番页: 这一份网格滚了多少报给外壳, 顶上一行后面的模糊照它淡入
             if (isCurrent) TouchPhoneCollectionScrollReport { geometry.scrolledOf(gridState, columns) }
+            // 手机追番页: 下拉刷新 (每份网格各一份)
+            val pull = rememberTouchPhoneWallPull()
             val count = if (isCurrent) currentItemCount() else 0
             CompositionLocalProvider(LocalBringIntoViewSpec provides TvNoBringIntoViewSpec) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { translationY = shift.value },
+                    modifier = Modifier.fillMaxSize().touchListShortPull(pull).graphicsLayer { translationY = shift.value },
                     // 自己滚停位的那一下不接手指 (按下会被当成「按住停下滚动」吃掉, 卡片点不到)
                     userScrollEnabled = !surface.autoScrolling,
                     contentPadding = with(density) {
@@ -415,6 +421,7 @@ internal fun <T : Any> TvWallGridPage(
                     },
                     horizontalArrangement = Arrangement.spacedBy(columnSpacing),
                     verticalArrangement = Arrangement.spacedBy(with(density) { style.rowSpacingPx.toDp() }),
+                    overscrollEffect = pull.wallOverscroll(),
                 ) {
                     items(list.size, key = { it }) { index ->
                         if (isCurrent) LaunchedEffect(index) { currentOnBind(index) }
@@ -461,6 +468,7 @@ internal fun <T : Any> TvWallGridPage(
                     }
                 }
             }
+            if (pull != null) Box(Modifier.fillMaxSize()) { TouchListPullRefreshIndicator(pull, top = with(density) { g.topBleedPx.toDp() }) }
             if (isCurrent) {
                 TvWallGridScrollEffect(surface, key, gridState, geometry, columns, g.heroLinePx, shift, animator, visualEffects.animatedScroll)
                 // 触屏: hero 态里手指一拖网格就退回卡片墙, 卡片跟着手指走 (见 exitHeroInPlace)

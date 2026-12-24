@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +54,7 @@ import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.notification_title
 import me.him188.ani.app.ui.lang.touch_phone_remote_not_connected
 import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_phone_web_console_help
@@ -65,7 +69,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * 永远跟那台电视的版本一致), 地址与 token 取自手机记着的那台 ([TvRemoteLink.target]), 带上 `embed=app` 与这一页的配色 ([webConsoleUrl]):
  * 网页里的标题行与「电视上的二维码仍在显示」那一条由这一页与应用自己的横幅代替, 颜色、深浅照应用画, 看着是应用里的一页 (网页那边见 ui-tv 的 RemoteEmbed)。
  *
- * 顶上一行同新番时间表那一页: 返回、标题 (下面一行是电视的 IP:端口)、使用说明 (点开网页自己的说明)、重新加载; 网页里能后退时 (进了某一组设置之类)
+ * 顶上一行同新番时间表那一页: 返回、标题 (下面一行是电视的 IP:端口)、通知 (点开网页自己的通知列表, 那台电视有没看过的时带红点)、使用说明 (点开网页自己的说明)、重新加载; 网页里能后退时 (进了某一组设置之类)
  * 返回先在网页里后退, 退到头才离开这一页。网页视图的平台差异 (文件选择、下载、外链) 见 [TvWebConsoleView]。没连电视时只写一句怎么连。
  */
 @Composable
@@ -86,6 +90,13 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
         while (true) {
             controller.refreshCanGoBack()
             delay(BACK_POLL_INTERVAL)
+        }
+    }
+    // 有没有没看过的由网页每 2 秒问一次电视, 这里跟着读网页那颗铃铛
+    LaunchedEffect(controller) {
+        while (true) {
+            controller.refreshNewNotices()
+            delay(NOTICE_POLL_INTERVAL)
         }
     }
     val root = target?.root
@@ -111,6 +122,11 @@ private fun TouchPhoneWebConsoleContent(navigator: AniNavigator, modifier: Modif
                 }
             }
             if (root != null) {
+                TouchPhoneGlassCircle(onClick = { controller.evaluate(OPEN_NOTICES_SCRIPT) }) {
+                    BadgedBox(badge = { if (controller.hasNewNotices) Badge() }) {
+                        Icon(Icons.Rounded.Notifications, contentDescription = stringResource(Lang.notification_title))
+                    }
+                }
                 TouchPhoneGlassCircle(onClick = { controller.evaluate(OPEN_HELP_SCRIPT) }) {
                     Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = stringResource(Lang.touch_phone_web_console_help))
                 }
@@ -211,12 +227,18 @@ internal class TvWebConsoleController {
         fun canGoBack(): Boolean
         fun goBack()
         fun reload()
-        fun evaluate(script: String)
+
+        /** 跑一段脚本; [onResult] 在主线程收到它的值 (安卓给的是 JSON, 字符串带引号), 没跑成时是 null */
+        fun evaluate(script: String, onResult: ((String?) -> Unit)? = null)
     }
 
     private var host: Host? = null
 
     var canGoBack by mutableStateOf(false)
+        private set
+
+    /** 那台电视有没看过的通知 (网页自己那颗铃铛亮着红点)。 */
+    var hasNewNotices by mutableStateOf(false)
         private set
 
     /** 网页在加载 (顶上一条进度)。 */
@@ -229,11 +251,17 @@ internal class TvWebConsoleController {
     fun detach(host: Host) {
         if (this.host === host) this.host = null
         canGoBack = false
+        hasNewNotices = false
         loading = false
     }
 
     fun refreshCanGoBack() {
         canGoBack = host?.canGoBack() == true
+    }
+
+    fun refreshNewNotices() {
+        val asked = host ?: return
+        asked.evaluate(HAS_NEW_NOTICES_SCRIPT) { result -> if (host === asked) hasNewNotices = result?.trim('"') == "1" }
     }
 
     fun goBack() {
@@ -259,6 +287,13 @@ internal class TvWebConsoleController {
 internal expect fun TvWebConsoleView(url: String, controller: TvWebConsoleController, modifier: Modifier = Modifier)
 
 /** 点开网页自己的「使用说明」(标题行藏起来了, 那颗按钮还在, 照样点得到)。 */
-private const val OPEN_HELP_SCRIPT = "var b = document.getElementById('help-btn'); if (b) b.click();"
+internal const val OPEN_HELP_SCRIPT = "var b = document.getElementById('help-btn'); if (b) b.click();"
+
+/** 点开网页自己的通知列表 (那颗铃铛同样藏在标题行里)。 */
+internal const val OPEN_NOTICES_SCRIPT = "var b = document.getElementById('notice-btn'); if (b) b.click();"
+
+/** 网页那颗铃铛亮着红点时得 `1` (网页那边见 RemoteNotices 的 NOTICE_SCRIPT)。 */
+internal const val HAS_NEW_NOTICES_SCRIPT = "(function () { var d = document.querySelector('#notice-btn .head-dot'); return d && !d.hidden ? '1' : '0'; })()"
 
 private val BACK_POLL_INTERVAL = 300.milliseconds
+private val NOTICE_POLL_INTERVAL = 1000.milliseconds

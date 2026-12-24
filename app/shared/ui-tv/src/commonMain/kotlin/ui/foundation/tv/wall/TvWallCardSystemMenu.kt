@@ -255,7 +255,7 @@ internal object TvWallCardSystemMenu {
         peopleSummary: suspend (target: PeoplePreviewTarget) -> String?,
         /** 这一部订没订 (还没读出来 null); null = 菜单里不列「订阅」(电视那套订阅界面有自己的入口, 电脑版没有订阅) */
         subscribed: ((subjectId: Int) -> Boolean?)? = null,
-        /** 订上 / 取消 (同 TouchBasicSubscribeMenuItem) */
+        /** 订上 / 取消 (同 TvSubscribeMenuItem) */
         setSubscribed: (subjectId: Int, subscribe: Boolean, name: String) -> Unit = { _, _, _ -> },
         /** 在后台播这一集 (一集的剧照拖到常驻条或侧边栏上); 播不了时返回 false */
         playEpisode: suspend (subjectId: Int, episodeId: Int) -> Boolean = { _, _ -> false },

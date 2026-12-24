@@ -90,6 +90,7 @@ import me.him188.ani.app.ui.main.TouchPhoneGlassCircle
 import me.him188.ani.app.ui.main.TouchPhoneHeaderEdgeBlur
 import me.him188.ani.app.ui.main.TouchPhoneHeaderRow
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
+import me.him188.ani.app.ui.main.touchListShortPull
 import me.him188.ani.app.ui.main.touchPhoneHomeHeaderInset
 import me.him188.ani.app.ui.main.touchPhoneTopInsets
 import me.him188.ani.app.ui.subject.collection.playKeyEpisodeId
@@ -174,7 +175,7 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         LazyColumn(
-                            Modifier.fillMaxSize(),
+                            Modifier.fillMaxSize().touchListShortPull(pullRefresh),
                             state = listState,
                             // 从顶上一行下面排起 (标题一直写在那一行中间)
                             contentPadding = PaddingValues(top = headerInset, bottom = bottom + 24.dp),

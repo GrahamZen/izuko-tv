@@ -1160,7 +1160,7 @@ private fun TouchPhoneAccessoryCastButton(colors: TouchPhoneGlassColors) {
         Modifier
             .size(TOUCH_PHONE_ACCESSORY_BUTTON)
             .clip(CircleShape)
-            .clickable(onClickLabel = label) { scope.launch { link.setEnabled(!t.enabled) } }
+            .clickable(onClickLabel = label) { scope.launch { link.toggleEnabled() } }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

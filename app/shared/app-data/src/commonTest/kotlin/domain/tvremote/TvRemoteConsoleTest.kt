@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.tvremote
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.http.HttpStatusCode
@@ -116,6 +117,22 @@ class TvRemoteConsoleTest {
         }!!
         assertNull(s.status)
         assertTrue(s.playWhenReady)
+    }
+
+    @Test
+    fun `a file goes in the body and its name in the address`() = runTest {
+        var url: String? = null
+        var body: ByteArray? = null
+        val result = real {
+            console(MockEngine { request ->
+                url = request.url.toString()
+                body = request.body.toByteArray()
+                respond("""{"ok":false,"message":"not a danmaku file"}""")
+            }).postBytes("api/danmaku/import/file", byteArrayOf(1, 2, 3), "name" to "a b.xml")
+        }
+        assertEquals(root + "api/danmaku/import/file?name=a+b.xml", url)
+        assertEquals(listOf<Byte>(1, 2, 3), body?.toList())
+        assertEquals("not a danmaku file", assertIs<TvRemoteResult.Rejected>(result).message)
     }
 
     @Test

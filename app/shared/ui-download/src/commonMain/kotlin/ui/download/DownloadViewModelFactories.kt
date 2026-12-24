@@ -28,7 +28,7 @@ fun createSubjectDownloadsViewModel(subjectId: Int): SubjectDownloadsViewModel {
     return SubjectDownloadsViewModel(subjectId, subjectDownloadsPresenterFactory(koin))
 }
 
-private fun subjectDownloadsPresenterFactory(koin: Koin) = SubjectDownloadsPresenterFactory(
+fun subjectDownloadsPresenterFactory(koin: Koin) = SubjectDownloadsPresenterFactory(
     koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get(),
     koin.get(), koin.get(), koin.get(),
     problems = koin.get<DownloadSupervisor>().problems,

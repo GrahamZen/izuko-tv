@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.models.preference.AnitorrentConfig
-import me.him188.ani.app.data.models.preference.BangumiRouteKind
 import me.him188.ani.app.data.models.preference.DanmakuCacheStrategy
 import me.him188.ani.app.data.models.preference.EndpointSelection
 import me.him188.ani.app.data.models.preference.EndpointSelectionMode
@@ -32,7 +31,6 @@ import me.him188.ani.app.data.models.preference.TorrentPeerConfig
 import me.him188.ani.app.data.network.TmdbImageEndpoints
 import me.him188.ani.app.data.repository.torrent.peer.PeerFilterSubscriptionRepository
 import me.him188.ani.app.domain.foundation.BangumiEndpointProvider
-import me.him188.ani.app.domain.foundation.BangumiMirrorConsent
 import me.him188.ani.app.domain.foundation.BangumiMirrorListRepository
 import me.him188.ani.app.domain.settings.ServiceConnectionTester.TestState
 import me.him188.ani.app.domain.settings.ServiceConnectionTesters
@@ -62,36 +60,16 @@ import me.him188.ani.app.ui.lang.settings_media_torrent_sharing_settings
 import me.him188.ani.app.ui.lang.settings_media_torrent_speed_format
 import me.him188.ani.app.ui.lang.settings_media_torrent_unlimited
 import me.him188.ani.app.ui.lang.settings_media_torrent_upload_rate_limit
-import me.him188.ani.app.ui.lang.settings_network_bangumi_custom
 import me.him188.ani.app.ui.lang.settings_network_bangumi_endpoint
 import me.him188.ani.app.ui.lang.settings_network_bangumi_endpoint_description
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials_off_confirm
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials_off_message
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials_off_title
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials_on
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials_risk_confirm
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials_risk_message
-import me.him188.ani.app.ui.lang.settings_network_bangumi_mirror_credentials_risk_title
-import me.him188.ani.app.ui.lang.settings_network_bangumi_no_login_notice
-import me.him188.ani.app.ui.lang.settings_network_bangumi_route_custom_description
-import me.him188.ani.app.ui.lang.settings_network_bangumi_route_ech
-import me.him188.ani.app.ui.lang.settings_network_bangumi_route_ech_description
-import me.him188.ani.app.ui.lang.settings_network_bangumi_route_mirrors
-import me.him188.ani.app.ui.lang.settings_network_bangumi_route_mirrors_description
-import me.him188.ani.app.ui.lang.settings_network_bangumi_route_origin
-import me.him188.ani.app.ui.lang.settings_network_bangumi_route_origin_description
 import me.him188.ani.app.ui.lang.settings_network_endpoint_auto
 import me.him188.ani.app.ui.lang.settings_network_endpoint_auto_description
 import me.him188.ani.app.ui.lang.settings_network_endpoint_custom
 import me.him188.ani.app.ui.lang.settings_network_endpoint_fixed_description
-import me.him188.ani.app.ui.lang.settings_network_proxy_custom
-import me.him188.ani.app.ui.lang.settings_network_proxy_disabled
 import me.him188.ani.app.ui.lang.settings_network_proxy_service_collection
 import me.him188.ani.app.ui.lang.settings_network_proxy_service_comment
 import me.him188.ani.app.ui.lang.settings_network_proxy_service_tmdb
 import me.him188.ani.app.ui.lang.settings_network_proxy_service_tmdb_image
-import me.him188.ani.app.ui.lang.settings_network_proxy_system
 import me.him188.ani.app.ui.lang.settings_network_proxy_test_failed
 import me.him188.ani.app.ui.lang.settings_network_proxy_title
 import me.him188.ani.app.ui.lang.settings_network_tmdb_images_disable
@@ -120,7 +98,6 @@ import me.him188.ani.app.ui.lang.settings_storage_play_cache_without_searching_d
 import me.him188.ani.app.ui.lang.settings_storage_playback_cache
 import me.him188.ani.app.ui.lang.settings_storage_playback_cache_cleared
 import me.him188.ani.app.ui.lang.settings_storage_playback_cache_usage
-import me.him188.ani.app.ui.lang.tv_settings_bangumi_custom_hint
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_cache_collection
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_cache_media
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_cache_none
@@ -159,7 +136,6 @@ import me.him188.ani.app.ui.lang.tv_settings_trackers
 import me.him188.ani.app.ui.settings.tabs.media.PikPakDriveUsagePresentation
 import me.him188.ani.app.ui.settings.tabs.network.MirrorSwitchConsentDialog
 import me.him188.ani.app.ui.settings.tabs.network.ProxyTestCase
-import me.him188.ani.app.ui.settings.tabs.network.ProxyUIMode
 import me.him188.ani.app.ui.settings.tabs.network.toDataSettings
 import me.him188.ani.app.ui.settings.tabs.network.toUIConfig
 import me.him188.ani.app.videoplayer.cache.PlaybackDiskCacheStorage
@@ -238,23 +214,8 @@ internal fun TvSettingsItemsBuilder.networkItems() {
     header(Lang.settings_network_proxy_title)
     choiceOf(
         listOf(keys.proxy), Lang.tv_settings_proxy_mode,
-        options = { v ->
-            val config = v[keys.proxy]?.toUIConfig()
-            buildList {
-                add(ProxyUIMode.DISABLED)
-                add(ProxyUIMode.SYSTEM)
-                if (config != null && (config.manualUrl.isNotBlank() || config.mode == ProxyUIMode.CUSTOM)) add(ProxyUIMode.CUSTOM)
-            }
-        },
-        label = {
-            tvText(
-                when (it) {
-                    ProxyUIMode.DISABLED -> Lang.settings_network_proxy_disabled
-                    ProxyUIMode.SYSTEM -> Lang.settings_network_proxy_system
-                    ProxyUIMode.CUSTOM -> Lang.settings_network_proxy_custom
-                },
-            )
-        },
+        options = { v -> TvSettingsForms.proxyModes(v[keys.proxy]?.toUIConfig()) },
+        label = { TvSettingsForms.proxyModeLabel(it) },
         read = { it[keys.proxy]?.toUIConfig()?.mode },
         write = { mode -> listOf(TvSettingsEdit.Update(keys.proxy) { it.toUIConfig().copy(mode = mode).toDataSettings() }) },
         dynamicDescription = { v ->
@@ -335,92 +296,53 @@ internal fun TvSettingsItemsBuilder.networkItems() {
     )
 
     header(Lang.settings_network_bangumi_endpoint)
-    // 每条线路一个开关, 按尝试顺序排 (见 BangumiRouteKind)
-    bangumiRouteToggle(Lang.settings_network_bangumi_route_origin, BangumiRouteKind.ORIGIN) {
-        tvText(
-            Lang.tv_settings_paragraphs,
-            tvText(Lang.settings_network_bangumi_endpoint_description),
-            tvText(Lang.settings_network_bangumi_route_origin_description),
-        )
-    }
+    // 每条线路一个开关, 按尝试顺序排; 名字、说明与要问的话在 BangumiRouteSwitch, Web 控制台用同一份
+    bangumiRouteSwitch(BangumiRouteSwitch.ORIGIN) { tvText(Lang.tv_settings_paragraphs, tvText(Lang.settings_network_bangumi_endpoint_description), it) }
     // 自建镜像的地址要打字 (表单); 填好了才有下面那条线路
     form(
         Lang.tv_settings_form_bangumi_title, Lang.tv_settings_form_bangumi_description, TvSettingsForms.bangumiMirror,
         keys = listOf(keys.bangumi),
         value = { v -> v[keys.bangumi]?.customRoot?.let { tvText(it) } ?: tvText(Lang.tv_settings_form_not_set) },
     )
-    bangumiRouteToggle(
-        Lang.settings_network_bangumi_custom, BangumiRouteKind.CUSTOM,
-        visible = { v -> v[keys.bangumi]?.customRoot != null },
-    ) { v -> tvText(Lang.settings_network_bangumi_route_custom_description, v[keys.bangumi]?.customRoot.orEmpty()) }
-    bangumiRouteToggle(Lang.settings_network_bangumi_route_ech, BangumiRouteKind.ECH, visible = { v -> v[keys.bangumiEchAvailable] == true }) {
-        tvText(Lang.settings_network_bangumi_route_ech_description)
-    }
-    bangumiRouteToggle(Lang.settings_network_bangumi_route_mirrors, BangumiRouteKind.MIRRORS) { v ->
-        val mirrors = tvText(Lang.settings_network_bangumi_route_mirrors_description, v[keys.bangumiMirrors].orEmpty().joinToString("、"))
-        if (v[keys.bangumi]?.customRoot == null) tvText(Lang.tv_settings_paragraphs, mirrors, tvText(Lang.tv_settings_bangumi_custom_hint)) else mirrors
-    }
-    // 只有第三方镜像要问: 别的线路都直达官方或是用户自己的
-    toggleOf(
-        listOf(keys.bangumi, keys.bangumiLoggedIn, keys.bangumiEchAvailable), Lang.settings_network_bangumi_mirror_credentials,
-        description = { v ->
-            tvText(
-                if (v[keys.bangumi]?.allowCredentialsViaMirror == true) Lang.settings_network_bangumi_mirror_credentials_on
-                else Lang.settings_network_bangumi_no_login_notice,
-            )
-        },
-        visible = { v -> v[keys.bangumi]?.isEnabled(BangumiRouteKind.MIRRORS) == true },
-        // 打开要先了解风险; 关掉时已登录且只剩镜像要先提醒后果
-        confirm = { v, on ->
-            val settings = v[keys.bangumi]
-            when {
-                on -> TvSettingsConfirm(
-                    title = tvText(Lang.settings_network_bangumi_mirror_credentials_risk_title),
-                    text = tvText(Lang.settings_network_bangumi_mirror_credentials_risk_message),
-                    confirmLabel = tvText(Lang.settings_network_bangumi_mirror_credentials_risk_confirm),
-                    destructive = true,
-                )
-
-                settings != null && BangumiMirrorConsent.check(
-                    settings, settings.copy(allowCredentialsViaMirror = false), v[keys.bangumiLoggedIn] == true,
-                    v[keys.bangumiEchAvailable] == true,
-                ) != null -> TvSettingsConfirm(
-                    title = tvText(Lang.settings_network_bangumi_mirror_credentials_off_title),
-                    text = tvText(Lang.settings_network_bangumi_mirror_credentials_off_message),
-                    confirmLabel = tvText(Lang.settings_network_bangumi_mirror_credentials_off_confirm),
-                )
-
-                else -> null
-            }
-        },
-        read = { it[keys.bangumi]?.allowCredentialsViaMirror == true },
-        write = { on -> listOf(TvSettingsEdit.Update(keys.bangumi) { it.copy(allowCredentialsViaMirror = on) }) },
-    )
+    bangumiRouteSwitch(BangumiRouteSwitch.CUSTOM)
+    bangumiRouteSwitch(BangumiRouteSwitch.ECH)
+    bangumiRouteSwitch(BangumiRouteSwitch.MIRRORS)
+    bangumiRouteSwitch(BangumiRouteSwitch.CREDENTIALS)
 }
 
-/** 一条 Bangumi 线路的开关. 改动经 [switchBangumiRoute]: 登录着改成只剩镜像时先问. */
-private fun TvSettingsItemsBuilder.bangumiRouteToggle(
-    title: StringResource,
-    kind: BangumiRouteKind,
-    visible: (TvSettingsValues) -> Boolean = { true },
-    description: (TvSettingsValues) -> TvText,
-) {
+/** [BangumiRouteSwitch] 的一项. 线路的改动经 [switchBangumiRoute]: 登录着改成只剩镜像时先问. */
+private fun TvSettingsItemsBuilder.bangumiRouteSwitch(switch: BangumiRouteSwitch, description: (TvText) -> TvText = { it }) {
     val keys = TvNetworkSettingKeys
     toggleOf(
-        listOf(keys.bangumi, keys.bangumiMirrors, keys.bangumiLoggedIn, keys.bangumiEchAvailable), title,
-        description = description,
-        visible = visible,
-        read = { it[keys.bangumi]?.isEnabled(kind) == true },
-        write = { on -> listOf(TvSettingsEdit.Run { env -> switchBangumiRoute(env, kind, on) }) },
+        listOf(keys.bangumi, keys.bangumiMirrors, keys.bangumiLoggedIn, keys.bangumiEchAvailable), switch.title,
+        description = { v -> bangumiRouteState(v)?.let { description(switch.description(it)) } },
+        visible = { v -> bangumiRouteState(v)?.let(switch::isVisible) == true },
+        confirm = { v, on -> bangumiRouteState(v)?.let { switch.confirm(it, on) } },
+        read = { v -> v[keys.bangumi]?.let(switch::isOn) == true },
+        write = { on ->
+            listOf(
+                if (switch.route == null) TvSettingsEdit.Update(keys.bangumi) { switch.turned(it, on) }
+                else TvSettingsEdit.Run { env -> switchBangumiRoute(env, switch, on) },
+            )
+        },
     )
 }
 
-private suspend fun switchBangumiRoute(env: TvSettingsEnv, kind: BangumiRouteKind, enabled: Boolean) {
+private fun bangumiRouteState(values: TvSettingsValues): BangumiRouteState? {
+    val keys = TvNetworkSettingKeys
+    return BangumiRouteState(
+        settings = values[keys.bangumi] ?: return null,
+        mirrors = values[keys.bangumiMirrors].orEmpty(),
+        loggedIn = values[keys.bangumiLoggedIn] == true,
+        echAvailable = values[keys.bangumiEchAvailable] == true,
+    )
+}
+
+private suspend fun switchBangumiRoute(env: TvSettingsEnv, switch: BangumiRouteSwitch, enabled: Boolean) {
     val settings = env.repository.bangumiEndpointSettings
-    val current = settings.flow.first()
-    val target = current.withRoute(kind, enabled)
-    val echAvailable = bangumiEchAvailable()
-    if (BangumiMirrorConsent.check(current, target, env.deps.settings.bangumiLoggedIn.value, echAvailable) == null) {
+    val state = BangumiRouteState(settings.flow.first(), emptyList(), env.deps.settings.bangumiLoggedIn.value, bangumiEchAvailable())
+    val target = switch.turned(state.settings, enabled)
+    if (!switch.needsMirrorConsent(state, enabled)) {
         settings.update { target }
         return
     }

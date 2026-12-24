@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
@@ -52,11 +53,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /*
- * 触屏列表页的下拉刷新 (订阅页的动态、通知页、全部订阅; 首页那份见 TvExplorationPhoneRefresh.kt, 拉开与转圈同这里), 照 B 站与 iOS 的系统做法:
+ * 触屏列表页的下拉刷新 (订阅页的动态、通知页、全部订阅、手机的追番页 (见 TouchPhoneWallRefresh.kt); 首页那份见 TvExplorationPhoneRefresh.kt, 拉开与转圈同这里), 照 B 站与 iOS 的系统做法:
  * 列表停在最上面时往下拉, 整个列表跟着手指往下走 (照 iOS 的橡皮筋越拉越沉), 顶上让出来的那一截正中出一个圈, 按拉开的量画到 [TOUCH_PULL_REFRESH_TRIGGER]
  * 画满 (这时轻震一下), 画满了松手就停在 [TOUCH_PULL_REFRESH_DETENT] 那一截转、开始刷; 没画满松手弹回去。刷完 (页面说不忙了; 至少转一会儿, 最多等一阵)
  * 收回; 往上推随时收回, 刷新照样在后台做完。甩到顶冲出去的那下, 回弹途中按住往下拉从那里接着拉, 同样能刷。
- * 拉开与停住走列表的拉过头 ([TouchListPullRefresh.overscroll], 给列表的 overscrollEffect; 带停靠位的 rememberTvTouchDetentOverscroll)。
+ * 内容不满一屏也能拉 (列表挂上 [touchListShortPull])。拉开与停住走列表的拉过头 ([TouchListPullRefresh.overscroll], 给列表的 overscrollEffect; 带停靠位的 rememberTvTouchDetentOverscroll)。
  */
 
 /** 停靠位: 刷新中停在拉开这么多的地方, 转圈画在这一截里。 */
@@ -158,6 +159,10 @@ internal fun rememberTouchListPullRefresh(
     }
     return refresh
 }
+
+/** 挂在列表的 modifier 上, 内容不满一屏也能下拉 (见 [TvTouchDetentOverscroll.shortListPull]); [refresh] 为 null (电脑版) 时原样返回。 */
+internal fun Modifier.touchListShortPull(refresh: TouchListPullRefresh?): Modifier =
+    if (refresh == null) this else nestedScroll(refresh.overscroll.shortListPull)
 
 /**
  * 下拉刷新的圈, 画在列表顶上让出来的那一截正中 ([top] = 列表内容的顶边离这一块顶边多远, 如顶栏的高): 跟着拉开渐显, 往上推回去时跟着淡没;

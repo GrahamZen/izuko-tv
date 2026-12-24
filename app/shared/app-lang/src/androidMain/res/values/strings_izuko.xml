@@ -1003,6 +1003,7 @@
     <string name="storage_guide_existing_move_description">Afterwards everything is in the new place and plays as usual</string>
     <string name="storage_guide_existing_only_new">Only new downloads</string>
     <string name="storage_guide_existing_only_new_description">Existing ones stay where they are; you can move them later in settings</string>
+    <string name="storage_guide_existing_only_new_library_description">Videos already in the library stay where they are, and unfinished downloads move and continue there; you can move the rest later in settings</string>
     <string name="storage_guide_existing_move_back">Move back to the app folder</string>
     <string name="storage_guide_existing_move_back_description">Library videos move back into the app folder on this drive and play as usual; deleted when the app is uninstalled</string>
     <string name="storage_guide_existing_keep">Leave them in the folder</string>
@@ -1013,6 +1014,7 @@
     <string name="storage_guide_done_where_drive">Downloads: %1$s</string>
     <string name="storage_guide_done_move">Moving %1$d (%2$s) in the background; the Quick Actions panel shows the progress</string>
     <string name="storage_guide_done_keep_existing">Existing downloads stay where they are</string>
+    <string name="storage_guide_done_keep_library">Videos already in the library stay where they are; unfinished downloads move and continue there</string>
     <string name="storage_guide_done_nothing_to_move">Nothing to move</string>
     <string name="storage_guide_done_finish">Done</string>
     <string name="cache_move_started">Moving %1$d downloads (%2$s). You can leave this page; you’ll be told when it’s done</string>
@@ -1344,6 +1346,9 @@
     <string name="tv_together_headline_waiting">Waiting for the host to start</string>
     <string name="tv_together_headline_host_offline">Waiting for the host to reconnect</string>
     <string name="tv_together_you">You</string>
+    <string name="tv_together_for_tv">For the TV “%1$s”</string>
+    <string name="tv_together_this_tv">This TV</string>
+    <string name="tv_together_tv_unreachable">Can’t reach the TV</string>
     <string name="tv_together_role_member">Member</string>
     <string name="tv_together_invite_heading">Invite friends</string>
     <string name="tv_together_join_by_phone">Use your phone</string>
@@ -2702,6 +2707,7 @@
     <string name="tv_subscribe_guide_aired_done_step3">An alert goes away once you watch every episode in it. You’re also told when the show finishes.</string>
     <string name="tv_subscribe_guide_aired_done_step4">To stop following a show, select Subscribe again to unsubscribe.</string>
     <string name="tv_subscribe_guide_add_how">Long-press a poster, or open the collection menu on the details page, and select Subscribe.</string>
+    <string name="tv_subscribe_guide_add_how_touch">Long-press a poster, or open the details page, and select Subscribe.</string>
     <string name="tv_subscribe_guide_add_tip_title">Subscribe to this show only</string>
     <string name="tv_subscribe_guide_add_tip">Focus starts on ③ Subscribe. Just press OK.</string>
     <string name="tv_subscribe_guide_add_tip_touch">Just tap ③ Subscribe.</string>
@@ -2931,6 +2937,15 @@
     <string name="touch_phone_tv_qr_keep_toast">Won’t remind you again. Close the QR code with the remote; you can turn reminders back on under Me → TV.</string>
     <string name="touch_phone_tv_qr_hide">Hide</string>
     <string name="touch_phone_remote_captcha_on_tv">Verification opened on the TV. Finish it there.</string>
+    <string name="touch_phone_remote_screenshot_taking">Taking a screenshot on the TV…</string>
+    <string name="touch_player_jump_title">Go to</string>
+    <string name="touch_player_jump_hint">For example, 21:30 or 21.30. A single number means minutes</string>
+    <string name="touch_player_jump_invalid">Not a valid time. For example, 21:30 or 1:05:10</string>
+    <string name="touch_player_jump_too_long">Longer than the video (%1$s)</string>
+    <string name="touch_player_jump_go">Go</string>
+    <string name="touch_source_keywords_episode">Episode</string>
+    <string name="touch_source_keywords_episode_both">No. %1$s in this season. Both numbers are matched</string>
+    <string name="touch_source_keywords_reset">Reset to default</string>
     <string name="touch_phone_tv_title">TV</string>
     <string name="touch_phone_tv_current">Current TV</string>
     <string name="touch_phone_tv_known">Paired TVs</string>
@@ -3018,4 +3033,8 @@
     <string name="episode_comment_web_login_back">Back</string>
     <string name="episode_comment_web_sending">Signed in. Posting comment…</string>
     <string name="episode_comment_web_external_browser_note">After signing in with the system browser, posting comments requires signing in to the Bangumi website once more in the app.</string>
+    <string name="touch_phone_remote_downloads">Downloads on the TV</string>
+    <string name="touch_phone_remote_download_episode">Download episode %1$s to the TV</string>
+    <string name="touch_phone_remote_downloads_outdated">Izuko on the TV is too old for managing its downloads from here. Update Izuko on the TV.</string>
+    <string name="touch_phone_remote_open_details_on_tv">Open details on the TV</string>
 </resources>
