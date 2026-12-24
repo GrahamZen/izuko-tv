@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,17 +121,22 @@ internal fun TouchPhoneNearbyTvs(link: TvRemoteLink, known: List<KnownTv>) {
                 LocalNetworkSettingsButton()
             }
 
-            else -> Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (s == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            // 正在查找时照没找到那段话的高占位: 面板贴着底边, 找完再变高会把上面的「播放到电视」开关顶走, 正要点的那一下落到「断开连接」上
+            else -> Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
-                    stringResource(if (s == null) Lang.touch_phone_tv_nearby_searching else Lang.touch_phone_tv_nearby_none),
+                    stringResource(Lang.touch_phone_tv_nearby_none),
+                    if (s == null) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (s == null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        stringResource(Lang.touch_phone_tv_nearby_searching),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

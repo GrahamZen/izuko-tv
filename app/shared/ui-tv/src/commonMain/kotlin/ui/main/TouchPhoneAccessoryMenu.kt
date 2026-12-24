@@ -182,7 +182,7 @@ internal fun rememberTouchPhoneAccessoryMenu(
             cast = {
                 val t = link.target.value
                 logger.info { "Accessory cast button: play-on-TV ${if (t == null) "has no TV, ignored" else if (t.enabled) "on -> off" else "off -> on"}" }
-                if (t != null) scope.launch { link.setEnabled(!t.enabled) }
+                if (t != null) scope.launch { link.toggleEnabled() }
             },
         )
     }

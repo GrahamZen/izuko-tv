@@ -1038,6 +1038,8 @@ actual object TvRemoteControl {
             path == RemotePhonePlayback.PATH_SOURCE_CAPTCHA && post -> json(RemotePhonePlayback.captcha(player, request))
             // 手机遥控模式的「手动查找」, 见 RemotePhoneManualBrowse
             RemotePhoneManualBrowse.handles(path) -> RemotePhoneManualBrowse.handle(player, request, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            // 手机投屏时的下载页, 见 RemotePhoneDownloads
+            RemotePhoneDownloads.handles(path) -> RemotePhoneDownloads.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             path == PATH_PLAYER_DETAILS && post -> json(openDetails(request))
             // 弹幕 (开关 / 偏移 / 手动匹配) 与音轨字幕轨, 见 RemotePlayerExtras
             (post && (path.startsWith("api/player/danmaku/") || path == "api/player/track" ||
@@ -1397,7 +1399,7 @@ actual object TvRemoteControl {
                 fullSource = request.queryParam("full")?.takeIf { it.isNotEmpty() },
             )
             // 播放器页「添加网盘分享」「从某某挑」的按钮按已配置的网盘画, 见 RemoteCloudDrive.playerDrives
-            val base = JsonObject(handle.stateJson(filter) + ("drives" to RemoteCloudDrive.playerDrives()) + RemotePlaybackFailures.stateEntries(handle))
+            val base = JsonObject(handle.stateJson(filter) + ("drives" to RemoteCloudDrive.playerDrives()) + RemotePlaybackFailures.stateEntries(handle) + RemoteTogether.playerEntries() + handle.playingDownload())
             // 后台会话: 附上它进行到哪一步了 (已就绪 / 准备中 / 出问题), 手机卡片上直接看得出来.
             // 前台播放页只在还没播起来时附 (手机上换了源 / 集, 卡片上看得到「准备中 · 已查完 9/14 个数据源」→「缓冲中」)
             val session = if (handle.background) sessionStatusJson() else foregroundSessionStatusJson(handle)
@@ -1782,7 +1784,7 @@ actual object TvRemoteControl {
     /** 播放器上的操作: Ani 不在前台时先叫回来, 见 [awaitFront]. 评论 / 评分 / 收藏不算 (不用看电视). 弹幕另按前缀 api/player/danmaku/ */
     private val PLAYER_FRONT_PATHS = setOf(
         PATH_PLAYER_CONTROL, PATH_PLAYER_SELECT, PATH_PLAYER_EPISODE, PATH_PLAYER_REQUEST, "api/player/track",
-        RemotePhonePlayback.PATH_SOURCE_CAPTCHA, // 验证页开在电视上
+        RemotePhonePlayback.PATH_SOURCE_CAPTCHA, RemotePhoneDownloads.PATH_CAPTCHA, // 验证页开在电视上
         RemotePhoneManualBrowse.PATH_PLAY,
     )
 

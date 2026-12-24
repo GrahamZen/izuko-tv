@@ -25,6 +25,8 @@ import me.him188.ani.app.ui.feedback.TouchFeedbackHost
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchTvDownloadsPage
+import me.him188.ani.app.ui.foundation.tv.TouchTvDownloadsPage
 import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 import me.him188.ani.app.ui.main.TouchPhoneActionPanel
 import me.him188.ani.app.ui.main.TouchPhoneChromeHost
@@ -62,6 +64,8 @@ import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTouchScroll
 import me.him188.ani.app.ui.foundation.tv.tvTouchScroll
 import me.him188.ani.app.ui.foundation.tv.forTouchPhone
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastPanelHost
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDownloadsPage
 import me.him188.ani.app.ui.tv.withTouchNavigation
 import me.him188.ani.app.ui.foundation.tv.TvActionPanelRequests
 import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
@@ -153,6 +157,7 @@ import me.him188.ani.app.ui.subject.details.LocalSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.details.layout.TvPadSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.details.layout.TvSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.episode.EpisodeScreenVariant
+import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenOverlay
 import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenPlaceholder
 import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenVariant
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
@@ -357,6 +362,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         },
         // 播放页数据到之前: 平板模式先铺分栏的底 (同详情页那张模糊底), 电视上不画
         LocalEpisodeScreenPlaceholder provides { vm, modifier -> TvEpisodeScreenPlaceholder(vm, modifier) },
+        LocalEpisodeScreenOverlay provides if (touchInput) ({ TvRemoteCastPanelHost() }) else null,
         // ProvideTvScrollActivity: 每个带卡片的 TV 页一份"有卡片在滚动"的信号, 低特效档下
         // hero 文字 / 集信息行据此在滚动期间隐藏, 背景图也等停稳才换 (时间表页只有后一项).
         // TvPosterWallTheme: 海报墙页面 (探索 / 搜索 / 追番三页) 换上 Apple TV 那套灰阶底色, 不留近黑的块
@@ -369,6 +375,10 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
         // 手机里打开电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
         LocalTouchPhoneWebConsolePage provides { modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier) },
+        // 手机与平板投屏时电视上的下载 (见 TvRemoteDownloadsPage)
+        LocalTouchTvDownloadsPage provides TouchTvDownloadsPage { subjectId, insets, icon, modifier ->
+            TvRemoteDownloadsPage(subjectId, aniNavigator, insets, icon, modifier)
+        },
         // 手机与平板的「全部订阅」是页面导航里的一页 (见 TouchSubscriptionListPage)
         LocalTouchSubscriptionListPage provides { modifier -> TouchSubscriptionListPage(aniNavigator, modifier) },
         LocalSchedulePageVariant provides SchedulePageVariant { presentation, onRetry, modifier ->

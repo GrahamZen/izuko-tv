@@ -60,11 +60,13 @@ import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchTopBarStyle
+import me.him188.ani.app.ui.foundation.tv.LocalTouchTvDownloadsPage
 import me.him188.ani.app.ui.foundation.tv.LocalTvLoginSidePanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvNavKeyTracker
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.ProvideTvScrollActivity
+import me.him188.ani.app.ui.foundation.tv.TouchTvDownloadsPage
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
 import me.him188.ani.app.ui.foundation.tv.forTouchPhone
@@ -92,10 +94,13 @@ import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subject.details.layout.TvPadSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.details.layout.TvSubjectDetailsPageVariant
 import me.him188.ani.app.ui.subject.episode.EpisodeScreenVariant
+import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenOverlay
 import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenPlaceholder
 import me.him188.ani.app.ui.subject.episode.LocalEpisodeScreenVariant
 import me.him188.ani.app.ui.subject.episode.RetainedPlaybackSessionHolder
 import me.him188.ani.app.ui.subject.episode.tv.TvEpisodeScreenContent
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastPanelHost
+import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDownloadsPage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadEpisodePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadSourcePage
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TvEpisodeScreenPlaceholder
@@ -181,6 +186,10 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LocalTouchPhoneNoticesPage provides { modifier -> TouchPhoneNoticeRoute(aniNavigator, modifier) },
         // 手机里打开电视的 Web 控制台 (见 TouchPhoneWebConsolePage)
         LocalTouchPhoneWebConsolePage provides { modifier -> TouchPhoneWebConsolePage(aniNavigator, modifier) },
+        // 手机与平板投屏时电视上的下载 (见 TvRemoteDownloadsPage)
+        LocalTouchTvDownloadsPage provides TouchTvDownloadsPage { subjectId, insets, icon, modifier ->
+            TvRemoteDownloadsPage(subjectId, aniNavigator, insets, icon, modifier)
+        },
         // 手机与 iPad 的「全部订阅」是页面导航里的一页 (见 TouchSubscriptionListPage); iPad 上侧边栏原样留着
         LocalTouchSubscriptionListPage provides { modifier ->
             TvMainSidebarPage(aniNavigator, MainScreenPage.Subscriptions, modifier) { TouchSubscriptionListPage(aniNavigator, it) }
@@ -217,6 +226,7 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         },
         // 播放页数据到之前: 先铺分栏的底 (同详情页那张模糊底), 从详情页点进来底不换
         LocalEpisodeScreenPlaceholder provides { vm, modifier -> TvEpisodeScreenPlaceholder(vm, modifier) },
+        LocalEpisodeScreenOverlay provides { TvRemoteCastPanelHost() },
         // 缓存页点下载: 全屏的「下载第 N 话」(同播放页的选择数据源), 合集资源选集也是全屏那一页 (同安卓平板)
         LocalTvDownloadMediaPickerVariant provides TvDownloadMediaPickerVariant { TabletDownloadSourcePage(it) },
         LocalDownloadEpisodePickerVariant provides DownloadEpisodePickerVariant { state, onBack, onConfirm ->

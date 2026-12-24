@@ -115,8 +115,6 @@ import kotlinx.coroutines.launch
 import me.him188.ani.app.data.repository.RepositoryRateLimitedException
 import me.him188.ani.app.domain.player.tracks.AudioTrackSupport
 import me.him188.ani.app.domain.player.tracks.selectableAudioTracks
-import me.him188.ani.app.domain.together.TogetherManager
-import me.him188.ani.app.domain.together.TogetherState
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
@@ -172,7 +170,11 @@ import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerProgressRow
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerTitle
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastButton
+import me.him188.ani.app.ui.subject.episode.tv.remote.openTogether
+import me.him188.ani.app.ui.subject.episode.tv.remote.playbackShareData
+import me.him188.ani.app.ui.subject.episode.tv.remote.playbackTogetherMembers
 import me.him188.ani.app.ui.subject.episode.tv.remote.sendToTv
+import me.him188.ani.app.ui.subject.episode.tv.remote.takeTvScreenshot
 import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSelectedSource
 import me.him188.ani.app.ui.together.TvTogetherEntry
 import me.him188.ani.app.videoplayer.ui.PlaybackSpeedControllerState
@@ -191,7 +193,6 @@ import me.him188.ani.app.videoplayer.ui.renderAspectRatioMode
 import me.him188.ani.danmaku.api.DanmakuContent
 import me.him188.ani.danmaku.api.DanmakuLocation
 import org.jetbrains.compose.resources.stringResource
-import org.koin.mp.KoinPlatform
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.features.VideoAspectRatio
 import org.openani.mediamp.features.subtitleTracks
@@ -207,7 +208,7 @@ import org.openani.mediamp.togglePlayWhenReady
  *
  * - 左上: 返回 (分栏 = 退出播放页, 全屏 = 退出全屏) + 集标题; 全屏时上面再加作品名 (同电视播放器, 有标题 logo 时是 logo), 下面一颗收藏 ([TabletCollectionButton]).
  * - 右上: (在一起看的房间里时) 「一起看 · N 人」· (全屏时) 数据源 (写着正在用的源) · 字幕 / 音轨 · 画质增强 ([TabletVideoEnhancementButton]) · ⋮ (见 [TabletMoreMenu]).
- * - 底下: 进度条 (触屏拖动, 同电视版那一行), 再一排: 左边 从头开始 · 播放 / 暂停 · 下一集 · 快进 N 秒 · 弹幕开关 · (全屏时) 弹幕 (列表与设置) · 发弹幕,
+ * - 底下: 进度条 (触屏拖动, 同电视版那一行; 点两端的时间输入要跳到哪, 见 [TabletJumpToTimeDialog]), 再一排: 左边 从头开始 · 播放 / 暂停 · 下一集 · 快进 N 秒 · 弹幕开关 · (全屏时) 弹幕 (列表与设置) · 发弹幕,
  *   右边 (全屏时)「选集」· 「倍速」· 小窗 · 全屏. 图标不带字, 长按 (或鼠标停住) 出名字; 选集与倍速是字, 倍速改过时写当前倍数.
  * - 全屏时右边中间竖着两颗 (同上游播放器 VideoScaffold 右侧那一列): 截图在上, 截完画面右下浮出缩略图面板 (分享 / 复制 / 点开看大图);
  *   锁屏在下 (见 [TabletPlayerState.gesturesLocked]).
@@ -247,19 +248,30 @@ internal fun TabletPlayerControls(
         else -> TabletControlSizes.Compact
     }
     val screenshot = rememberPlayerScreenshotController(vm.player)
-    // 遥控模式下画面在电视上, 不放截图
-    val takeScreenshot: (() -> Unit)? = if (screenshot.isSupported && vm.player !is TvRemotePlayer) {
+    // 遥控模式截的是电视的画面, 存在这台设备上 (这台自己的播放器截不了图也有)
+    val remotePlayer = vm.player as? TvRemotePlayer
+    val toaster = LocalToaster.current
+    val takeScreenshot: (() -> Unit)? = if (screenshot.isSupported || remotePlayer != null) {
         {
-            screenshot.take(
-                playerScreenshotFileName(
-                    subjectId = vm.subjectId,
-                    episodeSort = page.episodePresentation.ep,
-                    positionMillis = vm.player.currentPositionMillis.value,
-                ),
+            val fileName = playerScreenshotFileName(
+                subjectId = vm.subjectId,
+                episodeSort = page.episodePresentation.ep,
+                positionMillis = vm.player.currentPositionMillis.value,
             )
+            if (remotePlayer != null) screenshot.takeFrom(fileName) { takeTvScreenshot(remotePlayer, toaster) } else screenshot.take(fileName)
         }
     } else {
         null
+    }
+    var jumping by remember { mutableStateOf(false) }
+    val openJump = remember { { jumping = true } }
+    if (jumping) {
+        TabletJumpToTimeDialog(
+            positionMillis = vm.player.currentPositionMillis.value,
+            totalMillis = progressSliderState.totalDurationMillis,
+            onJump = { vm.player.seekTo(it) },
+            onDismiss = { jumping = false },
+        )
     }
     Box(modifier.fillMaxSize()) {
         TabletControlsVisibility(chromeVisible, Modifier.matchParentSize()) {
@@ -285,6 +297,7 @@ internal fun TabletPlayerControls(
                             live = chromeVisible,
                             focusable = { false },
                             modifier = progressModifier,
+                            onTimeClick = openJump,
                         )
                     }
                     if (phone) {
@@ -430,9 +443,9 @@ private fun TabletTopBar(
                 }
                 // 右边这一组高矮不一 (数据源胶囊比图标按钮矮): 自己按中线对齐, 至少一颗按钮高, 整组贴顶时中线同左边的返回
                 Row(Modifier.heightIn(min = sizes.button), verticalAlignment = Alignment.CenterVertically) {
-                    // 遥控模式只留接得到电视上的: 一起看、⋮ (播放信息、画面比例、外部链接、一起看、播放设置都是这台设备的) 不放
+                    // 遥控模式只留接得到电视上的 (⋮ 里也是, 见 TabletMoreMenu)
                     val remote = vm.player is TvRemotePlayer
-                    if (!remote) TabletTogetherStatus(sizes, Modifier.padding(end = 6.dp))
+                    TabletTogetherStatus(vm, sizes, Modifier.padding(end = 6.dp))
                     // iPhone / iPad 的「隔空播放」(系统的选设备按钮, 见 TabletAirPlayButton); 遥控电视时画面在电视上, 不放
                     if (!remote) TabletAirPlayButton(sizes)
                     // 手机上的「播放到电视」(投屏那颗, 见 TvRemoteCastButton)
@@ -444,7 +457,7 @@ private fun TabletTopBar(
                     }
                     TabletTrackSwitchers(vm, overlay)
                     TabletVideoEnhancementButton(vm.videoEnhancement, overlay, sizes)
-                    if (!remote) TabletMoreMenu(vm, page, overlay, tablet, sizes)
+                    TabletMoreMenu(vm, page, overlay, tablet, sizes)
                 }
             }
             // 全屏时标题下面放收藏 (同哔哩哔哩全屏的「追番」) 与订阅: 视频下面那两颗全屏时看不到. 与标题左边对齐
@@ -494,25 +507,22 @@ internal fun TabletBackButton(sizes: TabletControlSizes, onBack: () -> Unit) {
  * (发起一起看在视频下面那一排, 全屏时在 ⋮ 里). [countOnly] 时只写人数 (手机竖屏顶上那一排窄).
  */
 @Composable
-internal fun TabletTogetherStatus(sizes: TabletControlSizes, modifier: Modifier = Modifier, countOnly: Boolean = false) {
-    val manager = remember { KoinPlatform.getKoin().getOrNull<TogetherManager>() } ?: return
-    val state by manager.state.collectAsState()
-    val session = (state as? TogetherState.InRoom)?.session ?: return
-    val snapshot by session.snapshot.collectAsState()
-    val label = stringResource(Lang.tablet_player_together_members, snapshot.members.size)
+internal fun TabletTogetherStatus(vm: EpisodeViewModel, sizes: TabletControlSizes, modifier: Modifier = Modifier, countOnly: Boolean = false) {
+    val members = playbackTogetherMembers(vm) ?: return
+    val label = stringResource(Lang.tablet_player_together_members, members)
     Row(
         modifier
             .height(if (sizes.large) 36.dp else 32.dp)
             .clip(CircleShape)
             .background(tabletAccent.copy(alpha = 0.22f))
-            .clickable { TvTogetherEntry.open() }
+            .clickable { openTogether(vm) }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(Icons.Rounded.SyncAlt, contentDescription = if (countOnly) label else null, Modifier.size(16.dp), tint = tabletAccent)
         Text(
-            if (countOnly) snapshot.members.size.toString() else label,
+            if (countOnly) members.toString() else label,
             style = MaterialTheme.typography.labelLarge,
             color = tabletAccent,
             maxLines = 1,
@@ -580,6 +590,7 @@ internal fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlayS
  * ⋮ (分栏与全屏共用), 排法同 YouTube 的播放设置面板: 一行 = 图标 + 名字, 有当前值的行尾写当前值, 点进去还有一层的带 ›,
  * 下一层在同一块面板里换内容 (第一行 ‹ 回来). 内容: 播放信息 (开关, 点了面板不关) · 画面比例 (写着当前的, 点进去三选一)
  * · 全屏时再加外部链接与一起看 (分栏时它们在视频下面那一排, 不重复) · 更多播放设置 (整个播放器设置页).
+ * 遥控模式只留作用在电视上的: 播放信息 (电视播放器的) 与一起看 (电视的房间).
  * [overflow] 是顶上那一排放不下、收进来的几项 (手机竖屏, 见 [TabletPhoneTopRow]), 列在最前面.
  */
 @Composable
@@ -591,6 +602,8 @@ internal fun TabletMoreMenu(
     sizes: TabletControlSizes,
     overflow: List<TabletMenuAction> = emptyList(),
 ) {
+    val remote = vm.player is TvRemotePlayer
+    val links = playbackShareData(vm, page)
     var expanded by remember { mutableStateOf(false) }
     // 画面比例的那一层 (菜单里点「画面比例」进去, 选完或点 ‹ 回来)
     var aspectPage by remember { mutableStateOf(false) }
@@ -664,19 +677,23 @@ internal fun TabletMoreMenu(
                     close()
                     sharing = true
                 }
+            }
+            if (tablet.fullScreen) {
                 TabletMenuRow(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title), chevron = true) {
                     close()
-                    TvTogetherEntry.open()
+                    openTogether(vm)
                 }
             }
-            TabletMenuDivider()
-            TabletMenuRow(Icons.Rounded.Settings, stringResource(Lang.tablet_player_more_settings), chevron = true) {
-                close()
-                navigator.navigateSettings(SettingsTab.PLAYER)
+            if (!remote) {
+                TabletMenuDivider()
+                TabletMenuRow(Icons.Rounded.Settings, stringResource(Lang.tablet_player_more_settings), chevron = true) {
+                    close()
+                    navigator.navigateSettings(SettingsTab.PLAYER)
+                }
             }
         }
         // 外部链接 (全屏时从 ⋮ 打开): 同视频下面那颗, 复制地址、外部应用播放、打开来源网页
-        ShareEpisodeDropdown(page.shareData, sharing, onDismissRequest = { sharing = false })
+        ShareEpisodeDropdown(links, sharing, onDismissRequest = { sharing = false })
     }
 }
 
@@ -783,9 +800,8 @@ private fun TabletBottomRow(
             ) { vm.episodeSelectorState.selectNext() }
             TabletSkipOpEdButton(vm, sizes)
             TabletDanmakuToggleButton(vm, page, sizes)
-            // 弹幕面板 (弹幕列表 / 弹幕设置两页) 与选集都在侧边打开: 非全屏时入口在画面外面 (视频下面那一排), 这里只在全屏时放.
-            // 遥控模式不放弹幕面板: 列表、设置、导入都是这台设备的
-            if (tablet.fullScreen && vm.player !is TvRemotePlayer) {
+            // 弹幕面板 (弹幕列表 / 弹幕设置两页; 遥控模式是电视的弹幕来源) 与选集都在侧边打开: 非全屏时入口在画面外面 (视频下面那一排), 这里只在全屏时放.
+            if (tablet.fullScreen) {
                 TabletBarButton(AniIcons.SubtitleGear, stringResource(Lang.episode_danmaku), sizes) {
                     tablet.toggle(TabletSidePanel.DANMAKU)
                 }

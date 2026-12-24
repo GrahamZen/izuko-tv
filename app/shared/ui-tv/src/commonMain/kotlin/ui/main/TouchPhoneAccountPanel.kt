@@ -90,7 +90,7 @@ import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.lang.watch_together_title
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
-import me.him188.ani.app.ui.together.TvTogetherEntry
+import me.him188.ani.app.ui.subject.episode.tv.remote.openTogether
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import org.jetbrains.compose.resources.stringResource
 
@@ -165,7 +165,7 @@ internal fun TouchPhoneAccountPanel(
                     },
                     onTogether = {
                         onDismiss()
-                        TvTogetherEntry.open()
+                        openTogether()
                     },
                     onNetwork = { page = AccountSubPage.Network },
                     onSettings = {

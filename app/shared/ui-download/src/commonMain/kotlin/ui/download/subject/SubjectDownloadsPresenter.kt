@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
@@ -290,12 +289,7 @@ class SubjectDownloadsPresenter(
         ) { memory, preferred -> memory?.mediaSourceId ?: preferred },
         rememberSelection = flowOf(false),
         onRememberSelectionChange = {},
-        onPlay = { pick, _ ->
-            val others = fetchSession.request.first().episodes
-                .filter { it.episodeId != episodeId.toString() }
-                .mapNotNull { pick.createMediaFor(it.sort) }
-            selectMedia(episodeId, pick.media, others)
-        },
+        onPlay = { pick, _ -> selectBrowsed(episodeId, fetchSession, pick) },
         backgroundScope = pickerScope,
     )
 }

@@ -1325,6 +1325,9 @@
     <string name="tv_together_headline_waiting">等待房主開始播放</string>
     <string name="tv_together_headline_host_offline">等待房主重新連線</string>
     <string name="tv_together_you">你</string>
+    <string name="tv_together_for_tv">用於電視「%1$s」</string>
+    <string name="tv_together_this_tv">此電視</string>
+    <string name="tv_together_tv_unreachable">無法連線到電視</string>
     <string name="tv_together_role_member">成員</string>
     <string name="tv_together_invite_heading">邀請朋友</string>
     <string name="tv_together_join_by_phone">用手機操作</string>
@@ -2875,6 +2878,15 @@
     <string name="touch_phone_tv_qr_keep_toast">以後不再提醒。請用遙控器關閉電視上的二維碼；可在「我的 → 電視」中重新開啟提醒。</string>
     <string name="touch_phone_tv_qr_hide">收起</string>
     <string name="touch_phone_remote_captcha_on_tv">已在電視上打開驗證頁，請在電視上完成。</string>
+    <string name="touch_phone_remote_screenshot_taking">正在擷取電視畫面…</string>
+    <string name="touch_player_jump_title">跳轉到</string>
+    <string name="touch_player_jump_hint">如 21:30 或 21.30，只寫一個數是分鐘</string>
+    <string name="touch_player_jump_invalid">時間格式不對，如 21:30 或 1:05:10</string>
+    <string name="touch_player_jump_too_long">超過片長（%1$s）</string>
+    <string name="touch_player_jump_go">跳轉</string>
+    <string name="touch_source_keywords_episode">集數</string>
+    <string name="touch_source_keywords_episode_both">在這一季裡是第 %1$s 集，兩個數都會找</string>
+    <string name="touch_source_keywords_reset">恢復預設</string>
     <string name="touch_phone_tv_title">電視</string>
     <string name="touch_phone_tv_current">目前電視</string>
     <string name="touch_phone_tv_known">綁定過的電視</string>
@@ -2962,4 +2974,8 @@
     <string name="episode_comment_web_login_back">返回</string>
     <string name="episode_comment_web_sending">已登入，正在發送評論…</string>
     <string name="episode_comment_web_external_browser_note">用系統瀏覽器登入後，發評論時還要在應用程式中再登入一次 Bangumi 網站。</string>
+    <string name="touch_phone_remote_downloads">電視上的下載</string>
+    <string name="touch_phone_remote_download_episode">下載第 %1$s 話到電視</string>
+    <string name="touch_phone_remote_downloads_outdated">電視上的 Izuko 版本太舊，不能在這裡管理它的下載。請先更新電視上的 Izuko。</string>
+    <string name="touch_phone_remote_open_details_on_tv">在電視上開啟詳情頁</string>
 </resources>

@@ -38,7 +38,9 @@ import org.openani.mediamp.features.PlaybackSpeed
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -245,6 +247,20 @@ class TvRemotePlayerTest {
                 player.close()
                 job.cancel()
             }
+        }
+    }
+
+    @Test
+    fun `waits for the switch while the TV still reports what it played before`() = runTest {
+        withPlayer(otherShow) { player ->
+            player.askToPlay(12, 34)
+            assertTrue(player.awaitingSwitch(12, 34))
+            // 换集前电视自己先报一次变化 (还是原来那一集)、播放页退出那一下: 都还在换
+            assertTrue(player.awaitingSwitch(12, 34, snapshot(otherShow.replace("\"v\":\"7\"", "\"v\":\"8\""))))
+            assertTrue(player.awaitingSwitch(12, 34, snapshot(idle)))
+            // 被别处换到了另一集: 照电视此刻的样子写
+            assertFalse(player.awaitingSwitch(12, 34, snapshot(otherShow.replace("\"episodeId\":1", "\"episodeId\":2"))))
+            assertFalse(player.awaitingSwitch(12, 35))
         }
     }
 

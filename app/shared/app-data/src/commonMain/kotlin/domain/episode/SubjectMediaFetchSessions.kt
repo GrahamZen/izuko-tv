@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaSourceFetchState
 import me.him188.ani.app.domain.media.fetch.isFailedOrAbandoned
+import me.him188.ani.app.domain.media.fetch.restartLocalCaches
 import me.him188.ani.app.domain.mediasource.clouddrive.restartSourcesWithNewVideoInfo
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 
@@ -28,7 +29,7 @@ import me.him188.ani.datasources.api.source.MediaFetchRequest
  * [MediaSourceFetchState.Abandoned]. 条目级请求变化 ([MediaFetchRequest.isSameSubjectQuery] 为 `false`,
  * 例如剧集列表新增了一集) 时创建新会话, 旧会话的订阅随之结束.
  *
- * 复用会话时, 对已失败或被中途取消的数据源自动重试一次; 需要验证码或被限流的源不重试.
+ * 复用会话时, 对已失败或被中途取消的数据源自动重试一次; 需要验证码或被限流的源不重试. 本地缓存每次重查 ([restartLocalCaches]).
  */
 class SubjectMediaFetchSessions(
     private val scope: CoroutineScope,
@@ -51,6 +52,7 @@ class SubjectMediaFetchSessions(
             if (currentGeneration == generation && currentRequest.isSameSubjectQuery(request) && currentRequest.servesEpisodeOf(request)) {
                 retryFailedSources(session)
                 session.restartSourcesWithNewVideoInfo()
+                session.restartLocalCaches()
                 return@withLock session
             }
         }

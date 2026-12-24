@@ -33,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -95,6 +94,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
+import me.him188.ani.app.ui.foundation.tv.LocalTouchTvDownloadsPage
 import me.him188.ani.app.ui.foundation.tv.LocalTvOnboardingVariant
 import me.him188.ani.app.ui.foundation.animation.NavigationMotionScheme
 import me.him188.ani.app.ui.foundation.animation.ProvideAniMotionCompositionLocals
@@ -155,10 +155,12 @@ import me.him188.ani.app.ui.subject.episode.RetainedPlaybackNotice
 import me.him188.ani.app.ui.subject.episode.RetainedPlaybackSessionHolder
 import me.him188.ani.app.ui.subject.episode.TouchMiniPlayerHost
 import me.him188.ani.app.ui.subject.episode.TvRemoteFollowEffect
+import me.him188.ani.app.ui.subject.episode.rememberPlayerPageState
 import me.him188.ani.app.ui.subject.episode.rememberTouchMiniPlayer
 import me.him188.ani.app.ui.lang.playback_session_sound_hint
 import me.him188.ani.app.ui.subject.episode.rememberRetainedPlaybackNoticeTexts
 import me.him188.ani.app.ui.subject.episode.rememberTvRemotePageMode
+import me.him188.ani.app.ui.subject.episode.rememberTvRemoteReady
 import me.him188.ani.app.ui.subject.episode.tvRemotePageViewModel
 import me.him188.ani.app.ui.user.SelfInfoStateProducer
 import me.him188.ani.datasources.api.source.FactoryId
@@ -615,14 +617,16 @@ private fun AniAppContentImpl(
                     // 按 route 去认会话就与保留着的会话对不上 -> 热会话被销毁重建, 播放器**倒退回进来
                     // 那一集** (那一集的缓存要是刚在缓存页删掉, 紧接着还会报一次播放失败).
                     //
-                    // 用 rememberSaveable 记"这一页此刻在播哪一集": 它随返回栈条目存活, 正好是"页面
+                    // "这一页此刻在播哪一集"记在 PlayerPageState 里: 它随返回栈条目存活, 正好是"页面
                     // 实例"这个粒度 —— 从更深页面返回时恢复, 而换一集重新导航是新的条目, 不会串.
-                    var pageEpisodeId by rememberSaveable { mutableIntStateOf(route.episodeId) }
+                    val page = rememberPlayerPageState(route) { playbackSessionHolder?.episodeOf(it) }
                     val tvRemote = rememberTvRemotePageMode() // 中途切换「播放到电视」或换了电视: 这一页按新的重建
+                    if (!rememberTvRemoteReady()) return@entry
                     val initializer: CreationExtras.() -> EpisodeViewModel = {
+                        page.onCreatePlayer(route.subjectId, tvRemote)
                         EpisodeViewModel(
                             subjectId = route.subjectId,
-                            initialEpisodeId = pageEpisodeId,
+                            initialEpisodeId = page.episodeId,
                             initialIsFullscreen = false,
                             context,
                         )
@@ -637,14 +641,14 @@ private fun AniAppContentImpl(
                         // owner 的 store. 本页退场动画期间 holder 的当前会话可能已经是下一集了, 那时
                         // 重组一次就会在新会话的空 store 里凭空建出第二个 EpisodeViewModel (第二个播放器).
                         // 一个会话的 store 里恒定只有一个 VM, 所以这里也不需要 key.
-                        val session = remember(playbackSessionHolder, route, tvRemote) {
-                            playbackSessionHolder.openSession(route.subjectId, pageEpisodeId)
+                        val session = remember(playbackSessionHolder, route, tvRemote, page.reopened) {
+                            playbackSessionHolder.openSession(route.subjectId, page.episodeId).also { page.sessionId = it.id }
                         }
                         // 会话换集后同步回本页: 下次重新组合 (从缓存页返回) 才认得回同一个会话.
                         // session.info 是 snapshot state, snapshotFlow 在这里是成立的
                         LaunchedEffect(session) {
                             snapshotFlow { session.info.episodeId }
-                                .collect { if (it > 0) pageEpisodeId = it }
+                                .collect { if (it > 0) page.episodeId = it }
                         }
                         viewModel<EpisodeViewModel>(
                             viewModelStoreOwner = session,
@@ -658,7 +662,7 @@ private fun AniAppContentImpl(
                             }
                         }
                     } else {
-                        tvRemotePageViewModel(tvRemote, onEpisode = { pageEpisodeId = it }, initializer)
+                        tvRemotePageViewModel(tvRemote, page.reopened, onEpisode = { page.episodeId = it }, initializer)
                     }
                     ProvidePlayerPageLeaving { EpisodeScreen(vm, Modifier.fillMaxSize(), windowInsets) }
                 }
@@ -929,6 +933,12 @@ private fun AniAppContentImpl(
                     // 手机与 iPad 的全部订阅, 页面实现在 ui-tv; 拿不到就退出这一页
                     val page = LocalTouchSubscriptionListPage.current
                     if (page != null) page(Modifier.fillMaxSize()) else LaunchedEffect(Unit) { aniNavigator.popBackStack(route, inclusive = true) }
+                }
+                entry<NavRoutes.TvSubjectCaches> { route ->
+                    // 投屏时电视上的下载, 页面实现在 ui-tv; 拿不到就退出这一页
+                    val back = { aniNavigator.popBackStack(route, inclusive = true) }
+                    LocalTouchTvDownloadsPage.current?.Content(route.subjectId, windowInsets, { BackNavigationIconButton(back) }, Modifier.fillMaxSize())
+                        ?: LaunchedEffect(Unit) { back() }
                 }
             },
         )

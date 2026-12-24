@@ -168,7 +168,7 @@ import me.him188.ani.app.ui.lang.tv_quick_menu_refresh
 import me.him188.ani.app.ui.lang.tv_quick_menu_shuffle
 import me.him188.ani.app.ui.lang.tv_service_check_hint
 import me.him188.ani.app.ui.lang.watch_together_title
-import me.him188.ani.app.ui.together.TvTogetherEntry
+import me.him188.ani.app.ui.subject.episode.tv.remote.openTogether
 import me.him188.ani.app.ui.subject.episode.PlaybackSessionStatusSeverity
 import me.him188.ani.app.ui.subject.episode.PlaybackSessionStatusText
 import me.him188.ani.app.ui.subject.episode.playbackSessionStatusText
@@ -604,7 +604,7 @@ private fun TvActionPanelDialog(
         add(
             TvActionPanelAction(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title)) {
                 onDismissRequest()
-                TvTogetherEntry.open()
+                openTogether()
             },
         )
         refreshHost?.current?.let { refresh ->

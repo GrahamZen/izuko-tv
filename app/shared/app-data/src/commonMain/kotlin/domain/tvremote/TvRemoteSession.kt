@@ -24,6 +24,7 @@ import me.him188.ani.app.data.models.episode.displayName
 import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.episode.EpisodeSession
+import me.him188.ani.app.domain.episode.PlaybackStartHold
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaFetcherConfig
 import me.him188.ani.app.domain.media.fetch.MediaSourceMediaFetcher
@@ -35,10 +36,12 @@ import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
+import me.him188.ani.utils.platform.currentTimeMillis
 import org.koin.core.Koin
 import org.openani.mediamp.MediampPlayer
 import org.openani.mediamp.features.PlaybackSpeed
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -49,11 +52,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * 播放页开着时切换了「播放到电视」, 这一页按新模式重建, 旧页的进度经 [TvRemoteHandoff] 交过来 (见 [open]).
  */
-class TvRemoteSession private constructor(
-    val player: TvRemotePlayer,
-    /** 从本机播放页切过来时手机播到的位置: 电视播起这一集后跳过去 */
-    private val startAt: TvRemoteHandoff.Progress?,
-) {
+class TvRemoteSession private constructor(val player: TvRemotePlayer) {
     /** @param speedRequests 播放页上调的倍速 (没调过是 null), 发给电视 */
     fun extensions(speedRequests: Flow<Float?>): List<EpisodePlayerExtensionFactory<*>> = listOf(
         EpisodePlayerExtensionFactory { context, koin ->
@@ -62,7 +61,6 @@ class TvRemoteSession private constructor(
                 player,
                 speedRequests,
                 danmakuEnabled = koin.get<SettingsRepository>().danmakuEnabled.flow,
-                startAt = startAt,
             )
         },
     )
@@ -77,14 +75,17 @@ class TvRemoteSession private constructor(
         /**
          * 第 [subjectId] 部的播放页建起来时调: 开着「播放到电视」就接电视, 否则 null (照常在本机播).
          * 是刚切换了「播放到电视」或换了电视重建的这一页 ([TvRemoteHandoff.takeOver]) 时: 接电视的记下旧页播到哪, 电视播起来后跳过去;
-         * 回本机的把电视播到的位置写进本机的播放记录, 本机开播时照它续播.
+         * 回本机的把电视播到的位置写进本机的播放记录, 本机开播时照它续播, 电视上停着的装好也停着 ([TvRemoteHandoff.startGate]).
          */
         fun open(koin: Koin, parentCoroutineContext: CoroutineContext, subjectId: Int): TvRemoteSession? {
             val console = koin.getOrNull<TvRemoteLink>()?.activeConsole()
             val handedOver = TvRemoteHandoff.takeOver(subjectId, root = console?.root)
+            val followOnly = TvRemoteHandoff.takeFollowNext(subjectId) && handedOver == null
             if (console == null) {
                 handedOver?.let { progress ->
-                    logger.info { "Back to the phone at episode ${progress.episodeId} ${progress.positionMillis} ms" }
+                    logger.info { "Back to the phone at episode ${progress.episodeId} ${progress.positionMillis} ms, playing=${progress.playing}" }
+                    // 在电视上播着的接着播, 不算新打开的一集 (「打开时先不播放」不停它)
+                    if (progress.playing) PlaybackStartHold.openedRemotely(subjectId, progress.episodeId)
                     CoroutineScope(parentCoroutineContext).launch {
                         koin.get<EpisodePlayHistoryRepository>().saveOrUpdate(progress.episodeId, progress.positionMillis, subjectId = subjectId)
                     }
@@ -92,7 +93,12 @@ class TvRemoteSession private constructor(
                 return null
             }
             handedOver?.let { logger.info { "To the TV at episode ${it.episodeId} ${it.positionMillis} ms" } }
-            return TvRemoteSession(TvRemotePlayer(console, parentCoroutineContext), handedOver)
+            return TvRemoteSession(
+                TvRemotePlayer(console, parentCoroutineContext).also {
+                    it.startAt = handedOver
+                    if (followOnly) it.markFollowOnly()
+                },
+            )
         }
 
         /**
@@ -119,25 +125,23 @@ class TvRemoteExtension(
     private val speedRequests: Flow<Float?>,
     /** 手机上的弹幕开关 (设置里的那一项): 开页之后在手机上切了就发给电视, 不拿手机的值去改电视原来的 */
     private val danmakuEnabled: Flow<Boolean>,
-    /** 从本机播放页切过来时手机播到的位置 (见 [TvRemoteHandoff]): 电视播起那一集后跳过去, 只跳一次 */
-    private var startAt: TvRemoteHandoff.Progress? = null,
 ) : PlayerExtension("TvRemote") {
     private val logger = logger<TvRemoteExtension>()
 
     override fun onStart(episodeSession: EpisodeSession, backgroundTaskScope: ExtensionBackgroundTaskScope) {
         val episodeId = episodeSession.episodeId
         player.endSwitch(context.subjectId, episodeId)
+        if (player.startAt?.episodeId != episodeId) player.startAt = null
         backgroundTaskScope.launch("TvRemotePlay") {
-            val before = ensurePlaying(episodeId)
-            startAt?.takeIf { it.episodeId == episodeId }?.let { progress ->
-                startAt = null
-                jumpTo(progress)
-            }
+            val startedAt = currentTimeMillis()
+            val before = ensurePlaying(episodeId, startedAt)
+            if (player.startAt != null) jumpToStart(episodeId, startedAt)
             // 电视换到别的了: 跟过去
             val (subjectId, next) = player.snapshot.awaitTvMovedAway(context.subjectId to episodeId, before)
             if (subjectId == context.subjectId) {
                 logger.info { "TV moved to episode $next, following" }
                 player.beginSwitch()
+                player.markFollowOnly(next)
                 context.switchEpisode(next)
             } else {
                 logger.info { "TV moved to subject $subjectId episode $next, following" }
@@ -185,9 +189,9 @@ class TvRemoteExtension(
      * 电视上这一集只是退出播放页后留着的后台会话 ([TvPlayerSnapshot.background]) 也叫一次: 电视把播放页打开, 接着放.
      * @return 叫电视之前电视在播的那一样 (之后不跟回它, 见 [awaitTvMovedAway]); 电视本来就在播这一集时 null
      */
-    private suspend fun ensurePlaying(episodeId: Int): TvPlayerSnapshot? {
+    private suspend fun ensurePlaying(episodeId: Int, startedAt: Long): TvPlayerSnapshot? {
         // 手机建来跟着电视的会话 (TvRemotePlayer.markFollowOnly): 电视上本来就是这一集, 不叫它 (后台会话也不叫回前台)
-        if (player.takeFollowOnly()) {
+        if (player.takeFollowOnly(episodeId)) {
             logger.info { "Following the TV on subject ${context.subjectId} episode $episodeId: not asking it to play" }
             return null
         }
@@ -198,6 +202,13 @@ class TvRemoteExtension(
         var failedWhileReachable = 0
         // 连不上 (电视睡着、电视上的 Izuko 退到后台读不到) 时等连上了再叫一次: 不然连上时电视还在播原来那一集, 手机会跟着它换过去
         while (true) {
+            // 早就不是用户刚点的了 (点的时候电视睡着、连不上, 或手机上的应用被系统挂起过): 不叫, 电视在播什么就跟什么;
+            // 用户还要播时在视频框上点「在电视上播放此集」
+            if (currentTimeMillis() - startedAt > PLAY_WISH_KEEP.inWholeMilliseconds) {
+                logger.info { "The TV was unreachable for too long, no longer asking it to play episode $episodeId" }
+                player.startAt = null
+                return null
+            }
             when (val result = player.askToPlay(context.subjectId, episodeId)) {
                 is TvRemoteResult.Ok -> logger.info { "Asked TV to play subject ${context.subjectId} episode $episodeId" }
                 is TvRemoteResult.Rejected -> logger.warn { "TV refused to play episode $episodeId: ${result.message}" }
@@ -239,14 +250,21 @@ class TvRemoteExtension(
      * 跳完照手机上原来的样子: 在播的让电视接着播 (电视原来停着时不会自己播), 停着的让电视停下 (电视换过来这一集时自己会播起来).
      * 旧版电视不报 status, 只看时长.
      */
-    private suspend fun jumpTo(progress: TvRemoteHandoff.Progress) {
+    private suspend fun jumpToStart(episodeId: Int, startedAt: Long) {
         val ready = withTimeoutOrNull(SWITCH_WAIT) {
             player.snapshot.filterNotNull().first {
-                it.isPlaying(context.subjectId, progress.episodeId) && it.durationMillis > 0 && (it.status == null || it.status == "ready")
+                it.isPlaying(context.subjectId, episodeId) && it.durationMillis > 0 && (it.status == null || it.status == "ready")
             }
         }
+        val progress = player.startAt ?: return
+        player.startAt = null
         if (ready == null) {
-            logger.info { "The TV did not start episode ${progress.episodeId} within $SWITCH_WAIT, not jumping to the phone's position" }
+            logger.info { "The TV did not start episode $episodeId within $SWITCH_WAIT, not jumping to the phone's position" }
+            return
+        }
+        // 应用被系统挂起过 (刚切换就锁屏): 电视这期间一直在播, 不能拽回当时的位置
+        if (currentTimeMillis() - startedAt > (PLAY_WISH_KEEP + SWITCH_WAIT * 2).inWholeMilliseconds) {
+            logger.info { "Switched too long ago, not jumping episode $episodeId to the phone's position" }
             return
         }
         val target = progress.positionMillis.coerceAtMost(ready.durationMillis - END_MARGIN_MILLIS).coerceAtLeast(0)
@@ -264,6 +282,9 @@ class TvRemoteExtension(
     private companion object {
         val FIRST_READ_WAIT = 5.seconds
         val SWITCH_WAIT = 30.seconds
+
+        /** 用户点了播放后多久内连上电视还叫它播 (点完去把电视打开); 再久就不算刚点的 */
+        val PLAY_WISH_KEEP = 1.minutes
 
         /** 叫电视播时连不上, 隔这么久 (且又读得到电视了) 再叫 */
         val PLAY_RETRY_DELAY = 2.seconds
