@@ -234,6 +234,7 @@ import me.him188.ani.utils.coroutines.childScope
 import me.him188.ani.utils.coroutines.childScopeContext
 import me.him188.ani.utils.coroutines.flows.FailedReadRetry
 import me.him188.ani.utils.httpdownloader.HttpDownloader
+import me.him188.ani.utils.httpdownloader.downloaderRequestsPerHost
 import me.him188.ani.utils.io.delete
 import me.him188.ani.utils.io.inSystem
 import me.him188.ani.utils.io.resolve
@@ -834,8 +835,8 @@ private fun KoinApplication.otherModules(
             KtorPersistentHttpDownloader(
                 dao = deviceDatabase.httpCacheDownloadStateDao(),
                 // 同时下的几段各开一条连接: 网盘下载节点按连接限速, 共享的 client 会把它们挤进一条 HTTP/2 连接;
-                // 每 host 的并发放到缓存的全局分段上限 (cacheMaxGlobalSegments), OkHttp 默认只放行 5 个
-                get<HttpClientProvider>().get(maxRequestsPerHost = cacheMaxGlobalSegments, separateConnections = true),
+                // 每 host 的并发放到容得下全部分段, OkHttp 默认只放行 5 个
+                get<HttpClientProvider>().get(maxRequestsPerHost = downloaderRequestsPerHost(cacheMaxGlobalSegments), separateConnections = true),
                 maxGlobalSegments = cacheMaxGlobalSegments,
                 minStartSegments = cacheMinStartSegments,
                 segmentClient = get<HttpClientProvider>().separateConnectionLanes(), // iOS 上每路一个 client 才各是一条连接

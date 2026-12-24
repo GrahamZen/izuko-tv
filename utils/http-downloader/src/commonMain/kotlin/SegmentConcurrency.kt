@@ -31,7 +31,12 @@ import kotlin.time.Duration.Companion.seconds
  * - 一个窗口里有分段失败 (超时、连不上): 当场少开 1/4 (正在往上试就退回试之前), 停一阵. 可能是开太多把网络或设备压垮了.
  * - 给播放让路或限速时 (等令牌的时间占了这个窗口的 [MAX_GATED_FRACTION] 以上) 速度不由路数决定, 这个窗口不算.
  *
+ * 每条连接都很慢时 ([slowConnections]) 多开只在明显变慢 (不到之前的 [MIN_KEPT_SHARE]) 或出错时才退, 也不往下试:
+ * 刚开的连接给得快、几十秒后慢下来 (实测每条 49 → 18 KB/s), 前后两个窗口比会低估多开的好处; 退下来要等正在下的段下完, 慢的要几分钟;
+ * 而这么慢的连接多开几十条也不占多少设备.
+ *
  * @param rampUp 要不要起步翻倍; 从上次调出来的数开始时不用 (那就是这台设备合适的数)
+ * @param slowConnections 每条连接都很慢, 见 [SLOW_CONNECTIONS_HINT]
  *
  * 路数在 [min]~[max] 之间. 记录用 [record] / [failed] / [gated] (各段下载协程调, 线程安全), 判断用 [tick] (只由一个协程调).
  */
@@ -41,6 +46,7 @@ class SegmentConcurrency(
     private val max: Int,
     private val min: Int = 1,
     rampUp: Boolean = true,
+    private val slowConnections: Boolean = false,
 ) {
     /** 现在同时下几段. */
     var limit: Int = initial.coerceIn(min, max)
@@ -114,7 +120,7 @@ class SegmentConcurrency(
             // 按比例应变多少: 开的路数变了几成
             val proportional = limit.toDouble() / p.from - 1
             val accepted = when (p.direction) {
-                Direction.UP -> rate >= p.fromRate * (1 + proportional * MIN_GAIN_SHARE)
+                Direction.UP -> rate >= p.fromRate * (if (slowConnections) MIN_KEPT_SHARE else 1 + proportional * MIN_GAIN_SHARE)
                 Direction.DOWN -> rate >= p.fromRate * (1 + proportional * MAX_LOSS_SHARE)
             }
             if (accepted) {
@@ -143,7 +149,7 @@ class SegmentConcurrency(
         }
         // 能往上就往上试; 在这个数上往上试过没用, 就往下试
         val canUp = limit < max && upFailedAt != limit
-        val canDown = limit > min && downFailedAt != limit
+        val canDown = limit > min && downFailedAt != limit && !slowConnections
         return when {
             canUp -> next(Direction.UP, rate)
             canDown -> next(Direction.DOWN, rate)
@@ -194,6 +200,9 @@ class SegmentConcurrency(
 
         /** 多开之后总速度至少涨到按比例应涨的这么多 (多开 1/4 至少涨 1/10) 才算多开有用. */
         const val MIN_GAIN_SHARE = 0.4
+
+        /** 每条连接都很慢时, 多开之后总速度不低于之前的这么多就留下. */
+        const val MIN_KEPT_SHARE = 0.8
 
         /** 少开之后总速度掉得不到按比例应掉的这么多 (少开 1/4 掉不到 1/16) 就算差不多快. */
         const val MAX_LOSS_SHARE = 0.25
