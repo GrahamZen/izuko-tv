@@ -14,6 +14,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * 后台运行时把订阅的调度从睡眠里叫醒. 由有常驻服务的平台提供: 常驻服务保住进程和网络, 但不保 CPU, 设备睡着时计时器不走.
@@ -35,6 +36,14 @@ interface SubscriptionWakeup {
     fun holdAwake(timeout: Duration)
 
     fun releaseAwake()
+
+    companion object {
+        /**
+         * 保底的叫醒隔这么久: 一轮正在算、下一个时刻还没定下来时先排它, 进程刚起来 (循环还没跑到) 时平台也先排它.
+         * 叫醒只响一次, 系统缺内存时会在这些空当里收掉进程; 没有它就再没有东西把应用叫起来.
+         */
+        val GUARD: Duration = 15.minutes
+    }
 }
 
 /**

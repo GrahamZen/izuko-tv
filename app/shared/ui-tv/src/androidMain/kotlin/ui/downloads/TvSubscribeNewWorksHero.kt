@@ -123,7 +123,7 @@ private fun TvSubscribeNewWorksPanelContent(
             TvSubscribePanelRow.Line(
                 key = "work-$id",
                 cells = listOfNotNull(
-                    TvPanelCell(name, strong = true, tone = TvPanelTone.Normal, fill = true),
+                    TvPanelCell(name, TvPanelCellWidth.FILL, strong = true, tone = TvPanelTone.Normal),
                     state?.let { TvPanelCell(states[it].orEmpty()) },
                 ),
                 action = TvSubscribePanelAction.OpenWork(id, name),
@@ -143,7 +143,7 @@ private fun TvSubscribeNewWorksPanelContent(
 
     SideEffect {
         val buttons = extension.buttons
-        extension.setInfo(title, scopeLine, TvSubscribeLine(""), sinceLine)
+        extension.setInfo(title, airing = "", version = scopeLine, detail = TvSubscribeLine("", label = sinceLine))
         // 第一颗带字的那颗当「编辑」; 订阅详情的别的几颗藏起来
         buttons.setIcon(TvSubscribeButton.PLAY, editIcon)
         buttons.setLabel(TvSubscribeButton.PLAY, editLabel)

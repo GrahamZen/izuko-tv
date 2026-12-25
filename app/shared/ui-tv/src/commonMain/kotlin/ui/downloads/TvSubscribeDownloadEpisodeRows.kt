@@ -15,6 +15,7 @@ import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStatus
 import me.him188.ani.app.domain.subscription.schedule.LookHold
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -27,17 +28,18 @@ import kotlin.time.Instant
  * [episode] (此刻是 [kind]) 的行上写什么. 「到了哪一步」那一格: 等待播出 / 出了问题 · 原因 (断更的写更新延迟, 下不成的写怎么下不成的) /
  * 下载中 64% (因空间停着的「已暂停 64%」) / 等待下载 · 原因 (挡着的整机的事) / 已下载 (盘没接上的「已下载 · 存储设备未连接」, 在等另下的那一份的
  * 「已下载其他版本 · 等待当前版本」, 见 [tvSubscribeAwaitsNewCopy]) / 已删除 /
- * 不下载 / 已播出 / 等待更新 / 等待版本. 靠右那句: 下好了的多大 · 看过了; 在下的还要多久; 还没播出的几点播、在等的播出多久了;
+ * 不下载 / 已播出 / 等待更新 / 等待版本. 靠右那句: 下好了的多大 · 看过了; 在下的还要多久; 还没播出的几点播、在等的播出多久了
+ * (到哪一刻还没有会怎样写在详情里 [tvSubscribeLateNote], 与卡右边更新状态那一行 [tvSubscribeUpdateLine]); 断更的播出多久了;
  * 下不成的换过几条; 在等更新而那个站这会儿不让查的 ([EpisodeStatus.lookHold]: 站被拦、这个站这一小时的次数用完了) 写为什么、几点继续, 详情里再写一整句.
  * 订阅这一集没有任务 (不是在下、等待下载、下不成、已下载这几种) 而本机有一份在下的 (谁建的都算, 见 [tvSubscribeShownProgressOf]):
- * 「到了哪一步」那一格整句换成「下载中 56%」(停着的「已暂停 56%」), 加进度条; 种类、靠右那句、详情里那句、按确定做什么都不变.
+ * 「到了哪一步」那一格整句换成「下载中 56%」(停着的「已暂停 56%」); 种类、靠右那句、详情里那句、按确定做什么都不变.
  */
 internal fun tvSubscribeEpisodeStatus(input: TvSubscribeHeroInput, episode: TvSubscribeEpisode, texts: TvSubscribeHeroTexts): TvEpisodeStatus {
     val kind = tvSubscribeEpisodeKind(episode)
     val status = tvSubscribeEpisodeStageStatus(input, episode, kind, texts)
     if (kind in TV_SUBSCRIBE_TASK_KINDS) return status
     val shown = tvSubscribeShownProgressOf(episode.copies, episode.state) ?: return status
-    return TvEpisodeStatus(kind, tvSubscribeShownProgressText(shown, texts), status.resource, status.fact, shown.fraction, status.note)
+    return TvEpisodeStatus(kind, tvSubscribeShownProgressText(shown, texts), status.resource, status.fact, status.note)
 }
 
 /** 订阅这一集有任务的几种 (见 [tvSubscribeHasTask]): 行上照订阅那一份写 */
@@ -68,14 +70,14 @@ private fun tvSubscribeEpisodeStageStatus(input: TvSubscribeHeroInput, episode: 
             fact = listOfNotNull(copy?.totalBytes?.bytes?.toString(), watched.ifEmpty { null }).joinToString(" · "),
         )
 
-        // 在下的只写进度 (后面一条进度条); 进度照订阅请求的那一份 (实时), 还没列出来的照领域层这一轮读到的 (同卡上, 见 tvSubscribeShownProgressOf);
-        // BT 还在获取种子信息的只写这一句, 不写还要多久、不画进度条; 新的那份还没建起来、手上只有下好的旧份时也不写 (那是旧份的大小)
+        // 在下的只写进度; 进度照订阅请求的那一份 (实时), 还没列出来的照领域层这一轮读到的 (同卡上, 见 tvSubscribeShownProgressOf);
+        // BT 还在获取种子信息的只写这一句, 不写还要多久; 新的那份还没建起来、手上只有下好的旧份时也不写 (那是旧份的大小)
         TvEpisodeRowKind.DOWNLOADING -> {
             val shown = tvSubscribeShownProgressOf(episode.copies, state)
             val awaiting = shown?.awaitingInfo == true
             TvEpisodeStatus(
                 kind, shown?.let { tvSubscribeShownProgressText(it, texts) } ?: name,
-                fact = if (awaiting || copy?.completed == true) "" else tvSubscribeRemaining(copy, texts), progress = shown?.fraction?.takeUnless { awaiting },
+                fact = if (awaiting || copy?.completed == true) "" else tvSubscribeRemaining(copy, texts),
             )
         }
 
@@ -88,8 +90,15 @@ private fun tvSubscribeEpisodeStageStatus(input: TvSubscribeHeroInput, episode: 
                 is LookHold.SiteBudget -> hold.untilMillis
                 is LookHold.Busy, null -> null
             }?.takeIf { it > input.nowMillis }
-            if (until == null) {
-                TvEpisodeStatus(kind, name, fact = tvSubscribeAirFact(episode.air, input, texts))
+            if (state?.missingOnRoute == true) {
+                // 用的那一路已经出到后面的集了, 不写等更新、播出多久
+                TvEpisodeStatus(kind, texts.missingOnRoute, fact = watched)
+            } else if (until == null) {
+                TvEpisodeStatus(
+                    kind, name,
+                    fact = tvSubscribeAirFact(episode.air, input, texts),
+                    note = tvSubscribeLateNote(state, input, texts),
+                )
             } else {
                 val blocked = hold is LookHold.Cooling
                 val time = tvSubscribeResumeTime(until, input, texts)
@@ -111,7 +120,7 @@ private fun tvSubscribeEpisodeStageStatus(input: TvSubscribeHeroInput, episode: 
             fact = state?.deadMediaIds?.size?.takeIf { it > 0 }?.let { tvFill(texts.attempts.of(it), it) }.orEmpty(),
         )
 
-        TvEpisodeRowKind.LATE -> TvEpisodeStatus(kind, texts.lateReason)
+        TvEpisodeRowKind.LATE -> TvEpisodeStatus(kind, texts.lateReason, fact = tvSubscribeAirFact(episode.air, input, texts))
         TvEpisodeRowKind.WATCHED -> TvEpisodeStatus(kind, name, fact = texts.watched)
         TvEpisodeRowKind.UNWATCHED, TvEpisodeRowKind.DELETED, TvEpisodeRowKind.SKIPPED, TvEpisodeRowKind.NO_VERSION -> TvEpisodeStatus(kind, name, fact = watched)
     }
@@ -138,7 +147,17 @@ private val TV_SUBSCRIBE_CANCELLABLE_KINDS = setOf(
     TvEpisodeRowKind.DOWNLOADING, TvEpisodeRowKind.LATE, TvEpisodeRowKind.FAILED,
 )
 
-/** 站点放行的时刻写成几点 (本机时区, 进到整分: 放行后的那一轮才去查); 不在今天的带上日子 */
+/** 详情里的整句: 当前版本通常晚多久 (知道、满一小时的才写), 到哪一刻还没有会怎样; 到时不判的为空 */
+private fun tvSubscribeLateNote(state: EpisodeStatus?, input: TvSubscribeHeroInput, texts: TvSubscribeHeroTexts): String {
+    val at = state?.lateAtMillis?.takeIf { it > input.nowMillis } ?: return ""
+    val usual = input.subscription.version.inUse?.lagMillis?.takeIf { it >= 1.hours.inWholeMilliseconds }?.let(::tvSubscribeSpanAround)
+    return listOfNotNull(
+        usual?.let { tvFill((if (it.days) texts.usualLagDays else texts.usualLagHours).of(it.amount), it.amount) },
+        tvFill(if (state.searchedWhenLate) texts.searchNote else texts.alertNote, tvSubscribeResumeTime(at, input, texts)),
+    ).joinToString("\n")
+}
+
+/** 站点放行的时刻、判断更的时刻写成几点 (本机时区, 进到整分: 到点后的那一轮才去查); 不在今天的带上日子 */
 private fun tvSubscribeResumeTime(untilMillis: Long, input: TvSubscribeHeroInput, texts: TvSubscribeHeroTexts): String {
     val minute = 1.minutes.inWholeMilliseconds
     val at = Instant.fromEpochMilliseconds((untilMillis + minute - 1) / minute * minute)

@@ -59,13 +59,13 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
     }
 
     private val titleView = text(maxLines = 2)
-    private val versionView = text(maxLines = 1)
-    private val preferenceView = text(maxLines = 1)
     private val airingView = text(maxLines = 1)
+    private val versionView = text(maxLines = 1)
+    private val detailView = text(maxLines = 1)
     private val info = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         alpha = 0f
-        for (view in listOf(titleView, versionView, preferenceView, airingView)) {
+        for (view in listOf(titleView, airingView, versionView, detailView)) {
             addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
     }
@@ -129,7 +129,7 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
     private var wall: TvNativeWallHost? = null
     private var returnPosted = false
     private var versionLine = TvSubscribeLine("")
-    private var preferenceLine = TvSubscribeLine("")
+    private var detailLine = TvSubscribeLine("")
 
     init {
         // 「剧集」焦点在列表里时全亮, 否则淡一档 (同探索页的组标题); 触屏上不画焦点效果, 一直淡一档
@@ -137,15 +137,16 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
         applyStyle()
     }
 
-    /** 卡右边的几行: 番名、版本、偏好 (这两行「订的」「偏好」次要色打头)、放送. */
-    fun setInfo(title: String, version: TvSubscribeLine, preference: TvSubscribeLine, airing: String) {
+    /** 卡右边的几行: 番名、放送 [airing]、版本 [version]、更新状态或偏好 [detail] (这两行的名字次要色打头). 空着的不占地方; 三行都有时番名只写一行 (两行放不下) */
+    fun setInfo(title: String, airing: String, version: TvSubscribeLine, detail: TvSubscribeLine) {
         setText(titleView, title)
-        if (versionLine != version || preferenceLine != preference) {
+        val airingChanged = airingView.text.toString() != airing
+        setText(airingView, airing)
+        if (airingChanged || versionLine != version || detailLine != detail) {
             versionLine = version
-            preferenceLine = preference
+            detailLine = detail
             applyLineTexts()
         }
-        setText(airingView, airing)
     }
 
     /** 列表上面的小节: 左边「剧集」, 右边已下载几集 · 多大 · 下载中几集 */
@@ -161,13 +162,20 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
 
     private fun applyLineTexts() {
         versionView.text = spanned(versionLine)
-        // 没开自动下载时没有版本与偏好: 这两行不占地方
-        versionView.visibility = if (versionLine.isEmpty) View.GONE else View.VISIBLE
-        preferenceView.visibility = if (preferenceLine.isEmpty) View.GONE else View.VISIBLE
-        preferenceView.text = spanned(preferenceLine)
+        detailView.text = spanned(detailLine)
+        val shown = listOf(airingView to airingView.text.isNotEmpty(), versionView to !versionLine.isEmpty, detailView to !detailLine.isEmpty)
+        for ((view, visible) in shown) view.visibility = if (visible) View.VISIBLE else View.GONE
+        // 番名底下那一行离得远一点
+        val lines = shown.filter { it.second }.map { it.first }
+        for ((index, view) in lines.withIndex()) {
+            val gap = dp(if (index == 0) TV_SUBSCRIBE_INFO_FIRST_GAP_DP else TV_SUBSCRIBE_INFO_LINE_GAP_DP)
+            val params = view.layoutParams as LinearLayout.LayoutParams
+            if (params.topMargin != gap) view.layoutParams = params.apply { topMargin = gap }
+        }
+        titleView.maxLines = if (lines.size == shown.size) 1 else 2
     }
 
-    /** 打头的标签次要色, 后面照常, 提醒的那段提醒色 */
+    /** 打头的标签次要色, 接提醒的那段提醒色, 后面照常 */
     private fun spanned(line: TvSubscribeLine): CharSequence {
         val text = SpannableStringBuilder()
         fun append(part: String, color: Int) {
@@ -176,11 +184,9 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
             text.setSpan(ForegroundColorSpan(color), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         if (line.label.isNotEmpty()) append(line.label + TV_SUBSCRIBE_LABEL_GAP, style.muted)
+        if (line.warn.isNotEmpty()) append(line.warn, style.warn)
+        if (line.warn.isNotEmpty() && line.normal.isNotEmpty()) append(" · ", style.content)
         append(line.normal, style.content)
-        if (line.warn.isNotEmpty()) {
-            if (line.normal.isNotEmpty()) append(" · ", style.content)
-            append(line.warn, style.warn)
-        }
         return text
     }
 
@@ -190,16 +196,14 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
         titleView.setTextColor(s.content)
         s.body.applyTo(versionView)
         versionView.setTextColor(s.content)
-        s.small.applyTo(preferenceView)
-        preferenceView.setTextColor(s.content)
+        s.small.applyTo(detailView)
+        detailView.setTextColor(s.content)
         for (view in listOf(airingView, statsView)) {
             s.small.applyTo(view)
             view.setTextColor(s.muted)
         }
         s.header.applyTo(headerView)
         headerView.setTextColor(s.content)
-        (versionView.layoutParams as LinearLayout.LayoutParams).topMargin = dp(TV_SUBSCRIBE_INFO_FIRST_GAP_DP)
-        for (view in listOf(preferenceView, airingView)) (view.layoutParams as LinearLayout.LayoutParams).topMargin = dp(TV_SUBSCRIBE_INFO_LINE_GAP_DP)
         applyLineTexts()
     }
 
@@ -361,7 +365,7 @@ internal class TvSubscribePanelExtension(private val context: Context, style: Tv
 /** hero 那张卡到右边信息的距离 (dp) */
 private const val TV_SUBSCRIBE_INFO_GAP_DP = 32
 
-/** 番名到版本那行、其余各行之间 (dp) */
+/** 番名到它底下那一行、其余各行之间 (dp) */
 private const val TV_SUBSCRIBE_INFO_FIRST_GAP_DP = 10
 private const val TV_SUBSCRIBE_INFO_LINE_GAP_DP = 4
 

@@ -1954,6 +1954,7 @@
     <string name="tv_subscribe_no_version_aired">不在后台查找版本 · 播出后通知</string>
     <string name="tv_subscribe_version_checking">正在查找版本</string>
     <string name="tv_subscribe_version_queued">等待查找版本 · 排第 %1$d 位，共 %2$d 部</string>
+    <string name="tv_subscribe_version_retry">部分数据源无法访问，稍后重新查找</string>
     <plurals name="tv_subscribe_late_episode">
         <item quantity="other">第 %1$s 集已延迟 %2$d 天</item>
     </plurals>
@@ -2012,6 +2013,26 @@
     <plurals name="tv_subscribe_aired_days">
         <item quantity="other">已播出 %1$d 天</item>
     </plurals>
+    <plurals name="tv_subscribe_late_in_search_days">
+        <item quantity="other">%1$d 天后查找其他版本</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_search_hours">
+        <item quantity="other">%1$d 小时后查找其他版本</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_days">
+        <item quantity="other">%1$d 天后提醒</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_hours">
+        <item quantity="other">%1$d 小时后提醒</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_days">
+        <item quantity="other">当前版本通常在电视播出后 %1$d 天更新。</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_hours">
+        <item quantity="other">当前版本通常在电视播出后 %1$d 小时更新。</item>
+    </plurals>
+    <string name="tv_subscribe_late_note_search">若到 %1$s 仍未更新，将为本集查找其他版本。</string>
+    <string name="tv_subscribe_late_note_alert">若到 %1$s 仍未更新，你会收到通知。</string>
     <string name="tv_subscribe_remaining_minutes">预计剩余 %1$d 分钟</string>
     <string name="tv_subscribe_remaining_hours">预计剩余 %1$d 小时</string>
     <string name="tv_subscribe_size_of">%1$s / %2$s</string>
@@ -2117,6 +2138,7 @@
     <string name="tv_subscribe_stage_queued">等待下载</string>
     <string name="tv_subscribe_stage_playable">可播放</string>
     <string name="tv_subscribe_stage_aired">已播出</string>
+    <string name="tv_subscribe_stage_missing_on_route">当前版本未找到</string>
     <string name="tv_subscribe_hold_storage">缓存位置不可用</string>
     <string name="tv_subscribe_hold_low_space">存储空间不足</string>
     <string name="tv_subscribe_hold_bt_service">BT 下载服务未连接</string>
@@ -2138,6 +2160,19 @@
     <string name="tv_subscribe_look_held_blocked_note">此版本的数据源暂时限制访问，将于 %1$s 后继续查找。</string>
     <string name="tv_subscribe_label_version">当前版本</string>
     <string name="tv_subscribe_label_preference">版本偏好</string>
+    <string name="tv_subscribe_label_update">更新状态</string>
+    <string name="tv_subscribe_update_episode">第 %1$s 集%2$s</string>
+    <plurals name="tv_subscribe_update_usual_days">
+        <item quantity="other">通常播出 %1$d 天后更新</item>
+    </plurals>
+    <plurals name="tv_subscribe_update_usual_hours">
+        <item quantity="other">通常播出 %1$d 小时后更新</item>
+    </plurals>
+    <string name="tv_subscribe_update_looking">正在查找其他版本</string>
+    <string name="tv_subscribe_update_switched">本集改用其他版本</string>
+    <string name="tv_subscribe_update_none">其他版本也未更新</string>
+    <string name="tv_subscribe_update_outside">其他版本不符合偏好</string>
+    <string name="tv_subscribe_update_downloads_after">更新后自动下载</string>
     <string name="tv_subscribe_episodes_header">剧集</string>
     <string name="tv_subscribe_play_local">已下载 · 本机播放</string>
     <string name="tv_subscribe_play_online">未下载 · 在线播放</string>
@@ -2186,6 +2221,7 @@
     <string name="tv_notice_subscribe_stuck_switched">第 %1$s 集改用其他版本，后续剧集仍使用订阅版本。</string>
     <string name="tv_notice_subscribe_stuck_found">其他版本已有第 %1$s 集。</string>
     <string name="tv_notice_subscribe_stuck_playable_after">当前版本更新后即可播放。</string>
+    <string name="tv_notice_subscribe_stuck_downloads_after">当前版本更新后会自动下载。</string>
     <string name="tv_notice_subscribe_stuck_bt_setting">可在「设置」>「订阅」中更改「%1$s」，设为「%2$s」时不再提醒，也不自动更换资源。</string>
     <string name="tv_notice_subscribe_stuck_bt_setting_picked">可在「设置」>「订阅」中更改「%1$s」，或设为「%2$s」不再提醒。</string>
     <string name="tv_notice_subscribe_stuck_none">其他版本也还没有第 %1$s 集，之后会继续查找。</string>
@@ -2242,6 +2278,7 @@
         <item quantity="other">本机已下载 %1$d 集</item>
     </plurals>
     <string name="tv_subscribe_version_desc_download">某集更新延迟或下载失败时，会尝试为该集查找其他版本。</string>
+    <string name="tv_subscribe_version_desc_download_notify">更新延迟时会通知你；下载失败时，会尝试为该集查找其他版本。</string>
     <string name="tv_subscribe_version_desc_follow">更新延迟时会通知你。</string>
     <string name="tv_subscribe_version_desc_aired">按播出时间通知，不提醒更新延迟。</string>
     <string name="tv_subscribe_version_desc_aired_auto">按播出时间通知，不在后台选择版本。</string>
@@ -2329,15 +2366,26 @@
     <string name="settings_subscribe_mode_off">不下载</string>
     <string name="settings_subscribe_mode_off_desc">只接收更新通知。可随时选择版本并开启自动下载。</string>
     <string name="settings_subscribe_late_wait">断更等待时间</string>
-    <string name="settings_subscribe_late_wait_description">播出后超过所选时间仍未更新时，你会收到通知。若已开启自动下载，应用还会为本集查找其他版本。</string>
-    <string name="settings_subscribe_late_wait_pace">按以往的更新速度</string>
-    <string name="settings_subscribe_late_wait_pace_description">根据当前版本最近 4 集的更新延迟估算，再多等 6 小时。暂无记录时等待 %1$s。</string>
+    <string name="settings_subscribe_late_wait_description">超过所选等待时间仍未更新时视为断更，你会收到通知。</string>
+    <string name="settings_subscribe_late_wait_from">计时起点</string>
+    <string name="settings_subscribe_late_wait_from_usual">平时的更新时间</string>
+    <string name="settings_subscribe_late_wait_from_usual_description">根据当前版本最近 4 集的更新延迟估算，适合平时更新较晚的字幕组。暂无记录时，从播出时间开始计时。</string>
+    <string name="settings_subscribe_late_wait_from_aired">播出时间</string>
+    <string name="settings_subscribe_late_wait_from_aired_description">从本集在电视上播出时开始计时。如果字幕组平时更新较晚，可能每集都会收到通知。</string>
+    <string name="settings_subscribe_late_wait_summary_usual">平时更新后 %1$s</string>
+    <string name="settings_subscribe_late_wait_summary_aired">播出后 %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
         <item quantity="other">%1$d 小时</item>
     </plurals>
     <plurals name="settings_subscribe_late_wait_days">
         <item quantity="other">%1$d 天</item>
     </plurals>
+    <string name="settings_subscribe_late_action">当前版本断更时</string>
+    <string name="settings_subscribe_late_action_description">自动下载的作品超过断更等待时间仍未更新时，如何处理本集。</string>
+    <string name="settings_subscribe_late_action_replace">为本集换其他版本</string>
+    <string name="settings_subscribe_late_action_replace_description">查找符合偏好的其他版本并下载本集，后续剧集仍使用当前版本。</string>
+    <string name="settings_subscribe_late_action_notify">只通知</string>
+    <string name="settings_subscribe_late_action_notify_description">继续等待当前版本，更新后自动下载。你也可以手动为本集选择资源。</string>
     <string name="settings_subscribe_confirm_desc">在此设备上取消订阅或删除下载前显示确认提示，可分别开启或关闭。</string>
     <string name="settings_subscribe_confirm_unsubscribe_desc">取消订阅前先确认，可同时删除已下载的剧集。关闭后直接取消，已下载的保留。</string>
     <string name="settings_subscribe_confirm_delete">删除下载</string>
@@ -2363,6 +2411,7 @@
     <string name="tv_notice_subscribe_stuck_source_disabled">当前版本的数据源已停用，可在「设置」>「数据源管理」中重新启用。</string>
     <string name="tv_notice_subscribe_stuck_source_removed">当前版本的数据源已删除。</string>
     <string name="tv_notice_subscribe_stuck_late_setting">可在「设置」&gt;「订阅」中更改「%1$s」。</string>
+    <string name="tv_notice_subscribe_stuck_late_settings">可在「设置」&gt;「订阅」中更改「%1$s」和「%2$s」。</string>
     <string name="tv_subscribe_onboarding_skip">跳过</string>
     <string name="tv_subscribe_episode_versions_hint_ask">仅用于本集。订阅的版本设置不变。</string>
     <string name="tv_subscribe_episode_versions_stop">当前下载将停止，未完成的文件将删除。</string>
@@ -2641,6 +2690,7 @@
     <string name="tv_subscribe_guide_route_download">需要自动下载</string>
     <string name="tv_subscribe_guide_route_download_desc">按观看进度自动下载未看的剧集，\n新集更新后也会自动下载。</string>
     <string name="tv_subscribe_guide_defaults_title">新订阅作品的默认下载方式</string>
+    <string name="tv_subscribe_guide_defaults_auto">自动下载</string>
     <string name="tv_subscribe_guide_tracked_meaning">选择「只在线播放」或「需要自动下载」时，订阅方式改为「跟踪版本」。</string>
     <string name="tv_subscribe_guide_route_default">默认</string>
     <string name="tv_subscribe_guide_route_aired_desc">选择「订阅」，\n每集播出后提醒你。</string>
@@ -2733,7 +2783,7 @@
     <string name="tv_subscribe_guide_issues_online_tip">② 只为本集换资源，③ 为整部作品换版本。</string>
     <string name="tv_subscribe_guide_issues_online_title">当前版本更新延迟</string>
     <string name="tv_subscribe_guide_issues_online_when_head">何时收到提醒</string>
-    <string name="tv_subscribe_guide_issues_online_when">播出后超过等待时间仍未更新时，会显示 ① 提醒。\n默认等待：在线 6 小时，BT 和网盘 1 天。</string>
+    <string name="tv_subscribe_guide_issues_online_when">超过平时的更新时间，再过等待时间仍未更新时，会显示 ① 提醒。\n默认等待：在线 6 小时，BT 和网盘 1 天。</string>
     <string name="tv_subscribe_guide_issues_online_wait_head">继续等待当前版本</string>
     <string name="tv_subscribe_guide_issues_online_wait">你也可以继续等待，本集更新后提醒会自动消失。</string>
     <string name="tv_subscribe_guide_issues_online_aired_head">选择「播出后」时</string>
@@ -2743,9 +2793,9 @@
     <string name="tv_subscribe_guide_issues_download_tip">① 显示更新延迟的原因。\n需要时，可通过 ② 手动为本集选择资源。</string>
     <string name="tv_subscribe_guide_issues_download_title">更新延迟与下载失败</string>
     <string name="tv_subscribe_guide_issues_download_auto_head">自动查找其他资源</string>
-    <string name="tv_subscribe_guide_issues_download_auto">当前版本超过等待时间仍未更新时，\nIzuko 会为本集另找符合偏好的资源。\n③ 自动选择的资源下载失败或长时间没有进度时，会尝试更换资源。</string>
+    <string name="tv_subscribe_guide_issues_download_auto">③ 自动选择的资源下载失败或长时间没有进度时，会尝试更换资源。</string>
     <string name="tv_subscribe_guide_issues_download_manual_head">手动选择的资源</string>
-    <string name="tv_subscribe_guide_issues_download_manual">你手动选择的资源不会被自动更换。</string>
+    <string name="tv_subscribe_guide_issues_download_manual">你为某一集手动选择的资源不会被自动更换。</string>
     <string name="tv_subscribe_guide_unsubscribe_how">长按作品海报，再次选择「订阅」；或在「订阅详情」中选择「取消订阅」。</string>
     <string name="tv_subscribe_guide_unsubscribe_tip_title">保留已下载的剧集</string>
     <string name="tv_subscribe_guide_unsubscribe_tip">焦点默认在 ③「取消订阅」上，已下载的剧集会保留。\n勾选 ② 可一并删除；勾选 ① 还会取消同系列其他作品的订阅，并关闭新作通知。</string>

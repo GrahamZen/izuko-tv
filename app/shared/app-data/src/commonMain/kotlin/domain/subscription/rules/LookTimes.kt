@@ -10,6 +10,7 @@
 package me.him188.ani.app.domain.subscription.rules
 
 import me.him188.ani.app.domain.media.selector.SourceCategory
+import me.him188.ani.app.domain.subscription.LateWaitFrom
 import me.him188.ani.app.domain.subscription.LateWaits
 import kotlin.math.absoluteValue
 import kotlin.time.Duration
@@ -19,8 +20,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * 什么时候顺着用的那一路看一集 (J3.1), 都是纯函数:
- * - 预计更新时刻 (T10a) = 播出时刻 + 这一路那一类的断更等待时间 ([lateWaitOf], T10); 照这一路以往的速度的, 通常晚多久 = 最近 [RECENT_LAGS] 集各晚多久的中位数
- *   ([usualLagOf], R8; 每查到一集记一个 [lagSample], 见 [recentLagsWith]);
+ * - 预计更新时刻 (T10a) = 播出时刻 + 这一路的断更等待时间 ([lateWaitOf], T10): 那一类选的时长, 从平时更新的时刻算起的再加上通常晚多久 =
+ *   最近 [RECENT_LAGS] 集各晚多久的中位数 ([usualLagOf], R8; 每查到一集记一个 [lagSample], 见 [recentLagsWith]);
  * - 每台设备、每部作品固定错开一点 ([offsetOf]): 所有电视不要同一时刻查同一部;
  * - 从电视播出的那一刻起看 (播出前不看; 有平台比电视早上线的从那时起, 见 lookFromOf), 到预计更新时刻后一天每小时一次, 再往后三天每 6 小时一次, 之后每天一次
  *   ([pointAtOrBefore]、[pointAfter]).
@@ -42,18 +43,12 @@ internal object LookTimes {
     /** 错峰至多错开这么久 */
     val MAX_OFFSET: Duration = 30.minutes
 
-    /** 照这一路以往的速度时, 通常晚多久再加这么久才算断更 (T10) */
-    val PACE_MARGIN: Duration = 6.hours
-
     /**
-     * T10 这一路 ([category] 那一类) 的断更等待时间 (毫秒): 设置里选了固定时长 ([hours]) 的照它; 选了「照这一路以往的速度」(null) 的,
-     * 这一路最近几集晚多久的中位数 ([recentLags], 先行配信的按 0) 再加 [PACE_MARGIN], 还不知道时照这一类出厂的那一档
+     * T10 这一路 ([category] 那一类) 在播出以后等多久才算断更 (毫秒): 设置里 ([waits]) 那一类选的时长, 从平时更新的时刻算起的再加上
+     * 这一路通常晚多久 ([usualLagMillis], 不知道为 0)
      */
-    fun lateWaitOf(hours: Int?, category: SourceCategory, recentLags: List<Long>): Long = when {
-        hours != null -> hours.hours.inWholeMilliseconds
-        recentLags.isNotEmpty() -> usualLagOf(recentLags) + PACE_MARGIN.inWholeMilliseconds
-        else -> LateWaits.defaultOf(category).hours.inWholeMilliseconds
-    }
+    fun lateWaitOf(waits: LateWaits, category: SourceCategory, usualLagMillis: Long): Long =
+        waits.of(category).hours.inWholeMilliseconds + if (waits.startsFrom == LateWaitFrom.USUAL) usualLagMillis else 0
 
     /** 每台设备 ([salt])、每部作品固定的错峰 */
     fun offsetOf(subjectId: Int, salt: Int): Long {

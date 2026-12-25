@@ -793,6 +793,7 @@ private fun tvSubscribeReviewContent(state: TvSubscribeReviewState, subjectId: I
     }
     val unpin = stringResource(Lang.tv_subscribe_review_dialog_unpin)
     val pinned = choice is VersionChoice.Pinned
+    val lateNotifyOnly = details?.lateNotifyOnly == true
     val versionMaxWidth = with(LocalDensity.current) { (if (pinned) TV_SUBSCRIBE_REVIEW_VERSION_MAX_PINNED else TV_SUBSCRIBE_REVIEW_VERSION_MAX).roundToPx() }
     val versionRow = TvNativeOptionItem.Row(
         id = TV_SUBSCRIBE_REVIEW_ROW_VERSION,
@@ -807,8 +808,8 @@ private fun tvSubscribeReviewContent(state: TvSubscribeReviewState, subjectId: I
         anchor = TV_SUBSCRIBE_REVIEW_PIN,
         info = TvOptionInfo(
             listOfNotNull(
-                TvOptionInfoItem(route, tvSubscribeVersionDesc(stringResource(if (pinned) Lang.tv_subscribe_review_dialog_pinned_desc else Lang.tv_subscribe_review_dialog_auto_desc), download?.on)),
-                TvOptionInfoItem(unpin, tvSubscribeVersionDesc(stringResource(Lang.tv_subscribe_review_dialog_auto_desc), download?.on)).takeIf { pinned },
+                TvOptionInfoItem(route, tvSubscribeVersionDesc(stringResource(if (pinned) Lang.tv_subscribe_review_dialog_pinned_desc else Lang.tv_subscribe_review_dialog_auto_desc), download?.on, lateNotifyOnly = lateNotifyOnly)),
+                TvOptionInfoItem(unpin, tvSubscribeVersionDesc(stringResource(Lang.tv_subscribe_review_dialog_auto_desc), download?.on, lateNotifyOnly = lateNotifyOnly)).takeIf { pinned },
             ),
         ),
     )

@@ -1934,11 +1934,12 @@
     <string name="tv_subscribe_no_version_aired">不在背景查找版本 · 播出後通知</string>
     <string name="tv_subscribe_version_checking">正在查詢版本</string>
     <string name="tv_subscribe_version_queued">等待查詢版本 · 排第 %1$d 位，共 %2$d 部</string>
+    <string name="tv_subscribe_version_retry">部分數據源無法存取，稍後重新查詢</string>
     <plurals name="tv_subscribe_late_episode">
-        <item quantity="other">更新延遲 · 第 %1$s 集已 %2$d 天未更新</item>
+        <item quantity="other">第 %1$s 集已延遲 %2$d 天</item>
     </plurals>
     <plurals name="tv_subscribe_late_episode_hours">
-        <item quantity="other">更新延遲 · 第 %1$s 集已 %2$d 小時未更新</item>
+        <item quantity="other">第 %1$s 集已延遲 %2$d 小時</item>
     </plurals>
     <string name="tv_subscribe_late_episode_plain">第 %1$s 集更新延遲</string>
     <string name="tv_subscribe_pref_any_height">解析度不限</string>
@@ -1992,6 +1993,26 @@
     <plurals name="tv_subscribe_aired_days">
         <item quantity="other">已播出 %1$d 天</item>
     </plurals>
+    <plurals name="tv_subscribe_late_in_search_days">
+        <item quantity="other">%1$d 天後查找其他版本</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_search_hours">
+        <item quantity="other">%1$d 小時後查找其他版本</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_days">
+        <item quantity="other">%1$d 天後提醒</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_hours">
+        <item quantity="other">%1$d 小時後提醒</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_days">
+        <item quantity="other">當前版本通常在電視播出後 %1$d 天更新。</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_hours">
+        <item quantity="other">當前版本通常在電視播出後 %1$d 小時更新。</item>
+    </plurals>
+    <string name="tv_subscribe_late_note_search">若到 %1$s 仍未更新，將為本集查找其他版本。</string>
+    <string name="tv_subscribe_late_note_alert">若到 %1$s 仍未更新，你會收到通知。</string>
     <string name="tv_subscribe_remaining_minutes">預計剩餘 %1$d 分鐘</string>
     <string name="tv_subscribe_remaining_hours">預計剩餘 %1$d 小時</string>
     <string name="tv_subscribe_size_of">%1$s / %2$s</string>
@@ -2097,6 +2118,7 @@
     <string name="tv_subscribe_stage_queued">等待下載</string>
     <string name="tv_subscribe_stage_playable">可播放</string>
     <string name="tv_subscribe_stage_aired">已播出</string>
+    <string name="tv_subscribe_stage_missing_on_route">當前版本未找到</string>
     <string name="tv_subscribe_hold_storage">快取位置不可用</string>
     <string name="tv_subscribe_hold_low_space">儲存空間不足</string>
     <string name="tv_subscribe_hold_bt_service">BT 下載服務未連接</string>
@@ -2118,6 +2140,19 @@
     <string name="tv_subscribe_look_held_blocked_note">此版本的數據源暫時限制訪問，將於 %1$s 後繼續查詢。</string>
     <string name="tv_subscribe_label_version">當前版本</string>
     <string name="tv_subscribe_label_preference">版本偏好</string>
+    <string name="tv_subscribe_label_update">更新狀態</string>
+    <string name="tv_subscribe_update_episode">第 %1$s 集%2$s</string>
+    <plurals name="tv_subscribe_update_usual_days">
+        <item quantity="other">通常播出 %1$d 天後更新</item>
+    </plurals>
+    <plurals name="tv_subscribe_update_usual_hours">
+        <item quantity="other">通常播出 %1$d 小時後更新</item>
+    </plurals>
+    <string name="tv_subscribe_update_looking">正在查找其他版本</string>
+    <string name="tv_subscribe_update_switched">本集改用其他版本</string>
+    <string name="tv_subscribe_update_none">其他版本也未更新</string>
+    <string name="tv_subscribe_update_outside">其他版本不符合偏好</string>
+    <string name="tv_subscribe_update_downloads_after">更新後自動下載</string>
     <string name="tv_subscribe_episodes_header">劇集</string>
     <string name="tv_subscribe_play_local">已下載 · 本機播放</string>
     <string name="tv_subscribe_play_online">未下載 · 線上播放</string>
@@ -2166,6 +2201,7 @@
     <string name="tv_notice_subscribe_stuck_switched">第 %1$s 集改用其他版本，後續劇集仍使用訂閱版本。</string>
     <string name="tv_notice_subscribe_stuck_found">其他版本已有第 %1$s 集。</string>
     <string name="tv_notice_subscribe_stuck_playable_after">當前版本更新後即可播放。</string>
+    <string name="tv_notice_subscribe_stuck_downloads_after">當前版本更新後會自動下載。</string>
     <string name="tv_notice_subscribe_stuck_bt_setting">可在「設定」>「訂閱」中更改「%1$s」，設為「%2$s」時不再提醒，也不自動更換資源。</string>
     <string name="tv_notice_subscribe_stuck_bt_setting_picked">可在「設定」>「訂閱」中更改「%1$s」，或設為「%2$s」不再提醒。</string>
     <string name="tv_notice_subscribe_stuck_none">其他版本也還沒有第 %1$s 集，之後會繼續查找。</string>
@@ -2222,6 +2258,7 @@
         <item quantity="other">本機已下載 %1$d 集</item>
     </plurals>
     <string name="tv_subscribe_version_desc_download">某集更新延遲或下載失敗時，會嘗試為該集查找其他版本。</string>
+    <string name="tv_subscribe_version_desc_download_notify">更新延遲時會通知你；下載失敗時，會嘗試為該集查找其他版本。</string>
     <string name="tv_subscribe_version_desc_follow">更新延遲時會通知你。</string>
     <string name="tv_subscribe_version_desc_aired">按播出時間通知，不提醒更新延遲。</string>
     <string name="tv_subscribe_version_desc_aired_auto">按播出時間通知，不在背景選擇版本。</string>
@@ -2309,15 +2346,26 @@
     <string name="settings_subscribe_mode_off">不下載</string>
     <string name="settings_subscribe_mode_off_desc">只接收更新通知。可隨時選擇版本並開啟自動下載。</string>
     <string name="settings_subscribe_late_wait">斷更等待時間</string>
-    <string name="settings_subscribe_late_wait_description">播出後超過所選時間仍未更新時，你會收到通知。若已開啟自動下載，應用還會為本集查找其他版本。</string>
-    <string name="settings_subscribe_late_wait_pace">按以往的更新速度</string>
-    <string name="settings_subscribe_late_wait_pace_description">根據當前版本最近 4 集的更新延遲估算，再多等 6 小時。暫無記錄時等待 %1$s。</string>
+    <string name="settings_subscribe_late_wait_description">超過所選等待時間仍未更新時視為斷更，你會收到通知。</string>
+    <string name="settings_subscribe_late_wait_from">計時起點</string>
+    <string name="settings_subscribe_late_wait_from_usual">平時的更新時間</string>
+    <string name="settings_subscribe_late_wait_from_usual_description">根據當前版本最近 4 集的更新延遲估算，適合平時更新較晚的字幕組。暫無記錄時，從播出時間開始計時。</string>
+    <string name="settings_subscribe_late_wait_from_aired">播出時間</string>
+    <string name="settings_subscribe_late_wait_from_aired_description">從本集在電視上播出時開始計時。如果字幕組平時更新較晚，可能每集都會收到通知。</string>
+    <string name="settings_subscribe_late_wait_summary_usual">平時更新後 %1$s</string>
+    <string name="settings_subscribe_late_wait_summary_aired">播出後 %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
         <item quantity="other">%1$d 小時</item>
     </plurals>
     <plurals name="settings_subscribe_late_wait_days">
         <item quantity="other">%1$d 天</item>
     </plurals>
+    <string name="settings_subscribe_late_action">當前版本斷更時</string>
+    <string name="settings_subscribe_late_action_description">自動下載的作品超過斷更等待時間仍未更新時，如何處理本集。</string>
+    <string name="settings_subscribe_late_action_replace">為本集換其他版本</string>
+    <string name="settings_subscribe_late_action_replace_description">查找符合偏好的其他版本並下載本集，後續劇集仍使用當前版本。</string>
+    <string name="settings_subscribe_late_action_notify">只通知</string>
+    <string name="settings_subscribe_late_action_notify_description">繼續等待當前版本，更新後自動下載。你也可以手動為本集選擇資源。</string>
     <string name="settings_subscribe_confirm_desc">在此裝置上取消訂閱或刪除下載前顯示確認提示，可分別開啟或關閉。</string>
     <string name="settings_subscribe_confirm_unsubscribe_desc">取消訂閱前先確認，可同時刪除已下載的劇集。關閉後直接取消，已下載的保留。</string>
     <string name="settings_subscribe_confirm_delete">刪除下載</string>
@@ -2343,6 +2391,7 @@
     <string name="tv_notice_subscribe_stuck_source_disabled">當前版本的數據源已停用，可在「設置」>「數據源管理」中重新啟用。</string>
     <string name="tv_notice_subscribe_stuck_source_removed">當前版本的數據源已刪除。</string>
     <string name="tv_notice_subscribe_stuck_late_setting">可在「設定」&gt;「訂閱」中更改「%1$s」。</string>
+    <string name="tv_notice_subscribe_stuck_late_settings">可在「設定」&gt;「訂閱」中更改「%1$s」和「%2$s」。</string>
     <string name="tv_subscribe_onboarding_skip">跳過</string>
     <string name="tv_subscribe_episode_versions_hint_ask">僅用於本集。訂閱的版本設定不變。</string>
     <string name="tv_subscribe_episode_versions_stop">當前下載將停止，未完成的檔案將刪除。</string>
@@ -2621,6 +2670,7 @@
     <string name="tv_subscribe_guide_route_download">需要自動下載</string>
     <string name="tv_subscribe_guide_route_download_desc">按觀看進度自動下載未看的劇集，\n新集更新後也會自動下載。</string>
     <string name="tv_subscribe_guide_defaults_title">新訂閱作品的預設下載方式</string>
+    <string name="tv_subscribe_guide_defaults_auto">自動下載</string>
     <string name="tv_subscribe_guide_tracked_meaning">選擇「只線上播放」或「需要自動下載」時，訂閱方式改為「追蹤版本」。</string>
     <string name="tv_subscribe_guide_route_default">預設</string>
     <string name="tv_subscribe_guide_route_aired_desc">選擇「訂閱」，\n每集播出後提醒你。</string>
@@ -2713,7 +2763,7 @@
     <string name="tv_subscribe_guide_issues_online_tip">② 只為本集換資源，③ 為整部作品換版本。</string>
     <string name="tv_subscribe_guide_issues_online_title">當前版本更新延遲</string>
     <string name="tv_subscribe_guide_issues_online_when_head">何時收到提醒</string>
-    <string name="tv_subscribe_guide_issues_online_when">播出後超過等待時間仍未更新時，會顯示 ① 提醒。\n預設等待：線上 6 小時，BT 和網盤 1 天。</string>
+    <string name="tv_subscribe_guide_issues_online_when">超過平時的更新時間，再過等待時間仍未更新時，會顯示 ① 提醒。\n預設等待：線上 6 小時，BT 和網盤 1 天。</string>
     <string name="tv_subscribe_guide_issues_online_wait_head">繼續等待當前版本</string>
     <string name="tv_subscribe_guide_issues_online_wait">你也可以繼續等待，本集更新後提醒會自動消失。</string>
     <string name="tv_subscribe_guide_issues_online_aired_head">選擇「播出後」時</string>
@@ -2723,9 +2773,9 @@
     <string name="tv_subscribe_guide_issues_download_tip">① 顯示更新延遲的原因。\n需要時，可透過 ② 手動為本集選擇資源。</string>
     <string name="tv_subscribe_guide_issues_download_title">更新延遲與下載失敗</string>
     <string name="tv_subscribe_guide_issues_download_auto_head">自動查詢其他資源</string>
-    <string name="tv_subscribe_guide_issues_download_auto">當前版本超過等待時間仍未更新時，\nIzuko 會為本集另找符合偏好的資源。\n③ 自動選擇的資源下載失敗或長時間沒有進度時，會嘗試更換資源。</string>
+    <string name="tv_subscribe_guide_issues_download_auto">③ 自動選擇的資源下載失敗或長時間沒有進度時，會嘗試更換資源。</string>
     <string name="tv_subscribe_guide_issues_download_manual_head">手動選擇的資源</string>
-    <string name="tv_subscribe_guide_issues_download_manual">你手動選擇的資源不會被自動更換。</string>
+    <string name="tv_subscribe_guide_issues_download_manual">你為某一集手動選擇的資源不會被自動更換。</string>
     <string name="tv_subscribe_guide_unsubscribe_how">長按作品海報，再次選擇「訂閱」；或在「訂閱詳情」中選擇「取消訂閱」。</string>
     <string name="tv_subscribe_guide_unsubscribe_tip_title">保留已下載的劇集</string>
     <string name="tv_subscribe_guide_unsubscribe_tip">焦點預設在 ③「取消訂閱」上，已下載的劇集會保留。\n勾選 ② 可一併刪除；勾選 ① 還會取消同系列其他作品的訂閱，並關閉新作通知。</string>

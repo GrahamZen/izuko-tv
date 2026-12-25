@@ -114,6 +114,7 @@ class AniApplication : Application() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        if (processName() == base.packageName) onFormFactorProcessStart(base)
         DevSwitchesAndroid.install(base)
         PhoneDeviceScreen.install(base)
     }

@@ -274,6 +274,8 @@ internal object RemoteDebugSubscriptionSchedule {
         put("stage", episode.stage.name)
         episode.dueMillis?.let { put("due", it) }
         episode.expectedAtMillis?.let { put("expected", it) }
+        episode.lateAtMillis?.let { put("lateAt", it) }
+        if (episode.searchedWhenLate) put("searchedWhenLate", true)
         when (val hold = episode.lookHold) {
             is LookHold.Cooling -> putJsonObject("hold") { put("kind", "cooling"); put("until", hold.untilMillis) }
             is LookHold.SiteBudget -> putJsonObject("hold") { put("kind", "budget"); put("until", hold.untilMillis) }

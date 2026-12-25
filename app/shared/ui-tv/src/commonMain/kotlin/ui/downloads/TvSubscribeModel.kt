@@ -84,6 +84,8 @@ import me.him188.ani.app.domain.subscription.SeriesWorks
 import me.him188.ani.app.domain.subscription.SubjectAiring
 import me.him188.ani.app.domain.subscription.SubscribeConfirms
 import me.him188.ani.app.domain.subscription.SubscribeDefaults
+import me.him188.ani.app.domain.subscription.LateAction
+import me.him188.ani.app.domain.subscription.LateWaitFrom
 import me.him188.ani.app.domain.subscription.LateWaits
 import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
 import me.him188.ani.app.domain.subscription.NoDownloadNotice
@@ -719,8 +721,14 @@ internal class TvSubscribeModel(
     /** 「不下载作品的新集通知」(见 [SubscriptionSettings.noDownloadNotice]) */
     suspend fun setNoDownloadNotice(notice: NoDownloadNotice) = commands.updateSettings { it.copy(noDownloadNotice = notice) }
 
-    /** 「断更等待时间」里 [category] 那一类: [hours] 小时, null = 按以往的更新速度 (见 [LateWaits]) */
-    suspend fun setLateWait(category: SourceCategory, hours: Int?) = commands.updateSettings { it.copy(lateWait = it.lateWait.with(category, hours)) }
+    /** 「当前版本断更时」: 自动下载的作品为断更的那一集换其他版本, 还是只通知 */
+    suspend fun setLateAction(action: LateAction) = commands.updateSettings { it.copy(lateAction = action) }
+
+    /** 「断更等待时间」从哪一刻算起 (见 [LateWaits.startsFrom]) */
+    suspend fun setLateWaitFrom(from: LateWaitFrom) = commands.updateSettings { it.copy(lateWait = it.lateWait.startingFrom(from)) }
+
+    /** 「断更等待时间」里 [category] 那一类等 [hours] 小时 (见 [LateWaits]) */
+    suspend fun setLateWait(category: SourceCategory, hours: Int) = commands.updateSettings { it.copy(lateWait = it.lateWait.with(category, hours)) }
 
     /** 收藏联动的一张清单 ([subscribe]: 提示订阅 / 提示取消订阅) 勾上或去掉 [type] (见 [CollectionBindings.setBinding]) */
     suspend fun setBinding(type: UnifiedCollectionType, subscribe: Boolean, checked: Boolean) = collectionBindings.setBinding(type, subscribe, checked)

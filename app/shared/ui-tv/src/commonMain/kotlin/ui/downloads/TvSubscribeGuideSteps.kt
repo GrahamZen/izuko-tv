@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.downloads
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -66,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.him188.ani.app.domain.subscription.DownloadMode
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
 import me.him188.ani.app.domain.subscription.NoDownloadNotice
 import me.him188.ani.app.domain.subscription.SubscriptionBindings
@@ -85,6 +89,7 @@ import me.him188.ani.app.ui.lang.settings_subscribe_bind_none
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_import
+import me.him188.ani.app.ui.lang.settings_subscribe_late_action
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait
 import me.him188.ani.app.ui.lang.settings_subscribe_new_episode_notice_timing
 import me.him188.ani.app.ui.lang.settings_subscribe_no_download_notice
@@ -102,6 +107,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_subscribe_label
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_subscribe_note
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_unsubscribe_label
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_unsubscribe_note
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_defaults_auto
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_defaults_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_done_download_prefs
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_done_new_works
@@ -202,6 +208,8 @@ import me.him188.ani.app.ui.settings.tv.subscribeDefaultClassLabel
 import me.him188.ani.app.ui.settings.tv.subscribeDownloadModeLabel
 import me.him188.ani.app.ui.settings.tv.subscribeDownloadModes
 import me.him188.ani.app.ui.settings.tv.subscribeNoDownloadNoticeLabel
+import me.him188.ani.app.ui.settings.tv.subscribeLateActionDescription
+import me.him188.ani.app.ui.settings.tv.subscribeLateActionLabel
 import me.him188.ani.app.ui.settings.tv.subscribeNoticeTimingLabel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -235,7 +243,7 @@ internal fun TvSubscribeGuideStepContent(
         TvSubscribeGuideStep.ADD -> TvGuideAddStep(data, actions)
         TvSubscribeGuideStep.VERSIONS -> if (download) TvGuideReviewStep(data, actions) else TvGuideVersionsStep(data)
         TvSubscribeGuideStep.UPDATES -> if (download) TvGuideDownloadsStep(data, actions) else TvGuideUpdatesStep(data, actions)
-        TvSubscribeGuideStep.ISSUES -> TvGuideIssuesStep(download, actions)
+        TvSubscribeGuideStep.ISSUES -> TvGuideIssuesStep(data, download, actions)
         TvSubscribeGuideStep.UNSUBSCRIBE -> TvGuideUnsubscribeStep(data, actions)
         TvSubscribeGuideStep.DONE -> TvGuideDoneStep(data, download, actions)
     }
@@ -270,7 +278,12 @@ private fun TvGuideStartStep(
     val scheme = MaterialTheme.colorScheme
     // 平板 (触屏, 屏幕多是 16:10): 卡片照内容高 (几张一样高), 不撑满; 撑满时卡片中间空出一大截. 电视照旧撑满
     val rowModifier = if (LocalTvTouchInputEnabled.current) Modifier.fillMaxWidth().height(IntrinsicSize.Max) else Modifier.fillMaxSize()
-    Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(TV_GUIDE_CARD_GAP)) {
+    val selectedCard = remember { FocusRequester() }
+    // 弹窗窗口拿到焦点时系统把焦点给第一个能落的 (第一张卡), 可能早于选中那张要的焦点: 没有方向的一律改落选中的那张. 从底下按钮按上来的照位置落
+    val enterSelected = Modifier
+        .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Enter) selectedCard.requestFocus() } }
+        .focusGroup()
+    Row(rowModifier.then(enterSelected), horizontalArrangement = Arrangement.spacedBy(TV_GUIDE_CARD_GAP)) {
         val downloadCard = remember { FocusRequester() }
         val airingChip = remember { FocusRequester() }
         for (each in TvSubscribeGuideRoute.entries) {
@@ -281,6 +294,7 @@ private fun TvGuideStartStep(
             }
             val selected = each == route
             val cardModifier = Modifier.weight(weight).fillMaxHeight().tvWindowInitialFocus(enabled = selected)
+                .then(if (selected) Modifier.focusRequester(selectedCard) else Modifier)
             val tracked = stringResource(Lang.settings_subscribe_style_tracked)
             when (each) {
                 TvSubscribeGuideRoute.AIRED -> TvGuideRouteCard(
@@ -326,7 +340,7 @@ private fun TvGuideStartStep(
                                     // 卡上按下落第一行选中的那颗, 第一行按上回卡
                                     val chip = Modifier.focusProperties { if (!finished) up = downloadCard }
                                     ChoiceChip(
-                                        stringResource(subscribeDownloadModeLabel(mode)), chosen, enabled = true,
+                                        stringResource(tvGuideDefaultModeLabel(mode)), chosen, enabled = true,
                                         modifier = if (chosen && !finished) chip.focusRequester(airingChip) else chip,
                                     ) { actions.defaultMode(finished, mode) }
                                 }
@@ -337,6 +351,12 @@ private fun TvGuideStartStep(
             }
         }
     }
+}
+
+/** 「需要自动下载」卡里一颗胶囊写什么: 上面的小标题写了是默认下载方式, 「自动下载」一档用短的一份 (英文 Auto), 两颗排得进一行 */
+private fun tvGuideDefaultModeLabel(mode: DownloadMode): StringResource = when (mode) {
+    DownloadMode.OFF -> subscribeDownloadModeLabel(mode)
+    DownloadMode.AUTO -> Lang.tv_subscribe_guide_defaults_auto
 }
 
 /**
@@ -730,11 +750,15 @@ private fun TvGuideDownloadsStep(data: TvGuideData, actions: TvGuideActions) {
 
 // ---- 第 5 步: 常见问题
 
-/** 第 5 步: 更新延迟 (需要自动下载 [download] 时连同下载失败); 下面「断更等待时间 ›」, 需要自动下载的另有「更改版本偏好 ›」 */
+/**
+ * 第 5 步: 更新延迟 (需要自动下载 [download] 时连同下载失败); 下面「断更等待时间 ›」, 需要自动下载的先列「当前版本断更时」(二选一, 按了当场存, 下面写选着的那一档的后果),
+ * 最后另有「更改版本偏好 ›」. 示意图里的那一条跟着选的换
+ */
 @Composable
-private fun TvGuideIssuesStep(download: Boolean, actions: TvGuideActions) {
+private fun TvGuideIssuesStep(data: TvGuideData, download: Boolean, actions: TvGuideActions) {
+    val lateAction = data.settings.lateAction
     TvGuideStepLayout(
-        mock = { TvGuideLateNoticeMock(download) },
+        mock = { TvGuideLateNoticeMock(download, waitsForVersion = !download || lateAction == LateAction.NOTIFY) },
         tip = if (download) {
             TvGuideTip(Lang.tv_subscribe_guide_issues_download_tip_title, Lang.tv_subscribe_guide_issues_download_tip)
         } else {
@@ -753,6 +777,17 @@ private fun TvGuideIssuesStep(download: Boolean, actions: TvGuideActions) {
             )
         },
     ) {
+        if (download) {
+            TvGuideBox {
+                TvGuideBoxTitle(stringResource(Lang.settings_subscribe_late_action))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (action in LateAction.entries) {
+                        ChoiceChip(stringResource(subscribeLateActionLabel(action)), action == lateAction, enabled = true) { actions.lateAction(action) }
+                    }
+                }
+                TvGuideNote(stringResource(subscribeLateActionDescription(lateAction)))
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvGuideOpens(Lang.settings_subscribe_late_wait) { actions.overlay(TvGuideOverlay.LATE_WAIT) }
             if (download) TvGuideOpens(Lang.tv_subscribe_versions_edit_prefs) { actions.overlay(TvGuideOverlay.PREFS) }
@@ -781,7 +816,7 @@ private fun TvGuideUnsubscribeStep(data: TvGuideData, actions: TvGuideActions) {
 
 /**
  * 第 7 步: 左边「订阅一部作品的流程」四步小结与新作通知; 右边标题、一句说明、设置各一行 (行尾写此刻的值, 选中就地改: 二选一的下拉菜单,
- * 版本偏好、断更等待时间、收藏联动开弹窗), 下面一句之后在哪改. 「下载偏好」「新集通知时间」只在需要自动下载 ([download]) 时列,
+ * 版本偏好、断更等待时间、收藏联动开弹窗), 下面一句之后在哪改. 「下载偏好」「新集通知时间」「当前版本断更时」只在需要自动下载 ([download]) 时列,
  * 「不下载作品的新集通知」只在只在线播放时列.
  */
 @Composable
@@ -827,6 +862,12 @@ private fun TvGuideDoneStep(data: TvGuideData, download: Boolean, actions: TvGui
             ) { notice -> actions.noDownloadNotice(notice) }
         }
         TvGuideSettingRow(stringResource(Lang.settings_subscribe_late_wait), tvGuideLateWaitSummary(settings)) { actions.overlay(TvGuideOverlay.LATE_WAIT) }
+        if (download) {
+            TvGuideChoiceRow(
+                stringResource(Lang.settings_subscribe_late_action), LateAction.entries, settings.lateAction,
+                label = { stringResource(subscribeLateActionLabel(it)) },
+            ) { action -> actions.lateAction(action) }
+        }
         TvGuideBindingRows(data, actions)
     }
 }
@@ -901,11 +942,11 @@ private fun tvGuideBindingSummary(bindings: SubscriptionBindings, subscribe: Boo
 }
 
 /**
- * 第 7 步的一行: 左边名字, 右边此刻的值与「›」; 聚焦铺实底 (同菜单的聚焦), 实底就是整行 (不留 Material 的最小点击高度:
+ * 第 7 步的一行: 左边名字, 右边此刻的值与「›」, 一行放不下时值另起一行写在名字下面 (都写全, 不截字); 聚焦铺实底 (同菜单的聚焦), 实底就是整行 (不留 Material 的最小点击高度:
  * 留了的话行与行之间空出一截, 实底只占中间一条). 按确定 [onClick].
  */
 @Composable
-private fun TvGuideSettingRow(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun TvGuideSettingRow(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val container = aniFocusContainerColor()
     val content = aniFocusContentColor()
@@ -917,10 +958,13 @@ private fun TvGuideSettingRow(label: String, value: String, modifier: Modifier =
             color = if (focused) container else Color.Transparent,
             contentColor = if (focused) content else LocalContentColor.current,
         ) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = TV_GUIDE_ROW_PADDING_V), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                Spacer(Modifier.width(TV_GUIDE_ROW_VALUE_GAP))
-                Text("$value ›", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = TV_GUIDE_ROW_PADDING_V),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(label, Modifier.padding(end = TV_GUIDE_ROW_VALUE_GAP), style = MaterialTheme.typography.bodyMedium)
+                Text("$value ›", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

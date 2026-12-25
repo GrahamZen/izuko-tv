@@ -1958,15 +1958,16 @@
     <string name="tv_subscribe_no_version_aired">Not looked up in the background · Notify after airing</string>
     <string name="tv_subscribe_version_checking">Looking for versions</string>
     <string name="tv_subscribe_version_queued">Waiting to look for versions · %1$d of %2$d</string>
+    <string name="tv_subscribe_version_retry">Some sources can’t be reached; will look again later</string>
     <plurals name="tv_subscribe_late_episode">
-        <item quantity="one">Update delayed · episode %1$s not released for %2$d day</item>
-        <item quantity="other">Update delayed · episode %1$s not released for %2$d days</item>
+        <item quantity="one">Ep %1$s delayed by %2$d day</item>
+        <item quantity="other">Ep %1$s delayed by %2$d days</item>
     </plurals>
     <plurals name="tv_subscribe_late_episode_hours">
-        <item quantity="one">Update delayed · episode %1$s not released for %2$d hour</item>
-        <item quantity="other">Update delayed · episode %1$s not released for %2$d hours</item>
+        <item quantity="one">Ep %1$s delayed by %2$d hour</item>
+        <item quantity="other">Ep %1$s delayed by %2$d hours</item>
     </plurals>
-    <string name="tv_subscribe_late_episode_plain">Episode %1$s delayed</string>
+    <string name="tv_subscribe_late_episode_plain">Ep %1$s delayed</string>
     <string name="tv_subscribe_pref_any_height">Any resolution</string>
     <string name="tv_subscribe_pref_height_custom">Resolution customized</string>
     <string name="tv_subscribe_prefs_more">More source preferences</string>
@@ -2025,6 +2026,32 @@
         <item quantity="one">Aired %1$d day ago</item>
         <item quantity="other">Aired %1$d days ago</item>
     </plurals>
+    <plurals name="tv_subscribe_late_in_search_days">
+        <item quantity="one">Tries other versions in %1$d day</item>
+        <item quantity="other">Tries other versions in %1$d days</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_search_hours">
+        <item quantity="one">Tries other versions in %1$d hour</item>
+        <item quantity="other">Tries other versions in %1$d hours</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_days">
+        <item quantity="one">Alert in %1$d day</item>
+        <item quantity="other">Alert in %1$d days</item>
+    </plurals>
+    <plurals name="tv_subscribe_late_in_alert_hours">
+        <item quantity="one">Alert in %1$d hour</item>
+        <item quantity="other">Alert in %1$d hours</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_days">
+        <item quantity="one">The current version usually comes out %1$d day after the TV airing.</item>
+        <item quantity="other">The current version usually comes out %1$d days after the TV airing.</item>
+    </plurals>
+    <plurals name="tv_subscribe_usual_lag_hours">
+        <item quantity="one">The current version usually comes out %1$d hour after the TV airing.</item>
+        <item quantity="other">The current version usually comes out %1$d hours after the TV airing.</item>
+    </plurals>
+    <string name="tv_subscribe_late_note_search">If it still isn’t out by %1$s, the app will look for this episode in other versions.</string>
+    <string name="tv_subscribe_late_note_alert">If it still isn’t out by %1$s, you’ll be notified.</string>
     <string name="tv_subscribe_remaining_minutes">About %1$d min left</string>
     <string name="tv_subscribe_remaining_hours">About %1$d h left</string>
     <string name="tv_subscribe_size_of">%1$s / %2$s</string>
@@ -2131,6 +2158,7 @@
     <string name="tv_subscribe_stage_queued">Waiting to download</string>
     <string name="tv_subscribe_stage_playable">Ready to play</string>
     <string name="tv_subscribe_stage_aired">Aired</string>
+    <string name="tv_subscribe_stage_missing_on_route">Not found in this version</string>
     <string name="tv_subscribe_hold_storage">Storage unavailable</string>
     <string name="tv_subscribe_hold_low_space">Low storage</string>
     <string name="tv_subscribe_hold_bt_service">BT service not connected</string>
@@ -2153,6 +2181,21 @@
     <string name="tv_subscribe_look_held_blocked_note">This version’s source is limiting access for now. The search continues after %1$s.</string>
     <string name="tv_subscribe_label_version">Current version</string>
     <string name="tv_subscribe_label_preference">Version preferences</string>
+    <string name="tv_subscribe_label_update">Updates</string>
+    <string name="tv_subscribe_update_episode">Ep %1$s · %2$s</string>
+    <plurals name="tv_subscribe_update_usual_days">
+        <item quantity="one">Usually out %1$d day after airing</item>
+        <item quantity="other">Usually out %1$d days after airing</item>
+    </plurals>
+    <plurals name="tv_subscribe_update_usual_hours">
+        <item quantity="one">Usually out %1$d hour after airing</item>
+        <item quantity="other">Usually out %1$d hours after airing</item>
+    </plurals>
+    <string name="tv_subscribe_update_looking">Looking in other versions</string>
+    <string name="tv_subscribe_update_switched">Using another version for this episode</string>
+    <string name="tv_subscribe_update_none">Not in other versions yet</string>
+    <string name="tv_subscribe_update_outside">Other versions don’t match your preferences</string>
+    <string name="tv_subscribe_update_downloads_after">Downloads once it’s out</string>
     <string name="tv_subscribe_episodes_header">Episodes</string>
     <string name="tv_subscribe_play_local">Downloaded · plays offline</string>
     <string name="tv_subscribe_play_online">Not downloaded · streams online</string>
@@ -2201,6 +2244,7 @@
     <string name="tv_notice_subscribe_stuck_switched">Episode %1$s switched to another version; later episodes still use the subscribed version.</string>
     <string name="tv_notice_subscribe_stuck_found">Another version already has episode %1$s.</string>
     <string name="tv_notice_subscribe_stuck_playable_after">It can be played once the current version updates.</string>
+    <string name="tv_notice_subscribe_stuck_downloads_after">It will download once the current version updates.</string>
     <string name="tv_notice_subscribe_stuck_bt_setting">You can change %1$s in Settings &gt; Subscriptions. With %2$s, you won’t be reminded and releases won’t be replaced automatically.</string>
     <string name="tv_notice_subscribe_stuck_bt_setting_picked">You can change %1$s in Settings &gt; Subscriptions, or set it to %2$s to stop these reminders.</string>
     <string name="tv_notice_subscribe_stuck_none">Other versions don’t have episode %1$s yet either; they’ll be checked again later.</string>
@@ -2261,6 +2305,7 @@
         <item quantity="other">%1$d episodes on this device</item>
     </plurals>
     <string name="tv_subscribe_version_desc_download">If an episode is late or fails to download, the app tries other versions for that episode.</string>
+    <string name="tv_subscribe_version_desc_download_notify">You’ll be notified when an episode is late. If one fails to download, the app tries other versions for that episode.</string>
     <string name="tv_subscribe_version_desc_follow">You’ll be notified when an episode is late.</string>
     <string name="tv_subscribe_version_desc_aired">Notified by air time. Late episodes aren’t flagged.</string>
     <string name="tv_subscribe_version_desc_aired_auto">Notified by air time. No version is picked in the background.</string>
@@ -2352,9 +2397,14 @@
     <string name="settings_subscribe_mode_off">Don’t download</string>
     <string name="settings_subscribe_mode_off_desc">Only update notifications. You can choose a version and turn on automatic download at any time.</string>
     <string name="settings_subscribe_late_wait">Late episode wait</string>
-    <string name="settings_subscribe_late_wait_description">If an episode still isn’t out this long after it airs, you’ll be notified. With automatic download on, the app also looks for this episode in other versions.</string>
-    <string name="settings_subscribe_late_wait_pace">Based on past releases</string>
-    <string name="settings_subscribe_late_wait_pace_description">Estimated from the current version’s delay on its last 4 episodes, plus 6 hours. Waits %1$s until there’s a record.</string>
+    <string name="settings_subscribe_late_wait_description">If an episode still isn’t out after the selected wait, it counts as late and you’ll be notified.</string>
+    <string name="settings_subscribe_late_wait_from">Count from</string>
+    <string name="settings_subscribe_late_wait_from_usual">Usual release time</string>
+    <string name="settings_subscribe_late_wait_from_usual_description">Estimated from the current version’s delay on its last 4 episodes. Better for groups that usually release late. Counts from the air time until there’s a record.</string>
+    <string name="settings_subscribe_late_wait_from_aired">Air time</string>
+    <string name="settings_subscribe_late_wait_from_aired_description">Counts from when the episode airs on TV. If the group usually releases late, you may be notified for every episode.</string>
+    <string name="settings_subscribe_late_wait_summary_usual">After usual release: %1$s</string>
+    <string name="settings_subscribe_late_wait_summary_aired">After airing: %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
@@ -2363,6 +2413,12 @@
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <string name="settings_subscribe_late_action">When an episode is late</string>
+    <string name="settings_subscribe_late_action_description">For shows that download automatically: what to do when the current version is still missing an episode after the late episode wait.</string>
+    <string name="settings_subscribe_late_action_replace">Use another version for that episode</string>
+    <string name="settings_subscribe_late_action_replace_description">Finds another version of the late episode that matches your preferences and downloads it. Later episodes still use the current version.</string>
+    <string name="settings_subscribe_late_action_notify">Only notify me</string>
+    <string name="settings_subscribe_late_action_notify_description">Keeps waiting for the current version and downloads the episode once it’s out. You can also pick a release for that episode yourself.</string>
     <string name="settings_subscribe_confirm_desc">Show a confirmation on this device before unsubscribing or deleting downloads; each can be turned on or off.</string>
     <string name="settings_subscribe_confirm_unsubscribe_desc">Confirm before unsubscribing, with the option to delete downloaded episodes. When off, shows are unsubscribed right away and downloads are kept.</string>
     <string name="settings_subscribe_confirm_delete">Deleting downloads</string>
@@ -2389,6 +2445,7 @@
     <string name="tv_notice_subscribe_stuck_source_disabled">The current version’s data source is disabled. Enable it again in Settings &gt; Data Source Management.</string>
     <string name="tv_notice_subscribe_stuck_source_removed">The current version’s data source was removed.</string>
     <string name="tv_notice_subscribe_stuck_late_setting">You can change %1$s in Settings &gt; Subscriptions.</string>
+    <string name="tv_notice_subscribe_stuck_late_settings">You can change %1$s and %2$s in Settings &gt; Subscriptions.</string>
     <string name="tv_subscribe_onboarding_skip">Skip</string>
     <string name="tv_subscribe_episode_versions_hint_ask">Only for this episode. The subscription’s version setting stays.</string>
     <string name="tv_subscribe_episode_versions_stop">The current download stops and its unfinished file is deleted.</string>
@@ -2669,22 +2726,23 @@
     <string name="tv_subscribe_guide_next">Next</string>
     <string name="tv_subscribe_guide_finish">Done</string>
     <string name="tv_subscribe_guide_tip">Tip · %1$s</string>
-    <string name="tv_subscribe_guide_start_title">How do you want to use subscriptions?</string>
-    <string name="tv_subscribe_guide_start_subtitle">The guide shows the steps that match your choice. Changes are saved automatically, and you can change them later in Settings &gt; Subscriptions.</string>
+    <string name="tv_subscribe_guide_start_title">How will you use subscriptions?</string>
+    <string name="tv_subscribe_guide_start_subtitle">The steps match your choice. Changes are saved automatically. Edit later in Settings &gt; Subscriptions.</string>
     <string name="tv_subscribe_guide_route_online">Stream only</string>
-    <string name="tv_subscribe_guide_route_online_desc">You’re alerted when the chosen version has a new episode. Watch online; nothing downloads automatically.</string>
-    <string name="tv_subscribe_guide_route_online_desc_aired">You’re alerted after each new episode airs. Sources are searched when you play; nothing downloads automatically.</string>
+    <string name="tv_subscribe_guide_route_online_desc">Alerts when the chosen version has a new episode. Watch online; no automatic downloads.</string>
+    <string name="tv_subscribe_guide_route_online_desc_aired">Alerts after each episode airs. Finds sources when you play; no automatic downloads.</string>
     <string name="tv_subscribe_guide_route_online_note_title">Downloads still work</string>
-    <string name="tv_subscribe_guide_route_online_note">You can still turn on automatic downloads for any show.</string>
+    <string name="tv_subscribe_guide_route_online_note">Turn on automatic downloads for any show.</string>
     <string name="tv_subscribe_guide_route_online_default">New subscriptions default to “Don’t download”.</string>
-    <string name="tv_subscribe_guide_route_download">Download automatically</string>
-    <string name="tv_subscribe_guide_route_download_desc">Downloads unwatched episodes based on your progress,\nand new episodes as they’re released.</string>
-    <string name="tv_subscribe_guide_defaults_title">Default download mode for new subscriptions</string>
-    <string name="tv_subscribe_guide_tracked_meaning">Choosing Stream only or Download automatically switches the subscription mode to Track a release.</string>
+    <string name="tv_subscribe_guide_route_download">Download</string>
+    <string name="tv_subscribe_guide_route_download_desc">Downloads unwatched episodes, then new ones as they’re released.</string>
+    <string name="tv_subscribe_guide_defaults_title">Default for new subscriptions</string>
+    <string name="tv_subscribe_guide_defaults_auto">Auto</string>
+    <string name="tv_subscribe_guide_tracked_meaning">Choosing Stream only or Download switches the subscription mode to Track a release.</string>
     <string name="tv_subscribe_guide_route_default">Default</string>
-    <string name="tv_subscribe_guide_route_aired_desc">Select Subscribe\nand get an alert after each episode airs.</string>
+    <string name="tv_subscribe_guide_route_aired_desc">Subscribe to get an alert after each episode airs.</string>
     <string name="tv_subscribe_guide_route_aired_note_title">Sources found when you play</string>
-    <string name="tv_subscribe_guide_route_aired_note">No per-show version search in the background and no automatic downloads.\nSuits slower devices.</string>
+    <string name="tv_subscribe_guide_route_aired_note">No background version search or automatic downloads.\nSuits slower devices.</string>
     <string name="tv_subscribe_guide_aired_confirm_title">Switch to Airing alerts?</string>
     <string name="tv_subscribe_guide_aired_add">After you select ① Subscribe, ② a message confirms it. After your first subscription, Subscriptions appears in the sidebar.</string>
     <string name="tv_subscribe_guide_aired_add_after">You get an alert after each episode airs.\nSources are searched when you play; nothing downloads automatically.\nSubscriptions are shared by all users on this device.</string>
@@ -2772,7 +2830,7 @@
     <string name="tv_subscribe_guide_issues_online_tip">② changes the release for this episode only. ③ changes the version for the whole show.</string>
     <string name="tv_subscribe_guide_issues_online_title">The current version is late</string>
     <string name="tv_subscribe_guide_issues_online_when_head">When you’re alerted</string>
-    <string name="tv_subscribe_guide_issues_online_when">If the version still hasn’t released an episode after the wait time, ① an alert appears.\nDefault wait: 6 hours for online, 1 day for BT and cloud drives.</string>
+    <string name="tv_subscribe_guide_issues_online_when">If the version still hasn’t released an episode once its usual release time plus the wait has passed, ① an alert appears.\nDefault wait: 6 hours for online, 1 day for BT and cloud drives.</string>
     <string name="tv_subscribe_guide_issues_online_wait_head">Keep waiting</string>
     <string name="tv_subscribe_guide_issues_online_wait">You can also keep waiting. The alert goes away once the episode is released.</string>
     <string name="tv_subscribe_guide_issues_online_aired_head">With new episode notices set to “After airing”</string>
@@ -2782,9 +2840,9 @@
     <string name="tv_subscribe_guide_issues_download_tip">① shows why the episode is late.\nIf needed, use ② to pick a release for this episode.</string>
     <string name="tv_subscribe_guide_issues_download_title">Late releases and failed downloads</string>
     <string name="tv_subscribe_guide_issues_download_auto_head">Finding another release</string>
-    <string name="tv_subscribe_guide_issues_download_auto">If the version is still missing an episode after the wait time,\nIzuko looks for another release of it that matches your preferences.\n③ If a release it chose fails or stalls, Izuko tries another one.</string>
+    <string name="tv_subscribe_guide_issues_download_auto">③ If a release Izuko chose fails or stalls, it tries another one.</string>
     <string name="tv_subscribe_guide_issues_download_manual_head">Releases you picked</string>
-    <string name="tv_subscribe_guide_issues_download_manual">Releases you pick yourself are never replaced automatically.</string>
+    <string name="tv_subscribe_guide_issues_download_manual">A release you pick for an episode is never replaced automatically.</string>
     <string name="tv_subscribe_guide_unsubscribe_how">Long-press the poster and select Subscribe again, or select Unsubscribe in subscription details.</string>
     <string name="tv_subscribe_guide_unsubscribe_tip_title">Keep downloaded episodes</string>
     <string name="tv_subscribe_guide_unsubscribe_tip">Focus starts on ③ Unsubscribe, and downloaded episodes are kept.\nCheck ② to delete them too. Check ① to also unsubscribe from the rest of the series and turn off new-work alerts.</string>
@@ -2794,7 +2852,7 @@
     <string name="tv_subscribe_guide_bind_unsubscribe_label">Statuses that suggest unsubscribing (choose any)</string>
     <string name="tv_subscribe_guide_bind_unsubscribe_note">Changing a show to one of these on this device asks whether to unsubscribe.\nChanges made on other devices send you a notification.</string>
     <string name="tv_subscribe_guide_done_summary_head">How subscribing to a show works</string>
-    <string name="tv_subscribe_guide_done_step1">Long-press a poster, select Subscribe, then press OK.</string>
+    <string name="tv_subscribe_guide_done_step1">Long-press a poster, select Subscribe, press OK.</string>
     <string name="tv_subscribe_guide_done_step1_touch">Long-press a poster, select Subscribe, then confirm.</string>
     <string name="tv_subscribe_guide_done_step2">You’re notified when versions are found. Change them in Review one by one.</string>
     <string name="tv_subscribe_guide_done_step2_aired">No version is looked up in the background. You can pin one in Subscription details.</string>
@@ -2804,7 +2862,7 @@
     <string name="tv_subscribe_guide_done_step3_started">Once you’re caught up, you’re notified when a new episode starts downloading. Playback may need to buffer.</string>
     <string name="tv_subscribe_guide_done_step4">If the version is late, you get an alert and can change the release for that episode only.</string>
     <string name="tv_subscribe_guide_done_step4_aired">Sources are looked up when you play. Late episodes aren’t flagged.</string>
-    <string name="tv_subscribe_guide_done_new_works">With new-work alerts on, you’re told when the series announces a new work. New works need their own subscription.</string>
+    <string name="tv_subscribe_guide_done_new_works">With new-work alerts on, you’re told when a new work is announced. Subscribe to it separately.</string>
     <string name="tv_subscribe_guide_done_title">Confirm subscription settings</string>
     <string name="tv_subscribe_guide_done_subtitle">Select any item to change it.</string>
     <string name="tv_subscribe_guide_done_download_prefs">Download preferences</string>

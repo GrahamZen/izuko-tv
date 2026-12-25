@@ -34,7 +34,8 @@ import kotlin.time.Duration.Companion.hours
  * @property introduced 看过「要用订阅吗」那一页 (更新后「本版新功能」关掉时只接一次)
  * @property btStallHours 订阅下的 BT 多少小时没进度算下不成 ([SUBSCRIPTION_BT_STALL_HOURS] 里的一档, 出厂 2); null = 不限 (BT 没进度就一直等).
  *   只管订阅那一回建的 BT: 拿不到种子信息 (30 分钟)、网盘与在线 (30 分钟)、手动下载与播放时缓存的 BT (2 小时) 不照它. 见 [btStalledAfter]
- * @property lateWait 「断更等待时间」(T10、S2): BT、网盘、在线各一档 (见 [LateWaits])
+ * @property lateWait 「断更等待时间」(T10、S2): 从哪一刻算起, 再等多久 (BT、网盘、在线各一档; 见 [LateWaits])
+ * @property lateAction 「当前版本断更时」(J5.1): 自动下载的作品为断更的那一集换其他版本 (出厂), 还是只通知 (见 [LateAction])
  * @property advanced 高级订阅 (产品设计 4a; 设置「订阅方式」里叫「跟踪版本」, 基础订阅叫「播出提醒」): true 开、false 关 (基础订阅); null = 没切过, 照看没看过引导 (见 [advancedOn])
  */
 @Serializable
@@ -52,6 +53,7 @@ data class SubscriptionSettings(
     val introduced: Boolean = false,
     val btStallHours: Int? = DEFAULT_BT_STALL_HOURS,
     val lateWait: LateWaits = LateWaits(),
+    val lateAction: LateAction = LateAction.REPLACE,
     val advanced: Boolean? = null,
 ) {
     /**
@@ -109,42 +111,82 @@ enum class NoDownloadNotice {
 /** 「BT 下载停滞时限」能选的几档 (小时); 另有「不限」([SubscriptionSettings.btStallHours] 为 null). 界面列选项、领域层认存的值都照它 */
 val SUBSCRIPTION_BT_STALL_HOURS: List<Int> = listOf(1, 2, 6, 12, 24)
 
-/** 「断更等待时间」能选的几档 (小时); 另有「照这一路以往的速度」(null, 见 [LateWaits]). 界面列选项、领域层认存的值都照它 */
+/** 「断更等待时间」能选的几档 (小时). 界面列选项、领域层认存的值都照它 */
 val SUBSCRIPTION_LATE_WAIT_HOURS: List<Int> = listOf(6, 12, 24, 48, 72, 168)
 
 /**
- * 「断更等待时间」(T10、S2): BT [bt]、网盘 [drive]、在线 [web] 各一档, 是 [SUBSCRIPTION_LATE_WAIT_HOURS] 里的小时数, 或 null =「照这一路以往的速度」
- * (这一路最近 4 集比播出晚多久的中位数再加 6 小时; 还不知道时照这一类出厂的那一档). 出厂 BT 1 天、网盘 1 天、在线 6 小时.
+ * 「当前版本断更时」(J5): 自动下载的作品有一集断更了怎么办, 照界面列的先后. 不下载的作品只通知, 不看它; 你亲手要下的集 (J2.4)、资源下不成的 (J6) 照旧另找.
+ */
+@Serializable
+enum class LateAction {
+    /** 为本集换其他版本 (出厂): 只为这一集在所有来源里照偏好另找一条来下, 之后的集照旧用原来那一路 (J5.1) */
+    REPLACE,
+
+    /** 只通知: 不另找, 接着等这一路, 出了照常下 (J5.2) */
+    NOTIFY,
+}
+
+/** 「断更等待时间」从哪一刻算起 (T10), 照界面列的先后 */
+@Serializable
+enum class LateWaitFrom {
+    /** 这一路平时更新的时刻: 播出加上平常晚多久 (最近 4 集的中位数, R8); 还不知道平常晚多久时照播出 */
+    USUAL,
+
+    /** 电视播出的时刻 */
+    AIRED,
+}
+
+/**
+ * 「断更等待时间」(T10、S2): 从 [startsFrom] 算起, 再等 BT [bt]、网盘 [drive]、在线 [web] 各一档 ([SUBSCRIPTION_LATE_WAIT_HOURS] 里的小时数).
+ * 出厂从平时更新的时刻算起, BT 1 天、网盘 1 天、在线 6 小时.
+ *
+ * 1.1.0-alpha03 与以前没有 [from], 都从播出算起, 时长可以是 null (「按以往的更新速度」, 等于平时更新的时刻再加 [PAST_PACE_HOURS]);
+ * 那时存的读出来怎么算见 [startsFrom] 与 [of].
  */
 @Serializable
 data class LateWaits(
     val bt: Int? = DEFAULT_BT,
     val drive: Int? = DEFAULT_DRIVE,
     val web: Int? = DEFAULT_WEB,
+    val from: LateWaitFrom? = null,
 ) {
-    /** [category] 那一类选的 (小时; null =「照这一路以往的速度」); 存的不是 [SUBSCRIPTION_LATE_WAIT_HOURS] 里的一档时照出厂的 */
-    fun of(category: SourceCategory): Int? {
+    /** 从哪一刻算起; 没选过的照出厂的, 只有时长改过、又没选「按以往的更新速度」的 (那时的时长都从播出算) 照播出 */
+    val startsFrom: LateWaitFrom
+        get() = from ?: if (bt == null || drive == null || web == null || SourceCategory.entries.all { of(it) == defaultOf(it) }) LateWaitFrom.USUAL else LateWaitFrom.AIRED
+
+    /** [category] 那一类等几小时; 存的不是 [SUBSCRIPTION_LATE_WAIT_HOURS] 里的一档时照出厂的 */
+    fun of(category: SourceCategory): Int {
         val hours = when (category) {
             SourceCategory.BT -> bt
             SourceCategory.DRIVE -> drive
             SourceCategory.WEB -> web
-        }
-        return if (hours == null || hours in SUBSCRIPTION_LATE_WAIT_HOURS) hours else defaultOf(category)
+        } ?: PAST_PACE_HOURS
+        return if (hours in SUBSCRIPTION_LATE_WAIT_HOURS) hours else defaultOf(category)
     }
 
-    /** [category] 那一类改成 [hours] (null =「照这一路以往的速度」), 别的类不动 */
-    fun with(category: SourceCategory, hours: Int?): LateWaits = when (category) {
-        SourceCategory.BT -> copy(bt = hours)
-        SourceCategory.DRIVE -> copy(drive = hours)
-        SourceCategory.WEB -> copy(web = hours)
+    /** [category] 那一类改成等 [hours] 小时, 别的类与从哪一刻算起不动 */
+    fun with(category: SourceCategory, hours: Int): LateWaits {
+        if (of(category) == hours) return this
+        val pinned = copy(from = startsFrom)
+        return when (category) {
+            SourceCategory.BT -> pinned.copy(bt = hours)
+            SourceCategory.DRIVE -> pinned.copy(drive = hours)
+            SourceCategory.WEB -> pinned.copy(web = hours)
+        }
     }
+
+    /** 改成从 [from] 算起, 各类等多久不动 */
+    fun startingFrom(from: LateWaitFrom): LateWaits = if (startsFrom == from) this else copy(from = from)
 
     companion object {
+        /** 存着的时长是 null (「按以往的更新速度」) 时等几小时 */
+        private const val PAST_PACE_HOURS = 6
+
         const val DEFAULT_BT = 24
         const val DEFAULT_DRIVE = 24
         const val DEFAULT_WEB = 6
 
-        /** [category] 那一类出厂的一档 (小时); 选了「照这一路以往的速度」而还不知道这一路平时多快时照它 (T10) */
+        /** [category] 那一类出厂的一档 (小时) */
         fun defaultOf(category: SourceCategory): Int = when (category) {
             SourceCategory.BT -> DEFAULT_BT
             SourceCategory.DRIVE -> DEFAULT_DRIVE

@@ -1770,7 +1770,7 @@ actual object TvRemoteControl {
     private val FRONT_AUTH_DELAY = 1500.milliseconds
 
     /** 网页设置里「退出 Ani 后保留 Web 控制台」开没开 (默认关), 见 [keepAliveOnExit]. */
-    private const val KEY_KEEP_ALIVE = "keep_alive_on_exit"
+    internal const val KEY_KEEP_ALIVE = "keep_alive_on_exit"
 
     /** 界面不在时拉起 Ani 后, 等新界面装上多久. */
     private val UI_WAIT = 10.seconds
@@ -1863,7 +1863,7 @@ actual object TvRemoteControl {
     private const val OTHER_PORT_COUNT = 5
 
     // 沿用「搜索输入」时代的存储名与键: 升级后 token 不变, 手机上已加的书签照样能用
-    private const val PREFS_NAME = "tv_remote_search_input"
+    internal const val PREFS_NAME = "tv_remote_search_input"
     private const val KEY_TOKEN = "token"
     private const val KEY_KNOWN_HOST = "known_host"
 }

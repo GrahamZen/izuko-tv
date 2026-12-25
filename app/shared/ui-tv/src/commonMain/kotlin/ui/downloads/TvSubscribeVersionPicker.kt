@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.emptyFlow
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.VersionChoice
 import me.him188.ani.app.domain.subscription.VersionMode
@@ -32,6 +33,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_versions_faster_tag
 import me.him188.ani.app.ui.lang.tv_subscribe_versions_former
 import me.him188.ani.app.ui.lang.tv_subscribe_version_miss
 import me.him188.ani.app.ui.lang.tv_subscribe_version_desc_download
+import me.him188.ani.app.ui.lang.tv_subscribe_version_desc_download_notify
 import me.him188.ani.app.ui.lang.tv_subscribe_version_desc_follow
 import me.him188.ani.app.ui.lang.tv_subscribe_sentence_pair
 import me.him188.ani.app.ui.lang.tv_subscribe_version_desc_aired
@@ -106,11 +108,12 @@ internal fun TvSubscribeVersionPicker(
     val airedOnly = model.snapshot.collectAsState().value?.of(subjectId)?.airedOnly == true
     val autoLabel = if (airedOnly) texts.auto else tvSubscribeAutoPickLabel(texts.auto, preview, stringResource(Lang.tv_subscribe_version_miss)) { tvSubscribeShortVersionLabel(it.label, listOf(title)) }
     val download = autoKind?.let { it == VersionPreferenceKind.DOWNLOAD }
-    val autoDesc = if (airedOnly) stringResource(Lang.tv_subscribe_version_desc_aired_auto) else tvSubscribeVersionDesc(texts.autoDesc, download)
+    val lateNotifyOnly = model.config.collectAsState().value?.lateAction == LateAction.NOTIFY
+    val autoDesc = if (airedOnly) stringResource(Lang.tv_subscribe_version_desc_aired_auto) else tvSubscribeVersionDesc(texts.autoDesc, download, lateNotifyOnly = lateNotifyOnly)
     // 写下了几集: 下了一集与下齐了选法不同
     val localRow = versions.localEpisodes.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.tv_subscribe_version_local_row_count, it, it) }
         ?: stringResource(Lang.tv_subscribe_version_local_row)
-    val localDesc = tvSubscribeVersionDesc(stringResource(Lang.tv_subscribe_version_local_desc), download, airedOnly)
+    val localDesc = tvSubscribeVersionDesc(stringResource(Lang.tv_subscribe_version_local_desc), download, airedOnly, lateNotifyOnly)
 
     TvSubscribeVersionListDialog(
         title = heading,
@@ -177,13 +180,13 @@ internal const val TV_SUBSCRIBE_VERSION_LOCAL_LEAD = "local"
 
 /**
  * 版本的说明 ([base]: 「按当前偏好选择版本。」「使用你指定的版本。」) 后面照下不下接一句: 开着自动下载 ([download] 为 true) 接
- * 「某集更新延迟或下载失败时，会尝试为该集查找其他版本。」, 不下载接「更新延迟时会通知你。」(这一部照「播出后」通知、不判断更 ([aired],
+ * 「某集更新延迟或下载失败时，会尝试为该集查找其他版本。」(「当前版本断更时」选了「只通知」([lateNotifyOnly]) 时接「更新延迟时会通知你；下载失败时，会尝试为该集查找其他版本。」), 不下载接「更新延迟时会通知你。」(这一部照「播出后」通知、不判断更 ([aired],
  * 见 TvSubscribed.airedOnly) 时接「按播出时间通知，不提醒更新延迟。」); 不知道下不下只写 [base].
  */
 @Composable
-internal fun tvSubscribeVersionDesc(base: String, download: Boolean?, aired: Boolean = false): String {
+internal fun tvSubscribeVersionDesc(base: String, download: Boolean?, aired: Boolean = false, lateNotifyOnly: Boolean = false): String {
     val followUp = when (download) {
-        true -> stringResource(Lang.tv_subscribe_version_desc_download)
+        true -> stringResource(if (lateNotifyOnly) Lang.tv_subscribe_version_desc_download_notify else Lang.tv_subscribe_version_desc_download)
         false -> stringResource(if (aired) Lang.tv_subscribe_version_desc_aired else Lang.tv_subscribe_version_desc_follow)
         null -> return base
     }
