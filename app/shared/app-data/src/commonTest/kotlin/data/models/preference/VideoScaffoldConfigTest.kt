@@ -79,6 +79,30 @@ class VideoScaffoldConfigTest {
     }
 
     @Test
+    fun `idle progress bar is hidden unless a height was chosen`() {
+        fun heightOf(json: String) =
+            DataStoreJson.decodeFromString(VideoScaffoldConfig.serializer(), json).effectiveIdleProgressBarHeightDp
+
+        assertEquals(0, heightOf("{}"))
+        assertEquals(4, heightOf("""{"idleProgressBarHeightDp":4}"""))
+        assertEquals(0, heightOf("""{"showIdleProgressBar":false,"idleProgressBarHeightDp":4}"""))
+    }
+
+    @Test
+    fun `every idle progress bar height survives serialization`() {
+        for (height in listOf(0) + VideoScaffoldConfig.IDLE_PROGRESS_BAR_HEIGHT_RANGE) {
+            val encoded = DataStoreJson.encodeToString(
+                VideoScaffoldConfig.serializer(),
+                VideoScaffoldConfig.Default.copy(showIdleProgressBar = true, idleProgressBarHeightDp = height),
+            )
+
+            val decoded = DataStoreJson.decodeFromString(VideoScaffoldConfig.serializer(), encoded)
+
+            assertEquals(height, decoded.effectiveIdleProgressBarHeightDp)
+        }
+    }
+
+    @Test
     fun `missing OP ED skip duration uses 85 seconds`() {
         val config = DataStoreJson.decodeFromString(VideoScaffoldConfig.serializer(), "{}")
 
