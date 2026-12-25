@@ -2960,10 +2960,12 @@
     <string name="touch_phone_menu_tv_idle">已關閉 · %1$s</string>
     <string name="touch_phone_menu_tv_none">未連接電視</string>
     <string name="tv_onboarding_welcome_description_phone">開始之前需要做三步設置：</string>
-    <string name="tv_onboarding_login_on_tv_phone">打開 Bangumi 登錄頁</string>
-    <string name="tv_onboarding_login_on_tv_hint_phone">登錄 Bangumi 並授權後，會自動返回 Izuko。</string>
-    <string name="tv_onboarding_login_local_phone">不登入，收藏存在這部手機上</string>
-    <string name="tv_onboarding_login_local_hint_phone">收藏、看過的劇集和評分保存在這部手機上。之後可在「設定」的賬戶頁登入 Bangumi。</string>
+    <string name="tv_onboarding_login_on_tv_touch">打開 Bangumi 登入頁</string>
+    <string name="tv_onboarding_login_on_tv_hint_touch">登入 Bangumi 並授權後，會自動返回 Izuko。</string>
+    <string name="tv_onboarding_login_local_touch">不登入，收藏存在這部裝置上</string>
+    <string name="tv_onboarding_login_local_hint_touch">收藏、看過的劇集和評分保存在這部裝置上。之後可在「設定」的帳號頁登入 Bangumi。</string>
+    <string name="tv_onboarding_login_qr_hint_touch">也可以用手機掃描右側的二維碼，在打開的 Bangumi 頁面登入並授權，這部裝置會自動登入。兩部裝置需連接同一個 Wi-Fi。</string>
+    <string name="tv_onboarding_login_password_hint_touch">用手機掃描右側的二維碼打開 Web 控制台，在「設置 → 帳號」中選擇「輸入帳號密碼登錄」。手機無法打開 Bangumi 時也能使用。</string>
     <!-- 手机与 iPad 的基础订阅 (见 ui-tv ui/subscription/touch): 底栏「订阅」一页、菜单里的「订阅」、通知权限说明、到点的系统通知 -->
     <string name="touch_subscribe_subscribed">已訂閱，新集播出或系列有新作時會提醒你</string>
     <string name="touch_subscribe_unsubscribed">已取消訂閱</string>

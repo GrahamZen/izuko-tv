@@ -253,7 +253,7 @@ fun TvNoticeHost(navigator: AniNavigator, onMainPage: () -> Boolean, onBannerPag
     val items by TvNotices.shown.collectAsState()
     // 手机上通知中心是页面导航里的一页: 跟着打开状态推入 / 退出, 内容由那一页画 (见 TouchPhoneNoticeRoute)
     val phonePage = isTouchPhone()
-    // 触屏上宽窄布局会互换 (转屏、分屏拉宽): 宽的时候栈里不留通知那一页 (电视上没有这一页, 不挂)
+    // 平板上宽窄布局会互换 (分屏拉宽): 宽的时候栈里不留通知那一页 (电视上没有这一页, 不挂)
     if (phonePage) TouchPhoneNoticeRouteSync(navigator) else if (LocalTvTouchInputEnabled.current) TouchPhoneNoticeRouteDrop(navigator)
 
     // 从别处处理一条 (TvNotices.handle): 只有一个操作的直接做, 几个的打开列表、焦点在它的第一个操作上

@@ -264,8 +264,8 @@ fun rememberMediaProgressSliderState(
             { data.currentPosition },
             { totalDuration },
             { data.chapters },
-            onPreviewUpdated,
-            onPreviewFinishedUpdated,
+            { onPreviewUpdated(it) }, // 拖动时再取, 用的是最近一次组合给的回调
+            { onPreviewFinishedUpdated(it) },
             trackFollowsPreview,
         )
     }

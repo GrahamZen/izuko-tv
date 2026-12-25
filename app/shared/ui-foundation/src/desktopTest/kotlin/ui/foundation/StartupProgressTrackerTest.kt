@@ -93,6 +93,22 @@ class StartupProgressTrackerTest {
     }
 
     @Test
+    fun `ready at once when the page says its first screen is shown`() = runTest {
+        val tracker = StartupProgressTracker()
+        tracker.bindImageCacheOpenProgress(MutableStateFlow(0.5f))
+        val ready = async { tracker.awaitFirstScreenReady() }
+        advanceTimeBy(700)
+        assertFalse(ready.isCompleted)
+        tracker.firstScreenReady()
+        runCurrent()
+        assertTrue(ready.isCompleted)
+        assertEquals(700, currentTime)
+        // 先说好了再等: 不用等
+        tracker.awaitFirstScreenReady()
+        assertEquals(700, currentTime)
+    }
+
+    @Test
     fun `never waits longer than the timeout`() = runTest {
         val tracker = StartupProgressTracker()
         tracker.coverStarted() // 一张都加载不出来

@@ -354,7 +354,7 @@ private fun MiniPlayerControls(
 /** 离屏幕 (安全区) 边的距离. */
 private val MINI_PLAYER_MARGIN = 16.dp
 
-/** 手机竖屏用手机那一套大小与上下让开 (见 [MiniPlayerSizes.Phone]), 平板与手机横屏用平板的 */
+/** 手机用手机那一套大小与上下让开 (见 [MiniPlayerSizes.Phone]), 平板用平板的 */
 @Composable
 private fun miniPlayerSizes(): MiniPlayerSizes = if (isTouchPhone()) MiniPlayerSizes.Phone else MiniPlayerSizes.Tablet
 

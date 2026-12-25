@@ -16,9 +16,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -33,6 +37,8 @@ import kotlin.time.Duration.Companion.seconds
  * 两段: 图片磁盘缓存打开 ([bindImageCacheOpenProgress]), 然后首屏的封面一张张加载出来 ([coverStarted] / [coverFinished]).
  * 启动页拿 [fraction] 画进度条, 等 [awaitFirstScreenReady] 返回就撤掉.
  *
+ * 手机的首页不记封面 (海报墙是 Compose 画的, 首屏一眼看到的是轮播): 轮播中间那张图画出来时直接说好了 ([firstScreenReady]).
+ *
  * 只在启动页盖着的那段时间记数: [stop] 之后各上报点都是空操作.
  */
 class StartupProgressTracker {
@@ -42,6 +48,7 @@ class StartupProgressTracker {
     private val coldStartClaimed = atomic(false)
     private val covers = MutableStateFlow(Covers())
     private val noCoversExpected = MutableStateFlow(false)
+    private val readyReported = MutableStateFlow(false)
     private val imageCacheOpenProgress = MutableStateFlow<StateFlow<Float>?>(null)
 
     /** 本进程第一次问返回 true. 启动页只在冷启动出现: Activity 重建时图片都在内存里, 没有可等的. */
@@ -71,6 +78,11 @@ class StartupProgressTracker {
      */
     fun expectNoCovers() {
         noCoversExpected.value = true
+    }
+
+    /** 首屏自己说能看了: 不管封面数到哪, [awaitFirstScreenReady] 当场返回. */
+    fun firstScreenReady() {
+        readyReported.value = true
     }
 
     /** 已加载完 / 已开始的封面数 (日志用). */
@@ -104,10 +116,11 @@ class StartupProgressTracker {
      *  - 已经开始的封面都加载完、且 [settle] 内没有新的封面开始 (后面的行可能晚一拍才有数据); 或者加载完过几张之后 [quiet] 内再没有
      *    新的加载完 —— 剩下的在等网络, 不值得让整屏陪着等.
      *
+     * 首屏自己说好了 ([firstScreenReady]) 就不再看这两条.
+     *
      * 一张封面都没开始 (首屏没有封面、数据还在算) 最多等 [noCoversTimeout]; 页面说了暂时没有封面要加载 ([expectNoCovers]) 就只再等
      * [noCoversGrace], 这期间开始加载的照常等. 总共最多等 [timeout].
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun awaitFirstScreenReady(
         timeout: Duration = 8.seconds,
         noCoversTimeout: Duration = 4.seconds,
@@ -116,27 +129,38 @@ class StartupProgressTracker {
         quiet: Duration = 500.milliseconds,
     ) {
         withTimeoutOrNull(timeout) {
-            cacheOpen.first { it >= 1f }
-            withTimeoutOrNull(noCoversTimeout) {
-                combine(covers, noCoversExpected) { loaded, none -> loaded.started > 0 || none }.first { it }
-            } ?: return@withTimeoutOrNull
-            if (covers.value.started == 0) {
-                withTimeoutOrNull(noCoversGrace) { covers.first { it.started > 0 } } ?: return@withTimeoutOrNull
-            }
-            covers.transformLatest { loaded ->
-                when {
-                    loaded.finished >= loaded.started -> {
-                        delay(settle)
-                        emit(Unit)
-                    }
-
-                    loaded.finished > 0 -> {
-                        delay(quiet)
-                        emit(Unit)
-                    }
-                }
-            }.first()
+            merge(
+                readyReported.filter { it }.map { },
+                flow {
+                    awaitCovers(noCoversTimeout, noCoversGrace, settle, quiet)
+                    emit(Unit)
+                },
+            ).first()
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun awaitCovers(noCoversTimeout: Duration, noCoversGrace: Duration, settle: Duration, quiet: Duration) {
+        cacheOpen.first { it >= 1f }
+        withTimeoutOrNull(noCoversTimeout) {
+            combine(covers, noCoversExpected) { loaded, none -> loaded.started > 0 || none }.first { it }
+        } ?: return
+        if (covers.value.started == 0) {
+            withTimeoutOrNull(noCoversGrace) { covers.first { it.started > 0 } } ?: return
+        }
+        covers.transformLatest { loaded ->
+            when {
+                loaded.finished >= loaded.started -> {
+                    delay(settle)
+                    emit(Unit)
+                }
+
+                loaded.finished > 0 -> {
+                    delay(quiet)
+                    emit(Unit)
+                }
+            }
+        }.first()
     }
 
     private companion object {

@@ -41,7 +41,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.subscription.DownloadMode
@@ -55,6 +54,7 @@ import me.him188.ani.app.domain.subscription.schedule.VersionPreferenceKind
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TvHeroButton
+import me.him188.ani.app.ui.foundation.tv.TvTouchDialogSystemBars
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_subscribe_style_aired_confirm
 import me.him188.ani.app.ui.lang.settings_subscribe_style_aired_confirm_action
@@ -95,6 +95,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_guide_versions_online_how
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_versions_online_title
 import me.him188.ani.app.ui.lang.tv_subscribe_onboarding_skip
 import me.him188.ani.app.ui.onboarding.OnboardingSurface
+import me.him188.ani.app.ui.onboarding.onboardingDialogProperties
 import me.him188.ani.app.ui.onboarding.StepHeader
 import me.him188.ani.app.ui.settings.tv.StorageGuideDialog
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -272,8 +273,9 @@ internal fun TvSubscribeOnboardingDialog(
     }
     Dialog(
         onDismissRequest = back,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+        properties = onboardingDialogProperties(),
     ) {
+        if (LocalTvTouchInputEnabled.current) TvTouchDialogSystemBars()
         TvSubscribeOnboardingShownEffect(onShown)
         val focus = rememberTvFocusScope()
         OnboardingSurface(focus, Modifier, onBack = back) {

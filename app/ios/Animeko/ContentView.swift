@@ -273,6 +273,38 @@ class SwiftBridgeImpl : ISwiftBridge {
 				UIApplication.shared.isIdleTimerDisabled = false
 			}
 		}
+		PhoneOrientationCheck.shared.start(uiViewController, fullscreen: fullscreen)
+	}
+}
+
+/// iPhone 上转横屏 / 转回竖屏之后核对真转过去没有: 系统正转着时来的请求会被丢掉 (连着点全屏按钮), 界面就停在上一个方向。
+/// 隔一会儿看一次, 没转过去就再请求一次; 只认最后一次要的方向 ([serial])。
+private final class PhoneOrientationCheck {
+	static let shared = PhoneOrientationCheck()
+	private static let interval: TimeInterval = 0.5
+	private static let attempts = 6
+	private var serial = 0
+
+	func start(_ viewController: UIViewController, fullscreen: Bool) {
+		guard #available(iOS 16.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return }
+		serial += 1
+		check(viewController, fullscreen: fullscreen, serial: serial, remaining: Self.attempts)
+	}
+
+	@available(iOS 16.0, *)
+	private func check(_ viewController: UIViewController, fullscreen: Bool, serial: Int, remaining: Int) {
+		guard remaining > 0 else { return }
+		DispatchQueue.main.asyncAfter(deadline: .now() + Self.interval) { [weak viewController] in
+			guard serial == self.serial, let viewController,
+				  let window = viewController.view.window, let scene = window.windowScene,
+				  scene.interfaceOrientation.isLandscape != fullscreen else { return }
+			// 不在前台时系统不转, 回来再说
+			if scene.activationState == .foregroundActive {
+				window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+				scene.requestGeometryUpdate(.iOS(interfaceOrientations: fullscreen ? .landscape : .portrait)) { _ in }
+			}
+			self.check(viewController, fullscreen: fullscreen, serial: serial, remaining: remaining - 1)
+		}
 	}
 }
 
@@ -538,6 +570,12 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 
 	func setTopListener(listener: PlatformPhoneTopBarListener?) {
 		topListener = listener
+	}
+
+	/// 应用的底部面板开着: 这一层不接手指; 面板把整页盖严了时顶上那一行收起来 (玻璃按钮隔着面板也跟着手指放大, 从面板边上看得见)
+	func setPanelOver(open: Bool, coversPage: Bool) {
+		overlay.isUserInteractionEnabled = !open
+		topBar.isHidden = coversPage
 	}
 
 	private lazy var cardMenu: PhoneCardMenuPresenter = {
