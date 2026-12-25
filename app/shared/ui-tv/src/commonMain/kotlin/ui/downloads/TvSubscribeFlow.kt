@@ -632,10 +632,11 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
     /**
      * 首次引导走完了 (登录那一步改成本地用户、重启过来的, 在重启以后): 这个档没看过引导第 1 页也没走过引导时接上它 (两种订阅方式都是),
      * 等它的窗口画出来才返回 (首次引导那一层一直盖着, 中间不露出主页; 见 [openCovering]). 接上的引导关掉、或用不着接时叫 [settled]
-     * (记下接过了, 之后不再接).
+     * (记下接过了, 之后不再接). [hasGuide] = 这里画得出引导; 手机没有这套界面, 开了也画不出来, 等它关掉的 ([awaitOnboardingClosed]) 会一直等,
+     * 所以直接算接过了.
      */
-    suspend fun introAfterFirstRun(settled: () -> Unit) {
-        if (!introDue() || onboarding != null) {
+    suspend fun introAfterFirstRun(hasGuide: Boolean, settled: () -> Unit) {
+        if (!hasGuide || !introDue() || onboarding != null) {
             settled()
             return
         }

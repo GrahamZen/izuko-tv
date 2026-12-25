@@ -20,7 +20,7 @@
 | `ui-tv/.../ui/subject/episode/tv/tablet/TabletVideoEnhancementButton.kt` | 播放器右上角的画质增强开关 (手机、平板共用); iOS 的渲染在 `app/ios/Animeko/EnhancedPlayerView.swift` |
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
-| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
+| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
 
 ## 锁屏与控制中心 (本机播放)
 
@@ -320,9 +320,33 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 
 长按卡片出菜单、长按复制地址这些本来就有的照旧 (系统菜单自带)。
 
-## 安卓手机锁竖屏
+## 手机不出平板的排法
 
-手机（触屏、最短边窄于 600dp）的界面锁成竖屏，同 iPhone：`PhonePortraitLock` 挂在应用界面根部。播放页全屏由 `TabletLandscapeLock` 换成横屏，退出还原；竖着拿横过来进全屏看的是传感器，锁着照样认。没在全屏时该用的方向记在 `ShellScreenOrientation.idle`，上游的 `setRequestFullScreen(false)`（主界面出现时会调）照它还原。平板与展开的折叠屏不锁。
+`isTouchPhone` 看设备（`isPhoneDevice`：iPhone 的机型、安卓触屏且最短边窄于 600dp），不看窗口多宽：播放页全屏横过来宽过 600dp、界面缩放调小后竖着也宽过 600dp，外壳、配色、页面栈都照手机的，进出全屏不换。平板、iPad 分屏成窄窗口（不到 600dp）时也照手机排。规则是纯函数 `TouchPhoneLayout.of`。
+
+靠竖着的窗口才放得下的写法照 `isTouchPhoneUpright`：面板从底下升起（`AniCenteredPanelDialog`、`AniBottomSheetDefaults`、`forTouchPhone`）、「一起看」的两栏改上下排。手机横着时高只有三四百 dp，这些照平板的从中间出来。
+
+从底下升起的面板（`AniPhoneBottomPanel`）让出手势条与键盘中高的那个：键盘出来时整块面板往上移，正在填的输入框露在键盘上面。内容铺到屏幕边的面板（`contentToEdge`）由内容自己让。
+
+播放页（`tabletPlayerGeometry`）在手机上没有横屏的右栏分栏：退出全屏、屏幕还没转回竖屏的那一段，视频照全屏铺满。
+
+## 手机的横竖屏
+
+播放页全屏由 `TabletLandscapeLock` 换成横屏，退出转回来。几个播放页交接时新的那页先要横屏、旧的那页后放，按个数算（`LandscapeHolds`），一处都不要了才转回来。
+
+iPhone 上系统正转着时来的转屏请求会被丢掉（连着点全屏按钮），`ContentView.swift` 的 `PhoneOrientationCheck` 每次请求后隔半秒核对一次，没转过去就再请求，只认最后一次要的方向。
+
+安卓手机的界面锁成竖屏，同 iPhone：`PhonePortraitLock` 挂在应用界面根部。竖着拿横过来进全屏看的是传感器，锁着照样认。没在全屏时该用的方向记在 `ShellScreenOrientation.idle`，上游的 `setRequestFullScreen(false)`（主界面出现时会调）照它还原。平板与展开的折叠屏不锁。
+
+电视那套订阅界面（`LocalTvSubscribeFlow`、`TvSubscribeFlowEffects`）不挂在手机上（`isTouchPhone`，横屏全屏时也一样）；首次引导走完不接订阅的引导（`introAfterFirstRun(hasGuide = false)`，直接算接过了，后面的通知横幅照常弹）。
+
+## 安卓手机的开屏
+
+开屏是 `TvStartupLogo`（同电视与平板），撤的时机同 iPhone 的 `TouchPhoneLaunchCover`：首页轮播中间那张图画出来（`TouchPhoneLaunch.contentReady` → `AniStartupProgress.firstScreenReady`），轮播取不到或初始页不是首页时当场撤，最多盖 3 秒；不画进度条。电视与平板等的是原生海报墙的封面数，手机首页的海报墙是 Compose 画的，不记这个数。
+
+## 首次引导在平板上
+
+引导与它里面的订阅引导是整屏的弹窗：触屏上窗口铺到屏幕边（`onboardingDialogProperties`），由页面自己让出系统栏，否则平板的手势条底下露出一条变暗的主页。登录那一步的文案触屏另有一份（`tv_onboarding_login_*_touch`，不提电视与遥控器）；登录网页（`BangumiOAuthDialogHost`）画出第一屏之前只有网页那一块是白的，返回键与进度条一直在。
 
 ## 安卓手机的状态栏
 

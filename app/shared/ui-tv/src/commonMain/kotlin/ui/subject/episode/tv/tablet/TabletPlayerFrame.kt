@@ -85,7 +85,7 @@ internal const val TABLET_SIDE_FRACTION = 0.35f
 /** 竖屏全屏时抽屉占屏宽的比例. */
 internal const val TABLET_PORTRAIT_DRAWER_FRACTION = 0.7f
 
-/** 横屏分栏时视频最多占屏高的比例: 再高的话视频下面就没地方了 (屏幕比 16:10 更宽时才会碰到). */
+/** 分栏时视频最多占屏高的比例: 再高的话视频下面就没地方了 (横屏: 屏幕比 16:10 更宽时才会碰到; 手机: 见 [tabletPlayerGeometry]). */
 internal const val TABLET_PLAYER_MAX_HEIGHT_FRACTION = 0.7f
 
 internal val TABLET_SIDE_MIN_WIDTH = 300.dp
@@ -104,6 +104,7 @@ internal val TABLET_SPLIT_HANDLE_WIDTH = 10.dp
  * - 横屏分栏: 右栏宽 = 屏宽 × [TABLET_SIDE_FRACTION] (夹在 [sideMinPx]..[sideMaxPx], 且不超过半屏), 左边视频按 16:9 贴顶, 下面是这一部的信息.
  *   拖过分栏把手时 (电脑版) 右栏宽取 [sideWidthPx], 夹在 [sideMinPx]..屏宽 × [TABLET_SIDE_DRAG_MAX_FRACTION].
  * - 竖屏分栏: 视频整屏宽贴顶 (让开 [topInset]), 下面是这一部的信息; 面板开着时盖住视频下面那一块.
+ * - 手机 ([phone]) 上没有横屏分栏, 只有竖屏那种; 窗口矮得视频下面剩不下多少 (退出全屏、还没转回竖屏的那一段) 时照全屏摆.
  */
 internal fun tabletPlayerGeometry(
     width: Int,
@@ -116,16 +117,18 @@ internal fun tabletPlayerGeometry(
     topInset: Int = 0,
     /** 横屏分栏时拖过的右栏宽 (电脑版的分栏把手, 见 TvPointerUi.PlayerSplitHandle); null = 按比例. 全屏抽屉不受它影响. */
     sideWidthPx: Int? = null,
+    phone: Boolean = false,
 ): TabletPlayerGeometry {
     val full = IntRect(0, 0, width, height)
     val landscape = width >= height
+    val stackedBottom = topInset + width * 9 / 16
     fun clampSide(raw: Float): Int {
         val half = width / 2
         val lo = min(sideMinPx, half)
         val hi = min(sideMaxPx, half).coerceAtLeast(lo)
         return raw.roundToInt().coerceIn(lo, hi)
     }
-    if (fullScreen) {
+    if (fullScreen || (phone && stackedBottom > height * TABLET_PLAYER_MAX_HEIGHT_FRACTION)) {
         val drawerWidth = if (landscape) {
             clampSide(width * TABLET_SIDE_FRACTION)
         } else {
@@ -139,7 +142,7 @@ internal fun tabletPlayerGeometry(
             panelWidth = drawerWidth,
         )
     }
-    if (landscape) {
+    if (landscape && !phone) {
         val sideWidth = sideWidthPx?.let { dragged ->
             val lo = min(sideMinPx, width / 2)
             dragged.coerceIn(lo, (width * TABLET_SIDE_DRAG_MAX_FRACTION).roundToInt().coerceAtLeast(lo))
@@ -154,10 +157,9 @@ internal fun tabletPlayerGeometry(
             panelWidth = sideWidth,
         )
     }
-    val playerBottom = topInset + width * 9 / 16
-    val belowRect = IntRect(0, playerBottom, width, height)
+    val belowRect = IntRect(0, stackedBottom, width, height)
     return TabletPlayerGeometry(
-        player = IntRect(0, topInset, width, playerBottom),
+        player = IntRect(0, topInset, width, stackedBottom),
         below = belowRect,
         side = if (sideOpen) belowRect else null,
         sideMode = TabletSideMode.SHEET,
@@ -199,6 +201,7 @@ internal fun TabletPlayerFrame(
             BoxWithConstraints(modifier.fillMaxSize().background(if (fullScreen) Color.Black else AniThemeDefaults.pageContentBackgroundColor)) {
                 if (!fullScreen && backdropUrl != null) TvPadDetailsBackdrop(backdropUrl, tvPadPlayerBackdropBlur())
                 val density = LocalDensity.current
+                val phone = isTouchPhone()
                 val geometry = tabletPlayerGeometry(
                     width = constraints.maxWidth,
                     height = constraints.maxHeight,
@@ -207,8 +210,9 @@ internal fun TabletPlayerFrame(
                     fullScreen = fullScreen,
                     sideOpen = state.shownPanel != null && !pictureInPicture,
                     // 手机竖屏: 视频从状态栏与灵动岛下面开始
-                    topInset = if (isTouchPhone()) with(density) { touchPhoneTopInset().roundToPx() } else 0,
+                    topInset = if (phone) with(density) { touchPhoneTopInset().roundToPx() } else 0,
                     sideWidthPx = if (draggedSideFraction > 0f) (constraints.maxWidth * draggedSideFraction).roundToInt() else null,
+                    phone = phone,
                 )
                 // 竖屏开着面板时面板占的就是这一块: 这一块藏起来 (还在组合里, 滚动位置不丢), 面板不铺底, 透出整页的模糊底 (同横屏右栏)
                 val belowCovered = geometry.sideMode == TabletSideMode.SHEET && geometry.side != null

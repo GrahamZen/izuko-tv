@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Tablet
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,7 +87,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -112,7 +112,6 @@ import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.app_icon
-import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
 import me.him188.ani.app.ui.foundation.focus.TvFocusScope
 import me.him188.ani.app.ui.foundation.focus.rememberTvFocusScope
@@ -167,16 +166,18 @@ import me.him188.ani.app.ui.lang.tv_onboarding_login_failed
 import me.him188.ani.app.ui.lang.tv_onboarding_login_local
 import me.him188.ani.app.ui.lang.tv_onboarding_login_local_failed
 import me.him188.ani.app.ui.lang.tv_onboarding_login_local_hint
-import me.him188.ani.app.ui.lang.tv_onboarding_login_local_hint_phone
-import me.him188.ani.app.ui.lang.tv_onboarding_login_local_phone
+import me.him188.ani.app.ui.lang.tv_onboarding_login_local_hint_touch
+import me.him188.ani.app.ui.lang.tv_onboarding_login_local_touch
 import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv
 import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_hint
-import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_hint_phone
-import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_phone
+import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_hint_touch
+import me.him188.ani.app.ui.lang.tv_onboarding_login_on_tv_touch
 import me.him188.ani.app.ui.lang.tv_onboarding_login_optional
 import me.him188.ani.app.ui.lang.tv_onboarding_login_password_hint
+import me.him188.ani.app.ui.lang.tv_onboarding_login_password_hint_touch
 import me.him188.ani.app.ui.lang.tv_onboarding_login_proxy_unreachable
 import me.him188.ani.app.ui.lang.tv_onboarding_login_qr_hint
+import me.him188.ani.app.ui.lang.tv_onboarding_login_qr_hint_touch
 import me.him188.ani.app.ui.lang.tv_onboarding_login_qr_retry
 import me.him188.ani.app.ui.lang.tv_onboarding_login_qr_title
 import me.him188.ani.app.ui.lang.tv_onboarding_login_skip
@@ -495,12 +496,7 @@ fun TvOnboardingLoginHost(onFinished: () -> Unit, onBack: () -> Unit, onNewUserF
     }
     Dialog(
         onDismissRequest = { if (loginOnly) finishNewUser() else stepBack() },
-        // 平板模式 (触屏) 有导航条: 窗口铺到导航条下面 (不然底下漏出一条主页), 安全区由 OnboardingSurface 留
-        properties = if (LocalTvTouchInputEnabled.current) {
-            PlatformDialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)
-        } else {
-            DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
-        },
+        properties = onboardingDialogProperties(),
     ) {
         // 窗口铺满了, 系统栏照外壳的样子藏 (对话框窗口不继承 Activity 的设置)
         if (LocalTvTouchInputEnabled.current) TvTouchDialogSystemBars()
@@ -1057,6 +1053,7 @@ private fun LoginStep(
     var phoneFailedOnce by remember { mutableStateOf(false) }
     // 手机 ([isTouchPhone]) 上不给码: 用同一台手机扫自己没有意义; 授权登录走不通时直接在这一页填 (BangumiDirectLoginForm)
     val onPhone = isTouchPhone()
+    val touch = LocalTvTouchInputEnabled.current
     val phoneLogin = !onPhone && !loggedIn && !viaMirror && !vm.originUnreachable && loginPath == BangumiLoginPath.BROWSER
     val phoneUrl = (phone as? TvBangumiRelayLogin.Start.Ready)?.url
     LaunchedEffect(phoneLogin, oauth, lastStart) {
@@ -1078,7 +1075,7 @@ private fun LoginStep(
     }
 
     // 右栏的码. 平板模式 (触屏) 已登录: 只剩控制台的码, 用不着, 不摆; 手机上不摆 (见 onPhone)
-    val loginCard: (@Composable ColumnScope.() -> Unit)? = if (onPhone || (loggedIn && LocalTvTouchInputEnabled.current)) {
+    val loginCard: (@Composable ColumnScope.() -> Unit)? = if (onPhone || (loggedIn && touch)) {
         null
     } else {
         {
@@ -1153,7 +1150,7 @@ private fun LoginStep(
                 else -> {
                     if (tvLogin) {
                         TvHeroButton(
-                            stringResource(if (onPhone) Lang.tv_onboarding_login_on_tv_phone else Lang.tv_onboarding_login_on_tv),
+                            stringResource(if (touch) Lang.tv_onboarding_login_on_tv_touch else Lang.tv_onboarding_login_on_tv),
                             Icons.AutoMirrored.Rounded.Login,
                             filled = true,
                             onClick = vm::startTvLogin,
@@ -1171,7 +1168,7 @@ private fun LoginStep(
                                     BangumiOAuthManager.Stage.Exchanging -> Lang.oauth_bangumi_stage_exchanging
                                     null -> when {
                                         tvFailed -> Lang.tv_onboarding_login_failed
-                                        onPhone -> Lang.tv_onboarding_login_on_tv_hint_phone
+                                        touch -> Lang.tv_onboarding_login_on_tv_hint_touch
                                         else -> Lang.tv_onboarding_login_on_tv_hint
                                     }
                                 },
@@ -1189,7 +1186,14 @@ private fun LoginStep(
                     } else {
                         Text(
                             // 控制台的码: 那里没法手机授权, 给的是账号密码登录 (见 RemoteAccount)
-                            stringResource(if (useConsole) Lang.tv_onboarding_login_password_hint else Lang.tv_onboarding_login_qr_hint),
+                            stringResource(
+                                when {
+                                    useConsole && touch -> Lang.tv_onboarding_login_password_hint_touch
+                                    useConsole -> Lang.tv_onboarding_login_password_hint
+                                    touch -> Lang.tv_onboarding_login_qr_hint_touch
+                                    else -> Lang.tv_onboarding_login_qr_hint
+                                },
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Spacer(Modifier.height(24.dp))
@@ -1223,6 +1227,7 @@ private fun SkipOrLocal(
     onUseLocal: ((clearRecords: Boolean) -> Unit)?,
 ) {
     val localShown = onUseLocal != null && vm.localOffered
+    val touch = LocalTvTouchInputEnabled.current
     val scope = rememberCoroutineScope()
     var leftover by remember { mutableStateOf<SelfCollectionRecords.Counts?>(null) }
     val useLocal = { clearRecords: Boolean -> onUseLocal?.invoke(clearRecords) }
@@ -1238,8 +1243,12 @@ private fun SkipOrLocal(
         SkipButton(focus, onSkip)
         if (localShown) {
             TvHeroButton(
-                stringResource(if (isTouchPhone()) Lang.tv_onboarding_login_local_phone else Lang.tv_onboarding_login_local),
-                if (isTouchPhone()) Icons.Rounded.Smartphone else Icons.Rounded.Tv,
+                stringResource(if (touch) Lang.tv_onboarding_login_local_touch else Lang.tv_onboarding_login_local),
+                when {
+                    isTouchPhone() -> Icons.Rounded.Smartphone
+                    touch -> Icons.Rounded.Tablet
+                    else -> Icons.Rounded.Tv
+                },
                 filled = true,
                 onClick = {
                     scope.launch {
@@ -1257,7 +1266,7 @@ private fun SkipOrLocal(
         val error by vm.localError.collectAsStateWithLifecycle()
         Text(
             error?.let { stringResource(Lang.tv_onboarding_login_local_failed, it) }
-                ?: stringResource(if (isTouchPhone()) Lang.tv_onboarding_login_local_hint_phone else Lang.tv_onboarding_login_local_hint),
+                ?: stringResource(if (touch) Lang.tv_onboarding_login_local_hint_touch else Lang.tv_onboarding_login_local_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )

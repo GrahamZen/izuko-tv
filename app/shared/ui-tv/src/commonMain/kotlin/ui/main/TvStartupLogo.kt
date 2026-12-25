@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import me.him188.ani.app.platform.isPhoneDevice
 import me.him188.ani.app.ui.profile.tvProfileSwitchLanding
 import me.him188.ani.app.ui.foundation.AniStartupProgress
 import me.him188.ani.app.ui.foundation.Res
@@ -79,11 +80,17 @@ import kotlin.time.TimeSource
  * - 进主页: 首屏在它背后照常加载, 封面出来了再撤 ([dismissWhenFirstScreenReady], 见 [StartupProgressTracker.awaitFirstScreenReady]).
  * - 走首次引导 ([onboarding]): 没有要等的, 不画进度条; 欢迎页排好后图标移到欢迎页的图标上、底色淡出露出引导页 ([handOffToWelcome]).
  * - 打开应用先选人: 首屏同样在背后加载完, 再把选人页放出来盖在上面, 盖住了才撤 ([handOffToPicker]).
+ *
+ * 手机上 ([phone]) 同 iPhone 的开屏 (见 TouchPhoneLaunchCover): 不画进度条, 轮播中间那张图画出来就撤 (见 TouchPhoneLaunch.contentReady),
+ * 从露出来算起最多盖 [TOUCH_PHONE_LAUNCH_MAX_COVER].
  */
 @Stable
-class TvStartupLogoState(private val tracker: StartupProgressTracker, val onboarding: Boolean) {
+class TvStartupLogoState(private val tracker: StartupProgressTracker, val onboarding: Boolean, private val phone: Boolean = false) {
     var visible by mutableStateOf(true)
         private set
+
+    /** 画不画进度条: 走首次引导时没有要等的, 手机上等的只是一张图. */
+    val showsProgress: Boolean get() = !onboarding && !phone
 
     /** 进度条的进度, 0..1. */
     val fraction: Flow<Float> get() = tracker.fraction
@@ -107,21 +114,25 @@ class TvStartupLogoState(private val tracker: StartupProgressTracker, val onboar
 
     private val shownAt = TimeSource.Monotonic.markNow()
 
-    /** 首屏 (探索页的封面) 准备好了才返回. */
-    suspend fun awaitFirstScreenReady() = tracker.awaitFirstScreenReady()
+    /** 首屏 (探索页的封面; 手机上是轮播中间那张图) 准备好了才返回. */
+    suspend fun awaitFirstScreenReady() {
+        if (phone) tracker.awaitFirstScreenReady(timeout = TOUCH_PHONE_LAUNCH_MAX_COVER - shownAt.elapsedNow()) else tracker.awaitFirstScreenReady()
+    }
 
     /**
      * 等首屏准备好再撤. 撤之前等 [cover] 的结果: 上面盖着一层 (更新后的「本版新功能」页) 就直接撤, 不淡出 (看不见).
      */
     suspend fun dismissWhenFirstScreenReady(cover: suspend () -> Boolean = { false }) {
         val start = TimeSource.Monotonic.markNow()
-        tracker.awaitFirstScreenReady()
+        awaitFirstScreenReady()
         val (finished, started) = tracker.coverCounts
         val ready = start.elapsedNow().inWholeMilliseconds
+        // 手机上等满了还没画出那张图也撤, 日志里分得开
+        val firstScreen = if (phone && shownAt.elapsedNow() >= TOUCH_PHONE_LAUNCH_MAX_COVER) "timed out" else "ready"
         val covered = cover()
         logger.info {
-            "Startup logo dismissed after ${start.elapsedNow().inWholeMilliseconds}ms (first screen ${ready}ms), " +
-                    "covers $finished/$started, covered=$covered"
+            "Startup logo dismissed after ${start.elapsedNow().inWholeMilliseconds}ms (first screen $firstScreen in ${ready}ms), " +
+                    "${shownAt.elapsedNow().inWholeMilliseconds}ms since shown, covers $finished/$started, covered=$covered"
         }
         dismiss(fadeOut = !covered)
     }
@@ -134,7 +145,7 @@ class TvStartupLogoState(private val tracker: StartupProgressTracker, val onboar
      */
     suspend fun handOffToPicker(reveal: suspend () -> Unit) {
         val start = TimeSource.Monotonic.markNow()
-        tracker.awaitFirstScreenReady()
+        awaitFirstScreenReady()
         val ready = start.elapsedNow()
         awaitMainThreadIdle()
         val (finished, started) = tracker.coverCounts
@@ -202,7 +213,7 @@ object TvStartupLogoHost {
         if (AniStartupProgress.claimColdStart()) {
             state = when {
                 tvProfileSwitchLanding.value != null -> null
-                TvPolishFlags.startupLogo -> TvStartupLogoState(AniStartupProgress, onboarding)
+                TvPolishFlags.startupLogo -> TvStartupLogoState(AniStartupProgress, onboarding, phone = isPhoneDevice())
                 else -> {
                     AniStartupProgress.stop()
                     null
@@ -230,7 +241,7 @@ fun tvStartupLogoColors(): TvStartupLogoColors {
 }
 
 /**
- * 冷启动的启动页: 整屏底色 + 应用图标 + 进度条, 盖在主页上; 撤的时候淡出. 走首次引导时没有进度条 (位置照样占着, 图标与进主页时在同一处).
+ * 冷启动的启动页: 整屏底色 + 应用图标 + 进度条, 盖在主页上; 撤的时候淡出. 走首次引导时与手机上没有进度条 (位置照样占着, 图标与进主页时在同一处).
  *
  * 底色与窗口底色是同一个 (见 MainActivity 的 WindowBackgroundMirror): 界面组合出来之前窗口露出的那一屏接到它不会变色.
  * 盖着期间吞掉触摸; 按键由调用方在根部拦.
@@ -278,7 +289,7 @@ fun TvStartupLogo(state: TvStartupLogoState, colors: TvStartupLogoColors, modifi
                         .clip(RoundedCornerShape(STARTUP_LOGO_ICON_CORNER)),
                 )
                 Spacer(Modifier.height(STARTUP_LOGO_BAR_GAP))
-                if (state.onboarding) {
+                if (!state.showsProgress) {
                     Spacer(Modifier.size(STARTUP_LOGO_BAR_WIDTH, STARTUP_LOGO_BAR_HEIGHT))
                 } else {
                     val target by state.fraction.collectAsState(state.currentFraction)

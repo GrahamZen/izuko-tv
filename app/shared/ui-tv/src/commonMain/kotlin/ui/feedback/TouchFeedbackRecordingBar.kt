@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -93,14 +95,29 @@ internal fun TouchFeedbackRecordingBar() {
     }
     // 手机上让开顶上那一行按钮 (连同上下留白), 别处离安全区上沿 12
     val top = if (isTouchPhone()) TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_VERTICAL_PADDING * 2 + 8.dp else 12.dp
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = top)) {
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = top).padding(horizontal = 12.dp)) {
         val areaWidth = constraints.maxWidth
         val areaHeight = constraints.maxHeight
         var barSize by remember { mutableStateOf(IntSize.Zero) }
         // 拖到的位置 = 默认 (顶上居中) 加记着的偏移, 留在这块地方里面
         fun clamp(offset: Offset): Offset = clampRecordingBarOffset(offset, areaWidth, areaHeight, barSize)
         val offset = clamp(TouchFeedbackRecordingBarPosition.offset)
-        Surface(
+        TouchFeedbackRecordingPill(
+            elapsed = (now - rec.since).coerceAtMost(max),
+            max = max,
+            onStop = {
+                TouchFeedback.scope.launch {
+                    touchFeedbackLogger.info { "[TouchFeedback] 现场录制点了结束 (给 ${rec.target}, 录了 ${(currentTimeMillis() - rec.since) / 1000} 秒)" }
+                    tickets.stopRecording()
+                    TouchFeedback.open(TouchFeedback.screenOf(rec.target))
+                }
+            },
+            onDiscard = {
+                TouchFeedback.scope.launch {
+                    touchFeedbackLogger.info { "[TouchFeedback] 现场录制点了放弃 (给 ${rec.target})" }
+                    tickets.cancelRecording()
+                }
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .onSizeChanged { barSize = it }
@@ -111,46 +128,43 @@ internal fun TouchFeedbackRecordingBar() {
                         TouchFeedbackRecordingBarPosition.offset = clamp(TouchFeedbackRecordingBarPosition.offset + drag)
                     }
                 },
-            shape = CircleShape,
-            color = aniGlassPanelColor(),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = aniGlassEdge(),
-            shadowElevation = 6.dp,
+        )
+    }
+}
+
+/**
+ * 现场录制条的样子: 录了 [elapsed] 毫秒、最长 [max]. 两个按钮先占够自己的宽度, 文字用剩下的;
+ * 窄屏、大字号下一行放不下时, 时间换到「正在记录日志」下面一行.
+ */
+@Composable
+internal fun TouchFeedbackRecordingPill(elapsed: Long, max: Long, onStop: () -> Unit, onDiscard: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = aniGlassPanelColor(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = aniGlassEdge(),
+        shadowElevation = 6.dp,
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
-                Text(
-                    stringResource(Lang.touch_feedback_recording, feedbackDuration((now - rec.since).coerceAtMost(max)), feedbackDuration(max)),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                AniFocusActionButton(
-                    onClick = {
-                        TouchFeedback.scope.launch {
-                            touchFeedbackLogger.info { "[TouchFeedback] 现场录制点了结束 (给 ${rec.target}, 录了 ${(currentTimeMillis() - rec.since) / 1000} 秒)" }
-                            tickets.stopRecording()
-                            TouchFeedback.open(TouchFeedback.screenOf(rec.target))
-                        }
-                    },
-                ) {
-                    Text(stringResource(Lang.touch_feedback_stop), style = MaterialTheme.typography.labelLarge)
-                }
-                AniFocusActionButton(
-                    onClick = {
-                        TouchFeedback.scope.launch {
-                            touchFeedbackLogger.info { "[TouchFeedback] 现场录制点了放弃 (给 ${rec.target})" }
-                            tickets.cancelRecording()
-                        }
-                    },
-                ) {
-                    Text(stringResource(Lang.touch_feedback_discard), style = MaterialTheme.typography.labelLarge)
-                }
+            Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+            FlowRow(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                RecordingBarText(stringResource(Lang.touch_feedback_recording))
+                RecordingBarText("${feedbackDuration(elapsed)} / ${feedbackDuration(max)}")
             }
+            AniFocusActionButton(onClick = onStop) { RecordingBarText(stringResource(Lang.touch_feedback_stop)) }
+            AniFocusActionButton(onClick = onDiscard) { RecordingBarText(stringResource(Lang.touch_feedback_discard)) }
         }
     }
+}
+
+@Composable
+private fun RecordingBarText(text: String) {
+    Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
 }
 
 /** 现场录制条拖到哪了: 相对默认位置 (顶上居中) 的偏移 (px), 进程里记着 (换页面、下一次录制都在那里). */

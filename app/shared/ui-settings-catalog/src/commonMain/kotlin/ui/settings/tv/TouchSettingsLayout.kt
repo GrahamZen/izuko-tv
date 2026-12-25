@@ -125,13 +125,15 @@ internal fun TouchSettingsLayout(
     val navigator = LocalNavigator.current
     val nav by state.nav.collectAsState()
     val drilled = nav.drill.isNotEmpty()
-    // 嵌进来的内容只在这一类的第一屏 (没进下一层时)
-    val embeddedHere = content.railKey?.let(TvSettingsRowIds::parseCategory)?.takeIf { !drilled }?.let(embedded)
-    LaunchedEffect(content.railKey) {
-        content.railKey?.let(TvSettingsRowIds::parseCategory)?.let { TouchSettingsLastPosition.categoryId = it }
-    }
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val wide = maxWidth >= TOUCH_SETTINGS_TWO_PANE_MIN_WIDTH
+        // 两栏时左右一起换, 新的一类建好之前留着上一类; 窄屏点了就进去, 不能先露出上一类
+        val shown = if (wide) content else content.atCategory(nav.categoryId)
+        // 嵌进来的内容只在这一类的第一屏 (没进下一层时)
+        val embeddedHere = shown.railKey?.let(TvSettingsRowIds::parseCategory)?.takeIf { !drilled }?.let(embedded)
+        LaunchedEffect(shown.railKey) {
+            shown.railKey?.let(TvSettingsRowIds::parseCategory)?.let { TouchSettingsLastPosition.categoryId = it }
+        }
         var inCategory by rememberSaveable { mutableStateOf(openedAtCategory) }
         BackHandlerWithGesture(enabled = drilled || (!wide && inCategory)) {
             if (!state.backInRight()) inCategory = false
@@ -156,7 +158,7 @@ internal fun TouchSettingsLayout(
 
             // 窄屏进了一类以后右上角一颗关闭: 直接退出整个设置, 不用一层层返回
             inCategory -> TouchSettingsDetail(
-                content, state, showBack = true, onBack = { if (!state.backInRight()) inCategory = false },
+                shown, state, showBack = true, onBack = { if (!state.backInRight()) inCategory = false },
                 onClose = navigator::popBackStack,
                 embedded = embeddedHere, paneColor = AniThemeDefaults.pageContentBackgroundColor,
                 modifier = Modifier.fillMaxSize(),

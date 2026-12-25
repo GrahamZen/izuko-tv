@@ -533,7 +533,7 @@
     <string name="touch_feedback_photo_item">Photo %1$d · %2$s</string>
     <string name="touch_feedback_report_health">Device check %1$s</string>
     <string name="touch_feedback_report_recording">Performance recording %1$ds · %2$s</string>
-    <string name="touch_feedback_recording">Recording log %1$s / %2$s</string>
+    <string name="touch_feedback_recording">Recording log</string>
     <string name="touch_feedback_stop">Stop</string>
     <string name="touch_feedback_discard">Discard</string>
     <string name="touch_feedback_attachments">Attachments: %1$s</string>
@@ -3032,10 +3032,12 @@
     <string name="touch_phone_menu_tv_idle">Off · %1$s</string>
     <string name="touch_phone_menu_tv_none">No TV connected</string>
     <string name="tv_onboarding_welcome_description_phone">Three quick steps before you start:</string>
-    <string name="tv_onboarding_login_on_tv_phone">Open the Bangumi sign-in page</string>
-    <string name="tv_onboarding_login_on_tv_hint_phone">Sign in to Bangumi and authorize. You’ll return to Izuko automatically.</string>
-    <string name="tv_onboarding_login_local_phone">Do not sign in, keep collections on this phone</string>
-    <string name="tv_onboarding_login_local_hint_phone">Collections, watched episodes and ratings are kept on this phone. You can sign in to Bangumi later on the Account page in Settings.</string>
+    <string name="tv_onboarding_login_on_tv_touch">Open the Bangumi sign-in page</string>
+    <string name="tv_onboarding_login_on_tv_hint_touch">Sign in to Bangumi and authorize. You’ll return to Izuko automatically.</string>
+    <string name="tv_onboarding_login_local_touch">Do not sign in, keep collections on this device</string>
+    <string name="tv_onboarding_login_local_hint_touch">Collections, watched episodes and ratings are kept on this device. You can sign in to Bangumi later on the Account page in Settings.</string>
+    <string name="tv_onboarding_login_qr_hint_touch">Or scan the code on the right with your phone, then sign in and authorize on the Bangumi page that opens. This device signs in by itself. Both must be on the same Wi-Fi.</string>
+    <string name="tv_onboarding_login_password_hint_touch">Scan the code on the right with your phone to open the Web console, then tap “Sign in with email and password” under Settings → Account. It works even if your phone can’t open Bangumi.</string>
     <!-- 手机与 iPad 的基础订阅 (见 ui-tv ui/subscription/touch): 底栏「订阅」一页、菜单里的「订阅」、通知权限说明、到点的系统通知 -->
     <string name="touch_subscribe_subscribed">Subscribed. You’ll be reminded when each episode airs and notified of new works in the series.</string>
     <string name="touch_subscribe_unsubscribed">Unsubscribed</string>

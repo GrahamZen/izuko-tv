@@ -113,6 +113,16 @@ data class TvSettingsContent(
     val moveHint: String = "",
 )
 
+/**
+ * [categoryId] 那一类的页面: 已经是它就是自己; 它的内容还没建好 (文案要现读, 见 [TvSettingsState.content]) 时先给只有标题的空页,
+ * 左栏照旧. 左栏里没有这一类 (不显示) 时也是自己.
+ */
+internal fun TvSettingsContent.atCategory(categoryId: String?): TvSettingsContent {
+    val key = TvSettingsRowIds.category(categoryId ?: return this)
+    if (key == railKey || rail.none { it.id == key }) return this
+    return TvSettingsContent(rail, railKey = key, right = TvSettingsScreen(key, title = null, rows = emptyList(), focusId = null), info = emptyMap())
+}
+
 object TvSettingsRowIds {
     fun category(id: String) = "cat:$id"
     fun option(itemId: String, index: Int) = "opt:$itemId:$index"

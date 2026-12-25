@@ -85,6 +85,7 @@ import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.isTouchPhoneUpright
 import me.him188.ani.app.ui.foundation.tv.tvWebConsoleAvailable
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
@@ -235,10 +236,10 @@ private fun RoomStatus(room: TogetherRoomUiState.Inside) {
     }
 }
 
-/** 左右两栏, 中间一条竖线; 右栏定宽. 手机 ([isTouchPhone]) 屏窄: 上下排, 中间一条横线 */
+/** 左右两栏, 中间一条竖线; 右栏定宽. 竖着的手机 ([isTouchPhoneUpright]) 屏窄: 上下排, 中间一条横线 */
 @Composable
 private fun TwoColumns(left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
-    if (isTouchPhone()) {
+    if (isTouchPhoneUpright()) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), content = left)
             Box(

@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -100,6 +101,8 @@ class WebViewCaptchaBrowser private constructor(
 
     override suspend fun navigate(url: String) = withContext(Dispatchers.Main.immediate) {
         if (_isDead.value) return@withContext
+        // onPageStarted 要等连上服务器才来, 连接那段也算在加载 (加载失败同样会走到 onPageFinished)
+        _isLoading.value = true
         webView.loadUrl(url)
     }
 
@@ -257,7 +260,8 @@ class WebViewCaptchaBrowser private constructor(
                             (view.parent as? ViewGroup)?.removeView(view)
                         }
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    // 网页画出第一屏之前 WebView 铺的底色不认自己的边界, 不裁的话整个弹窗 (返回键、进度条) 都被盖成一片白
+                    modifier = Modifier.fillMaxSize().clipToBounds(),
                     update = { view ->
                         autoFocusOnLoad = tvInputMode == TvWebInputMode.NativeFocus
                         if (tvInputMode == TvWebInputMode.NativeFocus) {
