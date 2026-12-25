@@ -9,11 +9,13 @@
 
 package me.him188.ani.app.ui.remote
 
-import me.him188.ani.app.ui.main.HAS_NEW_NOTICES_SCRIPT
+import me.him188.ani.app.ui.main.HAS_NEW_REPLIES_SCRIPT
+import me.him188.ani.app.ui.main.OPEN_FEEDBACK_SCRIPT
 import me.him188.ani.app.ui.main.OPEN_HELP_SCRIPT
-import me.him188.ani.app.ui.main.OPEN_NOTICES_SCRIPT
+import me.him188.ani.app.ui.main.TV_CONSOLE_FEEDBACK_PAGE
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -45,6 +47,9 @@ class RemoteControlPageHeaderTest {
         assertContains(FEEDBACK_SCRIPT, "document.querySelector('header').insertBefore(headBtn, document.getElementById('help-btn'));")
         assertContains(FEEDBACK_SCRIPT, "headBtn.addEventListener('click', function () { window.goSetGroup('feedback'); });")
         assertContains(page, "window.goSetGroup = function (g) {")
+        // 应用「电视」面板右上角的「反馈」直接开这一组
+        assertEquals("settings/feedback", TV_CONSOLE_FEEDBACK_PAGE)
+        assertContains(FEEDBACK_SET_ROW, "data-group=\"feedback\"")
         // 同设置里那一行的图标
         assertContains(FEEDBACK_SCRIPT, "<path d=\"M20 2H4c")
         assertContains(FEEDBACK_SET_ROW, "<path d=\"M20 2H4c")
@@ -58,14 +63,13 @@ class RemoteControlPageHeaderTest {
         assertTrue("反馈" in keys)
     }
 
-    /** 手机 App 内嵌打开时网页这一行藏着, App 顶上那几颗点的是它们, 铃铛的红点也是读这一颗的 */
+    /** 手机 App 内嵌打开时网页这一行藏着, App 顶上那几颗点的是它们, 反馈的红点也是读这一颗的 */
     @Test
-    fun `app header drives the hidden bell and help buttons`() {
-        assertContains(NOTICE_SCRIPT, "btn.id = 'notice-btn';")
-        assertContains(NOTICE_SCRIPT, "btn.querySelector('.head-dot');")
-        assertContains(NOTICE_SCRIPT, "dot.hidden = ")
-        assertContains(OPEN_NOTICES_SCRIPT, "getElementById('notice-btn')")
-        assertContains(HAS_NEW_NOTICES_SCRIPT, "#notice-btn .head-dot")
+    fun `app header drives the hidden feedback and help buttons`() {
+        assertContains(FEEDBACK_SCRIPT, "headBtn.id = 'feedback-btn';")
+        assertContains(FEEDBACK_SCRIPT, "headBtn.querySelector('.head-dot');")
+        assertContains(OPEN_FEEDBACK_SCRIPT, "getElementById('feedback-btn')")
+        assertContains(HAS_NEW_REPLIES_SCRIPT, "#feedback-btn .head-dot")
         assertContains(page, "id=\"help-btn\"")
         assertContains(OPEN_HELP_SCRIPT, "getElementById('help-btn')")
     }

@@ -67,7 +67,6 @@ import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.LocalAniPanelBottomPadding
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_remote_checking
 import me.him188.ani.app.ui.lang.touch_phone_remote_connected
@@ -82,12 +81,10 @@ import me.him188.ani.app.ui.lang.touch_phone_tv_current
 import me.him188.ani.app.ui.lang.touch_phone_tv_forget
 import me.him188.ani.app.ui.lang.touch_phone_tv_in_use
 import me.him188.ani.app.ui.lang.touch_phone_tv_known
-import me.him188.ani.app.ui.lang.touch_phone_tv_title
 import me.him188.ani.app.ui.lang.tv_remote_address_copied
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Language
@@ -97,12 +94,11 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_phone_web_console_summary
 import me.him188.ani.app.ui.lang.touch_tv_launch_qr
-import me.him188.ani.app.ui.lang.touch_tv_notices_title
-import me.him188.ani.app.ui.lang.tv_rail_back
 
 /**
  * 「电视」面板 (手机上从底下升起, 平板上居中): 头像旁边的「电视」([TouchTvPanel])、常驻条按住出的菜单、详情页与播放器的投屏按钮、动作面板里「播放到电视」那一行打开它。
  * 见 docs/contributing/code/tv-remote.md「连接」, 从上往下:
+ * - 标题行右边「反馈」: 写这台电视的反馈 (见 [TouchTvPanelTitle]);
  * - 当前电视: 电视报的名字 (旧版电视写 `IP:端口`)、这会儿连不连得上 (打开面板、换了电视时读一次), 名字右边「打开 Izuko」
  *   (电视上没在显示 Izuko 时切过去, 三态同网页控制台; 在显示时变灰);
  * - 电视的通知: 最近几条与「全部通知」, 点一条在这个面板里翻到它的说明 (见 TouchTvPanelNotices.kt);
@@ -128,6 +124,7 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
         navigate(navigator)
     }
     val openConsole = { page: String? -> leaveTo { it.navigate(NavRoutes.TvWebConsole(page)) } }
+    val target by remember { GlobalKoin.get<TvRemoteLink>() }.target.collectAsState()
     val notices = remember { GlobalKoin.get<TvRemoteNotices>() }
     val openNotice = { key: String ->
         val consolePage = notices.consolePageOf(key)
@@ -140,13 +137,10 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
             AniCenteredPanelDialog(
                 onDismissRequest = onDismiss,
                 title = {
-                    // 有没有「←」标题行都一样高: 翻页时内容不上下跳
-                    Row(Modifier.heightIn(min = TITLE_ROW), verticalAlignment = Alignment.CenterVertically) {
-                        if (pages.isNotEmpty()) IconButton(onClick = back) {
-                            Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.tv_rail_back))
-                        }
-                        Text(stringResource(if (pages.isEmpty()) Lang.touch_phone_tv_title else Lang.touch_tv_notices_title))
-                    }
+                    TouchTvPanelTitle(
+                        onBack = back.takeIf { pages.isNotEmpty() },
+                        onFeedback = { openConsole(TV_CONSOLE_FEEDBACK_PAGE) }.takeIf { target != null },
+                    )
                 },
                 // 几页一样高 (手机上占满到状态栏下面, 平板上撑到居中面板的最高): 翻到一条短的说明时面板不跟着变矮
                 phoneCoversPage = true,
@@ -400,9 +394,6 @@ private fun rememberCopyConsoleAddress(): (String) -> Unit {
         }
     }
 }
-
-/** 面板标题行的高 (「←」按钮的点按区) */
-private val TITLE_ROW = 48.dp
 
 /** 只有一行字的行至少这么高: 与写着两行字的那些行排在一起不显得挤 */
 private val SINGLE_LINE_ROW = 56.dp
