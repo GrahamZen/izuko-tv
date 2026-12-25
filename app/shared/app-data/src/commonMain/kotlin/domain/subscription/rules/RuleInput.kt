@@ -68,6 +68,7 @@ import me.him188.ani.datasources.api.Media
  * @property driveSignedInAtMillis J3a 最近一次有启用着的网盘登录上的时刻: 在那以前查完没有的 (选版本、所有来源里另找) 补查一次; 没有过为 0
  * @property routeSeen E16 此刻手上的结果看得出用的那一路上已经有的已播出集 (顺着这一路查回来的、挑版本那一轮各源查回来的、
  *   版本列表里指定时列到的; 只算没查过、不下的集), 不另发请求; 记进 [SubjectMemory.onRoute] (R10)
+ * @property routePublished [routeSeen] 里顺着这一路查回来的结果带着发布时刻的几集各在什么时候发布: 这一路上晚发的集照它学晚了多久 (R8)
  */
 internal data class RuleInput(
     val subject: RecordedSubject,
@@ -98,6 +99,7 @@ internal data class RuleInput(
     val listingDueMillis: Long = 0,
     val otherVersions: Map<Int, OtherVersion> = emptyMap(),
     val routeSeen: Set<Int> = emptySet(),
+    val routePublished: Map<Int, Long> = emptyMap(),
     val listedRouteSites: RouteSites? = null,
     val pickedLineages: Map<String, String> = emptyMap(),
     val blockedLines: Map<Int, Set<String>> = emptyMap(),

@@ -27,6 +27,7 @@ import me.him188.ani.app.domain.subscription.EpisodeSearch
 import me.him188.ani.app.domain.subscription.EpisodeState
 import me.him188.ani.app.domain.subscription.EpisodeTrouble
 import me.him188.ani.app.domain.subscription.FoundMedia
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.MissReason
 import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.TroubleKind
@@ -119,6 +120,7 @@ internal object RuleTimes {
  * @property lateDue T10a 按此刻的断更等待时间, 这一集在用的那一路上的预计更新时刻已过 (见 [lateDueOf]); 没有用的那一路、没写播出日期的算过了
  * @property foundGone 当前请求查到的那一条手里没有 (没交给下载那边、没有那一份), 而它所在的源停用、删掉了: 取不回来, 当这一路没有 (J4.4、J2.4)
  * @property airedOnly 这部照「播出后」通知 ([RuleInput.airedOnly]): 在盯的那一批不顺着用的那一路看, 只有要下的集看
+ * @property lateNotifyOnly 断更只通知、不为那一集另找 ([RuleInput.lateNotifyOnly])
  */
 internal data class EpisodeView(
     val episode: ScheduledEpisode,
@@ -135,6 +137,7 @@ internal data class EpisodeView(
     val appPickDenied: Boolean = false,
     val ownCopyAliases: Set<String> = emptySet(),
     val airedOnly: Boolean = false,
+    val lateNotifyOnly: Boolean = false,
 ) {
     val episodeId: Int get() = episode.episodeId
 
@@ -158,17 +161,18 @@ internal data class EpisodeView(
         get() = request.trouble?.takeIf { it.kind == TroubleKind.LATE && it.lineageKey == version?.key }
 
     /**
-     * J4.8 判过断更, 而按此刻的断更等待时间 (调长了) 这一集还没到预计更新时刻: 提醒不显示, 为它另找 ([search]) 停下, 另找到了还没建下载的那一条
-     * ([appPicked]) 不建; 已经照它建了的那一份照旧下完 (J4.6). 到了预计更新时刻照 J4 再显示、接着办
+     * 判过断更, 而此刻不该为它另找: 按此刻的断更等待时间 (调长了) 这一集还没到预计更新时刻 (J4.8, 提醒也不显示, 见 [shownTrouble]),
+     * 或「当前版本断更时」选了「只通知」 ([lateNotifyOnly], 提醒照旧; 你亲手要的集照 J2.4 找, 不算). 为它另找 ([search]) 停下, 另找到了还没建下载的那一条
+     * ([appPicked]) 不建; 已经照它建了的那一份照旧下完 (J4.6). 到了预计更新时刻、改回换其他版本时接着办
      */
-    val lateWithdrawn: Boolean get() = !lateDue && lateOnRoute != null
+    val lateSearchHeld: Boolean get() = lateOnRoute != null && (!lateDue || lateNotifyOnly && !asked)
 
-    /** R6.4 当前请求替你挑的、没失效的; 断更还没到期 ([lateWithdrawn]) 时只认已经照它建了的 */
+    /** R6.4 当前请求替你挑的、没失效的; 断更这会儿不另找 ([lateSearchHeld]) 时只认已经照它建了的 */
     val appPicked: EpisodeMedia?
-        get() = request.appPick?.takeIf { it.mediaId !in record.dead && !appPickDenied && (!lateWithdrawn || ownCopyIs(it.mediaId)) }
+        get() = request.appPick?.takeIf { it.mediaId !in record.dead && !appPickDenied && (!lateSearchHeld || ownCopyIs(it.mediaId)) }
 
-    /** R6.8 当前请求替你挑的进度; 断更还没到期 ([lateWithdrawn]) 时停下; 没有为 null */
-    val search: EpisodeSearch? get() = request.search?.takeIf { !lateWithdrawn }
+    /** R6.8 当前请求替你挑的进度; 断更这会儿不另找 ([lateSearchHeld]) 时停下; 没有为 null */
+    val search: EpisodeSearch? get() = request.search?.takeIf { !lateSearchHeld }
 
     /**
      * 7.1a 这次要的资源: 你挑的 ([userPicked]), 用的那一路查到的、没失效的、不在这台设备上下不了的线路上的 ([found], [foundDenied]),
@@ -333,8 +337,15 @@ internal fun RuleInput.episodeViews(now: Long): List<EpisodeView> = episodes.map
         appPickDenied = request.appPick?.let { deniedHere(id, it.mediaId, ownCopy) } == true,
         ownCopyAliases = aliases,
         airedOnly = airedOnly,
+        lateNotifyOnly = lateNotifyOnly,
     )
 }
+
+/** J5.2 这一部断更只通知、不为那一集另找: 不下载的, 或「当前版本断更时」([LateAction]) 选了「只通知」 */
+internal val RuleInput.lateNotifyOnly: Boolean get() = !subject.download.on || settings.lateAction == LateAction.NOTIFY
+
+/** J5.1 第 [view] 集断更时为它在所有来源里另找: 这一部断更要另找 ([lateNotifyOnly])、这一集要下 */
+internal fun RuleInput.searchesWhenLate(view: EpisodeView): Boolean = !lateNotifyOnly && view.wanted
 
 /** T10a 第 [episode] 集按此刻的断更等待时间在 [version] 上到了预计更新时刻 (见 [EpisodeView.lateDue]); 没有用的那一路、没写播出日期的算到了 */
 internal fun RuleInput.lateDueOf(episode: ScheduledEpisode, version: PickedVersion?, now: Long): Boolean {
@@ -345,9 +356,12 @@ internal fun RuleInput.lateDueOf(episode: ScheduledEpisode, version: PickedVersi
 /** 这一部的错峰 */
 internal val RuleInput.offset: Long get() = LookTimes.offsetOf(subjectId, salt)
 
-/** T10 [version] 那一类的断更等待时间 (毫秒) */
+/** T10 [version] 在播出以后等多久才算断更 (毫秒) */
 internal fun RuleInput.lateWaitOf(version: PickedVersion): Long =
-    LookTimes.lateWaitOf(settings.lateWait.of(version.kind), version.kind, version.recentLags)
+    LookTimes.lateWaitOf(settings.lateWait, version.kind, version.usualLag)
+
+/** R8 这一路通常比播出晚多久 (毫秒): 最近几集的中位数; 一集都没记的 (刚指定的) 照版本列表上写的; 不知道为 0 */
+internal val PickedVersion.usualLag: Long get() = if (recentLags.isEmpty()) lagMillis else LookTimes.usualLagOf(recentLags)
 
 /** T10a 第 [episode] 集在 [version] 上的预计更新时刻 (播出 + 断更等待时间); 控制台拨过的照拨的; 没写播出日期的为 null */
 internal fun RuleInput.expectedAt(episode: ScheduledEpisode, version: PickedVersion): Long? {

@@ -100,14 +100,13 @@ internal fun tvSubscribeRowCopyOf(copies: List<TvSubscribeDownload>, state: Epis
 
 /**
  * 一集的行上写什么: 哪一种 [kind]; 到了哪一步 [text]; 下好了的那条资源叫什么 [resource] (别的为空; 列表里有它就写它, 不写 [text]);
- * 靠右那句 [fact] (没有为空); 在下的进度 [progress] (0..1); 详情里多写的一句 [note] (行上放不下的整句, 没有为空).
+ * 靠右那句 [fact] (没有为空); 详情里多写的一句 [note] (行上放不下的整句, 没有为空).
  */
 internal class TvEpisodeStatus(
     val kind: TvEpisodeRowKind,
     val text: String,
     val resource: String = "",
     val fact: String = "",
-    val progress: Float? = null,
     val note: String = "",
 )
 
@@ -189,14 +188,13 @@ internal fun tvSubscribeEpisodeRows(input: TvSubscribeHeroInput, texts: TvSubscr
         TvSubscribePanelRow.Line(
             key = tvSubscribeEpisodeRowKey(episode.id),
             cells = listOf(
-                TvPanelCell(tvFill(texts.episode, episode.sort), widthDp = TV_SUBSCRIBE_EPISODE_CELL_DP, strong = true, tone = TvPanelTone.Normal),
-                TvPanelCell(episode.name, widthDp = TV_SUBSCRIBE_EPISODE_NAME_CELL_DP),
-                TvPanelCell(status.text, tone = kind.tone),
+                TvPanelCell(tvFill(texts.episode, episode.sort), TvPanelCellWidth.LEAD, strong = true, tone = TvPanelTone.Normal),
+                TvPanelCell(episode.name, TvPanelCellWidth.FILL),
+                TvPanelCell(status.text, TvPanelCellWidth.TRAIL, tone = kind.tone),
             ),
             action = if (plays) TvSubscribePanelAction.Play(episode.id) else TvSubscribePanelAction.ShowIntro(episode.id),
             tag = status.fact.takeIf { it.isNotEmpty() }?.let { TvPanelCell(it) },
             focusHint = if (plays) texts.hintPlay else texts.hintDetails.ifEmpty { null },
-            progress = status.progress,
             icon = kind.icon,
             iconTone = if (marked) kind.tone else if (input.autoDownload) TvPanelTone.Normal else TvPanelTone.Muted,
             longAction = TvSubscribePanelAction.ShowDetails(episode.id),
@@ -246,7 +244,3 @@ internal fun tvSubscribeAirFact(air: EpisodeTimes?, input: TvSubscribeHeroInput,
     val span = tvSubscribeSpanOf(since)
     return if (span.days) tvFill(texts.airedDays.of(span.amount), span.amount) else tvFill(texts.airedHours, span.amount)
 }
-
-/** 集号、集标题那两格的宽 */
-private const val TV_SUBSCRIBE_EPISODE_CELL_DP = 120
-private const val TV_SUBSCRIBE_EPISODE_NAME_CELL_DP = 240

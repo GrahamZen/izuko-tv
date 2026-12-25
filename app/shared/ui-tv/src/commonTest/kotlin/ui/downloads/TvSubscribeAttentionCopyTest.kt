@@ -33,6 +33,7 @@ import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_looking
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_missing_outside
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_none
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_outside
+import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_downloads_after
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_playable_after
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_still_downloading
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_source_disabled
@@ -66,10 +67,10 @@ import me.him188.ani.utils.httpdownloader.DownloadRejection
 class TvSubscribeAttentionCopyTest {
     private val other = OtherVersion(testLineage("web", "other"), "Other")
 
-    private fun stuckOf(problem: EpisodeProblem, sort: String = "10") =
-        tvSubscribeStuckOf(testProblemEpisode(10, problem, sort = sort))!!
+    private fun stuckOf(problem: EpisodeProblem, sort: String = "10", wanted: Boolean = true) =
+        tvSubscribeStuckOf(testProblemEpisode(10, problem, sort = sort, wanted = wanted))!!
 
-    private fun lines(problem: EpisodeProblem, bt: Boolean = false) = tvSubscribeStuckLines(stuckOf(problem), bt)
+    private fun lines(problem: EpisodeProblem, bt: Boolean = false, wanted: Boolean = true) = tvSubscribeStuckLines(stuckOf(problem, wanted = wanted), bt)
 
     private val late = TvAttentionText(Lang.tv_subscribe_stage_late)
     private val looking = TvAttentionText(Lang.tv_notice_subscribe_stuck_looking, listOf("10"))
@@ -95,8 +96,20 @@ class TvSubscribeAttentionCopyTest {
         // 还在找: 正在其他版本中查找
         assertEquals(listOf(late, looking), lines(testProblem(TroubleKind.LATE, search = SearchState.LOOKING)))
         // 不下载的作品不另找 (J5.2): 当前版本更新后即可播放; 别的版本已有时再写一句, 没有的不写
-        assertEquals(listOf(late, playable, TvAttentionText(Lang.tv_notice_subscribe_stuck_found, listOf("10"))), lines(testProblem(TroubleKind.LATE, elsewhere = other)))
-        assertEquals(listOf(late, playable), lines(testProblem(TroubleKind.LATE)))
+        assertEquals(listOf(late, playable, TvAttentionText(Lang.tv_notice_subscribe_stuck_found, listOf("10"))), lines(testProblem(TroubleKind.LATE, elsewhere = other), wanted = false))
+        assertEquals(listOf(late, playable), lines(testProblem(TroubleKind.LATE), wanted = false))
+        // 自动下载的作品选了「只通知」: 当前版本更新后会自动下载
+        val downloads = TvAttentionText(Lang.tv_notice_subscribe_stuck_downloads_after)
+        assertEquals(listOf(late, downloads, TvAttentionText(Lang.tv_notice_subscribe_stuck_found, listOf("10"))), lines(testProblem(TroubleKind.LATE, elsewhere = other)))
+        assertEquals(listOf(late, downloads), lines(testProblem(TroubleKind.LATE)))
+    }
+
+    @Test
+    fun `the setting for a late episode is mentioned only for one that is to be downloaded`() {
+        assertTrue(tvSubscribeLateActionApplies(stuckOf(testProblem(TroubleKind.LATE, search = SearchState.FOUND))))
+        assertTrue(tvSubscribeLateActionApplies(stuckOf(testProblem(TroubleKind.LATE))))
+        assertEquals(false, tvSubscribeLateActionApplies(stuckOf(testProblem(TroubleKind.LATE), wanted = false)))
+        assertEquals(false, tvSubscribeLateActionApplies(stuckOf(testProblem(search = SearchState.NONE))))
     }
 
     @Test
@@ -303,14 +316,13 @@ class TvSubscribeAttentionCopyTest {
     }
 
     @Test
-    fun `playing from another version is offered only to a show that does not download and only when another version has it`() {
+    fun `playing from another version is offered only when another version has it`() {
         val withOther = stuckOf(testProblem(TroubleKind.LATE, elsewhere = other))
         val without = stuckOf(testProblem(TroubleKind.LATE))
         val all = listOf(TvSubscribeAttentionAction.PLAY, TvSubscribeAttentionAction.EPISODE, TvSubscribeAttentionAction.VERSIONS)
         val rest = listOf(TvSubscribeAttentionAction.EPISODE, TvSubscribeAttentionAction.VERSIONS)
-        assertEquals(all, tvSubscribeAttentionActions(TvSubscribeAttention(listOf(withOther), downloads = false)))
-        assertEquals(rest, tvSubscribeAttentionActions(TvSubscribeAttention(listOf(without), downloads = false)))
-        assertEquals(rest, tvSubscribeAttentionActions(TvSubscribeAttention(listOf(withOther), downloads = true)))
+        assertEquals(all, tvSubscribeAttentionActions(TvSubscribeAttention(listOf(withOther))))
+        assertEquals(rest, tvSubscribeAttentionActions(TvSubscribeAttention(listOf(without))))
     }
 
     @Test

@@ -68,6 +68,7 @@ import me.him188.ani.app.domain.subscription.EpisodeRequest
 import me.him188.ani.app.domain.subscription.EpisodeState
 import me.him188.ani.app.domain.subscription.EpisodeTrouble
 import me.him188.ani.app.domain.subscription.LateWaits
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.SelectionRequest
 import me.him188.ani.app.domain.subscription.SubjectSelection
@@ -942,6 +943,23 @@ class SubscriptionCoordinatorTest {
     }
 
     @Test
+    fun `A56a E16 an episode the site of the version no longer lists shows on the version through another site`() = runTest {
+        val memoryFile = CoordinatorBench.MemoryFile()
+        val bench = coordinatorBench(subject(), memoryFile = memoryFile, sources = twoSources)
+        // 平时问的站只列出最近的第 2 集, 同一字幕组同规格的第 1 集在另一个站上
+        bench.fixture.results = listOf(media("m2"))
+        bench.mikanAnswers(media("k2", source = "mikan", torrent = "m2"), media("k1", episode = 1, source = "mikan"))
+        bench.coordinator.start()
+        until { bench.records.subject.version.auto != null }
+        assertEquals("dmhy", bench.records.subject.version.auto?.lineage?.mediaSourceId)
+        until { bench.coordinator.status.value.subjects[1]?.episodes?.singleOrNull { it.episodeId == 1001 }?.stage == EpisodeStage.AVAILABLE }
+        assertEquals(setOf(1001), memoryFile.saved?.subjects?.get(1)?.onRoute?.episodes)
+        // 只用来算阶段: 不算查到、不下
+        assertNull(bench.records.subject.episode(1001).found)
+        assertTrue(bench.copies(1001).isEmpty())
+    }
+
+    @Test
     fun `episodes sharing one query are each judged on their own`() = runTest {
         val wanted = mapOf(1001 to episodeRecord(state = EpisodeState.WANT), 1002 to episodeRecord(state = EpisodeState.WANT))
         val bench = coordinatorBench(subject(version = onMeow, episodes = wanted))
@@ -1029,6 +1047,28 @@ class SubscriptionCoordinatorTest {
         assertEquals(auto, bench.records.subject.version.auto)
         assertEquals(1, bench.coordinator.decisions.value.count { it.action == "late" })
         assertTrue(bench.coordinator.decisions.value.none { it.action == "select" || it.action == "pick" })
+    }
+
+    @Test
+    fun `A290 J5_2 with only notify set a late episode waits for the version and is downloaded once it is out`() = runTest {
+        val bench = coordinatorBench(autoNew(), sources = twoSources)
+        bench.records.settings = SubscriptionSettings(lateAction = LateAction.NOTIFY)
+        bench.mikanAnswers(media("k2", alliance = "桜都", source = "mikan"))
+        bench.fixture.results = listOf(media("s2", alliance = "桜都"))
+        bench.coordinator.start()
+        until(limit = 2.days) { bench.episode2OrNull()?.problem != null }
+        advanceTimeBy(1.days)
+        runCurrent()
+        val problem = bench.episode2().problem!!
+        assertEquals(TroubleKind.LATE, problem.kind)
+        assertEquals(SearchState.NOT_SEARCHED, problem.search)
+        assertEquals("桜都", (problem.elsewhere?.lineage as? TorrentLineage)?.alliance)
+        assertTrue(bench.copies().isEmpty(), "只通知, 不换别的版本下")
+        // 原来那一路出了: 断更解除, 照它下
+        originalReleases(bench)
+        assertNull(bench.episode2().problem)
+        until { bench.copies().isNotEmpty() }
+        assertEquals("m2", bench.copies().single().mediaId)
     }
 
     // 验收 A134 (第十轮审查 #12): 已有版本时选源器没准备好, 顺着版本取集不算这一路没有

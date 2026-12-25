@@ -60,7 +60,7 @@ import org.jetbrains.compose.resources.StringResource
 /**
  * 左栏「订阅」这一类 (产品设计 §15「设置与引导」): 订阅的设置都在这里 (订阅一直开着, 没有总开关), 从上到下 —— 订阅方式 (播出提醒 / 跟踪版本, 见 TvSettingsEntriesSubscribeStyle.kt)、两类作品的默认设置
  * (未完结作品 / 已完结作品: 不下载 / 自动下载) 与新集通知时间 (见 TvSettingsEntriesSubscribeDownloads.kt)、
- * 收藏联动两张清单、主屏操作、操作前确认 (点进去一类一个开关)、版本偏好、断更等待时间 (点进去 BT、网盘、在线各一行, 见 TvSettingsEntriesSubscribeLateWait.kt)、
+ * 收藏联动两张清单、主屏操作、操作前确认 (点进去一类一个开关)、版本偏好、断更等待时间 (点进去计时起点、BT、网盘、在线各一行)、当前版本断更时 (都见 TvSettingsEntriesSubscribeLateWait.kt)、
  * BT 下载停滞时限 (见 TvSettingsEntriesSubscribeBtStall.kt)、导入收藏. 「播出提醒」时只列订阅方式、收藏联动两张清单、主屏操作、操作前确认与导入收藏.
  */
 internal fun TvSettingsItemsBuilder.subscriptionItems() {
@@ -71,6 +71,7 @@ internal fun TvSettingsItemsBuilder.subscriptionItems() {
     subscribeConfirmItem()
     subscribePrefsItem()
     subscribeLateWaitItem()
+    subscribeLateActionItem()
     subscribeBtStallItem()
     subscribeImportItem()
 }

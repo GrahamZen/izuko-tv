@@ -88,9 +88,12 @@ class TvSubscribeNoticesTest {
         assertEquals(2, tvSubscribeNewWorksShown(notice) { NsfwMode.BLUR }.size)
     }
 
-    /** 出了问题的一集 (领域层给的那样: 没另找、不是用户挑的; 下不成的是下载那边说失败了) */
-    private fun stuck(id: Int, sort: String, reason: TvSubscribePendingReason) =
-        TvSubscribeStuckEpisode(id, sort, reason, why = FailWhy.FAILED.takeIf { reason == TvSubscribePendingReason.FAILED })
+    /** 出了问题的一集 (领域层给的那样: 没另找、不是用户挑的; 断更的只通知, 这一路更新后就下; 下不成的是下载那边说失败了) */
+    private fun stuck(id: Int, sort: String, reason: TvSubscribePendingReason) = TvSubscribeStuckEpisode(
+        id, sort, reason,
+        why = FailWhy.FAILED.takeIf { reason == TvSubscribePendingReason.FAILED },
+        downloadsAfter = reason == TvSubscribePendingReason.LATE,
+    )
 
     @Test
     fun `each show with stuck episodes is listed once`() {
@@ -137,8 +140,8 @@ class TvSubscribeNoticesTest {
         assertEquals(Notices.UNKNOWN_TIME, notice.atMillis)
         assertEquals("Seven", notice.args["title"])
         assertEquals(mixed, TvSubscribeAttentionNotice.attentionOf(notice))
-        // 知道最晚那一集什么时候卡住的: 用它当时间 (多了一集时间变晚, 算新的); 不下载的也记下 (多「播放第 N 集」)
-        val following = TvSubscribeAttention(listOf(recorded(90, "4", TvSubscribePendingReason.LATE)), downloads = false, sinceMillis = 1234)
+        // 知道最晚那一集什么时候卡住的: 用它当时间 (多了一集时间变晚, 算新的)
+        val following = TvSubscribeAttention(listOf(recorded(90, "4", TvSubscribePendingReason.LATE)), sinceMillis = 1234)
         val followingNotice = TvSubscribeAttentionNotice.noticesOf(listOf(TvSubscribePendingWork(10, "Ten", following))).single()
         assertEquals(1234, followingNotice.atMillis)
         assertEquals(following, TvSubscribeAttentionNotice.attentionOf(followingNotice))
@@ -147,23 +150,14 @@ class TvSubscribeNoticesTest {
     @Test
     fun `stuck episodes have the actions of the design`() {
         val episodes = listOf(stuck(1, "1", TvSubscribePendingReason.LATE))
+        // 其他版本已有这一集时 (断更只通知的才认, 见领域层 EpisodeProblem.elsewhere) 多「播放第 N 集」, 没有的不多
         assertEquals(
             listOf(TvSubscribeAttentionAction.EPISODE, TvSubscribeAttentionAction.VERSIONS),
             tvSubscribeAttentionActions(TvSubscribeAttention(episodes)),
         )
-        // 不下载的: 其他版本已有这一集时多「播放第 N 集」, 没有的不多
-        assertEquals(
-            listOf(TvSubscribeAttentionAction.EPISODE, TvSubscribeAttentionAction.VERSIONS),
-            tvSubscribeAttentionActions(TvSubscribeAttention(episodes, downloads = false)),
-        )
         val elsewhere = listOf(stuck(1, "1", TvSubscribePendingReason.LATE).copy(otherVersion = OtherVersion(version.lineage, "Other")))
         assertEquals(
             listOf(TvSubscribeAttentionAction.PLAY, TvSubscribeAttentionAction.EPISODE, TvSubscribeAttentionAction.VERSIONS),
-            tvSubscribeAttentionActions(TvSubscribeAttention(elsewhere, downloads = false)),
-        )
-        // 自动下载的不给 (应用会为这一集另找)
-        assertEquals(
-            listOf(TvSubscribeAttentionAction.EPISODE, TvSubscribeAttentionAction.VERSIONS),
             tvSubscribeAttentionActions(TvSubscribeAttention(elsewhere)),
         )
     }
@@ -175,7 +169,7 @@ class TvSubscribeNoticesTest {
         val elsewhere: (Int, String) -> EpisodeStatus =
             { id, sort -> testEpisode(id, sort, EpisodeStage.PROBLEM, problem = testProblem(TroubleKind.LATE, elsewhere = other)) }
         val status = testStatus(state(9, elsewhere))
-        val noticed = TvSubscribeAttention(listOf(stuck(10, "1", TvSubscribePendingReason.LATE).copy(otherVersion = other)), downloads = false)
+        val noticed = TvSubscribeAttention(listOf(stuck(10, "1", TvSubscribePendingReason.LATE).copy(otherVersion = other)))
         val notice = TvSubscribeAttentionNotice.noticesOf(listOf(TvSubscribePendingWork(9, "Nine", noticed))).single()
         // 参数里只记分集、集号、原因: 读回来的不知道别的版本
         val recorded = assertNotNull(TvSubscribeAttentionNotice.attentionOf(notice))

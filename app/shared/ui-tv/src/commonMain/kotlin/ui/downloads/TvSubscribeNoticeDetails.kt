@@ -34,11 +34,14 @@ import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_late_setting
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_source_disabled
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_source_removed
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_unreachable
+import me.him188.ani.app.ui.lang.settings_subscribe_late_action
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_looking
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_missing_outside
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_none
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_outside
+import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_downloads_after
+import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_late_settings
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_playable_after
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_still_downloading
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_switched
@@ -77,7 +80,7 @@ import me.him188.ani.app.ui.foundation.getPluralStringOffMain
 
 /** 一部出了问题的集时能做的操作 (先后 = 右栏里的先后, 第一个最直接) */
 internal enum class TvSubscribeAttentionAction {
-    /** 从别的版本播最早那一集 (J5.2: 不下载的作品断更, 存着的版本列表看得出别的版本已经有了; 只播, 不改订阅) */
+    /** 从别的版本播最早那一集 (J5.2: 断更只通知的作品, 存着的版本列表看得出别的版本已经有了; 只播, 不改订阅) */
     PLAY,
 
     /** 最早那一集的资源列表 (换一条; 失效的也能挑) */
@@ -88,12 +91,12 @@ internal enum class TvSubscribeAttentionAction {
 }
 
 /**
- * [attention] 能做的操作: 都有「更换第 N 集的资源」「更改版本」; 不下载的作品 ([TvSubscribeAttention.downloads] 为 false) 最早那一集别的版本已经有了
- * ([TvSubscribeStuckEpisode.otherVersion]) 时前面多「播放第 N 集」. 通知里的照此刻补齐的判 ([tvSubscribeAttentionNow]: 参数里不记别的版本)
+ * [attention] 能做的操作: 都有「更换第 N 集的资源」「更改版本」; 最早那一集别的版本已经有了
+ * ([TvSubscribeStuckEpisode.otherVersion], 断更只通知的才有: 不下载的作品, 或「当前版本断更时」选了「只通知」) 时前面多「播放第 N 集」. 通知里的照此刻补齐的判 ([tvSubscribeAttentionNow]: 参数里不记别的版本)
  */
 internal fun tvSubscribeAttentionActions(attention: TvSubscribeAttention): List<TvSubscribeAttentionAction> =
     listOfNotNull(
-        TvSubscribeAttentionAction.PLAY.takeIf { !attention.downloads && attention.first.otherVersion != null },
+        TvSubscribeAttentionAction.PLAY.takeIf { attention.first.otherVersion != null },
         TvSubscribeAttentionAction.EPISODE,
         TvSubscribeAttentionAction.VERSIONS,
     )
@@ -198,7 +201,7 @@ internal fun tvSubscribeAttentionTextInputs(state: SubscriptionStatus?): Map<Int
             episode.episodeId to listOf(
                 episode.stage, problem?.kind, problem?.failWhy, episode.download?.bt, problem?.userPicked, problem?.search, problem?.stalledAfterHours,
                 problem?.keptCopy, problem?.leftDownloading, problem?.lateSource, problem?.elsewhere,
-                problem != null && (episode.copies.isNotEmpty() || !episode.download?.mediaId.isNullOrEmpty()),
+                problem != null && episode.wanted, problem != null && (episode.copies.isNotEmpty() || !episode.download?.mediaId.isNullOrEmpty()),
             )
         }
     }
@@ -219,7 +222,7 @@ internal fun tvSubscribeAttentionLive(subjectId: Int, recorded: TvSubscribeAtten
 
 /**
  * 右栏正文 ([subjectId] 出了问题的 [attention], 已照此刻补齐, 见 [tvSubscribeAttentionNow]): 一集一段 (至多 [TV_SUBSCRIBE_NOTICE_EPISODES], 多的写「另有 N 集」),
- * 标题是第几集, 几行 ([tvSubscribeStuckLines]): 怎么了、应用做了什么. 末尾: 有断更的集接一句「断更等待时间」在设置里能改; 有照「BT 下载停滞时限」判下载失败的集
+ * 标题是第几集, 几行 ([tvSubscribeStuckLines]): 怎么了、应用做了什么. 末尾: 有断更的集接一句「断更等待时间」在设置里能改 (自动下载的作品连同「当前版本断更时」, [tvSubscribeLateActionApplies]); 有照「BT 下载停滞时限」判下载失败的集
  * 接一句时限在设置里能改、能设为不限 ([tvSubscribeBtStallSentence]). 这一集现在那份是不是 BT 照 [status].
  */
 internal suspend fun tvSubscribeAttentionBody(subjectId: Int, attention: TvSubscribeAttention, status: SubscriptionStatus?): List<TvNoticeParagraph> {
@@ -234,7 +237,13 @@ internal suspend fun tvSubscribeAttentionBody(subjectId: Int, attention: TvSubsc
         }
         if (more > 0) add(TvNoticeParagraph(getPluralStringOffMain(Res.plurals.tv_notice_detail_more_episodes, more, more)))
         if (episodes.any { (stuck, _) -> stuck.reason == TvSubscribePendingReason.LATE }) {
-            add(TvNoticeParagraph(getStringOffMain(Lang.tv_notice_subscribe_stuck_late_setting, getStringOffMain(Lang.settings_subscribe_late_wait))))
+            val wait = getStringOffMain(Lang.settings_subscribe_late_wait)
+            val sentence = if (episodes.any { (stuck, _) -> tvSubscribeLateActionApplies(stuck) }) {
+                getStringOffMain(Lang.tv_notice_subscribe_stuck_late_settings, wait, getStringOffMain(Lang.settings_subscribe_late_action))
+            } else {
+                getStringOffMain(Lang.tv_notice_subscribe_stuck_late_setting, wait)
+            }
+            add(TvNoticeParagraph(sentence))
         }
         tvSubscribeBtStallSentence(episodes.map { (stuck, _) -> stuck })?.let { sentence ->
             val setting = getStringOffMain(Lang.settings_subscribe_bt_stall)
@@ -245,8 +254,8 @@ internal suspend fun tvSubscribeAttentionBody(subjectId: Int, attention: TvSubsc
 
 /**
  * 出了问题的一集 [stuck] 在右栏写的几行: 怎么了 (更新延迟, 或怎么下不成的: 同订阅详情那一行的原因, 有的后面多半句, 见 [tvFailReasonNoticeLine]);
- * 断更的这一路的来源怎么了接一句 ([tvSubscribeLateSourceLine]: 暂时打不开 J4.2、停用了、删掉了 J4.4); 不另找的断更 (不下载的作品 J5.2、不下的集) 接一句
- * 当前版本更新后即可播放 (这一路的数据源删掉了的等不到、停用了的先要重新启用, 不写; 停用的只写重新启用的指引); 应用做了什么 (照 [TvSubscribeStuckEpisode.search]) —— 另找到了照它下 (J5.1「已为第 N 集更换版本…」)、
+ * 断更的这一路的来源怎么了接一句 ([tvSubscribeLateSourceLine]: 暂时打不开 J4.2、停用了、删掉了 J4.4); 不另找的断更 (J5.2、不下的集) 接一句
+ * 当前版本更新后即可播放, 要下的集写更新后会自动下载 ([TvSubscribeStuckEpisode.downloadsAfter]) (这一路的数据源删掉了的等不到、停用了的先要重新启用, 不写; 停用的只写重新启用的指引); 应用做了什么 (照 [TvSubscribeStuckEpisode.search]) —— 另找到了照它下 (J5.1「已为第 N 集更换版本…」)、
  * 正在别的版本里找、别的版本也还没有 (之后接着找)、别的版本有而不符合偏好 (不替你挑, 之后接着找); 不另找的: 断更的别的版本已有时写一句 (只显示), 下不成的写为什么没换 (你挑的资源 J6.4: 那一份还在接着下的
  * [tvSubscribeStuckWaits] 同一句里说下载仍在进行, 别的说不会再重试; 应用挑的都另找, J6.2). 应用挑的那一份还在接着下的
  * (找到替换以前, J6.2) 接一句原来的资源仍在下载. 原来交付过的那份还在的 ([TvSubscribeStuckEpisode.kept]) 最后多一句照常能播.
@@ -264,7 +273,7 @@ internal fun tvSubscribeStuckLines(stuck: TvSubscribeStuckEpisode, bt: Boolean):
         TvSubscribePendingReason.FAILED -> tvFailReasonNoticeLine(tvSubscribeFailReason(stuck.why, stuck.stalledAfterHours, bt))
     }
     val source = stuck.lateSource?.let(::tvSubscribeLateSourceLine)
-    val playable = TvAttentionText(Lang.tv_notice_subscribe_stuck_playable_after).takeIf {
+    val after = TvAttentionText(if (stuck.downloadsAfter) Lang.tv_notice_subscribe_stuck_downloads_after else Lang.tv_notice_subscribe_stuck_playable_after).takeIf {
         stuck.reason == TvSubscribePendingReason.LATE && stuck.search == SearchState.NOT_SEARCHED && stuck.lateSource != LateSource.REMOVED && stuck.lateSource != LateSource.DISABLED
     }
     val sort = listOf(stuck.sort)
@@ -281,8 +290,12 @@ internal fun tvSubscribeStuckLines(stuck: TvSubscribeStuckEpisode, bt: Boolean):
         }
     }
     val downloading = TvAttentionText(Lang.tv_notice_subscribe_stuck_still_downloading).takeIf { waits && !stuck.picked }
-    return listOfNotNull(what, source, playable, done, downloading, kept)
+    return listOfNotNull(what, source, after, done, downloading, kept)
 }
+
+/** 卡住的一集 [stuck] 是断更, 怎么办照「当前版本断更时」定的 (自动下载的作品要下的集): 应用为它另找了, 或选了「只通知」等这一路 */
+internal fun tvSubscribeLateActionApplies(stuck: TvSubscribeStuckEpisode): Boolean =
+    stuck.reason == TvSubscribePendingReason.LATE && (stuck.search != SearchState.NOT_SEARCHED || stuck.downloadsAfter)
 
 /**
  * 断更的这一路的来源怎么了的那一句 (接在「更新延迟」后面): 暂时打不开 (J4.2)「暂时无法访问当前版本的数据源。」; 停用了 (J4.4)

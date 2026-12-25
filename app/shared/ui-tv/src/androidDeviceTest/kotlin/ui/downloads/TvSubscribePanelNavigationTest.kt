@@ -68,7 +68,7 @@ class TvSubscribePanelNavigationTest {
                 density = host.activity.resources.displayMetrics.density,
                 title = testTextStyle(32f, 44), body = text, small = text, button = text, header = text,
                 content = Color.WHITE, muted = Color.LTGRAY, faint = Color.GRAY, warn = Color.RED, focusContainer = Color.WHITE, focusContent = Color.BLACK,
-                buttonIdle = Color.DKGRAY, track = Color.DKGRAY, progress = Color.BLUE,
+                buttonIdle = Color.DKGRAY,
             )
             val wallStyle = testWallStyle()
             panel = TvSubscribePanelExtension(host.activity, panelStyle)
@@ -81,7 +81,7 @@ class TvSubscribePanelNavigationTest {
             panel.buttons.onExitLeft = { exitedLeft++ }
             for (button in TvSubscribeButton.entries) panel.buttons.setLabel(button, button.name)
             panel.buttons.setEnabled(TvSubscribeButton.SETTINGS, false)
-            panel.setInfo("title", TvSubscribeLine("version", "late", "label"), TvSubscribeLine("preference", label = "label"), "airing")
+            panel.setInfo("title", "airing", TvSubscribeLine("version", label = "label"), TvSubscribeLine("then", "late", "label"))
             panel.setHeader("episodes", "downloaded · downloading")
             // hero 线在网格顶线上面: 那张卡顶到页面上方
             page = TvNativeGridPageView(host.activity, host.sketch, scope, wallStyle, testGridPageMetrics(heroLinePx = -80), testHeroTextStyle())
@@ -420,10 +420,11 @@ class TvSubscribePanelNavigationTest {
             press(KeyEvent.KEYCODE_DPAD_UP)
             waitRow("row-$i")
             if (i > 1) {
-                host.waitUntil("列表停稳") { panel.panel.listScrollIdle() }
-                val top = host.onMain { panel.panel.focusedRowTop() ?: -1 }
+                // 送焦当场只是开始滚: 等到这一行真到了渐隐外、也停了
                 val margin = host.onMain { panel.panel.focusMarginForTest }
-                assertTrue(top >= margin - 1, "第 $i 行停在上缘渐隐外: top=$top margin=$margin")
+                host.waitUntil("第 $i 行停在上缘渐隐外 (margin=$margin)") {
+                    panel.panel.listScrollIdle() && (panel.panel.focusedRowTop() ?: -1) >= margin - 1
+                }
             }
         }
         press(KeyEvent.KEYCODE_DPAD_UP)

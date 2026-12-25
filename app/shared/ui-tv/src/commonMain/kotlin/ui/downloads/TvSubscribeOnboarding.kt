@@ -45,6 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.subscription.DownloadMode
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
 import me.him188.ani.app.domain.subscription.NoDownloadNotice
 import me.him188.ani.app.domain.subscription.SubscribeDefaults
@@ -204,6 +205,9 @@ internal interface TvGuideActions {
 
     fun noticeTiming(timing: NewEpisodeNoticeTiming)
 
+    /** 第 5 步 (需要自动下载)、第 7 步改了「当前版本断更时」 */
+    fun lateAction(action: LateAction)
+
     /** 第 4 步 (只在线播放)、第 7 步改了「不下载作品的新集通知」 */
     fun noDownloadNotice(notice: NoDownloadNotice)
 
@@ -311,6 +315,10 @@ internal fun TvSubscribeOnboardingDialog(
 
                 override fun noticeTiming(timing: NewEpisodeNoticeTiming) {
                     scope.launch { model.setNoticeTiming(timing) }
+                }
+
+                override fun lateAction(action: LateAction) {
+                    scope.launch { model.setLateAction(action) }
                 }
 
                 override fun noDownloadNotice(notice: NoDownloadNotice) {

@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.LateWaitFrom
 import me.him188.ani.app.domain.subscription.SUBSCRIPTION_LATE_WAIT_HOURS
 import me.him188.ani.app.domain.subscription.SubscriptionBindings
 import me.him188.ani.app.domain.subscription.SubscriptionSettings
@@ -36,14 +37,15 @@ import me.him188.ani.app.ui.lang.settings_subscribe_bind_unsubscribe_desc
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_days
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_description
+import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_from
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_hours
-import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_pace
-import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_pace_description
 import me.him188.ani.app.ui.settings.tv.subscribeBindableTypes
 import me.him188.ani.app.ui.settings.tv.subscribeBindingLabel
 import me.him188.ani.app.ui.settings.tv.subscribeLateWaitCategories
 import me.him188.ani.app.ui.settings.tv.subscribeLateWaitCategoryLabel
-import me.him188.ani.app.ui.settings.tv.subscribeLateWaitDefault
+import me.him188.ani.app.ui.settings.tv.subscribeLateWaitFromDescription
+import me.him188.ani.app.ui.settings.tv.subscribeLateWaitFromLabel
+import me.him188.ani.app.ui.settings.tv.subscribeLateWaitSummaryFormat
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -53,59 +55,59 @@ import org.jetbrains.compose.resources.stringResource
  * 外框是面板弹窗, 内容是原生的选项框 (同版本偏好弹窗).
  */
 
-/** 断更等待时间一类可选的几档: 几个小时数, 最后是「按以往的更新速度」(null); 同设置里那一项 */
-private val TV_GUIDE_LATE_WAIT_OPTIONS: List<Int?> = SUBSCRIPTION_LATE_WAIT_HOURS + null
-
-/** 存着的 [stored] 选中哪一档: 不在几档里的选中 [category] 出厂那档 (同设置里的判法) */
-internal fun tvGuideLateWaitSelected(category: SourceCategory, stored: Int?): Int? =
-    if (stored in TV_GUIDE_LATE_WAIT_OPTIONS) stored else subscribeLateWaitDefault(category)
-
-/** 一档的字: 整天的写「N 天」, 别的写「N 小时」, null 写「按以往的更新速度」 */
+/** 一档时长的字: 整天的写「N 天」, 别的写「N 小时」 */
 @Composable
-internal fun tvGuideLateWaitLabel(hours: Int?): String = when {
-    hours == null -> stringResource(Lang.settings_subscribe_late_wait_pace)
-    hours >= 24 && hours % 24 == 0 -> pluralStringResource(Res.plurals.settings_subscribe_late_wait_days, hours / 24, hours / 24)
-    else -> pluralStringResource(Res.plurals.settings_subscribe_late_wait_hours, hours, hours)
-}
+internal fun tvGuideLateWaitLabel(hours: Int): String =
+    if (hours >= 24 && hours % 24 == 0) {
+        pluralStringResource(Res.plurals.settings_subscribe_late_wait_days, hours / 24, hours / 24)
+    } else {
+        pluralStringResource(Res.plurals.settings_subscribe_late_wait_hours, hours, hours)
+    }
 
-/** 「BT 1 天、网盘 1 天、在线 6 小时」(第 7 步那一行行尾) */
+/** 「平时更新后 BT 1 天、网盘 1 天、在线 6 小时」(第 7 步那一行行尾, 同设置里那一行) */
 @Composable
 internal fun tvGuideLateWaitSummary(settings: SubscriptionSettings): String =
-    subscribeLateWaitCategories.map { category ->
-        stringResource(subscribeLateWaitCategoryLabel(category)) + " " + tvGuideLateWaitLabel(tvGuideLateWaitSelected(category, settings.lateWait.of(category)))
-    }.joinToString("、")
+    stringResource(
+        subscribeLateWaitSummaryFormat(settings.lateWait.startsFrom),
+        subscribeLateWaitCategories.map { category ->
+            stringResource(subscribeLateWaitCategoryLabel(category)) + " " + tvGuideLateWaitLabel(settings.lateWait.of(category))
+        }.joinToString("、"),
+    )
 
 /**
- * 断更等待时间: BT、网盘、在线各一行, 一档一颗; 右边写聚焦那一档的意思 (「按以往的更新速度」写它怎么算). 按了当场存 ([TvSubscribeModel.setLateWait]).
+ * 断更等待时间: 计时起点一行, BT、网盘、在线各一行, 一档一颗; 右边写这一行的意思 (计时起点写选着的那一档从哪算). 按了当场存
+ * ([TvSubscribeModel.setLateWaitFrom]、[TvSubscribeModel.setLateWait]).
  */
 @Composable
 internal fun TvSubscribeLateWaitDialog(model: TvSubscribeModel, onDismiss: () -> Unit) {
     val config by model.config.collectAsState()
-    val settings = config ?: return
+    val waits = (config ?: return).lateWait
     val scope = rememberCoroutineScope()
     val description = stringResource(Lang.settings_subscribe_late_wait_description)
+    val fromRow = tvPrefsRow(
+        "late-from", stringResource(Lang.settings_subscribe_late_wait_from),
+        LateWaitFrom.entries.map { TvNativeChip(tvGuideLateWaitFromId(it), stringResource(subscribeLateWaitFromLabel(it)), selected = it == waits.startsFrom) },
+        TvOptionInfo(text = stringResource(subscribeLateWaitFromDescription(waits.startsFrom))),
+    )
     val rows = subscribeLateWaitCategories.map { category ->
-        val selected = tvGuideLateWaitSelected(category, settings.lateWait.of(category))
-        val chips = TV_GUIDE_LATE_WAIT_OPTIONS.map { hours ->
+        val selected = waits.of(category)
+        val chips = SUBSCRIPTION_LATE_WAIT_HOURS.map { hours ->
             TvNativeChip(tvGuideLateWaitId(category, hours), tvGuideLateWaitLabel(hours), selected = hours == selected)
         }
-        val pace = stringResource(
-            Lang.settings_subscribe_late_wait_pace_description,
-            tvGuideLateWaitLabel(subscribeLateWaitDefault(category)),
-        )
-        tvPrefsRow(
-            "late-${category.name}", stringResource(subscribeLateWaitCategoryLabel(category)), chips,
-            TvOptionInfo(text = if (selected == null) "$description\n$pace" else description),
-        ).copy(scrollable = true)
+        tvPrefsRow("late-${category.name}", stringResource(subscribeLateWaitCategoryLabel(category)), chips, TvOptionInfo(text = description)).copy(scrollable = true)
     }
     val content = TvNativeOptionPanelContent(
         header = TvNativeDialogHeader(stringResource(Lang.settings_subscribe_late_wait), description),
-        rows = rows,
+        rows = listOf(fromRow) + rows,
     )
     val listener = object : TvNativeDialogListener {
         override fun onClick(id: String) {
+            LateWaitFrom.entries.firstOrNull { tvGuideLateWaitFromId(it) == id }?.let { from ->
+                scope.launch { model.setLateWaitFrom(from) }
+                return
+            }
             for (category in subscribeLateWaitCategories) {
-                for (hours in TV_GUIDE_LATE_WAIT_OPTIONS) {
+                for (hours in SUBSCRIPTION_LATE_WAIT_HOURS) {
                     if (tvGuideLateWaitId(category, hours) != id) continue
                     scope.launch { model.setLateWait(category, hours) }
                     return
@@ -118,7 +120,9 @@ internal fun TvSubscribeLateWaitDialog(model: TvSubscribeModel, onDismiss: () ->
     }
 }
 
-private fun tvGuideLateWaitId(category: SourceCategory, hours: Int?): String = "late-${category.name}-${hours ?: "pace"}"
+private fun tvGuideLateWaitFromId(from: LateWaitFrom): String = "late-from-${from.name}"
+
+private fun tvGuideLateWaitId(category: SourceCategory, hours: Int): String = "late-${category.name}-$hours"
 
 /** 联动清单 [subscribe] (提示订阅 / 提示取消订阅) 里能勾的状态: 另一张勾了的不列 (两张互斥, 同设置) */
 internal fun tvGuideBindableTypes(bindings: SubscriptionBindings, subscribe: Boolean, local: Boolean): List<UnifiedCollectionType> {

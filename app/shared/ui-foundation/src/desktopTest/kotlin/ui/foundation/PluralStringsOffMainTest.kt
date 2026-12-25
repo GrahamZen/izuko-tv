@@ -49,10 +49,10 @@ class PluralStringsOffMainTest {
 
     @Test
     fun `english subscription counts are singular for one and plural for more`() = runTest {
-        // 订阅详情: 版本那一行、放送那一行
-        assertEquals("Update delayed · episode 08 not released for 1 day", getPluralStringOffMain(Res.plurals.tv_subscribe_late_episode, 1, "08", 1))
-        assertEquals("Update delayed · episode 08 not released for 2 days", getPluralStringOffMain(Res.plurals.tv_subscribe_late_episode, 2, "08", 2))
-        assertEquals("Update delayed · episode 08 not released for 1 hour", getPluralStringOffMain(Res.plurals.tv_subscribe_late_episode_hours, 1, "08", 1))
+        // 订阅详情: 更新状态那一行、放送那一行
+        assertEquals("Ep 08 delayed by 1 day", getPluralStringOffMain(Res.plurals.tv_subscribe_late_episode, 1, "08", 1))
+        assertEquals("Ep 08 delayed by 2 days", getPluralStringOffMain(Res.plurals.tv_subscribe_late_episode, 2, "08", 2))
+        assertEquals("Ep 08 delayed by 1 hour", getPluralStringOffMain(Res.plurals.tv_subscribe_late_episode_hours, 1, "08", 1))
         assertEquals("Finished · 1 ep", getPluralStringOffMain(Res.plurals.tv_subscribe_airing_completed, 1, 1))
         assertEquals("Finished · 12 eps", getPluralStringOffMain(Res.plurals.tv_subscribe_airing_completed, 12, 12))
         // 订阅页的卡

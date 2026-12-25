@@ -73,6 +73,7 @@ import me.him188.ani.app.ui.lang.tv_notice_subscribe_review
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_review_each
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_review_seen_all
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_outside
+import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_downloads_after
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_stuck_playable_after
 import me.him188.ani.app.ui.lang.tv_subscribe_action_play
 import me.him188.ani.app.ui.lang.tv_subscribe_ago_now
@@ -665,10 +666,10 @@ internal fun TvGuideSubscriptionDetailsMock() {
 
 /**
  * 第 5 步: 通知里的更新延迟提醒. 只在线播放: ① 提醒的说明, ② 只为这一集换资源, ③ 换整部的版本;
- * 需要自动下载 ([download]): ① 不符合偏好的说明, ② 手动为这一集选资源, ③ 下载失败的那一条.
+ * 需要自动下载 ([download]): ① 不符合偏好的说明 (断更只通知的 [waitsForVersion] 写等当前版本更新后自动下载), ② 手动为这一集选资源, ③ 下载失败的那一条.
  */
 @Composable
-internal fun TvGuideLateNoticeMock(download: Boolean) {
+internal fun TvGuideLateNoticeMock(download: Boolean, waitsForVersion: Boolean) {
     val colors = rememberTvGuideMockColors()
     val samples = rememberTvGuideSamples()
     val episode = if (download) "85" else "84"
@@ -684,7 +685,7 @@ internal fun TvGuideLateNoticeMock(download: Boolean) {
         MockText(samples.rezero, 9.sp, colors.muted)
         MockText(stringResource(Lang.playback_history_episode_label, episode), 10.5.sp, colors.text, Modifier.padding(top = 2.dp), bold = true)
         MockText(stringResource(Lang.tv_subscribe_stage_late), 9.sp, colors.text)
-        if (download) {
+        if (!waitsForVersion) {
             Callout(1, Alignment.CenterEnd, dx = 4.dp) {
                 MockText(
                     stringResource(Lang.tv_notice_subscribe_stuck_outside, episode), 9.sp, colors.text,
@@ -694,7 +695,8 @@ internal fun TvGuideLateNoticeMock(download: Boolean) {
             }
         } else {
             Callout(1, Alignment.CenterEnd, dx = 4.dp) {
-                MockText(stringResource(Lang.tv_notice_subscribe_stuck_playable_after), 9.sp, colors.text, Modifier.fillMaxWidth().padding(end = 22.dp))
+                val after = if (download) Lang.tv_notice_subscribe_stuck_downloads_after else Lang.tv_notice_subscribe_stuck_playable_after
+                MockText(stringResource(after), 9.sp, colors.text, Modifier.fillMaxWidth().padding(end = 22.dp))
             }
         }
         Spacer(Modifier.weight(1f))

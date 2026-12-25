@@ -120,6 +120,7 @@ import me.him188.ani.app.domain.subscription.rules.excludedMediaOf
 import me.him188.ani.app.domain.subscription.rules.excludingFinishedAlternatives
 import me.him188.ani.app.domain.subscription.rules.feedWaitOf
 import me.him188.ani.app.domain.subscription.rules.judge
+import me.him188.ani.app.domain.subscription.rules.lateNotifyOnly
 import me.him188.ani.app.domain.subscription.rules.latestAndPrevious
 import me.him188.ani.app.domain.subscription.rules.listingDueOf
 import me.him188.ani.app.domain.subscription.rules.lineKeyOf
@@ -676,7 +677,7 @@ class SubscriptionCoordinator internal constructor(
             // 这一轮没有查回来的 (这一路的源停用着、还没问): 断更的集照样看存着的、版本列表列着的别的版本 (J5.2, 不发请求)
             val views = input.episodeViews(now)
             return withMemory(input).copy(
-                routeSeen = routeSeenOf(input, views, answers, null),
+                routeSeen = routeSeenOf(input, views, answers, null).keys,
                 otherVersions = otherVersionsOf(input, views, answers, null),
             )
         }
@@ -746,19 +747,20 @@ class SubscriptionCoordinator internal constructor(
             searches[episodeId] = pickedOnAllSources(input, view, group.map { it.value }, prefs, now) ?: continue
         }
         val others = otherVersionsOf(input, views.values, answers, prefs)
+        val routeSeen = routeSeenOf(input, views.values, answers, prefs)
         return withMemory(input).copy(
             looks = looks, looksElsewhere = elsewhere, selection = selectionAnswer, searches = searches, picks = picks, otherVersions = others,
-            routeSeen = routeSeenOf(input, views.values, answers, prefs),
+            routeSeen = routeSeen.keys, routePublished = routeSeen.filterValues { it > 0 },
         )
     }
 
     /**
-     * J5.2 不下载的作品断更的集: 顺着用的那一路查回来的结果里 (BT、网盘一次搜索本来就带回别的字幕组、文件夹, J1.6) 看得出别的版本已经有了的;
+     * J5.2 断更只通知的作品 ([lateNotifyOnly]) 断更的集: 顺着用的那一路查回来的结果里 (BT、网盘一次搜索本来就带回别的字幕组、文件夹, J1.6) 看得出别的版本已经有了的;
      * 这一次没答上来 (超时、打不开、还在问、这一轮没问) 的照这个查询存着的上一份结果看; 都看不出的照版本列表列着的 (这一路停用着没查过、
      * 在线源只带回同一个站的线路时也有) —— 都不发请求. [prefs] 没给时用到了再读.
      */
     private suspend fun otherVersionsOf(input: RuleInput, views: Collection<EpisodeView>, answers: Map<NeedKey, Settled>, prefs: SelectionPreferences?): Map<Int, OtherVersion> {
-        if (input.subject.download.on) return emptyMap()
+        if (!input.lateNotifyOnly) return emptyMap()
         val others = HashMap<Int, OtherVersion>()
         var read = prefs
         for (view in views) {
@@ -776,25 +778,37 @@ class SubscriptionCoordinator internal constructor(
 
     /**
      * E16 (R10, J7.8 只用来算阶段): 手上的结果看得出用的那一路上已经有的已播出集, 不另发请求 —— 版本列表列着的 ([routeListed])、
-     * 顺着这一路查回来的 (一次查询本来就带回这一路的各集)、挑版本那一轮这一路的源查回来的 (挑定后那一轮还留着). 只算看不出来的:
+     * 顺着这一路查回来的 (一次查询本来就带回这一路的各集)、挑版本那一轮查回来的 (挑定后那一轮还留着). BT 的这一路在别的站上的也看 (J4.1 那几个站):
+     * 有的站一次搜索只给最近若干条, 较早的集只在别的站上看得到. 只算看不出来的:
      * 已播出、不下 (要下的照查到的写阶段)、没查到过、R10 还没记的. [prefs] 为 null 时不看查回来的.
+     * 交出集 → 顺着这一路查回来的那一条在什么时候发布 (版本列表上、别的站上看出来的、没写发布时刻的为 0; 学这一路晚多久用, R8).
      */
-    private suspend fun routeSeenOf(input: RuleInput, views: Collection<EpisodeView>, answers: Map<NeedKey, Settled>, prefs: SelectionPreferences?): Set<Int> {
-        val version = input.subject.version.inUse ?: return emptySet()
+    private suspend fun routeSeenOf(input: RuleInput, views: Collection<EpisodeView>, answers: Map<NeedKey, Settled>, prefs: SelectionPreferences?): Map<Int, Long> {
+        val version = input.subject.version.inUse ?: return emptyMap()
         val known = input.memory.onRoute?.takeIf { it.key == version.key }?.episodes.orEmpty()
         val unknown = views.filter { it.episode.aired && !it.wanted && it.found == null && it.episodeId !in known }
-        if (unknown.isEmpty()) return emptySet()
-        val seen = HashSet<Int>()
-        routeListed(input.subjectId, version.key)?.let { sorts -> unknown.filter { EpisodeSort(it.episode.sort) in sorts }.mapTo(seen) { it.episodeId } }
+        if (unknown.isEmpty()) return emptyMap()
+        val seen = HashMap<Int, Long>()
+        routeListed(input.subjectId, version.key)?.let { sorts -> unknown.filter { EpisodeSort(it.episode.sort) in sorts }.associateTo(seen) { it.episodeId to 0L } }
         if (prefs == null) return seen
         val lineage = version.lineage
         val sameRoute = answers.filter { (key, answer) ->
             answer.need.sourceId == lineage.mediaSourceId && (key is NeedKey.Select || key is NeedKey.Look && answer.need.what == lookWhatOf(lineage))
         }.values
         for (view in unknown) {
-            if (view.episodeId in seen) continue
             val excluded = input.excludedMediaOf(view)
-            if (sameRoute.any { lookOutcome(it, lineage, excluded, input.followsUnfiltered, prefs, view.episodeId) is LookOutcome.Found }) seen += view.episodeId
+            val found = sameRoute.firstNotNullOfOrNull { lookOutcome(it, lineage, excluded, input.followsUnfiltered, prefs, view.episodeId) as? LookOutcome.Found }
+            if (found != null) seen[view.episodeId] = found.media.publishedTime
+        }
+        if (lineage !is TorrentLineage || lineage.packMediaId != null) return seen
+        for (site in input.memory.routeSites?.takeIf { it.key == version.key }?.sites.orEmpty()) {
+            val onSite = lineage.copy(mediaSourceId = site)
+            val fromSite = answers.filter { (key, answer) -> answer.need.sourceId == site && (key is NeedKey.Select || key is NeedKey.LookElsewhere) }.values
+            for (view in unknown) {
+                if (view.episodeId in seen) continue
+                val excluded = input.excludedMediaOf(view)
+                if (fromSite.any { lookOutcome(it, onSite, excluded, input.followsUnfiltered, prefs, view.episodeId) is LookOutcome.Found }) seen[view.episodeId] = 0L
+            }
         }
         return seen
     }
@@ -1513,9 +1527,12 @@ class SubscriptionCoordinator internal constructor(
                 // R10: 同一路的并进去, 换了一路的换掉
                 is Verdict.RouteSitesListed -> updateMemory { it.copy(routeSites = verdict.sites) }
 
-                is Verdict.RouteSeen -> updateMemory { memory ->
-                    val known = memory.onRoute?.takeIf { it.key == verdict.key }?.episodes.orEmpty()
-                    memory.copy(onRoute = RouteEpisodes(verdict.key, known + verdict.episodes))
+                is Verdict.RouteSeen -> {
+                    for (sample in verdict.lagSamples) records.lagLearned(subjectId, verdict.key, sample)
+                    updateMemory { memory ->
+                        val known = memory.onRoute?.takeIf { it.key == verdict.key }?.episodes.orEmpty()
+                        memory.copy(onRoute = RouteEpisodes(verdict.key, known + verdict.episodes))
+                    }
                 }
             }
         }
