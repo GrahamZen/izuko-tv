@@ -531,7 +531,7 @@ internal object PerfPlaybackAnalysis {
         val mainStall = stutter.count { it.mainStallMs >= MAIN_STALL_HEAVY_MS }
         val topThreads = stutter.flatMap { it.topThreads }.groupBy({ it.first }, { it.second })
             .mapValues { it.value.sum() }.entries.sortedByDescending { it.value }.take(3)
-            .joinToString("、") { "${it.key} ${fmt1(it.value / 1000.0 / n)}" }
+            .joinToString(tr("、")) { "${it.key} ${fmt1(it.value / 1000.0 / n)}" }
         findings += PerfFinding(
             level,
             tr(
@@ -554,7 +554,7 @@ internal object PerfPlaybackAnalysis {
         val toNs = base + (stutter.last().index + 1) * NS_PER_SECOND
         val background = events.filter { it.category == BACKGROUND && it.tNs in fromNs..toNs }
         if (background.isNotEmpty()) {
-            val text = background.groupBy { it.name }.entries.joinToString("、") { (name, list) -> if (list.size > 1) "$name ×${list.size}" else name }
+            val text = background.groupBy { it.name }.entries.joinToString(tr("、")) { (name, list) -> if (list.size > 1) "$name ×${list.size}" else name }
             findings += PerfFinding(PerfFinding.Level.INFO, tr("卡的前后还在做：{0}。", text))
         }
         val half = n / 2.0
@@ -646,7 +646,7 @@ internal object PerfPlaybackAnalysis {
     }
 
     private fun secondsText(list: List<Second>): String {
-        val shown = list.take(8).joinToString("、") { it.index.toString() }
+        val shown = list.take(8).joinToString(tr("、")) { it.index.toString() }
         return if (list.size > 8) "$shown…" else shown
     }
 

@@ -17,6 +17,7 @@ import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.episode.premiereTimes
 import me.him188.ani.app.domain.subscription.rules.DevicePause
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_subscribe_pause_bt_service
 import me.him188.ani.app.ui.lang.tv_subscribe_pause_drive_login
 import me.him188.ani.app.ui.lang.tv_subscribe_pause_drive_space
@@ -59,10 +60,10 @@ internal fun SubjectCollectionInfo.hasPremiered(now: Instant): Boolean {
 private val PREMIERE_EPISODE_TYPES = setOf(EpisodeType.MainStory, EpisodeType.SP, EpisodeType.OVA, EpisodeType.OAD)
 
 /**
- * 提醒里说哪几集: 集号 [sorts] (照列出的先后) 里挨着的连号并成一段写「01–24」(集号照原样写, 同右栏的「第 01 集」), 段与段用「、」连起来;
+ * 提醒里说哪几集: 集号 [sorts] (照列出的先后) 里挨着的连号并成一段写「01–24」(集号照原样写, 同右栏的「第 01 集」), 段与段用 [separator] 连起来;
  * 不是数字的集号 (特别篇) 自成一段. 多于 [TV_SUBSCRIBE_REMIND_RUNS_SHOWN] 段为 null, 标题改写一共几集 (见 [tvSubscribeAttentionHeading]).
  */
-internal fun tvSubscribeReminderSorts(sorts: List<String>): String? {
+internal fun tvSubscribeReminderSorts(sorts: List<String>, separator: String): String? {
     val runs = mutableListOf<MutableList<String>>()
     for (sort in sorts) {
         val run = runs.lastOrNull()
@@ -71,7 +72,7 @@ internal fun tvSubscribeReminderSorts(sorts: List<String>): String? {
         if (run != null && previous != null && number != null && number - previous == 1f) run += sort else runs += mutableListOf(sort)
     }
     if (runs.size > TV_SUBSCRIBE_REMIND_RUNS_SHOWN) return null
-    return runs.joinToString("、") { run -> if (run.size == 1) run.single() else "${run.first()}–${run.last()}" }
+    return runs.joinToString(separator) { run -> if (run.size == 1) run.single() else "${run.first()}–${run.last()}" }
 }
 
 /** 自动下载已暂停的那一句 (订阅详情最上面一行、订阅页标签栏下面那一行、弹的提示都写它) */
@@ -122,7 +123,7 @@ internal fun rememberTvSubscribePauseRow(pause: DevicePause?): TvSubscribePanelR
 @Composable
 internal fun rememberTvSubscribeAttentionRow(attention: TvSubscribeAttention?): TvSubscribePanelRow.Line? {
     attention ?: return null
-    val heading = tvSubscribeAttentionHeading(attention)
+    val heading = tvSubscribeAttentionHeading(attention, stringResource(Lang.list_separator))
     val text = stringResource(heading.resource, *heading.args.toTypedArray())
     // 操作有几个 (更换资源、更改版本…): 去通知中心挑
     val hint = stringResource(Lang.tv_subscribe_remind_hint)

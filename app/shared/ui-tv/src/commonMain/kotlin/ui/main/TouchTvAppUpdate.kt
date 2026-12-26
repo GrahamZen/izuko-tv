@@ -38,7 +38,7 @@ import me.him188.ani.app.ui.lang.touch_tv_update_none
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 「电视」面板里「新版本」那一条说明底下的「更新电视」: 电视自己下载安装 ([TvRemoteAppUpdate]), 做到哪一步、没成的原因写在按钮上面.
+ * 「电视」面板里「新版本」那一条说明底下的「更新电视上的 Izuko」: 电视自己下载安装 ([TvRemoteAppUpdate]), 做到哪一步、没成的原因写在按钮上面.
  * 别处 (网页控制台、另一台手机) 已经让它在装的, 打开就看得到.
  *
  * @param version 通知说的那一版

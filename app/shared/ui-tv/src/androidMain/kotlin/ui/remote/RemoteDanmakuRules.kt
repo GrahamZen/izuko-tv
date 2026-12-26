@@ -98,7 +98,7 @@ internal val DANMAKU_RULES_SCRIPT = """
     var typed = box.querySelector('input[name=regex]');
     typed = typed ? typed.value : '';
     box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('弹幕屏蔽词') + '</div>' +
-      '<label class="toggle"><input type="checkbox" data-dmr="enable"' + (d.enabled ? ' checked' : '') + '>' + T('启用屏蔽（关闭后下面的规则都不生效）') + '</label>' +
+      '<label class="toggle"><input type="checkbox" data-dmr="enable"' + (d.enabled ? ' checked' : '') + '>' + T('启用弹幕屏蔽（关闭后，下面的规则都不生效）') + '</label>' +
       (d.rules.length ? '<div class="dmr-list">' + d.rules.map(function (x) {
         return '<div class="dmr-item"><label><input type="checkbox" data-dmr="toggle" data-id="' + esc(x.id) + '"' + (x.on ? ' checked' : '') + '>' +
           '<span><code>' + esc(x.regex) + '</code>' + (x.name ? '<small>' + esc(x.name) + '</small>' : '') + '</span></label>' +
@@ -151,7 +151,7 @@ internal val DANMAKU_RULES_STYLE = """
 
 /** 卡片上与服务端回的字 (译文表见 [REMOTE_I18N_TABLE]); 「删除」「添加」这类别处也用的在大表里. */
 internal fun danmakuRulesTexts() = listOf(
-    RemoteText("启用屏蔽（关闭后下面的规则都不生效）", "Enable filtering (when off, none of the rules below apply)", "啟用屏蔽（關閉後下面的規則都不生效）", "啟用遮蔽（關閉後下面的規則都不生效）"),
+    RemoteText("启用弹幕屏蔽（关闭后，下面的规则都不生效）", "Enable danmaku filtering (when off, none of the rules below apply)", "啟用彈幕屏蔽（關閉後，下面的規則都不生效）", "啟用彈幕遮蔽（關閉後，下面的規則都不生效）"),
     RemoteText("暂无屏蔽词", "No filters yet", "暫無屏蔽詞", "暫無遮蔽詞"),
     RemoteText("输入屏蔽词，支持正则表达式", "Word to block (regex supported)", "輸入屏蔽詞，支持正則表達式", "輸入遮蔽詞，支援正規表示式"),
     RemoteText(

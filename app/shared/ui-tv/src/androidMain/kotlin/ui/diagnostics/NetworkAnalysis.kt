@@ -58,7 +58,7 @@ internal object NetworkAnalysis {
         if (poisoned.isNotEmpty()) {
             out += PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("这些域名的系统 DNS 回答像是被污染了（是 2001:: 开头的假地址，或与加密 DNS 的回答对不上而且直连连不上）：{0}", poisoned.joinToString("、")),
+                tr("这些域名的系统 DNS 回答像是被污染了（是 2001:: 开头的假地址，或与加密 DNS 的回答对不上而且直连连不上）：{0}", poisoned.joinToString(tr("、"))),
             )
         }
 
@@ -156,12 +156,12 @@ internal object NetworkAnalysis {
         if (first in down) {
             out += PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("加密直连排在第一的地址 {0} 连不上（{1}）：每次新建连接都要先等它超时才换下一个。能用的地址：{2}。", first.address, failureText(first.probe), up.joinToString("、")),
+                tr("加密直连排在第一的地址 {0} 连不上（{1}）：每次新建连接都要先等它超时才换下一个。能用的地址：{2}。", first.address, failureText(first.probe), up.joinToString(tr("、"))),
             )
         }
         val others = down.filter { it !== first }
         if (others.isNotEmpty()) {
-            out += PerfFinding(PerfFinding.Level.INFO, tr("加密直连有的地址连不上：{0}；能用的：{1}。", others.joinToString("、") { it.address }, up.joinToString("、")))
+            out += PerfFinding(PerfFinding.Level.INFO, tr("加密直连有的地址连不上：{0}；能用的：{1}。", others.joinToString(tr("、")) { it.address }, up.joinToString(tr("、"))))
         }
         checks.filter { it.probe.answered && it.sni != null && it.sni != "encrypted" }.forEach {
             out += PerfFinding(PerfFinding.Level.WARN, tr("加密直连经 {0} 连上了，但没用上加密握手（sni={1}）。", it.address, it.sni))
@@ -190,7 +190,7 @@ internal object NetworkAnalysis {
             imagesUp.isEmpty() -> out += PerfFinding(PerfFinding.Level.INFO, tr("TMDB 图片的各个入口都连不上：背景图与标题 logo 会缺。"))
             imagesDown.isNotEmpty() -> out += PerfFinding(
                 PerfFinding.Level.INFO,
-                tr("TMDB 图片有的入口连不上：{0}；能用的：{1}。", imagesDown.joinToString("、"), imagesUp.joinToString("、")),
+                tr("TMDB 图片有的入口连不上：{0}；能用的：{1}。", imagesDown.joinToString(tr("、")), imagesUp.joinToString(tr("、"))),
             )
         }
     }
@@ -203,7 +203,7 @@ internal object NetworkAnalysis {
         if (stale.isEmpty()) return
         out += PerfFinding(
             PerfFinding.Level.INFO,
-            tr("这些清单没拉到最新的，用的是之前存下的或安装包里自带的：{0}", stale.joinToString("、") { it.file }),
+            tr("这些清单没拉到最新的，用的是之前存下的或安装包里自带的：{0}", stale.joinToString(tr("、")) { it.file }),
         )
     }
 

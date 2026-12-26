@@ -70,6 +70,7 @@ import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_account_logout
+import me.him188.ani.app.ui.lang.settings_media_source_delete_confirm
 import me.him188.ani.app.ui.lang.source_manage_depth_value
 import me.him188.ani.app.ui.lang.source_manage_disabled
 import me.him188.ani.app.ui.lang.source_manage_enable_source
@@ -77,6 +78,7 @@ import me.him188.ani.app.ui.lang.source_manage_local_connected
 import me.him188.ani.app.ui.lang.source_manage_local_edit
 import me.him188.ani.app.ui.lang.source_manage_local_folder
 import me.him188.ani.app.ui.lang.source_manage_local_folder_delete
+import me.him188.ani.app.ui.lang.source_manage_local_folder_delete_button
 import me.him188.ani.app.ui.lang.source_manage_local_folder_delete_confirm
 import me.him188.ani.app.ui.lang.source_manage_local_folders_empty
 import me.him188.ani.app.ui.lang.source_manage_local_grant
@@ -346,6 +348,7 @@ private fun LocalDriveEditDialog(editor: LocalDriveEditor, accountName: String?,
     }
     if (confirmingDelete) SourceManageDeleteDialog(
         text = stringResource(if (local) Lang.source_manage_local_folder_delete_confirm else Lang.webdav_manage_delete_confirm, protocol.name),
+        confirmText = stringResource(if (local) Lang.source_manage_local_folder_delete_button else Lang.settings_media_source_delete_confirm),
         onConfirm = {
             onDismissRequest()
             editor.delete()

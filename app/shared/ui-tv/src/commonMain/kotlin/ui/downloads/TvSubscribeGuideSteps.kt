@@ -83,6 +83,7 @@ import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_media_subtitle_language
 import me.him188.ani.app.ui.lang.settings_storage_cache_location
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_none
@@ -650,9 +651,9 @@ private fun TvGuideReviewStep(data: TvGuideData, actions: TvGuideActions) {
                 val any = stringResource(Lang.tv_subscribe_prefs_any)
                 val kindLabels = rememberTvSubscribeKindLabels()
                 val subtitleLabels = TV_SUBSCRIBE_SUBTITLE_LANGUAGES.associate { (id, label) -> id to stringResource(label) }
-                TvGuidePrefLine(stringResource(Lang.tv_subscribe_prefs_kinds), media.kinds?.joinToString("、") { kindLabels[it].orEmpty() } ?: any)
+                TvGuidePrefLine(stringResource(Lang.tv_subscribe_prefs_kinds), media.kinds?.joinToString(stringResource(Lang.list_separator)) { kindLabels[it].orEmpty() } ?: any)
                 TvGuidePrefLine(stringResource(Lang.tv_subscribe_prefs_min_height), tvGuideHeightText(media))
-                TvGuidePrefLine(stringResource(Lang.settings_media_subtitle_language), media.subtitles?.joinToString("、") { subtitleLabels[it] ?: it } ?: any)
+                TvGuidePrefLine(stringResource(Lang.settings_media_subtitle_language), media.subtitles?.joinToString(stringResource(Lang.list_separator)) { subtitleLabels[it] ?: it } ?: any)
             }
         }
         TvGuideOpens(Lang.tv_subscribe_versions_edit_prefs) { actions.overlay(TvGuideOverlay.PREFS) }
@@ -929,7 +930,7 @@ private fun TvGuideSummaryLine(mark: String, text: String, markColor: Color, mar
 @Composable
 private fun tvGuidePrefsSummary(media: TvSubscribeMediaPrefs): String {
     val kindLabels = rememberTvSubscribeKindLabels()
-    val kinds = media.kinds?.joinToString("、") { kindLabels[it].orEmpty() } ?: stringResource(Lang.tv_subscribe_prefs_any)
+    val kinds = media.kinds?.joinToString(stringResource(Lang.list_separator)) { kindLabels[it].orEmpty() } ?: stringResource(Lang.tv_subscribe_prefs_any)
     return "$kinds · ${tvGuideHeightText(media)}"
 }
 
@@ -938,7 +939,7 @@ private fun tvGuidePrefsSummary(media: TvSubscribeMediaPrefs): String {
 private fun tvGuideBindingSummary(bindings: SubscriptionBindings, subscribe: Boolean, local: Boolean): String {
     val bound = tvGuideBound(bindings, subscribe)
     val listed = tvGuideBindableTypes(bindings, subscribe, local).filter { it in bound }
-    return if (listed.isEmpty()) stringResource(Lang.settings_subscribe_bind_none) else listed.map { stringResource(subscribeBindingLabel(it)) }.joinToString("、")
+    return if (listed.isEmpty()) stringResource(Lang.settings_subscribe_bind_none) else listed.map { stringResource(subscribeBindingLabel(it)) }.joinToString(stringResource(Lang.list_separator))
 }
 
 /**

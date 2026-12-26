@@ -141,9 +141,9 @@ internal fun tvSubscribeNewEpisodesDecision(
     return TvSubscribeNewEpisodesDecision(result, "notice: episodes ${result.episodes.map { it.second }} $kind since ${result.atMillis}")
 }
 
-/** 几集的集号写成一段 (「8」「8、9」): 至多写 [TV_SUBSCRIBE_SORTS_SHOWN] 集, 多的用省略号. 通知标题与卡上那一行都照它 */
-internal fun tvSubscribeSortsText(sorts: List<String>): String {
-    val shown = sorts.take(TV_SUBSCRIBE_SORTS_SHOWN).joinToString("、")
+/** 几集的集号用 [separator] 写成一段 (「8」「8、9」): 至多写 [TV_SUBSCRIBE_SORTS_SHOWN] 集, 多的用省略号. 通知标题与卡上那一行都照它 */
+internal fun tvSubscribeSortsText(sorts: List<String>, separator: String): String {
+    val shown = sorts.take(TV_SUBSCRIBE_SORTS_SHOWN).joinToString(separator)
     return if (sorts.size > TV_SUBSCRIBE_SORTS_SHOWN) "$shown…" else shown
 }
 

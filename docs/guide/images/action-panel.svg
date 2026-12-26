@@ -141,7 +141,7 @@
 
   <circle class="chip" cx="442" cy="218" r="13"/><text class="number" x="442" y="222">2</text>
   <text class="label" x="466" y="223">回到正在播放</text>
-  <text class="detail" x="466" y="247">按确定接着看，点 × 结束播放</text>
+  <text class="detail" x="466" y="247">按确定键继续观看，选中 × 结束播放</text>
   <text class="detail" x="466" y="268">没有在播时，显示「接下来播放」</text>
   <path class="divider" d="M466 289H752"/>
 

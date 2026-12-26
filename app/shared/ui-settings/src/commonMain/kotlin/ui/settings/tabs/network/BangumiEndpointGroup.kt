@@ -24,6 +24,7 @@ import me.him188.ani.app.data.models.preference.BangumiMirrorHosts
 import me.him188.ani.app.data.models.preference.BangumiRouteKind
 import me.him188.ani.app.domain.foundation.BangumiMirrorConsent
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_network_bangumi_custom
 import me.him188.ani.app.ui.lang.settings_network_bangumi_custom_url
 import me.him188.ani.app.ui.lang.settings_network_bangumi_custom_url_description
@@ -156,7 +157,7 @@ internal fun SettingsScope.BangumiEndpointGroup(
             onCheckedChange = { setRoute(BangumiRouteKind.MIRRORS, it) },
             modifier = Modifier.testTag(BangumiEndpointGroupTestTags.route(BangumiRouteKind.MIRRORS)),
             title = { Text(stringResource(Lang.settings_network_bangumi_route_mirrors)) },
-            description = { Text(stringResource(Lang.settings_network_bangumi_route_mirrors_description, mirrors.joinToString("、"))) },
+            description = { Text(stringResource(Lang.settings_network_bangumi_route_mirrors_description, mirrors.joinToString(stringResource(Lang.list_separator)))) },
             enabled = !state.isLoading,
         )
         // 只有第三方镜像要问: 别的线路都直达官方或是用户自己的

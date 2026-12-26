@@ -69,8 +69,8 @@ import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tablet_drive_episode
-import me.him188.ani.app.ui.lang.tablet_drive_episode_separator
 import me.him188.ani.app.ui.lang.tablet_drive_failed
 import me.him188.ani.app.ui.lang.tablet_drive_loading
 import me.him188.ani.app.ui.lang.tablet_drive_pick
@@ -223,7 +223,7 @@ private fun DrivePickContent(
         if (found.isEmpty()) return@launch toaster.toast(getStringOffMain(Lang.tablet_drive_pick_folder_none))
         drive.pickFolder(vm.subjectId, folder)
         picksVersion++
-        val episodes = formatDriveEpisodes(found.map { it.third }.distinct().sorted(), getStringOffMain(Lang.tablet_drive_episode_separator))
+        val episodes = formatDriveEpisodes(found.map { it.third }.distinct().sorted(), getStringOffMain(Lang.list_separator))
         val current = found.firstOrNull { it.third == req.episodeSort }
         val refreshed = refresh()
         val message = if (current != null) {

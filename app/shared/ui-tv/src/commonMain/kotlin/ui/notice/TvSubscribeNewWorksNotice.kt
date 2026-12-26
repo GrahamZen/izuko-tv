@@ -29,6 +29,7 @@ import me.him188.ani.app.ui.downloads.TvSubscribeHeadline
 import me.him188.ani.app.ui.downloads.tvSubscribeHeadlineTextOffMain
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_new_works
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_new_works_body
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_new_works_many
@@ -61,7 +62,7 @@ internal object TvSubscribeNewWorksNotice : TvNoticeKind {
     }
 
     /** 这几部的名字 (「、」连) */
-    override suspend fun summary(notice: Notice): String? = tvSubscribeNewWorksShown(notice).joinToString("、") { it.second }.ifEmpty { null }
+    override suspend fun summary(notice: Notice): String? = tvSubscribeNewWorksShown(notice).joinToString(getStringOffMain(Lang.list_separator)) { it.second }.ifEmpty { null }
 
     /** 最晚发现的那一部的封面 (刚公布的常常还没有图: 照条目编号取) */
     override suspend fun cover(notice: Notice): TvNoticeCover? {

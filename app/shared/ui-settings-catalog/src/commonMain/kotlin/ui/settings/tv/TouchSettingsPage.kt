@@ -195,7 +195,7 @@ internal fun rememberTvText(text: TvText): String = when (text) {
         pluralStringResource(text.res, text.quantity, *args.toTypedArray())
     }
 
-    is TvText.Join -> text.parts.map { rememberTvText(it) }.joinToString(text.separator)
+    is TvText.Join -> text.parts.map { rememberTvText(it) }.joinToString(rememberTvText(text.separator))
 }
 
 /** 设置页上次停在哪一类 (进程内记着, 再进设置页落回去). */

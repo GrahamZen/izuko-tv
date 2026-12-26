@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.foundation.getStringOffMain
@@ -425,6 +426,7 @@ private val TV_SOURCE_STRING_RESOURCES: List<StringResource> = listOf(
     Lang.tv_source_full_search_paused,
     Lang.tv_source_resume_source,
     Lang.tv_source_paused_hint,
+    Lang.list_separator,
 )
 
 /** 面板的全部文案 (见 [TvSourceStrings]). */
@@ -557,6 +559,7 @@ fun rememberTvSourceStrings(): TvSourceStrings {
             fullSearchPaused = next(),
             resumeSource = next(),
             pausedHint = next(),
+            listSeparator = next(),
             details = details,
             timeZone = TimeZone.currentSystemDefault(),
         )

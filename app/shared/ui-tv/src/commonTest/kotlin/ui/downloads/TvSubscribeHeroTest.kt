@@ -1008,9 +1008,10 @@ class TvSubscribeHeroDialogsTest {
 
     @Test
     fun `episodes in a drive version are written as runs`() {
-        assertEquals("1–14", tvEpisodeRuns((14 downTo 1).map { EpisodeSort(it) }))
-        assertEquals("15–17、19", tvEpisodeRuns(listOf(15, 16, 17, 19, 15).map { EpisodeSort(it) }))
-        assertEquals("", tvEpisodeRuns(emptyList()))
+        assertEquals("1–14", tvEpisodeRuns((14 downTo 1).map { EpisodeSort(it) }, "、"))
+        assertEquals("15–17、19", tvEpisodeRuns(listOf(15, 16, 17, 19, 15).map { EpisodeSort(it) }, "、"))
+        assertEquals("15–17, 19", tvEpisodeRuns(listOf(15, 16, 17, 19, 15).map { EpisodeSort(it) }, ", "))
+        assertEquals("", tvEpisodeRuns(emptyList(), "、"))
     }
 
     @Test

@@ -21,7 +21,10 @@ import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import me.him188.ani.app.ui.download.rejectionText
 import me.him188.ani.app.ui.lang.cache_details_torrent_state_downloading_metadata
+import me.him188.ani.app.tools.WeekTexts
+import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_subscribe_hold_bt_service
 import me.him188.ani.app.ui.lang.tv_subscribe_hold_drive_login
 import me.him188.ani.app.ui.lang.tv_subscribe_hold_drive_space
@@ -163,6 +166,8 @@ internal class TvSubscribeCardTexts(
     val episode: String = "%1\$s",
     val awaitingInfo: String = "",
     val waiting: String,
+    /** 几集的集号之间的分隔 (「、」「, 」) */
+    val listSeparator: String,
     val noVersion: String,
     /** 没有能查的集时写为什么 (见 [tvSubscribeUnlistedText]) */
     val unlisted: Map<MissReason, String> = emptyMap(),
@@ -181,6 +186,8 @@ internal class TvSubscribeCardTexts(
     val outsidePreference: String = "",
     /** 判下不成的那一份还在接着下时那一行 (见 [TvSubscribeCardLine.Attention.stalled]) */
     val stalled: String = "",
+    /** 日子怎么写 (「今天」「周三」「下周三」) */
+    val week: WeekTexts = WeekTexts.SimplifiedChinese,
 )
 
 /**
@@ -212,7 +219,7 @@ internal fun tvSubscribeCardLineText(
         else -> tvFill(texts.downloadingPlain, line.sort)
     } to false
 
-    is TvSubscribeCardLine.Waiting -> tvFill(texts.waiting, tvSubscribeSortsText(line.sorts)) to false
+    is TvSubscribeCardLine.Waiting -> tvFill(texts.waiting, tvSubscribeSortsText(line.sorts, texts.listSeparator)) to false
     is TvSubscribeCardLine.Airing -> {
         val next = line.next?.let { dayLabel(it.date(timeZone)) }
         when {
@@ -257,6 +264,7 @@ internal fun rememberTvSubscribeCardTexts(): TvSubscribeCardTexts {
         episode = stringResource(Lang.tv_subscribe_episode, s1),
         awaitingInfo = stringResource(Lang.cache_details_torrent_state_downloading_metadata),
         waiting = stringResource(Lang.tv_subscribe_card_waiting, s1),
+        listSeparator = stringResource(Lang.list_separator),
         noVersion = stringResource(Lang.tv_subscribe_version_miss),
         unlisted = rememberTvSubscribeUnlistedTexts(),
         picking = rememberTvSubscribePickingTexts(),
@@ -271,8 +279,9 @@ internal fun rememberTvSubscribeCardTexts(): TvSubscribeCardTexts {
         newWorksFound = tvCountText(Res.plurals.tv_subscribe_new_works_card_found, d1),
         outsidePreference = stringResource(Lang.tv_subscribe_pending_outside_preference),
         stalled = stringResource(Lang.tv_subscribe_pending_download_stalled),
+        week = rememberWeekTexts(),
     )
-    return remember(texts.airingNext, texts.premiere, texts.finishedDownloaded, pending) { texts }
+    return remember(texts.airingNext, texts.premiere, texts.finishedDownloaded, texts.week, pending) { texts }
 }
 
 /** 每集阶段、资源类别的文案 (原生视图的数据在组合里一次算好, 这里先把字取齐). */
@@ -347,6 +356,7 @@ internal fun rememberTvSubscribeHeroTexts(): TvSubscribeHeroTexts {
         anyHeight = stringResource(Lang.tv_subscribe_pref_any_height),
         customHeight = stringResource(Lang.tv_subscribe_pref_height_custom),
         anyKind = stringResource(Lang.tv_subscribe_pref_any_kind),
+        listSeparator = stringResource(Lang.list_separator),
         heightAtLeast = stringResource(Lang.tv_subscribe_pref_height, s1),
         include = stringResource(Lang.tv_subscribe_pref_include, s1),
         exclude = stringResource(Lang.tv_subscribe_pref_exclude, s1),

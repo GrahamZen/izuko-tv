@@ -12,6 +12,8 @@ package me.him188.ani.app.ui.settings.tv
 import androidx.compose.runtime.Immutable
 import me.him188.ani.app.ui.foundation.getPluralStringOffMain
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.StringResource
 
@@ -29,13 +31,18 @@ sealed interface TvText {
 
     data class Plain(val text: String) : TvText
 
-    /** 几段字接起来, 中间夹 [separator] (如反馈详情: 状态行与一条条回复). */
-    data class Join(val parts: List<TvText>, val separator: String = "") : TvText
+    /** 几段字接起来, 中间夹 [separator] (如反馈详情: 状态行与一条条回复). 并列的几项用 [tvListText]. */
+    data class Join(val parts: List<TvText>, val separator: TvText) : TvText {
+        constructor(parts: List<TvText>, separator: String) : this(parts, Plain(separator))
+    }
 }
 
 fun tvText(res: StringResource, vararg args: Any): TvText = TvText.Res(res, args.toList())
 
 fun tvText(text: String): TvText = TvText.Plain(text)
+
+/** 并列的几项: 中间照界面语言写「、」或「, 」. */
+fun tvListText(parts: List<TvText>): TvText = TvText.Join(parts, tvText(Lang.list_separator))
 
 fun tvPluralText(res: PluralStringResource, quantity: Int, vararg args: Any): TvText = TvText.Plural(res, quantity, args.toList())
 
@@ -72,7 +79,7 @@ class TvTextResolver(
             }
         }
 
-        is TvText.Join -> text.parts.joinToString(text.separator) { resolve(it) }
+        is TvText.Join -> text.parts.joinToString(resolve(text.separator)) { resolve(it) }
     }
 }
 
@@ -89,7 +96,7 @@ suspend fun resolveTvText(text: TvText): String = when (text) {
         text.args.map { arg -> if (arg is TvText) resolveTvText(arg) else arg.toString() },
     )
 
-    is TvText.Join -> text.parts.map { resolveTvText(it) }.joinToString(text.separator)
+    is TvText.Join -> text.parts.map { resolveTvText(it) }.joinToString(resolveTvText(text.separator))
 }
 
 /** 按位置 (`%1$s` / `%2$d`) 或顺序 (`%s` / `%d`) 填参数, `%%` 是百分号; 同 Compose 资源的格式. */

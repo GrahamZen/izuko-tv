@@ -38,6 +38,7 @@ import me.him188.ani.app.domain.feedback.FeedbackTickets
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_notice_refresh
 import me.him188.ani.app.ui.lang.tv_notice_refresh_busy
 import me.him188.ani.app.ui.lang.tv_notice_refresh_failed
@@ -199,7 +200,7 @@ internal fun rememberTvNoticeRefreshUi(): TvNoticeRefreshUi {
     val status: String? = when {
         state.busy -> stringResource(Lang.tv_notice_refresh_busy)
         lastAt == null -> null
-        cooling && failedLabels.isNotEmpty() -> stringResource(Lang.tv_notice_refresh_failed, failedLabels.joinToString("、"))
+        cooling && failedLabels.isNotEmpty() -> stringResource(Lang.tv_notice_refresh_failed, failedLabels.joinToString(stringResource(Lang.list_separator)))
         cooling && (state.newCount ?: 0) > 0 -> stringResource(Lang.tv_notice_refresh_new, state.newCount ?: 0)
         cooling -> stringResource(Lang.tv_notice_refresh_none)
         else -> stringResource(Lang.tv_notice_refresh_last, noticeTimeText(lastAt, now))

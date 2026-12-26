@@ -33,7 +33,7 @@ import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.data.models.subject.ContinueWatchingStatus
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.models.subject.preferredDisplayName
-import me.him188.ani.app.tools.WeekFormatter
+import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.foundation.tv.FillTvTmdbTextsFromCache
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvGridPageExtension
 import me.him188.ani.app.ui.foundation.tv.nativeview.withNsfw
@@ -330,7 +330,7 @@ private fun tvCollectionNativeStatus(
         caughtUp -> {
             val watchedStatus = status as? ContinueWatchingStatus.Watched
             val updatesOn = watchedStatus?.nextEpisodeAirDate?.toLocalDateOrNull()?.let { date ->
-                stringResource(Lang.subject_progress_updates_on, WeekFormatter.System.format(date))
+                stringResource(Lang.subject_progress_updates_on, rememberWeekTexts().format(date))
             }
             val caught = if (watchedStatus != null) {
                 stringResource(Lang.exploration_tv_watched_latest)

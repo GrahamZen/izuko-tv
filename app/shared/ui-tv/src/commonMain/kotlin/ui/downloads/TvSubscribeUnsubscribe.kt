@@ -35,6 +35,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeLanding
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.touch_subscribe_list_unsubscribe_body
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv_some
@@ -61,7 +62,6 @@ import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_stops
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title_many
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_work
-import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_works_separator
 import me.him188.ani.app.ui.subscription.touch.rememberSubscriptionsDownloadingOnTv
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import org.jetbrains.compose.resources.StringResource
@@ -326,7 +326,7 @@ private fun TvUnsubscribeConfirmWindow(
     val stopping = plan.subjects.sumOf { id -> tvUnsubscribeStoppingOf(status?.subjects?.get(id)) }
     // 订阅弹窗里一次去掉了几部的勾: 先一行写是哪几部
     val work = stringResource(Lang.tv_subscribe_unsubscribe_work, "%1\$s")
-    val separator = stringResource(Lang.tv_subscribe_unsubscribe_works_separator)
+    val separator = stringResource(Lang.list_separator)
     val works = request.titles.takeIf { request.batch.size > 1 }?.joinToString(separator) { tvFill(work, it) }
     val messages = listOfNotNull(works) + tvUnsubscribeMessages(
         stopping, severalProfiles,

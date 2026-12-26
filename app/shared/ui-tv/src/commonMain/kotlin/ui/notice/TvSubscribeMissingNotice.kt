@@ -27,6 +27,7 @@ import me.him188.ani.app.ui.downloads.tvSubscribeMissTextsOffMain
 import me.him188.ani.app.ui.downloads.tvSubscribeUnlistedNoticeText
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_missing
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_missing_body
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_missing_body_unlisted
@@ -84,7 +85,7 @@ internal object TvSubscribeMissingNotice : TvNoticeKind {
     }
 
     /** 这几部的名字 (「、」连, 放不下的列表里截掉) */
-    override suspend fun summary(notice: Notice): String? = items().joinToString("、") { it.title }.ifEmpty { null }
+    override suspend fun summary(notice: Notice): String? = items().joinToString(getStringOffMain(Lang.list_separator)) { it.title }.ifEmpty { null }
 
     override suspend fun detail(notice: Notice): TvNoticeDetail? {
         val items = items()

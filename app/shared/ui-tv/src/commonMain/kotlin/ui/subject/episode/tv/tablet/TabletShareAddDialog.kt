@@ -62,7 +62,7 @@ import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.tablet_drive_episode_separator
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tablet_drive_failed
 import me.him188.ani.app.ui.lang.tablet_drive_loading
 import me.him188.ani.app.ui.lang.tablet_drive_login_first
@@ -168,7 +168,7 @@ internal fun TabletShareAddDialog(vm: EpisodeViewModel, page: EpisodePageState, 
         } ?: run {
             message = getStringOffMain(
                 Lang.tablet_drive_share_no_links,
-                shareDrives.joinToString(getStringOffMain(Lang.tablet_drive_episode_separator)) { it.displayName() },
+                shareDrives.joinToString(getStringOffMain(Lang.list_separator)) { it.displayName() },
             )
             return@launch
         }
@@ -419,7 +419,7 @@ private suspend fun inspect(
         logger.warn(e) { "Failed to open $driveId share ${link.shareId}" }
         return ShareOutcome(driveId, link, getStringOffMain(Lang.tablet_drive_share_failed, e.message ?: e::class.simpleName.orEmpty()))
     }
-    val separator = getStringOffMain(Lang.tablet_drive_episode_separator)
+    val separator = getStringOffMain(Lang.list_separator)
     val message = when {
         inspection.files.isEmpty() -> getStringOffMain(Lang.tablet_drive_share_no_videos, driveName)
         inspection.episodes.isEmpty() -> getStringOffMain(Lang.tablet_drive_share_no_episodes, episode)

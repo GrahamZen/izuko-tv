@@ -223,6 +223,17 @@ class TvProgressEntryTest {
     }
 
     @Test
+    fun `a day at the start of the line is capitalized`() {
+        val english = strings.copy(updatesDay = "Next %1\$s", next = "%1\$s · Ep %2\$s", premiere = "Premieres %1\$s")
+        fun subtitle(info: SubjectCollectionInfo, day: String) = entry(info).cardSubtitle(english, now, timeZone) { day }
+
+        assertEquals("Today · Ep 8", subtitle(weekly(1, LocalDate(2026, 8, 31), 12, watched = 7), "today"))
+        assertEquals("Tomorrow · Ep 6", subtitle(weekly(22, LocalDate(2026, 9, 15), 12, watched = 5), "tomorrow"))
+        assertEquals("Next tomorrow", subtitle(weekly(20, LocalDate(2026, 8, 25), 12, watched = 5), "tomorrow"))
+        assertEquals("Premieres Thu 10/29", subtitle(weekly(24, LocalDate(2026, 10, 29), 12, watched = 0), "Thu 10/29"))
+    }
+
+    @Test
     fun `continue watching card lines`() {
         fun line(info: SubjectCollectionInfo) = tvProgressCardLine(info, strings, now, timeZone, dayLabel)
 

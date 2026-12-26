@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_source_empty_sources
 import me.him188.ani.app.ui.lang.tv_source_full_search_paused
 import me.him188.ani.app.ui.lang.tv_source_reason_episode_unknown
@@ -52,11 +53,11 @@ internal fun WebSourceNotes(source: WebSource, onResume: () -> Unit, onOpenSourc
             if (inexact.fuzzyTitle) stringResource(Lang.tv_source_reason_fuzzy_title) else null,
             if (inexact.episodeUnknown) stringResource(Lang.tv_source_reason_episode_unknown) else null,
         )
-        if (reasons.isNotEmpty()) Note(reasons.joinToString("、"))
+        if (reasons.isNotEmpty()) Note(reasons.joinToString(stringResource(Lang.list_separator)))
     }
     if (source.excludedReasons.isNotEmpty()) {
         val strings = rememberBtLabelStrings()
-        Note(source.excludedReasons.joinToString("、") { strings.exclusion(BtRowExclusion.Reason(it)) }, color = MaterialTheme.colorScheme.error)
+        Note(source.excludedReasons.joinToString(stringResource(Lang.list_separator)) { strings.exclusion(BtRowExclusion.Reason(it)) }, color = MaterialTheme.colorScheme.error)
     }
     if (source.hiddenCount > 0 && onOpenSource != null) {
         Note(stringResource(Lang.tv_source_show_others, source.hiddenCount), color = MaterialTheme.colorScheme.primary, onClick = onOpenSource)
@@ -68,7 +69,7 @@ internal fun WebSourceNotes(source: WebSource, onResume: () -> Unit, onOpenSourc
 internal fun EmptyWebSourcesNote(sources: List<AutoMatchExtras.EmptySource>, modifier: Modifier = Modifier) {
     if (sources.isEmpty()) return
     Text(
-        stringResource(Lang.tv_source_empty_sources, sources.size) + ": " + sources.joinToString("、") { it.name },
+        stringResource(Lang.tv_source_empty_sources, sources.size) + ": " + sources.joinToString(stringResource(Lang.list_separator)) { it.name },
         modifier.padding(vertical = 8.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,

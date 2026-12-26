@@ -17,6 +17,9 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.downloads.TvSubscribeAttention
 import me.him188.ani.app.ui.downloads.tvAttentionLineText
 import me.him188.ani.app.ui.downloads.tvSubscribeAttentionHeading
+import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 
 /*
  * 订阅交给通知的几种 (产品设计「通知」) 共用的: 那句话用哪一条、消息说的事办了没有、作品名.
@@ -26,7 +29,8 @@ import me.him188.ani.app.ui.downloads.tvSubscribeAttentionHeading
  * 订阅「出了问题」那一条的标题: 照最早那一集的原因一句, 接同一种写法的那几集的集号 ([tvSubscribeAttentionHeading]: 「当前版本尚未更新第 N 集」
  * 「下载失败 · 第 N 集」「下载停滞 · 第 N 集」, 连号并成「第 01–24 集」, 多于三段写「下载失败 · 12 集」); 不写作品名 (作品名是摘要, 见 [TvNoticeKind.summary]).
  */
-internal suspend fun tvSubscribeAttentionTitle(attention: TvSubscribeAttention): String = tvAttentionLineText(tvSubscribeAttentionHeading(attention))
+internal suspend fun tvSubscribeAttentionTitle(attention: TvSubscribeAttention): String =
+    tvAttentionLineText(tvSubscribeAttentionHeading(attention, getStringOffMain(Lang.list_separator)))
 
 /**
  * 自动下载暂停那一条在控制台上的去处: 空间不够去「缓存」(删下载), 数据源都连不上去「数据源」; 盘没接上、BT 服务连不上手机上处理不了

@@ -34,7 +34,7 @@ fun formatDateTime(
     showTime: Boolean = true,
 ): String {
     val formatter by rememberUpdatedState(LocalTimeFormatter.current)
-    return remember(timestamp, showTime) {
+    return remember(formatter, timestamp, showTime) {
         if (timestamp == 0L) ""
         else formatter.format(timestamp, showTime)
     }
@@ -46,7 +46,7 @@ fun formatDateTime(
     showTime: Boolean = true,
 ): String {
     val formatter by rememberUpdatedState(LocalTimeFormatter.current)
-    return remember(dateTime, showTime) {
+    return remember(formatter, dateTime, showTime) {
         val instant = dateTime.toInstant(TimeZone.currentSystemDefault())
         if (instant.toEpochMilliseconds() == 0L) ""
         else formatter.format(instant, showTime)

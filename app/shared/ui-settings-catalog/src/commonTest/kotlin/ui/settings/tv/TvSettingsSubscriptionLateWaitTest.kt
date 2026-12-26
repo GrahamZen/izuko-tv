@@ -32,9 +32,15 @@ class TvSettingsSubscriptionLateWaitTest {
     @AfterTest
     fun stopKoinAfterTest() = stopKoin()
 
-    /** 文案解析成 key; 分单复数的写成「key:数量」, 行尾那一句写成「key(参数)」 */
+    /** 文案解析成 key; 分单复数的写成「key:数量」, 行尾那一句写成「key(参数)」, 并列的分隔照英文 */
     private val resolver
-        get() = TvTextResolver(plural = { res, quantity -> "${res.key}:$quantity" }) { if (it.key == SUMMARY_USUAL || it.key == SUMMARY_AIRED) "${it.key}(%1\$s)" else it.key }
+        get() = TvTextResolver(plural = { res, quantity -> "${res.key}:$quantity" }) {
+            when (it.key) {
+                SUMMARY_USUAL, SUMMARY_AIRED -> "${it.key}(%1\$s)"
+                "list_separator" -> ", "
+                else -> it.key
+            }
+        }
 
     private fun rows(waits: LateWaits, style: SubscribeStyle = SubscribeStyle.TRACKED, path: List<String> = emptyList()) = buildTvSettingsPage(
         TvSettingsCatalogEntries,
@@ -49,9 +55,9 @@ class TvSettingsSubscriptionLateWaitTest {
 
     @Test
     fun `the row says where the wait starts and each category with whole days written as days`() {
-        assertEquals("$SUMMARY_USUAL($BT $DAYS:1、$DRIVE $DAYS:1、$WEB $HOURS:6)", row(LateWaits()).value)
+        assertEquals("$SUMMARY_USUAL($BT $DAYS:1, $DRIVE $DAYS:1, $WEB $HOURS:6)", row(LateWaits()).value)
         assertEquals(
-            "$SUMMARY_AIRED($BT $DAYS:3、$DRIVE $HOURS:12、$WEB $DAYS:7)",
+            "$SUMMARY_AIRED($BT $DAYS:3, $DRIVE $HOURS:12, $WEB $DAYS:7)",
             row(LateWaits(bt = 72, drive = 12, web = 168, from = LateWaitFrom.AIRED)).value,
         )
     }

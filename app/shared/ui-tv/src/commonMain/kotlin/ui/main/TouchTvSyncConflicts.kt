@@ -27,13 +27,13 @@ internal sealed interface TvSyncValueText {
     data class Plain(val text: String) : TvSyncValueText
 }
 
-/** 这台与电视各是什么; 有一边写不出来, 或写出来一样 (不一样的是另外的字段) 时为 null */
-internal fun tvSyncConflictValues(conflict: TvSyncConflict): Pair<TvSyncValueText, TvSyncValueText>? {
+/** 这台与电视各是什么 (几个词之间夹 [separator]); 有一边写不出来, 或写出来一样 (不一样的是另外的字段) 时为 null */
+internal fun tvSyncConflictValues(conflict: TvSyncConflict, separator: String): Pair<TvSyncValueText, TvSyncValueText>? {
     val texts = if (conflict.key == "order") {
         orderPreview(conflict)
     } else {
-        val here = valueOf(conflict.key, conflict.phone) ?: return null
-        here to (valueOf(conflict.key, conflict.tv) ?: return null)
+        val here = valueOf(conflict.key, conflict.phone, separator) ?: return null
+        here to (valueOf(conflict.key, conflict.tv, separator) ?: return null)
     }
     return texts?.takeIf { it.first != it.second }
 }
@@ -44,12 +44,12 @@ internal fun tvSyncConflictDetail(conflict: TvSyncConflict): String = nameOf(con
 private fun nameOf(key: String, names: Map<String, String>): String =
     names[key] ?: key.substringAfter(':').let { rest -> rest.substringAfterLast('|').ifBlank { rest.substringBeforeLast('|').substringAfterLast('|') } }
 
-private fun valueOf(key: String, value: JsonElement): TvSyncValueText? {
+private fun valueOf(key: String, value: JsonElement, separator: String): TvSyncValueText? {
     val fields = value as? JsonObject ?: return null
     return when (val field = fields[MAIN_FIELDS[key]] ?: fields.values.singleOrNull()) {
         null -> null
         is JsonNull -> TvSyncValueText.Plain("")
-        is JsonArray -> field.map { (it as? JsonPrimitive)?.contentOrNull ?: return null }.takeIf { key in FREE_TEXTS }?.let { TvSyncValueText.Plain(it.joinToString("、")) }
+        is JsonArray -> field.map { (it as? JsonPrimitive)?.contentOrNull ?: return null }.takeIf { key in FREE_TEXTS }?.let { TvSyncValueText.Plain(it.joinToString(separator)) }
         is JsonPrimitive -> when {
             // 存的是「显示没有字幕的」, 设置里的名字是「隐藏无字幕资源」
             field.booleanOrNull != null -> TvSyncValueText.Switch((field.booleanOrNull == true) != (key == "withoutSubtitle"))

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import me.him188.ani.app.domain.media.cache.engine.TorrentFilesState
 import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_source_detail_pick
 import me.him188.ani.app.ui.lang.tv_subscribe_version_change_file
 import me.him188.ani.app.ui.lang.tv_subscribe_version_episodes
@@ -81,7 +82,7 @@ internal fun TvSubscribeVersionDetailsDialog(
         !read -> stringResource(Lang.tv_subscribe_version_episodes_loading)
         episodes == null -> stringResource(Lang.tv_subscribe_version_episodes_failed)
         episodes!!.isEmpty() -> stringResource(Lang.tv_subscribe_version_episodes_none)
-        else -> stringResource(Lang.tv_subscribe_version_episodes, tvEpisodeRuns(episodes!!), episodes!!.size)
+        else -> stringResource(Lang.tv_subscribe_version_episodes, tvEpisodeRuns(episodes!!, stringResource(Lang.list_separator)), episodes!!.size)
     }
     val media = version.item
     // 种子里的文件: 开着时才取, 换一条资源重取, 关掉就停. 只按这条资源 (它的编号) 认: 版本列表刷新后同一个版本换了代表的资源 (同组的修正版) 也重取;
@@ -131,8 +132,8 @@ internal fun TvSubscribeVersion.identity(): String {
 /** [versions] 里 [shown] (见 [identity]) 那个版本的下标; 列表里已经没有它为 -1 */
 internal fun tvSubscribeVersionIndex(versions: List<TvSubscribeVersion>, shown: String): Int = versions.indexOfFirst { it.identity() == shown }
 
-/** 一串集数写成「1–14、16」: 连续的普通集并成一段, 特别篇 (没有序号的) 照原样接在后面. */
-internal fun tvEpisodeRuns(sorts: List<EpisodeSort>): String {
+/** 一串集数用 [separator] 连成「1–14、16」: 连续的普通集并成一段, 特别篇 (没有序号的) 照原样接在后面. */
+internal fun tvEpisodeRuns(sorts: List<EpisodeSort>, separator: String): String {
     val runs = mutableListOf<ClosedFloatingPointRange<Float>>()
     for (number in sorts.mapNotNull { it.number }.distinct().sorted()) {
         val last = runs.lastOrNull()
@@ -140,5 +141,5 @@ internal fun tvEpisodeRuns(sorts: List<EpisodeSort>): String {
     }
     val text = { n: Float -> if (n % 1f == 0f) n.toInt().toString() else n.toString() }
     val numbered = runs.map { if (it.start == it.endInclusive) text(it.start) else "${text(it.start)}–${text(it.endInclusive)}" }
-    return (numbered + sorts.filter { it.number == null }.map { it.toString() }).joinToString("、")
+    return (numbered + sorts.filter { it.number == null }.map { it.toString() }).joinToString(separator)
 }

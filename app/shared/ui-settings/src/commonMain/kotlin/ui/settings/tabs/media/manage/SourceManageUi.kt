@@ -217,7 +217,12 @@ internal fun SourceManageCard(
 
 /** 删之前问一句 */
 @Composable
-internal fun SourceManageDeleteDialog(text: String, onConfirm: () -> Unit, onDismissRequest: () -> Unit) {
+internal fun SourceManageDeleteDialog(
+    text: String,
+    onConfirm: () -> Unit,
+    onDismissRequest: () -> Unit,
+    confirmText: String = stringResource(Lang.settings_media_source_delete_confirm),
+) {
     AniAlertDialog(
         onDismissRequest = onDismissRequest,
         text = { Text(text) },
@@ -227,7 +232,7 @@ internal fun SourceManageDeleteDialog(text: String, onConfirm: () -> Unit, onDis
                     onDismissRequest()
                     onConfirm()
                 },
-            ) { Text(stringResource(Lang.settings_media_source_delete_confirm), color = MaterialTheme.colorScheme.error) }
+            ) { Text(confirmText, color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { AniTextButton(onClick = onDismissRequest) { Text(stringResource(Lang.settings_media_source_cancel)) } },
     )

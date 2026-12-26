@@ -81,6 +81,7 @@ import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_about_qq_group
 import me.him188.ani.app.ui.lang.settings_help_telegram
+import me.him188.ani.app.ui.lang.text_with_detail
 import me.him188.ani.app.ui.lang.tv_chat_group_qq_details
 import me.him188.ani.app.ui.lang.tv_settings_update_whats_new
 import me.him188.ani.app.ui.lang.tv_whats_new_close
@@ -483,7 +484,7 @@ private fun MinorSection(release: ReleaseHighlights) {
                 Text("·", style = detailStyle(), color = secondaryColor())
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    item.detail?.let { "${item.title}：$it" } ?: item.title,
+                    item.detail?.let { stringResource(Lang.text_with_detail, item.title, it) } ?: item.title,
                     style = detailStyle(),
                     color = secondaryColor(),
                 )
