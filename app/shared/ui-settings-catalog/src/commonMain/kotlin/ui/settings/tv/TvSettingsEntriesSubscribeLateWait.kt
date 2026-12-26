@@ -28,6 +28,8 @@ import me.him188.ani.app.ui.lang.settings_subscribe_late_action_notify_descripti
 import me.him188.ani.app.ui.lang.settings_subscribe_late_action_replace
 import me.him188.ani.app.ui.lang.settings_subscribe_late_action_replace_description
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait
+import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_after_aired
+import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_after_usual
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_days
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_description
 import me.him188.ani.app.ui.lang.settings_subscribe_late_wait_from
@@ -91,19 +93,26 @@ fun subscribeLateWaitSummaryFormat(from: LateWaitFrom): StringResource = when (f
     LateWaitFrom.AIRED -> Lang.settings_subscribe_late_wait_summary_aired
 }
 
-/** 「断更等待时间」那一行行尾写的: 「平时更新时间后 BT 1 天、网盘 1 天、在线 6 小时」 */
-internal fun subscribeLateWaitSummary(waits: LateWaits): TvText =
-    tvText(
-        subscribeLateWaitSummaryFormat(waits.startsFrom),
-        tvListText(
-            subscribeLateWaitCategories.map { category ->
-                TvText.Join(listOf(tvText(subscribeLateWaitCategoryLabel(category)), subscribeLateWaitHoursText(waits.of(category))), " ")
-            },
-        ),
-    )
+/** 「断更等待时间」那一行行尾写的: 从哪算起 (「平时更新时间后」「播出后」). 三类各等多久在说明里 ([subscribeLateWaitDetails]), 行尾放不下 */
+private fun subscribeLateWaitStartText(from: LateWaitFrom): TvText = tvText(
+    when (from) {
+        LateWaitFrom.USUAL -> Lang.settings_subscribe_late_wait_after_usual
+        LateWaitFrom.AIRED -> Lang.settings_subscribe_late_wait_after_aired
+    },
+)
+
+/** 「断更等待时间」的说明: 到了时间会怎样, 下面 BT、网盘、在线各等多久, 一类一行 */
+private fun subscribeLateWaitDetails(waits: LateWaits?): TvText {
+    val description = tvText(Lang.settings_subscribe_late_wait_description)
+    if (waits == null) return description
+    val categories = subscribeLateWaitCategories.map { category ->
+        TvText.Join(listOf(tvText(subscribeLateWaitCategoryLabel(category)), subscribeLateWaitHoursText(waits.of(category))), " ")
+    }
+    return TvText.Join(listOf(description) + categories, "\n")
+}
 
 /**
- * 「断更等待时间」: 行尾写从哪算起、三类各等多久 ([subscribeLateWaitSummary]), 点进去计时起点一行、BT、网盘、在线各一行单选 (行尾写选着的那档).
+ * 「断更等待时间」: 行尾写从哪算起, 说明里写三类各等多久 ([subscribeLateWaitDetails]), 点进去计时起点一行、BT、网盘、在线各一行单选 (行尾写选着的那档).
  * 改了当场存; 「播出提醒」时不列.
  */
 internal fun TvSettingsItemsBuilder.subscribeLateWaitItem() {
@@ -112,9 +121,9 @@ internal fun TvSettingsItemsBuilder.subscribeLateWaitItem() {
         listOf(TvSettingsEdit.Run { GlobalKoin.get<SubscriptionCommands>().updateSettings { it.copy(lateWait = transform(it.lateWait)) } })
     group(
         Lang.settings_subscribe_late_wait,
-        details = { tvText(Lang.settings_subscribe_late_wait_description) },
+        details = { values -> subscribeLateWaitDetails(values[key]) },
         visible = { values -> values.has(key) && subscriptionsAdvanced(values) },
-        value = { values -> values[key]?.let(::subscribeLateWaitSummary) },
+        value = { values -> values[key]?.let { subscribeLateWaitStartText(it.startsFrom) } },
     ) {
         choiceOf(
             listOf(key), Lang.settings_subscribe_late_wait_from,

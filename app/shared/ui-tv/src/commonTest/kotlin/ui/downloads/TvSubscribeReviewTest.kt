@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
  * (存过的留在弹窗里、换得回去、再存就是改它), 改了没存的留着, 「版本」一行是自动还是指定、下面写用的那一路, 一打开选哪一档, 「下载」一行下面那句.
  */
 class TvSubscribeReviewTest {
-    private fun work(id: Int, versions: TvSubscribeReviewVersions? = null) = TvSubscribeReviewWork(id, versions)
+    private fun work(id: Int) = TvSubscribeReviewWork(id)
 
     private val airing = TvSubscribeOptions(finished = false, hasAired = true)
     private val finished = TvSubscribeOptions(finished = true, hasAired = true)
@@ -157,6 +157,7 @@ class TvSubscribeReviewTest {
 
     private class FakeSource(works: List<TvSubscribeReviewWork>) : TvSubscribeReviewSource {
         override val downloaded = MutableStateFlow(emptyMap<Int, Int>())
+        override val versions = MutableStateFlow(emptyMap<Int, TvSubscribeReviewVersions>())
         val present = MutableStateFlow<List<TvSubscribeReviewWork>?>(works)
         val saved = mutableListOf<Triple<Int, VersionChoice?, DownloadChoice?>>()
 
@@ -267,6 +268,27 @@ class TvSubscribeReviewTest {
         state.save(this, source) {}
         testScheduler.advanceUntilIdle()
         assertEquals(1, source.saved.count { it.first == 1 })
+    }
+
+    @Test
+    fun `a saved work shows the version picked after it left the review queue`() = runTest {
+        val source = FakeSource(listOf(work(1), work(2)))
+        val state = TvSubscribeReviewState(listOf(1, 2), start = 1)
+        state.details[1] = details("A", versions = TvSubscribeReviewVersions(VersionMode.AUTO, auto = giri))
+        state.details[2] = details("B")
+        backgroundScope.launch { state.followVersions(source) }
+        // 存好后重读时自动还没重挑完, 读到的还是原来那一路
+        source.reread = { state.details.getValue(it) }
+        state.chooseDownload(true)
+        state.save(this, source) {}
+        testScheduler.advanceUntilIdle()
+        state.onWorks(source.present.value!!)
+        source.versions.value = mapOf(1 to TvSubscribeReviewVersions(VersionMode.AUTO, auto = ani))
+        testScheduler.runCurrent()
+        state.step(forward = false)
+        assertEquals(1, state.queue.current)
+        assertEquals(ani, state.details.getValue(1).versions.auto)
+        assertEquals(TvSubscribeReviewSaveState.SAVED, state.saveStateOf(1))
     }
 
     @Test

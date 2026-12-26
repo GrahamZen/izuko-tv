@@ -22,7 +22,7 @@ import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 
-/** 设置「订阅」里的「断更等待时间」(TvSettingsEntriesSubscribeLateWait.kt): 一行点进去计时起点与三类各一行、几档、行尾写哪档、存着的值不在几档里时. */
+/** 设置「订阅」里的「断更等待时间」(TvSettingsEntriesSubscribeLateWait.kt): 一行点进去计时起点与三类各一行、几档、行尾与说明写什么、存着的值不在几档里时. */
 class TvSettingsSubscriptionLateWaitTest {
     @BeforeTest
     fun startKoinBeforeTest() {
@@ -32,34 +32,31 @@ class TvSettingsSubscriptionLateWaitTest {
     @AfterTest
     fun stopKoinAfterTest() = stopKoin()
 
-    /** 文案解析成 key; 分单复数的写成「key:数量」, 行尾那一句写成「key(参数)」, 并列的分隔照英文 */
+    /** 文案解析成 key; 分单复数的写成「key:数量」 */
     private val resolver
-        get() = TvTextResolver(plural = { res, quantity -> "${res.key}:$quantity" }) {
-            when (it.key) {
-                SUMMARY_USUAL, SUMMARY_AIRED -> "${it.key}(%1\$s)"
-                "list_separator" -> ", "
-                else -> it.key
-            }
-        }
+        get() = TvTextResolver(plural = { res, quantity -> "${res.key}:$quantity" }) { it.key }
 
-    private fun rows(waits: LateWaits, style: SubscribeStyle = SubscribeStyle.TRACKED, path: List<String> = emptyList()) = buildTvSettingsPage(
+    private fun page(waits: LateWaits, style: SubscribeStyle = SubscribeStyle.TRACKED, path: List<String> = emptyList()) = buildTvSettingsPage(
         TvSettingsCatalogEntries,
         TvSettingsValues(mapOf(subscribeStyleKey to style, subscribeLateWaitKey to waits)),
         TvSettingsNav("SUBSCRIPTION", path),
         resolver,
-    ).right.rows
+    )
+
+    private fun rows(waits: LateWaits, style: SubscribeStyle = SubscribeStyle.TRACKED, path: List<String> = emptyList()) = page(waits, style, path).right.rows
 
     private fun row(waits: LateWaits) = rows(waits).single { it.title == LATE_WAIT }
 
     private fun inside(waits: LateWaits) = rows(waits, path = listOf(row(waits).id))
 
     @Test
-    fun `the row says where the wait starts and each category with whole days written as days`() {
-        assertEquals("$SUMMARY_USUAL($BT $DAYS:1, $DRIVE $DAYS:1, $WEB $HOURS:6)", row(LateWaits()).value)
-        assertEquals(
-            "$SUMMARY_AIRED($BT $DAYS:3, $DRIVE $HOURS:12, $WEB $DAYS:7)",
-            row(LateWaits(bt = 72, drive = 12, web = 168, from = LateWaitFrom.AIRED)).value,
-        )
+    fun `the row says only where the wait starts and its description lists each category`() {
+        fun description(waits: LateWaits) = page(waits).info.getValue(row(waits).id).body
+        assertEquals(AFTER_USUAL, row(LateWaits()).value)
+        assertEquals("$DESCRIPTION\n$BT $DAYS:1\n$DRIVE $DAYS:1\n$WEB $HOURS:6", description(LateWaits()))
+        val aired = LateWaits(bt = 72, drive = 12, web = 168, from = LateWaitFrom.AIRED)
+        assertEquals(AFTER_AIRED, row(aired).value)
+        assertEquals("$DESCRIPTION\n$BT $DAYS:3\n$DRIVE $HOURS:12\n$WEB $DAYS:7", description(aired))
     }
 
     @Test
@@ -93,8 +90,9 @@ class TvSettingsSubscriptionLateWaitTest {
         const val FROM = "settings_subscribe_late_wait_from"
         const val USUAL = "settings_subscribe_late_wait_from_usual"
         const val AIRED = "settings_subscribe_late_wait_from_aired"
-        const val SUMMARY_USUAL = "settings_subscribe_late_wait_summary_usual"
-        const val SUMMARY_AIRED = "settings_subscribe_late_wait_summary_aired"
+        const val AFTER_USUAL = "settings_subscribe_late_wait_after_usual"
+        const val AFTER_AIRED = "settings_subscribe_late_wait_after_aired"
+        const val DESCRIPTION = "settings_subscribe_late_wait_description"
         const val HOURS = "settings_subscribe_late_wait_hours"
         const val DAYS = "settings_subscribe_late_wait_days"
         const val BT = "tv_source_kind_bt"

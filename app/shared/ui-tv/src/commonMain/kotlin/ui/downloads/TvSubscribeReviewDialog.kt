@@ -230,6 +230,7 @@ internal fun TvSubscribeReviewDialog(
     }
     val s = state
     LaunchedEffect(s, source) { s?.followDownloads(source) }
+    LaunchedEffect(s, source) { s?.followVersions(source) }
     LaunchedEffect(s?.finished) { if (s?.finished == true) close() }
     LaunchedEffect(dismissed) { if (dismissed) close() }
     // 看着的那一部与左右相邻的: 读好以后在后台照另一套算好会挑的 (切下载 / 不下载时直接换上; 照列版本存着的结果, 不联网; 一部要几秒).
@@ -384,7 +385,7 @@ internal enum class TvSubscribeReviewLayer {
 }
 
 /**
- * 逐部查看弹窗开着时的状态 (盖上版本列表、选集、作品列表再回来都还在): 有哪几部、看着哪一部 ([queue])、「已查到版本」此刻的几部 ([works])、
+ * 逐部查看弹窗开着时的状态 (盖上版本列表、选集、作品列表再回来都还在): 有哪几部、看着哪一部 ([queue])、
  * 读好的各部 ([details])、各部改了的与存下的 ([edits])、在存哪一部 ([saving])、盖在上面的那一层 ([layer]) 与作品列表里开着简介的那一部 ([intro]),
  * 弹窗里焦点在哪一颗 ([focused]: 「下载」一行下面那句照它写). 这几部都不在「已查到版本」里了、都存过了时 [finished].
  */
@@ -393,13 +394,21 @@ internal class TvSubscribeReviewState(order: List<Int>, start: Int) {
     var queue by mutableStateOf(TvSubscribeReviewQueue(order, start))
         private set
 
-    var works by mutableStateOf<Map<Int, TvSubscribeReviewWork>>(emptyMap())
-        private set
-
     private var downloaded by mutableStateOf(emptyMap<Int, Int>())
+
+    /** 各部此刻的版本 ([TvSubscribeReviewSource.versions]) */
+    private var versions = emptyMap<Int, TvSubscribeReviewVersions>()
 
     suspend fun followDownloads(source: TvSubscribeReviewSource) {
         source.downloaded.collect { downloaded = it }
+    }
+
+    /** 版本变了的 (别处改了、存过的那部自动重挑完了): 读好的几部原地换上, 弹窗里改过的照留 */
+    suspend fun followVersions(source: TvSubscribeReviewSource) {
+        source.versions.collect {
+            versions = it
+            for ((subjectId, read) in details.toMap()) put(subjectId, read)
+        }
     }
 
     /** [text] 后面接「已有下载 N 集」([label] 照集数挑写法再填): 本机没有这部下好的正片时只写 [text] */
@@ -481,20 +490,17 @@ internal class TvSubscribeReviewState(order: List<Int>, start: Int) {
     fun wanted(): List<Int> = (listOfNotNull(queue.current, queue.neighbor(true), queue.neighbor(false)) + queue.present).distinct()
 
     /**
-     * 「已查到版本」变了 (别处看过了、在订阅详情里改了版本或下载、取消了订阅): 记下, 不在了的换不过去, 都没了 [finished]. 读好的几部版本变了
-     * (别处改了) 原地换上, 弹窗里改过的照留
+     * 「已查到版本」变了 (别处看过了、在订阅详情里改了版本或下载、取消了订阅): 不在了的换不过去, 都没了 [finished]
      */
     fun onWorks(list: List<TvSubscribeReviewWork>) {
-        works = list.associateBy { it.subjectId }
-        for (work in list) details[work.subjectId]?.let { read -> put(work.subjectId, read) }
         val next = queue.withPresent(list.mapTo(HashSet()) { it.subjectId }, saving)
         if (next == null) finished = true else queue = next
     }
 
-    /** 读好了 [subjectId]: 记下, 版本照「已查到版本」此刻的 (读的时候版本又变了的不留旧的) */
+    /** 读好了 [subjectId]: 记下, 版本照此刻的 (读的时候版本又变了的不留旧的) */
     fun put(subjectId: Int, read: TvSubscribeReviewDetails) {
-        val versions = works[subjectId]?.versions
-        val next = if (versions == null || versions == read.versions) read else read.copy(versions = versions)
+        val current = versions[subjectId]
+        val next = if (current == null || current == read.versions) read else read.copy(versions = current)
         if (details[subjectId] != next) details[subjectId] = next
     }
 

@@ -13,9 +13,12 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
+import me.him188.ani.app.domain.episode.AIRING_STALE_WINDOW
 import me.him188.ani.app.domain.episode.AiringProgress
 import me.him188.ani.app.domain.episode.EpisodeAirTime
 import me.him188.ani.app.domain.episode.airingProgress
+import me.him188.ani.app.domain.subscription.AiringState
+import me.him188.ani.app.domain.subscription.airing
 import me.him188.ani.app.domain.subscription.schedule.BasicReminder
 import me.him188.ani.app.domain.subscription.schedule.BasicReminderPlan
 import me.him188.ani.app.domain.subscription.schedule.basicReminderKey
@@ -55,23 +58,37 @@ internal const val TOUCH_REMINDER_LIMIT = 60
 
 /**
  * [info] 此刻的样子, 播到哪同追番卡片 (见 airingProgress): 下一集 = 已播的最后一集后面那一集, 只知道日期的不写钟点.
- * 都播完了 = 正片集数列满 (总集数知道) 且最后一集已经播出.
+ * 都播完了见 [allMainsAired].
  */
 internal fun touchSubscriptionLine(info: SubjectCollectionInfo, nowMillis: Long): TouchSubscriptionLine {
     val progress = info.airingProgress(Instant.fromEpochMilliseconds(nowMillis))
-    val mainCount = progress?.mains?.size ?: 0
-    val listedAll = info.subjectInfo.totalEpisodes > 0 && mainCount >= info.subjectInfo.totalEpisodes
+    val finished = progress != null && info.allMainsAired(progress, nowMillis)
     return TouchSubscriptionLine(
         subjectId = info.subjectId,
         title = info.subjectInfo.displayName,
         cover = info.subjectInfo.imageLarge,
         nsfw = info.subjectInfo.nsfw,
-        next = progress?.nextEpisode(),
-        finished = progress?.allAired == true && listedAll,
-        mainCount = mainCount,
+        next = progress?.nextEpisode().takeUnless { finished },
+        finished = finished,
+        mainCount = progress?.mains?.size ?: 0,
         watched = info.episodes.filter { it.collectionType == UnifiedCollectionType.DONE }.mapTo(HashSet()) { it.episodeId },
         playEpisodeId = info.playKeyEpisodeId(),
     )
+}
+
+/**
+ * 正片都播完了没有: 列着的都播了, 而且正片集数列满总集数, 或最后一集播了超过 [AIRING_STALE_WINDOW] (总集数照 Bangumi 写的话数, 有的把特别篇也算在内,
+ * 正片永远凑不满; 刚播不久的可能只是后面几集还没列上). 一集都没写日期的 (老番) 照条目信息推算, 同订阅引擎.
+ */
+private fun SubjectCollectionInfo.allMainsAired(progress: AiringProgress, nowMillis: Long): Boolean {
+    if (progress.times.all { it == null }) {
+        val now = Instant.fromEpochMilliseconds(nowMillis)
+        return airing(now, now.toLocalDateTime(TimeZone.currentSystemDefault()).date).state == AiringState.FINISHED
+    }
+    if (!progress.allAired) return false
+    val listedAll = subjectInfo.totalEpisodes > 0 && progress.mains.size >= subjectInfo.totalEpisodes
+    val lastAiredAt = progress.times.last()?.releaseMillis ?: return false
+    return listedAll || nowMillis - lastAiredAt > AIRING_STALE_WINDOW.inWholeMilliseconds
 }
 
 /** 已播的最后一集后面那一集, 连同与它同一时刻首发的; 都播完了为 null */

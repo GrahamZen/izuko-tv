@@ -15,6 +15,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_add_after_head
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_add
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_add_after
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_add_touch
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_bind_note
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_done_step1
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_done_step2
@@ -58,7 +59,8 @@ private fun TvGuideAiredAddStep(data: TvGuideData, actions: TvGuideActions) {
         mock = { TvGuideAiredSubscribeMock() },
         tip = null,
         sections = listOf(
-            TvGuideSection(null, Lang.tv_subscribe_guide_aired_add),
+            // 平板的侧边栏一直列着「订阅」 (见 TvSubscribeFlow.shownInRail)
+            TvGuideSection(null, if (LocalTvTouchInputEnabled.current) Lang.tv_subscribe_guide_aired_add_touch else Lang.tv_subscribe_guide_aired_add),
             TvGuideSection(Lang.tv_subscribe_guide_add_after_head, Lang.tv_subscribe_guide_aired_add_after),
         ),
     ) {

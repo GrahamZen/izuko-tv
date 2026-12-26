@@ -39,6 +39,7 @@ class TvSettingsSubscriptionDownloadsTest {
     /** 订阅的各份值都读到了: 连载中的自动下载, 已完结的不下载, 「删除下载」的确认关着 */
     private fun values(): Map<TvSettingKey<*>, Any> = mapOf(
         subscribeStyleKey to SubscribeStyle.TRACKED,
+        onlyAiredKey to false,
         subscribeDefaultsKey to SubscribeDefaults(
             airing = DownloadMode.AUTO,
             finished = DownloadMode.OFF,

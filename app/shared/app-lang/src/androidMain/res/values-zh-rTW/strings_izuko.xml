@@ -2345,6 +2345,8 @@
     <string name="settings_subscribe_late_wait_from_usual_description">根據目前版本最近 4 集的更新延遲估算，適合平時更新較晚的字幕組。暫無記錄時，從播出時間開始計時。</string>
     <string name="settings_subscribe_late_wait_from_aired">播出時間</string>
     <string name="settings_subscribe_late_wait_from_aired_description">從本集在電視上播出時開始計時。如果字幕組平時更新較晚，可能每集都會收到通知。</string>
+    <string name="settings_subscribe_late_wait_after_usual">平時更新時間後</string>
+    <string name="settings_subscribe_late_wait_after_aired">播出後</string>
     <string name="settings_subscribe_late_wait_summary_usual">平時更新時間後 %1$s</string>
     <string name="settings_subscribe_late_wait_summary_aired">播出後 %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
@@ -2671,6 +2673,7 @@
     <string name="tv_subscribe_guide_route_aired_note">不在背景逐部查詢版本，也不自動下載。\n適合效能較弱的裝置。</string>
     <string name="tv_subscribe_guide_aired_confirm_title">改為「播出提醒」？</string>
     <string name="tv_subscribe_guide_aired_add">選擇 ①「訂閱」後，下方會顯示 ② 提示。首次訂閱後，側邊欄會顯示「訂閱」。</string>
+    <string name="tv_subscribe_guide_aired_add_touch">選擇 ①「訂閱」後，下方會顯示 ② 提示。已訂閱的作品可在側邊欄的「訂閱」中查看。</string>
     <string name="tv_subscribe_guide_aired_add_after">每集播出後提醒你。\n播放時再查詢資源，不自動下載。\n這台裝置上的所有使用者共用訂閱。</string>
     <string name="tv_subscribe_guide_aired_bind_note">在這台裝置上改為所選狀態時，自動訂閱。\n在其他裝置上修改時，僅傳送訂閱提醒。</string>
     <string name="tv_subscribe_guide_aired_reminders_title">新集提醒</string>
