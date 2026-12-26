@@ -120,18 +120,13 @@ class TvNativeMonogramRowTest {
     }
 
     @Test
-    fun `the focus stops on the middle column and the row glides under it until the last cell shows`() {
+    fun `reaching the partially visible cell shifts the row by one cell`() {
         showPeople(12)
         focusFirst()
-        // 一屏完整放得下 6 格, 正中那一列是第 3 列
-        repeat(2) { host.press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        host.waitUntil("焦点到第 2 格, 行还没动") { focusedIndex() == 2 && row.leftIndex() == 0 }
-        host.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        host.waitUntil("焦点到第 3 格, 行首挪到第 1 格") { focusedIndex() == 3 && row.leftIndex() == 1 }
+        repeat(6) { host.press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        host.waitUntil("焦点到第 6 格, 行首挪到第 1 格") { focusedIndex() == 6 && row.leftIndex() == 1 }
         // 贴齐: 行首那格正好在停靠线上
         assertEquals(80, host.onMain { row.findViewHolderForAdapterPosition(1)!!.itemView.left })
-        repeat(8) { host.press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        host.waitUntil("焦点到最后一格, 行停在底") { focusedIndex() == 11 && row.leftIndex() == 6 }
     }
 
     @Test
@@ -151,7 +146,7 @@ class TvNativeMonogramRowTest {
             assertEquals(6 + i, host.onMain { focusedIndex() }, "第 $i 发连发")
         }
         host.keyUp(KeyEvent.KEYCODE_DPAD_RIGHT)
-        host.waitUntil("停稳时第 26 格在正中那一列") { row.scrollState == RecyclerView.SCROLL_STATE_IDLE && row.leftIndex() == 24 }
+        host.waitUntil("停稳时第 26 格贴在行尾") { row.scrollState == RecyclerView.SCROLL_STATE_IDLE && row.leftIndex() == 21 }
     }
 
     @Test

@@ -705,8 +705,6 @@ class TvNativeEpisodeRowView(
     topPx = topPx,
     bottomPx = bottomPx,
     aheadLayoutPx = (style.cardWidthPx + style.spacingPx) * TV_NATIVE_STRIP_HOLD_LEAD_CARDS,
-    // 对齐滚动与停靠线自己管 (见下面的 init)
-    follow = TvNativeStripFollow.Reveal,
 ) {
     val cards = TvNativeEpisodeAdapter(style, sketch)
 

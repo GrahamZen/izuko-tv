@@ -34,7 +34,7 @@ import me.him188.ani.app.ui.foundation.tv.wall.TvWallPosterStrip
 
 /**
  * 海报墙的一条横滑行, 单独成行 (详情页关联条目、人物预览弹窗的作品): 一屏完整放得下几张按 tvPosterWallColumns 算,
- * 卡宽铺满, 再往后那张在行尾露一截; 焦点居中 (触屏平板按需挪, 见 [TvNativeStripFollow]), 不循环; 越过行首停靠线的卡压暗着出屏. 进行落点 = 上次聚焦那张 (首次进入是行首那张),
+ * 卡宽铺满, 再往后那张在行尾露一截; 按需挪, 不循环; 越过行首停靠线的卡压暗着出屏. 进行落点 = 上次聚焦那张 (首次进入是行首那张),
  * 落点与行首跨导航保存. [startPadding] / [endPadding] 是两端的停靠线, 行本体全宽出血. 行首按左与行尾按右都吞掉 (两头都没有目标:
  * 放出去就交给系统按屏幕位置找, 可能跳进同一窗口里别的原生行越过行首的卡). 上下键不管, 交给页面 (页面在 Compose 里用按键预览接住).
  *
@@ -125,8 +125,8 @@ actual fun TvNativePosterStrip(
                     override fun onFocused(index: Int) {
                         heldIndex = -1
                         focusedIndex = index
-                        // 整行跟过去之后的行首
-                        leftIndex = row.follow.leftIndex(leftIndex, index, shownCards.size, columns)
+                        // 按需挪之后的行首
+                        leftIndex = tvStripLeftIndex(leftIndex, index, shownCards.size, columns)
                         currentOnFocused(index)
                     }
 
@@ -153,7 +153,7 @@ actual fun TvNativePosterStrip(
 
 /**
  * 演职人员的圆头像横滑行, 单独成行 (详情页角色 / 制作人员): 圆定宽 ([TvNativeMonogramStyle.sizePx]), 从 [startPadding] 排起, 屏上完整
- * 放得下几格是自然结果, 再往后那格在行尾露一截; 行尾留白至少 [endPadding], 按整数格补齐 (停下时格子才贴在行首停靠线上). 行为见
+ * 放得下几格是自然结果, 再往后那格在行尾露一截; 行尾留白至少 [endPadding], 按整数格补齐 (按需挪时恰好一格一格地挪). 行为见
  * [TvNativeMonogramRowView]: 左右两头都吞掉, 上下键不管 (交给页面).
  *
  * [items] 为 null = 数据还没到: 放一排占位格 (铺到屏幕右缘), 照样接得住焦点 (落在第一格); 数据到了原地换, 持焦的那格不拆, 焦点留在
@@ -217,7 +217,7 @@ fun TvNativeMonogramStrip(
                         // 占位格上的焦点不记: 跨导航恢复的是真数据里的位置
                         if (row.cells.loading) return
                         focusedIndex = index
-                        leftIndex = row.follow.leftIndex(leftIndex, index, row.cells.itemCount, columns)
+                        leftIndex = tvStripLeftIndex(leftIndex, index, row.cells.itemCount, columns)
                     }
 
                     override fun onClick(index: Int) = currentOnClick(index)

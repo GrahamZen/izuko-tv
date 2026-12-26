@@ -23,12 +23,12 @@ import androidx.recyclerview.widget.RecyclerView
 import me.him188.ani.app.ui.foundation.tv.TvKeyRepeatGate
 import me.him188.ani.app.ui.foundation.tv.TvRowStops
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * 原生横滑行的公共部分 (海报行 [TvNativeRowView]、演职人员的圆头像行 [TvNativeMonogramRowView]; 选集行 [TvNativeEpisodeRowView] 换成固定锚点,
  * 见它的说明): leanback HorizontalGridView, 卡片从行首停靠线
- * [startPx] 排起, 行本身铺满宽度 (行尾露一截下一张). 焦点左右走时整行怎么跟见 [follow].
+ * [startPx] 排起, 行本身铺满宽度 (行尾露一截下一张). **按需挪** ([tvStripLeftIndex]): FOCUS_SCROLL_ITEM 下焦点在完整露出的卡之间走不滚,
+ * 走到伸进行尾留白 [endPx] 的那张才把它挪到留白线上 —— 行尾留白取 "行宽 − 行首 − 整数张卡" 时恰好整行挪一格; 往左同理贴回行首.
  * 平滑滚向远处的卡 ([scrollToCardSmooth]) 时 leanback 当场把选中位置换成目标、按它修剪排布范围, 持焦那张滚出去照样被回收、焦点跟着丢
  * (系统随即从窗口根上重新送焦) —— 要滚远就先把焦点停放到行外 (见探索页的远跳).
  *
@@ -46,11 +46,8 @@ import kotlin.math.roundToInt
  * @param aheadLayoutPx 行里有焦点之后才在 [extraLayoutPx] 之外再多排的宽度 (单独成行的详情页各行: 建行那一帧只排屏上那几张).
  *   拿到焦点那一下常常是详情页换页的第一帧, 多排的建卡、绑定等 [TV_NATIVE_AHEAD_LAYOUT_DELAY_MILLIS] 再做 (焦点那时还在行里才做);
  *   等不到就在第一次按左右键时当场排, 长按连发总在这之后.
- * @param follow 焦点左右走时整行怎么跟 ([TvNativeStripFollow]), 建行时定:
- *   - 居中 (电视): 对齐滚动, 停靠线是正中那一列的左缘, 行的两头贴边. 行尾留白取「行宽 − 行首 − 整数张卡」, 贴着行尾停时卡片也在列上.
- *     手指 / 鼠标把行拖走之后先换成按需挪, 焦点再落到卡上时换回来 (见 [dragged]).
- *   - 钉死锚点 (探索页「固定焦点」): 对齐滚动, 选中的那张恒停在行首停靠线上; 行尾留白取「行宽 − 停靠线 − 卡宽」, 最后一张也滑得到停靠线.
- *   - 按需挪 (触屏平板): FOCUS_SCROLL_ITEM 下焦点在完整露出的卡之间走不滚, 走到伸进行尾留白 [endPx] 的那张才把它挪到留白线上, 往左同理贴回行首.
+ * @param anchored 钉死锚点 (探索页的钉死锚点版式): 选中的那张恒停在行首停靠线上, 整行从停靠线下滑过 (对齐滚动, 同详情页选集行);
+ *   行尾留白取「行宽 − 停靠线 − 卡宽」, 最后一张也滑得到停靠线. 行首 = 选中的那张. false = 按需挪.
  */
 @SuppressLint("ViewConstructor")
 abstract class TvNativeStripView(
@@ -64,11 +61,8 @@ abstract class TvNativeStripView(
     topPx: Int,
     bottomPx: Int,
     private val aheadLayoutPx: Int = 0,
-    val follow: TvNativeStripFollow = TvNativeStripFollow.default(),
+    val anchored: Boolean = false,
 ) : HorizontalGridView(context) {
-    private val anchored: Boolean get() = follow == TvNativeStripFollow.Anchor
-    private val centered: Boolean get() = follow == TvNativeStripFollow.Center
-
     private val scroll = TvNativeSpringScroll()
     private val repeatGate = TvKeyRepeatGate(TV_NATIVE_HORIZONTAL_REPEAT_MILLIS)
     private var aheadLaidOut = aheadLayoutPx <= 0
@@ -112,15 +106,20 @@ abstract class TvNativeStripView(
         isFocusable = false
         setPadding(startPx, topPx, endPx, bottomPx)
         horizontalSpacing = spacingPx
-        if (follow != TvNativeStripFollow.Reveal) {
-            // 选中的那张左缘对到停靠线: 钉死锚点时是行首留白, 居中时是正中那一列 (列数要等行宽, 见 fitEdges), 行的两头贴边
-            windowAlignment = if (anchored) BaseGridView.WINDOW_ALIGN_NO_EDGE else BaseGridView.WINDOW_ALIGN_BOTH_EDGE
+        if (anchored) {
+            // 对齐滚动: 选中的那张左缘对到停靠线 (= 行首留白)
+            setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ALIGNED)
+            windowAlignment = BaseGridView.WINDOW_ALIGN_NO_EDGE
             windowAlignmentOffsetPercent = BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED
             windowAlignmentOffset = startPx
             itemAlignmentOffset = 0
             itemAlignmentOffsetPercent = 0f
+        } else {
+            // 受限 API (leanback-grid 1.0.0 仍实现, 之后的版本标成不支持): 按需挪
+            @SuppressLint("RestrictedApi")
+            val strategy = BaseGridView.FOCUS_SCROLL_ITEM
+            setFocusScrollStrategy(strategy)
         }
-        applyScrollStrategy()
         setExtraLayoutSpace(extraLayoutPx)
         initialPrefetchItemCount = prefetchItems
         // leanback 默认关掉 GapWorker 预取 (注释说低端芯片上回退); 这里的卡在空闲帧里先建好, 换行那一帧不现建
@@ -135,7 +134,6 @@ abstract class TvNativeStripView(
             }
 
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                if (newState == SCROLL_STATE_DRAGGING && centered) dragged = true
                 if (newState == SCROLL_STATE_IDLE) {
                     alignWhenIdle()
                     fireSettled()
@@ -146,29 +144,11 @@ abstract class TvNativeStripView(
     }
 
     /**
-     * 居中的行被手指 / 鼠标拖走了 (进过 SCROLL_STATE_DRAGGING, 遥控器不会): 换成按需挪, 停在拖到的地方 —— 对齐滚动下 leanback 每次排版都把
-     * 选中的那张滚回停靠线. 焦点再落到卡上时换回对齐 (见 [requestChildFocus]).
-     */
-    private var dragged = false
-        set(value) {
-            if (field == value) return
-            field = value
-            applyScrollStrategy()
-        }
-
-    /** 按需挪的 FOCUS_SCROLL_ITEM 是受限 API (leanback-grid 1.0.0 仍实现, 之后的版本标成不支持). */
-    @SuppressLint("RestrictedApi")
-    private fun applyScrollStrategy() {
-        val reveal = follow == TvNativeStripFollow.Reveal || dragged
-        setFocusScrollStrategy(if (reveal) BaseGridView.FOCUS_SCROLL_ITEM else BaseGridView.FOCUS_SCROLL_ALIGNED)
-    }
-
-    /**
-     * 停稳时 (以及从回收缓存里拿回来重新上屏时) 把行对齐到合法的停位: 钉死锚点与居中时选中的那张对回停靠线; 平板模式由触屏滚动从静止落到最近的停位
+     * 停稳时 (以及从回收缓存里拿回来重新上屏时) 把行对齐到合法的停位: 钉死锚点时选中的那张对回停靠线; 平板模式由触屏滚动从静止落到最近的停位
      * ([touchStops]; 手指按着时等抬起, 见 [TvNativeTouchScrollHandle.landBetweenStops]), 不当场跳; 其余当场贴齐卡片列 ([snapToColumns]).
      */
     protected open fun alignWhenIdle() = when {
-        anchored || centered && !dragged -> dockSelected()
+        anchored -> dockSelected()
         TvNativeTouchScroll.enabled -> touchScroll.landBetweenStops()
         else -> snapToColumns()
     }
@@ -202,51 +182,30 @@ abstract class TvNativeStripView(
         return first?.let { it to firstPos }
     }
 
-    /** 钉死锚点与居中: 停稳时选中的那张没停在它的停位上 (平滑滚动半路被打断) 就挪过去. */
+    /** 钉死锚点: 停稳时选中的那张没停在停靠线上 (平滑滚动半路被打断) 就挪过去. */
     private fun dockSelected() {
         if (!isAttachedToWindow || scrollState != SCROLL_STATE_IDLE) return
-        val selected = selectedPosition
-        val view = findViewHolderForAdapterPosition(selected)?.itemView ?: return
-        val left = follow.leftIndex(selected, selected, itemCount, columnsOnScreen())
-        val delta = view.left - (paddingLeft + (selected - left) * stepPx)
+        val view = findViewHolderForAdapterPosition(selectedPosition)?.itemView ?: return
+        val delta = view.left - paddingLeft
         if (delta != 0) scrollBy(delta, 0)
     }
 
-    /** 屏上完整放得下几张 (各卡定宽; 行尾留白按整数张卡取, 差取整的几像素). */
-    private fun columnsOnScreen(): Int =
-        ((width - paddingLeft - paddingRight + spacingPx).toFloat() / stepPx).roundToInt().coerceAtLeast(1)
-
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        fitEdges()
-    }
-
-    override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
-        super.setPadding(left, top, right, bottom)
-        // 基类构造时也会来, 那时还没有尺寸
-        if (width > 0) fitEdges()
-    }
-
-    /**
-     * 按行宽定行尾留白与停靠线. 钉死锚点: 行尾留白让最后一张也滑得到停靠线. 居中: 行尾留白恰好补齐整数张卡 (卡宽取整会差几像素, 不补的话贴着
-     * 行尾停时与列错开), 停靠线是正中那一列的左缘.
-     */
-    private fun fitEdges() {
-        val end = when {
-            anchored -> width - paddingLeft - (stepPx - spacingPx)
-            centered -> width - paddingLeft - (columnsOnScreen() * stepPx - spacingPx)
-            else -> return
-        }.coerceAtLeast(0)
-        if (end != paddingRight) super.setPadding(paddingLeft, paddingTop, end, paddingBottom)
-        if (centered) {
-            val line = paddingLeft + tvStripCenterColumn(columnsOnScreen()) * stepPx
-            if (windowAlignmentOffset != line) windowAlignmentOffset = line
+        // 钉死锚点: 行尾留白让最后一张也滑得到停靠线
+        if (anchored) {
+            val end = (w - paddingLeft - (stepPx - spacingPx)).coerceAtLeast(0)
+            if (end != paddingRight) setPadding(paddingLeft, paddingTop, end, paddingBottom)
         }
     }
 
     /** 第 [index] 张已经停在行首停靠线上、行停稳了 (钉死锚点: 滚动落后焦点时, 焦点到了而画面还在滑). */
     fun isDocked(index: Int): Boolean =
         scrollState == SCROLL_STATE_IDLE && findViewHolderForAdapterPosition(index)?.itemView?.left == paddingLeft
+
+    /** 焦点走到第 [target] 张 (共 [count] 张, 屏上完整放得下 [columns] 张) 后行首该是第几张: 钉死锚点时就是它, 否则按需挪 ([tvStripLeftIndex]). */
+    fun leftIndexFor(current: Int, target: Int, count: Int, columns: Int): Int =
+        if (anchored) target.coerceIn(0, (count - 1).coerceAtLeast(0)) else tvStripLeftIndex(current, target, count, columns)
 
     /**
      * 从行外进来时, 已经排出来的落点那张 ([entryIndex]) 能不能直接接焦点. 默认要完整露在行首停靠线与行尾留白之间 (进来不滚); 不行就按
@@ -272,8 +231,6 @@ abstract class TvNativeStripView(
     }
 
     override fun requestChildFocus(child: View?, focused: View?) {
-        // 拖走的行重新按焦点居中: 先换回对齐, leanback 这一下就滚到停位
-        dragged = false
         super.requestChildFocus(child, focused)
         if (!aheadLaidOut) {
             removeCallbacks(layoutAheadWhileFocused)
@@ -333,15 +290,6 @@ abstract class TvNativeStripView(
             retryLayoutIfMissed(TV_NATIVE_LAYOUT_RETRIES)
             return
         }
-        if (centered) {
-            // 停位由选中的那张定 (对齐滚动的布局自己排到位). 没给选中哪张时挑居中后行首正好是 [leftIndex] 的那张
-            val selected = if (focusIndex >= 0) focusIndex else if (leftIndex > 0) leftIndex + tvStripCenterColumn(columns) else 0
-            selectedPosition = selected.coerceIn(0, count - 1)
-            pendingLeft = follow.leftIndex(leftIndex, selectedPosition, count, columns)
-            requestLayout()
-            retryLayoutIfMissed(TV_NATIVE_LAYOUT_RETRIES)
-            return
-        }
         // 挪到底时最后一张贴在行尾留白线上: 行首最多到 count - columns
         val left = leftIndex.coerceIn(0, (count - columns).coerceAtLeast(0))
         val lastOnScreen = (left + columns - 1).coerceAtMost(count - 1)
@@ -385,8 +333,6 @@ abstract class TvNativeStripView(
         val left = pendingLeft
         if (left < 0 || childCount == 0) return
         pendingLeft = -1
-        // 居中的行布局时就按选中的那张排好了, 选中的可能又换过 (见 [selectCard])
-        if (centered && !dragged) return
         // 各卡定宽: 由排出来的第一张推出行首那张此刻离停靠线多远, 一次挪到位 (还在这一次布局里, 第一帧就是对的)
         val (first, firstPos) = firstLaidOut() ?: return
         val dx = first.left - paddingLeft + (left - firstPos) * stepPx
@@ -467,7 +413,7 @@ abstract class TvNativeStripView(
     }
 
     /**
-     * 一步挪到第 [index] 张 (远跳途中按了方向键: 当场落地): 停掉在走的滚动, 行首照 [follow] 定, 下一趟布局就排出来,
+     * 一步挪到第 [index] 张 (远跳途中按了方向键: 当场落地): 停掉在走的滚动, 行首照 [leftIndexFor] 定, 下一趟布局就排出来,
      * 布局完调 [onLaidOut] (由调用方送焦). 行里没有焦点时用 (焦点停放在行外): 否则 leanback 按持焦那张重排.
      */
     fun jumpToCard(index: Int, columns: Int, onLaidOut: () -> Unit) {
@@ -478,7 +424,7 @@ abstract class TvNativeStripView(
         stopScroll()
         val target = index.coerceIn(0, count - 1)
         layoutCallback = onLaidOut
-        placeAfterSubmit(count, follow.leftIndex(leftIndex(), target, count, columns), columns, target)
+        placeAfterSubmit(count, leftIndexFor(leftIndex(), target, count, columns), columns, target)
     }
 
     /** [jumpToCard] 之后这一趟布局完成时调, null = 没有. */
