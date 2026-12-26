@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -83,7 +84,7 @@ internal fun TabletJumpToTimeDialog(
             // 弹窗自己的窗口还没拿到焦点时弹键盘会被系统忽略, 先等它
             val window = LocalWindowInfo.current
             LaunchedEffect(Unit) {
-                withTimeoutOrNull(WINDOW_FOCUS_TIMEOUT) { snapshotFlow { window.isWindowFocused }.first { it } }
+                window.awaitFocus()
                 focus.requestFocus()
                 keyboard?.show()
             }
@@ -118,4 +119,9 @@ internal fun parsePlayerTime(text: String): Long? {
 }
 
 private val WINDOW_FOCUS_TIMEOUT = 500.milliseconds
+
+/** 等这一层窗口拿到焦点 (至多等 [WINDOW_FOCUS_TIMEOUT]): 之前弹键盘会被系统忽略. */
+internal suspend fun WindowInfo.awaitFocus() {
+    withTimeoutOrNull(WINDOW_FOCUS_TIMEOUT) { snapshotFlow { isWindowFocused }.first { it } }
+}
 private val TIME_SEPARATORS = Regex("[:：.。,，\\s]+")

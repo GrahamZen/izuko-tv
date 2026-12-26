@@ -81,7 +81,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,7 +89,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,7 +98,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -109,7 +106,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.repository.RepositoryRateLimitedException
@@ -191,7 +187,6 @@ import me.him188.ani.app.videoplayer.ui.progress.PlayerProgressSliderState
 import me.him188.ani.app.videoplayer.ui.progress.SubtitleSwitcher
 import me.him188.ani.app.videoplayer.ui.renderAspectRatioMode
 import me.him188.ani.danmaku.api.DanmakuContent
-import me.him188.ani.danmaku.api.DanmakuLocation
 import org.jetbrains.compose.resources.stringResource
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.features.VideoAspectRatio
@@ -275,15 +270,20 @@ internal fun TabletPlayerControls(
     }
     Box(modifier.fillMaxSize()) {
         TabletControlsVisibility(chromeVisible, Modifier.matchParentSize()) {
-            Box(Modifier.fillMaxSize()) {
+            val keyboardLift = rememberTabletKeyboardLift(typing = overlay.danmakuInputExpanded)
+            // 全屏里打字时键盘占掉大半屏 (手机横屏只剩窄窄一条), 只留底下打字那一排, 顶上与右边的先收起来, 不和它叠在一起
+            val typingInFullScreen = tablet.fullScreen && overlay.danmakuInputExpanded
+            Box(Modifier.fillMaxSize().then(keyboardLift.container)) {
                 // 锁着时只留锁的按钮
                 if (!tablet.gesturesLocked) {
+                    if (!typingInFullScreen) {
+                        Box(
+                            Modifier.align(Alignment.TopStart).fillMaxWidth().height(sizes.topScrim)
+                                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))),
+                        )
+                    }
                     Box(
-                        Modifier.align(Alignment.TopStart).fillMaxWidth().height(sizes.topScrim)
-                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))),
-                    )
-                    Box(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth().height(sizes.bottomScrim)
+                        Modifier.align(Alignment.BottomStart).then(keyboardLift.lifted).fillMaxWidth().height(sizes.bottomScrim)
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
                     )
                     val progress: @Composable (Modifier) -> Unit = { progressModifier ->
@@ -311,12 +311,14 @@ internal fun TabletPlayerControls(
                             Modifier.align(Alignment.BottomStart).fillMaxWidth(),
                         )
                     } else {
-                        TabletTopBar(
-                            vm, page, overlay, tablet, sizes,
-                            onBack = onBack,
-                            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
-                        )
-                        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = sizes.edge / 2)) {
+                        if (!typingInFullScreen) {
+                            TabletTopBar(
+                                vm, page, overlay, tablet, sizes,
+                                onBack = onBack,
+                                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+                            )
+                        }
+                        Column(Modifier.align(Alignment.BottomStart).then(keyboardLift.lifted).fillMaxWidth().padding(bottom = sizes.edge / 2)) {
                             progress(Modifier.padding(horizontal = sizes.edge))
                             TabletBottomRow(
                                 vm, page, overlay, tablet, danmakuEditorState, pictureInPicture, sizes,
@@ -327,7 +329,7 @@ internal fun TabletPlayerControls(
                 }
                 // 全屏时右边中间: 截图在上、锁屏在下 (同上游播放器 VideoScaffold 右侧那一列).
                 // 锁着时截图不显示但占着位置, 锁屏按钮不随锁 / 解锁上下跳
-                if (tablet.fullScreen) {
+                if (tablet.fullScreen && !typingInFullScreen) {
                     Column(
                         Modifier.align(Alignment.CenterEnd).padding(end = sizes.edge),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1012,17 +1014,10 @@ internal fun TabletDanmakuInput(
             if (pausedForInput) vm.player.play()
         }
     }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
-    // 键盘被收起 (多半是输入法自己吃了返回键) 就收回胶囊
-    val imeVisible = rememberUpdatedState(isImeVisible())
-    LaunchedEffect(Unit) {
-        snapshotFlow { imeVisible.value }.first { it }
-        snapshotFlow { imeVisible.value }.first { !it }
-        overlay.danmakuInputExpanded = false
-    }
+    var styleOpen by remember { mutableStateOf(false) }
+    TabletDanmakuKeyboardEffect(styleOpen, rememberUpdatedState(isImeVisible()), focusRequester) { overlay.danmakuInputExpanded = false }
+    // 遥控模式不给选样式: 发给电视的只有文字, 由电视按默认的样式发
+    val stylable = vm.player !is TvRemotePlayer
     val send: () -> Unit = send@{
         val text = danmakuEditorState.text.trim()
         if (text.isEmpty() || isSending) return@send
@@ -1036,8 +1031,8 @@ internal fun TabletDanmakuInput(
                 DanmakuContent(
                     vm.player.currentPositionMillis.value,
                     text = text,
-                    color = Color.White.toArgb(),
-                    location = DanmakuLocation.NORMAL,
+                    color = danmakuEditorState.style.color,
+                    location = danmakuEditorState.style.location,
                 ),
             )
             when (failure) {
@@ -1052,9 +1047,19 @@ internal fun TabletDanmakuInput(
             .height(height)
             .clip(CircleShape)
             .background(colors.expandedContainer)
-            .padding(start = 14.dp),
+            .padding(start = if (stylable) 4.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (stylable) {
+            TabletDanmakuStylePicker(
+                danmakuEditorState.style,
+                onStyleChange = { danmakuEditorState.updateStyle(it) },
+                open = styleOpen,
+                onOpenChange = { styleOpen = it },
+                contentColor = colors.content,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
         BasicTextField(
             value = danmakuEditorState.text,
             onValueChange = { danmakuEditorState.text = it },

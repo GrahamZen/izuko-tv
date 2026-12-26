@@ -148,7 +148,7 @@
 
 - 作用在电视上: 播放暂停、从头开始、拖进度、点进度条两端的时间输入要跳到哪 (`TabletJumpToTimeDialog`)、双击快进退、跳过 OP、长按倍速、倍速、下一集与选集、弹幕开关、音量 (见「音量」)、
   字幕轨与音轨 (`TvRemoteTracks`: 候选与选中照 `api/player` 的 `tracks`, 选一条发 `api/player/track`, 电视拒了退回电视的)、
-  发弹幕 (`api/player/danmaku/send`: 电视按它的进度、用它匹配的弹幕库发, 马上画在电视上)。
+  发弹幕 (`api/player/danmaku/send`: 电视按它的进度、用它匹配的弹幕库发, 马上画在电视上; 只发文字, 颜色与位置是电视的默认, 输入框里不出「弹幕样式」)。
 - 样子与位置同本机、数据和操作都是电视的 (`ui/subject/episode/tv/remote/`, 接口同网页版控制台):
   - 弹幕面板 (`TvRemoteDanmakuPanel`): 电视这一集的弹幕来源 (`api/player` 的 `danmaku`, 见 `TvDanmakuState`), 开关、时间偏移、重新匹配
     (同一个 `MatchingDanmakuDialog`, 搜作品、列剧集、换上都由电视做, 见 `TvRemoteDanmakuMatcher`) 与栏顶的「导入」(`TabletDanmakuImportDialog`,
