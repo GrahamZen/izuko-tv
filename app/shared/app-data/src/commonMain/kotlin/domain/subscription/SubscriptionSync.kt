@@ -160,7 +160,7 @@ class SubscriptionSync internal constructor(
         val cancelled = change.unsubscribe.filter { (id, at) -> commands.unsubscribe(id, SubscriptionOrigin.UserElsewhere, at) }.keys
         val cancelledAll = cancelled.size == change.unsubscribe.size
         val names = theirs.subjects.associate { it.subjectId to it.name }
-        followSeries.synced(if (subscribed) change.subscribe.keys.associateWith { names[it].orEmpty() } else emptyMap(), cancelled)
+        followSeries.changedElsewhere(if (subscribed) change.subscribe.keys.associateWith { names[it].orEmpty() } else emptyMap(), cancelled)
         val written = store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
             val profile = state.profile.withSyncedWatchedHere(theirs.watchedHere)
             state.copy(profile = if (subscribed && cancelledAll) profile.copy(synced = true) else profile)

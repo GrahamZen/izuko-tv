@@ -109,7 +109,7 @@ internal fun subscriptionRecordsModule(getContext: () -> Context): Module = modu
         val koin = getKoin()
         SubscriptionNewWorks(get(), series = { koin.get<SeriesGraphTableRepository>().loaded()?.asLookup() })
     }
-    single<SubscriptionFollowSeries> { SubscriptionFollowSeries(get(), get()) }
+    single<SubscriptionFollowSeries> { SubscriptionFollowSeries(get(), get(), get()) }
     /** 手机与电视同步订阅时读写这台的 (同步本身见 tvremote) */
     single<SubscriptionSync> {
         val koin = getKoin()
@@ -134,7 +134,7 @@ internal fun subscriptionRecordsModule(getContext: () -> Context): Module = modu
     single<CollectionBindings> {
         val koin = getKoin()
         CollectionBindings(
-            get(), get(), get(),
+            get(), get(), get(), get(),
             recentCollections = {
                 koin.get<AniDatabase>().subjectCollection().mostRecentUpdated(BINDING_RECENT_COLLECTIONS)
                     .map { rows -> rows.map { CollectionStatus(it.subjectId, it.collectionType, it.lastUpdated, it.nameCn.ifEmpty { it.name }) } }

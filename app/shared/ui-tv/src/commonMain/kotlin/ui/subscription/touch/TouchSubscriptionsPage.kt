@@ -221,6 +221,7 @@ internal fun rememberTouchFeedCard(state: TouchSubscriptionsState, now: Long, on
     val nsfw = rememberNsfwPolicy()
     val scope = rememberCoroutineScope()
     val media = rememberFeedMedia(state.feed, state.infos)
+    val unsubscribe = rememberTouchUnsubscribe()
     var actions by remember { mutableStateOf<TouchFeedItem?>(null) }
     actions?.let { item ->
         TouchFeedActionsSheet(
@@ -229,7 +230,7 @@ internal fun rememberTouchFeedCard(state: TouchSubscriptionsState, now: Long, on
                 onLeave()
                 navigator.navigateSubjectDetails(item.subjectId, placeholder = null)
             },
-            onUnsubscribe = { TouchSubscriptions.setSubscribed(item.subjectId, subscribe = false, toaster) },
+            onUnsubscribe = { unsubscribe(item.subjectId, item.subjectTitle) },
             onDismiss = { actions = null },
         )
     }

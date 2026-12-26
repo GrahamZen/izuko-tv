@@ -200,6 +200,7 @@ import me.him188.ani.app.ui.foundation.tv.pageLayoutValues
 import me.him188.ani.app.ui.profile.TvProfileSwitchLandingHost
 import me.him188.ani.app.ui.profile.TvUserProfilePicker
 import me.him188.ani.app.ui.profile.TvUserProfilePickerHost
+import me.him188.ani.app.ui.subscription.touch.TabletSubscriptionsPage
 import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionListPage
 import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionReminderHost
 
@@ -246,14 +247,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     val pageAdjust = remember { TvPageAdjustHost() }
     // 页面里的调整入口打开的编辑页 (盖在页面上的全屏窗口, 见 TvAdjustWindows)
     val adjustWindows = remember { TvAdjustWindows() }
-    // 长按海报的「订阅」与它的弹窗 (见 TvSubscribeFlow)
-    val subscribeFlow = rememberTvSubscribeFlow()
     // 触屏设备 (平板装了 TV 包) 才打开触摸适配; 电视上为 false, 相关 modifier 一个节点都不装 (见 TvTouchInput.kt).
     // 有触摸屏时用户可在设置里换成电视模式 (见 TvInterfaceModeGate), 那样也为 false
     val appContext = LocalContext.current
     val touchInput = remember(appContext) {
         appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !TvInterfaceModeGate.isTvMode(appContext)
     }
+    // 长按海报的「订阅」与它的弹窗 (见 TvSubscribeFlow)
+    val subscribeFlow = rememberTvSubscribeFlow(tablet = touchInput)
     // 触屏的详情页没有首屏大图 (见 TvPadSubjectDetailsPageVariant): 不放大
     LaunchedEffect(touchInput) { TvHeroZoomHandoff.detailsHasHero = !touchInput }
     // 原生列表的甩动与拉过头照 iOS (见 TvNativeTouchScroll): 在建出原生列表之前定下
@@ -410,11 +411,10 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalViewAllGalleries provides TvViewAllGalleries,
         // 「查看全部」评论列表也用原生 (长按连翻不卡)
         LocalViewAllCommentsList provides TvViewAllCommentsList,
-        // 主页「订阅」: 订了的番的海报墙, 按更新分几个标签 (下载页是共用的那一页原样)
+        // 主页「订阅」: 订了的番的海报墙, 按更新分几个标签 (下载页是共用的那一页原样); 平板选着「播出提醒」时是 iPad 那一套
         LocalSubscriptionsPage provides SubscriptionsPage { modifier ->
-            ProvideTvScrollActivity {
-                TvPosterWallTheme { TvSubscriptionsPage(modifier) }
-            }
+            val wall: @Composable (Modifier) -> Unit = { ProvideTvScrollActivity { TvPosterWallTheme { TvSubscriptionsPage(it) } } }
+            if (touchInput) TabletSubscriptionsPage(modifier, wall) else wall(modifier)
         },
         // 一部作品的订阅详情 (收藏菜单里的「订阅详情」): 同订阅页里的订阅详情, 单独一页
         LocalSubscriptionDetailPage provides SubscriptionDetailPage { subjectId, onBack, modifier ->
@@ -577,7 +577,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         TvWhatsNewHost(beforeClose = { if (!phone) subscribeFlow.introAfterWhatsNew() })
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
         TvSettingAdjustmentHost()
-        // 手机上的基础订阅: 到点的播出提醒、点开提醒进详情、第一次订阅的通知说明框 (见 TouchSubscriptionReminderHost; 电视与平板什么都不做)
+        // 手机上的基础订阅: 到点的播出提醒、点开提醒进详情、第一次订阅的通知说明框 (见 TouchSubscriptionReminderHost; 电视与平板 (窗口宽时) 什么都不做)
         TouchSubscriptionReminderHost(aniNavigator)
         // 应用内通知 (反馈回复、待处理的本地收藏、发版后的通知等): 进应用时有新的就在首页打开通知弹窗 (见 TvNoticeHost)
         TvNoticeHost(

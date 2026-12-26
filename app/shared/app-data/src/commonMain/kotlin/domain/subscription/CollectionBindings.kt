@@ -53,6 +53,7 @@ import kotlin.time.Duration.Companion.minutes
 class CollectionBindings internal constructor(
     private val store: SubscriptionRecordStore,
     private val commands: SubscriptionCommands,
+    private val followSeries: SubscriptionFollowSeries,
     private val reads: SubscriptionReads,
     private val recentCollections: () -> Flow<List<CollectionStatus>>,
     private val collectionsFetched: () -> Flow<Boolean> = { flowOf(false) },
@@ -98,7 +99,8 @@ class CollectionBindings internal constructor(
 
     /**
      * 通知里把取消那一侧的这几部 ([subjectIds]; 不在取消那一侧、已经不用问的不动) 取消订阅: 不确认, 保留下载 (通知里写明了), 一次写完,
-     * 从通知里拿掉. 返回记下了没有 (写不进时那几部照旧订着、照旧在通知里).
+     * 从通知里拿掉; 订阅连同系列一起跟的设备上, 系列一部都不订着了的新作通知一起关 ([SubscriptionFollowSeries.left]).
+     * 返回记下了没有 (写不进时那几部照旧订着、照旧在通知里).
      */
     suspend fun unsubscribeAsked(subjectIds: Collection<Int>): Boolean {
         var leaving: Set<Int> = emptySet()
@@ -115,6 +117,7 @@ class CollectionBindings internal constructor(
             val before = written.before.subjects.getValue(subjectId)
             commands.withdrawSubscription(subjectId, before.subscribedAtMillis)
         }
+        followSeries.left(done, SubscriptionOrigin.User)
         logger.info { "Subscriptions: unsubscribed $done of the asked $leaving" }
         return done.size == leaving.size
     }

@@ -211,7 +211,7 @@ class AniApplication : Application() {
         startupTimeMonitor.mark(StepName.Modules)
 
         val koin = getKoin()
-        koin.get<SubscriptionFollowSeries>().enableOnPhone(this)
+        koin.get<SubscriptionFollowSeries>().mode = formFactorFollowSeries(this)
         // 图片磁盘缓存第一次打开要把整份 journal 读一遍 (几千条), 读完之前所有图片请求都在等 —— 冷启动时这就是封面全灰的那几秒,
         // 还没编译优化的包上要好几秒. 进程一起来就在后台先打开, 与界面启动并行; 用主界面与屏保共用的那个实例 (见 aniSharedSketch)
         scope.launch(Dispatchers.IO_) {

@@ -106,16 +106,17 @@ internal suspend fun tvSubscribeUnsubscribeAsked(model: TvSubscribeModel, subjec
 }
 
 /**
- * 订阅那一侧的「订阅这 N 部作品」: 照导入收藏当场订上这几部 [subjectIds] (同「订阅…」里不改勾选按「订阅 N 部」, 新作通知不开), 提示同导入收藏
- * ([tvSubscribeImportToast]); 订上的由数据层从通知里拿掉. 订不进提示稍后重试, 那几部留在通知里.
+ * 订阅那一侧的「订阅这 N 部作品」: 照导入收藏当场订上这几部 [works] (作品 → 名字; 同「订阅…」里不改勾选按「订阅 N 部」), 提示同导入收藏
+ * ([tvSubscribeImportToast]); 新作通知只在订阅连同系列一起跟的地方开 (手机、iPad 与选着「播出提醒」的平板, 见 [TvSubscribeModel.subscribeAsked]).
+ * 订上的由数据层从通知里拿掉. 订不进提示稍后重试, 那几部留在通知里.
  */
-internal suspend fun tvSubscribeSubscribeAsked(model: TvSubscribeModel, subjectIds: Collection<Int>, toaster: Toaster) {
+internal suspend fun tvSubscribeSubscribeAsked(model: TvSubscribeModel, works: Map<Int, String>, toaster: Toaster) {
     val result = try {
-        model.importCollections(subjectIds.toSet())
+        model.subscribeAsked(works)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        logger.warn(e) { "Collection asks: subscribing $subjectIds failed" }
+        logger.warn(e) { "Collection asks: subscribing ${works.keys} failed" }
         toaster.toast(getStringOffMain(Lang.tv_subscribe_review_toast_failed))
         return
     }

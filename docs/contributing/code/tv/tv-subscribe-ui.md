@@ -363,7 +363,8 @@
 
 设置「订阅方式」是「播出提醒」时（产品设计 4a），电视与安卓平板上照 `TvSubscribeBasic.kt` 办，各处照 `basicSubscription()` 判（配置还没读出来时当高级：只晚藏一下，不先藏再出）：
 
-- 菜单、详情页的「订阅」一按就订（`tvSubscribeBasicSubscribe`，`TvSubscribeFlow.subscribe` 里一行接过去）：不读播到哪、不弹订阅弹窗，订上提示「已订阅「名字」。新集播出后会通知你。」，写不进提示稍后重试；订上的照基础那套默认（不下载、新集通知照「播出后」）。
+- 菜单、详情页的「订阅」一按就订（`tvSubscribeBasicSubscribe`，`TvSubscribeFlow.subscribe` 里一行接过去）：不读播到哪、不弹订阅弹窗，订上提示「已订阅「名字」。新集播出后会通知你。」，写不进提示稍后重试；订上的照基础那套默认（不下载、新集通知照「播出后」）。安卓平板上订阅与取消连同系列的新作通知一起（`SubscriptionFollowSeries`，`TvSubscribeModel.followsSeries`），取消的确认里不问新作通知。
+- 安卓平板的订阅页与「全部订阅」换成 iPad 那一套（`TabletSubscriptionsPage`，见 [touch-phone-system.md](../touch-phone-system.md#安卓平板)）；下面的订阅详情只在电视上。
 - 订阅详情（`TvSubscribeHeroPanel`）：版本那一行写「每集播出后提醒」，不列「已查到版本」那一排；按钮只留播放、作品详情、取消订阅（订阅版本、下载管理、订阅设置不出）。
 - 单集详情只留「删除」（删本机已有的一份，`tvSubscribeBasicEpisodeActions`）：下载、更换资源会给这一集记「要」，这一部就整部回到后台查资源那一套。
 - 通知（`TvSubscribeNoticeSources`）：只列新剧集（含已完结）、收藏通知与系列新作，待确认、尚未选定版本、更新延迟、下载失败与被挡着都不列。

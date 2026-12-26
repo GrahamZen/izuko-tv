@@ -290,6 +290,20 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 底色由外壳给 (`setPageBackground`, 同应用里别的卡片页的 `tvPosterWallBackground()`); iPad 上封面与字比 iPhone 小一档 (封面 40, 番名 15、第二行 13、组名 17、页尾 12);
 顶上一行的「连载中」与它的「连载中」一组数法相同 (没完结的都算)。
 
+### 安卓平板
+
+安卓平板照设置「订阅方式」用哪一套 (`TabletSubscriptionsPage`, 判断在 `tabletSubscriptionsLayout`; 产品设计 [subscription-design.md](media/subscription-design.md) 4a「安卓平板的播出提醒」):
+「播出提醒」是上面这一页, 「跟踪版本」是电视的海报墙。设置还没读出来时哪一套都不画。侧边栏「订阅」总列, 数字跟着换 (`rememberTvSubscribeRailCount`)。
+
+| 部分 | 选着「播出提醒」时怎样 |
+|---|---|
+| 「全部订阅」 | `TouchSubscriptionListPage` 用 Compose 画的那一份 (同安卓手机), 列表至多 720dp 宽、居中 |
+| 订阅 | 走 `TvSubscribeFlow` (一按就订), 连同系列的新作通知一起 (`FollowSeriesMode.WhenBasic`, 应用起来时由 `formFactorFollowSeries` 设) |
+| 取消订阅 | 动态的 ⋯、「全部订阅」左滑与 ⋯ 经 `rememberTouchUnsubscribe`, 多选经 `TvSubscribeFlow.unsubscribeAll`: 照「操作前确认 · 取消订阅」出电视那套确认 (`TvUnsubscribeConfirmDialog`), 几部只确认一次; 确认里不问新作通知 (系列一部不剩时自己关) |
+| 提醒 | 通知中心发 (`TvSystemNotices`); 手机那种定时通知不排 |
+
+分屏拉到很窄时界面照手机排, 「订阅方式」与提醒照旧是平板的: `TouchSubscriptionReminderHost` 里切回基础订阅、排定时通知那几样只在只有基础订阅的设备上做 (`touchBasicSubscriptionsOnly`)。
+
 追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
 这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。
 
