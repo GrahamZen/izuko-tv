@@ -25,6 +25,7 @@ import me.him188.ani.app.data.models.danmaku.DanmakuRegexFilter
 import me.him188.ani.app.data.repository.media.ManualBrowseMemories
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
+import me.him188.ani.app.data.repository.user.UserSettingKeys
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfileKind
 import me.him188.ani.app.domain.torrent.peer.PeerFilterSubscription
@@ -90,7 +91,10 @@ data class DeviceMigrationProfileSummary(
 data class DeviceMigrationShared(
     /** 设置所在的 DataStore 整份: 各页的设置、网盘与 PikPak 账号、各处的一次性标记都在里面. */
     val preferences: List<PreferenceEntry>,
-    /** 每部番的偏好: 字幕组、改过的搜索名、选过的音轨与字幕. */
+    /**
+     * 每部番的偏好: 字幕组、改过的搜索名、选过的音轨与字幕. 这一份与 [preferences] 里 [UserSettingKeys] 那几项、[danmakuFilters]、
+     * [manualBrowseMemories] 是 1 号用户的: 给设置整机一份的版本用, 每人自己的在 [DeviceMigrationProfile] 里.
+     */
     val subjectPreferences: List<PreferenceEntry>,
     val mediaSources: MediaSourceSaves,
     val subscriptions: List<MediaSourceSubscription>,
@@ -114,7 +118,7 @@ data class DeviceMigrationProfile(
     /** 旧电视上的这一项 (编号是旧电视的, 新电视另给). */
     val profile: UserProfile,
     /**
-     * 按人的配置文件原文 (登录凭据、个人资料、播放记录的同步时间), 键是不带用户后缀的名字 ([UserProfile.SCOPED_DATASTORE_NAMES]).
+     * 按人的配置文件原文 (登录凭据、个人资料、播放记录的同步时间、弹幕屏蔽词、手动查找时选过的资源), 键是不带用户后缀的名字 ([UserProfile.SCOPED_DATASTORE_NAMES]).
      * 旧电视上没有的文件不在里面.
      */
     val scopedStores: Map<String, String>,
@@ -122,6 +126,10 @@ data class DeviceMigrationProfile(
     val hiddenHistory: List<String> = emptyList(),
     /** 数据目录里这个用户的文件, 名字不带用户后缀 (见 [DeviceMigrationDataFiles]); 旧版本的旧电视不给. */
     val files: List<DeviceMigrationFile> = emptyList(),
+    /** 设置里他自己的那几项, 键不带用户前缀 ([UserSettingKeys]). null = 旧电视上设置整机一份, 每个用户都照 [DeviceMigrationShared] 里的. */
+    val preferences: List<PreferenceEntry>? = null,
+    /** 他自己的每部番的偏好, 键不带用户前缀; null 同上. */
+    val subjectPreferences: List<PreferenceEntry>? = null,
 )
 
 /** [Preferences] 里的一项, 带上类型以便原样还原. */

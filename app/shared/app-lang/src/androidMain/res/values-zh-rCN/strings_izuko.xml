@@ -771,7 +771,7 @@
     <string name="tv_profile_default_name">用户 %1$d</string>
     <string name="tv_profile_switch">切换用户</string>
     <string name="tv_profile_add">添加用户</string>
-    <string name="tv_profile_add_description">每个用户有自己的收藏、播放记录和 Bangumi 登录；设置、数据源和缓存的视频是这台设备上大家共用的。</string>
+    <string name="tv_profile_add_description">每个用户有自己的收藏、播放记录、Bangumi 登录、弹幕屏蔽词和样式、播放习惯和选源偏好；其他设置、数据源和缓存的视频由这台设备上的所有用户共用。</string>
     <string name="tv_profile_name_placeholder">名字</string>
     <string name="tv_profile_create">创建并切换</string>
     <string name="tv_profile_rename">改名</string>
@@ -779,7 +779,7 @@
     <string name="tv_profile_cancel">取消</string>
     <string name="tv_profile_delete">删除</string>
     <string name="tv_profile_delete_title">删除「%1$s」？</string>
-    <string name="tv_profile_delete_description">这个用户的收藏、播放记录和登录都会从这台设备上删掉。缓存的视频是大家共用的，不会删。</string>
+    <string name="tv_profile_delete_description">这个用户的收藏、播放记录、登录和自己的设置都会从这台设备上删掉。缓存的视频是大家共用的，不会删。</string>
     <string name="tv_profile_delete_primary">第一个用户只能改名，不能删除</string>
     <string name="tv_profile_delete_current">要删除正在用的用户，先切换到别人</string>
     <string name="tv_profile_local">本地</string>
@@ -1464,6 +1464,9 @@
     <string name="tv_settings_dark_mode">深色模式</string>
     <string name="tv_settings_dark_mode_description">「纯黑」是深色主题配纯黑背景</string>
     <string name="tv_settings_move_hint">上下键移动这一行，按确定键、返回键或左键完成。</string>
+    <string name="tv_settings_scope_user">只对当前用户生效</string>
+    <string name="tv_settings_scope_device">由这台设备上的所有用户共用</string>
+    <string name="tv_settings_scope_shared_item">由所有用户共用。</string>
     <string name="tv_settings_sorter_hint">按确定勾选或取消；长按确定后用上下键调整顺序，排在前面的优先。每部番剧在播放时的选择会覆盖这里的设置。</string>
     <string name="tv_settings_value_pair">%1$s · %2$s</string>
     <string name="tv_settings_list_join">%1$s、%2$s</string>

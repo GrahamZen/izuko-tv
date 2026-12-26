@@ -13,6 +13,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -87,7 +88,7 @@ abstract class PlatformDataStoreManager {
         DataStoreFactory.create(
             serializer = ListSerializer(DanmakuRegexFilter.serializer())
                 .asDataStoreSerializer({ emptyList() }),
-            produceFile = { resolveDataStoreFile("danmakuFilter") },
+            produceFile = { resolveDataStoreFile(profileScoped("danmakuFilter")) },
             corruptionHandler = ReplaceFileCorruptionHandler {
                 emptyList()
             },
@@ -218,7 +219,7 @@ abstract class PlatformDataStoreManager {
     val manualBrowseMemoryStore by lazy {
         DataStoreFactory.create(
             serializer = ManualBrowseMemories.serializer().asDataStoreSerializer({ ManualBrowseMemories.Empty }),
-            produceFile = { resolveDataStoreFile("manualBrowseMemories") },
+            produceFile = { resolveDataStoreFile(profileScoped("manualBrowseMemories")) },
             corruptionHandler = ReplaceFileCorruptionHandler { ManualBrowseMemories.Empty },
         )
     }
@@ -227,6 +228,11 @@ abstract class PlatformDataStoreManager {
     abstract val preferencesStore: DataStore<Preferences>
     abstract val preferredAllianceStore: DataStore<Preferences>
 
+    /** [preferredAllianceStore] (每部番的选源偏好、搜索名、音轨字幕) 里这个用户自己的那部分 */
+    val userSubjectPreferencesStore: DataStore<Preferences> by lazy {
+        UserPreferencesStore.of(preferredAllianceStore, UserProfiles.current)
+    }
+
     /**
      * On Android, we use `MultiProcessDataStoreFactory` to create a [DataStore] that can be shared between torrent service and app process.
      */
@@ -234,9 +240,15 @@ abstract class PlatformDataStoreManager {
 
     abstract fun resolveDataStoreFile(name: String): SystemPath
 
+    /** 删用户 [profile] 时: 去掉整机一个文件的设置与每部番的偏好里他自己的那部分 (见 [UserPreferencesStore]). 1 号用户不能删 */
+    suspend fun removeUserPreferences(profile: UserProfile) {
+        require(!profile.isPrimary) { "The primary profile owns the unprefixed keys" }
+        for (store in listOf(preferencesStore, preferredAllianceStore)) store.edit { it.removeAllOf(profile.keyPrefix) }
+    }
+
     /**
-     * 按人的配置文件名 (登录会话、个人信息、旧的播放进度存储): 每个用户一份, 见 [UserProfile.scopedFileName].
-     * 其余配置 (设置、数据源、缓存清单…) 整机共用.
+     * 按人的配置文件名 (登录会话、个人信息、旧的播放进度存储、弹幕屏蔽词、手动查找记忆): 每个用户一份, 见 [UserProfile.scopedFileName].
+     * 其余配置 (数据源、缓存清单…) 整机一个文件; 设置与每部番的偏好也是一个文件, 按人的那几项用键分开 (见 [UserPreferencesStore]).
      */
     private fun profileScoped(name: String): String {
         check(name in UserProfile.SCOPED_DATASTORE_NAMES) { "$name is not a per-user data store" }

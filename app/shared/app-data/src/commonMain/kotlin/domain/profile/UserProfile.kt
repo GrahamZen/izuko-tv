@@ -15,7 +15,8 @@ import kotlinx.serialization.Serializable
  * 这台设备上的一个用户: 家里几个人共用一台电视时各用各的, 进应用时选人 (像 Apple TV 那样).
  *
  * 每个用户有自己的数据库文件 ([databaseFileName]) 和几份按人的配置文件 ([scopedFileName]): 收藏、单集状态、播放记录、
- * 推荐、搜索记录、登录会话都跟着人走; 设置、数据源、缓存的视频是整机共用的.
+ * 推荐、搜索记录、登录会话都跟着人走; 数据源、缓存的视频是整机共用的. 设置里弹幕、播放习惯、选源偏好与每部番记住的选择每人一份, 别的整机一份
+ * (docs/contributing/code/user-profiles.md).
  *
  * 1 号用户 ([PRIMARY_ID]) 用的就是有多用户之前的那些文件, 老用户什么都不用搬; 它的库同时是整机库 (缓存索引那几张表,
  * 见 `DeviceAniDatabase`), 所以 1 号用户不能删.
@@ -50,12 +51,27 @@ data class UserProfile(
         return if (dot <= 0) "${fileName}_user$id" else fileName.substring(0, dot) + "_user$id" + fileName.substring(dot)
     }
 
+    /** 整机一份的 Preferences 里这个用户自己那几项的键的前缀: 1 号用户没有, 其他人是 `user<id>/`. */
+    val keyPrefix: String get() = if (isPrimary) "" else "user$id/"
+
     companion object {
         const val PRIMARY_ID = 1
         const val PRIMARY_DATABASE_FILE_NAME = "ani_room_database_main.db"
 
         /** 按人的 DataStore (见 `PlatformDataStoreManager`), 删用户时一起删. */
-        val SCOPED_DATASTORE_NAMES = listOf("authSession", "selfInfo", "episodeHistories")
+        val SCOPED_DATASTORE_NAMES = listOf("authSession", "selfInfo", "episodeHistories", "danmakuFilter", "manualBrowseMemories")
+
+        private val KEY_PREFIX = Regex("""user(\d+)/""")
+
+        /** [key] 是 1 号以外某个用户的 (见 [keyPrefix]) */
+        fun isPrefixedKey(key: String): Boolean = KEY_PREFIX.matchesAt(key, 0)
+
+        /** 键 [scopedKey] 是哪个用户的 [key] (见 [keyPrefix]); 不是 [key] 时为 null */
+        fun idOfScopedKey(scopedKey: String, key: String): Int? {
+            if (!scopedKey.endsWith(key)) return null
+            val prefix = scopedKey.removeSuffix(key)
+            return if (prefix.isEmpty()) PRIMARY_ID else KEY_PREFIX.matchEntire(prefix)?.groupValues?.get(1)?.toIntOrNull()
+        }
 
         /** 推荐用的收藏快照 (缓存目录下, 见 `RecommendationRepository`). */
         const val RECOMMENDATION_COLLECTIONS_FILE_NAME = "recommendation-collections.json"

@@ -7865,6 +7865,25 @@ private val PROFILES_SCRIPT = """
     }
     return '<span class="pf-av pf-ph" style="background:' + COLORS[(u.id - 1) % COLORS.length] + '">' + esc(u.name.charAt(0).toUpperCase()) + '</span>';
   }
+  // 电视上有几个用户时, 几组设置的标题下面写一句归谁 (同电视设置页各类最上面那句)
+  function renderScopes(me) {
+    var notes = {
+      play: me ? T('只对当前用户（{0}）生效；弹幕服务器由所有用户共用。', me.name) : '',
+      subscribe: T('由这台电视上的所有用户共用'), network: T('由这台电视上的所有用户共用')
+    };
+    Object.keys(notes).forEach(function (g) {
+      var head = document.querySelector('.set-group[data-group="' + g + '"] .set-group-h');
+      if (!head) return;
+      var p = head.nextElementSibling;
+      if (!p || !p.classList.contains('set-scope')) {
+        p = document.createElement('p');
+        p.className = 'hint set-scope';
+        head.insertAdjacentElement('afterend', p);
+      }
+      p.hidden = !me;
+      p.textContent = notes[g];
+    });
+  }
   function byId(id) {
     return (data && data.users || []).filter(function (u) { return u.id === id; })[0] || null;
   }
@@ -7874,6 +7893,7 @@ private val PROFILES_SCRIPT = """
     var me = d && d.supported ? (d.users || []).filter(function (u) { return u.current; })[0] : null;
     window.setNote('account', 0, me ? me.name : '');
     if (!d || !d.supported) { box.innerHTML = ''; last = ''; return; }
+    renderScopes(me && d.users.length > 1 ? me : null);
     var h = '<div class="card set-card"><div class="set-title">' + T('用户') + '</div>';
     (d.users || []).forEach(function (u) {
       h += '<div class="pf-user"><div class="pf-row"><button type="button" class="pf-who" data-pf="menu" data-id="' + u.id + '">' + avatar(u) +
@@ -7917,7 +7937,7 @@ private val PROFILES_SCRIPT = """
         }).join('') + '</div><p class="hint">' + (addKind === 'local'
           ? T('收藏、看过和评分只记在这台电视上，适合登录不了 Bangumi 的人。')
           : T('收藏、看过和评分同步到这个人的 Bangumi 账号；切过去时先登录，也可以跳过。')) + '</p><p class="hint">' +
-        T('每个用户有自己的收藏、播放记录和 Bangumi 登录；设置、数据源和缓存的视频是这台电视上大家共用的。') + '</p><div class="row">' +
+        T('每个用户有自己的收藏、播放记录、Bangumi 登录、弹幕屏蔽词和样式、播放习惯和选源偏好；其他设置、数据源和缓存的视频由这台电视上的所有用户共用。') + '</p><div class="row">' +
         '<button type="button" class="ghost" data-pf="add-cancel">' + T('取消') + '</button><button type="submit" class="primary">' + T('添加') + '</button></div></form>';
     } else {
       h += '<div class="row"><button type="button" class="ghost" data-pf="add">' + T('添加用户') + '</button></div>';
@@ -8282,7 +8302,7 @@ private val PROFILES_SCRIPT = """
     if (act === 'export') { exportProfile(u, b); return; }
     if (act === 'restore') { pickRestore(u); return; }
     if (act === 'delete') {
-      if (!confirm(T('删除「{0}」？\n\n这个用户的收藏、播放记录和登录都会从这台电视上删掉。缓存的视频是大家共用的，不会删。', u.name))) return;
+      if (!confirm(T('删除「{0}」？\n\n这个用户的收藏、播放记录、登录和自己的设置都会从这台电视上删掉。缓存的视频是大家共用的，不会删。', u.name))) return;
       b.disabled = true;
       post('api/profiles/delete', { id: u.id }).then(function (r) {
         toast(r.message);
@@ -8941,7 +8961,7 @@ private val HELP_SCRIPT = """
     T('最下面「挑番缓存」：从在看 / 想看里挑番缓存，在看里有新集的排在前面，并标出几集还没缓存；「新番时间表」按星期列出这一周每天更新的番，自己在看 / 想看的用主题色标出。')
   ]);
   var GENERAL = sec(T('用户'), [
-    T('每个用户有自己的收藏、播放记录和 Bangumi 登录；设置、数据源和缓存的视频是这台电视上大家共用的。'),
+    T('每个用户有自己的收藏、播放记录、Bangumi 登录、弹幕屏蔽词和样式、播放习惯和选源偏好；其他设置、数据源和缓存的视频由这台电视上的所有用户共用。'),
     T('「添加用户」只新建，不会切过去；要用时点那个人右边的「切换」，电视上的 Izuko 会重新打开，这个页面随后自动刷新。'),
     T('点头像或名字：改名或删除。第一个用户和正在用的用户不能删除。'),
     T('添加时选「不登录」就是本地用户：收藏、看过和评分只记在这台电视上，不能登录 Bangumi。'),

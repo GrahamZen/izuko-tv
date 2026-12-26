@@ -40,6 +40,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * @property currentId 下次启动进哪个用户 (选人页的默认焦点也落在他身上)
  * @property nextId 下一个新用户的编号. 编号不复用: 删掉的用户留下的文件万一没删干净, 也不会被新用户接手
  * @property chooseOnLaunch 两个以上用户时打开应用先选人; 关掉就直接进 [currentId]. 整机一份, 设置的账号页里改
+ * @property settingsSplit 1 号以外的用户已经有自己的那份设置 (见 `UserSettingsSplit`). 设置整机一份的版本留下的文件里是 false
  */
 @Serializable
 data class UserProfilesSave(
@@ -47,6 +48,7 @@ data class UserProfilesSave(
     val currentId: Int,
     val nextId: Int,
     val chooseOnLaunch: Boolean = true,
+    val settingsSplit: Boolean = false,
 ) {
     fun find(id: Int): UserProfile? = profiles.firstOrNull { it.id == id }
 
@@ -95,7 +97,7 @@ class UserProfileRegistry private constructor(
             kind = kind,
             pendingLogin = kind == UserProfileKind.BANGUMI,
         )
-        save.copy(profiles = save.profiles + profile, nextId = save.nextId + 1) to profile
+        save.copy(profiles = save.profiles + profile, nextId = save.nextId + 1, settingsSplit = true) to profile
     }
 
     /**
@@ -108,7 +110,7 @@ class UserProfileRegistry private constructor(
     suspend fun addReserved(profile: UserProfile) {
         mutate { save ->
             require(save.find(profile.id) == null) { "User profile ${profile.id} already exists" }
-            save.copy(profiles = save.profiles + profile) to Unit
+            save.copy(profiles = save.profiles + profile, settingsSplit = true) to Unit
         }
     }
 
@@ -137,6 +139,11 @@ class UserProfileRegistry private constructor(
             if (save.find(id) == null) return@mutate save to Unit
             save.copy(currentId = id) to Unit
         }
+    }
+
+    /** 见 [UserProfilesSave.settingsSplit]. */
+    suspend fun markSettingsSplit() {
+        mutate { save -> save.copy(settingsSplit = true) to Unit }
     }
 
     /** 见 [UserProfilesSave.chooseOnLaunch]. */

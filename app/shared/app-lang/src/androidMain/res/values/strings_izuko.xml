@@ -771,7 +771,7 @@
     <string name="tv_profile_default_name">User %1$d</string>
     <string name="tv_profile_switch">Switch user</string>
     <string name="tv_profile_add">Add user</string>
-    <string name="tv_profile_add_description">Each user has their own collections, watch history and Bangumi login. Settings, sources and cached videos are shared by everyone on this device.</string>
+    <string name="tv_profile_add_description">Each user has their own collections, watch history, Bangumi login, danmaku filters and style, playback habits and source preferences. Other settings, media sources and cached videos are shared by everyone on this device.</string>
     <string name="tv_profile_name_placeholder">Name</string>
     <string name="tv_profile_create">Create and switch</string>
     <string name="tv_profile_rename">Rename</string>
@@ -779,7 +779,7 @@
     <string name="tv_profile_cancel">Cancel</string>
     <string name="tv_profile_delete">Delete</string>
     <string name="tv_profile_delete_title">Delete %1$s?</string>
-    <string name="tv_profile_delete_description">Their collections, watch history and login will be removed from this device. Cached videos are shared and stay.</string>
+    <string name="tv_profile_delete_description">Their collections, watch history, login and own settings will be removed from this device. Cached videos are shared and stay.</string>
     <string name="tv_profile_delete_primary">The first user can only be renamed</string>
     <string name="tv_profile_delete_current">Switch to another user to delete this one</string>
     <string name="tv_profile_local">Local</string>
@@ -1465,6 +1465,9 @@
     <string name="tv_settings_dark_mode">Dark mode</string>
     <string name="tv_settings_dark_mode_description">“Black” is the dark theme on a pure black background</string>
     <string name="tv_settings_move_hint">Use up/down to move this row. Press OK, Back or Left to finish.</string>
+    <string name="tv_settings_scope_user">Applies to the current user only</string>
+    <string name="tv_settings_scope_device">Shared by all users of this device</string>
+    <string name="tv_settings_scope_shared_item">Shared by all users.</string>
     <string name="tv_settings_sorter_hint">Press OK to select or deselect. Long-press OK, then use up/down to reorder; items higher up are preferred. Choices made while watching a show override these.</string>
     <string name="tv_settings_value_pair">%1$s · %2$s</string>
     <string name="tv_settings_list_join">%1$s, %2$s</string>
