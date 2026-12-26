@@ -87,7 +87,8 @@ class InteractiveSolveUi internal constructor(
  * - [solve]: 解决编排. interactive 必定呈现对话框 (无缓存入口); auto 按顺序遍历 [solvers].
  * - 会话注册表: key 为 host (去 `www.`), 每 host 最多一个活浏览器, LRU 上限 + 闲置 TTL 自动回收.
  *   浏览器以请求的数据源 UA ([PageExpectation.userAgent]) 创建, 只给 UA 相同的请求复用; 同一 host 换了 UA 时旧会话作废.
- * - 无通用 solvedResults 缓存: 自动 solver 可将已验证业务页保留 60s, 仅供精确同 URL 的下一次请求消费一次.
+ * - 无通用 solvedResults 缓存: 自动 solver 与交互解决可将已验证业务页保留 60s, 仅供精确同 URL、同 UA 的下一次请求消费一次.
+ *   交互解决也留, 是因为有的站点几个 CDN 节点各认各的会话, 通过后带着同一份 cookie 再请求仍可能被挡.
  *
  * @param solvers 自动解决策略链.
  * @param solverEnabled 自动解决总开关 (用户设置). 每次自动 solve 前读取, 关闭时不尝试任何 [solvers];
@@ -132,8 +133,12 @@ class WebSessionManager(
         var job: Job? = null
     }
 
+    /** 交互解决的结果. [page] 是通过时窗口里的那一页. */
+    private class InteractiveDecision(val outcome: SolveOutcome, val page: LoadedPage? = null)
+
     private data class PendingSolvedPage(
         val requestKey: String,
+        val userAgent: String?,
         val page: LoadedPage,
         val storedAtMillis: Long,
     )
@@ -203,7 +208,7 @@ class WebSessionManager(
         val host = normalizedSessionHost(url)
 
         if (host != null) {
-            consumePendingSolvedPage(host, url)?.let { page ->
+            consumePendingSolvedPage(host, url, expectation.userAgent)?.let { page ->
                 return evaluateLimited(page, expectation)
             }
         }
@@ -484,7 +489,7 @@ class WebSessionManager(
             try {
                 when (val outcome = solver.attempt(ctx)) {
                     SolveOutcome.Solved -> {
-                        solvedPage?.let { retainPendingSolvedPage(host, request.pageUrl, it) }
+                        solvedPage?.let { retainPendingSolvedPage(host, request, it) }
                         acquired?.let { syncBrowserIdentity(host, it.browser, request.pageUrl, request.pageUrl) }
                         return SolveOutcome.Solved
                     }
@@ -502,27 +507,25 @@ class WebSessionManager(
         val session = acquireSession(host, request.expectation.userAgent)
         try {
             val browser = session.browser
-            val userDecision = CompletableDeferred<SolveOutcome>()
+            val userDecision = CompletableDeferred<InteractiveDecision>()
             val ui = InteractiveSolveUi(
                 request = request,
                 browser = browser,
                 onConfirm = {
                     backgroundScope.launch {
                         // 手动确认: 以当前页面快照 evaluate 的结果为准记录成败, 但都关闭对话框
-                        val verdict = browser.currentPage()
-                            ?.takeIf { isRelevantPage(it, host) }
-                            ?.let { evaluator.evaluate(it, request.expectation) }
+                        val page = browser.currentPage()?.takeIf { isRelevantPage(it, host) }
                         userDecision.complete(
-                            when (verdict) {
-                                is PageVerdict.Ok -> SolveOutcome.Solved
-                                is PageVerdict.Blocked -> SolveOutcome.Failed(verdict.reason)
-                                else -> SolveOutcome.Failed(null)
+                            when (val verdict = page?.let { evaluator.evaluate(it, request.expectation) }) {
+                                is PageVerdict.Ok -> InteractiveDecision(SolveOutcome.Solved, page)
+                                is PageVerdict.Blocked -> InteractiveDecision(SolveOutcome.Failed(verdict.reason))
+                                else -> InteractiveDecision(SolveOutcome.Failed(null))
                             },
                         )
                     }
                 },
                 onDismiss = {
-                    userDecision.complete(SolveOutcome.Cancelled)
+                    userDecision.complete(InteractiveDecision(SolveOutcome.Cancelled))
                 },
                 onRefresh = {
                     backgroundScope.launch {
@@ -538,18 +541,21 @@ class WebSessionManager(
                     val watcher = launch {
                         browserPages(browser, host).collect { page ->
                             if (evaluator.evaluate(page, request.expectation) is PageVerdict.Ok) {
-                                userDecision.complete(SolveOutcome.Solved)
+                                userDecision.complete(InteractiveDecision(SolveOutcome.Solved, page))
                             }
                         }
                     }
                     browser.navigate(request.pageUrl)
-                    val outcome = userDecision.await()
+                    val decision = userDecision.await()
                     watcher.cancel()
-                    if (outcome == SolveOutcome.Solved) {
+                    if (decision.outcome == SolveOutcome.Solved) {
+                        // 用户可能在窗口里走到了别的页面, 只留下要的那一页
+                        decision.page?.takeIf { isSameAddress(it.finalUrl, request.pageUrl) }
+                            ?.let { retainPendingSolvedPage(host, request, it) }
                         val finalUrl = browser.currentPage()?.finalUrl ?: request.pageUrl
                         syncBrowserIdentity(host, browser, finalUrl, request.pageUrl)
                     }
-                    outcome
+                    decision.outcome
                 }
             } finally {
                 removeUi(ui)
@@ -589,29 +595,39 @@ class WebSessionManager(
         session?.let { closeSession(it) }
     }
 
-    private suspend fun retainPendingSolvedPage(host: String, requestUrl: String, page: LoadedPage) {
+    private suspend fun retainPendingSolvedPage(host: String, request: SolveRequest, page: LoadedPage) {
         lock.withLock {
             hostStateLocked(host).pendingSolvedPage = PendingSolvedPage(
-                requestKey = pendingPageKey(requestUrl),
+                requestKey = pendingPageKey(request.pageUrl),
+                userAgent = request.expectation.userAgent,
                 page = page,
                 storedAtMillis = getTimeMillis(),
             )
         }
     }
 
-    private suspend fun consumePendingSolvedPage(host: String, requestUrl: String): LoadedPage? = lock.withLock {
+    private suspend fun consumePendingSolvedPage(host: String, requestUrl: String, userAgent: String?): LoadedPage? = lock.withLock {
         val state = hostStates[host] ?: return@withLock null
         val pending = state.pendingSolvedPage ?: return@withLock null
         if (getTimeMillis() - pending.storedAtMillis >= stickyWindow.inWholeMilliseconds) {
             state.pendingSolvedPage = null
             return@withLock null
         }
-        if (pending.requestKey != pendingPageKey(requestUrl)) return@withLock null
+        if (pending.requestKey != pendingPageKey(requestUrl) || pending.userAgent != userAgent) return@withLock null
         state.pendingSolvedPage = null
         pending.page
     }
 
     private fun pendingPageKey(url: String): String = runCatching { Url(url).toString() }.getOrDefault(url)
+
+    /** 两个地址是不是同一页: 不计 `www.` 与转义写法的差别. */
+    private fun isSameAddress(a: String, b: String): Boolean {
+        val first = runCatching { Url(a) }.getOrNull() ?: return false
+        val second = runCatching { Url(b) }.getOrNull() ?: return false
+        return normalizedSessionHost(a) == normalizedSessionHost(b) &&
+                first.segments == second.segments &&
+                first.parameters == second.parameters
+    }
 
     /**
      * 将浏览器的 cookie 与 UA 同步到 HTTP 侧, 保证身份一致.

@@ -126,7 +126,7 @@ internal object RemotePhonePlayback {
     fun captcha(handle: RemotePlayerHandle?, request: LanHttpRequest): JsonObject {
         val page = handle?.page ?: return result(false, tr("电视当前不在播放页"))
         val id = request.formFields()["id"].orEmpty().ifEmpty { return result(false, tr("无效的数据源")) }
-        handle.runOnUi { page.mediaSelectorState.resolveCaptcha(id) }
+        handle.runOnUi { if (page.mediaSelectorState.resolveCaptcha(id)) handle.vm.restartSource(id) }
         return result(true, "")
     }
 

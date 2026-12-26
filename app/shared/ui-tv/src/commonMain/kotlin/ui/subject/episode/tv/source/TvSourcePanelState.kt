@@ -284,7 +284,9 @@ class TvSourcePanelState(
                 nav.update { it.copy(keepInPlace = TvSourceRailKeys.web(action.instanceId)) }
                 host.restartSource(action.instanceId)
             }
-            is TvSourceAction.ResolveCaptcha -> scope.launch { selector.resolveCaptcha(action.instanceId) }
+            is TvSourceAction.ResolveCaptcha -> scope.launch {
+                if (selector.resolveCaptcha(action.instanceId)) perform(TvSourceAction.RestartSource(action.instanceId))
+            }
             is TvSourceAction.LoginDrive -> driveLogin.value = action.driveId
             TvSourceAction.Refresh -> host.refresh()
             is TvSourceAction.SetFullSearch -> host.setFullSearch(action.enabled)

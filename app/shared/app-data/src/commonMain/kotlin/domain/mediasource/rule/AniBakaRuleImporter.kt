@@ -19,6 +19,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import me.him188.ani.app.domain.mediasource.MediaSourceTags
 import me.him188.ani.app.domain.mediasource.directapi.Transform
 import me.him188.ani.app.domain.mediasource.directapi.TransformOp
 import me.him188.ani.datasources.api.source.MediaSourceTier
@@ -29,7 +30,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * 把 AniBaka 的规则 (`anx-rule/2`) 转换成规则源.
  *
  * AniBaka 规则的三段也是步骤列表, 「当前值」与变量的模型和规则源相同, 大部分步骤一一对应. 少数步骤 (站点专用的、处理 HLS 清单的)
- * 没有对应, 用到它们的规则整条不转, 并说明原因. 嗅探的选项 (等待时长、页面加载好的标志等) 照录进 [RuleStep.Sniff].
+ * 没有对应, 用到它们的规则整条不转, 并说明原因; 用在 `first` 的某个分支里时只丢掉那个分支, 其余的取法照用 (见 [Context.first]). 嗅探的选项 (等待时长、页面加载好的标志等) 照录进 [RuleStep.Sniff].
  * 站点专用步骤里能用通用步骤表达的 (anime1 的三步) 翻译过来, 见 [Context.anime1Search]; anime1 的规则改用通用步骤写之后也换回这三步
  * (见 [anime1SiteSteps]). XPath 换成 CSS 选择器 (见 [XPathToCss]).
  * 选项也是一样: 认得的选项列在 [KNOWN_KEYS], 有一个不认得的整条不转 (订阅时保留上次转换的版本, 见 [AniBakaSubscription]).
@@ -44,7 +45,8 @@ object AniBakaRuleImporter {
     sealed interface Converted {
         val name: String
 
-        data class Ok(val arguments: RuleMediaSourceArguments) : Converted {
+        /** [tags] 是给这个数据源打的标签, 见 [MediaSourceTags]. */
+        data class Ok(val arguments: RuleMediaSourceArguments, val tags: List<String> = emptyList()) : Converted {
             override val name: String get() = arguments.name
         }
 
@@ -127,7 +129,7 @@ object AniBakaRuleImporter {
                     failures += "$title: 下载到的不是规则"
                     continue
                 }
-                converted += convert(rule).withTier(tierOfLabels(entry["labels"]))
+                converted += convert(rule).withLabels(entry["labels"])
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -153,18 +155,35 @@ object AniBakaRuleImporter {
      * 规则库索引给每条规则标的广告情况换成层级: 无广告 T0、少广告 T1、有广告 T3, 没标的按默认 ([MediaSourceTier.Fallback]).
      * 单独一条规则文件里没有这些标签. 要 WebView 才拿得到视频的源由画像再降一级 (见 `SourceProfiles`).
      */
-    internal fun tierOfLabels(labels: JsonElement?): MediaSourceTier {
-        val names = (labels as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        return when {
-            "有广告" in names -> MediaSourceTier(3u)
-            "少广告" in names -> MediaSourceTier(1u)
-            "无广告" in names -> MediaSourceTier(0u)
-            else -> MediaSourceTier.Fallback
-        }
+    private fun tierOfLabels(names: List<String>): MediaSourceTier = when {
+        "有广告" in names -> MediaSourceTier(3u)
+        "少广告" in names -> MediaSourceTier(1u)
+        "无广告" in names -> MediaSourceTier(0u)
+        else -> MediaSourceTier.Fallback
     }
 
-    private fun Converted.withTier(tier: MediaSourceTier): Converted =
-        if (this is Converted.Ok) Converted.Ok(arguments.copy(tier = tier)) else this
+    /**
+     * 按规则库索引里的标签定层级 ([tierOfLabels]); 标了有广告或少广告的, 同时打上 [MediaSourceTags.HLS_ADS],
+     * 播放时才会去掉播放列表里插的广告.
+     */
+    private fun Converted.withLabels(labels: JsonElement?): Converted {
+        if (this !is Converted.Ok) return this
+        val names = (labels as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val mayHaveAds = "有广告" in names || "少广告" in names
+        return Converted.Ok(
+            arguments.copy(tier = tierOfLabels(names)),
+            tags = if (mayHaveAds) (tags + MediaSourceTags.HLS_ADS).distinct() else tags,
+        )
+    }
+
+    /** 规则里有没有哪一步要求去掉 HLS 里插的广告 (`filterHlsAds`). */
+    private fun asksToFilterHlsAds(element: JsonElement): Boolean = when (element) {
+        is JsonObject -> (element["filterHlsAds"] as? JsonPrimitive)?.booleanOrNull == true ||
+                element.values.any { asksToFilterHlsAds(it) }
+
+        is JsonArray -> element.any { asksToFilterHlsAds(it) }
+        else -> false
+    }
 
     private fun collect(converted: List<Converted>): ImportResult = ImportResult(
         sources = converted.filterIsInstance<Converted.Ok>().map { it.arguments },
@@ -208,6 +227,7 @@ object AniBakaRuleImporter {
                     matchEpisodeSortFromName = context.matchEpisodeSortFromName ?: RuleConfig().matchEpisodeSortFromName,
                 ),
             ),
+            tags = if (asksToFilterHlsAds(body)) listOf(MediaSourceTags.HLS_ADS) else emptyList(),
         )
     }
 
@@ -332,7 +352,11 @@ object AniBakaRuleImporter {
             return when (op) {
                 "fetch" -> listOf(
                     RuleStep.Fetch(
-                        url = if (obj === detailEntryFetch && subjectUrlFromDetailEntry) "" else template(obj.string("url").orEmpty()),
+                        url = when {
+                            obj === detailEntryFetch && subjectUrlFromDetailEntry -> ""
+                            // 没写 url 时打开当前值这个地址, 同 follow
+                            else -> obj.string("url")?.takeIf { it.isNotBlank() }?.let(::template) ?: "{${RuleEngine.VAR_VALUE}}"
+                        },
                         method = obj.string("method") ?: "GET",
                         headers = requestHeaders(obj["headers"]),
                         body = when (val body = obj["body"]) {
@@ -384,6 +408,7 @@ object AniBakaRuleImporter {
                             },
                             linkPattern = obj.string("detailPattern").orEmpty(),
                             filterByKeyword = obj.boolean("keywordMatch") == true,
+                            captcha = obj.string("verificationSelector").orEmpty().trim(),
                         ),
                     )
                 }
@@ -419,7 +444,12 @@ object AniBakaRuleImporter {
 
                 "urlDecode" -> listOf(RuleStep.Transforms(listOf(Transform(TransformOp.UrlDecode))))
 
-                "json" -> listOf(RuleStep.Json(path = obj.string("path").orEmpty()))
+                // 路径写成 `a|b` 时依次试, 取第一个有值的
+                "json" -> {
+                    val paths = obj.string("path").orEmpty().split('|').map { RuleStep.Json(path = it.trim()) }
+                    listOf(paths.singleOrNull() ?: RuleStep.First(paths.map { listOf(it) }))
+                }
+
                 "regex" -> listOf(
                     RuleStep.Regex(
                         // AniBaka 的正则里也能嵌变量, 如 `"{playerFrom:raw}"\s*:`
@@ -429,16 +459,24 @@ object AniBakaRuleImporter {
                     ),
                 )
 
-                "replace" -> listOfNotNull(
-                    obj.string("input")?.let { RuleStep.Template(template(it)) },
-                    RuleStep.Replace(
-                        pattern = template(obj.string("pattern") ?: return unsupported("replace 没有 pattern")),
-                        replacement = template(obj.string("replacement").orEmpty()),
-                        // AniBaka 的 replace 默认按字面匹配
-                        regex = obj.boolean("regex") == true,
-                        first = obj.boolean("first") == true,
-                    ),
-                )
+                "replace" -> {
+                    val pattern = template(obj.string("pattern") ?: return unsupported("replace 没有 pattern"))
+                    val replacement = template(obj.string("replacement").orEmpty())
+                    // 写了 input 时替换的是它, replacement 里的当前值仍是这一步之前的: 换掉当前值之前先存起来
+                    val input = obj.string("input")?.let(::template)
+                    listOfNotNull(
+                        input?.let { RuleStep.SetVar(name = PREVIOUS_VALUE, value = "{${RuleEngine.VAR_VALUE}}") },
+                        input?.let { RuleStep.Template(it) },
+                        RuleStep.Replace(
+                            pattern = pattern,
+                            replacement = if (input == null) replacement else CURRENT_VALUE.replace(replacement) { "{$PREVIOUS_VALUE${it.groupValues[1]}}" },
+                            // AniBaka 的 replace 默认按字面匹配
+                            regex = obj.boolean("regex") == true,
+                            first = obj.boolean("first") == true,
+                        ),
+                    )
+                }
+
 
                 "template" -> listOf(RuleStep.Template(template(obj.string("value").orEmpty())))
                 "setVar" -> listOf(
@@ -456,10 +494,7 @@ object AniBakaRuleImporter {
                     ),
                 )
 
-                "first" -> {
-                    val branches = (obj["branches"] as? JsonArray).orEmpty().map { steps(it, stage) }
-                    listOf(RuleStep.First(branches))
-                }
+                "first" -> first(obj, stage)
 
                 "playerAaaa" -> listOf(
                     RuleStep.MacCmsPlayer(
@@ -550,6 +585,22 @@ object AniBakaRuleImporter {
                 "videoUrl" -> listOf(RuleStep.VideoUrl)
                 else -> unsupported("不支持的步骤 $op")
             }
+        }
+
+        /**
+         * 依次尝试的分支是同一件事的几种取法, 转换不了的分支丢掉, 留下的照原来的顺序试. 一个都留不下时这一步才算转换不了.
+         */
+        private fun first(obj: JsonObject, stage: String): List<RuleStep> {
+            val reasonsBefore = reasons.toList()
+            val all = (obj["branches"] as? JsonArray).orEmpty().ifEmpty { return unsupported("first 没有 branches") }
+            val branches = all.mapNotNull { branch ->
+                val known = reasons.size
+                steps(branch, stage).takeIf { reasons.size == known }
+            }
+            if (branches.isEmpty()) return emptyList() // 原因已经记在 reasons 里
+            reasons.clear()
+            reasons += reasonsBefore
+            return listOf(RuleStep.First(branches))
         }
 
         /**
@@ -781,6 +832,12 @@ object AniBakaRuleImporter {
     /** `cookieSession` 的请求记下的 Cookie 存在这个变量里. */
     private const val SESSION_COOKIES = "sessionCookies"
 
+    /** 写了 `input` 的 `replace` 用它存这一步之前的当前值. */
+    private const val PREVIOUS_VALUE = "previousValue"
+
+    /** 翻译好的模板里的当前值. */
+    private val CURRENT_VALUE = Regex("""\{${RuleEngine.VAR_VALUE}(:url)?\}""")
+
     /**
      * 每种步骤认得的选项. 列在这里但规则源用不上的选项 (嗅探时是否跟进嵌入的播放器、搜索结果的关键词过滤等) 转换时忽略;
      * 没列的选项意味着规则源做不到, 用到它的规则不转.
@@ -790,20 +847,21 @@ object AniBakaRuleImporter {
         "follow" to setOf("headers"),
         "sniff" to setOf(
             "goal", "url", "readyContains", "rejectContains", "timeoutMs", "settleMs", "followEmbeddedPlayer",
-            "resolveMediaRedirects",
+            // stopWhenVisible (出现要用户点的按钮时停下来等) 忽略: 嗅探不等人操作, 到时间没有视频就算没取到
+            "resolveMediaRedirects", "stopWhenVisible",
         ),
-        // 规则源不显示站点的封面, imageSelector / imageAttr 忽略
+        // 规则源不显示站点的封面, imageSelector / imageAttr 忽略.
         "searchList" to setOf(
             "selectors", "detailPattern", "keywordMatch", "listXPath", "nameXPath", "linkXPath",
-            "titleSelector", "titleAttr", "linkSelector", "imageSelector", "imageAttr",
+            "titleSelector", "titleAttr", "linkSelector", "imageSelector", "imageAttr", "verificationSelector",
         ),
         "episodes" to setOf("listSelectors", "tabSelectors", "tabAttr", "reverse", "reverseEpisodes", "roadsXPath", "itemsXPath"),
         "select" to setOf("css", "attr", "all", "unique", "nextSelector", "maxPages"),
         "urlDecode" to emptySet(),
         "json" to setOf("path"),
-        "regex" to setOf("pattern", "group", "ignoreCase"),
+        // filterHlsAds (去掉 HLS 里插的广告片段) 由播放器做: 整个数据源打上 MediaSourceTags.HLS_ADS, 步骤里忽略它
+        "regex" to setOf("pattern", "group", "ignoreCase", "filterHlsAds"),
         "replace" to setOf("pattern", "replacement", "regex", "first", "input"),
-        // filterHlsAds (去掉 HLS 里插的广告片段) 规则源做不到, 忽略后照样能播, 只是可能带广告
         "template" to setOf("value", "filterHlsAds"),
         "setVar" to setOf("name", "value"),
         "query" to setOf("name", "input", "var"),

@@ -283,6 +283,45 @@ class WebSessionManagerTest {
         assertEquals(SolveOutcome.Cancelled, result2.await())
     }
 
+    // 通过后带着同一份 cookie 再请求仍会被挡的站点: 用窗口里通过的那一页, 不再请求
+    @Test
+    fun `page accepted in the dialog is used once for the same address`() = runTestExt {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        var requests = 0
+        val fixture = Fixture(this) { _ ->
+            requests++
+            challengeHtml to HttpStatusCode.Forbidden
+        }
+        val result = async { fixture.manager.solve(solveRequest(), interactive = true) }
+        fixture.manager.interactiveUi.first { it != null }
+        val browser = fixture.factory.created.single()
+        browser.script(finalUrl = searchUrl, html = parseableHtml)
+        assertEquals(SolveOutcome.Solved, result.await())
+
+        assertIs<PageVerdict.Ok<*>>(fixture.manager.fetchPage(searchUrl, expectation))
+        assertEquals(0, requests)
+        browser.script(finalUrl = searchUrl, html = challengeHtml)
+        assertIs<PageVerdict.Blocked>(fixture.manager.fetchPage(searchUrl, expectation))
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun `another page opened in the dialog is not used for the requested address`() = runTestExt {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        var requests = 0
+        val fixture = Fixture(this) { _ ->
+            requests++
+            parseableHtml to HttpStatusCode.OK
+        }
+        val result = async { fixture.manager.solve(solveRequest(), interactive = true) }
+        fixture.manager.interactiveUi.first { it != null }
+        fixture.factory.created.single().script(finalUrl = "https://example.com/other?wd=another", html = parseableHtml)
+        assertEquals(SolveOutcome.Solved, result.await())
+
+        assertIs<PageVerdict.Ok<*>>(fixture.manager.fetchPage(searchUrl, expectation))
+        assertEquals(1, requests)
+    }
+
     // 关键用例 5: 同 host 并发 solve → single-flight, 只弹一个对话框, 只建一个浏览器
     @Test
     fun `concurrent solves for same host are single flight`() = runTestExt {
@@ -314,6 +353,9 @@ class WebSessionManagerTest {
         assertEquals(SolveOutcome.Solved, result.await())
         assertTrue(fixture.cookieJar.getCookieHeaderValues("https://example.com/").isNotEmpty())
 
+        // 通过时的那一页给第一次请求用
+        assertIs<PageVerdict.Ok<*>>(fixture.manager.fetchPage(searchUrl, expectation))
+
         // 站点再次挑战: 直连被挡, 暖会话重载也被挡
         browser.script(finalUrl = searchUrl, html = challengeHtml)
         val verdict = fixture.manager.fetchPage(searchUrl, expectation)
@@ -335,6 +377,9 @@ class WebSessionManagerTest {
         val browser = fixture.factory.created.single()
         browser.script(finalUrl = searchUrl, html = parseableHtml)
         assertEquals(SolveOutcome.Solved, result.await())
+
+        // 通过时的那一页给第一次请求用
+        assertIs<PageVerdict.Ok<*>>(fixture.manager.fetchPage(searchUrl, expectation))
 
         // 直连仍被挡, 但暖会话里能加载出结果
         val verdict = fixture.manager.fetchPage(searchUrl, expectation)
@@ -394,6 +439,9 @@ class WebSessionManagerTest {
         val browser = fixture.factory.created.single()
         browser.script(finalUrl = searchUrl, html = parseableHtml)
         assertEquals(SolveOutcome.Solved, result.await())
+        // 通过时的那一页给第一次请求用, 也只给 UA 相同的
+        assertIs<PageVerdict.Blocked>(fixture.manager.fetchPage(searchUrl, expectation))
+        assertIs<PageVerdict.Ok<*>>(fixture.manager.fetchPage(searchUrl, mobileExpectation))
 
         browser.navigations.clear()
         val playUrl = "https://example.com/play/1.html"

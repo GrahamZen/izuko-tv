@@ -47,6 +47,12 @@ sealed interface PageExpectation<out T> {
         val subjectUrl: String,
     ) : PageExpectation<SelectedChannelEpisodes>
 
+    /**
+     * 规则写明了怎样认的页面 (规则源的搜索页): 有匹配 [content] 里任一选择器的元素就是正常页面, 否则有匹配 [captcha] 里任一选择器的元素就是站点的验证页.
+     * 两样都没有时算 [PageVerdict.EmptyContent]: 验证页的脚本会改写页面, 看不到标志不代表已经通过.
+     */
+    data class MarkedPage(val content: List<String>, val captcha: List<String>) : PageExpectation<Document>
+
     /** 无 selector 可用时的兜底 (视频页等): 只要没有被挡特征就算 [PageVerdict.Ok]. */
     data object AnyContent : PageExpectation<Document>
 
@@ -57,7 +63,7 @@ sealed interface PageExpectation<out T> {
         get() = when (this) {
             is SearchResults -> config.userAgentOrNull
             is SubjectDetails -> config.userAgentOrNull
-            AnyContent -> null
+            is MarkedPage, AnyContent -> null
         }
 }
 
@@ -124,7 +130,7 @@ class BlockedException(
  * 2. 按 [PageExpectation] 解析, 解析出内容 → [PageVerdict.Ok], 直接结束 —— 即使启发式检测报警、即使状态码是 4xx;
  * 3. 站内冷却页 → [BlockReason.RateLimited];
  * 4. HTTP 429 → [BlockReason.RateLimited] (带 `Retry-After`);
- * 5. 启发式检测分类出验证码 → [BlockReason.Captcha];
+ * 5. 启发式检测分类出验证码 → [BlockReason.Captcha]; 没有分类出来、但页面有规则写明的验证页标志 ([PageExpectation.MarkedPage]) → [BlockReason.Captcha] (Unknown);
  * 6. HTTP 403 无特征: selector 页面 → [BlockReason.Captcha] (Unknown), 其他页面 → [BlockReason.Forbidden];
  *    468 → [BlockReason.Captcha] (Unknown);
  * 7. 以上都不是 → [PageVerdict.EmptyContent] (对 [PageExpectation.AnyContent] 则为 [PageVerdict.Ok]).
@@ -159,6 +165,9 @@ class PageEvaluator {
         WebCaptchaDetector.detect(page.finalUrl, page.html)?.let { kind ->
             return PageVerdict.Blocked(BlockReason.Captcha(kind))
         }
+        if (expectation is PageExpectation.MarkedPage && document != null && document.hasAny(expectation.captcha)) {
+            return PageVerdict.Blocked(BlockReason.Captcha(WebCaptchaKind.Unknown))
+        }
 
         // 6. 无特征的被挡状态码
         when (page.status) {
@@ -169,7 +178,7 @@ class PageEvaluator {
                     is PageExpectation.SubjectDetails,
                     -> BlockReason.Captcha(WebCaptchaKind.Unknown)
 
-                    PageExpectation.AnyContent -> BlockReason.Forbidden(403)
+                    is PageExpectation.MarkedPage, PageExpectation.AnyContent -> BlockReason.Forbidden(403)
                 },
             )
         }
@@ -202,10 +211,16 @@ class PageEvaluator {
                     ?.copy(pageTitles = TranslatedPages.titlesOf(document)) as T?
             }
 
+            is PageExpectation.MarkedPage -> document.takeIf { it.hasAny(expectation.content) } as T?
+
             // AnyContent 没有强解析信号, 只能在排除全部被挡特征后才算 Ok (规则 7).
             PageExpectation.AnyContent -> null
         }
     }
+
+    /** 有匹配 [selectors] 里任一选择器的元素. 选择器来自外部规则, 写错的当作没有匹配. */
+    private fun Document.hasAny(selectors: List<String>): Boolean =
+        selectors.any { selector -> runCatching { select(selector).isNotEmpty() }.getOrDefault(false) }
 
     private fun hasMeaningfulHtml(html: String): Boolean {
         val trimmed = html.trim()
