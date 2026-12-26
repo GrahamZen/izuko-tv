@@ -86,6 +86,7 @@ import me.him188.ani.app.domain.media.continuation.EpisodeCacheRecords
 import me.him188.ani.app.data.repository.media.MediaSourceSubscriptionRepository
 import me.him188.ani.app.domain.feedback.FeedbackTickets
 import me.him188.ani.app.domain.foundation.CloudflareServiceTransport
+import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
 import me.him188.ani.app.domain.mediasource.profile.SourceProfiles
 import me.him188.ani.app.domain.mediasource.search.AnimeNames
 import me.him188.ani.app.domain.mediasource.subscription.BundledSubscriptions
@@ -1107,7 +1108,7 @@ private fun buildAniDatabase(context: Context, fileName: String): AniDatabase =
         .setQueryCoroutineContext(Dispatchers.IO_.forRoomQueries())
         .build()
 
-/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录、与电视同步的账本. */
+/** 删用户: 他的库 (连同 SQLite 旁边的几个文件与 Room 的文件锁)、按人的配置与设置、每部番的播放线索、推荐快照、改成 Bangumi 用户时留下的本地收藏、重温与通知的记录、与电视同步的账本. */
 private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfile) = withContext(Dispatchers.IO_) {
     for (suffix in listOf("", "-wal", "-shm", "-journal", ".lck")) {
         context.databaseFile(profile.databaseFileName + suffix).delete()
@@ -1119,6 +1120,8 @@ private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfil
     pendingLocalCollectionsFile(context, profile).delete()
     subjectRewatchFile(context, profile).delete()
     tvSyncLedgerFile(context, profile).delete()
+    context.dataStores.removeUserPreferences(profile)
+    context.files.dataDir.resolve(profile.scopedFileName(SubjectSourceTable.FILE_NAME)).delete()
     profileNoticesFile(context, profile).delete()
     subscriptionProfileFile(context, profile).delete()
 }

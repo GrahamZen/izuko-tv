@@ -43,8 +43,19 @@ class TvSettingsCategory(
     val section: TvText?,
     val items: List<TvSettingItem>,
     val visible: (TvSettingsValues) -> Boolean = { true },
+    /** 这一类归谁; null = 看得出来, 不写 (如账号、关于). */
+    val scope: TvSettingsScope? = null,
 ) {
     val id: String get() = tab.name
+}
+
+/** 这台设备上有几个用户时, 一类设置归谁 (docs/contributing/code/user-profiles.md): 写在这一类最上面. */
+enum class TvSettingsScope {
+    /** 每人一份, 里面几个用户共用的项另外写明 (见 [TvSettingsItemsBuilder.sharedByUsers]). */
+    USER,
+
+    /** 所有用户共用. */
+    DEVICE,
 }
 
 /**
@@ -184,6 +195,10 @@ sealed class TvSettingItem(
 
     /** 显示条件; [TvSettingsItemsBuilder.showWhen] 会叠上它的. */
     var visible: (TvSettingsValues) -> Boolean = visible
+        internal set
+
+    /** 每人一份的那一类里几个用户共用的项 (见 [TvSettingsItemsBuilder.sharedByUsers]). */
+    var sharedByUsers: Boolean = false
         internal set
 
     /** 组标题 (不可聚焦). */
@@ -421,10 +436,11 @@ class TvSettingsCatalogBuilder {
         tab: SettingsTab,
         title: StringResource,
         visible: (TvSettingsValues) -> Boolean = { true },
+        scope: TvSettingsScope? = null,
         items: TvSettingsItemsBuilder.() -> Unit,
     ) {
         val builder = TvSettingsItemsBuilder(tab.name).apply(items)
-        add(TvSettingsCategory(tab, tvText(title), takeSection(), builder.build(), visible))
+        add(TvSettingsCategory(tab, tvText(title), takeSection(), builder.build(), visible, scope))
     }
 
     private fun takeSection(): TvText? = pendingSection.also { pendingSection = null }
@@ -470,6 +486,13 @@ class TvSettingsItemsBuilder(private val prefix: String) {
             item.keys = (item.keys + keys).distinct()
             item.visible = { values -> keys.all { values.has(it) } && condition(values) && own(values) }
         }
+    }
+
+    /** [block] 里加的项由这台设备上的所有用户共用 (在 [TvSettingsScope.USER] 的那几类里): 有几个用户时说明里写一句. */
+    fun sharedByUsers(block: TvSettingsItemsBuilder.() -> Unit) {
+        val start = items.size
+        block()
+        items.subList(start, items.size).forEach { it.sharedByUsers = true }
     }
 
     fun <S : Any> toggle(

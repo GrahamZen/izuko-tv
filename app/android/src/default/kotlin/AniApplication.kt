@@ -32,6 +32,7 @@ import me.him188.ani.app.data.persistent.dataStores
 import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.persistent.database.dao.TorrentCacheEpisodeEntity
 import me.him188.ani.app.data.persistent.database.dao.TorrentCacheInfoEntity
+import me.him188.ani.app.data.persistent.splitUserSettingsIfNeeded
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.foundation.AppForeground
 import me.him188.ani.app.domain.foundation.HttpClientProvider
@@ -165,6 +166,7 @@ class AniApplication : Application() {
         UserProfiles.install(
             UserProfileRegistry.load(filesDir.resolve(UserProfileRegistry.FILE_NAME).toKtPath().inSystem),
         )
+        splitUserSettingsIfNeeded()
 
         instance = Instance() // set instance
 

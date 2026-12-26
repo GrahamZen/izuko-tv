@@ -30,7 +30,7 @@ import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
  * @param openDatabase 按文件名打开一个用户库 (与当前用户的库同样的建法)
  */
 internal fun Module.deviceMigration(getContext: () -> Context, openDatabase: (fileName: String) -> AniDatabase) {
-    single<DeviceMigrationFileRules>(named("builtIn")) { builtInDataFileRules(subjectSources = { get<SubjectSourceTable>().state() }) }
+    single<DeviceMigrationFileRules>(named("builtIn")) { builtInDataFileRules() }
     single<DeviceMigrationExporter> {
         val subjectSources = get<SubjectSourceTable>()
         DeviceMigrationExporter(

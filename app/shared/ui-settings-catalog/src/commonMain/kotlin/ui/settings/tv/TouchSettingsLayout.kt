@@ -350,9 +350,9 @@ private fun TouchSettingsRowView(
     if (row.kind == TvSettingsRowKind.Header) {
         Text(
             row.title,
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
+            Modifier.padding(start = 16.dp, end = 16.dp, top = if (row.note) 8.dp else 24.dp, bottom = if (row.note) 0.dp else 8.dp),
+            style = if (row.note) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+            color = if (row.note) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         )
         return
     }

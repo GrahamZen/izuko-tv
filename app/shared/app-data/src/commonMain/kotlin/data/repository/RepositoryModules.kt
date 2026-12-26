@@ -109,13 +109,17 @@ fun KoinApplication.repositoryModules(
 
     single<EpisodePreferencesRepository> {
         EpisodePreferencesRepositoryImpl(
-            getContext().dataStores.preferredAllianceStore,
+            getContext().dataStores.userSubjectPreferencesStore,
             database.preferredWebMediaSourceDao(),
+            allUsers = getContext().dataStores.preferredAllianceStore,
         )
     }
-    single<SubjectTrackChoiceRepository> { SubjectTrackChoiceRepository(getContext().dataStores.preferredAllianceStore) }
+    single<SubjectTrackChoiceRepository> { SubjectTrackChoiceRepository(getContext().dataStores.userSubjectPreferencesStore) }
     single<SubjectSourceTable> {
-        subjectSourceTable(getContext().files.dataDir.resolve(SubjectSourceTable.FILE_NAME), getContext().dataStores.preferredAllianceStore)
+        subjectSourceTable(
+            getContext().files.dataDir.resolve(UserProfiles.current.scopedFileName(SubjectSourceTable.FILE_NAME)),
+            getContext().dataStores.userSubjectPreferencesStore,
+        )
     }
     single<PlaybackLineageRepository> { PlaybackLineageRepository(get()) }
     single<SiteCooling> { SiteCooling.inFile(getContext().files.dataDir.resolve(SiteCooling.FILE_NAME)) }
@@ -299,7 +303,7 @@ fun KoinApplication.repositoryModules(
     }
     danmakuExtraDefinitions(getContext)
 
-    single<SettingsRepository> { PreferencesRepositoryImpl(getContext().dataStores.preferencesStore) }
+    single<SettingsRepository> { PreferencesRepositoryImpl(getContext().dataStores.preferencesStore, UserProfiles.current) }
 
     single<DanmakuRegexFilterRepository> { DanmakuRegexFilterRepositoryImpl(getContext().dataStores.danmakuFilterStore) }
 

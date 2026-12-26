@@ -27,6 +27,8 @@ import me.him188.ani.datasources.api.source.MediaFetchRequest
  * 查询中心才认得出是同一次查询. 搜索名在这里读一次; 会话里再改的走 `MediaFetchSession.setFetchRequest`.
  *
  * @param map 港台译名对应表, 没有时不加译名
+ * @param forAllUsers 替这台设备上的所有用户查 (后台的订阅): 搜索名用几个人改过的合在一起 ([EpisodePreferencesRepository.searchKeywordsOfAllUsers]),
+ * 不然是此刻这个用户改的
  */
 suspend fun episodeFetchRequest(
     subject: SubjectInfo,
@@ -35,9 +37,11 @@ suspend fun episodeFetchRequest(
     seriesInfo: SubjectSeriesInfo?,
     map: TmdbSubjectMapRepository?,
     preferences: EpisodePreferencesRepository,
+    forAllUsers: Boolean = false,
 ): MediaFetchRequest {
     val request = defaultEpisodeFetchRequest(subject, episode, episodes, seriesInfo, map)
-    return preferences.searchKeywordsFlow(subject.subjectId).first()?.applyTo(request) ?: request
+    val keywords = if (forAllUsers) preferences.searchKeywordsOfAllUsers(subject.subjectId) else preferences.searchKeywordsFlow(subject.subjectId).first()
+    return keywords?.applyTo(request) ?: request
 }
 
 /** 同上, 条目与剧集信息取自 [bundle] */
@@ -45,6 +49,7 @@ suspend fun episodeFetchRequest(
     bundle: SubjectEpisodeInfoBundle,
     map: TmdbSubjectMapRepository?,
     preferences: EpisodePreferencesRepository,
+    forAllUsers: Boolean = false,
 ): MediaFetchRequest = episodeFetchRequest(
     bundle.subjectCollectionInfo.subjectInfo,
     bundle.episodeCollectionInfo.episodeInfo,
@@ -52,6 +57,7 @@ suspend fun episodeFetchRequest(
     bundle.seriesInfo,
     map,
     preferences,
+    forAllUsers,
 )
 
 /** [episodeFetchRequest] 换上用户改过的搜索名之前的那份: 选资源页判断搜索名改没改、「恢复默认」照它 */

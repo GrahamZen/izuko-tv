@@ -22,6 +22,7 @@ import me.him188.ani.app.data.persistent.DataStoreJson
 import me.him188.ani.app.data.persistent.database.dao.PreferredWebMediaSource
 import me.him188.ani.app.data.persistent.database.dao.PreferredWebMediaSourceDao
 import me.him188.ani.app.data.repository.user.SettingsRepository
+import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -60,6 +61,12 @@ interface EpisodePreferencesRepository : KoinComponent {
     fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?>
 
     /**
+     * 这台设备上几个用户为该条目改过的搜索关键词合在一起 (按用户编号先后), 都没改过时为 `null`. 后台替所有用户查更新的 (订阅) 用它:
+     * 用户改过名多半是照默认的名字搜不到, 换别人在用时照样要搜得到.
+     */
+    suspend fun searchKeywordsOfAllUsers(subjectId: Int): SubjectSearchKeywords? = searchKeywordsFlow(subjectId).first()
+
+    /**
      * 保存该条目的搜索关键词; 传 `null` 表示恢复成 Bangumi 的名字.
      */
     suspend fun setSearchKeywords(subjectId: Int, keywords: SubjectSearchKeywords?)
@@ -69,7 +76,9 @@ class EpisodePreferencesRepositoryImpl(
     private val store: DataStore<Preferences>,
     private val preferredWebMediaSourceDao: PreferredWebMediaSourceDao,
     private val defaultMediaPreference: Flow<MediaPreference> = KoinPlatform.getKoin()
-        .get<SettingsRepository>().defaultMediaPreference.flow
+        .get<SettingsRepository>().defaultMediaPreference.flow,
+    /** [store] 是这个用户自己的那部分, 这是几个用户的都在里面的那一份 */
+    private val allUsers: DataStore<Preferences> = store,
 ) : EpisodePreferencesRepository, KoinComponent {
     private val logger = logger<EpisodePreferencesRepositoryImpl>()
     private val json = DataStoreJson
@@ -120,12 +129,24 @@ class EpisodePreferencesRepositoryImpl(
     private fun searchKeywordsKey(subjectId: Int) = stringPreferencesKey("search_keywords:$subjectId")
 
     override fun searchKeywordsFlow(subjectId: Int): Flow<SubjectSearchKeywords?> {
-        return store.data.map { it[searchKeywordsKey(subjectId)] }.map { encoded ->
-            if (encoded.isNullOrBlank()) return@map null
-            runCatching {
-                json.decodeFromString(SubjectSearchKeywords.serializer(), encoded)
-            }.getOrNull()
-        }
+        return store.data.map { it[searchKeywordsKey(subjectId)] }.map(::decodeSearchKeywords)
+    }
+
+    private fun decodeSearchKeywords(encoded: String?): SubjectSearchKeywords? {
+        if (encoded.isNullOrBlank()) return null
+        return runCatching {
+            json.decodeFromString(SubjectSearchKeywords.serializer(), encoded)
+        }.getOrNull()
+    }
+
+    override suspend fun searchKeywordsOfAllUsers(subjectId: Int): SubjectSearchKeywords? {
+        val own = searchKeywordsKey(subjectId).name
+        val names = allUsers.data.first().asMap().entries
+            .mapNotNull { (key, value) -> UserProfile.idOfScopedKey(key.name, own)?.let { it to decodeSearchKeywords(value as? String) } }
+            .sortedBy { it.first }
+            .flatMap { it.second?.names.orEmpty() }
+            .distinct()
+        return if (names.isEmpty()) null else SubjectSearchKeywords(names)
     }
 
     override suspend fun setSearchKeywords(subjectId: Int, keywords: SubjectSearchKeywords?) {

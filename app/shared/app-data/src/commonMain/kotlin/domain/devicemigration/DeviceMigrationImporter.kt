@@ -9,18 +9,28 @@
 
 package me.him188.ani.app.domain.devicemigration
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
+import me.him188.ani.app.data.models.danmaku.DanmakuRegexFilter
 import me.him188.ani.app.data.models.user.SelfInfo
+import me.him188.ani.app.data.repository.media.ManualBrowseMemories
 import me.him188.ani.app.data.persistent.DataStoreJson
 import me.him188.ani.app.data.persistent.database.AniDatabase
+import me.him188.ani.app.data.persistent.removeAllOf
 import me.him188.ani.app.data.repository.player.EpisodeHistories
 import me.him188.ani.app.data.repository.user.TokenSave
+import me.him188.ani.app.data.repository.user.UserSettingKeys
+import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companion.DANMAKU_FILTER
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companion.EPISODE_HISTORIES
+import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companion.MANUAL_BROWSE_MEMORIES
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companion.SELF_INFO
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationExporter.Companion.TOKENS
 import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
@@ -40,9 +50,9 @@ import me.him188.ani.utils.logging.warn
 /**
  * 换电视的新电视一侧: 把旧电视交来的数据写进这台 (见 [DeviceMigrationShared] 前的说明).
  *
- * - 整机共用的 ([applyShared]): 设置换成旧电视的 (缓存目录这类跟着设备走的除外), 其余并进来, 规则见 [DeviceMigrationMerge];
+ * - 整机共用的 ([applyShared]): 设置换成旧电视的 (缓存目录这类跟着设备走的、每人一份的除外), 其余并进来, 规则见 [DeviceMigrationMerge];
  * - 用户 ([applyProfile]): 这台是刚装好的 (只有一个没登录、没记录的 1 号用户, 见 [canTakeOverPrimary]) 时, 旧电视的 1 号直接放进
- *   这台的 1 号; 其余 (以及这台已经有人用时的全部) 作为新用户加进来, 这台原有的用户不动. 带着登录凭据, 搬来的 Bangumi 用户不用重新登录.
+ *   这台的 1 号; 其余 (以及这台已经有人用时的全部) 作为新用户加进来, 这台原有的用户不动. 带着他自己的设置 ([applySettings]) 与登录凭据, 搬来的 Bangumi 用户不用重新登录.
  *
  * 写完之后要重启进程: 1 号的库是在开着时逐表换的, Room 与各处的内存缓存不知道.
  */
@@ -81,17 +91,6 @@ class DeviceMigrationImporter(
         stores.preferences.updateData { existing ->
             PreferenceEntries.toPreferences(DeviceMigrationMerge.preferences(shared.preferences, PreferenceEntries.of(existing)))
         }
-        // 番 × 源的表按文件搬来时 (applyDataFiles), 播放线索已经在表里, 两边都有的番取最近播过的那边. 按旧键带来的那份不再写进选源偏好:
-        // 写了的话重启后表把它当成升级前留下的整个导入, 盖掉并好的
-        val lineagesComeWithTable = shared.files.any { it.name == SubjectSourceTable.FILE_NAME }
-        val subjectPreferences = if (lineagesComeWithTable) {
-            shared.subjectPreferences.filterNot { it.key.startsWith(SubjectSourceTable.LEGACY_KEY_PREFIX) }
-        } else {
-            shared.subjectPreferences
-        }
-        stores.subjectPreferences.updateData { existing ->
-            PreferenceEntries.toPreferences(DeviceMigrationMerge.keyed(subjectPreferences, PreferenceEntries.of(existing)))
-        }
         var replacedSubscriptions = emptySet<String>()
         stores.subscriptions.updateData { existing ->
             val merged = DeviceMigrationMerge.subscriptions(shared.subscriptions, existing.list)
@@ -104,8 +103,6 @@ class DeviceMigrationImporter(
         stores.peerFilterSubscriptions.updateData { existing ->
             existing.copy(list = DeviceMigrationMerge.peerFilterSubscriptions(shared.peerFilterSubscriptions, existing.list))
         }
-        stores.danmakuFilters.updateData { DeviceMigrationMerge.danmakuFilters(shared.danmakuFilters, it) }
-        stores.manualBrowseMemories.updateData { DeviceMigrationMerge.manualBrowseMemories(shared.manualBrowseMemories, it) }
         stores.nsfwSubjects.updateData { DeviceMigrationMerge.nsfwSubjects(shared.nsfwSubjects, it) }
         logger.info {
             "Device migration: applied ${shared.preferences.size} preferences, ${shared.mediaSources.instances.size} media sources, " +
@@ -116,20 +113,52 @@ class DeviceMigrationImporter(
     /**
      * 写进一个用户. [database] 是旧电视给的他的库文件快照, 调用后归这里处理 (挪走或删掉).
      *
+     * @param shared 整机共用的那份: 旧电视上设置整机一份时, 每个用户都从这里复制
      * @param takeOverPrimary 放进这台的 1 号用户 (要先确认 [canTakeOverPrimary]), 否则新建一个用户
      * @return 这台电视上的这个用户
      */
-    suspend fun applyProfile(incoming: DeviceMigrationProfile, database: SystemPath, takeOverPrimary: Boolean): UserProfile {
-        val target = if (takeOverPrimary) takeOverPrimary(incoming, database) else addProfile(incoming, database)
+    suspend fun applyProfile(
+        incoming: DeviceMigrationProfile,
+        database: SystemPath,
+        takeOverPrimary: Boolean,
+        shared: DeviceMigrationShared,
+    ): UserProfile {
+        val settings = incoming.withSettingsOf(shared)
+        val target = if (takeOverPrimary) takeOverPrimary(settings, database) else addProfile(settings, database)
         logger.info { "Device migration: user profile ${incoming.profile.id} -> ${target.id} (${target.kind})" }
         return target
+    }
+
+    /** 旧电视上设置整机一份时, 把那一份补成他自己的 */
+    private fun DeviceMigrationProfile.withSettingsOf(shared: DeviceMigrationShared): DeviceMigrationProfile {
+        if (preferences != null) return this
+        // 播放线索的表按文件搬来时 (applyDataFiles), 按旧键带来的那份不要: 写了的话重启后表把它当成升级前留下的再导入一遍
+        val lineagesComeWithTable = shared.files.any { it.name == SubjectSourceTable.FILE_NAME }
+        return copy(
+            preferences = shared.preferences.filter { it.key in UserSettingKeys.all },
+            subjectPreferences = shared.subjectPreferences.filterNot { lineagesComeWithTable && it.key.startsWith(SubjectSourceTable.LEGACY_KEY_PREFIX) },
+            scopedStores = scopedStores + mapOf(
+                DANMAKU_FILTER to DataStoreJson.encodeToString(ListSerializer(DanmakuRegexFilter.serializer()), shared.danmakuFilters),
+                MANUAL_BROWSE_MEMORIES to DataStoreJson.encodeToString(ManualBrowseMemories.serializer(), shared.manualBrowseMemories),
+            ),
+        )
+    }
+
+    /** 他自己的设置与每部番的偏好写到 [target] 的那几个键 (见 [UserProfile.keyPrefix]) */
+    private suspend fun applySettings(incoming: DeviceMigrationProfile, target: UserProfile) {
+        suspend fun write(store: DataStore<Preferences>, entries: List<PreferenceEntry>) {
+            val own = entries.map { it.copy(key = target.keyPrefix + it.key) }
+            store.updateData { existing -> PreferenceEntries.toPreferences(DeviceMigrationMerge.keyed(own, PreferenceEntries.of(existing))) }
+        }
+        write(stores.preferences, incoming.preferences.orEmpty())
+        write(stores.subjectPreferences, incoming.subjectPreferences.orEmpty())
     }
 
     /**
      * 数据目录里按文件搬的 (见 [DeviceMigrationDataFiles]) 暂存起来, 重启时换上. 用户都写进来之后调 ([profiles]: 搬来的 → 这台上的).
      * - 整机的照搬: 这台同名的换成旧电视的 (同设置);
      * - 登记了合并的 ([DataFileRule.Merged]): 并进这台的那份, 合并读不懂旧电视那份时这台的不动;
-     * - 每个用户的: 按这台上的编号改名.
+     * - 每个用户的: 按这台上的编号改名. 登记成按人的、旧电视上还是整机一份的, 每个搬来的用户都给一份.
      * 名字带路径的不写. 中途出错时暂存的都删掉.
      */
     suspend fun applyDataFiles(shared: DeviceMigrationShared, profiles: List<Pair<DeviceMigrationProfile, UserProfile>>) {
@@ -139,6 +168,12 @@ class DeviceMigrationImporter(
             try {
                 for (file in shared.files) {
                     if (!file.isPlainName()) continue
+                    if (file.name in fileRules.perProfile) {
+                        for ((incoming, target) in profiles) {
+                            if (incoming.files.none { it.name == file.name }) DeviceMigrationDataFiles.stage(dir, target.scopedFileName(file.name), file.bytes)
+                        }
+                        continue
+                    }
                     val rule = fileRules.merged[file.name]
                     val bytes = if (rule == null) file.bytes else rule.merge(file.bytes, profileIds) ?: continue
                     DeviceMigrationDataFiles.stage(dir, file.name, bytes)
@@ -187,9 +222,11 @@ class DeviceMigrationImporter(
                     if (name in UserProfile.SCOPED_DATASTORE_NAMES) stores.scopedFile(target, name).writeText(text)
                 }
             }
+            applySettings(incoming, target)
             registry.addReserved(target)
         } catch (e: Throwable) {
             withContext(NonCancellable + Dispatchers.IO_) {
+                for (store in listOf(stores.preferences, stores.subjectPreferences)) store.edit { it.removeAllOf(target.keyPrefix) }
                 deleteDatabaseFiles(target.databaseFileName)
                 for (name in UserProfile.SCOPED_DATASTORE_NAMES) deleteQuietly(stores.scopedFile(target, name))
                 deleteQuietly(database)
@@ -219,7 +256,14 @@ class DeviceMigrationImporter(
         stores.tokens.updateData { incoming.decode(TOKENS, TokenSave.serializer()) ?: TokenSave.Initial }
         stores.selfInfo.updateData { incoming.decode(SELF_INFO, SelfInfo.serializer().nullable) }
         stores.episodeHistories.updateData { incoming.decode(EPISODE_HISTORIES, EpisodeHistories.serializer()) ?: EpisodeHistories.Empty }
+        stores.danmakuFilters.updateData { own ->
+            DeviceMigrationMerge.danmakuFilters(incoming.decode(DANMAKU_FILTER, ListSerializer(DanmakuRegexFilter.serializer())).orEmpty(), own)
+        }
+        stores.manualBrowseMemories.updateData { own ->
+            incoming.decode(MANUAL_BROWSE_MEMORIES, ManualBrowseMemories.serializer())?.let { DeviceMigrationMerge.manualBrowseMemories(it, own) } ?: own
+        }
         val target = incoming.profile.copy(id = UserProfile.PRIMARY_ID)
+        applySettings(incoming, target)
         registry.update(UserProfile.PRIMARY_ID) { target }
         return target
     }
