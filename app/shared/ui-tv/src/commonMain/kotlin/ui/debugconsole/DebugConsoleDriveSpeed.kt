@@ -41,6 +41,7 @@ import me.him188.ani.app.domain.media.resolver.MediaResolver
 import me.him188.ani.app.domain.media.selector.UnsafeOriginalMediaAccess
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.PlaybackRequestHints
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.utils.coroutines.IO_
@@ -74,7 +75,7 @@ import kotlin.time.TimeSource
 internal object DebugConsoleDriveSpeed {
     private val logger = logger<DebugConsoleDriveSpeed>()
 
-    suspend fun run(request: DebugConsoleRequest): JsonObject {
+    suspend fun run(request: LanSocketRequest): JsonObject {
         val id = request.params["id"] ?: return failure("give id")
         val vm = DebugConsolePlayer.vm ?: return failure("no playback session")
         val page = DebugConsolePlayer.page(vm) ?: return failure("player page state not ready")

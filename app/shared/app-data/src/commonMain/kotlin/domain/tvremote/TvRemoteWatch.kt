@@ -47,9 +47,6 @@ object TvRemoteWatch {
         /** 电视拒绝了 (电视上播的已经不是这一集、播放页没能退出等), [message] 是电视给的原因 (可能为空) */
         data class Refused(val message: String) : CloseFailure
 
-        /** 电视上的 Izuko 太旧, 没有关闭接口 */
-        data object Outdated : CloseFailure
-
         /** 连不上电视 */
         data object Unreachable : CloseFailure
     }
@@ -62,7 +59,7 @@ object TvRemoteWatch {
     /**
      * 手机上「关闭」了接电视的会话 [player] (第 [subjectId] 部第 [episodeId] 集): 手机显示的就是电视此刻的样子, 关掉就是不看了 ——
      * 电视也关掉播放器 ([TvRemoteConsole.closePlayer]), 这一集不再自动跟回来。播放器马上就关掉, 请求不排进它的队列, 直接发。
-     * 电视没关掉 (拒绝、版本太旧、连不上) 时这一集照常跟回来 (电视还在放, 手机照实显示), 并报给 [closeFailures]。
+     * 电视没关掉 (拒绝、连不上) 时这一集照常跟回来 (电视还在放, 手机照实显示), 并报给 [closeFailures]。
      */
     fun closeOnTv(player: TvRemotePlayer, subjectId: Int, episodeId: Int) {
         closeOnTv(player.console, subjectId, episodeId)
@@ -75,7 +72,7 @@ object TvRemoteWatch {
             logger.info { "Closed the player on the TV (subject $subjectId episode $episodeId): ${result::class.simpleName}" }
             val failure = when (result) {
                 is TvRemoteResult.Ok -> return@launch
-                is TvRemoteResult.Rejected -> if (console.outdated.value) CloseFailure.Outdated else CloseFailure.Refused(result.message)
+                is TvRemoteResult.Rejected -> CloseFailure.Refused(result.message)
                 TvRemoteResult.Unreachable -> CloseFailure.Unreachable
             }
             if (dismissed === mark) dismissed = null
@@ -87,14 +84,14 @@ object TvRemoteWatch {
         Dismissed(root, subjectId, episodeId).also { dismissed = it }
 
     /**
-     * 一直读 [console] 那台电视 (支持长轮询时电视有变化才回, 同网页控制台开着), 电视上有一集可跟 ([followTarget]) 就报给 [onFollow] 并返回;
-     * 连不上时隔 [RETRY_DELAY] 再读。调用方在手机有了接电视的播放器、退到后台、关了「播放到电视」时取消。
+     * 一直读 [console] 那台电视 (长轮询, 电视有变化才回), 电视上有一集可跟 ([followTarget]) 就报给 [onFollow] 并返回;
+     * 连不上、电视上的 Izuko 太旧遥控不了时隔 [RETRY_DELAY] 再读。调用方在手机有了接电视的播放器、退到后台、关了「播放到电视」时取消。
      */
     suspend fun watch(console: TvRemoteConsole, onFollow: (subjectId: Int, episodeId: Int) -> Unit) {
         var previous: TvPlayerSnapshot? = null
         while (true) {
             val snapshot = console.player(previous)
-            if (snapshot == null) {
+            if (snapshot == null || console.outdated.value) {
                 previous = null
                 delay(RETRY_DELAY)
                 continue
@@ -106,8 +103,8 @@ object TvRemoteWatch {
                 onFollow(target.first, target.second)
                 return
             }
-            // 长轮询: 电视没变化时自己等着, 这里只隔一小下; 旧电视没有长轮询, 同网页控制台每 1.5 秒读一次
-            delay(if (console.longPolling == true) LONG_POLL_GAP else POLL_INTERVAL)
+            // 长轮询: 电视没变化时自己等着, 这里只隔一小下
+            delay(LONG_POLL_GAP)
         }
     }
 
@@ -133,12 +130,9 @@ object TvRemoteWatch {
         return subjectId to episodeId
     }
 
-    /** 连不上电视时隔这么久再读 */
+    /** 连不上电视、电视太旧时隔这么久再读 */
     private val RETRY_DELAY = 3.seconds
 
     /** 长轮询回来之后隔这么一小下再读 (同 TvRemotePlayer) */
     private val LONG_POLL_GAP = 100.milliseconds
-
-    /** 电视没有长轮询时多久读一次 (同网页控制台) */
-    private val POLL_INTERVAL = 1500.milliseconds
 }

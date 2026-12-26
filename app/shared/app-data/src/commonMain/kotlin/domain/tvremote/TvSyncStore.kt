@@ -27,6 +27,7 @@ import me.him188.ani.app.data.repository.user.UserRepository
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.subscription.SubscriptionSync
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
@@ -38,6 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * 同步时读写本机这个用户的数据 (手机与电视两边都用它, 见 docs/contributing/code/tv-sync.md):
  * 身份、播放记录 (只发 / 只回某个时间点之后变过的, 见 [changedSince]; 合进来的记在 [ledger])、本地用户的收藏、订阅 ([subscriptions]),
  * 手机这边再记跟每台电视同步到哪。合并规则在 [newerHistory] / [newerCollections] 与 [SubscriptionSync]。
+ * 这些是哪个账号的、换了账号怎么办在 [TvSyncWatchingOwner]。
  */
 class TvSyncStore(
     private val database: AniDatabase,
@@ -45,6 +47,7 @@ class TvSyncStore(
     private val subjects: SubjectCollectionRepository,
     private val users: UserRepository,
     private val ledger: TvSyncLedger,
+    shelfFile: SystemPath,
     /** 订阅的读、合、「变了」都经它 */
     val subscriptions: SubscriptionSync,
     private val clock: () -> Long = { currentTimeMillis() },
@@ -62,6 +65,19 @@ class TvSyncStore(
         val id = withTimeoutOrNull(IDENTITY_TIMEOUT) { users.selfInfoFlow.filterNotNull().first() }?.id ?: return null
         return TvSyncIdentity(local = false, bangumiId = id, profileId = profile.id)
     }
+
+    /** 登录着的 Bangumi 账号的编号, 变了才出; 没登录为 null */
+    val accountIds: Flow<Int?> get() = users.selfInfoFlow.map { it?.id }.distinctUntilChanged()
+
+    private val owner = TvSyncWatchingOwner(
+        ledger, shelfFile, subscriptions,
+        readHistory = ::readHistory,
+        clearHistory = { historyDao.deleteAllRecords() },
+        mergeHistory = { mergeHistory(it) },
+    )
+
+    /** 见 [TvSyncWatchingOwner.claim] */
+    suspend fun claim(identity: TvSyncIdentity, begin: Boolean = true): Boolean = owner.claim(identity, begin)
 
     /** 本机此刻的时间 (本机的钟), 记「同步到哪」用 */
     fun now(): Long = clock()
@@ -98,6 +114,12 @@ class TvSyncStore(
     suspend fun peer(key: String): TvSyncPeer? = ledger.peer(key)
 
     suspend fun setPeer(key: String, peer: TvSyncPeer?) = ledger.setPeer(key, peer)
+
+    /** 与 [key] 那台电视不同步订阅了: 在手机上取消订阅不影响电视上的下载 */
+    suspend fun forgetDownloading(key: String) {
+        val peer = ledger.peer(key) ?: return
+        if (peer.downloading.isNotEmpty()) ledger.setPeer(key, peer.copy(downloading = emptySet()))
+    }
 
     /** 上次同步时, 连过的电视上开着自动下载的订阅 (作品; 手机用): 在手机上取消它们, 电视上没下完的会停下删掉 */
     suspend fun downloadingOnTv(): Set<Int> = ledger.peers().flatMapTo(HashSet()) { it.downloading }
@@ -182,8 +204,11 @@ class TvSyncStore(
         return true
     }
 
-    private companion object {
-        val IDENTITY_TIMEOUT = 10.seconds
-        val FETCH_TIMEOUT = 15.seconds
+    companion object {
+        /** 收起来的别的账号的播放记录与订阅 (按用户档一份) */
+        const val SHELF_FILE_NAME = "tv-sync-shelf.json"
+
+        private val IDENTITY_TIMEOUT = 10.seconds
+        private val FETCH_TIMEOUT = 15.seconds
     }
 }

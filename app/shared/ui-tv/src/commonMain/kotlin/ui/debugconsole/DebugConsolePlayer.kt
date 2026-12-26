@@ -23,6 +23,7 @@ import me.him188.ani.app.domain.media.selector.blocksSelection
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.mediafetch.MediaSelectorState
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultPresentation
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
 import me.him188.ani.datasources.api.Media
@@ -158,7 +159,7 @@ internal object DebugConsolePlayer {
     }
 
     /** 播放控制: play / pause / toggle / back / forward (`ms` 步长, 默认 10 秒) / seek (`ms`) / speed (`v`). */
-    fun control(request: DebugConsoleRequest): String? {
+    fun control(request: LanSocketRequest): String? {
         val vm = vm ?: return "no playback session"
         val player = vm.player
         val ms = request.params["ms"]?.trim()?.toLongOrNull()

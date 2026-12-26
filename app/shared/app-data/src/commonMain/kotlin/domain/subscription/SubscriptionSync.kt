@@ -40,7 +40,7 @@ data class SyncedSubscription(
     val name: String = "",
 )
 
-/** 一部作品在一台设备上本机记的看过 (R11): [episodes] 这几集, 最后一次改在 [atMillis] (那台设备的钟; 旧版本记的没有时刻, 为 0) */
+/** 一部作品在一台设备上本机记的看过 (R11): [episodes] 这几集, 最后一次改在 [atMillis] (那台设备的钟) */
 @Serializable
 data class SyncedWatchedHere(val subjectId: Int, val episodes: Set<Int> = emptySet(), val atMillis: Long = 0)
 
@@ -91,24 +91,15 @@ internal fun SubscriptionStoreState.mergeOf(theirs: List<SyncedSubscription>, fi
 
 /** 这个档本机记的看过 (R11), 含都撤销了的 */
 internal fun SubscriptionProfileState.syncedWatchedHere(): List<SyncedWatchedHere> =
-    (watchedHere.keys + watchedHereAt.keys).map { SyncedWatchedHere(it, watchedHere[it].orEmpty(), watchedHereAt[it] ?: 0) }
+    watchedHereAt.map { (subjectId, at) -> SyncedWatchedHere(subjectId, watchedHere[subjectId].orEmpty(), at) }
 
-/**
- * 对方本机记的看过 [theirs] 合进来: 每部照最后一次改得晚的那边整部换; 时刻一样, 或有一边没记时刻 (旧版本记的, 分不出先后) 时两边的合起来.
- */
+/** 对方本机记的看过 [theirs] 合进来: 每部照最后一次改得晚的那边整部换 */
 internal fun SubscriptionProfileState.withSyncedWatchedHere(theirs: List<SyncedWatchedHere>): SubscriptionProfileState = theirs.fold(this) { state, entry ->
-    val mine = state.watchedHere[entry.subjectId].orEmpty()
-    val mineAt = state.watchedHereAt[entry.subjectId] ?: 0
-    val undated = entry.atMillis == 0L || mineAt == 0L
-    val episodes = when {
-        entry.atMillis == mineAt || undated -> mine + entry.episodes
-        entry.atMillis > mineAt -> entry.episodes
-        else -> mine
-    }
-    val at = maxOf(entry.atMillis, mineAt)
-    state.copy(
-        watchedHere = if (episodes.isEmpty()) state.watchedHere - entry.subjectId else state.watchedHere + (entry.subjectId to episodes),
-        watchedHereAt = if (at == 0L) state.watchedHereAt else state.watchedHereAt + (entry.subjectId to at),
+    val mineAt = state.watchedHereAt[entry.subjectId]
+    if (mineAt != null && mineAt >= entry.atMillis) state
+    else state.copy(
+        watchedHere = if (entry.episodes.isEmpty()) state.watchedHere - entry.subjectId else state.watchedHere + (entry.subjectId to entry.episodes),
+        watchedHereAt = state.watchedHereAt + (entry.subjectId to entry.atMillis),
     )
 }
 
@@ -134,6 +125,15 @@ class SubscriptionSync internal constructor(
         val current = profileId()
         return { subscribedBy -> only || subscribedBy == current }
     }
+
+    /** 在这台设备上订阅 (含别处订上、同步过来的) 会不会自动下载 */
+    val downloadsHere: Flow<Boolean> get() = store.flow.map { it.device.downloadsHere() }.distinctUntilChanged()
+
+    /** 这台设备还没选过同步哪几项时, 同步不同步订阅: 会自动下载的不同步 (别处订的在这里会再下一份); 已经在同步的, 之后打开自动下载也不会悄悄停 */
+    suspend fun onByDefault(): Boolean = store.state().let { it.profile.synced || !it.device.downloadsHere() }
+
+    private fun SubscriptionStoreState.downloadsHere(): Boolean =
+        settings.applied().defaults.let { DownloadMode.AUTO in setOf(it.airing, it.finished) }
 
     /** 要同步的 (订了哪几部、本机记的看过) 变了, 不管是在这台上改的还是合进来的; 开始收集时不发 */
     val changes: Flow<Unit>
@@ -169,6 +169,27 @@ class SubscriptionSync internal constructor(
             logger.info { "Subscriptions: synced from another device: subscribing ${change.subscribe.keys}, unsubscribed $cancelled${if (first || theirs.first) " (first sync)" else ""}" }
         }
         first.takeIf { subscribed && written.written }
+    }
+
+    /**
+     * 这个用户档换了 Bangumi 账号: 上一个账号的订阅与本机记的看过拿掉 (调用方已经照 [read] 的另存了, 登录回去时 [merge] 回来), 之后算没同步过。
+     * 开着自动下载的留着: 取消会把没下完的删掉。
+     */
+    internal suspend fun leave() = lock.withLock {
+        val mine = mine()
+        val leaving = store.state().device.subjects.filterValues { mine(it.subscribedBy) && !it.download.on }.keys
+        for (subjectId in leaving) commands.unsubscribe(subjectId, SubscriptionOrigin.UserElsewhere)
+        followSeries.changedElsewhere(emptyMap(), leaving)
+        store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
+            state.copy(
+                device = state.device.copy(
+                    ended = state.device.ended.filterValues { !mine(it.subscribedBy) },
+                    imports = state.device.imports.filterNot { mine(it.profileId) },
+                ),
+                profile = state.profile.copy(watchedHere = emptyMap(), watchedHereAt = emptyMap(), synced = false),
+            )
+        }
+        logger.info { "Subscriptions: the account changed, set aside $leaving" }
     }
 
     private companion object {

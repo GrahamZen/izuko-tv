@@ -152,7 +152,7 @@ enum class TvPlaybackStep {
     /** 电视在播别的 ([PlaybackSessionStatus.OnTv.title] 是它在播的番名), 或什么也没在播 (title 为空). */
     OtherContent,
 
-    /** 电视上的 Izuko 太旧, 没有手机遥控用的接口. */
+    /** 电视上的 Izuko 太旧, 遥控不了. */
     Outdated,
 }
 

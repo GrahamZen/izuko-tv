@@ -32,25 +32,25 @@ import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_details_tv_feedback
 import me.him188.ani.app.ui.lang.touch_phone_tv_title
-import me.him188.ani.app.ui.lang.touch_tv_notices_title
 import me.him188.ani.app.ui.lang.tv_rail_back
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * 「电视」面板 (见 [TouchPhoneTvPage]) 的标题行: 第一页写「电视」, 右边「反馈」(写这台电视的反馈, 进它的 Web 控制台「设置」里的那一组);
- * 翻到通知时左边是「←」, 写「电视的通知」. 几页一样高, 翻页时内容不上下跳.
+ * 翻到别的页时左边是「←」, 写那一页的名字. 几页一样高, 翻页时内容不上下跳.
  *
  * @param onBack null = 第一页
+ * @param title 翻到的那一页的名字
  * @param onFeedback null = 没连电视, 不放「反馈」
  */
 @Composable
-internal fun TouchTvPanelTitle(onBack: (() -> Unit)?, onFeedback: (() -> Unit)?) {
+internal fun TouchTvPanelTitle(onBack: (() -> Unit)?, title: String, onFeedback: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().heightIn(min = TITLE_ROW), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) {
             Icon(platformBackIcon(Icons.AutoMirrored.Rounded.ArrowBack), contentDescription = stringResource(Lang.tv_rail_back))
         }
         Text(
-            stringResource(if (onBack == null) Lang.touch_phone_tv_title else Lang.touch_tv_notices_title),
+            if (onBack == null) stringResource(Lang.touch_phone_tv_title) else title,
             Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

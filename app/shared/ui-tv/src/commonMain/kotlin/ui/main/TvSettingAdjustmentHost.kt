@@ -47,6 +47,7 @@ import me.him188.ani.app.ui.lang.tablet_background_running_ask_confirm
 import me.him188.ani.app.ui.lang.tablet_background_running_ask_message
 import me.him188.ani.app.ui.lang.tablet_background_running_ask_restricted
 import me.him188.ani.app.ui.lang.tablet_background_running_ask_title
+import me.him188.ani.app.ui.lang.touch_tv_sync_joined
 import me.him188.ani.app.ui.lang.tv_source_search_concurrency_reduced_killed
 import me.him188.ani.app.ui.lang.tv_source_search_concurrency_reduced_memory
 import me.him188.ani.app.ui.lang.tv_source_search_concurrency_reduced_stutter
@@ -110,6 +111,8 @@ private fun noticeText(adjustment: SettingAdjustment): StringResource? = when (a
         if (adjustment.afterCrash) Lang.player_seek_preview_crashed_switched_to_full_screen
         else Lang.player_seek_preview_switched_to_full_screen
 
+    SettingAdjustment.SyncedWithAccount -> Lang.touch_tv_sync_joined
+
     is SettingAdjustment.SkipBangumiOrigin, SettingAdjustment.SwitchBangumiToMirror, is SettingAdjustment.KeepRunningInBackground -> null
 }
 
@@ -163,7 +166,7 @@ private fun SettingAdjustmentDialog(
 
         // 只告知的情形不弹询问 (宿主里直接放掉)
         SettingAdjustment.VideoEnhancementTooSlow, SettingAdjustment.FullSearchStutter, is SettingAdjustment.SeekPreviewOnFullScreen,
-        is SettingAdjustment.SearchConcurrencyReduced -> Unit
+        SettingAdjustment.SyncedWithAccount, is SettingAdjustment.SearchConcurrencyReduced -> Unit
     }
 }
 

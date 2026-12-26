@@ -248,12 +248,11 @@ class TvRemoteExtension(
     /**
      * 从本机切过来的: 等电视播起这一集 (有了时长; 电视开播时先按它自己的播放记录续播) 再跳到手机播到的位置, 最多等 [SWITCH_WAIT].
      * 跳完照手机上原来的样子: 在播的让电视接着播 (电视原来停着时不会自己播), 停着的让电视停下 (电视换过来这一集时自己会播起来).
-     * 旧版电视不报 status, 只看时长.
      */
     private suspend fun jumpToStart(episodeId: Int, startedAt: Long) {
         val ready = withTimeoutOrNull(SWITCH_WAIT) {
             player.snapshot.filterNotNull().first {
-                it.isPlaying(context.subjectId, episodeId) && it.durationMillis > 0 && (it.status == null || it.status == "ready")
+                it.isPlaying(context.subjectId, episodeId) && it.durationMillis > 0 && it.status == "ready"
             }
         }
         val progress = player.startAt ?: return

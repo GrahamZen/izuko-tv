@@ -17,6 +17,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -26,10 +27,12 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.tvremote.TvRemoteHandoff
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.tvremote.TvRemoteNowPlaying
 import me.him188.ani.app.domain.tvremote.TvRemotePlayer
+import me.him188.ani.app.domain.tvremote.TvRemoteSync
 import me.him188.ani.app.domain.tvremote.TvRemoteWatch
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
@@ -39,7 +42,6 @@ import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_tv_close_failed
-import me.him188.ani.app.ui.lang.touch_phone_tv_close_outdated
 import me.him188.ani.app.ui.lang.touch_phone_tv_close_unreachable
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -152,12 +154,15 @@ fun TvRemoteFollowEffect(navigator: AniNavigator, backStack: List<NavRoutes>, ho
         // 连着电视、应用在前台时一直读电视上 Izuko 的样子 (不管「播放到电视」开没开): 观看数据同步靠它看到电视上新记的 (TvRemoteSync),
         // 手机、平板、iPad 哪种布局都一样; 退到后台就停
         lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { front ->
-            if (front) link.appState.collect()
+            if (front) coroutineScope {
+                launch { link.appState.collect() }
+                // 配对过的别的电视也跟着同步
+                GlobalKoin.getOrNull<TvRemoteSync>()?.followOthers()
+            }
         }
     }
     val toaster = LocalToaster.current
     val closeFailed = stringResource(Lang.touch_phone_tv_close_failed)
-    val closeOutdated = stringResource(Lang.touch_phone_tv_close_outdated)
     val closeUnreachable = stringResource(Lang.touch_phone_tv_close_unreachable)
     LaunchedEffect(toaster) {
         // 手机上关掉了跟着电视的会话, 电视却没关掉 (这一集随后照实跟回来): 说一声为什么
@@ -165,7 +170,6 @@ fun TvRemoteFollowEffect(navigator: AniNavigator, backStack: List<NavRoutes>, ho
             toaster.toast(
                 when (failure) {
                     is TvRemoteWatch.CloseFailure.Refused -> failure.message.ifBlank { closeFailed }
-                    TvRemoteWatch.CloseFailure.Outdated -> closeOutdated
                     TvRemoteWatch.CloseFailure.Unreachable -> closeUnreachable
                 },
             )

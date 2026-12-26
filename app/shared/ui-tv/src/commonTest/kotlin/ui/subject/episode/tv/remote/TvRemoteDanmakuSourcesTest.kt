@@ -50,19 +50,6 @@ class TvRemoteDanmakuSourcesTest {
     }
 
     @Test
-    fun `a TV without the match kind and provider falls back`() {
-        val state = TvDanmakuState.parse(
-            json(
-                """{"danmaku":{"sources":[{"service":"Dandanplay","count":9,"on":true},{"service":"Baha","count":0,"on":true}]}}""",
-            ),
-        )!!
-        assertTrue(state.sources[0].item.isExactMatch)
-        assertEquals("Dandanplay", state.sources[0].name)
-        assertEquals(DanmakuProviderId.Dandanplay, state.sources[0].provider)
-        assertFalse(state.sources[1].item.isExactMatch)
-    }
-
-    @Test
     fun `a TV that is not on the player has no danmaku`() {
         assertNull(TvDanmakuState.parse(json("""{"available":false}""")))
         assertNull(TvDanmakuState.parse(null))

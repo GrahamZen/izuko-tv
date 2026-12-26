@@ -281,6 +281,7 @@ interface SubjectCollectionDao {
 
     /**
      * 清掉这个库里所有自己的记录: 收藏类型改回没收藏, 评分 / 短评 / 标签 / 私密清空, 每集的看过状态清掉; 条目与分集信息留着.
+     * 修改时间一起清成 0 (同没改过的): 留着的话设备之间同步会当成在这里取消了收藏, 把别的设备上的盖掉.
      *
      * @param emptyTags 按 [ProtoConverters.StringList] 编码好的空标签列表 (见 [updateRating] 上的说明)
      */
@@ -292,7 +293,7 @@ interface SubjectCollectionDao {
 
     @Query(
         """UPDATE subject_collection SET collectionType = :notCollected, self_rating_score = 0, self_rating_comment = NULL,
-        self_rating_tags = :emptyTags, self_rating_isPrivate = 0""",
+        self_rating_tags = :emptyTags, self_rating_isPrivate = 0, lastUpdated = 0""",
     )
     suspend fun resetAllSubjectSelfStates(notCollected: UnifiedCollectionType, emptyTags: ByteArray)
 

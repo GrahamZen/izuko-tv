@@ -49,6 +49,9 @@ import me.him188.ani.app.data.repository.subject.SubjectSearchHistoryRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.tvremote.TV_SYNC_PATH
+import me.him188.ani.app.domain.tvremote.TvSyncResponder
+import me.him188.ani.app.domain.tvremote.sync.TV_SYNC_ITEMS_PATH
+import me.him188.ani.app.domain.tvremote.TvRemoteConsole
 import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.domain.search.SubjectSearchQuery
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelay
@@ -781,6 +784,7 @@ actual object TvRemoteControl {
             _keepAlive.value = keepAliveOnExit()
         }
         RemoteAppUpdate.attach(context)
+        prefs?.let { attachConsoleRemoteSelf(context, TvRemoteDiscovery.tvId(it)) }
         attachTabletSystemNotices(context)
         attachBackgroundNotices()
         attachTabletBackgroundRunning(context)
@@ -950,6 +954,12 @@ actual object TvRemoteControl {
         return host
     }
 
+    /** 此刻的控制台地址 (现算本机 IP); 没连局域网、服务没起来时为 null */
+    internal fun currentUrl(): String? {
+        refreshUrl()
+        return url.value
+    }
+
     /** 控制台页面的路径 (`/<token>/`); 服务没起来时为 `null`. 只给已经认出是本机发起的回跳页用 (见 RemoteAccount.relayReturn). */
     internal fun consolePath(): String? = synchronized(lock) { server }?.let { "/${it.token}/" }
 
@@ -1091,7 +1101,9 @@ actual object TvRemoteControl {
             path == "api/diag" || path.startsWith("api/diag/") ->
                 RemotePerfDiagnostics.handle(request) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 手机连上时同步观看数据, 见 RemoteSync
-            path == TV_SYNC_PATH -> RemoteSync.handle(request, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            path == TV_SYNC_PATH -> RemoteSync.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            path == TV_SYNC_ITEMS_PATH -> RemoteSync.handleItems(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            path == TvSyncResponder.PEER_PATH -> RemoteSync.handlePeer(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 「设置」里的播放记录 (列表 / 打开详情 / 接着播), 见 RemoteHistory
             path == "api/history" || path.startsWith("api/history/") ->
                 RemoteHistory.handle(request, navigator, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
@@ -1272,6 +1284,8 @@ actual object TvRemoteControl {
         val (seq, text) = synchronized(lock) { noticeSeq to noticeText }
         return buildJsonObject {
             put("seq", seq)
+            // 手机遥控的接口版本: 比手机要的小时手机只提示先更新电视
+            put(TvRemoteConsole.KEY_PROTOCOL, TvRemoteConsole.PROTOCOL)
             if (after != null && after < seq && text != null) put("text", text)
             put("away", !tvForeground)
             // 有没下完的 BT 缓存而缓存停着 (或系统限制了后台运行, 马上要停) 时, 上面那条要说清楚: 不说的话用户只当是
@@ -1298,7 +1312,10 @@ actual object TvRemoteControl {
             // 电视现在是哪个用户: 和网页加载时的不一样 (电视上或网页上换了人, 应用重启过) 就整页重载, 各标签里的数据都是按人的
             put("user", UserProfiles.currentId)
             // 播放记录与订阅变到哪: 连着的手机比它看电视有没有新的, 有就同步一次 (见 RemoteSync)
-            put("historyAt", RemoteSync.changeMarker())
+            put("historyAt", RemoteSync.responder.historyMarker())
+            put("itemsAt", RemoteSync.responder.itemsMarker())
+            // 来的是手机或平板时回它这台认不认得它 (见 TvPeers)
+            RemoteSync.responder.peers.stateOf(request.queryParam(TvSyncResponder.PEER_FIELD))?.let { put(TvSyncResponder.PEER_FIELD, it) }
             // Bangumi 走哪条线路: 变了 (电视上改了连接方式、自动改成用镜像) 网页重读账号卡片 —— 登录方式跟着线路换 (见 BangumiLoginPath)
             val endpoints = bangumiEndpoints
             put(

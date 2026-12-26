@@ -69,10 +69,15 @@ class TvRemoteNearbyTest {
                 LanServiceInfo(host = "10.0.0.9", port = 41892, txt = mapOf("id" to "a")),
                 LanServiceInfo(host = "10.0.0.3", port = 41892, txt = mapOf("name" to "No id")),
                 LanServiceInfo(host = null, port = 0, txt = mapOf("id" to "b", "ip" to "10.0.0.2", "port" to "41893")),
+                LanServiceInfo(host = null, port = 0, txt = mapOf("id" to "c", "name" to "iPad", "ip" to "10.0.0.4", "port" to "8792", "kind" to "sync")),
             ),
         )
         assertEquals(
-            listOf(NearbyTv("a", "", "10.0.0.9", 41892), NearbyTv("b", "Bedroom", "10.0.0.2", 41893)),
+            listOf(
+                NearbyTv("a", "", "10.0.0.9", 41892),
+                NearbyTv("b", "Bedroom", "10.0.0.2", 41893),
+                NearbyTv("c", "iPad", "10.0.0.4", 8792, syncOnly = true),
+            ),
             tvs,
         )
     }

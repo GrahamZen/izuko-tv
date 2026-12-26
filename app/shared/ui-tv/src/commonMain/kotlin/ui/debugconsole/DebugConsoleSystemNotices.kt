@@ -21,6 +21,7 @@ import me.him188.ani.app.platform.BackgroundRefresh
 import me.him188.ani.app.platform.SystemNotification
 import me.him188.ani.app.platform.SystemNotifier
 import me.him188.ani.app.ui.notice.TvSystemNotices
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
 import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration.Companion.minutes
 
@@ -72,7 +73,7 @@ internal object DebugConsoleSystemNotices {
     }
 
     /** @return 失败原因; null = 发了 */
-    fun test(request: DebugConsoleRequest): String? {
+    fun test(request: LanSocketRequest): String? {
         val n = notifier() ?: return "no system notifier on this platform"
         val now = currentTimeMillis()
         n.post(
@@ -103,7 +104,7 @@ internal object DebugConsoleSystemNotices {
         }
     }
 
-    fun schedule(request: DebugConsoleRequest): JsonObject {
+    fun schedule(request: LanSocketRequest): JsonObject {
         val s = BackgroundRefresh.scheduler
         return buildJsonObject {
             if (s == null) {

@@ -907,7 +907,14 @@ class CloudDriveService internal constructor(
         require(username.isNotBlank()) { "先填用户名" }
         val previous = currentAccount()
         accountLock.withLock {
-            setAccount(CloudDriveAccount(username = username.trim(), password = password, playbackMode = previous.playbackMode))
+            setAccount(
+                CloudDriveAccount(
+                    username = username.trim(),
+                    password = password,
+                    playbackMode = previous.playbackMode,
+                    loggedInAt = currentTimeMillis(),
+                ),
+            )
         }
         return try {
             refreshAccount().also { library.invalidate() }
@@ -931,7 +938,9 @@ class CloudDriveService internal constructor(
         val missing = missingCookies(trimmed)
         require(missing.isEmpty()) { "Cookie 里没有 ${missing.joinToString()}, 不是登录后的 Cookie" }
         val previous = currentAccount()
-        accountLock.withLock { setAccount(CloudDriveAccount(cookie = trimmed, playbackMode = previous.playbackMode)) }
+        accountLock.withLock {
+            setAccount(CloudDriveAccount(cookie = trimmed, playbackMode = previous.playbackMode, loggedInAt = currentTimeMillis()))
+        }
         return try {
             refreshAccount()
         } catch (e: Throwable) {
@@ -1005,7 +1014,12 @@ class CloudDriveService internal constructor(
                         val previous = currentAccount()
                         accountLock.withLock {
                             setAccount(
-                                CloudDriveAccount(cookie = cookie, nickname = exchange.nickname.orEmpty(), playbackMode = previous.playbackMode),
+                                CloudDriveAccount(
+                                    cookie = cookie,
+                                    nickname = exchange.nickname.orEmpty(),
+                                    playbackMode = previous.playbackMode,
+                                    loggedInAt = currentTimeMillis(),
+                                ),
                             )
                         }
                         val account = try {

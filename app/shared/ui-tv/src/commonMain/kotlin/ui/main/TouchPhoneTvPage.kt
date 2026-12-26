@@ -33,6 +33,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import me.him188.ani.app.domain.tvremote.TvRemoteSync
+import me.him188.ani.app.domain.tvremote.TvSyncStatus
+import me.him188.ani.app.domain.tvremote.sync.TvSyncItem
+import me.him188.ani.app.domain.tvremote.sync.TvSyncItems
 import me.him188.ani.app.ui.foundation.tv.TouchSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +78,7 @@ import me.him188.ani.app.ui.lang.touch_phone_remote_disconnect
 import me.him188.ani.app.ui.lang.touch_phone_remote_not_connected
 import me.him188.ani.app.ui.lang.touch_phone_remote_title
 import me.him188.ani.app.ui.lang.touch_phone_remote_tv_outdated
+import me.him188.ani.app.ui.lang.touch_phone_remote_tv_outdated_hint
 import me.him188.ani.app.ui.lang.touch_phone_local_network_denied
 import me.him188.ani.app.ui.lang.touch_phone_remote_unreachable_short
 import me.him188.ani.app.ui.lang.touch_phone_tv_add
@@ -81,6 +86,10 @@ import me.him188.ani.app.ui.lang.touch_phone_tv_current
 import me.him188.ani.app.ui.lang.touch_phone_tv_forget
 import me.him188.ani.app.ui.lang.touch_phone_tv_in_use
 import me.him188.ani.app.ui.lang.touch_phone_tv_known
+import me.him188.ani.app.ui.lang.touch_phone_tv_sync
+import me.him188.ani.app.ui.lang.touch_phone_tv_sync_only
+import me.him188.ani.app.ui.lang.touch_tv_notices_title
+import me.him188.ani.app.ui.lang.touch_tv_sync_conflicts_title
 import me.him188.ani.app.ui.lang.tv_remote_address_copied
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
@@ -99,12 +108,12 @@ import me.him188.ani.app.ui.lang.touch_tv_launch_qr
  * 「电视」面板 (手机上从底下升起, 平板上居中): 头像旁边的「电视」([TouchTvPanel])、常驻条按住出的菜单、详情页与播放器的投屏按钮、动作面板里「播放到电视」那一行打开它。
  * 见 docs/contributing/code/tv-remote.md「连接」, 从上往下:
  * - 标题行右边「反馈」: 写这台电视的反馈 (见 [TouchTvPanelTitle]);
- * - 当前电视: 电视报的名字 (旧版电视写 `IP:端口`)、这会儿连不连得上 (打开面板、换了电视时读一次), 名字右边「打开 Izuko」
+ * - 当前电视: 电视报的名字、这会儿连不连得上 (打开面板、换了电视时读一次), 名字右边「打开 Izuko」
  *   (电视上没在显示 Izuko 时切过去, 三态同网页控制台; 在显示时变灰);
  * - 电视的通知: 最近几条与「全部通知」, 点一条在这个面板里翻到它的说明 (见 TouchTvPanelNotices.kt);
- * - 「播放到电视」开关 (打开时顺手开电视上的「从手机打开 Izuko」, 见 TvRemoteLink.followFront)、Web 控制台、同步观看数据、断开;
+ * - 「播放到电视」开关 (打开时顺手开电视上的「从手机打开 Izuko」, 见 TvRemoteLink.followFront)、Web 控制台、与其他设备同步 (点开在这个面板里选同步哪几项, 见 [TouchTvSyncPage]; 没连着电视、但有别的设备能同步时只有这一行)、断开;
  *   选过「电视上的二维码仍在显示」以后怎么办 (自动关闭 / 保持显示, 见 TouchPhoneLaunchQrBanner) 的多一行, 在这里改回来;
- * - 绑定过的电视 ([TvRemoteLink.known], 最近用过的在前): 点一台换过去, 垃圾桶删掉; 附近还没绑定的;
+ * - 绑定过的设备 ([TvRemoteLink.known], 最近用过的在前): 点一台电视或平板换过去, 垃圾桶删掉; 只能同步的 iPhone、iPad 写着同步到哪一步了; 附近还没绑定的;
  * - 「扫码添加电视」: 同动作面板里的连接页 (扫码或输入控制台地址), 连上的那台排到最前并成为当前电视.
  *
  * 长按当前电视那张卡或绑定过的一台, 复制它的控制台地址 (完整的 `http://IP:端口/token/`, 能直接在浏览器里打开或贴进连接页).
@@ -124,7 +133,16 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
         navigate(navigator)
     }
     val openConsole = { page: String? -> leaveTo { it.navigate(NavRoutes.TvWebConsole(page)) } }
-    val target by remember { GlobalKoin.get<TvRemoteLink>() }.target.collectAsState()
+    val link = remember { GlobalKoin.get<TvRemoteLink>() }
+    val target by link.target.collectAsState()
+    // 「与其他设备同步」那一页此刻勾着的: 每次从第一页点开重新照存着的来 (见 TvSyncItems.choiceToStartWith)
+    val syncItems = remember { GlobalKoin.get<TvSyncItems>() }
+    var syncChosen by remember { mutableStateOf<Set<TvSyncItem>?>(null) }
+    val scope = rememberCoroutineScope()
+    // 选完最后一处就没有不一致了, 那一页收起时标题里还写着那台的名字
+    val sync = remember { GlobalKoin.get<TvRemoteSync>() }
+    var conflictsWith by remember { mutableStateOf("") }
+    LaunchedEffect(sync) { sync.itemsState.collect { state -> state.conflictsWith?.let { conflictsWith = link.nameOf(it) } } }
     val notices = remember { GlobalKoin.get<TvRemoteNotices>() }
     val openNotice = { key: String ->
         val consolePage = notices.consolePageOf(key)
@@ -139,6 +157,11 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
                 title = {
                     TouchTvPanelTitle(
                         onBack = back.takeIf { pages.isNotEmpty() },
+                        title = when (pages.lastOrNull()) {
+                            TvPanelPage.Sync -> stringResource(Lang.touch_phone_tv_sync)
+                            TvPanelPage.SyncConflicts -> stringResource(Lang.touch_tv_sync_conflicts_title, conflictsWith)
+                            else -> stringResource(Lang.touch_tv_notices_title)
+                        },
                         onFeedback = { openConsole(TV_CONSOLE_FEEDBACK_PAGE) }.takeIf { target != null },
                     )
                 },
@@ -155,8 +178,27 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
                             onConsole = { openConsole(null) },
                             onNotice = openNotice,
                             onNotices = { pages = pages + TvPanelPage.Notices },
+                            onSync = {
+                                scope.launch {
+                                    syncChosen = syncItems.choiceToStartWith()
+                                    if (pages.isEmpty()) pages = listOf(TvPanelPage.Sync)
+                                }
+                            },
                         )
                     }
+
+                    TvPanelPage.Sync -> TouchTvSyncPage(
+                        chosen = syncChosen,
+                        onChange = { syncChosen = it },
+                        bottomPadding = bottom,
+                        onConflicts = { pages = pages + TvPanelPage.SyncConflicts },
+                    )
+
+                    TvPanelPage.SyncConflicts -> TouchTvSyncConflictsPage(
+                        bottomPadding = bottom,
+                        // 收起的那一下还在画着这一页: 只翻回一次
+                        onDone = { if (pages.lastOrNull() == TvPanelPage.SyncConflicts) back() },
+                    )
 
                     TvPanelPage.Notices -> Column(Modifier.fillMaxHeight().verticalScroll(listScroll).padding(bottom = bottom)) {
                         TouchTvNoticeList(onOpen = openNotice)
@@ -174,12 +216,14 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
 /** 面板里翻到的一页 */
 private sealed interface TvPanelPage {
     data object Notices : TvPanelPage
+    data object Sync : TvPanelPage
+    data object SyncConflicts : TvPanelPage
     data class Notice(val key: String) : TvPanelPage
 }
 
 /** 「电视」面板的第一页 (见 [TouchPhoneTvPage]) */
 @Composable
-private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: String) -> Unit, onNotices: () -> Unit) {
+private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: String) -> Unit, onNotices: () -> Unit, onSync: () -> Unit) {
     val link = remember { GlobalKoin.get<TvRemoteLink>() }
     val target by link.target.collectAsState()
     val known by link.known.collectAsState()
@@ -188,23 +232,21 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
     var adding by remember { mutableStateOf(false) }
     // 当前这台连不连得上: null = 正在读
     var reachable by remember { mutableStateOf<Boolean?>(null) }
-    // 连得上但电视上的 Izuko 太旧 (完整的播放状态里没有设备名, 遥控用的接口是同一版加的)
-    var outdated by remember { mutableStateOf(false) }
     val copyAddress = rememberCopyConsoleAddress()
     val appState = rememberTvAppState()
     val front = rememberTouchPhoneTvFront()
     // 系统拦着连局域网 (iPhone「本地网络」权限被拒): 连不上时改说去设置里打开
     val localNetworkDenied by link.localNetworkDenied.collectAsState()
     val currentRoot = target?.root
+    // 连得上但电视上的 Izuko 太旧, 遥控不了
+    val outdated = currentRoot?.let { root -> remember(root) { link.console(root).outdated }.collectAsState().value } == true
     LaunchedEffect(currentRoot) {
         reachable = null
-        outdated = false
         val root = currentRoot ?: return@LaunchedEffect
         suspend fun check() {
             val snapshot = link.console(root).player(previous = null)
             reachable = snapshot != null
-            outdated = snapshot != null && snapshot.content["device"] == null
-            // 顺手记上电视报的名字 (绑定的时候是旧版电视、后来升级了的那种)
+            // 顺手记上电视此刻报的名字 (在电视上改过名的)
             (snapshot?.content?.get("device") as? JsonPrimitive)?.contentOrNull?.let { link.updateName(root, it) }
         }
         check()
@@ -256,10 +298,15 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
                 if (reachable == true && !outdated) TouchPhoneTvFrontButton(appState, front)
                 if (reachable == false && localNetworkDenied) LocalNetworkSettingsButton()
             }
-            // 电视上没在显示 Izuko: 那句说明 (同动作面板那一行)
-            if (appState?.away == true) {
+            // 电视太旧: 让先更新电视; 电视上没在显示 Izuko: 那句说明 (同动作面板那一行)
+            val hint = when {
+                reachable == true && outdated -> stringResource(Lang.touch_phone_remote_tv_outdated_hint)
+                appState?.away == true -> tvAwayText(appState)
+                else -> null
+            }
+            if (hint != null) {
                 Text(
-                    tvAwayText(appState),
+                    hint,
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -300,8 +347,8 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Divider()
-        // 连上电视时同步观看数据: 到哪一步了、没同步的原因、「同步」(见 TouchPhoneTvSyncRow)
-        TouchPhoneTvSyncRow()
+        // 与电视同步: 到哪一步了、没同步的原因、「同步」; 点开选同步哪几项 (见 TouchPhoneTvSyncRow)
+        TouchPhoneTvSyncRow(onOpen = onSync)
         if (launchQrMode != TvLaunchQrMode.Ask) {
             Divider()
             Row(
@@ -320,11 +367,20 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
         }
     }
 
+    // 没连着电视: 配对过别的设备, 或别的设备来同步过, 照样看得到同步到哪一步、改勾选
+    val syncChosen by remember { GlobalKoin.get<TvSyncItems>().chosen }.collectAsState()
+    if (t == null && (known.isNotEmpty() || syncChosen != null)) Group { TouchPhoneTvSyncRow(onOpen = onSync) }
+
     if (known.isNotEmpty()) {
+        val statuses by remember { GlobalKoin.get<TvRemoteSync>().devices }.collectAsState()
         SectionLabel(stringResource(Lang.touch_phone_tv_known))
         Group {
             known.forEachIndexed { index, tv ->
                 if (index > 0) Divider()
+                if (tv.syncOnly) {
+                    SyncOnlyDeviceRow(tv, statuses[tv.root] ?: TvSyncStatus.Idle, onForget = { scope.launch { link.forget(tv.root) } })
+                    return@forEachIndexed
+                }
                 KnownTvRow(
                     tv,
                     inUse = tv.root == t?.root,
@@ -336,7 +392,7 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
         }
     }
 
-    // 局域网里找到的、还没绑定的电视: 点了在电视上确认就连上 (见 TouchPhoneNearbyTvs)
+    // 局域网里找到的、还没绑定的设备: 点了输它显示的配对码就连上 (见 TouchPhoneNearbyTvs)
     TouchPhoneNearbyTvs(link, known)
 
     FilledTonalButton(onClick = { adding = true }, Modifier.fillMaxWidth()) {
@@ -372,6 +428,28 @@ private fun KnownTvRow(tv: KnownTv, inUse: Boolean, onClick: () -> Unit, onForge
             }
         }
         if (inUse) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        IconButton(onClick = onForget) {
+            Icon(Icons.Rounded.Delete, contentDescription = stringResource(Lang.touch_phone_tv_forget))
+        }
+    }
+}
+
+/** 配对过的一台只能同步的 iPhone 或 iPad: 名字、同步到哪一步了, 垃圾桶删掉; 不能换过去, 也没有控制台地址. */
+@Composable
+private fun SyncOnlyDeviceRow(tv: KnownTv, status: TvSyncStatus, onForget: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = SINGLE_LINE_ROW).padding(start = 16.dp, end = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tv.name.ifBlank { tv.host }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${stringResource(Lang.touch_phone_tv_sync_only)} · ${tvSyncStatusText(status, syncOnly = true)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (tvSyncFailed(status, syncOnly = true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         IconButton(onClick = onForget) {
             Icon(Icons.Rounded.Delete, contentDescription = stringResource(Lang.touch_phone_tv_forget))
         }

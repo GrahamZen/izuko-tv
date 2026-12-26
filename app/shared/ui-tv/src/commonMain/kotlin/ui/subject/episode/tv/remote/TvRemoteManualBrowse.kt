@@ -145,7 +145,7 @@ internal class TvRemoteManualBrowse(
         backgroundScope = backgroundScope,
     )
 
-    /** 读电视上能浏览的源与默认选哪个; 读不到 (连不上、电视不在播放页、旧版电视) 当作没有源, 下次打开手动查找再读 */
+    /** 读电视上能浏览的源与默认选哪个; 读不到 (连不上、电视不在播放页) 当作没有源, 下次打开手动查找再读 */
     fun loadSources() {
         backgroundScope.launch {
             val o = host.sources()

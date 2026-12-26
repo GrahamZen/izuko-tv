@@ -46,10 +46,7 @@ import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /**
  * 一台电视的 Web 控制台 ([root] = `http://IP:端口/token/`, 见 [SettingsBackupFromDevice.consoleRootOf]): 手机遥控模式读电视的播放状态、
@@ -82,41 +79,36 @@ class TvRemoteConsole(
         root = newRoot
     }
 
-    /**
-     * 电视有没有长轮询 ([PATH_WAIT]): null = 还没试过, false = 旧版电视 (405), 每秒读一次 [PATH_PLAYER].
-     * 读的人 ([TvRemotePlayer]) 据此决定两次之间要不要自己等.
-     */
-    var longPolling: Boolean? = null
-        private set
-
     private val _outdated = MutableStateFlow(false)
 
     /**
-     * 电视上的 Izuko 太旧, 没有手机遥控用的接口 (那几个接口回 404 / 405, 见 [isRemoteOnly]): 界面上提示先更新电视, 操作照「电视拒绝」处理, 不当成连不上重试.
-     * 这些接口之后又通了 (电视更新了) 就清掉.
+     * 电视上的 Izuko 太旧, 遥控不了: 它在 [PATH_NOTICE] 里报的遥控接口版本 ([KEY_PROTOCOL]) 比这台的 [PROTOCOL] 小, 或者不报.
+     * 每读一次电视的状态 ([appState]、[checkToken]) 就照它说的更新. 太旧时界面只让先更新电视, 遥控用的接口 (见 [isRemote]) 不发.
+     * 只能同步的 iPhone、iPad、手机、平板不报, 也不拿来遥控.
      */
     val outdated: StateFlow<Boolean> = _outdated.asStateFlow()
 
-    /**
-     * 接口 [path] 的回应状态 [status]: 遥控用的接口记下电视是不是太旧 (见 [outdated]); 返回 true = 太旧.
-     * 回 404 也可能是 token 不认 (这个 IP 上换了一台电视, 见 [verifyToken]): 先核对一下, 不认就交给找回, 不算太旧.
-     */
-    private suspend fun noteSupport(path: String, status: HttpStatusCode): Boolean {
-        if (status == HttpStatusCode.NotFound && !tokenRecentlyVerified() && verifyToken() == false) return false
-        if (!isRemoteOnly(path)) return false
-        val missing = status == HttpStatusCode.MethodNotAllowed || status == HttpStatusCode.NotFound
-        if (missing && !_outdated.value) logger.info { "TV console has no $path (${status.value}): the Izuko on the TV predates phone remote control" }
-        if (missing || status.isSuccess()) _outdated.value = missing
-        return missing
+    /** 读到了电视的状态 [notice] ([PATH_NOTICE]) */
+    private fun noteProtocol(notice: JsonObject) {
+        val version = (notice[KEY_PROTOCOL] as? JsonPrimitive)?.intOrNull ?: 0
+        _outdated.value = version < PROTOCOL
+    }
+
+    /** 电视太旧, [path] 又是遥控用的接口: 不发 */
+    private fun refused(path: String): Boolean = _outdated.value && isRemote(path)
+
+    /** 回 404 可能是这个地址上换了一台电视, 它不认这个 token: 核对一下, 不认就交给找回 (见 [verifyToken]) */
+    private suspend fun checkAddress(status: HttpStatusCode) {
+        if (status == HttpStatusCode.NotFound) verifyToken()
     }
 
     /**
-     * 读一次播放状态. 带上一次的 [previous] 时: 电视那边整份状态没变只回播放进度那一截 (`same`), 由它补齐; 电视支持长轮询时走 [PATH_WAIT],
-     * 电视这边跟 [previous] 一样就先不回 (最多十几秒), 进度按 [positionMillis] (手机此刻推算的位置) 比 (电视上拖了进度就回).
+     * 读一次播放状态. 带上一次的 [previous] 时走长轮询 [PATH_WAIT]: 电视这边跟 [previous] 一样就先不回 (最多十几秒), 进度按 [positionMillis]
+     * (手机此刻推算的位置) 比 (电视上拖了进度就回); 整份状态没变只回播放进度那一截 (`same`), 由 [previous] 补齐. 电视太旧 ([outdated]) 时马上就回.
      * @return 连不上 / 电视拒绝 (地址里的 token 已失效) 时 null
      */
     suspend fun player(previous: TvPlayerSnapshot?, positionMillis: Long? = null): TvPlayerSnapshot? {
-        val wait = previous?.version != null && longPolling != false
+        val wait = previous?.version != null && !_outdated.value
         val timeout = if (wait) POLL_TIMEOUT + LONG_POLL_WAIT else POLL_TIMEOUT
         val (status, body) = request(timeout) {
             val response = client.get(root + if (wait) PATH_WAIT else PATH_PLAYER) {
@@ -131,16 +123,7 @@ class TvRemoteConsole(
             }
             response.status to if (response.status.isSuccess()) response.bodyAsText() else null
         } ?: return null
-        if (wait) {
-            if (noteSupport(PATH_WAIT, status)) {
-                logger.info { "TV console has no long polling, reading once a second" }
-                longPolling = false
-                return player(previous, positionMillis)
-            }
-            if (status.isSuccess()) longPolling = true
-        } else {
-            noteSupport(PATH_PLAYER, status)
-        }
+        checkAddress(status)
         body ?: return null
         val json = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         return TvPlayerSnapshot.parse(json, previous)
@@ -148,9 +131,10 @@ class TvRemoteConsole(
 
     /**
      * 发一个操作 (POST 表单). 电视做不了时 (不在播放页、Izuko 不在前台等) 回 [TvRemoteResult.Rejected], 带电视给的原因;
-     * 连不上回 [TvRemoteResult.Unreachable].
+     * 连不上回 [TvRemoteResult.Unreachable]. 电视太旧 ([outdated]) 时遥控用的接口不发, 算电视拒绝, 不带原因 (界面照 [outdated] 提示).
      */
     suspend fun post(path: String, vararg fields: Pair<String, String>, timeout: Duration = POST_TIMEOUT): TvRemoteResult {
+        if (refused(path)) return TvRemoteResult.Rejected("")
         val (status, answer) = request(timeout) {
             val response = client.submitForm(
                 root + path,
@@ -162,14 +146,13 @@ class TvRemoteConsole(
             }
             response.status to if (response.status.isSuccess()) response.bodyAsText() else null
         } ?: return TvRemoteResult.Unreachable
-        // 电视太旧, 没有这个接口: 算电视拒绝 (界面照 outdated 提示), 不当成连不上
-        if (noteSupport(path, status)) return TvRemoteResult.Rejected("")
+        checkAddress(status)
         return answer?.let(::parseResult) ?: TvRemoteResult.Unreachable
     }
 
     /**
-     * 发表单 [fields] 到 [path], 回 HTTP 状态码与回包 (成功时才有); 连不上时 null。不经「电视太旧」([outdated]) 的判断:
-     * 比遥控晚加的接口 (连上电视时同步, 见 [TvRemoteSync]) 在能遥控的旧电视上没有, 由调用方自己看状态码。
+     * 发表单 [fields] 到 [path], 回 HTTP 状态码与回包 (成功时才有); 连不上时 null。给要自己看状态码的用:
+     * 同步 (见 [TvRemoteSync]) 的对面不一定是电视, 太旧与否按它自己的接口在不在算, 不看 [outdated]。
      */
     suspend fun postForStatus(path: String, vararg fields: Pair<String, String>, timeout: Duration = POST_TIMEOUT): Pair<Int, String?>? =
         request(timeout) {
@@ -186,6 +169,7 @@ class TvRemoteConsole(
 
     /** 把 [bytes] 放在请求体里发到 [path] ([params] 进地址, 如导入弹幕文件的文件名); 结果同 [post]. */
     suspend fun postBytes(path: String, bytes: ByteArray, vararg params: Pair<String, String>, timeout: Duration = SLOW_TIMEOUT): TvRemoteResult {
+        if (refused(path)) return TvRemoteResult.Rejected("")
         val (_, answer) = request(timeout) {
             val response = client.post(root + path) {
                 expectSuccess = false
@@ -248,8 +232,9 @@ class TvRemoteConsole(
         return null
     }
 
-    /** 读一份 JSON (GET); 连不上 / 电视拒绝时 null */
+    /** 读一份 JSON (GET); 连不上 / 电视拒绝 / 电视太旧而 [path] 是遥控用的接口时 null */
     suspend fun getJson(path: String, vararg params: Pair<String, String>, timeout: Duration = POLL_TIMEOUT): JsonObject? {
+        if (refused(path)) return null
         val (status, body) = request(timeout) {
             val response = client.get(root + path) {
                 expectSuccess = false
@@ -259,7 +244,7 @@ class TvRemoteConsole(
             }
             response.status to if (response.status.isSuccess()) response.bodyAsText() else null
         } ?: return null
-        noteSupport(path, status)
+        checkAddress(status)
         body ?: return null
         return runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
     }
@@ -297,45 +282,45 @@ class TvRemoteConsole(
     suspend fun sendDanmaku(text: String): TvRemoteResult = post(PATH_DANMAKU_SEND, "text" to text)
 
     /**
-     * 这个地址上还是不是那台电视: 带 token 读 [PATH_NOTICE] (各版本都有, 不带个人数据)。正式包的控制台端口都一样, 电视换了 IP 后
+     * 这个地址上还是不是那台电视: 带 token 读 [PATH_NOTICE] (不带个人数据)。正式包的控制台端口都一样, 电视换了 IP 后
      * 旧地址可能落到另一台 Izuko 上, 它不认这个 token, 回 404 (电视重置过地址时也是); 也可能落到别的服务上, 回 401 / 403 或一张网页。
      * 认得 = 回成功且正文是电视状态那份 JSON (带 `seq`), 返回 true。404 / 401 / 403 与成功但正文不对都算不是那台电视:
      * 当连不上报给 [onUnreachable] (按设备编号找回, 见 TvRemoteLink), 返回 false。连不上与其他错误 (这会儿说不准) 返回 null。
-     * 发个人数据之前 (见 TvRemoteSync) 先调它, 只在 true 时发。
+     * 发个人数据之前 (见 TvRemoteLink.meet) 先看它, 只在 true 时发。
      */
-    suspend fun verifyToken(): Boolean? {
+    suspend fun verifyToken(): Boolean? = checkToken(selfId = null)?.valid
+
+    /** [checkToken] 的结果: [valid] 见 [verifyToken]; [peer] = 那台认不认得这台, 它是电视时为 null */
+    internal class TokenCheck(val valid: Boolean, val peer: TvPeerState?)
+
+    /** 同 [verifyToken], 顺带报上这台的设备编号 [selfId] (见 [TvPeers]) */
+    internal suspend fun checkToken(selfId: String?): TokenCheck? {
         val (status, body) = request(POLL_TIMEOUT) {
             val response = client.get(root + PATH_NOTICE) {
+                selfId?.let { parameter(TvPeers.PARAM_PEER, it) }
                 expectSuccess = false
                 header(HttpHeaders.Connection, "close")
                 timeout { requestTimeoutMillis = POLL_TIMEOUT.inWholeMilliseconds }
             }
             response.status to if (response.status.isSuccess()) response.bodyAsText() else null
         } ?: return null
-        val isTv = body != null && runCatching { "seq" in Json.parseToJsonElement(body).jsonObject }.getOrDefault(false)
-        if (isTv) {
-            tokenVerified = root to TimeSource.Monotonic.markNow()
-            return true
+        val notice = body?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }?.takeIf { "seq" in it }
+        if (notice != null) {
+            noteProtocol(notice)
+            return TokenCheck(valid = true, peer = TvAppState.parse(notice).peer)
         }
         if (status.isSuccess() || status in NOT_THIS_TV) {
             logger.info { "TV console at $host does not take this token (${status.value}): another device has the address now, or the TV reset it" }
-            tokenVerified = null
             onUnreachable?.invoke()
-            return false
+            return TokenCheck(valid = false, peer = null)
         }
         logger.info { "TV console at $host answered ${status.value} to the token check" }
         return null
     }
 
-    /** 最近一次核对认得 token 的地址与时刻 (见 [verifyToken]) */
-    private var tokenVerified: Pair<String, TimeMark>? = null
-
-    /** 这个地址 [TOKEN_CHECK_VALID] 之内核对过、认得 (旧版电视的遥控接口一直回 404, 不每次都再核对) */
-    private fun tokenRecentlyVerified(): Boolean =
-        tokenVerified?.let { (at, mark) -> at == root && mark.elapsedNow() < TOKEN_CHECK_VALID } == true
-
-    /** 电视上的 Izuko 此刻的样子 (`api/notice`, 网页控制台也轮询它): 在不在前台、二维码弹窗开着没有等; 连不上时 null */
-    suspend fun appState(): TvAppState? = getJson(PATH_NOTICE)?.let(TvAppState::parse)
+    /** 电视上的 Izuko 此刻的样子 (`api/notice`, 网页控制台也轮询它): 在不在前台、二维码弹窗开着没有等; 连不上时 null. [selfId] 同 [checkToken] */
+    suspend fun appState(selfId: String? = null): TvAppState? =
+        getJson(PATH_NOTICE, *listOfNotNull(selfId?.let { TvPeers.PARAM_PEER to it }).toTypedArray())?.also(::noteProtocol)?.let(TvAppState::parse)
 
     /** 把电视上的 Izuko 切到前台 (`api/tv/front`, 同网页上「打开 Izuko」); 电视给的结果那句在回包的 `message` 里 */
     suspend fun bringToFront(): TvRemoteResult = post(PATH_TV_FRONT)
@@ -357,6 +342,13 @@ class TvRemoteConsole(
     }
 
     companion object {
+        /**
+         * 手机遥控电视的接口版本, 电视在 [PATH_NOTICE] 里报 ([KEY_PROTOCOL]). 改了遥控用的接口、更早的电视配不上时加一:
+         * 手机对报得更小或不报的电视只提示先更新 (见 [outdated]), 各处不用分别顾着电视少哪一项.
+         */
+        const val PROTOCOL = 1
+        const val KEY_PROTOCOL = "remote"
+
         const val PATH_PLAYER = "api/player"
 
         /** 长轮询, 同 ui-tv 的 RemotePhonePlayback.PATH_WAIT */
@@ -396,20 +388,19 @@ class TvRemoteConsole(
         const val PATH_SETTINGS_FRONT = "api/settings/front"
         const val PATH_LAUNCH_DIALOG_CLOSE = "api/launch-dialog/close"
 
-        /** 关掉电视上的播放器 (手机遥控用, 旧版电视没有) */
+        /** 关掉电视上的播放器 (手机遥控用) */
         const val PATH_PLAYER_CLOSE = "api/player/close"
 
-        /** 只为手机遥控加的接口 (网页版控制台没有): 旧版电视上没有, 回 404 / 405 */
-        private fun isRemoteOnly(path: String): Boolean =
-            path == PATH_WAIT || path == PATH_PLAY || path == PATH_SOURCES || path == PATH_SOURCE_RESTART ||
-                    path == PATH_SOURCE_CAPTCHA || path == PATH_PLAYER_CLOSE || path.startsWith(PATH_MANUAL_PREFIX)
+        /** 投屏时下载页的几个接口, 同 ui-tv 的 RemotePhoneDownloads */
+        const val PATH_DOWNLOADS = "api/phone/downloads"
+
+        /** 遥控播放与下载用的接口 (电视太旧时不发, 见 [outdated]); 电视的通知、应用更新、切到前台这些照发 */
+        private fun isRemote(path: String): Boolean =
+            path.startsWith("$PATH_PLAYER/") || path.startsWith(PATH_DANMAKU_IMPORT_PREFIX) || path.startsWith(PATH_DOWNLOADS)
 
         private val logger = logger<TvRemoteConsole>()
 
         private val POLL_TIMEOUT = 4.seconds
-
-        /** 核对过 token 认得之后这么久内, 遥控接口回 404 不再核对 (见 noteSupport) */
-        private val TOKEN_CHECK_VALID = 1.minutes
 
         /** 核对 token 时这几种回应说明这个地址上不是那台电视 (见 verifyToken) */
         private val NOT_THIS_TV = setOf(HttpStatusCode.NotFound, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden)
@@ -448,7 +439,7 @@ class TvPlayerSnapshot(
     val episodeId: Int?,
     val title: String?,
     val episodeText: String?,
-    /** idle / opening / ready / ended / error; 旧版电视不给 (null) 时照 [playing] 推 */
+    /** idle / opening / ready / ended / error; 电视上没有播放器时 null */
     val status: String?,
     val playWhenReady: Boolean,
     val buffering: Boolean,
@@ -464,7 +455,7 @@ class TvPlayerSnapshot(
     /** 电视此刻在做什么 (「准备中 · 已查完 9/14 个数据源」这类), 见电视那边的 sessionStatusJson */
     val sessionLabel: String?,
     val sessionText: String?,
-    /** 播放状态那几项的指纹 (电视给的 `pk`), 长轮询时带回去; 旧版电视没有 */
+    /** 播放状态那几项的指纹 (电视给的 `pk`), 长轮询时带回去; 电视上没有播放器时 null */
     val playbackKey: String?,
     /**
      * 这一集的封面候选 (电视给的 `art`: 这一集的剧照, 没有就整部的横屏图, 都是经电视转发的相对地址, 见 [TvRemoteConsole.image]); 网页控制台的锁屏控件
@@ -484,12 +475,12 @@ class TvPlayerSnapshot(
                 available = content.bool("available") == true,
                 background = content.bool("background") == true,
                 subjectId = playback?.int("subjectId") ?: content.int("subjectId"),
-                // 电视的播放页还在加载时 (含旧版电视) 报的是占位的集号 (-1): 当作还不知道在播哪一集, 别跟过去
+                // 电视的播放页还在加载时报的是占位的集号 (-1): 当作还不知道在播哪一集, 别跟过去
                 episodeId = playback?.int("episodeId")?.takeIf { it > 0 },
                 title = content.string("title"),
                 episodeText = content.string("episode"),
                 status = playback?.string("status"),
-                playWhenReady = playback?.bool("playWhenReady") ?: (playback?.bool("playing") == true),
+                playWhenReady = playback?.bool("playWhenReady") == true,
                 buffering = playback?.bool("buffering") == true,
                 playing = playback?.bool("playing") == true,
                 positionMillis = playback?.long("position") ?: 0L,
