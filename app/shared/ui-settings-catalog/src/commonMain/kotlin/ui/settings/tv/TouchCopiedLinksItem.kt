@@ -18,7 +18,7 @@ import me.him188.ani.utils.platform.currentPlatform
 import me.him188.ani.utils.platform.isDesktop
 import me.him188.ani.utils.platform.isIos
 
-/** 设置「识别复制的链接」: 只有触屏版设置页列, 电脑上不读剪贴板所以没有. 默认值与说明分平台: iOS 上读剪贴板时系统会先问, 默认关 (见 ThemeSettings.recognizeCopiedLinks). */
+/** 设置「识别复制的 Bangumi 链接」: 只有触屏版设置页列, 电脑上不读剪贴板所以没有. 默认值与说明分平台: iOS 上读剪贴板时系统会先问, 默认关 (见 ThemeSettings.recognizeCopiedLinks). */
 internal fun TvSettingsItemsBuilder.copiedLinksItem() {
     val theme = TvSettingKeys.theme
     toggleOf(

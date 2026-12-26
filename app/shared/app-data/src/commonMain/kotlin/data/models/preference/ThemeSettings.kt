@@ -407,7 +407,7 @@ data class ThemeSettings(
      */
     val systemNotifications: Boolean = false,
     /**
-     * 设置「识别复制的链接」(只有触屏的列): 回到应用时剪贴板里有新复制的 Bangumi 链接就提示打开. null = 没改过, 照平台的默认 (见 `recognizesCopiedLinks`).
+     * 设置「识别复制的 Bangumi 链接」(只有触屏的列): 回到应用时剪贴板里有新复制的 Bangumi 链接就提示打开. null = 没改过, 照平台的默认 (见 `recognizesCopiedLinks`).
      */
     val recognizeCopiedLinks: Boolean? = null,
     /**

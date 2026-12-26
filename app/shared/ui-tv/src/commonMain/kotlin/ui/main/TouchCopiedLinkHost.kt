@@ -45,6 +45,7 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_clipboard_open_episode
 import me.him188.ani.app.ui.lang.touch_clipboard_open_link
 import me.him188.ani.app.ui.lang.touch_clipboard_open_named
+import me.him188.ani.app.ui.lang.touch_clipboard_open_person
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.readText
@@ -66,7 +67,7 @@ fun TouchExternalLinksHost(navigator: AniNavigator) {
 /**
  * 回到应用时剪贴板里有别的应用新复制的 Bangumi 链接 (见 [findBangumiLink]): 弹一条点得到的提示「打开《作品名》」, 点了才跳, 不点几秒后收起.
  * 同一次复制只提示一次 (记在数据目录, 重开应用也算); 应用自己复制的 (分享面板的「复制链接」) 不提示.
- * 由设置「识别复制的链接」管 (安卓默认开, iOS 默认关, 见 ThemeSettings.recognizeCopiedLinks).
+ * 由设置「识别复制的 Bangumi 链接」管 (安卓默认开, iOS 默认关, 见 ThemeSettings.recognizeCopiedLinks).
  */
 @Composable
 private fun TouchCopiedLinkHost() {
@@ -117,7 +118,7 @@ internal class CopiedLinkSeen(private val file: SystemPath) {
     }
 }
 
-/** 提示里的字: 查得到名字就写名字, 查得慢或查不到时不写. */
+/** 提示里的字: 查得到名字就写名字 (作品名带书名号, 角色与人物名用引号; 单集写的是作品名), 查得慢或查不到时不写. */
 private suspend fun copiedLinkText(link: TouchPhoneDeepLink): String {
     val name = withTimeoutOrNull(NAME_LOOKUP_LIMIT) {
         try {
@@ -132,6 +133,7 @@ private suspend fun copiedLinkText(link: TouchPhoneDeepLink): String {
     return when {
         name == null -> getStringOffMain(Lang.touch_clipboard_open_link)
         link is TouchPhoneDeepLink.Episode -> getStringOffMain(Lang.touch_clipboard_open_episode, name)
+        link is TouchPhoneDeepLink.Character || link is TouchPhoneDeepLink.Person -> getStringOffMain(Lang.touch_clipboard_open_person, name)
         else -> getStringOffMain(Lang.touch_clipboard_open_named, name)
     }
 }

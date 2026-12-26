@@ -388,7 +388,6 @@
     <string name="tv_remote_control_dont_show_on_launch">Do not show on startup</string>
     <string name="tv_remote_control_panel_hint">Long-press Play on the remote to show this code in the top-right corner any time.</string>
     <string name="tv_remote_pair_title">“%1$s” wants to connect</string>
-    <string name="tv_remote_pair_code_hint">Enter this code on your phone. It changes every minute.</string>
     <string name="tv_remote_pair_code_hint_device">Enter this code on the other device. It changes every minute.</string>
     <string name="tv_remote_pair_same_account">Signed in to the same Bangumi account as this device</string>
     <string name="tv_remote_pair_other_account">Signed in to Bangumi as %1$s</string>
@@ -2396,8 +2395,8 @@
     <string name="settings_subscribe_late_wait_from_usual_description">Estimated from the current version’s delay on its last 4 episodes. Better for groups that usually release late. Counts from the air time until there’s a record.</string>
     <string name="settings_subscribe_late_wait_from_aired">Air time</string>
     <string name="settings_subscribe_late_wait_from_aired_description">Counts from when the episode airs on TV. If the group usually releases late, you may be notified for every episode.</string>
-    <string name="settings_subscribe_late_wait_after_usual">After usual release time</string>
-    <string name="settings_subscribe_late_wait_after_aired">After airing</string>
+    <string name="settings_subscribe_late_wait_after_usual">From usual release time</string>
+    <string name="settings_subscribe_late_wait_after_aired">From airtime</string>
     <string name="settings_subscribe_late_wait_summary_usual">After usual release time: %1$s</string>
     <string name="settings_subscribe_late_wait_summary_aired">After airing: %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
@@ -2733,7 +2732,7 @@
     <string name="tv_subscribe_guide_route_download_desc">Downloads unwatched episodes, then new ones as they’re released.</string>
     <string name="tv_subscribe_guide_defaults_title">Default for new subscriptions</string>
     <string name="tv_subscribe_guide_defaults_auto">Auto</string>
-    <string name="tv_subscribe_guide_tracked_meaning">Choosing Stream only or Download switches the subscription mode to Track a release.</string>
+    <string name="tv_subscribe_guide_tracked_meaning">“Stream only” and “Download” switch subscriptions to “Track a release”.</string>
     <string name="tv_subscribe_guide_route_default">Default</string>
     <string name="tv_subscribe_guide_route_aired_desc">Subscribe to get an alert after each episode airs.</string>
     <string name="tv_subscribe_guide_route_aired_note_title">Sources found when you play</string>
@@ -3243,14 +3242,15 @@
     <string name="touch_shortcut_speed_reset">Normal speed</string>
     <string name="touch_shortcut_speed_set">1×, 2× or 3× speed</string>
     <string name="touch_shortcut_back">Exit full screen or go back</string>
-    <string name="touch_shortcut_help">Show this list</string>
+    <string name="touch_shortcut_help">Show keyboard shortcuts</string>
     <string name="touch_link_opening_episode">Opening the episode…</string>
     <string name="touch_link_episode_not_found">This episode was not found on Bangumi</string>
     <string name="touch_link_unsupported">Only Bangumi links to titles, characters, people and episodes can be opened here</string>
     <string name="touch_clipboard_open_named">Open “%1$s”</string>
-    <string name="touch_clipboard_open_episode">Open an episode of “%1$s”</string>
+    <string name="touch_clipboard_open_person">Open “%1$s”</string>
+    <string name="touch_clipboard_open_episode">Open the linked episode of “%1$s”</string>
     <string name="touch_clipboard_open_link">Open the copied Bangumi link</string>
-    <string name="settings_recognize_copied_links">Recognize copied links</string>
-    <string name="settings_recognize_copied_links_description">After you copy a Bangumi link elsewhere and return to Izuko, offer to open it</string>
-    <string name="settings_recognize_copied_links_description_ios">After you copy a Bangumi link elsewhere and return to Izuko, offer to open it. The system may ask whether to allow pasting, even for other links</string>
+    <string name="settings_recognize_copied_links">Recognize copied Bangumi links</string>
+    <string name="settings_recognize_copied_links_description">When you return to Izuko, you’ll be prompted to open the Bangumi link you copied in another app.</string>
+    <string name="settings_recognize_copied_links_description_ios">When you return to Izuko, you’ll be prompted to open the Bangumi link you copied in another app. The system may ask for permission to paste even if you copied a different link.</string>
 </resources>

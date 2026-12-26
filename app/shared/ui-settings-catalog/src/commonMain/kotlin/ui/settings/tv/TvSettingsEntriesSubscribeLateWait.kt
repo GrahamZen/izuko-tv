@@ -93,7 +93,7 @@ fun subscribeLateWaitSummaryFormat(from: LateWaitFrom): StringResource = when (f
     LateWaitFrom.AIRED -> Lang.settings_subscribe_late_wait_summary_aired
 }
 
-/** 「断更等待时间」那一行行尾写的: 从哪算起 (「平时更新时间后」「播出后」). 三类各等多久在说明里 ([subscribeLateWaitDetails]), 行尾放不下 */
+/** 「断更等待时间」那一行行尾写的: 从哪算起 (「从平时更新时间起」「从播出时间起」). 三类各等多久在说明里 ([subscribeLateWaitDetails]), 行尾放不下 */
 private fun subscribeLateWaitStartText(from: LateWaitFrom): TvText = tvText(
     when (from) {
         LateWaitFrom.USUAL -> Lang.settings_subscribe_late_wait_after_usual
