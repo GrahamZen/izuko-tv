@@ -31,7 +31,7 @@
                 android:exported="true"
                 android:launchMode="singleTask"
                 android:supportsPictureInPicture="true"
-                android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+                android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

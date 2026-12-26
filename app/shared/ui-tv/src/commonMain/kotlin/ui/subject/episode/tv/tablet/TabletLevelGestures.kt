@@ -23,6 +23,7 @@ import me.him188.ani.app.platform.features.getComponentAccessors
 import me.him188.ani.app.videoplayer.ui.gesture.GestureIndicatorState
 import me.him188.ani.app.videoplayer.ui.gesture.LevelController
 import me.him188.ani.app.videoplayer.ui.gesture.asLevelController
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -67,7 +68,7 @@ internal class TabletLevelGestures(
         if (span <= 0f) return
         val raw = (startLevel + heightFraction * span).coerceIn(range)
         // 音量只有十几档: 落到同一档就不再调, 免得每个触摸事件都调一次系统接口
-        val step = controller.levelStep.takeIf { it > 0f } ?: TABLET_LEVEL_MIN_STEP
+        val step = controller.finestStep
         val level = ((raw - range.start) / step).roundToInt() * step + range.start
         if (level == lastSet) return
         lastSet = level
@@ -85,6 +86,37 @@ internal class TabletLevelGestures(
 
     fun end() {
         target = null
+    }
+
+    /** 静音之前的音量, 取消静音时调回去; NaN = 没用这里静音过. */
+    private var volumeBeforeMute = Float.NaN
+
+    /** 键盘调一档音量: 平时 [TABLET_KEY_VOLUME_STEP], [fine] 是设备能分的最小一档; 设备一档比它大时按设备的来. */
+    fun stepVolume(up: Boolean, fine: Boolean) {
+        val controller = volume ?: return
+        val step = if (fine) controller.finestStep else max(TABLET_KEY_VOLUME_STEP, controller.finestStep)
+        setVolume(controller, controller.level + if (up) step else -step)
+    }
+
+    /** 键盘静音 / 取消静音. 本来就是 0 时调到一档. */
+    fun toggleMute() {
+        val controller = volume ?: return
+        val muted = controller.range.start
+        if (controller.level > muted) {
+            volumeBeforeMute = controller.level
+            setVolume(controller, muted)
+        } else {
+            val restored = if (volumeBeforeMute.isNaN()) muted + max(TABLET_KEY_VOLUME_STEP, controller.finestStep) else volumeBeforeMute
+            setVolume(controller, restored)
+        }
+    }
+
+    private fun setVolume(controller: LevelController, level: Float) {
+        val range = controller.range
+        val target = level.coerceIn(range)
+        controller.setLevel(target)
+        val span = range.endInclusive - range.start
+        if (span > 0f) scope.launch { indicator.showVolumeRange((target - range.start) / span) }
     }
 
     /** 调过亮度就还原 (见 [tabletBrightnessRestoreLevel]). */
@@ -124,5 +156,10 @@ internal fun rememberTabletLevelGestures(volume: LevelController? = null, bright
  */
 internal expect fun tabletBrightnessRestoreLevel(before: Float): Float
 
+/** 键盘 ↑ / ↓ 一下调多少音量 (同电脑版). */
+private const val TABLET_KEY_VOLUME_STEP = 0.05f
+
 /** 控制器没给最小档时按百分之一调. */
 private const val TABLET_LEVEL_MIN_STEP = 0.01f
+
+private val LevelController.finestStep: Float get() = levelStep.takeIf { it > 0f } ?: TABLET_LEVEL_MIN_STEP

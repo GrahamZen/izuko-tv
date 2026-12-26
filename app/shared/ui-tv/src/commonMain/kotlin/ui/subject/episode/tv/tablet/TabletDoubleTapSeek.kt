@@ -82,18 +82,23 @@ internal class TabletSeekStreakState {
     private var targetMillis = 0L
 
     /**
-     * 再跳一步, 返回要 seek 到的位置: 提示还在就从上一下的落点接着算, 否则从 [currentMillis] 起算.
+     * 再跳一步 ([stepMillis]), 返回要 seek 到的位置: 提示还在就从上一下的落点接着算, 否则从 [currentMillis] 起算.
      * [totalMillis] 已知 (> 0) 时落点夹在片头片尾之间, 未知时只保证不小于 0.
      */
-    fun step(forward: Boolean, currentMillis: Long, totalMillis: Long): Long {
+    fun step(
+        forward: Boolean,
+        currentMillis: Long,
+        totalMillis: Long,
+        stepMillis: Long = TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS,
+    ): Long {
         val continuing = visible
         val base = if (continuing) targetMillis else currentMillis
-        val raw = base + if (forward) TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS else -TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS
+        val raw = base + if (forward) stepMillis else -stepMillis
         targetMillis = if (totalMillis > 0L) raw.coerceIn(0L, totalMillis) else raw.coerceAtLeast(0L)
         accumulatedMillis = if (continuing && forward == this.forward) {
-            accumulatedMillis + TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS
+            accumulatedMillis + stepMillis
         } else {
-            TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS
+            stepMillis
         }
         this.forward = forward
         visible = true

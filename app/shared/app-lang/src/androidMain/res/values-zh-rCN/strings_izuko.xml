@@ -3177,4 +3177,19 @@
     <string name="clause_separator">；</string>
     <string name="text_with_detail">%1$s：%2$s</string>
     <string name="text_with_note">%1$s（%2$s）</string>
+    <string name="touch_shortcut_title">键盘快捷键</string>
+    <string name="touch_shortcut_space">空格</string>
+    <string name="touch_shortcut_play_pause">播放或暂停</string>
+    <string name="touch_shortcut_seek">快退或快进 %1$d 秒</string>
+    <string name="touch_shortcut_hold">按住 %1$s</string>
+    <string name="touch_shortcut_hold_action">%1$s 倍速播放，松开恢复</string>
+    <string name="touch_shortcut_volume">调节音量，按住 Shift 微调</string>
+    <string name="touch_shortcut_danmaku">显示或隐藏弹幕</string>
+    <string name="touch_shortcut_episodes">上一集或下一集</string>
+    <string name="touch_shortcut_jump">跳转到指定时间</string>
+    <string name="touch_shortcut_speed">减速或加速</string>
+    <string name="touch_shortcut_speed_reset">恢复原速</string>
+    <string name="touch_shortcut_speed_set">1、2、3 倍速</string>
+    <string name="touch_shortcut_back">退出全屏或返回</string>
+    <string name="touch_shortcut_help">显示这份列表</string>
 </resources>
