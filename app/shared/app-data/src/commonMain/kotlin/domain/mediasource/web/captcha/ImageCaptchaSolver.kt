@@ -387,7 +387,8 @@ private suspend fun CaptchaBrowser.captureImageCaptchaSample(): ImageCaptchaSamp
 
 private fun isSuccessfulSolve(page: LoadedPage, verdict: PageVerdict<*>, request: SolveRequest): Boolean {
     if (verdict is PageVerdict.Ok) return true
-    if (verdict !is PageVerdict.EmptyContent || request.expectation !is PageExpectation.SearchResults) return false
+    val isSearch = request.expectation is PageExpectation.SearchResults || request.expectation is PageExpectation.MarkedPage
+    if (verdict !is PageVerdict.EmptyContent || !isSearch) return false
     if (!page.isSearchResultLocationFor(request)) return false
     if (WebCaptchaDetector.detect(page.finalUrl, page.html) != null) return false
     val document = runCatching { Html.parse(page.html) }.getOrNull() ?: return false

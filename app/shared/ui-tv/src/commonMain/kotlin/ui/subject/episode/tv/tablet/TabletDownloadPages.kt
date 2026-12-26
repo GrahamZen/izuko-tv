@@ -161,7 +161,7 @@ fun TabletDownloadSourcePage(args: TvDownloadMediaPickerArgs) {
             onRefresh = { args.fetchSession.restartSources(includeDisabled = false) },
             onKeywords = { args.fetchSession.setFetchRequest(it) },
             onRetrySource = { args.fetchSession.restart(it) },
-            onCaptcha = { scope.launch { selector.resolveCaptcha(it) } },
+            onCaptcha = { scope.launch { if (selector.resolveCaptcha(it)) args.fetchSession.restart(it) } },
             onOpenSettings = {
                 args.onDismiss()
                 navigator.navigateSettings(SettingsTab.MEDIA_SOURCE)

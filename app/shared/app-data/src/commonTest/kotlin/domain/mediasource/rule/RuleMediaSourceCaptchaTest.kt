@@ -28,6 +28,7 @@ import me.him188.ani.app.domain.mediasource.web.BlockReason
 import me.him188.ani.app.domain.mediasource.web.BlockedException
 import me.him188.ani.app.domain.mediasource.web.NoopWebSearchSessionCacheDao
 import me.him188.ani.app.domain.mediasource.web.PageEvaluator
+import me.him188.ani.app.domain.mediasource.web.PageExpectation
 import me.him188.ani.app.domain.mediasource.web.WebCaptchaKind
 import me.him188.ani.app.domain.mediasource.web.captcha.UnsupportedCaptchaBrowserFactory
 import me.him188.ani.app.domain.mediasource.web.captcha.WebSessionManager
@@ -65,7 +66,7 @@ class RuleMediaSourceCaptchaTest {
     /**
      * 验证码会话的后台任务 (定时清理闲置会话) 不放进测试调度器: 那里的长延时会在等 HTTP 时把虚拟时钟一下推到几十小时后, 站点的冷却就测不出来了.
      */
-    private fun createSource(engine: MockEngine, sessionScope: CoroutineScope): RuleMediaSource {
+    private fun createSource(engine: MockEngine, sessionScope: CoroutineScope, captcha: String = ""): RuleMediaSource {
         val client = HttpClient(engine).asScopedHttpClient()
         val sessionManager = WebSessionManager(
             browserFactory = UnsupportedCaptchaBrowserFactory,
@@ -81,7 +82,7 @@ class RuleMediaSourceCaptchaTest {
                 baseUrl = "https://example.com",
                 search = listOf(
                     RuleStep.Fetch(url = "/search/{keyword}/"),
-                    RuleStep.Subjects(list = listOf(".result")),
+                    RuleStep.Subjects(list = listOf(".result"), captcha = captcha),
                 ),
             ),
         )
@@ -101,14 +102,6 @@ class RuleMediaSourceCaptchaTest {
         val site = MacCmsSite { testScheduler.currentTime }
         val sessionScope = CoroutineScope(SupervisorJob())
         val source = createSource(site.engine, sessionScope)
-        val request = MediaFetchRequest(
-            subjectId = "8546",
-            episodeId = "1",
-            subjectNames = listOf("出包王女"),
-            episodeSort = EpisodeSort(1),
-            episodeName = "",
-        )
-
         val e = try {
             assertFailsWith<BlockedException> { source.fetch(request).results.toList() }
         } finally {
@@ -120,6 +113,40 @@ class RuleMediaSourceCaptchaTest {
         assertEquals(2, site.searchTimes.size)
         assertTrue(site.searchTimes[1] - site.searchTimes[0] >= 3000, site.searchTimes.toString())
     }
+
+    @Test
+    fun `captcha page marked by the rule is reported as captcha`() = runTest {
+        val engine = MockEngine {
+            respond(
+                "<html><body><form data-captcha-form><input name='answer'></form></body></html>",
+                HttpStatusCode.Forbidden,
+                headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
+            )
+        }
+        val sessionScope = CoroutineScope(SupervisorJob())
+        val source = createSource(engine, sessionScope, captcha = "form[data-captcha-form]")
+
+        val e = try {
+            assertFailsWith<BlockedException> { source.fetch(request).results.toList() }
+        } finally {
+            sessionScope.cancel()
+        }
+
+        assertEquals(WebCaptchaKind.Unknown, assertIs<BlockReason.Captcha>(e.reason).kind)
+        // 验证窗口用同一套标志判断有没有通过
+        assertEquals(
+            PageExpectation.MarkedPage(content = listOf(".result"), captcha = listOf("form[data-captcha-form]")),
+            e.request.expectation,
+        )
+    }
+
+    private val request = MediaFetchRequest(
+        subjectId = "8546",
+        episodeId = "1",
+        subjectNames = listOf("出包王女"),
+        episodeSort = EpisodeSort(1),
+        episodeName = "",
+    )
 
     private companion object {
         val VERIFY_PAGE = """

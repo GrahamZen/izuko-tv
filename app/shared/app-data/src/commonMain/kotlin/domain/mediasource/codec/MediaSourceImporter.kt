@@ -46,7 +46,8 @@ class MediaSourceImporter(
             logger.warn(e) { "Failed to download AniBaka rules" }
             AniBakaRuleImporter.ImportResult(emptyList(), listOf("下载失败: ${e.message ?: e::class.simpleName}"))
         }
-        val list = aniBaka?.sources?.map { codec.encode(it) }
+        val list = aniBaka?.converted?.filterIsInstance<AniBakaRuleImporter.Converted.Ok>()
+            ?.map { codec.encode(it.arguments).copy(tags = it.tags) }
             ?: parse(text)
             ?: return MediaSourceImportResult.NotRecognized
         if (list.isEmpty() && aniBaka == null) return MediaSourceImportResult.Empty
@@ -67,7 +68,10 @@ class MediaSourceImporter(
             try {
                 val normalized = codec.encode(codec.decode(data))
                 val id = Uuid.random().toString()
-                manager.addInstance(id, id, data.factoryId, MediaSourceConfig(serializedArguments = normalized.arguments))
+                manager.addInstance(
+                    id, id, data.factoryId,
+                    MediaSourceConfig(serializedArguments = normalized.arguments, tags = data.tags),
+                )
                 present += data.factoryId
                 added++
             } catch (e: CancellationException) {

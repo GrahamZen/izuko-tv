@@ -209,6 +209,50 @@ class PageEvaluatorTest {
         assertEquals(BlockReason.Captcha(WebCaptchaKind.Cloudflare), blocked.reason)
     }
 
+    private val markedPage = PageExpectation.MarkedPage(
+        content = listOf(".result"),
+        captcha = listOf(".verify_submit", "head > script[src^=\"/_guard/\"]:only-child"),
+    )
+
+    private fun evaluateMarked(html: String, status: Int = 200, expectation: PageExpectation<*> = markedPage) =
+        evaluator.evaluate(LoadedPage("https://example.com/search?q=a", html, status), expectation)
+
+    @Test
+    fun `marked captcha page is Captcha`() {
+        for ((html, status) in listOf(
+            "<html><body><input type='button' class='verify_submit' value='继续访问'></body></html>" to 200,
+            "<html><body><form class='verify_submit'></form></body></html>" to 403,
+            "<script src=\"/_guard/html.js?js=1\"></script>" to 200,
+        )) {
+            val blocked = assertIs<PageVerdict.Blocked>(evaluateMarked(html, status), html)
+            assertEquals(BlockReason.Captcha(WebCaptchaKind.Unknown), blocked.reason)
+        }
+    }
+
+    @Test
+    fun `marked page with results is Ok even with the captcha mark`() {
+        val verdict = evaluateMarked("<html><body><a class='result' href='/1'>A</a><div class='verify_submit'></div></body></html>")
+        assertIs<PageVerdict.Ok<*>>(verdict)
+    }
+
+    // 验证页的脚本改写页面之后标志会消失, 不能算已经通过
+    @Test
+    fun `marked page with neither results nor mark is EmptyContent`() {
+        val verdict = evaluateMarked(
+            "<html><head><script src=\"/_guard/html.js?js=1\"></script><title>Check</title></head><body><div class='slider'></div></body></html>",
+        )
+        assertIs<PageVerdict.EmptyContent>(verdict)
+    }
+
+    @Test
+    fun `invalid selector in marks matches nothing`() {
+        val verdict = evaluateMarked(
+            "<html><body><div class='verify_submit'></div></body></html>",
+            expectation = PageExpectation.MarkedPage(content = listOf("a[["), captcha = listOf(":::", ".verify_submit")),
+        )
+        assertEquals(BlockReason.Captcha(WebCaptchaKind.Unknown), assertIs<PageVerdict.Blocked>(verdict).reason)
+    }
+
     @Test
     fun `SubjectDetails expectation parses episodes`() {
         val config = searchConfig.copy() // channelFormatId 默认为 index 格式

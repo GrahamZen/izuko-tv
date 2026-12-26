@@ -247,7 +247,7 @@ internal fun TabletSourcePanel(
             // 没有能手动查找的源 (都不支持浏览或都停用了) 时不放 (同电视选源面板不出那颗胶囊)
             onManualSearch = { tablet.openManualSearch() }.takeIf { manual.isPlaceholder || manual.sources.isNotEmpty() },
             onRetrySource = { vm.restartSource(it) },
-            onCaptcha = { coroutineScope.launch { selector.resolveCaptcha(it) } },
+            onCaptcha = { coroutineScope.launch { if (selector.resolveCaptcha(it)) vm.restartSource(it) } },
             onDriveLogin = { driveLogin = it },
             onOpenSettings = {
                 onClose()

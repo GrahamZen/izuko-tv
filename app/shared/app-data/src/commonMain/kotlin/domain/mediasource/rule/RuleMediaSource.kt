@@ -111,6 +111,7 @@ import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
+import me.him188.ani.utils.xml.Document
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
@@ -285,11 +286,11 @@ class RuleMediaSource(
         if (request.method != "GET" || response.text.length > MAX_BLOCK_CHECK_LENGTH) return response
         val verdict = evaluator.evaluate(
             LoadedPage(finalUrl = response.finalUrl, html = response.text, status = response.status),
-            PageExpectation.AnyContent,
+            request.expectation,
         )
         val reason = (verdict as? PageVerdict.Blocked)?.reason ?: return response
         return when (reason) {
-            is BlockReason.Captcha -> loadThroughSession(request.url, reason.kind) ?: response
+            is BlockReason.Captcha -> loadThroughSession(request.url, reason.kind, request.expectation) ?: response
             is BlockReason.RateLimited -> {
                 delay(reason.retryAfter ?: maxOf(rule.requestIntervalMillis.milliseconds, SITE_SEARCH_COOLDOWN))
                 sendHttp(request)
@@ -309,8 +310,11 @@ class RuleMediaSource(
      * 苹果 CMS 一类站点的验证页挡在搜索间隔之后 (见 [SITE_SEARCH_COOLDOWN]), 紧接着再请求只会拿到冷却页, 所以先等过这段;
      * 之后仍是冷却页也按验证码报, 界面才会让用户去验证, 而不是显示限流. Cloudflare 的验证页由 CDN 直接给出, 源站没收到这次请求, 不用等.
      */
-    private suspend fun loadThroughSession(url: String, kind: WebCaptchaKind): RuleHttpResponse? {
-        val expectation = PageExpectation.AnyContent
+    private suspend fun loadThroughSession(
+        url: String,
+        kind: WebCaptchaKind,
+        expectation: PageExpectation<Document>,
+    ): RuleHttpResponse? {
         if (kind != WebCaptchaKind.Cloudflare && kind != WebCaptchaKind.CloudflareTurnstile) delay(SITE_SEARCH_COOLDOWN)
         sessionManager.solve(SolveRequest(mediaSourceId, url, kind, expectation), interactive = false)
         return when (val verdict = sessionManager.fetchPage(url, expectation)) {

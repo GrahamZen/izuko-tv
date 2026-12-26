@@ -15,6 +15,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import me.him188.ani.app.domain.mediasource.web.PageExpectation
 import me.him188.ani.app.domain.mediasource.web.SelectorSearchConfig
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -68,6 +69,34 @@ class RuleEngineTest {
             ),
             subjects,
         )
+    }
+
+    @Test
+    fun `only search requests carry the captcha marks of the rule`() = runTest {
+        val site = FakeSite(
+            mapOf(
+                "https://www.example.com/search?q=a" to "<a class='item' href='/1' title='A'></a>",
+                "https://www.example.com/1" to "<div class='eps'><a href='/1/1'>第1集</a></div>",
+            ),
+        )
+        val config = RuleConfig(
+            baseUrl = "https://www.example.com",
+            search = listOf(
+                RuleStep.First(
+                    listOf(
+                        listOf(RuleStep.Fetch(url = "/suggest?q={keyword}"), RuleStep.JsonSubjects(urlTemplate = "/{id}")),
+                        listOf(RuleStep.Fetch(url = "/search?q={keyword}"), RuleStep.Subjects(list = listOf(".item"), captcha = ".verify")),
+                    ),
+                ),
+            ),
+            detail = listOf(RuleStep.Fetch(), RuleStep.Episodes(lists = listOf(".eps"))),
+        )
+        val engine = engine(config, site)
+        assertEquals("A", engine.search("a").single().name)
+        engine.detail("https://www.example.com/1")
+
+        val marked = PageExpectation.MarkedPage(content = listOf(".item"), captcha = listOf(".verify"))
+        assertEquals(listOf(marked, marked, PageExpectation.AnyContent), site.requests.map { it.expectation })
     }
 
     @Test
@@ -512,6 +541,71 @@ class RuleEngineTest {
         val post = site.requests.last()
         assertEquals("d=$apiReq", post.body)
         assertEquals("application/x-www-form-urlencoded", post.contentType)
+    }
+
+    @Test
+    fun `opening a page asks for html`() = runTest {
+        val site = FakeSite(mapOf("https://www.example.com/s?wd=a" to """<div class="card"><a href="/1">示例动画</a></div>"""))
+        val config = RuleConfig(
+            baseUrl = "https://www.example.com",
+            headers = mapOf("accept" to "*/*", "Referer" to "https://www.example.com/"),
+            search = listOf(
+                RuleStep.Sniff(goal = RuleStep.Sniff.GOAL_HTML, url = "/s?wd={keyword}"),
+                RuleStep.Subjects(list = listOf(".card")),
+            ),
+        )
+        engine(config, site).search("a")
+        val headers = site.requests.single().headers
+        assertEquals(listOf("text/html"), headers.filterKeys { it.equals("Accept", ignoreCase = true) }.values.map { it.substringBefore(',') })
+        assertEquals("https://www.example.com/", headers["Referer"])
+    }
+
+    private val searchWithInterface = RuleConfig(
+        baseUrl = "https://www.example.com",
+        search = listOf(
+            RuleStep.First(
+                listOf(
+                    listOf(
+                        RuleStep.Fetch(url = "/index.php/ajax/suggest?mid=1&wd={keyword}"),
+                        RuleStep.JsonSubjects(listPath = "list", urlTemplate = "/detail/{id}.html"),
+                    ),
+                    listOf(
+                        RuleStep.Fetch(url = "/search?wd={keyword}"),
+                        RuleStep.Subjects(list = listOf(".card"), captcha = ".gate"),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun `page that wants verification is not opened once the search interface has answered`() = runTest {
+        val site = FakeSite(
+            mapOf(
+                "https://www.example.com/index.php/ajax/suggest?mid=1&wd=a" to """{"code":1,"total":0,"list":[]}""",
+                "https://www.example.com/index.php/ajax/suggest?mid=1&wd=b" to """{"code":4001,"msg":"error"}""",
+                "https://www.example.com/search?wd=b" to """<div class="card"><a href="/detail/2.html">示例动画</a></div>""",
+            ),
+        )
+        assertEquals(emptyList(), engine(searchWithInterface, site).search("a"))
+        assertEquals(1, site.requests.size)
+        // 接口没有给出列表: 照旧打开网页
+        assertEquals(listOf("https://www.example.com/detail/2.html"), engine(searchWithInterface, site).search("b").map { it.url })
+    }
+
+    @Test
+    fun `suggest interface that is refused is tried with the html suffix`() = runTest {
+        val site = FakeSite(
+            mapOf("https://www.example.com/index.php/ajax/suggest.html?mid=1&wd=a" to """{"code":1,"list":[{"id":7,"name":"示例动画"}]}"""),
+        )
+        assertEquals(listOf("https://www.example.com/detail/7.html"), engine(searchWithInterface, site).search("a").map { it.url })
+        assertEquals(
+            listOf(
+                "https://www.example.com/index.php/ajax/suggest?mid=1&wd=a",
+                "https://www.example.com/index.php/ajax/suggest.html?mid=1&wd=a",
+            ),
+            site.requests.map { it.url },
+        )
     }
 
     @Test

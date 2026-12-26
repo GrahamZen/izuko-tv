@@ -17,6 +17,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.data.repository.RepositoryNetworkException
+import me.him188.ani.app.domain.mediasource.MediaSourceTags
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceCodecManager
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceSave
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
@@ -36,7 +37,7 @@ class AniBakaSubscriptionTest {
 
     private val hub = """
         {"format": "anx-rulehub/2", "entries": [
-          {"key": "ok", "title": "能转的", "ref": "ok.json"},
+          {"key": "ok", "title": "能转的", "ref": "ok.json", "labels": ["有广告"]},
           {"key": "special", "title": "专用步骤站", "ref": "special.json"}
         ]}
     """.trimIndent()
@@ -66,6 +67,7 @@ class AniBakaSubscriptionTest {
         assertEquals(listOf("示例站", "专用步骤站"), remotes.map { it.name })
         assertEquals("示例站", remotes[0].arguments?.name)
         assertNull(remotes[1].arguments)
+        assertEquals(listOf(listOf(MediaSourceTags.HLS_ADS), emptyList()), data.mediaSources.map { it.tags })
     }
 
     @Test

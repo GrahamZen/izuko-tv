@@ -155,6 +155,13 @@ RSS 源配置的 `titleToLink`（`RssTitleToLink`）在解析出条目之后、�
 播放段最后一次请求回来的 JSON 里提示字段（`message` / `msg` / `error` 等）明确说要登录时（`RuleLoginRequired`）不开 WebView，
 这次解析直接失败、换下一个资源，数据源画像记一次开播失败。
 GET 请求被站点验证挡住时改由 `WebSessionManager` 加载，与 `SelectorMediaSource` 共用验证码会话。
+站点自己做的验证页通用检测（`WebCaptchaDetector`）认不出，由 `subjects` 的 `captcha`（CSS 选择器）标出：搜索段请求回来的页面没有 `list` 的元素、
+却有 `captcha` 的元素时算要验证（`PageExpectation.MarkedPage`），界面让用户去验证，而不是当成没有结果；
+两样都没有时算没有内容，验证窗口不会因为验证页的脚本改掉了标志就以为通过而关掉。
+`first` 里标了 `captcha` 的分支只在前面分支的搜索接口（`jsonSubjects`）不通时才用：接口答了没有这个条目，就不再为同一次搜索让用户验证。
+苹果 CMS 的联想接口（`/ajax/suggest`）回 403 / 404 时换成带 `.html` 的写法再请求一次，有的站点只放行后者。
+用户在验证窗口里通过后这个源重查一次；直连又被挡时用窗口里通过的那一页（同一地址，60 秒内只用一次）：
+有的站点几个 CDN 节点各认各的会话，带着同一份 Cookie 再请求仍可能被挡。
 
 `fetch` 可以把响应设的 Cookie 存进变量（`cookies`），交给 `mediaHeaders` 让播放器带上：有的站点取视频地址的接口同时发下载视频要的 Cookie，
 不带就 403。播放时默认带规则的请求头（视频地址常要与页面相同的 Referer），但视频在对象存储（阿里云 OSS、腾讯云 COS）上时不带其中的 Referer：
@@ -175,15 +182,18 @@ QQ 群视频的直链（`groupvideo.photo.qq.com`）带任何外站的 Referer �
 
 `AniBakaRuleImporter` 把 AniBaka 的规则（`anx-rule/2`）转换成规则源：两者都是「当前值 + 变量」的步骤流水线，
 多数步骤一一对应；用到规则源没有的步骤（站点专用步骤、HLS 清单处理）的规则不转换并说明原因。
+这样的步骤在 `first` 的某个分支里时只丢掉那个分支（分支是同一件事的几种取法），其余分支照原来的顺序试；一个都留不下才算转换不了。
 XPath（`listXPath` / `roadsXPath` 等）由 `XPathToCss` 换成 CSS 选择器，只认按节点名与属性、文字挑元素的写法，换不了的照样报原因。
-`fetch` 的请求体写成对象时，按 `contentType` 拼成表单字段或 JSON（变量用模板的 `{x:json}` 按 JSON 字符串转义）。
+`fetch` 没写 `url` 时打开当前值这个地址（同 `follow`）；`json` 的 `path` 写成 `a|b` 时依次试；`replace` 写了 `input` 时替换的是它，
+`replacement` 里的当前值仍是这一步之前的（先存进变量）。`fetch` 的请求体写成对象时，按 `contentType` 拼成表单字段或 JSON（变量用模板的 `{x:json}` 按 JSON 字符串转义）。
 `jsonSeries` 只给条目 id（AniBaka 由详情段自己拼请求地址）时，条目地址取详情段开头那个用到 `{seriesId}` 的请求的地址，详情段的那个请求改为直接打开条目地址。
 `jsonEpisodes` 的 `episodeIdTemplate` 拼出的是剧集 id，对到 `idTemplate`；看得出是地址的（`http` 或 `/` 开头）照地址处理，WebView 嗅探时能打开。
 多线路的 `sourcesPath` / `episodesKey` / `sourceNameKey` 对到 `channelsPath` / `listPath` / `channelNamePath`。
 `searchList` 的 `titleSelector` / `titleAttr` / `linkSelector` 对到 `subjects` 的 `name` / `nameAttr` / `link`，封面（`imageSelector`）不用；
 `episodes` 的 `tabAttr` 照录；`urlDecode` 换成 URL 解码的 `transform`。`fetch` 的 `cookieSession` 把站点发的 Cookie 记进变量，
 同一段里 `setMediaHeaders` 写了 `cookieNames` / `cookiePrefixes` 时播放带上记下的全部 Cookie。只为 AniBaka 自己的播放器服务的选项
-（`videoUrl` 的 `proxyMedia`：视频经应用内代理转发；`validateWithCookies`）忽略。
+（`videoUrl` 的 `proxyMedia`：视频经应用内代理转发；`validateWithCookies`）与
+`sniff` 的 `stopWhenVisible`（等用户点按钮）忽略；`searchList` 的 `verificationSelector` 对到 `subjects` 的 `captcha`。
 站点专用步骤里能用通用步骤表达的照样翻译：anime1 的三步翻成「番剧表按关键词筛（去掉分类 id 为 0 的外链行）→ 分类页翻页取文章 →
 文章里的 token 换视频地址并带上接口发的 Cookie」。anime1 的规则现在用通用步骤写（分类页取全部 token，每个 token 一集、按位置叫「第 N 集」，
 播放时提交存下的 token），导入器认出它（规则 id 为 `anime1` 且三段对得上，`anime1SiteSteps`）就换回这三步再翻译：
@@ -335,7 +345,8 @@ JSONPath 表达式；公共请求头（如 `apikey`）与地址前缀在三个�
 `MediaSourceTier.Fallback`（`2`）。
 
 从 AniBaka 规则库导入或订阅的规则源按库里标注的广告情况定阶级：无广告 `0`、少广告 `1`、有广告 `3`
-（`AniBakaRuleImporter.tierOfLabels`）。
+（`AniBakaRuleImporter.tierOfLabels`）。标了有广告、少广告的，或者规则里有步骤写了 `filterHlsAds` 的，
+同时打上 `hls-ads` 标签（见「数据源标签」），播放时去掉插播广告。
 
 `SourceProfiles` 记下每个数据源最近几次播放的实际表现（开播用时、分辨率与码率、有没有删到插播广告、规则源走没走 WebView、
 失败），控制台据此给出建议阶级。选中一个资源记一次开播：播起来了、打开失败，或打开成功但还没播起来就报错（`SourceAttempt`）；
@@ -393,7 +404,7 @@ JSONPath 表达式；公共请求头（如 `apikey`）与地址前缀在三个�
 
 订阅可以在数据源条目上写 `tags`，告诉客户端这个数据源需要特殊处理。标签写在条目上而不是 `arguments` 里，
 因此对所有数据源类型通用。标签随订阅更新覆盖到本地配置 `MediaSourceConfig.tags`，用户不能修改；
-本地添加的数据源没有标签。
+本地添加的数据源没有标签，导入的数据源保留导入内容里的标签。
 
 ```json
 {

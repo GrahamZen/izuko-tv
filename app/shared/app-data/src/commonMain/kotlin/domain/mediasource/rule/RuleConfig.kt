@@ -283,6 +283,10 @@ sealed interface RuleStep {
      * 名字: [name] 选出的元素的 [nameAttr] (取法同 [Select.attr], 为空取文本); 不填 [name] 时依次试链接的 `title`、图片的 `alt`、标题元素的文本、链接的文本.
      * [linkPattern] 非空时只保留地址里含有它的条目. 地址相同的条目只留第一个.
      * [filterByKeyword] 为 `true` 时只留名字含有搜索关键词的条目 (比较方法同 [JsonSubjects.filterByKeyword]).
+     *
+     * [captcha] 是站点验证页的标志 (CSS 选择器): 搜索段请求回来的页面里没有 [list] 的元素、却有匹配它的元素时, 是站点要先验证,
+     * 不是没有结果, 界面让用户去验证. 常见的验证页 (Cloudflare、苹果 CMS 的图片验证码等) 不写也认得.
+     * [First] 里标了它的分支只在前面分支的搜索接口 ([JsonSubjects]) 不通时才用: 接口答了没有这个条目, 就不为同一次搜索再让用户验证.
      */
     @Serializable
     @SerialName("subjects")
@@ -294,6 +298,7 @@ sealed interface RuleStep {
         val linkAttr: String = "href",
         val linkPattern: String = "",
         val filterByKeyword: Boolean = false,
+        val captcha: String = "",
     ) : RuleStep
 
     /**

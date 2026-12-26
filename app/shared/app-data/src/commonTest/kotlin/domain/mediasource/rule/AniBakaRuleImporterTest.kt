@@ -12,6 +12,7 @@ package me.him188.ani.app.domain.mediasource.rule
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import me.him188.ani.app.domain.mediasource.MediaSourceTags
 import me.him188.ani.datasources.api.source.MediaSourceTier
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -171,6 +172,158 @@ class AniBakaRuleImporterTest {
         assertTrue(converted.reasons.any { "roadsXPath" in it }, converted.reasons.toString())
     }
 
+    /** 播放段是 [play] 的一条规则, 其余两段都能转换. */
+    private fun ruleWithPlay(play: String) = rule(
+        """
+        {"format": "anx-rule/2", "name": "多种取法站", "baseUrl": "https://www.example.com",
+         "search": [{"op": "fetch", "url": "/s?wd={keyword}"}, {"op": "searchList", "selectors": [".item"]}],
+         "detail": [{"op": "follow"}, {"op": "episodes", "listSelectors": [".eps"]}],
+         "play": [$play]}
+        """.trimIndent(),
+    )
+
+    @Test
+    fun `branches with unsupported steps are dropped and the rest keep their order`() {
+        val converted = AniBakaRuleImporter.convert(
+            ruleWithPlay(
+                """
+                {"op": "first", "branches": [
+                  [{"op": "playerAaaa"}, {"op": "first", "branches": [
+                    [{"op": "ecPlayer"}],
+                    [{"op": "crypto", "algo": "aes-cbc", "key": "k", "ivPrefix": true}]
+                  ]}],
+                  [{"op": "playerAaaa"}, {"op": "first", "branches": [
+                    [{"op": "ecPlayer"}],
+                    [{"op": "videoUrl"}]
+                  ]}],
+                  [{"op": "sniff", "goal": "video"}]
+                ]}
+                """.trimIndent(),
+            ),
+        )
+        assertIs<AniBakaRuleImporter.Converted.Ok>(converted)
+        assertEquals(
+            listOf<RuleStep>(
+                RuleStep.First(
+                    listOf(
+                        listOf(RuleStep.MacCmsPlayer(), RuleStep.First(listOf(listOf(RuleStep.VideoUrl)))),
+                        listOf(RuleStep.Sniff()),
+                    ),
+                ),
+            ),
+            converted.arguments.rule.play,
+        )
+    }
+
+    @Test
+    fun `rule is skipped when no branch can be converted`() {
+        val converted = AniBakaRuleImporter.convert(
+            ruleWithPlay("""{"op": "first", "branches": [[{"op": "ecPlayer"}], [{"op": "videoUrl"}, {"op": "playerDecrypt"}]]}"""),
+        )
+        assertIs<AniBakaRuleImporter.Converted.Unsupported>(converted)
+        assertEquals(listOf("不支持的步骤 ecPlayer", "不支持的步骤 playerDecrypt"), converted.reasons)
+    }
+
+    @Test
+    fun `a usable branch does not hide unsupported steps outside of it`() {
+        val converted = AniBakaRuleImporter.convert(
+            ruleWithPlay("""{"op": "hlsManifest"}, {"op": "first", "branches": [[{"op": "ecPlayer"}], [{"op": "videoUrl"}]]}"""),
+        )
+        assertIs<AniBakaRuleImporter.Converted.Unsupported>(converted)
+        assertEquals(listOf("不支持的步骤 hlsManifest"), converted.reasons)
+    }
+
+    /** 用 [pages] 当站点, 从剧集 [episodeUrl] 走一遍 [play] 这几步. */
+    private suspend fun playThrough(play: String, episodeUrl: String, pages: Map<String, String>): RulePlayResult {
+        val converted = AniBakaRuleImporter.convert(ruleWithPlay(play))
+        assertIs<AniBakaRuleImporter.Converted.Ok>(converted)
+        val http = RuleHttp { request -> RuleHttpResponse(request.url, if (request.url in pages) 200 else 404, pages[request.url].orEmpty()) }
+        return RuleEngine(converted.arguments.rule, http).play(episodeUrl)
+    }
+
+    @Test
+    fun `fetch without url opens the current value`() = runTest {
+        val play = playThrough(
+            """
+            {"op": "regex", "pattern": "/play/(\\d+)"},
+            {"op": "replace", "regex": true, "pattern": "^\\d+$", "replacement": "https://api.example.com/episodes/{url:raw}"},
+            {"op": "fetch"},
+            {"op": "json", "path": "url"}
+            """.trimIndent(),
+            episodeUrl = "https://www.example.com/play/42",
+            pages = mapOf(
+                "https://www.example.com/play/42" to "<html></html>",
+                "https://api.example.com/episodes/42" to """{"url": "https://cdn.example.com/42.mp4"}""",
+            ),
+        )
+        assertIs<RulePlayResult.Direct>(play)
+        assertEquals("https://cdn.example.com/42.mp4", play.url)
+    }
+
+    @Test
+    fun `json paths separated by a bar are tried in order`() = runTest {
+        for (body in listOf("""{"data": {"player_url": "https://cdn.example.com/1.mp4"}}""", """{"data": "https://cdn.example.com/1.mp4"}""")) {
+            val play = playThrough(
+                """{"op": "follow"}, {"op": "json", "path": "data.url|data.player_url|data"}, {"op": "regex", "pattern": "^(https.+)$"}""",
+                episodeUrl = "https://www.example.com/play/1",
+                pages = mapOf("https://www.example.com/play/1" to body),
+            )
+            assertIs<RulePlayResult.Direct>(play)
+            assertEquals("https://cdn.example.com/1.mp4", play.url)
+        }
+    }
+
+    @Test
+    fun `replace with its own input still refers to the value before it`() = runTest {
+        val play = playThrough(
+            """
+            {"op": "follow"},
+            {"op": "setVar", "name": "page", "value": "{url:raw}"},
+            {"op": "regex", "pattern": "id=(\\d+)"},
+            {"op": "replace", "input": "{page:raw}", "regex": true, "pattern": "^[\\s\\S]*$", "replacement": "https://cdn.example.com/{url:raw}.mp4?name={url}"}
+            """.trimIndent(),
+            episodeUrl = "https://www.example.com/play/1",
+            pages = mapOf("https://www.example.com/play/1" to "price $5 id=77 end"),
+        )
+        assertIs<RulePlayResult.Direct>(play)
+        assertEquals("https://cdn.example.com/77.mp4?name=77", play.url)
+    }
+
+    @Test
+    fun `options that do not affect finding the video are ignored`() {
+        val converted = AniBakaRuleImporter.convert(
+            rule(
+                """
+                {"format": "anx-rule/2", "name": "选项站", "baseUrl": "https://www.example.com",
+                 "search": [{"op": "fetch", "url": "/s?wd={keyword}"},
+                            {"op": "searchList", "selectors": [".item"]}],
+                 "detail": [{"op": "follow"}, {"op": "episodes", "listSelectors": [".eps"]}],
+                 "play": [{"op": "regex", "pattern": "^(http.+)$", "filterHlsAds": true},
+                          {"op": "sniff", "goal": "video", "stopWhenVisible": "button"}]}
+                """.trimIndent(),
+            ),
+        )
+        assertIs<AniBakaRuleImporter.Converted.Ok>(converted)
+        assertEquals(listOf(RuleStep.Regex("^(http.+)$", "1"), RuleStep.Sniff()), converted.arguments.rule.play)
+    }
+
+    @Test
+    fun `verification selector marks the captcha page`() {
+        val converted = AniBakaRuleImporter.convert(
+            rule(
+                """
+                {"format": "anx-rule/2", "name": "验证站", "baseUrl": "https://www.example.com",
+                 "search": [{"op": "fetch", "url": "/s?wd={keyword}"},
+                            {"op": "searchList", "selectors": [".item"], "verificationSelector": ".verify_submit"}],
+                 "detail": [{"op": "follow"}, {"op": "episodes", "listSelectors": [".eps"]}],
+                 "play": [{"op": "sniff", "goal": "video"}]}
+                """.trimIndent(),
+            ),
+        )
+        assertIs<AniBakaRuleImporter.Converted.Ok>(converted)
+        assertEquals(RuleStep.Subjects(list = listOf(".item"), captcha = ".verify_submit"), converted.arguments.rule.search[1])
+    }
+
     @Test
     fun `pipeline wrapper is unwrapped`() {
         val converted = AniBakaRuleImporter.convert(
@@ -259,6 +412,30 @@ class AniBakaRuleImporterTest {
         }
         checkNotNull(result)
         assertEquals(listOf(0u, 1u, 3u, MediaSourceTier.Fallback.value), result.sources.map { it.tier.value })
+        // 少广告的也打上去广告的标签, 播放时才会去掉插的广告
+        val ads = listOf(MediaSourceTags.HLS_ADS)
+        assertEquals(
+            listOf(emptyList(), ads, ads, emptyList()),
+            result.converted.map { assertIs<AniBakaRuleImporter.Converted.Ok>(it).tags },
+        )
+    }
+
+    @Test
+    fun `a rule that filters hls ads is tagged without hub labels`() {
+        fun tags(play: String): List<String> = assertIs<AniBakaRuleImporter.Converted.Ok>(
+            AniBakaRuleImporter.convert(
+                rule(
+                    """
+                    {"format": "anx-rule/2", "name": "单条规则", "baseUrl": "https://www.example.com",
+                     "search": [{"op": "fetch", "url": "/s?wd={keyword}"}, {"op": "searchList", "selectors": [".item"]}],
+                     "detail": [{"op": "follow"}, {"op": "episodes", "listSelectors": [".eps"]}],
+                     "play": [{"op": "first", "branches": [[$play]]}]}
+                    """,
+                ),
+            ),
+        ).tags
+        assertEquals(listOf(MediaSourceTags.HLS_ADS), tags("""{"op": "template", "value": "{episodeId:raw}", "filterHlsAds": true}"""))
+        assertEquals(emptyList(), tags("""{"op": "template", "value": "{episodeId:raw}", "filterHlsAds": false}"""))
     }
 
     @Test
