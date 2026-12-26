@@ -57,6 +57,7 @@ class TvSettingsSubscriptionCategoryTest {
         lateAction: LateAction = LateAction.REPLACE,
     ): Map<TvSettingKey<*>, Any> = mapOf(
         subscribeStyleKey to style,
+        onlyAiredKey to false,
         subscribeDefaultsKey to defaults,
         subscribeConfirmsKey to confirms,
         subscriptionBindingsKey to bindings,
@@ -115,6 +116,15 @@ class TvSettingsSubscriptionCategoryTest {
         val values = values(style = SubscribeStyle.AIRED)
         val row = keyRows(values).single { it.title == STYLE }
         assertEquals(listOf("settings_subscribe_style_aired", "settings_subscribe_style_tracked"), keyRows(values, listOf(row.id)).map { it.title })
+    }
+
+    @Test
+    fun `phones and iPad do not list the subscription mode`() {
+        // 产品设计 4a B0.1: 这些设备只有「播出提醒」, 选了「跟踪版本」也用不了
+        val rows = keyRows(values(style = SubscribeStyle.AIRED) + (onlyAiredKey to true))
+        assertEquals(listOf("settings_subscribe_bind_subscribe", "settings_subscribe_bind_unsubscribe", PLAY_NEXT, CONFIRM), rows.map { it.title })
+        // 平板与电视照列
+        assertTrue(keyRows(values()).any { it.title == STYLE })
     }
 
     @Test

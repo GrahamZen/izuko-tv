@@ -46,3 +46,5 @@ Android TV 使用自身的遥控器和焦点策略。
 | Esc | 逐层退出抽屉、全屏、面板，再离开播放页 (`TabletPlayerBackKeys`) |
 
 iOS 的硬件键盘没有按键连发，所以按住 → 靠计时判断，← 与 J / L 按住不连着跳。锁屏按钮只锁触摸。
+
+安卓上接上或断开键盘、手柄时系统不重建界面，播放不停：`MainActivity` 的 `configChanges` 里有 `keyboard|keyboardHidden|navigation`，接没接键盘由 `LocalConfiguration` 看。蓝牙键盘闲置一会儿就断开，看片时会反复碰到。

@@ -2396,6 +2396,8 @@
     <string name="settings_subscribe_late_wait_from_usual_description">Estimated from the current version’s delay on its last 4 episodes. Better for groups that usually release late. Counts from the air time until there’s a record.</string>
     <string name="settings_subscribe_late_wait_from_aired">Air time</string>
     <string name="settings_subscribe_late_wait_from_aired_description">Counts from when the episode airs on TV. If the group usually releases late, you may be notified for every episode.</string>
+    <string name="settings_subscribe_late_wait_after_usual">After usual release time</string>
+    <string name="settings_subscribe_late_wait_after_aired">After airing</string>
     <string name="settings_subscribe_late_wait_summary_usual">After usual release time: %1$s</string>
     <string name="settings_subscribe_late_wait_summary_aired">After airing: %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
@@ -2408,7 +2410,7 @@
     </plurals>
     <string name="settings_subscribe_late_action">When an episode is late</string>
     <string name="settings_subscribe_late_action_description">For shows that download automatically: what to do when the current version is still missing an episode after the late episode wait.</string>
-    <string name="settings_subscribe_late_action_replace">Use another version for that episode</string>
+    <string name="settings_subscribe_late_action_replace">Use another version</string>
     <string name="settings_subscribe_late_action_replace_description">Finds another version of the late episode that matches your preferences and downloads it. Later episodes still use the current version.</string>
     <string name="settings_subscribe_late_action_notify">Only notify me</string>
     <string name="settings_subscribe_late_action_notify_description">Keeps waiting for the current version and downloads the episode once it’s out. You can also pick a release for that episode yourself.</string>

@@ -2345,6 +2345,8 @@
     <string name="settings_subscribe_late_wait_from_usual_description">根據目前版本最近 4 集的更新延遲估算，適合平時更新較晚的字幕組。暫無記錄時，從播出時間開始計時。</string>
     <string name="settings_subscribe_late_wait_from_aired">播出時間</string>
     <string name="settings_subscribe_late_wait_from_aired_description">從本集在電視上播出時開始計時。如果字幕組平時更新較晚，可能每集都會收到通知。</string>
+    <string name="settings_subscribe_late_wait_after_usual">平時更新時間後</string>
+    <string name="settings_subscribe_late_wait_after_aired">播出後</string>
     <string name="settings_subscribe_late_wait_summary_usual">平時更新時間後 %1$s</string>
     <string name="settings_subscribe_late_wait_summary_aired">播出後 %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
