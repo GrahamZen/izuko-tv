@@ -278,7 +278,7 @@ internal fun tvSubscribeRuleSummary(prefs: TvSubscribeMediaPrefs, texts: TvSubsc
  * 本机有没有下好的不写, 单集里才写; 断更写在更新状态那一行, 见 [tvSubscribeUpdateLine]).
  * 没有用的那一路的: 查完了也定不下的
  * 「暂无符合版本偏好的版本 · 找到 3 个（720P）」, 还没定下的「尚未选择版本 · 找到后自动选择」; 在查版本的队里的盖过这两句, 写「正在查找版本」
- * 或「排队查找版本 · 第 3/9」.
+ * 「等待查找版本 · 排第 3 位，共 9 部」或「部分数据源无法访问，稍后重新查找」 (见 [tvSubscribePickingText]).
  */
 internal fun tvSubscribeVersionLine(input: TvSubscribeHeroInput, texts: TvSubscribeHeroTexts): TvSubscribeLine {
     val subscription = input.subscription

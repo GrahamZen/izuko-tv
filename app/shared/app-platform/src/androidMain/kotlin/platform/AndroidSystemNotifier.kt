@@ -87,6 +87,9 @@ object AndroidSystemNotifier : SystemNotifier {
     private val _opened = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 8)
     override val opened: Flow<String> = _opened.asSharedFlow()
 
+    /** 这个进程里点开过系统通知. 冷启动时为 true = 用户这次打开应用是来看那一条的, 进应用时的弹窗不盖在它上面. */
+    val hasOpened: Boolean get() = _opened.replayCache.isNotEmpty()
+
     /**
      * 开始数前后台. 进程起来时在主线程上调一次 (界面的 Activity 创建时、或常驻服务被系统重启时), 要在 Activity 走到 onResume 之前.
      * [context] 是正在创建的 Activity 时先算在前台 (界面马上就出来; 不然这几百毫秒里算出来的通知会被当成后台新来的发出去),

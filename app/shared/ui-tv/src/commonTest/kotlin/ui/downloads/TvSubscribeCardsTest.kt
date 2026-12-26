@@ -196,14 +196,17 @@ class TvSubscribeCardsTest {
         )
         val snapshot = TvSubscribeSnapshot(mapOf(1 to testSubscription(), 3 to testSubscription()), null, selection = pickingViewOf(progress).subjects)
         assertNull(snapshot.of(3)!!.selection)
-        val texts = TvSubscribePickingTexts("正在查找版本", "排队查找版本 · 第 %1\$d/%2\$d", "播放时暂停查找", "联网后继续", "内存不足，稍后继续")
+        val texts = TvSubscribePickingTexts("正在查找版本", "排队查找版本 · 第 %1\$d/%2\$d", "播放时暂停查找", "联网后继续", "内存不足，稍后继续", "部分数据源无法访问，稍后重新查找")
         // 第几 / 共几把正在查的算在前面
         assertEquals("排队查找版本 · 第 2/3", tvSubscribePickingText(snapshot.of(1)!!.selection!!, texts))
         assertEquals("正在查找版本", tvSubscribePickingText(pickingViewOf(progress).subjects.getValue(5), texts))
+        // 上次查不成、等着再来的不写排在第几
+        assertEquals("部分数据源无法访问，稍后重新查找", tvSubscribePickingText(pickingViewOf(progress).subjects.getValue(2), texts))
         // 停着时写原因 (同动作面板的三句)
         val playing = pickingViewOf(progress.copy(pausedBy = QueryHold.Playing)).subjects
         assertEquals("播放时暂停查找", tvSubscribePickingText(playing.getValue(1), texts))
         assertEquals("播放时暂停查找", tvSubscribePickingText(playing.getValue(5), texts))
+        assertEquals("播放时暂停查找", tvSubscribePickingText(playing.getValue(2), texts))
         assertEquals("联网后继续", tvSubscribePickingText(pickingViewOf(progress.copy(pausedBy = QueryHold.Offline)).subjects.getValue(1), texts))
         // 只挡几个源的不写停着
         assertEquals("排队查找版本 · 第 2/3", tvSubscribePickingText(pickingViewOf(progress.copy(pausedBy = QueryHold.DriveLogin("d"))).subjects.getValue(1), texts))

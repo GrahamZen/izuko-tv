@@ -1949,6 +1949,7 @@
     <string name="tv_subscribe_no_version_aired">不在后台查找版本 · 播出后通知</string>
     <string name="tv_subscribe_version_checking">正在查找版本</string>
     <string name="tv_subscribe_version_queued">等待查找版本 · 排第 %1$d 位，共 %2$d 部</string>
+    <string name="tv_subscribe_version_retry">部分数据源无法访问，稍后重新查找</string>
     <plurals name="tv_subscribe_late_episode">
         <item quantity="other">第 %1$s 集已延迟 %2$d 天</item>
     </plurals>

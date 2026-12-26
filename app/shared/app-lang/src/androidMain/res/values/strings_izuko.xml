@@ -1953,6 +1953,7 @@
     <string name="tv_subscribe_no_version_aired">Not looked up in the background · Notify after airing</string>
     <string name="tv_subscribe_version_checking">Looking for versions</string>
     <string name="tv_subscribe_version_queued">Waiting to look for versions · %1$d of %2$d</string>
+    <string name="tv_subscribe_version_retry">Some sources can’t be reached; will look again later</string>
     <plurals name="tv_subscribe_late_episode">
         <item quantity="one">Ep %1$s delayed by %2$d day</item>
         <item quantity="other">Ep %1$s delayed by %2$d days</item>
