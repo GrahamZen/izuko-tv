@@ -3,11 +3,13 @@
 手机 (或平板) 连电视 Web 控制台靠地址 `http://IP:端口/token/`, token 就是授权。电视在局域网里报出自己是哪一台 (不带 token), 手机据此做两件事:
 
 - **第一次连接**: 列出附近的电视, 点一台电视上就整屏显示一个 4 位配对码, 手机上输对了电视把 token 交给手机, 不用扫码 (见「第一次连接」)。
+  两台手机或平板之间配一次, 另一台也记着这台 (见 [tv-sync.md](tv-sync.md)「互相记住」)。
 - **换了 IP 找回**: 端口按包名固定 (被占才退到随机端口), token 只在「重置地址」时换 (见 `TvRemoteControl`), 所以路由器按 DHCP 给电视换了 IP 时只有 IP 变,
   手机按设备编号找到新 IP, 不用重新扫码。
 
 这一篇是两边共用的约定与电视这一头; 手机那一头 (附近的电视怎么列、什么时候去找、找到以后怎么改地址) 见手机遥控的文档 (`tv-remote.md`「附近的电视」「电视换了 IP」)。
-控制台也开在安卓平板上, 下面说的「电视」都包括它。
+控制台也开在安卓平板上, 下面说的「电视」都包括它。iPhone 与 iPad 没有控制台, 只有能同步的小服务, 同样能被找到、用配对码连上 (多一个 `kind`),
+什么时候开着见 [tv-sync.md](tv-sync.md)「iPhone 与 iPad」。
 
 ## 代码地图
 
@@ -16,7 +18,9 @@
 | `app-data/.../domain/tvremote/TvRemoteDiscoveryProtocol.kt` | 两边共用的约定: 广播的服务类型、TXT 里的键、身份查询与配对接口的路径和字段 |
 | `app-data/.../domain/tvremote/TvPairingBook.kt` | 配对记录 (纯逻辑): 正在配哪一个、同时只配一台、配对码与每分钟换码、输错后的间隔、过期、结局留多久 |
 | `ui-tv/.../ui/remote/TvRemoteDiscovery.kt` | 电视这一头: 设备编号、身份查询的回答、局域网广播的登记与撤销 |
-| `ui-tv/.../ui/remote/RemotePairing.kt` | 电视这一头的配对: 三个接口 (发起、交配对码、问请求还在不在) 与电视上整屏显示配对码的一页 (`TvRemotePairingHost`, 挂在 TV 根组合上) |
+| `app-data/.../domain/tvremote/TvPairingResponder.kt` | 被连那一头的三个配对接口 (发起、交配对码、问请求还在不在) |
+| `ui-tv/.../ui/remote/PairingCodeDialog.kt` | 整屏显示配对码的一页 |
+| `ui-tv/.../ui/remote/RemotePairing.kt` | 电视、安卓平板: 把上两行接到控制台与 TV 根组合上 (`TvRemotePairingHost`) |
 | `ui-tv/.../ui/remote/TvRemoteControl.kt` | 起控制台时挂上不带 token 的接口 (身份查询、配对)、算出 IP 时登记广播、控制台停下时撤掉 |
 
 ## 设备编号
@@ -50,6 +54,7 @@ mDNS / DNS-SD, 服务类型 `_izuko._tcp`, 服务名 `Izuko-<编号前 6 位>`, 
 | `name` | 这台电视的名字 (系统设置里的设备名, 没有就是型号; 同完整播放状态里的 `device`), 手机列附近的电视时写它 |
 | `ip` | 电视此刻的局域网 IP |
 | `port` | 控制台此刻的端口 (退到随机端口时是那个随机端口) |
+| `kind` | `sync` = 只能同步的 iPhone 或 iPad; 电视没有这一条 |
 
 不写 token。手机从 TXT 读地址, 不靠系统解析服务名 (各平台解析结果不一, iPhone 的 NWBrowser 不给 IP)。
 
@@ -65,7 +70,7 @@ mDNS / DNS-SD, 服务类型 `_izuko._tcp`, 服务名 `Izuko-<编号前 6 位>`, 
 
 token 能做控制台上的一切 (播放、改设置、看日志、装更新), 所以广播不带它; 第一次连上要在手机上输一次电视上显示的配对码, 同 AirPlay、Apple TV 遥控器。
 码只在电视屏幕上, 能输对就说明人在电视跟前; 同一 Bangumi 账号也不免码 (账号是手机自己报的, 局域网里谁都能报), 只在电视上提示一行。
-三个接口都不带 token, 都是 GET (`publicHandlers` 只接 GET), 都不阻塞 (阻塞超过 3 秒控制台记慢请求)。记录与到点的事在 `TvPairingBook` (时长按开机以来的时钟算, 改系统时间不影响冷却、换码与过期), 接口在 `RemotePairing`。
+三个接口都不带 token, 都是 GET (`publicHandlers` 只接 GET), 都不阻塞 (阻塞超过 3 秒控制台记慢请求)。记录与到点的事在 `TvPairingBook` (时长按开机以来的时钟算, 改系统时间不影响冷却、换码与过期), 接口在 `TvPairingResponder`。
 
 **发起** `GET /izuko-pair?client=<发起方编号>&device=<手机的名字>&account_id=<Bangumi 编号>&account_name=<Bangumi 昵称>`:
 

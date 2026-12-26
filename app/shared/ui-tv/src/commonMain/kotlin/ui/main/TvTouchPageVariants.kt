@@ -81,6 +81,7 @@ import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
 import me.him188.ani.app.ui.notice.TvAppUpdateHost
 import me.him188.ani.app.ui.notice.TvNoticeHost
 import me.him188.ani.app.ui.notice.TvNotices
+import me.him188.ani.app.ui.remote.SyncOnlyPairingHost
 import me.him188.ani.app.ui.settings.LocalSettingsScreenVariant
 import me.him188.ani.app.ui.settings.SettingsScreenVariant
 import me.him188.ani.app.ui.settings.tv.TouchSettingsPage
@@ -245,6 +246,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LaunchedEffect(Unit) { TvUpNextStore.run(touch = true) }
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
         TvSettingAdjustmentHost()
+        // 别的手机或平板第一次来连这台 iPhone 或 iPad 时显示配对码 (见 SyncOnlyServer)
+        SyncOnlyPairingHost()
         // 桌面图标长按的快捷操作、别处打开的 Bangumi 条目链接 (见 TouchPhoneDeepLinks)
         TouchPhoneDeepLinkHost(aniNavigator)
         // 「标记看过后删除缓存」删了缓存时弹提示

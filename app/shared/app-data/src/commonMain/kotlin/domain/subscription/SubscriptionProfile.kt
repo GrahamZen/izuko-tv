@@ -50,7 +50,7 @@ data class StandingNewEpisodes(val subscribedAtMillis: Long, val mark: NewEpisod
  * @property asks 收藏通知 (作品 → [CollectionAsk])
  * @property newEpisodes 留着的新剧集通知 (作品 → [StandingNewEpisodes]; 照这个档的进度发、照这个档的进度清)
  * @property watchedHere R11 本机记的看过 (作品 → 集; Bangumi 上没收藏的作品, 见 [SubscriptionWatchedHere]); 取消订阅不清
- * @property watchedHereAt R11 那几集最后一次改的时刻 (作品 → 时刻; 都撤销了的也留着), 跟手机同步时照它定谁的新 ([SubscriptionSync]); 没有的是旧版本记的
+ * @property watchedHereAt R11 那几集最后一次改的时刻 (作品 → 时刻; 都撤销了的也留着), 跟手机同步时照它定谁的新 ([SubscriptionSync])
  * @property synced 跟别的设备同步过订阅 ([SubscriptionSync]): 第一次同步只合并, 不照另一边以前的取消来取消
  */
 @Serializable

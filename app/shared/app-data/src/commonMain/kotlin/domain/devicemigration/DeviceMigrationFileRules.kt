@@ -15,6 +15,8 @@ import me.him188.ani.app.domain.notice.ProfileNoticeLog
 import me.him188.ani.app.domain.profile.PendingLocalCollections
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfileRegistry
+import me.him188.ani.app.domain.tvremote.TvSyncStore
+import me.him188.ani.app.domain.tvremote.sync.TvSyncItems
 
 /**
  * 一个功能放在数据目录顶层的一个文件换电视时怎么搬 (见 [DeviceMigrationDataFiles]). 没登记的照默认: 整机的照搬, 名字带用户后缀的跟着那个用户.
@@ -81,6 +83,12 @@ fun builtInDataFileRules(): DeviceMigrationFileRules = DeviceMigrationFileRules(
         DataFileRule.Excluded("media-library-index.json"),
         DataFileRule.Excluded("cache-move-waiting.json"),
         DataFileRule.Excluded("profileInstalled"),
+        // 与手机同步到哪: 认的是这台上的内容, 新电视连上手机时自己从头记
+        DataFileRule.Excluded(TvSyncItems.FILE_NAME),
+        DataFileRule.Excluded(TvSyncItems.SHELF_FILE_NAME),
+        DataFileRule.Excluded(TvSyncItems.DEVICE_FILE_NAME),
+        DataFileRule.Excluded(TvSyncItems.DEVICE_SHELF_FILE_NAME),
+        DataFileRule.PerProfile(TvSyncStore.SHELF_FILE_NAME),
         DataFileRule.PerProfile(PendingLocalCollections.FILE_NAME),
         DataFileRule.PerProfile(ProfileNoticeLog.FILE_NAME),
         DataFileRule.PerProfile(SubjectSourceTable.FILE_NAME),

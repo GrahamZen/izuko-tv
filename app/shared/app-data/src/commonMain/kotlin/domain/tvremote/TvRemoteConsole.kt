@@ -301,27 +301,34 @@ class TvRemoteConsole(
      * 旧地址可能落到另一台 Izuko 上, 它不认这个 token, 回 404 (电视重置过地址时也是); 也可能落到别的服务上, 回 401 / 403 或一张网页。
      * 认得 = 回成功且正文是电视状态那份 JSON (带 `seq`), 返回 true。404 / 401 / 403 与成功但正文不对都算不是那台电视:
      * 当连不上报给 [onUnreachable] (按设备编号找回, 见 TvRemoteLink), 返回 false。连不上与其他错误 (这会儿说不准) 返回 null。
-     * 发个人数据之前 (见 TvRemoteSync) 先调它, 只在 true 时发。
+     * 发个人数据之前 (见 TvRemoteLink.meet) 先看它, 只在 true 时发。
      */
-    suspend fun verifyToken(): Boolean? {
+    suspend fun verifyToken(): Boolean? = checkToken(selfId = null)?.valid
+
+    /** [checkToken] 的结果: [valid] 见 [verifyToken]; [peer] = 那台认不认得这台, 它是电视或旧版本时为 null */
+    internal class TokenCheck(val valid: Boolean, val peer: TvPeerState?)
+
+    /** 同 [verifyToken], 顺带报上这台的设备编号 [selfId] (见 [TvPeers]) */
+    internal suspend fun checkToken(selfId: String?): TokenCheck? {
         val (status, body) = request(POLL_TIMEOUT) {
             val response = client.get(root + PATH_NOTICE) {
+                selfId?.let { parameter(TvPeers.PARAM_PEER, it) }
                 expectSuccess = false
                 header(HttpHeaders.Connection, "close")
                 timeout { requestTimeoutMillis = POLL_TIMEOUT.inWholeMilliseconds }
             }
             response.status to if (response.status.isSuccess()) response.bodyAsText() else null
         } ?: return null
-        val isTv = body != null && runCatching { "seq" in Json.parseToJsonElement(body).jsonObject }.getOrDefault(false)
-        if (isTv) {
+        val notice = body?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }?.takeIf { "seq" in it }
+        if (notice != null) {
             tokenVerified = root to TimeSource.Monotonic.markNow()
-            return true
+            return TokenCheck(valid = true, peer = TvAppState.parse(notice).peer)
         }
         if (status.isSuccess() || status in NOT_THIS_TV) {
             logger.info { "TV console at $host does not take this token (${status.value}): another device has the address now, or the TV reset it" }
             tokenVerified = null
             onUnreachable?.invoke()
-            return false
+            return TokenCheck(valid = false, peer = null)
         }
         logger.info { "TV console at $host answered ${status.value} to the token check" }
         return null
@@ -334,8 +341,9 @@ class TvRemoteConsole(
     private fun tokenRecentlyVerified(): Boolean =
         tokenVerified?.let { (at, mark) -> at == root && mark.elapsedNow() < TOKEN_CHECK_VALID } == true
 
-    /** 电视上的 Izuko 此刻的样子 (`api/notice`, 网页控制台也轮询它): 在不在前台、二维码弹窗开着没有等; 连不上时 null */
-    suspend fun appState(): TvAppState? = getJson(PATH_NOTICE)?.let(TvAppState::parse)
+    /** 电视上的 Izuko 此刻的样子 (`api/notice`, 网页控制台也轮询它): 在不在前台、二维码弹窗开着没有等; 连不上时 null. [selfId] 同 [checkToken] */
+    suspend fun appState(selfId: String? = null): TvAppState? =
+        getJson(PATH_NOTICE, *listOfNotNull(selfId?.let { TvPeers.PARAM_PEER to it }).toTypedArray())?.let(TvAppState::parse)
 
     /** 把电视上的 Izuko 切到前台 (`api/tv/front`, 同网页上「打开 Izuko」); 电视给的结果那句在回包的 `message` 里 */
     suspend fun bringToFront(): TvRemoteResult = post(PATH_TV_FRONT)

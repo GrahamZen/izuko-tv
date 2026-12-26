@@ -79,6 +79,8 @@ data class CloudDriveAccount(
      * 按记下的先后保留最近的若干个.
      */
     val videoInfo: Map<String, DriveVideoInfo> = emptyMap(),
+    /** 登录的时刻 (扫码、填 Cookie、填账号密码成功那一下); 0 = 没登录, 或登录时的版本没记. 手机与电视同步登录时按它认哪次是后登录的 */
+    val loggedInAt: Long = 0,
 ) {
     val isLoggedIn: Boolean get() = cookie.isNotBlank() || username.isNotBlank()
 

@@ -53,6 +53,7 @@ import me.him188.ani.app.domain.mediasource.web.captcha.CaptchaBrowserFactory
 import me.him188.ani.app.domain.mediasource.web.captcha.InterceptDecision
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.PlaybackRequestHints
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
@@ -83,7 +84,7 @@ internal object DebugConsoleProbes {
      * `url` (http/https), `method` (默认 GET), `headers` (一行一个 `名字: 值`), `body` (文本), `max` (正文最多回多少字节, 默认 4096),
      * `client` (`browser` 默认 / `ani` / `none` = 不带 UA 与内容协商的那档), `bgmToken=1` 带上 Bangumi 令牌 (只发往 bgm 的域名).
      */
-    suspend fun http(request: DebugConsoleRequest): JsonObject {
+    suspend fun http(request: LanSocketRequest): JsonObject {
         val url = request.params["url"]?.trim().orEmpty()
         if (!url.startsWith("https://") && !url.startsWith("http://")) return failure("url must be http(s)")
         val method = HttpMethod.parse(request.params["method"]?.trim()?.uppercase()?.ifEmpty { null } ?: "GET")
@@ -132,7 +133,7 @@ internal object DebugConsoleProbes {
      * `max` (HTML 最多回多少字符, 默认 4000), `clearCookies=1` 先清掉这个地址可见的 cookie 再打开 (浏览器的 cookie 整个 app 共用, 清的是全局的,
      * 之后抓视频与过人机验证都从头来).
      */
-    suspend fun webview(request: DebugConsoleRequest): JsonObject {
+    suspend fun webview(request: LanSocketRequest): JsonObject {
         val url = request.params["url"]?.trim().orEmpty()
         if (!url.startsWith("https://") && !url.startsWith("http://")) return failure("url must be http(s)")
         val userAgent = userAgentOf(request.params["ua"]?.trim()?.ifEmpty { null } ?: "safari")
@@ -185,7 +186,7 @@ internal object DebugConsoleProbes {
     /**
      * `source` (数据源名字或 id) 的全部候选 (最多 `limit` 条, 默认 60): 标题、线路、认出的集数、排除原因、条目名与集数怎么对上的.
      */
-    suspend fun candidates(request: DebugConsoleRequest): JsonObject {
+    suspend fun candidates(request: LanSocketRequest): JsonObject {
         val vm = DebugConsolePlayer.vm ?: return failure("no playback session")
         val page = DebugConsolePlayer.page(vm) ?: return failure("player page state not ready")
         val source = request.params["source"]?.trim().orEmpty()
@@ -223,7 +224,7 @@ internal object DebugConsoleProbes {
      * 当前播放会话里的候选: `id` (候选的 id, 见 `api/player`) 或 `source` (数据源名字或 id) + `limit` (默认 3, 放行的在前).
      * `drive=1` 才试网盘分享里的文件 (解析时会先转存进自己的网盘); BT 不试. `timeout` 每个候选最多多久 (毫秒, 默认 40000).
      */
-    suspend fun resolve(request: DebugConsoleRequest): JsonObject {
+    suspend fun resolve(request: LanSocketRequest): JsonObject {
         val vm = DebugConsolePlayer.vm ?: return failure("no playback session")
         val page = DebugConsolePlayer.page(vm) ?: return failure("player page state not ready")
         val candidates = DebugConsolePlayer.presentation(page).filteredCandidates

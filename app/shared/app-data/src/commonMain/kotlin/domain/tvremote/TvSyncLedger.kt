@@ -33,6 +33,8 @@ data class TvSyncPeer(
 
 @Serializable
 internal data class TvSyncLedgerData(
+    /** 这个用户档的观看数据是哪个 Bangumi 账号的 (见 [TvSyncStore.claim]); 没同步过、本地用户为 null */
+    val owner: Int? = null,
     /** 从对方合进来的那几集: 集 → 合进来的时刻 (本机的钟), 见 [changedSince] */
     val mergedAt: Map<Int, Long> = emptyMap(),
     /** 手机这边: 控制台地址 → 跟那台电视同步到哪 */
@@ -49,6 +51,21 @@ class TvSyncLedger(file: SystemPath) {
     private var loaded: TvSyncLedgerData? = null
 
     private suspend fun data(): TvSyncLedgerData = loaded ?: (cache.read() ?: TvSyncLedgerData()).also { loaded = it }
+
+    suspend fun owner(): Int? = mutex.withLock { data().owner }
+
+    suspend fun setOwner(owner: Int?) = mutex.withLock {
+        val next = data().copy(owner = owner)
+        cache.write(next)
+        loaded = next
+    }
+
+    /** 换成 [owner] 的观看数据了: 跟谁同步到哪都重新记 */
+    suspend fun startOver(owner: Int) = mutex.withLock {
+        val next = TvSyncLedgerData(owner)
+        cache.write(next)
+        loaded = next
+    }
 
     suspend fun mergedAt(): Map<Int, Long> = mutex.withLock { data().mergedAt }
 

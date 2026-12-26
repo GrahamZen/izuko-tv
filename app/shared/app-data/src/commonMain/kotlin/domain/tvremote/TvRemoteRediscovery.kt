@@ -57,9 +57,9 @@ object TvRemoteRediscovery {
 
     /**
      * 在局域网里找 [oldRoot] 那台电视 (设备编号 [tvId], 不知道时 null), 找到了回它的新地址 (同一个端口、token), 找不到回 null。
-     * [browser] 是平台的局域网广播查找, 没有时只扫网段。
+     * [browser] 是平台的局域网广播查找, 没有时只扫网段。[syncOnly] = 是只能同步的 iPhone 或 iPad: 应用开着时总在广播, 不扫网段。
      */
-    suspend fun find(oldRoot: String, tvId: String?, client: HttpClient, browser: PlatformLanServiceBrowser?): String? {
+    suspend fun find(oldRoot: String, tvId: String?, client: HttpClient, browser: PlatformLanServiceBrowser?, syncOnly: Boolean = false): String? {
         val hostPort = SettingsBackupFromDevice.hostOf(oldRoot)
         val oldIp = hostPort.substringBeforeLast(':')
         val port = hostPort.substringAfterLast(':').toIntOrNull() ?: return null
@@ -67,7 +67,7 @@ object TvRemoteRediscovery {
         fun rootAt(ip: String, port: Int) = "http://$ip:$port/$tokenPath"
 
         // 先看原地址: 刚才只是一时没连上 (断了一下、电视刚醒) 时还在原处, 不用找
-        if (verify(oldRoot, client)) return oldRoot
+        if (verify(oldRoot, client, syncOnly)) return oldRoot
 
         if (browser != null) {
             val services = browse(browser)
@@ -80,9 +80,10 @@ object TvRemoteRediscovery {
                 .distinct()
             logger.info { "LAN advertising: ${services.size} Izuko service(s), ${candidates.size} candidate address(es) for this TV" }
             for (candidate in candidates) {
-                if (verify(candidate, client)) return candidate
+                if (verify(candidate, client, syncOnly)) return candidate
             }
         }
+        if (syncOnly) return null
 
         val prefix = ipv4Prefix(oldIp) ?: run {
             logger.info { "Not scanning: $oldIp is not an IPv4 address" }
@@ -99,7 +100,7 @@ object TvRemoteRediscovery {
                         val id = whoami("$ip:$port", client, WHOAMI_TIMEOUT) ?: return@withPermit
                         if (tvId != null && id != tvId) return@withPermit
                         val candidate = rootAt(ip, port)
-                        if (verify(candidate, client)) result.complete(candidate)
+                        if (verify(candidate, client, syncOnly = false)) result.complete(candidate)
                     }
                 }
             }
@@ -139,9 +140,10 @@ object TvRemoteRediscovery {
         null
     }
 
-    /** 拿 [root] 里的 token 读一次播放状态, 读得到 = 就是这台电视 (这个 token 只有它认)。 */
-    private suspend fun verify(root: String, client: HttpClient): Boolean {
-        val ok = TvRemoteConsole(root, client).player(previous = null) != null
+    /** 拿 [root] 里的 token 读一次播放状态 ([syncOnly] 的没有, 读 `api/notice`), 读得到 = 就是这台电视 (这个 token 只有它认)。 */
+    private suspend fun verify(root: String, client: HttpClient, syncOnly: Boolean): Boolean {
+        val console = TvRemoteConsole(root, client)
+        val ok = if (syncOnly) console.verifyToken() == true else console.player(previous = null) != null
         logger.info { "Checking ${SettingsBackupFromDevice.hostOf(root)}: ${if (ok) "it is the TV" else "no"}" }
         return ok
     }

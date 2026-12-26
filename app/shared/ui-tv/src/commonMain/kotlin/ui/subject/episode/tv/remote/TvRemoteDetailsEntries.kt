@@ -49,7 +49,8 @@ internal fun TvRemoteDetailsCastButton(modifier: Modifier = Modifier) {
     val link = remember { GlobalKoin.get<TvRemoteLink>() }
     val known by link.known.collectAsState()
     val target by link.target.collectAsState()
-    if (known.isEmpty()) return
+    // 只能同步的 iPhone、iPad 不算
+    if (known.all { it.syncOnly }) return
     var tvPage by remember { mutableStateOf(false) }
     if (tvPage) TouchPhoneTvPage(onDismiss = { tvPage = false })
     val casting = target?.enabled == true

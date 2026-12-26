@@ -11,36 +11,18 @@ package me.him188.ani.app.ui.debugconsole
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import io.ktor.network.selector.SelectorManager
-import io.ktor.network.sockets.InetSocketAddress
-import io.ktor.network.sockets.ServerSocket
-import io.ktor.network.sockets.Socket
-import io.ktor.network.sockets.aSocket
-import io.ktor.network.sockets.openReadChannel
-import io.ktor.network.sockets.openWriteChannel
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.readByteArray
-import io.ktor.utils.io.readUTF8Line
-import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import me.him188.ani.app.domain.foundation.ForegroundListenerRefresh
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.ui.remote.socket.LanSocketServer
 import me.him188.ani.app.ui.settings.tv.TvDebugConsoleEntry
 import me.him188.ani.app.ui.settings.tv.TvSettingsPlatform
 import me.him188.ani.app.ui.subject.episode.RetainedPlaybackSessionHolder
@@ -48,12 +30,10 @@ import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.readText
 import me.him188.ani.utils.io.writeText
-import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -105,10 +85,6 @@ object DebugConsole {
     @Volatile
     internal var playback: RetainedPlaybackSessionHolder? = null
 
-    /** 当前的监听 socket; 回到前台时关掉它, 让下面的 accept 循环在原端口重新监听 (见 [ForegroundListenerRefresh]). */
-    @Volatile
-    private var listening: ServerSocket? = null
-
     /** 起服务 (只起一次). 由 debug 包的启动流程调用. */
     fun start(config: DebugConsoleConfig) {
         if (this.config != null) return
@@ -129,150 +105,19 @@ object DebugConsole {
         val savedPort = saved?.getOrNull(0)?.toIntOrNull()
         val savedToken = saved?.getOrNull(1)
         val token = savedToken?.takeIf { it.length >= TOKEN_LENGTH } ?: newToken()
-        val selector = SelectorManager(Dispatchers.IO_)
-        var server = listen(selector, savedPort ?: DEFAULT_PORT) ?: listen(selector, 0) ?: return
-        val port = (server.localAddress as InetSocketAddress).port
-        if (savedPort != port || savedToken != token) {
-            runCatching { config.stateFile.writeText("$port $token") }
-                .onFailure { logger.warn(it) { "Failed to save debug console address" } }
-        }
-        logger.info { "Debug console listening on port $port" }
-        listening = server
-        ForegroundListenerRefresh.register { listening?.close() }
-        coroutineScope {
-            // 换了 Wi-Fi 地址会变: 隔一会儿重新取
-            launch {
-                while (isActive) {
-                    val host = lanAddress(selector)
-                    val url = host?.let { "http://$it:$port/$token/" }
-                    if (url != _url.value) {
-                        _url.value = url
-                        logger.info { "Debug console reachable at ${host ?: "(no LAN address)"}:$port" }
-                    }
-                    delay(ADDRESS_REFRESH)
-                }
-            }
-            while (isActive) {
-                val socket = try {
-                    server.accept()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    // 应用在后台被挂起时系统会收回监听 socket: 在原端口上重新监听
-                    logger.warn(e) { "Debug console listener failed, rebinding port $port" }
-                    runCatching { server.close() }
-                    var rebound: ServerSocket? = null
-                    while (rebound == null) {
-                        delay(REBIND_DELAY)
-                        rebound = listen(selector, port)
-                    }
-                    server = rebound
-                    listening = rebound
-                    continue
-                }
-                launch {
-                    try {
-                        respond(socket, token, config)
-                    } finally {
-                        socket.close()
-                    }
-                }
+        LanSocketServer(
+            "Debug console",
+            maxBodyBytes = MAX_BODY,
+            onReachable = { host, port -> _url.value = host?.let { "http://$it:$port/$token/" } },
+            respond = { request ->
+                request.under(token)?.let { inside -> withContext(Dispatchers.Main) { handleDebugConsoleRequest(inside, config) } }
+            },
+        ).serve(savedPort ?: DEFAULT_PORT) { port ->
+            if (savedPort != port || savedToken != token) {
+                runCatching { config.stateFile.writeText("$port $token") }
+                    .onFailure { logger.warn(it) { "Failed to save debug console address" } }
             }
         }
-    }
-
-    private suspend fun listen(selector: SelectorManager, port: Int): ServerSocket? = try {
-        aSocket(selector).tcp().bind("0.0.0.0", port) { reuseAddress = true }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        logger.warn(e) { "Debug console cannot listen on port $port" }
-        null
-    }
-
-    private suspend fun respond(socket: Socket, token: String, config: DebugConsoleConfig) {
-        val input = socket.openReadChannel()
-        val output = socket.openWriteChannel(autoFlush = false)
-        try {
-            val (line, body) = withTimeoutOrNull(REQUEST_TIMEOUT) { readHead(input) } ?: return
-            val request = parseDebugConsoleRequest(line, body, token)
-            val response = if (request == null) {
-                DebugConsoleResponse.text("not found", 404)
-            } else {
-                try {
-                    withContext(Dispatchers.Main) { handleDebugConsoleRequest(request, config) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    logger.warn(e) { "Debug console request ${request.path} failed" }
-                    DebugConsoleResponse.json(
-                        buildJsonObject {
-                            put("ok", false)
-                            put("message", e.toString())
-                        },
-                        500,
-                    )
-                }
-            }
-            write(output, response)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            logger.warn(e) { "Debug console connection failed" }
-        } finally {
-            runCatching { output.flushAndClose() }
-        }
-    }
-
-    /** 请求行与正文 (按 Content-Length 读); 连接没发东西就断了为 null. */
-    private suspend fun readHead(input: ByteReadChannel): Pair<String, String>? {
-        val line = input.readUTF8Line(MAX_LINE_LENGTH) ?: return null
-        var length = 0
-        while (true) {
-            val header = input.readUTF8Line(MAX_LINE_LENGTH) ?: break
-            if (header.isEmpty()) break
-            if (header.substringBefore(':').trim().equals("content-length", ignoreCase = true)) {
-                length = header.substringAfter(':').trim().toIntOrNull() ?: 0
-            }
-        }
-        val body = if (length > 0) input.readByteArray(length.coerceAtMost(MAX_BODY)).decodeToString() else ""
-        return line to body
-    }
-
-    private suspend fun write(output: ByteWriteChannel, response: DebugConsoleResponse) {
-        val reason = when (response.status) {
-            200 -> "OK"
-            400 -> "Bad Request"
-            404 -> "Not Found"
-            else -> "Error"
-        }
-        val head = "HTTP/1.1 ${response.status} $reason\r\n" +
-                "Content-Type: ${response.contentType}\r\n" +
-                "Content-Length: ${response.body.size}\r\n" +
-                "Cache-Control: no-store\r\n" +
-                "Connection: close\r\n\r\n"
-        output.writeFully(head.encodeToByteArray())
-        output.writeFully(response.body)
-    }
-
-    /**
-     * 本机在局域网上的地址: 连一个 UDP socket 到外网地址 (不发包) 让系统选出出站的网卡, 读它的本机地址.
-     * 目标不在局域网里, iOS 不弹本地网络权限; 别人连进来的 TCP 也不需要那个权限.
-     */
-    private suspend fun lanAddress(selector: SelectorManager): String? {
-        val socket = try {
-            aSocket(selector).udp().connect(InetSocketAddress("8.8.8.8", 53))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            return null
-        }
-        val host = try {
-            (socket.localAddress as? InetSocketAddress)?.hostname
-        } finally {
-            socket.close()
-        }
-        return host?.takeIf { it.isNotEmpty() && ':' !in it && it != "0.0.0.0" && !it.startsWith("127.") }
     }
 
     @OptIn(ExperimentalUuidApi::class)
@@ -284,11 +129,7 @@ object DebugConsole {
 
     private const val DEFAULT_PORT = 8790
     private const val TOKEN_LENGTH = 16
-    private const val MAX_LINE_LENGTH = 16 * 1024
     private const val MAX_BODY = 1024 * 1024
-    private val REQUEST_TIMEOUT = 30.seconds
-    private val ADDRESS_REFRESH = 30.seconds
-    private val REBIND_DELAY = 2.seconds
 }
 
 /** 界面根部 (触屏) 把导航与保留会话登记给调试接口; 调试接口没起时什么都不做. */

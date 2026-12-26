@@ -12,7 +12,9 @@ package me.him188.ani.app.domain.danmaku.server
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +44,9 @@ import kotlin.coroutines.cancellation.CancellationException
 class DanmakuServerStore(private val file: SystemPath) {
     private val lock = Mutex()
     private val state = MutableStateFlow<SavedDanmakuServers?>(null)
+
+    /** 此刻的与之后每次改了的 */
+    val flow: Flow<SavedDanmakuServers> = state.filterNotNull().onStart { current() }
 
     suspend fun current(): SavedDanmakuServers = lock.withLock { loadLocked() }
 

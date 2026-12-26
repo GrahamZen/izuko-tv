@@ -16,12 +16,21 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.plus
+import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.data.network.SeriesEdges
 import me.him188.ani.app.data.network.SeriesNode
 import me.him188.ani.app.domain.media.download.supervisor.DownloadOwner
 import me.him188.ani.app.domain.subscription.SubscriptionOrigin.User
+import me.him188.ani.app.domain.tvremote.TvSyncIdentity
+import me.him188.ani.app.domain.tvremote.TvSyncLedger
+import me.him188.ani.app.domain.tvremote.TvSyncWatchingOwner
+import me.him188.ani.app.domain.tvremote.newerHistory
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import me.him188.ani.utils.io.SystemPaths
+import me.him188.ani.utils.io.createTempDirectory
+import me.him188.ani.utils.io.deleteRecursively
+import me.him188.ani.utils.io.resolve
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -291,19 +300,6 @@ class SubscriptionSyncTest {
         assertEquals(emptyMap(), phone.watchedHere.current())
     }
 
-    // 验收 A283: 旧版本记的没有时刻
-    @Test
-    fun `A283 episodes recorded without a time are kept from both sides`() {
-        val undated = SubscriptionProfileState(watchedHere = mapOf(5 to setOf(51)))
-        val merged = undated.withSyncedWatchedHere(listOf(SyncedWatchedHere(5, setOf(52), 100), SyncedWatchedHere(6, setOf(61))))
-        assertEquals(mapOf(5 to setOf(51, 52), 6 to setOf(61)), merged.watchedHere)
-        assertEquals(mapOf(5 to 100L), merged.watchedHereAt)
-        // 对方拿到合好的也一样, 再合不变
-        val theirs = SubscriptionProfileState(watchedHere = mapOf(5 to setOf(52)), watchedHereAt = mapOf(5 to 100L)).withSyncedWatchedHere(merged.syncedWatchedHere())
-        assertEquals(merged, theirs)
-        assertEquals(merged, merged.withSyncedWatchedHere(theirs.syncedWatchedHere()))
-    }
-
     // 验收 A284
     @Test
     fun `A284 on phones a synced subscription follows its series and the last synced cancellation stops it`() = runTest {
@@ -353,6 +349,49 @@ class SubscriptionSyncTest {
         assertEquals(1, told)
         tv.watchedHere.edited(5, listOf(51), UnifiedCollectionType.DONE, collected = false)
         assertEquals(2, told)
+    }
+
+    // 同一个用户档换了账号: 上一个账号的收起来, 登录回去时放回来, 不混进新账号
+    @Test
+    fun `watching data of the previous account is set aside and comes back with it`() = runTest {
+        val dir = SystemPaths.createTempDirectory("tv-sync-owner-test")
+        val tv = Device(this)
+        var history = listOf(EpisodeHistory(episodeId = 51, positionMillis = 1000, updatedAtMillis = 5))
+        val owner = TvSyncWatchingOwner(
+            TvSyncLedger(dir.resolve("ledger.json")), dir.resolve("shelf.json"), tv.sync,
+            readHistory = { history },
+            clearHistory = { history = emptyList() },
+            mergeHistory = { history = history + newerHistory(history, it) },
+        )
+        suspend fun seen() = tv.subscribed().keys to history.map { it.episodeId }.toSet()
+        fun user(id: Int) = TvSyncIdentity(local = false, bangumiId = id, profileId = 1)
+
+        tv.commands.subscribe(5, User)
+        // 没同步过: 换账号不动这些
+        assertTrue(owner.claim(user(9), begin = false))
+        assertTrue(owner.claim(user(1), begin = true))
+        assertEquals(setOf(5) to setOf(51), seen())
+
+        assertTrue(owner.claim(user(2), begin = false))
+        assertEquals(emptySet<Int>() to emptySet(), seen())
+        assertFalse(tv.sync.read()!!.subjects.any { it.subjectId == 5 })
+        tv.commands.subscribe(6, User)
+        history = listOf(EpisodeHistory(episodeId = 61, positionMillis = 1000, updatedAtMillis = 6))
+
+        assertTrue(owner.claim(user(1), begin = true))
+        assertEquals(setOf(5) to setOf(51), seen())
+        assertTrue(owner.claim(user(2), begin = true))
+        assertEquals(setOf(6) to setOf(61), seen())
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `a downloading subscription stays on the device when the account changes`() = runTest {
+        val tv = Device(this)
+        tv.autoDownloadUnfinished()
+        tv.commands.subscribe(5, User)
+        tv.sync.leave()
+        assertEquals(setOf(5), tv.subscribed().keys)
     }
 
     // 订阅记录一时读不出来时不当成一部都没有

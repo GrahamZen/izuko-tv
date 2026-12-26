@@ -13,7 +13,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -80,6 +83,12 @@ class SubjectSourceTable internal constructor(
     @Volatile
     private var loaded: SubjectSourcesState? = null
 
+    /** 改过几次 (这个进程里) */
+    private val revision = MutableStateFlow(0)
+
+    /** 开始收时一次, 之后每次有哪部番的选择变了一次 */
+    val changes: Flow<Unit> = revision.map { }
+
     /** 当前内容; 不等正在进行的写. */
     suspend fun state(): SubjectSourcesState = loaded ?: lock.withLock { load() }
 
@@ -92,6 +101,7 @@ class SubjectSourceTable internal constructor(
         val rows = if (changed.isEmpty) current.rows - subjectId else current.rows + (subjectId to changed)
         val next = SubjectSourcesState(rows).trimmedIfNeeded()
         loaded = next
+        revision.value++
         store.write(next)
     }
 

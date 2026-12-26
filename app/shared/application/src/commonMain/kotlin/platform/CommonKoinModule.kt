@@ -767,7 +767,7 @@ private fun KoinApplication.otherModules(
     bangumiProfileConversion(getContext)
     together(coroutineScope)
     // 手机与电视同步观看数据 (两边都要, 见 TvSyncKoin)
-    tvSync(getContext)
+    tvSync(getContext, coroutineScope)
     tvRemote(getContext, coroutineScope)
     // 换人之前给对方垫上首页轮播那几部 (热度榜手上那份; 没有就算了, 不为这个等网络)
     single<UserProfileSeeder> {
@@ -1120,6 +1120,8 @@ private suspend fun deleteUserProfileFiles(context: Context, profile: UserProfil
     pendingLocalCollectionsFile(context, profile).delete()
     subjectRewatchFile(context, profile).delete()
     tvSyncLedgerFile(context, profile).delete()
+    tvSyncShelfFile(context, profile).delete()
+    tvSyncItemsFiles(context, profile).let { it.ledger.delete(); it.shelf.delete() }
     context.dataStores.removeUserPreferences(profile)
     context.files.dataDir.resolve(profile.scopedFileName(SubjectSourceTable.FILE_NAME)).delete()
     profileNoticesFile(context, profile).delete()
