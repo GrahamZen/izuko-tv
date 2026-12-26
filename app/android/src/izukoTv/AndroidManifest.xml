@@ -134,5 +134,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- 手机与平板的后台刷新: 系统每天拉起来一次, 查反馈的回复与应用的新版本并发系统通知, 应用不在跑也会; 见 BackgroundRefreshJobService -->
+        <service
+                android:name="me.him188.ani.app.ui.notice.BackgroundRefreshJobService"
+                android:exported="false"
+                android:permission="android.permission.BIND_JOB_SERVICE" />
+
     </application>
 </manifest>

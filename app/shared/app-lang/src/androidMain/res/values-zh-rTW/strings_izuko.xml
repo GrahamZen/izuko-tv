@@ -1712,9 +1712,9 @@
     <string name="settings_theme_tv_notices_on_launch">有新通知時彈出提示</string>
     <string name="settings_theme_tv_notices_on_launch_description">有沒看過的通知時，在首頁右下角彈出提示，按「查看」開啟通知列表。關閉後只在頭像上顯示紅點。</string>
     <string name="settings_system_notifications">系統通知</string>
-    <string name="settings_system_notifications_description">Izuko 在背景時，回饋有新回覆這類新通知也發到系統通知裡。在背景多久查一次由系統決定。</string>
-    <string name="settings_system_notifications_description_android">Izuko 不在前景時（如回到主畫面、子母畫面播放），新劇集、回饋回覆等通知也會傳送到系統通知。離開 Izuko 後如需繼續接收，請開啟下面的「背景執行」。</string>
-    <string name="settings_system_notifications_description_phone">Izuko 不在前景時，播出提醒、回饋回覆等通知也會傳送到系統通知。離開 Izuko 後，仍會收到已安排的播出提醒。</string>
+    <string name="settings_system_notifications_description">Izuko 在背景時，回饋有新回覆、Izuko 有新版本這類新通知也發到系統通知裡。在背景多久查一次由系統決定。</string>
+    <string name="settings_system_notifications_description_android">Izuko 不在前景時（如回到主畫面、子母畫面播放），新劇集、回饋回覆、Izuko 新版本等通知也會傳送到系統通知。離開 Izuko 後，只會每天檢查一次回饋回覆和新版本；如需繼續接收全部通知，請開啟下面的「背景執行」。</string>
+    <string name="settings_system_notifications_description_phone">Izuko 不在前景時，播出提醒、回饋回覆、Izuko 新版本等通知也會傳送到系統通知。離開 Izuko 後，仍會收到已安排的播出提醒，回饋回覆和新版本每天檢查一次。</string>
     <string name="settings_system_notifications_denied">系統沒有允許 Izuko 發通知，請在系統「設定」>「通知」>「Izuko」裡打開</string>
     <string name="settings_system_notifications_denied_android">系統沒有允許 Izuko 發通知，請在開啟的系統設定裡允許</string>
     <string name="settings_tablet_background_running">背景執行</string>

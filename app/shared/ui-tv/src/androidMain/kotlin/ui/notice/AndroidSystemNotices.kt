@@ -13,6 +13,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -43,6 +44,10 @@ private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 @Volatile
 private var attached = false
 
+/** 正在接上 (见 [attachTabletSystemNotices]); 接好了就结束 */
+@Volatile
+private var attaching: Job? = null
+
 /**
  * 平板模式接上系统通知 (见 [TvSystemNotices]、[AndroidSystemNotifier], docs/contributing/code/notices.md 7.1): 进程起来时调一次
  * (界面的 Activity 创建时、「后台保持连接」的常驻服务被系统重启时, 都经 TvRemoteControl.ensureStarted).
@@ -67,7 +72,7 @@ internal fun attachTabletSystemNotices(context: Context) {
     )
     // 通知中心在这里 (主线程) 先接上: TV 根部组合时也调它, 两边不能同时跑
     TvNotices.install()
-    scope.launch {
+    attaching = scope.launch {
         AndroidSystemNotifier.createChannel(getStringOffMain(Lang.notification_title))
         val dir = app.filesDir.toKtPath().inSystem
         BackgroundRefresh.install(dir.resolve("background-refresh.log"))
@@ -75,6 +80,12 @@ internal fun attachTabletSystemNotices(context: Context) {
         AndroidBackgroundRefresh.install(app, scope, isActive = { AndroidSystemNotifier.appActive.value })
         logger.info { "Tablet system notices attached" }
     }
+    scope.launch { TvSystemNotices.enabled.collect { BackgroundRefreshJobService.setScheduled(app, it) } }
+}
+
+/** 接好了才回 (没有界面的进程里, 后台刷新的活要等登记完才能跑). */
+internal suspend fun awaitTabletSystemNotices() {
+    attaching?.join()
 }
 
 /** 首次引导还没走完时等它走完 (标记在本机记录里, 隔一会儿看一次): 权限框不盖在引导上. */

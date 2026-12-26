@@ -58,7 +58,7 @@ class TvSystemNoticesTest {
     fun `feedback replies new episodes and new works go to the system and the rest stay in the app`() {
         val policy = TvSystemNoticePolicy.kinds
         assertEquals(setOf(FeedbackNotices.KIND, TvSubscribeNewEpisodeNotice.id, TvSubscribeNewWorksNotice.id), policy)
-        // 在后台新来的几种: 只发这三种, 要处理的订阅事务与新版本只在应用里列
+        // 在后台新来的几种: 经通知列表发的只有这三种, 要处理的订阅事务只在应用里列 (新版本另外发, 见 TvUpdateSystemNotice)
         val plan = planSystemNotices(
             listOf(
                 c("reply@1", kind = FeedbackNotices.KIND),
