@@ -20,7 +20,7 @@ import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.foundation.lan.LanHttpResponse
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.tv_remote_pair_code_hint
+import me.him188.ani.app.ui.lang.tv_remote_pair_code_hint_device
 import me.him188.ani.app.ui.lang.tv_remote_pair_message
 import org.jetbrains.compose.resources.stringResource
 import android.os.SystemClock
@@ -71,7 +71,7 @@ fun TvRemotePairingHost() {
     PairingCodeDialog(
         responder.book,
         current,
-        codeHint = stringResource(Lang.tv_remote_pair_code_hint),
+        codeHint = stringResource(Lang.tv_remote_pair_code_hint_device),
         message = stringResource(Lang.tv_remote_pair_message),
         onCancel = { responder.cancelHere(current.id) },
     )
