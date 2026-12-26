@@ -29,6 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,6 +90,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.URLDecoder
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Web 控制台「应用更新」(`api/update/…`): 检查新版本、下载并安装, 或装手机传上来的安装包 (分块上传, 每块 [CHUNK_BYTES],
@@ -100,6 +103,9 @@ import java.util.UUID
  *
  * 安装走系统的会话安装 ([PackageInstaller]), 不走电视更新提示那条 (把安装包交给系统安装界面, 结果拿不回来):
  * 会话装完回传结果, 失败带系统给的原因, 网页上显示、日志里也记. 电视上要用遥控器在系统的确认框里点一下 (按钮叫「安装」或「更新」, 看系统).
+ * 安卓 12 起应用更新自己可以不弹这个确认框 ([installsSelfWithoutConfirming], 要清单里的 UPDATE_PACKAGES_WITHOUT_USER_ACTION): 手机上发起的更新
+ * (网页控制台、应用里「电视」面板的「更新电视」) 这么装, 人不一定在电视跟前; 装上时 Izuko 当场被系统关掉, 所以电视上正在播放时等退出播放再装.
+ * 就在这台设备上按的 (电视上「安装测试包」、触屏的反馈弹窗) 与装另一个包照样由系统确认. 系统仍要确认时 (厂商改过) 照常走确认框.
  *
  * 授权页与安装确认界面都只能在 Izuko 在前台时打开: 在后台时系统不报错、只是不打开 (日志 `Abort background activity starts`).
  * 不在前台就先叫回来 ([TvRemoteControl.bringToFrontForInstall]), 叫不回来 (没开「叫到前台」) 就等它回到前台再开 ([onTvForeground]).
@@ -129,6 +135,7 @@ internal actual object RemoteAppUpdate {
      * [pkg]: 装的是另一个包时它的包名, null = 装本应用自己.
      * [download]: 下载进行到哪一步 (挑线路 / 已下多少 / 换线路 / 校验), 只在 [Phase.DOWNLOADING] 时有;
      * [writing]: 写安装会话写到哪了, 只在 [Phase.PREPARING] 时有. 状态那一行按它们写细节, 见 [phaseText].
+     * [committed]: 不弹确认的安装已交给系统, 只在 [Phase.PREPARING] 时有, 接着本进程会被关掉.
      * [kind] 装的是什么, [issue] 测试包是哪张工单的; [onTv] = 电视上发起的 (见 [installTestPackage]).
      */
     private data class State(
@@ -139,6 +146,7 @@ internal actual object RemoteAppUpdate {
         val pkg: String? = null,
         val download: FileDownloadStage? = null,
         val writing: Writing? = null,
+        val committed: Boolean = false,
         val kind: AppInstallKind = AppInstallKind.Update,
         val issue: Int? = null,
         val onTv: Boolean = false,
@@ -325,6 +333,7 @@ internal actual object RemoteAppUpdate {
             put("current", ctx?.let(::installedVersion).orEmpty())
             put("canInstall", ctx != null && canInstall(ctx))
             put("permPending", pendingPermission)
+            put("noConfirm", installsSelfWithoutConfirming(Build.VERSION.SDK_INT))
             put("checking", checking)
             (checkProgress as? UpdateCheckProgress.Mirror)?.takeIf { checking }?.let {
                 put("checkText", tr("GitHub 连不上，正在查镜像 {0}/{1}", it.index, it.total))
@@ -403,7 +412,11 @@ internal actual object RemoteAppUpdate {
         Phase.WAITING_PLAYER -> tr("已下好，电视上退出播放后安装。")
         Phase.PREPARING -> when (val w = s.writing) {
             null -> tr("正在准备安装…")
-            else -> if (w.syncing) tr("正在同步到存储…") else tr("正在写入安装包：{0}", formatTransferProgress(w.written, w.total))
+            else -> when {
+                s.committed -> tr("正在安装。Izuko TV 会关闭并完成更新，之后在电视上重新打开。")
+                w.syncing -> tr("正在同步到存储…")
+                else -> tr("正在写入安装包：{0}", formatTransferProgress(w.written, w.total))
+            }
         }
 
         Phase.CONFIRM -> if (s.pkg != null) {
@@ -521,7 +534,7 @@ internal actual object RemoteAppUpdate {
                 return@launch
             }
             ensureActive()
-            install(ctx, file, verified.versionName, pkg = null)
+            install(ctx, file, verified.versionName, pkg = null, confirmOnTv = false)
         }
         return result(true, "")
     }
@@ -596,7 +609,7 @@ internal actual object RemoteAppUpdate {
         val o = offered ?: return result(false, tr("测试包已经不在了，回到「反馈」页再点一次「装到电视」"))
         val ctx = context ?: return result(false, NOT_READY)
         needPermission(ctx, request)?.let { return it }
-        if (!startOffer(ctx, o, onTv = false)) return result(false, tr("正在安装，等这次完成后再试"))
+        if (!startOffer(ctx, o, onTv = false, confirmOnTv = false)) return result(false, tr("正在安装，等这次完成后再试"))
         return result(true, "")
     }
 
@@ -647,8 +660,9 @@ internal actual object RemoteAppUpdate {
 
     /**
      * 下载、核对并安装测试包 [o]; 正在装别的时返回 false. [onTv] = 电视上发起的: 下好时在播放就等退出播放再装, 没装上时弹动作面板.
+     * [confirmOnTv] 见 [install].
      */
-    private fun startOffer(ctx: Context, o: Offer, onTv: Boolean): Boolean {
+    private fun startOffer(ctx: Context, o: Offer, onTv: Boolean, confirmOnTv: Boolean = true): Boolean {
         synchronized(lock) {
             if (state.phase in BUSY) return false
             abandonSession(ctx)
@@ -680,13 +694,9 @@ internal actual object RemoteAppUpdate {
             }
             val other = verified.packageName.takeIf { it != ctx.packageName }
             retry = Retry(file, verified.versionName, other, AppInstallKind.TestPackage, o.issue)
-            if (onTv && playerShowing.value) {
-                publishState(state.copy(phase = Phase.WAITING_PLAYER, progress = null, download = null))
-                logger.info { "Remote update: test package of ticket #${o.issue} downloaded, installing after playback" }
-                playerShowing.first { !it }
-            }
+            if (onTv) awaitPlaybackEnd(orAway = false)
             ensureActive()
-            install(ctx, file, verified.versionName, other)
+            install(ctx, file, verified.versionName, other, confirmOnTv)
         }
         return true
     }
@@ -721,7 +731,7 @@ internal actual object RemoteAppUpdate {
             r
         }
         logger.info { "Remote update: installing ${r.file.name} again from the TV" }
-        scope.launch { install(ctx, r.file, r.version, r.pkg) }
+        job = scope.launch { install(ctx, r.file, r.version, r.pkg, confirmOnTv = true) }
         return true
     }
 
@@ -845,7 +855,7 @@ internal actual object RemoteAppUpdate {
             retry = Retry(u.file, verified.versionName, other, AppInstallKind.Upload)
             state = State(Phase.PREPARING, version = verified.versionName, pkg = other, kind = AppInstallKind.Upload)
         }
-        scope.launch { install(ctx, u.file, verified.versionName, other) }
+        job = scope.launch { install(ctx, u.file, verified.versionName, other, confirmOnTv = false) }
         return result(true, "")
     }
 
@@ -865,7 +875,7 @@ internal actual object RemoteAppUpdate {
             r
         }
         logger.info { "Remote update: installing the uploaded package again (${r.pkg ?: "this app"} ${r.version})" }
-        scope.launch { install(ctx, r.file, r.version, r.pkg) }
+        job = scope.launch { install(ctx, r.file, r.version, r.pkg, confirmOnTv = false) }
         return result(true, "")
     }
 
@@ -964,13 +974,33 @@ internal actual object RemoteAppUpdate {
         return Checked(pkg, archive.versionName)
     }
 
-    /** [pkg]: 要装的另一个包的包名, null = 装本应用自己 (更新) */
-    private fun install(ctx: Context, file: File, version: String?, pkg: String?) {
+    /**
+     * 电视上正在播放时等退出播放 (状态写「已下好，电视上退出播放后安装」). [orAway]: Izuko 退到后台了 (按了 HOME、电视关了) 也算没人在看, 不等了.
+     */
+    private suspend fun awaitPlaybackEnd(orAway: Boolean) {
+        fun watching() = playerShowing.value && !(orAway && !TvRemoteControl.isTvForeground())
+        if (!watching()) return
+        publishState(state.copy(phase = Phase.WAITING_PLAYER, progress = null, download = null, writing = null))
+        logger.info { "Remote update: ${state.version} is ready, installing after playback" }
+        while (watching()) delay(PLAYBACK_CHECK_INTERVAL)
+    }
+
+    /**
+     * [pkg]: 要装的另一个包的包名, null = 装本应用自己 (更新). [confirmOnTv] = false: 装自己时系统允许的话不弹确认框 (见本文件开头),
+     * 这时等电视上退出播放再装.
+     */
+    private suspend fun install(ctx: Context, file: File, version: String?, pkg: String?, confirmOnTv: Boolean) {
+        val silent = !confirmOnTv && pkg == null && installsSelfWithoutConfirming(Build.VERSION.SDK_INT)
+        if (silent) awaitPlaybackEnd(orAway = true)
+        currentCoroutineContext().ensureActive()
         publishState(State(Phase.PREPARING, version = version, pkg = pkg, kind = state.kind, issue = state.issue, onTv = state.onTv))
         val installer = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(pkg ?: ctx.packageName)
             setSize(file.length())
+            if (silent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
         }
         val id = try {
             installer.createSession(params)
@@ -998,12 +1028,13 @@ internal actual object RemoteAppUpdate {
                 }
                 // 装自己成功时本进程会被结束, 结果留到下次启动核对; 装别的包本进程还在, 结果直接回传
                 if (pkg == null) rememberPending(ctx, version)
+                if (silent) synchronized(lock) { if (state.phase == Phase.PREPARING) state = state.copy(committed = true) }
                 val intent = Intent(statusAction(ctx)).setPackage(ctx.packageName)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
                 session.commit(PendingIntent.getBroadcast(ctx, id, intent, flags).intentSender)
             }
-            logger.info { "Remote install: committed session $id (${file.name}, ${file.length()} bytes, ${pkg ?: "this app"}, version $version)" }
+            logger.info { "Remote install: committed session $id (${file.name}, ${file.length()} bytes, ${pkg ?: "this app"}, version $version, ${if (silent) "no confirmation" else "confirmed on the TV"})" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1256,9 +1287,13 @@ internal actual object RemoteAppUpdate {
 
     /** 网页上显示的文件名最长多少字 (名字是手机传来的) */
     private const val MAX_NAME_CHARS = 200
+    private val PLAYBACK_CHECK_INTERVAL = 500.milliseconds
     private const val PENDING_TTL_MILLIS = 30L * 60 * 1000
 
     /** 写安装会话时每次读多少, 以及多久报一次写了多少 (网页每秒拉一次状态) */
     private const val WRITE_BUFFER_BYTES = 256 * 1024
     private const val WRITE_REPORT_INTERVAL_MILLIS = 250L
 }
+
+/** 这个系统版本 ([sdkInt]) 让不让应用不弹确认框更新自己: 安卓 12 起可以 */
+internal fun installsSelfWithoutConfirming(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.S

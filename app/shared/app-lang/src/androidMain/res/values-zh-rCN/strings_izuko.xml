@@ -3010,6 +3010,10 @@
     <string name="touch_tv_notices_all">全部通知</string>
     <string name="touch_tv_notice_open_on_tv">在电视上打开</string>
     <string name="touch_tv_notice_open_console">在 Web 控制台中处理</string>
+    <string name="touch_tv_update">更新电视</string>
+    <string name="touch_tv_update_checking">正在检查更新…</string>
+    <string name="touch_tv_update_none">未检查到新版本</string>
+    <string name="touch_tv_update_closed">电视上的 Izuko 已关闭，请重新打开，此处会接着显示。</string>
     <string name="touch_tv_launch_qr">电视上的二维码</string>
     <string name="touch_phone_details_play_on_tv">在电视上播放</string>
     <string name="touch_phone_details_play_on_tv_episode">在电视上播放 %1$s</string>

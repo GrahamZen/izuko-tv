@@ -109,6 +109,12 @@ internal object TvUpdateNotice : TvNoticeKind {
 
     override fun consoleHref(notice: Notice): String = "#settings/maintain"
 
+    /** 键 [key] 说的是哪一版 (见 [source]); 不是这一种通知时 null. 手机上从电视给的键里读 */
+    fun versionOf(key: String): String? = key.removePrefix("$id:").takeIf { it != key }?.substringBeforeLast(':')
+
+    /** 两个键说的是不是同一条: 有新版本那一条的键带着电视启动的时刻, 电视上的 Izuko 重启过 (在电视上允许安装、更新没装成) 说的还是同一版 */
+    fun sameNotice(key: String, other: String): Boolean = key == other || versionOf(key)?.let { it == versionOf(other) } == true
+
     /** 这一条说的那一版, 还是此刻检查到的才有 */
     private fun versionOf(notice: Notice): NewVersion? =
         UpdatePromptState.newVersion.value?.takeIf { it.name == notice.args[ARG_VERSION] }

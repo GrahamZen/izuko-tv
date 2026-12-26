@@ -3057,6 +3057,10 @@
     <string name="touch_tv_notices_all">All notifications</string>
     <string name="touch_tv_notice_open_on_tv">Open on TV</string>
     <string name="touch_tv_notice_open_console">Handle in web console</string>
+    <string name="touch_tv_update">Update TV</string>
+    <string name="touch_tv_update_checking">Checking for updates…</string>
+    <string name="touch_tv_update_none">No new version found</string>
+    <string name="touch_tv_update_closed">Izuko on the TV has closed. Open it again to continue here.</string>
     <string name="touch_tv_launch_qr">QR code on TV</string>
     <string name="touch_phone_details_play_on_tv">Play on TV</string>
     <string name="touch_phone_details_play_on_tv_episode">Watch %1$s on TV</string>
