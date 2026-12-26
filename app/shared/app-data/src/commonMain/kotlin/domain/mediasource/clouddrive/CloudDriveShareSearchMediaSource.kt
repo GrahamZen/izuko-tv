@@ -438,7 +438,8 @@ internal class DriveShareSearchEngine(
      * [KeywordStyle.literal]), 这样走:
      * 1. 条目名的主标题 (最多 [DriveShareSearchConfig.maxKeywords] 个): 认出的剧集覆盖了条目的每一集就不再换名字搜, 这类站连着搜几次就会回 5xx;
      *    搜到了分享却一集都没认出 (都是别的作品、别的季), 或认出的只是其中几集 (一个分享只收了一段) 时换下一个名字.
-     *    一个名字原样搜不到时先换它的写法 ([KeywordKind.WRITING]: 去掉装饰符号、中日文之间的空格) 再搜, 然后才轮到下一个名字.
+     *    一个名字原样搜不到、或搜到的一集都没认出时, 先换它的写法 ([KeywordKind.WRITING]: 去掉装饰符号、中日文之间的空格) 再搜, 然后才轮到
+     *    下一个名字: 带「【】」搜「【我推的孩子】」只有真人版的站, 去掉括号就搜得到动画.
      * 2. 认出的剧集没覆盖条目的每一集时, 依次再搜副标题、系列名与别的叫法 (共 [MAX_WIDER_SEARCHES] 次, 覆盖了就停): 只写副标题
      *    (「辉夜大小姐想让我告白：究极浪漫」) 或系列名加季 (「物理魔法使马修第二季」) 的分享按条目名搜不到, 也常更全 (「京都动乱第二季 更46」).
      *    这样搜到的多是整个系列的合集, 里面的文件照样按路径认部 ([DrivePathAttribution]), 认不出是这一部的不要.
@@ -502,9 +503,10 @@ internal class DriveShareSearchEngine(
         names@ for (name in keywords.primary) {
             for (keyword in listOf(name) + keywords.writingsOf(name)) {
                 if (siteDown()) break@names
-                searchAndRead(keyword) ?: continue
+                val read = searchAndRead(keyword)
+                if (read.isNullOrEmpty()) continue
                 // 认出的还没覆盖每一集时换下一个名字; 这个名字的别的写法多半搜到同一批分享, 不再试
-                if (matches.isNotEmpty() && coversAllEpisodes(matches, request)) break@names else continue@names
+                if (coversAllEpisodes(matches, request)) break@names else continue@names
             }
         }
         for (keyword in keywords.wider.take(MAX_WIDER_SEARCHES)) {
