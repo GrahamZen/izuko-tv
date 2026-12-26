@@ -49,6 +49,14 @@ class TabletDoubleTapSeekTest {
     }
 
     @Test
+    fun `a step of another length adds to the same streak`() {
+        val state = TabletSeekStreakState()
+        assertEquals(65_000L, state.step(forward = true, currentMillis = 60_000L, totalMillis = 600_000L, stepMillis = 5_000L))
+        assertEquals(75_000L, state.step(forward = true, currentMillis = 60_000L, totalMillis = 600_000L))
+        assertEquals(15_000L, state.accumulatedMillis)
+    }
+
+    @Test
     fun `switching side restarts the count from the last target`() {
         val state = TabletSeekStreakState()
         state.step(forward = true, currentMillis = 60_000L, totalMillis = 600_000L)

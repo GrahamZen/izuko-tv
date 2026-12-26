@@ -3226,4 +3226,19 @@
     <string name="clause_separator">; </string>
     <string name="text_with_detail">%1$s: %2$s</string>
     <string name="text_with_note">%1$s (%2$s)</string>
+    <string name="touch_shortcut_title">Keyboard shortcuts</string>
+    <string name="touch_shortcut_space">Space</string>
+    <string name="touch_shortcut_play_pause">Play or pause</string>
+    <string name="touch_shortcut_seek">Back or forward %1$d s</string>
+    <string name="touch_shortcut_hold">Hold %1$s</string>
+    <string name="touch_shortcut_hold_action">Play at %1$s× until released</string>
+    <string name="touch_shortcut_volume">Volume, hold Shift for small steps</string>
+    <string name="touch_shortcut_danmaku">Show or hide danmaku</string>
+    <string name="touch_shortcut_episodes">Previous or next episode</string>
+    <string name="touch_shortcut_jump">Jump to a time</string>
+    <string name="touch_shortcut_speed">Slower or faster</string>
+    <string name="touch_shortcut_speed_reset">Normal speed</string>
+    <string name="touch_shortcut_speed_set">1×, 2× or 3× speed</string>
+    <string name="touch_shortcut_back">Exit full screen or go back</string>
+    <string name="touch_shortcut_help">Show this list</string>
 </resources>

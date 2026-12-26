@@ -149,7 +149,9 @@ import me.him188.ani.app.ui.subject.episode.tv.remote.rememberTvRemoteVolumeLeve
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteHandoffEffect
 import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoBackdrop
 import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteVideoStatus
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletEpisodeStill
+import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletKeyboardPlayback
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletLandscapeLock
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletRotateToFullScreen
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletPlayerBackKeys
@@ -184,6 +186,7 @@ import me.him188.ani.app.videoplayer.ui.PlayerStatsOverlay
 import me.him188.ani.app.videoplayer.ui.LocalSubtitleObstructionTop
 import me.him188.ani.app.videoplayer.ui.VideoPlayer
 import me.him188.ani.app.videoplayer.ui.hasPageAsState
+import me.him188.ani.app.videoplayer.ui.playerKeyFocusHost
 import me.him188.ani.app.videoplayer.ui.progress.PlayerProgressSliderState
 import me.him188.ani.app.videoplayer.ui.progress.rememberMediaProgressSliderState
 import me.him188.ani.app.videoplayer.ui.rememberPlayerStatsState
@@ -1678,6 +1681,18 @@ fun TvEpisodeScreenContent(
     // 电视上连这个落点对象都不建 (每次重组都会分配一把 lambda)
     val touchScrub = if (touchInput) remember { TvTouchScrubState() } else null
     val seekStreak = if (touchInput) remember { TabletSeekStreakState() } else null
+    // 跳 deltaMillis (负数后退), 落点由 TabletSeekStreakState 接着上一下算, 不唤出控制层; 拖拽预览中先取消预览
+    fun streakSeek(streak: TabletSeekStreakState, deltaMillis: Long) {
+        if (progressSliderState.isPreviewing) exitScrub(commit = false)
+        vm.player.seekTo(
+            streak.step(
+                forward = deltaMillis > 0,
+                currentMillis = progressSliderState.currentPositionMillis,
+                totalMillis = progressSliderState.totalDurationMillis,
+                stepMillis = abs(deltaMillis),
+            ),
+        )
+    }
     val touchHandler = if (touchScrub == null || seekStreak == null) null else TvPlayerTouchHandler(
         layer = { overlay.layer },
         // 平板上控制层开着也能长按倍速 (同哔哩哔哩), 倍速协程起来时先把控制层收起; 发弹幕、回复评论时不算
@@ -1724,17 +1739,8 @@ fun TvEpisodeScreenContent(
             vm.videoScaffoldConfig.tabletDoubleTap == TabletDoubleTap.SIDE_SEEK &&
                 progressSliderState.totalDurationMillis > 0L && tablet?.gesturesLocked != true
         },
-        // 双击两侧 / 连着点: 跳到 TabletSeekStreakState 算好的落点, 不唤出控制层 (同遥控器左右键); 拖拽预览中先取消预览
-        onSideSeek = { forward ->
-            if (progressSliderState.isPreviewing) exitScrub(commit = false)
-            vm.player.seekTo(
-                seekStreak.step(
-                    forward,
-                    currentMillis = progressSliderState.currentPositionMillis,
-                    totalMillis = progressSliderState.totalDurationMillis,
-                ),
-            )
-        },
+        // 双击两侧 / 连着点 (同遥控器左右键, 不唤出控制层)
+        onSideSeek = { forward -> streakSeek(seekStreak, if (forward) TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS else -TABLET_DOUBLE_TAP_SEEK_STEP_MILLIS) },
         seekStreakActive = { seekStreak.visible },
         endSeekStreak = { seekStreak.end() },
         onLevelDragStart = { left -> tablet?.gesturesLocked != true && levelGestures?.start(left) == true },
@@ -1770,6 +1776,14 @@ fun TvEpisodeScreenContent(
         canFullScreenGesture = { tablet != null && !tablet.gesturesLocked && overlay.layer != TvPlayerLayer.DETAILS },
         // 张开 / 上滑 = 进全屏, 捏合 / 下滑 = 退出全屏; 已经在那一态时不动. 画面比例不跟手势变 (在 ⋮ 里改)
         onFullScreenGesture = { enter -> if (tablet != null && enter != tablet.fullScreen) tablet.toggleFullScreen() },
+    )
+
+    // 平板模式接着键盘时 (见 TabletPlayerKeyboard): 跳转与按住倍速走上面触屏手势那一套
+    val keyboardPlayback = if (tablet == null || touchHandler == null || seekStreak == null) null else TabletKeyboardPlayback(
+        seek = { delta -> if (progressSliderState.totalDurationMillis > 0L) streakSeek(seekStreak, delta) },
+        beginHold = { if (touchHandler.canHold()) touchHandler.onPressStart() },
+        endHold = { fastForwarding.also { touchHandler.onPressEnd() } },
+        pictureFocused = { focus.isFocused(TvPlayerFocusTarget.ROOT) },
     )
 
     // 平板模式: 返回先收平板自己那几层 (全屏抽屉 / 全屏 / 右栏面板), 收不了的再按原来的路由走 (见 TabletPlayerBackKeys)
@@ -1812,6 +1826,7 @@ fun TvEpisodeScreenContent(
                         TvPlayerFocusTarget.ROOT,
                         includeDescendants = false,
                     )
+                    .then(if (tablet != null) Modifier.playerKeyFocusHost(vm.playerControllerState) else Modifier)
                     .focusable(), // 根节点可聚焦: 纯视频态持焦收按键
             ) {
                 // 弹幕层与视频面的先后看弹幕画在哪 (见 TvDanmakuAroundVideo)
@@ -1982,6 +1997,7 @@ fun TvEpisodeScreenContent(
                             levelGestures = levelGestures,
                             pictureInPicture = pictureInPicture,
                             startHeld = startHeld,
+                            keyboard = keyboardPlayback,
                             modifier = Modifier.matchParentSize(),
                         )
                     }

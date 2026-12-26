@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -153,6 +154,7 @@ import me.him188.ani.app.ui.lang.video_player_screenshot
 import me.him188.ani.app.ui.lang.video_player_select_episode
 import me.him188.ani.app.ui.lang.video_player_tv_restart
 import me.him188.ani.app.ui.lang.watch_together_title
+import me.him188.ani.app.ui.lang.touch_shortcut_title
 import me.him188.ani.app.ui.mediaselect.common.SourceIcon
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSummary
 import me.him188.ani.app.ui.mediaselect.summary.MediaSelectorSourceSummary
@@ -213,6 +215,7 @@ import org.openani.mediamp.togglePlayWhenReady
  *
  * [skipTip] 是 OP/ED 提示按钮 (取消跳过 / 跳过), 控件收着时也在, 停在进度条上方右边.
  * [levelGestures] 的亮度 / 音量指示也不跟控件显隐, 拖的时候出现在画面上方居中.
+ * [keyboard] 是键盘快捷键要用的播放页那一头 (见 [TabletPlayerKeyboard]).
  * [startHeld] (「打开时先不播放」停着, 画面正中是播放键) 时控件收着也留左上那颗返回, 位置同顶栏那颗; 控件出来时让给顶栏.
  */
 @Composable
@@ -229,6 +232,7 @@ internal fun TabletPlayerControls(
     levelGestures: TabletLevelGestures?,
     pictureInPicture: TabletPictureInPicture?,
     startHeld: Boolean,
+    keyboard: TabletKeyboardPlayback?,
     modifier: Modifier = Modifier,
 ) {
     // 小窗里只有视频
@@ -268,6 +272,7 @@ internal fun TabletPlayerControls(
             onDismiss = { jumping = false },
         )
     }
+    if (keyboard != null) TabletPlayerKeyboard(vm, page, overlay, tablet, keyboard, levelGestures, takeScreenshot, openJump)
     Box(modifier.fillMaxSize()) {
         TabletControlsVisibility(chromeVisible, Modifier.matchParentSize()) {
             val keyboardLift = rememberTabletKeyboardLift(typing = overlay.danmakuInputExpanded)
@@ -574,8 +579,15 @@ private fun TabletSourceButton(
 /** 倍速: 同电视版那颗 (固定默认范围, 改了写回配置), 见 TvPlayerControls 里 PLAYBACK_SPEED 那一支的说明. */
 @Composable
 internal fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlayState, modifier: Modifier = Modifier) {
+    val controller = rememberTabletSpeedController(vm) ?: return
+    SpeedSwitcher(controller, modifier, onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) })
+}
+
+/** 这一页的播放倍速 (底下的倍速钮与键盘快捷键共用同一种调法); null = 播放器不能调速. */
+@Composable
+internal fun rememberTabletSpeedController(vm: EpisodeViewModel): PlaybackSpeedControllerState? {
     val scope = rememberCoroutineScope()
-    val controller = remember(vm) {
+    return remember(vm) {
         vm.player.features[PlaybackSpeed]?.let {
             PlaybackSpeedControllerState(
                 playbackSpeed = it,
@@ -584,14 +596,14 @@ internal fun TabletSpeedSwitcher(vm: EpisodeViewModel, overlay: TvPlayerOverlayS
                 scope = scope,
             )
         }
-    } ?: return
-    SpeedSwitcher(controller, modifier, onExpandedChanged = { open -> overlay.onPopupExpandedChanged(open) })
+    }
 }
 
 /**
  * ⋮ (分栏与全屏共用), 排法同 YouTube 的播放设置面板: 一行 = 图标 + 名字, 有当前值的行尾写当前值, 点进去还有一层的带 ›,
  * 下一层在同一块面板里换内容 (第一行 ‹ 回来). 内容: 播放信息 (开关, 点了面板不关) · 画面比例 (写着当前的, 点进去三选一)
- * · 全屏时再加外部链接与一起看 (分栏时它们在视频下面那一排, 不重复) · 更多播放设置 (整个播放器设置页).
+ * · 全屏时再加外部链接与一起看 (分栏时它们在视频下面那一排, 不重复) · 接着键盘时的键盘快捷键 ([TabletShortcutsDialog])
+ * · 更多播放设置 (整个播放器设置页).
  * 遥控模式只留作用在电视上的: 播放信息 (电视播放器的) 与一起看 (电视的房间).
  * [overflow] 是顶上那一排放不下、收进来的几项 (手机竖屏, 见 [TabletPhoneTopRow]), 列在最前面.
  */
@@ -684,6 +696,12 @@ internal fun TabletMoreMenu(
                 TabletMenuRow(Icons.Rounded.SyncAlt, stringResource(Lang.watch_together_title), chevron = true) {
                     close()
                     openTogether(vm)
+                }
+            }
+            if (hardwareKeyboardAttached()) {
+                TabletMenuRow(Icons.Rounded.Keyboard, stringResource(Lang.touch_shortcut_title), value = TabletShortcut.HELP.caps) {
+                    close()
+                    tablet.shortcutsShown = true
                 }
             }
             if (!remote) {
