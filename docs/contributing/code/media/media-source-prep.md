@@ -163,7 +163,7 @@
 
 ### 通知
 
-新剧集通知（`newEpisodeNoticeOf`，N4）与整机挡着下载的那一条（`devicePauseOf`，N6）照规则判，界面照协调器的 `status` 算，记录只存留着的那几条（`NewEpisodeMark`）。照「播出后」通知的不下载作品（基础订阅总是，`everyEpisodeOf`）每集播出就提醒：盯最近播出的那一批与下一批（`scheduledEpisodesOf` 的 `everyEpisode`、`latestAndNextBatches`），新剧集通知照 `newEpisodeNoticeOf` 的 `everyEpisode`。基础 / 高级订阅（`SubscriptionSettings.advancedOn`）：订上时的下载开关、导入、协调器都照 `applied()`（基础订阅不下载、照「播出后」），切换走 `SubscriptionCommands.setAdvanced`（切到基础时打开了自动下载的照 O4 关掉）。手机与 iPad 的定时提醒照 `BasicReminders.plan`（`schedule/BasicReminders.kt`：接下来 3 周以内、每部至多 3 条；看过了的已发提醒的编号）。N1 的「自动下载 N 集」是 `SubjectStatus.toDownload`（记了要、还没交付、已经播出）。N3 照每集的问题（`EpisodeProblem`）写。见[通知](../notices.md)。
+新剧集通知（`newEpisodeNoticeOf`，N4）与整机挡着下载的那一条（`devicePauseOf`，N6）照规则判，界面照协调器的 `status` 算，记录只存留着的那几条（`NewEpisodeMark`）。照「播出后」通知的不下载作品（基础订阅总是，`everyEpisodeOf`）每集播出就提醒：盯最近播出的那一批与下一批（`scheduledEpisodesOf` 的 `everyEpisode`、`latestAndNextBatches`），新剧集通知照 `newEpisodeNoticeOf` 的 `everyEpisode`。基础 / 高级订阅（`SubscriptionSettings.advanced`）：订上时的下载开关、导入、协调器都照 `applied()`（基础订阅不下载、照「播出后」），切换走 `SubscriptionCommands.setAdvanced`（切到基础时打开了自动下载的照 O4 关掉）。手机与 iPad 的定时提醒照 `BasicReminders.plan`（`schedule/BasicReminders.kt`：接下来 3 周以内、每部至多 3 条；看过了的已发提醒的编号）。N1 的「自动下载 N 集」是 `SubjectStatus.toDownload`（记了要、还没交付、已经播出）。N3 照每集的问题（`EpisodeProblem`）写。见[通知](../notices.md)。
 
 ## 每集到哪一步（J7）
 

@@ -14,12 +14,7 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import me.him188.ani.app.domain.subscription.SubscriptionSettings
-import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.Toaster
-import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.tv_subscribe_review_toast_failed
-import me.him188.ani.app.ui.lang.tv_subscribe_toast_aired
-import me.him188.ani.app.ui.lang.tv_subscribe_toast_subscribed_named
 
 /*
  * 电视与安卓平板上的基础订阅 (产品设计 4a): 设置「订阅方式」是「播出提醒」时, 一按就订、不弹订阅弹窗 (平板上连同系列的新作通知一起,
@@ -30,25 +25,24 @@ import me.him188.ani.app.ui.lang.tv_subscribe_toast_subscribed_named
  */
 
 /** 这份设置是基础订阅 (高级订阅关着); 还没读出来 (null) 时不算 */
-internal fun SubscriptionSettings?.basicSubscription(): Boolean = this?.advancedOn == false
+internal fun SubscriptionSettings?.basicSubscription(): Boolean = this?.advanced == false
 
 /** 此刻是基础订阅 (见 [basicSubscription]) */
 @Composable
 internal fun TvSubscribeModel.rememberBasicSubscription(): Boolean = config.collectAsState().value.basicSubscription()
 
 /**
- * 基础订阅一按就订 (4a B0.2): 不弹订阅弹窗, 订上提示「已订阅「名字」。新集播出后会通知你。」, 写不进提示稍后重试. 是高级订阅时什么都不做、返回 false
+ * 基础订阅一按就订 (4a B0.2): 不弹订阅弹窗, 订上提示「已订阅「名字」。新集播出后会通知你。」(不知道名字的写「已订阅。」), 写不进提示稍后重试. 是高级订阅时什么都不做、返回 false
  * (照常弹订阅弹窗); 设置读出来才判.
  */
 internal suspend fun tvSubscribeBasicSubscribe(model: TvSubscribeModel, subjectId: Int, title: String, toaster: Toaster): Boolean {
     if (!model.config.filterNotNull().first().basicSubscription()) return false
     val name = title.ifEmpty { model.titleOf(subjectId) }
     val result = model.subscribe(subjectId, name)
-    val message = when {
-        result.subscribed -> getStringOffMain(Lang.tv_subscribe_toast_subscribed_named, name, getStringOffMain(Lang.tv_subscribe_toast_aired))
-        else -> getStringOffMain(Lang.tv_subscribe_review_toast_failed)
-    }
-    toaster.toast(message)
+    val message = tvSubscribeSubmitToast(
+        self = result.subscribed, name, added = 0, removed = 0, TvNewWorksChange.NONE, failed = !result.subscribed, aired = true,
+    )
+    message?.let(toaster::toast)
     return true
 }
 

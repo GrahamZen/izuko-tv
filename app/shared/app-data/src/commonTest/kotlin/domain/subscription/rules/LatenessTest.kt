@@ -239,7 +239,7 @@ class LatenessTest {
         // 刚指定的一路, 只有版本列表上写的晚多久: 照它
         assertEquals(airOf(2) + 3 * day, input().expectedAt(episode, meow.copy(lagMillis = 2 * day)))
         // 选了从播出算: 平时晚多久不算进去
-        val aired = SubscriptionSettings(lateWait = LateWaits().startingFrom(LateWaitFrom.AIRED))
+        val aired = SubscriptionSettings(lateWait = LateWaits(from = LateWaitFrom.AIRED))
         assertEquals(airOf(2) + day, input(subject = slowSubject, settings = aired).expectedAt(episode, slow))
         // 满平时的 3 天再加 1 天以前不算断更, 过了才算
         fun judgedSlow(at: Long) = judgedAt(at, input(subject = slowSubject, episodes = (1..3).map { episode(it, at) }, looks = mapOf(look(2, null, at = at, version = slow))))
@@ -249,7 +249,7 @@ class LatenessTest {
 
     @Test
     fun `A30 changing the wait time takes effect at once`() {
-        val longer = SubscriptionSettings(lateWait = LateWaits(bt = 72))
+        val longer = SubscriptionSettings(lateWait = LateWaits(btHours = 72))
         assertEquals(airOf(2) + 3 * day, input(settings = longer).expectedAt(episode(2), meow))
         assertTrue(judgedAt(late, lateInput(late, look(2, null, at = late), settings = longer)).isEmpty())
     }
@@ -356,7 +356,7 @@ class LatenessTest {
 
     @Test
     fun `A104 J4_8 a late episode no longer due after the wait is made longer hides its notice and stops its search`() {
-        val longer = judgedLate(SubscriptionSettings(lateWait = LateWaits(bt = 72)))
+        val longer = judgedLate(SubscriptionSettings(lateWait = LateWaits(btHours = 72)))
         val view = longer.view2()
         assertNull(view.shownTrouble)
         assertNull(view.search)
@@ -369,9 +369,9 @@ class LatenessTest {
         assertTrue(verdicts.filterIsInstance<Verdict.Late>().none { it.episodeId == id(2) })
         assertTrue(verdicts.filterIsInstance<Verdict.SearchNeeded>().none { it.episodeId == id(2) })
         // 不下载的作品一样不显示
-        assertNull(judgedLate(SubscriptionSettings(lateWait = LateWaits(bt = 72)), download = DownloadSwitch()).view2().shownTrouble)
+        assertNull(judgedLate(SubscriptionSettings(lateWait = LateWaits(btHours = 72)), download = DownloadSwitch()).view2().shownTrouble)
         // 已经照另找到的建了的那一份照旧下完
-        val built = judgedLate(SubscriptionSettings(lateWait = LateWaits(bt = 72)), copies = listOf(copy("c2", mediaId = "x2"))).view2()
+        val built = judgedLate(SubscriptionSettings(lateWait = LateWaits(btHours = 72)), copies = listOf(copy("c2", mediaId = "x2"))).view2()
         assertEquals("x2", built.wantedMediaId)
         // 到了新的预计更新时刻: 照旧显示、接着办
         val due = airOf(2) + 3 * day
@@ -411,7 +411,7 @@ class LatenessTest {
     @Test
     fun `A105 J4_8 a late episode still past the longer wait keeps its notice and search`() {
         // 改成 25 小时: 预计更新时刻 = 播出 + 25 小时, 此刻 (播出 + 1 天 1 小时) 刚好到了
-        val view = judgedLate(SubscriptionSettings(lateWait = LateWaits(bt = 25))).view2()
+        val view = judgedLate(SubscriptionSettings(lateWait = LateWaits(btHours = 25))).view2()
         assertEquals(TroubleKind.LATE, view.shownTrouble?.kind)
         assertEquals("x2", view.wantedMediaId)
         assertEquals(airOf(2) + day, view.search?.sinceMillis)

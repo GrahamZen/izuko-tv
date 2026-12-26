@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.platform.DevSwitches
+import me.him188.ani.app.platform.basicSubscriptionsOnly
 import me.him188.ani.app.platform.SystemNotifier
 import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
@@ -61,7 +62,7 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 基础订阅挂在根上的那一份 (没有电视那套订阅界面的地方; 电视、安卓平板、电脑版什么都不做). 只有基础订阅的设备上 (手机与 iPad, 见 [touchBasicSubscriptionsOnly]):
+ * 基础订阅挂在根上的那一份 (没有电视那套订阅界面的地方; 电视、安卓平板、电脑版什么都不做). 只有基础订阅的设备上 (手机与 iPad, 见 [basicSubscriptionsOnly]):
  * - 起来时这台设备的数据照高级订阅的切回基础 ([TouchSubscriptions.ensureBasic]);
  * - 应用回到前台、订着的或看过的集变了、动态刷新完时跟系统对一遍提醒 (见 [TouchSubscriptions.reconcile]), 回到前台时重读通知权限、
  *   对一次系列有没有新作 ([TouchSubscriptions.checkSeries]);
@@ -74,7 +75,7 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun TouchSubscriptionReminderHost(navigator: AniNavigator) {
     if (!touchBasicSubscriptionsAvailable || LocalTvSubscribeFlow.current != null || !LocalTvTouchInputEnabled.current) return
-    if (remember { touchBasicSubscriptionsOnly }) TouchSubscriptionReminders(navigator)
+    if (remember { basicSubscriptionsOnly }) TouchSubscriptionReminders(navigator)
     TouchSubscriptionTvCancelDialog()
     val ask by TouchSubscriptions.permissionAsk.collectAsState()
     val scope = rememberCoroutineScope()

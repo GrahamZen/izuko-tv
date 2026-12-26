@@ -15,6 +15,7 @@ import me.him188.ani.app.domain.subscription.SubscriptionCommands
 import me.him188.ani.app.domain.subscription.SubscriptionReads
 import me.him188.ani.app.domain.subscription.SubscriptionSettings
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.platform.basicSubscriptionsOnly
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_subscribe_style
 import me.him188.ani.app.ui.lang.settings_subscribe_style_aired
@@ -31,10 +32,15 @@ import me.him188.ani.app.ui.lang.settings_subscribe_style_tracked_description
  */
 internal enum class SubscribeStyle { AIRED, TRACKED }
 
-/** 订阅方式 (整机一份, 照 [SubscriptionSettings.advancedOn]): 跟着订阅设置的流读. */
+/** 订阅方式 (整机一份, 照 [SubscriptionSettings.advanced]): 跟着订阅设置的流读. */
 internal val subscribeStyleKey = TvSettingKey.Live<SubscribeStyle>("subscribeStyle") {
-    GlobalKoin.getOrNull<SubscriptionReads>()?.settingsFlow?.map { if (it.advancedOn) SubscribeStyle.TRACKED else SubscribeStyle.AIRED }
+    GlobalKoin.getOrNull<SubscriptionReads>()?.settingsFlow?.map { if (it.advanced) SubscribeStyle.TRACKED else SubscribeStyle.AIRED }
         ?: emptyFlow()
+}
+
+/** 这台设备只有「播出提醒」, 不列「订阅方式」 (产品设计 4a B0.1). 安卓手机切到电视模式时用电视那套订阅, 照列 */
+internal val onlyAiredKey = TvSettingKey.Platform("onlyAired") { deps ->
+    basicSubscriptionsOnly && deps.platform.interfaceMode?.isTvMode(deps.context) != true
 }
 
 /** 是「跟踪版本」: 只属于高级订阅的设置项只在这时列出 (产品设计 4a B0.8) */
@@ -47,7 +53,7 @@ internal fun subscriptionsAdvanced(values: TvSettingsValues): Boolean = values[s
 internal fun TvSettingsItemsBuilder.subscribeStyleItem() {
     val key = subscribeStyleKey
     choiceOf(
-        listOf(key), Lang.settings_subscribe_style, Lang.settings_subscribe_style_description,
+        listOf(key, onlyAiredKey), Lang.settings_subscribe_style, Lang.settings_subscribe_style_description,
         options = { SubscribeStyle.entries },
         label = { style ->
             tvText(
@@ -67,7 +73,7 @@ internal fun TvSettingsItemsBuilder.subscribeStyleItem() {
         },
         read = { values -> values[key] },
         write = { style -> listOf(TvSettingsEdit.Run { env -> switchSubscribeStyle(env, style) }) },
-        visible = { values -> values.has(key) },
+        visible = { values -> values.has(key) && values[onlyAiredKey] != true },
     )
 }
 

@@ -343,13 +343,13 @@ internal object TouchSubscriptions {
     }
 
     /**
-     * 手机与 iPad 只有基础订阅: 这台设备的数据照高级订阅时 (从电视迁来、看过引导的) 切回基础. 切的时候开着自动下载的那几部照 O4 关掉下载
+     * 手机与 iPad 只有基础订阅: 这台设备的数据照高级订阅时 (从电视迁来的) 切回基础. 切的时候开着自动下载的那几部照 O4 关掉下载
      * (这里本来也不下载). 宿主起来时调一次.
      */
     suspend fun ensureBasic() {
         val reads = GlobalKoin.getOrNull<SubscriptionReads>() ?: return
         val commands = GlobalKoin.getOrNull<SubscriptionCommands>() ?: return
-        if (!reads.settings().advancedOn) return
+        if (!reads.settings().advanced) return
         val changed = commands.setAdvanced(false)
         logger.info { "Basic subscription: this device was on advanced subscription, switched to basic (changed=$changed)" }
     }

@@ -1594,6 +1594,7 @@ private fun TvSearchResultsPane(
     val collectionMenuFor: (Int) -> @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit = remember {
         { subjectId ->
             { expanded, onDismiss ->
+                val title = currentItems.itemSnapshotList.items.firstOrNull { it.subjectId == subjectId }?.title.orEmpty()
                 val type = collectionTypeCache[subjectId] ?: UnifiedCollectionType.NOT_COLLECTED
                 val rewatch = rewatches.of(subjectId)
                 val hereFlow = LocalTvSubscribeFlow.current
@@ -1603,7 +1604,7 @@ private fun TvSearchResultsPane(
                     onDismissRequest = onDismiss,
                     onClick = { action ->
                         scope.launch {
-                            runCatching { hereFlow.changeCollectionHere(subjectId, "", toaster) { setCollectionTypeUseCase(subjectId, action.type) } }
+                            runCatching { hereFlow.changeCollectionHere(subjectId, title, toaster) { setCollectionTypeUseCase(subjectId, action.type) } }
                                 .onSuccess { collectionTypeCache[subjectId] = action.type }
                                 .onFailure { toaster.showLoadError(LoadError.fromException(it)) }
                         }
@@ -1613,7 +1614,7 @@ private fun TvSearchResultsPane(
                     // 摆在长按的那张卡旁边 (右边放得下放右边, 否则左边), 不压住封面
                     positionProvider = rememberTvBesideAnchorPositionProvider(),
                     trailingItems = { TvRewatchMenuItem(rewatch, type, onDismiss) },
-                    leadingItems = { TvSubscribeMenuItem(subjectId, title = null, onDismiss) },
+                    leadingItems = { TvSubscribeMenuItem(subjectId, title, onDismiss) },
                 )
             }
         }

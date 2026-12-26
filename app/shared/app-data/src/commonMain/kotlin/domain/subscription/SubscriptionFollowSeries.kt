@@ -41,7 +41,7 @@ class SubscriptionFollowSeries internal constructor(
     /** 此刻订阅是不是连同系列一起跟: 照 [mode] 与这台设备此刻的「订阅方式」 */
     suspend fun follows(): Boolean = when (mode) {
         FollowSeriesMode.Never -> false
-        FollowSeriesMode.WhenBasic -> !store.state().device.settings.advancedOn
+        FollowSeriesMode.WhenBasic -> !store.state().device.settings.advanced
         FollowSeriesMode.Always -> true
     }
 

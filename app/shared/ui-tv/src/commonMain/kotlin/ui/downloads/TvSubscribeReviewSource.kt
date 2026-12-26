@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
@@ -37,14 +38,9 @@ import me.him188.ani.utils.logging.warn
  * 弹窗与它的测试只认这个接口; 订阅那边的数据怎么存由实现 ([TvSubscribeModelReviewSource]) 接.
  */
 
-/**
- * 「已查到版本」里的一部 (有了用的那一路、还没看过, 产品设计 R7): [versions] 是它此刻的版本 (弹窗里读好的那一部照它原地换上; 订阅里读不到它为 null)
- */
+/** 「已查到版本」里的一部 (有了用的那一路、还没看过, 产品设计 R7) */
 @Immutable
-internal data class TvSubscribeReviewWork(
-    val subjectId: Int,
-    val versions: TvSubscribeReviewVersions? = null,
-)
+internal data class TvSubscribeReviewWork(val subjectId: Int)
 
 /**
  * 一部此刻的版本 (订阅的版本行, 整机一份): 哪一种 [mode]、自动挑的 [auto]、指定的 [pinned]、自动的定不下时 [miss]
@@ -88,6 +84,11 @@ internal interface TvSubscribeReviewSource {
     /** 「已查到版本」里的各部, 照订上的先后; 还没读出来为 null. 存了的、别处看过的、取消了订阅的跟着去掉 */
     val works: Flow<List<TvSubscribeReviewWork>?>
 
+    /**
+     * 订阅着的各部此刻的版本, 弹窗里读好的照它原地换上. 单独观察: 存过的那部已经离开 [works], 而存成自动的要等引擎重挑完才写上新的那一路
+     */
+    val versions: Flow<Map<Int, TvSubscribeReviewVersions>> get() = emptyFlow()
+
     /** J1.7 有正片已下载的作品 → 本机下好了几集 ([LocalRoute.downloadedEpisodes])。单独观察，已保存而离开通知的作品在本次查看中仍会显示。 */
     val downloaded: Flow<Map<Int, Int>> get() = emptyFlow()
 
@@ -130,11 +131,12 @@ internal class TvSubscribeModelReviewSource(private val model: TvSubscribeModel)
         snapshot ?: return@map null
         snapshot.news.entries
             .sortedWith(compareBy({ it.value }, { it.key }))
-            .map { (subjectId, _) ->
-                val versions = snapshot.of(subjectId)?.subscription?.version?.let(::tvSubscribeReviewVersionsOf)
-                TvSubscribeReviewWork(subjectId, versions)
-            }
+            .map { (subjectId, _) -> TvSubscribeReviewWork(subjectId) }
     }.distinctUntilChanged()
+
+    override val versions: Flow<Map<Int, TvSubscribeReviewVersions>> = model.snapshot.filterNotNull()
+        .map { snapshot -> snapshot.subscriptions.mapValues { (_, subscription) -> tvSubscribeReviewVersionsOf(subscription.version) } }
+        .distinctUntilChanged()
 
     override suspend fun detailsOf(subjectId: Int): TvSubscribeReviewDetails {
         val facts = model.subscribeFacts(subjectId)

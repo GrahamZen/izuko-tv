@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.hours
  *   只管订阅那一回建的 BT: 拿不到种子信息 (30 分钟)、网盘与在线 (30 分钟)、手动下载与播放时缓存的 BT (2 小时) 不照它. 见 [btStalledAfter]
  * @property lateWait 「断更等待时间」(T10、S2): 从哪一刻算起, 再等多久 (BT、网盘、在线各一档; 见 [LateWaits])
  * @property lateAction 「当前版本断更时」(J5.1): 自动下载的作品为断更的那一集换其他版本 (出厂), 还是只通知 (见 [LateAction])
- * @property advanced 高级订阅 (产品设计 4a; 设置「订阅方式」里叫「跟踪版本」, 基础订阅叫「播出提醒」): true 开、false 关 (基础订阅); null = 没切过, 照看没看过引导 (见 [advancedOn])
+ * @property advanced 高级订阅 (产品设计 4a; 设置「订阅方式」里叫「跟踪版本」, 基础订阅叫「播出提醒」): true 开、false 关 (基础订阅, 出厂)
  */
 @Serializable
 data class SubscriptionSettings(
@@ -54,19 +54,14 @@ data class SubscriptionSettings(
     val btStallHours: Int? = DEFAULT_BT_STALL_HOURS,
     val lateWait: LateWaits = LateWaits(),
     val lateAction: LateAction = LateAction.REPLACE,
-    val advanced: Boolean? = null,
+    val advanced: Boolean = false,
 ) {
-    /**
-     * 此刻是不是高级订阅 (产品设计 4a): 切过的照你选的; 没切过的, 这台设备上看过引导第 1 页或走完过引导的算高级 (升级上来已经在用这一套), 别的 (新装) 是基础订阅
-     */
-    val advancedOn: Boolean get() = advanced ?: (onboarded || introduced)
-
     /**
      * 照这一档实际办的设置 (B0.9): 高级订阅就是存着的; 基础订阅两类作品都不下载、不下载作品的新集通知照「播出后」. 存着的值不改, 切回高级订阅照旧.
      * 订上时的下载开关、导入、协调器 (选不选版本、通知怎么判) 都照它
      */
     fun applied(): SubscriptionSettings =
-        if (advancedOn) this else copy(defaults = SubscribeDefaults(), noDownloadNotice = NoDownloadNotice.AIRED)
+        if (advanced) this else copy(defaults = SubscribeDefaults(), noDownloadNotice = NoDownloadNotice.AIRED)
 
     /** 订阅下的 BT 多久没进度算下不成; null = 不限. 存的不是 [SUBSCRIPTION_BT_STALL_HOURS] 里的一档时照出厂的 */
     val btStalledAfter: Duration?
@@ -137,51 +132,34 @@ enum class LateWaitFrom {
 }
 
 /**
- * 「断更等待时间」(T10、S2): 从 [startsFrom] 算起, 再等 BT [bt]、网盘 [drive]、在线 [web] 各一档 ([SUBSCRIPTION_LATE_WAIT_HOURS] 里的小时数).
+ * 「断更等待时间」(T10、S2): 从 [from] 算起, 再等 BT [btHours]、网盘 [driveHours]、在线 [webHours] 各一档 ([SUBSCRIPTION_LATE_WAIT_HOURS] 里的小时数).
  * 出厂从平时更新的时刻算起, BT 1 天、网盘 1 天、在线 6 小时.
- *
- * 1.1.0-alpha03 与以前没有 [from], 都从播出算起, 时长可以是 null (「按以往的更新速度」, 等于平时更新的时刻再加 [PAST_PACE_HOURS]);
- * 那时存的读出来怎么算见 [startsFrom] 与 [of].
  */
 @Serializable
 data class LateWaits(
-    val bt: Int? = DEFAULT_BT,
-    val drive: Int? = DEFAULT_DRIVE,
-    val web: Int? = DEFAULT_WEB,
-    val from: LateWaitFrom? = null,
+    val btHours: Int = DEFAULT_BT,
+    val driveHours: Int = DEFAULT_DRIVE,
+    val webHours: Int = DEFAULT_WEB,
+    val from: LateWaitFrom = LateWaitFrom.USUAL,
 ) {
-    /** 从哪一刻算起; 没选过的照出厂的, 只有时长改过、又没选「按以往的更新速度」的 (那时的时长都从播出算) 照播出 */
-    val startsFrom: LateWaitFrom
-        get() = from ?: if (bt == null || drive == null || web == null || SourceCategory.entries.all { of(it) == defaultOf(it) }) LateWaitFrom.USUAL else LateWaitFrom.AIRED
-
     /** [category] 那一类等几小时; 存的不是 [SUBSCRIPTION_LATE_WAIT_HOURS] 里的一档时照出厂的 */
     fun of(category: SourceCategory): Int {
         val hours = when (category) {
-            SourceCategory.BT -> bt
-            SourceCategory.DRIVE -> drive
-            SourceCategory.WEB -> web
-        } ?: PAST_PACE_HOURS
+            SourceCategory.BT -> btHours
+            SourceCategory.DRIVE -> driveHours
+            SourceCategory.WEB -> webHours
+        }
         return if (hours in SUBSCRIPTION_LATE_WAIT_HOURS) hours else defaultOf(category)
     }
 
     /** [category] 那一类改成等 [hours] 小时, 别的类与从哪一刻算起不动 */
-    fun with(category: SourceCategory, hours: Int): LateWaits {
-        if (of(category) == hours) return this
-        val pinned = copy(from = startsFrom)
-        return when (category) {
-            SourceCategory.BT -> pinned.copy(bt = hours)
-            SourceCategory.DRIVE -> pinned.copy(drive = hours)
-            SourceCategory.WEB -> pinned.copy(web = hours)
-        }
+    fun with(category: SourceCategory, hours: Int): LateWaits = when (category) {
+        SourceCategory.BT -> copy(btHours = hours)
+        SourceCategory.DRIVE -> copy(driveHours = hours)
+        SourceCategory.WEB -> copy(webHours = hours)
     }
 
-    /** 改成从 [from] 算起, 各类等多久不动 */
-    fun startingFrom(from: LateWaitFrom): LateWaits = if (startsFrom == from) this else copy(from = from)
-
     companion object {
-        /** 存着的时长是 null (「按以往的更新速度」) 时等几小时 */
-        private const val PAST_PACE_HOURS = 6
-
         const val DEFAULT_BT = 24
         const val DEFAULT_DRIVE = 24
         const val DEFAULT_WEB = 6

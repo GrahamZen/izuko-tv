@@ -358,7 +358,7 @@ private fun TvCollectionPageContent(
                                 wall.awaitRemoval(info.subjectId)
                             }
                             scope.launch {
-                                runCatching { hereFlow.changeCollectionHere(info.subjectId, "", toaster) { setCollectionTypeUseCase(info.subjectId, action.type) } }
+                                runCatching { hereFlow.changeCollectionHere(info.subjectId, info.subjectInfo.displayName, toaster) { setCollectionTypeUseCase(info.subjectId, action.type) } }
                                     .onFailure {
                                         // 改失败, 条目不会离开列表: 焦点送回原卡
                                         wall.removalFailed(info.subjectId)

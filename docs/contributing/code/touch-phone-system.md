@@ -303,7 +303,7 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 | 取消订阅 | 动态的 ⋯、「全部订阅」左滑与 ⋯ 经 `rememberTouchUnsubscribe`, 多选经 `TvSubscribeFlow.unsubscribeAll`: 照「操作前确认 · 取消订阅」出电视那套确认 (`TvUnsubscribeConfirmDialog`), 几部只确认一次; 确认里不问新作通知 (系列一部不剩时自己关) |
 | 提醒 | 通知中心发 (`TvSystemNotices`); 手机那种定时通知不排 |
 
-分屏拉到很窄时界面照手机排, 「订阅方式」与提醒照旧是平板的: `TouchSubscriptionReminderHost` 里切回基础订阅、排定时通知那几样只在只有基础订阅的设备上做 (`touchBasicSubscriptionsOnly`)。
+分屏拉到很窄时界面照手机排, 「订阅方式」与提醒照旧是平板的: `TouchSubscriptionReminderHost` 里切回基础订阅、排定时通知那几样只在只有基础订阅的设备上做 (`basicSubscriptionsOnly`), 这些设备的设置里也不列「订阅方式」。
 
 追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
 这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。
