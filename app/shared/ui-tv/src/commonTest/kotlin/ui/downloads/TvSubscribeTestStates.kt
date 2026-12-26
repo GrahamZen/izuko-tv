@@ -286,6 +286,7 @@ internal val testHeroTexts = TvSubscribeHeroTexts(
     lookLimit = "limit until %1\$s", lookBlocked = "blocked until %1\$s", lookLimitNote = "limit note %1\$s", lookBlockedNote = "blocked note %1\$s",
     hintPlay = "OK play",
     kinds = mapOf(SourceCategory.BT to "BT", SourceCategory.DRIVE to "Drive", SourceCategory.WEB to "Web"),
+    listSeparator = "、",
     failNoInfo = "no info", failStalledHours = TvCountText("stalled %1\$d hour", "stalled %1\$d hours"), failStalled = "stalled", failFailed = "failed", failReleaseGone = "release gone", failNoFile = "no file", failNotOnVersion = "not on version",
     failRejected = mapOf(DownloadRejection.REGION_DENIED to "region denied", DownloadRejection.NOT_FOUND to "link gone"),
     lateReason = "late",

@@ -24,6 +24,7 @@ import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.rememberTvImageZoomState
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.person_details_casts
 import me.him188.ani.app.ui.lang.person_details_character_subjects
 import me.him188.ani.app.ui.lang.person_details_works
@@ -184,11 +185,12 @@ internal fun PersonWorksGalleryDialog(
     onDismissRequest: () -> Unit,
 ) {
     val nsfw = rememberNsfwPolicy()
+    val separator = stringResource(Lang.list_separator)
     val snapshot = works.itemSnapshotList
-    val items = remember(snapshot, nsfw) {
+    val items = remember(snapshot, nsfw, separator) {
         snapshot.map { work ->
             work?.let {
-                val positions = it.positions.mapNotNull { p -> p.nameCn }.distinct().joinToString("、")
+                val positions = it.positions.mapNotNull { p -> p.nameCn }.distinct().joinToString(separator)
                 PosterRowItem(
                     it.subject.imageLarge,
                     it.subject.displayName,

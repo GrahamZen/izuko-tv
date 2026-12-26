@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.tv.TouchSwitch
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_media_source_delete_confirm
 import me.him188.ani.app.ui.lang.settings_media_source_edit
 import me.him188.ani.app.ui.lang.settings_media_source_test_connection
@@ -49,7 +50,6 @@ import me.him188.ani.app.ui.lang.source_manage_copy_hint
 import me.him188.ani.app.ui.lang.source_manage_deep_test_hint
 import me.him188.ani.app.ui.lang.source_manage_enable_source
 import me.him188.ani.app.ui.lang.source_manage_export
-import me.him188.ani.app.ui.lang.touch_phone_filter_separator
 import me.him188.ani.app.ui.settings.framework.ConnectionTester
 import me.him188.ani.app.ui.settings.tabs.media.source.MediaSourceIconTile
 import me.him188.ani.app.ui.settings.tabs.media.source.SourceProfileLine
@@ -104,7 +104,7 @@ internal fun SourceActionsPanel(
         },
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-            val separator = stringResource(Lang.touch_phone_filter_separator)
+            val separator = stringResource(Lang.list_separator)
             val notes = listOfNotNull(
                 source.info.description?.ifBlank { null },
                 channelTiers.takeIf { it.isNotEmpty() }?.let { tiers ->

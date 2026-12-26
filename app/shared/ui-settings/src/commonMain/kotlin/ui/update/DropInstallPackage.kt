@@ -64,6 +64,7 @@ import me.him188.ani.app.ui.foundation.WindowDropHandler
 import me.him188.ani.app.ui.foundation.WindowDropPreview
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_debug_install_package_cancel
 import me.him188.ani.app.ui.lang.settings_debug_install_package_confirm
 import me.him188.ani.app.ui.lang.settings_debug_install_package_confirm_message
@@ -229,7 +230,7 @@ class InstallPackageDropHandler(
     @Composable
     override fun supportedHint(): String = stringResource(
         Lang.settings_debug_install_package_drop_supported_hint,
-        state.supportedExtensions.joinToString("、"),
+        state.supportedExtensions.joinToString(stringResource(Lang.list_separator)),
     )
 }
 

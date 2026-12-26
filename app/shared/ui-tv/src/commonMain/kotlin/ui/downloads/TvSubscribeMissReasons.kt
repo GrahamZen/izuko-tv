@@ -17,6 +17,7 @@ import me.him188.ani.app.domain.subscription.VersionMiss
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.Res
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_subscribe_miss_excluded
 import me.him188.ani.app.ui.lang.tv_subscribe_miss_excluded_group
 import me.him188.ani.app.ui.lang.tv_subscribe_miss_excluded_no_subtitle
@@ -54,6 +55,7 @@ internal data class TvSubscribeMissTexts(
     val mismatch: Map<VersionMismatch, String> = emptyMap(),
     val resolutionFound: String = "%1\$s",
     val exclusion: Map<MissExclusion, String> = emptyMap(),
+    val listSeparator: String = "、",
 )
 
 private val MISMATCH_TEXTS = mapOf(
@@ -85,6 +87,7 @@ internal fun rememberTvSubscribeMissTexts(): TvSubscribeMissTexts = TvSubscribeM
     mismatch = MISMATCH_TEXTS.mapValues { (_, resource) -> stringResource(resource) },
     resolutionFound = stringResource(Lang.tv_subscribe_miss_mismatch_resolution_found, S1),
     exclusion = EXCLUSION_TEXTS.mapValues { (_, resource) -> stringResource(resource) },
+    listSeparator = stringResource(Lang.list_separator),
 )
 
 /** 主线程外读的 [TvSubscribeMissTexts] (通知右栏) */
@@ -99,6 +102,7 @@ internal suspend fun tvSubscribeMissTextsOffMain(): TvSubscribeMissTexts {
         mismatch = MISMATCH_TEXTS.mapValues { (_, resource) -> s(resource) },
         resolutionFound = s(Lang.tv_subscribe_miss_mismatch_resolution_found, S1),
         exclusion = EXCLUSION_TEXTS.mapValues { (_, resource) -> s(resource) },
+        listSeparator = s(Lang.list_separator),
     )
 }
 
@@ -124,7 +128,7 @@ internal fun tvSubscribeMissLine(texts: TvSubscribeMissTexts, miss: VersionMiss)
     val line = when {
         miss.others > 0 -> withReason(tvFill(texts.others.of(miss.others), miss.others), mismatchText(texts, miss))
         miss.excluded > 0 -> {
-            val reason = MissExclusion.entries.filter { it in miss.excludedBy }.mapNotNull { texts.exclusion[it] }.take(MAX_REASONS).joinToString("、")
+            val reason = MissExclusion.entries.filter { it in miss.excludedBy }.mapNotNull { texts.exclusion[it] }.take(MAX_REASONS).joinToString(texts.listSeparator)
             withReason(tvFill(texts.excluded, miss.excluded), reason)
         }
 
@@ -139,10 +143,10 @@ private fun mismatchText(texts: TvSubscribeMissTexts, miss: VersionMiss): String
     return order.filter { it in miss.mismatches }.take(MAX_REASONS).mapNotNull { mismatch ->
         if (mismatch == VersionMismatch.RESOLUTION) {
             val resolutions = miss.found.filter { RESOLUTION_LIKE.matches(it) }
-            if (resolutions.isNotEmpty()) return@mapNotNull tvFill(texts.resolutionFound, resolutions.joinToString("、"))
+            if (resolutions.isNotEmpty()) return@mapNotNull tvFill(texts.resolutionFound, resolutions.joinToString(texts.listSeparator))
         }
         texts.mismatch[mismatch]
-    }.joinToString("、")
+    }.joinToString(texts.listSeparator)
 }
 
 /** 像分辨率的写法: 1080P、720p、4K */

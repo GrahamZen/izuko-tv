@@ -44,7 +44,6 @@ import me.him188.ani.app.data.repository.subject.SetSubjectCollectionTypeOrDelet
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.domain.usecase.GlobalKoin
-import me.him188.ani.app.tools.WeekFormatter
 import me.him188.ani.app.ui.foundation.consumeHeldConfirmKey
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_HERO_BACKDROP_GEOMETRY
@@ -215,7 +214,7 @@ internal fun TvSubscribeWall(
     val baseCards = remember(shownCards, texts, warnColor) {
         val timeZone = TimeZone.currentSystemDefault()
         shownCards.map { card ->
-            val (line, warn) = tvSubscribeCardLineText(card.line, texts, timeZone) { WeekFormatter.System.format(it) }
+            val (line, warn) = tvSubscribeCardLineText(card.line, texts, timeZone) { texts.week.format(it) }
             TvNativeCard(
                 imageUrl = card.imageUrl,
                 title = card.newWorks?.let { tvFill(texts.newWorksTitle, card.title) } ?: card.title,
@@ -235,7 +234,7 @@ internal fun TvSubscribeWall(
             val line = card?.line as? TvSubscribeCardLine.Downloading ?: return@mapIndexed native
             val shown = progress[card.subjectId]?.get(line.episodeId) ?: return@mapIndexed native
             val percent = tvSubscribeDownloadPercent(shown.fraction)
-            native.copy(subtitle = tvSubscribeCardLineText(line, texts, timeZone, percent, paused = shown.paused, awaitingInfo = shown.awaitingInfo) { WeekFormatter.System.format(it) }.first)
+            native.copy(subtitle = tvSubscribeCardLineText(line, texts, timeZone, percent, paused = shown.paused, awaitingInfo = shown.awaitingInfo) { texts.week.format(it) }.first)
         }
     }
 

@@ -1222,6 +1222,7 @@ class TvSourcePanelModelTest {
         fullSearchPaused = "fullSearchPaused",
         resumeSource = "resumeSource",
         pausedHint = "pausedHint",
+        listSeparator = "、",
         manualSource = "manualSource %1\$s",
         manualKeyword = "manualKeyword %1\$s",
         manualSearching = "manualSearching",

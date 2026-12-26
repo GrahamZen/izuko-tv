@@ -632,6 +632,8 @@ data class TvSourceStrings(
     /** 选中被暂停、还没结果的源时右边那一行: 「继续查这个源」与说明「开播后为了不卡画面暂停了…」. */
     val resumeSource: String,
     val pausedHint: String,
+    /** 并列几项之间的分隔 (「、」「, 」). */
+    val listSeparator: String,
     val details: MediaDetailsStrings,
     val timeZone: TimeZone,
     /** 发布日期是这一年的只写月日 ([formatPublishedDate]). */
@@ -1466,7 +1468,7 @@ internal fun webOthersOf(source: WebSource, input: TvSourcePanelInput, strings: 
                 val reason = buildList {
                     if (candidate.metadata.subjectMatchKind != MatchMetadata.SubjectMatchKind.EXACT) add(strings.reasonFuzzyTitle)
                     if (candidate.metadata.episodeMatchKind < MatchMetadata.EpisodeMatchKind.EP) add(strings.reasonEpisodeUnknown)
-                }.joinToString("、")
+                }.joinToString(strings.listSeparator)
                 TvWebOther(media, reason, excluded = false)
             }
         }
@@ -1566,7 +1568,7 @@ internal fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: Li
     cell(strings.labelDate, formatPublishedDate(media.publishedTime, strings.timeZone, strings.currentYear))
     cell(strings.labelEpisodes, media.episodeRange?.let { renderEpisodeRange(it, strings) })
     media.properties.alliance.takeIf { it.isNotBlank() }?.let { add(TvSourceDetailField(strings.alliance, it)) }
-    if (sourceNames.isNotEmpty()) add(TvSourceDetailField(strings.labelSources, sourceNames.joinToString("、")))
+    if (sourceNames.isNotEmpty()) add(TvSourceDetailField(strings.labelSources, sourceNames.joinToString(strings.listSeparator)))
     media.originalUrl.takeIf { it.isNotBlank() }?.let { add(TvSourceDetailField(strings.labelLink, it, maxLines = 1)) }
 }
 
@@ -1574,7 +1576,7 @@ internal fun mediaFields(media: Media, strings: TvSourceStrings, sourceNames: Li
 private const val MISSING_VALUE = "—"
 
 /**
- * 集数给人看: 单集「05」, 连续的「01–12」, 不连续的用「、」连起来; 整季的合集 (标题里只有 BD / 全集 / 剧场版这类字样, 不知道具体哪几集)
+ * 集数给人看: 单集「05」, 连续的「01–12」, 不连续的用 [TvSourceStrings.listSeparator] 连起来; 整季的合集 (标题里只有 BD / 全集 / 剧场版这类字样, 不知道具体哪几集)
  * 写「第 N 季」, 连第几季都不知道写「整季」. EpisodeRange.toString 是调试写法 (「5..5」「S?」), 不直接显示.
  */
 internal fun renderEpisodeRange(range: EpisodeRange, strings: TvSourceStrings): String = when {
@@ -1582,7 +1584,7 @@ internal fun renderEpisodeRange(range: EpisodeRange, strings: TvSourceStrings): 
     range is EpisodeRange.Season -> range.numberOrNull?.let { strings.episodesSeason.tvFormat(it) } ?: strings.episodesWholeSeason
     range.isSingleEpisode() -> range.knownSorts.first().toString()
     range is EpisodeRange.Combined ->
-        listOf(range.first, range.second).map { renderEpisodeRange(it, strings) }.filter { it.isNotEmpty() }.joinToString("、")
+        listOf(range.first, range.second).map { renderEpisodeRange(it, strings) }.filter { it.isNotEmpty() }.joinToString(strings.listSeparator)
 
     else -> range.knownSorts.toList().let { sorts -> "${sorts.first()}–${sorts.last()}" }
 }

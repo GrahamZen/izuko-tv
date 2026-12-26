@@ -89,7 +89,7 @@ enum class BangumiRouteSwitch(val id: String, val route: BangumiRouteKind?, val 
         CUSTOM -> tvText(Lang.settings_network_bangumi_route_custom_description, state.settings.customRoot.orEmpty())
         ECH -> tvText(Lang.settings_network_bangumi_route_ech_description)
         MIRRORS -> {
-            val mirrors = tvText(Lang.settings_network_bangumi_route_mirrors_description, state.mirrors.joinToString("、"))
+            val mirrors = tvText(Lang.settings_network_bangumi_route_mirrors_description, tvListText(state.mirrors.map { tvText(it) }))
             if (state.settings.customRoot != null) mirrors
             else tvText(Lang.tv_settings_paragraphs, mirrors, tvText(Lang.tv_settings_bangumi_custom_hint))
         }

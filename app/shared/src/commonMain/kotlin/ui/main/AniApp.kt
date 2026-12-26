@@ -62,7 +62,7 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.platform.navigation.ProvideOpenLinkFallback
 import me.him188.ani.app.tools.LocalTimeFormatter
-import me.him188.ani.app.tools.TimeFormatter
+import me.him188.ani.app.tools.rememberTimeFormatter
 import me.him188.ani.app.ui.foundation.AbstractViewModel
 import me.him188.ani.app.ui.foundation.AniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
@@ -254,7 +254,7 @@ fun AniApp(
 
     CompositionLocalProvider(
         LocalSketch provides rememberAniSharedSketch(appState.imageLoaderClient),
-        LocalTimeFormatter provides remember { TimeFormatter() },
+        LocalTimeFormatter provides rememberTimeFormatter(),
         LocalThemeSettings provides appState.themeSettings,
         LocalEpisodeProgressSettings provides appState.episodeProgressSettings,
         LocalSubjectAppearanceSettings provides appState.subjectAppearanceSettings,

@@ -153,7 +153,7 @@ internal fun tvSubscribeAttentionHolds(attention: TvSubscribeAttention): Boolean
  * 集号是同一种写法的那几集, 挨着的连号并成一段 (「第 01–24 集」, [tvSubscribeReminderSorts]).
  * 多于三段时不写集号, 写一共几集 (「下载失败 · 12 集」; 这时至少 4 集, 英文照复数写).
  */
-internal fun tvSubscribeAttentionHeading(attention: TvSubscribeAttention): TvAttentionText {
+internal fun tvSubscribeAttentionHeading(attention: TvSubscribeAttention, separator: String): TvAttentionText {
     val waits = tvSubscribeStuckWaits(attention.first)
     val outside = tvSubscribeOutsidePreference(attention.first)
     val same = attention.episodes.filter {
@@ -165,7 +165,7 @@ internal fun tvSubscribeAttentionHeading(attention: TvSubscribeAttention): TvAtt
         outside -> Lang.tv_subscribe_remind_outside_preference to Lang.tv_subscribe_remind_outside_preference_count
         else -> Lang.tv_subscribe_remind_download_failed to Lang.tv_subscribe_remind_download_failed_count
     }
-    val sorts = tvSubscribeReminderSorts(same)
+    val sorts = tvSubscribeReminderSorts(same, separator)
     return if (sorts != null) TvAttentionText(named, listOf(sorts)) else TvAttentionText(counted, listOf(same.size))
 }
 

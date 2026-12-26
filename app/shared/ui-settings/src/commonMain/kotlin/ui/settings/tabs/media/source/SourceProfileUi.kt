@@ -34,6 +34,7 @@ import me.him188.ani.app.domain.mediasource.profile.SuggestReason
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.source_deep_test_error_failed
 import me.him188.ani.app.ui.lang.source_deep_test_error_missing
 import me.him188.ani.app.ui.lang.source_deep_test_error_needs_webview
@@ -66,6 +67,8 @@ import me.him188.ani.app.ui.lang.source_profile_startup
 import me.him188.ani.app.ui.lang.source_profile_suggest
 import me.him188.ani.app.ui.lang.source_profile_title
 import me.him188.ani.app.ui.lang.source_profile_webview
+import me.him188.ani.app.ui.lang.text_with_detail
+import me.him188.ani.app.ui.lang.text_with_note
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -105,8 +108,9 @@ private fun profileText(s: SourceProfileSummary): String {
         if (s.searchFailures > 0) add(stringResource(Lang.source_profile_search_failures, s.searchFailures, s.searches))
     }
     val suggest = s.suggestedTier?.let { tier ->
-        val why = s.reasons.map { reasonText(it) }.joinToString("、")
-        stringResource(Lang.source_profile_suggest, tier) + if (why.isNotEmpty()) "（$why）" else ""
+        val why = s.reasons.map { reasonText(it) }.joinToString(stringResource(Lang.list_separator))
+        val text = stringResource(Lang.source_profile_suggest, tier)
+        if (why.isNotEmpty()) stringResource(Lang.text_with_note, text, why) else text
     }
     val n = s.plays + s.tests + s.failures
     val title = if (n > 0) stringResource(Lang.source_profile_title, n) else stringResource(Lang.source_profile)
@@ -184,7 +188,7 @@ internal fun SourceDeepTestDialog(item: MediaSourcePresentation, onDismissReques
             }
             p.error?.let { error ->
                 Text(
-                    errorText(error) + (p.detail?.let { "：$it" } ?: ""),
+                    errorText(error).let { text -> p.detail?.let { stringResource(Lang.text_with_detail, text, it) } ?: text },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (error == SourceDeepTest.Error.NEEDS_WEBVIEW || error == SourceDeepTest.Error.NOT_WEB) {
                         MaterialTheme.colorScheme.onSurfaceVariant

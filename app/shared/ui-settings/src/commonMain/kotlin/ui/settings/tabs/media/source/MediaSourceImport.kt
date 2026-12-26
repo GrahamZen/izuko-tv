@@ -71,6 +71,7 @@ import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.clause_separator
 import me.him188.ani.app.ui.lang.settings_media_source_cancel
 import me.him188.ani.app.ui.lang.settings_media_source_import
 import me.him188.ani.app.ui.lang.settings_media_source_import_clear
@@ -301,7 +302,7 @@ private suspend fun describeImport(result: MediaSourceImportResult): String = wh
                     is MediaSourceImportFailure.Other -> failure.message
                 }
             }.distinct()
-            getStringOffMain(Lang.settings_media_source_import_failures, head, result.failures.size, reasons.joinToString("；"))
+            getStringOffMain(Lang.settings_media_source_import_failures, head, result.failures.size, reasons.joinToString(getStringOffMain(Lang.clause_separator)))
         }
     }
 }

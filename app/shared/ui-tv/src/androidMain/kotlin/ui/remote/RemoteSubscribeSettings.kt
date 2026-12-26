@@ -275,7 +275,7 @@ internal val SUBSCRIBE_SETTINGS_SCRIPT = """
     box.innerHTML = kindCard(d, 'unfinished') + kindCard(d, 'finished') +
       ruleCard(d, d.rule, '', T('播放'), T('适用于播放和未开启自动下载的订阅。')) +
       ruleCard(d, d.downloadRule, 'download', T('下载'),
-        T('适用于已开启自动下载的订阅。') + ' ' + (d.downloadRule.custom ? T('已单独设置。') : T('默认同「播放」，但 BT、网盘优先。')));
+        T('适用于已开启自动下载的订阅。') + ' ' + (d.downloadRule.custom ? T('已单独设置。') : T('默认与「播放」相同，但 BT、网盘优先。')));
   }
   function subtitleChecks(d, rule, set) {
     return '<div class="sc-sub">' + esc(d.texts.subtitles) + '</div>' +

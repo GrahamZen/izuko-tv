@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.window_drop_unsupported_description
 import me.him188.ani.app.ui.lang.window_drop_unsupported_title
 import me.him188.ani.utils.io.name
@@ -310,7 +311,7 @@ private fun WindowDropOverlay(session: WindowDropSession, handlers: List<WindowD
                 subtitle = session.fileName,
                 description = if (hints.isEmpty()) null else stringResource(
                     Lang.window_drop_unsupported_description,
-                    hints.joinToString("、"),
+                    hints.joinToString(stringResource(Lang.list_separator)),
                 ),
                 tone = WindowDropTone.REJECT,
             )
