@@ -20,8 +20,9 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -43,7 +44,8 @@ class TvPeersTest {
 
     @AfterTest
     fun cleanup() {
-        scope.cancel()
+        // 等后台写文件的停下再删目录: 还开着的文件在 Windows 上删不掉
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         dir.deleteRecursively()
     }
 

@@ -38,6 +38,7 @@ import me.him188.ani.app.platform.SystemNotifier
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.readText
+import me.him188.ani.utils.io.resolveSibling
 import me.him188.ani.utils.io.writeText
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -57,7 +58,8 @@ import me.him188.ani.app.ui.subscription.touch.TouchSubscriptions
  * 发过的记在 [start] 给的文件里, 进程被收掉、在后台重新起来也不重发.
  *
  * 只有有系统通知的平台在启动时 [start]: iOS, 与平板模式的安卓 (见 [attachTabletSystemNotices]; 电视模式不发).
- * 后台刷新 ([BackgroundRefresh]) 里登记了取通知与发通知两件活. 装好后头一次到前台时向系统要权限 ([askOnFirstLaunch]).
+ * 后台刷新 ([BackgroundRefresh]) 里登记了取通知与发通知两件活. 应用自己的新版本另外查、另外发 (见 [TvUpdateSystemNotice]).
+ * 装好后头一次到前台时向系统要权限 ([askOnFirstLaunch]).
  */
 object TvSystemNotices {
     private const val MAX_RECORDS = 300
@@ -139,6 +141,7 @@ object TvSystemNotices {
                 openNotice(payload)
             }
         }
+        TvUpdateSystemNotice.start(notifier, recordFile.resolveSibling("update-notice.txt"), scope)
         scope.launch { askOnFirstLaunch(notifier, beforeFirstAsk) }
     }
 
@@ -147,8 +150,10 @@ object TvSystemNotices {
      * 点开冷启动时列表还没算出来, 等它出来; 这一条已经不在列表里时开在最上面.
      */
     private suspend fun openNotice(key: String) {
+        if (!TvUpdateSystemNotice.awaitListed(key)) return
         val list = TvNotices.shown.filterNotNull().first()
-        val item = list.firstOrNull { it.key == key }
+        // 新版本的键带着启动的时刻, 点开时应用可能重启过: 认那一种 (只有一条)
+        val item = list.firstOrNull { it.key == key } ?: list.firstOrNull { it.kind === TvUpdateNotice && TvUpdateNotice.versionOf(key) != null }
         val index = item?.let { found -> list.filter { it.kind.tab == found.kind.tab }.indexOf(found) } ?: 0
         withContext(Dispatchers.Main) {
             TvNotices.open(focusKey = item?.key, focusIndex = index.coerceAtLeast(0), tab = item?.kind?.tab ?: TvNoticeTab.NOTICES)
@@ -219,7 +224,7 @@ object TvSystemNotices {
 /**
  * 发不发系统通知的种类: 在这里加一行就接上一种. 只放「用户不在应用里时也想马上知道」的事 (见通知设计 7.1):
  * 反馈的回复与处理结果、订阅的新剧集更新了、系列有新作 (用户为这个系列开了新作通知).
- * 要处理的订阅事务 (已查到版本、出了问题、下载被挡着等)、公告、新版本、待处理的收藏只在应用里列.
+ * 要处理的订阅事务 (已查到版本、出了问题、下载被挡着等)、公告、待处理的收藏只在应用里列; 新版本不经通知列表, 见 [TvUpdateSystemNotice].
  */
 internal object TvSystemNoticePolicy {
     val kinds: Set<String> = setOf(FeedbackNotices.KIND, TvSubscribeNewEpisodeNotice.id, TvSubscribeNewWorksNotice.id)

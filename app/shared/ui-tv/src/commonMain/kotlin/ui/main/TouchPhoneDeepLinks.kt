@@ -90,6 +90,16 @@ internal suspend fun claimTouchLink(
 }
 
 /**
+ * 等到能从应用外面跳页 (外面的链接、点开的系统通知): 冷启动时它们比导航栈先到, 先等栈建好 (还没建好时读 [AniNavigator.backStack] 会抛错),
+ * 再等栈里有主页 (不在首次引导、选人页上). [phone]: 手机上再等主页按启动设置选好标签, 不然刚跳过去又被换回启动的那一页.
+ */
+internal suspend fun AniNavigator.awaitTouchMain(phone: Boolean) {
+    val stack = awaitBackStack()
+    snapshotFlow { stack.any { it is NavRoutes.Main } }.first { it }
+    if (phone) snapshotFlow { TouchPhoneTabStacks.initialTabApplied }.first { it }
+}
+
+/**
  * 跳到外面要打开的地方 (见 [TouchPhoneDeepLinks]); 挂在手机与平板外壳的根上。导航栈建好、里面有主页 (不在首次引导、选人页上) 才跳,
  * 没有就等着 (冷启动时链接比导航栈先到)。「继续观看」没有可播放目标时停在首页。
  */
@@ -98,11 +108,7 @@ fun TouchPhoneDeepLinkHost(navigator: AniNavigator) {
     val phone = isTouchPhone()
     LaunchedEffect(navigator, phone) {
         TouchPhoneDeepLinks.pending.filterNotNull().collectLatest { link ->
-            // 冷启动时链接比导航栈先到: 先等栈建好 (还没建好时读 backStack 会抛错), 再等栈里有主页
-            val stack = navigator.awaitBackStack()
-            snapshotFlow { stack.any { it is NavRoutes.Main } }.first { it }
-            // 手机上再等主页按启动设置选好标签, 不然刚换到搜索又被换回启动的那一页
-            if (phone) snapshotFlow { TouchPhoneTabStacks.initialTabApplied }.first { it }
+            navigator.awaitTouchMain(phone)
             val choice = claimTouchLink(TouchPhoneDeepLinks.pending, link, TvUpNextStore.touchPlaybackChoices) ?: return@collectLatest
             when (link) {
                 // 手机切到「搜索」标签的最上面一页 (不回到上次在搜索里看的那几页); 平板 (iPad) 没有那排标签, 同侧边栏的「搜索」推进搜索页, 不动下面开着的页面
