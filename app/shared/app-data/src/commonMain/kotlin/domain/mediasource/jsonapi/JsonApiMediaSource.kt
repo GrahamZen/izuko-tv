@@ -55,6 +55,7 @@ import me.him188.ani.datasources.api.matcher.WebVideo
 import me.him188.ani.datasources.api.paging.SizedSource
 import me.him188.ani.datasources.api.paging.emptySizedSource
 import me.him188.ani.app.domain.media.fetch.mapKeepingBatches
+import me.him188.ani.app.domain.media.fetch.wholeSubjectEpisodeSortsOrNull
 import me.him188.ani.datasources.api.source.BrowseChannel
 import me.him188.ani.datasources.api.source.BrowseEpisode
 import me.him188.ani.datasources.api.source.BrowseSubject
@@ -444,7 +445,10 @@ class JsonApiMediaSource(
 
     private class Probe(val episodeSort: EpisodeSort, val episodeEp: EpisodeSort?, val episodeName: String?)
 
-    /** 自动匹配的筛选条件, 另带条目的正片集数 (多集的番里没写集号的一条不认作第 1 集, 见 [matchingEpisodeSortFor]) */
+    /**
+     * 自动匹配的筛选条件, 另带条目的正片集数 (多集的番里没写集号的一条不认作第 1 集, 见 [matchingEpisodeSortFor])
+     * 与整部查询要留下的全部集号 (见 [wholeSubjectEpisodeSortsOrNull]; 看的是特别篇时为 null, 按名字认).
+     */
     private class JsonApiFilterContext(query: MediaFetchRequest) : MediaListFilterContext(
         subjectNames = query.subjectNames.toSet(),
         episodeSort = query.episodeSort,
@@ -452,6 +456,7 @@ class JsonApiMediaSource(
         episodeName = query.episodeName,
     ) {
         val subjectEpisodeCount = query.mainEpisodeCountOrNull()
+        val wholeSubjectSorts = if (query.episodeSort is EpisodeSort.Normal) query.wholeSubjectEpisodeSortsOrNull() else null
     }
 
     /**
@@ -599,7 +604,8 @@ class JsonApiMediaSource(
     }
 
     /**
-     * 把条目的剧集转换为资源, 并按当前剧集筛选 ([me.him188.ani.app.domain.mediasource.web.SelectorAutoMatchConfig.filterByEpisodeSort]).
+     * 把条目的剧集转换为资源, 并按集号筛选 ([me.him188.ani.app.domain.mediasource.web.SelectorAutoMatchConfig.filterByEpisodeSort]):
+     * 整部查询 ([JsonApiFilterContext.wholeSubjectSorts]) 留下条目的全部集与特别篇, 哪条是当前这一集由选择器判断, 同规则源; 否则只留当前这一集.
      */
     private fun selectMedia(
         subject: JsonApiSubjectInfo,
@@ -607,13 +613,16 @@ class JsonApiMediaSource(
         filterContext: JsonApiFilterContext,
     ): List<DefaultMedia> {
         val parser = LabelFirstRawTitleParser()
+        val filterByEpisodeSort = searchConfig.autoMatch.filterByEpisodeSort
+        val wholeSubject = filterContext.wholeSubjectSorts?.takeIf { filterByEpisodeSort }
         val list = episodes.mapNotNull { episode ->
             val sort = episode.toWebSearchEpisodeInfo()
                 .matchingEpisodeSortFor(filterContext.episodeSort, filterContext.episodeEp, filterContext.subjectEpisodeCount)
                 ?: return@mapNotNull null
+            if (wholeSubject != null && sort is EpisodeSort.Normal && sort !in wholeSubject) return@mapNotNull null
             createMedia(subject, episode, sort, parser)
         }
-        if (!searchConfig.autoMatch.filterByEpisodeSort) return list
+        if (!filterByEpisodeSort || wholeSubject != null) return list
         return with(filterContext) {
             list.filter { MediaListFilters.ContainsAnyEpisodeInfo.applyOn(it.asCandidate()) }
         }
