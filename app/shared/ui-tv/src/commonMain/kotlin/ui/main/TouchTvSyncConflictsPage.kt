@@ -43,6 +43,7 @@ import me.him188.ani.app.domain.tvremote.sync.TvSyncItem
 import me.him188.ani.app.domain.tvremote.sync.TvSyncSide
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.media_selector_manual_remember_selection
 import me.him188.ani.app.ui.lang.settings_media_alliance
 import me.him188.ani.app.ui.lang.settings_media_auto_enable_last
@@ -129,7 +130,8 @@ private val TvSyncConflict.place: Pair<TvSyncItem, String> get() = item to key
 /** 一处: 叫什么, 这台的与对方设备的各一行单选 */
 @Composable
 private fun ConflictCard(conflict: TvSyncConflict, side: TvSyncSide?, onChoose: (TvSyncSide) -> Unit) = Group {
-    val values = remember(conflict) { tvSyncConflictValues(conflict) }
+    val separator = stringResource(Lang.list_separator)
+    val values = remember(conflict, separator) { tvSyncConflictValues(conflict, separator) }
     Column(Modifier.padding(vertical = 8.dp)) {
         Text(tvSyncConflictName(conflict), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
         SideRow(

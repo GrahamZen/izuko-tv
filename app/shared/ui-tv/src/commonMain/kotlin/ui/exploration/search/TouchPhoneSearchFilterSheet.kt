@@ -58,6 +58,7 @@ import me.him188.ani.app.platform.PhoneFilterSheet
 import me.him188.ani.app.platform.PhoneFilterSheetListener
 import me.him188.ani.app.platform.platformPhoneSheets
 import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.main.TouchPanelPages
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
@@ -76,7 +77,6 @@ import me.him188.ani.app.ui.lang.search_tv_filter_sort
 import me.him188.ani.app.ui.lang.search_tv_filter_year
 import me.him188.ani.app.ui.lang.touch_phone_filter_cancel
 import me.him188.ani.app.ui.lang.touch_phone_filter_done
-import me.him188.ani.app.ui.lang.touch_phone_filter_separator
 import me.him188.ani.app.ui.lang.touch_phone_filter_tags
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.main.AccountDivider
@@ -162,7 +162,7 @@ private fun rememberTouchPhoneFilterLabels(kinds: List<CanonicalTagKind?>): Touc
     allSeasons = stringResource(Lang.exploration_search_filter_season_all),
     sortNames = SearchSort.entries.associateWith { tvSearchSortLabel(it) },
     kinds = kinds.map { tvSearchFilterKindLabel(it) },
-    separator = stringResource(Lang.touch_phone_filter_separator),
+    separator = stringResource(Lang.list_separator),
 )
 
 /**

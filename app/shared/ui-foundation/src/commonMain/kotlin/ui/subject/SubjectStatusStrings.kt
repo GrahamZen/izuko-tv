@@ -11,6 +11,8 @@ package me.him188.ani.app.ui.subject
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import me.him188.ani.app.tools.WeekTexts
+import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_airing_completed
 import me.him188.ani.app.ui.lang.subject_airing_on_air
@@ -44,6 +46,7 @@ data class SubjectStatusStrings(
     val completed: String,
     val totalEpisodesCompletedFormat: String,
     val totalEpisodesScheduledFormat: String,
+    val week: WeekTexts = WeekTexts.SimplifiedChinese,
 ) {
     fun continueWatching(episode: String): String = continueWatchingFormat.replacePlaceholder(episode)
     fun startsOn(whenText: String): String = startsOnFormat.replacePlaceholder(whenText)
@@ -70,6 +73,7 @@ fun rememberSubjectStatusStrings(): SubjectStatusStrings = SubjectStatusStrings(
     completed = stringResource(Lang.subject_airing_completed),
     totalEpisodesCompletedFormat = stringResource(Lang.subject_airing_total_episodes_completed),
     totalEpisodesScheduledFormat = stringResource(Lang.subject_airing_total_episodes_scheduled),
+    week = rememberWeekTexts(),
 )
 
 fun renderTotalEpisodeText(

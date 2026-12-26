@@ -101,7 +101,7 @@ internal class TvSyncMediaSourcesPart(
             val state = if (fromSubscription) {
                 SourceState(save.isEnabled)
             } else {
-                SourceState(save.isEnabled, config.arguments, config.serializedArguments)
+                SourceState(save.isEnabled, config.arguments, config.serializedArguments, config.tags)
             }
             put(
                 key,
@@ -167,7 +167,7 @@ internal class TvSyncMediaSourcesPart(
                 existing != null -> instances.updateSave(existing.instanceId) {
                     copy(
                         isEnabled = state.enabled,
-                        config = if (own) config.copy(arguments = state.arguments, serializedArguments = state.serializedArguments) else config,
+                        config = if (own) config.copy(arguments = state.arguments, serializedArguments = state.serializedArguments, tags = state.tags) else config,
                     )
                 }
 
@@ -187,7 +187,7 @@ internal class TvSyncMediaSourcesPart(
                 mediaSourceId = mediaSourceId?.takeIf { id -> instances.flow.first().none { it.mediaSourceId == id } } ?: instanceId,
                 factoryId = FactoryId(factoryId),
                 isEnabled = state.enabled,
-                config = MediaSourceConfig(arguments = state.arguments, serializedArguments = state.serializedArguments),
+                config = MediaSourceConfig(arguments = state.arguments, serializedArguments = state.serializedArguments, tags = state.tags),
             ),
         )
     }
@@ -204,6 +204,8 @@ internal class TvSyncMediaSourcesPart(
         val enabled: Boolean = true,
         val arguments: Map<String, String?> = emptyMap(),
         val serializedArguments: JsonElement? = null,
+        /** 导入时带的标签 (如「含广告」, 去广告照它判断) */
+        val tags: List<String> = emptyList(),
     )
 
     companion object {

@@ -111,6 +111,9 @@ internal class TabletPlayerState(
      */
     var gesturesLocked: Boolean by mutableStateOf(false)
 
+    /** 列出全部键盘快捷键的那个弹窗开着 (见 [TabletShortcutsDialog]). 不存档. */
+    var shortcutsShown: Boolean by mutableStateOf(false)
+
     /** 弹幕面板停在「弹幕设置」那页 (否则「弹幕列表」): 关了再开回到上次那页. 不存档. */
     var danmakuSettingsShown: Boolean by mutableStateOf(false)
 

@@ -69,7 +69,7 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.platform.LocalContext
-import me.him188.ani.app.tools.WeekFormatter
+import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.exploration.TvEpisodeIntroDialog
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneTab
@@ -412,7 +412,8 @@ private fun UpcomingRow(line: TouchSubscriptionLine, obscured: Boolean, onClick:
 internal fun subtitleOf(line: TouchSubscriptionLine): String {
     if (line.finished) return stringResource(Lang.touch_subscribe_finished_count, line.mainCount)
     val next = line.next ?: return stringResource(Lang.touch_subscribe_next_unknown)
-    val time = next.airTime?.dayAndClock(TimeZone.currentSystemDefault()) { WeekFormatter.System.format(it) }
+    val week = rememberWeekTexts()
+    val time = next.airTime?.dayAndClock(TimeZone.currentSystemDefault()) { week.format(it) }
         ?: stringResource(Lang.touch_subscribe_next_unknown)
     return stringResource(Lang.touch_subscribe_next, next.sort, time)
 }

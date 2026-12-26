@@ -72,6 +72,7 @@ import me.him188.ani.app.ui.foundation.getClipEntryText
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.date_and_result
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_add_confirm
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_add_dialog
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_cancel
@@ -429,20 +430,19 @@ internal fun formatLastUpdated(lastUpdated: MediaSourceSubscription.LastUpdated?
     val error = lastUpdated.error
     return when {
         error != null || mediaSourceCount == null -> {
-            "${formatDateTime(lastUpdated.timeMillis)}${stringResource(Lang.settings_media_source_subscription_update_failed)}${
-                formatError(
-                    error,
-                )
-            }"
+            stringResource(
+                Lang.date_and_result,
+                formatDateTime(lastUpdated.timeMillis),
+                stringResource(Lang.settings_media_source_subscription_update_failed) + formatError(error),
+            )
         }
 
         else -> {
-            "${formatDateTime(lastUpdated.timeMillis)}${
-                stringResource(
-                    Lang.settings_media_source_subscription_update_success,
-                    mediaSourceCount,
-                )
-            }"
+            stringResource(
+                Lang.date_and_result,
+                formatDateTime(lastUpdated.timeMillis),
+                stringResource(Lang.settings_media_source_subscription_update_success, mediaSourceCount),
+            )
         }
     }
 }

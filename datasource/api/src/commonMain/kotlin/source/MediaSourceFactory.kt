@@ -103,7 +103,7 @@ data class MediaSourceConfig(
      */
     val idInSubscription: String? = null,
     /**
-     * 订阅作者给数据源打的标签, 订阅更新时随之更新. 不是来自订阅时为空.
+     * 数据源的标签: 订阅作者打的 (订阅更新时随之更新), 或导入时带的. 没有时为空.
      */
     val tags: List<String> = emptyList(),
 ) {

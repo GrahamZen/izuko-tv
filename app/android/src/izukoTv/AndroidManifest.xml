@@ -25,7 +25,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- 开着后台运行的, 开机后把常驻服务起回来 (订阅、Web 控制台), 见 SubscriptionWakeReceiver -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 手机上发起的更新 (网页控制台、应用里「电视」面板的「更新电视」) 在安卓 12 起不弹系统的安装确认 (普通权限, 只对更新自己有用), 见 RemoteAppUpdate -->
+    <!-- 手机上发起的更新 (网页控制台、应用里「电视」面板的「更新电视上的 Izuko」) 在安卓 12 起不弹系统的安装确认 (普通权限, 只对更新自己有用), 见 RemoteAppUpdate -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- 播放中卡住缓冲时日志里记 Wi-Fi 信号与协商速率 (普通权限, 安装时自动授予), 见 RebufferDiagnostics -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -75,6 +75,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+            <!-- 手机、平板的系统分享菜单里列出 Izuko: 分享来的 Bangumi 链接打开对应的页面 (见 SharedLinkIntents). 电视没有分享菜单 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

@@ -24,6 +24,7 @@ import me.him188.ani.android.tv.RemoteKeepAliveService
 import me.him188.ani.android.tv.TvHomeChannels
 import me.him188.ani.android.tv.TvRemoteMediaService
 import me.him188.ani.android.tv.TvStartupLogoPaletteMirror
+import me.him188.ani.android.tv.attachSharedLinkIntents
 import me.him188.ani.android.tv.deleteInstallerLeftovers
 import me.him188.ani.android.tv.installTorrentServiceRevive
 import me.him188.ani.app.domain.mediasource.web.captcha.BackgroundBrowserGate
@@ -107,6 +108,8 @@ internal fun onFormFactorActivityCreated(activity: ComponentActivity) {
     TvRemoteMediaService.follow(activity)
     // 平板模式点开系统通知进来的: 打开通知弹窗停在那一条 (电视模式不发系统通知, 不会有这种 Intent)
     attachSystemNoticeIntents(activity)
+    // 别的应用分享来的 Bangumi 链接
+    attachSharedLinkIntents(activity)
     activity.lifecycleScope.launch(Dispatchers.IO) { deleteInstallerLeftovers(app) }
     activity.lifecycleScope.launch {
         delay(TV_HOME_CHANNELS_DELAY_MILLIS)

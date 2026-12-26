@@ -21,6 +21,7 @@
 		E20000000000000000000004 = {isa = PBXBuildFile; fileRef = E10000000000000000000004; };
 		E20000000000000000000005 = {isa = PBXBuildFile; fileRef = E10000000000000000000005; };
 		7A1D0C5E2F3B4A6C8D9E0F12 /* PhoneToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0C5E2F3B4A6C8D9E0F11 /* PhoneToast.swift */; };
+		7A1D0C5E2F3B4A6C8D9E0FA2 /* ExternalLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0C5E2F3B4A6C8D9E0FA1 /* ExternalLinks.swift */; };
 		7A1D0C5E2F3B4A6C8D9E0F22 /* SubscriptionListPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0C5E2F3B4A6C8D9E0F21 /* SubscriptionListPage.swift */; };
 		7A1D0C5E2F3B4A6C8D9E0F32 /* PhoneCardImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0C5E2F3B4A6C8D9E0F31 /* PhoneCardImage.swift */; };
 /* End PBXBuildFile section */
@@ -48,6 +49,7 @@
 		7555FF7B242A565900829871 /* Animeko.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Animeko.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7555FF82242A565900829871 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7A1D0C5E2F3B4A6C8D9E0F11 /* PhoneToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneToast.swift; sourceTree = "<group>"; };
+		7A1D0C5E2F3B4A6C8D9E0FA1 /* ExternalLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalLinks.swift; sourceTree = "<group>"; };
 		7A1D0C5E2F3B4A6C8D9E0F21 /* SubscriptionListPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionListPage.swift; sourceTree = "<group>"; };
 		7A1D0C5E2F3B4A6C8D9E0F31 /* PhoneCardImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCardImage.swift; sourceTree = "<group>"; };
 		7555FF8C242A565B00829871 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -121,6 +123,7 @@
 				058557BA273AAA24004C7B11 /* Assets.xcassets */,
 				7555FF82242A565900829871 /* ContentView.swift */,
 				7A1D0C5E2F3B4A6C8D9E0F11 /* PhoneToast.swift */,
+				7A1D0C5E2F3B4A6C8D9E0FA1 /* ExternalLinks.swift */,
 				7A1D0C5E2F3B4A6C8D9E0F21 /* SubscriptionListPage.swift */,
 				7A1D0C5E2F3B4A6C8D9E0F31 /* PhoneCardImage.swift */,
 				7555FF8C242A565B00829871 /* Info.plist */,
@@ -281,6 +284,7 @@
 				2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */,
 				7555FF83242A565900829871 /* ContentView.swift in Sources */,
 				7A1D0C5E2F3B4A6C8D9E0F12 /* PhoneToast.swift in Sources */,
+				7A1D0C5E2F3B4A6C8D9E0FA2 /* ExternalLinks.swift in Sources */,
 				7A1D0C5E2F3B4A6C8D9E0F22 /* SubscriptionListPage.swift in Sources */,
 				7A1D0C5E2F3B4A6C8D9E0F32 /* PhoneCardImage.swift in Sources */,
 			);

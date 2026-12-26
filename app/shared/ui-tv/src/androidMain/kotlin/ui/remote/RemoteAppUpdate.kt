@@ -104,7 +104,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * 安装走系统的会话安装 ([PackageInstaller]), 不走电视更新提示那条 (把安装包交给系统安装界面, 结果拿不回来):
  * 会话装完回传结果, 失败带系统给的原因, 网页上显示、日志里也记. 电视上要用遥控器在系统的确认框里点一下 (按钮叫「安装」或「更新」, 看系统).
  * 安卓 12 起应用更新自己可以不弹这个确认框 ([installsSelfWithoutConfirming], 要清单里的 UPDATE_PACKAGES_WITHOUT_USER_ACTION): 手机上发起的更新
- * (网页控制台、应用里「电视」面板的「更新电视」) 这么装, 人不一定在电视跟前; 装上时 Izuko 当场被系统关掉, 所以电视上正在播放时等退出播放再装.
+ * (网页控制台、应用里「电视」面板的「更新电视上的 Izuko」) 这么装, 人不一定在电视跟前; 装上时 Izuko 当场被系统关掉, 所以电视上正在播放时等退出播放再装.
  * 就在这台设备上按的 (电视上「安装测试包」、触屏的反馈弹窗) 与装另一个包照样由系统确认. 系统仍要确认时 (厂商改过) 照常走确认框.
  *
  * 授权页与安装确认界面都只能在 Izuko 在前台时打开: 在后台时系统不报错、只是不打开 (日志 `Abort background activity starts`).
@@ -413,8 +413,8 @@ internal actual object RemoteAppUpdate {
         Phase.PREPARING -> when (val w = s.writing) {
             null -> tr("正在准备安装…")
             else -> when {
-                s.committed -> tr("正在安装。Izuko TV 会关闭并完成更新，之后在电视上重新打开。")
-                w.syncing -> tr("正在同步到存储…")
+                s.committed -> tr("正在安装。Izuko TV 会自动关闭，更新完成后请在电视上重新打开。")
+                w.syncing -> tr("正在保存安装包…")
                 else -> tr("正在写入安装包：{0}", formatTransferProgress(w.written, w.total))
             }
         }
@@ -422,7 +422,7 @@ internal actual object RemoteAppUpdate {
         Phase.CONFIRM -> if (s.pkg != null) {
             tr("请在电视上确认安装 {0}。", s.pkg)
         } else {
-            tr("请在电视上确认安装。确认后 Izuko TV 会关闭并完成更新，之后在电视上重新打开。")
+            tr("请在电视上确认安装。确认后 Izuko TV 会自动关闭，更新完成后请在电视上重新打开。")
         }
 
         Phase.WAITING_FRONT -> tr("回到电视上的 Izuko TV 后会弹出安装确认。")
@@ -509,7 +509,7 @@ internal actual object RemoteAppUpdate {
         val line = request.formFields()["line"].orEmpty()
         if (line.isNotEmpty() && line !in lineHosts) return result(false, tr("这条下载线路用不了了，换一条再试"))
         synchronized(lock) {
-            if (state.phase in BUSY) return result(false, tr("正在安装，等这次完成后再试"))
+            if (state.phase in BUSY) return result(false, tr("正在安装，请在完成后重试"))
             abandonSession(ctx)
             lastResult = null
             retry = null
@@ -609,7 +609,7 @@ internal actual object RemoteAppUpdate {
         val o = offered ?: return result(false, tr("测试包已经不在了，回到「反馈」页再点一次「装到电视」"))
         val ctx = context ?: return result(false, NOT_READY)
         needPermission(ctx, request)?.let { return it }
-        if (!startOffer(ctx, o, onTv = false, confirmOnTv = false)) return result(false, tr("正在安装，等这次完成后再试"))
+        if (!startOffer(ctx, o, onTv = false, confirmOnTv = false)) return result(false, tr("正在安装，请在完成后重试"))
         return result(true, "")
     }
 
@@ -764,7 +764,7 @@ internal actual object RemoteAppUpdate {
         val ctx = context ?: return result(false, NOT_READY)
         needPermission(ctx, request)?.let { return it }
         synchronized(lock) {
-            if (state.phase in BUSY) return result(false, tr("正在安装，等这次完成后再试"))
+            if (state.phase in BUSY) return result(false, tr("正在安装，请在完成后重试"))
             val dir = File(ctx.cacheDir, UPLOAD_DIR)
             dir.deleteRecursively()
             dir.mkdirs()
@@ -849,7 +849,7 @@ internal actual object RemoteAppUpdate {
             }
         }
         synchronized(lock) {
-            if (state.phase in BUSY) return result(false, tr("正在安装，等这次完成后再试"))
+            if (state.phase in BUSY) return result(false, tr("正在安装，请在完成后重试"))
             abandonSession(ctx)
             lastResult = null
             retry = Retry(u.file, verified.versionName, other, AppInstallKind.Upload)
@@ -868,7 +868,7 @@ internal actual object RemoteAppUpdate {
         needPermission(ctx, request)?.let { return it }
         val r = synchronized(lock) {
             val r = retry?.takeIf { it.file.exists() } ?: return result(false, tr("刚才上传的安装包已经不在了，请重新选择文件"))
-            if (state.phase in BUSY) return result(false, tr("正在安装，等这次完成后再试"))
+            if (state.phase in BUSY) return result(false, tr("正在安装，请在完成后重试"))
             abandonSession(ctx)
             lastResult = null
             state = State(Phase.PREPARING, version = r.version, pkg = r.pkg, kind = r.kind, issue = r.issue)

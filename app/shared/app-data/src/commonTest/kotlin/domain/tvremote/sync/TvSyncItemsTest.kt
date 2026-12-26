@@ -37,6 +37,7 @@ import me.him188.ani.app.domain.danmaku.server.DanmakuServerEntry
 import me.him188.ani.app.domain.danmaku.server.DanmakuServerStore
 import me.him188.ani.app.domain.media.continuation.MemorySubjectSourceStore
 import me.him188.ani.app.domain.media.continuation.SubjectSourceTable
+import me.him188.ani.app.domain.mediasource.MediaSourceTags
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceSave
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
 import me.him188.ani.app.domain.profile.UserProfile
@@ -488,6 +489,17 @@ class TvSyncItemsTest {
         tv.instances.remove(onTv.instanceId)
         sync()
         assertTrue(phone.instances.flow.first().none { it.name == "自己的源" })
+    }
+
+    @Test
+    fun `tags of an imported source carry over with it`() = runSyncTest {
+        val imported = ownSource("自己的源", searchUrl = "https://a.example.org")
+        phone.instances.add(imported.copy(config = imported.config.copy(tags = listOf(MediaSourceTags.HLS_ADS))))
+        sync()
+        assertEquals(listOf(MediaSourceTags.HLS_ADS), tv.source("自己的源").config.tags)
+        tv.instances.updateSave(tv.source("自己的源").instanceId) { copy(config = config.copy(tags = emptyList())) }
+        sync()
+        assertEquals(emptyList(), phone.source("自己的源").config.tags)
     }
 
     @Test

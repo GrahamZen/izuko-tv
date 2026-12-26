@@ -19,6 +19,7 @@ import me.him188.ani.app.ui.downloads.TvSubscribeNoticeSources
 import me.him188.ani.app.ui.downloads.tvSubscribeSortsText
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_episode_intro
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_episode_intro_of
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_new_episode
@@ -99,7 +100,7 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
         val sorts = sortsOf(notice).ifEmpty { return null }
         finishedTotalOf(notice)?.let { return getStringOffMain(Lang.tv_notice_subscribe_finished, it) }
         val title = if (airedOf(notice)) Lang.tv_notice_subscribe_new_episode_aired_title else Lang.tv_notice_subscribe_new_episode
-        return getStringOffMain(title, tvSubscribeSortsText(sorts))
+        return getStringOffMain(title, tvSubscribeSortsText(sorts, getStringOffMain(Lang.list_separator)))
     }
 
     override suspend fun summary(notice: Notice): String? = tvSubscribeNoticeName(notice, ARG_TITLE, ARG_SUBJECT)
@@ -132,7 +133,7 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
         }
         return TvNoticeDetail(
             body = listOf(
-                TvNoticeParagraph(getStringOffMain(state, tvSubscribeSortsText(stated))),
+                TvNoticeParagraph(getStringOffMain(state, tvSubscribeSortsText(stated, getStringOffMain(Lang.list_separator)))),
                 TvNoticeParagraph(getStringOffMain(Lang.tv_notice_subscribe_new_episode_clears)),
             ),
             actions = listOf(

@@ -31,6 +31,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeListPanel
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeListPanelContent
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_continue_episode
 import me.him188.ani.app.ui.lang.tv_subscribe_file_owner_cloud_tag
 import me.him188.ani.app.ui.lang.tv_subscribe_file_owner_hint
@@ -353,7 +354,10 @@ internal fun tvFileChainToastOf(result: EpisodeFileChange, submit: TvFileChainSt
 internal suspend fun tvFileChainToastText(toast: TvFileChainToast): String = when (toast) {
     is TvFileChainToast.Done -> {
         var text = getStringOffMain(if (toast.redownload) Lang.tv_subscribe_toast_file_redownload else Lang.tv_subscribe_toast_file_changed, toast.sort)
-        if (toast.handedTo.isNotEmpty()) text = tvJoinedToast(text, getStringOffMain(Lang.tv_subscribe_toast_file_handed_over, tvEpisodeRuns(toast.handedTo)))
+        if (toast.handedTo.isNotEmpty()) {
+            val episodes = tvEpisodeRuns(toast.handedTo, getStringOffMain(Lang.list_separator))
+            text = tvJoinedToast(text, getStringOffMain(Lang.tv_subscribe_toast_file_handed_over, episodes))
+        }
         if (toast.dropped) text = tvJoinedToast(text, getStringOffMain(Lang.tv_subscribe_toast_file_dropped))
         text
     }

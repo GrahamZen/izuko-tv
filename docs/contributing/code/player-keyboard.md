@@ -22,3 +22,27 @@ scope 使用 `InterceptPlatformTextInput` 统计正在运行的输入法会话�
 拥有独立焦点 owner 的弹窗不经过页面 scope。
 
 Android TV 使用自身的遥控器和焦点策略。
+
+## 平板与手机接键盘
+
+触屏的播放页 (`TvEpisodeScreen` 的平板分支) 不用 `PlayerGestureHost`，由 `TabletPlayerKeyboard` 经 `BindPlayerKeys` 把自己的处理器登记给同一个 `PlayerKeyboardScope`；
+画面节点挂 `playerKeyFocusHost`，点空白处、关掉输入框之后焦点回到画面。电视上两样都不挂。
+
+键位同电脑版，定义在 `TabletShortcut`，按键怎么变成操作在 `TabletPlayerShortcuts`：
+
+| 按键 | 操作 |
+| --- | --- |
+| 空格、K | 播放或暂停，暂停时唤出控件 |
+| ← / →、J / L | 快退或快进 5 秒、10 秒，提示同双击两侧 |
+| 按住 → | 按设置里的长按倍速播放，松开恢复 |
+| Shift + → | 快进 N 秒，同底下那一排的按钮 |
+| ↑ / ↓、Shift + ↑ / ↓ | 调节音量 5%、设备的最小一档 |
+| M、D、S、I | 静音、弹幕开关、截图、播放信息 |
+| F，焦点在画面上时的 Enter | 切换全屏 |
+| P / N、Page Up / Page Down | 上一集、下一集 |
+| G | 跳转到指定时间 |
+| `[` / `]` 或 X / C，`\` 或 Z，1 / 2 / 3 | 减速、加速，恢复原速，对应倍速 |
+| ? | 列出全部快捷键，接着键盘时 ⋮ 里也有这一项 |
+| Esc | 逐层退出抽屉、全屏、面板，再离开播放页 (`TabletPlayerBackKeys`) |
+
+iOS 的硬件键盘没有按键连发，所以按住 → 靠计时判断，← 与 J / L 按住不连着跳。锁屏按钮只锁触摸。

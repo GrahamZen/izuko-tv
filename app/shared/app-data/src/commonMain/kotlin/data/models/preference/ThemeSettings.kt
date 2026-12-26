@@ -407,6 +407,10 @@ data class ThemeSettings(
      */
     val systemNotifications: Boolean = false,
     /**
+     * 设置「识别复制的链接」(只有触屏的列): 回到应用时剪贴板里有新复制的 Bangumi 链接就提示打开. null = 没改过, 照平台的默认 (见 `recognizesCopiedLinks`).
+     */
+    val recognizeCopiedLinks: Boolean? = null,
+    /**
      * 装了 TV 包的平板 / 手机: 播放页以外的页面也藏起导航栏 (从屏幕边缘滑一下临时出来). 默认关: 这种形态界面内没有返回按钮,
      * 导航栏是返回的途径. 播放页不看它, 两条栏都藏. 没有触摸屏的设备 (电视) 不列这一项也不读它, 见 `ImmersiveShellSystemBars.kt`.
      */

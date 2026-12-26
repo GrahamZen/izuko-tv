@@ -40,8 +40,8 @@ import me.him188.ani.app.domain.subscription.SubscriptionSettings
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTestHost
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.settings_subscribe_mode_auto
 import me.him188.ani.app.ui.lang.settings_subscribe_style_aired
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_defaults_auto
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_next
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_download
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_route_online
@@ -62,7 +62,7 @@ class TvSubscribeOnboardingFocusTest {
     private val airedLabel = runBlocking { getString(Lang.settings_subscribe_style_aired) }
     private val onlineLabel = runBlocking { getString(Lang.tv_subscribe_guide_route_online) }
     private val downloadLabel = runBlocking { getString(Lang.tv_subscribe_guide_route_download) }
-    private val autoLabel = runBlocking { getString(Lang.settings_subscribe_mode_auto) }
+    private val autoLabel = runBlocking { getString(Lang.tv_subscribe_guide_defaults_auto) }
     private val nextLabel = runBlocking { getString(Lang.tv_subscribe_guide_next) }
 
     @BeforeTest

@@ -8302,7 +8302,7 @@ private val PROFILES_SCRIPT = """
     if (act === 'export') { exportProfile(u, b); return; }
     if (act === 'restore') { pickRestore(u); return; }
     if (act === 'delete') {
-      if (!confirm(T('删除「{0}」？\n\n这个用户的收藏、播放记录、登录和自己的设置都会从这台电视上删掉。缓存的视频是大家共用的，不会删。', u.name))) return;
+      if (!confirm(T('删除「{0}」？\n\n这个用户的收藏、播放记录、登录信息和个人设置会从这台电视上删除。缓存的视频由所有用户共用，会保留。', u.name))) return;
       b.disabled = true;
       post('api/profiles/delete', { id: u.id }).then(function (r) {
         toast(r.message);
@@ -8804,8 +8804,8 @@ private val UPDATE_SCRIPT = """
       ? '<div class="row"><button type="button" class="primary" data-upd="perm"' + (busy ? ' disabled' : '') + '>' + T('在电视上允许安装应用') + '</button></div>' +
         '<p class="hint">' + T('电视还没允许 Izuko TV 安装应用，要先允许一次：在电视上打开的授权页里，把 Izuko TV 的「允许」打开。') + '</p>'
       : '<div class="row"><button type="button" class="ghost" data-upd="pick"' + (busy ? ' disabled' : '') + '>' + T('上传安装包') + '</button></div>';
-    h += '<p class="hint">' + (d.noConfirm ? T('装完 Izuko TV 会关闭，在电视上重新打开即可。')
-      : T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Izuko TV 会关闭，在电视上重新打开即可。')) + '</p></div>';
+    h += '<p class="hint">' + (d.noConfirm ? T('安装时 Izuko TV 会自动关闭，完成后请在电视上重新打开。')
+      : T('安装时电视上会弹出系统的确认框，请用遥控器选择「安装」或「更新」。Izuko TV 会自动关闭，完成后请在电视上重新打开。')) + '</p></div>';
     setHtml(box, h);
   }
   box.addEventListener('click', function (e) {
@@ -8975,7 +8975,7 @@ private val HELP_SCRIPT = """
     T('右滑缓存，左滑删除，滑过一半松手直接执行；长按一行可以多选，一起删除。')
   ]) + sec(T('应用更新'), [
     T('「检查更新」后可以直接下载并安装新版本；也可以「上传安装包」，用手机上下好的安装包更新或装测试版，卡片上会显示传的是哪个包。'),
-    T('安卓 11 及以下的电视安装时会弹出确认框，用遥控器点「安装」或「更新」；装不上时这里会显示原因。')
+    T('安卓 11 及以下的电视安装时会弹出确认框，请用遥控器选择「安装」或「更新」；安装失败时，这里会显示原因。')
   ]) + sec(T('其他'), [
     T('设置分成几组，点一组进去修改；点左上角的返回或用手机的返回键回到上一级。最上面的搜索框可以直接找某一项设置。'),
     T('「这台手机」里的设置只影响这台手机；代理、弹幕屏蔽词改完立即生效；「维护」里可以下载电视的日志。')

@@ -542,7 +542,7 @@ internal val FEEDBACK_SCRIPT = """
       h += chip(T('已记录日志 {0}', mmss(dr.recorded.to - dr.recorded.from)), 'unrec', target) +
         '<select data-lead="' + target + '" aria-label="' + T('日志范围') + '">' + LEADS.filter(function (n) { return n <= (d.limits || {}).maxLead; }).map(function (n) {
           return '<option value="' + n + '"' + (n === dr.lead ? ' selected' : '') + '>' +
-            (n ? T('加上开始记录前 {0} 分钟的日志', n) : T('只包含记录期间的日志')) + '</option>';
+            (n ? T('包含开始记录前 {0} 分钟的日志', n) : T('只包含记录期间的日志')) + '</option>';
         }).join('') + '</select>';
     }
     if (dr.recent) {
@@ -561,7 +561,7 @@ internal val FEEDBACK_SCRIPT = """
   /** 点「刚才的日志」会截多久: 附着过就照选好的长短; 日志里都带着订阅记录 */
   function recentHint(d, dr) {
     var m = dr.recent ? dr.recent.minutes : (d.limits || {}).recentDefault || 10;
-    return m < 60 ? T('问题刚发生过时选它：附上最近 {0} 分钟的日志和订阅记录', m) : T('问题刚发生过时选它：附上最近 {0} 小时的日志和订阅记录', m / 60);
+    return m < 60 ? T('适用于刚发生过的问题：附上最近 {0} 分钟的日志和订阅记录', m) : T('适用于刚发生过的问题：附上最近 {0} 小时的日志和订阅记录', m / 60);
   }
   function composer(d, target) {
     var isNew = target == 0, dr = draftOf(d, target), recHere = !!(d.recording && d.recording.target == target);
@@ -576,7 +576,7 @@ internal val FEEDBACK_SCRIPT = """
       h += '<p class="hint">' + T('新反馈要附上日志，选一种：') + '</p><div class="fb-ways">' +
         '<button type="button" data-act="recent" data-target="0">' + T('刚才的日志') + '<small>' + recentHint(d, dr) + '</small></button>' +
         '<button type="button" data-act="rec-start" data-target="0"' + (d.recording ? ' disabled' : '') + '>' + T('记录日志') +
-        '<small>' + T('问题能重现时选它：在电视上重现一遍问题，附上这段日志和订阅记录') + '</small></button></div>';
+        '<small>' + T('适用于可以重现的问题：在电视上重现问题，附上这段日志和订阅记录') + '</small></button></div>';
     }
     return h + '<div class="fb-bar"><button type="button" class="fb-plus" data-act="plus" data-target="' + target + '" aria-label="' + T('附上') + '">+</button>' +
       '<small>' + T('日志、性能报告、照片') + '</small>' +
@@ -690,7 +690,7 @@ internal val FEEDBACK_SCRIPT = """
       };
       return '<div class="fb-menu-card">' + head(T('附上')) +
         item('recent', T('刚才的日志'), recentHint(d, dr), dr.recent ? T('重新截到现在') : '', !!(d.recording && d.recording.target == t)) +
-        item('rec-start', T('记录日志'), T('开始后在电视上重现一遍问题，再点「结束」，最长 {0} 分钟', Math.round((lim.recordMs || 300000) / 60000)),
+        item('rec-start', T('记录日志'), T('开始后在电视上重现问题，再点「结束」，最长 {0} 分钟', Math.round((lim.recordMs || 300000) / 60000)),
           dr.recorded ? T('重新记录') : '', !!d.recording) +
         item('view-health', T('设备体检报告'), T('「维护 → 性能诊断」里做过的体检'), String(count('health'))) +
         item('view-network', T('网络体检报告'), T('「维护 → 性能诊断」里做过的网络体检，含自动做的'), String(count('network'))) +
@@ -721,7 +721,7 @@ internal val FEEDBACK_SCRIPT = """
     if (!recBase) { bar.hidden = true; clearInterval(recTick); recTick = 0; return; }
     var ms = Math.min(recBase.elapsed + Date.now() - recBase.at, recBase.max);
     barText.innerHTML = esc(T('正在记录日志 {0} / {1}', mmss(ms), mmss(recBase.max))) + '<small>' +
-      esc(recBase.target == 0 ? T('新反馈：在电视上重现一遍问题，然后点「结束」') : T('反馈 #{0} 的补充：重现问题后点「结束」', recBase.target)) + '</small>';
+      esc(recBase.target == 0 ? T('新反馈：在电视上重现问题，然后点「结束」') : T('反馈 #{0} 的补充：重现问题后点「结束」', recBase.target)) + '</small>';
     bar.hidden = false;
     // 到点了服务端会按到点结束: 再读一次
     if (ms >= recBase.max && !recBase.ended) { recBase.ended = true; load(); }
@@ -1017,22 +1017,22 @@ internal fun feedbackTexts() = listOf(
     RemoteText("新反馈要附上日志，选一种：", "A new report needs a log. Choose one:", "新反饋要附上日誌，選一種：", "新回饋要附上日誌，選一種："),
     RemoteText("刚才的日志", "Recent log", "剛才的日誌", "剛才的日誌"),
     RemoteText(
-        "问题刚发生过时选它：附上最近 {0} 分钟的日志和订阅记录",
+        "适用于刚发生过的问题：附上最近 {0} 分钟的日志和订阅记录",
         "If it just happened: attaches the log of the last {0} minutes and your subscription records",
-        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌和訂閱記錄",
-        "問題剛發生過時選它：附上最近 {0} 分鐘的日誌和訂閱記錄",
+        "適用於剛發生過的問題：附上最近 {0} 分鐘的日誌和訂閱記錄",
+        "適用於剛發生過的問題：附上最近 {0} 分鐘的日誌和訂閱記錄",
     ),
     RemoteText(
-        "问题刚发生过时选它：附上最近 {0} 小时的日志和订阅记录",
+        "适用于刚发生过的问题：附上最近 {0} 小时的日志和订阅记录",
         "If it just happened: attaches the log of the last {0} hours and your subscription records",
-        "問題剛發生過時選它：附上最近 {0} 小時的日誌和訂閱記錄",
-        "問題剛發生過時選它：附上最近 {0} 小時的日誌和訂閱記錄",
+        "適用於剛發生過的問題：附上最近 {0} 小時的日誌和訂閱記錄",
+        "適用於剛發生過的問題：附上最近 {0} 小時的日誌和訂閱記錄",
     ),
     RemoteText(
-        "问题能重现时选它：在电视上重现一遍问题，附上这段日志和订阅记录",
+        "适用于可以重现的问题：在电视上重现问题，附上这段日志和订阅记录",
         "If you can make it happen again: reproduce it on the TV. Attaches that log and your subscription records",
-        "問題能重現時選它：在電視上重現一遍問題，附上這段日誌和訂閱記錄",
-        "問題能重現時選它：在電視上重現一遍問題，附上這段日誌和訂閱記錄",
+        "適用於可以重現的問題：在電視上重現問題，附上這段日誌和訂閱記錄",
+        "適用於可以重現的問題：在電視上重現問題，附上這段日誌和訂閱記錄",
     ),
     RemoteText("附上", "Attach", "附上", "附上"),
     RemoteText("日志、性能报告、照片", "Log, performance reports, photos", "日誌、性能報告、照片", "日誌、效能報告、照片"),
@@ -1044,11 +1044,11 @@ internal fun feedbackTexts() = listOf(
     RemoteText("往前 {0} 小时", "Last {0} h", "往前 {0} 小時", "往前 {0} 小時"),
     RemoteText("日志范围", "Log range", "日誌範圍", "日誌範圍"),
     RemoteText("只包含记录期间的日志", "Only the log from the recording", "只包含記錄期間的日誌", "只包含記錄期間的日誌"),
-    RemoteText("加上开始记录前 {0} 分钟的日志", "Plus the log from {0} min before it", "加上開始記錄前 {0} 分鐘的日誌", "加上開始記錄前 {0} 分鐘的日誌"),
+    RemoteText("包含开始记录前 {0} 分钟的日志", "Plus the log from {0} min before it", "包含開始記錄前 {0} 分鐘的日誌", "包含開始記錄前 {0} 分鐘的日誌"),
     RemoteText("照片 {0}", "Photo {0}", "照片 {0}", "照片 {0}"),
     // 「＋」菜单
     RemoteText("记录日志", "Record a log", "記錄日誌", "記錄日誌"),
-    RemoteText("开始后在电视上重现一遍问题，再点「结束」，最长 {0} 分钟", "Reproduce the problem on the TV after it starts, then tap “Stop”. Up to {0} min", "開始後在電視上重現一遍問題，再點「結束」，最長 {0} 分鐘", "開始後在電視上重現一遍問題，再點「結束」，最長 {0} 分鐘"),
+    RemoteText("开始后在电视上重现问题，再点「结束」，最长 {0} 分钟", "Reproduce the problem on the TV after it starts, then tap “Stop”. Up to {0} min", "開始後在電視上重現問題，再點「結束」，最長 {0} 分鐘", "開始後在電視上重現問題，再點「結束」，最長 {0} 分鐘"),
     RemoteText("重新记录", "Record again", "重新記錄", "重新記錄"),
     RemoteText("重新截到现在", "Take again up to now", "重新截到現在", "重新截到現在"),
     RemoteText("设备体检报告", "Device check reports", "設備體檢報告", "裝置體檢報告"),
@@ -1063,7 +1063,7 @@ internal fun feedbackTexts() = listOf(
     RemoteText("结束", "Stop", "結束", "結束"),
     RemoteText("放弃", "Discard", "放棄", "放棄"),
     RemoteText("正在记录日志 {0} / {1}", "Recording log {0} / {1}", "正在記錄日誌 {0} / {1}", "正在記錄日誌 {0} / {1}"),
-    RemoteText("新反馈：在电视上重现一遍问题，然后点「结束」", "New report: reproduce the problem on the TV, then tap “Stop”", "新反饋：在電視上重現一遍問題，然後點「結束」", "新回饋：在電視上重現一遍問題，然後點「結束」"),
+    RemoteText("新反馈：在电视上重现问题，然后点「结束」", "New report: reproduce the problem on the TV, then tap “Stop”", "新反饋：在電視上重現問題，然後點「結束」", "新回饋：在電視上重現問題，然後點「結束」"),
     RemoteText("反馈 #{0} 的补充：重现问题后点「结束」", "Note for report #{0}: tap “Stop” when done", "反饋 #{0} 的補充：重現問題後點「結束」", "回饋 #{0} 的補充：重現問題後點「結束」"),
     // 照片
     RemoteText("每条最多添加 {0} 张照片", "Up to {0} photos per message", "每條最多添加 {0} 張照片", "每條最多加入 {0} 張照片"),

@@ -277,7 +277,7 @@ internal fun TvText.resolve(): String = when (this) {
         pluralStringResource(res, quantity, *resolvedArgs.toTypedArray())
     }
 
-    is TvText.Join -> parts.map { it.resolve() }.joinToString(separator)
+    is TvText.Join -> parts.map { it.resolve() }.joinToString(separator.resolve())
 }
 
 /** 上次在设置页停的位置 (进程内): 下次打开 (没指定去哪一类时) 落回去. */

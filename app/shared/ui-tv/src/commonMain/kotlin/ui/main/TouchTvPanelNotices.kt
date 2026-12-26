@@ -190,7 +190,7 @@ private fun TouchTvNoticeRows(rows: List<TvNoticeColumnItem>, lastDivider: Boole
  *   写「在电视上播放」), 单集介绍弹应用自己的那张 (这台设备上没订阅这一部时没有, 不列), 当场做完的由电视做, 做好翻回去 ([onDone]);
  * - 控制台里有这一页的「在 Web 控制台中处理」([onConsole]);
  * - 还有只能在电视上做的「在电视上打开」(电视打开通知弹窗停在这一条; Izuko 不在前台而还不能从手机打开时, 先照「打开 Izuko」那一套走).
- *   有新版本那一条没有这一颗, 最前面是「更新电视」([TouchTvAppUpdate]): 就在手机上叫电视下载安装, 进度也在这里看, 装完那一条没有了还写着结果.
+ *   有新版本那一条没有这一颗, 最前面是「更新电视上的 Izuko」([TouchTvAppUpdate]): 就在手机上叫电视下载安装, 进度也在这里看, 装完那一条没有了还写着结果.
  * 在电视上处理掉了 (列表里没有了) 时还画着最后的样子, 两颗按钮撤掉.
  */
 @Composable
@@ -267,7 +267,7 @@ private fun TouchTvNoticeActions(
     val onConsoleText = stringResource(Lang.touch_tv_notice_open_console)
     val playOnTvText = stringResource(Lang.touch_phone_details_play_on_tv)
     val updating = notice.kind == TvUpdateNotice.id
-    // 按钮上的字与按了做什么, 第一颗是主色 (「更新电视」排在前面时是它): 先后同电视, 只能在电视上做的几个合成一颗、放在它们头一个的位置
+    // 按钮上的字与按了做什么, 第一颗是主色 (「更新电视上的 Izuko」排在前面时是它): 先后同电视, 只能在电视上做的几个合成一颗、放在它们头一个的位置
     val buttons = buildList<Pair<String, () -> Unit>> {
         notice.consoleHref?.let { href -> add(onConsoleText to { onConsole(href) }) }
         for (action in notice.actions) when (val how = action.how) {

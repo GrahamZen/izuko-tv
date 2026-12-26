@@ -473,6 +473,7 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
     )
     systemNotificationsItem()
     backgroundRunningItem()
+    copiedLinksItem()
     run(
         Lang.settings_theme_tv_remote_reset, Lang.settings_theme_tv_remote_reset_description,
         confirm = TvSettingsConfirm(

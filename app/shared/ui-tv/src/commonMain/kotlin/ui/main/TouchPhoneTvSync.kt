@@ -37,7 +37,7 @@ import me.him188.ani.app.domain.tvremote.TvSyncStatus
 import me.him188.ani.app.domain.tvremote.sync.TvSyncItems
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.touch_phone_filter_separator
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_action
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_done
@@ -152,7 +152,7 @@ internal fun tvSyncStatusText(status: TvSyncStatus, syncOnly: Boolean): String =
         val only = status.only
         if (only == null) stringResource(Lang.touch_phone_tv_sync_done, clockOf(status.atMillis))
         else {
-            val names = only.sorted().map { stringResource(it.title) }.joinToString(stringResource(Lang.touch_phone_filter_separator))
+            val names = only.sorted().map { stringResource(it.title) }.joinToString(stringResource(Lang.list_separator))
             stringResource(Lang.touch_phone_tv_sync_done_only, names, clockOf(status.atMillis))
         }
     }

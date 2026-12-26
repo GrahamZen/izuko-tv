@@ -143,8 +143,10 @@ import me.him188.ani.app.ui.foundation.tv.tvGridPageWallGrid
 import me.him188.ani.app.ui.foundation.tv.tvImeVisible
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
+import me.him188.ani.app.ui.main.TouchPhoneDeepLinks
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
 import me.him188.ani.app.ui.main.TvWallScaleEntry
+import me.him188.ani.app.ui.main.openPastedLink
 import me.him188.ani.app.ui.main.tvPageEndPad
 import me.him188.ani.app.ui.main.tvRailInset
 import me.him188.ani.app.ui.notice.TvNoticeBubbleHost
@@ -393,7 +395,11 @@ fun TvSearchPage(
         backGoesToInput = true
         showResults = true
     }
-    val submit: (String) -> Unit = { text -> applyQuery(state.query.copy(keywords = text)) }
+    // 触屏: 词里有 Bangumi 链接时打开它, 不拿去搜 (粘贴进来的当场就打开了, 见 openPastedLink)
+    val opensLinks = LocalTvTouchInputEnabled.current
+    val submit: (String) -> Unit = { text ->
+        if (!opensLinks || !TouchPhoneDeepLinks.openIn(text)) applyQuery(state.query.copy(keywords = text))
+    }
 
     // 手机扫码输入 (见 [TvRemoteControl]): 服务应用级常驻, 本页只登记在场/取走不在场时收到的提交;
     // 手机提交的词走与手动提交同一条路 (输入态/结果态都收, 结果态收到就换词重搜).
@@ -685,7 +691,7 @@ fun TvSearchPage(
                 } else {
                     TvSearchInputPane(
                         query = query,
-                        onQueryChange = { query = it },
+                        onQueryChange = { if (!opensLinks || !openPastedLink(query.text, it.text)) query = it },
                         historyPager = state.searchHistoryPager,
                         suggestionsPager = suggestionsPager,
                         onSubmit = submit,

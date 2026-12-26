@@ -287,6 +287,32 @@ class CloudDriveShareSearchTest {
     }
 
     @Test
+    fun `a name in brackets is searched again without them when the shares found have no episode of this work`() = runTest {
+        // 带括号的名字只搜到真人版 (一集都不认), 去掉括号才搜到动画
+        val live = mapOf(TestDrive.SHARE_ROOT to listOf(dir("l", "星之少女真人版")), "l" to listOf(video("l01", "01.mp4")))
+        val anime = mapOf(TestDrive.SHARE_ROOT to listOf(dir("a", "星之少女")), "a" to listOf(video("a01", "01.mp4"), video("a02", "02.mp4")))
+        val shares = shares(mapOf("live" to live, "anime" to anime))
+        val urls = mutableListOf<String>()
+        var bracketed = "星之少女真人版" to "live"
+        val engine = DriveShareSearchEngine(config, shares, links) { url ->
+            val keyword = url.substringAfter("wd=").decodeURLQueryComponent()
+            urls += keyword
+            val (title, share) = if ('【' in keyword) bracketed else "星之少女" to "anime"
+            """{"code":1,"list":[{"vod_name":"$title","vod_down_url":"测试网盘${'$'}https://share.drive.test/s/$share"}]}""".encodeToByteArray()
+        }
+        val request = request("【星之少女】", "Star Girl")
+            .copy(episodes = (1..2).map { MediaFetchRequest.Episode("e$it", EpisodeSort(it)) })
+        assertEquals(listOf("a01", "a02"), engine.search(request).map { it.file.fid })
+        assertEquals(listOf("【星之少女】", "星之少女"), urls)
+
+        // 带括号就搜到了这一部: 不再搜别的写法
+        urls.clear()
+        bracketed = "【星之少女】" to "anime"
+        assertEquals(listOf("a01", "a02"), engine.search(request).map { it.file.fid })
+        assertEquals(listOf("【星之少女】"), urls)
+    }
+
+    @Test
     fun `each share hands over its episodes as soon as it is read`() = runTest {
         val response = """{"list":[{"vod_name":"葬送的芙莉莲第二季","vod_down_url":"https://share.drive.test/s/share1 https://share.drive.test/s/share2"}]}"""
         val shares = shares(mapOf("share1" to share1, "share2" to share1))

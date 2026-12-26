@@ -17,6 +17,7 @@ import me.him188.ani.app.data.models.preference.EndpointSelection
 import me.him188.ani.app.data.models.preference.EndpointSelectionMode
 import me.him188.ani.app.data.models.preference.EndpointUrls
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_network_endpoint_auto
 import me.him188.ani.app.ui.lang.settings_network_endpoint_auto_description
 import me.him188.ani.app.ui.lang.settings_network_endpoint_custom
@@ -76,7 +77,7 @@ internal fun SettingsScope.EndpointSelectionItems(
                 if (effectivelyAuto) {
                     stringResource(
                         Lang.settings_network_endpoint_auto_description,
-                        candidates.joinToString("、") { EndpointUrls.displayName(it) },
+                        candidates.joinToString(stringResource(Lang.list_separator)) { EndpointUrls.displayName(it) },
                     )
                 } else {
                     stringResource(Lang.settings_network_endpoint_fixed_description)

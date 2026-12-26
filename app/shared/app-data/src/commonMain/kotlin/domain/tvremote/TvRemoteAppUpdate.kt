@@ -101,7 +101,7 @@ private class ConsoleAppUpdateApi(private val console: TvRemoteConsole) : TvRemo
 }
 
 /**
- * 「更新电视」这一块此刻画什么.
+ * 「更新电视上的 Izuko」这一块此刻画什么.
  *
  * @property text 写的那句话, null = 没什么可说
  * @property progress 下载或写入安装包的进度, null = 这一步没有进度
@@ -149,7 +149,7 @@ class TvRemoteAppUpdate internal constructor(
 
     private val pressed = Channel<Unit>(Channel.CONFLATED)
 
-    /** 按了「更新电视」 */
+    /** 按了「更新电视上的 Izuko」 */
     fun update() {
         pressed.trySend(Unit)
     }

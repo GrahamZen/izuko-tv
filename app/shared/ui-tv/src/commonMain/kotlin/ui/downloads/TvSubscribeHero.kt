@@ -232,6 +232,8 @@ internal class TvSubscribeHeroTexts(
     val lookBlockedNote: String,
     val hintPlay: String,
     val kinds: Map<SourceCategory, String>,
+    /** 并列几项之间的分隔 (「、」「, 」) */
+    val listSeparator: String,
     /**
      * 每集一行的状态里写原因的几种 (阶段名见 [stages]): 出了问题的只写原因 (下载失败同通知右栏那一句, 见 [failReasonText]: 拿不到种子信息 [failNoInfo]、
      * BT 没进度 [failStalledHours] (几小时)、网盘与在线没进度 [failStalled]、视频地址那边拒绝 [failRejected]、你挑的资源取不回来 [failReleaseGone]、种子里没有这一集 [failNoFile]、别的 [failFailed]; 断更 [lateReason]) / 等待下载 · 原因 (挡着的整机的事 [holdReasons])
@@ -265,10 +267,10 @@ internal fun tvSubscribeRuleSummary(prefs: TvSubscribeMediaPrefs, texts: TvSubsc
             else -> texts.anyHeight
         },
     )
-    add(prefs.kinds?.joinToString("、") { texts.kinds[it].orEmpty() } ?: texts.anyKind)
+    add(prefs.kinds?.joinToString(texts.listSeparator) { texts.kinds[it].orEmpty() } ?: texts.anyKind)
     fun keywords(list: List<String>): String =
-        if (list.size <= TV_SUBSCRIBE_KEYWORDS_SHOWN) list.joinToString("、")
-        else tvFill(texts.keywordsMore, list.take(TV_SUBSCRIBE_KEYWORDS_SHOWN).joinToString("、"), list.size)
+        if (list.size <= TV_SUBSCRIBE_KEYWORDS_SHOWN) list.joinToString(texts.listSeparator)
+        else tvFill(texts.keywordsMore, list.take(TV_SUBSCRIBE_KEYWORDS_SHOWN).joinToString(texts.listSeparator), list.size)
     if (prefs.include.isNotEmpty()) add(tvFill(texts.include, keywords(prefs.include)))
     if (prefs.exclude.isNotEmpty()) add(tvFill(texts.exclude, keywords(prefs.exclude)))
 }.joinToString(" · ")

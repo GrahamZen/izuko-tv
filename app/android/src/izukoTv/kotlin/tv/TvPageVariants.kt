@@ -29,6 +29,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchTvDownloadsPage
 import me.him188.ani.app.ui.foundation.tv.TouchTvDownloadsPage
 import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
+import me.him188.ani.app.ui.main.TouchExternalLinksHost
 import me.him188.ani.app.ui.main.TouchPhoneActionPanel
 import me.him188.ani.app.ui.main.TouchPhoneChromeHost
 import me.him188.ani.app.ui.main.TouchPhoneTheme
@@ -707,6 +708,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                     CompositionLocalProvider(LocalTvOpenActionPanel provides openActionPanel, LocalToaster provides actionToasts) {
                         // 手机上底栏画在应用外面一层, 推进来的页上照样在 (见 TouchPhoneChromeHost)
                         TouchPhoneChromeHost(aniNavigator, playbackEntry) { content() }
+                        // 搜索框里的、别的应用复制的 Bangumi 链接 (提示要点得到, 所以在这一层)
+                        TouchExternalLinksHost(aniNavigator)
                     }
                     ActionToastHost(actionToasts)
                     TouchFeedbackHost()

@@ -76,7 +76,7 @@
 		<string>_izuko._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Izuko TV uses your local network to find and control your TV, sync viewing data with it, and import settings from other devices.</string>
+	<string>Izuko TV uses your local network to find your TV and other devices, control your TV, sync the data you choose between devices, and import settings.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

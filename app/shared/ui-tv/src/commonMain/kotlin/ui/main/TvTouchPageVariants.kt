@@ -248,8 +248,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         TvSettingAdjustmentHost()
         // 别的手机或平板第一次来连这台 iPhone 或 iPad 时显示配对码 (见 SyncOnlyServer)
         SyncOnlyPairingHost()
-        // 桌面图标长按的快捷操作、别处打开的 Bangumi 条目链接 (见 TouchPhoneDeepLinks)
-        TouchPhoneDeepLinkHost(aniNavigator)
+        // 桌面图标长按的快捷操作、别处打开、拖进来或复制的 Bangumi 链接 (见 TouchPhoneDeepLinks)
+        TouchExternalLinksHost(aniNavigator)
         // 「标记看过后删除缓存」删了缓存时弹提示
         TvMarkedDoneCacheDeletionToasts()
         // 动作面板只在流程页以外开 (播放页、登录授权中途跳走会丢掉没做完的流程)

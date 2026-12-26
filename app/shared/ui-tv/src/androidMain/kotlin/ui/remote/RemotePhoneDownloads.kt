@@ -342,7 +342,7 @@ internal object RemotePhoneDownloads {
 
     // endregion
 
-    private fun notPicking() = result(false, tr("这一集的资源选择已结束，请重新点「下载」"))
+    private fun notPicking() = result(false, tr("请重新点「下载」，为这一集选择资源"))
 
     private fun <T> decode(text: String?, serializer: KSerializer<T>): T? =
         text?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }

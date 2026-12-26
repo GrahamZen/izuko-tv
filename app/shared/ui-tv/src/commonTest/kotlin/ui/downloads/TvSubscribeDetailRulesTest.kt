@@ -39,6 +39,7 @@ class TvSubscribeCardLineTextTest {
         episode = "第 %1\$s 集",
         awaitingInfo = "正在获取种子信息",
         waiting = "第 %1\$s 集等待更新",
+        listSeparator = "、",
         noVersion = "暂无符合版本偏好的版本",
         unlisted = mapOf(MissReason.NO_EPISODES to "Bangumi 上还没有分集信息"),
         premiere = "%1\$s开播",

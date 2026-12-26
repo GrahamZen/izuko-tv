@@ -288,31 +288,31 @@ class TvSubscribeAttentionCopyTest {
     @Test
     fun `the heading follows the earliest episode`() {
         val attention = TvSubscribeAttention(listOf(stuckOf(testProblem(TroubleKind.LATE), "3"), stuckOf(testProblem(), "4"), stuckOf(testProblem(TroubleKind.LATE), "5")))
-        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_late, listOf("3、5")), tvSubscribeAttentionHeading(attention))
-        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed, listOf("4")), tvSubscribeAttentionHeading(TvSubscribeAttention(listOf(stuckOf(testProblem(), "4")))))
+        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_late, listOf("3、5")), tvSubscribeAttentionHeading(attention, "、"))
+        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed, listOf("4")), tvSubscribeAttentionHeading(TvSubscribeAttention(listOf(stuckOf(testProblem(), "4"))), "、"))
         // 那一份还在下的写下载停滞 (你挑的、应用挑的一样), 集号只算同一种写法的
         val waiting = stuckOf(testProblem(failWhy = FailWhy.STUCK, stalledAfterHours = 2, userPicked = true, leftDownloading = true), "6")
         val byApp = stuckOf(testProblem(failWhy = FailWhy.NO_INFO, leftDownloading = true), "8")
         val failed = stuckOf(testProblem(), "7")
-        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_stalled, listOf("6、8")), tvSubscribeAttentionHeading(TvSubscribeAttention(listOf(waiting, failed, byApp))))
-        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed, listOf("7")), tvSubscribeAttentionHeading(TvSubscribeAttention(listOf(failed, waiting, byApp))))
+        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_stalled, listOf("6、8")), tvSubscribeAttentionHeading(TvSubscribeAttention(listOf(waiting, failed, byApp)), "、"))
+        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed, listOf("7")), tvSubscribeAttentionHeading(TvSubscribeAttention(listOf(failed, waiting, byApp)), "、"))
     }
 
     @Test
     fun `consecutive episodes in the heading are written as one run and more than three runs as a count`() {
         fun failed(vararg sorts: String) = TvSubscribeAttention(sorts.map { stuckOf(testProblem(), it) })
         val all = (1..24).map { it.toString().padStart(2, '0') }
-        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed, listOf("01–24")), tvSubscribeAttentionHeading(failed(*all.toTypedArray())))
-        assertEquals("01–02", tvSubscribeReminderSorts(listOf("01", "02")))
-        assertEquals("01–05、07、09–12", tvSubscribeReminderSorts(listOf("01", "02", "03", "04", "05", "07", "09", "10", "11", "12")))
+        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed, listOf("01–24")), tvSubscribeAttentionHeading(failed(*all.toTypedArray()), "、"))
+        assertEquals("01–02", tvSubscribeReminderSorts(listOf("01", "02"), "、"))
+        assertEquals("01–05、07、09–12", tvSubscribeReminderSorts(listOf("01", "02", "03", "04", "05", "07", "09", "10", "11", "12"), "、"))
         // 半集与特别篇不和整数集连成一段
-        assertEquals("12、12.5、13", tvSubscribeReminderSorts(listOf("12", "12.5", "13")))
-        assertEquals("01–02、SP1", tvSubscribeReminderSorts(listOf("01", "02", "SP1")))
+        assertEquals("12、12.5、13", tvSubscribeReminderSorts(listOf("12", "12.5", "13"), "、"))
+        assertEquals("01–02、SP1", tvSubscribeReminderSorts(listOf("01", "02", "SP1"), "、"))
         // 多于三段不写集号, 写一共几集
-        assertNull(tvSubscribeReminderSorts(listOf("01", "03", "05", "07")))
-        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed_count, listOf(4)), tvSubscribeAttentionHeading(failed("01", "03", "05", "07")))
+        assertNull(tvSubscribeReminderSorts(listOf("01", "03", "05", "07"), "、"))
+        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_download_failed_count, listOf(4)), tvSubscribeAttentionHeading(failed("01", "03", "05", "07"), "、"))
         val late = TvSubscribeAttention(listOf("02", "04", "06", "08", "09").map { stuckOf(testProblem(TroubleKind.LATE), it) })
-        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_late_count, listOf(5)), tvSubscribeAttentionHeading(late))
+        assertEquals(TvAttentionText(Lang.tv_subscribe_remind_late_count, listOf(5)), tvSubscribeAttentionHeading(late, "、"))
     }
 
     @Test

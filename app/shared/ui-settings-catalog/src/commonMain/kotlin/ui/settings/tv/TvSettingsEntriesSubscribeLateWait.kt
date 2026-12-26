@@ -85,21 +85,20 @@ fun subscribeLateWaitFromDescription(from: LateWaitFrom): StringResource = when 
     LateWaitFrom.AIRED -> Lang.settings_subscribe_late_wait_from_aired_description
 }
 
-/** 三类各等多久前面那半句 (「平时更新后 …」「播出后 …」), 参数是三类那一串 */
+/** 三类各等多久前面那半句 (「平时更新时间后 …」「播出后 …」), 参数是三类那一串 */
 fun subscribeLateWaitSummaryFormat(from: LateWaitFrom): StringResource = when (from) {
     LateWaitFrom.USUAL -> Lang.settings_subscribe_late_wait_summary_usual
     LateWaitFrom.AIRED -> Lang.settings_subscribe_late_wait_summary_aired
 }
 
-/** 「断更等待时间」那一行行尾写的: 「平时更新后 BT 1 天、网盘 1 天、在线 6 小时」 */
+/** 「断更等待时间」那一行行尾写的: 「平时更新时间后 BT 1 天、网盘 1 天、在线 6 小时」 */
 internal fun subscribeLateWaitSummary(waits: LateWaits): TvText =
     tvText(
         subscribeLateWaitSummaryFormat(waits.startsFrom),
-        TvText.Join(
+        tvListText(
             subscribeLateWaitCategories.map { category ->
                 TvText.Join(listOf(tvText(subscribeLateWaitCategoryLabel(category)), subscribeLateWaitHoursText(waits.of(category))), " ")
             },
-            "、",
         ),
     )
 

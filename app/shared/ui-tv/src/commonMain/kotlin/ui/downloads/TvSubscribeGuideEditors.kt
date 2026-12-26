@@ -29,6 +29,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeOptionPanelContent
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.Res
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_subscribe_desc_aired
@@ -64,14 +65,14 @@ internal fun tvGuideLateWaitLabel(hours: Int): String =
         pluralStringResource(Res.plurals.settings_subscribe_late_wait_hours, hours, hours)
     }
 
-/** 「平时更新后 BT 1 天、网盘 1 天、在线 6 小时」(第 7 步那一行行尾, 同设置里那一行) */
+/** 「平时更新时间后 BT 1 天、网盘 1 天、在线 6 小时」(第 7 步那一行行尾, 同设置里那一行) */
 @Composable
 internal fun tvGuideLateWaitSummary(settings: SubscriptionSettings): String =
     stringResource(
         subscribeLateWaitSummaryFormat(settings.lateWait.startsFrom),
         subscribeLateWaitCategories.map { category ->
             stringResource(subscribeLateWaitCategoryLabel(category)) + " " + tvGuideLateWaitLabel(settings.lateWait.of(category))
-        }.joinToString("、"),
+        }.joinToString(stringResource(Lang.list_separator)),
     )
 
 /**

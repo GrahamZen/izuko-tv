@@ -28,6 +28,7 @@ import me.him188.ani.app.ui.downloads.tvSubscribeSubscribeAsked
 import me.him188.ani.app.ui.downloads.tvSubscribeUnsubscribeAsked
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_dismiss
 import me.him188.ani.app.ui.lang.tv_notice_subscribe_collection_mixed
@@ -97,7 +98,7 @@ internal object TvSubscribeCollectionNotice : TvNoticeKind {
     }
 
     /** 这几部的名字 (「、」连, 放不下的列表里截掉) */
-    override suspend fun summary(notice: Notice): String? = items().joinToString("、") { it.title }.ifEmpty { null }
+    override suspend fun summary(notice: Notice): String? = items().joinToString(getStringOffMain(Lang.list_separator)) { it.title }.ifEmpty { null }
 
     override suspend fun detail(notice: Notice): TvNoticeDetail? {
         val items = items()

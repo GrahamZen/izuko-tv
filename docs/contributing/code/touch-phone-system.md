@@ -12,7 +12,10 @@
 | `application/src/iosMain/.../ios/IosNowPlayingControls.kt` | 锁屏与控制中心的公共部分 (系统的 MPNowPlayingInfoCenter / MPRemoteCommandCenter): 本机播放与遥控电视都经它, 只给写什么、按钮按下去做什么; 同一时刻只有一个在用 |
 | `app-data/.../domain/nowplaying/NowPlayingImage.kt` | 系统「正在播放」控件上那张图的下载 (本机播放、遥控电视、安卓的媒体通知共用) |
 | `ui-tv/.../ui/main/TouchPhoneDeepLinks.kt` | 从应用外面打开的地方: 认链接 (`parse`)、记着等主页起好再跳 (`TouchPhoneDeepLinkHost`, 挂在触屏外壳的根上) |
-| `application/src/iosMain/.../ios/IosQuickActions.kt` | 桌面图标长按的快捷操作 (跟着播放记录换) 与 Swift 调的 `openIosUrl` |
+| `application/src/iosMain/.../ios/IosQuickActions.kt` | 桌面图标长按的快捷操作 (跟着播放记录换) 与 Swift 调的 `openIosUrl`、`openIosDrop` |
+| `app/ios/Animeko/ExternalLinks.swift` | 接住别的 App 拖进来的链接与文字 (`ExternalLinkDrop`), 读剪贴板里的链接 (`CopiedLinkReader`) |
+| `app/android/src/izukoTv/kotlin/tv/SharedLinkIntents.kt` | 安卓的系统分享菜单里选了 Izuko 时打开分享来的链接 |
+| `ui-tv/.../ui/main/TouchCopiedLinkHost.kt` | 回到应用时提示打开剪贴板里新复制的 Bangumi 链接; 安卓的剪贴板在同名的 `.android.kt` |
 | `app/ios/Animeko/iOSApp.swift` | `PhoneQuickActions`: 照 Kotlin 给的字建快捷操作; 场景代理 `QuickActionSceneDelegate`: 接快捷操作 (冷启动与开着时), 转成链接交给 `openIosUrl`; `onOpenURL` 同样交过去 |
 | `ui-tv/.../ui/main/TouchPhonePullRefresh.kt` | 手机上新番时间表的下拉刷新 |
 | `ui-tv/.../ui/main/TouchPhoneWallRefresh.kt` | 手机上追番页的下拉刷新: 页面 (`TvTabWallPage`) 说刷什么, 共用的网格 (`TvWallGridPage`) 每个分类各起一份, 手感与转圈用 `TouchListPullRefresh` |
@@ -70,10 +73,35 @@
 | 链接 | 去哪 |
 |---|---|
 | `ani://shortcut/search`、`ani://shortcut/continue` | 上表 |
-| `https://bgm.tv/subject/<编号>` (也认 `bangumi.tv`、`chii.in`, 前面带 `www.`、后面带路径 / 查询 / 锚点的) 与 `ani://subject/<编号>` | 这部的详情页 |
+| `https://bgm.tv/subject/<编号>` (也认 `bangumi.tv`、`chii.in` 与应用知道的镜像, 前面带 `www.`、后面带路径 / 查询 / 锚点的) 与 `ani://subject/<编号>` | 这部的详情页 |
+| 同样写法的 `character/<编号>`、`person/<编号>` | 角色、人物的介绍页 |
+| 同样写法的 `ep/<编号>` | 播放页的这一集。链接里没有条目编号, 跳之前向 Bangumi 查一次 (`openLinkedEpisode`): 超过 0.8 秒提示正在打开, 没有这一集或查不成时提示, 停在原来的页面 |
 | 别的 | 不认 (`openUrl` 返回 false) |
 
 认出来的先记着 (后来的顶替先到还没跳的), 根上的 `TouchPhoneDeepLinkHost` 等导航栈里有主页 (不在首次引导、选人页上) 再跳: 冷启动时链接比界面先到也行。
+
+镜像照网络设置里那一份认 (内置的、更新来的清单与用户自己填的, 经 `BangumiEndpointProvider.canonicalUrl` 换回原站)。别的网站一律不认: 豆瓣的条目链接也是 `/subject/<编号>`。
+
+**搜索框。** 触屏的搜索框里粘贴进来的字带着 Bangumi 链接时直接打开 (`openPastedLink`), 框里留着原来的词; 一个字一个字打出来的在提交搜索时打开。电视不认。
+
+**剪贴板。** 在别的应用复制 Bangumi 链接后回到应用, 弹一条「打开《作品名》」, 点了才跳 (`TouchCopiedLinkHost`)。同一次复制只提示一次, 重开应用也算; 应用自己复制的不提示。
+
+| | 安卓 | iOS |
+|---|---|---|
+| 设置「识别复制的链接」 | 默认开 | 默认关 |
+| 读内容时系统的反应 | 安卓 12 起弹一句已粘贴 | iOS 16 起问允不允许粘贴 |
+| 读之前先看 | 安卓 12 起系统标着内容里有没有链接, 没有就不读 | 系统认不认为里面有网址, 没有就不读; 有网址但不是 Bangumi 的也会问 |
+| 应用自己复制的怎么认 | 在前台时剪贴板变了 | 离开应用那一刻的次数 |
+
+**系统分享菜单 (安卓)。** 别的应用分享文字时菜单里列出 Izuko (`izukoTv/AndroidManifest.xml` 的 `ACTION_SEND`), 选了就打开文字里第一个认得的链接, 没有时提示一句 (`SharedLinkIntents.kt`)。
+冷启动时的那一个 Intent 记在 Activity 记录里, 系统重建 Activity、从最近任务重开时再交来的不处理。iOS 的分享菜单里没有 Izuko: 要另做一个分享扩展 (单独签名、多占一个 App ID), 而且系统没有给扩展打开主应用的正式接口。
+
+**从别的 App 拖进来。** iPad 分屏时把旁边 App 里的 Bangumi 链接拖到 Izuko 的页面上松手, iPhone 上按住链接、另一只手切到 Izuko 再松手, 就打开对应的页面 (`ExternalLinkDrop` → `openIosDrop` → `TouchPhoneDeepLinks.openReceived`)。
+拖着的可以是链接, 也可以是一段带链接的文字, 打开其中第一个认得的。松手之前系统不给看拖的是什么, 所以链接与文字都接, 没有认得的就提示一句。
+一个视图上只挂一个接收拖放的: iOS 26 起的 iPhone 页面上是 `ExternalLinkDropTarget`; iPad 与更早的 iPhone 上由接海报卡的 `ComposeCardDropTarget` 一起接。应用里拖起来的海报卡也带着链接, 按「是不是应用里起的拖动」分开。
+弹窗开着时接不到 (Compose 的弹窗画在另一个视图里, 盖住了页面)。
+
+点开到点的提醒 (系统通知) 用同一个等法 (`awaitTouchMain`): 应用没在运行时, 点开的那条也比导航栈先到。
 「继续播放」等待触屏端确认播放目标后再消费请求。等待期间切换布局会由新的界面继续处理，后来的链接可以替换尚未执行的请求。没有可播目标时就停在首页。
 
 ## 下拉刷新

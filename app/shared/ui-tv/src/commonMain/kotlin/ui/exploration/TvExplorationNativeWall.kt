@@ -43,7 +43,7 @@ import me.him188.ani.app.data.models.subject.preferredDisplayName
 import me.him188.ani.app.data.models.subject.subjectInfo
 import me.him188.ani.app.data.recommendation.RecommendationGroup
 import me.him188.ani.app.data.recommendation.RecommendationGroupKind
-import me.him188.ani.app.tools.WeekFormatter
+import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvExploreSurface
 import me.him188.ani.app.ui.foundation.tv.nativeview.withNsfwCards
@@ -561,7 +561,7 @@ private fun tvExplorationNativeStatus(
         caughtUp -> {
             val watchedStatus = info.progressInfo.continueWatchingStatus as? ContinueWatchingStatus.Watched
             val updatesOn = watchedStatus?.nextEpisodeAirDate?.toLocalDateOrNull()?.let { date ->
-                stringResource(Lang.subject_progress_updates_on, WeekFormatter.System.format(date))
+                stringResource(Lang.subject_progress_updates_on, rememberWeekTexts().format(date))
             }
             val caught = if (watchedStatus != null) {
                 stringResource(Lang.exploration_tv_watched_latest)

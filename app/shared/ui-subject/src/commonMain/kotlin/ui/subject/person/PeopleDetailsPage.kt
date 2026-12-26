@@ -85,6 +85,7 @@ import me.him188.ani.app.ui.foundation.theme.appChromeHazeSource
 import me.him188.ani.app.ui.foundation.theme.isAppChromeFrostedGlassActive
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.person_details_basic_info
 import me.him188.ani.app.ui.lang.person_details_casts
 import me.him188.ani.app.ui.lang.person_details_character_subjects
@@ -652,7 +653,7 @@ private fun PersonStrips(
             PersonCard(
                 avatarUrl = work.subject.imageLarge,
                 name = work.subject.displayName,
-                relation = work.positions.mapNotNull { it.nameCn }.distinct().joinToString("、"),
+                relation = work.positions.mapNotNull { it.nameCn }.distinct().joinToString(stringResource(Lang.list_separator)),
                 avatarDownsampleLongEdgePx = rememberNsfwPolicy().coverDownsample(work.subject.subjectId),
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)

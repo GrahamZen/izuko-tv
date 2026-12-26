@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
@@ -44,12 +46,14 @@ import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.SystemNotifier
 import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
+import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_subscribe_permission_body
 import me.him188.ani.app.ui.lang.touch_subscribe_permission_continue
 import me.him188.ani.app.ui.lang.touch_subscribe_permission_later
 import me.him188.ani.app.ui.lang.touch_subscribe_permission_title
+import me.him188.ani.app.ui.main.awaitTouchMain
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import org.jetbrains.compose.resources.stringResource
@@ -110,17 +114,21 @@ private fun TouchSubscriptionReminders(navigator: AniNavigator) {
         delay(RECONCILE_DELAY)
         TouchSubscriptions.reconcile(current.subscribed.toSet(), current.lines.associate { it.subjectId to it.title })
     }
-    LaunchedEffect(notifier) {
-        notifier.opened.collect { payload ->
-            val subjectId = TouchReminderKeys.subjectOf(payload) ?: return@collect
-            // 点开的那条会重放给后来的收集者 (见 SystemNotifier.opened): 一条只开一次
-            if (payload == lastOpened) return@collect
-            lastOpened = payload
-            logger.info { "Opened basic subscription reminder $payload" }
-            navigator.navigateSubjectDetails(subjectId, placeholder = null)
-        }
-    }
+    val phone = isTouchPhone()
+    LaunchedEffect(notifier, navigator, phone) { openTouchReminders(notifier.opened, navigator, phone) }
 }
+
+/** 点开了到点的提醒 ([opened], 冷启动时点开的那条也在里面): 等主页起好了 (见 [awaitTouchMain]) 进那部作品的详情页; 还在等时又点开一条的, 只开后点的. */
+internal suspend fun openTouchReminders(opened: Flow<String>, navigator: AniNavigator, phone: Boolean) =
+    opened.collectLatest { payload ->
+        val subjectId = TouchReminderKeys.subjectOf(payload) ?: return@collectLatest
+        // 点开的那条会重放给后来的收集者 (见 SystemNotifier.opened): 一条只开一次
+        if (payload == lastOpened) return@collectLatest
+        navigator.awaitTouchMain(phone)
+        lastOpened = payload
+        logger.info { "Opened basic subscription reminder $payload" }
+        navigator.navigateSubjectDetails(subjectId, placeholder = null)
+    }
 
 @Volatile
 private var lastOpened: String? = null

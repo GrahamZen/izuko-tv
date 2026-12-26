@@ -142,7 +142,7 @@ internal fun subscribeConfirmSummary(confirms: SubscribeConfirms): TvText {
     return when {
         enabled.size == SubscribeConfirmKind.entries.size -> tvText(Lang.settings_subscribe_confirm_all)
         enabled.isEmpty() -> tvText(Lang.settings_subscribe_confirm_none)
-        else -> TvText.Join(enabled.map { tvText(confirmKindLabel(it)) }, "、")
+        else -> tvListText(enabled.map { tvText(confirmKindLabel(it)) })
     }
 }
 
@@ -253,7 +253,7 @@ internal fun TvSettingsItemsBuilder.subscribeBindingItems() {
             value = { values ->
                 val types = values[key]?.let(checked)?.keys.orEmpty()
                 val listed = subscribeBindableTypes(UserProfiles.current.isLocal, subscribe).filter { it in types }
-                if (listed.isEmpty()) tvText(Lang.settings_subscribe_bind_none) else TvText.Join(listed.map { tvText(subscribeBindingLabel(it)) }, "、")
+                if (listed.isEmpty()) tvText(Lang.settings_subscribe_bind_none) else tvListText(listed.map { tvText(subscribeBindingLabel(it)) })
             },
         ) {
             for (type in subscribeBindableTypes(UserProfiles.current.isLocal, subscribe)) {

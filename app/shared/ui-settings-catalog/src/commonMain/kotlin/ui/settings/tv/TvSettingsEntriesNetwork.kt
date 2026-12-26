@@ -281,7 +281,7 @@ internal fun TvSettingsItemsBuilder.networkItems() {
                 EndpointSelectionMode.CUSTOM -> EndpointUrls.normalizeBaseUrl(selection.customBaseUrl) == null
             }
             val main = if (effectivelyAuto) {
-                tvText(Lang.settings_network_endpoint_auto_description, hosts.joinToString("、") { EndpointUrls.displayName(it) })
+                tvText(Lang.settings_network_endpoint_auto_description, tvListText(hosts.map { tvText(EndpointUrls.displayName(it)) }))
             } else {
                 tvText(Lang.settings_network_endpoint_fixed_description)
             }

@@ -16,6 +16,9 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.domain.episode.EpisodeAirTime
+import me.him188.ani.app.tools.WeekTexts
+import me.him188.ani.app.tools.loadWeekTexts
+import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.collection_tv_progress_completed
@@ -52,15 +55,16 @@ internal data class TvProgressStrings(
     val premiere: String,
     val premiereUnknown: String,
     val resume: String,
+    val week: WeekTexts = WeekTexts.SimplifiedChinese,
 )
 
 @Composable
-internal fun rememberTvProgressStrings(): TvProgressStrings = tvProgressStringsOf { stringResource(it) }
+internal fun rememberTvProgressStrings(): TvProgressStrings = tvProgressStringsOf(rememberWeekTexts()) { stringResource(it) }
 
 /** 同 [rememberTvProgressStrings], 给不在 Compose 里的 (系统主屏频道) 用. */
-internal suspend fun loadTvProgressStrings(): TvProgressStrings = tvProgressStringsOf { getStringOffMain(it) }
+internal suspend fun loadTvProgressStrings(): TvProgressStrings = tvProgressStringsOf(loadWeekTexts()) { getStringOffMain(it) }
 
-private inline fun tvProgressStringsOf(get: (StringResource) -> String): TvProgressStrings = TvProgressStrings(
+private inline fun tvProgressStringsOf(week: WeekTexts, get: (StringResource) -> String): TvProgressStrings = TvProgressStrings(
     updatesDay = get(Lang.collection_tv_progress_updates_day),
     updatesAt = get(Lang.collection_tv_progress_updates_at),
     finaleDay = get(Lang.collection_tv_progress_finale_day),
@@ -71,10 +75,11 @@ private inline fun tvProgressStringsOf(get: (StringResource) -> String): TvProgr
     premiere = get(Lang.collection_tv_progress_premiere),
     premiereUnknown = get(Lang.collection_tv_progress_premiere_unknown),
     resume = get(Lang.collection_tv_progress_resume),
+    week = week,
 )
 
 /**
- * 卡片番名下面那一行小字. [dayLabel] 把日期写成「今天 / 明天 / 周四 / 下周一 / 10-24」(WeekFormatter), [now] 与 [timeZone] 定「今天」.
+ * 卡片番名下面那一行小字. [dayLabel] 把日期写成「今天 / 明天 / 周四 / 下周一 / 10-24」(见 [WeekTexts]), [now] 与 [timeZone] 定「今天」.
  */
 internal fun TvProgressEntry.cardSubtitle(
     strings: TvProgressStrings,
@@ -104,13 +109,13 @@ internal fun TvProgressEntry.cardSubtitle(
             strings.nextUnknown
         } else {
             val time = if (next.exact) next.clock(timeZone) else dayLabel(today)
-            strings.next.fill(time, nextSort?.compact().orEmpty())
+            strings.next.fill(time, nextSort?.compact().orEmpty()).replaceFirstChar { it.uppercase() }
         }
 
         TvProgressGroup.ThisWeek, TvProgressGroup.CaughtUp -> if (next == null) {
             strings.nextUnknown
         } else {
-            strings.next.fill(next.dayAndClock(timeZone, dayLabel), nextSort?.compact().orEmpty())
+            strings.next.fill(next.dayAndClock(timeZone, dayLabel), nextSort?.compact().orEmpty()).replaceFirstChar { it.uppercase() }
         }
 
         TvProgressGroup.Upcoming -> if (next == null) {

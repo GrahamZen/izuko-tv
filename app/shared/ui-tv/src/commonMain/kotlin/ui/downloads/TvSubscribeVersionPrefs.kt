@@ -32,6 +32,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeOptionPanel
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeOptionPanelContent
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_media_subtitle_language
 import me.him188.ani.app.ui.lang.settings_tab_media_selector
 import me.him188.ani.app.ui.lang.tv_subscribe_onboarding_height_info
@@ -292,8 +293,8 @@ internal fun tvPrefsInfo(text: StringResource): TvOptionInfo = TvOptionInfo(text
 /** 标题包含 / 排除照存的写一句 */
 @Composable
 private fun tvSubscribeKeywords(media: TvSubscribeMediaPrefs): String = buildList {
-    if (media.include.isNotEmpty()) add(stringResource(Lang.tv_subscribe_pref_include, media.include.joinToString("、")))
-    if (media.exclude.isNotEmpty()) add(stringResource(Lang.tv_subscribe_pref_exclude, media.exclude.joinToString("、")))
+    if (media.include.isNotEmpty()) add(stringResource(Lang.tv_subscribe_pref_include, media.include.joinToString(stringResource(Lang.list_separator))))
+    if (media.exclude.isNotEmpty()) add(stringResource(Lang.tv_subscribe_pref_exclude, media.exclude.joinToString(stringResource(Lang.list_separator))))
 }.joinToString(" · ").ifEmpty { stringResource(Lang.tv_subscribe_prefs_keywords_none) }
 
 /**

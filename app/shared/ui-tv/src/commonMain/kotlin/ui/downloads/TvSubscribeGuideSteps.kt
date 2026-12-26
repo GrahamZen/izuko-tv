@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.him188.ani.app.domain.subscription.DownloadMode
 import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
 import me.him188.ani.app.domain.subscription.NoDownloadNotice
@@ -82,6 +83,7 @@ import me.him188.ani.app.ui.foundation.widgets.aniFocusContainerColor
 import me.him188.ani.app.ui.foundation.widgets.aniFocusContentColor
 import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.settings_media_subtitle_language
 import me.him188.ani.app.ui.lang.settings_storage_cache_location
 import me.him188.ani.app.ui.lang.settings_subscribe_bind_none
@@ -106,6 +108,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_subscribe_label
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_subscribe_note
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_unsubscribe_label
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_bind_unsubscribe_note
+import me.him188.ani.app.ui.lang.tv_subscribe_guide_defaults_auto
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_defaults_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_done_download_prefs
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_done_new_works
@@ -338,7 +341,7 @@ private fun TvGuideStartStep(
                                     // 卡上按下落第一行选中的那颗, 第一行按上回卡
                                     val chip = Modifier.focusProperties { if (!finished) up = downloadCard }
                                     ChoiceChip(
-                                        stringResource(subscribeDownloadModeLabel(mode)), chosen, enabled = true,
+                                        stringResource(tvGuideDefaultModeLabel(mode)), chosen, enabled = true,
                                         modifier = if (chosen && !finished) chip.focusRequester(airingChip) else chip,
                                     ) { actions.defaultMode(finished, mode) }
                                 }
@@ -349,6 +352,12 @@ private fun TvGuideStartStep(
             }
         }
     }
+}
+
+/** 「需要自动下载」卡里一颗胶囊写什么: 上面的小标题写了是默认下载方式, 「自动下载」一档用短的一份 (英文 Auto), 两颗排得进一行 */
+private fun tvGuideDefaultModeLabel(mode: DownloadMode): StringResource = when (mode) {
+    DownloadMode.OFF -> subscribeDownloadModeLabel(mode)
+    DownloadMode.AUTO -> Lang.tv_subscribe_guide_defaults_auto
 }
 
 /**
@@ -642,9 +651,9 @@ private fun TvGuideReviewStep(data: TvGuideData, actions: TvGuideActions) {
                 val any = stringResource(Lang.tv_subscribe_prefs_any)
                 val kindLabels = rememberTvSubscribeKindLabels()
                 val subtitleLabels = TV_SUBSCRIBE_SUBTITLE_LANGUAGES.associate { (id, label) -> id to stringResource(label) }
-                TvGuidePrefLine(stringResource(Lang.tv_subscribe_prefs_kinds), media.kinds?.joinToString("、") { kindLabels[it].orEmpty() } ?: any)
+                TvGuidePrefLine(stringResource(Lang.tv_subscribe_prefs_kinds), media.kinds?.joinToString(stringResource(Lang.list_separator)) { kindLabels[it].orEmpty() } ?: any)
                 TvGuidePrefLine(stringResource(Lang.tv_subscribe_prefs_min_height), tvGuideHeightText(media))
-                TvGuidePrefLine(stringResource(Lang.settings_media_subtitle_language), media.subtitles?.joinToString("、") { subtitleLabels[it] ?: it } ?: any)
+                TvGuidePrefLine(stringResource(Lang.settings_media_subtitle_language), media.subtitles?.joinToString(stringResource(Lang.list_separator)) { subtitleLabels[it] ?: it } ?: any)
             }
         }
         TvGuideOpens(Lang.tv_subscribe_versions_edit_prefs) { actions.overlay(TvGuideOverlay.PREFS) }
@@ -921,7 +930,7 @@ private fun TvGuideSummaryLine(mark: String, text: String, markColor: Color, mar
 @Composable
 private fun tvGuidePrefsSummary(media: TvSubscribeMediaPrefs): String {
     val kindLabels = rememberTvSubscribeKindLabels()
-    val kinds = media.kinds?.joinToString("、") { kindLabels[it].orEmpty() } ?: stringResource(Lang.tv_subscribe_prefs_any)
+    val kinds = media.kinds?.joinToString(stringResource(Lang.list_separator)) { kindLabels[it].orEmpty() } ?: stringResource(Lang.tv_subscribe_prefs_any)
     return "$kinds · ${tvGuideHeightText(media)}"
 }
 
@@ -930,15 +939,15 @@ private fun tvGuidePrefsSummary(media: TvSubscribeMediaPrefs): String {
 private fun tvGuideBindingSummary(bindings: SubscriptionBindings, subscribe: Boolean, local: Boolean): String {
     val bound = tvGuideBound(bindings, subscribe)
     val listed = tvGuideBindableTypes(bindings, subscribe, local).filter { it in bound }
-    return if (listed.isEmpty()) stringResource(Lang.settings_subscribe_bind_none) else listed.map { stringResource(subscribeBindingLabel(it)) }.joinToString("、")
+    return if (listed.isEmpty()) stringResource(Lang.settings_subscribe_bind_none) else listed.map { stringResource(subscribeBindingLabel(it)) }.joinToString(stringResource(Lang.list_separator))
 }
 
 /**
- * 第 7 步的一行: 左边名字, 右边此刻的值与「›」; 聚焦铺实底 (同菜单的聚焦), 实底就是整行 (不留 Material 的最小点击高度:
+ * 第 7 步的一行: 左边名字, 右边此刻的值与「›」, 一行放不下时值另起一行写在名字下面 (都写全, 不截字); 聚焦铺实底 (同菜单的聚焦), 实底就是整行 (不留 Material 的最小点击高度:
  * 留了的话行与行之间空出一截, 实底只占中间一条). 按确定 [onClick].
  */
 @Composable
-private fun TvGuideSettingRow(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun TvGuideSettingRow(label: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val container = aniFocusContainerColor()
     val content = aniFocusContentColor()
@@ -950,10 +959,13 @@ private fun TvGuideSettingRow(label: String, value: String, modifier: Modifier =
             color = if (focused) container else Color.Transparent,
             contentColor = if (focused) content else LocalContentColor.current,
         ) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = TV_GUIDE_ROW_PADDING_V), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                Spacer(Modifier.width(TV_GUIDE_ROW_VALUE_GAP))
-                Text("$value ›", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = TV_GUIDE_ROW_PADDING_V),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(label, Modifier.padding(end = TV_GUIDE_ROW_VALUE_GAP), style = MaterialTheme.typography.bodyMedium)
+                Text("$value ›", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -397,7 +397,7 @@ internal object RemoteSources {
             val visible = cond == null || arguments[cond.parameterName] in cond.acceptedValues
             visible && !p.validate(arguments[p.name].orEmpty())
         }
-        if (invalid.isNotEmpty()) return result(false, tr("请检查：") + invalid.joinToString("、") { it.name })
+        if (invalid.isNotEmpty()) return result(false, tr("请检查：") + invalid.joinToString(tr("、")) { it.name })
 
         val config = MediaSourceConfig(arguments = arguments)
         return if (instance != null) {
@@ -445,7 +445,7 @@ internal object RemoteSources {
                 }
                 val message = buildString {
                     append(if (added > 0) tr("已导入 {0} 个数据源", added) else tr("没有导入任何数据源"))
-                    if (errors.isNotEmpty()) append(tr("；{0} 个失败：", errors.size)).append(errors.distinct().joinToString("；"))
+                    if (errors.isNotEmpty()) append(tr("；{0} 个失败：", errors.size)).append(errors.distinct().joinToString(tr("；")))
                 }
                 // added: 大文件在网页端会被拆成多次导入, 由网页把每次的数量加起来报给用户
                 buildJsonObject {

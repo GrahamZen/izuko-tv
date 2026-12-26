@@ -71,3 +71,7 @@ internal fun startIosQuickActions(scope: CoroutineScope) {
  */
 @Suppress("unused") // Called from Swift
 fun openIosUrl(url: String): Boolean = TouchPhoneDeepLinks.open(url)
+
+/** 从别的 App 拖进来松了手 (Swift 的 ExternalLinkDrop 调): [text] 是拖着的链接与文字, 打开里面的 Bangumi 链接, 没有时提示一句。 */
+@Suppress("unused") // Called from Swift
+fun openIosDrop(text: String) = TouchPhoneDeepLinks.openReceived(text)

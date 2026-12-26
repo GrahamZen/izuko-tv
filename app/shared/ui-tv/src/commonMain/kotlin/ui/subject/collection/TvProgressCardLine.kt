@@ -22,7 +22,6 @@ import kotlinx.datetime.toLocalDateTime
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.domain.episode.episodeTimeline
 import me.him188.ani.app.domain.episode.isMainStory
-import me.him188.ani.app.tools.WeekFormatter
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -47,7 +46,7 @@ internal fun tvProgressCardLine(
     strings: TvProgressStrings,
     now: Instant,
     timeZone: TimeZone,
-    dayLabel: (LocalDate) -> String = { WeekFormatter.System.format(it) },
+    dayLabel: (LocalDate) -> String = { strings.week.format(it) },
 ): TvProgressCardLine {
     tvProgressEntryOf(info, now, timeZone)?.let { entry ->
         val count = entry.badgeCount.takeIf { entry.group == TvProgressGroup.NewEpisodes }
@@ -83,7 +82,7 @@ internal fun rememberTvProgressNow(): Instant {
 /** 示例页 (海报墙大小的假页面) 继续观看那几张卡轮着用的放送进度: 有新集 / 本周更新 / 补番 / 下一集完结. */
 internal fun tvProgressPreviewLines(strings: TvProgressStrings, now: Instant, timeZone: TimeZone): List<TvProgressCardLine> {
     val today = now.toLocalDateTime(timeZone).date
-    fun day(offset: Int) = WeekFormatter.System.format(today.plus(offset, DateTimeUnit.DAY))
+    fun day(offset: Int) = strings.week.format(today.plus(offset, DateTimeUnit.DAY))
     return listOf(
         TvProgressCardLine(strings.updatesAt.fill(day(1), "23:00"), 2),
         TvProgressCardLine(strings.next.fill("${day(3)} 23:30", "7"), null),
