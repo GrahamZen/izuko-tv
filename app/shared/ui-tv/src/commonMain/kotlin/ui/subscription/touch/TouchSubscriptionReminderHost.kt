@@ -57,17 +57,34 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 基础订阅挂在根上的那一份 (手机与 iPad: 没有电视那套订阅界面的地方; 电视、安卓平板、电脑版什么都不做):
+ * 基础订阅挂在根上的那一份 (没有电视那套订阅界面的地方; 电视、安卓平板、电脑版什么都不做). 只有基础订阅的设备上 (手机与 iPad, 见 [touchBasicSubscriptionsOnly]):
  * - 起来时这台设备的数据照高级订阅的切回基础 ([TouchSubscriptions.ensureBasic]);
  * - 应用回到前台、订着的或看过的集变了、动态刷新完时跟系统对一遍提醒 (见 [TouchSubscriptions.reconcile]), 回到前台时重读通知权限、
  *   对一次系列有没有新作 ([TouchSubscriptions.checkSeries]);
- * - 点开到点的那条系统通知: 进那部作品的详情页;
+ * - 点开到点的那条系统通知: 进那部作品的详情页.
+ *
+ * 安卓平板分屏成窄窗口时界面照手机排, 「订阅方式」与提醒照旧是平板的 (通知中心发), 上面几样都不做. 两种都有的:
  * - 第一次订上、系统还没问过通知权限时出说明框 ([TouchSubscriptionPermissionSheet]);
  * - 单独取消一部、而它在电视上开着自动下载时先问一句 ([TouchSubscriptionTvCancelDialog]).
  */
 @Composable
 fun TouchSubscriptionReminderHost(navigator: AniNavigator) {
     if (!touchBasicSubscriptionsAvailable || LocalTvSubscribeFlow.current != null || !LocalTvTouchInputEnabled.current) return
+    if (remember { touchBasicSubscriptionsOnly }) TouchSubscriptionReminders(navigator)
+    TouchSubscriptionTvCancelDialog()
+    val ask by TouchSubscriptions.permissionAsk.collectAsState()
+    val scope = rememberCoroutineScope()
+    if (ask) {
+        TouchSubscriptionPermissionSheet(
+            onContinue = { scope.launch { TouchSubscriptions.requestPermission() } },
+            onLater = { TouchSubscriptions.permissionAsk.value = false },
+        )
+    }
+}
+
+/** [TouchSubscriptionReminderHost] 里只有基础订阅的设备才做的几样 */
+@Composable
+private fun TouchSubscriptionReminders(navigator: AniNavigator) {
     val notifier = remember { GlobalKoin.getOrNull<SystemNotifier>() } ?: return
     DisposableEffect(Unit) {
         TouchSubscriptions.active.value = true
@@ -102,15 +119,6 @@ fun TouchSubscriptionReminderHost(navigator: AniNavigator) {
             logger.info { "Opened basic subscription reminder $payload" }
             navigator.navigateSubjectDetails(subjectId, placeholder = null)
         }
-    }
-    TouchSubscriptionTvCancelDialog()
-    val ask by TouchSubscriptions.permissionAsk.collectAsState()
-    val scope = rememberCoroutineScope()
-    if (ask) {
-        TouchSubscriptionPermissionSheet(
-            onContinue = { scope.launch { TouchSubscriptions.requestPermission() } },
-            onLater = { TouchSubscriptions.permissionAsk.value = false },
-        )
     }
 }
 

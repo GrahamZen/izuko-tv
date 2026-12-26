@@ -54,6 +54,7 @@ import me.him188.ani.app.domain.mediasource.web.captcha.ImageCaptchaRecognizer
 import me.him188.ani.app.domain.mediasource.web.captcha.WkWebViewCaptchaBrowserFactory
 import me.him188.ani.app.domain.profile.UserProfileRegistry
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.FollowSeriesMode
 import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
 import me.him188.ani.app.domain.torrent.DefaultTorrentManager
 import me.him188.ani.app.domain.torrent.TorrentManager
@@ -194,7 +195,7 @@ fun startIosApp(): AniIosApplication {
     }.startCommonKoinModule(context, scope).koin
     startupTimeMonitor.mark(StepName.Modules)
     // iPhone 与 iPad 上订阅就是连同系列一起跟: 不等界面, 连着电视时应用一起来就同步
-    koin.get<SubscriptionFollowSeries>().enabled = true
+    koin.get<SubscriptionFollowSeries>().mode = FollowSeriesMode.Always
     val userRepository = koin.get<UserRepository>()
 
     val analyticsInitializer = scope.launch {

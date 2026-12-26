@@ -38,7 +38,7 @@ class SubscriptionSyncTest {
         private val airing = SubscriptionAiring(local = { emptyMap() }, series = { series }, clock = { now })
         val commands = SubscriptionCommands(store, airing, airedFacts = { AiredFacts(emptyList(), emptySet()) }, supervisor = downloads.supervisor, profileId = { profile })
         val newWorks = SubscriptionNewWorks(store, series = { series })
-        val follow = SubscriptionFollowSeries(commands, newWorks)
+        val follow = SubscriptionFollowSeries(commands, newWorks, store)
         val watchedHere = SubscriptionWatchedHere(store)
         val sync = SubscriptionSync(store, commands, follow, nameOf = { "s$it" }, profileId = { profile }, onlyProfile = { profiles == 1 })
 
@@ -307,7 +307,7 @@ class SubscriptionSyncTest {
     // 验收 A284
     @Test
     fun `A284 on phones a synced subscription follows its series and the last synced cancellation stops it`() = runTest {
-        val phone = Device(this).apply { follow.enabled = true }
+        val phone = Device(this).apply { follow.mode = FollowSeriesMode.Always }
         val tv = Device(this)
         tv.commands.subscribeAll(listOf(1, 2), User)
         synced(phone, tv)
@@ -322,6 +322,22 @@ class SubscriptionSyncTest {
         syncOnce(phone, tv)
         assertEquals(emptyList(), phone.store.state().device.newWorks)
         assertEquals(emptyList(), phone.store.state().device.newWorksOff)
+    }
+
+    // 验收 A293
+    @Test
+    fun `A293 a synced subscription follows its series on a tablet that reminds about airings and not on one that tracks versions`() = runTest {
+        val tv = Device(this)
+        tv.commands.subscribe(1, User)
+        val reminding = Device(this).apply { follow.mode = FollowSeriesMode.WhenBasic }
+        reminding.commands.setAdvanced(false)
+        syncOnce(reminding, tv)
+        assertEquals(listOf("s1"), reminding.store.state().device.newWorks.map { it.name })
+        val tracking = Device(this).apply { follow.mode = FollowSeriesMode.WhenBasic }
+        tracking.commands.setAdvanced(true)
+        syncOnce(tracking, tv)
+        assertEquals(setOf(1), tracking.subscribed().keys)
+        assertEquals(emptyList(), tracking.store.state().device.newWorks)
     }
 
     @Test

@@ -56,7 +56,9 @@ class CollectionBindingsTest {
         val facts = SubscriptionAiring(local = { ids -> ids.associateWith { AiringState.AIRING } }, series = { null }, clock = { scope.now() })
         val commands = SubscriptionCommands(store, facts, airedFacts = { AiredFacts(emptyList(), emptySet()) }, supervisor = scope.disk().supervisor)
         val reads = SubscriptionReads(store, clock = { scope.now() })
-        val bindings = CollectionBindings(store, commands, reads, recentCollections = { flowOf(emptyList()) }, subjectName = { names[it] })
+        val newWorks = SubscriptionNewWorks(store, series = { null })
+        val follow = SubscriptionFollowSeries(commands, newWorks, store)
+        val bindings = CollectionBindings(store, commands, follow, reads, recentCollections = { flowOf(emptyList()) }, subjectName = { names[it] })
 
         suspend fun asks(): Map<Int, CollectionAsk> = reads.collectionAsksFlow.first()
         suspend fun actions(): Map<Int, SubscriptionBindingAction> = asks().mapValues { it.value.action }
@@ -394,6 +396,25 @@ class CollectionBindingsTest {
         files.profileFile(A).failing = true
         assertFalse(tv.bindings.dismissAsked(listOf(9)))
         assertEquals(setOf(9), tv.asks().keys)
+    }
+
+    // 验收 A293
+    @Test
+    fun `A293 cancelling in the notice drops the new works of a series with nothing left subscribed only where subscribing follows the series`() = runTest {
+        val tv = tv()
+        for (id in 6..7) {
+            tv.commands.subscribe(id, User)
+            tv.newWorks.turnOn(id, "s$id", User)
+        }
+        ready(tv)
+        tv.bindings.applyBindings((6..7).map { status(it, UnifiedCollectionType.DROPPED) })
+        tv.follow.mode = FollowSeriesMode.Always
+        assertTrue(tv.bindings.unsubscribeAsked(listOf(6)))
+        assertEquals(listOf(7), tv.reads.newWorksFlow.first().map { it.seriesId })
+        tv.follow.mode = FollowSeriesMode.Never
+        assertTrue(tv.bindings.unsubscribeAsked(listOf(7)))
+        assertEquals(emptySet(), tv.reads.subscriptions().keys)
+        assertEquals(listOf(7), tv.reads.newWorksFlow.first().map { it.seriesId })
     }
 
     // ---- 几个用户档

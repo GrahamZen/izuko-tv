@@ -22,7 +22,7 @@ class TvSubscribeFlowFirstRunTest {
         var settled = 0
         flow.introAfterFirstRun(hasGuide = false) { settled++ }
         assertEquals(1, settled)
-        assertNull(flow.onboarding, "手机画不出引导, 留着的话全屏播放横过来时会冒出来")
+        assertNull(flow.onboarding, "手机画不出引导, 不留着")
         // 进应用时排在引导后面的 (通知横幅等) 接着走, 不会一直等
         flow.awaitOnboardingClosed()
     }

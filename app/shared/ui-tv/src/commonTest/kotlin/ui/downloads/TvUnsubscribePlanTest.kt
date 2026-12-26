@@ -60,6 +60,8 @@ class TvUnsubscribePlanTest {
         assertTrue(tvUnsubscribeSeriesOf(2, series, subscribed = setOf(2, 3), watches = emptyList()).offered)
         val none = tvUnsubscribeSeriesOf(2, series, subscribed = setOf(2), watches = emptyList())
         assertFalse(none.offered)
+        // 平板选着「播出提醒」(新作通知跟着订阅开关, 不交给它看): 只问同系列的作品
+        assertEquals(TvUnsubscribeSeries(listOf(1, 3), null), tvUnsubscribeSeriesOf(2, series, setOf(1, 2, 3), watches = null))
         // 同系列还没读到: 只认得这一部开着的新作通知
         assertEquals(TvUnsubscribeSeries(emptyList(), 2), tvUnsubscribeSeriesOf(2, null, setOf(1, 2), listOf(NewWorksWatch(2, "s2", 0))))
     }

@@ -22,7 +22,8 @@ import me.him188.ani.app.ui.lang.tv_subscribe_toast_aired
 import me.him188.ani.app.ui.lang.tv_subscribe_toast_subscribed_named
 
 /*
- * 电视与安卓平板上的基础订阅 (产品设计 4a): 设置「订阅方式」是「播出提醒」时, 一按就订、不弹订阅弹窗; 订阅详情只留播放、作品详情、取消订阅;
+ * 电视与安卓平板上的基础订阅 (产品设计 4a): 设置「订阅方式」是「播出提醒」时, 一按就订、不弹订阅弹窗 (平板上连同系列的新作通知一起,
+ * 见 SubscriptionFollowSeries); 平板的订阅页换成 iPad 那一套 (见 TabletSubscriptionsPage); 电视的订阅详情只留播放、作品详情、取消订阅;
  * 单集详情不给下载、更换资源; 通知只列新剧集、已完结与系列新作 (另有收藏通知); 订阅的引导第 1 页选着「播出提醒」, 走它那四步
  * (设置里改成「跟踪版本」时接上跟踪版本的引导, 见 [tvSubscribeIntroAdvanced]).
  * 各处照 [basicSubscription] 判, 设置还没读出来时当高级 (只晚藏一下, 不先藏再出).
@@ -41,8 +42,8 @@ internal fun TvSubscribeModel.rememberBasicSubscription(): Boolean = config.coll
  */
 internal suspend fun tvSubscribeBasicSubscribe(model: TvSubscribeModel, subjectId: Int, title: String, toaster: Toaster): Boolean {
     if (!model.config.filterNotNull().first().basicSubscription()) return false
-    val result = model.subscribe(subjectId)
     val name = title.ifEmpty { model.titleOf(subjectId) }
+    val result = model.subscribe(subjectId, name)
     val message = when {
         result.subscribed -> getStringOffMain(Lang.tv_subscribe_toast_subscribed_named, name, getStringOffMain(Lang.tv_subscribe_toast_aired))
         else -> getStringOffMain(Lang.tv_subscribe_review_toast_failed)

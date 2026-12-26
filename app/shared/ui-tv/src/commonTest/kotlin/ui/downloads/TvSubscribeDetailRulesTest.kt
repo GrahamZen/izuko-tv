@@ -11,6 +11,7 @@ package me.him188.ani.app.ui.downloads
 
 import me.him188.ani.app.domain.episode.EpisodeCompletionContext.resolveEpisodeAirTime
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.touch_subscribe_list_unsubscribe_body
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_tv_some
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_all_users
@@ -115,6 +116,18 @@ class TvUnsubscribeMessagesTest {
             tvUnsubscribeMessages(stopping = 3, severalProfiles = false),
         )
         assertEquals(listOf(TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_plain)), tvUnsubscribeMessages(stopping = 0, severalProfiles = false))
+    }
+
+    @Test
+    fun `a reminder only subscription says the reminders stop`() {
+        assertEquals(
+            listOf(TvUnsubscribeLine(Lang.touch_subscribe_list_unsubscribe_body)),
+            tvUnsubscribeMessages(stopping = 0, severalProfiles = false, remindersOnly = true),
+        )
+        assertEquals(
+            listOf(TvUnsubscribeLine(Lang.tv_subscribe_unsubscribe_stops, listOf(2))),
+            tvUnsubscribeMessages(stopping = 2, severalProfiles = false, remindersOnly = true),
+        )
     }
 
     @Test

@@ -12,8 +12,11 @@ package me.him188.ani.app.ui.subscription.touch
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.Context
 import me.him188.ani.app.platform.PermissionManager
+import me.him188.ani.app.platform.isPhoneDevice
 
 internal actual val touchBasicSubscriptionsAvailable: Boolean get() = true
+
+internal actual val touchBasicSubscriptionsOnly: Boolean get() = isPhoneDevice()
 
 internal actual fun openAppNotificationSettings(context: Context) {
     runCatching { GlobalKoin.get<PermissionManager>().openSystemNotificationSettings(context) }
