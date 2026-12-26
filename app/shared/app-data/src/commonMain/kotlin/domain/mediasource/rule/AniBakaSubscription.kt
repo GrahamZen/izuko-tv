@@ -51,6 +51,7 @@ object AniBakaSubscription {
                         RuleMediaSource.FactoryId,
                         RuleMediaSourceCodec.currentVersion,
                         MediaSourceCodecManager.json.encodeToJsonElement(RuleMediaSourceArguments.serializer(), converted.arguments),
+                        tags = converted.tags,
                     )
 
                     is AniBakaRuleImporter.Converted.Unsupported -> unsupportedEntry(converted.name)

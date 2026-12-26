@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import me.him188.ani.app.domain.media.fetch.MediaFetcher
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.media.selector.MediaSelectorSourceTiers
+import me.him188.ani.app.domain.mediasource.MediaSourceTags
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceInstance
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceSave
 import me.him188.ani.datasources.api.matcher.MediaSourceWebVideoMatcherLoader
@@ -47,6 +48,14 @@ class MediaSourceImporterTest {
         val result = importer(sources).import("""{"mediaSources":[${rss("A")},${rss("B")}]}""")
         assertEquals(MediaSourceImportResult.Done(2, emptyList()), result)
         assertEquals(listOf(FactoryId("rss"), FactoryId("rss")), sources.saves.map { it.factoryId })
+    }
+
+    @Test
+    fun `tags of an imported source are kept`() = runTest {
+        val sources = RecordingSources()
+        val tagged = rss("A").dropLast(1) + ""","tags":["${MediaSourceTags.HLS_ADS}"]}"""
+        importer(sources).import("[$tagged,${rss("B")}]")
+        assertEquals(listOf(listOf(MediaSourceTags.HLS_ADS), emptyList()), sources.saves.map { it.config.tags })
     }
 
     @Test

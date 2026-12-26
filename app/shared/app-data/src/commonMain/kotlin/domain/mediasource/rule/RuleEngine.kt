@@ -35,6 +35,7 @@ import me.him188.ani.app.domain.mediasource.search.SubjectSearchPlan
 import me.him188.ani.app.domain.mediasource.search.TranslatedPages
 import me.him188.ani.app.domain.mediasource.toSimplifiedChinese
 import me.him188.ani.app.domain.mediasource.web.BlockedException
+import me.him188.ani.app.domain.mediasource.web.PageExpectation
 import me.him188.ani.datasources.api.util.namedGroup
 import me.him188.ani.utils.xml.Document
 import me.him188.ani.utils.xml.Element
@@ -55,6 +56,8 @@ data class RuleHttpRequest(
     /** 为 `null` 表示没有请求体. */
     val body: String?,
     val contentType: String?,
+    /** 怎样认出响应是站点的验证页; 规则没写标志时只认常见的. */
+    val expectation: PageExpectation<Document> = PageExpectation.AnyContent,
 )
 
 data class RuleHttpResponse(
@@ -117,6 +120,8 @@ internal data class RuleState(
     val subjects: List<RuleSubject>? = null,
     val channels: List<RuleChannel>? = null,
     val sniffVideo: Boolean = false,
+    /** 这一段的请求带的 [RuleHttpRequest.expectation]. */
+    val expectation: PageExpectation<Document> = PageExpectation.AnyContent,
 )
 
 /**
@@ -151,13 +156,22 @@ class RuleEngine(
                 variables = mapOf(VAR_KEYWORD to keyword),
                 inputUrl = null,
                 pageUrl = config.baseUrl,
+                expectation = searchPageExpectation,
             ),
         ) ?: return emptyList()
         return state.subjects.orEmpty()
     }
 
+    /** 搜索段的页面怎样算正常、怎样算站点的验证页 ([RuleStep.Subjects.captcha]) */
+    private val searchPageExpectation: PageExpectation<Document> = run {
+        val steps = config.search.withBranchSteps().filterIsInstance<RuleStep.Subjects>()
+        val captcha = steps.map { it.captcha.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (captcha.isEmpty()) PageExpectation.AnyContent else PageExpectation.MarkedPage(steps.flatMap { it.list }.distinct(), captcha)
+    }
+
     /** 搜索段里第一个配了 [RuleStep.JsonSubjects.aliasUrl] 的条目列表步骤 */
-    private val aliasStep: RuleStep.JsonSubjects? = config.search.jsonSubjectSteps().firstOrNull { it.aliasUrl.isNotBlank() }
+    private val aliasStep: RuleStep.JsonSubjects? =
+        config.search.withBranchSteps().filterIsInstance<RuleStep.JsonSubjects>().firstOrNull { it.aliasUrl.isNotBlank() }
 
     /** 能另取站点别名 ([siteAliases]) */
     val hasAliasLookup: Boolean get() = aliasStep != null
@@ -304,6 +318,9 @@ class RuleEngine(
 
         /** 这一段第一次请求回来的内容 (详情段是条目页本身, 取页面标题) */
         var firstResponse: String? = null
+
+        /** 搜索接口答了, 只是没有要找的条目 (见 [RuleStep.Subjects.captcha]) */
+        var searchAnswered = false
     }
 
     private suspend fun runStage(
@@ -370,7 +387,7 @@ class RuleEngine(
         when (step) {
             is RuleStep.Fetch -> fetch(state, label, errors, step.url, step.method, step.headers, step.body, step.contentType, step.cookies)
             is RuleStep.Sniff -> when (step.goal) {
-                RuleStep.Sniff.GOAL_HTML -> fetch(state, label, errors, step.url, "GET", emptyMap(), "", "", "")
+                RuleStep.Sniff.GOAL_HTML -> fetch(state, label, errors, step.url, "GET", PAGE_HEADERS, "", "", "")
                 else -> ok(label, state.copy(sniffVideo = true), "交给 WebView 嗅探")
             }
 
@@ -428,6 +445,7 @@ class RuleEngine(
             is RuleStep.Crypto -> crypto(state, label, step)
             is RuleStep.First -> {
                 for ((index, branch) in step.branches.withIndex()) {
+                    if (errors.searchAnswered && branch.hasCaptchaMark()) continue
                     runSteps(branch, state, "$label/$index", errors)?.let { return ok(label, it, "分支 $index") }
                 }
                 fail(label, "所有分支都失败")
@@ -454,7 +472,7 @@ class RuleEngine(
             )
 
             is RuleStep.Subjects -> subjects(state, label, step)
-            is RuleStep.JsonSubjects -> jsonSubjects(state, label, step)
+            is RuleStep.JsonSubjects -> jsonSubjects(state, label, step, errors)
             is RuleStep.Episodes -> episodes(state, label, step)
             is RuleStep.JsonEpisodes -> jsonEpisodes(state, label, step)
             is RuleStep.RegexEpisodes -> regexEpisodes(state, label, step)
@@ -485,8 +503,13 @@ class RuleEngine(
             "json" -> CONTENT_TYPE_JSON
             else -> contentType.trim()
         }
-        val request = RuleHttpRequest(method.trim().uppercase().ifEmpty { "GET" }, RuleText.normalizeUrl(absolute), headers, bodyText, type)
-        val response = http.request(request)
+        val request = RuleHttpRequest(
+            method.trim().uppercase().ifEmpty { "GET" }, RuleText.normalizeUrl(absolute), headers, bodyText, type, state.expectation,
+        )
+        val response = http.request(request).let { first ->
+            val alternative = if (first.status == 403 || first.status == 404) suffixedSuggestUrl(request.url) else null
+            if (alternative == null) first else http.request(request.copy(url = alternative))
+        }
         errors.lastResponse = response.text
         if (errors.firstResponse == null) errors.firstResponse = response.text
         if (response.status >= 500) throw RuleServerErrorException(response.status, request.url)
@@ -506,6 +529,10 @@ class RuleEngine(
             "${request.method} ${request.url} -> ${response.text.length} 字",
         )
     }
+
+    /** 苹果 CMS 联想接口 [url] 带 `.html` 的写法 (同一个接口), 不是这个接口时为 `null`. 有的站点只放行带后缀的. */
+    private fun suffixedSuggestUrl(url: String): String? =
+        if (MACCMS_SUGGEST in url) url.replaceFirst(MACCMS_SUGGEST, "/ajax/suggest.html?") else null
 
     private fun requestHeaders(state: RuleState, stepHeaders: Map<String, String>): Map<String, String> = buildMap {
         for ((name, value) in config.headers) put(name, substitute(value, state))
@@ -706,8 +733,9 @@ class RuleEngine(
         }.map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
     }
 
-    private fun jsonSubjects(state: RuleState, label: String, step: RuleStep.JsonSubjects): RuleState? {
-        val items = jsonItems(state.value, step.listPath)
+    private fun jsonSubjects(state: RuleState, label: String, step: RuleStep.JsonSubjects, errors: StageErrors): RuleState? {
+        val root = JsonNode(JSON.parseToJsonElement(state.value))
+        val items = jsonItems(root, step.listPath)
         val base = config.baseUrl.ifBlank { state.pageUrl }
         val keyword = keywordFilter(state, step.filterByKeyword)
         val subjects = items.mapNotNull { item ->
@@ -717,7 +745,10 @@ class RuleEngine(
             val id = item.stringByPath(step.idPath)?.trim()?.takeIf { it.isNotEmpty() && step.aliasUrl.isNotBlank() }
             RuleSubject(name, url, jsonItemAliases(item, step.aliasPath, name), id, SiteBangumiIds.ofJson(item.element))
         }.distinctBy { it.url }
-        if (subjects.isEmpty()) return fail(label, if (keyword != null) "JSON 里没有名字含有关键词的条目" else "JSON 里没有取到条目")
+        if (subjects.isEmpty()) {
+            if (items.isNotEmpty() || hasList(root, step.listPath)) errors.searchAnswered = true
+            return fail(label, if (keyword != null) "JSON 里没有名字含有关键词的条目" else "JSON 里没有取到条目")
+        }
         return ok(label, state.copy(subjects = subjects), "${subjects.size} 个条目")
     }
 
@@ -884,6 +915,13 @@ class RuleEngine(
         return ok(label, state.copy(channels = named), "${named.size} 条线路, ${named.sumOf { it.episodes.size }} 集$pagesText")
     }
 
+    /** [root] 的 [path] 处是不是一个列表, 空的也算 ([jsonItems] 分不出空列表与没有这个字段) */
+    private fun hasList(root: JsonNode, path: String): Boolean {
+        if (path.isBlank()) return root.element is JsonArray
+        val parents = if ('.' in path) root.selectByPath(path.substringBeforeLast('.')) else listOf(root)
+        return parents.any { ((it as JsonNode).element as? JsonObject)?.get(path.substringAfterLast('.')) is JsonArray }
+    }
+
     private fun jsonItems(text: String, listPath: String): List<JsonNode> = jsonItems(JsonNode(JSON.parseToJsonElement(text)), listPath)
 
     private fun jsonItems(root: JsonNode, listPath: String): List<JsonNode> {
@@ -955,6 +993,13 @@ class RuleEngine(
 
         private const val CONTENT_TYPE_FORM = "application/x-www-form-urlencoded"
         private const val CONTENT_TYPE_JSON = "application/json"
+        private const val MACCMS_SUGGEST = "/ajax/suggest?"
+
+        /**
+         * 打开网页的步骤 ([RuleStep.Sniff.GOAL_HTML]) 像浏览器那样要网页. 数据源共用的 HTTP 客户端给每个请求都加上要 JSON 的 Accept,
+         * 只有它时, 有的站点不回网页 (搜索要验证时只回一段 JSON 错误, 认不出验证页).
+         */
+        private val PAGE_HEADERS = mapOf("Accept" to "text/html,application/xhtml+xml,*/*;q=0.8")
         private const val MAX_URL_LENGTH = 8192
 
         /** 一个字段里列几个别名时的分隔: 两边带空白的 `/` (名字里本身的 `Fate/stay night` 不拆)、逗号、顿号、竖线 */
@@ -990,13 +1035,14 @@ class RuleEngine(
                 ?.let { runCatching { it.decodeURLQueryComponent() }.getOrNull() }
 
         /** 这些步骤里 (含 `first` 的各分支) 的条目列表步骤 */
-        private fun List<RuleStep>.jsonSubjectSteps(): List<RuleStep.JsonSubjects> = flatMap { step ->
-            when (step) {
-                is RuleStep.JsonSubjects -> listOf(step)
-                is RuleStep.First -> step.branches.flatMap { it.jsonSubjectSteps() }
-                else -> emptyList()
-            }
+        private fun List<RuleStep>.withBranchSteps(): List<RuleStep> = flatMap { step ->
+            if (step is RuleStep.First) step.branches.flatMap { it.withBranchSteps() } else listOf(step)
         }
+
+        /** 这些步骤搜的页面站点会先要验证 ([RuleStep.Subjects.captcha]) */
+        private fun List<RuleStep>.hasCaptchaMark(): Boolean =
+            withBranchSteps().any { it is RuleStep.Subjects && it.captcha.isNotBlank() }
+
         private val RAW_TEXT_TAGS = setOf("script", "style")
         private const val NAME_HINTS = "h1, h2, h3, h4, h5, h6, .title, [class*=title], [class*=name]"
         private val VIDEO_URL = Regex("""https?://[^\s"'<>\\]+?\.(?:m3u8|mp4|flv|mkv)(?:[?#][^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
