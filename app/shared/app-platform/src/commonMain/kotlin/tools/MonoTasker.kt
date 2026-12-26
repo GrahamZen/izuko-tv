@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +50,9 @@ interface MonoTasker {
     ): Job
 
     /**
+     * 失败只交给 [Deferred.await] 的一方, 不取消 [MonoTasker] 所在的 scope: 那常是界面自己的 (`rememberCoroutineScope`),
+     * 它因失败取消会一路传到 Compose 的 Recomposer, 整个应用的界面从此停住不动.
+     *
      * Note: This function is not thread safe.
      */
     fun <R> async(
@@ -116,8 +120,10 @@ fun MonoTasker(
         block: suspend CoroutineScope.() -> R
     ): Deferred<R> {
         job?.cancel()
-        val deferred = scope.async(context, start, block).apply {
+        val isolation = SupervisorJob(scope.coroutineContext[Job])
+        val deferred = scope.async(context + isolation, start, block).apply {
             invokeOnCompletion {
+                isolation.complete()
                 if (job === this) {
                     _isRunning.value = false
                 }
