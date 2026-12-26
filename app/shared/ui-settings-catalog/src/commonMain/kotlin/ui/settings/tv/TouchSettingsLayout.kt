@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -239,6 +238,10 @@ private fun TouchSettingsDetail(
     paneColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    embedded?.page?.let { page ->
+        page(onClose == null, paneColor, onBack, modifier)
+        return
+    }
     val screen = content.right
     val categoryTitle = content.rail.firstOrNull { it.id == content.railKey }?.title.orEmpty()
     var selectedRow by remember(screen.key) { mutableStateOf<String?>(null) }
@@ -317,7 +320,6 @@ private fun TouchSettingsDetail(
                         )
                     }
                 }
-                embedded?.bottomBar?.invoke(this)
             }
         }
     }
@@ -325,13 +327,14 @@ private fun TouchSettingsDetail(
 
 /**
  * 某一类的右栏嵌一整块别的设置页的内容 (只在这一类的第一屏), 见 [TouchSettingsPage].
- * [content] 的参数是右栏底色; [bottomBar] 贴在右栏底部 (如多选时的操作条).
- * 画在这一类剩下的设置项上面; [replacesRows] 时这一类在清单里的设置项不画 (这一块已经全有).
+ * [content] 的参数是右栏底色. 画在这一类剩下的设置项上面; [replacesRows] 时这一类在清单里的设置项不画 (这一块已经全有).
+ *
+ * [page] 不为 null 时这一类的右栏整个由它画, 顶栏也在内 (「数据源管理」); wide 为 true 是两栏里的右栏, 不画返回.
  */
 internal class TouchSettingsEmbedded(
-    val content: @Composable (paneColor: Color) -> Unit,
-    val bottomBar: @Composable BoxScope.() -> Unit = {},
+    val content: @Composable (paneColor: Color) -> Unit = {},
     val replacesRows: Boolean = false,
+    val page: (@Composable (wide: Boolean, paneColor: Color, onBack: () -> Unit, modifier: Modifier) -> Unit)? = null,
 )
 
 /**

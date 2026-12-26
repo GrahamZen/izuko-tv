@@ -120,7 +120,7 @@ class LocalFolderUnavailableException(message: String) : CloudDriveApiException(
 
 /** 读盘上的文件夹 (见 [LocalFolderDrive]). */
 internal class LocalFolderClient(private val roots: LocalFolderRoots) {
-    /** 文件夹 [folderId] 的直接子项; 根 ([LocalFolderDrive.ROOT_ID]) 是各块盘. 没有权限、文件夹不在了时抛 [LocalFolderUnavailableException]. */
+    /** 文件夹 [folderId] 的直接子项, 按名字排 (系统给的没有次序); 根 ([LocalFolderDrive.ROOT_ID]) 是各块盘. 没有权限、文件夹不在了时抛 [LocalFolderUnavailableException]. */
     suspend fun list(folderId: String): List<DriveFile> = withContext(Dispatchers.IO_) {
         if (!roots.isAccessible()) throw LocalFolderUnavailableException("没有读取设备上文件夹的权限")
         val volumes = roots.roots()
@@ -145,7 +145,7 @@ internal class LocalFolderClient(private val roots: LocalFolderRoots) {
                 size = if (dir) 0 else metadata.size,
                 isVideo = !dir && CloudDriveApi.isVideoFileName(name),
             )
-        }
+        }.sortedBy { it.fileName.lowercase() }
     }
 
     /** 文件 [id] 给人看的位置: 盘的名字加盘里的路径 (如「U 盘/动画/孤独摇滚」); 根是空. */
