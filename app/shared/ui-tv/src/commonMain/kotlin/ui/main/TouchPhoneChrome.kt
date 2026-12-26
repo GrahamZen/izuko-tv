@@ -62,6 +62,7 @@ import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBar
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.isTouchPhoneUpright
 import me.him188.ani.app.ui.foundation.tv.showsTouchPhoneBar
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
@@ -112,7 +113,7 @@ import kotlin.time.Duration.Companion.seconds
  * - 底栏此刻占的地方写进 [TouchPhoneBarArea], 要盖住底栏的 (应用内小窗) 画在它后面;
  * - 换了一页或换了标签, 底栏展开。
  *
- * 不是手机时只画 [content]: 套的几层结构不变, 窗口变宽 (转横屏) 时应用不重建。
+ * 不是手机时只画 [content]: 套的几层结构不变, 平板分屏的窗口变宽时应用不重建。
  */
 @Composable
 fun TouchPhoneChromeHost(navigator: AniNavigator, playback: PlaybackSessionEntry, content: @Composable () -> Unit) {
@@ -155,7 +156,9 @@ fun TouchPhoneChromeHost(navigator: AniNavigator, playback: PlaybackSessionEntry
     TouchPhoneBarAreaSync(barArea, barShown, barState, native = platformPhoneTabBar != null)
 
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (phone) Modifier.hazeSource(hazeState).touchPhoneBarScroll(barState) else Modifier)) {
+        // 手机横着只有播放页全屏 (没有底栏): 不挂, 视频与弹幕不用再多录一层
+        val barSource = if (isTouchPhoneUpright()) Modifier.hazeSource(hazeState).touchPhoneBarScroll(barState) else Modifier
+        Box(Modifier.fillMaxSize().then(barSource)) {
             CompositionLocalProvider(
                 LocalTouchPhoneBarInset provides if (barShown) touchPhoneBottomBarHeight() else 0.dp,
                 LocalTouchPhoneBarArea provides barArea,
@@ -180,7 +183,7 @@ fun TouchPhoneChromeHost(navigator: AniNavigator, playback: PlaybackSessionEntry
                 )
             }
         }
-        // 盖在底栏上面的应用内小窗 (见 AboveTouchPhoneBar); 不是手机时也从这里画, 窗口变宽 (转横屏) 时视频不重建
+        // 盖在底栏上面的应用内小窗 (见 AboveTouchPhoneBar); 不是手机时也从这里画, 平板分屏的窗口变宽时视频不重建
         barArea.above?.invoke()
         // 从 Compose 常驻条长出来的动作面板 (压在底栏上面, 同常驻条一样糊应用那一层; 系统画的常驻条按住是系统菜单), 见 TouchPhoneMorphPanel
         if (phone) TouchPhoneMorphHostSlot(hazeState)

@@ -77,15 +77,20 @@ import me.him188.ani.app.ui.lang.touch_phone_tv_pair_expired
 import me.him188.ani.app.ui.lang.touch_phone_tv_pair_outdated
 import me.him188.ani.app.ui.lang.touch_phone_tv_pair_title
 import me.him188.ani.app.ui.lang.touch_phone_tv_pair_wrong
+import me.him188.ani.app.ui.lang.touch_phone_tv_sync_connected
+import me.him188.ani.app.ui.lang.touch_phone_tv_sync_only
+import me.him188.ani.app.ui.remote.SyncOnlyDiscoverable
+import me.him188.ani.app.ui.remote.SyncOnlyServer
 import me.him188.ani.app.ui.remote.TvRemoteControl
-
 import org.jetbrains.compose.resources.stringResource
 
+
 /**
- * 「电视」面板里的「附近的电视」(设计见 tv-remote.md「附近的电视」): 局域网广播里找到的、还没绑定的 Izuko ([TvRemoteNearby]),
- * 面板开着时一直在找; 点一台电视上就显示配对码, 在手机上输对了 ([TouchPhoneTvPairingDialog]) 同扫码连上。
+ * 「电视」面板里的「附近的设备」(设计见 tv-remote.md「附近的设备」): 局域网广播里找到的、还没绑定的 Izuko ([TvRemoteNearby]),
+ * 面板开着时一直在找; 点一台它就显示配对码, 在这台上输对了 ([TouchPhoneTvPairingDialog]) 同扫码连上。iPhone 与 iPad 写着「只能同步」, 连上后只同步。
+ * 反过来, 这台是 iPhone 或 iPad 时, 面板开着别的设备就找得到它 ([SyncOnlyDiscoverable])。
  * 这台设备自己 (安卓手机也开着控制台、也在广播) 与绑定过的 ([known], 按设备编号或地址) 不列。
- * 还没找完第一轮写「正在查找」, 找不到写要同一个 Wi-Fi、电视上开着 Izuko、仍找不到就扫码; 「本地网络」权限被拒时 (iPhone、安卓 17 起) 说去设置里打开。
+ * 还没找完第一轮写「正在查找」, 找不到写要同一个 Wi-Fi、对方设备上开着 Izuko (iPhone、iPad 要开着这一页)、电视可以扫码; 「本地网络」权限被拒时 (iPhone、安卓 17 起) 说去设置里打开。
  */
 @Composable
 internal fun TouchPhoneNearbyTvs(link: TvRemoteLink, known: List<KnownTv>) {
@@ -93,8 +98,9 @@ internal fun TouchPhoneNearbyTvs(link: TvRemoteLink, known: List<KnownTv>) {
     val scan by remember(nearby) { nearby.scan() }.collectAsState(initial = null)
     val selfUrl by TvRemoteControl.url.collectAsState()
     val selfHost = selfUrl?.let(SettingsBackupFromDevice::hostOf)
+    SyncOnlyDiscoverable()
     val tvs = scan?.tvs.orEmpty().filter { tv ->
-        tv.hostPort != selfHost && known.none { k -> (k.tvId.isNotEmpty() && k.tvId == tv.id) || k.host == tv.hostPort }
+        tv.hostPort != selfHost && tv.id != SyncOnlyServer.current?.id && known.none { k -> (k.tvId.isNotEmpty() && k.tvId == tv.id) || k.host == tv.hostPort }
     }
     var pairing by remember { mutableStateOf<NearbyTv?>(null) }
 
@@ -154,8 +160,9 @@ private fun NearbyTvRow(tv: NearbyTv, onClick: () -> Unit) {
         Icon(Icons.Rounded.Tv, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(tv.name.ifBlank { tv.ip }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (tv.name.isNotBlank()) {
-                Text(tv.hostPort, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val detail = if (tv.syncOnly) stringResource(Lang.touch_phone_tv_sync_only) else tv.hostPort.takeIf { tv.name.isNotBlank() }
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Text(stringResource(Lang.touch_phone_tv_nearby_connect), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -165,7 +172,7 @@ private fun NearbyTvRow(tv: NearbyTv, onClick: () -> Unit) {
 /**
  * 连 [tv] (见 [TvRemoteNearby.pair]): 先转圈等电视显示配对码, 之后是 4 格的配对码输入 (数字键盘, 打开就弹出), 输满 4 位自动交;
  * 上面一句说输入电视上显示的配对码, 电视上的 Izuko 不在前台时说先打开它; 交的时候转圈, 不对清空重输并写一句「配对码不正确」。「取消」撤回请求。
- * 有结果就关掉: 配上了记下并打开「播放到电视」(同扫码连上, [TvRemoteLink.connect]), 其余提示一句为什么没连上。
+ * 有结果就关掉: 配上了记下并打开「播放到电视」(同扫码连上, [TvRemoteLink.connect]; 只能同步的只记下, [TvRemoteLink.addSyncOnly]), 其余提示一句为什么没连上。
  */
 @Composable
 private fun TouchPhoneTvPairingDialog(tv: NearbyTv, link: TvRemoteLink, onDismiss: () -> Unit) {
@@ -196,9 +203,15 @@ private fun TouchPhoneTvPairingDialog(tv: NearbyTv, link: TvRemoteLink, onDismis
                 }
             }
         }
-        if (outcome is TvPairingOutcome.Allowed) link.connect(outcome.root, name = tv.name)
+        if (outcome is TvPairingOutcome.Allowed) {
+            if (tv.syncOnly) link.addSyncOnly(outcome.root, tv.name, tv.id) else link.connect(outcome.root, name = tv.name)
+        }
         val message = when (outcome) {
-            is TvPairingOutcome.Allowed -> if (quietConnected) null else getStringOffMain(Lang.touch_phone_remote_connected_toast, name)
+            is TvPairingOutcome.Allowed -> when {
+                tv.syncOnly -> getStringOffMain(Lang.touch_phone_tv_sync_connected, name)
+                quietConnected -> null
+                else -> getStringOffMain(Lang.touch_phone_remote_connected_toast, name)
+            }
             TvPairingOutcome.Cancelled -> getStringOffMain(Lang.touch_phone_tv_pair_cancelled)
             TvPairingOutcome.Expired -> getStringOffMain(Lang.touch_phone_tv_pair_expired)
             TvPairingOutcome.Busy -> getStringOffMain(Lang.touch_phone_tv_pair_busy)

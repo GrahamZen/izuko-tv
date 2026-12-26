@@ -20,7 +20,7 @@
 | `ui-tv/.../ui/subject/episode/tv/tablet/TabletVideoEnhancementButton.kt` | 播放器右上角的画质增强开关 (手机、平板共用); iOS 的渲染在 `app/ios/Animeko/EnhancedPlayerView.swift` |
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
-| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
+| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
 
 ## 锁屏与控制中心 (本机播放)
 
@@ -270,6 +270,20 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 底色由外壳给 (`setPageBackground`, 同应用里别的卡片页的 `tvPosterWallBackground()`); iPad 上封面与字比 iPhone 小一档 (封面 40, 番名 15、第二行 13、组名 17、页尾 12);
 顶上一行的「连载中」与它的「连载中」一组数法相同 (没完结的都算)。
 
+### 安卓平板
+
+安卓平板照设置「订阅方式」用哪一套 (`TabletSubscriptionsPage`, 判断在 `tabletSubscriptionsLayout`; 产品设计 [subscription-design.md](media/subscription-design.md) 4a「安卓平板的播出提醒」):
+「播出提醒」是上面这一页, 「跟踪版本」是电视的海报墙。设置还没读出来时哪一套都不画。侧边栏「订阅」总列, 数字跟着换 (`rememberTvSubscribeRailCount`)。
+
+| 部分 | 选着「播出提醒」时怎样 |
+|---|---|
+| 「全部订阅」 | `TouchSubscriptionListPage` 用 Compose 画的那一份 (同安卓手机), 列表至多 720dp 宽、居中 |
+| 订阅 | 走 `TvSubscribeFlow` (一按就订), 连同系列的新作通知一起 (`FollowSeriesMode.WhenBasic`, 应用起来时由 `formFactorFollowSeries` 设) |
+| 取消订阅 | 动态的 ⋯、「全部订阅」左滑与 ⋯ 经 `rememberTouchUnsubscribe`, 多选经 `TvSubscribeFlow.unsubscribeAll`: 照「操作前确认 · 取消订阅」出电视那套确认 (`TvUnsubscribeConfirmDialog`), 几部只确认一次; 确认里不问新作通知 (系列一部不剩时自己关) |
+| 提醒 | 通知中心发 (`TvSystemNotices`); 手机那种定时通知不排 |
+
+分屏拉到很窄时界面照手机排, 「订阅方式」与提醒照旧是平板的: `TouchSubscriptionReminderHost` 里切回基础订阅、排定时通知那几样只在只有基础订阅的设备上做 (`touchBasicSubscriptionsOnly`)。
+
 追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
 这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。
 
@@ -300,15 +314,55 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 
 长按卡片出菜单、长按复制地址这些本来就有的照旧 (系统菜单自带)。
 
-## 安卓手机锁竖屏
+## 手机不出平板的排法
 
-手机（触屏、最短边窄于 600dp）的界面锁成竖屏，同 iPhone：`PhonePortraitLock` 挂在应用界面根部。播放页全屏由 `TabletLandscapeLock` 换成横屏，退出还原；竖着拿横过来进全屏看的是传感器，锁着照样认。没在全屏时该用的方向记在 `ShellScreenOrientation.idle`，上游的 `setRequestFullScreen(false)`（主界面出现时会调）照它还原。平板与展开的折叠屏不锁。
+`isTouchPhone` 看设备（`isPhoneDevice`：iPhone 的机型、安卓触屏且最短边窄于 600dp），不看窗口多宽：播放页全屏横过来宽过 600dp、界面缩放调小后竖着也宽过 600dp，外壳、配色、页面栈都照手机的，进出全屏不换。平板、iPad 分屏成窄窗口（不到 600dp）时也照手机排。规则是纯函数 `TouchPhoneLayout.of`。
+
+靠竖着的窗口才放得下的写法照 `isTouchPhoneUpright`：面板从底下升起（`AniCenteredPanelDialog`、`AniBottomSheetDefaults`、`forTouchPhone`）、「一起看」的两栏改上下排。手机横着时高只有三四百 dp，这些照平板的从中间出来。
+
+从底下升起的面板（`AniPhoneBottomPanel`）让出手势条与键盘中高的那个：键盘出来时整块面板往上移，正在填的输入框露在键盘上面。内容铺到屏幕边的面板（`contentToEdge`）由内容自己让。
+
+播放页（`tabletPlayerGeometry`）在手机上没有横屏的右栏分栏：退出全屏、屏幕还没转回竖屏的那一段，视频照全屏铺满。
+
+## 手机的横竖屏
+
+播放页全屏由 `TabletLandscapeLock` 换成横屏，退出转回来。几个播放页交接时新的那页先要横屏、旧的那页后放，按个数算（`LandscapeHolds`），一处都不要了才转回来。
+
+iPhone 上系统正转着时来的转屏请求会被丢掉（连着点全屏按钮），`ContentView.swift` 的 `PhoneOrientationCheck` 每次请求后隔半秒核对一次，没转过去就再请求，只认最后一次要的方向。
+
+安卓手机的界面锁成竖屏，同 iPhone：`PhonePortraitLock` 挂在应用界面根部。竖着拿横过来进全屏看的是传感器，锁着照样认。没在全屏时该用的方向记在 `ShellScreenOrientation.idle`，上游的 `setRequestFullScreen(false)`（主界面出现时会调）照它还原。平板与展开的折叠屏不锁。
+
+电视那套订阅界面（`LocalTvSubscribeFlow`、`TvSubscribeFlowEffects`）不挂在手机上（`isTouchPhone`，横屏全屏时也一样）；首次引导走完不接订阅的引导（`introAfterFirstRun(hasGuide = false)`，直接算接过了，后面的通知横幅照常弹）。
+
+## 安卓手机的开屏
+
+开屏是 `TvStartupLogo`（同电视与平板），撤的时机同 iPhone 的 `TouchPhoneLaunchCover`：首页轮播中间那张图画出来（`TouchPhoneLaunch.contentReady` → `AniStartupProgress.firstScreenReady`），轮播取不到或初始页不是首页时当场撤，最多盖 3 秒；不画进度条。电视与平板等的是原生海报墙的封面数，手机首页的海报墙是 Compose 画的，不记这个数。
+
+## 首次引导在平板上
+
+引导与它里面的订阅引导是整屏的弹窗：触屏上窗口铺到屏幕边（`onboardingDialogProperties`），由页面自己让出系统栏，否则平板的手势条底下露出一条变暗的主页。登录那一步的文案触屏另有一份（`tv_onboarding_login_*_touch`，不提电视与遥控器）；登录网页（`BangumiOAuthDialogHost`）画出第一屏之前只有网页那一块是白的，返回键与进度条一直在。
 
 ## 安卓手机的状态栏
 
 一直显示，只在播放页全屏时藏，同 iPhone；平板上恒藏（页面背景是整屏大图）。显不显示只由 `PhoneStatusBar` 定，设系统栏的三处都照它：外壳（`ImmersiveShellSystemBarsEffect`）、播放页（`TabletSystemBarsEffect` 写全屏与否）、铺满全屏的对话框（`TvTouchDialogSystemBars`）。面板弹出收起时状态栏不变，底下那页就不会上下错位。
 
 图标颜色跟应用的主题（`SystemBarColorEffect`）；顶上是深色画面的地方用 `DarkStatusBarAppearance` 换成白图标：作品详情页停在封面上时、平板的播放页。手机竖屏播放页的状态栏在视频上方，底色跟主题，图标也跟主题。转屏后两处都要重设：`enableEdgeToEdge` 会在配置变化时按它第一次收到的样式重放。
+
+## 发弹幕的颜色与位置
+
+发弹幕的输入框（`TabletDanmakuInput`，画面底下那一排与手机竖屏时视频下沿那一行）展开后，最前面是「弹幕样式」按钮（`TabletDanmakuStylePicker`），画着选中的位置与颜色；点了开一层面板（竖着的手机从屏底升起，其余在中间），内容是上游的 `DanmakuStylePanel`：顶部 / 滚动 / 底部、预设颜色与自定义颜色。选了当场生效并记进弹幕设置（`DanmakuEditorState.updateStyle`），下次发弹幕还是它。电视的发弹幕固定白色滚动。
+
+面板放在弹窗里而不是浮在输入框上方：横着的手机弹着键盘时，输入框上面剩的高度放不下它。键盘由 `TabletDanmakuKeyboardEffect` 管：面板开着时收起、关掉后回到输入框再弹出；别的时候键盘被收起，输入框就收回胶囊。
+
+投到电视时（`TvRemotePlayer`）没有这个按钮：发给电视的只有文字（见 [tv-remote.md](tv-remote.md)）。
+
+安卓的窗口不随键盘调整，画面底下那一排打字时由 `TabletKeyboardLift` 抬到键盘上方（平板分栏、平板与手机横屏全屏；手机竖屏的输入框在视频下面，键盘够不着）。全屏时顶上的标题栏与右边的截图、锁定按钮在打字时收起，手机横屏弹着键盘只剩窄窄一条画面。iOS 上系统把整个界面往上推，不抬。
+
+## 点封面看大图
+
+详情页的封面点了看大图（`TouchCoverTapArea`）：平板是头部那张小封面；手机的封面钉在列表底下收不到点按，点按区放在头部标题区上面露着的那一截。设为打码的作品没有点按区。
+
+大图是 `TouchImageViewerDialog`，评论面板里的图也用它：单独一层全屏窗口，盖住下面的面板与原生的顶栏、底栏；双指缩放、保存，单击或返回键关闭。电脑版的大图自己就是一个窗口。
 
 ## 海报墙的占位卡
 

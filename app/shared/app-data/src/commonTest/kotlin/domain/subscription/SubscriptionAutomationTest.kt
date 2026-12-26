@@ -76,7 +76,10 @@ class SubscriptionAutomationTest {
         val newWorks = SubscriptionNewWorks(store, series = { lookup })
 
         /** 手机与 iPad 上的订阅 */
-        val phone = SubscriptionFollowSeries(commands, newWorks)
+        val phone = SubscriptionFollowSeries(commands, newWorks, store).apply { mode = FollowSeriesMode.Always }
+
+        /** 安卓平板上的订阅 */
+        val tablet = SubscriptionFollowSeries(commands, newWorks, store).apply { mode = FollowSeriesMode.WhenBasic }
     }
 
     private fun TestScope.subscriptions(lookup: SeriesLookup?) = Tv(this, lookup)
@@ -254,6 +257,54 @@ class SubscriptionAutomationTest {
         val reopened = subscriptions.reads.newWorksFlow.first().single { it.seriesId != 7 }
         assertEquals(2, reopened.seriesId)
         assertEquals(setOf(1, 2), reopened.known)
+    }
+
+    // ---- 安卓平板: 照「订阅方式」
+
+    @Test
+    fun `A293 an android tablet follows the series while it reminds about airings and drops it with the last work`() = runTest {
+        val subscriptions = subscriptions(chain(node(1, FINISHED), node(2, AIRING)))
+        subscriptions.commands.setAdvanced(false)
+        assertTrue(subscriptions.tablet.subscribe(1, "n1").subscribed)
+        assertTrue(subscriptions.tablet.subscribe(2, "n2").subscribed)
+        assertEquals("s1", subscriptions.reads.newWorksFlow.first().single().name)
+        assertTrue(subscriptions.tablet.unsubscribe(1))
+        assertEquals(1, subscriptions.reads.newWorksFlow.first().size, "还订着第 2 部")
+        assertTrue(subscriptions.tablet.unsubscribe(2))
+        assertTrue(subscriptions.reads.newWorksFlow.first().isEmpty())
+        assertTrue(subscriptions.reads.newWorksOffFlow.first().isEmpty(), "不记成你关的")
+    }
+
+    // 验收 A298: 收藏通知里「订阅这 N 部作品」一次订上几部
+    @Test
+    fun `A298 works subscribed together follow their series only while the tablet reminds about airings`() = runTest {
+        val subscriptions = subscriptions(merged(chain(node(1, FINISHED), node(2, AIRING)), chain(node(7, AIRING))))
+        subscriptions.commands.setAdvanced(true)
+        subscriptions.commands.subscribeAll(listOf(2, 7), SubscriptionOrigin.Import)
+        subscriptions.tablet.joined(mapOf(2 to "n2", 7 to "n7"))
+        assertTrue(subscriptions.reads.newWorksFlow.first().isEmpty(), "跟踪版本: 在订阅弹窗里勾")
+        subscriptions.commands.setAdvanced(false)
+        subscriptions.tablet.joined(mapOf(2 to "n2", 7 to "n7"))
+        assertEquals(listOf("s1", "s7"), subscriptions.reads.newWorksFlow.first().map { it.name }.sorted())
+    }
+
+    @Test
+    fun `A293 an android tablet that tracks versions leaves new works to the subscribe dialog`() = runTest {
+        val subscriptions = subscriptions(chain(node(1, FINISHED), node(2, AIRING)))
+        subscriptions.commands.setAdvanced(true)
+        assertTrue(subscriptions.tablet.subscribe(1, "n1").subscribed)
+        assertTrue(subscriptions.reads.newWorksFlow.first().isEmpty())
+        // 在订阅弹窗里勾了的: 取消到一部不剩照开着
+        subscriptions.newWorks.turnOn(1, "n1", User)
+        assertTrue(subscriptions.tablet.unsubscribe(1))
+        assertEquals(1, subscriptions.reads.newWorksFlow.first().size)
+
+        // 换成「播出提醒」不改已有的; 之后在这种方式里订了再取消到一部不剩才关
+        subscriptions.commands.setAdvanced(false)
+        assertEquals(1, subscriptions.reads.newWorksFlow.first().size)
+        subscriptions.tablet.subscribe(2, "n2")
+        subscriptions.tablet.unsubscribe(2)
+        assertTrue(subscriptions.reads.newWorksFlow.first().isEmpty())
     }
 
     private companion object {

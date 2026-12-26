@@ -135,6 +135,15 @@ class SubscriptionSync internal constructor(
         return { subscribedBy -> only || subscribedBy == current }
     }
 
+    /** 在这台设备上订阅 (含别处订上、同步过来的) 会不会自动下载 */
+    val downloadsHere: Flow<Boolean> get() = store.flow.map { it.device.downloadsHere() }.distinctUntilChanged()
+
+    /** 这台设备还没选过同步哪几项时, 同步不同步订阅: 会自动下载的不同步 (别处订的在这里会再下一份), 同步过的照旧 */
+    suspend fun onByDefault(): Boolean = store.state().let { it.profile.synced || !it.device.downloadsHere() }
+
+    private fun SubscriptionStoreState.downloadsHere(): Boolean =
+        settings.applied().defaults.let { DownloadMode.AUTO in setOf(it.airing, it.finished) }
+
     /** 要同步的 (订了哪几部、本机记的看过) 变了, 不管是在这台上改的还是合进来的; 开始收集时不发 */
     val changes: Flow<Unit>
         get() = store.flow.map { it.device.syncedSubscriptions(mine()) to it.profile.syncedWatchedHere() }.distinctUntilChanged().drop(1).map { }
@@ -160,7 +169,7 @@ class SubscriptionSync internal constructor(
         val cancelled = change.unsubscribe.filter { (id, at) -> commands.unsubscribe(id, SubscriptionOrigin.UserElsewhere, at) }.keys
         val cancelledAll = cancelled.size == change.unsubscribe.size
         val names = theirs.subjects.associate { it.subjectId to it.name }
-        followSeries.synced(if (subscribed) change.subscribe.keys.associateWith { names[it].orEmpty() } else emptyMap(), cancelled)
+        followSeries.changedElsewhere(if (subscribed) change.subscribe.keys.associateWith { names[it].orEmpty() } else emptyMap(), cancelled)
         val written = store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
             val profile = state.profile.withSyncedWatchedHere(theirs.watchedHere)
             state.copy(profile = if (subscribed && cancelledAll) profile.copy(synced = true) else profile)
@@ -169,6 +178,27 @@ class SubscriptionSync internal constructor(
             logger.info { "Subscriptions: synced from another device: subscribing ${change.subscribe.keys}, unsubscribed $cancelled${if (first || theirs.first) " (first sync)" else ""}" }
         }
         first.takeIf { subscribed && written.written }
+    }
+
+    /**
+     * 这个用户档换了 Bangumi 账号: 上一个账号的订阅与本机记的看过拿掉 (调用方已经照 [read] 的另存了, 登录回去时 [merge] 回来), 之后算没同步过。
+     * 开着自动下载的留着: 取消会把没下完的删掉。
+     */
+    internal suspend fun leave() = lock.withLock {
+        val mine = mine()
+        val leaving = store.state().device.subjects.filterValues { mine(it.subscribedBy) && !it.download.on }.keys
+        for (subjectId in leaving) commands.unsubscribe(subjectId, SubscriptionOrigin.UserElsewhere)
+        followSeries.changedElsewhere(emptyMap(), leaving)
+        store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
+            state.copy(
+                device = state.device.copy(
+                    ended = state.device.ended.filterValues { !mine(it.subscribedBy) },
+                    imports = state.device.imports.filterNot { mine(it.profileId) },
+                ),
+                profile = state.profile.copy(watchedHere = emptyMap(), watchedHereAt = emptyMap(), synced = false),
+            )
+        }
+        logger.info { "Subscriptions: the account changed, set aside $leaving" }
     }
 
     private companion object {

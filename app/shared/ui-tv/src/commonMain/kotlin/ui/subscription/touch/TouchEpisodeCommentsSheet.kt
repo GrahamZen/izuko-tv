@@ -9,8 +9,6 @@
 
 package me.him188.ani.app.ui.subscription.touch
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,8 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.window.Dialog
 import androidx.paging.cachedIn
 import androidx.paging.map
 import kotlinx.coroutines.CoroutineScope
@@ -36,13 +32,12 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.comment.CommentMapperContext.parseToUIComment
 import me.him188.ani.app.ui.comment.CommentState
 import me.him188.ani.app.ui.comment.UIComment
-import me.him188.ani.app.ui.foundation.ImageViewer
 import me.him188.ani.app.ui.foundation.LocalImageViewerHandler
-import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
 import me.him188.ani.app.ui.foundation.rememberImageViewerHandler
 import me.him188.ani.app.ui.foundation.stateOf
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
+import me.him188.ani.app.ui.main.TouchImageViewerDialog
 import me.him188.ani.app.ui.subject.episode.tv.tablet.EpisodeCommentComposerHost
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletCommentsPanel
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletThreadPanel
@@ -90,14 +85,7 @@ internal fun TouchEpisodeCommentsSheet(episodeId: Int, onDismiss: () -> Unit) {
                 }
             }
         }
-        if (imageViewer.viewing.value) {
-            Dialog(
-                onDismissRequest = { imageViewer.clear() },
-                properties = PlatformDialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, usePlatformInsets = false),
-            ) {
-                Box(Modifier.fillMaxSize()) { ImageViewer(imageViewer) { imageViewer.clear() } }
-            }
-        }
+        TouchImageViewerDialog(imageViewer)
     }
 }
 

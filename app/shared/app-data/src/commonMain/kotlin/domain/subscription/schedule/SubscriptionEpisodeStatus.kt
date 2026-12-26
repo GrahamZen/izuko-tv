@@ -126,7 +126,7 @@ enum class SearchState {
     /** 找完了, 别的版本有、只是不满足偏好: 不替你挑 (照 J3.2 的节奏再找, 你可以自己挑一条) */
     OUTSIDE_PREFERENCE,
 
-    /** 不另找 (不下载的作品断更 J5.2、你挑的资源下不成 J6.4) */
+    /** 不另找 (断更只通知的 J5.2: 不下载的作品, 或「当前版本断更时」选了「只通知」; 你挑的资源下不成 J6.4) */
     NOT_SEARCHED,
 }
 
@@ -161,7 +161,7 @@ enum class LateSource {
  *   找到替换以前不撤 (J6.2)。有进度照常下好、交付, 交付了提醒自然消失. 照此刻现算
  * @property lateSource 断更时用的那一路的来源怎么了 (见 [LateSource]); 不是断更、来源没事为 null
  * @property search 另找到哪一步
- * @property elsewhere J5.2 不下载的作品断更时, 存着的版本列表看得出别的版本已经有这一集: 那一路; 没有为 null
+ * @property elsewhere J5.2 断更只通知的作品, 存着的版本列表看得出别的版本已经有这一集: 那一路; 没有为 null
  * @property expectedAtMillis 这一集预计更新的时刻 (T10a; 断更从它算); 没有为 null
  */
 data class EpisodeProblem(
@@ -189,6 +189,9 @@ data class EpisodeProblem(
  * @property userPicked 这一集的资源是你挑的 (R6.4)
  * @property dueMillis 下一次去查这一集的时刻 (只在还在用的那一路上查它时有); 不是这一集该有的时刻 (那个是 [expectedAtMillis])
  * @property expectedAtMillis 这一集在用的那一路上预计更新的时刻 (T10a): 「已 N 小时未更新」从它算. 没有用的那一路、没写播出日期的为 null
+ * @property lateAtMillis 到了这一刻用的那一路还没有这一集就判断更 (J4): 同 [expectedAtMillis], 只在还等着、到时会判的集有 (这一路成了用的那一路以前播出的、
+ *   你亲手要的、已经判了的、没播出的不判, 为 null)
+ * @property searchedWhenLate 这一集判断更时应用会为它在所有来源里另找 (J5.1); 只通知的 (J5.2) 为 false
  * @property lookHold 现在不让查的原因
  * @property tracked 在盯新剧集的那一批里 (照当前用户档的进度)
  * @property availableAtMillis 用的那一路上查到这一集的时刻 (R6.6); 还没查到为 null
@@ -200,6 +203,7 @@ data class EpisodeProblem(
  * @property otherVersionOnly 交付过, 而本机下好的各份都不是此刻用的那一路的 (O5a): 下载管理里勾上它按「下载」照当前版本再下一份, 原来那份留着
  * @property byAiring [EpisodeStage.AVAILABLE] 是照「播出后」通知算的 (到了首发时刻或在全站最新列表里出现了, 没查过用的那一路上有没有):
  *   界面写「已播出」不写「可播放」, 新剧集通知写可能还没有能播的资源. 到了首发时刻而资源大概还没出的 [watchableAtMillis] 为 null (还不算能看)
+ * @property missingOnRoute 不下的集 [EpisodeStage.WAITING], 而用的那一路上已经有更后面的集: 这一路多半不会再补它, 界面写「当前版本未找到」不写「等待更新」
  */
 data class EpisodeStatus(
     val episodeId: Int,
@@ -213,6 +217,8 @@ data class EpisodeStatus(
     val userPicked: Boolean = false,
     val dueMillis: Long? = null,
     val expectedAtMillis: Long? = null,
+    val lateAtMillis: Long? = null,
+    val searchedWhenLate: Boolean = false,
     val lookHold: LookHold? = null,
     val tracked: Boolean = false,
     val availableAtMillis: Long? = null,
@@ -222,6 +228,7 @@ data class EpisodeStatus(
     val copies: List<EpisodeCopy> = emptyList(),
     val otherVersionOnly: Boolean = false,
     val byAiring: Boolean = false,
+    val missingOnRoute: Boolean = false,
 )
 
 /**

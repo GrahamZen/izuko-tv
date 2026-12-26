@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.domain.subscription.rules
 
+import me.him188.ani.app.domain.subscription.LateWaits
 import me.him188.ani.app.domain.subscription.SubscribedVersion
 import me.him188.ani.app.domain.subscription.VersionChoice
 import me.him188.ani.app.domain.subscription.rules.RuleFixtures.hour
@@ -19,13 +20,13 @@ import me.him188.ani.app.domain.media.selector.SourceCategory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A29 / R8 指定的正是此刻自动用的那一路时带上它记着的采样, 断更的等待不因指定退回出厂的那一档 (审查第八轮 #9) */
+/** A29 / R8 指定的正是此刻自动用的那一路时带上它记着的采样, 平时更新的时刻不因指定退回播出那一刻 (审查第八轮 #9) */
 class PinnedSamplesTest {
     private val slow = List(4) { 72 * hour }
     private val auto = SubscribedVersion(auto = meow.copy(lagMillis = 72 * hour, recentLags = slow), createdAtMillis = meow.pickedAtMillis)
 
     private fun waitOf(version: SubscribedVersion): Long =
-        LookTimes.lateWaitOf(null, SourceCategory.BT, version.inUse!!.recentLags)
+        LookTimes.lateWaitOf(LateWaits(), SourceCategory.BT, version.inUse!!.usualLag)
 
     @Test
     fun `A29 pinning the version in use keeps its recent lags and the same late wait`() {
@@ -39,5 +40,6 @@ class PinnedSamplesTest {
         val pinned = versionAfter(auto, VersionChoice.Pinned(sakura.lineage, sakura.label, 10 * hour), now)
         assertEquals(emptyList(), pinned.pinned?.recentLags)
         assertEquals(10 * hour, pinned.pinned?.lagMillis)
+        assertEquals(34 * hour, waitOf(pinned), "平时晚 10 小时, 再等 1 天")
     }
 }

@@ -14,6 +14,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
 import kotlin.math.abs
 
 /** 平台把此刻屏上的元素列出来 (同读屏软件看到的: 最上面一层弹窗在前), 主线程上调 */
@@ -50,7 +51,7 @@ enum class DebugScrollDirection { Up, Down, Left, Right }
  * - `api/ui/scroll` (`dir` = up / down / left / right; `text` 可省): 让带 `text` 的那个 (省略 = 屏幕中间那个) 所在的一块滚一页
  */
 internal object DebugConsoleUiRoutes {
-    fun list(ui: DebugConsoleUi, request: DebugConsoleRequest): JsonObject {
+    fun list(ui: DebugConsoleUi, request: LanSocketRequest): JsonObject {
         val all = request.params["all"] == "1"
         return buildJsonObject {
             putJsonArray("items") {
@@ -68,7 +69,7 @@ internal object DebugConsoleUiRoutes {
     }
 
     /** 做不成时回原因 */
-    fun tap(ui: DebugConsoleUi, request: DebugConsoleRequest): String? {
+    fun tap(ui: DebugConsoleUi, request: LanSocketRequest): String? {
         val text = request.params["text"].orEmpty()
         if (text.isEmpty()) return "needs text"
         val found = matchDebugUi(ui.elements(), text, exact = request.params["exact"] == "1")
@@ -76,7 +77,7 @@ internal object DebugConsoleUiRoutes {
         return if (element.activate()) null else "refused: ${element.label}"
     }
 
-    fun scroll(ui: DebugConsoleUi, request: DebugConsoleRequest): String? {
+    fun scroll(ui: DebugConsoleUi, request: LanSocketRequest): String? {
         val direction = DebugScrollDirection.entries.firstOrNull { it.name.equals(request.params["dir"], ignoreCase = true) } ?: return "needs dir"
         val text = request.params["text"].orEmpty()
         val elements = ui.elements()

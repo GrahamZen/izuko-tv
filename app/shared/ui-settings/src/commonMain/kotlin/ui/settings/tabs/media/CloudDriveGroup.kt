@@ -85,7 +85,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Stable
 class CloudDriveGroupState(
-    private val service: CloudDriveService,
+    internal val service: CloudDriveService,
     private val scope: CoroutineScope,
 ) {
     val driveId: String get() = service.driveId

@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- 开着后台运行的, 开机后把常驻服务起回来 (订阅、Web 控制台), 见 SubscriptionWakeReceiver -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 手机上发起的更新 (网页控制台、应用里「电视」面板的「更新电视」) 在安卓 12 起不弹系统的安装确认 (普通权限, 只对更新自己有用), 见 RemoteAppUpdate -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- 播放中卡住缓冲时日志里记 Wi-Fi 信号与协商速率 (普通权限, 安装时自动授予), 见 RebufferDiagnostics -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- 手机 / 平板扫电视上控制台的二维码 (遥控电视、从别的设备导入设置), 用到时才问; 电视上没有相机, 不声明为必需 -->
@@ -131,6 +133,12 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- 手机与平板的后台刷新: 系统每天拉起来一次, 查反馈的回复与应用的新版本并发系统通知, 应用不在跑也会; 见 BackgroundRefreshJobService -->
+        <service
+                android:name="me.him188.ani.app.ui.notice.BackgroundRefreshJobService"
+                android:exported="false"
+                android:permission="android.permission.BIND_JOB_SERVICE" />
 
     </application>
 </manifest>

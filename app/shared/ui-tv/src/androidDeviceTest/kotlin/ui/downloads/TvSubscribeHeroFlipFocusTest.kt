@@ -77,14 +77,14 @@ class TvSubscribeHeroFlipFocusTest {
                 title = testTextStyle(32f, 44), body = text, small = text, button = text, header = text,
                 content = AndroidColor.WHITE, muted = AndroidColor.LTGRAY, faint = AndroidColor.GRAY,
                 warn = AndroidColor.RED, focusContainer = AndroidColor.WHITE, focusContent = AndroidColor.BLACK,
-                buttonIdle = AndroidColor.DKGRAY, track = AndroidColor.DKGRAY, progress = AndroidColor.BLUE,
+                buttonIdle = AndroidColor.DKGRAY,
             )
             panel = TvSubscribePanelExtension(host.activity, panelStyle)
             panel.heroTopPx = 40
             panel.cardWidthPx = 120
             panel.cardHeightPx = 180
             for (button in TvSubscribeButton.entries) panel.buttons.setLabel(button, button.name)
-            panel.setInfo("title", TvSubscribeLine("version"), TvSubscribeLine("preference"), "airing")
+            panel.setInfo("title", "airing", TvSubscribeLine("version"), TvSubscribeLine("preference"))
             panel.setHeader("episodes", "stats")
             val compose = ComposeView(host.activity)
             host.root.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))

@@ -123,7 +123,7 @@ open class TvNativeRowWallView(
         }
 
     /**
-     * 钉死锚点版式 (探索页「固定焦点」风格, 见 TvExploreLayout): 横滑行钉死锚点 (聚焦卡恒在行首停靠线上, 见 TvNativeStripView 的 anchored),
+     * 钉死锚点版式 (探索页「固定焦点」风格, 见 TvExploreLayout): 横滑行钉死锚点 (聚焦卡恒在行首停靠线上, 见 [TvNativeStripFollow.Anchor]),
      * 焦点一落到卡上就进 hero 态 (确定直接进详情页), 停靠线上一个固定的聚焦框 ([anchorRingStyle]), hero 态里聚焦行下面的行压暗、滑上 hero 线时
      * 提亮, 卡片下不显示番名, 不做聚光压暗. 在有行之前设, 之后不改 (宿主改了就整块重建). 循环行见 [TvNativeExploreItem.Row.loopPeriod].
      */
@@ -978,7 +978,7 @@ open class TvNativeRowWallView(
         setFocusEffectSuppressed(false)
         if (item < 0 || target < 0) return true
         val columns = list.columnsOfRow(rowKey)
-        list.rowLeftIndex[rowKey] = if (fixedAnchor) target else tvStripLeftIndex(current, target, count, columns)
+        list.rowLeftIndex[rowKey] = list.rowFollow.leftIndex(current, target, count, columns)
         rowFocusedIndex[rowKey] = target
         list.jumpTo(stopFor(item))
         shiftToStop(item, pace = null)
@@ -1266,7 +1266,7 @@ open class TvNativeRowWallView(
     protected open fun handleTopAreaKey(focused: View?, code: Int): Boolean = false
 
     /**
-     * 左右键: 同一行的上一张 / 下一张 (按需挪由横滑行在卡拿到焦点时自己滚). 不交给系统找焦点: 方向键没被原生树吃掉时由 Compose 用
+     * 左右键: 同一行的上一张 / 下一张 (整行由横滑行在卡拿到焦点时自己滚). 不交给系统找焦点: 方向键没被原生树吃掉时由 Compose 用
      * FocusFinder 在整个宿主里按布局位置挑目标 —— 不计平移 (随列表上移出屏的顶部区域照样按原位参与), 行首停靠线左边露一截的那张
      * 常被别处比下去. 行首再按左出页面 (侧边栏; 按住的连发也出去, 同搜索页的网格), 焦点真落到行首那张之后才出; 行尾按右交给页面.
      */
@@ -1522,12 +1522,12 @@ open class TvNativeRowWallView(
         list.heldFocus = null
         val item = list.indexOfKey(rowKey)
         val row = if (item >= 0) list.rowAt(item) else null
-        // 按需挪之后的行首: 走到行尾留白里那张才挪, 挪到它刚好完整露出; 钉死锚点时行首就是这一张. 张数按这一行的卡宽算 (横版卡比竖海报宽,
-        // 一屏放得下的少), 聚焦卡在屏上第几列 (上下换行按它找落点) 才对得上画面
+        // 整行跟过去之后的行首 (见 TvNativeStripFollow). 张数按这一行的卡宽算 (横版卡比竖海报宽, 一屏放得下的少), 聚焦卡在屏上第几列
+        // (上下换行按它找落点) 才对得上画面
         val columns = list.columnsOfRow(rowKey)
         val current = list.rowLeftIndex[rowKey] ?: row?.leftIndex() ?: 0
         val count = (list.items.getOrNull(item) as? TvNativeExploreItem.Row)?.cards?.size ?: (index + 1)
-        val left = if (fixedAnchor) index else tvStripLeftIndex(current, index, count, columns)
+        val left = list.rowFollow.leftIndex(current, index, count, columns)
         list.rowLeftIndex[rowKey] = left
         rowFocusedIndex[rowKey] = index
         focusedRowKey = rowKey

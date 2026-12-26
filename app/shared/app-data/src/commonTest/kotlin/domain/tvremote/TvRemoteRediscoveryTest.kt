@@ -117,6 +117,25 @@ class TvRemoteRediscoveryTest {
     }
 
     @Test
+    fun `an iPhone or iPad is only looked for in lan advertising`() = runTest {
+        val requests = MutableStateFlow<List<String>>(emptyList())
+        val client = HttpClient(
+            MockEngine { request ->
+                requests.update { it + "${request.url.host}${request.url.encodedPath}" }
+                if (request.url.host != "192.168.1.60") throw IOException("No route")
+                if (request.url.encodedPath == "/abcd2345ef/" + TvRemoteConsole.PATH_NOTICE) respond("""{"seq":0,"kind":"sync"}""") else respondError(HttpStatusCode.NotFound)
+            },
+        ) { install(HttpTimeout) }
+        assertNull(real { TvRemoteRediscovery.find(oldRoot, "pad", client, browser = null, syncOnly = true) })
+        assertTrue(requests.value.none { it.endsWith(TvRemoteDiscoveryProtocol.PATH_WHOAMI) }, "scanned anyway: ${requests.value}")
+        val browser = object : PlatformLanServiceBrowser {
+            override fun browse(type: String, timeoutMillis: Long, callback: LanServiceBrowseCallback) =
+                callback.onFinished(listOf(LanServiceInfo(host = null, port = 0, txt = mapOf("id" to "pad", "ip" to "192.168.1.60", "port" to "8792"))))
+        }
+        assertEquals("http://192.168.1.60:8792/abcd2345ef/", real { TvRemoteRediscovery.find(oldRoot, "pad", client, browser, syncOnly = true) })
+    }
+
+    @Test
     fun `only IPv4 addresses are scanned`() {
         assertEquals("192.168.1", TvRemoteRediscovery.ipv4Prefix("192.168.1.5"))
         assertNull(TvRemoteRediscovery.ipv4Prefix("fe80::1"))

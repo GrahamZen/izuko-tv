@@ -31,11 +31,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,14 +78,15 @@ import me.him188.ani.app.ui.foundation.dialogs.phonePanelDialogProperties
 import me.him188.ani.app.ui.foundation.dialogs.phonePanelWindowSlides
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.ProvidePanelSurfaces
-import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.isTouchPhoneUpright
 import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 
 /**
- * 手机上 ([isTouchPhone]) 的面板弹窗 ([AniCenteredPanelDialog] 在手机上画成这个): 底部面板 —— 满宽、贴底、上面两角圆,
+ * 竖着的手机上 ([isTouchPhoneUpright]) 的面板弹窗 ([AniCenteredPanelDialog] 在手机上画成这个): 底部面板 —— 满宽、贴底、上面两角圆,
  * 顶上一条拖动条; 高随内容, 最高 [PHONE_PANEL_MAX_HEIGHT_FRACTION] 屏高. 面板以上那片压暗的地方点一下关 ([dismissOnClickOutside] 时).
  * 面板上哪里往下拉都跟手往下走 (同 iOS 与 Material 的底部面板): 里面能滚的先滚, 滚到顶了接着拉就拖面板, 拖下来一截时往上推先把面板推回去;
- * 松手时拖过 [PHONE_PANEL_DISMISS_DRAG] 或往下甩 ([PHONE_PANEL_DISMISS_VELOCITY]) 就关, 不然弹回去. 底边让开系统导航条. 弹窗用 [phonePanelDialogProperties] 开.
+ * 松手时拖过 [PHONE_PANEL_DISMISS_DRAG] 或往下甩 ([PHONE_PANEL_DISMISS_VELOCITY]) 就关, 不然弹回去. 底边让开系统导航条; 键盘弹出来时面板跟着垫高,
+ * 输入框在键盘上面, 放不下的由内容自己滚 (内容画到底边的面板自己让键盘). 弹窗用 [phonePanelDialogProperties] 开.
  *
  * 进出都是从底下滑: 安卓上滑的是弹窗窗口 ([phonePanelWindowSlides]), 谁关的都一样; 别的平台面板自己滑, 压暗也自己画 ——
  * 点外面、往下拖、[content] 拿到的收起 (如「取消」) 先滑下去再交给 [onDismissRequest], 调用方自己收起的当场消失.
@@ -160,6 +164,11 @@ internal fun AniPhoneBottomPanel(
             }
         }
     }
+    // 停在最上面时才算盖严了整页: 滑进滑出、往下拖着时下面的页面露着
+    val covering by remember(coverPage, maxWidth) {
+        derivedStateOf { coverPage && maxWidth == Dp.Unspecified && !closing && hidden.value == 0f && dragPx == 0f }
+    }
+    PhonePanels.Track(covering)
     Box(Modifier.fillMaxSize().touchTextSelectionHost(), contentAlignment = Alignment.BottomCenter) {
         // 面板以上那片: 点了关. 与面板是兄弟 (面板盖在上面先接到点按), 点面板里的空白不会穿到这里.
         // 窗口不压暗的平台在这里画压暗, 跟着面板淡入淡出
@@ -210,7 +219,7 @@ internal fun AniPhoneBottomPanel(
                     }
                     val navigationBars = WindowInsets.navigationBars
                     val bottomPadding = if (contentToEdge) navigationBars.asPaddingValues().calculateBottomPadding() + PHONE_PANEL_BOTTOM_GAP else 0.dp
-                    Column(Modifier.windowInsetsPadding(if (contentToEdge) navigationBars.only(WindowInsetsSides.Horizontal) else navigationBars)) {
+                    Column(Modifier.windowInsetsPadding(if (contentToEdge) navigationBars.only(WindowInsetsSides.Horizontal) else navigationBars.union(WindowInsets.ime))) {
                         // 拖动条: 只是个样子, 整块面板都能拖
                         Box(
                             Modifier

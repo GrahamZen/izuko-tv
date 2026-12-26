@@ -13,7 +13,7 @@ import androidx.compose.ui.geometry.Rect
 
 /** 行式海报墙的事件 (页面实现). 行键就是页面焦点簿记用的那套. */
 interface TvNativeRowWallListener {
-    /** 卡片拿到焦点: [column] = 行按需挪之后它落在屏上第几列. */
+    /** 卡片拿到焦点: [column] = 整行跟过去之后它落在屏上第几列. */
     fun onCardFocused(rowKey: String, index: Int, column: Int)
 
     /**

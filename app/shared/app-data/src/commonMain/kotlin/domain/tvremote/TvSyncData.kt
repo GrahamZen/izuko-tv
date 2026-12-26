@@ -91,7 +91,8 @@ data class TvSyncCollection(
  * - [since]: 上次这台电视回的时间点 (电视的钟, [TvSyncResponse.cursor]); null = 要电视的全部;
  * - [tvProfileId]: [since] 是电视上哪个用户给的; 电视此刻不是这个用户时回 [TV_SYNC_PROFILE_CHANGED], 手机清掉记的时间点全部重来;
  * - [collections]: 本地用户的全部改过的收藏 (只发改过的那几部, 量小, 不按时间点); Bangumi 用户为 null;
- * - [subscriptions]: 手机上这个用户的全部订阅 (量小, 不按时间点, 见 SubscriptionSync); 手机上的 Izuko 不同步订阅 (旧版本) 或读不出来时为 null。
+ * - [subscriptions]: 手机上这个用户的全部订阅 (量小, 不按时间点, 见 SubscriptionSync); 手机上没勾选订阅、不同步订阅 (旧版本) 或读不出来时为 null;
+ * - [withoutHistory]: 手机上没勾选播放记录 ([history]、[collections] 也没有), 电视也不用回。
  */
 @Serializable
 data class TvSyncRequest(
@@ -101,13 +102,14 @@ data class TvSyncRequest(
     val tvProfileId: Int? = null,
     val collections: List<TvSyncCollection>? = null,
     val subscriptions: SyncedSubscriptions? = null,
+    val withoutHistory: Boolean = false,
 )
 
 /**
  * 电视回的: [since][TvSyncRequest.since] 之后电视上变过的播放记录 (没给时是全部) [history]、下次带上的时间点 [cursor] (电视的钟)、
  * 电视此刻的用户 [tvProfileId]、电视上要同步的 (播放记录、订阅) 最后一次变的时刻 [marker] (电视的钟, 同 `api/notice` 的 `historyAt`, 手机比它看电视有没有新的;
  * 电视启动后没变过是 0)、本地用户的全部改过的收藏 [collections]、合进手机的以后电视上这个用户的全部订阅 [subscriptions] (手机没带、合不进时为 null); 对不上时 `ok` 为 false、[reason] 是 [TvSyncMismatch.code] 或 [TV_SYNC_PROFILE_CHANGED], 不带数据。
- * [received] = 电视这次合进去了几条播放记录, 记日志用。
+ * [received] = 电视这次合进去了几条播放记录, 记日志用。[declined] = 手机发来了、但对面 (手机或平板) 没勾选、没合进去的 (`TvSyncItem.code`)。
  */
 @Serializable
 data class TvSyncResponse(
@@ -120,6 +122,7 @@ data class TvSyncResponse(
     val collections: List<TvSyncCollection>? = null,
     val subscriptions: SyncedSubscriptions? = null,
     val received: Int = 0,
+    val declined: List<String> = emptyList(),
 )
 
 /** 手机记的时间点是电视上另一个用户给的 (电视换了人): 手机清掉这台电视的时间点, 当场全部重来一次 */

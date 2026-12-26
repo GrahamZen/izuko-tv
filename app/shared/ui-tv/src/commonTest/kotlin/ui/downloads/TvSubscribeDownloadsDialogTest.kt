@@ -257,10 +257,9 @@ class TvSubscribeDownloadsDialogTest {
         assertEquals("fetching torrent info", item.status)
         assertNull(item.speedBytes)
         assertEquals(false, item.warn)
-        // 订阅详情这一集那一行: 同一句, 不画进度条、不写还要多久
+        // 订阅详情这一集那一行: 同一句, 不写还要多久
         val row = tvSubscribeEpisodeStatus(input(awaitingInfo = true, waiting), tvSubscribeEpisodes(input(awaitingInfo = true, waiting)).single(), testHeroTexts)
         assertEquals("fetching torrent info", row.text)
-        assertNull(row.progress)
         assertEquals("", row.fact)
         // 卡上、播放键底下读同一个判断
         assertEquals(TvSubscribeShownProgress(0f, awaitingInfo = true), tvSubscribeProgressOf(listOf(waiting), state(true).episodes.associateBy { it.episodeId })[108])

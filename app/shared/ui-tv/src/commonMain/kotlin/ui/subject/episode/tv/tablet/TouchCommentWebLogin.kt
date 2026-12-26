@@ -287,7 +287,7 @@ private fun TouchCommentLoginPassword(onLoggedIn: () -> Unit, onDismiss: () -> U
         dismissOnClickOutside = false,
     ) {
         Column(
-            // 键盘弹出来时面板跟着长高、输入框在键盘上面 (手机的底部面板不替内容让键盘); 放不下就在里面滚
+            // 键盘弹出来时面板跟着长高、输入框在键盘上面 (手机的底部面板已经让过, 这里只对平板的居中面板起作用); 放不下就在里面滚
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

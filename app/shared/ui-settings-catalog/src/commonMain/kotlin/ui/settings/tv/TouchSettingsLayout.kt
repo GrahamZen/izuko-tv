@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -125,13 +124,15 @@ internal fun TouchSettingsLayout(
     val navigator = LocalNavigator.current
     val nav by state.nav.collectAsState()
     val drilled = nav.drill.isNotEmpty()
-    // 嵌进来的内容只在这一类的第一屏 (没进下一层时)
-    val embeddedHere = content.railKey?.let(TvSettingsRowIds::parseCategory)?.takeIf { !drilled }?.let(embedded)
-    LaunchedEffect(content.railKey) {
-        content.railKey?.let(TvSettingsRowIds::parseCategory)?.let { TouchSettingsLastPosition.categoryId = it }
-    }
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val wide = maxWidth >= TOUCH_SETTINGS_TWO_PANE_MIN_WIDTH
+        // 两栏时左右一起换, 新的一类建好之前留着上一类; 窄屏点了就进去, 不能先露出上一类
+        val shown = if (wide) content else content.atCategory(nav.categoryId)
+        // 嵌进来的内容只在这一类的第一屏 (没进下一层时)
+        val embeddedHere = shown.railKey?.let(TvSettingsRowIds::parseCategory)?.takeIf { !drilled }?.let(embedded)
+        LaunchedEffect(shown.railKey) {
+            shown.railKey?.let(TvSettingsRowIds::parseCategory)?.let { TouchSettingsLastPosition.categoryId = it }
+        }
         var inCategory by rememberSaveable { mutableStateOf(openedAtCategory) }
         BackHandlerWithGesture(enabled = drilled || (!wide && inCategory)) {
             if (!state.backInRight()) inCategory = false
@@ -156,7 +157,7 @@ internal fun TouchSettingsLayout(
 
             // 窄屏进了一类以后右上角一颗关闭: 直接退出整个设置, 不用一层层返回
             inCategory -> TouchSettingsDetail(
-                content, state, showBack = true, onBack = { if (!state.backInRight()) inCategory = false },
+                shown, state, showBack = true, onBack = { if (!state.backInRight()) inCategory = false },
                 onClose = navigator::popBackStack,
                 embedded = embeddedHere, paneColor = AniThemeDefaults.pageContentBackgroundColor,
                 modifier = Modifier.fillMaxSize(),
@@ -237,6 +238,10 @@ private fun TouchSettingsDetail(
     paneColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    embedded?.page?.let { page ->
+        page(onClose == null, paneColor, onBack, modifier)
+        return
+    }
     val screen = content.right
     val categoryTitle = content.rail.firstOrNull { it.id == content.railKey }?.title.orEmpty()
     var selectedRow by remember(screen.key) { mutableStateOf<String?>(null) }
@@ -315,7 +320,6 @@ private fun TouchSettingsDetail(
                         )
                     }
                 }
-                embedded?.bottomBar?.invoke(this)
             }
         }
     }
@@ -323,13 +327,14 @@ private fun TouchSettingsDetail(
 
 /**
  * 某一类的右栏嵌一整块别的设置页的内容 (只在这一类的第一屏), 见 [TouchSettingsPage].
- * [content] 的参数是右栏底色; [bottomBar] 贴在右栏底部 (如多选时的操作条).
- * 画在这一类剩下的设置项上面; [replacesRows] 时这一类在清单里的设置项不画 (这一块已经全有).
+ * [content] 的参数是右栏底色. 画在这一类剩下的设置项上面; [replacesRows] 时这一类在清单里的设置项不画 (这一块已经全有).
+ *
+ * [page] 不为 null 时这一类的右栏整个由它画, 顶栏也在内 (「数据源管理」); wide 为 true 是两栏里的右栏, 不画返回.
  */
 internal class TouchSettingsEmbedded(
-    val content: @Composable (paneColor: Color) -> Unit,
-    val bottomBar: @Composable BoxScope.() -> Unit = {},
+    val content: @Composable (paneColor: Color) -> Unit = {},
     val replacesRows: Boolean = false,
+    val page: (@Composable (wide: Boolean, paneColor: Color, onBack: () -> Unit, modifier: Modifier) -> Unit)? = null,
 )
 
 /**
@@ -350,9 +355,9 @@ private fun TouchSettingsRowView(
     if (row.kind == TvSettingsRowKind.Header) {
         Text(
             row.title,
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
+            Modifier.padding(start = 16.dp, end = 16.dp, top = if (row.note) 8.dp else 24.dp, bottom = if (row.note) 0.dp else 8.dp),
+            style = if (row.note) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+            color = if (row.note) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         )
         return
     }

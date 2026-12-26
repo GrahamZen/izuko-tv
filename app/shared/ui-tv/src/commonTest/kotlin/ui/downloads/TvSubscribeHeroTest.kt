@@ -45,6 +45,7 @@ import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStatus
 import me.him188.ani.app.domain.subscription.schedule.FailWhy
 import me.him188.ani.app.domain.subscription.schedule.LookHold
+import me.him188.ani.app.domain.subscription.schedule.SearchState
 import me.him188.ani.app.domain.subscription.schedule.SelectionKind
 import me.him188.ani.app.domain.subscription.schedule.SubjectStatus
 import me.him188.ani.app.domain.subscription.view.SubjectPicking
@@ -207,11 +208,13 @@ class TvSubscribeHeroTest {
     }
 
     @Test
-    fun `the version line warns everyone following the show even when nobody downloads it`() {
+    fun `the update line warns everyone following the show even when nobody downloads it`() {
         val lateEpisode = lateEpisode(expected = now - 3.days)
-        // 不下载的: 断更的是领域层只盯不下的集
-        val followOnly = input(pinned.followOnly(), testSubjectOf(mapOf(108 to lateEpisode.copy(wanted = false))))
-        assertEquals(TvSubscribeLine("pinned · Web · Group A", "ep 08 3 days late", "version"), tvSubscribeVersionLine(followOnly, texts))
+        // 不下载的: 断更的是领域层只盯不下的集; 不另找也不下, 后面不接话
+        val followOnly = input(pinned.followOnly(), testSubjectOf(mapOf(108 to lateEpisode.copy(wanted = false, problem = testProblem(TroubleKind.LATE).copy(search = SearchState.NOT_SEARCHED)))))
+        assertEquals(TvSubscribeLine("", "ep 08 3 days late", "update"), tvSubscribeUpdateLine(followOnly, texts))
+        // 版本那一行不写断更
+        assertEquals(TvSubscribeLine("pinned · Web · Group A", label = "version"), tvSubscribeVersionLine(followOnly, texts))
     }
 
     /**
@@ -223,28 +226,50 @@ class TvSubscribeHeroTest {
     )
 
     @Test
-    fun `the version line warns when an episode is late`() {
-        fun lateBy(expected: Instant?) = testSubjectOf(mapOf(108 to lateEpisode(expected)))
-        val late = lateBy(now - 3.days)
-        assertEquals(TvSubscribeLine("pinned · Web · Group A", "ep 08 3 days late", "version"), tvSubscribeVersionLine(input(state = late), texts))
+    fun `the update line says how late an episode is and how the search for it goes`() {
+        fun lateBy(expected: Instant?, search: SearchState = SearchState.LOOKING) =
+            testSubjectOf(mapOf(108 to lateEpisode(expected).copy(wanted = true, problem = testProblem(TroubleKind.LATE).copy(search = search))))
+        fun line(state: SubjectStatus, subscription: SubscribedSubject = pinned) = tvSubscribeUpdateLine(input(subscription, state = state), texts)
+        assertEquals(TvSubscribeLine("looking", "ep 08 3 days late", "update"), line(lateBy(now - 3.days)))
+        assertEquals("switched", line(lateBy(now - 3.days, SearchState.FOUND)).normal)
+        assertEquals("none", line(lateBy(now - 3.days, SearchState.NONE)).normal)
+        assertEquals("outside", line(lateBy(now - 3.days, SearchState.OUTSIDE_PREFERENCE)).normal)
+        // 选了「只通知」而要下的: 当前版本更新后照常下
+        assertEquals("downloads after", line(lateBy(now - 3.days, SearchState.NOT_SEARCHED)).normal)
         // 不到一天的写小时, 满一天写天
-        val hoursLate = lateBy(now - 7.hours)
-        assertEquals(TvSubscribeLine("pinned · Web · Group A", "ep 08 7 hours late", "version"), tvSubscribeVersionLine(input(state = hoursLate), texts))
-        assertEquals(TvSubscribeLine("pinned · Web · Group A", "ep 08 23 hours late", "version"), tvSubscribeVersionLine(input(state = lateBy(now - 23.hours - 59.minutes)), texts))
-        assertEquals(TvSubscribeLine("pinned · Web · Group A", "ep 08 1 day late", "version"), tvSubscribeVersionLine(input(state = lateBy(now - 24.hours)), texts))
+        assertEquals("ep 08 7 hours late", line(lateBy(now - 7.hours)).warn)
+        assertEquals("ep 08 23 hours late", line(lateBy(now - 23.hours - 59.minutes)).warn)
+        assertEquals("ep 08 1 day late", line(lateBy(now - 24.hours)).warn)
         // 预计更新的时刻里已带上这一路晚多久 (先行配信的往前推过了): 这一路记的晚多久不再加一遍
-        fun pinnedWithLag(lag: Long) = testSubscription(mode = VersionMode.PINNED, pinned = groupA.copy(lagMillis = lag))
-        assertEquals(
-            TvSubscribeLine("pinned · Web · Group A", "ep 08 7 hours late", "version"),
-            tvSubscribeVersionLine(input(pinnedWithLag(-6.days.inWholeMilliseconds), hoursLate), texts),
-        )
+        val early = testSubscription(mode = VersionMode.PINNED, pinned = groupA.copy(lagMillis = -6.days.inWholeMilliseconds))
+        assertEquals("ep 08 7 hours late", line(lateBy(now - 7.hours), early).warn)
         // 不知道预计更新的时刻 (没写放送日期): 只写哪一集
-        assertEquals(TvSubscribeLine("pinned · Web · Group A", "ep 08 late", "version"), tvSubscribeVersionLine(input(state = lateBy(null)), texts))
-        // 自动选的同样照写
-        assertEquals(TvSubscribeLine("auto pick · Web · Group A", "ep 08 3 days late", "version"), tvSubscribeVersionLine(input(auto, state = late), texts))
-        // 下不成的集不算断更, 版本那行不提醒
-        val failed = testSubjectOf(mapOf(108 to testProblemEpisode(0, sort = "08")))
-        assertEquals(TvSubscribeLine("pinned · Web · Group A", label = "version"), tvSubscribeVersionLine(input(state = failed), texts))
+        assertEquals("ep 08 late", line(lateBy(null)).warn)
+        // 自动选的同样照写; 还没有版本的不写 (版本那一行写着为什么)
+        assertEquals("ep 08 3 days late", line(lateBy(now - 3.days), auto).warn)
+        assertEquals(true, line(lateBy(now - 3.days), testSubscription()).isEmpty)
+        // 下不成的集不算断更, 这一行不写
+        assertEquals(true, line(testSubjectOf(mapOf(108 to testProblemEpisode(0, sort = "08")))).isEmpty)
+    }
+
+    @Test
+    fun `the update line tells about the episode being waited for and leaves the row when there is none`() {
+        val waiting = testEpisode(0, sort = "08", stage = EpisodeStage.WAITING, lateAtMillis = (now + 1.days + 5.hours).toEpochMilliseconds()).copy(searchedWhenLate = true)
+        val fourDays = testSubscription(mode = VersionMode.PINNED, pinned = groupA.copy(lagMillis = 4.days.inWholeMilliseconds))
+        fun line(episode: EpisodeStatus, subscription: SubscribedSubject = pinned) = tvSubscribeUpdateLine(input(subscription, state = testSubjectOf(mapOf(108 to episode))), texts)
+        assertEquals(TvSubscribeLine("ep 08 aired 20 h · usually 4 days · search in 1 day", label = "update"), line(waiting, fourDays))
+        // 估计的与还没到的四舍五入, 已经过了的不四舍五入
+        val twoDays = testSubscription(mode = VersionMode.PINNED, pinned = groupA.copy(lagMillis = 42.hours.inWholeMilliseconds))
+        val later = waiting.copy(lateAtMillis = (now + 1.days + 20.hours).toEpochMilliseconds())
+        assertEquals("ep 08 aired 20 h · usually 2 days · search in 2 days", line(later, twoDays).normal)
+        // 只通知的 (不下载的作品, 或选了「只通知」) 只提醒; 通常晚多久不知道时不写
+        assertEquals("ep 08 aired 20 h · alert in 1 day", line(waiting.copy(searchedWhenLate = false)).normal)
+        val soon = waiting.copy(wanted = false, searchedWhenLate = false, lateAtMillis = (now + 5.hours).toEpochMilliseconds())
+        assertEquals("ep 08 aired 20 h · alert in 5 h", line(soon, pinned.followOnly()).normal)
+        // 到时不判断更的只写播出多久
+        assertEquals("ep 08 aired 20 h", line(waiting.copy(lateAtMillis = null)).normal)
+        // 没有在等的集: 空着, 这一行让给版本偏好
+        assertEquals(true, line(testEpisode(0, sort = "08", stage = EpisodeStage.DOWNLOADED)).isEmpty)
     }
 
     @Test
@@ -623,7 +648,6 @@ class TvSubscribeHeroTest {
         assertEquals(TvPanelIcon.DOWNLOADING, downloading.icon)
         assertEquals("downloading 50%", downloading.cells[2].text)
         assertEquals("10 min left", downloading.tag?.text)
-        assertEquals(0.5f, downloading.progress)
         val done = byKey.getValue("episode-101")
         assertEquals(TvPanelIcon.DONE, done.icon)
         assertEquals("downloaded", done.cells[2].text)
@@ -765,6 +789,47 @@ class TvSubscribeHeroTest {
     }
 
     @Test
+    fun `an episode being waited for says how long since it aired and its details say what happens next`() {
+        val waiting = testEpisode(0, sort = "08", stage = EpisodeStage.WAITING, lateAtMillis = (now + 1.days + 5.hours).toEpochMilliseconds())
+            .copy(searchedWhenLate = true)
+        val fourDays = testSubscription(mode = VersionMode.PINNED, pinned = groupA.copy(lagMillis = 4.days.inWholeMilliseconds))
+        fun status(input: TvSubscribeHeroInput) = tvSubscribeEpisodeStatus(input, tvSubscribeEpisodes(input).single { it.id == 108 }, texts)
+        // 断更时换其他版本的: 到时找其他版本
+        val downloading = status(input(fourDays, state = testSubjectOf(mapOf(108 to waiting))))
+        assertEquals("aired 20 h", downloading.fact)
+        assertEquals(listOf("usually 4 days after", "searches after 10/22"), downloading.note.lines().map { it.take(20) })
+        // 通常晚多久不知道时详情里不写那一句
+        val following = status(input(pinned.followOnly(), state = testSubjectOf(mapOf(108 to waiting.copy(wanted = false, searchedWhenLate = false, lateAtMillis = (now + 5.hours).toEpochMilliseconds())))))
+        assertEquals("aired 20 h", following.fact)
+        assertEquals(1, following.note.lines().size)
+        // 到时不判断更的只写播出多久
+        val plain = status(input(state = testSubjectOf(mapOf(108 to waiting.copy(lateAtMillis = null)))))
+        assertEquals("aired 20 h", plain.fact)
+        assertEquals("", plain.note)
+        // 断更了照旧写播出多久
+        assertEquals("aired 20 h", status(input(state = testSubjectOf(mapOf(108 to lateEpisode(expected = now - 1.hours))))).fact)
+    }
+
+    @Test
+    fun `an episode the version went past reads as not found and never waits in the update line`() {
+        fun waiting(sort: String, missing: Boolean) = testEpisode(0, sort = sort, stage = EpisodeStage.WAITING).copy(missingOnRoute = missing)
+        fun shown(vararg states: Pair<Int, EpisodeStatus>, watched: Int = 0) =
+            input(pinned.followOnly(), info = weekly(watched = watched), state = testSubjectOf(mapOf(*states)))
+        fun status(input: TvSubscribeHeroInput, id: Int) = tvSubscribeEpisodeStatus(input, tvSubscribeEpisodes(input).single { it.id == id }, texts)
+        val gap = shown(106 to waiting("06", missing = true), 108 to waiting("08", missing = false))
+        assertEquals("not on this version", status(gap, 106).text)
+        assertEquals("", status(gap, 106).fact)
+        assertEquals("", status(gap, 106).note)
+        assertEquals("waiting", status(gap, 108).text)
+        assertEquals(true, tvSubscribeUpdateLine(gap, texts).normal.startsWith("ep 08"))
+        // 只剩这一种时更新状态不写它
+        val only = shown(106 to waiting("06", missing = true))
+        assertEquals(false, "06" in tvSubscribeUpdateLine(only, texts).normal)
+        // 看过的靠右写「已看过」
+        assertEquals("watched", status(shown(106 to waiting("06", missing = true), watched = 6), 106).fact)
+    }
+
+    @Test
     fun `a date only episode counts as aired in the details only once its day ends`() {
         // 第 8 集 10 月 19 日 (周一, 只写了日期): 那天 (东京) 过完才算播出, 同订阅弹窗与引擎
         val onAirDay = now - 1.days
@@ -845,7 +910,6 @@ class TvSubscribeHeroTest {
         val available = testEpisode(0, sort = "08", stage = EpisodeStage.AVAILABLE, wanted = false)
         val (row, card) = row8(available, listOf(copy8()), pinned.followOnly())
         assertEquals("downloading 56%", row.cells[2].text)
-        assertEquals(0.56f, row.progress)
         assertEquals(TvSubscribeShownProgress(0.56f), card)
         // 种类、按确定不变: 图标照能看没看, 按确定播放
         assertEquals(TvEpisodeRowKind.UNWATCHED.icon, row.icon)
@@ -873,12 +937,11 @@ class TvSubscribeHeroTest {
         for (empty in listOf(copy8(progress = 0f), copy8(progress = null))) {
             val (row, card) = row8(waiting, listOf(empty))
             assertEquals("waiting", row.cells[2].text)
-            assertNull(row.progress)
             assertNull(card)
         }
         // 有下好的一份: 不写在下
         val (done, doneCard) = row8(waiting, listOf(copy8("a8", completed = true, progress = 1f), copy8("b8", 0.6f)))
-        assertNull(done.progress)
+        assertEquals("waiting", done.cells[2].text)
         assertNull(doneCard)
     }
 
@@ -889,7 +952,6 @@ class TvSubscribeHeroTest {
         val copies = listOf(copy8("m8", 0.03f), copy8("p8", 0.56f))
         val (row, card) = row8(requested, copies)
         assertEquals("downloading 3%", row.cells[2].text)
-        assertEquals(0.03f, row.progress)
         assertEquals(TvSubscribeShownProgress(0.03f), card)
         // 订阅那份还没列出来: 照领域层这一轮读到的
         val (unlisted, unlistedCard) = row8(requested, listOf(copy8("p8", 0.56f)))
@@ -902,7 +964,7 @@ class TvSubscribeHeroTest {
         assertEquals(TvSubscribeShownProgress(0.03f, paused = true), pausedCard)
         // 等待下载、下不成的照旧照订阅那份写, 不换成别人那份的进度
         val blocked = testEpisode(0, sort = "08", stage = EpisodeStage.HELD, hold = DeviceHold.LOW_SPACE)
-        assertNull(row8(blocked, listOf(copy8("p8", 0.56f))).first.progress)
+        assertFalse("56%" in row8(blocked, listOf(copy8("p8", 0.56f))).first.cells[2].text)
     }
 }
 

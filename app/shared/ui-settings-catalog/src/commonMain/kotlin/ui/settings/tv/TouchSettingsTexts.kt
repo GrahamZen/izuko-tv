@@ -12,9 +12,6 @@ package me.him188.ani.app.ui.settings.tv
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_player_up_next_tip_description
 import me.him188.ani.app.ui.lang.touch_settings_danmaku_rule_hint
-import me.him188.ani.app.ui.lang.touch_settings_drive_logout_hint
-import me.him188.ani.app.ui.lang.touch_settings_drive_webdav_add_description
-import me.him188.ani.app.ui.lang.touch_settings_drive_webdav_login_hint
 import me.him188.ani.app.ui.lang.touch_settings_link_description
 import me.him188.ani.app.ui.lang.touch_settings_log_send_description
 import me.him188.ani.app.ui.lang.touch_settings_perf_diag_dialog_hint
@@ -25,9 +22,6 @@ import me.him188.ani.app.ui.lang.touch_settings_update_downloaded
 import me.him188.ani.app.ui.lang.touch_settings_update_new_hint
 import me.him188.ani.app.ui.lang.tv_perf_diag_dialog_hint
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rule_hint
-import me.him188.ani.app.ui.lang.tv_settings_drive_logout_hint
-import me.him188.ani.app.ui.lang.tv_settings_drive_webdav_add_description
-import me.him188.ani.app.ui.lang.tv_settings_drive_webdav_login_hint
 import me.him188.ani.app.ui.lang.tv_settings_link_description
 import me.him188.ani.app.ui.lang.tv_settings_log_send_description
 import me.him188.ani.app.ui.lang.tv_settings_sorter_hint
@@ -38,7 +32,7 @@ import org.jetbrains.compose.resources.StringResource
 
 /**
  * 设置清单里说「按确定」「扫右边的码」「在电视上」、在触屏设备上会误导的句子, 换成触屏的说法 (读文案时替换, 清单不动).
- * 触屏页没有右边的二维码: 要打字的项是表单, 点了就填; 只有控制台才有的 (WebDAV、网盘 Cookie) 指向 Web 控制台.
+ * 触屏页没有右边的二维码: 要打字的项是表单, 点了就填. 「数据源管理」整栏是自己的一页, 不经这里.
  */
 internal val TouchSettingsTextOverrides: Map<StringResource, StringResource> = mapOf(
     Lang.tv_settings_link_description to Lang.touch_settings_link_description,
@@ -46,9 +40,6 @@ internal val TouchSettingsTextOverrides: Map<StringResource, StringResource> = m
     Lang.settings_player_up_next_tip_description to Lang.touch_settings_up_next_tip_description,
     Lang.tv_perf_diag_dialog_hint to Lang.touch_settings_perf_diag_dialog_hint,
     Lang.tv_settings_danmaku_rule_hint to Lang.touch_settings_danmaku_rule_hint,
-    Lang.tv_settings_drive_logout_hint to Lang.touch_settings_drive_logout_hint,
-    Lang.tv_settings_drive_webdav_add_description to Lang.touch_settings_drive_webdav_add_description,
-    Lang.tv_settings_drive_webdav_login_hint to Lang.touch_settings_drive_webdav_login_hint,
     Lang.tv_settings_update_downloaded to Lang.touch_settings_update_downloaded,
     Lang.tv_settings_update_download_failed to Lang.touch_settings_update_download_failed,
     Lang.tv_settings_update_new_hint to Lang.touch_settings_update_new_hint,

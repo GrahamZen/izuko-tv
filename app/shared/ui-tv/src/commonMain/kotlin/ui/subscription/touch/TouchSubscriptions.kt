@@ -90,7 +90,8 @@ internal data class TouchSubscriptionsState(
 
 /**
  * 手机与 iPad 的基础订阅 (没有电视那套订阅界面的地方, 见 TouchSubscriptionReminderHost; 设计文档 4a「手机与 iPad」): 订与取消、订阅页的数据、
- * 到点的系统通知. 整个进程一份.
+ * 到点的系统通知. 整个进程一份. 选着「播出提醒」的安卓平板用同样的订阅页 (见 TabletSubscriptionsPage), 只用这里的数据、刷新与「看过」:
+ * 订与取消走 TvSubscribeFlow, 提醒由通知中心发.
  *
  * - 订: [SubscriptionFollowSeries.subscribe] (基础订阅: 不下载、播出后通知; 连同所在系列的新作通知一起开, 取消时系列一部不剩就一起关),
  *   第一次订上、系统还没问过通知权限时请宿主出说明框 ([permissionAsk]);

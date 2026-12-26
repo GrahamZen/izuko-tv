@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import me.him188.ani.app.domain.subscription.SubscriptionReads
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.TvSubscribeFlow
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_subscribe_details_subscribed
@@ -41,7 +42,7 @@ internal class SubscribeToggle(val subscribed: Boolean, val toggle: () -> Unit) 
 
 /**
  * [subjectId] 的订阅开关:
- * - 有订阅弹窗的地方 (电视、安卓平板, [LocalTvSubscribeFlow]): 没订时走订阅弹窗, 订着时取消 (确认照设置);
+ * - 有 [LocalTvSubscribeFlow] 的地方 (电视、安卓平板): 没订时走订阅弹窗 (「订阅方式」是「播出提醒」时直接订上), 订着时取消 (确认照设置);
  * - 没有的地方 (手机、iPad): 直接订上或取消, 连同系列的新作通知 (见 [TouchSubscriptions.setSubscribed]).
  *
  * 没有订阅可用、订没订还没读出来时是 null, 调用方不放这一项 (免得把订着的当成没订的再订一次). [title] 是番名, null 时从本地条目读.
@@ -63,4 +64,19 @@ internal fun rememberSubscribeToggle(subjectId: Int, title: String?): SubscribeT
     val read by remember(reads, subjectId) { reads.subscribedFlow(subjectId) }.collectAsState(initial = reads.subscribedNow(subjectId))
     val subscribed = read ?: return null
     return SubscribeToggle(subscribed) { TouchSubscriptions.setSubscribed(subjectId, subscribe = !subscribed, toaster, name = title) }
+}
+
+/**
+ * 订阅页的动态与「全部订阅」里取消一部 (作品、番名): 安卓平板 ([LocalTvSubscribeFlow]) 照设置「操作前确认 · 取消订阅」(见 [TvSubscribeFlow.unsubscribe]);
+ * 手机与 iPad 直接取消, 电视上开着自动下载的先问一句 (见 [TouchSubscriptions.setSubscribed]).
+ */
+@Composable
+internal fun rememberTouchUnsubscribe(): (subjectId: Int, title: String) -> Unit {
+    val toaster = LocalToaster.current
+    val flow = LocalTvSubscribeFlow.current
+    return remember(toaster, flow) {
+        { subjectId, title ->
+            if (flow != null) flow.unsubscribe(subjectId, title, toaster) else TouchSubscriptions.setSubscribed(subjectId, subscribe = false, toaster, name = title)
+        }
+    }
 }

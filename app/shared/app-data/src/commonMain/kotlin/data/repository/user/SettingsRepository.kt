@@ -48,6 +48,7 @@ import me.him188.ani.app.data.models.preference.UpdateSettings
 import me.him188.ani.app.data.models.preference.VideoResolverSettings
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.data.persistent.DataStoreJson
+import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.danmaku.ui.DanmakuConfig
 import me.him188.ani.utils.logging.debug
 import me.him188.ani.utils.logging.error
@@ -173,6 +174,8 @@ interface Settings<T> {
 
 class PreferencesRepositoryImpl(
     private val preferences: DataStore<Preferences>,
+    /** 读写谁的设置: [UserSettingKeys] 里的每人一份, 别的整机一份 */
+    private val profile: UserProfile = UserProfile(UserProfile.PRIMARY_ID),
 ) : SettingsRepository {
     private val format get() = DataStoreJson
 
@@ -234,7 +237,7 @@ class PreferencesRepositoryImpl(
         }
     }
 
-    override val danmakuEnabled: Settings<Boolean> = BooleanPreference("danmaku_enabled", default = true)
+    override val danmakuEnabled: Settings<Boolean> = BooleanPreference(profile.keyPrefix + UserSettingKeys.DANMAKU_ENABLED, default = true)
     override val tmdbImagesDisabled: Settings<Boolean> = BooleanPreference("tmdb_images_disabled", default = false)
     override val tmdbImageEndpoint: Settings<EndpointSelection> = SerializablePreference(
         "tmdbImageEndpoint",
@@ -272,21 +275,20 @@ class PreferencesRepositoryImpl(
         default = { FeedbackRecords.Empty },
     )
     override val danmakuConfig: Settings<DanmakuConfig> =
-        SerializablePreference("danmaku_config", DanmakuConfigSerializer, default = { DanmakuConfig.Default })
+        SerializablePreference(profile.keyPrefix + UserSettingKeys.DANMAKU_CONFIG, DanmakuConfigSerializer, default = { DanmakuConfig.Default })
     override val danmakuFilterConfig: Settings<DanmakuFilterConfig> =
         SerializablePreference(
-            "danmaku_filter_config",
+            profile.keyPrefix + UserSettingKeys.DANMAKU_FILTER_CONFIG,
             DanmakuFilterConfig.serializer(),
             default = { DanmakuFilterConfig.Default },
         )
-    override val mediaSelectorSettings: Settings<MediaSelectorSettings> = SerializablePreference(
-        "mediaSelectorSettings",
-        MediaSelectorSettings.serializer(),
-        default = { MediaSelectorSettings.Default },
-    )
+    override val mediaSelectorSettings: Settings<MediaSelectorSettings> =
+        userSettings(profile, UserSettingKeys.MEDIA_SELECTOR, MediaSelectorSettings::withDeviceFieldsOf) { key ->
+            SerializablePreference(key, MediaSelectorSettings.serializer(), default = { MediaSelectorSettings.Default })
+        }
     override val defaultMediaPreference: Settings<MediaPreference> =
         SerializablePreference(
-            "defaultMediaPreference",
+            profile.keyPrefix + UserSettingKeys.MEDIA_PREFERENCE,
             MediaPreference.serializer(),
             default = { MediaPreference.PlatformDefault },
         )
@@ -326,7 +328,7 @@ class PreferencesRepositoryImpl(
         default = { MediaCacheSettings.Default },
     )
     override val danmakuSettings: Settings<DanmakuSettings> = SerializablePreference(
-        "danmakuSettings",
+        profile.keyPrefix + UserSettingKeys.DANMAKU_SETTINGS,
         DanmakuSettings.serializer(),
         default = { DanmakuSettings.Default },
     )
@@ -345,11 +347,10 @@ class PreferencesRepositoryImpl(
         UpdateSettings.serializer(),
         default = { UpdateSettings.Default },
     )
-    override val videoScaffoldConfig: Settings<VideoScaffoldConfig> = SerializablePreference(
-        "videoScaffoldConfig",
-        VideoScaffoldConfig.serializer(),
-        default = { VideoScaffoldConfig.Default },
-    )
+    override val videoScaffoldConfig: Settings<VideoScaffoldConfig> =
+        userSettings(profile, UserSettingKeys.PLAYER, VideoScaffoldConfig::withDeviceFieldsOf) { key ->
+            SerializablePreference(key, VideoScaffoldConfig.serializer(), default = { VideoScaffoldConfig.Default })
+        }
     override val playerKernelConfig: Settings<PlayerKernelConfig> = SerializablePreference(
         "playerKernelConfig",
         PlayerKernelConfig.serializer(),

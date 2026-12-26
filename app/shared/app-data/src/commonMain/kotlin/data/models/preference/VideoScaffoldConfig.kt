@@ -221,14 +221,17 @@ data class VideoScaffoldConfig @SerializationOnly constructor(
      */
     val showIdleProgressBar: Boolean = true,
     /**
-     * 上面那条进度条的粗细 (dp), 见 [IDLE_PROGRESS_BAR_HEIGHT_RANGE]; **0 = 不显示**. 电视端专有.
+     * 上面那条进度条的粗细 (dp), 见 [IDLE_PROGRESS_BAR_HEIGHT_RANGE]; **0 = 不显示**, 也是默认.
      *
      * 做成可调是因为"看得见"与"不打扰"的那条线**由屏幕尺寸与观看距离决定**, 开发时定不了:
      * 55 寸三米开外看 2dp 已经很淡, 而近距离小屏上它就够明显了.
      *
+     * 1.1.0-alpha03 及以前默认 2dp. 等于默认值的字段不写进存盘, 所以那时选着 2dp 的配置与没设过的
+     * 分不开, 升级后都是不显示; 选了别的粗细的照旧.
+     *
      * @since 6.0.6
      */
-    val idleProgressBarHeightDp: Int = IDLE_PROGRESS_BAR_HEIGHT_RANGE.first,
+    val idleProgressBarHeightDp: Int = 0,
     /**
      * 片尾「接下来播放」提前多少秒进入倒计时; 0 = 不提示. 电视端专有.
      *

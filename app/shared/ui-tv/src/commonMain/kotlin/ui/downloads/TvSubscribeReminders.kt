@@ -106,7 +106,7 @@ internal fun rememberTvSubscribePauseRow(pause: DevicePause?): TvSubscribePanelR
     return remember(pause, text, hint) {
         TvSubscribePanelRow.Line(
             key = TV_SUBSCRIBE_PAUSE_ROW_KEY,
-            cells = listOf(TvPanelCell(text, tone = TvPanelTone.Warn, fill = true)),
+            cells = listOf(TvPanelCell(text, TvPanelCellWidth.FILL, tone = TvPanelTone.Warn)),
             action = if (hint != null) TvSubscribePanelAction.FixPause(pause) else TvSubscribePanelAction.None,
             focusHint = hint,
             icon = TvPanelIcon.PROBLEM,
@@ -130,7 +130,7 @@ internal fun rememberTvSubscribeAttentionRow(attention: TvSubscribeAttention?): 
     return remember(attention, text, hint, tone) {
         TvSubscribePanelRow.Line(
             key = TV_SUBSCRIBE_ATTENTION_ROW_KEY,
-            cells = listOf(TvPanelCell(text, tone = tone, fill = true)),
+            cells = listOf(TvPanelCell(text, TvPanelCellWidth.FILL, tone = tone)),
             action = TvSubscribePanelAction.Attend(attention),
             focusHint = hint,
             icon = TvPanelIcon.PROBLEM,
@@ -151,7 +151,7 @@ internal fun rememberTvSubscribeReviewRow(listed: Boolean): TvSubscribePanelRow.
     return remember(text, hint) {
         TvSubscribePanelRow.Line(
             key = TV_SUBSCRIBE_REVIEW_ROW_KEY,
-            cells = listOf(TvPanelCell(text, fill = true)),
+            cells = listOf(TvPanelCell(text, TvPanelCellWidth.FILL)),
             action = TvSubscribePanelAction.Review,
             focusHint = hint,
             icon = TvPanelIcon.QUEUED,

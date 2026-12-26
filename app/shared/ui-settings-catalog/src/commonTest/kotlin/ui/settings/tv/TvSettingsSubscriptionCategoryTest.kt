@@ -18,6 +18,7 @@ import me.him188.ani.app.data.models.preference.LowRamDevice
 import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.data.models.preference.TvPlayNextAction
 import me.him188.ani.app.domain.subscription.DownloadMode
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.LateWaits
 import me.him188.ani.app.domain.subscription.SubscribeConfirms
 import me.him188.ani.app.domain.subscription.SubscribeDefaults
@@ -53,6 +54,7 @@ class TvSettingsSubscriptionCategoryTest {
         style: SubscribeStyle = SubscribeStyle.TRACKED,
         btStall: SubscribeBtStall = SubscribeBtStall(2),
         lateWait: LateWaits = LateWaits(),
+        lateAction: LateAction = LateAction.REPLACE,
     ): Map<TvSettingKey<*>, Any> = mapOf(
         subscribeStyleKey to style,
         subscribeDefaultsKey to defaults,
@@ -64,6 +66,7 @@ class TvSettingsSubscriptionCategoryTest {
         TvSettingKeys.touchscreen to false,
         subscribeBtStallKey to btStall,
         subscribeLateWaitKey to lateWait,
+        subscribeLateActionKey to lateAction,
     )
 
     private fun keyRows(values: Map<TvSettingKey<*>, Any>, path: List<String> = emptyList()) =
@@ -87,18 +90,18 @@ class TvSettingsSubscriptionCategoryTest {
             listOf(
                 STYLE, UNFINISHED, FINISHED,
                 "settings_subscribe_bind_subscribe", "settings_subscribe_bind_unsubscribe",
-                PLAY_NEXT, CONFIRM, LATE_WAIT, BT_STALL,
+                PLAY_NEXT, CONFIRM, LATE_WAIT, LATE_ACTION, BT_STALL,
             ),
             keyRows(values()).map { it.title },
         )
         // 读出来之前不列
         val unread = keyRows(mapOf(subscribeStyleKey to SubscribeStyle.TRACKED))
-        assertTrue(unread.none { it.title == UNFINISHED || it.title == FINISHED || it.title == CONFIRM || it.title == PLAY_NEXT || it.title == BT_STALL || it.title == LATE_WAIT })
+        assertTrue(unread.none { it.title == UNFINISHED || it.title == FINISHED || it.title == CONFIRM || it.title == PLAY_NEXT || it.title == BT_STALL || it.title == LATE_WAIT || it.title == LATE_ACTION })
     }
 
     @Test
     fun `airing alerts list only the rows that apply to them`() {
-        // 产品设计 4a B0.8: 「播出提醒」时默认下载、新集通知时间、断更等待、BT 停滞不列; 收藏联动照列 (导入收藏要电视版的列表, 这里没有)
+        // 产品设计 4a B0.8: 「播出提醒」时默认下载、新集通知时间、断更等待、当前版本断更时、BT 停滞不列; 收藏联动照列 (导入收藏要电视版的列表, 这里没有)
         val rows = keyRows(values(style = SubscribeStyle.AIRED))
         assertEquals(listOf(STYLE, "settings_subscribe_bind_subscribe", "settings_subscribe_bind_unsubscribe", PLAY_NEXT, CONFIRM), rows.map { it.title })
         assertEquals("settings_subscribe_style_aired", rows.single { it.title == STYLE }.value)
@@ -134,6 +137,18 @@ class TvSettingsSubscriptionCategoryTest {
         }
         assertEquals(listOf("settings_subscribe_mode_off", "settings_subscribe_mode_auto"), options(finished = false))
         assertEquals(listOf("settings_subscribe_mode_off", "settings_subscribe_mode_auto"), options(finished = true))
+    }
+
+    @Test
+    fun `a late episode of a show downloading is replaced or only told`() {
+        val values = values(lateAction = LateAction.NOTIFY)
+        val row = keyRows(values).single { it.title == LATE_ACTION }
+        assertEquals("settings_subscribe_late_action_notify", row.value)
+        assertEquals("settings_subscribe_late_action_replace", keyRows(values()).single { it.title == LATE_ACTION }.value)
+        assertEquals(
+            listOf("settings_subscribe_late_action_replace", "settings_subscribe_late_action_notify"),
+            keyRows(values, listOf(row.id)).map { it.title },
+        )
     }
 
     @Test
@@ -221,5 +236,6 @@ class TvSettingsSubscriptionCategoryTest {
         const val CONFIRM = "settings_subscribe_confirm"
         const val BT_STALL = "settings_subscribe_bt_stall"
         const val LATE_WAIT = "settings_subscribe_late_wait"
+        const val LATE_ACTION = "settings_subscribe_late_action"
     }
 }

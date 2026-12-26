@@ -32,6 +32,7 @@ import me.him188.ani.app.data.persistent.dataStores
 import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
 import me.him188.ani.app.data.persistent.database.dao.TorrentCacheEpisodeEntity
 import me.him188.ani.app.data.persistent.database.dao.TorrentCacheInfoEntity
+import me.him188.ani.app.data.persistent.splitUserSettingsIfNeeded
 import me.him188.ani.app.domain.media.cache.engine.MediaCacheEngineKey
 import me.him188.ani.app.domain.foundation.AppForeground
 import me.him188.ani.app.domain.foundation.HttpClientProvider
@@ -165,6 +166,7 @@ class AniApplication : Application() {
         UserProfiles.install(
             UserProfileRegistry.load(filesDir.resolve(UserProfileRegistry.FILE_NAME).toKtPath().inSystem),
         )
+        splitUserSettingsIfNeeded()
 
         instance = Instance() // set instance
 
@@ -208,7 +210,7 @@ class AniApplication : Application() {
         startupTimeMonitor.mark(StepName.Modules)
 
         val koin = getKoin()
-        koin.get<SubscriptionFollowSeries>().enableOnPhone(this)
+        koin.get<SubscriptionFollowSeries>().mode = formFactorFollowSeries(this)
         // 图片磁盘缓存第一次打开要把整份 journal 读一遍 (几千条), 读完之前所有图片请求都在等 —— 冷启动时这就是封面全灰的那几秒,
         // 还没编译优化的包上要好几秒. 进程一起来就在后台先打开, 与界面启动并行; 用主界面与屏保共用的那个实例 (见 aniSharedSketch)
         scope.launch(Dispatchers.IO_) {

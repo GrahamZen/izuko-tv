@@ -43,6 +43,7 @@ internal fun Module.tvRemote(getContext: () -> Context, coroutineScope: Coroutin
         TvRemoteSync(
             link = get(),
             store = { koin.get() },
+            items = { koin.get() },
             scope = coroutineScope,
         )
     }

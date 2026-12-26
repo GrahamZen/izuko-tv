@@ -18,7 +18,7 @@ import platform.UIKit.UIUserInterfaceIdiomPhone
 
 /**
  * iPad 上不锁方向: 全屏照设备当前的方向铺. iPhone 上全屏转成横屏 (经 Swift 外壳锁成横向, 同上游手机版的全屏),
- * [locked] 变 false 或离开播放页时转回竖屏.
+ * [locked] 变 false 或离开播放页时转回竖屏 (还有别的播放页在全屏就不转, 见 [LandscapeHolds]).
  */
 @Composable
 internal actual fun TabletLandscapeLock(locked: Boolean) {
@@ -26,7 +26,7 @@ internal actual fun TabletLandscapeLock(locked: Boolean) {
     val window = LocalPlatformWindow.current
     DisposableEffect(window, locked) {
         if (!locked) return@DisposableEffect onDispose {}
-        SwiftBridge.setDeviceOrientation(window.uiViewController, fullscreen = true)
-        onDispose { SwiftBridge.setDeviceOrientation(window.uiViewController, fullscreen = false) }
+        if (LandscapeHolds.app.acquire()) SwiftBridge.setDeviceOrientation(window.uiViewController, fullscreen = true)
+        onDispose { if (LandscapeHolds.app.release()) SwiftBridge.setDeviceOrientation(window.uiViewController, fullscreen = false) }
     }
 }

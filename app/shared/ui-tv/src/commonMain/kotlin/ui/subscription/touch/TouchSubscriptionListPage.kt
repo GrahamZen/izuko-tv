@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.subscription.touch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +62,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.navigation.AniNavigator
+import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
+import me.him188.ani.app.ui.downloads.TvSubscribeFlow
 import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
@@ -105,6 +108,8 @@ import org.jetbrains.compose.resources.stringResource
  *
  * 多选 (同播放记录): 点右上「选择」进去, 左上换成退出、中间写已选几部、右上全选与取消订阅; 取消订阅先问一句 (电视上开着自动下载的写明电视会怎样, 见 TouchSubscriptionTvCancel), 确定后所选的一起取消。
  * 返回键先退出多选。底部让开底栏。
+ *
+ * 选着「播出提醒」的安卓平板上也是这一页: 列表居中, 至多 [LIST_MAX_WIDTH] 宽; 取消一部或几部都照设置「操作前确认 · 取消订阅」([TvSubscribeFlow.unsubscribeAll])。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,11 +155,13 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
             onDismiss = { confirming = false },
         )
     }
+    val unsubscribe = rememberTouchUnsubscribe()
+    val tabletFlow = LocalTvSubscribeFlow.current
     actionsFor?.let { line ->
         TouchFeedActionsSheet(
             line.title,
             onOpenSubject = { navigator.navigateSubjectDetails(line.subjectId, placeholder = null) },
-            onUnsubscribe = { TouchSubscriptions.setSubscribed(line.subjectId, subscribe = false, toaster) },
+            onUnsubscribe = { unsubscribe(line.subjectId, line.title) },
             onDismiss = { actionsFor = null },
         )
     }
@@ -173,12 +180,13 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                 if (current == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val side = ((maxWidth - LIST_MAX_WIDTH) / 2).coerceAtLeast(0.dp)
                         LazyColumn(
                             Modifier.fillMaxSize().touchListShortPull(pullRefresh),
                             state = listState,
                             // 从顶上一行下面排起 (标题一直写在那一行中间)
-                            contentPadding = PaddingValues(top = headerInset, bottom = bottom + 24.dp),
+                            contentPadding = PaddingValues(start = side, top = headerInset, end = side, bottom = bottom + 24.dp),
                             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
                         ) {
                             listContent(
@@ -189,7 +197,7 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                                     val episodeId = current.infos[line.subjectId]?.playKeyEpisodeId()
                                     if (episodeId == null) toaster.toast(noEpisode) else navigator.navigateEpisodeDetails(line.subjectId, episodeId)
                                 },
-                                onUnsubscribe = { line -> TouchSubscriptions.setSubscribed(line.subjectId, subscribe = false, toaster) },
+                                onUnsubscribe = { line -> unsubscribe(line.subjectId, line.title) },
                             )
                         }
                     }
@@ -205,7 +213,14 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                     haze = haze,
                     onExit = { exitSelection() },
                     onToggleAll = { selected = if (selected.size == subscribed.size) emptySet() else subscribed.toSet() },
-                    onUnsubscribe = { confirming = true },
+                    onUnsubscribe = {
+                        if (tabletFlow == null) {
+                            confirming = true
+                        } else {
+                            val titles = state?.lines.orEmpty().associate { it.subjectId to it.title }
+                            tabletFlow.unsubscribeAll(selected.associateWith { titles[it].orEmpty() }, toaster) { exitSelection() }
+                        }
+                    },
                 )
             } else {
                 HeaderFrame(
@@ -388,6 +403,9 @@ private fun GlassButton(action: TouchTopBarAction) {
         )
     }
 }
+
+/** 列表至多这么宽, 屏幕更宽时居中 (平板) */
+private val LIST_MAX_WIDTH = 720.dp
 
 /** 内容滚到顶上一行后面多少时模糊全出来 */
 private val HEADER_BLUR_FADE = 24.dp

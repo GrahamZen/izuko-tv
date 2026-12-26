@@ -21,8 +21,11 @@ import me.him188.ani.app.domain.subscription.EpisodeRecord
 import me.him188.ani.app.domain.subscription.EpisodeSearch
 import me.him188.ani.app.domain.subscription.EpisodeState
 import me.him188.ani.app.domain.subscription.EpisodeTrouble
+import me.him188.ani.app.domain.subscription.LateAction
+import me.him188.ani.app.domain.subscription.SubscriptionSettings
 import me.him188.ani.app.domain.subscription.FoundMedia
 import me.him188.ani.app.domain.subscription.SubscribedVersion
+import me.him188.ani.app.domain.subscription.coordinator.RecordedSubject
 import me.him188.ani.app.domain.subscription.TroubleKind
 import me.him188.ani.app.domain.subscription.facts.QuerySource
 import me.him188.ani.app.domain.subscription.schedule.LateSource
@@ -65,6 +68,20 @@ class EpisodeStatusTest {
     private val generation = now - day
 
     private fun RuleInput.of(episode: Int): EpisodeStatus = statusOf(this, now, null).episodes.single { it.episodeId == id(episode) }
+
+    @Test
+    fun `T10a an episode waiting on the version tells when it is judged late`() {
+        val at = airOf(2) + 6 * RuleFixtures.hour
+        fun lateAt(input: RuleInput, at: Long) = statusOf(input, at, hold = null).episodes.single { it.episodeId == id(2) }.lateAtMillis
+        fun aired(at: Long, subject: RecordedSubject = subject()) = input(subject = subject, episodes = (1..3).map { episode(it, at) })
+        assertEquals(airOf(2) + day, lateAt(aired(at), at))
+        // 到了那一刻以后、没播出的没有
+        assertNull(lateAt(aired(airOf(2) + 2 * day), airOf(2) + 2 * day))
+        assertNull(lateAt(aired(airOf(2) - 2 * RuleFixtures.hour), airOf(2) - 2 * RuleFixtures.hour))
+        // 这一路成了用的那一路以前播出的不判断更
+        val later = subject(version = SubscribedVersion(auto = meow.copy(pickedAtMillis = airOf(2) + RuleFixtures.hour)))
+        assertNull(lateAt(aired(at, later), at))
+    }
 
     @Test
     fun `A39 J7_1 not aired`() {
@@ -207,6 +224,21 @@ class EpisodeStatusTest {
     }
 
     @Test
+    fun `J7_9 an episode the version went past is missing on it instead of awaited`() {
+        fun missing(input: RuleInput, episode: Int) = input.of(episode).let { it.stage == EpisodeStage.WAITING && it.missingOnRoute }
+        // 这一路已经有第 2 集: 第 1 集是中间缺的
+        val later = input(subject = subject(download = DownloadSwitch(on = false))).copy(routeSeen = setOf(id(2)))
+        assertEquals(EpisodeStage.AVAILABLE, later.of(2).stage)
+        assertTrue(missing(later, 1))
+        // 有的是前面的集, 或一集都看不出: 照旧等更新
+        assertEquals(false, missing(later.copy(routeSeen = setOf(id(1))), 2))
+        assertEquals(false, missing(later.copy(routeSeen = emptySet()), 1))
+        // 要下的在找, 不算
+        val wanted = input(subject = subject(episodes = mapOf(id(1) to record(EpisodeState.WANT)))).copy(routeSeen = setOf(id(2)))
+        assertEquals(false, wanted.of(1).missingOnRoute)
+    }
+
+    @Test
     fun `A39 J7_9 J7_10 waiting for the episode or for a version`() {
         assertEquals(EpisodeStage.WAITING, input().of(1).stage)
         assertEquals(EpisodeStage.NO_VERSION, input(subject = subject(version = SubscribedVersion())).of(1).stage)
@@ -264,6 +296,17 @@ class EpisodeStatusTest {
         assertEquals(SearchState.NOT_SEARCHED, notDownloading.of(2).problem?.search)
         val downloading = input(settings = shortWait, subject = subject(episodes = mapOf(id(2) to late))).copy(otherVersions = mapOf(id(2) to other))
         assertNull(downloading.of(2).problem?.elsewhere)
+        // 自动下载的作品「当前版本断更时」选了「只通知」: 同不下载的
+        val notifyOnly = downloading.copy(settings = shortWait.copy(lateAction = LateAction.NOTIFY))
+        assertEquals(other, notifyOnly.of(2).problem?.elsewhere)
+        assertEquals(SearchState.NOT_SEARCHED, notifyOnly.of(2).problem?.search)
+    }
+
+    @Test
+    fun `J5_1 an episode tells whether it is searched on other versions when late`() {
+        assertEquals(true, input().of(2).searchedWhenLate)
+        assertEquals(false, input(settings = SubscriptionSettings(lateAction = LateAction.NOTIFY)).of(2).searchedWhenLate)
+        assertEquals(false, input(subject = subject(download = DownloadSwitch())).of(2).searchedWhenLate)
     }
 
     @Test

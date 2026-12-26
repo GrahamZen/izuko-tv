@@ -67,7 +67,8 @@ class TvSubscribeStatusTest {
     private val failed = testProblem(TroubleKind.FAILED)
 
     /** 出了问题的一集 (怎么下不成 [why]; 不是用户挑的, 不另找) */
-    private fun stuck(id: Int, sort: String, reason: TvSubscribePendingReason, why: FailWhy? = null) = TvSubscribeStuckEpisode(id, sort, reason, why = why)
+    private fun stuck(id: Int, sort: String, reason: TvSubscribePendingReason, why: FailWhy? = null, downloadsAfter: Boolean = false) =
+        TvSubscribeStuckEpisode(id, sort, reason, why = why, downloadsAfter = downloadsAfter)
 
     @Test
     fun `stuck episodes of a show are told in one with each of them`() {
@@ -75,7 +76,7 @@ class TvSubscribeStatusTest {
         assertNull(attention(auto, state(EpisodeStage.WAITING, EpisodeStage.HELD, EpisodeStage.DOWNLOADING)))
         // 下不成、断更合成一条, 早的在前; 自动、指定一样
         val both = state(EpisodeStage.PROBLEM, EpisodeStage.PROBLEM, problems = mapOf(0 to failed, 1 to late))
-        val expected = TvSubscribeAttention(listOf(stuck(10, "1", TvSubscribePendingReason.FAILED, FailWhy.FAILED), stuck(11, "2", TvSubscribePendingReason.LATE)))
+        val expected = TvSubscribeAttention(listOf(stuck(10, "1", TvSubscribePendingReason.FAILED, FailWhy.FAILED), stuck(11, "2", TvSubscribePendingReason.LATE, downloadsAfter = true)))
         assertEquals(expected, attention(pinned, both))
         assertEquals(expected, attention(auto, both))
         assertEquals(TvSubscribePendingReason.FAILED, expected.reason, "照最早那一集")
@@ -88,10 +89,9 @@ class TvSubscribeStatusTest {
 
     @Test
     fun `a show that only follows updates is told its stuck episodes too`() {
-        // 亲手要下的那一集下不成: 照样告诉, 记着这一部不下载
+        // 亲手要下的那一集下不成: 照样告诉
         val told = attention(pinned, state(EpisodeStage.PROBLEM, problems = mapOf(0 to failed)), autoDownload = false)
         assertEquals(listOf(stuck(10, "1", TvSubscribePendingReason.FAILED, FailWhy.FAILED)), told?.episodes)
-        assertEquals(false, told?.downloads)
     }
 
     @Test
@@ -217,7 +217,7 @@ class TvSubscribeStatusTest {
     fun `a late version is told to everyone following the show`() {
         val lateState = state(EpisodeStage.DOWNLOADED, EpisodeStage.PROBLEM, problems = mapOf(1 to late))
         // 不下载的: 版本整机一份, 断更照样告诉
-        assertEquals(TvSubscribeAttention(listOf(stuck(11, "2", TvSubscribePendingReason.LATE)), downloads = false), attention(pinned, lateState, autoDownload = false))
+        assertEquals(TvSubscribeAttention(listOf(stuck(11, "2", TvSubscribePendingReason.LATE, downloadsAfter = true))), attention(pinned, lateState, autoDownload = false))
         // 单独一页补上的、没订阅的不算
         assertNull(tvSubscribeAttention(testSubscribed(pinned.followOnly(), lateState).copy(follow = false)))
     }

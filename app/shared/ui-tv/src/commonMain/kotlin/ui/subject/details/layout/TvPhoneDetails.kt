@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.subject.details.layout
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_GAP
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_SIDE_PADDING
 import me.him188.ani.app.ui.main.TOUCH_PHONE_HEADER_ITEM
+import me.him188.ani.app.ui.main.TouchCoverTapArea
 import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
@@ -208,6 +209,8 @@ internal fun TvPhoneDetailsHeader(
         val density = LocalDensity.current
         val revealPx = tvPhoneDetailsRevealPx(with(density) { coverHeight.toPx() }, density)
         SideEffect { chrome.revealPx = revealPx }
+        // 标题区上面露着的那截封面 (封面本身钉在列表底下, 点不到)
+        TouchCoverTapArea(info.imageLarge, info.subjectId, Modifier.fillMaxWidth().height(coverHeight * TV_PHONE_DETAILS_TITLE_TOP))
         Column(
             Modifier.fillMaxWidth().padding(top = coverHeight * TV_PHONE_DETAILS_TITLE_TOP),
             horizontalAlignment = Alignment.CenterHorizontally,

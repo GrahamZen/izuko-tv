@@ -50,6 +50,11 @@ sealed interface SettingAdjustment {
         override val key: String get() = "seek-preview-full-screen"
     }
 
+    /** 告知: 账号在别的设备上开启过同步, 这台设备跟着同步了 (数据源、选源偏好这些设置因此变了). */
+    data object SyncedWithAccount : SettingAdjustment {
+        override val key: String get() = "synced-with-account"
+    }
+
     /** 询问: 连不上 Bangumi 官方, 经 [workingRoute] 连上了; 要不要以后跳过官方. */
     data class SkipBangumiOrigin(val workingRoute: BangumiRouteKind) : SettingAdjustment {
         override val key: String get() = "skip-bangumi-origin"

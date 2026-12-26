@@ -54,9 +54,10 @@ class TvSubscribeVersionDetailTest {
     fun `the usual timing is written in days only from 24 hours on`() {
         fun timing(hours: Double) = tvSubscribeVersionTiming(hours, texts)
         assertEquals("late 12h", timing(12.0))
-        assertEquals("late 23h", timing(23.9))
-        assertEquals("late 1d", timing(24.0))
-        assertEquals("late 1d", timing(47.0))
+        assertEquals("late 23h", timing(23.4))
+        assertEquals("late 1d", timing(23.9))
+        assertEquals("late 1d", timing(35.9))
+        assertEquals("late 2d", timing(41.9))
         assertEquals("late 2d", timing(48.0))
         assertEquals("early 12h", timing(-12.0))
         assertEquals("early 1d", timing(-24.0))
@@ -72,6 +73,19 @@ class TvSubscribeVersionDetailTest {
         assertEquals(TvSubscribeSpan(1, days = true), tvSubscribeSpanOf(24 * hour))
         assertEquals(TvSubscribeSpan(1, days = true), tvSubscribeSpanOf(47 * hour + 59 * 60_000))
         assertEquals(TvSubscribeSpan(1, days = false), tvSubscribeSpanOf(0))
+    }
+
+    @Test
+    fun `an estimated span is rounded to the nearest hour or day`() {
+        val minute = 60_000L
+        val hour = 60 * minute
+        assertEquals(TvSubscribeSpan(1, days = false), tvSubscribeSpanAround(0))
+        assertEquals(TvSubscribeSpan(12, days = false), tvSubscribeSpanAround(12 * hour + 29 * minute))
+        assertEquals(TvSubscribeSpan(13, days = false), tvSubscribeSpanAround(12 * hour + 30 * minute))
+        assertEquals(TvSubscribeSpan(23, days = false), tvSubscribeSpanAround(23 * hour + 29 * minute))
+        assertEquals(TvSubscribeSpan(1, days = true), tvSubscribeSpanAround(23 * hour + 30 * minute))
+        assertEquals(TvSubscribeSpan(1, days = true), tvSubscribeSpanAround(36 * hour - 1))
+        assertEquals(TvSubscribeSpan(2, days = true), tvSubscribeSpanAround(36 * hour))
     }
 
     @Test

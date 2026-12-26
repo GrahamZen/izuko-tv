@@ -78,11 +78,14 @@ internal sealed interface TvSubscribeCardLine {
     data class Downloading(val sort: String, val episodeId: Int) : TvSubscribeCardLine
 
     /**
-     * 播出了而用的那一路上还没有、没看的: 第 [sorts] 集等待更新 (按集的先后; 见 [tvSubscribeWaitingSorts]); 能看的一集都还没有时是第一集
+     * 播出了而用的那一路上还没有、没看的: 第 [sorts] 集等待更新 (按集的先后; 见 [tvSubscribeWaitingSorts]); 能看的、看过的、用的那一路上有的一集都没有时是第一集
      */
     data class Waiting(val sorts: List<String>) : TvSubscribeCardLine
 
-    /** 连载中: 更新到第 [latestSort] 集 (能看的最新一集, 见 [tvSubscribeWatchables]; 没有为 null), 下一集什么时候 ([next], 不知道为 null) */
+    /**
+     * 连载中: 更新到第 [latestSort] 集 (能看的最新一集, 见 [tvSubscribeWatchables]; 自动下载的作品还没有下好的时, 是看到的、用的那一路上已经有的最后一集;
+     * 都没有为 null), 下一集什么时候 ([next], 不知道为 null)
+     */
     data class Airing(val latestSort: String?, val next: EpisodeAirTime?) : TvSubscribeCardLine
 
     /** 未开播: 首播 [premiere] (未定为 null) */
@@ -222,7 +225,7 @@ internal fun tvSubscribeEarlyWatchables(subscribed: TvSubscribed, progress: Airi
  * 播出了、没看、用的那一路上还没有的 (集号, 按集的先后): 卡上写它们「等待更新」. 领域层算着用的那一路上还没有的 ([tvSubscribeRouteMissing]:
  * 等待更新、断更、还没有版本), 与照规矩该盯而调度还没给状态的新剧集 ([tvSubscribeTrackedIds]; 同 [tvSubscribeWatchables] 不算它们能看).
  * 自动下载的作品要下的集照它此刻的阶段算: 用的那一路上还没有的 (还没建下载) 照样在这里; 建了下载的 (在下、等待下载、下好了、下不成)
- * 不是这几种阶段, 不在这里 (卡上写下载进度).
+ * 不是这几种阶段, 不在这里 (卡上写下载进度). 用的那一路已经出到后面、唯独没找到的 ([EpisodeStatus.missingOnRoute]) 不算在等.
  * 本地条目还没读出来时为空.
  */
 internal fun tvSubscribeWaitingSorts(subscribed: TvSubscribed, now: Instant, timeZone: TimeZone): List<String> {
@@ -232,7 +235,7 @@ internal fun tvSubscribeWaitingSorts(subscribed: TvSubscribed, now: Instant, tim
         val episode = progress.mains[index].episodeInfo
         val id = episode.episodeId
         val state = subscribed.tracked[id] ?: subscribed.download.episodes[id]
-        val waiting = if (state == null) id in tracking else tvSubscribeRouteMissing(state)
+        val waiting = if (state == null) id in tracking else tvSubscribeRouteMissing(state) && !state.missingOnRoute
         episode.sort.compact().takeIf { waiting }
     }
 }
@@ -346,10 +349,16 @@ internal fun tvSubscribeCardOf(
     // 下一集: 能看的最后一集之后的那一集 (资源比放送表早出时不写已经能看的那一集)
     val latestIndex = watchables.lastOrNull()?.let { latest -> mains.indexOfFirst { it.episodeInfo.episodeId == latest.episodeId } } ?: -1
     val next = progress?.airTimes?.getOrNull(maxOf(airedIndex, latestIndex) + 1)
+    // 能看的一集都没有 (自动下载的作品下好了才算能看, 订上时追平的、没勾的集都不下) 时写更新到哪: 看到的、用的那一路上已经有的最后一集
+    val states = subscribed.tracked + subscribed.download.episodes
+    val releasedIndex = if (watchables.isNotEmpty()) latestIndex else maxOf(
+        minOf(progress?.watchedIndex ?: -1, airedIndex),
+        (0..airedIndex).lastOrNull { i -> states[mains[i].episodeInfo.episodeId]?.let { it.stage == EpisodeStage.AVAILABLE && !it.byAiring } == true } ?: -1,
+    )
     val premiere = progress?.airTimes?.firstOrNull() ?: info.premiereTimes()?.tvAir
     val attention = tvSubscribeAttention(subscribed)
     // 本机的下载 (挂载位置 7, 见 TvSubscribeDownloadCards.kt)
-    val downloading = tvSubscribeDownloadingLine(mains, local, subscribed.tracked + subscribed.download.episodes)
+    val downloading = tvSubscribeDownloadingLine(mains, local, states)
     val line = when {
         attention != null -> tvSubscribeAttentionLine(attention)
         tab == TvSubscribeTab.Upcoming -> TvSubscribeCardLine.Premiere(premiere)
@@ -363,8 +372,8 @@ internal fun tvSubscribeCardOf(
         )
         downloading != null -> downloading
         waiting.isNotEmpty() -> TvSubscribeCardLine.Waiting(waiting)
-        watchables.isEmpty() && airedIndex >= 0 -> TvSubscribeCardLine.Waiting(listOf(mains[0].episodeInfo.sort.compact()))
-        else -> TvSubscribeCardLine.Airing(watchables.lastOrNull()?.sort, next)
+        releasedIndex < 0 && airedIndex >= 0 -> TvSubscribeCardLine.Waiting(listOf(mains[0].episodeInfo.sort.compact()))
+        else -> TvSubscribeCardLine.Airing(mains.getOrNull(releasedIndex)?.episodeInfo?.sort?.compact(), next)
     }
     val order = when (tab) {
         // 有没看的按最近一集能看的时刻, 看完的按下一集播出的时刻

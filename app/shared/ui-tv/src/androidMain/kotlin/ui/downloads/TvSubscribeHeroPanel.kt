@@ -175,7 +175,9 @@ private fun TvSubscribeHeroPanelContent(
         autoDownload || follow -> tvSubscribeVersionLine(cardInput, texts)
         else -> TvSubscribeLine("")
     }
-    // 这个档不下载的不写版本偏好: 没有要照它挑的 (挂载位置 2, 见 TvSubscribeDownloadHero.kt)
+    // 更新状态: 在等更新、断更的那一集; 基础订阅不等版本, 不写
+    val updateLine = if (cardInput == null || basic) TvSubscribeLine("") else tvSubscribeUpdateLine(cardInput, texts)
+    // 没有更新状态时那一行写版本偏好. 这个档不下载的不写版本偏好: 没有要照它挑的 (挂载位置 2, 见 TvSubscribeDownloadHero.kt)
     val preference = tvSubscribeDownloadPreferenceLine(autoDownload, prefs, texts)
     // 打头写这部在哪一格 (订阅详情里标签栏藏着, 跨标签翻过去也看得出到了哪一格), 照此刻的订阅与本机的下载算 (同它的卡, 见 tvSubscribeCardOf);
     // 订阅还没读出来时先照卡所在的那一格
@@ -251,7 +253,7 @@ private fun TvSubscribeHeroPanelContent(
 
     SideEffect {
         val buttons = extension.buttons
-        extension.setInfo(card?.title.orEmpty(), versionLine, preference, airing)
+        extension.setInfo(card?.title.orEmpty(), airing, versionLine, detail = if (updateLine.isEmpty) preference else updateLine)
         buttons.setIcon(TvSubscribeButton.PLAY, playIcon)
         buttons.setIcon(TvSubscribeButton.DETAILS, detailsIcon)
         buttons.setIcon(TvSubscribeButton.VERSION, versionIcon)
@@ -273,8 +275,8 @@ private fun TvSubscribeHeroPanelContent(
         buttons.setLabel(TvSubscribeButton.DETAILS, detailsLabel)
         // 新作通知的详情 (同一个扩展, 见 TvSubscribeNewWorksHeroContent) 藏过它
         buttons.setShown(TvSubscribeButton.DETAILS, true)
-        // 版本要处理 (有了可选版本、断更) 时「订阅版本」那颗上一个点
-        buttons.setDot(TvSubscribeButton.VERSION, versionLine.warn.isNotEmpty())
+        // 断更时「订阅版本」那颗上一个点
+        buttons.setDot(TvSubscribeButton.VERSION, updateLine.warn.isNotEmpty())
         buttons.onClick = { button ->
             when (button) {
                 TvSubscribeButton.PLAY -> if (cardId != null && play != null) navigator.navigateEpisodeDetails(cardId, play.episodeId)
@@ -376,9 +378,6 @@ private fun rememberTvSubscribePanelStyle(heroBlur: Boolean): TvSubscribePanelSt
             focusContainer = focusContainer.toArgb(),
             focusContent = focusContent.toArgb(),
             buttonIdle = content.copy(alpha = 0.12f).toArgb(),
-            // 进度条灰阶 (同 tvOS): 底淡、填充用正文色
-            track = content.copy(alpha = 0.16f).toArgb(),
-            progress = content.toArgb(),
             touch = touch,
         )
     }

@@ -31,7 +31,7 @@ class RemoteSubscribeSettingsWriteTest {
         assertTrue(ok)
         assertEquals(0, writes)
         // 断更等待时间里的一类设成原来那一档也一样
-        val sameWait = remoteUpdateSubscriptionSettings(current, { it.copy(lateWait = it.lateWait.with(SourceCategory.BT, current.lateWait.bt)) }) { writes++; false }
+        val sameWait = remoteUpdateSubscriptionSettings(current, { it.copy(lateWait = it.lateWait.with(SourceCategory.BT, current.lateWait.of(SourceCategory.BT))) }) { writes++; false }
         assertTrue(sameWait)
         assertEquals(0, writes)
     }

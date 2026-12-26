@@ -14,6 +14,9 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_settings_move_hint
 import me.him188.ani.app.ui.lang.tv_settings_off
 import me.him188.ani.app.ui.lang.tv_settings_on
+import me.him188.ani.app.ui.lang.tv_settings_scope_device
+import me.him188.ani.app.ui.lang.tv_settings_scope_shared_item
+import me.him188.ani.app.ui.lang.tv_settings_scope_user
 import me.him188.ani.app.ui.lang.tv_settings_sorter_hint
 
 /**
@@ -42,6 +45,7 @@ enum class TvSettingsRowKind {
  * [toggle] 是开关的当前值 (null = 不是开关; 触屏上画成开关, 遥控器上看 [value]).
  * [form] = 要打字的一项 ([TvSettingItem.Form]): 触屏上点了弹表单 (不画控制台的码), 遥控器上照常在说明栏画码.
  * [icon] / [status] = 行首的小图标与行尾的状态 (见 [TvIcon] / [TvRowStatus]), 只有触屏页画.
+ * [note] = 一屏最上面的一句说明 (不是组标题, 触屏页画成小字).
  */
 @Immutable
 data class TvSettingsRow(
@@ -57,6 +61,7 @@ data class TvSettingsRow(
     val form: Boolean = false,
     val icon: TvIcon? = null,
     val status: TvRowStatus? = null,
+    val note: Boolean = false,
 ) {
     val focusable: Boolean get() = kind != TvSettingsRowKind.Header
 }
@@ -107,6 +112,16 @@ data class TvSettingsContent(
     /** 挪顺序时说明栏写的. */
     val moveHint: String = "",
 )
+
+/**
+ * [categoryId] 那一类的页面: 已经是它就是自己; 它的内容还没建好 (文案要现读, 见 [TvSettingsState.content]) 时先给只有标题的空页,
+ * 左栏照旧. 左栏里没有这一类 (不显示) 时也是自己.
+ */
+internal fun TvSettingsContent.atCategory(categoryId: String?): TvSettingsContent {
+    val key = TvSettingsRowIds.category(categoryId ?: return this)
+    if (key == railKey || rail.none { it.id == key }) return this
+    return TvSettingsContent(rail, railKey = key, right = TvSettingsScreen(key, title = null, rows = emptyList(), focusId = null), info = emptyMap())
+}
 
 object TvSettingsRowIds {
     fun category(id: String) = "cat:$id"
@@ -202,7 +217,7 @@ fun buildTvSettingsPage(
             when (leaf) {
                 is TvSettingItem.Choice<*> -> optionsScreen(key, leaf, values, resolver, info)
                 is TvSettingItem.Sorter -> sorterScreen(key, leaf, values, resolver, info)
-                else -> itemsScreen(key, group?.title?.let(resolver::resolve), items, values, resolver, info)
+                else -> itemsScreen(key, group?.title?.let(resolver::resolve), items, values, resolver, info, scope = selected.scope.takeIf { group == null })
             }
         }
     }
@@ -224,16 +239,26 @@ private fun itemsScreen(
     values: TvSettingsValues,
     resolver: TvTextResolver,
     info: MutableMap<String, TvSettingsInfo>,
+    scope: TvSettingsScope?,
 ): TvSettingsScreen {
+    val severalUsers = (values[TvSettingKeys.userCount] ?: 1) > 1
     // 先按项出行, 再放组标题: 组标题下面一行都没有 (项都不显示、列表是空的) 就不出
     val groups = items.filter { it.shown(values) }.map { item -> item to itemRows(item, values, resolver, info) }
     val rows = ArrayList<TvSettingsRow>()
+    if (severalUsers && scope != null) {
+        val text = if (scope == TvSettingsScope.USER) Lang.tv_settings_scope_user else Lang.tv_settings_scope_device
+        rows += TvSettingsRow("scope", TvSettingsRowKind.Header, resolver.resolve(tvText(text)), note = true)
+    }
     groups.forEachIndexed { index, (item, itemRows) ->
         if (item is TvSettingItem.Header) {
             val hasContent = groups.drop(index + 1).takeWhile { it.first !is TvSettingItem.Header }.any { it.second.isNotEmpty() }
             if (hasContent) rows += TvSettingsRow(item.id, TvSettingsRowKind.Header, resolver.resolve(item.title))
         } else {
             rows += itemRows
+            if (severalUsers && item.sharedByUsers) {
+                val shared = resolver.resolve(tvText(Lang.tv_settings_scope_shared_item))
+                for (row in itemRows) info[row.id]?.let { info[row.id] = it.copy(body = if (it.body.isEmpty()) shared else it.body + "\n" + shared) }
+            }
         }
     }
     return TvSettingsScreen(

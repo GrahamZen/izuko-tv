@@ -19,7 +19,7 @@ import me.him188.ani.app.ui.foundation.focus.TV_FOCUS_MOVE_MAX_PER_SECOND_VERTIC
 import me.him188.ani.app.ui.foundation.tv.TV_CARD_PAST_DIM_ALPHA
 
 /**
- * 原生海报墙的一条横滑行 (探索页的每一行、详情页的关联条目), 行为见 [TvNativeStripView]: 按需挪 ([anchored] 时钉死锚点), 行首按左默认放出去 (探索页的按键在
+ * 原生海报墙的一条横滑行 (探索页的每一行、详情页的关联条目), 行为见 [TvNativeStripView], 行首按左默认放出去 (探索页的按键在
  * TvNativeExploreView 里就接住了, 到不了这里; 详情页单独成行时吞掉, 见 TvNativePosterStrip), 行尾按右吞掉, 上下键不管.
  *
  * 滑过行首的卡压暗着出屏 (越线 [fadeDistancePx] 内压到 [TV_CARD_PAST_DIM_ALPHA]). 长按连发时下一张要总是已经排好 (领先滚动的张数见
@@ -39,7 +39,7 @@ class TvNativeRowView(
     private val fadeDistancePx: Float,
     topPx: Int = 0,
     standalone: Boolean = false,
-    anchored: Boolean = false,
+    follow: TvNativeStripFollow = TvNativeStripFollow.default(),
 ) : TvNativeStripView(
     context,
     stepPx = style.cardWidthPx + style.columnSpacingPx,
@@ -51,7 +51,7 @@ class TvNativeRowView(
     topPx = topPx,
     bottomPx = bottomPx,
     aheadLayoutPx = if (standalone) (style.cardWidthPx + style.columnSpacingPx) * (TV_NATIVE_STRIP_HOLD_LEAD_CARDS - 1) else 0,
-    anchored = anchored,
+    follow = follow,
 ) {
     val cards = TvNativeCardAdapter(style, sketch)
 
@@ -93,18 +93,3 @@ internal const val TV_NATIVE_HORIZONTAL_REPEAT_MILLIS = 1000L / TV_FOCUS_MOVE_MA
 
 /** 纵向 ([TV_FOCUS_MOVE_MAX_PER_SECOND_VERTICAL]). */
 internal const val TV_NATIVE_VERTICAL_REPEAT_MILLIS = 1000L / TV_FOCUS_MOVE_MAX_PER_SECOND_VERTICAL
-
-/**
- * 横滑行按需挪: 焦点走到第 [target] 张 (整行 [count] 张, 屏上完整放得下 [columns] 张) 后, 行首该是第几张. 在屏上完整露出的
- * 几张之间走时不动; 走到右边露一截的那张, 整行往左挪到它刚好完整露出 (贴右), 往左同理贴左. 聚焦卡落在屏上第
- * `target - 行首` 列.
- *
- * @param current 现在的行首.
- */
-internal fun tvStripLeftIndex(current: Int, target: Int, count: Int, columns: Int): Int {
-    val maxLeft = (count - columns).coerceAtLeast(0)
-    var left = current.coerceIn(0, maxLeft)
-    if (target < left) left = target
-    if (target > left + columns - 1) left = target - columns + 1
-    return left.coerceIn(0, maxLeft)
-}

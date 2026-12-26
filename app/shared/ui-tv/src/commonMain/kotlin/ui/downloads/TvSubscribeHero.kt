@@ -41,8 +41,8 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.utils.httpdownloader.DownloadRejection
 
 /*
- * 订阅详情里的字 (纯函数, 字都从 [TvSubscribeHeroTexts] 取): 卡右边的版本、放送两行, 播哪一集.
- * 偏好那一行、列表上面那行已下载、播放底下那行小字是「下」的那一份, 在 TvSubscribeDownloadHero.kt; 剧集列表每集一行在 TvSubscribeEpisodeRows.kt.
+ * 订阅详情里的字 (纯函数, 字都从 [TvSubscribeHeroTexts] 取): 卡右边的放送、版本两行, 播哪一集.
+ * 更新状态那一行在 TvSubscribeHeroUpdate.kt; 偏好那一行、列表上面那行已下载、播放底下那行小字是「下」的那一份, 在 TvSubscribeDownloadHero.kt; 剧集列表每集一行在 TvSubscribeEpisodeRows.kt.
  */
 
 /**
@@ -124,11 +124,11 @@ internal class TvSubscribeHeroInput(
 }
 
 /**
- * 一行字: [label] 打头、次要色 (「订的」「偏好」, 没有为空), [normal] 照常的颜色, [warn] 提醒色接在后面 (同 [normal] 都有时中间隔「 · 」).
+ * 一行字: [label] 打头、次要色 (「当前版本」「更新状态」, 没有为空), 接着 [warn] 提醒色, 再接 [normal] 照常的颜色 (两样都有时中间隔「 · 」).
  */
 @Immutable
 internal data class TvSubscribeLine(val normal: String, val warn: String = "", val label: String = "") {
-    /** 一个字都没有 (没开自动下载时的版本、偏好): 这一行不占地方 */
+    /** 一个字都没有: 这一行不占地方 */
     val isEmpty: Boolean get() = normal.isEmpty() && warn.isEmpty() && label.isEmpty()
 }
 
@@ -156,7 +156,9 @@ internal class TvSubscribeHeroTexts(
     /** 还没有能查的集: 「暂时无法查找版本」与为什么 (见 [tvSubscribeUnlistedText]) */
     val versionUnlisted: String = "",
     val unlisted: Map<MissReason, String> = emptyMap(),
-    /** 更新延迟: 「第 N 集已 N 天未更新」「第 N 集已 N 小时未更新」; 不知道预计更新时刻的只写哪一集 [lateEpisodePlain] */
+    /** 更新状态那一行自己的字 (见 [tvSubscribeUpdateLine]) */
+    val update: TvSubscribeUpdateTexts = TvSubscribeUpdateTexts(),
+    /** 更新延迟: 「第 N 集已延迟 N 天」「第 N 集已延迟 N 小时」; 不知道预计更新时刻的只写哪一集 [lateEpisodePlain] */
     val lateEpisode: TvCountText,
     val lateEpisodeHours: TvCountText,
     val lateEpisodePlain: String = "%1\$s",
@@ -203,12 +205,24 @@ internal class TvSubscribeHeroTexts(
     val airsAt: String,
     val airedHours: String,
     val airedDays: TvCountText,
+    /** 在等更新的那一集 (更新状态那一行): 再过几天 / 几小时还没有就查找其他版本, 或 (不会为它找的) 提醒 */
+    val searchInDays: TvCountText = TvCountText(""),
+    val searchInHours: TvCountText = TvCountText(""),
+    val alertInDays: TvCountText = TvCountText(""),
+    val alertInHours: TvCountText = TvCountText(""),
+    /** 同一件事在这一集详情里的整句: 当前版本通常晚几天 / 几小时; 到哪一刻还没有会怎样 */
+    val usualLagDays: TvCountText = TvCountText(""),
+    val usualLagHours: TvCountText = TvCountText(""),
+    val searchNote: String = "",
+    val alertNote: String = "",
     val remainingMinutes: String,
     val remainingHours: String,
     val sizeOf: String,
     val watched: String,
     /** 照「播出后」通知算能看的集 ([me.him188.ani.app.domain.subscription.schedule.EpisodeStatus.byAiring]) 那一行写的「已播出」(不写「可播放」) */
     val aired: String = "",
+    /** 用的那一路已经出到后面的集、唯独没找到这一集的 ([me.him188.ani.app.domain.subscription.schedule.EpisodeStatus.missingOnRoute]) 写的「当前版本未找到」 */
+    val missingOnRoute: String = "",
     val followStats: String,
     val otherVersions: String,
     val attempts: TvCountText,
@@ -261,18 +275,14 @@ internal fun tvSubscribeRuleSummary(prefs: TvSubscribeMediaPrefs, texts: TvSubsc
 
 /**
  * 订阅详情的版本那行 (产品设计「订阅详情」): 照版本是哪一种写「自动 · X」「指定 · X」(X 是用的那一路: 类别 · 版本名, 版本名里重复的番名去掉;
- * 本机有没有下好的不写, 单集里才写);
- * 有集断更时提醒色接最早那一集比预计更新的时刻晚了多久 (不知道预计时刻的只写哪一集).
+ * 本机有没有下好的不写, 单集里才写; 断更写在更新状态那一行, 见 [tvSubscribeUpdateLine]).
  * 没有用的那一路的: 查完了也定不下的
  * 「暂无符合版本偏好的版本 · 找到 3 个（720P）」, 还没定下的「尚未选择版本 · 找到后自动选择」; 在查版本的队里的盖过这两句, 写「正在查找版本」
  * 或「排队查找版本 · 第 3/9」.
  */
 internal fun tvSubscribeVersionLine(input: TvSubscribeHeroInput, texts: TvSubscribeHeroTexts): TvSubscribeLine {
     val subscription = input.subscription
-    val episodes = input.episodes
     val label = texts.versionLabel
-    // 更新延迟的集同卡上那一行一个判法 ([tvSubscribeAttention]): 订着这一部的都提醒, 不下载的也是
-    val attention = tvSubscribeAttention(input.subscribed)
     val version = subscription.version.inUse ?: return TvSubscribeLine(
         input.subscribed.selection?.let { tvSubscribePickingText(it, texts.picking) }
             ?: tvSubscribeVersionMissLine(subscription.version.miss, texts, input.subscribed.airedOnly),
@@ -282,16 +292,7 @@ internal fun tvSubscribeVersionLine(input: TvSubscribeHeroInput, texts: TvSubscr
     val versionName = { v: PickedVersion ->
         listOfNotNull(texts.kinds[v.kind], tvSubscribeShortVersionLabel(v.label, titles)).joinToString(" · ")
     }
-    val name = listOfNotNull(texts.modes[subscription.version.mode], versionName(version)).joinToString(" · ")
-    // 延迟得最久的那一集 (卡住的集早的在前; 在下的或只盯不下的)
-    val lateId = attention?.episodes?.firstOrNull { it.reason == TvSubscribePendingReason.LATE }?.episodeId ?: return TvSubscribeLine(name, label = label)
-    val late = episodes[lateId] ?: input.subscribed.tracked[lateId] ?: return TvSubscribeLine(name, label = label)
-    // 从这一集在用的那一路上预计更新的时刻算 ([EpisodeStatus.expectedAtMillis]: 已带上这一路通常晚多久, 先行配信的早一周就该有了);
-    // 不到 24 小时写小时, 满 24 小时写天 ([tvSubscribeSpanOf]); 不知道预计时刻的只写哪一集
-    val expected = late.expectedAtMillis ?: return TvSubscribeLine(name, tvFill(texts.lateEpisodePlain, late.sort), label)
-    val span = tvSubscribeSpanOf(input.nowMillis - expected)
-    val fact = tvFill((if (span.days) texts.lateEpisode else texts.lateEpisodeHours).of(span.amount), late.sort, span.amount)
-    return TvSubscribeLine(name, fact, label)
+    return TvSubscribeLine(listOfNotNull(texts.modes[subscription.version.mode], versionName(version)).joinToString(" · "), label = label)
 }
 
 /**

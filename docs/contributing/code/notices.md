@@ -212,6 +212,7 @@
 - 一条一行，样子同应用自己的通知（类别、封面、时间、没读过的带点）。点了翻到它的说明（「←」、返回键、右滑都回到上一页，见 [touch-phone-system.md](touch-phone-system.md)「右滑返回」），底下是按钮，先后同电视上的操作，第一颗是主色（反馈回复没有说明：点它直接打开控制台的反馈页，回复、刷新都在那里）：
   - 「在 Web 控制台中处理」：这种通知有控制台去处的（排在最前），在应用里打开控制台、停在那一页；
   - 电视上的操作里能在这台设备上做的（`TvNoticeAction.paired`）直接列出来：「播放第 N 集」在这台设备上打开播放页（开着「播放到电视」时写「在电视上播放」，播在电视上），「查看详情」打开这台设备上的详情页，「本集介绍」弹应用自己的那张介绍卡（这台设备上也订阅着这一部才有），当场做完的（全部标为已读、订阅或取消订阅这几部、忽略）由电视做，提示写在这台设备上，做好翻回列表；
+  - 「更新电视」：「有新版本」那一条的第一颗、主色，代替「在电视上打开」。走 Web 控制台「应用更新」那套接口（`api/update`，电视上早就有，所以不看电视是哪一版），按一下电视就检查、下载、安装，做到哪一步、进度与没成的原因写在按钮上面；别处已经让它在装的，打开这一页就看得到。电视还没允许 Izuko「安装未知应用」时先在电视上打开授权页，允许了接着装。安装在电视上做，手机翻走不影响；电视上的 Izuko 途中重启过（允许安装、更新没装成）时这一条的键变了，手机按版本认出还是它，按钮与结果照旧留着。
   - 「在电视上打开」：别的操作（换资源、换版本、逐部查看这类开电视弹窗的），几个合成一颗，电视打开通知弹窗、停在这一条。电视上没在显示 Izuko、又不让从手机打开时，先照「打开 Izuko」问或说怎么授权。
 - 应用在前台时电视上新来的弹一条横幅，用应用自己通知的那种（手机在顶上那一行按钮下面，平板在右上角）：第一行是电视的名字。点了打开面板、停在这一条的说明。连上电视时已经有的不弹，电视上不弹横幅的也不弹；应用设置里「有新通知时弹出提示」关着时不弹。
 - 应用不在前台时没有提示（不为电视的通知发系统通知）。
@@ -243,10 +244,11 @@
 
 应用不在前台时（切到别的应用、开着小窗、锁屏），新来的通知同时发一条系统通知（通知栏、锁屏里那种），点开就打开通知弹窗、停在这一条（同手机控制台的「在电视上打开」）；在应用里看过了，系统通知里那条撤掉。电视（包括有触摸屏却选了电视界面的设备）不发。
 
-- **哪些种类发**：只发「用户不在应用里时也想马上知道」的：反馈的回复与处理结果、订阅的新剧集更新了、系列有新作（用户为这个系列开了新作通知）。要处理的订阅事务（已查到版本、出了问题、下载被挡着等）、公告、新版本、待处理的收藏只在应用里列。种类表是 `TvSystemNoticePolicy`，加一种在那里加一行；平台上没有的种类（没有订阅的 iPad）自然不会出现。
+- **哪些种类发**：只发「用户不在应用里时也想马上知道」的：反馈的回复与处理结果、订阅的新剧集更新了、系列有新作（用户为这个系列开了新作通知）、应用自己有新版本（见下）。要处理的订阅事务（已查到版本、出了问题、下载被挡着等）、公告、待处理的收藏只在应用里列。除了新版本，种类表是 `TvSystemNoticePolicy`，加一种在那里加一行；平台上没有的种类（没有订阅的 iPad）自然不会出现。
 - **哪些算新来的**：应用在前台时（或设置关着时）列着的都算处理过，不发；进了后台之后新出现的（键或时间变了）才发。发过的记在数据目录里，应用被系统收掉、在后台重新起来也不重发。
-- **iPad 后台怎么查**：iOS 不让应用一直在后台跑，切走几秒到半分钟就挂起。系统会不定时把应用叫醒一下（后台刷新，约 30 秒），叫醒时先取一遍反馈的回复，再按取到的发系统通知。什么时候叫、一天几次由系统按用户平时用得多不多定；应用这边每次进后台、每次被叫醒后都向系统要「最早 30 分钟后再叫」。
-- **安卓平板后台怎么查**：进程活着就一直算：订阅在后台查到的新剧集、系列新作当场成通知、当场发；设备睡着时 CPU 停，由订阅的唤醒闹钟（`AndroidSubscriptionWakeup`，开着「后台运行」时）叫醒去查。另有每 30 分钟一次的闹钟（不精确，休眠时也响），应用不在前台时取一遍反馈的回复再发。进程没了就都停：回到桌面一两分钟后系统就会冻结后台的应用（加进电池优化白名单也一样），退出应用后还要收到，要打开设置「界面」里的「后台运行」（= Web 控制台的「后台保持连接」，常驻服务把进程留着，同订阅的后台运行；常驻的那条通知在平板模式下写「后台运行」）。「系统通知」的说明里写了这一句。小窗播放时应用不算在前台，照样发。
+- **应用自己的新版本**（`TvUpdateSystemNotice`）：前台检查更新的那一层不在前台时不查，所以后台刷新被叫醒时由它自己查、直接发，不经通知列表。查成一次后 20 小时内不再查（约一天一次），没查成的下次叫醒再查；设置「自动检查更新」关着不查。每个版本只告诉一次：发过系统通知的、应用在前台时已经列在通知里的都算。写「新版本 1.1.0」与第一项改动的名字；回到应用就撤掉（新版本那条在通知里列着），点开时等应用查到这一版（最多 10 秒）再打开通知弹窗、停在那一条，说的就是正在用的这一版（已经更新过）时不打开。
+- **iPad 后台怎么查**：iOS 不让应用一直在后台跑，切走几秒到半分钟就挂起。系统会不定时把应用叫醒一下（后台刷新，约 30 秒），叫醒时先取一遍反馈的回复，再按取到的发系统通知、查应用的新版本。什么时候叫、一天几次由系统按用户平时用得多不多定；应用这边每次进后台、每次被叫醒后都向系统要「最早 30 分钟后再叫」。
+- **安卓平板后台怎么查**：进程活着就一直算：订阅在后台查到的新剧集、系列新作当场成通知、当场发；设备睡着时 CPU 停，由订阅的唤醒闹钟（`AndroidSubscriptionWakeup`，开着「后台运行」时）叫醒去查。另有每 30 分钟一次的闹钟（不精确，休眠时也响），应用不在前台时取一遍反馈的回复再发、查应用的新版本。进程没了这些都停：回到桌面一两分钟后系统就会冻结后台的应用（加进电池优化白名单也一样）。退出应用后由系统的定时任务（`BackgroundRefreshJobService`，手机也有）每天拉起来跑一次同样的后台刷新，只够知道反馈的回复与新版本；用户强行停止应用后不跑，下次打开重新排上。还要一直收到，要打开设置「界面」里的「后台运行」（= Web 控制台的「后台保持连接」，常驻服务把进程留着，同订阅的后台运行；常驻的那条通知在平板模式下写「后台运行」）。「系统通知」的说明里写了这一句。小窗播放时应用不算在前台，照样发。
 - **前台时**：不发，应用里的通知横幅与红点照常。
 - **权限**：装好后头一次到前台就向系统要权限（iOS 每次安装只弹一次；安卓 13 起才要权限，平板模式等首次引导走完再要）：允许了同时打开设置「系统通知」，不允许就留着关。之后在设置里打开时，被拒绝过的：iPad 提示去系统设置，安卓直接打开系统里这个应用的通知设置页再提示一句。安卓 12 及以前装好就允许、不弹框，设置「系统通知」要用户自己打开。
 - **后台运行（安卓平板）**：「系统通知」从关变开（头一次的权限框点了允许、或在设置里打开）而「后台运行」关着时，接着问一次「退出后也收到通知？」（应用自己的弹窗，经 `SettingAdjustments`，选「保持后台运行」才打开；选「不用」这次运行不再问）。手机上不问：手机的订阅只提醒播出，走系统闹钟，应用退出后照样响；设置里仍有这一项，说明写的是下载与 Web 控制台。系统限制了应用在后台运行时，弹窗里多一段，选了打开后跳到系统里这个应用的设置页；在设置里打开「后台运行」时同样跳过去并提示。
@@ -393,7 +395,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 - **控制台**：`GET api/notices` 列表（标题、摘要、封面、时间、读没读过、跟不跟状态、控制台去处、有没有电视去处）；`POST api/notices/seen`（`key` 可多个）标读过（网页上整条字都写着）；`POST api/notices/open`（`key`）让电视打开通知弹窗、停在这一条（`TvNotices.open`，在别的签里看的开到那个签），先把 Izuko 叫回前台。实时提示搭在网页每 2 秒一次的 `api/notice` 上：回包的 `notices` 里有新的几条（标题与摘要）与条数。
 - **配对的手机与平板**：同一组接口。`GET api/notices` 每条另带画成应用里那一行与说明要的几项（`RemoteNoticesForPhone.kt`：种类、类别、看没看过、弹不弹横幅、作品编号与名字、操作 `acts` 与各自怎么做、正文各段）；`POST api/notices/act`（`key`、`action` = 操作的字）让电视当场做一个操作，只收标了 `RunOnTv` 的，回包的 `message` 是它弹的提示；`POST api/notices/seen` 带 `only=seen` 时只标看过（列出来了，还没看内容）；`api/notice` 的 `notices.rev` 是整份列表的标记，手机读到它变了才重取列表。旧版电视没有这几项：只有标题与摘要，标看过就是标读过。
 - **调试**（debug 包）：`GET api/debug/notices` 看列表（类别、标题、摘要、封面、看没看过与读没读过、右栏正文与操作、横幅上短按做的那个）与弹窗开没开；`POST api/debug/notices/post`（`kind`、`key`、`arg.<名>`）发一条消息；`POST api/debug/notices/release`（`title` 可多个）换掉当前版本的「## 通知」；`POST api/debug/notices/clear` 撤回全部消息；`POST api/debug/notices/open` 打开通知弹窗；`POST api/debug/notices/foreground` 当作刚从后台回到前台。
-- **系统通知与后台刷新**（debug 包，iPad 的调试接口与安卓平板的控制台一样）：`GET api/debug/system-notices` 看权限、设置、前后台、发过的与记着的、后台刷新登记的活、间隔、上次向系统要叫醒的情况、最近 30 次后台刷新的记录（系统叫醒的记成 `system`，安卓的闹钟记成 `alarm`）；`POST api/debug/system-notices/test`（`title`、`body`、`key`）发一条测试通知；`POST api/debug/system-notices/authorize` 要权限；`POST api/debug/system-notices/refresh` 马上跑一遍后台刷新；`POST api/debug/system-notices/schedule`（`minutes`）改间隔并马上向系统要一次叫醒。电视模式不接系统通知，`supported` 为 false。
+- **系统通知与后台刷新**（debug 包，iPad 的调试接口与安卓平板的控制台一样）：`GET api/debug/system-notices` 看权限、设置、前后台、发过的与记着的、后台刷新登记的活、间隔、上次向系统要叫醒的情况、最近 30 次后台刷新的记录（系统叫醒的记成 `system`，安卓的闹钟记成 `alarm`，每天一次的定时任务记成 `job`；`adb shell cmd jobscheduler run -f <包名> 7101` 马上跑一次）；`POST api/debug/system-notices/test`（`title`、`body`、`key`）发一条测试通知；`POST api/debug/system-notices/authorize` 要权限；`POST api/debug/system-notices/refresh` 马上跑一遍后台刷新；`POST api/debug/system-notices/schedule`（`minutes`）改间隔并马上向系统要一次叫醒。电视模式不接系统通知，`supported` 为 false。
 
 ### 代码地图
 
@@ -440,7 +442,9 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | app-platform `platform/SystemNotifier.kt`、`platform/BackgroundRefresh.kt` | 系统通知的平台接口（Koin 里有才发）；后台刷新的活的登记表、跑一次的先后与限时、记录 |
 | app-platform `platform/AndroidSystemNotifier.kt`、`platform/AndroidBackgroundRefresh.kt` | 安卓的本地通知（渠道、点开带回的 Intent、Activity 重建不重复打开）、按 Activity 数前后台、要权限；后台刷新的闹钟 |
 | app-platform `platform/IosSystemNotifier.kt`、`platform/IosBackgroundRefresh.kt` | iOS 的本地通知（UNUserNotificationCenter）与前后台；后台刷新（BGAppRefreshTask，Info.plist 里登记标识 `izuko.background-refresh` 与 fetch） |
+| ui-tv `ui/notice/TvUpdateSystemNotice.kt` | 应用自己的新版本的系统通知：多久查一次、每个版本告诉一次、回到应用撤掉、点开等它列出来 |
 | ui-tv `ui/notice/AndroidSystemNotices.kt` | 平板模式接上系统通知（电视模式不接）、启动页收到的点开通知的 Intent |
+| ui-tv `ui/notice/BackgroundRefreshJobService.kt` | 安卓手机与平板上系统每天拉起来跑一次的后台刷新（清单在 `app/android/src/izukoTv`） |
 | ui-tv `ui/remote/TabletBackgroundRunning.kt` | 平板模式的「后台运行」：登记设置里的开关（`TvRemoteSettingsBridge.backgroundRunning`），系统通知打开时问要不要开 |
 | ui-settings-catalog `ui/settings/tv/TouchBackgroundRunningItem.kt` | 设置「后台运行」 |
 | ui-settings-catalog `ui/settings/tv/TouchSystemNotificationsItem.kt` | 设置「系统通知」：打开时要权限 |
@@ -453,7 +457,8 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | ui-tv `ui/notice/TvAppUpdateHost.kt` | 电视上的应用更新挂在界面最外层，只管功能、什么都不画；要用户动一下时弹动作面板、焦点在下载那一格：开始下载后（等那一格有了再弹；安装授权弹窗开着的那段不算）、下载失败、拉起安装器又回来还没装上；播放时不装、不弹，退出播放再装、再弹 |
 | ui-tv `ui/main/TvAppUpdateTask.kt` | 动作面板顶上的「下载新版本」：在做什么或失败原因、进度、✕ 取消下载 /「先不更新」（停下下载，这一版收起：`UpdatePromptState.dismissDownload`）、「重新下载」/「安装」 |
 | ui-tv `ui/notice/TvUpdateNotice.kt` | 「有新版本」那一种：右栏完整的更新内容（`Changelog.fullChanges`）、「查看详情」是发布页（`releaseNotesUrl`）的码 |
-| ui-tv `ui/remote/RemoteAppUpdate.kt` | 下载并安装（手机控制台「应用更新」、工单回复里的测试包、传上来的安装包）：只装本项目的包、签名对得上；系统安装会话，没装上带原因；电视上「安装测试包」（`installTestPackage`：收起通知弹窗、弹动作面板，播放中下好了等退出播放再装）、取消（`cancel`）、再装一次（`retryInstall`）；状态 `status` 手机与电视读同一份（`AppInstallStatus.kt`）。测试包下到 `cache/updates/tickets/`，与自动更新的下载目录并排 |
+| ui-tv `ui/remote/RemoteAppUpdate.kt` | 下载并安装（手机控制台「应用更新」、工单回复里的测试包、传上来的安装包）：只装本项目的包、签名对得上；系统安装会话，没装上带原因；电视上「安装测试包」（`installTestPackage`：收起通知弹窗、弹动作面板，播放中下好了等退出播放再装）、取消（`cancel`）、再装一次（`retryInstall`）；状态 `status` 手机与电视读同一份（`AppInstallStatus.kt`）。手机上发起的更新自己（控制台、「更新电视」）在安卓 12 起不弹系统确认，电视上正在播放时等退出播放（或 Izuko 退到后台）再装；安卓 11 及以下、在电视上按的、装另一个包都要在系统的确认框里点「安装」。测试包下到 `cache/updates/tickets/`，与自动更新的下载目录并排 |
+| app-data `domain/tvremote/TvRemoteAppUpdate.kt`、ui-tv `ui/main/TouchTvAppUpdate.kt` | 手机上的「更新电视」：按顺序叫电视检查、打开授权页、安装，再跟着它的进度；Izuko 装自己时会被系统关掉，等它重新打开后显示结果 |
 | ui-tv `ui/main/TvAppInstallTask.kt` | 动作面板顶上的「下载并安装」：装的是什么、走到哪一步或没装上的原因、进度、✕ 取消下载 / 关掉、「再装一次」 |
 | ui-tv `ui/settings/tv/TvSettingsEntryGroup.kt` | 打开设置页并直接进某一组（按组的锚点，见 `TvSettingsState.openGroup`）：落在某一行（`focusRow`，见 `TvSettingsState.rowOf`）：通知里的设置链接（如交流群那一行） |
 
@@ -548,3 +553,7 @@ class TvNoticeColumnItem(key, icon, iconLabel, title, atMillis, summary, fresh, 
 | N66 | N64 里把一条没读过的往左滑 | 露出「标为已读」，点了点灭、行收回去；往左滑不到一半松手弹回去 |
 | N67 | 手机上换到「我的反馈」 | 「写反馈」不在列表里，是顶栏右边一颗（点了开写反馈），它的说明写在列表下面；单子按「处理中 / 已结束」分组，处理中的带主色的状态签；点一张单推进来往记录的气泡，停在最新一条，「补充说明」钉在底下 |
 | N68 | 手机上在一条通知的说明里点了当场做完的操作，这一条随之处理掉 | 回列表，那一行没了 |
+| N69 | 电视有新版本，手机的「电视」面板里点开这一条，按「更新电视」 | 按钮上面依次写检查、下载进度、写入安装包；安卓 12 起的电视不弹确认，Izuko 关闭；安卓 11 及以下先写「请在电视上确认安装」。重新打开电视上的 Izuko 后写「已更新到 …」，按钮没了 |
+| N70 | N69 里电视还没允许 Izuko 安装应用 | 电视上打开授权页，手机上写去哪里允许；允许后（安卓 11 起系统会关掉 Izuko，手机上写「已关闭，请重新打开」）接着下载安装，不用再按 |
+| N71 | N69 里电视正在播放（安卓 12 起） | 下好后手机上写「已下好，电视上退出播放后安装」，退出播放页后才装 |
+| N72 | 手机或平板，「系统通知」开着，应用退出或在后台，有没告诉过的新版本，后台刷新跑一次 | 系统通知「新版本 …」与第一项改动；再跑不重复发。点开：应用打开，新版本列出来后通知弹窗打开、停在那一条；不点、直接打开应用：系统通知撤掉，应用里照常弹横幅 |

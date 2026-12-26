@@ -124,6 +124,7 @@ class JsonApiMediaSourceTest {
         subjectNames: List<String> = listOf(SampleSite.SUBJECT_NAME),
         episode: Int = 1,
         fallbackSearchKeywords: List<String> = emptyList(),
+        episodes: List<Int> = emptyList(),
     ) = MediaFetchRequest(
         subjectId = "515759",
         episodeId = episode.toString(),
@@ -131,6 +132,7 @@ class JsonApiMediaSourceTest {
         episodeSort = EpisodeSort(episode),
         episodeName = "",
         fallbackSearchKeywords = fallbackSearchKeywords,
+        episodes = episodes.map { MediaFetchRequest.Episode(it.toString(), EpisodeSort(it)) },
     )
 
     private suspend fun JsonApiMediaSource.fetchMedia(request: MediaFetchRequest): List<DefaultMedia> =
@@ -303,6 +305,33 @@ class JsonApiMediaSourceTest {
 
         assertEquals(4, media.size)
         assertTrue(media.all { it.mediaId.endsWith("-47464") && it.episodeRange == EpisodeRange.single(EpisodeSort(2)) })
+    }
+
+    @Test
+    fun `a request that knows the episode list gets every episode of the subject online and from the cache`() = runTest {
+        val (source, site) = createSource(cacheDao = InMemoryWebSearchSessionCacheDao())
+
+        // 条目只有第 1、2 集: 站点页上的第 3 集不是这一部的
+        val online = source.fetchMedia(request(episode = 2, episodes = listOf(1, 2)))
+        val cached = source.fetchMedia(request(episode = 1, episodes = listOf(1, 2)))
+
+        assertEquals(1, site.searchCount)
+        for (media in listOf(online, cached)) {
+            val lineA = media.filter { it.properties.alliance == "线路A" }.map { it.mediaId.substringAfterLast('-') }
+            assertEquals(listOf("47463", "47464", "14369", "14367"), lineA)
+        }
+    }
+
+    @Test
+    fun `watching a special does not get every episode of the subject`() = runTest {
+        val (source, _) = createSource()
+
+        val media = source.fetchMedia(request(episodes = listOf(1, 2)).copy(episodeSort = EpisodeSort("SP01"), episodeEp = null))
+
+        // 特别篇按编号宽松匹配 (同编号的正片与别的特别篇也留下, 由选择器判断), 编号对不上的第 2、3 集不留
+        val ids = media.map { it.mediaId.substringAfterLast('-') }.toSet()
+        assertTrue("14369" in ids)
+        assertTrue("47464" !in ids && "47465" !in ids)
     }
 
     @Test

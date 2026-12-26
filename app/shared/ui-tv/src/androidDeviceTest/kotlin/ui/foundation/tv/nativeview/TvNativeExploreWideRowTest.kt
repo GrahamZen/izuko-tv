@@ -152,16 +152,26 @@ class TvNativeExploreWideRowTest {
         waitCard(REC, 0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
         waitCard(REC, 4)
-        // 推荐第 5 张 (1188..1445) 与横版第 3 张 (850..1235) 重叠 47, 与第 4 张 (1275..1660) 重叠 170
+        // 推荐这张停在正中那一列 (594..851): 与横版第 2 列 (425..810) 重叠 216, 与第 3 列 (850..1235) 只重叠 1
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        waitCard(WIDE, 1)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        waitCard(REC, 4)
+        // 推荐行尾那张在最后一列 (1485..1742): 与横版第 4 列 (1275..1660) 重叠 175, 与第 5 列 (1700..2085) 重叠 42
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 7)
+        waitCard(REC, 11)
         press(KeyEvent.KEYCODE_DPAD_UP)
         waitCard(WIDE, 3)
-        // 横版第 4 张与推荐第 5 张重叠 170, 与第 6 张 (1485..1742) 重叠 175
+        // 横版行随即把它挪到正中那一列 (425..810): 往下是推荐屏上第 3 列, 行首在第 6 张
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        waitCard(REC, 5)
-        // 横版第一张 (0..385) 与推荐第 1 张整张重叠, 与第 2 张 (297..554) 只重叠 88
-        press(KeyEvent.KEYCODE_DPAD_LEFT, 5)
+        waitCard(REC, 8)
+        // 推荐行回到行首; 横版行还停在底 (行首第 2 张), 屏上第一列是第 2 张
+        press(KeyEvent.KEYCODE_DPAD_LEFT, 8)
         waitCard(REC, 0)
         press(KeyEvent.KEYCODE_DPAD_UP)
+        waitCard(WIDE, 2)
+        // 横版第一张 (0..385) 与推荐第 1 张整张重叠, 与第 2 张 (297..554) 只重叠 88
+        press(KeyEvent.KEYCODE_DPAD_LEFT, 2)
         waitCard(WIDE, 0)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         waitCard(REC, 0)
@@ -187,22 +197,24 @@ class TvNativeExploreWideRowTest {
     }
 
     @Test
-    fun `moving right past the last whole wide card moves the row by whole cards`() {
+    fun `the wide row moves by whole cards and stops with its last card on the margin`() {
         launch()
-        // 一屏完整放得下 4 张横版卡 (行首 128 起到右边距 48 前一共 1744, 4 × 425 − 40 = 1660, 还剩 84 排不下第 5 张)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
-        waitCard(WIDE, 3)
-        assertEquals(0, cardOffsetFromStart(WIDE, 0))
-        // 第 5 张露一截: 走过去整行挪一格, 第 2 张贴到行首停靠线上 (停下时不再另挪一截对齐)
+        // 一屏完整放得下 4 张横版卡 (行首 128 起到右边距 48 前一共 1744, 4 × 425 − 40 = 1660, 还剩 84 排不下第 5 张), 正中那一列是第 2 列
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        waitCard(WIDE, 4)
-        assertEquals(0, cardOffsetFromStart(WIDE, 1))
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        waitCard(WIDE, 5)
-        assertEquals(0, cardOffsetFromStart(WIDE, 2))
-        // 往回走到屏上最左那张之前, 同样整格挪
-        press(KeyEvent.KEYCODE_DPAD_LEFT, 4)
         waitCard(WIDE, 1)
+        assertEquals(0, cardOffsetFromStart(WIDE, 0))
+        // 再往右整行一格一格挪, 停下时总有一张贴在行首停靠线上 (不再另挪一截对齐)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        waitCard(WIDE, 2)
+        assertEquals(0, cardOffsetFromStart(WIDE, 1))
+        // 挪到底 (6 张, 行首第 2 张) 之后焦点自己走到最后一张
+        for (index in 3..5) {
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            waitCard(WIDE, index)
+            assertEquals(0, cardOffsetFromStart(WIDE, 2))
+        }
+        press(KeyEvent.KEYCODE_DPAD_LEFT, 3)
+        waitCard(WIDE, 2)
         assertEquals(0, cardOffsetFromStart(WIDE, 1))
     }
 
@@ -211,17 +223,14 @@ class TvNativeExploreWideRowTest {
         // 页面按铺满一排定卡宽: 4 张正好是 (1744 + 40) / 4 − 40 = 406, 取整多出 1 像素成 407; 照卡宽现算只放得下 3 张
         val filling = style.copy(cardWidthPx = 407, cardHeightPx = 407 * 9 / 16)
         launch(wide = filling, wideColumns = 4)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
-        waitCard(WIDE, 3)
-        // 第 4 张算完整露出, 行不挪
-        assertEquals(0, cardOffsetFromStart(WIDE, 0))
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        // 按 4 张算, 6 张的行挪到底时行首是第 3 张 (按 3 张算会多挪一格)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
         waitCard(WIDE, 4)
-        assertEquals(0, cardOffsetFromStart(WIDE, 1))
-        // 屏上第 4 列 (1341..1748) 往下: 与推荐第 5 张 (1188..1445) 重叠 104, 与第 6 张 (1485..1742) 重叠 257
+        assertEquals(0, cardOffsetFromStart(WIDE, 2))
+        // 屏上第 3 列 (894..1301) 往下: 与推荐第 4 张 (891..1148) 重叠 254, 与第 5 张 (1188..1445) 重叠 113
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        waitCard(REC, 5)
-        assertEquals(0, cardOffsetFromStart(REC, 0))
+        waitCard(REC, 3)
+        assertEquals(0, cardOffsetFromStart(REC, 1))
     }
 
     @Test
@@ -229,14 +238,15 @@ class TvNativeExploreWideRowTest {
         launch()
         press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
         waitCard(WIDE, 4)
-        // 横版行挪了一格, 第 5 张在屏上第 4 列 (1275..1660): 与推荐第 5 张 (1188..1445) 重叠 170, 与第 6 张 (1485..1742) 重叠 175
+        // 横版行挪了两格, 第 5 张在屏上第 3 列 (850..1235): 与推荐第 4 张 (891..1148) 重叠 257, 与第 5 张 (1188..1445) 重叠 47
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        waitCard(REC, 5)
-        // 第 6 张是屏上完整露出的最后一张, 推荐行不挪
-        assertEquals(0, cardOffsetFromStart(REC, 0))
+        waitCard(REC, 3)
+        // 推荐行随即把它挪到正中那一列 (594..851)
+        assertEquals(0, cardOffsetFromStart(REC, 1))
+        // 往上: 与横版第 2 列 (425..810) 重叠 216
         press(KeyEvent.KEYCODE_DPAD_UP)
-        waitCard(WIDE, 4)
-        assertEquals(0, cardOffsetFromStart(WIDE, 1))
+        waitCard(WIDE, 3)
+        assertEquals(0, cardOffsetFromStart(WIDE, 2))
     }
 
     @Test

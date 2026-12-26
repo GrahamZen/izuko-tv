@@ -16,9 +16,10 @@ import android.content.pm.ActivityInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import me.him188.ani.app.ui.foundation.layout.ShellScreenOrientation
 
 /**
- * 改 Activity 的屏幕方向 (锁成随重力转的横向), 还原成锁之前的.
+ * 改 Activity 的屏幕方向 (锁成随重力转的横向); 没有哪一处要横屏了 (见 [LandscapeHolds]) 就回到平时该有的 ([ShellScreenOrientation.idle]).
  * 只改屏幕方向, 不碰保持亮屏 (上游的 setRequestFullScreen 退出时会清掉 FLAG_KEEP_SCREEN_ON, 分栏播放时屏幕就会按系统超时熄掉).
  */
 @Composable
@@ -26,11 +27,18 @@ internal actual fun TabletLandscapeLock(locked: Boolean) {
     val activity = LocalContext.current.findActivity() ?: return
     DisposableEffect(activity, locked) {
         if (!locked) return@DisposableEffect onDispose {}
-        val before = activity.requestedOrientation
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        onDispose { activity.requestedOrientation = before }
+        LandscapeHolds.app.acquire()
+        activity.requestedOrientation = shellRequestedOrientation()
+        onDispose {
+            LandscapeHolds.app.release()
+            activity.requestedOrientation = shellRequestedOrientation()
+        }
     }
 }
+
+/** 此刻 Activity 该请求的方向: 有播放页在全屏就是横的, 否则照 [ShellScreenOrientation.idle]. */
+internal fun shellRequestedOrientation(): Int =
+    if (LandscapeHolds.app.held) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ShellScreenOrientation.idle
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

@@ -81,7 +81,7 @@ sealed interface Verdict {
 
     /**
      * E5 第 [episodeId] 集在 [lineageKey] 那一路上断更了 ([row]: J4.1 / J4.2 / J4.4), 从 [atMillis] 起; [unreachable] = J4.2 来源打不开当成没有.
-     * [search] = J5.1 自动下载的只为这一集另找; 不然 J5.2 不另找
+     * [search] = J5.1 自动下载的只为这一集另找; 不然 J5.2 不另找 (见 [searchesWhenLate])
      */
     data class Late(
         val episodeId: Int,
@@ -248,8 +248,11 @@ sealed interface Verdict {
         override val row get() = "J4.1"
     }
 
-    /** E16 [key] 那一路上看得出已经有 [episodes] 这几集: 记进 R10 (同一路的并进去, 别的一路的换掉) */
-    data class RouteSeen(val key: String, val episodes: Set<Int>) : Verdict {
+    /**
+     * E16 [key] 那一路上看得出已经有 [episodes] 这几集: 记进 R10 (同一路的并进去, 别的一路的换掉); [lagSamples] 是其中这一路晚发的几集各晚了多久
+     * (照集的先后, R8, 见 [routeLagSamples])
+     */
+    data class RouteSeen(val key: String, val episodes: Set<Int>, val lagSamples: List<Long> = emptyList()) : Verdict {
         override val action: String? get() = null
         override val reason: String get() = ""
         override val row get() = "E16"
@@ -290,7 +293,7 @@ internal fun judge(input: RuleInput, now: Long): List<Verdict> {
     version.inUse?.let { inUse ->
         val known = input.memory.onRoute?.takeIf { it.key == inUse.key }?.episodes.orEmpty()
         val seen = input.routeSeen - known
-        if (seen.isNotEmpty()) verdicts += Verdict.RouteSeen(inUse.key, seen)
+        if (seen.isNotEmpty()) verdicts += Verdict.RouteSeen(inUse.key, seen, input.routeLagSamples(inUse, views, seen))
     }
     // J4.1 版本列表列着的那一路在别的站上也有、还没记下的: 记下 (重启后照它问)
     input.listedRouteSites?.takeIf { input.memory.routeSites?.key != it.key && it.key == version.inUse?.key }?.let { verdicts += Verdict.RouteSitesListed(it) }
@@ -301,6 +304,17 @@ internal fun judge(input: RuleInput, now: Long): List<Verdict> {
 private fun EpisodeView.failingOnRoute(input: RuleInput): Boolean =
     episodeId in input.replacing || shownTrouble?.let { it.kind == TroubleKind.FAILED && it.failWhy != FailWhy.NOT_ON_VERSION } == true
 
+/**
+ * R8 刚看出 [version] 这一路已经有的几集 ([seen]) 各晚了多久, 照集的先后: 判了断更、为它换了别的资源的集不再顺着这一路看 (J4.6), 这一路后来发了它,
+ * 照发布时刻记. 只算这一路成了用的那一路以后播出的 (以前的在定版本时记过)、最近几集里的; 还在顺着这一路看的不算 (查到时照 E2 记)
+ */
+private fun RuleInput.routeLagSamples(version: PickedVersion, views: List<EpisodeView>, seen: Set<Int>): List<Long> = views.mapNotNull { view ->
+    val episode = view.episode
+    val published = routePublished[view.episodeId]?.takeIf { view.episodeId in seen && !view.watching } ?: return@mapNotNull null
+    if (episode.airMillis == 0L || episode.airMillis < version.pickedAtMillis || !recentlyAired(episode)) return@mapNotNull null
+    LookTimes.lagSample(episode.airMillis, foundAtMillis = 0, published, previousLookMillis = 0)
+}
+
 /** R8 [episode] 在最近播出的几集里 (之后又播出的不到 [LookTimes.RECENT_LAGS] 集): 它晚多久才说明这一路最近的速度 */
 private fun RuleInput.recentlyAired(episode: ScheduledEpisode): Boolean =
     episodes.count { it.aired && it.airMillis > episode.airMillis } < LookTimes.RECENT_LAGS
@@ -310,11 +324,15 @@ private fun RuleInput.recentlyAired(episode: ScheduledEpisode): Boolean =
  * 还没有问题、没查到过的, 这一路的源没被整机的事挡着 (J4.7). 你亲手要的 ([EpisodeView.asked]) 不判: 这一路上没有当场在所有来源里替你挑 (J2.4)
  */
 internal fun RuleInput.lateJudgeable(view: EpisodeView, version: PickedVersion, now: Long): Boolean {
+    val expected = expectedAt(view.episode, version) ?: return false
+    return now >= expected && lateAwaited(view, version, now)
+}
+
+/** 第 [view] 集在 [version] 上等着, 过了预计更新时刻还没有就判断更: [lateJudgeable] 里不看到没到时刻的那几条 */
+internal fun RuleInput.lateAwaited(view: EpisodeView, version: PickedVersion, now: Long): Boolean {
     val episode = view.episode
     val inScope = episode.airMillis != 0L && episode.airMillis >= version.pickedAtMillis
-    val expected = expectedAt(episode, version) ?: return false
-    return view.watching && inScope && !view.asked && episode.aired && now >= expected && view.shownTrouble == null && view.found == null &&
-        !holdBlocks(version.lineage, now)
+    return view.watching && inScope && !view.asked && episode.aired && view.shownTrouble == null && view.found == null && !holdBlocks(version.lineage, now)
 }
 
 /**
@@ -402,7 +420,7 @@ private fun judgeLook(input: RuleInput, view: EpisodeView, enabled: Set<String>,
     val id = view.episodeId
     val expected = input.expectedAt(episode, version)
     val canLate = input.lateJudgeable(view, version, now)
-    val searchOnLate = input.subject.download.on && view.wanted
+    val searchOnLate = input.searchesWhenLate(view)
     // J2.4 (7.1a): 你亲手要的集 (不分新旧), 或要下、早于这一路成了用的那一路播出的集 (换版本以前就播出了, J4 不判), 还没另找、没挑、这一路上没查到;
     // 这一路有、只是下不成的不算 (正在 J6.1 换、判过下不成的照 J6.2 办)
     val beforeRoute = episode.airMillis != 0L && episode.airMillis < version.pickedAtMillis
@@ -516,10 +534,10 @@ private fun judgeLook(input: RuleInput, view: EpisodeView, enabled: Set<String>,
 
         null -> Unit
     }
-    // J5.1: 早先断更时没开下载 (没另找), 现在下载开着、这一集要下, 还没找过、没挑过: 只为这一集另找
+    // J5.1: 早先断更时没另找 (没开下载, 或「当前版本断更时」选着「只通知」), 现在该另找了, 还没找过、没挑过: 只为这一集另找
     val trouble = view.shownTrouble
     if (!judgedLate && trouble?.kind == TroubleKind.LATE && searchOnLate && view.search == null && view.userPicked == null && view.appPicked == null && view.found == null) {
-        verdicts += Verdict.SearchNeeded(id, "episode ${episode.sort} is late on ${version.label} and downloaded now: looking on all sources for it", row = "J5.1")
+        verdicts += Verdict.SearchNeeded(id, "episode ${episode.sort} is late on ${version.label} and to be replaced now: looking on all sources for it", row = "J5.1")
     }
     // J2.4: 你亲手要的集, 这一路的源被删掉或关掉了 (问不了这一路, 一个源都没读出来时不算): 同这一路上没有, 在所有来源里替你挑
     val sourceGone = enabled.isNotEmpty() && version.lineage.mediaSourceId !in enabled

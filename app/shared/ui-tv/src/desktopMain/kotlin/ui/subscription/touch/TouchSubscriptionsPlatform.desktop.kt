@@ -13,4 +13,6 @@ import me.him188.ani.app.platform.Context
 
 internal actual val touchBasicSubscriptionsAvailable: Boolean get() = false
 
+internal actual val touchBasicSubscriptionsOnly: Boolean get() = false
+
 internal actual fun openAppNotificationSettings(context: Context) {}

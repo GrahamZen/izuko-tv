@@ -12,10 +12,16 @@ package me.him188.ani.app.domain.devicemigration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import me.him188.ani.app.data.models.danmaku.DanmakuRegexFilter
 import me.him188.ani.app.data.persistent.DataStoreJson
 import me.him188.ani.app.data.persistent.database.AniDatabase
 import me.him188.ani.app.data.persistent.database.DeviceAniDatabase
+import me.him188.ani.app.data.persistent.ownedBy
+import me.him188.ani.app.data.repository.media.ManualBrowseMemories
 import me.him188.ani.app.data.repository.user.TokenSave
+import me.him188.ani.app.data.repository.user.UserSettingKeys
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfileRegistry
 import me.him188.ani.utils.coroutines.IO_
@@ -23,6 +29,8 @@ import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.readText
 import me.him188.ani.app.data.repository.subject.readSubjectRewatches
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 
 /**
  * 换电视的旧电视一侧: 交出清单、整机数据、每个用户的配置与库文件快照 (见 [DeviceMigrationShared] 前的说明).
@@ -39,7 +47,9 @@ class DeviceMigrationExporter(
     /** 打开某个用户的库文件 (当前用户与 1 号用户除外: 它们已经开着). */
     private val openDatabase: (fileName: String) -> AniDatabase,
     private val stores: DeviceMigrationStores,
-    /** 播放线索 (键 → 内容): 不在选源偏好里了, 按原来的键带过去, 新电视上并进表里 (见 SubjectSourceTable). */
+    /**
+     * 当前用户的播放线索 (键 → 内容): 按存在选源偏好里时的键带过去, 只认这种的版本也接得上 (见 SubjectSourceTable). 每个用户自己的按文件搬.
+     */
     private val playedLineages: suspend () -> Map<String, String> = { emptyMap() },
     private val appVersion: String,
     /** 某个用户的重温记录 (见 `SubjectRewatch`): 快照里重温中的番按开始时的看过算, 重温不跟去新电视. null = 不看重温 (测试). */
@@ -71,15 +81,17 @@ class DeviceMigrationExporter(
     }
 
     suspend fun shared(): DeviceMigrationShared = withContext(Dispatchers.IO_) {
+        val primary = UserProfile(UserProfile.PRIMARY_ID)
+        val lineages = if (currentProfileId() == UserProfile.PRIMARY_ID) playedLineages() else emptyMap()
         DeviceMigrationShared(
-            preferences = PreferenceEntries.of(stores.preferences.data.first()),
-            subjectPreferences = PreferenceEntries.of(stores.subjectPreferences.data.first()) +
-                    playedLineages().map { (key, value) -> PreferenceEntry(key, PreferenceEntry.Type.STRING, value) },
+            preferences = ownEntries(stores.preferences, primary),
+            subjectPreferences = ownEntries(stores.subjectPreferences, primary) +
+                    lineages.map { (key, value) -> PreferenceEntry(key, PreferenceEntry.Type.STRING, value) },
             mediaSources = stores.mediaSources.data.first(),
             subscriptions = stores.subscriptions.data.first().list,
             peerFilterSubscriptions = stores.peerFilterSubscriptions.data.first().list,
-            danmakuFilters = stores.danmakuFilters.data.first(),
-            manualBrowseMemories = stores.manualBrowseMemories.data.first(),
+            danmakuFilters = decodeScoped(primary, DANMAKU_FILTER, ListSerializer(DanmakuRegexFilter.serializer())).orEmpty(),
+            manualBrowseMemories = decodeScoped(primary, MANUAL_BROWSE_MEMORIES, ManualBrowseMemories.serializer()) ?: ManualBrowseMemories.Empty,
             nsfwSubjects = stores.nsfwSubjects.data.first(),
             files = dataDir?.let { DeviceMigrationDataFiles.deviceFiles(it, fileRules) }.orEmpty(),
         )
@@ -94,8 +106,14 @@ class DeviceMigrationExporter(
                 readScoped(profile, name)?.let { name to it }
             }.toMap(),
             files = dataDir?.let { DeviceMigrationDataFiles.profileFiles(it, profile.id, fileRules) }.orEmpty(),
+            preferences = ownEntries(stores.preferences, profile).filter { it.key in UserSettingKeys.all },
+            subjectPreferences = ownEntries(stores.subjectPreferences, profile),
         )
     }
+
+    /** 几个用户共用的 [store] 里 [profile] 自己的那几条, 键不带用户前缀; 1 号用户的没有前缀, 整机的也在里面 */
+    private suspend fun ownEntries(store: DataStore<Preferences>, profile: UserProfile): List<PreferenceEntry> =
+        PreferenceEntries.of(store.data.first().ownedBy(profile.keyPrefix)).filter { !UserProfile.isPrefixedKey(it.key) }
 
     /**
      * 把用户 [id] 的库拍一份快照写到 [target] (见 [DeviceMigrationDatabases.snapshot]).
@@ -127,8 +145,10 @@ class DeviceMigrationExporter(
         return if (file.exists()) file.readText() else null
     }
 
-    private fun readTokens(profile: UserProfile): TokenSave? = readScoped(profile, TOKENS)?.let { text ->
-        runCatching { DataStoreJson.decodeFromString(TokenSave.serializer(), text) }.getOrNull()
+    private fun readTokens(profile: UserProfile): TokenSave? = decodeScoped(profile, TOKENS, TokenSave.serializer())
+
+    private fun <T> decodeScoped(profile: UserProfile, name: String, serializer: KSerializer<T>): T? = readScoped(profile, name)?.let { text ->
+        runCatching { DataStoreJson.decodeFromString(serializer, text) }.getOrNull()
     }
 
     internal companion object {
@@ -136,5 +156,7 @@ class DeviceMigrationExporter(
         const val TOKENS = "authSession"
         const val SELF_INFO = "selfInfo"
         const val EPISODE_HISTORIES = "episodeHistories"
+        const val DANMAKU_FILTER = "danmakuFilter"
+        const val MANUAL_BROWSE_MEMORIES = "manualBrowseMemories"
     }
 }

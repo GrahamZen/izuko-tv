@@ -16,12 +16,21 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.plus
+import me.him188.ani.app.data.models.player.EpisodeHistory
 import me.him188.ani.app.data.network.SeriesEdges
 import me.him188.ani.app.data.network.SeriesNode
 import me.him188.ani.app.domain.media.download.supervisor.DownloadOwner
 import me.him188.ani.app.domain.subscription.SubscriptionOrigin.User
+import me.him188.ani.app.domain.tvremote.TvSyncIdentity
+import me.him188.ani.app.domain.tvremote.TvSyncLedger
+import me.him188.ani.app.domain.tvremote.TvSyncWatchingOwner
+import me.him188.ani.app.domain.tvremote.newerHistory
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import me.him188.ani.utils.io.SystemPaths
+import me.him188.ani.utils.io.createTempDirectory
+import me.him188.ani.utils.io.deleteRecursively
+import me.him188.ani.utils.io.resolve
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,7 +47,7 @@ class SubscriptionSyncTest {
         private val airing = SubscriptionAiring(local = { emptyMap() }, series = { series }, clock = { now })
         val commands = SubscriptionCommands(store, airing, airedFacts = { AiredFacts(emptyList(), emptySet()) }, supervisor = downloads.supervisor, profileId = { profile })
         val newWorks = SubscriptionNewWorks(store, series = { series })
-        val follow = SubscriptionFollowSeries(commands, newWorks)
+        val follow = SubscriptionFollowSeries(commands, newWorks, store)
         val watchedHere = SubscriptionWatchedHere(store)
         val sync = SubscriptionSync(store, commands, follow, nameOf = { "s$it" }, profileId = { profile }, onlyProfile = { profiles == 1 })
 
@@ -307,7 +316,7 @@ class SubscriptionSyncTest {
     // 验收 A284
     @Test
     fun `A284 on phones a synced subscription follows its series and the last synced cancellation stops it`() = runTest {
-        val phone = Device(this).apply { follow.enabled = true }
+        val phone = Device(this).apply { follow.mode = FollowSeriesMode.Always }
         val tv = Device(this)
         tv.commands.subscribeAll(listOf(1, 2), User)
         synced(phone, tv)
@@ -324,6 +333,22 @@ class SubscriptionSyncTest {
         assertEquals(emptyList(), phone.store.state().device.newWorksOff)
     }
 
+    // 验收 A293
+    @Test
+    fun `A293 a synced subscription follows its series on a tablet that reminds about airings and not on one that tracks versions`() = runTest {
+        val tv = Device(this)
+        tv.commands.subscribe(1, User)
+        val reminding = Device(this).apply { follow.mode = FollowSeriesMode.WhenBasic }
+        reminding.commands.setAdvanced(false)
+        syncOnce(reminding, tv)
+        assertEquals(listOf("s1"), reminding.store.state().device.newWorks.map { it.name })
+        val tracking = Device(this).apply { follow.mode = FollowSeriesMode.WhenBasic }
+        tracking.commands.setAdvanced(true)
+        syncOnce(tracking, tv)
+        assertEquals(setOf(1), tracking.subscribed().keys)
+        assertEquals(emptyList(), tracking.store.state().device.newWorks)
+    }
+
     @Test
     fun `changes are told for what is synced and not for versions or notices`() = runTest {
         val tv = Device(this)
@@ -337,6 +362,49 @@ class SubscriptionSyncTest {
         assertEquals(1, told)
         tv.watchedHere.edited(5, listOf(51), UnifiedCollectionType.DONE, collected = false)
         assertEquals(2, told)
+    }
+
+    // 同一个用户档换了账号: 上一个账号的收起来, 登录回去时放回来, 不混进新账号
+    @Test
+    fun `watching data of the previous account is set aside and comes back with it`() = runTest {
+        val dir = SystemPaths.createTempDirectory("tv-sync-owner-test")
+        val tv = Device(this)
+        var history = listOf(EpisodeHistory(episodeId = 51, positionMillis = 1000, updatedAtMillis = 5))
+        val owner = TvSyncWatchingOwner(
+            TvSyncLedger(dir.resolve("ledger.json")), dir.resolve("shelf.json"), tv.sync,
+            readHistory = { history },
+            clearHistory = { history = emptyList() },
+            mergeHistory = { history = history + newerHistory(history, it) },
+        )
+        suspend fun seen() = tv.subscribed().keys to history.map { it.episodeId }.toSet()
+        fun user(id: Int) = TvSyncIdentity(local = false, bangumiId = id, profileId = 1)
+
+        tv.commands.subscribe(5, User)
+        // 没同步过: 换账号不动这些
+        assertTrue(owner.claim(user(9), begin = false))
+        assertTrue(owner.claim(user(1), begin = true))
+        assertEquals(setOf(5) to setOf(51), seen())
+
+        assertTrue(owner.claim(user(2), begin = false))
+        assertEquals(emptySet<Int>() to emptySet(), seen())
+        assertFalse(tv.sync.read()!!.subjects.any { it.subjectId == 5 })
+        tv.commands.subscribe(6, User)
+        history = listOf(EpisodeHistory(episodeId = 61, positionMillis = 1000, updatedAtMillis = 6))
+
+        assertTrue(owner.claim(user(1), begin = true))
+        assertEquals(setOf(5) to setOf(51), seen())
+        assertTrue(owner.claim(user(2), begin = true))
+        assertEquals(setOf(6) to setOf(61), seen())
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `a downloading subscription stays on the device when the account changes`() = runTest {
+        val tv = Device(this)
+        tv.autoDownloadUnfinished()
+        tv.commands.subscribe(5, User)
+        tv.sync.leave()
+        assertEquals(setOf(5), tv.subscribed().keys)
     }
 
     // 订阅记录一时读不出来时不当成一部都没有

@@ -69,12 +69,14 @@ data class TvRemoteTarget(
 /**
  * 绑定过的一台电视 (手机「电视」页的列表, 最近连上的在前): 控制台地址、电视报的名字 (旧版电视不报, 空)
  * 与它的设备编号 [tvId] (电视换了 IP 时按它找回来, 见 [TvRemoteRediscovery]; 连上时问来的, 旧版电视没有, 空)。
+ * [syncOnly] = 只跟它同步 (见 [TvRemoteSync.followOthers]), 不会成为连着的那台 ([TvRemoteLink.target]): iPhone 与 iPad, 以及自己来配对这台的手机与平板 (见 [TvPeers])。
  */
 @Serializable
 data class KnownTv(
     val root: String,
     val name: String = "",
     val tvId: String = "",
+    val syncOnly: Boolean = false,
 ) {
     /** `IP:端口` */
     val host: String get() = SettingsBackupFromDevice.hostOf(root)
@@ -105,9 +107,12 @@ internal fun knownWithLearnedId(list: List<KnownTv>, root: String, id: String): 
 class TvRemoteLink(
     file: SystemPath,
     knownFile: SystemPath,
-    /** 这台手机自己的几项偏好 ([TvRemotePrefs]) */
+    /** 这台手机自己的几项 ([TvRemotePrefs]) */
     prefsFile: SystemPath,
     private val scope: CoroutineScope,
+    /** 别的设备怎么连这台 (见 [TvPeers]) */
+    private val self: () -> TvRemoteSelf? = { platformTvRemoteSelf() },
+    newClient: () -> HttpClient = { createDefaultHttpClient(bare = true) },
 ) {
     private val cache = JsonFileCache(file, TvRemoteTarget.serializer().nullable)
     private val knownCache = JsonFileCache(knownFile, ListSerializer(KnownTv.serializer()).nullable)
@@ -154,7 +159,9 @@ class TvRemoteLink(
             flow<TvAppState?> {
                 val console = console(root)
                 while (true) {
-                    val state = console.appState()
+                    val state = console.appState(selfId)
+                    // 同步时没来得及互相记住 (这台给别的设备连的服务还没起来)、它那边刚删掉这台的, 在这里跟上
+                    state?.let { settlePeer(root, it.peer) }
                     state?.let { _polledAppStates.tryEmit(it) }
                     emit(state)
                     withTimeoutOrNull(APP_STATE_INTERVAL) { appStateRefresh.first() }
@@ -194,12 +201,21 @@ class TvRemoteLink(
         }
     }
 
-    suspend fun setLaunchQrMode(mode: TvLaunchQrMode) {
+    suspend fun setLaunchQrMode(mode: TvLaunchQrMode) = lock.withLock {
         _launchQrMode.value = mode
-        prefsCache.write(TvRemotePrefs(launchQr = mode))
+        writePrefs(prefs.copy(launchQr = mode))
     }
 
-    private val client: HttpClient by lazy { createDefaultHttpClient(bare = true) }
+    private var prefs = TvRemotePrefs()
+
+    /** 拿着 [lock] 时调 */
+    private suspend fun writePrefs(new: TvRemotePrefs) {
+        if (new == prefs) return
+        prefs = new
+        prefsCache.write(new)
+    }
+
+    private val client: HttpClient by lazy(newClient)
 
     init {
         scope.launch {
@@ -210,7 +226,10 @@ class TvRemoteLink(
                 // 只记过当前这台的 (还没有列表时) 也把它放进列表
                 _known.value = knownCache.read().orEmpty()
                     .let { list -> if (target != null && list.none { it.root == target.root }) list + KnownTv(target.root) else list }
-                prefsCache.read()?.let { _launchQrMode.value = it.launchQr }
+                prefsCache.read()?.let {
+                    prefs = it
+                    _launchQrMode.value = it.launchQr
+                }
             }
             // 这个功能之前绑的电视还没有设备编号: 连得上时补上 (之后换了 IP 才找得回来)
             _target.value?.root?.let { root -> if (_known.value.any { it.root == root && it.tvId.isEmpty() }) learnId(root) }
@@ -292,9 +311,9 @@ class TvRemoteLink(
         }
     }
 
-    /** 找回换了 IP 的电视: 同一时刻只找一次, 两次之间至少隔 [REDISCOVERY_COOLDOWN]。 */
+    /** 找回换了 IP 的电视: 同一时刻只找一次, 同一台两次之间至少隔 [REDISCOVERY_COOLDOWN]。 */
     private val rediscovery = Mutex()
-    private var lastRediscovery: TimeMark? = null
+    private val lastRediscovery = HashMap<String, TimeMark>()
 
     /**
      * [console] 连不上了: 它是记着的电视 (当前这台或绑定过的) 时, 在局域网里找它 ([TvRemoteRediscovery]), 找到新地址就原地改过去 ([relocate])。
@@ -306,12 +325,12 @@ class TvRemoteLink(
         scope.launch {
             if (!rediscovery.tryLock()) return@launch
             try {
-                if (lastRediscovery?.let { it.elapsedNow() < REDISCOVERY_COOLDOWN } == true) return@launch
-                lastRediscovery = TimeSource.Monotonic.markNow()
+                if (lastRediscovery[old]?.let { it.elapsedNow() < REDISCOVERY_COOLDOWN } == true) return@launch
+                lastRediscovery[old] = TimeSource.Monotonic.markNow()
                 // 等的时候可能已经被别处改过地址了
                 if (console.root != old) return@launch
                 logger.info { "TV at ${SettingsBackupFromDevice.hostOf(old)} unreachable, looking for it on the LAN (id known: ${known.tvId.isNotEmpty()})" }
-                val found = TvRemoteRediscovery.find(old, known.tvId.ifEmpty { null }, client, platformLanServiceBrowser)
+                val found = TvRemoteRediscovery.find(old, known.tvId.ifEmpty { null }, client, platformLanServiceBrowser, known.syncOnly)
                 when {
                     found == null -> logger.info { "TV ${SettingsBackupFromDevice.hostOf(old)} not found on the LAN" }
                     found == old -> logger.info { "TV answers at ${SettingsBackupFromDevice.hostOf(old)} again" }
@@ -350,6 +369,7 @@ class TvRemoteLink(
         scope.launch {
             val id = TvRemoteRediscovery.whoami(SettingsBackupFromDevice.hostOf(root), client) ?: return@launch
             lock.withLock {
+                writePrefs(prefs.copy(removed = prefs.removed - id))
                 val list = knownWithLearnedId(_known.value, root, id)
                 if (list == _known.value) return@launch
                 _known.value = list
@@ -361,12 +381,26 @@ class TvRemoteLink(
 
     /** 扫码 (或输入地址) 连上 [root] (电视报的名字 [name]), 记进绑定过的电视 (顺带问来它的设备编号), 并打开「播放到电视」 */
     suspend fun connect(root: String, name: String = "") {
+        justPaired.update { it + root }
         update(
             target = { TvRemoteTarget(root, enabled = true) },
             known = { list -> remember(list, root, name) },
         )
         learnId(root)
     }
+
+    /** 配对了一台只能同步的 iPhone 或 iPad ([KnownTv.syncOnly]): 记进绑定过的, 连着哪台电视、「播放到电视」都不变 */
+    suspend fun addSyncOnly(root: String, name: String, tvId: String) {
+        justPaired.update { it + root }
+        update(
+            target = { it },
+            known = { list -> list.filterNot { it.root == root || it.tvId == tvId } + KnownTv(root, name, tvId, syncOnly = true) },
+            removed = { it - tvId },
+        )
+    }
+
+    /** [root] 是不是只能同步的 */
+    fun isSyncOnly(root: String): Boolean = _known.value.any { it.root == root && it.syncOnly }
 
     /** 换到绑定过的 [root] 那台 (「播放到电视」开关照旧); 还没有它的设备编号时顺带问来 */
     suspend fun switchTo(root: String) {
@@ -385,11 +419,100 @@ class TvRemoteLink(
     /** 断开当前这台 (列表里还留着, 点一下就能连回去) */
     suspend fun disconnect() = update(target = { null })
 
-    /** 从绑定过的电视里删掉 [root]; 正连着它时一并断开 */
-    suspend fun forget(root: String) = update(
+    /** 用户删掉绑定过的 [root]; 正连着它时一并断开. 它也记着这台的 (见 [TvPeers]) 跟着删: 这会儿连得上就告诉它, 连不上的等它下次来 ([peerState]) */
+    suspend fun forget(root: String) {
+        val id = _known.value.firstOrNull { it.root == root }?.tvId.orEmpty()
+        val console = console(root)
+        drop(root, removedId = id)
+        val me = self() ?: return
+        scope.launch { console.tellPeer(TvPeerRequest(me.id, me.name, removed = true)) }
+    }
+
+    private suspend fun drop(root: String, removedId: String = "") = update(
         target = { it?.takeIf { t -> t.root != root } },
         known = { list -> list.filterNot { it.root == root } },
+        removed = { if (removedId.isEmpty()) it else it + removedId },
     )
+
+    /** 这台的设备编号 (见 [TvRemoteSelf]) */
+    internal val selfId: String? get() = self()?.id
+
+    /** 用户刚连上、还没有跟它对过认不认得的 (见 [settlePeer]) */
+    private val justPaired = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * 发个人数据之前先看 [root] 上还是不是那台 (见 [TvRemoteConsole.checkToken]), 顺带互相记住 ([settlePeer]). 是它为 true;
+     * 不是它、它那边已经删掉了这台为 false; 连不上、这会儿说不准为 null.
+     */
+    suspend fun meet(root: String): Boolean? {
+        val check = console(root).checkToken(selfId) ?: return null
+        return check.valid && settlePeer(root, check.peer)
+    }
+
+    /**
+     * [root] 那台说它认不认得这台 ([peer], null = 它是电视或旧版本): 不认得就把这台的地址交给它; 它那边删掉了这台的, 这台也删掉它, 返回 false.
+     * 用户刚在这台上重新连了它的不算删掉.
+     */
+    internal suspend fun settlePeer(root: String, peer: TvPeerState?): Boolean {
+        val paired = root in justPaired.value
+        when (peer) {
+            null, TvPeerState.KNOWN -> {}
+            TvPeerState.REMOVED if !paired -> {
+                logger.info { "${SettingsBackupFromDevice.hostOf(root)} has removed this device, removing it here too" }
+                drop(root)
+                return false
+            }
+
+            TvPeerState.UNKNOWN, TvPeerState.REMOVED -> {
+                val me = self() ?: return true
+                val myRoot = me.root() ?: return true
+                if (!console(root).tellPeer(TvPeerRequest(me.id, me.name, myRoot, paired))) return true
+                logger.info { "${SettingsBackupFromDevice.hostOf(root)} now remembers this device" }
+            }
+        }
+        justPaired.update { it - root }
+        return true
+    }
+
+    private suspend fun TvRemoteConsole.tellPeer(request: TvPeerRequest): Boolean =
+        postForStatus(TvPeers.PATH, TV_SYNC_FIELD to TvSyncJson.encodeToString(TvPeerRequest.serializer(), request))?.first == 200
+
+    /** 编号是 [id] 的那台来了: 这台上记没记它 */
+    internal fun peerState(id: String): TvPeerState = when {
+        _known.value.any { it.tvId == id } -> TvPeerState.KNOWN
+        id in prefs.removed -> TvPeerState.REMOVED
+        else -> TvPeerState.UNKNOWN
+    }
+
+    /**
+     * 编号是 [id] 的手机或平板连了这台: 记进绑定过的, 只跟它同步 (要让它播放的在这台上另外连它); 已经记着的只换成新的地址.
+     * 在这台上删过它的不记 (返回 false), 除非它的用户刚重新连上 ([paired]).
+     */
+    internal suspend fun rememberPeer(id: String, name: String, root: String, paired: Boolean): Boolean {
+        val old = lock.withLock {
+            if (!paired && id in prefs.removed) return false
+            _known.value.firstOrNull { it.tvId == id }
+        }
+        if (old != null && old.root != root) relocate(old.root, root)
+        update(
+            target = { it },
+            known = { list ->
+                when {
+                    list.any { it.tvId == id } -> list
+                    // 这台也刚连上它, 只是还没问来它的编号 (见 learnId)
+                    list.any { it.root == root } -> knownWithLearnedId(list, root, id)
+                    else -> list + KnownTv(root, name, id, syncOnly = true)
+                }
+            },
+            removed = { it - id },
+        )
+        return true
+    }
+
+    /** 编号是 [id] 的那台删掉了这台: 这台也删掉它, 正连着时一并断开 */
+    internal suspend fun dropPeer(id: String) {
+        _known.value.filter { it.tvId == id }.forEach { drop(it.root) }
+    }
 
     /** 读到了电视报的名字 [name] (「电视」页检查连接时): 列表里 [root] 那一条的名字不一样就换上, 别的不动 */
     suspend fun updateName(root: String, name: String) {
@@ -412,6 +535,7 @@ class TvRemoteLink(
     private suspend fun update(
         target: (TvRemoteTarget?) -> TvRemoteTarget?,
         known: ((List<KnownTv>) -> List<KnownTv>)? = null,
+        removed: ((Set<String>) -> Set<String>)? = null,
     ) = lock.withLock {
         val old = _target.value
         val newTarget = target(old)
@@ -424,6 +548,7 @@ class TvRemoteLink(
             _known.value = newKnown
             knownCache.write(newKnown)
         }
+        if (removed != null) writePrefs(prefs.copy(removed = removed(prefs.removed)))
         if (newTarget != null && newTarget.enabled && (old == null || old.root != newTarget.root || !old.enabled)) followFront(newTarget.root)
     }
 
@@ -450,10 +575,15 @@ class TvRemoteLink(
  */
 data class TvFrontFollowed(val granted: Boolean, val message: String)
 
-/** 这台手机自己的几项偏好 (跟设备走, 不分用户) */
+/**
+ * 这台手机自己的几项 (跟设备走, 不分用户)
+ *
+ * @property removed 用户在这台上删掉的设备 (编号): 它们下次来时说删了, 跟着删掉这台 (见 [TvPeers]); 重新连上就拿掉
+ */
 @Serializable
 private data class TvRemotePrefs(
     val launchQr: TvLaunchQrMode = TvLaunchQrMode.Ask,
+    val removed: Set<String> = emptySet(),
 )
 
 /** 有界面在看时多久读一次电视上 Izuko 的样子 (见 [TvRemoteLink.appState]); 界面都关了以后再留这么久才停 */

@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.ui.foundation.AniStartupProgress
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.app_icon
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BACKGROUND_DARK
@@ -94,8 +95,12 @@ object TouchPhoneLaunch {
         logger.info { "Launch cover on" }
     }
 
-    /** 首屏好了 ([reason]: 首页轮播中间那张图画出来了 / 轮播取不到), 开屏可以撤了。没盖着时什么也不做。 */
+    /**
+     * 首屏好了 ([reason]: 首页轮播中间那张图画出来了 / 轮播取不到 / 初始页不是首页), 开屏可以撤了。没盖着时什么也不做。
+     * 安卓手机的开屏是另一张 (TvStartupLogo), 撤的时机照这里。
+     */
     fun contentReady(reason: String) {
+        AniStartupProgress.firstScreenReady()
         if (covering && readyReason == null) readyReason = reason
     }
 
@@ -186,7 +191,7 @@ private val TOUCH_PHONE_LAUNCH_ICON_SIZE = 96.dp
 private val TOUCH_PHONE_LAUNCH_ICON_CORNER = 22.4.dp
 
 /** 从开始盖算起最多盖这么久, 首屏还没好也撤 (照常看到占位)。 */
-private val TOUCH_PHONE_LAUNCH_MAX_COVER = 3.seconds
+internal val TOUCH_PHONE_LAUNCH_MAX_COVER = 3.seconds
 
 private const val TOUCH_PHONE_LAUNCH_RECOLOR_MILLIS = 300
 private const val TOUCH_PHONE_LAUNCH_FADE_OUT_MILLIS = 250

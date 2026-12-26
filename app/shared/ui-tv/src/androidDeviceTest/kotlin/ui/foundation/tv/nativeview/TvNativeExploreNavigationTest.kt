@@ -28,7 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 探索页海报墙 ([TvNativeExploreView]) 的导航: 轮播按钮 ↔ 首行、行内按需挪、上下落到屏上同一列 (行短了落到最后一张)、行首按左出页面、
+ * 探索页海报墙 ([TvNativeExploreView]) 的导航: 轮播按钮 ↔ 首行、行内焦点居中、上下落到屏上同一列 (行短了落到最后一张)、行首按左出页面、
  * 行尾按右吞掉、确定键两步 (先进 hero 态, 再进详情页)、轮播按钮左右翻页、远跳、从页面外进来回到上次那张.
  *
  * 列表: [hero 占位] [继续观看标题] 继续观看 20 张 [推荐标题] 推荐 12 张 / 3 张 / 12 张. 1080p, 一屏完整放得下 6 张.
@@ -169,14 +169,22 @@ class TvNativeExploreNavigationTest {
     }
 
     @Test
-    fun `cards move on demand within a row`() {
+    fun `the row glides under the middle column and stops at its ends`() {
         enterFirstRow()
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
-        waitCard(FOLLOWED, 5)
-        assertEquals(0, host.onMain { view.rowLeftIndex[FOLLOWED] ?: 0 })
+        // 20 张、屏上完整放得下 6 张, 正中那一列是第 3 列: 记的行首与画面上的一致
+        fun check(index: Int, left: Int) {
+            waitCard(FOLLOWED, index)
+            assertEquals(left, host.onMain { view.rowLeftIndex[FOLLOWED] ?: 0 }, "第 $index 张时记的行首")
+            assertEquals(left, host.onMain { rowView(FOLLOWED)?.leftIndex() }, "第 $index 张时画面上的行首")
+        }
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        check(index = 2, left = 0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        waitCard(FOLLOWED, 6)
-        assertEquals(1, host.onMain { view.rowLeftIndex[FOLLOWED] })
+        check(index = 3, left = 1)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 13)
+        check(index = 16, left = 14)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        check(index = 19, left = 14)
     }
 
     @Test
@@ -186,7 +194,7 @@ class TvNativeExploreNavigationTest {
         waitCard(longRow(0), 0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
         waitCard(longRow(0), 5)
-        // 按住: 新按下挪到露一截的第 6 张, 之后照系统连发约 50ms 一发 (比上限 40ms 慢, 每一发都挪), 行一路平滑滚着、落后焦点两张多.
+        // 按住: 新按下挪到第 6 张, 之后照系统连发约 50ms 一发 (比上限 40ms 慢, 每一发都挪), 行一路平滑滚着、落后焦点两张多.
         // 按键在页面里就接住了, 行等不到自己的左右键: 行外一直多排着, 每一发的目标卡都已经排好、焦点当场过去
         host.keyDown(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(longRow(0) to 6, card())
@@ -240,16 +248,18 @@ class TvNativeExploreNavigationTest {
     @Test
     fun `up and down land on the same screen column and a short row lands on its last card`() {
         enterFirstRow()
-        // 行首挪到第 1 张, 聚焦卡在屏上第 5 列
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
-        waitCard(FOLLOWED, 6)
+        // 走到行尾: 聚焦卡在屏上最后一列 (下标 5)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 19)
+        waitCard(FOLLOWED, 19)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
+        // 落在同一列, 那一行随即把它挪到正中那一列 (下标 2, 行首第 3 张)
         waitCard(REC0, 5)
+        assertEquals(3, host.onMain { view.rowLeftIndex[REC0] })
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         waitCard(REC1, 2)
-        // 短行里停在第 2 列, 往上按第 2 列落
+        // 往上按第 2 列落, 正是刚才那张
         press(KeyEvent.KEYCODE_DPAD_UP)
-        waitCard(REC0, 2)
+        waitCard(REC0, 5)
     }
 
     @Test
@@ -678,8 +688,8 @@ class TvNativeExploreNavigationTest {
 
     @Test
     fun `going back to the row start while the first card is still laid out moves the focus straight to it`() {
-        // 第 7 张: 行首只挪了两张, 第一张还排着 (行外多排的那几张里) —— 不必远跳, 焦点当场过去, 行自己滚回来
-        restOnLongRow(7)
+        // 第 4 张: 行首只挪了两张, 第一张还排着 (行外多排的那几张里) —— 不必远跳, 焦点当场过去, 行自己滚回来
+        restOnLongRow(4)
         val landed = host.onMain {
             view.focusCard(longRow(1), 0, far = true)
             view.focusedRowKey to view.focusedCardIndex

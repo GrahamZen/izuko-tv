@@ -36,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -81,7 +82,8 @@ import me.him188.ani.app.domain.subscription.SubscriptionSettings
  * 正在取消订阅的一部作品 (弹了确认的, 见 [TvSubscribeFlow.unsubscribe]):
  * [before] 在取消之前 (订阅页: 卡要离开海报墙, 焦点先躲开), [after] 在取消之后 (订阅详情: 离开这一页).
  * 订阅弹窗里去掉了订阅着的同系列的勾 (见 [TvSubscribeFlow.submit]) 时 [batch] 是去掉勾的那几部 (连 [subjectId] 在内, 名字 [titles]; 同系列已在弹窗里选过,
- * 确认上不出「同系列」那个勾选), 按「取消订阅」交给 [onConfirm] (连同弹窗上别的改动一起办); 别的照 [TvSubscribeFlow.unsubscribeNow] 办.
+ * 确认上不出「同系列」那个勾选), 按「取消订阅」交给 [onConfirm] (连同弹窗上别的改动一起办); 平板「全部订阅」里多选了几部的也是 [batch];
+ * 别的照 [TvSubscribeFlow.unsubscribeNow] 办. [followsSeries] = 订阅连同系列一起跟 (见 [TvSubscribeModel.followsSeries]): 新作通知自己跟着关, 确认上不问.
  */
 internal data class TvUnsubscribeRequest(
     val subjectId: Int,
@@ -90,6 +92,7 @@ internal data class TvUnsubscribeRequest(
     val after: () -> Unit,
     val batch: List<Int> = emptyList(),
     val titles: List<String> = emptyList(),
+    val followsSeries: Boolean = false,
     val onConfirm: ((TvUnsubscribePlan) -> Unit)? = null,
 )
 
@@ -136,17 +139,19 @@ internal data class TvSubscribeOnboardingRequest(val entry: TvSubscribeOnboardin
 /**
  * 收藏菜单里的「订阅」、订阅详情里的按钮接到这里, 弹窗 ([TvSubscribeDialogs]) 开在主界面这一层: 菜单收起后还在, 用应用的主题.
  * 模型 (读订阅、引擎状态、配置) 第一次用到时才建, 冷启动不多读文件 (主界面起来几秒后侧边栏的红点会用到它, 见 [TvSubscribeFlowEffects]).
+ *
+ * @param tablet 平板 (触屏): 选着「播出提醒」时订阅页是 iPad 那一套 (见 TabletSubscriptionsPage)
  */
 @Stable
-class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
+class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope, internal val tablet: Boolean = false) {
     internal val model: TvSubscribeModel by lazy { TvSubscribeModel(scope) }
 
     /**
-     * 侧边栏列不列「订阅」(产品设计 4a、15): 高级订阅 (「跟踪版本」) 总列; 基础订阅 (「播出提醒」) 订着作品或开着新作通知时才列, 一部都没有时同没有这一页.
-     * 设置与订阅读出来之前不列 (读出来再加上, 不先列再撤).
+     * 侧边栏列不列「订阅」(产品设计 4a B0.10、15): 平板总列 (一部都没订时页面上写怎么订). 电视上高级订阅 (「跟踪版本」) 总列; 基础订阅 (「播出提醒」)
+     * 订着作品或开着新作通知时才列, 一部都没有时同没有这一页; 设置与订阅读出来之前不列 (读出来再加上, 不先列再撤).
      */
     internal val shownInRail: StateFlow<Boolean> by lazy {
-        combine(model.config, model.subscriptions, model.newWorks) { config, subscriptions, newWorks ->
+        if (tablet) MutableStateFlow(true) else combine(model.config, model.subscriptions, model.newWorks) { config, subscriptions, newWorks ->
             config != null && (config.advancedOn || !subscriptions.isNullOrEmpty() || !newWorks.isNullOrEmpty())
         }.stateIn(scope, SharingStarted.Eagerly, false)
     }
@@ -539,9 +544,27 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
             if (alwaysConfirm || model.confirms.filterNotNull().first().unsubscribe) {
                 val name = title.ifEmpty { model.titleOf(subjectId) }
                 prefetchSeries(subjectId)
-                unsubscribing = TvUnsubscribeRequest(subjectId, name, before, after)
+                unsubscribing = TvUnsubscribeRequest(subjectId, name, before, after, followsSeries = model.followsSeries())
             } else {
                 unsubscribeNow(subjectId, toaster, before, after)
+            }
+        }
+    }
+
+    /**
+     * 一次取消订阅 [works] (作品 → 名字; 平板「全部订阅」里多选的): 只有一部时同 [unsubscribe]; 几部时取消订阅的确认开着就先弹一次确认
+     * (写是哪几部), 关着直接取消. 取消以后叫 [after].
+     */
+    internal fun unsubscribeAll(works: Map<Int, String>, toaster: Toaster, after: () -> Unit = {}): Job {
+        val ids = works.keys.toList()
+        if (ids.size == 1) return unsubscribe(ids.single(), works.getValue(ids.single()), toaster, after = after)
+        return scope.launch {
+            if (ids.isEmpty()) return@launch
+            if (model.confirms.filterNotNull().first().unsubscribe) {
+                val titles = works.map { (id, title) -> title.ifEmpty { model.titleOf(id) } }
+                unsubscribing = TvUnsubscribeRequest(ids.first(), titles.first(), {}, after, batch = ids, titles = titles, followsSeries = model.followsSeries())
+            } else {
+                unsubscribeNow(ids.first(), toaster, {}, after, TvUnsubscribePlan(ids))
             }
         }
     }
@@ -632,10 +655,11 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
     /**
      * 首次引导走完了 (登录那一步改成本地用户、重启过来的, 在重启以后): 这个档没看过引导第 1 页也没走过引导时接上它 (两种订阅方式都是),
      * 等它的窗口画出来才返回 (首次引导那一层一直盖着, 中间不露出主页; 见 [openCovering]). 接上的引导关掉、或用不着接时叫 [settled]
-     * (记下接过了, 之后不再接).
+     * (记下接过了, 之后不再接). [hasGuide] = 这里画得出引导; 手机没有这套界面, 开了也画不出来, 等它关掉的 ([awaitOnboardingClosed]) 会一直等,
+     * 所以直接算接过了.
      */
-    suspend fun introAfterFirstRun(settled: () -> Unit) {
-        if (!introDue() || onboarding != null) {
+    suspend fun introAfterFirstRun(hasGuide: Boolean, settled: () -> Unit) {
+        if (!hasGuide || !introDue() || onboarding != null) {
             settled()
             return
         }
@@ -683,10 +707,11 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope) {
 
 val LocalTvSubscribeFlow: ProvidableCompositionLocal<TvSubscribeFlow?> = staticCompositionLocalOf { null }
 
+/** [tablet] = 平板 (触屏), 见 [TvSubscribeFlow] */
 @Composable
-fun rememberTvSubscribeFlow(): TvSubscribeFlow {
+fun rememberTvSubscribeFlow(tablet: Boolean): TvSubscribeFlow {
     val scope = rememberCoroutineScope()
-    return remember { TvSubscribeFlow(scope) }
+    return remember { TvSubscribeFlow(scope, tablet) }
 }
 
 /**
@@ -742,12 +767,17 @@ internal fun TvSubscribeMenuItem(subjectId: Int, title: String?, onDismissReques
 
 /**
  * 侧边栏「订阅」图标右上角的数字 (见 [tvSubscribeRailCount]): 订阅页「连载中」里各部作品能看而没看的集数加起来, 0 = 不画.
- * 要处理的事、自动下载暂停不在这里: 它们是通知 (侧边栏「通知」上的数字). 没有电视那套订阅界面的地方 (iPad) 见 [rememberTouchSubscriptionsRailCount].
+ * 要处理的事、自动下载暂停不在这里: 它们是通知 (侧边栏「通知」上的数字). 订阅页是 iPad 那一套的地方 (iPad、选着「播出提醒」的平板)
+ * 是动态里的条数, 见 [rememberTouchSubscriptionsRailCount].
  */
 @Composable
 fun rememberTvSubscribeRailCount(): Int {
     val flow = LocalTvSubscribeFlow.current ?: return rememberTouchSubscriptionsRailCount()
-    return if (flow.warmedUp) flow.railCount.collectAsState().value else 0
+    return when {
+        !flow.warmedUp -> 0
+        flow.tablet && flow.model.rememberBasicSubscription() -> rememberTouchSubscriptionsRailCount()
+        else -> flow.railCount.collectAsState().value
+    }
 }
 
 private val tvSubscribeFlowLogger = logger<TvSubscribeFlow>()

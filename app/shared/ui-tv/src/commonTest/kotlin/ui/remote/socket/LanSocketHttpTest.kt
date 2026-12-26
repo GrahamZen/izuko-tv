@@ -7,18 +7,18 @@
  * https://github.com/open-ani/ani/blob/main/LICENSE
  */
 
-package me.him188.ani.app.ui.debugconsole
+package me.him188.ani.app.ui.remote.socket
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-class DebugConsoleHttpTest {
+class LanSocketHttpTest {
     @Test
     fun `path under the token is parsed with query and form`() {
         val request = assertNotNull(
-            parseDebugConsoleRequest("POST /abc123/api/player/control?action=seek HTTP/1.1", "ms=90000&v=1.5", "abc123"),
+            parseLanSocketRequest("POST /abc123/api/player/control?action=seek HTTP/1.1", "ms=90000&v=1.5")?.under("abc123"),
         )
         assertEquals("POST", request.method)
         assertEquals("api/player/control", request.path)
@@ -27,22 +27,22 @@ class DebugConsoleHttpTest {
 
     @Test
     fun `form overrides query of the same name`() {
-        val request = assertNotNull(parseDebugConsoleRequest("POST /t0k3n/api/x?id=1 HTTP/1.1", "id=2", "t0k3n"))
+        val request = assertNotNull(parseLanSocketRequest("POST /t0k3n/api/x?id=1 HTTP/1.1", "id=2")?.under("t0k3n"))
         assertEquals("2", request.params["id"])
     }
 
     @Test
     fun `token root maps to the empty path`() {
-        assertEquals("", assertNotNull(parseDebugConsoleRequest("GET /t0k3n HTTP/1.1", "", "t0k3n")).path)
-        assertEquals("", assertNotNull(parseDebugConsoleRequest("GET /t0k3n/ HTTP/1.1", "", "t0k3n")).path)
+        assertEquals("", assertNotNull(parseLanSocketRequest("GET /t0k3n HTTP/1.1", "")?.under("t0k3n")).path)
+        assertEquals("", assertNotNull(parseLanSocketRequest("GET /t0k3n/ HTTP/1.1", "")?.under("t0k3n")).path)
     }
 
     @Test
     fun `wrong or prefixed token is rejected`() {
-        assertNull(parseDebugConsoleRequest("GET /other/api/player HTTP/1.1", "", "t0k3n"))
-        assertNull(parseDebugConsoleRequest("GET /t0k3nX/api/player HTTP/1.1", "", "t0k3n"))
-        assertNull(parseDebugConsoleRequest("GET /api/player HTTP/1.1", "", "t0k3n"))
-        assertNull(parseDebugConsoleRequest("garbage", "", "t0k3n"))
+        assertNull(parseLanSocketRequest("GET /other/api/player HTTP/1.1", "")?.under("t0k3n"))
+        assertNull(parseLanSocketRequest("GET /t0k3nX/api/player HTTP/1.1", "")?.under("t0k3n"))
+        assertNull(parseLanSocketRequest("GET /api/player HTTP/1.1", "")?.under("t0k3n"))
+        assertNull(parseLanSocketRequest("garbage", "")?.under("t0k3n"))
     }
 
     @Test

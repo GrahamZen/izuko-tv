@@ -7865,6 +7865,25 @@ private val PROFILES_SCRIPT = """
     }
     return '<span class="pf-av pf-ph" style="background:' + COLORS[(u.id - 1) % COLORS.length] + '">' + esc(u.name.charAt(0).toUpperCase()) + '</span>';
   }
+  // 电视上有几个用户时, 几组设置的标题下面写一句归谁 (同电视设置页各类最上面那句)
+  function renderScopes(me) {
+    var notes = {
+      play: me ? T('只对当前用户（{0}）生效；弹幕服务器由所有用户共用。', me.name) : '',
+      subscribe: T('由这台电视上的所有用户共用'), network: T('由这台电视上的所有用户共用')
+    };
+    Object.keys(notes).forEach(function (g) {
+      var head = document.querySelector('.set-group[data-group="' + g + '"] .set-group-h');
+      if (!head) return;
+      var p = head.nextElementSibling;
+      if (!p || !p.classList.contains('set-scope')) {
+        p = document.createElement('p');
+        p.className = 'hint set-scope';
+        head.insertAdjacentElement('afterend', p);
+      }
+      p.hidden = !me;
+      p.textContent = notes[g];
+    });
+  }
   function byId(id) {
     return (data && data.users || []).filter(function (u) { return u.id === id; })[0] || null;
   }
@@ -7874,6 +7893,7 @@ private val PROFILES_SCRIPT = """
     var me = d && d.supported ? (d.users || []).filter(function (u) { return u.current; })[0] : null;
     window.setNote('account', 0, me ? me.name : '');
     if (!d || !d.supported) { box.innerHTML = ''; last = ''; return; }
+    renderScopes(me && d.users.length > 1 ? me : null);
     var h = '<div class="card set-card"><div class="set-title">' + T('用户') + '</div>';
     (d.users || []).forEach(function (u) {
       h += '<div class="pf-user"><div class="pf-row"><button type="button" class="pf-who" data-pf="menu" data-id="' + u.id + '">' + avatar(u) +
@@ -7917,7 +7937,7 @@ private val PROFILES_SCRIPT = """
         }).join('') + '</div><p class="hint">' + (addKind === 'local'
           ? T('收藏、看过和评分只记在这台电视上，适合登录不了 Bangumi 的人。')
           : T('收藏、看过和评分同步到这个人的 Bangumi 账号；切过去时先登录，也可以跳过。')) + '</p><p class="hint">' +
-        T('每个用户有自己的收藏、播放记录和 Bangumi 登录；设置、数据源和缓存的视频是这台电视上大家共用的。') + '</p><div class="row">' +
+        T('每个用户有自己的收藏、播放记录、Bangumi 登录、弹幕屏蔽词和样式、播放习惯和选源偏好；其他设置、数据源和缓存的视频由这台电视上的所有用户共用。') + '</p><div class="row">' +
         '<button type="button" class="ghost" data-pf="add-cancel">' + T('取消') + '</button><button type="submit" class="primary">' + T('添加') + '</button></div></form>';
     } else {
       h += '<div class="row"><button type="button" class="ghost" data-pf="add">' + T('添加用户') + '</button></div>';
@@ -8282,7 +8302,7 @@ private val PROFILES_SCRIPT = """
     if (act === 'export') { exportProfile(u, b); return; }
     if (act === 'restore') { pickRestore(u); return; }
     if (act === 'delete') {
-      if (!confirm(T('删除「{0}」？\n\n这个用户的收藏、播放记录和登录都会从这台电视上删掉。缓存的视频是大家共用的，不会删。', u.name))) return;
+      if (!confirm(T('删除「{0}」？\n\n这个用户的收藏、播放记录、登录和自己的设置都会从这台电视上删掉。缓存的视频是大家共用的，不会删。', u.name))) return;
       b.disabled = true;
       post('api/profiles/delete', { id: u.id }).then(function (r) {
         toast(r.message);
@@ -8669,7 +8689,7 @@ private val UPDATE_SCRIPT = """
   picker.hidden = true;
   document.body.appendChild(picker);
   // up: 正在上传 { size, sent, finishing }; err: 卡片上的操作 (检查、下载安装、上传、授权) 没成的原因, 不弹 toast,
-  // 像安装失败一样用红字留在状态 / 进度条那一行, 直到下一次操作; waitRestart: 等确认安装时电视上的 Izuko 关掉了 (点了「更新」会这样, 内存紧张时确认框一弹出系统也会回收它, 网页分不出是哪种), 等它重新打开.
+  // 像安装失败一样用红字留在状态 / 进度条那一行, 直到下一次操作; waitRestart: 安装时电视上的 Izuko 关掉了 (不弹确认的装完就关, 弹确认的点了「更新」会这样, 内存紧张时确认框一弹出系统也会回收它, 网页分不出是哪种), 等它重新打开.
   // 安装前要先有「安装未知应用」的授权: permAsked = 已请电视打开授权页, 等授权 (Android 11 起授权会让 Izuko 重启;
   // Izuko 在后台时授权页等它回到前台才打开, 期间 permPending); permSkip = 这台电视打不开授权页, 直接装 (anyway=1), 由系统询问
   // line: 挑的下载线路 (域名), 空 = 自动; 只在这个网页里记着, 下次打开还是自动
@@ -8690,7 +8710,7 @@ private val UPDATE_SCRIPT = """
       if (d.checking || j.busy || j.phase === 'confirm' || j.phase === 'waiting_front') later(1000);
       else if (permAsked) later(2000);
     }).catch(function () {
-      if (last && (waitRestart || last.job.phase === 'confirm')) {
+      if (last && (waitRestart || last.job.phase === 'confirm' || last.job.phase === 'preparing')) {
         waitRestart = true;
         render(last);
         later(2000);
@@ -8784,7 +8804,8 @@ private val UPDATE_SCRIPT = """
       ? '<div class="row"><button type="button" class="primary" data-upd="perm"' + (busy ? ' disabled' : '') + '>' + T('在电视上允许安装应用') + '</button></div>' +
         '<p class="hint">' + T('电视还没允许 Izuko TV 安装应用，要先允许一次：在电视上打开的授权页里，把 Izuko TV 的「允许」打开。') + '</p>'
       : '<div class="row"><button type="button" class="ghost" data-upd="pick"' + (busy ? ' disabled' : '') + '>' + T('上传安装包') + '</button></div>';
-    h += '<p class="hint">' + T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Izuko TV 会关闭，在电视上重新打开即可。') + '</p></div>';
+    h += '<p class="hint">' + (d.noConfirm ? T('装完 Izuko TV 会关闭，在电视上重新打开即可。')
+      : T('安装时电视上会弹出系统的确认框，用遥控器点「安装」或「更新」。装完 Izuko TV 会关闭，在电视上重新打开即可。')) + '</p></div>';
     setHtml(box, h);
   }
   box.addEventListener('click', function (e) {
@@ -8940,7 +8961,7 @@ private val HELP_SCRIPT = """
     T('最下面「挑番缓存」：从在看 / 想看里挑番缓存，在看里有新集的排在前面，并标出几集还没缓存；「新番时间表」按星期列出这一周每天更新的番，自己在看 / 想看的用主题色标出。')
   ]);
   var GENERAL = sec(T('用户'), [
-    T('每个用户有自己的收藏、播放记录和 Bangumi 登录；设置、数据源和缓存的视频是这台电视上大家共用的。'),
+    T('每个用户有自己的收藏、播放记录、Bangumi 登录、弹幕屏蔽词和样式、播放习惯和选源偏好；其他设置、数据源和缓存的视频由这台电视上的所有用户共用。'),
     T('「添加用户」只新建，不会切过去；要用时点那个人右边的「切换」，电视上的 Izuko 会重新打开，这个页面随后自动刷新。'),
     T('点头像或名字：改名或删除。第一个用户和正在用的用户不能删除。'),
     T('添加时选「不登录」就是本地用户：收藏、看过和评分只记在这台电视上，不能登录 Bangumi。'),
@@ -8954,7 +8975,7 @@ private val HELP_SCRIPT = """
     T('右滑缓存，左滑删除，滑过一半松手直接执行；长按一行可以多选，一起删除。')
   ]) + sec(T('应用更新'), [
     T('「检查更新」后可以直接下载并安装新版本；也可以「上传安装包」，用手机上下好的安装包更新或装测试版，卡片上会显示传的是哪个包。'),
-    T('安装时电视上会弹出确认框，用遥控器点「安装」或「更新」；装不上时这里会显示原因。')
+    T('安卓 11 及以下的电视安装时会弹出确认框，用遥控器点「安装」或「更新」；装不上时这里会显示原因。')
   ]) + sec(T('其他'), [
     T('设置分成几组，点一组进去修改；点左上角的返回或用手机的返回键回到上一级。最上面的搜索框可以直接找某一项设置。'),
     T('「这台手机」里的设置只影响这台手机；代理、弹幕屏蔽词改完立即生效；「维护」里可以下载电视的日志。')

@@ -108,6 +108,19 @@ class TabletPlayerGeometryTest {
     }
 
     @Test
+    fun `a phone never gets the side column`() {
+        fun phone(width: Int, height: Int, sideOpen: Boolean = false) =
+            tabletPlayerGeometry(width, height, 300, 460, fullScreen = false, sideOpen = sideOpen, topInset = 0, phone = true)
+        // 退出全屏后还横着: 视频铺满, 开着的面板照全屏的抽屉
+        assertEquals(geometry(852, 393, fullScreen = true), phone(852, 393))
+        assertEquals(geometry(852, 393, fullScreen = true, sideOpen = true), phone(852, 393, sideOpen = true))
+        // 分屏后宽比高多一点: 照竖屏上下排
+        assertEquals(IntRect(0, 0, 411, 231), phone(411, 400).player)
+        assertEquals(IntRect(0, 231, 411, 400), phone(411, 400).below)
+        assertEquals(geometry(393, 852), phone(393, 852))
+    }
+
+    @Test
     fun `portrait full screen drawer takes most of the width`() {
         val g = geometry(800, 1280, fullScreen = true, sideOpen = true)
         assertEquals(560, g.panelWidth) // 800 * 0.7

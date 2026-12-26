@@ -82,14 +82,13 @@ internal enum class TvPanelIcon { WAITING, QUEUED, FINDING, DOWNLOADING, DONE, P
 /** 一格字的颜色: 正文 / 次要 / 第三级 (删了、没找到这类不用管的) / 提醒 */
 internal enum class TvPanelTone { Normal, Muted, Faint, Warn }
 
-/** 一行里的一格字; [widthDp] = 定宽 (几行的同一列对齐), null = 按字宽; [fill] = 占掉剩下的宽 (长了省略, 资源名) */
+/** 一行里的一格字, 宽照 [width] 定 */
 @Immutable
 internal data class TvPanelCell(
     val text: String,
-    val widthDp: Int? = null,
+    val width: TvPanelCellWidth = TvPanelCellWidth.WRAP,
     val strong: Boolean = false,
     val tone: TvPanelTone = TvPanelTone.Muted,
-    val fill: Boolean = false,
 )
 
 /** 原生列表的一行 (字都已取好) */
@@ -99,7 +98,7 @@ internal sealed interface TvSubscribePanelRow {
 
     /**
      * 一行一个落点, 确定 = [action], 长按 = [longAction] (有的话); [icon] 打头的状态图标 ([iconTone] 的颜色); [tag] 靠右的一句, 聚焦时换成 [focusHint] (按确定会做什么, 有的话);
-     * [progress] 给了就在格后画一条进度 (0..1); [entry] = 从上面进来落在这一行 (没有标的落第一行)
+     * [entry] = 从上面进来落在这一行 (没有标的落第一行)
      */
     data class Line(
         override val key: String,
@@ -108,7 +107,6 @@ internal sealed interface TvSubscribePanelRow {
         val tag: TvPanelCell? = null,
         val entry: Boolean = false,
         val focusHint: String? = null,
-        val progress: Float? = null,
         val icon: TvPanelIcon? = null,
         val iconTone: TvPanelTone = TvPanelTone.Muted,
         val longAction: TvSubscribePanelAction? = null,
@@ -240,20 +238,33 @@ internal fun tvSubscribeListingText(versions: TvSubscribeVersions, texts: TvSubs
     return listOf(state, tvSubscribeListingProgress(versions, texts.progress)).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
-/** 一段时长写成几小时 ([days] 为 false) 或几天 ([days] 为 true), 数是 [amount] (见 [tvSubscribeSpanOf]) */
+/** 一段时长写成几小时 ([days] 为 false) 或几天 ([days] 为 true), 数是 [amount] (见 [tvSubscribeSpanOf]、[tvSubscribeSpanAround]) */
 @Immutable
 internal data class TvSubscribeSpan(val amount: Long, val days: Boolean)
 
 /**
- * 一段时长 [millis] 写成几小时或几天: 不到 24 小时写小时 (向下取整, 至少 1 小时), 满 24 小时写天 (向下取整).
- * 订阅里带时长的几句同一个判法: 「已 N 天未更新」「通常在电视播出后 N 天更新」「已播出 N 天」「N 天前」.
+ * 已经过了的一段时长 [millis] 写成几小时或几天: 不到 24 小时写小时 (向下取整, 至少 1 小时), 满 24 小时写天 (向下取整).
+ * 「第 N 集已延迟 N 天」「已播出 N 天」「N 天前」同一个判法. 估计的、还没到的用 [tvSubscribeSpanAround].
  */
 internal fun tvSubscribeSpanOf(millis: Long): TvSubscribeSpan {
     val hours = (millis.coerceAtLeast(0) / HOUR_MILLIS).coerceAtLeast(1)
     return if (hours < 24) TvSubscribeSpan(hours, days = false) else TvSubscribeSpan(hours / 24, days = true)
 }
 
+/**
+ * 估计的或还没到的一段时长 [millis] 写成几小时或几天: 四舍五入到整小时 (至少 1 小时), 满 24 小时的四舍五入到整天
+ * (通常晚 42 小时写 2 天, 写 1 天会让人以为过了一天还没有就是晚了).
+ * 「通常播出 N 天后更新」「N 天后查找其他版本」「N 天后提醒」与版本列表里的「通常在电视播出后 N 天更新」同一个判法.
+ */
+internal fun tvSubscribeSpanAround(millis: Long): TvSubscribeSpan {
+    val duration = millis.coerceAtLeast(0)
+    val hours = ((duration + HOUR_MILLIS / 2) / HOUR_MILLIS).coerceAtLeast(1)
+    return if (hours < 24) TvSubscribeSpan(hours, days = false)
+    else TvSubscribeSpan(((duration + DAY_MILLIS / 2) / DAY_MILLIS).coerceAtLeast(1), days = true)
+}
+
 private const val HOUR_MILLIS = 3_600_000L
+private const val DAY_MILLIS = 24 * HOUR_MILLIS
 
 /**
  * 过了 [elapsedMillis] 是多久以前: 不到 1 分钟「刚刚」, 不到 1 小时「N 分钟前」, 再久照 [tvSubscribeSpanOf] 写「N 小时前」「N 天前」
@@ -281,10 +292,10 @@ internal fun tvSubscribeListingProgress(versions: TvSubscribeVersions, template:
  */
 internal fun tvSubscribeVersionLagMillis(delayHours: Double?): Long = ((delayHours ?: 0.0) * 3_600_000).toLong()
 
-/** 这个版本这一集比电视早 / 晚多久: 满 24 小时写天, 不到写小时 ([tvSubscribeSpanOf]) */
+/** 这个版本这一集比电视早 / 晚多久: 满 24 小时写天, 不到写小时, 四舍五入 ([tvSubscribeSpanAround]) */
 internal fun tvSubscribeVersionTiming(delayHours: Double?, texts: TvSubscribeVersionTexts): String {
     delayHours ?: return ""
-    val span = tvSubscribeSpanOf((abs(delayHours) * HOUR_MILLIS).toLong())
+    val span = tvSubscribeSpanAround((abs(delayHours) * HOUR_MILLIS).toLong())
     val early = delayHours < 0
     return if (span.days) tvFill(if (early) texts.earlyDays else texts.lateDays, span.amount)
     else tvFill(if (early) texts.earlyHours else texts.lateHours, span.amount)

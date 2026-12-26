@@ -27,9 +27,9 @@ import me.him188.ani.app.ui.downloads.tvSubscribeAttentionTextChanges
 /**
  * 订阅「出了问题」(跟着状态, 产品设计「出了问题」「通知」): 更新延迟、下载失败合成一种, 一部作品一条, 同订阅页卡上那一行的判定 (见 TvSubscribeStatus.kt 的
  * tvSubscribeAttention). 标题照最早那一集的原因写那几集 ([tvSubscribeAttentionTitle]), 摘要是作品名. 键是作品 ([keyOf]); 时间是这几集里最晚卡住的时刻,
- * 多了一集算新的 (不知道时用第一次看到的时刻). 右栏按集写怎么了、应用为它做了什么, 操作是播放 (不下载的)、这一集的资源列表、有这一集的版本列表
+ * 多了一集算新的 (不知道时用第一次看到的时刻). 右栏按集写怎么了、应用为它做了什么, 操作是播放 (断更只通知而别的版本已经有了的)、这一集的资源列表、有这一集的版本列表
  * ([tvSubscribeAttentionDetail]); 每一集能看了、用的那一路先出了、用户换了就从这一条里去掉, 都去掉了这一条自己消失.
- * 控制台上没有这几个弹窗, 在电视上打开. 卡住的集 (分集、集号、原因) 与这一部开没开下载记在参数里.
+ * 控制台上没有这几个弹窗, 在电视上打开. 卡住的集 (分集、集号、原因) 记在参数里.
  */
 internal object TvSubscribeAttentionNotice : TvNoticeKind {
     override val id: String = "subscription.attention"
@@ -58,7 +58,6 @@ internal object TvSubscribeAttentionNotice : TvNoticeKind {
                 put(ARG_SORTS, attention.episodes.joinToString(SORT_SEPARATOR) { it.sort })
                 put(ARG_REASONS, attention.episodes.joinToString(EPISODE_SEPARATOR) { it.reason.name })
                 put(ARG_HOLDING, attention.first.holding.toString())
-                if (!attention.downloads) put(ARG_FOLLOW_ONLY, "true")
             },
         )
     }
@@ -77,7 +76,6 @@ internal object TvSubscribeAttentionNotice : TvNoticeKind {
                 val episode = TvSubscribeStuckEpisode(ids[it], sorts[it], reasons[it])
                 if (it == 0 && holding != null) episode.copy(holding = holding) else episode
             },
-            downloads = notice.args[ARG_FOLLOW_ONLY] != "true",
             sinceMillis = notice.atMillis,
         )
     }
@@ -114,9 +112,6 @@ internal object TvSubscribeAttentionNotice : TvNoticeKind {
 
     /** 调度信息暂时读不到时，通知和横幅按最早那一集的记录显示「选择」或「更换」。 */
     private const val ARG_HOLDING = "holding"
-
-    /** 这一部没开下载 */
-    private const val ARG_FOLLOW_ONLY = "followOnly"
 
     private const val EPISODE_SEPARATOR = ","
     private const val SORT_SEPARATOR = "\n"

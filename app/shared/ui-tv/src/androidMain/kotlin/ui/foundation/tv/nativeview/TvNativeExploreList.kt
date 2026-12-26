@@ -28,8 +28,8 @@ import kotlin.math.roundToInt
 /*
  * 探索页海报墙: 顶上是热门轮播; 焦点一进卡片区, 整页往上滚, 第一行也停在屏幕正中, 轮播跟着上移、
  * 还露着一截 (照 Apple TV 首页, 见 [tvNativeCarouselShift]) —— 卡片区是按组分段的「海报 + 番名」行: 继续观看一行, 每组推荐一行 (12 张; 没登录时
- * 那一组「推荐」两百条按屏上完整放得下的张数切成几行, 不横滑), 组间一行标题. 行横滑不循环, 按需挪 ([tvStripLeftIndex]): 焦点在屏上完整露出的
- * 几张之间走时不动, 走到右边露一截的那张才整行往左挪. 纵向聚焦行尽量停在视口垂直正中 ([centeredScroll]).
+ * 那一组「推荐」两百条按屏上完整放得下的张数切成几行, 不横滑), 组间一行标题. 行横滑不循环, 焦点停在正中那一列、整行从它底下滑过,
+ * 到两头才靠边 (触屏平板按需挪, 见 [TvNativeStripFollow]). 纵向聚焦行尽量停在视口垂直正中 ([centeredScroll]).
  *
  * 列表结构: [hero 占位] + [继续观看标题, 继续观看行] + [各组: 标题, 行]. hero 占位是一段透明的空白, 轮播态列表停在顶上时它正好垫在轮播下面,
  * 第一组标题落在 hero 文字块 (连同轮播按钮) 下面; 进卡片区时它随列表滚上去, 轮播的文字与背景图跟着上移 (不变透明、不模糊、不压暗; 背景图多挪一截,
@@ -167,8 +167,11 @@ class TvNativeExploreList(
         }
     }
 
-    /** 横滑行钉死锚点 (见 [TvNativeStripView] 的 anchored). 建行时定, 在有行之前设 (宿主改了就整块重建). */
+    /** 横滑行钉死锚点 ([TvNativeStripFollow.Anchor]). 建行时定, 在有行之前设 (宿主改了就整块重建). */
     var fixedAnchor: Boolean = false
+
+    /** 焦点左右走时各横滑行怎么跟. */
+    val rowFollow: TvNativeStripFollow get() = if (fixedAnchor) TvNativeStripFollow.Anchor else TvNativeStripFollow.default()
 
     /** 各行的卡片事件 (页面实现, 带上行键). */
     var cardListener: ((row: String) -> TvNativeCardListener)? = null
@@ -462,7 +465,7 @@ class TvNativeExploreList(
         return if (isWide(item)) wideStyle ?: style else style
     }
 
-    /** [rowKey] 那一行屏上完整放得下几张 (见 [columnsOf]); 找不到这一行时照竖海报. 按需挪的行首、聚焦卡在屏上第几列都按它算. */
+    /** [rowKey] 那一行屏上完整放得下几张 (见 [columnsOf]); 找不到这一行时照竖海报. 行首、聚焦卡在屏上第几列都按它算. */
     fun columnsOfRow(rowKey: String): Int {
         val item = items.firstOrNull { it.key == rowKey } as? TvNativeExploreItem.Row ?: return metrics.columns.coerceAtLeast(1)
         return columnsOf(item)
@@ -483,8 +486,8 @@ class TvNativeExploreList(
     }
 
     /**
-     * 横版行的行尾留白: 行宽 − 行首 − 屏上完整放得下的那几张横版卡. 按需挪的行 (见 [TvNativeStripView]) 走到伸进行尾留白的那张时把它挪到留白线上,
-     * 留白这么取才恰好整行挪一格、停下时卡片贴在行首停靠线上. 横版卡宽按铺满整排定 (见 [TvNativeExploreMetrics.wideColumns]) 时它就是右边距
+     * 横版行的行尾留白: 行宽 − 行首 − 屏上完整放得下的那几张横版卡. 行挪到底时最后一张贴在留白线上 (见 [TvNativeStripView]),
+     * 留白这么取停下时卡片才贴在行首停靠线上. 横版卡宽按铺满整排定 (见 [TvNativeExploreMetrics.wideColumns]) 时它就是右边距
      * (差取整的一两像素); 排不满时多出来的那一截算进留白.
      */
     private fun wideEndPx(wide: TvNativeWallStyle): Int {
@@ -630,7 +633,7 @@ class TvNativeExploreList(
                         parent.context, wide ?: style, sketch, if (wide != null) wideCardPool else cardPool,
                         startPx = m.rowStartPx, endPx = wide?.let(::wideEndPx) ?: m.endPadPx, bottomPx = m.rowGapPx,
                         fadeDistancePx = m.fadeDistancePx,
-                        anchored = fixedAnchor,
+                        follow = rowFollow,
                     ).also { row ->
                         row.tapStopsScroll = { freeTouchScroll }
                         row.addOnScrollListener(

@@ -36,6 +36,7 @@ import me.him188.ani.app.data.models.preference.TvVisualEffectsLevel
 import me.him188.ani.app.data.models.preference.VideoEnhancementDefaultMode
 import me.him188.ani.app.data.models.preference.VideoScaffoldConfig
 import me.him188.ani.app.data.repository.player.DanmakuRegexFilterRepository
+import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.SettingsTab
@@ -302,6 +303,9 @@ object TvSettingKeys {
     /** 弹幕正则过滤规则 (逐条). */
     val danmakuRules = TvSettingKey.Live("danmakuRules") { GlobalKoin.get<DanmakuRegexFilterRepository>().flow }
 
+    /** 这台设备上有几个用户: 多于一个时写明每一类设置归谁 (见 [TvSettingsScope]). */
+    val userCount = TvSettingKey.Live("userCount") { UserProfiles.registry.state.map { it.profiles.size } }
+
     /** Web 控制台的地址 (说明栏里「在手机上设置」的二维码用; 没连局域网时没有). */
     val consoleUrl = TvSettingKey.Live("consoleUrl") { deps -> deps.platform.consoleUrl.map { TvConsoleUrl(it) } }
 }
@@ -323,23 +327,31 @@ val TvSettingsCatalogEntries: List<TvSettingsCategory> = tvSettingsCatalog {
     category(SettingsTab.PROFILE, Lang.settings_tab_account) { accountItems() }
 
     section(Lang.settings_category_app_ui)
-    category(SettingsTab.APPEARANCE, Lang.settings_tab_appearance) { appearanceItems() }
-    category(SettingsTab.THEME, Lang.settings_tab_theme) { themeItems() }
+    category(SettingsTab.APPEARANCE, Lang.settings_tab_appearance, scope = TvSettingsScope.DEVICE) { appearanceItems() }
+    category(SettingsTab.THEME, Lang.settings_tab_theme, scope = TvSettingsScope.DEVICE) { themeItems() }
 
     section(Lang.settings_category_data_playback)
-    category(SettingsTab.PLAYER, Lang.settings_tab_player) { playerItems() }
-    category(SettingsTab.MEDIA_SOURCE, Lang.settings_tab_media_source) { mediaSourceItems() }
-    category(SettingsTab.MEDIA_SELECTOR, Lang.settings_tab_media_selector) { mediaSelectorItems() }
+    category(SettingsTab.PLAYER, Lang.settings_tab_player, scope = TvSettingsScope.USER) { playerItems() }
+    category(SettingsTab.MEDIA_SOURCE, Lang.settings_tab_media_source, scope = TvSettingsScope.DEVICE) { mediaSourceItems() }
+    category(SettingsTab.MEDIA_SELECTOR, Lang.settings_tab_media_selector, scope = TvSettingsScope.USER) { mediaSelectorItems() }
     // 有订阅下载 (读得到它的配置) 才列: 没有时这一类一行都没有
-    category(SettingsTab.SUBSCRIPTION, Lang.settings_tab_subscription, visible = { it[subscribeStyleKey] != null }) { subscriptionItems() }
+    category(
+        SettingsTab.SUBSCRIPTION, Lang.settings_tab_subscription,
+        visible = { it[subscribeStyleKey] != null },
+        scope = TvSettingsScope.DEVICE,
+    ) { subscriptionItems() }
 
     section(Lang.settings_category_network_storage)
-    category(SettingsTab.PROXY, Lang.settings_tab_proxy) { networkItems() }
+    category(SettingsTab.PROXY, Lang.settings_tab_proxy, scope = TvSettingsScope.DEVICE) { networkItems() }
     // 没有本机 BT 引擎的端 (iOS 不查 BT 源, 见 MediaSourceManager): 本机 BT 引擎与 PikPak 都用不上, 整类不列
-    category(SettingsTab.BT, Lang.settings_tab_bt, visible = { it[TvSettingKeys.capabilities]?.torrent == true }) {
+    category(
+        SettingsTab.BT, Lang.settings_tab_bt,
+        visible = { it[TvSettingKeys.capabilities]?.torrent == true },
+        scope = TvSettingsScope.DEVICE,
+    ) {
         ifCapable({ torrent }) { btItems() }
     }
-    category(SettingsTab.STORAGE, Lang.settings_tab_storage) { storageItems() }
+    category(SettingsTab.STORAGE, Lang.settings_tab_storage, scope = TvSettingsScope.DEVICE) { storageItems() }
 
     section(Lang.settings_category_others)
     category(SettingsTab.UPDATE, Lang.settings_tab_update) { updateItems() }
@@ -742,14 +754,16 @@ private fun TvSettingsItemsBuilder.playerItems() {
     val player = TvSettingKeys.player
     val theme = TvSettingKeys.theme
     header(Lang.settings_player)
-    ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Risky }) { videoEnhancementItem(askFirst = true) }
-    ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Safe }) { videoEnhancementItem(askFirst = false) }
-    ifCapable({ retainPlaybackSession }) {
-        toggle(
-            theme, Lang.settings_theme_tv_retain_playback_session, Lang.settings_theme_tv_retain_playback_session_description,
-            read = { it.tvRetainPlaybackSession },
-            write = { copy(tvRetainPlaybackSession = it) },
-        )
+    sharedByUsers {
+        ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Risky }) { videoEnhancementItem(askFirst = true) }
+        ifCapable({ videoEnhancement == TvVideoEnhancementSupport.Safe }) { videoEnhancementItem(askFirst = false) }
+        ifCapable({ retainPlaybackSession }) {
+            toggle(
+                theme, Lang.settings_theme_tv_retain_playback_session, Lang.settings_theme_tv_retain_playback_session_description,
+                read = { it.tvRetainPlaybackSession },
+                write = { copy(tvRetainPlaybackSession = it) },
+            )
+        }
     }
     toggle(
         TvSettingKeys.danmakuFilter, Lang.settings_player_enable_regex_filter,
@@ -857,38 +871,40 @@ private fun TvSettingsItemsBuilder.playerItems() {
         read = { it.autoSwitchMediaOnPlayerError },
         write = { copy(autoSwitchMediaOnPlayerError = it) },
     )
-    toggle(
-        player, Lang.settings_player_audio_time_stretch, Lang.settings_player_audio_time_stretch_description,
-        read = { it.enableHighQualityAudioTimeStretch },
-        write = { copy(enableHighQualityAudioTimeStretch = it) },
-    )
-    toggle(
-        player, Lang.settings_player_disk_cache, Lang.settings_player_disk_cache_description,
-        read = { it.enablePlaybackDiskCache },
-        write = { copy(enablePlaybackDiskCache = it) },
-    )
-    // 安卓播放器的选项 (声音直通功放、隧道播放), 别的端的播放器没有
-    ifCapable({ audioOutput }) {
-        choice(
-            player, Lang.settings_player_audio_passthrough, Lang.settings_player_audio_passthrough_description,
-            options = { AudioPassthroughMode.entries },
-            label = {
-                tvText(
-                    when (it) {
-                        AudioPassthroughMode.AUTO -> Lang.settings_player_audio_passthrough_auto
-                        AudioPassthroughMode.ALWAYS -> Lang.settings_player_audio_passthrough_always
-                        AudioPassthroughMode.OFF -> Lang.settings_player_audio_passthrough_off
-                    },
-                )
-            },
-            read = { it.audioPassthrough },
-            write = { copy(audioPassthrough = it) },
+    sharedByUsers {
+        toggle(
+            player, Lang.settings_player_audio_time_stretch, Lang.settings_player_audio_time_stretch_description,
+            read = { it.enableHighQualityAudioTimeStretch },
+            write = { copy(enableHighQualityAudioTimeStretch = it) },
         )
         toggle(
-            player, Lang.settings_player_tunneled_playback, Lang.settings_player_tunneled_playback_description,
-            read = { it.tunneledPlayback },
-            write = { copy(tunneledPlayback = it) },
+            player, Lang.settings_player_disk_cache, Lang.settings_player_disk_cache_description,
+            read = { it.enablePlaybackDiskCache },
+            write = { copy(enablePlaybackDiskCache = it) },
         )
+        // 安卓播放器的选项 (声音直通功放、隧道播放), 别的端的播放器没有
+        ifCapable({ audioOutput }) {
+            choice(
+                player, Lang.settings_player_audio_passthrough, Lang.settings_player_audio_passthrough_description,
+                options = { AudioPassthroughMode.entries },
+                label = {
+                    tvText(
+                        when (it) {
+                            AudioPassthroughMode.AUTO -> Lang.settings_player_audio_passthrough_auto
+                            AudioPassthroughMode.ALWAYS -> Lang.settings_player_audio_passthrough_always
+                            AudioPassthroughMode.OFF -> Lang.settings_player_audio_passthrough_off
+                        },
+                    )
+                },
+                read = { it.audioPassthrough },
+                write = { copy(audioPassthrough = it) },
+            )
+            toggle(
+                player, Lang.settings_player_tunneled_playback, Lang.settings_player_tunneled_playback_description,
+                read = { it.tunneledPlayback },
+                write = { copy(tunneledPlayback = it) },
+            )
+        }
     }
     choice(
         player, Lang.settings_player_hls_ad_filter,
@@ -964,54 +980,58 @@ private fun TvSettingsItemsBuilder.playerItems() {
             write = { copy(fastForwardSpeed = it / 100f) },
         )
     }
-    // 播放时屏幕刷新率 (DisplayModeEffect): 第一档自动 = 不指定, 第二档跟随片源 (ContentFrameRateEffect); 其余是屏幕支持的显示模式
-    choiceOf(
-        listOf(player, TvSettingKeys.displayModes),
-        Lang.settings_app_danmaku_refresh_rate, Lang.settings_app_danmaku_refresh_rate_description,
-        options = { values -> listOf(TvDisplayMode(0, 0), FOLLOW_CONTENT_MODE) + values[TvSettingKeys.displayModes].orEmpty() },
-        label = {
-            when (it.id) {
-                0 -> tvText(Lang.settings_theme_mode_auto)
-                DISPLAY_MODE_FOLLOW_CONTENT -> tvText(Lang.settings_app_display_mode_follow_content)
-                else -> tvText(it.refreshRate.toString())
-            }
-        },
-        read = { values ->
-            val id = values[player]?.displayModeId ?: return@choiceOf null
-            if (id == DISPLAY_MODE_FOLLOW_CONTENT) return@choiceOf FOLLOW_CONTENT_MODE
-            values[TvSettingKeys.displayModes]?.firstOrNull { it.id == id } ?: TvDisplayMode(0, 0)
-        },
-        write = { mode -> listOf(TvSettingsEdit.Update(player) { it.copy(displayModeId = mode.id) }) },
-        visible = { !it[TvSettingKeys.displayModes].isNullOrEmpty() },
-    )
-    // 选完立刻响一次: 这些都是系统按键音, 光看名字听不出是什么
-    choice(
-        theme, Lang.settings_player_notice_sound, Lang.settings_player_notice_sound_description,
-        options = { NoticeSoundKind.entries },
-        label = {
-            tvText(
-                when (it) {
-                    NoticeSoundKind.None -> Lang.settings_player_notice_sound_none
-                    NoticeSoundKind.Confirm -> Lang.settings_player_notice_sound_confirm
-                    NoticeSoundKind.Standard -> Lang.settings_player_notice_sound_standard
-                    NoticeSoundKind.Alert -> Lang.settings_player_notice_sound_alert
-                    NoticeSoundKind.Tick -> Lang.settings_player_notice_sound_tick
-                    NoticeSoundKind.Delete -> Lang.settings_player_notice_sound_delete
-                    NoticeSoundKind.Space -> Lang.settings_player_notice_sound_space
-                },
-            )
-        },
-        read = { it.tvNoticeSound },
-        write = { copy(tvNoticeSound = it) },
-        after = { kind -> TvSettingsEdit.Run { env -> env.playNoticeSound(kind) } },
-    )
+    sharedByUsers {
+        // 播放时屏幕刷新率 (DisplayModeEffect): 第一档自动 = 不指定, 第二档跟随片源 (ContentFrameRateEffect); 其余是屏幕支持的显示模式
+        choiceOf(
+            listOf(player, TvSettingKeys.displayModes),
+            Lang.settings_app_danmaku_refresh_rate, Lang.settings_app_danmaku_refresh_rate_description,
+            options = { values -> listOf(TvDisplayMode(0, 0), FOLLOW_CONTENT_MODE) + values[TvSettingKeys.displayModes].orEmpty() },
+            label = {
+                when (it.id) {
+                    0 -> tvText(Lang.settings_theme_mode_auto)
+                    DISPLAY_MODE_FOLLOW_CONTENT -> tvText(Lang.settings_app_display_mode_follow_content)
+                    else -> tvText(it.refreshRate.toString())
+                }
+            },
+            read = { values ->
+                val id = values[player]?.displayModeId ?: return@choiceOf null
+                if (id == DISPLAY_MODE_FOLLOW_CONTENT) return@choiceOf FOLLOW_CONTENT_MODE
+                values[TvSettingKeys.displayModes]?.firstOrNull { it.id == id } ?: TvDisplayMode(0, 0)
+            },
+            write = { mode -> listOf(TvSettingsEdit.Update(player) { it.copy(displayModeId = mode.id) }) },
+            visible = { !it[TvSettingKeys.displayModes].isNullOrEmpty() },
+        )
+        // 选完立刻响一次: 这些都是系统按键音, 光看名字听不出是什么
+        choice(
+            theme, Lang.settings_player_notice_sound, Lang.settings_player_notice_sound_description,
+            options = { NoticeSoundKind.entries },
+            label = {
+                tvText(
+                    when (it) {
+                        NoticeSoundKind.None -> Lang.settings_player_notice_sound_none
+                        NoticeSoundKind.Confirm -> Lang.settings_player_notice_sound_confirm
+                        NoticeSoundKind.Standard -> Lang.settings_player_notice_sound_standard
+                        NoticeSoundKind.Alert -> Lang.settings_player_notice_sound_alert
+                        NoticeSoundKind.Tick -> Lang.settings_player_notice_sound_tick
+                        NoticeSoundKind.Delete -> Lang.settings_player_notice_sound_delete
+                        NoticeSoundKind.Space -> Lang.settings_player_notice_sound_space
+                    },
+                )
+            },
+            read = { it.tvNoticeSound },
+            write = { copy(tvNoticeSound = it) },
+            after = { kind -> TvSettingsEdit.Run { env -> env.playNoticeSound(kind) } },
+        )
+    }
 
-    // 弹幕服务器 (添加 / 测试 / 启停 / 删除): 电视上在 Web 控制台里管, 触屏版开弹窗 (见 TouchDanmakuServersDialog)
-    run(
-        Lang.touch_danmaku_servers_title, Lang.touch_danmaku_servers_description,
-        keys = listOf(TvSettingKeys.touchPage), chevron = true,
-        visible = { it[TvSettingKeys.touchPage] == true },
-    ) { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> TouchDanmakuServersDialog(dismiss) }) }
+    sharedByUsers {
+        // 弹幕服务器 (添加 / 测试 / 启停 / 删除): 电视上在 Web 控制台里管, 触屏版开弹窗 (见 TouchDanmakuServersDialog)
+        run(
+            Lang.touch_danmaku_servers_title, Lang.touch_danmaku_servers_description,
+            keys = listOf(TvSettingKeys.touchPage), chevron = true,
+            visible = { it[TvSettingKeys.touchPage] == true },
+        ) { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> TouchDanmakuServersDialog(dismiss) }) }
+    }
     danmakuRuleItems()
 }
 

@@ -147,15 +147,16 @@ class TvNativeRowWallNavigationTest {
 
     @Test
     fun `down and up keep the on screen column and a short row lands on its last card`() {
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
-        waitCard(NEW, 4)
+        // 走到行尾: 聚焦卡在屏上最后一列 (10 张, 行首第 4 张)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, 9)
+        waitCard(NEW, 9)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         waitCard(TODAY, 2)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         // 从「今天」的第 3 张 (屏上第 3 列) 下去
         waitCard(WEEK, 2)
         press(KeyEvent.KEYCODE_DPAD_UP, 2)
-        waitCard(NEW, 2)
+        waitCard(NEW, 6)
     }
 
     @Test

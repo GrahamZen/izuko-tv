@@ -22,6 +22,7 @@ import me.him188.ani.app.ui.downloads.TvSubscriptionsPage
 import me.him188.ani.app.ui.downloads.TvSubscribeFlowEffects
 import me.him188.ani.app.ui.downloads.rememberTvSubscribeFlow
 import me.him188.ani.app.ui.feedback.TouchFeedbackHost
+import me.him188.ani.app.ui.foundation.AniStartupProgress
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
@@ -199,6 +200,7 @@ import me.him188.ani.app.ui.foundation.tv.pageLayoutValues
 import me.him188.ani.app.ui.profile.TvProfileSwitchLandingHost
 import me.him188.ani.app.ui.profile.TvUserProfilePicker
 import me.him188.ani.app.ui.profile.TvUserProfilePickerHost
+import me.him188.ani.app.ui.subscription.touch.TabletSubscriptionsPage
 import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionListPage
 import me.him188.ani.app.ui.subscription.touch.TouchSubscriptionReminderHost
 
@@ -245,14 +247,14 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     val pageAdjust = remember { TvPageAdjustHost() }
     // 页面里的调整入口打开的编辑页 (盖在页面上的全屏窗口, 见 TvAdjustWindows)
     val adjustWindows = remember { TvAdjustWindows() }
-    // 长按海报的「订阅」与它的弹窗 (见 TvSubscribeFlow)
-    val subscribeFlow = rememberTvSubscribeFlow()
     // 触屏设备 (平板装了 TV 包) 才打开触摸适配; 电视上为 false, 相关 modifier 一个节点都不装 (见 TvTouchInput.kt).
     // 有触摸屏时用户可在设置里换成电视模式 (见 TvInterfaceModeGate), 那样也为 false
     val appContext = LocalContext.current
     val touchInput = remember(appContext) {
         appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !TvInterfaceModeGate.isTvMode(appContext)
     }
+    // 长按海报的「订阅」与它的弹窗 (见 TvSubscribeFlow)
+    val subscribeFlow = rememberTvSubscribeFlow(tablet = touchInput)
     // 触屏的详情页没有首屏大图 (见 TvPadSubjectDetailsPageVariant): 不放大
     LaunchedEffect(touchInput) { TvHeroZoomHandoff.detailsHasHero = !touchInput }
     // 原生列表的甩动与拉过头照 iOS (见 TvNativeTouchScroll): 在建出原生列表之前定下
@@ -310,10 +312,11 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     // Ani 退到后台 (屏保 / 别的应用 / 息屏) 时 Web 控制台顶上一条提示: 操作照样生效, 只是电视上看不到
     TrackTvRemoteForeground()
     PhonePortraitLock(touchInput)
-    // 手机先不给订阅: 订阅的界面照电视做 (原生视图、靠方向键), 手机上用不了; 各入口拿到 null 自己不出 (见 LocalTvSubscribeFlow)
-    val phoneLayout = isTouchPhone(touchInput)
+    // 手机先不给订阅: 订阅的界面照电视做 (原生视图、靠方向键), 手机上用不了; 各入口拿到 null 自己不出 (见 LocalTvSubscribeFlow).
+    // 平板分屏成窄窗口时也照手机算
+    val phone = isTouchPhone(touchInput)
     CompositionLocalProvider(
-        LocalTvSubscribeFlow provides subscribeFlow.takeUnless { phoneLayout },
+        LocalTvSubscribeFlow provides subscribeFlow.takeUnless { phone },
         // 根上挂的面板 (动作面板、系统顶栏 / 常驻条菜单开的「电视」页等) 不在导航页里, 也要能跳页
         LocalNavigator provides aniNavigator,
         LocalTvBackLongPressHost provides backLongPress,
@@ -408,11 +411,10 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalViewAllGalleries provides TvViewAllGalleries,
         // 「查看全部」评论列表也用原生 (长按连翻不卡)
         LocalViewAllCommentsList provides TvViewAllCommentsList,
-        // 主页「订阅」: 订了的番的海报墙, 按更新分几个标签 (下载页是共用的那一页原样)
+        // 主页「订阅」: 订了的番的海报墙, 按更新分几个标签 (下载页是共用的那一页原样); 平板选着「播出提醒」时是 iPad 那一套
         LocalSubscriptionsPage provides SubscriptionsPage { modifier ->
-            ProvideTvScrollActivity {
-                TvPosterWallTheme { TvSubscriptionsPage(modifier) }
-            }
+            val wall: @Composable (Modifier) -> Unit = { ProvideTvScrollActivity { TvPosterWallTheme { TvSubscriptionsPage(it) } } }
+            if (touchInput) TabletSubscriptionsPage(modifier, wall) else wall(modifier)
         },
         // 一部作品的订阅详情 (收藏菜单里的「订阅详情」): 同订阅页里的订阅详情, 单独一页
         LocalSubscriptionDetailPage provides SubscriptionDetailPage { subjectId, onBack, modifier ->
@@ -561,7 +563,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
             onFinished = { TvOnboardingGate.markDone(appContext) },
             onBack = { aniNavigator.navigate(NavRoutes.TvOnboarding) },
             onNewUserFinished = { rootScope.launch { profileManager.finishPendingLogin() } },
-            next = { subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) } },
+            next = { subscribeFlow.introAfterFirstRun(hasGuide = !phone) { TvOnboardingGate.clearSubscribeGuideDue(appContext) } },
         )
         // 选人页 (启动时或设置账号页里的「切换用户」打开)
         TvUserProfilePickerHost(aniNavigator)
@@ -572,10 +574,10 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 手机在局域网里找到这台设备、第一次连接时问要不要允许 (见 RemotePairing)
         TvRemotePairingHost()
         // 更新后第一次打开时的「本版新功能」页 / 发版后补的通知 (见 TvWhatsNew); 关掉时接订阅的「要用订阅吗」(每个档一次), 它盖上了才撤
-        TvWhatsNewHost(beforeClose = { if (!phoneLayout) subscribeFlow.introAfterWhatsNew() })
+        TvWhatsNewHost(beforeClose = { if (!phone) subscribeFlow.introAfterWhatsNew() })
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)
         TvSettingAdjustmentHost()
-        // 手机上的基础订阅: 到点的播出提醒、点开提醒进详情、第一次订阅的通知说明框 (见 TouchSubscriptionReminderHost; 电视与平板什么都不做)
+        // 手机上的基础订阅: 到点的播出提醒、点开提醒进详情、第一次订阅的通知说明框 (见 TouchSubscriptionReminderHost; 电视与平板 (窗口宽时) 什么都不做)
         TouchSubscriptionReminderHost(aniNavigator)
         // 应用内通知 (反馈回复、待处理的本地收藏、发版后的通知等): 进应用时有新的就在首页打开通知弹窗 (见 TvNoticeHost)
         TvNoticeHost(
@@ -606,7 +608,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 订阅的引导 (本版新功能关掉时接上的; 首次引导里改成本地用户、重启过来的这时接上) →
         // 控制台二维码弹窗 → 有没看过的通知就在右下角弹通知气泡 (TvNotices.startBubbles, 由 TvNoticeHost 弹)
         // 手机上不弹二维码: 控制台随时能从动作面板打开
-        val launchConsoleDialog = !isTouchPhone()
+        val launchConsoleDialog = !phone
         LaunchedEffect(Unit) {
             TvWhatsNew.prepare(appContext, onboardingPending)
             // 启动页盖着的时候先不弹, 等它撤了再说
@@ -615,7 +617,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
             if (TvWhatsNew.showOnLaunch(appContext, whatsNewAllowed)) TvWhatsNew.launchContent.first { it == null }
             // 首次引导走完而订阅的引导还没接上 (见 TvOnboardingGate.subscribeGuideDue): 这时接上
             if (!onboardingPending && TvOnboardingGate.subscribeGuideDue(appContext)) {
-                subscribeFlow.introAfterFirstRun { TvOnboardingGate.clearSubscribeGuideDue(appContext) }
+                subscribeFlow.introAfterFirstRun(hasGuide = !phone) { TvOnboardingGate.clearSubscribeGuideDue(appContext) }
             }
             subscribeFlow.awaitOnboardingClosed()
             if (launchConsoleDialog) {
@@ -677,7 +679,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 不带上某一页自己的配色与局部状态
         TvAdjustWindowHost(adjustWindows)
         TvNativeMenuLayer(nativeMenus)
-        if (!phoneLayout) TvSubscribeFlowEffects(subscribeFlow, aniNavigator)
+        if (!phone) TvSubscribeFlowEffects(subscribeFlow, aniNavigator)
         Box(
             Modifier
                 // 首次启动引导的后两步盖在主页上 (独立窗口): 那个窗口刚出现的零点几秒还没接管按键, 这时按的键会落到
@@ -723,14 +725,20 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                 LaunchedEffect(Unit) {
                     // 返回栈要等应用状态读出来才有 (见 AniAppContent), 在那之前下面是空的, 先盖着.
                     // 进程重建恢复到播放器、详情页这些页时没有首屏封面可等, 栈一就位就撤
-                    when (aniNavigator.awaitBackStack().lastOrNull()) {
-                        // 打开应用先选人时由选人页那边撤 (见上面 pickerOnLaunch 那段)
-                        is NavRoutes.Main -> if (!pickerOnLaunch) {
-                            // 「本版新功能」页说明一到就盖上, 首屏在它背后接着加载; 启动页等首屏好了、也等这个决定, 主页不露出来
-                            val whatsNew = async {
-                                TvWhatsNew.showOnLaunch(appContext, whatsNewAllowed, startupLogo::awaitFirstScreenReady)
+                    when (val top = aniNavigator.awaitBackStack().lastOrNull()) {
+                        is NavRoutes.Main -> {
+                            // 初始页设成下载、订阅: 这两页的图不记进启动进度, 不等
+                            if (top.initialPage != MainScreenPage.Exploration && top.initialPage != MainScreenPage.Collection) {
+                                AniStartupProgress.expectNoCovers()
                             }
-                            startupLogo.dismissWhenFirstScreenReady(cover = { whatsNew.await() })
+                            // 打开应用先选人时由选人页那边撤 (见上面 pickerOnLaunch 那段)
+                            if (!pickerOnLaunch) {
+                                // 「本版新功能」页说明一到就盖上, 首屏在它背后接着加载; 启动页等首屏好了、也等这个决定, 主页不露出来
+                                val whatsNew = async {
+                                    TvWhatsNew.showOnLaunch(appContext, whatsNewAllowed, startupLogo::awaitFirstScreenReady)
+                                }
+                                startupLogo.dismissWhenFirstScreenReady(cover = { whatsNew.await() })
+                            }
                         }
                         is NavRoutes.TvOnboarding -> startupLogo.handOffToWelcome()
                         else -> startupLogo.dismiss()

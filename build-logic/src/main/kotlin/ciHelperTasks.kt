@@ -8,7 +8,6 @@
  */
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -236,9 +235,7 @@ abstract class ReleaseUploadTask : DefaultTask() {
 
         try {
             runBlocking {
-                HttpClient(OkHttp) {
-                    expectSuccess = true
-                }.use { client ->
+                releaseUploadClient().use { client ->
                     uploadFileToGitHub(
                         client = client,
                         repository = repository,

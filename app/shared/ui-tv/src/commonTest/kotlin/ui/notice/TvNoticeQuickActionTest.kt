@@ -68,7 +68,6 @@ class TvNoticeQuickActionTest {
         // 断更的这一集本机还没有: 写选择资源 (资源列表是「下载第 N 集」); 下不成的手上有那一份: 写更换资源
         val episodes = listOf(TvSubscribeStuckEpisode(108, "8", TvSubscribePendingReason.LATE))
         assertEquals(Lang.tv_subscribe_remind_choose, quickOf(TvSubscribeAttention(episodes)))
-        assertEquals(Lang.tv_subscribe_remind_choose, quickOf(TvSubscribeAttention(episodes, downloads = false)), "别的版本也没有: 不播放")
         val failed = listOf(TvSubscribeStuckEpisode(108, "8", TvSubscribePendingReason.FAILED))
         assertEquals(Lang.tv_subscribe_remind_replace, quickOf(TvSubscribeAttention(failed)))
         assertEquals(
@@ -79,9 +78,9 @@ class TvNoticeQuickActionTest {
             Lang.tv_subscribe_remind_replace_episode,
             tvSubscribeAttentionActionLabel(TvSubscribeAttentionAction.EPISODE, TvSubscribeAttention(failed)).resource,
         )
-        // 不下载的、别的版本有这一集: 先是播放
+        // 断更只通知的、别的版本有这一集: 先是播放
         val elsewhere = episodes.map { it.copy(otherVersion = OtherVersion(testPicked("Other").lineage, "Other")) }
-        assertEquals(Lang.video_player_play, quickOf(TvSubscribeAttention(elsewhere, downloads = false)))
+        assertEquals(Lang.video_player_play, quickOf(TvSubscribeAttention(elsewhere)))
     }
 
     @Test

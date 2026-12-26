@@ -1894,7 +1894,7 @@ fun SubjectDetailsTvPage(
                         }
                         // 比评价晚一段放出 (末页的起点是评价标题, 后接的这一行只往下加高)
                         if (related.itemCount > 0 && sectionsStage >= TvDetailsSection.BELOW.stage) {
-                            // 海报墙同款的横滑行 (见 TvNativePosterStrip): 一屏六张, 按需挪, 聚焦只放大加投影、不画框
+                            // 海报墙同款的横滑行 (见 TvNativePosterStrip): 一屏六张, 焦点居中, 聚焦只放大加投影、不画框
                             Column(
                                 Modifier
                                     // BELOW 的进入落点 (上一块按下键、跨页返回都送到这儿): 必须挂在

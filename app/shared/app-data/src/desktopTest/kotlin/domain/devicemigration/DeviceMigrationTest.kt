@@ -42,6 +42,7 @@ import me.him188.ani.app.data.repository.realTimeTest
 import me.him188.ani.app.data.repository.testSubjectCollectionEntity
 import me.him188.ani.app.data.repository.torrent.peer.PeerFilterSubscriptionsSaveData
 import me.him188.ani.app.data.repository.user.TokenSave
+import me.him188.ani.app.data.repository.user.UserSettingKeys
 import me.him188.ani.app.domain.mediasource.instance.MediaSourceSave
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
 import me.him188.ani.app.domain.profile.UserProfile
@@ -121,11 +122,11 @@ class DeviceMigrationTest {
         val files: File = File(root, "files").apply { mkdirs() }
         val dataDir: SystemPath = files.toKtPath().inSystem
 
-        fun table(): SubjectSourcesState = File(files, SubjectSourceTable.FILE_NAME).takeIf { it.exists() }
+        fun table(profileId: Int = 1): SubjectSourcesState = File(files, UserProfile(profileId).scopedFileName(SubjectSourceTable.FILE_NAME)).takeIf { it.exists() }
             ?.let { DeviceMigrationJson.decodeFromString(SubjectSourcesState.serializer(), it.readText()) } ?: SubjectSourcesState()
 
-        fun writeTable(state: SubjectSourcesState) =
-            File(files, SubjectSourceTable.FILE_NAME).writeText(DeviceMigrationJson.encodeToString(SubjectSourcesState.serializer(), state))
+        fun writeTable(state: SubjectSourcesState, profileId: Int = 1) =
+            File(files, UserProfile(profileId).scopedFileName(SubjectSourceTable.FILE_NAME)).writeText(DeviceMigrationJson.encodeToString(SubjectSourcesState.serializer(), state))
 
         val currentProfile get() = registry.find(currentId)!!
         val current = open(currentProfile.databaseFileName)
@@ -160,7 +161,7 @@ class DeviceMigrationTest {
         )
 
         val fileRules = DeviceMigrationFileRules.of(
-            listOf(builtInDataFileRules(subjectSources = { table() }), DeviceMigrationFileRules(extraRules(this))),
+            listOf(builtInDataFileRules(), DeviceMigrationFileRules(extraRules(this))),
         )
 
         val exporter = DeviceMigrationExporter(
@@ -243,7 +244,11 @@ class DeviceMigrationTest {
     )
 
     /** 走一遍: 旧电视交出清单、整机数据、每个用户 (配置 + 库快照), 新电视写进; 数据目录的文件暂存后当重启了一样换上. */
-    private suspend fun migrate(from: Tv, to: Tv): List<UserProfile> {
+    private suspend fun migrate(
+        from: Tv,
+        to: Tv,
+        profileOf: (DeviceMigrationProfile) -> DeviceMigrationProfile = { it },
+    ): List<UserProfile> {
         val manifest = from.exporter.manifest()
         assertTrue(manifest.databaseVersion <= to.importer.databaseVersion())
         val takeOver = to.importer.canTakeOverPrimary()
@@ -255,11 +260,11 @@ class DeviceMigrationTest {
         val moved = manifest.profiles.map { summary ->
             val profile = DeviceMigrationJson.decodeFromString(
                 DeviceMigrationProfile.serializer(),
-                DeviceMigrationJson.encodeToString(DeviceMigrationProfile.serializer(), from.exporter.profile(summary.id)!!),
+                DeviceMigrationJson.encodeToString(DeviceMigrationProfile.serializer(), profileOf(from.exporter.profile(summary.id)!!)),
             )
             val snapshot = File(dir, "transfer-${to.root.name}-${summary.id}.db").toKtPath().inSystem
             assertTrue(from.exporter.snapshotDatabase(summary.id, snapshot))
-            profile to to.importer.applyProfile(profile, snapshot, takeOverPrimary = takeOver && profile.profile.isPrimary)
+            profile to to.importer.applyProfile(profile, snapshot, takeOverPrimary = takeOver && profile.profile.isPrimary, shared = shared)
         }
         to.importer.applyDataFiles(shared, moved)
         DeviceMigrationDataFiles.applyStaged(to.dataDir)
@@ -284,6 +289,7 @@ class DeviceMigrationTest {
                 ),
             ),
         )
+        writeTable(SubjectSourcesState(mapOf(201 to SubjectSourceRow(played = "{\"old\":2}", lastPlayedMillis = 3))), profileId = 2)
     }
 
     @Test
@@ -303,25 +309,18 @@ class DeviceMigrationTest {
         assertFalse(File(new.files, DeviceMigrationDataFiles.STAGED_DIR).exists())
         assertEquals("{\"old\":1}", new.table().rows.getValue(101).played)
         assertEquals("{}", new.table().rows.getValue(102).played)
+        assertEquals(setOf(201), new.table(2).rows.keys)
     }
 
     @Test
-    fun `data files of moved users take the new numbers and the table joins the lineages already here`() = realTimeTest {
+    fun `data files of moved users take the new numbers and those already here stay`() = realTimeTest {
         val old = oldTv().apply { writeOldDataFiles() }
         val new = Tv("new", listOf(UserProfile(1, name = "丙")))
         new.current.subjectCollection().upsert(testSubjectCollectionEntity(301, WISH))
         File(new.files, "pending-local-collections.json").writeText("pending-own")
         File(new.files, "notices.json").writeText("notices-own")
         File(new.files, "some-new-feature.json").writeText("new-feature-own")
-        // 101 两边都播过, 这台播得晚; 103 只有这台有
-        new.writeTable(
-            SubjectSourcesState(
-                mapOf(
-                    101 to SubjectSourceRow(played = "{\"own\":1}", lastPlayedMillis = 7),
-                    103 to SubjectSourceRow(played = "{\"own\":3}", lastPlayedMillis = 1),
-                ),
-            ),
-        )
+        new.writeTable(SubjectSourcesState(mapOf(101 to SubjectSourceRow(played = "{\"own\":1}", lastPlayedMillis = 7))))
 
         assertEquals(listOf(2, 3), migrate(old, new).map { it.id })
 
@@ -332,14 +331,14 @@ class DeviceMigrationTest {
         assertEquals("notices-1", File(new.files, "notices_user2.json").readText())
         assertEquals("notices-2", File(new.files, "notices_user3.json").readText())
         assertEquals("new-feature", File(new.files, "some-new-feature.json").readText())
-        assertEquals("{\"own\":1}", new.table().rows.getValue(101).played)
-        assertEquals("{}", new.table().rows.getValue(102).played)
-        assertEquals("{\"own\":3}", new.table().rows.getValue(103).played)
+        assertEquals(mapOf(101 to "{\"own\":1}"), new.table().rows.mapValues { it.value.played })
+        assertEquals(mapOf(101 to "{\"old\":1}", 102 to "{}"), new.table(2).rows.mapValues { it.value.played })
+        assertEquals(setOf(201), new.table(3).rows.keys)
     }
 
     @Test
     fun `which data files belong to whom`() {
-        val rules = builtInDataFileRules(subjectSources = { SubjectSourcesState() })
+        val rules = builtInDataFileRules()
         val names = setOf("pending-local-collections.json", "pending-local-collections_user2.json", "authSession", "authSession_user3", "x.json", "x.json.tmp")
         fun owner(name: String) = DeviceMigrationDataFiles.ownerOf(name, names, rules)
         assertEquals(DataFileOwner.Profile(1, "pending-local-collections.json"), owner("pending-local-collections.json"))
@@ -438,19 +437,25 @@ class DeviceMigrationTest {
     @Test
     fun `a lineage that comes with the table is not also written as a preference of the old layout`() = realTimeTest {
         val old = oldTv().apply { writeOldDataFiles() }
-        val new = Tv("new", listOf(UserProfile(1, name = "丙")))
-        // 102 两边都播过, 这台播得晚
-        new.writeTable(SubjectSourcesState(mapOf(102 to SubjectSourceRow(played = "{\"own\":1}", lastPlayedMillis = 100))))
+        val new = Tv("new", listOf(UserProfile(1)))
         val legacyKey = SubjectSourceTable.LEGACY_KEY_PREFIX + 102
+        // 旧版本的旧电视: 整机一份的设置与表都在共用的那份里
         val exported = old.exporter.shared()
-        val shared = exported.copy(subjectPreferences = exported.subjectPreferences + PreferenceEntry(legacyKey, PreferenceEntry.Type.STRING, "{}"))
+        val shared = exported.copy(
+            subjectPreferences = exported.subjectPreferences + PreferenceEntry(legacyKey, PreferenceEntry.Type.STRING, "{}"),
+            files = exported.files + DeviceMigrationFile.of(SubjectSourceTable.FILE_NAME, File(old.files, SubjectSourceTable.FILE_NAME).readBytes()),
+        )
+        val profile = old.exporter.profile(1)!!.copy(preferences = null, subjectPreferences = null, files = emptyList())
+        val snapshot = File(dir, "legacy.db").toKtPath().inSystem
+        old.exporter.snapshotDatabase(1, snapshot)
 
         new.importer.applyShared(shared)
-        new.importer.applyDataFiles(shared, emptyList())
+        val target = new.importer.applyProfile(profile, snapshot, takeOverPrimary = true, shared = shared)
+        new.importer.applyDataFiles(shared, listOf(profile to target))
         DeviceMigrationDataFiles.applyStaged(new.dataDir)
 
-        // 表按文件并过来了, 两边都有的取最近播过的那边. 按旧键带来的那份再写进选源偏好的话, 重启后会被当成升级前留下的整个导入, 盖掉并好的
-        assertEquals("{\"own\":1}", new.table().rows.getValue(102).played)
+        // 按旧键带来的那份再写进选源偏好的话, 重启后会被当成升级前留下的整个导入
+        assertEquals("{}", new.table().rows.getValue(102).played)
         assertNull(new.stores.subjectPreferences.data.first()[stringPreferencesKey(legacyKey)])
     }
 
@@ -584,9 +589,75 @@ class DeviceMigrationTest {
         val new = Tv("new", listOf(UserProfile(1, name = "丙")))
         val broken = File(dir, "broken.db").toKtPath().inSystem.also { it.writeBytes("not a database".encodeToByteArray()) }
         assertFailsWith<Exception> {
-            new.importer.applyProfile(old.exporter.profile(2)!!, broken, takeOverPrimary = false)
+            new.importer.applyProfile(old.exporter.profile(2)!!, broken, takeOverPrimary = false, shared = old.exporter.shared())
         }
         assertEquals(listOf(1), new.registry.state.value.profiles.map { it.id })
         assertFalse(new.dbFile(UserProfile(2).databaseFileName).exists())
+        assertTrue(new.stores.preferences.data.first().asMap().keys.none { UserProfile.isPrefixedKey(it.name) })
+    }
+
+    /** 旧电视两个用户的弹幕样式、搜索名、屏蔽词各不一样 */
+    private suspend fun Tv.giveUsersTheirOwnSettings() {
+        setPreference(UserSettingKeys.DANMAKU_CONFIG, "danmaku-1")
+        setPreference("user2/" + UserSettingKeys.DANMAKU_CONFIG, "danmaku-2")
+        stores.subjectPreferences.edit {
+            it[stringPreferencesKey("search_keywords:100")] = """["one"]"""
+            it[stringPreferencesKey("user2/search_keywords:100")] = """["two"]"""
+        }
+        scopedFile(UserProfile(2), "danmakuFilter").writeBytes("""[{"id":"a2","regex":"空降"}]""".encodeToByteArray())
+    }
+
+    private suspend fun Tv.subjectPreference(key: String) = stores.subjectPreferences.data.first()[stringPreferencesKey(key)]
+    private fun Tv.filtersOf(profileId: Int) = File(scopedFile(UserProfile(profileId), "danmakuFilter").toString()).readText()
+
+    @Test
+    fun `every user brings their own settings and those already here keep theirs`() = realTimeTest {
+        val old = oldTv().apply { giveUsersTheirOwnSettings() }
+        val new = Tv("new", listOf(UserProfile(1, name = "丙")))
+        new.current.subjectCollection().upsert(testSubjectCollectionEntity(301, WISH))
+        new.setPreference(UserSettingKeys.DANMAKU_CONFIG, "danmaku-own")
+        new.stores.danmakuFilters.updateData { listOf(DanmakuRegexFilter(id = "own", regex = "own")) }
+
+        assertEquals(listOf(2, 3), migrate(old, new).map { it.id })
+
+        assertEquals("old-ui", new.preference("uiSettings"))
+        assertEquals(
+            listOf("danmaku-own", "danmaku-1", "danmaku-2"),
+            listOf("", "user2/", "user3/").map { new.preference(it + UserSettingKeys.DANMAKU_CONFIG) },
+        )
+        assertEquals(
+            listOf(null, """["one"]""", """["two"]"""),
+            listOf("", "user2/", "user3/").map { new.subjectPreference(it + "search_keywords:100") },
+        )
+        assertEquals(listOf("own"), new.stores.danmakuFilters.data.first().map { it.id })
+        assertTrue("剧透" in new.filtersOf(2))
+        assertTrue("空降" in new.filtersOf(3))
+    }
+
+    @Test
+    fun `the first user of a fresh tv takes their settings and the second gets their own`() = realTimeTest {
+        val old = oldTv().apply { giveUsersTheirOwnSettings() }
+        val new = Tv("new", listOf(UserProfile(1)))
+        migrate(old, new)
+        assertEquals(
+            listOf("danmaku-1", "danmaku-2"),
+            listOf("", "user2/").map { new.preference(it + UserSettingKeys.DANMAKU_CONFIG) },
+        )
+        assertEquals("""["one"]""" to """["two"]""", new.subjectPreference("search_keywords:100") to new.subjectPreference("user2/search_keywords:100"))
+        assertEquals(listOf("a1"), new.stores.danmakuFilters.data.first().map { it.id })
+    }
+
+    @Test
+    fun `users of a tv whose settings were shared each get a copy`() = realTimeTest {
+        val old = oldTv().apply { giveUsersTheirOwnSettings() }
+        val new = Tv("new", listOf(UserProfile(1, name = "丙")))
+        new.current.subjectCollection().upsert(testSubjectCollectionEntity(301, WISH))
+        migrate(old, new) { it.copy(preferences = null, subjectPreferences = null, scopedStores = it.scopedStores - "danmakuFilter") }
+        assertEquals(
+            listOf(null, "danmaku-1", "danmaku-1"),
+            listOf("", "user2/", "user3/").map { new.preference(it + UserSettingKeys.DANMAKU_CONFIG) },
+        )
+        assertEquals("""["one"]""", new.subjectPreference("user3/search_keywords:100"))
+        assertTrue("剧透" in new.filtersOf(3))
     }
 }

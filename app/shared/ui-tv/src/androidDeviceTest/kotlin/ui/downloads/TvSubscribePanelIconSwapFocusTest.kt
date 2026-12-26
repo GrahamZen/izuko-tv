@@ -52,7 +52,7 @@ class TvSubscribePanelIconSwapFocusTest {
                 title = testTextStyle(32f, 44), body = text, small = text, button = text, header = text,
                 content = Color.WHITE, muted = Color.LTGRAY, faint = Color.GRAY,
                 warn = Color.RED, focusContainer = Color.WHITE, focusContent = Color.BLACK,
-                buttonIdle = Color.DKGRAY, track = Color.DKGRAY, progress = Color.BLUE,
+                buttonIdle = Color.DKGRAY,
             )
             panel = TvSubscribePanelView(host.activity, style)
             host.root.addView(panel, FrameLayout.LayoutParams(1200, 600))

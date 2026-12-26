@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.AniUiBehavior
@@ -23,7 +24,7 @@ import me.him188.ani.app.ui.framework.runAniComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** 手机上有上游手机写法的弹窗照上游 ([forTouchPhone]): 只看触屏与窗口宽, 宽度越过 600dp 时跟着变. */
+/** 手机的排法 ([TouchPhoneLayout]) 与手机上有上游手机写法的弹窗照上游 ([forTouchPhone]) */
 class TouchPhoneTest {
     private val tvBehavior = AniUiBehavior(panelsAsCenteredDialogs = true, immersiveShell = true)
 
@@ -50,6 +51,21 @@ class TouchPhoneTest {
         touchInput = false
         waitForIdle()
         assertEquals(tvBehavior, result, "遥控器 (不是触屏): 原样")
+    }
+
+    @Test
+    fun `a phone keeps the phone layout in landscape and with a small interface scale`() {
+        fun of(width: Int, height: Int, phoneDevice: Boolean, touchInput: Boolean = true) =
+            TouchPhoneLayout.of(touchInput, phoneDevice, DpSize(width.dp, height.dp))
+        assertEquals(TouchPhoneLayout(phone = true, upright = true), of(393, 852, phoneDevice = true))
+        // 播放页全屏横过来
+        assertEquals(TouchPhoneLayout(phone = true, upright = false), of(852, 393, phoneDevice = true))
+        // 界面缩放调小: 竖着也宽过 600dp
+        assertEquals(TouchPhoneLayout(phone = true, upright = true), of(655, 1420, phoneDevice = true))
+        // 平板: 分屏成窄窗口才照手机排
+        assertEquals(TouchPhoneLayout(phone = false, upright = false), of(820, 1180, phoneDevice = false))
+        assertEquals(TouchPhoneLayout(phone = true, upright = true), of(507, 400, phoneDevice = false))
+        assertEquals(TouchPhoneLayout(phone = false, upright = false), of(393, 852, phoneDevice = true, touchInput = false))
     }
 
     private class FixedWindowInfo(override val containerSize: IntSize) : WindowInfo {

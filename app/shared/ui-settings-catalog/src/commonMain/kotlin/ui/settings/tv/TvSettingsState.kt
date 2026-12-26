@@ -80,7 +80,7 @@ class TvSettingsState(
     val pendingConfirm = MutableStateFlow<TvSettingsPendingConfirm?>(null)
 
     private val allKeys: List<TvSettingKey<*>> =
-        (catalog.flatMap { it.items }.flatMap { it.flatten() }.flatMap { it.keys } + extraKeys).distinct()
+        (catalog.flatMap { it.items }.flatMap { it.flatten() }.flatMap { it.keys } + TvSettingKeys.userCount + extraKeys).distinct()
 
     private val storedKeys = allKeys.filterIsInstance<TvSettingKey.Stored<*>>()
     private val platformKeys = allKeys.filterIsInstance<TvSettingKey.Platform<*>>()

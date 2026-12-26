@@ -37,6 +37,7 @@ import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarItems
 import me.him188.ani.app.ui.foundation.tv.sfSymbolOf
+import me.him188.ani.app.ui.foundation.widgets.PhonePanels
 import me.him188.ani.app.ui.notice.TouchPhoneNoticeTopBar
 import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.notice.rememberTvNoticesFreshCount
@@ -77,6 +78,10 @@ internal fun TouchPhoneNativeTopBarHost(navigator: AniNavigator) {
     // 应用固定了深浅色时系统画的那几处 (连同系统面板、长按菜单) 也照它, 跟随系统时不改 (见 setInterfaceStyle)
     val darkMode = LocalThemeSettings.current.darkMode
     LaunchedEffect(bar, darkMode) { bar.setInterfaceStyle(platformInterfaceStyleOf(darkMode)) }
+    // 应用的底部面板盖上来时系统画的这一层让开 (见 PhonePanels)
+    val panelOpen = PhonePanels.open
+    val panelCoversPage = PhonePanels.coveringPage
+    LaunchedEffect(bar, panelOpen, panelCoversPage) { bar.setPanelOver(panelOpen, panelCoversPage) }
     // 右滑返回时这一行跟着手指变淡 (同 iOS 导航栏), 不压在滑走的页面与滑进来的那一页上
     val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
     LaunchedEffect(bar, dispatcher) {

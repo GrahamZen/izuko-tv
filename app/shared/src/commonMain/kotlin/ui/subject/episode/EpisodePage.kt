@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -375,7 +376,8 @@ private fun EpisodeScreenContent(
                 EpisodePageLoadingExit()
             }
 
-            else -> {
+            // 切换「播放到电视」时这一页换上新的 vm, 新的页面状态来得快就不经过上面的 null: 按 vm 重建, 不留着连旧播放器的回调与状态
+            else -> key(vm) {
                 LaunchedEffect(Unit) {
                     vm.collectDanmakuConfig()
                 }

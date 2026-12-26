@@ -20,6 +20,7 @@ import kotlinx.serialization.json.putJsonArray
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveService
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
@@ -34,7 +35,7 @@ internal object DebugConsoleDriveLogin {
 
     suspend fun drives(): JsonObject = status(ok = true, message = "")
 
-    suspend fun loginWithCookie(request: DebugConsoleRequest): JsonObject {
+    suspend fun loginWithCookie(request: LanSocketRequest): JsonObject {
         val driveId = request.params["drive"].orEmpty()
         val cookie = request.params["cookie"].orEmpty()
         if (cookie.isBlank()) return status(ok = false, message = "give cookie")

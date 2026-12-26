@@ -89,8 +89,8 @@
    - 顺着版本看（`NeedKey.Look`，J3.1）：这一路上有没有这一集（有用的那一路时用 `onPinned`，指定的、自动挑定的都是（`RuleInput.followsUnfiltered`）：不套偏好里的排除，作品、季、集照常核对）；被整机的事挡着的（网盘没登录或满了）记成 `LookOutcome.Unanswered(blocked)`（J4.7），站点冷却的带 `coolingUntil`（没真问，不算没答上来）；平时问的那个站没答上来、要判断更的那一刻，问这一路出现过的别的 BT 站（`NeedKey.LookElsewhere`，J4.1；哪几个站是挑定版本时记下的 `SubjectMemory.routeSites`），答的给成 `RuleInput.looksElsewhere`；
    - 选版本（`NeedKey.Select`）：分成版本、只按偏好挑一个（`versionsAndPreferred`，一次分组两样都出；分好的与版本列表、预览共用，同一份输入谁先分了另一边直接拿，见[选源服务](media-selector.md#选源服务)）；
    - 所有来源里找（`NeedKey.Search`，J3.2 / J5.1 / J2.4 / J6.5）：各源到头了照播放那样挑一条（`best`，不要失效的 R6.5 与同一个种子的），给成 `SearchAnswer`；
-   - 不下载的作品断更时（J5.2）：从存着的版本列表里找出别的版本已有这一集的（`otherVersionOf` → `RuleInput.otherVersions`），不另发请求。
-   - E16（`routeSeenOf` → `RuleInput.routeSeen`）：已播出、不下、没查到过、R10 还没记的集，看手上的结果里这一路有没有它 —— 顺着这一路查别的集回来的（一次查询本来就带回这一路的各集，`lookOutcome` 换一集再认）、挑版本那一轮这一路的源查回来的（挑定后那一轮 `settled` 里还留着）、版本列表内存里列着的那一份（`VersionListing.routeEpisodes` / `routeEpisodesOf`：合集只算写明的那几集、集数未知的整季包算全有，单集资源各集的发布，在线源照出到的最大一集；不列、不联网）。规则给 `Verdict.RouteSeen`，协调器记进 `SubjectMemory.onRoute`（R10）；阶段照 `RuleInput.onRoute`（此刻的或记着的、同一路的）写可播放。
+   - 断更只通知的作品（`RuleInput.lateNotifyOnly`：不下载，或设置 `SubscriptionSettings.lateAction` 是 `NOTIFY`；J5.2）断更时：从存着的版本列表里找出别的版本已有这一集的（`otherVersionOf` → `RuleInput.otherVersions`），不另发请求。
+   - E16（`routeSeenOf` → `RuleInput.routeSeen`）：已播出、不下、没查到过、R10 还没记的集，看手上的结果里这一路有没有它 —— 顺着这一路查别的集回来的（一次查询本来就带回这一路的各集，`lookOutcome` 换一集再认）、挑版本那一轮这一路的源查回来的（挑定后那一轮 `settled` 里还留着）、版本列表内存里列着的那一份（`VersionListing.routeEpisodes` / `routeEpisodesOf`：合集只算写明的那几集、集数未知的整季包算全有，单集资源各集的发布，在线源照出到的最大一集；不列、不联网）。规则给 `Verdict.RouteSeen`，协调器记进 `SubjectMemory.onRoute`（R10）；阶段照 `RuleInput.onRoute`（此刻的或记着的、同一路的）写可播放。顺着这一路查回来的带着发布时刻时一起交（`routePublished`），`routeLagSamples` 照它给出 `Verdict.RouteSeen.lagSamples`，协调器逐个 `lagLearned`（R8）：断更后换了别的资源的集不再顺着这一路查，平时晚多久靠这里跟上。
 5. 规则给结论（`judge`，`Verdict`，每条带它照的行号 `row`），协调器照它写回（`apply`：记录的经 `episodesEdited` 一次写，自己记的改 `SubjectMemory`），并记一行决定日志（带查询的键）。写了东西就从第 1 步再算。
 6. 交给下载那边的请求对齐（`alignRequests`，`requestsOf`）：该交的交（同一条照旧），这一回建的那一份没了的（`RequestStatus.copyGone`）照新的一回重交（`renew`），不再要的集撤回；记录里写明不订了的（`ended`、取消再订的上一次）的请求都撤回（`withdrawOrphans`），记录里没提到的作品不撤。
 7. 发给界面（`publish` → `status`），叫一声循环外从 bgm 取的（`syncCollections`），睡到下一个时刻（规则的 `nextWakeAt`、下一部能开始选版本、全站列表下次拉、分集重读：在播的每小时、播完两周内的多集作品每天一次，见 `CollectionRefreshes.kt`；在下的下载不排，P1）。一轮超过 3 秒时日志写各段花了多久。
@@ -113,7 +113,7 @@
 
 ### 顺着版本看（J3.1）与断更（J4）
 
-- **什么时候看**（`LookTimes`）：预计更新时刻（T10a）= 播出时刻 + 断更等待时间（`lateWaitOf`，T10：设置里每一类一档；「照以往速度」= R8 的中位数 + 6 小时，没记过照出厂那一档）+ 每台设备错峰（`offsetOf`）。从开始看的时刻到预计更新时刻后一天每小时一次，再往后三天每 6 小时一次，之后每天一次（`pointAtOrBefore` / `pointAfter`）。
+- **什么时候看**（`LookTimes`）：预计更新时刻（T10a）= 播出时刻 + 断更等待时间（`lateWaitOf`，T10：设置里那一类的时长；计时起点是平时的更新时间（`LateWaitFrom.USUAL`）时再加这一路平时晚多久（`PickedVersion.usualLag`，R8 的中位数），没记过的加 0）+ 每台设备错峰（`offsetOf`）。从开始看的时刻到预计更新时刻后一天每小时一次，再往后三天每 6 小时一次，之后每天一次（`pointAtOrBefore` / `pointAfter`）。
 - **要晚于**（`fetchedAfter`）：时刻表上最近的那个点（`Periodic`）；刚变成要看的、回到前台、全站列表里出现了的是那一刻（`Event`）。重算时同一个时刻提交的是同一个查询，查询中心照存着的答。
 - **查什么**（`lookWhatOf`）：BT 照搜索名搜，跟选版本、版本列表是同一个查询；在线源照条目页、网盘照记住的位置取。只查这一路所在的源。
 - **找到**：记 R6.6（`EpisodeEdit.Found`）；这一路平常晚多久照它学（`lagSample` → `lagLearned`，R8）。重启后手里没有那条资源时，照找到它的那次查询的时刻再取一次（照存着的答，不发请求）。
@@ -122,6 +122,8 @@
 - **「播出后」通知**（产品设计 11.1a，`RuleInput.airedOnly`：设置 `SubscriptionSettings.noDownloadNotice` 是 `AIRED`、下载关着）：`EpisodeView.awaited` 不算在盯的那一批（不顺着用的那一路看、不判断更），`selectionWantOf` / `versionWaitOf` 不选版本，`judge` 不记没有能查的集、你按的那一次当场算办完；有你亲手要下的集（`askedAny`）时照常。在盯的那一批里没到首发、首发在 8 天内的集与首发后 8 天内的集（`airedFeedWaitsOf`，列表要覆盖到首发那一刻才算数，`FeedWait.sinceMillis`）在每个有列表、可后台查的 BT 源上等（`airedFeedSourcesOf`），对此刻列表上的全部条目（`QueryResult.Feed.titles`，开始等以前出现的也算），对上了把那一条的发布时刻存进 `SubjectMemory.feedSeen`（留 8 集）。`ResourceTimes`（算法在 `ReleaseLag`）照它估各集的资源什么时候出，记着的不够 2 集时照 bangumi-data 各站点的开播时刻（`ScheduledEpisode.siteLag`）；手机的定时提醒（`BasicReminders`）用同一个。`statusOf` 对不下的集首发起给 `AVAILABLE`、标 `EpisodeStatus.byAiring`；`watchableAtMillis`（通知照它）从 `RuleInput.airedAt` 起才有：列表里那一条的发布时刻与 `airedDueAt`（`ResourceTimes.dueAt`）取早的。`SubjectStatus.airedOnly` 给界面写版本那一行。首发与 `airedDueAt` 各醒一次（`nextWakeAt`）。
 
 ### 所有来源里找（J3.2、J5、J2.4、J6.5）
+
+断更的集找不找看 `RuleInput.searchesWhenLate`（J5.1：断更要另找、这一集要下）。设置改成「只通知」以后，正在找的由 `EpisodeView.lateSearchHeld` 停着（同断更还没到期的 J4.8）：`search`、还没建的 `appPicked` 当成没有，记录不清，改回来接着办。
 
 `EpisodeSearch.kt`：R6.8 记着要找、还没有 R6.4 那一条、还要下、没交付没跳过的集（`searching`）向后台能查的各源各交一个查询（照搜索名搜，档 `Bulk`）。第一次从记下要找的那一刻起；只挑满足偏好的（选源服务的 `pickPreferred`，不兜底；别的版本有而都不满足的记 `EpisodeSearch.outsidePreference`，通知照它写）；找完没找到的照 `searchPointAfter` 的节奏再找（这一集播出后 1 小时、3 小时、6 小时、1 天、2 天，再往后每天）；一个源都没答上来的 30 分钟后再来（J3.3，`EpisodeSearch.retryAtMillis`）。找到了记成替你挑的 R6.4（`EpisodeEdit.SearchFound`），R6.7 留到交付才去掉。J2.4 要下的老集（这一路成了用的那一路以前播出的、这一路上没有）也走这里。
 

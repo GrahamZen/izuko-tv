@@ -31,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.runBlocking
 import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.domain.subscription.DownloadMode
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
 import me.him188.ani.app.domain.subscription.NoDownloadNotice
 import me.him188.ani.app.domain.subscription.SubscribeDefaults
@@ -141,6 +142,22 @@ class TvSubscribeOnboardingFocusTest {
         assertEquals(listOf(TvSubscribeGuideStep.START, TvSubscribeGuideStep.ADD, TvSubscribeGuideStep.START), steps.distinctConsecutive())
     }
 
+    @Test
+    fun `moving up from the buttons lands on the card above them instead of the selected one`() {
+        showGuide(SubscribeDefaults())
+        host.waitUntil("一打开焦点在「$onlineLabel」卡上 (现在在 ${host.onMain { focusedOnMain() }})", timeoutMillis = 5000) {
+            focusedOnMain()?.contains(onlineLabel) == true
+        }
+        host.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        host.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        host.waitUntil("走到「$nextLabel」(现在在 ${host.onMain { focusedOnMain() }})") { focusedOnMain()?.contains(nextLabel) == true }
+        host.press(KeyEvent.KEYCODE_DPAD_UP)
+        host.waitUntil("离开底下那一排") { focusedOnMain()?.contains(nextLabel) == false }
+        // 主按钮在最右边, 上面是「需要自动下载」那张卡 (或卡里的胶囊)
+        val landed = host.onMain { focusedOnMain() }.orEmpty()
+        assertTrue(onlineLabel !in landed && airedLabel !in landed, "按位置落, 不跳回选中的卡: $landed")
+    }
+
     /** 在弹窗窗口里画引导页 (默认下载方式 [defaults], 订阅方式 [advanced]), 换步照按钮与返回键; 返回走过的每一步 (主线程上记) */
     private fun showGuide(defaults: SubscribeDefaults, advanced: Boolean = true): List<TvSubscribeGuideStep> {
         val settings = SubscriptionSettings(defaults = defaults, advanced = advanced)
@@ -160,6 +177,7 @@ class TvSubscribeOnboardingFocusTest {
 
                         override fun defaultMode(finished: Boolean, mode: DownloadMode) {}
                         override fun noticeTiming(timing: NewEpisodeNoticeTiming) {}
+                        override fun lateAction(action: LateAction) {}
                         override fun noDownloadNotice(notice: NoDownloadNotice) {}
                         override fun binding(type: UnifiedCollectionType, subscribe: Boolean, checked: Boolean) {}
                         override fun overlay(overlay: TvGuideOverlay) {}

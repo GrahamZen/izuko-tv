@@ -21,6 +21,7 @@ import me.him188.ani.app.domain.subscription.schedule.EpisodeCopy
 import me.him188.ani.app.domain.subscription.schedule.EpisodeDownload
 import me.him188.ani.app.domain.subscription.schedule.EpisodeProblem
 import me.him188.ani.app.domain.subscription.schedule.LateSource
+import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStatus
 import me.him188.ani.app.domain.subscription.schedule.FailWhy
 import me.him188.ani.app.domain.subscription.schedule.LookHold
@@ -34,7 +35,10 @@ import me.him188.ani.app.domain.subscription.schedule.SubjectStatus
 internal fun statusOf(input: RuleInput, now: Long, hold: LookHold?): SubjectStatus {
     var nextLook: Long? = null
     var toDownload = 0
-    val statuses = input.episodeViews(now).map { view ->
+    val views = input.episodeViews(now)
+    // 用的那一路上看得出已经有的最后一集在第几个 (照集的先后); 一集都没有为 -1
+    val lastOnRoute = views.indexOfLast { it.found != null || input.onRoute(it.episodeId) }
+    val statuses = views.mapIndexed { index, view ->
         val episode = view.episode
         val record = view.record
         val version = view.version
@@ -96,12 +100,15 @@ internal fun statusOf(input: RuleInput, now: Long, hold: LookHold?): SubjectStat
             userPicked = view.userPicked != null,
             dueMillis = next?.takeIf { looking },
             expectedAtMillis = expected,
+            lateAtMillis = expected?.takeIf { now < it && input.lateAwaited(view, version, now) },
+            searchedWhenLate = input.searchesWhenLate(view),
             lookHold = hold?.takeIf { looking },
             // 「播出后」通知的集在全站列表里先出了, 时间表上还没到也算在盯 (新剧集通知照它)
             tracked = episode.tracked && (episode.inRange || aired != null),
             availableAtMillis = view.found?.atMillis,
             watchableAtMillis = watchableAtOf(input, view, unplugged, aired),
             byAiring = airedOrSeen && !onRoute,
+            missingOnRoute = stage == EpisodeStage.WAITING && !view.wanted && index < lastOnRoute,
             deadMediaIds = record.dead,
             deadHashes = record.deadHashes,
             copies = copies.map { copyOf(input, it, unplugged) },
@@ -146,8 +153,8 @@ private fun problemOf(input: RuleInput, view: EpisodeView, expected: Long?): Epi
             ),
         lateSource = lateSourceOf(input, trouble),
         search = searchState,
-        // J5.2 不下载的作品断更, 存着的版本列表看得出别的版本已经有这一集
-        elsewhere = input.otherVersions[view.episodeId]?.takeIf { trouble.kind == TroubleKind.LATE && !input.subject.download.on },
+        // J5.2 断更只通知的作品, 存着的版本列表看得出别的版本已经有这一集
+        elsewhere = input.otherVersions[view.episodeId]?.takeIf { trouble.kind == TroubleKind.LATE && input.lateNotifyOnly },
         expectedAtMillis = expected,
     )
 }

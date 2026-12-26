@@ -37,6 +37,8 @@ import me.him188.ani.app.platform.ToggleSwitch
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.app.ui.main.TvUpNextStore
 import kotlin.time.Duration.Companion.seconds
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
+import me.him188.ani.app.ui.remote.socket.LanSocketResponse
 
 /**
  * 调试接口的路由 (主线程上调). GET 与 POST 都收, 参数在查询串或表单里:
@@ -59,10 +61,10 @@ import kotlin.time.Duration.Companion.seconds
  * - `api/debug/system-notices`: 系统通知与后台刷新的状态与记录; `.../test` 发一条、`.../authorize` 要权限、`.../refresh` 马上跑一次后台刷新、
  *   `.../schedule` (minutes) 改间隔并向系统要一次叫醒, 见 [DebugConsoleSystemNotices]
  */
-internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, config: DebugConsoleConfig): DebugConsoleResponse {
+internal suspend fun handleDebugConsoleRequest(request: LanSocketRequest, config: DebugConsoleConfig): LanSocketResponse {
     val nav = DebugConsole.navigator
     return when (request.path) {
-        "", "ping", "api/state" -> DebugConsoleResponse.json(
+        "", "ping", "api/state" -> LanSocketResponse.json(
             buildJsonObject {
                 put("ok", true)
                 put("platform", "ios")
@@ -75,7 +77,7 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
             },
         )
 
-        "api/player" -> DebugConsoleResponse.json(DebugConsolePlayer.state())
+        "api/player" -> LanSocketResponse.json(DebugConsolePlayer.state())
         "api/player/select" -> result(DebugConsolePlayer.select(request.params["id"].orEmpty()))
         "api/player/control" -> result(DebugConsolePlayer.control(request))
         "api/player/episode" -> {
@@ -94,7 +96,7 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
             navigate(nav) { it.navigateEpisodeDetails(session.subjectId, session.episodeId, force = true) }
         }
 
-        "api/nav" -> DebugConsoleResponse.json(
+        "api/nav" -> LanSocketResponse.json(
             buildJsonObject {
                 putJsonArray("stack") { nav?.backStack?.forEach { route -> add(routeLabel(route)) } }
             },
@@ -125,7 +127,7 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
 
         "api/history" -> {
             val history = recentHistory()
-            DebugConsoleResponse.json(
+            LanSocketResponse.json(
                 buildJsonObject {
                     putJsonArray("items") {
                         for (h in history) addJsonObject {
@@ -158,7 +160,7 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
         }
 
         "api/logs" -> logs(request, config)
-        "api/logs/files" -> DebugConsoleResponse.json(
+        "api/logs/files" -> LanSocketResponse.json(
             buildJsonObject {
                 putJsonArray("files") {
                     for (file in logFiles(config)) addJsonObject {
@@ -169,53 +171,53 @@ internal suspend fun handleDebugConsoleRequest(request: DebugConsoleRequest, con
             },
         )
 
-        "api/screenshot" -> config.screenshotPng()?.let { DebugConsoleResponse(200, "image/png", it) }
-            ?: DebugConsoleResponse.text("screenshot failed", 500)
-        "api/views" -> config.viewTree?.let { DebugConsoleResponse.text(it(request.params["colored"] == "1")) }
-            ?: DebugConsoleResponse.text("not supported on this platform", 404)
+        "api/screenshot" -> config.screenshotPng()?.let { LanSocketResponse(200, "image/png", it) }
+            ?: LanSocketResponse.text("screenshot failed", 500)
+        "api/views" -> config.viewTree?.let { LanSocketResponse.text(it(request.params["colored"] == "1")) }
+            ?: LanSocketResponse.text("not supported on this platform", 404)
 
-        "api/ui" -> config.ui?.let { DebugConsoleResponse.json(DebugConsoleUiRoutes.list(it, request)) }
-            ?: DebugConsoleResponse.text("not supported on this platform", 404)
+        "api/ui" -> config.ui?.let { LanSocketResponse.json(DebugConsoleUiRoutes.list(it, request)) }
+            ?: LanSocketResponse.text("not supported on this platform", 404)
         "api/ui/tap", "api/ui/scroll" -> {
             val ui = config.ui ?: return result("not supported on this platform")
             result(if (request.path.endsWith("tap")) DebugConsoleUiRoutes.tap(ui, request) else DebugConsoleUiRoutes.scroll(ui, request))
         }
 
-        "api/tv" -> DebugConsoleResponse.json(DebugConsoleTv.state())
+        "api/tv" -> LanSocketResponse.json(DebugConsoleTv.state())
 
-        "api/settings" -> DebugConsoleResponse.json(devSwitches())
+        "api/settings" -> LanSocketResponse.json(devSwitches())
         "api/settings/debug/set" -> {
             val key = request.params["key"].orEmpty()
             val switch = DevSwitches.all.firstOrNull { "dev.${it.key}" == key } ?: return result("unknown switch $key")
             result(if (switch.set(request.params["value"].orEmpty())) null else "invalid value")
         }
 
-        "api/account" -> DebugConsoleResponse.json(DebugConsoleAccount.state())
+        "api/account" -> LanSocketResponse.json(DebugConsoleAccount.state())
         "api/account/token" -> result(DebugConsoleAccount.tokenLogin(request))
         "api/account/logout" -> result(DebugConsoleAccount.logout())
 
-        "api/debug/http" -> DebugConsoleResponse.json(DebugConsoleProbes.http(request))
-        "api/debug/system-notices" -> DebugConsoleResponse.json(DebugConsoleSystemNotices.state())
+        "api/debug/http" -> LanSocketResponse.json(DebugConsoleProbes.http(request))
+        "api/debug/system-notices" -> LanSocketResponse.json(DebugConsoleSystemNotices.state())
         "api/debug/system-notices/test" -> result(DebugConsoleSystemNotices.test(request))
-        "api/debug/system-notices/authorize" -> DebugConsoleResponse.json(DebugConsoleSystemNotices.authorize())
-        "api/debug/system-notices/refresh" -> DebugConsoleResponse.json(DebugConsoleSystemNotices.refresh())
-        "api/debug/system-notices/schedule" -> DebugConsoleResponse.json(DebugConsoleSystemNotices.schedule(request))
-        "api/debug/webview" -> DebugConsoleResponse.json(DebugConsoleProbes.webview(request))
-        "api/debug/resolve" -> DebugConsoleResponse.json(DebugConsoleProbes.resolve(request))
-        "api/debug/drive-speed" -> DebugConsoleResponse.json(DebugConsoleDriveSpeed.run(request))
-        "api/debug/drives" -> DebugConsoleResponse.json(DebugConsoleDriveLogin.drives())
-        "api/debug/drive-cookie" -> DebugConsoleResponse.json(DebugConsoleDriveLogin.loginWithCookie(request))
-        "api/debug/candidates" -> DebugConsoleResponse.json(DebugConsoleProbes.candidates(request))
+        "api/debug/system-notices/authorize" -> LanSocketResponse.json(DebugConsoleSystemNotices.authorize())
+        "api/debug/system-notices/refresh" -> LanSocketResponse.json(DebugConsoleSystemNotices.refresh())
+        "api/debug/system-notices/schedule" -> LanSocketResponse.json(DebugConsoleSystemNotices.schedule(request))
+        "api/debug/webview" -> LanSocketResponse.json(DebugConsoleProbes.webview(request))
+        "api/debug/resolve" -> LanSocketResponse.json(DebugConsoleProbes.resolve(request))
+        "api/debug/drive-speed" -> LanSocketResponse.json(DebugConsoleDriveSpeed.run(request))
+        "api/debug/drives" -> LanSocketResponse.json(DebugConsoleDriveLogin.drives())
+        "api/debug/drive-cookie" -> LanSocketResponse.json(DebugConsoleDriveLogin.loginWithCookie(request))
+        "api/debug/candidates" -> LanSocketResponse.json(DebugConsoleProbes.candidates(request))
 
         else -> if (request.path.startsWith("api/tv/")) {
             result(DebugConsoleTv.handle(request.path.removePrefix("api/tv/"), request))
         } else {
-            DebugConsoleResponse.text("unknown path ${request.path}", 404)
+            LanSocketResponse.text("unknown path ${request.path}", 404)
         }
     }
 }
 
-private fun result(error: String?): DebugConsoleResponse = DebugConsoleResponse.json(
+private fun result(error: String?): LanSocketResponse = LanSocketResponse.json(
     buildJsonObject {
         put("ok", error == null)
         error?.let { put("message", it) }
@@ -223,7 +225,7 @@ private fun result(error: String?): DebugConsoleResponse = DebugConsoleResponse.
     if (error == null) 200 else 400,
 )
 
-private inline fun navigate(nav: AniNavigator?, block: (AniNavigator) -> Unit): DebugConsoleResponse {
+private inline fun navigate(nav: AniNavigator?, block: (AniNavigator) -> Unit): LanSocketResponse {
     nav ?: return result("navigator not ready")
     block(nav)
     return result(null)
@@ -246,11 +248,11 @@ private fun logFiles(config: DebugConsoleConfig): List<Path> =
         .sortedBy { it.name }
 
 /** 日志末尾 (最新的一份, 或 `file` 指定的那份): 只读最后 [LOG_TAIL_BYTES], 再按 `grep` 过滤、取最后 `lines` 行. */
-private suspend fun logs(request: DebugConsoleRequest, config: DebugConsoleConfig): DebugConsoleResponse {
+private suspend fun logs(request: LanSocketRequest, config: DebugConsoleConfig): LanSocketResponse {
     config.flushLogs()
     val files = logFiles(config)
     val file = request.params["file"]?.let { name -> files.firstOrNull { it.name == name } } ?: files.lastOrNull()
-        ?: return DebugConsoleResponse.text("no log files", 404)
+        ?: return LanSocketResponse.text("no log files", 404)
     val lines = (request.int("lines") ?: 200).coerceIn(1, 20_000)
     val grep = request.params["grep"]?.takeIf { it.isNotEmpty() }
     val text = withContext(Dispatchers.Default) {
@@ -261,7 +263,7 @@ private suspend fun logs(request: DebugConsoleRequest, config: DebugConsoleConfi
         }
     }
     val selected = text.lineSequence().filter { grep == null || grep in it }.toList().takeLast(lines)
-    return DebugConsoleResponse.text(selected.joinToString("\n"))
+    return LanSocketResponse.text(selected.joinToString("\n"))
 }
 
 /** 调试开关, 字段同 Web 控制台的 `api/settings` 里 `debug` 那一组. */

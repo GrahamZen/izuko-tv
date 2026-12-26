@@ -54,8 +54,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** 局域网广播里找到的一台电视 (见 [TvRemoteDiscoveryProtocol]): 设备编号、名字、此刻的地址. */
-data class NearbyTv(val id: String, val name: String, val ip: String, val port: Int) {
+/** 局域网广播里找到的一台电视 (见 [TvRemoteDiscoveryProtocol]): 设备编号、名字、此刻的地址; [syncOnly] = 是只能同步的 iPhone 或 iPad. */
+data class NearbyTv(val id: String, val name: String, val ip: String, val port: Int, val syncOnly: Boolean = false) {
     /** `IP:端口` */
     val hostPort: String get() = "$ip:$port"
 }
@@ -327,7 +327,10 @@ class TvRemoteNearby(
             val id = service.txt[TvRemoteDiscoveryProtocol.KEY_ID]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val ip = service.txt[TvRemoteDiscoveryProtocol.KEY_IP] ?: service.host ?: return@mapNotNull null
             val port = service.txt[TvRemoteDiscoveryProtocol.KEY_PORT]?.toIntOrNull() ?: service.port.takeIf { it > 0 } ?: return@mapNotNull null
-            NearbyTv(id, service.txt[TvRemoteDiscoveryProtocol.KEY_NAME].orEmpty(), ip, port)
+            NearbyTv(
+                id, service.txt[TvRemoteDiscoveryProtocol.KEY_NAME].orEmpty(), ip, port,
+                syncOnly = service.txt[TvRemoteDiscoveryProtocol.KEY_KIND] == TvRemoteDiscoveryProtocol.KIND_SYNC,
+            )
         }.distinctBy { it.id }.sortedBy { it.name.ifBlank { it.ip } }
 
         private const val HEX = "0123456789abcdef"

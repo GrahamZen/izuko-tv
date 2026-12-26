@@ -9,31 +9,54 @@
 
 package me.him188.ani.app.ui.settings.tabs.media
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
-import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveMediaSource
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveService
 import me.him188.ani.app.domain.mediasource.clouddrive.WebDavSources
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.getStringOffMain
+import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
+import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.settings_media_source_add_button
 import me.him188.ani.app.ui.lang.touch_settings_drive_logged_in
 import me.him188.ani.app.ui.lang.touch_settings_drive_login_failed
 import me.him188.ani.app.ui.lang.touch_settings_drive_password
 import me.him188.ani.app.ui.lang.touch_settings_drive_username
-import me.him188.ani.app.ui.lang.touch_settings_drive_username_missing
 import me.him188.ani.app.ui.lang.touch_settings_webdav_added
 import me.him188.ani.app.ui.lang.touch_settings_webdav_default_name
 import me.him188.ani.app.ui.lang.touch_settings_webdav_failed
@@ -43,19 +66,18 @@ import me.him188.ani.app.ui.lang.touch_settings_webdav_url
 import me.him188.ani.app.ui.lang.touch_settings_webdav_url_description
 import me.him188.ani.app.ui.lang.touch_settings_webdav_url_invalid
 import me.him188.ani.app.ui.lang.tv_settings_drive_webdav_add
-import me.him188.ani.app.ui.settings.tabs.media.source.EditMediaSourceDialog
-import me.him188.ani.app.ui.settings.tabs.media.source.EditMediaSourceMode
-import me.him188.ani.app.ui.settings.tabs.media.source.EditingMediaSource
-import me.him188.ani.datasources.api.source.MediaSourceInfo
-import me.him188.ani.datasources.api.source.parameter.MediaSourceParameters
-import me.him188.ani.datasources.api.source.parameter.buildMediaSourceParameters
+import me.him188.ani.app.ui.lang.webdav_manage_login
 import org.jetbrains.compose.resources.stringResource
 import kotlin.coroutines.cancellation.CancellationException
 
 /*
- * 网盘账号的两个表单 (平板模式的触屏设置页用; 电视上在手机控制台里填): 加一台 WebDAV 服务器、用账号密码登录网盘.
- * 样子同 Jellyfin 等数据源的参数表单 (EditMediaSourceDialog): 每项一个输入框, 名字当标题、说明写在下面.
+ * 网盘账号的两个表单 (触屏的数据源管理用; 电视上在手机控制台里填): 加一台 WebDAV 服务器、用账号密码登录网盘.
  */
+
+internal object DriveAccountFormTestTags {
+    const val CONFIRM = "drive_account_confirm"
+    fun field(index: Int) = "drive_account_field_$index"
+}
 
 /**
  * 加一台 WebDAV 服务器 (NAS): 名字、地址、账号密码. 添加时用填的账号密码列一次根目录核对 (同控制台);
@@ -64,34 +86,16 @@ import kotlin.coroutines.cancellation.CancellationException
 @Composable
 fun WebDavServerAddDialog(onDismissRequest: () -> Unit) {
     val toaster = LocalToaster.current
-    val title = stringResource(Lang.tv_settings_drive_webdav_add)
-    val nameField = stringResource(Lang.touch_settings_webdav_name)
-    val nameDescription = stringResource(Lang.touch_settings_webdav_name_description)
-    val urlField = stringResource(Lang.touch_settings_webdav_url)
-    val urlDescription = stringResource(Lang.touch_settings_webdav_url_description)
-    val usernameField = stringResource(Lang.touch_settings_drive_username)
-    val passwordField = stringResource(Lang.touch_settings_drive_password)
-    val fields = remember(nameField, urlField, usernameField, passwordField) {
-        buildMediaSourceParameters {
-            string(nameField, description = nameDescription)
-            string(urlField, description = urlDescription, placeholder = "http://192.168.1.10:5005")
-            string(usernameField)
-            string(passwordField)
-        }
-    }
-    CloudDriveFormDialog(
-        title = title,
-        fields = fields,
-        mode = EditMediaSourceMode.Add(CloudDriveMediaSource.FactoryId),
-        onConfirm = { values ->
-            addWebDavServer(
-                name = values[nameField].orEmpty(),
-                url = values[urlField].orEmpty(),
-                username = values[usernameField].orEmpty(),
-                password = values[passwordField].orEmpty(),
-                toast = { toaster.toast(it) },
-            )
-        },
+    DriveAccountFormDialog(
+        title = stringResource(Lang.tv_settings_drive_webdav_add),
+        fields = listOf(
+            DriveAccountField(stringResource(Lang.touch_settings_webdav_name), stringResource(Lang.touch_settings_webdav_name_description), required = false),
+            DriveAccountField(stringResource(Lang.touch_settings_webdav_url), stringResource(Lang.touch_settings_webdav_url_description), KeyboardType.Uri),
+            DriveAccountField(stringResource(Lang.touch_settings_drive_username), type = KeyboardType.Ascii),
+            DriveAccountField(stringResource(Lang.touch_settings_drive_password), type = KeyboardType.Password),
+        ),
+        confirmText = stringResource(Lang.settings_media_source_add_button),
+        onConfirm = { (name, url, username, password) -> addWebDavServer(name, url, username, password, toast = { toaster.toast(it) }) },
         onDismissRequest = onDismissRequest,
     )
 }
@@ -101,75 +105,99 @@ fun WebDavServerAddDialog(onDismissRequest: () -> Unit) {
 fun CloudDrivePasswordLoginDialog(service: CloudDriveService, onDismissRequest: () -> Unit) {
     val toaster = LocalToaster.current
     val title = service.protocol.displayName(Locale.current.toLanguageTag())
-    val usernameField = stringResource(Lang.touch_settings_drive_username)
-    val passwordField = stringResource(Lang.touch_settings_drive_password)
-    val fields = remember(usernameField, passwordField) {
-        buildMediaSourceParameters {
-            string(usernameField)
-            string(passwordField)
-        }
-    }
-    CloudDriveFormDialog(
+    DriveAccountFormDialog(
         title = title,
-        fields = fields,
-        mode = EditMediaSourceMode.Edit(service.driveId),
-        onConfirm = { values ->
-            val username = values[usernameField].orEmpty().trim()
-            if (username.isEmpty()) {
-                toaster.toast(getStringOffMain(Lang.touch_settings_drive_username_missing))
-                return@CloudDriveFormDialog false
-            }
+        fields = listOf(
+            DriveAccountField(stringResource(Lang.touch_settings_drive_username), type = KeyboardType.Ascii),
+            DriveAccountField(stringResource(Lang.touch_settings_drive_password), type = KeyboardType.Password),
+        ),
+        confirmText = stringResource(Lang.webdav_manage_login),
+        onConfirm = { (username, password) ->
             try {
-                service.loginWithPassword(username, values[passwordField].orEmpty())
+                service.loginWithPassword(username.trim(), password)
+                toaster.toast(getStringOffMain(Lang.touch_settings_drive_logged_in, title))
+                true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 toaster.toast(getStringOffMain(Lang.touch_settings_drive_login_failed, e.message ?: e::class.simpleName.orEmpty()))
-                return@CloudDriveFormDialog false
+                false
             }
-            toaster.toast(getStringOffMain(Lang.touch_settings_drive_logged_in, title))
-            true
         },
         onDismissRequest = onDismissRequest,
     )
 }
 
-/** 参数表单: [fields] 的名字当输入框标题; 点确认时按名字取值交给 [onConfirm] (在后台跑), 它返回 true 才关. */
+/** 表单的一格: 标题、下面的说明, [required] 的没填时按不了确认. 密码打码 (有的服务器允许密码为空, 不强求). */
+internal class DriveAccountField(
+    val label: String,
+    val hint: String? = null,
+    val type: KeyboardType = KeyboardType.Text,
+    val required: Boolean = type != KeyboardType.Password,
+)
+
+/** 填账号的面板. 有输入框, 点外面不关; 点确认时 [onConfirm] 按 [fields] 的先后拿到填的字 (在后台跑), 它返回 true 才关. */
 @Composable
-private fun CloudDriveFormDialog(
+internal fun DriveAccountFormDialog(
     title: String,
-    fields: MediaSourceParameters,
-    mode: EditMediaSourceMode,
-    onConfirm: suspend (values: Map<String, String>) -> Boolean,
+    fields: List<DriveAccountField>,
+    confirmText: String,
+    onConfirm: suspend (values: List<String>) -> Boolean,
     onDismissRequest: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val currentOnConfirm by rememberUpdatedState(onConfirm)
-    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
-    val state = remember(fields, title, mode) {
-        EditingMediaSource(
-            editingMediaSourceId = "",
-            factoryId = CloudDriveMediaSource.FactoryId,
-            info = MediaSourceInfo(displayName = title),
-            parameters = fields,
-            persistedArguments = emptyFlow(),
-            editMediaSourceMode = mode,
-            onSave = { editing ->
-                val values = editing.arguments.associate { it.name to it.toPersisted().orEmpty() }
-                if (currentOnConfirm(values)) withContext(Dispatchers.Main) { currentOnDismiss() }
-            },
-            parentCoroutineContext = scope.coroutineContext,
-        )
+    val values = remember { mutableStateListOf<String>().apply { fields.forEach { _ -> add("") } } }
+    var confirming by remember { mutableStateOf(false) }
+    AniCenteredPanelDialog(
+        onDismissRequest,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f))
+                AniPanelCloseButton(onDismissRequest, Modifier.padding(start = 12.dp))
+            }
+        },
+        heightFraction = null,
+        maxWidth = 560.dp,
+        dismissOnClickOutside = false,
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            fields.forEachIndexed { index, field ->
+                OutlinedTextField(
+                    values[index],
+                    { values[index] = it },
+                    Modifier.fillMaxWidth().testTag(DriveAccountFormTestTags.field(index)),
+                    label = { Text(field.label) },
+                    supportingText = field.hint?.let { { Text(it) } },
+                    singleLine = true,
+                    visualTransformation = if (field.type == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = field.type,
+                        autoCorrectEnabled = field.type == KeyboardType.Text,
+                        imeAction = if (index == fields.lastIndex) ImeAction.Done else ImeAction.Next,
+                    ),
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    scope.launch {
+                        confirming = true
+                        try {
+                            if (withContext(Dispatchers.Default) { onConfirm(values.toList()) }) onDismissRequest()
+                        } finally {
+                            confirming = false
+                        }
+                    }
+                },
+                Modifier.fillMaxWidth().testTag(DriveAccountFormTestTags.CONFIRM),
+                enabled = !confirming && fields.withIndex().all { (index, field) -> !field.required || values[index].isNotBlank() },
+            ) {
+                if (confirming) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(confirmText)
+            }
+        }
     }
-    DisposableEffect(state) { onDispose { state.close() } }
-    EditMediaSourceDialog(state, onDismissRequest)
 }
 
 private suspend fun addWebDavServer(name: String, url: String, username: String, password: String, toast: (String) -> Unit): Boolean {
-    if (username.isBlank()) {
-        toast(getStringOffMain(Lang.touch_settings_drive_username_missing))
-        return false
-    }
     val protocol = try {
         WebDavSources.newProtocol(name.trim().ifEmpty { getStringOffMain(Lang.touch_settings_webdav_default_name) }, url)
     } catch (_: IllegalArgumentException) {

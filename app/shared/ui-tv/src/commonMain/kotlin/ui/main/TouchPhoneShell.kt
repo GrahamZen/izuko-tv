@@ -298,6 +298,8 @@ internal fun TouchPhoneMainScreen(
     // 再点已选中的标签、页面滚回顶上时轻震一下 (只在这里收一份, 各列表自己滚, 见 TouchPhoneScrollToTopEffect)
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(Unit) { TouchPhoneTabStacks.scrollToTop.collect { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) } }
+    // 设了别的初始页: 没有轮播那张图可等, 开屏当场撤 (开屏盖着时点不到底栏, 这时不在首页只会是初始页)
+    LaunchedEffect(tab) { if (tab != TouchPhoneTab.Home) TouchPhoneLaunch.contentReady("opens on $tab") }
     if (TouchPhoneAccount.open) {
         TouchPhoneAccountPanel(selfInfo, navigator, onNavigateToSettings, onDismiss = { TouchPhoneAccount.open = false })
     }

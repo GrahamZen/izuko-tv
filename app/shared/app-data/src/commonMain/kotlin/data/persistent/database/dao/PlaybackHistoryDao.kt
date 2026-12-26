@@ -101,6 +101,10 @@ interface PlaybackHistoryDao {
     @Upsert
     suspend fun upsertRecord(record: PlaybackHistoryRecordEntity)
 
+    /** 连墓碑一起清空 (换了账号, 上一个账号的记录已经另存, 见 `TvSyncStore`) */
+    @Query("DELETE FROM playback_history_record")
+    suspend fun deleteAllRecords()
+
     @Upsert
     suspend fun upsertRecords(records: List<PlaybackHistoryRecordEntity>)
 
@@ -278,6 +282,10 @@ fun createMemoryPlaybackHistoryDao(): PlaybackHistoryDao {
             recordsStore.value = records.fold(recordsStore.value) { current, record ->
                 current.upsertByEpisodeId(record)
             }
+        }
+
+        override suspend fun deleteAllRecords() {
+            recordsStore.value = emptyList()
         }
 
         override fun pendingOpsFlow(): Flow<List<PlaybackHistoryPendingOpEntity>> {

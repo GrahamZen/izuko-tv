@@ -20,6 +20,7 @@ import me.him188.ani.app.domain.session.SessionState
 import me.him188.ani.app.domain.session.SessionStateProvider
 import me.him188.ani.app.domain.session.auth.BangumiOAuthManager
 import me.him188.ani.app.domain.usecase.GlobalKoin
+import me.him188.ani.app.ui.remote.socket.LanSocketRequest
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -55,7 +56,7 @@ internal object DebugConsoleAccount {
      *
      * @return 失败原因; `null` = 登录成功
      */
-    suspend fun tokenLogin(request: DebugConsoleRequest): String? {
+    suspend fun tokenLogin(request: LanSocketRequest): String? {
         val token = request.params["token"].orEmpty().trim()
         if (token.isEmpty()) return "missing token"
         val days = request.int("days")?.takeIf { it in 1..MAX_TOKEN_DAYS } ?: return "invalid days"

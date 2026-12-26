@@ -46,8 +46,9 @@ internal enum class TvSubscribePendingReason {
 
 /**
  * 出了问题的一集 (通知右栏按集写的一段): 分集 [episodeId]、集号 [sort]、为什么 [reason]; 下不成的怎么下不成 [why]、资源是不是用户在资源列表里挑的 [picked];
- * 应用为这一集另找到哪一步 [search] (J5.1 / J6.2; 不另找为 [SearchState.NOT_SEARCHED]: 不下载的作品、你挑的资源、你要的集下不成);
- * 断更的这一路的来源怎么了 [lateSource] (J4.2 暂时打不开、J4.4 停用了或删掉了, 照此刻的样子); 不下载的作品断更时存着的版本列表看得出别的版本已经有这一集 [otherVersion] (J5.2:
+ * 应用为这一集另找到哪一步 [search] (J5.1 / J6.2; 不另找为 [SearchState.NOT_SEARCHED]: 断更只通知的作品、你挑的资源、你要的集下不成);
+ * 断更只通知而这一集要下 [downloadsAfter] (自动下载的作品, 「当前版本断更时」选了「只通知」: 这一路出了就下);
+ * 断更的这一路的来源怎么了 [lateSource] (J4.2 暂时打不开、J4.4 停用了或删掉了, 照此刻的样子); 断更只通知的作品存着的版本列表看得出别的版本已经有这一集 [otherVersion] (J5.2:
  * 只显示, 「播放第 N 集」从那一路播); BT 没有进度判下载失败时用的门槛 [stalledAfterHours] (小时, 照「BT 下载停滞时限」判的那一刻的; 别的为 null);
  * 本机原来交付过的那一份还在 [kept] (J6.4: 你换资源挑的那条下不成); 判下不成的那一份 (没进度、拿不到种子信息) 此刻还在接着下 [downloading]
  * (你挑的留着等 J6.4; 应用挑的找到替换以前接着下 J6.2). [holding] 表示有资源可换, 也包括本机其他来源的文件。
@@ -60,6 +61,7 @@ internal data class TvSubscribeStuckEpisode(
     val why: FailWhy? = null,
     val picked: Boolean = false,
     val search: SearchState = SearchState.NOT_SEARCHED,
+    val downloadsAfter: Boolean = false,
     val lateSource: LateSource? = null,
     val otherVersion: OtherVersion? = null,
     val stalledAfterHours: Int? = null,
@@ -74,13 +76,11 @@ private fun hasFailedResource(reason: TvSubscribePendingReason, why: FailWhy?): 
 
 /**
  * 一部作品要用户知道的事 (产品设计 §11 N3: 断更、下不成合成一种, 一部一条): 出了问题的几集 [episodes] (早的在前, 至少一集);
- * 这一部开着下载没有 [downloads] (没开的: 别的版本有了写一句, 通知多「播放第 N 集」);
  * [sinceMillis] = 这几集里最晚出问题的时刻 (0 = 不知道): 多了一集时通知算新的.
  */
 @Immutable
 internal data class TvSubscribeAttention(
     val episodes: List<TvSubscribeStuckEpisode>,
-    val downloads: Boolean = true,
     val sinceMillis: Long = 0,
 ) {
     /** 照最早那一集的原因 (通知标题、卡上那一行) */
@@ -101,7 +101,7 @@ internal fun tvSubscribeAttention(subscribed: TvSubscribed): TvSubscribeAttentio
     val stuck = all.mapNotNull { episode -> tvSubscribeStuckOf(episode)?.let { episode to it } }.sortedBy { EpisodeSort(it.second.sort) }
     if (stuck.isEmpty()) return null
     val since = stuck.maxOf { (episode, _) -> episode.problem?.sinceMillis ?: 0L }
-    return TvSubscribeAttention(stuck.map { it.second }, downloads = subscribed.download.on, sinceMillis = since)
+    return TvSubscribeAttention(stuck.map { it.second }, sinceMillis = since)
 }
 
 /** [episode] 出了问题的话是怎样的 (判法见 [tvSubscribeAttention]); 没有为 null */
@@ -114,6 +114,7 @@ internal fun tvSubscribeStuckOf(episode: EpisodeStatus): TvSubscribeStuckEpisode
         why = problem.failWhy.takeIf { reason == TvSubscribePendingReason.FAILED },
         picked = problem.userPicked,
         search = problem.search,
+        downloadsAfter = reason == TvSubscribePendingReason.LATE && problem.search == SearchState.NOT_SEARCHED && episode.wanted,
         lateSource = problem.lateSource.takeIf { reason == TvSubscribePendingReason.LATE },
         otherVersion = problem.elsewhere,
         stalledAfterHours = problem.stalledAfterHours.takeIf { reason == TvSubscribePendingReason.FAILED },

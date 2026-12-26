@@ -9,7 +9,6 @@
 
 package me.him188.ani.app.ui.downloads
 
-import me.him188.ani.app.domain.media.selector.SourceCategory
 import me.him188.ani.app.domain.subscription.DownloadMode
 import me.him188.ani.app.domain.subscription.SubscribeDefaults
 import me.him188.ani.app.domain.subscription.SubscriptionBindings
@@ -21,7 +20,6 @@ import me.him188.ani.app.ui.lang.tv_subscribe_guide_aired_reminders_title
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_step_add
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_step_done
 import me.him188.ani.app.ui.lang.tv_subscribe_guide_step_start
-import me.him188.ani.app.ui.settings.tv.subscribeLateWaitDefault
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DOING
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DONE
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType.DROPPED
@@ -104,13 +102,6 @@ class TvSubscribeOnboardingTest {
         // 本地档提示取消订阅那张多一个「取消收藏」
         assertEquals(listOf(WISH, DONE, ON_HOLD, DROPPED, NOT_COLLECTED), tvGuideBindableTypes(bindings, subscribe = false, local = true))
         assertEquals(setOf(DOING), tvGuideBound(bindings, subscribe = true))
-    }
-
-    @Test
-    fun `the late wait keeps the pace choice and shows the factory wait for values it does not list`() {
-        assertNull(tvGuideLateWaitSelected(SourceCategory.BT, null), "按以往的更新速度")
-        assertEquals(24, tvGuideLateWaitSelected(SourceCategory.BT, 24))
-        assertEquals(subscribeLateWaitDefault(SourceCategory.WEB), tvGuideLateWaitSelected(SourceCategory.WEB, 5))
     }
 
     @Test

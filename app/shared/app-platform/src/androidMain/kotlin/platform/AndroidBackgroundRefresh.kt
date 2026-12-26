@@ -33,8 +33,8 @@ import kotlin.time.Duration.Companion.seconds
  * ([AlarmManager.setAndAllowWhileIdle]: 不要权限, 休眠时也响, 系统限频) 叫醒一次, 应用不在前台时把登记的活跑一遍 (取反馈的回复、发系统通知),
  * 跑的时候拿着唤醒锁.
  *
- * 接收器随进程注册、不进清单: 进程没了闹钟白响. 退出 Izuko 后还要查, 靠「后台运行」(= 网页设置的「后台保持连接」) 的常驻服务把进程留着
- * (同订阅的后台运行, 见 ui-tv 的 AndroidSubscriptionWakeup).
+ * 接收器随进程注册、不进清单: 进程没了闹钟白响. 退出 Izuko 后还要一直查, 靠「后台运行」(= 网页设置的「后台保持连接」) 的常驻服务把进程留着
+ * (同订阅的后台运行, 见 ui-tv 的 AndroidSubscriptionWakeup); 没开的由系统每天拉起来查一次 (见 ui-tv 的 BackgroundRefreshJobService).
  */
 object AndroidBackgroundRefresh : BackgroundRefresh.Scheduler {
     private val logger = logger<AndroidBackgroundRefresh>()

@@ -7,45 +7,47 @@
  * https://github.com/open-ani/ani/blob/main/LICENSE
  */
 
-package me.him188.ani.app.ui.debugconsole
+package me.him188.ani.app.ui.remote.socket
 
 import kotlinx.io.Buffer
 import kotlinx.io.readString
 import kotlinx.io.writeString
 import kotlinx.serialization.json.JsonElement
 
-/** 调试接口收到的一次请求: [path] 是口令段之后的路径 (如 `api/player`), [params] 是查询串与表单合在一起 (表单的同名项优先). */
-internal class DebugConsoleRequest(
+/** [LanSocketServer] 收到的一次请求: [path] 不带开头与结尾的 `/`, [params] 是查询串与表单合在一起 (表单的同名项优先). */
+internal class LanSocketRequest(
     val method: String,
     val path: String,
     val params: Map<String, String>,
 ) {
     fun int(name: String): Int? = params[name]?.trim()?.toIntOrNull()
-}
 
-internal class DebugConsoleResponse(val status: Int, val contentType: String, val body: ByteArray) {
-    companion object {
-        fun json(element: JsonElement, status: Int = 200) =
-            DebugConsoleResponse(status, "application/json; charset=utf-8", element.toString().encodeToByteArray())
-
-        fun text(text: String, status: Int = 200) =
-            DebugConsoleResponse(status, "text/plain; charset=utf-8", text.encodeToByteArray())
+    /** 口令 [token] 之下的那一截 (`<token>/api/player` → `api/player`); 不在它之下为 null (按 404 回, 不透露有这个服务) */
+    fun under(token: String): LanSocketRequest? = when {
+        path == token -> LanSocketRequest(method, "", params)
+        path.startsWith("$token/") -> LanSocketRequest(method, path.removePrefix("$token/"), params)
+        else -> null
     }
 }
 
-/**
- * 解析请求行 (`GET /<口令>/api/player?x=1 HTTP/1.1`) 与表单正文. 路径不在 `/<口令>` 之下返回 null (按 404 回, 不透露有这个服务).
- */
-internal fun parseDebugConsoleRequest(requestLine: String, body: String, token: String): DebugConsoleRequest? {
+internal class LanSocketResponse(val status: Int, val contentType: String, val body: ByteArray) {
+    companion object {
+        fun json(element: JsonElement, status: Int = 200) =
+            LanSocketResponse(status, "application/json; charset=utf-8", element.toString().encodeToByteArray())
+
+        fun text(text: String, status: Int = 200) =
+            LanSocketResponse(status, "text/plain; charset=utf-8", text.encodeToByteArray())
+    }
+}
+
+/** 解析请求行 (`GET /api/player?x=1 HTTP/1.1`) 与表单正文; 不是请求行为 null. */
+internal fun parseLanSocketRequest(requestLine: String, body: String): LanSocketRequest? {
     val parts = requestLine.trim().split(' ')
     if (parts.size < 2) return null
     val target = parts[1]
-    val rawPath = target.substringBefore('?').trimStart('/')
-    if (rawPath != token && !rawPath.startsWith("$token/")) return null
-    val path = rawPath.removePrefix(token).trim('/')
-    return DebugConsoleRequest(
+    return LanSocketRequest(
         method = parts[0].uppercase(),
-        path = decodeFormComponent(path, plusIsSpace = false),
+        path = decodeFormComponent(target.substringBefore('?').trim('/'), plusIsSpace = false),
         params = parseForm(target.substringAfter('?', "")) + parseForm(body),
     )
 }

@@ -84,6 +84,8 @@ import me.him188.ani.app.domain.subscription.SeriesWorks
 import me.him188.ani.app.domain.subscription.SubjectAiring
 import me.him188.ani.app.domain.subscription.SubscribeConfirms
 import me.him188.ani.app.domain.subscription.SubscribeDefaults
+import me.him188.ani.app.domain.subscription.LateAction
+import me.him188.ani.app.domain.subscription.LateWaitFrom
 import me.him188.ani.app.domain.subscription.LateWaits
 import me.him188.ani.app.domain.subscription.NewEpisodeNoticeTiming
 import me.him188.ani.app.domain.subscription.NoDownloadNotice
@@ -91,6 +93,7 @@ import me.him188.ani.app.domain.subscription.SubscribeResult
 import me.him188.ani.app.domain.subscription.SubscribedSubject
 import me.him188.ani.app.domain.subscription.SubscriptionAiring
 import me.him188.ani.app.domain.subscription.SubscriptionCommands
+import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
 import me.him188.ani.app.domain.subscription.SubscriptionNewWorks
 import me.him188.ani.app.domain.subscription.SubscriptionOnboarding
 import me.him188.ani.app.domain.subscription.SubscriptionOrigin
@@ -156,6 +159,7 @@ internal class TvSubscribeModel(
 
     private val reads: SubscriptionReads by inject()
     private val commands: SubscriptionCommands by inject()
+    private val followSeries: SubscriptionFollowSeries by inject()
     private val onboardingApi: SubscriptionOnboarding by inject()
     private val newWorksRecords: SubscriptionNewWorks by inject()
     private val airingApi: SubscriptionAiring by inject()
@@ -719,8 +723,14 @@ internal class TvSubscribeModel(
     /** 「不下载作品的新集通知」(见 [SubscriptionSettings.noDownloadNotice]) */
     suspend fun setNoDownloadNotice(notice: NoDownloadNotice) = commands.updateSettings { it.copy(noDownloadNotice = notice) }
 
-    /** 「断更等待时间」里 [category] 那一类: [hours] 小时, null = 按以往的更新速度 (见 [LateWaits]) */
-    suspend fun setLateWait(category: SourceCategory, hours: Int?) = commands.updateSettings { it.copy(lateWait = it.lateWait.with(category, hours)) }
+    /** 「当前版本断更时」: 自动下载的作品为断更的那一集换其他版本, 还是只通知 */
+    suspend fun setLateAction(action: LateAction) = commands.updateSettings { it.copy(lateAction = action) }
+
+    /** 「断更等待时间」从哪一刻算起 (见 [LateWaits.startsFrom]) */
+    suspend fun setLateWaitFrom(from: LateWaitFrom) = commands.updateSettings { it.copy(lateWait = it.lateWait.startingFrom(from)) }
+
+    /** 「断更等待时间」里 [category] 那一类等 [hours] 小时 (见 [LateWaits]) */
+    suspend fun setLateWait(category: SourceCategory, hours: Int) = commands.updateSettings { it.copy(lateWait = it.lateWait.with(category, hours)) }
 
     /** 收藏联动的一张清单 ([subscribe]: 提示订阅 / 提示取消订阅) 勾上或去掉 [type] (见 [CollectionBindings.setBinding]) */
     suspend fun setBinding(type: UnifiedCollectionType, subscribe: Boolean, checked: Boolean) = collectionBindings.setBinding(type, subscribe, checked)
@@ -762,11 +772,15 @@ internal class TvSubscribeModel(
     /** 上次取消订阅前订的版本的键 (同 [TvSubscribeVersion.key]); 没有为 null. */
     suspend fun formerVersionOf(subjectId: Int): String? = runCatchingNonCancel { reads.formerVersionOf(subjectId) }?.key
 
+    /** 此刻订阅是不是连同系列一起跟 (平板选着「播出提醒」, 见 [SubscriptionFollowSeries.follows]): 新作通知没有单独的开关 */
+    suspend fun followsSeries(): Boolean = followSeries.follows()
+
     /**
      * 订阅 [subjectId] ([SubscriptionCommands.subscribe]): 记进「已查到版本」, 定下版本后照这一类的默认设置下载或在通知里确认. 这里订的都是用户按的
-     * (订阅按钮、系列一起订): 命令记下按的时刻, 协调器当场选版本、不排后台的总量
+     * (订阅按钮、系列一起订): 命令记下按的时刻, 协调器当场选版本、不排后台的总量. 连同系列一起跟时 ([followsSeries]) 开它所在系列的新作通知,
+     * [name] 是作品名 (系列关系表还认不出时当系列名)
      */
-    suspend fun subscribe(subjectId: Int): SubscribeResult = commands.subscribe(subjectId, SubscriptionOrigin.User)
+    suspend fun subscribe(subjectId: Int, name: String): SubscribeResult = followSeries.subscribe(subjectId, name)
 
     /**
      * 一次订阅 [subjectIds] 这一批 (订阅弹窗上这一部与勾上的同系列, 见 [SubscriptionCommands.subscribeAll]): 先整批排进队 (一次写), 这一批办完才返回;
@@ -802,10 +816,11 @@ internal class TvSubscribeModel(
 
     /**
      * 取消订阅 [subjectId] ([SubscriptionCommands.unsubscribe]; 整机的, 所有用户档都不再订; 没下完的停下删掉, 下好的留着).
+     * 连同系列一起跟时 ([followsSeries]) 系列一部都不订着了的新作通知一起关.
      * 返回取消了没有; 没订阅着、记录写不进、出错为 false. 要连下好的一起删的, 取消成了再 [deleteCopies].
      */
     suspend fun unsubscribe(subjectId: Int): Boolean =
-        runCatchingNonCancel { commands.unsubscribe(subjectId, SubscriptionOrigin.User) } == true
+        runCatchingNonCancel { followSeries.unsubscribe(subjectId) } == true
 
     /** 当场删这几份 [keys] (各自的完整身份; 同缓存页的删除, 见 [SubscriptionCommands.deleteCopies]); 返回没删成的那几份 (出错时全部) */
     suspend fun deleteCopies(keys: Collection<MediaCacheKey>): Set<MediaCacheKey> =
@@ -862,6 +877,15 @@ internal class TvSubscribeModel(
     suspend fun importCollections(subjectIds: Set<Int>, newWorks: Boolean = false, names: Map<Int, String> = emptyMap()): CollectionImportResult {
         val result = onboardingApi.importCollections(subjectIds)
         if (newWorks) newWorksRecords.turnOnFor(subjectIds.associateWith { names[it].orEmpty() }, SubscriptionOrigin.Import)
+        return result
+    }
+
+    /**
+     * 收藏通知里「订阅这 N 部作品」: 照导入收藏订上 [works] (作品 → 名字); 连同系列一起跟时 ([followsSeries]) 开订上的几部所在系列的新作通知. 返回订上了几部.
+     */
+    suspend fun subscribeAsked(works: Map<Int, String>): CollectionImportResult {
+        val result = onboardingApi.importCollections(works.keys)
+        followSeries.joined(works.filterKeys { it in result.subjectIds })
         return result
     }
 

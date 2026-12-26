@@ -82,6 +82,12 @@ interface PlatformPhoneTabBar {
      */
     fun setTopBackProgress(progress: Float)
 
+    /**
+     * 应用的底部面板开着 ([open]) 时这一层不接手指; 面板把整页盖严了 ([coversPage]) 时顶上那一行整个收起来。
+     * 系统的玻璃按钮自己感应手指, 手指落在盖着它的面板上时它照样跟着放大, 从面板边上看得见。
+     */
+    fun setPanelOver(open: Boolean, coversPage: Boolean)
+
     /** 顶上那一行的点按 (与 [setListener] 分开: 手机外壳不在时 —— 详情、时间表 —— 也要接)。 */
     fun setTopListener(listener: PlatformPhoneTopBarListener?)
 

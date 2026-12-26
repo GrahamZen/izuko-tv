@@ -99,7 +99,7 @@
 
 | 回调 | 时机与含义 |
 |---|---|
-| `onCardFocused(rowKey, index, column)` | 卡真拿到焦点; `column` = 行按需挪之后它在屏上第几列 |
+| `onCardFocused(rowKey, index, column)` | 卡真拿到焦点; `column` = 整行跟过去之后它在屏上第几列 |
 | `onCardClick(rowKey, index)` | hero 态里按确定 (对焦的话在到位之后); 没有 hero 态时卡片墙上按确定。卡片墙上按确定进 hero 态不回调 |
 | `onCardLongPress(rowKey, index, anchor)` | 长按确定; `anchor` = 封面在窗口里的框 (菜单锚点) |
 | `onBindCard(rowKey, index)` | 卡被绑定 (分页的访问提示) |
@@ -264,10 +264,19 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
 
 ### 横滑行与卡片
 
-- `TvNativeStripView` (abstract, leanback `HorizontalGridView`): 按需挪 (`FOCUS_SCROLL_ITEM`, leanback-grid 1.0.0 的受限 API) 或钉死锚点 (`anchored`, `FOCUS_SCROLL_ALIGNED`)。
+- `TvNativeStripFollow`: 焦点左右走时整行怎么跟, 建行时定。三种停下时都有一张卡贴在行首停靠线上, 上下各行的列对得齐; `leftIndex(...)` 算停下后的行首, 记行首与换行找同一列都用它, 与画面上 leanback 滚出来的停位是同一个。
+
+  | 取值 | 哪里用 | 行为 |
+  |---|---|---|
+  | `Center` | 电视 (默认) | 焦点停在正中那一列 (双数列取靠左的, `tvStripCenterColumn`), 整行从它底下滑过, 到两头才靠边。`FOCUS_SCROLL_ALIGNED` + `WINDOW_ALIGN_BOTH_EDGE` |
+  | `Reveal` | 触屏平板 (默认) | 按需挪: 焦点在完整露出的几张之间走不滚, 走到露一截的那张才挪。`FOCUS_SCROLL_ITEM` (leanback-grid 1.0.0 的受限 API) |
+  | `Anchor` | 探索页「固定焦点」 | 焦点恒停在行首停靠线上, 最后一张也滑得到。`FOCUS_SCROLL_ALIGNED` + `WINDOW_ALIGN_NO_EDGE` |
+
+  电视上用鼠标把居中的行拖走之后停在拖到的地方 (先换成 `FOCUS_SCROLL_ITEM`, 否则每次排版都滚回去), 焦点再落到卡上时重新居中。详情页与播放器的选集行自己管停靠线 (`TvNativeEpisodeRowView`)。
+- `TvNativeStripView` (abstract, leanback `HorizontalGridView`): 横滑行基类, 按 `follow` 滚。
   行本身不可聚焦, 焦点只落在卡上。`scrollToCardSmooth(index, onSettled)` 返回 false = 没滚起来, 调用方改用 `jumpToCard`; 另有 `selectCard`、`focusCardIfLaidOut`、`leftIndex()`、`isDocked`、`entryIndex`。
   单独成行时左右键由行自己处理; 在行式墙里左右键在墙上就接住了, 到不了行。
-- `TvNativeRowView`: 海报行。`cards: TvNativeCardAdapter`、`rowAlpha` (hero 态的淡没, 乘越过行首的压暗)、`bind(...)`。`tvStripLeftIndex` 是按需挪的行首公式。行外左右各多排 `TV_NATIVE_STRIP_HOLD_LEAD_CARDS` 张。
+- `TvNativeRowView`: 海报行。`cards: TvNativeCardAdapter`、`rowAlpha` (hero 态的淡没, 乘越过行首的压暗)、`bind(...)`。行外左右各多排 `TV_NATIVE_STRIP_HOLD_LEAD_CARDS` 张。
 - `TvNativeCardAdapter` + `TvNativeCardListener` (`onFocused` / `onClick` / `onLongPress` / `tapConfirmsWhileFocusing`): 回收池共用, 事件按此刻绑定这张卡的适配器派发 (`holder.bindingAdapter`)。
 - `TvNativeCardView` + `TvNativeCard(imageUrl, title, subtitle, progress, obscure, subjectId, subtitleColor, badge, count)`: 聚焦程度由 StateListAnimator 推, 放大、投影、番名位移都从它算。
 - `TvNativeWallStyle` + `rememberTvNativeWallStyle(cardWidth, columns, badge, columnSpacing, cardHeight, labelVibrancy, countBadge, fixedAnchor)`: 原生视图只认像素, 不自己读主题。
@@ -534,7 +543,7 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
 | `TvNativeWallBackdropView.kt` | 整屏背景、`TvNativeWallBackdropTarget`、`TvNativeFrameTween`、对焦时长常量 |
 | `TvNativeWallFocus.kt` / `TvNativeWallOpenEffects.kt` | 点开与长按的对焦; 点开的 Compose 侧收尾、`TvNativeWallOpenable` |
 | `TvBackdropBlur.kt` / `TvBackdropContrast.kt` | 模糊背景小图按哪一档解; 按图的亮度压暗, 保证字看得清 |
-| `TvNativeStripView.kt` / `TvNativeRowView.kt` | 横滑行基类; 海报行、`tvStripLeftIndex`、连发限速常量 |
+| `TvNativeStripView.kt` / `TvNativeStripFollow.kt` / `TvNativeRowView.kt` | 横滑行基类; 整行怎么跟焦点走与行首公式; 海报行、连发限速常量 |
 | `TvNativeCardView.kt` / `TvNativeCardAdapter.kt` | 海报卡与 `TvNativeCard`; 适配器、`TvNativeCardListener`、确认键长按判定 |
 | `TvNativeWallStyle.kt` | `TvNativeWallStyle`、`TvNativeTextStyle`、角标样式、`rememberTvNativeWallStyle` |
 | `TvNativeFocusCues.kt` / `TvNativeAnchorRing.kt` | 卡片聚焦提示 (高光、停手压暗、聚光); 钉死锚点的固定聚焦框 |
@@ -592,7 +601,7 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
 | `ui/downloads/TvSubscribePanelIconSwapFocusTest` | 订阅详情的列表认焦点所在的行按绑定时记下的行键 (不按适配器位置): 焦点在说明那行上, 同一帧里先换一份行首图标 (整张列表等着重排) 再推新那部的剧集, 焦点不掉出列表、落到新那部的入口行 (从新作通知跨格翻到剧集已读好的作品时就是这样); 一样的图标换了一份位图不算变 |
 | `TvNativeGridPageHeroRestoreTest` | 网格页宿主 (Compose) 在 hero 态里离开页面、返回重建: 视图建好的同一帧卡上落焦点 (状态照视图记一次) 也回到 hero 态; 照常的与墙不动的 hero 态都测 |
 | `ui/subject/collection/TvTabWallPageReturnHeroTest` | 标签页骨架离开页面、返回重新组合: 第一帧 hero 就是要恢复的那张卡, 焦点落回后还是它 |
-| `TvNativeExploreNavigationTest` | 探索页: 轮播按钮 ↔ 首行、按需挪、行缘、确定两步、轮播翻页、远跳、从外面进来 |
+| `TvNativeExploreNavigationTest` | 探索页: 轮播按钮 ↔ 首行、焦点居中、行缘、确定两步、轮播翻页、远跳、从外面进来 |
 | `TvNativeExploreFixedAnchorTest` | 钉死锚点版式: 进 hero、停靠、各行记位、行首出页、循环行与下标、下面的行压暗 |
 | `TvNativeExploreHeroBlurTest` / `TvNativeGridPageHeroBlurTest` | hero 态模糊背景与点开对焦 (探索页 / 网格页) |
 | `TvNativeGridPageNavigationTest` / `TvNativeGridNavigationTest` | 网格页跨标签 (停放焦点、连发不连跨); 网格的上下同列、行缘、远跳、hero 态 |

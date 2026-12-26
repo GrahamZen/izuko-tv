@@ -22,6 +22,7 @@ import me.him188.ani.app.domain.subscription.EpisodeRecord
 import me.him188.ani.app.domain.subscription.EpisodeSearch
 import me.him188.ani.app.domain.subscription.EpisodeState
 import me.him188.ani.app.domain.subscription.EpisodeTrouble
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.FoundMedia
 import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.Refetch
@@ -224,6 +225,20 @@ class JudgeTest {
         assertTrue(known.judged<Verdict.RouteSeen>().isEmpty())
         val other = seen.copy(memory = seen.memory.copy(onRoute = RouteEpisodes("another route", setOf(id(1)))))
         assertEquals(listOf(Verdict.RouteSeen(meow.key, setOf(id(1)))), other.judged<Verdict.RouteSeen>())
+    }
+
+    @Test
+    fun `R8 an episode the version released after it was replaced still tells how late the version is`() {
+        // 第 2 集判过断更、换了别的资源已交付; 这一路过了 5 天才发
+        val delivered = subject(episodes = mapOf(id(2) to record(EpisodeState.DELIVERED)))
+        fun samples(input: RuleInput) = input.judged<Verdict.RouteSeen>().single().lagSamples
+        val seen = input(subject = delivered).copy(routeSeen = setOf(id(1), id(2)), routePublished = mapOf(id(2) to airOf(2) + 5 * day))
+        assertEquals(listOf(5 * day), samples(seen))
+        // 没写发布时刻的不知道晚多久
+        assertEquals(emptyList(), samples(seen.copy(routePublished = emptyMap())))
+        // 这一路成了用的那一路以前播出的: 定版本时记过
+        val later = subject(version = SubscribedVersion(auto = meow.copy(pickedAtMillis = airOf(3))), episodes = mapOf(id(2) to record(EpisodeState.DELIVERED)))
+        assertEquals(emptyList(), samples(seen.copy(subject = later)))
     }
 
     @Test
@@ -637,6 +652,10 @@ class JudgeTest {
         // 不下载的作品不另找 (J5.2)
         val off = input(settings = shortWait, subject = subject(download = DownloadSwitch(), episodes = mapOf(id(2) to late)))
         assertTrue(off.judged<Verdict.SearchNeeded>().isEmpty())
+        // 「当前版本断更时」选了「只通知」的不另找, 改回换其他版本当场找
+        val own = subject(episodes = mapOf(id(2) to late.copyWith(state = null)))
+        assertTrue(input(settings = shortWait.copy(lateAction = LateAction.NOTIFY), subject = own).judged<Verdict.SearchNeeded>().isEmpty())
+        assertEquals(listOf("J5.1"), input(settings = shortWait, subject = own).judged<Verdict.SearchNeeded>().map { it.row })
         // 已经在另找的不再起一次
         val searching = input(settings = shortWait, subject = subject(episodes = mapOf(id(2) to late.copyWith(search = EpisodeSearch(now - hour)))))
         assertTrue(searching.judged<Verdict.SearchNeeded>().isEmpty())

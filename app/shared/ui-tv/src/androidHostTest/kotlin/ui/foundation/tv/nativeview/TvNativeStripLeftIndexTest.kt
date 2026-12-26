@@ -12,7 +12,7 @@ package me.him188.ani.app.ui.foundation.tv.nativeview
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** 海报墙横滑行的按需挪 ([tvStripLeftIndex]): 探索页的行与详情页的关联条目共用. */
+/** 海报墙横滑行焦点左右走时行首在第几张 ([TvNativeStripFollow]): 探索页的行与详情页的关联条目共用. */
 class TvNativeStripLeftIndexTest {
     @Test
     fun `strip scrolls only when the focus reaches a card that is not fully visible`() {
@@ -32,5 +32,17 @@ class TvNativeStripLeftIndexTest {
         assertEquals(0, tvStripLeftIndex(current = 0, target = 3, count = 4, columns = 6))
         // 行首不越过"末张贴右"的位置
         assertEquals(6, tvStripLeftIndex(current = 10, target = 8, count = 12, columns = 6))
+    }
+
+    @Test
+    fun `centered strip keeps the focus on the middle column and lets it reach both ends`() {
+        fun columnsOfFocus(count: Int, columns: Int) = (0 until count).map { it - tvStripCenteredLeftIndex(it, count, columns) }
+        // 单数列: 正中那一列; 两头焦点自己走到边上
+        assertEquals(listOf(0, 1, 2, 2, 2, 2, 2, 2, 3, 4), columnsOfFocus(count = 10, columns = 5))
+        // 双数列: 靠左的那一列
+        assertEquals(listOf(0, 1, 2, 2, 2, 2, 2, 3, 4, 5), columnsOfFocus(count = 10, columns = 6))
+        // 一屏放得下整行: 不挪
+        assertEquals(listOf(0, 1, 2, 3), columnsOfFocus(count = 4, columns = 6))
+        assertEquals(listOf(0), columnsOfFocus(count = 1, columns = 1))
     }
 }

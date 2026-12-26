@@ -13,7 +13,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -51,7 +54,7 @@ data class SubjectSourceRow(
 }
 
 /**
- * 每部番的选择: 用户顺着看的线索 (切集时先顺着它找), 开播时从这里读. 整机一份, 和选源偏好一样不分用户.
+ * 每部番的选择: 用户顺着看的线索 (切集时先顺着它找), 开播时从这里读. 每个用户一份 (文件名见 `UserProfile.scopedFileName`).
  *
  * 不按时间过期, 放得下就留着 (过几个月重看还能接上线索). 超过 [maxRows] 部时丢到 [trimTo] 部, 先丢最久没播的 (见 [trimmedTo]).
  */
@@ -80,6 +83,12 @@ class SubjectSourceTable internal constructor(
     @Volatile
     private var loaded: SubjectSourcesState? = null
 
+    /** 改过几次 (这个进程里) */
+    private val revision = MutableStateFlow(0)
+
+    /** 开始收时一次, 之后每次有哪部番的选择变了一次 */
+    val changes: Flow<Unit> = revision.map { }
+
     /** 当前内容; 不等正在进行的写. */
     suspend fun state(): SubjectSourcesState = loaded ?: lock.withLock { load() }
 
@@ -92,6 +101,7 @@ class SubjectSourceTable internal constructor(
         val rows = if (changed.isEmpty) current.rows - subjectId else current.rows + (subjectId to changed)
         val next = SubjectSourcesState(rows).trimmedIfNeeded()
         loaded = next
+        revision.value++
         store.write(next)
     }
 

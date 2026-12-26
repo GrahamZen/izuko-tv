@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.domain.subscription.DownloadChoice
+import me.him188.ani.app.domain.subscription.LateAction
 import me.him188.ani.app.domain.subscription.PickedVersion
 import me.him188.ani.app.domain.subscription.SubscribedSubject
 import me.him188.ani.app.domain.subscription.SubscribedVersion
@@ -65,7 +66,8 @@ internal fun tvSubscribeReviewVersionsOf(version: SubscribedVersion): TvSubscrib
  * 逐部查看弹窗里一部作品要写的: 名字 [title] 与它的几种叫法 [titles] (版本名里去掉番名用)、标题下那一行 [headline]、「下载」一行能挑什么 [options]、
  * 一打开的下载 [initialDownload] (这部现在的下载开关与已播出要下的几集)、整机「下载已看剧集」此刻开没开 [downloadWatched] (勾选弹窗一打开照它勾:
  * 没开时只勾没看过的)、此刻的版本 [versions]、本地的条目 [info] (作品列表里长按开的简介、选集里长按开的本集介绍读它; 读不出来为 null)、
- * 它此刻用的那一套版本偏好 [kind] (弹窗里选的下载换了一套时「版本」一行照那一套预览, 见 [tvSubscribeReviewPreviewKind]; 不知道为 null, 不预览).
+ * 它此刻用的那一套版本偏好 [kind] (弹窗里选的下载换了一套时「版本」一行照那一套预览, 见 [tvSubscribeReviewPreviewKind]; 不知道为 null, 不预览),
+ * 整机「当前版本断更时」选了「只通知」没有 [lateNotifyOnly] (版本的说明照它写).
  */
 @Immutable
 internal data class TvSubscribeReviewDetails(
@@ -78,6 +80,7 @@ internal data class TvSubscribeReviewDetails(
     val info: SubjectCollectionInfo? = null,
     val downloadWatched: Boolean = false,
     val kind: VersionPreferenceKind? = null,
+    val lateNotifyOnly: Boolean = false,
 )
 
 /** 逐部查看弹窗的数据 (见文件头) */
@@ -156,6 +159,7 @@ internal class TvSubscribeModelReviewSource(private val model: TvSubscribeModel)
             info = facts.info,
             downloadWatched = model.config.value?.downloadWatched == true,
             kind = model.prefsTabOf(subjectId).kind,
+            lateNotifyOnly = model.config.value?.lateAction == LateAction.NOTIFY,
         )
     }
 

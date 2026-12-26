@@ -562,7 +562,7 @@ class TvNativeMonogramAdapter(
 }
 
 /**
- * 演职人员的圆头像横滑行 (详情页角色 / 制作人员), 行为见 [TvNativeStripView]: 按需挪, 行首按左与行尾按右都吞掉 (左右两头都没有目标),
+ * 演职人员的圆头像横滑行 (详情页角色 / 制作人员), 行为见 [TvNativeStripView], 行首按左与行尾按右都吞掉 (左右两头都没有目标),
  * 上下键不管. 占位时 (数据没到) 左右键也吞掉: 焦点停在第一格等数据.
  *
  * 长按连发按 [repeatMillis] (同 Compose 版的全局上限). 行外左右各多排 [TV_NATIVE_STRIP_HOLD_LEAD_CARDS] 格 (长按时平滑滚动落后焦点两格多,

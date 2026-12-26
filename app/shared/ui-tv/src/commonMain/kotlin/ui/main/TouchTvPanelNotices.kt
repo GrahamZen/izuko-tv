@@ -73,6 +73,7 @@ import me.him188.ani.app.ui.notice.TvNoticeParagraph
 import me.him188.ani.app.ui.notice.TvNoticeQr
 import me.him188.ani.app.ui.notice.TvNoticeTone
 import me.him188.ani.app.ui.notice.TvNotices
+import me.him188.ani.app.ui.notice.TvUpdateNotice
 import me.him188.ani.app.ui.notice.noticeTimeText
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
@@ -189,6 +190,7 @@ private fun TouchTvNoticeRows(rows: List<TvNoticeColumnItem>, lastDivider: Boole
  *   写「在电视上播放」), 单集介绍弹应用自己的那张 (这台设备上没订阅这一部时没有, 不列), 当场做完的由电视做, 做好翻回去 ([onDone]);
  * - 控制台里有这一页的「在 Web 控制台中处理」([onConsole]);
  * - 还有只能在电视上做的「在电视上打开」(电视打开通知弹窗停在这一条; Izuko 不在前台而还不能从手机打开时, 先照「打开 Izuko」那一套走).
+ *   有新版本那一条没有这一颗, 最前面是「更新电视」([TouchTvAppUpdate]): 就在手机上叫电视下载安装, 进度也在这里看, 装完那一条没有了还写着结果.
  * 在电视上处理掉了 (列表里没有了) 时还画着最后的样子, 两颗按钮撤掉.
  */
 @Composable
@@ -200,10 +202,12 @@ internal fun TouchTvNoticeDetail(
 ) {
     val notices = remember { GlobalKoin.get<TvRemoteNotices>() }
     val items by notices.items.collectAsStateWithLifecycle()
-    val row = rememberTvNoticeRows(notices).firstOrNull { it.key == noticeKey }
+    val listed = items?.firstOrNull { TvUpdateNotice.sameNotice(it.key, noticeKey) }
+    val key = listed?.key ?: noticeKey
+    val row = rememberTvNoticeRows(notices).firstOrNull { it.key == key }
     var last by remember { mutableStateOf(row) }
     if (row != null) last = row
-    LaunchedEffect(noticeKey, row != null) { notices.markRead(noticeKey) }
+    LaunchedEffect(key, row != null) { notices.markRead(key) }
     val item = last ?: return
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -217,7 +221,8 @@ internal fun TouchTvNoticeDetail(
         AniSelectionContainer { Text(item.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item.subject?.let { AniSelectionContainer { Text(it, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant) } }
         TouchPhoneNoticeBlocks(item.blocks)
-        items?.firstOrNull { it.key == noticeKey }?.let { TouchTvNoticeActions(it, notices, onConsole, onNavigate, onDone) }
+        TvUpdateNotice.versionOf(noticeKey)?.let { TouchTvAppUpdate(it, canStart = listed != null) }
+        listed?.let { TouchTvNoticeActions(it, notices, onConsole, onNavigate, onDone) }
     }
 }
 
@@ -261,7 +266,8 @@ private fun TouchTvNoticeActions(
     }
     val onConsoleText = stringResource(Lang.touch_tv_notice_open_console)
     val playOnTvText = stringResource(Lang.touch_phone_details_play_on_tv)
-    // 按钮上的字与按了做什么, 第一颗是主色: 先后同电视, 只能在电视上做的几个合成一颗、放在它们头一个的位置
+    val updating = notice.kind == TvUpdateNotice.id
+    // 按钮上的字与按了做什么, 第一颗是主色 (「更新电视」排在前面时是它): 先后同电视, 只能在电视上做的几个合成一颗、放在它们头一个的位置
     val buttons = buildList<Pair<String, () -> Unit>> {
         notice.consoleHref?.let { href -> add(onConsoleText to { onConsole(href) }) }
         for (action in notice.actions) when (val how = action.how) {
@@ -274,15 +280,15 @@ private fun TouchTvNoticeActions(
             is TvRemoteNoticeAction.How.EpisodeIntro -> if (subscribed?.of(how.subjectId) != null) add(action.label to { intro = how })
 
             TvRemoteNoticeAction.How.RunOnTv -> add(action.label to { ask({ notices.runOnTv(notice.key, action) }, onDone) })
-            null -> if (openOnTv !in this) add(openOnTv)
+            null -> if (!updating && openOnTv !in this) add(openOnTv)
         }
         // 旧版电视不说有哪些操作
-        if (notice.opensOnTv && openOnTv !in this) add(openOnTv)
+        if (notice.opensOnTv && !updating && openOnTv !in this) add(openOnTv)
     }
     if (buttons.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         buttons.forEachIndexed { index, (label, onClick) ->
-            if (index == 0) Button(onClick, modifier, enabled = !asking) { Text(label) }
+            if (index == 0 && !updating) Button(onClick, modifier, enabled = !asking) { Text(label) }
             else FilledTonalButton(onClick, modifier, enabled = !asking) { Text(label) }
         }
     }

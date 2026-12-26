@@ -23,7 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 海报墙横滑行 ([TvNativeRowView], 详情页关联条目那样单独成行) 的导航: 按需挪、行首 / 行尾、跨导航恢复行首、确定与长按;
+ * 海报墙横滑行 ([TvNativeRowView], 详情页关联条目那样单独成行) 的导航: 焦点居中 (平板按需挪)、行首 / 行尾、跨导航恢复行首、确定与长按;
  * 平板模式下 (TvNativeTouchScroll) 松手落到一张卡贴着行首的位置, 拉过头内容跟着挪、松手弹回, 甩到行首冲出去再弹回.
  * 1080p: 行首停靠线 128, 行尾留白 48, 一屏完整放得下 6 张.
  */
@@ -82,24 +82,82 @@ class TvNativeRowNavigationTest {
         host.waitUntil("最后一张排出来了") { row.findViewHolderForAdapterPosition(11) != null }
     }
 
+    /** 聚焦那张在屏上第几列, 顺带核对它的左缘正好在那一列上. */
+    private fun focusedColumn(target: TvNativeRowView = row): Int = host.onMain {
+        val x = target.focusedChild!!.left - target.paddingLeft
+        val step = target.style.cardWidthPx + target.style.columnSpacingPx
+        assertEquals(0, x % step, "停在列上")
+        x / step
+    }
+
     @Test
-    fun `focus moves across fully visible cards without scrolling`() {
-        pressRight(5)
-        host.waitUntil("焦点到第 5 张") { focusedIndex() == 5 }
+    fun `the focus stops on the middle column and the row glides under it until either end`() {
+        // 12 张、屏上完整放得下 6 张: 正中那一列是第 3 列 (下标 2)
+        val right = mutableListOf(focusedColumn())
+        repeat(11) {
+            pressRight(1)
+            right += focusedColumn()
+        }
+        assertEquals(listOf(0, 1, 2, 2, 2, 2, 2, 2, 2, 3, 4, 5), right)
+        assertEquals(6, host.onMain { row.leftIndex() })
+        val left = mutableListOf(focusedColumn())
+        repeat(11) {
+            host.press(KeyEvent.KEYCODE_DPAD_LEFT)
+            left += focusedColumn()
+        }
+        assertEquals(listOf(5, 4, 3, 2, 2, 2, 2, 2, 2, 2, 1, 0), left)
         assertEquals(0, host.onMain { row.leftIndex() })
     }
 
     @Test
-    fun `reaching the partially visible card shifts the row by one`() {
-        pressRight(6)
-        host.waitUntil("焦点到第 6 张") { focusedIndex() == 6 }
-        host.waitUntil("行首挪到第 1 张") { row.leftIndex() == 1 }
-        // 往回在屏上几张之间走不挪, 走出左边才挪
-        repeat(5) { host.press(KeyEvent.KEYCODE_DPAD_LEFT) }
-        host.waitUntil("焦点回到第 1 张") { focusedIndex() == 1 }
-        assertEquals(1, host.onMain { row.leftIndex() })
-        host.press(KeyEvent.KEYCODE_DPAD_LEFT)
-        host.waitUntil("行首挪回第 0 张") { focusedIndex() == 0 && row.leftIndex() == 0 }
+    fun `a row that fits on the screen never moves`() {
+        host.onMain { row.bind(testCards(4, "短"), { it.toLong() }, leftIndex = 0, columns = 6) }
+        host.waitUntil("换数据后第 0 张拿回焦点") { focusedIndex() == 0 || row.focusCardIfLaidOut(0) }
+        for (i in 1..3) {
+            pressRight(1)
+            assertEquals(i, focusedColumn())
+        }
+    }
+
+    @Test
+    fun `a row dragged by a mouse stays there and the next key centers the focus again`() {
+        pressRight(4)
+        host.waitUntil("焦点到第 4 张") { focusedIndex() == 4 }
+        assertEquals(2, host.onMain { row.leftIndex() })
+        drag(row, dx = -640f, steps = 10, stepMillis = 16, hold = 200)
+        host.waitUntil("拖完停稳") { row.scrollState == RecyclerView.SCROLL_STATE_IDLE && row.leftIndex() > 2 }
+        val dragged = host.onMain { row.leftIndex() }
+        // 又排一次版 (如分页的新数据到了) 也不滚回去
+        host.onMain { row.requestLayout() }
+        host.instrumentation.waitForIdleSync()
+        assertEquals(dragged, host.onMain { row.leftIndex() })
+        pressRight(1)
+        host.waitUntil("焦点到第 5 张") { focusedIndex() == 5 }
+        assertEquals(2, focusedColumn())
+    }
+
+    @Test
+    fun `in tablet mode the row only moves when the focus reaches a card that is not fully visible`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val tablet = tabletRow()
+            fun focused() = tablet.focusedChild?.let { tablet.getChildAdapterPosition(it) } ?: -1
+            host.onMain { tablet.animatedScroll = false }
+            host.waitUntil("第 0 张拿到焦点") { focused() == 0 || tablet.focusCardIfLaidOut(0) }
+            pressRight(5)
+            host.waitUntil("焦点到第 5 张") { focused() == 5 }
+            assertEquals(0, host.onMain { tablet.leftIndex() })
+            pressRight(1)
+            host.waitUntil("行首挪到第 1 张") { focused() == 6 && tablet.leftIndex() == 1 }
+            // 往回在屏上几张之间走不挪, 走出左边才挪
+            repeat(5) { host.press(KeyEvent.KEYCODE_DPAD_LEFT) }
+            host.waitUntil("焦点回到第 1 张") { focused() == 1 }
+            assertEquals(1, host.onMain { tablet.leftIndex() })
+            host.press(KeyEvent.KEYCODE_DPAD_LEFT)
+            host.waitUntil("行首挪回第 0 张") { focused() == 0 && tablet.leftIndex() == 0 }
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
     }
 
     @Test
@@ -128,8 +186,18 @@ class TvNativeRowNavigationTest {
                 it.bind(testCards(12, "新"), { i -> i.toLong() }, leftIndex = 4, columns = 6, focusIndex = 7)
             }
         }
-        host.waitUntil("行首恢复到第 4 张") { restored.childCount > 0 && restored.leftIndex() == 4 }
+        // 停位由选中的那张定: 它停在正中那一列
+        host.waitUntil("第 7 张停在正中那一列") { restored.childCount > 0 && restored.leftIndex() == 5 }
         assertEquals(7, host.onMain { restored.selectedPosition })
+    }
+
+    @Test
+    fun `a recycled row bound without a selected card keeps the saved left index`() {
+        // 探索页的行滚出屏回收、再滚回来: 只带着记下的行首
+        for (left in listOf(0, 1, 4, 6)) {
+            host.onMain { row.bind(testCards(12, "第 $left 轮"), { it.toLong() }, leftIndex = left, columns = 6) }
+            host.waitUntil("行首在第 $left 张") { row.leftIndex() == left && row.getChildAt(0) != null }
+        }
     }
 
     @Test
@@ -158,7 +226,7 @@ class TvNativeRowNavigationTest {
         host.waitUntil("换数据后第 0 张拿回焦点") { focusedIndex() == 0 || row.focusCardIfLaidOut(0) }
         pressRight(5)
         host.waitUntil("焦点到第 5 张") { focusedIndex() == 5 }
-        // 按住: 新按下挪到露一截的第 6 张, 之后照系统连发约 50ms 一发 (比行的上限 40ms 慢, 每一发都挪), 行一路平滑滚着、落后焦点两张多.
+        // 按住: 新按下挪到第 6 张, 之后照系统连发约 50ms 一发 (比行的上限 40ms 慢, 每一发都挪), 行一路平滑滚着、落后焦点两张多.
         // 每一发的目标卡都得已经排好、焦点当场过去; 没排出来就会走 leanback 的平滑选中, 焦点要等它滚到才给
         host.keyDown(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(6, host.onMain { focusedIndex() })
@@ -168,7 +236,7 @@ class TvNativeRowNavigationTest {
             assertEquals(6 + i, host.onMain { focusedIndex() }, "第 $i 发连发")
         }
         host.keyUp(KeyEvent.KEYCODE_DPAD_RIGHT)
-        host.waitUntil("停稳时第 26 张贴在行尾") { row.scrollState == RecyclerView.SCROLL_STATE_IDLE && row.leftIndex() == 21 }
+        host.waitUntil("停稳时第 26 张在正中那一列") { row.scrollState == RecyclerView.SCROLL_STATE_IDLE && row.leftIndex() == 24 }
     }
 
     @Test

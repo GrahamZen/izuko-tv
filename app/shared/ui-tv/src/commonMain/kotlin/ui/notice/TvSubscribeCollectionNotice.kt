@@ -123,13 +123,13 @@ internal object TvSubscribeCollectionNotice : TvNoticeKind {
             side(plan.leaving, plan.leavingRows, Lang.tv_notice_subscribe_collection_unsubscribe_body, Lang.tv_notice_subscribe_collection_more_unsubscribe)
         }
         val model = TvSubscribeNoticeSources.model
-        val subscribingIds = plan.subscribing.map { it.subjectId }
+        val subscribing = plan.subscribing.associate { it.subjectId to it.title }
         val leavingIds = plan.leaving.map { it.subjectId }
         val actions = plan.actions.map { action ->
             when (action) {
                 TvCollectionAskAction.SUBSCRIBE_ALL -> TvNoticeAction(
-                    getStringOffMain(Lang.tv_notice_subscribe_collection_subscribe_all, subscribingIds.size),
-                    TvNoticeDestination.Run { toaster -> tvSubscribeSubscribeAsked(model, subscribingIds, toaster) },
+                    getStringOffMain(Lang.tv_notice_subscribe_collection_subscribe_all, subscribing.size),
+                    TvNoticeDestination.Run { toaster -> tvSubscribeSubscribeAsked(model, subscribing, toaster) },
                     paired = TvNoticePairedAction.RunOnTv,
                 )
 

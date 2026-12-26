@@ -13,14 +13,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -39,6 +37,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTextStyle
 import me.him188.ani.app.ui.foundation.tv.nativeview.tvNativeTypeface
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -60,8 +59,6 @@ internal data class TvSubscribePanelStyle(
     val focusContainer: Int,
     val focusContent: Int,
     val buttonIdle: Int,
-    val track: Int,
-    val progress: Int,
     /** 填了 [warn] 的底上的字 (聚焦的「取消订阅」) */
     val onWarn: Int = 0xFFFFFFFF.toInt(),
     /** 触屏设备: 不画焦点样式, 按住时才亮 (见 [tvSubscribeLit]); 行尾不显示按键提示 */
@@ -99,8 +96,16 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
             if (field == value) return
             field = value
             applyListStyle()
+            cellTexts = CellTexts()
+            columns = columnsOf(rows)
             adapter.notifyDataSetChanged()
         }
+
+    private var rows: List<TvSubscribePanelRow> = emptyList()
+    private var cellTexts = CellTexts()
+
+    /** 各行共用的列宽: 换了番重算, 同一部里更新时只往宽里长 (见 [setContent]) */
+    private var columns = TvPanelColumns()
 
     private val adapter = Adapter()
     // 只有上缘渐隐: 下缘直接出界, 被屏幕底边裁掉 (同 tvOS, 露出的半行就是「下面还有」)
@@ -137,8 +142,6 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         adapter = this@TvSubscribePanelView.adapter
     }
 
-    private var rows: List<TvSubscribePanelRow> = emptyList()
-
     init {
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         applyListStyle()
@@ -149,6 +152,8 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         // 滚上去的行在上缘渐隐, 不留一条硬的裁切线
         list.isVerticalFadingEdgeEnabled = true
         list.setFadingEdgeLength(dp(TV_SUBSCRIBE_PANEL_FADE_DP))
+        // 遥控器操作时到底不拉伸回弹 (安卓 12 起): 回弹还没收完就往上走, 系统先拿滚动的距离去抵消拉伸, 聚焦的行少滚一截, 停在上缘的渐隐里
+        list.overScrollMode = if (style.touch) OVER_SCROLL_IF_CONTENT_SCROLLS else OVER_SCROLL_NEVER
     }
 
     /** 列表第一次有了内容、排好画过了 (见 [setContent]); 之前 hero 的内容先不淡开 */
@@ -176,6 +181,7 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         // 焦点掉出列表, 电视上根视图会重新找默认焦点 (落到卡上、进 Compose 绕一圈), 再被送回来, 中间几帧哪儿都不亮
         val parked = focusedKey != null && (reset || rows.none { it.key == focusedKey }) && parkFocus()
         this.rows = rows
+        columns = columnsOf(rows).let { if (reset) it else columns.widen(it) }
         adapter.notifyDataSetChanged()
         if (reset) list.scrollToPosition(0)
         if (focusedKey == null) return
@@ -337,6 +343,28 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         setColor(color)
     }
 
+    private fun columnsOf(rows: List<TvSubscribePanelRow>): TvPanelColumns =
+        tvPanelColumnsOf(rows, dp(TV_SUBSCRIBE_PANEL_TAG_GAP_DP), hints = !style.touch, cellTexts::cell, cellTexts::tag)
+
+    /** 量一格、靠右那句的字宽; 量过的记着: 下载进度每秒在变, 不把整张列表重量一遍 */
+    private inner class CellTexts {
+        private val body = ruler(style.body)
+        private val strong = ruler(style.body).apply { typeface = tvNativeTypeface(TV_SUBSCRIBE_PANEL_STRONG_WEIGHT) }
+        private val small = ruler(style.small)
+        private val bodyWidths = HashMap<String, Int>()
+        private val strongWidths = HashMap<String, Int>()
+        private val smallWidths = HashMap<String, Int>()
+
+        fun cell(cell: TvPanelCell): Int = if (cell.strong) strongWidths.of(cell.text, strong) else bodyWidths.of(cell.text, body)
+        fun tag(text: String): Int = smallWidths.of(text, small)
+
+        private fun ruler(textStyle: TvNativeTextStyle) = TextView(context).also(textStyle::applyTo)
+
+        // 多留一点: 定宽的格子差不到一个像素也会省略
+        private fun HashMap<String, Int>.of(text: String, ruler: TextView): Int =
+            if (text.isEmpty()) 0 else getOrPut(text) { ceil(Layout.getDesiredWidth(text, ruler.paint)).toInt() + dp(1) }
+    }
+
     private fun toneColor(tone: TvPanelTone, focused: Boolean): Int {
         if (focused) return style.focusContent
         return when (tone) {
@@ -368,11 +396,11 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
         private var row: TvSubscribePanelRow.Line? = null
         private val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         private val cells = ArrayList<TextView>()
-        private val bar = ProgressLine(context)
         private var iconBitmap: Bitmap? = null
         private val tag = TextView(context).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.END
         }
 
         init {
@@ -391,8 +419,7 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
 
         fun bind(row: TvSubscribePanelRow.Line) {
             val shapeChanged = this.row?.let { old ->
-                old.cells.size != row.cells.size || (old.progress == null) != (row.progress == null) ||
-                    (old.icon == null) != (row.icon == null) || old.cells.map { it.fill } != row.cells.map { it.fill }
+                (old.icon == null) != (row.icon == null) || old.cells.map { it.width } != row.cells.map { it.width }
             } ?: true
             this.row = row
             minimumHeight = dp(TV_SUBSCRIBE_PANEL_ROW_HEIGHT_DP)
@@ -402,7 +429,7 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
                 removeAllViews()
                 cells.clear()
                 if (row.icon != null) {
-                    addView(icon, LayoutParams(dp(TV_SUBSCRIBE_PANEL_ICON_DP), dp(TV_SUBSCRIBE_PANEL_ICON_DP)).apply { marginEnd = dp(14) })
+                    addView(icon, LayoutParams(dp(TV_SUBSCRIBE_PANEL_ICON_DP), dp(TV_SUBSCRIBE_PANEL_ICON_DP)).apply { marginEnd = dp(TV_SUBSCRIBE_PANEL_ICON_GAP_DP) })
                 }
                 row.cells.forEach { cell ->
                     val text = TextView(context).apply {
@@ -410,23 +437,22 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
                         ellipsize = TextUtils.TruncateAt.END
                     }
                     cells += text
-                    val params = when {
-                        cell.fill -> LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-                        else -> LayoutParams(cell.widthDp?.let { dp(it) } ?: LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+                    // 集号、行尾那一截的宽在量这一行时照 [columns] 填 (见 sizeColumns)
+                    val params = when (cell.width) {
+                        TvPanelCellWidth.FILL -> LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                        else -> LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
                     }
-                    addView(text, params.apply { marginEnd = dp(12) })
+                    addView(text, params.apply { marginEnd = dp(gapAfter(cell)) })
                 }
-                if (row.progress != null) addView(bar, LayoutParams(dp(TV_SUBSCRIBE_PANEL_BAR_WIDTH_DP), dp(5)))
                 // 有撑满的格就不用再垫一段空白把靠右那句顶过去
-                if (row.cells.none { it.fill }) addView(Space(context), LayoutParams(0, 1, 1f))
-                addView(tag, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
+                if (row.cells.none { it.width == TvPanelCellWidth.FILL }) addView(Space(context), LayoutParams(0, 1, 1f))
+                addView(tag, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = dp(TV_SUBSCRIBE_PANEL_TAG_GAP_DP) })
             }
             row.cells.forEachIndexed { i, cell ->
                 style.body.applyTo(cells[i])
                 if (cell.strong) cells[i].typeface = tvNativeTypeface(TV_SUBSCRIBE_PANEL_STRONG_WEIGHT)
                 cells[i].text = cell.text
             }
-            bar.fraction = row.progress ?: 0f
             val bitmap = row.icon?.let { icons[it] }
             if (bitmap !== iconBitmap) {
                 iconBitmap = bitmap
@@ -434,7 +460,44 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
             }
             style.small.applyTo(tag)
             applyState()
+            // 字没变而列宽变了时也要重排
+            requestLayout()
         }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            row?.let { sizeColumns(it, MeasureSpec.getSize(widthMeasureSpec)) }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        /** 剧集行: 集号、「到了哪一步」、靠右那句照各行共用的列宽 ([columns]) 填, 集标题占剩下的 */
+        private fun sizeColumns(row: TvSubscribePanelRow.Line, width: Int) {
+            val trailIndex = row.cells.indexOfFirst { it.width == TvPanelCellWidth.TRAIL }
+            if (trailIndex < 0) return
+            var shared = width - paddingLeft - paddingRight
+            if (row.icon != null) shared -= dp(TV_SUBSCRIBE_PANEL_ICON_DP) + dp(TV_SUBSCRIBE_PANEL_ICON_GAP_DP)
+            row.cells.forEachIndexed { i, cell ->
+                shared -= dp(gapAfter(cell))
+                if (cell.width == TvPanelCellWidth.LEAD) {
+                    cells[i].layoutParams.width = columns.lead
+                    shared -= columns.lead
+                }
+            }
+            val gap = dp(TV_SUBSCRIBE_PANEL_TAG_GAP_DP)
+            val trail = tvPanelTrailWidth(columns.trail, shared, dp(TV_SUBSCRIBE_PANEL_NAME_MIN_DP))
+            val tagWidth = tvPanelTagWidth(cellTexts.cell(row.cells[trailIndex]), cellTexts.tag(tag.text.toString()), gap, trail)
+            tag.layoutParams.width = tagWidth
+            cells[trailIndex].layoutParams.width = (trail - gap - tagWidth).coerceAtLeast(0)
+        }
+
+        private fun gapAfter(cell: TvPanelCell): Int = when (cell.width) {
+            TvPanelCellWidth.LEAD -> TV_SUBSCRIBE_PANEL_LEAD_GAP_DP
+            TvPanelCellWidth.FILL -> TV_SUBSCRIBE_PANEL_NAME_GAP_DP
+            TvPanelCellWidth.TRAIL -> 0
+            TvPanelCellWidth.WRAP -> TV_SUBSCRIBE_PANEL_CELL_GAP_DP
+        }
+
+        /** 测试用: 各格与靠右那句 */
+        val textsForTest: List<TextView> get() = cells + tag
 
         private fun applyState() {
             val row = row ?: return
@@ -443,45 +506,16 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
             row.cells.forEachIndexed { i, cell -> cells[i].setTextColor(toneColor(cell.tone, focused)) }
             icon.colorFilter = PorterDuffColorFilter(toneColor(row.iconTone, focused), PorterDuff.Mode.SRC_IN)
             val hint = row.focusHint.takeIf { focused && !style.touch }
-            tag.text = hint ?: row.tag?.text.orEmpty()
-            tag.setTextColor(toneColor(row.tag?.tone ?: TvPanelTone.Muted, focused))
-            bar.colors(if (focused) withAlpha(style.focusContent, 0.3f) else style.track, if (focused) style.focusContent else style.progress)
-        }
-    }
-
-    /** 一条细进度: 底色一条, 上面按 [fraction] 铺一截 */
-    private class ProgressLine(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val rect = RectF()
-        private var trackColor = 0
-        private var fillColor = 0
-
-        var fraction: Float = 0f
-            set(value) {
-                if (field == value) return
-                field = value
-                invalidate()
+            val tagText = hint ?: row.tag?.text.orEmpty()
+            if (tag.text.toString() != tagText) {
+                tag.text = tagText
+                // 定宽的格子换了字自己不要求重排
+                requestLayout()
             }
-
-        fun colors(track: Int, fill: Int) {
-            if (trackColor == track && fillColor == fill) return
-            trackColor = track
-            fillColor = fill
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val r = height / 2f
-            rect.set(0f, 0f, width.toFloat(), height.toFloat())
-            paint.color = trackColor
-            canvas.drawRoundRect(rect, r, r, paint)
-            rect.right = width * fraction.coerceIn(0f, 1f)
-            paint.color = fillColor
-            canvas.drawRoundRect(rect, r, r, paint)
+            tag.setTextColor(toneColor(row.tag?.tone ?: TvPanelTone.Muted, focused))
         }
     }
 
-    /** 说明 (还在列时前面转圈) */
     /** 说明 (还在列、还没读出来时前面转圈); 能聚焦的 ([TvSubscribePanelRow.Message.focusable]) 聚焦时同别的行铺实底 */
     private inner class MessageRowView(context: Context) : LinearLayout(context) {
         @SuppressLint("ClickableViewAccessibility")
@@ -545,6 +579,9 @@ internal class TvSubscribePanelView(context: Context, style: TvSubscribePanelSty
     /** 测试用: 列表没在滚 */
     internal fun listScrollIdle(): Boolean = list.scrollState == RecyclerView.SCROLL_STATE_IDLE
 
+    /** 测试用: 第 [index] 行的各格与靠右那句; 没排出来、不是这种行时 null */
+    internal fun lineTextsForTest(index: Int): List<TextView>? = (list.findViewHolderForAdapterPosition(index)?.itemView as? LineRowView)?.textsForTest
+
     /** 测试用: 聚焦的行离上下缘至少多远 (px) */
     internal val focusMarginForTest: Int get() = focusMarginPx()
 
@@ -585,11 +622,18 @@ private const val TV_SUBSCRIBE_PANEL_ROW_RADIUS_DP = 10
 /** 加粗那几格的字重 */
 private const val TV_SUBSCRIBE_PANEL_STRONG_WEIGHT = 600
 
-/** 状态图标的大小 */
+/** 状态图标的大小, 到第一格隔多少 */
 private const val TV_SUBSCRIBE_PANEL_ICON_DP = 22
+private const val TV_SUBSCRIBE_PANEL_ICON_GAP_DP = 14
 
-/** 进度条的宽 */
-private const val TV_SUBSCRIBE_PANEL_BAR_WIDTH_DP = 120
+/** 两格之间隔多少: 集号后面、占剩下宽的那格 (集标题) 后面、别的格后面、靠右那句前面 */
+private const val TV_SUBSCRIBE_PANEL_LEAD_GAP_DP = 20
+private const val TV_SUBSCRIBE_PANEL_NAME_GAP_DP = 24
+private const val TV_SUBSCRIBE_PANEL_CELL_GAP_DP = 12
+private const val TV_SUBSCRIBE_PANEL_TAG_GAP_DP = 20
+
+/** 行尾那一截再宽也给集标题留这么宽 (见 [tvPanelTrailWidth]) */
+private const val TV_SUBSCRIBE_PANEL_NAME_MIN_DP = 240
 
 /** 列表上下缘渐隐的长度 */
 private const val TV_SUBSCRIBE_PANEL_FADE_DP = 32

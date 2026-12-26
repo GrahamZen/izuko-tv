@@ -248,7 +248,7 @@ internal class SubscriptionFactsImpl(
         val input = try {
             withTimeoutOrNull(LOOKUP_TIMEOUT) {
                 val bundle = infoBundles(flowOf(GetSubjectEpisodeInfoBundleFlowUseCase.SubjectIdAndEpisodeId(subjectId, episodeId))).first()
-                EpisodeQueryInput(bundle, episodeFetchRequest(bundle, tmdbMap, episodePreferences))
+                EpisodeQueryInput(bundle, episodeFetchRequest(bundle, tmdbMap, episodePreferences, forAllUsers = true))
             }
         } catch (e: CancellationException) {
             throw e

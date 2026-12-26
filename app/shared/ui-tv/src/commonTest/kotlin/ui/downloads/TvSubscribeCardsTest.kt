@@ -290,6 +290,17 @@ class TvSubscribeCardsTest {
     }
 
     @Test
+    fun `an episode the version went past is not waiting and does not keep a finished work airing`() {
+        fun subscribed(info: SubjectCollectionInfo, missing: Boolean) =
+            testSubscribed(auto.followOnly(), testSubject(1, testEpisode(108, "8", EpisodeStage.WAITING, wanted = false).copy(missingOnRoute = missing)), info)
+        assertEquals(emptyList(), tvSubscribeWaitingSorts(subscribed(airing(1, watched = 7), missing = true), now, UTC9))
+        val eight = weekly(1, LocalDate(2026, 8, 31), 8, watched = 7)
+        fun tab(missing: Boolean) = tvSubscribeCardOf(subscribed(eight, missing), TvSubscribeSubject("t", null, eight), null, now, UTC9)!!.tab
+        assertEquals(TvSubscribeTab.Airing, tab(missing = false))
+        assertEquals(TvSubscribeTab.Finished, tab(missing = true))
+    }
+
+    @Test
     fun `an episode auto download wants but the version has not released yet is waiting and keeps a finale airing`() {
         // 自动下载的作品, 看到第 7 集, 第 8 集播出了而用的那一路上还没有 (要下, 还没建下载)
         fun subscribed(info: SubjectCollectionInfo, stage: EpisodeStage) =
@@ -342,6 +353,27 @@ class TvSubscribeCardsTest {
             TvSubscribeCardLine.Airing("8", resolveEpisodeAirTime(PackedDate(2026, 10, 26), null)),
             cardOf(airing(1, watched = 8), state = watched, autoDownload = false)!!.line,
         )
+    }
+
+    @Test
+    fun `an auto downloaded work with nothing downloaded yet says how far the version has got`() {
+        // 订上时追平到第 8 集、之后的才下: 本机一集都没有, 不写第 1 集等待更新
+        fun released(vararg episodes: Int, byAiring: Boolean = false) = testSubjectOf(
+            episodes.associate { n -> 100 + n to testEpisode(0, sort = "$n", stage = EpisodeStage.AVAILABLE, wanted = false, watchableAtMillis = null).copy(byAiring = byAiring) },
+        )
+        val next = resolveEpisodeAirTime(PackedDate(2026, 10, 26), null)
+        val all = released(1, 2, 3, 4, 5, 6, 7, 8)
+        assertEquals(TvSubscribeCardLine.Airing("8", next), cardOf(airing(1, watched = 8), state = all)!!.line)
+        // 没看、没勾下载的: 用的那一路上有的也算
+        assertEquals(TvSubscribeCardLine.Airing("8", next), cardOf(airing(1, watched = 0), state = all)!!.line)
+        // 封面上的数字照旧只数能看的
+        assertEquals(0, cardOf(airing(1, watched = 0), state = all)!!.newCount)
+        // 看过的集, 还看不出用的那一路上有哪几集
+        val unknown = testSubjectOf((1..8).associate { n -> 100 + n to testEpisode(0, sort = "$n", stage = EpisodeStage.WAITING, wanted = false) })
+        assertEquals(TvSubscribeCardLine.Airing("8", next), cardOf(airing(1, watched = 8), state = unknown)!!.line)
+        // 不下载的、第 1 集刚到播出时刻而资源大概还没出的不算
+        val premiered = weekly(1, LocalDate(2026, 10, 19), 12)
+        assertEquals(TvSubscribeCardLine.Waiting(listOf("1")), cardOf(premiered, state = released(1, byAiring = true), autoDownload = false)!!.line)
     }
 
     @Test

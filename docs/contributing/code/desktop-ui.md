@@ -46,7 +46,7 @@ AniApp(uiBehavior = PcAniUiBehavior) {
 
 - `PcPointerUi` 做成 `object` (见下一节); `LocalTvPointerUi` 是 `staticCompositionLocalOf`, 换实现会让下面整棵树重组。
 - `uiBehavior`: `TvTouchAniUiBehavior` 是 iPad 的 (不自动装更新、保留播放会话、离开播放页缩成应用内小窗)。电脑版另给一份 `copy`, 按电脑版的更新方式与标签式播放定这几项。
-- 窗口宽度小于 600dp 时 `isTouchPhone()` 为真 (触屏且窗口窄), 整套换成手机的排法 (底部标签栏、面板从底下升起); 电脑版不换, 见文末「电脑版与平板不同的行为」。
+- 窗口宽度小于 600dp 时 `isTouchPhone()` 为真 (触屏且窗口窄; 手机上恒为真), 整套换成手机的排法 (底部标签栏、面板从底下升起); 电脑版不换, 见文末「电脑版与平板不同的行为」。
 - `InstallTvTouchPageVariants` 里挂的 iPhone 专用部分 (开屏盖层、系统顶栏、桌面快捷操作) 在电脑版上不画: 开屏盖层只在 `TouchPhoneLaunch.begin()` 调过时出现, 其余只认手机排法。
 
 ## TvPointerUi: 组件上给电脑版的口子

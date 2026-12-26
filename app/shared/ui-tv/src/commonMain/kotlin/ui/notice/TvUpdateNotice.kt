@@ -40,16 +40,20 @@ internal object TvUpdateNotice : TvNoticeKind {
     override fun source(): Flow<List<Notice>> = UpdatePromptState.newVersion.map { version ->
         listOfNotNull(
             version?.let {
-                Notice(kind = id, key = "$id:${it.name}:$launchedAt", atMillis = publishedMillis(it), args = mapOf(ARG_VERSION to it.name))
+                Notice(kind = id, key = keyOf(it.name), atMillis = publishedMillis(it), args = mapOf(ARG_VERSION to it.name))
             },
         )
     }
 
-    override suspend fun title(notice: Notice): String? =
-        notice.args[ARG_VERSION]?.let { getStringOffMain(Lang.settings_update_popup_new_version) + " " + it }
+    override suspend fun title(notice: Notice): String? = notice.args[ARG_VERSION]?.let { titleOf(it) }
+
+    override suspend fun summary(notice: Notice): String? = versionOf(notice)?.let(::summaryOf)
+
+    /** 标题 (系统通知也写它, 见 [TvUpdateSystemNotice]). [version] 是版本名 */
+    suspend fun titleOf(version: String): String = getStringOffMain(Lang.settings_update_popup_new_version) + " " + version
 
     /** 第一项主要改动的名字 */
-    override suspend fun summary(notice: Notice): String? = versionOf(notice)?.majorChanges?.firstOrNull()?.let { parseNoticeText(it).title }
+    fun summaryOf(version: NewVersion): String? = version.majorChanges.firstOrNull()?.let { parseNoticeText(it).title }
 
     /** 说明取不到时 (这一版已经不是此刻检查到的): 只是告知 */
     override fun destination(notice: Notice): TvNoticeDestination? = null
@@ -108,6 +112,15 @@ internal object TvUpdateNotice : TvNoticeKind {
     }
 
     override fun consoleHref(notice: Notice): String = "#settings/maintain"
+
+    /** 版本 [version] 在这次启动里的键 (见 [source]) */
+    fun keyOf(version: String): String = "$id:$version:$launchedAt"
+
+    /** 键 [key] 说的是哪一版 (见 [source]); 不是这一种通知时 null. 手机上从电视给的键里读 */
+    fun versionOf(key: String): String? = key.removePrefix("$id:").takeIf { it != key }?.substringBeforeLast(':')
+
+    /** 两个键说的是不是同一条: 有新版本那一条的键带着电视启动的时刻, 电视上的 Izuko 重启过 (在电视上允许安装、更新没装成) 说的还是同一版 */
+    fun sameNotice(key: String, other: String): Boolean = key == other || versionOf(key)?.let { it == versionOf(other) } == true
 
     /** 这一条说的那一版, 还是此刻检查到的才有 */
     private fun versionOf(notice: Notice): NewVersion? =

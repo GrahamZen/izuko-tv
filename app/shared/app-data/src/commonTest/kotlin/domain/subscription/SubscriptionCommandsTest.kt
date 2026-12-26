@@ -1563,14 +1563,14 @@ class SubscriptionCommandsTest {
         val changes = changesOf(tv)
         files.hold()
         launch { tv.commands.updateDefaults { it.with(true, DownloadMode.AUTO) } }
-        launch { tv.commands.updateSettings { it.copy(lateWait = it.lateWait.with(SourceCategory.BT, null)) } }
+        launch { tv.commands.updateSettings { it.copy(lateWait = it.lateWait.with(SourceCategory.BT, 72)) } }
         launch { tv.commands.setConfirm(SubscribeConfirmKind.DELETE, false) }
         runCurrent()
         files.release()
         runCurrent()
         val settings = tv.reads.settings()
         assertEquals(SubscribeDefaults(finished = DownloadMode.AUTO), settings.defaults)
-        assertEquals(LateWaits(bt = null), settings.lateWait)
+        assertEquals(LateWaits(bt = 72, from = LateWaitFrom.USUAL), settings.lateWait)
         assertEquals(SubscribeConfirms(delete = false), settings.confirms)
         assertEquals(settings, files.device().settings)
         val written = changes.size

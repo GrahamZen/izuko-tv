@@ -13,6 +13,8 @@ package me.him188.ani.app.domain.tvremote
  * 电视与手机之间在局域网里互相找到的约定 (电视那边见 ui-tv 的 TvRemoteDiscovery 与 RemotePairing, 设计见 docs/contributing/code/tv-rediscovery.md):
  * 电视在局域网里广播 [SERVICE_TYPE], TXT 里写设备编号 [KEY_ID]、名字 [KEY_NAME]、此刻的 IP [KEY_IP] 与端口 [KEY_PORT];
  * 控制台另有一个不带 token 的身份查询 [PATH_WHOAMI], 回 `{"app": "izuko", "id": 编号}`。两处都不带 token。
+ * iPhone 与 iPad 没有 Web 控制台, 只开着给别的设备同步用的几个接口 (见 ui-tv 的 SyncOnlyServer): 广播、身份查询与 `api/notice` 里都写着
+ * [KEY_KIND] = [KIND_SYNC], 连上的设备不当它是能播放、能打开控制台的电视。
  *
  * 第一次连接 (配对码, 见 [TvPairingBook]), 三个接口都不带 token:
  * - [PATH_PAIR] (`client`、`device`, 登着 Bangumi 时带 `account_id`、`account_name`; 带 `cancel=1` 是撤回): 电视上整屏显示配对码,
@@ -31,6 +33,8 @@ object TvRemoteDiscoveryProtocol {
     const val KEY_NAME = "name"
     const val KEY_IP = "ip"
     const val KEY_PORT = "port"
+    const val KEY_KIND = "kind"
+    const val KIND_SYNC = "sync"
 
     const val PATH_PAIR = "izuko-pair"
     const val PATH_PAIR_CODE = "izuko-pair-code"

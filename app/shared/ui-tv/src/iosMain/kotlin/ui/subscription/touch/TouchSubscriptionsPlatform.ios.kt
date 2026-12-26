@@ -16,6 +16,8 @@ import platform.UIKit.UIApplicationOpenSettingsURLString
 
 internal actual val touchBasicSubscriptionsAvailable: Boolean get() = true
 
+internal actual val touchBasicSubscriptionsOnly: Boolean get() = true
+
 /** 系统设置里这个应用那一页 (通知在里面一项) */
 internal actual fun openAppNotificationSettings(context: Context) {
     val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
