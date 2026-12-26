@@ -156,8 +156,6 @@ import me.him188.ani.app.ui.lang.tv_settings_value_pair
 import me.him188.ani.app.ui.lang.tv_source_group_drive
 import me.him188.ani.app.ui.lang.tv_source_kind_bt
 import me.him188.ani.app.ui.lang.tv_source_kind_web
-import me.him188.ani.app.ui.settings.tabs.media.CloudDrivePasswordLoginDialog
-import me.him188.ani.app.ui.settings.tabs.media.WebDavServerAddDialog
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.topic.Resolution
 import me.him188.ani.datasources.api.topic.SubtitleLanguage
@@ -218,35 +216,29 @@ internal data class TvDrive(val service: CloudDriveService, val account: CloudDr
 
 /**
  * 数据源: 订阅 (全部刷新、逐个删除)、网盘 (退出登录)、数据源 (逐个启用 / 停用, 长按挪顺序, 一键测试). 新增与编辑要打字, 在手机控制台里.
- *
- * 触屏版 ([TvSettingKeys.touchPage]): 网盘、订阅与数据源列表是嵌进来的原来设置页那一块 (见 TouchSettingsPage), 这里只给它没有的:
- * 订阅更新时恢复顺序、WebDAV (添加与登录); 要打字的这几项点一下在本机填表. 导入数据源配置与 AniBaka 规则在嵌进来的「添加数据源」里 (「导入配置或规则」).
+ * 触屏版的这一类不看清单, 是自己的一页 (MediaSourceManagePage).
  */
 internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     val keys = TvSourceSettingKeys
-    val touchPage = TvSettingKeys.touchPage
     // 数据源
-    header(Lang.settings_tab_media_source, visible = { it[touchPage] != true })
+    header(Lang.settings_tab_media_source)
     action(
         Lang.tv_settings_sources_on_phone, Lang.tv_settings_sources_on_phone_description,
-        keys = listOf(touchPage),
         value = { tvText(Lang.tv_settings_on_phone) },
-        visible = { it[touchPage] != true },
         qr = { consoleQr(it, "#sources") },
     ) { emptyList() }
     action(
         Lang.tv_settings_sources_test_all, Lang.tv_settings_sources_test_all_description,
-        keys = listOf(keys.sources, keys.sourceTests, touchPage),
+        keys = listOf(keys.sources, keys.sourceTests),
         value = { v -> v[keys.sourceTests]?.let(::testSummary) },
-        visible = { it[touchPage] != true },
     ) { v ->
         val sources = v[keys.sources].orEmpty()
         listOf(TvSettingsEdit.Run { env -> env.deps.sourceTests.testAll(sources) })
     }
     // 逐个开关、长按挪顺序
     entries(
-        listOf(keys.sources, keys.sourceTests, touchPage),
-        entries = { if (it[touchPage] == true) emptyList() else it[keys.sources].orEmpty() },
+        listOf(keys.sources, keys.sourceTests),
+        entries = { it[keys.sources].orEmpty() },
         key = { it.instanceId },
         title = { tvText(it.source.info.displayName) },
         value = { v, source ->
@@ -267,13 +259,13 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     header(Lang.settings_media_source_subscription)
     action(
         Lang.settings_media_source_subscription_refresh_all,
-        keys = listOf(keys.subscriptions, keys.subscriptionUpdate, touchPage),
+        keys = listOf(keys.subscriptions, keys.subscriptionUpdate),
         value = { v ->
             val update = v[keys.subscriptionUpdate]
             val progress = update?.progress
             if (update?.running == true && progress != null) tvText(Lang.settings_media_source_subscription_updating, progress.first, progress.second) else null
         },
-        visible = { !it[keys.subscriptions].isNullOrEmpty() && it[touchPage] != true },
+        visible = { !it[keys.subscriptions].isNullOrEmpty() },
     ) { v ->
         if (v[keys.subscriptionUpdate]?.running == true) return@action emptyList()
         listOf(TvSettingsEdit.Run { env -> env.deps.settings.mediaSourceSubscriptionGroupState.updateAll() })
@@ -284,8 +276,8 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
         write = { copy(restoreSubscriptionOrder = it) },
     )
     entries(
-        listOf(keys.subscriptions, touchPage),
-        entries = { if (it[touchPage] == true) emptyList() else it[keys.subscriptions].orEmpty() },
+        listOf(keys.subscriptions),
+        entries = { it[keys.subscriptions].orEmpty() },
         key = { it.subscriptionId },
         title = { tvText(subscriptionLabel(it.url)) },
         value = { _, sub -> subscriptionStatus(sub) },
@@ -304,31 +296,19 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     ) { sub -> listOf(TvSettingsEdit.Run { env -> env.deps.settings.mediaSourceSubscriptionGroupState.delete(sub) }) }
 
     // 网盘: 没登录的那一行, 焦点停上去就要一张登录二维码画在说明栏 (手机上的网盘 App 扫), 离开就作废; 过期了按确定换一张.
-    // WebDAV 服务器 (NAS) 要填地址与账号密码: 电视上添加与没登录时的二维码都打开手机控制台数据源标签的本地页, 触屏版点一下在本机填表
+    // WebDAV 服务器 (NAS) 要填地址与账号密码: 添加与没登录时的二维码都打开手机控制台数据源标签的本地页
     header(Lang.tv_settings_drives)
     action(
         Lang.tv_settings_drive_webdav_add, Lang.tv_settings_drive_webdav_add_description,
-        keys = listOf(touchPage),
-        value = { v -> if (v[touchPage] == true) null else tvText(Lang.tv_settings_on_phone) },
-        // 电视上只能在手机控制台里填: 没有控制台的电视端不列
-        visible = { v -> v[touchPage] == true || hasConsole(v) },
-        qr = { v -> if (v[touchPage] == true) null else consoleQr(v, "#sources/webdav") },
-    ) { v ->
-        if (v[touchPage] != true) {
-            emptyList()
-        } else {
-            listOf(TvSettingsEdit.Run { env -> env.show(TvSettingsOverlay.Dialog { dismiss -> WebDavServerAddDialog(onDismissRequest = dismiss) }) })
-        }
-    }
-    touchWebDavServers()
-    // 触屏版只列 WebDAV 服务器 (账号密码登录; 自己加的在上面那几行管); 其余网盘在嵌进来的那一块里
+        value = { tvText(Lang.tv_settings_on_phone) },
+        // 只能在手机控制台里填: 没有控制台的端不列
+        visible = { hasConsole(it) },
+        qr = { consoleQr(it, "#sources/webdav") },
+    ) { emptyList() }
     entries(
-        listOf(keys.drives, keys.driveQr, touchPage),
-        entries = { v ->
-            // 本地文件夹不用登录, 在控制台里管, 这里不列
-            val drives = v[keys.drives].orEmpty().filterNot { it.service.protocol.isLocalFolder }
-            if (v[touchPage] == true) drives.filter { it.service.protocol.supportsPasswordLogin && !it.service.isManagedWebDav() } else drives
-        },
+        listOf(keys.drives, keys.driveQr),
+        // 本地文件夹不用登录, 在控制台里管, 这里不列
+        entries = { v -> v[keys.drives].orEmpty().filterNot { it.service.protocol.isLocalFolder } },
         key = { it.service.driveId },
         title = { tvText(it.service.protocol.displayName(Locale.current.toLanguageTag())) },
         value = { _, drive ->
@@ -351,7 +331,7 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
         qr = { v, drive ->
             when {
                 drive.account.isLoggedIn -> null
-                drive.service.protocol.supportsPasswordLogin -> if (v[touchPage] == true) null else consoleQr(v, "#sources/local")
+                drive.service.protocol.supportsPasswordLogin -> consoleQr(v, "#sources/local")
                 else -> driveLoginQr(drive, v[keys.driveQr]?.get(drive.service.driveId))
             }
         },
@@ -377,14 +357,8 @@ internal fun TvSettingsItemsBuilder.mediaSourceItems() {
     ) { drive ->
         when {
             drive.account.isLoggedIn -> listOf(TvSettingsEdit.Run { drive.service.logout() })
-            // 账号密码: 电视上在手机控制台里填 (这一行只画码), 触屏版点一下在本机填表
-            drive.service.protocol.supportsPasswordLogin -> listOf(
-                TvSettingsEdit.Run { env ->
-                    if (env.deps.touch != null) {
-                        env.show(TvSettingsOverlay.Dialog { dismiss -> CloudDrivePasswordLoginDialog(drive.service, onDismissRequest = dismiss) })
-                    }
-                },
-            )
+            // 账号密码在手机控制台里填, 这一行只画码
+            drive.service.protocol.supportsPasswordLogin -> emptyList()
             else -> listOf(TvSettingsEdit.Run { env -> env.restartFocusTask() })
         }
     }
@@ -550,29 +524,31 @@ internal fun TvSettingsItemsBuilder.mediaSelectorItems() {
         write = { copy(fastSelectWebLowTierToleranceDuration = it) },
         visible = { it.preferKind == MediaSourceKind.WEB && it.fastSelectWebKind },
     )
-    choiceOf(
-        listOf(keys.resolver, selector),
-        Lang.settings_media_video_link_resolve_timeout, Lang.settings_media_video_link_resolve_timeout_description,
-        options = { VideoResolverSettings.ResourceExtractionTimeoutSecondsOptions },
-        label = { waitLabel(it.seconds) },
-        read = { it[keys.resolver]?.effectiveResourceExtractionTimeoutSeconds },
-        write = { seconds -> listOf(TvSettingsEdit.Update(keys.resolver) { it.copy(resourceExtractionTimeoutSeconds = seconds) }) },
-        visible = { it[selector]?.preferKind == MediaSourceKind.WEB },
-    )
-    choice(
-        selector, Lang.settings_media_web_search_cache_ttl, Lang.settings_media_web_search_cache_ttl_description,
-        options = { listOf(Duration.ZERO, 5.minutes, 15.minutes, 30.minutes, 1.hours, 6.hours, 1.days) },
-        label = { cacheTtlLabel(it) },
-        read = { it.webSearchCacheTtl },
-        write = { copy(webSearchCacheTtl = it) },
-        visible = { it.preferKind == MediaSourceKind.WEB },
-    )
-    toggle(
-        selector, Lang.settings_media_image_captcha_auto_solve, Lang.settings_media_image_captcha_auto_solve_description,
-        visible = { it.preferKind == MediaSourceKind.WEB },
-        read = { it.enableImageCaptchaAutoSolve },
-        write = { copy(enableImageCaptchaAutoSolve = it) },
-    )
+    sharedByUsers {
+        choiceOf(
+            listOf(keys.resolver, selector),
+            Lang.settings_media_video_link_resolve_timeout, Lang.settings_media_video_link_resolve_timeout_description,
+            options = { VideoResolverSettings.ResourceExtractionTimeoutSecondsOptions },
+            label = { waitLabel(it.seconds) },
+            read = { it[keys.resolver]?.effectiveResourceExtractionTimeoutSeconds },
+            write = { seconds -> listOf(TvSettingsEdit.Update(keys.resolver) { it.copy(resourceExtractionTimeoutSeconds = seconds) }) },
+            visible = { it[selector]?.preferKind == MediaSourceKind.WEB },
+        )
+        choice(
+            selector, Lang.settings_media_web_search_cache_ttl, Lang.settings_media_web_search_cache_ttl_description,
+            options = { listOf(Duration.ZERO, 5.minutes, 15.minutes, 30.minutes, 1.hours, 6.hours, 1.days) },
+            label = { cacheTtlLabel(it) },
+            read = { it.webSearchCacheTtl },
+            write = { copy(webSearchCacheTtl = it) },
+            visible = { it.preferKind == MediaSourceKind.WEB },
+        )
+        toggle(
+            selector, Lang.settings_media_image_captcha_auto_solve, Lang.settings_media_image_captcha_auto_solve_description,
+            visible = { it.preferKind == MediaSourceKind.WEB },
+            read = { it.enableImageCaptchaAutoSolve },
+            write = { copy(enableImageCaptchaAutoSolve = it) },
+        )
+    }
     toggle(
         selector, Lang.settings_media_show_disabled, Lang.settings_media_show_disabled_description,
         read = { it.showDisabled },
@@ -598,33 +574,35 @@ internal fun TvSettingsItemsBuilder.mediaSelectorItems() {
         read = { it.autoEnableLastSelected },
         write = { copy(autoEnableLastSelected = it) },
     )
-    // 完整搜索: 始终 / 打开选源面板时 / 只手动; 没选过的按设备定 (系统标成低内存的设备只手动)
-    choice(
-        selector, Lang.settings_media_full_search_mode, Lang.settings_media_full_search_mode_description,
-        options = { FullSearchMode.entries },
-        label = {
-            tvText(
-                when (it) {
-                    FullSearchMode.Always -> Lang.settings_media_full_search_mode_always
-                    FullSearchMode.OnPanel -> Lang.settings_media_full_search_mode_on_panel
-                    FullSearchMode.Manual -> Lang.settings_media_full_search_mode_manual
-                },
-            )
-        },
-        read = { it.effectiveFullSearchMode(GlobalKoin.getOrNull<LowRamDevice>()?.value == true) },
-        write = { copy(fullSearchMode = it) },
-    )
-    // 同时搜索的数据源: 默认不限; 吃不消时应用自动往下调一级并提示 (见 SearchConcurrency)
-    choice(
-        selector, Lang.settings_media_search_concurrency, Lang.settings_media_search_concurrency_description,
-        options = { SearchConcurrency.OPTIONS },
-        label = {
-            if (it <= 0) tvText(Lang.settings_media_search_concurrency_unlimited)
-            else tvText(Lang.settings_media_search_concurrency_at_most, it)
-        },
-        read = { it.searchConcurrency },
-        write = { copy(searchConcurrency = it) },
-    )
+    sharedByUsers {
+        // 完整搜索: 始终 / 打开选源面板时 / 只手动; 没选过的按设备定 (系统标成低内存的设备只手动)
+        choice(
+            selector, Lang.settings_media_full_search_mode, Lang.settings_media_full_search_mode_description,
+            options = { FullSearchMode.entries },
+            label = {
+                tvText(
+                    when (it) {
+                        FullSearchMode.Always -> Lang.settings_media_full_search_mode_always
+                        FullSearchMode.OnPanel -> Lang.settings_media_full_search_mode_on_panel
+                        FullSearchMode.Manual -> Lang.settings_media_full_search_mode_manual
+                    },
+                )
+            },
+            read = { it.effectiveFullSearchMode(GlobalKoin.getOrNull<LowRamDevice>()?.value == true) },
+            write = { copy(fullSearchMode = it) },
+        )
+        // 同时搜索的数据源: 默认不限; 吃不消时应用自动往下调一级并提示 (见 SearchConcurrency)
+        choice(
+            selector, Lang.settings_media_search_concurrency, Lang.settings_media_search_concurrency_description,
+            options = { SearchConcurrency.OPTIONS },
+            label = {
+                if (it <= 0) tvText(Lang.settings_media_search_concurrency_unlimited)
+                else tvText(Lang.settings_media_search_concurrency_at_most, it)
+            },
+            read = { it.searchConcurrency },
+            write = { copy(searchConcurrency = it) },
+        )
+    }
 }
 
 /** 存着的先后 (null = 任意 = 全选) 补全成全部选项: 选中的按存的顺序在前, 没选的跟在后面. 同原来设置页的排序. */

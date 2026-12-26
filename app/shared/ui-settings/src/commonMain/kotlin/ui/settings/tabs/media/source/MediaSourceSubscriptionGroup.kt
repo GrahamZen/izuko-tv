@@ -276,7 +276,7 @@ private fun SettingsScope.MediaSourceSubscriptionItem(
  * 例如 "18 个数据源 · 刚刚更新". 更新失败时显示错误.
  */
 @Composable
-private fun SubscriptionSummary(lastUpdated: MediaSourceSubscription.LastUpdated?, mediaSourceCount: Int) {
+internal fun SubscriptionSummary(lastUpdated: MediaSourceSubscription.LastUpdated?, mediaSourceCount: Int) {
     val failed = lastUpdated != null && (lastUpdated.error != null || lastUpdated.mediaSourceCount == null)
     if (failed) {
         val color = MaterialTheme.colorScheme.error
@@ -346,7 +346,7 @@ internal fun MediaSourceSubscriptionIcon(
 }
 
 @Composable
-private fun AddSubscriptionDialog(
+internal fun AddSubscriptionDialog(
     state: MediaSourceSubscriptionGroupState,
     onDismissRequest: () -> Unit,
 ) {

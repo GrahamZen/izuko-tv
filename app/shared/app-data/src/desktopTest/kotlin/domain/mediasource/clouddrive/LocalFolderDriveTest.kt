@@ -101,6 +101,13 @@ class LocalFolderDriveTest {
     }
 
     @Test
+    fun `what is in a folder is sorted by name`() = runTest {
+        val usb = volume("U 盘").apply { for (name in listOf("b.mkv", "C.mkv", "a.mkv", "D/1.mkv")) write("动画/$name") }
+        val names = LocalFolderClient(FakeRoots(listOf(usb))).list(usb.idOf("动画")).map { it.fileName }
+        assertEquals(listOf("a.mkv", "b.mkv", "C.mkv", "D"), names)
+    }
+
+    @Test
     fun `folders are not listed without the permission or once the drive is gone`() = runTest {
         val usb = volume("U 盘").apply { write("动画/a.mkv") }
         val roots = FakeRoots(listOf(usb), granted = false)

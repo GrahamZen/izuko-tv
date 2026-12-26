@@ -12,9 +12,7 @@ package me.him188.ani.app.ui.settings.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -27,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
@@ -55,10 +52,7 @@ import me.him188.ani.app.ui.settings.LegacySettingsSectionContent
 import me.him188.ani.app.ui.settings.SettingsViewModel
 import me.him188.ani.app.ui.settings.UiScaleSyncEffect
 import me.him188.ani.app.ui.settings.account.ProfileViewModel
-import me.him188.ani.app.ui.settings.tabs.media.Content
-import me.him188.ani.app.ui.settings.tabs.media.MediaSourceSubscriptionSettingsPage
-import me.him188.ani.app.ui.settings.tabs.media.SelectionBar
-import me.him188.ani.app.ui.settings.tabs.media.rememberMediaSourceSettingsSection
+import me.him188.ani.app.ui.settings.tabs.media.manage.MediaSourceManagePage
 import me.him188.ani.app.ui.update.AppUpdateViewModel
 import me.him188.ani.app.ui.update.LocalAppUpdateViewModel
 import org.jetbrains.compose.resources.pluralStringResource
@@ -115,22 +109,9 @@ fun TouchSettingsPage(
     // 界面缩放改了: 离开设置页时把窗口层 (弹窗 / 菜单) 一并对齐 (同原来的设置页)
     UiScaleSyncEffect()
 
-    // 「数据源管理」那一类的右栏嵌原来设置页的那一块 (网盘、订阅、数据源列表); 清单里只剩它没有的几项 (见 TvSettingKeys.touchPage)
-    val mediaSources = rememberMediaSourceSettingsSection(vm)
-    val mediaSourcesEmbedded = remember(mediaSources) {
-        TouchSettingsEmbedded(
-            content = { paneColor ->
-                mediaSources.Content(
-                    backgroundColor = paneColor,
-                    onOpenSubscription = { id ->
-                        state.overlay.value = TvSettingsOverlay.Dialog { dismiss -> MediaSourceSubscriptionSettingsPage(vm, id, onBack = dismiss) }
-                    },
-                )
-            },
-            bottomBar = {
-                mediaSources.SelectionBar(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom), Modifier.align(Alignment.BottomCenter))
-            },
-        )
+    // 「数据源管理」整栏是自己的一页 (列表、订阅、网盘、本地), 清单里的那几行是电视上的样子
+    val mediaSources = remember(vm) {
+        TouchSettingsEmbedded(page = { wide, paneColor, onBack, pageModifier -> MediaSourceManagePage(vm, wide, paneColor, onBack, pageModifier) })
     }
 
     // 设置备份与日志: 右栏换成 (或接上) 原来设置页的那一块 (清单里没有, 没有 Web 控制台的端只能在这里做).
@@ -156,7 +137,7 @@ fun TouchSettingsPage(
         if (content != null) {
             TouchSettingsLayout(
                 content, state, initialTab != null,
-                embedded = { id -> if (id == SettingsTab.MEDIA_SOURCE.name) mediaSourcesEmbedded else legacySections[id] },
+                embedded = { id -> if (id == SettingsTab.MEDIA_SOURCE.name) mediaSources else legacySections[id] },
             )
         } else {
             // 第一次进来、文案还没读齐: 没有返回键的设备上先给一颗返回, 不然只能对着空页等
@@ -224,7 +205,7 @@ internal object TouchSettingsLastPosition {
 
 /**
  * 触屏版设置页给清单的东西 ([TvSettingsDeps.touch]). 有它时 ([TvSettingKeys.touchPage]): 登录只给一行进整页的登录页 ([openBangumiLogin]),
- * 「数据源管理」只列嵌进来的原来设置页那一块没有的项 (见 mediaSourceItems), 不给多用户的设置.
+ * 不给多用户的设置. 「数据源管理」整栏由 MediaSourceManagePage 画, 不看清单.
  */
 class TvSettingsTouch(
     /** 打开整页的登录页: 按线路给授权、账号密码或个人令牌. */

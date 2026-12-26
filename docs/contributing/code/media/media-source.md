@@ -412,12 +412,38 @@ JSONPath 表达式；公共请求头（如 `apikey`）与地址前缀在三个�
 客户端忽略不认识的标签，旧客户端忽略整个 `tags` 字段，所以新增标签不需要提升 `schemaVersion`。
 订阅文件由第三方维护，已发布的标签不能改名。
 
+## 触屏的「数据源管理」
+
+手机、平板与电脑版设置里的「数据源管理」是单独的一页 `MediaSourceManagePage`（`ui-settings` 的 `tabs/media/manage/`），顶上分段换四页，
+分法同 Web 控制台的数据源标签。`TouchSettingsLayout` 把这一类的整个右栏（连顶栏）交给它画（`TouchSettingsEmbedded.page`）。
+电视上的同一类是设置清单里的几行（`mediaSourceItems()`），要打字的在 Web 控制台里填。
+
+| 页 | 内容 | 「+」 |
+|---|---|---|
+| 列表 `SourceListTab` | 全部数据源，先后就是优先级。搜索、筛选、分组，行尾开关当场启用、停用；点一行开操作面板 `SourceActionsPanel`，长按多选 | 添加数据源、导入配置或规则 |
+| 订阅 `SubscriptionsTab` | 每个订阅一行，点进详情 `SubscriptionDetails`；全部更新；「更新时恢复订阅里的顺序」 | 添加订阅 |
+| 网盘 `DrivesTab` | 每个网盘一张卡片：账号与档位、转码播放、登录、退出登录 | 添加数据源 |
+| 本地 `LocalSourcesTab` | 自己加的本地文件夹（安卓才有）与 WebDAV 服务器：媒体文件夹、往下找几层、编辑、删除 | 本地文件夹、WebDAV |
+
+- **顺序**：「调整顺序」（`SourceOrderList`）里订阅来的与自己添加的混在一起排，点完成才存。手指按在把手上时列表不滚（一下拖得快时，列表会抢先当成滚动）；换过顺序以后列表停在原处，拖到最前面的那一行不会被顶出屏幕。进去时搜索、筛选与分组都清掉，排的总是全部。
+  「更新时恢复订阅里的顺序」开着时，更新订阅会把订阅来的排回订阅里的顺序，页面顶上照实说明。
+- **多选**：操作只作用于选中而且此刻列着的（搜索、筛选以后看不见的不算）。订阅来的不能单独删除，删除时跳过并写出个数。
+- **复制为自定义数据源**：订阅来的配置随订阅更新，要改的先复制一份（去掉所属订阅），复制完直接打开编辑页；没有编辑页的几种不给。
+- **导出**：复制到剪贴板，格式是「导入配置或规则」认的那一种。没有配置（`serializedArguments` 为 null）的导不出来，跳过。
+- **写库**：`SourceOperations` 与 `LocalDriveEditor` 用设置的 `SettingsViewModel` 的作用域，各做各的，连着点几个开关不会互相取消，离开页面也做完。
+- **订阅的名字**：作者没写名称的用链接（`MediaSourceSubscription.shortName`）；放在 GitHub 上的只留「作者/仓库/文件」。订阅详情里写全。
+- **搜索框**（`focusOnlyWhenTouched`）：手指点到才拿得到焦点。收起下拉菜单时系统会替页面找焦点，落到输入框就会弹出键盘；别的触屏页面里有常驻的输入框时也用它。
+- **打开指定的一页**：`AniNavigator.navigateMediaSourceManage(tab)`。订阅页「网盘需要登录」「网盘空间不足」的入口打开「网盘」。
+
+代码地图（都在 `manage/` 下）：`ManagedSources.kt` 是列表的一行、筛选与分组（纯函数），`SourceListState.kt` 记着怎么看与正在做什么（多选、调整顺序），
+`SourceTestRunner.kt` 一次测多个数据源的连接，`SourceManageUi.kt` 是几页共用的分段、行与卡片。
+
 ## 扩展数据源支持
 
 有以下多种方法扩展数据源支持：
 
-- （最简单）编写通用的数据源的配置。可以在 APP 内“设置-数据源管理”中添加 `Selector`、`JSON API` 和 `RSS`
-  类型数据源。只需编写一些 CSS Selector 或 JSONPath 配置即可使用。
+- （最简单）编写通用的数据源的配置。`Selector`、`JSON API`、`RSS` 等类型的配置写好以后，在“设置-数据源管理”的“+”里选“导入配置或规则”，
+  或作为订阅添加。只需编写一些 CSS Selector 或 JSONPath 配置即可使用。
 - 实现新的 `MediaSelector`。参考 `IkarosMediaSource`（位于 `datasource/ikaros`）。通常需要为 Izuko TV
   仓库提交代码，增加一个新的模块。
 

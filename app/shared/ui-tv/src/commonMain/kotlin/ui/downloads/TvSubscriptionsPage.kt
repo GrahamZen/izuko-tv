@@ -54,6 +54,8 @@ import me.him188.ani.app.ui.lang.tv_subscribe_tab_upcoming
 import me.him188.ani.app.ui.main.LocalTvAdjustWindows
 import me.him188.ani.app.ui.main.TvSubscribeTabOrderWindow
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
+import me.him188.ani.app.ui.settings.tabs.media.manage.MediaSourceManageTab
+import me.him188.ani.app.ui.settings.tabs.media.manage.navigateMediaSourceManage
 import me.him188.ani.app.ui.subject.collection.TvTabWallListItems
 import me.him188.ani.app.ui.subject.collection.TvTabWallPage
 import me.him188.ani.utils.platform.currentTimeMillis
@@ -198,8 +200,9 @@ internal fun tvSubscribeFixPause(navigator: AniNavigator, pause: DevicePause) {
     when (pause) {
         DevicePause.STORAGE_MISSING, DevicePause.STORAGE_UNUSABLE -> navigator.navigateSettings(SettingsTab.STORAGE)
         DevicePause.LOW_SPACE -> navigator.navigateCaches()
+        DevicePause.UNREACHABLE -> navigator.navigateSettings(SettingsTab.MEDIA_SOURCE)
         // 网盘的登录与空间在数据源那一页里
-        DevicePause.UNREACHABLE, DevicePause.DRIVE_LOGIN, DevicePause.DRIVE_SPACE -> navigator.navigateSettings(SettingsTab.MEDIA_SOURCE)
+        DevicePause.DRIVE_LOGIN, DevicePause.DRIVE_SPACE -> navigator.navigateMediaSourceManage(MediaSourceManageTab.DRIVES)
         DevicePause.BT_SERVICE -> Unit
     }
 }
