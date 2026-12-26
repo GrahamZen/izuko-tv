@@ -13,6 +13,8 @@ import me.him188.ani.app.data.models.preference.LowRamDevice
 import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.data.models.preference.UISettings
 import me.him188.ani.app.navigation.SettingsTab
+import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isDesktop
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -90,5 +92,12 @@ class TvSettingsTouchPageTest {
         assertFalse(listed(TvSettingKeys.interfaceMode to true))
         // 没有模式可选的端 (iOS): 系统栏不归它管
         assertFalse(listed())
+    }
+
+    @Test
+    fun `recognizing copied links is listed on touch devices only`() {
+        val title = "settings_recognize_copied_links"
+        assertFalse(title in titles(values(touchPage = false)))
+        assertEquals(!currentPlatform().isDesktop(), title in titles(values(touchPage = true)), "电脑上不读剪贴板")
     }
 }

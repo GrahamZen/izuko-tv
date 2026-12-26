@@ -47,6 +47,8 @@ struct ComposeView: UIViewControllerRepresentable {
 		// 提示画成系统样子的顶部胶囊 (iPhone 与 iPad, 见 PhoneToastHost)
 		let phoneToast = PhoneToastHost()
 		PlatformToastKt.platformToast = phoneToast
+		// 剪贴板里别的 App 复制的 Bangumi 链接 (见 ExternalLinks.swift)
+		CopiedLinkSourceKt.iosCopiedLinkSource = CopiedLinkReader()
 		// 「全部订阅」那一页由 Swift 画 (见 SubscriptionListPage.swift)
 		if #available(iOS 15.0, *) { PlatformSubscriptionListKt.platformSubscriptionList = SubscriptionListBridge() }
 
@@ -434,6 +436,7 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 		self.composeView = composeView
 		// 长按海报卡出系统的菜单: 整个 Compose 视图挂一个, 按位置问外壳是哪张卡 (见 PhoneCardMenuPresenter)
 		cardMenu.attach(to: composeView)
+		cardMenu.attachDrop(linkDrop)
 		overlay.frame = container.view.bounds
 		overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		overlay.backgroundColor = .clear
@@ -462,6 +465,8 @@ final class NativePhoneTabBar: NSObject, PlatformPhoneTabBar, UITabBarController
 	}
 
 	private let cardDrop = PhoneCardDropTarget()
+	/// 别的 App 拖到页面上的 Bangumi 链接
+	private let linkDrop = ExternalLinkDropTarget()
 
 	/// 只有显示着时, 当前标签那一页的拖动手势挂到 Compose 页面上; 别的都挂回自己身上 (详情、播放页里拖动不该动它)。
 	private func attachPan() {
@@ -1363,7 +1368,7 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 	private weak var hostView: UIView?
 	/// 自己挂的拖放 (摘 Compose 自带的那些时跳过它)
 	private weak var ownDrag: UIDragInteraction?
-	/// 自己挂的接住拖放 (iPad 侧边栏, 见 [attachDrop]), 同样跳过
+	/// 自己挂的接住拖放 (见 [attachDrop]), 同样跳过
 	private weak var ownDrop: UIDropInteraction?
 
 	/// 只看手指的那颗与系统的菜单、拖放、Compose 的触摸都同时成立
@@ -1408,7 +1413,8 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 		}
 	}
 
-	/// 在挂菜单的那个视图上再挂一个接住拖放的 ([delegate] 由调用方留着, 系统只弱引用它): iPad 的侧边栏是 Compose 画的, 拖放只能挂在整个 Compose 视图上
+	/// 在挂菜单的那个视图上再挂一个接住拖放的 ([delegate] 由调用方留着, 系统只弱引用它), 只挂一个: iPad 的侧边栏是 Compose 画的, 拖放只能挂在整个 Compose 视图上;
+	/// 别的 App 拖来的链接在页面哪儿松手都行 (见 ExternalLinkDrop)
 	func attachDrop(_ delegate: UIDropInteractionDelegate) {
 		guard let view = hostView else { return }
 		let drop = UIDropInteraction(delegate: delegate)
@@ -2128,7 +2134,7 @@ final class PhoneCardDropTarget: NSObject, UIDropInteractionDelegate {
 
 /// 海报卡拖到 Compose 画的落点上松手 = 在后台播这一部 (同 iOS 26 起 iPhone 拖到系统画的常驻条上, 见 PhoneCardDropTarget)。落点有 iPad 的侧边栏与
 /// Compose 画的常驻条 (iPad 窄窗口里的手机布局、iOS 26 以前的 iPhone), 都是 Compose 画的, 这个挂在整个 Compose 视图上 (见 PhoneCardMenuPresenter.attachDrop),
-/// 只认应用里拖起来的海报卡 (PhoneCardDrag)。哪儿是落点、悬在上面画什么、松手后卡片缩到哪都由外壳定 (Kotlin 的 CardDropTargets):
+/// 认应用里拖起来的海报卡 (PhoneCardDrag); 别的 App 拖来的链接在哪儿松手都接 (ExternalLinkDrop)。卡片的落点在哪、悬在上面画什么、松手后卡片缩到哪都由外壳定 (Kotlin 的 CardDropTargets):
 /// 每挪一下按位置问 (PhoneCardMenuSource.dropPointAt), 在落点上才接、报给外壳 (onDropHover); 松手后卡片缩到问来的那一点,
 /// 交给外壳在后台播 (dropOnAccessory; 没有能播的集时外壳提示一句)。
 final class ComposeCardDropTarget: NSObject, UIDropInteractionDelegate {
@@ -2139,10 +2145,11 @@ final class ComposeCardDropTarget: NSObject, UIDropInteractionDelegate {
 	private var dropPoint: CGPoint?
 
 	func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
-		PhoneCardDrag.of(session) != nil
+		PhoneCardDrag.of(session) != nil || ExternalLinkDrop.accepts(session)
 	}
 
 	func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+		if ExternalLinkDrop.accepts(session) { return UIDropProposal(operation: .copy) }
 		guard let card = PhoneCardDrag.of(session), let source = source(), let view = interaction.view else { return UIDropProposal(operation: .cancel) }
 		let location = session.location(in: view)
 		guard let point = source.dropPointAt(x: Double(location.x), y: Double(location.y)) else {
@@ -2180,6 +2187,7 @@ final class ComposeCardDropTarget: NSObject, UIDropInteractionDelegate {
 
 	func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
 		endHover()
+		if ExternalLinkDrop.accepts(session) { return ExternalLinkDrop.open(session) }
 		guard let card = PhoneCardDrag.of(session), let source = source() else { return }
 		source.dropOnAccessory(key: card.key, callback: PhoneCardDropReceiver { started in
 			if started { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }

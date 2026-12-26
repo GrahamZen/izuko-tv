@@ -102,7 +102,8 @@ fun ActionToastHost(state: ActionToastState) {
     val clickable = state.onClick != null
     Toast({ state.showing }, onClick = if (clickable) state::click else null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(state.text)
+            // 字长到折行时箭头照样留着
+            Text(state.text, Modifier.weight(1f, fill = false))
             if (clickable) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp))
         }
     }

@@ -388,7 +388,6 @@
     <string name="tv_remote_control_dont_show_on_launch">启动时不再显示</string>
     <string name="tv_remote_control_panel_hint">长按遥控器的播放键，随时能在右上角看到这个二维码</string>
     <string name="tv_remote_pair_title">「%1$s」请求连接</string>
-    <string name="tv_remote_pair_code_hint">在手机上输入此配对码，配对码每分钟更换一次</string>
     <string name="tv_remote_pair_code_hint_device">在对方设备上输入此配对码，配对码每分钟更换一次</string>
     <string name="tv_remote_pair_same_account">与这台设备登录的是同一个 Bangumi 账号</string>
     <string name="tv_remote_pair_other_account">对方登录的 Bangumi 账号：%1$s</string>
@@ -2365,8 +2364,8 @@
     <string name="settings_subscribe_late_wait_from_usual_description">根据当前版本最近 4 集的更新延迟估算，适合平时更新较晚的字幕组。暂无记录时，从播出时间开始计时。</string>
     <string name="settings_subscribe_late_wait_from_aired">播出时间</string>
     <string name="settings_subscribe_late_wait_from_aired_description">从本集在电视上播出时开始计时。如果字幕组平时更新较晚，可能每集都会收到通知。</string>
-    <string name="settings_subscribe_late_wait_after_usual">平时更新时间后</string>
-    <string name="settings_subscribe_late_wait_after_aired">播出后</string>
+    <string name="settings_subscribe_late_wait_after_usual">从平时更新时间起</string>
+    <string name="settings_subscribe_late_wait_after_aired">从播出时间起</string>
     <string name="settings_subscribe_late_wait_summary_usual">平时更新时间后 %1$s</string>
     <string name="settings_subscribe_late_wait_summary_aired">播出后 %1$s</string>
     <plurals name="settings_subscribe_late_wait_hours">
@@ -3175,7 +3174,7 @@
     <string name="date_in_minutes">%1$d 分钟后</string>
     <string name="date_in_hours">%1$d 小时后</string>
     <string name="date_in_days">%1$d 天后</string>
-    <string name="date_and_result">%1$s%2$s</string>
+    <string name="date_and_result">%1$s · %2$s</string>
     <string name="list_separator">、</string>
     <string name="clause_separator">；</string>
     <string name="text_with_detail">%1$s：%2$s</string>
@@ -3194,5 +3193,15 @@
     <string name="touch_shortcut_speed_reset">恢复原速</string>
     <string name="touch_shortcut_speed_set">1、2、3 倍速</string>
     <string name="touch_shortcut_back">退出全屏或返回</string>
-    <string name="touch_shortcut_help">显示这份列表</string>
+    <string name="touch_shortcut_help">显示快捷键列表</string>
+    <string name="touch_link_opening_episode">正在打开这一集…</string>
+    <string name="touch_link_episode_not_found">在 Bangumi 上找不到这一集</string>
+    <string name="touch_link_unsupported">只能打开 Bangumi 的作品、角色、人物和单集链接</string>
+    <string name="touch_clipboard_open_named">打开《%1$s》</string>
+    <string name="touch_clipboard_open_person">打开「%1$s」</string>
+    <string name="touch_clipboard_open_episode">打开《%1$s》的这一集</string>
+    <string name="touch_clipboard_open_link">打开复制的 Bangumi 链接</string>
+    <string name="settings_recognize_copied_links">识别复制的 Bangumi 链接</string>
+    <string name="settings_recognize_copied_links_description">回到 Izuko 时，提示打开从其他应用复制的 Bangumi 链接。</string>
+    <string name="settings_recognize_copied_links_description_ios">回到 Izuko 时，提示打开从其他应用复制的 Bangumi 链接。即使复制的是其他链接，系统也可能询问是否允许粘贴。</string>
 </resources>

@@ -76,6 +76,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- 手机、平板的系统分享菜单里列出 Izuko: 分享来的 Bangumi 链接打开对应的页面 (见 SharedLinkIntents). 电视没有分享菜单 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- 系统屏保: 轮播在看/热门动画的 TMDB 剧照, 确定键跳详情页.

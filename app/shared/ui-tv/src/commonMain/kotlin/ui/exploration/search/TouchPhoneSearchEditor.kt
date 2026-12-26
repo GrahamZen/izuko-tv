@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.exploration.search
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import me.him188.ani.app.ui.main.openPastedLink
 
 /**
  * 手机搜索框里打字的那一块。选中的字两头带拖柄: 代码选中的 (再点一下底栏的「搜索」, 见 [TouchPhoneSearchReselectEffect]) 也带, 同手指选的
@@ -83,6 +85,8 @@ internal fun TouchPhoneSearchEditor(
             state = state,
             modifier = modifier,
             readOnly = !editing,
+            // 粘贴进来的是 Bangumi 链接: 打开它, 框里留着原来的词
+            inputTransformation = OpenPastedLink,
             textStyle = textStyle,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onKeyboardAction = { onSubmit(state.text.toString()) },
@@ -106,6 +110,10 @@ internal fun TouchPhoneSearchEditor(
             },
         )
     }
+}
+
+private val OpenPastedLink = InputTransformation {
+    if (openPastedLink(originalText.toString(), asCharSequence().toString())) revertAllChanges()
 }
 
 /**

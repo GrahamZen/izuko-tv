@@ -32,6 +32,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.framework.AniComposeUiTest
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
+import me.him188.ani.app.ui.main.TouchPhoneDeepLink
+import me.him188.ani.app.ui.main.TouchPhoneDeepLinks
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -76,6 +78,19 @@ class TouchPhoneSearchEditorTest {
         assertEquals("abcde", query.text)
         onNodeWithTag(EDITOR).performImeAction()
         assertEquals(listOf("abcde"), submitted)
+    }
+
+    @Test
+    fun `a pasted link is opened and the words stay`() = runAniComposeUiTest {
+        setEditor()
+        focus(editor)
+        runOnIdle { query = query.selectAll() }
+        waitForIdle()
+        onNodeWithTag(EDITOR).performTextInput("https://bgm.tv/subject/12")
+        waitForIdle()
+        assertEquals("abc", query.text)
+        assertEquals(TouchPhoneDeepLink.Subject(12), TouchPhoneDeepLinks.pending.value)
+        TouchPhoneDeepLinks.pending.value = null
     }
 
     @Test
