@@ -96,15 +96,6 @@ class TvWallInputTest {
     ) = tvWallTouchTap(isPlaceholder, heroEnabled, heroActive, isFocused, aboveFocusedRow)
 
     @Test
-    fun `a tap goes to the card while scrolling slowly and only stops a fast scroll`() {
-        assertTrue(tvWallTapPassesScroll(0f))
-        assertTrue(tvWallTapPassesScroll(TV_WALL_TAP_THROUGH_MAX_SPEED_DP - 1f))
-        assertTrue(tvWallTapPassesScroll(-(TV_WALL_TAP_THROUGH_MAX_SPEED_DP - 1f)))
-        assertFalse(tvWallTapPassesScroll(TV_WALL_TAP_THROUGH_MAX_SPEED_DP))
-        assertFalse(tvWallTapPassesScroll(-2000f))
-    }
-
-    @Test
     fun `swipe is claimed only when horizontal movement passes the slop first`() {
         assertEquals(TvWallSwipeClaim.Undecided, tvWallSwipeClaim(dx = 5f, dy = 2f, slop = 8f))
         assertEquals(TvWallSwipeClaim.Claim, tvWallSwipeClaim(dx = -12f, dy = 4f, slop = 8f))

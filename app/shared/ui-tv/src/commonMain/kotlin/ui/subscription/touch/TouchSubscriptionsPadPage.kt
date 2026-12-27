@@ -78,6 +78,7 @@ import me.him188.ani.app.ui.foundation.trackPlacement
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCoverCardPreview
@@ -287,6 +288,7 @@ private fun PadSubjects(
     LazyColumn(
         modifier.fillMaxHeight().clip(RoundedCornerShape(topStart = PAD_CORNER)).background(background),
         contentPadding = PaddingValues(bottom = contentBottom),
+        flingBehavior = tvTouchFlingBehavior(),
     ) {
         item(key = "all") {
             PadSubjectRow(
@@ -412,6 +414,7 @@ private fun PadFeed(
                 state = listState,
                 contentPadding = PaddingValues(bottom = contentBottom),
                 overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
+                flingBehavior = tvTouchFlingBehavior(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (notificationsOff) item(key = "off") { NotificationsOffBanner(Modifier.padding(start = 8.dp)) }

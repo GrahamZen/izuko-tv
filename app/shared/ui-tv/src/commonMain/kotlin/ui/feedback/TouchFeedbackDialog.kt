@@ -72,6 +72,7 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.tv.AniOutlinedTextField
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
@@ -396,6 +397,7 @@ private fun ColumnScope.FeedbackConversation(
         Modifier.weight(1f, fill = false).aniVerticalScrollFade(state),
         state = state,
         verticalArrangement = Arrangement.spacedBy(10.dp),
+        flingBehavior = tvTouchFlingBehavior(),
     ) {
         items(messages.size) { i -> FeedbackBubble(messages[i], record.apks) }
         if (record.apks.isNotEmpty()) item { TestBuilds(record, onNote) }

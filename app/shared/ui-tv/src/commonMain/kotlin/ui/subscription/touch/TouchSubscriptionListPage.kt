@@ -71,6 +71,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarLeading
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
@@ -188,6 +189,7 @@ fun TouchSubscriptionListPage(navigator: AniNavigator, modifier: Modifier = Modi
                             // 从顶上一行下面排起 (标题一直写在那一行中间)
                             contentPadding = PaddingValues(start = side, top = headerInset, end = side, bottom = bottom + 24.dp),
                             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
+                            flingBehavior = tvTouchFlingBehavior(),
                         ) {
                             listContent(
                                 current, notificationsOff, background, selection,

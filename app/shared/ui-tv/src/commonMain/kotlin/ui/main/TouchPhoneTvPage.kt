@@ -100,6 +100,7 @@ import androidx.compose.material.icons.rounded.Language
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_phone_web_console_summary
 import me.him188.ani.app.ui.lang.touch_tv_launch_qr
@@ -174,7 +175,7 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
                 val bottom = LocalAniPanelBottomPadding.current
                 AniPanelInnerBackHandler(enabled = pages.isNotEmpty(), onBack = back)
                 TouchPanelPages(pages, depthOf = { it.size }) { shown -> when (val page = shown.lastOrNull()) {
-                    null -> Column(Modifier.fillMaxHeight().verticalScroll(rootScroll).padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    null -> Column(Modifier.fillMaxHeight().verticalScroll(rootScroll, flingBehavior = tvTouchFlingBehavior()).padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         TouchPhoneTvPanelContent(
                             onConsole = { openConsole(null) },
                             onNotice = openNotice,
@@ -201,7 +202,7 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
                         onDone = { if (pages.lastOrNull() == TvPanelPage.SyncConflicts) back() },
                     )
 
-                    TvPanelPage.Notices -> Column(Modifier.fillMaxHeight().verticalScroll(listScroll).padding(bottom = bottom)) {
+                    TvPanelPage.Notices -> Column(Modifier.fillMaxHeight().verticalScroll(listScroll, flingBehavior = tvTouchFlingBehavior()).padding(bottom = bottom)) {
                         TouchTvNoticeList(onOpen = openNotice)
                     }
 

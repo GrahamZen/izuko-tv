@@ -88,6 +88,7 @@ import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
 import me.him188.ani.app.ui.foundation.effects.DialogSystemBarsAppearance
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCoverCardPreview
@@ -164,6 +165,7 @@ internal fun TouchFeedSubjectRow(
         modifier.fillMaxWidth(),
         state = state,
         contentPadding = PaddingValues(horizontal = 6.dp),
+        flingBehavior = tvTouchFlingBehavior(),
     ) {
         items(subjects, key = { it.subjectId }) { subject ->
             SubjectAvatar(
@@ -350,6 +352,7 @@ private fun PanelBody(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            flingBehavior = tvTouchFlingBehavior(),
         ) {
             if (items.isEmpty()) {
                 item(key = "done") {

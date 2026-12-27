@@ -84,6 +84,7 @@ import me.him188.ani.app.ui.foundation.theme.appChromeFrostedGlass
 import me.him188.ani.app.ui.foundation.theme.appChromeHazeSource
 import me.him188.ani.app.ui.foundation.theme.isAppChromeFrostedGlassActive
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.person_details_basic_info
@@ -304,7 +305,7 @@ internal fun PeopleDetailsScaffold(
                             start = padding.calculateStartPadding(layoutDirection),
                             end = padding.calculateEndPadding(layoutDirection),
                         )
-                        .verticalScroll(scrollState)
+                        .verticalScroll(scrollState, flingBehavior = tvTouchFlingBehavior())
                         .padding(top = padding.calculateTopPadding())
                         .padding(horizontal = layoutParams.contentHorizontalPadding)
                         // 底部让开的 (手势条、手机的底栏) 也放在滚动内容内: 内容能滚到底栏下面透着, 最后一行滚得上来
@@ -322,7 +323,7 @@ internal fun PeopleDetailsScaffold(
                         // 毛玻璃粘性顶栏的模糊来源 (多栏内容不延伸到顶栏下方, 采样到页面背景).
                         .appChromeHazeSource(backgroundColor = backgroundColor)
                         .padding(padding)
-                        .verticalScroll(scrollState)
+                        .verticalScroll(scrollState, flingBehavior = tvTouchFlingBehavior())
                         .padding(
                             start = layoutParams.contentHorizontalPadding,
                             end = layoutParams.contentHorizontalPadding,

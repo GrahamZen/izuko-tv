@@ -14,6 +14,7 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -165,6 +166,27 @@ class TvTouchScrollPhysicsTest {
             assertTrue(x >= last && x <= 1000.01f, "$ms ms 时在 $x")
             last = x
         }
+    }
+
+    @Test
+    fun `a tap goes through a slow scroll and only stops a fast one`() {
+        val limit = TvTouchScrollPhysics.TAP_THROUGH_MAX_SPEED_DP
+        assertTrue(TvTouchScrollPhysics.tapPassesScroll(0f))
+        assertTrue(TvTouchScrollPhysics.tapPassesScroll(limit - 1f))
+        assertTrue(TvTouchScrollPhysics.tapPassesScroll(-(limit - 1f)))
+        assertFalse(TvTouchScrollPhysics.tapPassesScroll(limit))
+        assertFalse(TvTouchScrollPhysics.tapPassesScroll(-2000f))
+    }
+
+    @Test
+    fun `a tap goes through a bounce only when it is close to rest and slow`() {
+        val near = TvTouchScrollPhysics.TAP_THROUGH_MAX_BOUNCE_DP - 1f
+        assertTrue(TvTouchScrollPhysics.tapPassesBounce(near, -60f))
+        assertTrue(TvTouchScrollPhysics.tapPassesBounce(-near, 60f))
+        // 冲到最远那一刻速度为 0, 离得还远
+        assertFalse(TvTouchScrollPhysics.tapPassesBounce(60f, 0f))
+        // 刚冲出去: 离得近, 但快
+        assertFalse(TvTouchScrollPhysics.tapPassesBounce(near, 2000f))
     }
 
     private companion object {

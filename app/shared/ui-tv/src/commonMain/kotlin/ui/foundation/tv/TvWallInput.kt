@@ -123,15 +123,6 @@ fun tvWallTouchTap(
     else -> TvWallTouchTap.Confirm
 }
 
-/**
- * 按触屏的规矩走时列表 / 行还在滑 (手指甩出去的惯性) 时按下去: 滑得比这个慢 (dp/秒) 就照常算点卡片 —— 减速的尾巴看着已经停了, 点了没反应像是坏了;
- * 快的时候这一下只把它停住、不算点 (手指底下是哪张看不准, 同系统列表的「按住接住」). 见 [tvWallTapPassesScroll].
- */
-const val TV_WALL_TAP_THROUGH_MAX_SPEED_DP = 300f
-
-/** 滑动速度为 [speedDpPerSecond] (dp/秒, 不分方向) 时按下去算不算点卡片 (见 [TV_WALL_TAP_THROUGH_MAX_SPEED_DP]). */
-fun tvWallTapPassesScroll(speedDpPerSecond: Float): Boolean = abs(speedDpPerSecond) < TV_WALL_TAP_THROUGH_MAX_SPEED_DP
-
 /** 手指横滑的接管判定, 见 [tvWallSwipeClaim]. */
 enum class TvWallSwipeClaim {
     /** 还没越过 slop, 接着看. */

@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 import me.him188.ani.app.data.models.preference.TvBackdropBlurLevel
 import me.him188.ani.app.data.models.preference.TvPosterConfirmAction
 import me.him188.ani.app.ui.foundation.focus.TvScrollSpring
@@ -103,6 +104,7 @@ import me.him188.ani.app.ui.foundation.tv.TvTouchDetentOverscroll
 import me.him188.ani.app.ui.foundation.tv.rememberTvTouchDetentOverscroll
 import me.him188.ani.app.ui.foundation.tv.wall.MenuHolder
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_BUTTONS_BOTTOM
+import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_CROSSFADE_HALFWAY
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_TEXT_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_WALL_SUMMARY_LINES
 import me.him188.ani.app.ui.foundation.tv.wall.TvPadHeroLayer
@@ -366,6 +368,10 @@ internal fun TvExplorationComposeWall(
     val phoneCarousel = rememberPhoneCarouselGeometry(pageWidthPx.toFloat())
     val phoneScrolled = { surface.scrolledPx * (1f - mode.value) }
     val phoneDrag = remember { PhoneCarouselDrag() }
+    // 正显示轮播时, 首行卡片以上都算在轮播上
+    val onCarousel = { p: Offset ->
+        !showsCard && !carouselGone && surface.carouselAlpha() >= 0.5f && p.y < surface.firstRowTopPx() + carouselPull()
+    }
     // 平板版轮播区此刻的位置 (长按出系统菜单时问它在窗口里的框, 见 TvPadCarouselMenuEntry)
     val padCarouselBox = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Box(
@@ -378,6 +384,18 @@ internal fun TvExplorationComposeWall(
             .onFocusChanged { surface.hasAnyFocus = it.hasFocus }
             // 触屏设备: 手指按下 / 按方向键分别切到触屏 / 电视的规矩 (见 TvExploreComposeSurface.touchMode); 先于下面的按键处理
             .tvWallInputMode(touchInput) { surface.lastInputTouch = it }
+            // 触屏: 手指按着轮播时停住它
+            .tvCarouselTouchHold(
+                touchInput,
+                state.carouselHold,
+                halfway = when {
+                    !phone -> TV_PAD_HERO_CROSSFADE_HALFWAY
+                    visualEffects.transitions -> PHONE_CAROUSEL_SLIDE_HALFWAY
+                    // 关掉过渡动画时整排当场换过去
+                    else -> Duration.ZERO
+                },
+                area = onCarousel,
+            )
             .onPreviewKeyEvent { event -> event.type == KeyEventType.KeyDown && surface.handleKey(event.key) }
             // 触屏: 点卡片以外的地方
             .tvWallBlankTap(touchInput) { p ->
@@ -397,7 +415,7 @@ internal fun TvExplorationComposeWall(
             // 触屏: 正显示轮播时, 首行卡片以上左右滑一下翻一部 (同遥控器在 hero 按钮上按左右); 横向先过就整个手势归它, 列表不跟着上下滚
             .tvWallHorizontalSwipe(
                 enabled = touchInput,
-                area = { p -> !showsCard && !carouselGone && surface.carouselAlpha() >= 0.5f && p.y < surface.firstRowTopPx() + carouselPull() },
+                area = onCarousel,
                 onSwipe = { delta -> currentListener.onSwitchCarousel(delta) },
                 // 手机上整排卡片跟着手指走; 按下开拖时重置自动轮播的计时 (翻 0 部), 拖着时不会自动换一部
                 onDrag = if (phone) {
@@ -521,6 +539,7 @@ internal fun TvExplorationComposeWall(
                 // 同电视: 往下翻时图比文字与列表多上移一截 (见 carouselShift), 两者错开
                 backdropShift = { -(surface.carouselShift() - surface.scrolledPx) * (1f - mode.value) },
                 pull = carouselPull,
+                hideLeaving = { state.carouselHold.returned },
             )
             // 长按轮播画面出系统的菜单 (iPad), 点预览同点画面
             TvPadCarouselMenuEntry(

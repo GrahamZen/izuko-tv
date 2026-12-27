@@ -1237,7 +1237,7 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 	private var committing = false
 	private var dragCard: PhoneCardMenu?
 	/// 拖动预览用的那张卡片的图 (哪张卡 → 按住时画的), 见 previewForLifting
-	private var dragImage: (key: String, image: UIImage)?
+	private var dragImage: (card: PhoneCardMenu, image: UIImage)?
 	private var dragging = false
 	/// 卡片抬起来了 (菜单出来了或拖着): true 时外面停掉页面上那颗收底栏用的拖动手势 (它不在页面的父视图里, 系统不会替它停,
 	/// 手指一挪它就当成滚动, 把菜单打断、拖不出去); 收回来了 false 时恢复。
@@ -1459,7 +1459,7 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 		PhoneImages.load(card.coverUrl) { _ in }
 		let cover = card.playable ? snapshot(of: card.frame, in: view) : nil
 		// 按住时卡片还好好画着, 先画成一张图留给拖动的预览 (见 previewForLifting)
-		dragImage = image(of: card.frame, in: view).map { (key, $0) }
+		dragImage = image(of: card.frame, in: view).map { (card, $0) }
 		let width = min(view.bounds.width - 32, PhoneCardPreviewController.maxWidth)
 		return UIContextMenuConfiguration(
 			identifier: key as NSString,
@@ -1581,7 +1581,13 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 		for url in [details?.coverUrl, card.coverUrl] {
 			if let url, let image = PhoneImages.cached(url) { return image }
 		}
-		return dragImage?.key == card.key ? dragImage?.image : nil
+		return dragImage(of: card)
+	}
+
+	/// 为这张卡画好的图: 同一块、写着同一部的才算 (轮播一直是同一块, 换一部只换内容)
+	private func dragImage(of card: PhoneCardMenu) -> UIImage? {
+		guard let drawn = dragImage, drawn.card.key == card.key, drawn.card.shareUrl == card.shareUrl else { return nil }
+		return drawn.image
 	}
 
 	@available(iOS 16.0, *)
@@ -1686,15 +1692,15 @@ final class PhoneCardMenuPresenter: NSObject, UIContextMenuInteractionDelegate, 
 		guard let card = source.cardAt(x: Double(location.x), y: Double(location.y)), let item = phoneCardDragItem(card) else { return [] }
 		dragCard = card
 		// 没经菜单直接拖: 这一刻卡片还画着, 现在画
-		if dragImage?.key != card.key { dragImage = image(of: card.frame, in: view).map { (card.key, $0) } }
+		if dragImage(of: card) == nil { dragImage = image(of: card.frame, in: view).map { (card, $0) } }
 		return [item]
 	}
 
 	/// 拖动的预览: 按住时画好的那张图 ([dragImage])。不现拍快照 —— 菜单抬着时拍 Compose 视图 (Metal 画的) 得到的快照视图是空的, 拖出去只看到一块透明的框
 	func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: UIDragSession) -> UITargetedDragPreview? {
-		guard let card = dragCard, let view = interaction.view, let cached = dragImage, cached.key == card.key else { return nil }
+		guard let card = dragCard, let view = interaction.view, let image = dragImage(of: card) else { return nil }
 		let bounds = rect(card.frame)
-		let shot = UIImageView(image: cached.image)
+		let shot = UIImageView(image: image)
 		shot.frame = CGRect(origin: .zero, size: bounds.size)
 		let parameters = UIDragPreviewParameters()
 		parameters.visiblePath = UIBezierPath(roundedRect: shot.bounds, cornerRadius: CGFloat(card.cornerRadius))
