@@ -21,11 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
-import androidx.compose.ui.node.GlobalPositionAwareModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.currentValueOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -94,6 +89,8 @@ internal object TvWallCardSystemMenu {
      * [layer] = 在哪个弹窗层上 (null = 主界面): 弹窗盖着的那一页仍是前台的, 两层的卡位置重叠, 各层的长按只认自己那层的卡。
      * [hitArea] 长按认的那一块 (null = 同 [cover]; 列表的一行: 整行认长按, 预览仍从封面抬起)。
      * [menuButton] = 这一块是「⋯」那样的菜单按钮: 长按不出预览 (落在它上面的长按谁都不认), 点了由平台弹这一部的菜单 (见 menuButtonAt)。
+     * [receivesTouch] 手指按在窗口里的这一点上时, 这一下交不交得到这张卡 (见 [PlacedInWindow.receivesTouchAt]): 点按落到谁身上, 长按就认谁,
+     * 盖在卡片上面的底栏、按钮、横幅、小窗不用登记。
      */
     internal class Entry(
         var preview: CardPreview,
@@ -101,6 +98,7 @@ internal object TvWallCardSystemMenu {
         var cornerPx: Float,
         var foreground: State<Boolean>,
         var layer: Any?,
+        var receivesTouch: (Offset) -> Boolean,
         var hitArea: (() -> Rect)? = null,
         val menuButton: Boolean = false,
         var onClick: () -> Unit,
@@ -124,26 +122,6 @@ internal object TvWallCardSystemMenu {
     fun remove(key: String) {
         cards.remove(key)
     }
-
-    /**
-     * 盖在卡片上面的东西 (Compose 画的底栏、常驻条, 见 [cardMenuOccluder]): 按在它们上面不算按在底下的卡上 —— 列表从它们底下滚过,
-     * 只按位置找卡的话, 长按常驻条或标签会抬起底下那张卡。只认前台的 (同卡片)。
-     */
-    internal class Occluder(var foreground: State<Boolean>) {
-        val placed = PlacedInWindow()
-    }
-
-    private val occluders = mutableListOf<Occluder>()
-
-    fun addOccluder(occluder: Occluder) {
-        occluders += occluder
-    }
-
-    fun removeOccluder(occluder: Occluder) {
-        occluders -= occluder
-    }
-
-    private fun occluded(point: Offset): Boolean = occluders.any { it.foreground.value && it.placed.bounds.contains(point) }
 
     /** 这一下按住到哪了 (见 [deferClick]) */
     private sealed interface Press {
@@ -277,19 +255,18 @@ internal object TvWallCardSystemMenu {
 
         override fun hasCardAt(x: Double, y: Double): Boolean {
             val point = pixels(x, y)
-            // 盖着卡片的底栏、常驻条在主界面上, 弹窗在它们上面
-            if (layer == null && occluded(point)) return false
             if (onMenuButton(point)) return false
             return cards.values.any { isAt(it, point) }
         }
 
-        /** 长按认不认这一块: 这一层、前台的、不是菜单按钮, 点落在它的长按区 (没给时是封面) 里 */
+        /** 长按认不认这一块: 这一层、前台的、不是菜单按钮, 点落在它的长按区 (没给时是封面) 里, 且这一下交得到它 */
         fun isAt(entry: Entry, point: Offset): Boolean =
-            entry.layer == layer && entry.foreground.value && !entry.menuButton && (entry.hitArea ?: entry.cover)().contains(point)
+            entry.layer == layer && entry.foreground.value && !entry.menuButton &&
+                (entry.hitArea ?: entry.cover)().contains(point) && entry.receivesTouch(point)
 
         /** 点落在这一层前台的某个菜单按钮 (「⋯」) 上 */
         fun menuButtonOf(point: Offset): Pair<String, Entry>? = cards.entries
-            .firstOrNull { (_, e) -> e.menuButton && e.layer == layer && e.foreground.value && e.cover().contains(point) }
+            .firstOrNull { (_, e) -> e.menuButton && e.layer == layer && e.foreground.value && e.cover().contains(point) && e.receivesTouch(point) }
             ?.toPair()
 
         /** 按在菜单按钮上的长按谁都不认 (那一行的长按区盖着它, 也不出那一行的预览) */
@@ -297,7 +274,6 @@ internal object TvWallCardSystemMenu {
 
         override fun cardAt(x: Double, y: Double): PhoneCardMenu? {
             val point = pixels(x, y)
-            if (layer == null && occluded(point)) return null
             if (onMenuButton(point)) return null
             // 叠着的取最小的那块 (iPad 的轮播区底下压着首行的卡片: 按在卡片上是那张卡)
             val (key, entry) = cards.entries
@@ -311,7 +287,6 @@ internal object TvWallCardSystemMenu {
 
         override fun menuButtonAt(x: Double, y: Double): PhoneCardMenu? {
             val point = pixels(x, y)
-            if (layer == null && occluded(point)) return null
             val (key, entry) = menuButtonOf(point) ?: return null
             logger.info { "Menu button for ${entry.preview.target} ($key)" }
             return menuOf(key, entry)
@@ -570,41 +545,12 @@ private val WHITESPACE_RUN = Regex("\\s+")
 internal const val CARD_SUMMARY_MAX_CHARS = 240
 
 /**
- * 这一块盖在海报卡上面: 按在这里不抬起底下的卡 (见 [TvWallCardSystemMenu.Occluder])。手机上的玻璃底栏、常驻条、顶上的玻璃按钮与分类签都经 touchPhoneGlass 挂上;
- * iPad 上是顶栏的玻璃控件 (标签栏、搜索词、筛选钮, 经 tvGlassBackground)、侧边栏那一列、左上角的按钮、轮播的按钮。
- * 在树上就登记着、跟着摆放更新框, 离开时撤掉; 不经重组。平台没接系统菜单时不挂。在组合里调。
- */
-internal fun Modifier.cardMenuOccluder(): Modifier = if (TvWallCardSystemMenu.enabled) this then CardMenuOccluderElement else this
-
-private data object CardMenuOccluderElement : ModifierNodeElement<CardMenuOccluderNode>() {
-    override fun create(): CardMenuOccluderNode = CardMenuOccluderNode()
-
-    override fun update(node: CardMenuOccluderNode) {}
-}
-
-private class CardMenuOccluderNode : Modifier.Node(), GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode {
-    private val occluder = TvWallCardSystemMenu.Occluder(mutableStateOf(true))
-
-    override fun onAttach() {
-        occluder.foreground = currentValueOf(LocalPageIsForeground)
-        TvWallCardSystemMenu.addOccluder(occluder)
-    }
-
-    override fun onDetach() {
-        TvWallCardSystemMenu.removeOccluder(occluder)
-    }
-
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        occluder.placed.place(coordinates)
-    }
-}
-
-/**
  * 这一块长按出系统的预览 (公共的那一个, 写 [preview], 见 [CardPreview]; 一部番的再带菜单与拖放): 登记进 [TvWallCardSystemMenu]
  * (在组合里就登记着, 离开组合时撤掉)。[cover] 现取那一块在窗口里的框 (像素), [cornerPx] 圆角, [onClick] 点预览 (同点那一块);
  * 所在页在不在前台取 LocalPageIsForeground, 其余跟着重组更新。在弹窗里的 (画在另一层, 见 [cardMenuSurface]) 给那一层也挂上菜单。
  * 平台没接系统菜单时 (见 [TvWallCardSystemMenu.enabled]) 调用方不调。
  * 调了它的那一块自己不认长按 (系统认), 点按经 [TvWallCardSystemMenu.deferClick]。[hitArea] 长按认的那一块 (列表的一行: 整行; 不给同 [cover])。
+ * [touchArea] 点按落在哪一块上算按到它 (多半就是 [cover] 那一块; 首页的轮播压在卡片列表底下, 给的是列表)。
  * [menuButton] = 登记的是「⋯」那样的菜单按钮 ([cover] 是它的框): 长按不认, 平台在点到它时弹这一部的菜单 (iPhone、iPad 上系统的菜单按钮接住这一下,
  * Compose 那颗收不到点按)。
  */
@@ -614,6 +560,7 @@ internal fun TvWallCardSystemMenuEntry(
     cover: () -> Rect,
     cornerPx: Float,
     onClick: () -> Unit,
+    touchArea: PlacedInWindow,
     hitArea: (() -> Rect)? = null,
     menuButton: Boolean = false,
 ) {
@@ -622,13 +569,14 @@ internal fun TvWallCardSystemMenuEntry(
     val foreground = LocalPageIsForeground.current
     val surface = cardMenuSurface()
     val layer = surface?.takeIf { it != TvWallCardSystemMenu.pageSurface }
-    val entry = remember(key) { TvWallCardSystemMenu.Entry(preview, cover, cornerPx, foreground, layer, hitArea, menuButton) { currentClick() } }
+    val entry = remember(key) { TvWallCardSystemMenu.Entry(preview, cover, cornerPx, foreground, layer, touchArea::receivesTouchAt, hitArea, menuButton) { currentClick() } }
     SideEffect {
         entry.preview = preview
         entry.cover = cover
         entry.cornerPx = cornerPx
         entry.foreground = foreground
         entry.layer = layer
+        entry.receivesTouch = touchArea::receivesTouchAt
         entry.hitArea = hitArea
     }
     val attachLayer = TvWallCardSystemMenu.attachLayer
@@ -646,6 +594,7 @@ internal fun TvWallCardSystemMenuEntry(
  * 轮播这一部登记成一张横卡 (iPhone 的卡片轮播只登记中间那张、iPad 的整幅轮播登记整个轮播区, 都用它; 平台没接系统菜单时不登记):
  * 横卡的预览排成横的 (见 Swift 的 PhoneCardPreviewController), 上面的大图 [imageUrl] 是轮播画着的那张横图 (竖封面裁的、要打码的给 null,
  * 预览只用那一块的快照); 文字 [text] 是这一部 ([subjectId]) 的才用。[area] 现取那一块在窗口里的框 (轮播淡没时给空框, 不认); 点预览 = [onOpen]。
+ * [list] 叠在轮播上面、铺满整页的卡片列表: 点轮播的那一下先交给它 (顶上那一段是空的, 再由页面当成点轮播), 所以按到它才算按在轮播上; 压在上面的按钮、顶栏接到的不算。
  */
 @Composable
 internal fun TvCarouselCardMenuEntry(
@@ -653,6 +602,7 @@ internal fun TvCarouselCardMenuEntry(
     text: TvNativeHeroText?,
     imageUrl: String?,
     area: () -> Rect,
+    list: PlacedInWindow,
     cornerPx: Float,
     onOpen: () -> Unit,
 ) {
@@ -668,5 +618,6 @@ internal fun TvCarouselCardMenuEntry(
         cover = area,
         cornerPx = cornerPx,
         onClick = onOpen,
+        touchArea = list,
     )
 }

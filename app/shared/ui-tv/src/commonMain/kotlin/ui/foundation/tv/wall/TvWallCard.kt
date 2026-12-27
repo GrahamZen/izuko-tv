@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import me.him188.ani.app.ui.foundation.AsyncImage
+import me.him188.ani.app.ui.foundation.PlacedInWindow
 import me.him188.ani.app.ui.foundation.rememberAsyncImageRetryState
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.tvTouchPressFeedback
@@ -274,7 +275,7 @@ internal fun TvWallCard(
     val menuSubjectId = card?.subjectId?.takeIf { onLongPress != null && TvWallCardSystemMenu.enabled }
     val systemMenu = menuSubjectId != null
     if (menuSubjectId != null) {
-        TvWallCardSystemMenuEntry(card.cardPreview(menuSubjectId), { coverBounds.rect(style.gapPx.toFloat()) }, style.cornerPx, onClick)
+        TvWallCardSystemMenuEntry(card.cardPreview(menuSubjectId), { coverBounds.rect(style.gapPx.toFloat()) }, style.cornerPx, onClick, coverBounds.placed)
     }
     val longPress: (() -> Unit)? = if (onLongPress != null && !systemMenu) ({ currentLongPress?.invoke(coverBounds.rect(style.gapPx.toFloat())) }) else null
     // 出系统菜单时点按等系统的结果: 菜单出来了就不算点 (同 iOS, 见 TvWallCardSystemMenu.deferClick)
@@ -296,7 +297,10 @@ internal fun TvWallCard(
         Box(
             Modifier
                 .size(cardWidth, cardHeight)
-                .onGloballyPositioned { coverBounds.window = it.boundsInWindow() }
+                .onGloballyPositioned {
+                    coverBounds.window = it.boundsInWindow()
+                    coverBounds.placed.place(it)
+                }
                 .graphicsLayer {
                     val w = focusWeight
                     val s = 1f + (style.focusScale - 1f) * w
@@ -482,6 +486,7 @@ private fun TvWallCardLabel(card: TvNativeCard?, style: TvWallCardStyle, focused
 /** 卡片 (含聚焦框空隙) 在窗口里的框; 菜单锚在封面上 (往里缩一个空隙). 只在回调里读, 不进快照. */
 private class CoverBounds {
     var window: Rect = Rect.Zero
+    val placed = PlacedInWindow()
 
     fun rect(gapPx: Float): Rect = Rect(window.left + gapPx, window.top + gapPx, window.right - gapPx, window.bottom - gapPx)
 }

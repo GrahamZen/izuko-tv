@@ -138,6 +138,7 @@ internal actual fun TouchSubscriptionListNative(navigator: AniNavigator, modifie
                     cornerPx = 0f,
                     foreground = foreground,
                     layer = null,
+                    receivesTouch = { false },
                 ) { host.onOpen(line.subjectId) },
             )
         }

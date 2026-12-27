@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.him188.ani.app.ui.foundation.PlacedInWindow
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeHeroSource
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvPagerDotsGeometry
 import me.him188.ani.app.ui.foundation.tv.tvTouchFocusOnTap
@@ -142,12 +143,12 @@ internal fun TvPadCarouselDots(count: Int, selected: Int, modifier: Modifier = M
 
 /**
  * 轮播这一部长按出系统的菜单 (iPad): 整个轮播区 (点了进详情页的那一块) 当作一张横卡, 同 iPhone 的轮播 (见 TvCarouselCardMenuEntry);
- * 大图用轮播画着的那张横图 (要打码的不给)。[area] 现取轮播区在窗口里的框, 轮播淡没或换成聚焦卡时给空框 (不认); 文字藏着 (滚动、连按换部) 时不登记。
+ * 大图用轮播画着的那张横图 (要打码的不给)。[area] 现取轮播区在窗口里的框, 轮播淡没或换成聚焦卡时给空框 (不认); 文字藏着 (滚动、连按换部) 时不登记。[list] 见 TvCarouselCardMenuEntry。
  */
 @Composable
-internal fun TvPadCarouselMenuEntry(source: TvNativeHeroSource?, area: () -> Rect, onOpen: () -> Unit) {
+internal fun TvPadCarouselMenuEntry(source: TvNativeHeroSource?, area: () -> Rect, list: PlacedInWindow, onOpen: () -> Unit) {
     val text = source?.text ?: return
     val image = source.backdrop?.takeIf { it.subjectId == text.subjectId && !it.obscure }?.url
         ?: source.wall?.takeIf { it.sharp && it.subjectId == text.subjectId }?.url
-    TvCarouselCardMenuEntry(text.subjectId, text, image, area, cornerPx = 0f, onOpen = onOpen)
+    TvCarouselCardMenuEntry(text.subjectId, text, image, area, list, cornerPx = 0f, onOpen = onOpen)
 }

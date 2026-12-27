@@ -59,7 +59,7 @@ import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
-import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
+import me.him188.ani.app.ui.foundation.blockTouchBelow
 
 /*
  * 海报墙: 探索 / 搜索 / 追番页的「海报 + 番名」卡片形态, 详情页的关联条目也是这种卡. 画面是原生 View (见 nativeview 包);
@@ -565,10 +565,10 @@ internal class TvGlassColors(
 internal fun tvGlassColors(): TvGlassColors =
     if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) TV_GLASS_COLORS_DARK else TV_GLASS_COLORS_LIGHT
 
-/** 顶栏控件的玻璃底 (见 [TvGlassColors]). 只管常态: 聚焦时各控件自己换成 [TvGlassColors.focusedPlatter]. 卡片从它底下滚过, 长按它不抬起底下的卡 (iPad). */
+/** 顶栏控件的玻璃底 (见 [TvGlassColors]). 只管常态: 聚焦时各控件自己换成 [TvGlassColors.focusedPlatter]. 卡片从它底下滚过, 按在它的空白处不落到底下的卡上. */
 internal fun Modifier.tvGlassBackground(shape: Shape): Modifier = composed {
     val colors = tvGlassColors()
-    background(colors.fill, shape).border(TV_GLASS_EDGE_WIDTH, colors.edge, shape).cardMenuOccluder()
+    background(colors.fill, shape).border(TV_GLASS_EDGE_WIDTH, colors.edge, shape).blockTouchBelow()
 }
 
 /**

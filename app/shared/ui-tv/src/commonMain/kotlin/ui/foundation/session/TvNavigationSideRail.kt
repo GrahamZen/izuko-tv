@@ -116,7 +116,7 @@ import me.him188.ani.app.navigation.getIcon
 import me.him188.ani.app.navigation.getText
 import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
-import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
+import me.him188.ani.app.ui.foundation.blockTouchBelow
 import me.him188.ani.app.ui.foundation.avatar.AvatarImage
 import me.him188.ani.app.ui.foundation.playback.LocalPlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionStatus
@@ -616,8 +616,8 @@ internal fun TvNavigationRailColumn(
                         }
                     }
                     .focusGroup()
-                    // 首页的行从栏底下滑过: 按住条目不抬起底下的卡 (iPad)
-                    .cardMenuOccluder()
+                    // 首页的行从栏底下滑过: 按在两个条目之间的缝里不落到底下的卡上
+                    .blockTouchBelow()
                     .padding(start = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

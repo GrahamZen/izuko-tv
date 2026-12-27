@@ -137,7 +137,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTab
 import me.him188.ani.app.ui.foundation.tv.tvTmdbSubjectTitleFilled
 import me.him188.ani.app.ui.foundation.tv.tvUseOriginalTitle
-import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
+import me.him188.ani.app.ui.foundation.blockTouchBelow
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCardDropTarget
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exit_app_back_to_playback
@@ -386,8 +386,8 @@ private fun DrawScope.drawGlassEdge(outline: Outline, top: Color, bottom: Color,
  */
 internal fun Modifier.touchPhoneGlass(hazeState: HazeState?, shape: Shape, colors: TouchPhoneGlassColors, noHaze: Color = colors.fallback): Modifier =
     this
-        // 盖在海报卡上面: 长按这里不抬起底下的卡 (见 cardMenuOccluder)
-        .cardMenuOccluder()
+        // 列表从它底下滚过: 按在它的空白处不落到底下的卡上
+        .blockTouchBelow()
         .dropShadow(shape, Shadow(radius = 16.dp, color = colors.shadow, offset = DpOffset(0.dp, 4.dp)))
         .clip(shape)
         .then(

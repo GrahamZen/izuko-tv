@@ -51,6 +51,7 @@ internal fun TouchSubjectMoreButton(
             cover = { placed.bounds },
             cornerPx = 0f,
             onClick = {},
+            touchArea = placed,
             menuButton = true,
         )
     }

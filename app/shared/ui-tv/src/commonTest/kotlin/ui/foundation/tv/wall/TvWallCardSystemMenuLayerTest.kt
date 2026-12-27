@@ -49,11 +49,11 @@ class TvWallCardSystemMenuLayerTest {
         // 一行: 封面在左边, 长按认整行; 右边一颗「⋯」登记成菜单按钮
         TvWallCardSystemMenu.put(
             page,
-            TvWallCardSystemMenu.Entry(preview, { Rect(0f, 0f, 40f, 40f) }, 0f, mutableStateOf(true), null, hitArea = { Rect(0f, 0f, 300f, 60f) }) {},
+            TvWallCardSystemMenu.Entry(preview, { Rect(0f, 0f, 40f, 40f) }, 0f, mutableStateOf(true), null, { true }, hitArea = { Rect(0f, 0f, 300f, 60f) }) {},
         )
         TvWallCardSystemMenu.put(
             dialog,
-            TvWallCardSystemMenu.Entry(preview, { Rect(250f, 10f, 290f, 50f) }, 0f, mutableStateOf(true), null, menuButton = true) {},
+            TvWallCardSystemMenu.Entry(preview, { Rect(250f, 10f, 290f, 50f) }, 0f, mutableStateOf(true), null, { true }, menuButton = true) {},
         )
         val onPage = source(layer = null)
         assertTrue(onPage.hasCardAt(20.0, 20.0))
@@ -63,7 +63,7 @@ class TvWallCardSystemMenuLayerTest {
     }
     private fun put(key: String, layer: Any?, cover: Rect) {
         val preview = CardPreview(CardPreviewTarget.Subject(1), "", "", null)
-        TvWallCardSystemMenu.put(key, TvWallCardSystemMenu.Entry(preview, { cover }, 0f, mutableStateOf(true), layer) {})
+        TvWallCardSystemMenu.put(key, TvWallCardSystemMenu.Entry(preview, { cover }, 0f, mutableStateOf(true), layer, { true }) {})
     }
 
     private fun source(layer: Any?): PhoneCardMenuSource = TvWallCardSystemMenu.source(

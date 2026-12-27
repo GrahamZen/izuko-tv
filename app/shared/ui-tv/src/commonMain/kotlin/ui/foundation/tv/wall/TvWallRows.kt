@@ -58,10 +58,12 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import me.him188.ani.app.ui.foundation.PlacedInWindow
 import me.him188.ani.app.ui.foundation.focus.TvNoBringIntoViewSpec
 import me.him188.ani.app.ui.foundation.focus.TvScrollAnimator
 import me.him188.ani.app.ui.foundation.focus.TvScrollSpring
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.trackPlacement
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.TvWallConfirm
@@ -186,6 +188,7 @@ internal fun TvWallRowsList(
         LazyColumn(
             Modifier
                 .tvWallPlace(x = 0, y = listTop, width = -1, height = listHeight)
+                .trackPlacement(surface.listPlaced)
                 // 触屏: 手指甩不进末尾补的那一整屏
                 .then(if (surface.touchInput) Modifier.nestedScroll(touchScrollLimit) else Modifier),
             state = surface.listState,
@@ -375,6 +378,9 @@ internal open class TvWallRowsSurface(
     }
 
     val listState = LazyListState()
+
+    /** 列表画在哪: 它铺满整页, 叠在首页的轮播上面 (见 TvCarouselCardMenuEntry) */
+    val listPlaced = PlacedInWindow()
 
     /** 列表正在自己滚停位 (这期间不接手指). */
     var autoScrolling: Boolean by mutableStateOf(false)
