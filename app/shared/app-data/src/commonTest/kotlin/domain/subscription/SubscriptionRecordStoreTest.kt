@@ -245,7 +245,7 @@ class SubscriptionRecordStoreTest {
                     requiredTitlePatterns = listOf("1080"),
                 ),
                 maxActiveDownloads = 3,
-                lateWait = LateWaits(bt = 48, drive = 72, web = 12, from = LateWaitFrom.AIRED),
+                lateWait = LateWaits(btHours = 48, driveHours = 72, webHours = 12, from = LateWaitFrom.AIRED),
                 lateAction = LateAction.NOTIFY,
                 confirms = SubscribeConfirms(delete = false),
                 playNextAction = TvPlayNextAction.entries.last(),
@@ -287,6 +287,16 @@ class SubscriptionRecordStoreTest {
         assertEquals(SubscribeConfirms.All, state.settings.confirms)
         assertEquals(SubscriptionBindings(), state.bindings)
         assertEquals(emptyList(), state.newWorks)
+    }
+
+    @Test
+    fun `an unknown wait setting takes the factory one and keeps the subscriptions`() = runTest {
+        // 1.1.0-alpha03 存的: 时长的键与现在的不同, 值可以是 null. 设置与订阅在同一个文件里, 读不懂它就丢了全部订阅
+        path.writeText("""{"subjects":{"3":{"subscribedAtMillis":7}},"settings":{"introduced":true,"lateWait":{"bt":null,"drive":72}}}""")
+        val state = fileStore().state().device
+        assertEquals(setOf(3), state.subjects.keys)
+        assertEquals(LateWaits(), state.settings.lateWait)
+        assertFalse(state.settings.advanced)
     }
 
     @Test

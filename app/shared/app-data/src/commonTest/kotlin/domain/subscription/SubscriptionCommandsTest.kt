@@ -1570,7 +1570,7 @@ class SubscriptionCommandsTest {
         runCurrent()
         val settings = tv.reads.settings()
         assertEquals(SubscribeDefaults(finished = DownloadMode.AUTO), settings.defaults)
-        assertEquals(LateWaits(bt = 72, from = LateWaitFrom.USUAL), settings.lateWait)
+        assertEquals(LateWaits(btHours = 72, from = LateWaitFrom.USUAL), settings.lateWait)
         assertEquals(SubscribeConfirms(delete = false), settings.confirms)
         assertEquals(settings, files.device().settings)
         val written = changes.size
@@ -1582,7 +1582,7 @@ class SubscriptionCommandsTest {
     fun `the factory settings and the small switches are kept for the whole device`() = runTest {
         val tv = tv()
         assertEquals(SubscriptionSettings(advanced = true), tv.reads.settings(), "出厂的, 这里打开着高级订阅 (见 TestRecordFiles)")
-        assertEquals(LateWaits(bt = 24, drive = 24, web = 6), tv.reads.settings().lateWait)
+        assertEquals(LateWaits(btHours = 24, driveHours = 24, webHours = 6), tv.reads.settings().lateWait)
         assertEquals(TvPlayNextAction.Doing, tv.reads.playNextAction())
         tv.commands.setPlayNextAction(TvPlayNextAction.Subscribe)
         assertEquals(TvPlayNextAction.Subscribe, tv.reads.playNextAction())
@@ -1613,17 +1613,17 @@ class SubscriptionCommandsTest {
     @Test
     fun `leaving the guide keeps the subscription style it had`() = runTest {
         val tv = tv()
-        // 新装: 没切过订阅方式, 照基础订阅
-        tv.commands.updateSettings { it.copy(advanced = null) }
+        // 基础订阅 (出厂的)
+        tv.commands.setAdvanced(false)
         tv.onboarding.markIntroduced()
-        val skipped = tv.reads.settings()
-        assertTrue(skipped.introduced)
-        assertEquals(false, skipped.advanced, "看过第 1 页不换成高级订阅")
-        assertFalse(skipped.advancedOn)
-        // 升级上来、看过第 1 页的 (没切过) 照旧是高级订阅
-        tv.commands.updateSettings { it.copy(advanced = null, introduced = true) }
+        assertTrue(tv.reads.settings().introduced)
+        assertFalse(tv.reads.settings().advanced, "看过第 1 页不换成高级订阅")
+        // 成对: 高级订阅
+        tv.commands.setAdvanced(true)
+        tv.onboarding.markIntroduced()
+        assertTrue(tv.reads.settings().advanced)
         tv.onboarding.finishOnboarding()
-        assertEquals(true, tv.reads.settings().advanced)
+        assertTrue(tv.reads.settings().advanced)
     }
 
     @Test

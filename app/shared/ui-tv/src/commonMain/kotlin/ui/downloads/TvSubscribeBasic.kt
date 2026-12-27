@@ -25,7 +25,7 @@ import me.him188.ani.app.ui.foundation.widgets.Toaster
  */
 
 /** 这份设置是基础订阅 (高级订阅关着); 还没读出来 (null) 时不算 */
-internal fun SubscriptionSettings?.basicSubscription(): Boolean = this?.advancedOn == false
+internal fun SubscriptionSettings?.basicSubscription(): Boolean = this?.advanced == false
 
 /** 此刻是基础订阅 (见 [basicSubscription]) */
 @Composable

@@ -179,7 +179,7 @@ class SubscriptionCoordinatorTest {
     ) = RecordedSubject(1, subscribedAtMillis = createdAt, version = version, download = download, episodes = episodes, news = news)
 
     /** 断更等待时间拉长 (BT 7 天): 不想看到断更的测试用 */
-    private val patient = SubscriptionSettings(lateWait = LateWaits(bt = 168))
+    private val patient = SubscriptionSettings(lateWait = LateWaits(btHours = 168))
 
     // ---------------------------------------------------------------- 选版本
 

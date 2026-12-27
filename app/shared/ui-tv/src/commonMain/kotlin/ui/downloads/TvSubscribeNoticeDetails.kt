@@ -311,7 +311,7 @@ internal fun tvSubscribeLateSourceLine(source: LateSource): TvAttentionText = Tv
 
 /**
  * 卡住的一集 [stuck] 是照「BT 下载停滞时限」判的下载失败 (带着 [TvSubscribeStuckEpisode.stalledAfterHours]): 通知里接一句时限在设置里能改.
- * 没带时限的 BT 停滞 (升级前的记录、那份不是订阅建的) 不照这项设置, 不接.
+ * 没带时限的 BT 停滞 (那份不是订阅建的) 不照这项设置, 不接.
  */
 internal fun tvSubscribeStuckBtStall(stuck: TvSubscribeStuckEpisode): Boolean =
     stuck.reason == TvSubscribePendingReason.FAILED && stuck.why == FailWhy.STUCK && stuck.stalledAfterHours != null

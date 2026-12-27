@@ -24,9 +24,9 @@ class TabletSubscriptionsLayoutTest {
     fun `A292 the subscriptions page follows the subscription mode`() {
         assertEquals(TabletSubscriptionsLayout.Feed, tabletSubscriptionsLayout(SubscriptionSettings(onboarded = true, advanced = false)))
         assertEquals(TabletSubscriptionsLayout.Wall, tabletSubscriptionsLayout(SubscriptionSettings(onboarded = true, advanced = true)))
-        // 新装是「播出提醒」; 看过引导而没切过的照「跟踪版本」
+        // 出厂是「播出提醒」, 看没看过引导不算数
         assertEquals(TabletSubscriptionsLayout.Feed, tabletSubscriptionsLayout(SubscriptionSettings()))
-        assertEquals(TabletSubscriptionsLayout.Wall, tabletSubscriptionsLayout(SubscriptionSettings(introduced = true)))
+        assertEquals(TabletSubscriptionsLayout.Feed, tabletSubscriptionsLayout(SubscriptionSettings(introduced = true)))
     }
 
     // 验收 A296

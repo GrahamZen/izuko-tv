@@ -23,11 +23,8 @@ class TvSubscribeBasicTest {
         assertFalse(null.basicSubscription())
         // 新装: 基础
         assertTrue(SubscriptionSettings().basicSubscription())
-        // 升级上来、看过引导第 1 页的: 高级
-        assertFalse(SubscriptionSettings(introduced = true).basicSubscription())
-        assertFalse(SubscriptionSettings(onboarded = true).basicSubscription())
-        // 切过一次以后照选的
-        assertTrue(SubscriptionSettings(onboarded = true, advanced = false).basicSubscription())
+        // 看没看过引导不算数
+        assertTrue(SubscriptionSettings(onboarded = true, introduced = true).basicSubscription())
         assertFalse(SubscriptionSettings(advanced = true).basicSubscription())
     }
 

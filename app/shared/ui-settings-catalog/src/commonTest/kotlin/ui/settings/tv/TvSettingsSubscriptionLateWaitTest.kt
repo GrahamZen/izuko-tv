@@ -54,14 +54,14 @@ class TvSettingsSubscriptionLateWaitTest {
         fun description(waits: LateWaits) = page(waits).info.getValue(row(waits).id).body
         assertEquals(AFTER_USUAL, row(LateWaits()).value)
         assertEquals("$DESCRIPTION\n$BT $DAYS:1\n$DRIVE $DAYS:1\n$WEB $HOURS:6", description(LateWaits()))
-        val aired = LateWaits(bt = 72, drive = 12, web = 168, from = LateWaitFrom.AIRED)
+        val aired = LateWaits(btHours = 72, driveHours = 12, webHours = 168, from = LateWaitFrom.AIRED)
         assertEquals(AFTER_AIRED, row(aired).value)
         assertEquals("$DESCRIPTION\n$BT $DAYS:3\n$DRIVE $HOURS:12\n$WEB $DAYS:7", description(aired))
     }
 
     @Test
     fun `inside are the start and then bt - drive and online each with its choice`() {
-        val inner = inside(LateWaits(bt = 48, drive = 24, web = 12, from = LateWaitFrom.USUAL))
+        val inner = inside(LateWaits(btHours = 48, driveHours = 24, webHours = 12, from = LateWaitFrom.USUAL))
         assertEquals(listOf(FROM, BT, DRIVE, WEB), inner.map { it.title })
         assertEquals(listOf(USUAL, "$DAYS:2", "$DAYS:1", "$HOURS:12"), inner.map { it.value })
     }
@@ -77,7 +77,7 @@ class TvSettingsSubscriptionLateWaitTest {
 
     @Test
     fun `a stored value outside the options shows the default of that category`() {
-        assertEquals(listOf("$DAYS:1", "$HOURS:6"), inside(LateWaits(bt = 5, web = 5)).filter { it.title == BT || it.title == WEB }.map { it.value })
+        assertEquals(listOf("$DAYS:1", "$HOURS:6"), inside(LateWaits(btHours = 5, webHours = 5)).filter { it.title == BT || it.title == WEB }.map { it.value })
     }
 
     @Test

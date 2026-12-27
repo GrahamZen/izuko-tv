@@ -123,7 +123,7 @@ internal fun TvSettingsItemsBuilder.subscribeLateWaitItem() {
         Lang.settings_subscribe_late_wait,
         details = { values -> subscribeLateWaitDetails(values[key]) },
         visible = { values -> values.has(key) && subscriptionsAdvanced(values) },
-        value = { values -> values[key]?.let { subscribeLateWaitStartText(it.startsFrom) } },
+        value = { values -> values[key]?.let { subscribeLateWaitStartText(it.from) } },
     ) {
         choiceOf(
             listOf(key), Lang.settings_subscribe_late_wait_from,
@@ -131,8 +131,8 @@ internal fun TvSettingsItemsBuilder.subscribeLateWaitItem() {
             options = { LateWaitFrom.entries },
             label = { tvText(subscribeLateWaitFromLabel(it)) },
             optionDescription = { tvText(subscribeLateWaitFromDescription(it)) },
-            read = { values -> values[key]?.startsFrom },
-            write = { from -> update { it.startingFrom(from) } },
+            read = { values -> values[key]?.from },
+            write = { from -> update { it.copy(from = from) } },
         )
         for (category in subscribeLateWaitCategories) {
             choiceOf(

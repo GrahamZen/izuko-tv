@@ -36,18 +36,14 @@ class SubscriptionOnboarding internal constructor(
     private val series: suspend () -> SeriesLookup? = { null },
     private val hideNsfw: () -> Flow<Boolean> = { flowOf(false) },
 ) {
-    /** 走完跟踪版本的引导 (第 7 步的「完成」): 记下走完了、看过第 1 页; 此刻的订阅方式记成选定的 (见 [markIntroduced]) */
+    /** 走完跟踪版本的引导 (第 7 步的「完成」): 记下走完了、看过第 1 页 */
     suspend fun finishOnboarding() {
-        commands.updateSettings { it.copy(onboarded = true, introduced = true, advanced = it.advancedOn) }
+        commands.updateSettings { it.copy(onboarded = true, introduced = true) }
         logger.info { "Subscriptions: finished onboarding" }
     }
 
-    /**
-     * 记下看过引导的第 1 页 (跳过、在第 1 页按返回、走完播出提醒那条都算). 此刻的订阅方式一并记成选定的 ([SubscriptionSettings.advanced]):
-     * 看引导本身不换档 (没切过的照「看过第 1 页」算高级订阅, 那一条只给升级上来时已经看过的).
-     */
-    suspend fun markIntroduced() = commands.updateSettings { it.copy(introduced = true, advanced = it.advancedOn) }
-
+    /** 记下看过引导的第 1 页 (跳过、在第 1 页按返回、走完播出提醒那条都算). 看引导本身不换订阅方式 */
+    suspend fun markIntroduced() = commands.updateSettings { it.copy(introduced = true) }
 
     /** 直接设走过引导没有 ([onboarded])、看过第 1 页没有 ([introduced]); null 的不变 (控制台测引导的入口用) */
     suspend fun setOnboardingState(onboarded: Boolean?, introduced: Boolean?) =

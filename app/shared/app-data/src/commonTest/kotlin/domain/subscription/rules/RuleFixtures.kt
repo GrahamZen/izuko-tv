@@ -67,7 +67,7 @@ internal object RuleFixtures {
     val now: Long = Instant.parse("2026-11-28T12:00:00Z").toEpochMilliseconds()
 
     /** 断更等待 BT 6 小时: 第 2 集在 [now] 已过预计更新时刻 (出厂 1 天时还没到, 判过的断更不显示, J4.8) */
-    val shortWait = SubscriptionSettings(lateWait = LateWaits(bt = 6))
+    val shortWait = SubscriptionSettings(lateWait = LateWaits(btHours = 6))
 
     val meow = PickedVersion(TorrentLineage("dmhy", null, "喵萌", "1080P", listOf("CHS")), "喵萌 1080P 简中", pickedAtMillis = airOf(1))
 
