@@ -54,6 +54,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import me.him188.ani.android.LaunchSplash
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.navigation.BangumiAuthorizeRedirect
 import me.him188.ani.app.navigation.AniNavigator
@@ -445,6 +446,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         val logoContext = LocalContext.current
         val logoColors = tvStartupLogoColors()
         LaunchedEffect(logoColors) { TvStartupLogoPaletteMirror.write(logoContext, logoColors) }
+        LaunchSplash.SyncEffect(logoColors.background)
         // 长按手势兜不兜、菜单开不开, 都要先看当前在哪个目的地:
         //  - 播放页: 长按返回归播放器自己 (收叠层, 注册在栈顶), 播放键本来就在播放器语义里;
         //  - 登录/授权这类流程页: 中途跳走会把没做完的流程整个丢掉, 长按保持普通语义

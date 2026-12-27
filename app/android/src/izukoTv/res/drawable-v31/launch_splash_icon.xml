@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  系统开屏正中的图标, 与应用自己的启动页 (TvStartupLogo) 同样大小、同一个位置: 系统按 288dp 见方的画布画它,
+  里面是 96dp 的应用图标, 中心比屏幕正中高 18dp (启动页的图标下面留着进度条的位置: 间隔 32dp + 条 4dp, 图标与它们一起居中).
+  边距按画布的比例写 (96、96、78、114 除以 288): 系统先缩到更小的画布上画再放大.
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+        android:drawable="@drawable/launch_app_icon"
+        android:insetBottom="39.5833%"
+        android:insetLeft="33.3333%"
+        android:insetRight="33.3333%"
+        android:insetTop="27.0833%" />
