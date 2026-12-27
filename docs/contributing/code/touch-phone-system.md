@@ -186,7 +186,7 @@ iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compo
 | 那一块 | 一开始写 | 预览出来后补上 | 菜单 / 拖放 |
 |---|---|---|---|
 | 海报卡、轮播 (一部番) | 卡上的标题、那行小字、封面 | 查条目: 原名、季度与连载、评分、简介、大图 | 有 (收藏、播放、下载、分享; 拖出链接, 拖到常驻条 / 侧边栏后台播) |
-| iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `TvPadPeoplePreview.kt`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
+| iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `TvPadPeoplePreview.kt`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次; `[mask]` 盖着的几段写成 ████, 见 `BBCodeSummary`) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
 | iPad 与 iPhone 详情页的制作人员 | 名字、职位、大图 | 原名、简介 (只问 `/p1/persons/{id}` 一次) | 同上 (链接 `bgm.tv/person/…`) |
 
 点预览都同点那一块 (角色、制作人员进各自的页); 电视的详情页不接。登记了的那一块自己不认长按, 点按等系统的结果 (`TvWallCardSystemMenu.deferClick`)。

@@ -98,7 +98,6 @@ import me.him188.ani.app.ui.subject.details.sections.CharacterSubjectsGalleryDia
 import me.him188.ani.app.ui.subject.details.sections.PersonCastsGalleryDialog
 import me.him188.ani.app.ui.subject.details.sections.PersonWorksGalleryDialog
 import me.him188.ani.app.ui.subject.details.sections.SectionHeader
-import me.him188.ani.app.ui.subject.details.sections.SubjectSummarySection
 import me.him188.ani.app.ui.subject.details.sections.ViewAllSheet
 import org.jetbrains.compose.resources.stringResource
 
@@ -411,7 +410,7 @@ internal fun PeopleDetailsScaffold(
                                 // 容器上会在数据到达前就被消化掉 (那一刻它进不去任何子节点, 失败且不会重来),
                                 // 挂在"数据到了才组合"的节点上才正好赶上. 简介落焦还会触发上面那个
                                 // animateScrollTo(0), 画面一并回到顶部.
-                                SubjectSummarySection(
+                                PeopleSummarySection(
                                     summary,
                                     Modifier.ifThen(focusDriven) { tvWindowInitialFocus() },
                                 )
@@ -515,7 +514,7 @@ internal fun PersonDetailsContentColumn(
             details?.person?.summary?.takeIf { it.isNotBlank() }?.let { summaryText ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionHeader(stringResource(Lang.subject_details_summary))
-                    SubjectSummarySection(summaryText)
+                    PeopleSummarySection(summaryText)
                 }
             }
         }
@@ -699,7 +698,7 @@ internal fun CharacterDetailsContentColumn(
             details?.summary?.takeIf { it.isNotBlank() }?.let { summaryText ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionHeader(stringResource(Lang.subject_details_summary))
-                    SubjectSummarySection(summaryText)
+                    PeopleSummarySection(summaryText)
                 }
             }
         }
