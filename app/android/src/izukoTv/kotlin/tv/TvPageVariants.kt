@@ -23,6 +23,7 @@ import me.him188.ani.app.ui.downloads.TvSubscribeFlowEffects
 import me.him188.ani.app.ui.downloads.rememberTvSubscribeFlow
 import me.him188.ani.app.ui.feedback.TouchFeedbackHost
 import me.him188.ani.app.ui.foundation.AniStartupProgress
+import me.him188.ani.app.ui.foundation.tv.LocalPairedDeviceLogin
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
@@ -67,6 +68,7 @@ import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTouchScroll
 import me.him188.ani.app.ui.foundation.tv.tvTouchScroll
 import me.him188.ani.app.ui.foundation.tv.forTouchPhone
+import me.him188.ani.app.ui.remote.PairedDeviceLogin
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastPanelHost
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDownloadsPage
 import me.him188.ani.app.ui.tv.withTouchNavigation
@@ -407,6 +409,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalTvOnboardingVariant provides onboarding,
         // 登录页右侧的手机控制台码 (扫码在手机上登录); 平板模式不挂, 登录页自己给输入框 (见 BangumiDirectLoginForm)
         LocalTvLoginSidePanel provides (if (touchInput) null else ({ TvRemoteLoginCard() })),
+        // 登录页的「用已登录的设备登录」
+        LocalPairedDeviceLogin provides { onDismiss -> PairedDeviceLogin(onDismiss) },
         // 人物 / 角色预览弹窗与整页里的横滑行用原生实现 (长按左右连发不卡)
         LocalPeoplePreviewRows provides TvPeoplePreviewRows,
         // 「查看全部」弹窗的人物 / 作品画廊同样用原生网格

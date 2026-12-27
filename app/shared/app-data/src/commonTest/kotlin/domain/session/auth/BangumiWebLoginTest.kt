@@ -69,7 +69,7 @@ class BangumiWebLoginTest {
         private var captchaNo = 0
         private var currentCaptcha: String? = null
 
-        val client = HttpClient(MockEngine) {
+        val client get() = HttpClient(MockEngine) {
             followRedirects = false
             install(HttpTimeout)
             engine { addHandler { handle(it) } }
@@ -338,6 +338,30 @@ class BangumiWebLoginTest {
         val login = login(site, BangumiRoute.Origin, tokenName = "Izuko TV · SHIELD ab12", currentToken = "tok100", scope = this)
         login.revokeOnLogout()!!.join()
         assertEquals(mapOf(2L to "Izuko TV · BRAVIA cd34"), site.tokens)
+    }
+
+    @Test
+    fun `a signed in device makes a token for another one with its own token`() = runTest {
+        val site = FakeBangumi().apply {
+            tokens[1] = "Izuko TV · iPhone ab12"
+            tokens[2] = "Izuko TV · SHIELD cd34"
+        }
+        val login = login(site, BangumiRoute.Origin, tokenName = "Izuko TV · iPhone ab12", currentToken = "tok1")
+        assertEquals(token, login.issueToken("Izuko TV · SHIELD cd34"))
+        // 对方以前的撤掉, 自己的不动
+        assertEquals(mapOf(1L to "Izuko TV · iPhone ab12", 100L to "Izuko TV · SHIELD cd34"), site.tokens)
+        // 两台报了同一个名字: 不能把自己的撤了
+        login.issueToken("Izuko TV · iPhone ab12")
+        assertTrue(1L in site.tokens)
+    }
+
+    @Test
+    fun `making a token for another device tries the next route and needs a login`() = runTest {
+        val site = FakeBangumi().apply { tokens[1] = "Izuko TV · A"; unreachable = { it.endsWith("bgm.tv") } }
+        val custom = BangumiRoute.Custom("mirror.example")
+        assertEquals(token, login(site, BangumiRoute.Origin, custom, currentToken = "tok1").issueToken("Izuko TV · B"))
+        assertFailsWith<IOException> { login(site, BangumiRoute.Origin, currentToken = "tok1").issueToken("Izuko TV · B") }
+        assertEquals(BangumiWebLogin.Result.TokenFailed(null), login(site, custom).issueToken("Izuko TV · B"))
     }
 
     @Test

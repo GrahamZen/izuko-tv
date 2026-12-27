@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
+import me.him188.ani.app.domain.tvremote.TvSyncLoginResponder
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.resolve
@@ -61,7 +62,14 @@ fun startIosSyncOnlyServer(dataDir: SystemPath, scope: CoroutineScope) {
             inForeground = { IosForeground.current },
             advertise = { withContext(Dispatchers.Main) { advertiser.publish(it) } },
         ),
-        TvSyncResponder(store = { koin.get() }, items = { koin.get() }, scope = scope, picksHere = { true }, link = { koin.get() }),
+        TvSyncResponder(
+            store = { koin.get() },
+            items = { koin.get() },
+            scope = scope,
+            picksHere = { true },
+            link = { koin.get() },
+            login = TvSyncLoginResponder(account = { koin.get() }),
+        ),
         scope,
     ).start()
 }

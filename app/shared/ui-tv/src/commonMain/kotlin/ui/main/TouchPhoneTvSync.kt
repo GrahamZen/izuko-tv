@@ -43,6 +43,7 @@ import me.him188.ani.app.ui.lang.touch_phone_tv_sync_done
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_failed
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_idle
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_not_open
+import me.him188.ani.app.ui.lang.touch_phone_tv_sync_not_synced
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_other_account
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_other_local
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_other_local_unnamed
@@ -53,6 +54,7 @@ import me.him188.ani.app.ui.lang.touch_phone_tv_sync_tv_signed_out
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_unreachable
 import me.him188.ani.app.ui.lang.touch_tv_sync_conflicts
 import me.him188.ani.app.ui.lang.touch_tv_sync_device_status
+import me.him188.ani.app.ui.lang.touch_tv_sync_login_more
 import me.him188.ani.app.ui.lang.touch_tv_sync_more
 import me.him188.ani.app.ui.lang.touch_tv_sync_none
 import org.jetbrains.compose.resources.stringResource
@@ -84,7 +86,7 @@ internal fun rememberTvSyncOverview(): TvSyncOverview {
 
 /**
  * 「电视」面板里的「与其他设备同步」那一行 (连上时同步, 见 docs/contributing/code/tv-sync.md): 跟哪台同步到哪一步了、没同步的原因,
- * 右边「同步」马上来一次 (正在同步时按不了)。点这一行选同步哪几项 ([TouchTvSyncPage]); 这台设备还没选过、两边有不一样的要选时多写一句。
+ * 右边「同步」马上来一次 (正在同步时按不了)。点这一行选同步哪几项 ([TouchTvSyncPage]); 这台设备还没选过、两边有不一样的要选、能帮没登录的一方登录时多写一句。
  * 这台自己没连过别的设备、只是别的设备来连它的 (平板、iPhone、iPad): 写最近一次来同步的时刻, 没有「同步」。
  */
 @Composable
@@ -100,6 +102,7 @@ internal fun TouchPhoneTvSyncRow(onOpen: () -> Unit) {
     val conflicts = items.conflicts.size
     val more = when {
         conflicts > 0 -> stringResource(Lang.touch_tv_sync_conflicts, conflicts, link.nameOf(items.conflictsWith.orEmpty()))
+        rememberTvSyncLoginOption() != null -> stringResource(Lang.touch_tv_sync_login_more)
         chosen == null -> stringResource(Lang.touch_tv_sync_more)
         else -> null
     }
@@ -126,13 +129,13 @@ internal fun TouchPhoneTvSyncRow(onOpen: () -> Unit) {
 
 /** 是不是有要用户管的 (没同步成、那台上的 Izuko 版本过旧); 只能同步的 iPhone、iPad 应用没开着时本来就连不上, 不算 */
 internal fun tvSyncFailed(status: TvSyncStatus, syncOnly: Boolean): Boolean = when (status) {
-    is TvSyncStatus.Failed -> !(syncOnly && status.reason == TvSyncFailure.UNREACHABLE)
+    is TvSyncStatus.Failed -> status.reason != TvSyncFailure.CAN_SIGN_IN && !(syncOnly && status.reason == TvSyncFailure.UNREACHABLE)
     is TvSyncStatus.Done, TvSyncStatus.Idle, TvSyncStatus.Running -> false
 }
 
 /** 「客厅电视：已同步 · 12:30」; 与哪台无关的 (还没开始、这台没登录) 不写名字 */
 @Composable
-private fun tvSyncOverviewText(overview: TvSyncOverview): String {
+internal fun tvSyncOverviewText(overview: TvSyncOverview): String {
     val status = overview.status
     val text = tvSyncStatusText(status, overview.syncOnly)
     val device = overview.device
@@ -149,6 +152,7 @@ internal fun tvSyncStatusText(status: TvSyncStatus, syncOnly: Boolean): String =
     is TvSyncStatus.Failed -> when (status.reason) {
         TvSyncFailure.SIGNED_OUT -> stringResource(Lang.touch_phone_tv_sync_signed_out)
         TvSyncFailure.TV_SIGNED_OUT -> stringResource(Lang.touch_phone_tv_sync_tv_signed_out)
+        TvSyncFailure.CAN_SIGN_IN -> stringResource(Lang.touch_phone_tv_sync_not_synced)
         TvSyncFailure.MISMATCH -> when {
             status.localName.isNotBlank() -> stringResource(Lang.touch_phone_tv_sync_other_local, status.localName.trim())
             status.local -> stringResource(Lang.touch_phone_tv_sync_other_local_unnamed)

@@ -339,9 +339,9 @@ private val CARD_PADDING = 16.dp
  * 28dp padding, 看着不齐. 所以宽度按"右栏够放下地址和说明"定, 不是按码的大小定; 但也不能一味加宽,
  * 弹窗本身在电视上会显得空 (720dp 试过, 太宽).
  */
-private val LAUNCH_QR_SIZE = 210.dp
-private val LAUNCH_QR_QUIET_ZONE = 24.dp
-private val LAUNCH_DIALOG_WIDTH = 650.dp
+internal val LAUNCH_QR_SIZE = 210.dp
+internal val LAUNCH_QR_QUIET_ZONE = 24.dp
+internal val LAUNCH_DIALOG_WIDTH = 650.dp
 
 /** 登录页码卡: 码 168dp + 留白 18dp, 卡宽 300dp (登录页主栏 480dp 在它左边). */
 private val LOGIN_QR_SIZE = 168.dp

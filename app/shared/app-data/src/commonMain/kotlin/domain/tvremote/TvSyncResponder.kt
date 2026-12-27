@@ -45,6 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @param picksHere 这台自己也勾选同步哪几项 (手机、平板, 见 [TvSyncItems.chosen]): 没勾选的不合也不回; 电视上没有勾选的地方, 照手机的
  * @param link 绑定过的设备: 手机、平板把来同步的那台也记进去 ([peers])
+ * @property login 一方没登录时帮忙登录的那几问 ([TvSyncLogin])
  * @param onSubjectsDeleted 因为合进来的而整部都删了的番, 各删到哪一刻 ([subjectsDeletedBySync])
  */
 class TvSyncResponder(
@@ -53,6 +54,7 @@ class TvSyncResponder(
     private val scope: CoroutineScope,
     private val picksHere: () -> Boolean,
     link: () -> TvRemoteLink,
+    val login: TvSyncLoginResponder,
     private val onSubjectsDeleted: (Map<Int, Long>) -> Unit = {},
 ) {
     /** 认不认得来的那台、记下它、跟着删掉它 */

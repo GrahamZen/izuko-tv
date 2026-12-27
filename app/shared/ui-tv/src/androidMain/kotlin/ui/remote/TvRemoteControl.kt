@@ -49,6 +49,7 @@ import me.him188.ani.app.data.repository.subject.SubjectSearchHistoryRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.tvremote.TV_SYNC_PATH
+import me.him188.ani.app.domain.tvremote.TvSyncLogin
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.app.domain.tvremote.sync.TV_SYNC_ITEMS_PATH
 import me.him188.ani.app.domain.tvremote.TvRemoteConsole
@@ -1109,6 +1110,7 @@ actual object TvRemoteControl {
             // 手机连上时同步观看数据, 见 RemoteSync
             path == TV_SYNC_PATH -> RemoteSync.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             path == TV_SYNC_ITEMS_PATH -> RemoteSync.handleItems(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            path == TvSyncLogin.PATH -> RemoteSync.handleLogin(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             path == TvSyncResponder.PEER_PATH -> RemoteSync.handlePeer(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 「设置」里的播放记录 (列表 / 打开详情 / 接着播), 见 RemoteHistory
             path == "api/history" || path.startsWith("api/history/") ->
