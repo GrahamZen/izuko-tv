@@ -3198,6 +3198,10 @@
     <string name="touch_clipboard_open_person">開啟「%1$s」</string>
     <string name="touch_clipboard_open_episode">開啟《%1$s》的這一集</string>
     <string name="touch_clipboard_open_link">開啟複製的 Bangumi 連結</string>
+    <string name="touch_clipboard_copied_named">已複製《%1$s》的連結</string>
+    <string name="touch_clipboard_copied_person">已複製「%1$s」的連結</string>
+    <string name="touch_clipboard_copied_episode">已複製《%1$s》的單集連結</string>
+    <string name="touch_clipboard_copied_link">已複製 Bangumi 連結</string>
     <string name="settings_recognize_copied_links">識別複製的 Bangumi 連結</string>
     <string name="settings_recognize_copied_links_description">返回 Izuko 時，提示開啟從其他應用程式複製的 Bangumi 連結。</string>
     <string name="settings_recognize_copied_links_description_ios">返回 Izuko 時，提示開啟從其他應用程式複製的 Bangumi 連結。即使複製的是其他連結，系統也可能詢問是否允許貼上。</string>

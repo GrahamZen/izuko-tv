@@ -33,20 +33,25 @@ import kotlinx.coroutines.launch
 
 /** 能带点按动作的 [Toaster] (见 [toastWithAction]). */
 interface ActionToaster : Toaster {
+    /** 整条可点 */
     fun toast(text: String, onClick: () -> Unit)
+
+    /** 带按钮: 说明 [message] 与按钮 [actionLabel]. 没有按钮的那几种整条可点, 显示 [text] */
+    fun toast(text: String, message: String, actionLabel: String, onClick: () -> Unit) = toast(text, onClick)
 }
 
 /**
- * 发一条点了做 [onClick] 的 toast. 当前的 [Toaster] 点不了 (系统 Toast: 电视、手机) 时只显示文字, 动作丢掉 ——
- * 调用方不必分平台, 点不了的地方本来也没法点.
+ * 发一条点了做 [onClick] 的 toast. 两种写法: 整条可点的 (iPhone、iPad、电脑) 显示 [text];
+ * 带按钮的 (安卓手机与平板的 Snackbar, 见 [SnackbarToaster]) 显示 [message], 按钮写 [actionLabel].
+ * 当前的 [Toaster] 点不了 (电视的系统 Toast) 时只显示 [text], 动作丢掉 —— 调用方不必分平台, 点不了的地方本来也没法点.
  */
-fun Toaster.toastWithAction(text: String, onClick: () -> Unit) {
-    if (this is ActionToaster) toast(text, onClick) else toast(text)
+fun Toaster.toastWithAction(text: String, actionLabel: String, message: String = text, onClick: () -> Unit) {
+    if (this is ActionToaster) toast(text, message, actionLabel, onClick) else toast(text)
 }
 
 /**
- * 触屏上 (平板装电视包、iPad) 画在应用里的 toast: 带动作的画在这里 (同 [Toast] 的位置与样子, 整条可点, 末尾一个 ›), 点了先收起再做;
- * 不带动作的交给 [plain] (平板上照旧系统 Toast), [plain] 为 null 时也画在这里 (iPad 一直是应用里画的).
+ * 电脑上画在应用里的 toast (iOS 上系统样子的那种没设好时也用它, 见 [PlatformToaster]): 带动作的画在这里 (同 [Toast] 的位置与样子,
+ * 整条可点, 末尾一个 ›), 点了先收起再做; 不带动作的交给 [plain], [plain] 为 null 时也画在这里.
  * 一次只显示一条, 新的顶掉旧的, [ACTION_TOAST_MILLIS] 后收起. 用 [rememberActionToastState] 建, [ActionToastHost] 画.
  */
 @Stable
