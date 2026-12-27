@@ -422,13 +422,14 @@
     <string name="tv_onboarding_welcome_intro">純淨無廣告，找番、追番、看番都在這裡：番劇資訊和觀看進度同步 Bangumi，聚合多個影片資料來源和彈幕，還能離線快取。</string>
     <string name="tv_onboarding_welcome_description">開始之前需要做四步設定：</string>
     <string name="tv_onboarding_welcome_step_network">偵測網路，選擇怎麼連線 Bangumi、怎麼載入 TMDB 圖片</string>
-    <string name="tv_onboarding_welcome_step_remote">用手機掃描 QR Code 開啟 Web 控制台，當遙控器和鍵盤用</string>
+    <string name="tv_onboarding_welcome_step_remote">用手機或平板掃描 QR Code 開啟 Web 控制台，當遙控器和鍵盤用</string>
     <string name="tv_onboarding_welcome_step_remote_touch">用手機掃描 QR Code 開啟 Web 控制台，在手機上搜尋番劇、挑選資料來源和變更設定</string>
     <string name="tv_onboarding_welcome_step_login">登入 Bangumi 帳號（可選，不登入也能用）</string>
     <string name="tv_onboarding_welcome_start">開始設定</string>
     <string name="tv_onboarding_step_network">偵測網路</string>
     <string name="tv_onboarding_step_remote">手機遙控</string>
-    <string name="tv_onboarding_remote_description">用手機掃描右邊的 QR Code，開啟這台電視的 Web 控制台（手機要和電視連同一個 Wi-Fi）。不用裝 App，瀏覽器就能用：</string>
+    <string name="tv_onboarding_remote_description">用手機或平板掃右邊的 QR Code，開啟這台電視的 Web 控制台（要連同一個 Wi-Fi）。不用裝 App，瀏覽器就能用：</string>
+    <string name="tv_onboarding_remote_app_hint">用 Izuko App 掃碼，還可以把影片播放到這台裝置，同步播放記錄和訂閱</string>
     <string name="tv_onboarding_remote_description_touch">用手機掃描右邊的 QR Code，開啟這台裝置的 Web 控制台（手機要和它連同一個 Wi-Fi）。不用裝 App，瀏覽器就能用：</string>
     <string name="tv_onboarding_remote_feature_search">在手機上打字搜尋番劇，結果直接在電視上開啟</string>
     <string name="tv_onboarding_remote_feature_search_touch">在手機上打字搜尋番劇，結果直接在這台裝置上開啟</string>
@@ -1060,7 +1061,7 @@
     <string name="tv_remote_control_close">關閉</string>
     <string name="tv_rail_action_panel">快速動作</string>
     <string name="settings_theme_tv_remote_show_on_launch">啟動時彈出 Web 控制台</string>
-    <string name="settings_theme_tv_remote_show_on_launch_description">每次開啟應用時彈出二維碼，方便用手機掃碼或在電腦上開啟；也可以在彈窗裡關掉</string>
+    <string name="settings_theme_tv_remote_show_on_launch_description">每次開啟應用時彈出二維碼，方便用手機、平板掃碼遙控或在電腦上開啟；也可以在彈窗裡關掉</string>
     <string name="tv_remote_control_dont_show_on_launch">啟動時不再顯示</string>
     <string name="tv_remote_control_panel_hint">長按遙控器的播放鍵，隨時能在右上角看到這個二維碼</string>
     <string name="tv_remote_pair_title">「%1$s」要求連線</string>
@@ -1075,7 +1076,7 @@
     <string name="tv_remote_qr_connected">已連接</string>
     <string name="tv_remote_qr_waiting">等待連接</string>
     <string name="tv_remote_qr_ip_changed">IP 已變</string>
-    <string name="tv_remote_qr_hint">手機掃碼，或在電腦瀏覽器開啟下方地址</string>
+    <string name="tv_remote_qr_hint">用手機、平板掃碼遙控，或在電腦開啟下方地址</string>
     <string name="tv_remote_qr_troubleshoot">打不開？手機要和這台裝置連同一個 Wi-Fi；手機開著 VPN 的話，請在 VPN 裡開啟「繞過區域網」或先關閉</string>
     <string name="tv_remote_qr_troubleshoot_vpn">檢測到這台裝置開著 VPN。掃碼後打不開的話，先在手機 VPN 裡開啟「繞過區域網」（或關掉手機 VPN）；仍不行再關掉這台裝置上的 VPN</string>
     <string name="tv_remote_qr_ip_changed_hint">這台裝置的 IP 變了，請重新掃碼</string>
@@ -2880,6 +2881,22 @@
     <string name="touch_tv_sync_note">勾選只對此裝置生效。取消勾選後停止同步，已有內容會保留；重新勾選後，以最近的變更為準，刪除也會同步。\n資料來源和網盤登入由此裝置上的所有使用者共用，只與最先開啟同步的帳號同步。</string>
     <string name="touch_tv_sync_other_owner">由裝置上的所有使用者共用，已跟隨另一位使用者的帳號同步</string>
     <string name="touch_tv_sync_joined">已同步此帳號在其他裝置上的設定，可在「電視」中調整</string>
+    <string name="touch_phone_tv_sync_not_synced">未同步</string>
+    <string name="touch_tv_sync_login">Bangumi 登入</string>
+    <string name="touch_tv_sync_login_to">在「%1$s」上登入此裝置的帳號（%2$s）</string>
+    <string name="touch_tv_sync_login_from">在此裝置上登入「%1$s」的帳號（%2$s）</string>
+    <string name="touch_tv_sync_login_working">正在登入…</string>
+    <string name="touch_tv_sync_login_failed">登入失敗，請檢查兩台裝置的網路後重試</string>
+    <string name="touch_tv_sync_login_more">可以登入同一個 Bangumi 帳號，點此選擇</string>
+    <!-- 登录页、首次引导与电视设置里的「用已登录的设备登录」 (见 PairedDeviceLogin) -->
+    <string name="login_paired_device_title">用已登入的裝置登入</string>
+    <string name="login_paired_device_tv">在已登入的手機或平板上開啟 Izuko，點頭像旁的電視圖示，掃碼連線這台電視，再到「與其他裝置同步」中勾選「Bangumi 登入」。</string>
+    <string name="login_paired_device_qr">用 Izuko App 掃碼</string>
+    <string name="login_paired_device_step_open">在已登入的手機或平板上開啟 Izuko，點頭像旁的電視圖示</string>
+    <string name="login_paired_device_step_connect">點「掃碼新增電視」，掃描左邊的 QR Code</string>
+    <string name="login_paired_device_step_tick">到「與其他裝置同步」中勾選「Bangumi 登入」並儲存</string>
+    <string name="login_paired_device_connect">請在下方連線已登入 Bangumi 的裝置</string>
+    <string name="login_paired_device_unavailable">無法用「%1$s」登入，請在該裝置上開啟最新版 Izuko，並確認已登入 Bangumi</string>
     <string name="touch_tv_sync_history">播放記錄</string>
     <string name="touch_tv_sync_history_note">看過的劇集和觀看進度；本地使用者還包括收藏和評分</string>
     <string name="touch_tv_sync_subscriptions">訂閱</string>

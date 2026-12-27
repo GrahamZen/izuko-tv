@@ -42,6 +42,7 @@ import me.him188.ani.app.domain.tvremote.TvPairingResponder
 import me.him188.ani.app.domain.tvremote.TvRemoteConsole
 import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.domain.tvremote.TvRemoteSelf
+import me.him188.ani.app.domain.tvremote.TvSyncLogin
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.app.domain.tvremote.platformTvRemoteSelf
 import me.him188.ani.app.domain.tvremote.sync.TV_SYNC_ITEMS_PATH
@@ -111,8 +112,8 @@ internal data class SyncOnlyServerState(val id: String, val token: String, val p
 /**
  * iPhone 与 iPad 上给别的设备同步用的小服务 (docs/contributing/code/tv-sync.md「iPhone 与 iPad」): 别的手机、平板经它跟这台同步,
  * 同经 Web 控制台跟电视同步 (怎么答在 [TvSyncResponder]). 只有同步与配对要的几个接口, 没有播放控制、日志与控制台页面:
- * 不带口令的身份查询与配对 (见 [TvRemoteDiscoveryProtocol]), 口令之下的 `api/notice` (只有同步要的几个字段)、`api/sync`、`api/sync/items`
- * 与互相记住的 `api/sync/device`. 这台去连别的手机、平板时把自己的地址交给它们也经这里 ([TvRemoteSelf]).
+ * 不带口令的身份查询与配对 (见 [TvRemoteDiscoveryProtocol]), 口令之下的 `api/notice` (只有同步要的几个字段)、`api/sync`、`api/sync/items`、
+ * 帮忙登录的 `api/sync/login` 与互相记住的 `api/sync/device`. 这台去连别的手机、平板时把自己的地址交给它们也经这里 ([TvRemoteSelf]).
  *
  * 「电视」面板开着 ([discoverable])、正在配对、或跟别的手机、平板配对过时才开; 用不到的人这里不监听, 也不在局域网里登记
  * (登记要「本地网络」权限, 面板打开时查找附近的电视已经问过).
@@ -240,6 +241,7 @@ class SyncOnlyServer(
             inside.path == TvRemoteConsole.PATH_NOTICE -> LanSocketResponse.json(notice(inside.params[TvSyncResponder.PEER_FIELD]))
             inside.path == TV_SYNC_PATH && post -> LanSocketResponse.json(sync.answer(inside.params[TV_SYNC_FIELD]))
             inside.path == TV_SYNC_ITEMS_PATH && post -> LanSocketResponse.json(sync.answerItems(inside.params[TV_SYNC_FIELD]))
+            inside.path == TvSyncLogin.PATH && post -> LanSocketResponse.json(sync.login.answer(inside.params[TV_SYNC_FIELD]))
             inside.path == TvSyncResponder.PEER_PATH && post -> LanSocketResponse.json(sync.peers.answer(inside.params[TV_SYNC_FIELD]))
             else -> null
         }

@@ -153,6 +153,7 @@ fun BangumiAuthorizeLayout(
                             .fillMaxWidth()
                             .widthIn(max = 720.dp),
                     )
+                    PairedDeviceLoginButton(Modifier.padding(top = 8.dp).fillMaxWidth().widthIn(max = 720.dp))
                     // 次要入口: 手机上用系统浏览器更顺手 (密码管理器自动填充 + 复用已登录的
                     // bgm 会话). 放在这里而不是只在内嵌浏览器的顶栏 —— 那里得先进 WebView 才切得动.
                     //
@@ -172,6 +173,10 @@ fun BangumiAuthorizeLayout(
                         modifier = Modifier.padding(vertical = 8.dp),
                         animatedVisibilityMotionScheme = motionScheme.animatedVisibility,
                     )
+                }
+                // 授权登录走得通时在上面那一组按钮里
+                if (loginPath == BangumiLoginPath.TV_WEB_LOGIN) {
+                    PairedDeviceLoginButton(Modifier.padding(top = 16.dp).fillMaxWidth().widthIn(max = 720.dp))
                 }
             }
             AuthorizeHelpQA(

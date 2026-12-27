@@ -11,7 +11,7 @@ package me.him188.ani.app.platform
 
 /**
  * 给用户看的这台设备的叫法: 型号 + 一小段设备号 (如 `SHIELD Android TV 3f2a`), 重装应用也不变.
- * 用在电视生成的 Bangumi 令牌名上 (见 `BangumiWebLogin`), 用户在令牌列表里分得清是哪台电视的.
+ * 用在应用生成的 Bangumi 令牌名上 (见 `BangumiWebLogin`): 用户在令牌列表里分得清是哪台设备的; 同名的旧令牌会被撤掉, 所以每台都要不同.
  */
 expect fun Context.deviceLabel(): String
 

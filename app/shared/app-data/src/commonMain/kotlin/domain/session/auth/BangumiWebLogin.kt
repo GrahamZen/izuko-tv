@@ -73,6 +73,8 @@ import kotlin.random.Random
  *
  * 登录成功时把网站的登录态连同 User-Agent ([USER_AGENT]) 交给 [saveWebCookies] 存下 (见 [BangumiWebCookies]):
  * 发单集吐槽走网站自己的评论框, 要的是它. 只为发吐槽登录网站时不生成令牌 ([submit] 的 `generateToken`).
+ *
+ * 已经登录的设备还能用自己的令牌替配对过的设备生成一个 ([issueToken]), 不用再输账号密码.
  */
 class BangumiWebLogin(
     /** 每次开始新建一个: 不跟跳转、不存 cookie、能连加密直连的域名, User-Agent 用给的 (见 [createBangumiWebLoginClient]). */
@@ -83,7 +85,7 @@ class BangumiWebLogin(
     private val recover: suspend (route: BangumiRoute, cause: Throwable) -> Boolean = { _, _ -> false },
     /** 生成的令牌在 Bangumi「个人令牌」列表里的名字, 每台电视一个 (`Izuko TV · 型号 设备号`). */
     val tokenName: String = TOKEN_NAME,
-    /** 当前会话的令牌 (退出登录时用它撤掉自己的令牌); 没登录为 `null`. */
+    /** 当前会话的令牌 (退出登录时撤掉自己的令牌、替别的设备生成令牌用它); 没登录为 `null`. */
     private val currentToken: suspend () -> String? = { null },
     /** 登录成功后存下网站的登录态 (见 [BangumiWebCookies]). */
     private val saveWebCookies: suspend (BangumiWebCookies) -> Unit = {},
@@ -212,18 +214,57 @@ class BangumiWebLogin(
         logger.info { "bgm-direct: 网页登录成功, 生成个人令牌" }
         // 先撤掉这台电视以前生成的 (重装、重新登录留下的); 撤不掉不耽误这次登录
         try {
-            current.revokeNamed { cookieHeader(current) }
+            current.revokeNamed(tokenName) { cookieHeader(current) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logger.info { "bgm-direct: 撤销旧令牌失败 (${e::class.simpleName}), 照常生成" }
         }
-        val result = current.createToken()
+        val result = current.createToken(tokenName)
         if (result is Result.Token) {
             saveWebCookies(current.webCookies())
             closeSession()
         }
         result
+    }
+
+    /**
+     * 用当前会话的令牌替名为 [name] 的设备 (它的 [tokenName]) 生成一个, 先撤掉它以前的. 按顺序试直达主站的线路.
+     *
+     * @return 没登录、没有能走的线路、接口拒绝时是 [Result.TokenFailed]
+     * @throws IOException 都连不上
+     */
+    suspend fun issueToken(name: String): Result {
+        val token = currentToken() ?: return Result.TokenFailed(null)
+        val auth: HttpRequestBuilder.() -> Unit = { header(HttpHeaders.Authorization, "Bearer $token") }
+        val routes = candidates(routing())
+        if (routes.isEmpty()) return Result.TokenFailed(null)
+        val client = newClient(USER_AGENT)
+        try {
+            var lastError: Throwable? = null
+            for (route in routes) {
+                try {
+                    return try {
+                        Session(client, route).replaceToken(name, auth)
+                    } catch (e: IOException) {
+                        if (!recover(route, e)) throw e
+                        Session(client, route).replaceToken(name, auth)
+                    }
+                } catch (e: IOException) {
+                    lastError = e
+                    logger.info { "bgm-direct: 在 ${route.label} 上替别的设备生成令牌失败 (${e::class.simpleName}), 试下一条" }
+                }
+            }
+            throw IOException("Bangumi token page is unreachable on every route", lastError)
+        } finally {
+            client.close()
+        }
+    }
+
+    private suspend fun Session.replaceToken(name: String, auth: HttpRequestBuilder.() -> Unit): Result {
+        // 两台设备报了同一个名字时不撤: 那是这台自己的
+        if (name != tokenName) revokeNamed(name, auth)
+        return createToken(name, auth)
     }
 
     /**
@@ -243,7 +284,7 @@ class BangumiWebLogin(
                 try {
                     for (route in routes) {
                         try {
-                            Session(client, route).revokeNamed { header(HttpHeaders.Authorization, "Bearer $token") }
+                            Session(client, route).revokeNamed(tokenName) { header(HttpHeaders.Authorization, "Bearer $token") }
                             return@launch
                         } catch (e: CancellationException) {
                             throw e
@@ -300,9 +341,14 @@ class BangumiWebLogin(
      * 页面表单里的 `csrf_token` 是同一个值; 提交时两样都带上 (bgm 拿它们防跨站伪造). 回应体是 JSON 字符串.
      *
      * 不带 `scope`: bgm 按默认权限 (收藏与目录的读写) 生成.
+     *
+     * @param auth 网页登录的 cookie 总是带上; 没有网页登录时在这里加上令牌
      */
-    private suspend fun Session.createToken(): Result {
-        val page = client.get("$nextBase/demo/access-token/create") { cookieHeader(this@createToken) }
+    private suspend fun Session.createToken(name: String, auth: HttpRequestBuilder.() -> Unit = {}): Result {
+        val page = client.get("$nextBase/demo/access-token/create") {
+            cookieHeader(this@createToken)
+            auth()
+        }
         absorbCookies(page)
         val csrf = csrfToken(page.bodyAsText())
         if (page.status.value != 200 || csrf == null) {
@@ -311,8 +357,9 @@ class BangumiWebLogin(
         }
         val response = client.post("$nextBase/demo/access-tokens") {
             cookieHeader(this@createToken)
+            auth()
             val body = buildJsonObject {
-                put("name", tokenName)
+                put("name", name)
                 put("days", TOKEN_DAYS)
                 put("csrf_token", csrf)
             }
@@ -328,19 +375,19 @@ class BangumiWebLogin(
     }
 
     /**
-     * 撤掉名为 [tokenName] 的令牌 (列表页 `/demo/access-token` 上找, 逐个 `DELETE`). 登录态由 [auth] 加到请求上.
+     * 撤掉名为 [name] 的令牌 (列表页 `/demo/access-token` 上找, 逐个 `DELETE`). 登录态由 [auth] 加到请求上.
      * 列表读不出来 (没登录会被 302 到登录页) 就什么都不撤.
      */
-    private suspend fun Session.revokeNamed(auth: HttpRequestBuilder.() -> Unit) {
+    private suspend fun Session.revokeNamed(name: String, auth: HttpRequestBuilder.() -> Unit) {
         val page = client.get("$nextBase/demo/access-token") { auth() }
         if (page.status.value != 200) return
-        val ids = parseTokenList(page.bodyAsText()).filter { it.second == tokenName }.map { it.first }
+        val ids = parseTokenList(page.bodyAsText()).filter { it.second == name }.map { it.first }
         for (id in ids) {
             val response = client.delete("$nextBase/demo/access-tokens") {
                 auth()
                 setBody(TextContent(buildJsonObject { put("id", id) }.toString(), ContentType.Application.Json))
             }
-            logger.info { "bgm-direct: 撤销这台电视的旧令牌 $id: HTTP ${response.status.value}" }
+            logger.info { "bgm-direct: 撤销名字相同的旧令牌 $id: HTTP ${response.status.value}" }
         }
     }
 

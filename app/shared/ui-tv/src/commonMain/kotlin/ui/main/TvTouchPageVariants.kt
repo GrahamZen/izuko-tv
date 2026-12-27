@@ -56,6 +56,7 @@ import me.him188.ani.app.ui.foundation.layout.LocalShellNavOverlay
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.ui.foundation.session.TvShellSidebarHost
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
+import me.him188.ani.app.ui.foundation.tv.LocalPairedDeviceLogin
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
@@ -81,6 +82,7 @@ import me.him188.ani.app.ui.notice.TouchPhoneNoticeRoute
 import me.him188.ani.app.ui.notice.TvAppUpdateHost
 import me.him188.ani.app.ui.notice.TvNoticeHost
 import me.him188.ani.app.ui.notice.TvNotices
+import me.him188.ani.app.ui.remote.PairedDeviceLogin
 import me.him188.ani.app.ui.remote.SyncOnlyPairingHost
 import me.him188.ani.app.ui.settings.LocalSettingsScreenVariant
 import me.him188.ani.app.ui.settings.SettingsScreenVariant
@@ -235,6 +237,8 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         },
         // 登录页不挂手机控制台码 (没有 Web 控制台), 登录页自己给输入框
         LocalTvLoginSidePanel provides null,
+        // 登录页的「用已登录的设备登录」
+        LocalPairedDeviceLogin provides { onDismiss -> PairedDeviceLogin(onDismiss) },
         // 人物页 / 角色页 (上游的页面) 那几排卡片长按出系统预览, 同详情页 (见 TouchPeopleCardPreviewHost)
         LocalPeopleCardPreviewHost provides TouchPeopleCardPreviewHost,
         // 设置页: 触屏版 (分类与设置项同电视版), 浅色下的底色与底板同详情页 (同安卓平板, 见 TvSettingsPage); 电视独有的项 (控制台、首次引导等) 这里没有

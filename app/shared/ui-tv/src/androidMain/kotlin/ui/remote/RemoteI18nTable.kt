@@ -944,6 +944,12 @@ private fun part6() = listOf(
     RemoteText("镜像地址", "Mirror address", "鏡像地址", "鏡像網址"),
     RemoteText("用个人令牌登录", "Sign in with a personal token", "用個人令牌登錄", "用個人令牌登入"),
     RemoteText("经镜像时授权登录走不通，只能用个人令牌登录。", "Authorization sign-in doesn't work through a mirror; you can only sign in with a personal token.", "經鏡像時授權登錄走不通，只能用個人令牌登錄。", "經鏡像時授權登入走不通，只能用個人令牌登入。"),
+    RemoteText(
+        "手机或平板上的 Izuko 已登录时，可点头像旁的电视图标，在「与其他设备同步」中勾选「Bangumi 登录」，电视就会登录同一个账号。",
+        "Already signed in to Izuko on a phone or tablet? Tap the TV icon next to the avatar there and tick “Bangumi sign-in” under “Sync with other devices” to sign the TV in to the same account.",
+        "手機或平板上的 Izuko 已登入時，可點頭像旁的電視圖示，在「與其他裝置同步」中勾選「Bangumi 登入」，電視就會登入同一個帳號。",
+        "手機或平板上的 Izuko 已登入時，可點頭像旁的電視圖示，在「與其他裝置同步」中勾選「Bangumi 登入」，電視就會登入同一個帳號。",
+    ),
     RemoteText("看步骤", "See the steps", "看步驟", "看步驟"),
     RemoteText("打开「登录与收藏同步也经过镜像」，不然令牌校验发不出去。", "Turn on “Also send sign-in and collection sync through the mirror”, otherwise the token check can't get out.", "打開「登錄與收藏同步也經過鏡像」，不然令牌校驗發不出去。", "開啟「登入與收藏同步也經過鏡像」，不然令牌驗證發不出去。"),
     RemoteText("打开后，令牌、收藏和观看进度都会经过第三方镜像，对方能看到并使用你的账号。点下面的「我了解风险，打开并继续」会直接打开这个选项，即表示你接受这个风险。", "Once on, your token, collections and watch progress pass through the third-party mirror, which can see and use your account. Tapping “I understand the risk, turn it on” below turns this option on and means you accept that risk.", "打開後，令牌、收藏和觀看進度都會經過第三方鏡像，對方能看到並使用你的帳號。點下面的「我了解風險，打開並繼續」會直接打開這個選項，即表示你接受這個風險。", "開啟後，令牌、收藏和觀看進度都會經過第三方鏡像，對方能看到並使用你的賬號。點下面的「我了解風險，開啟並繼續」會直接開啟這個選項，即表示你接受這個風險。"),

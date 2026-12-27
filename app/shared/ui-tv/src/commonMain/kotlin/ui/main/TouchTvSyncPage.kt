@@ -30,8 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -77,7 +79,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 「电视」面板里「与其他设备同步」那一页 (见 docs/contributing/code/tv-sync.md「勾选」): 勾选这台设备同步哪几项, 点「保存并同步」才生效,
  * 对配对过的每台设备都一样。两边都改过又不一样的在最上面一行, 点开选用哪边的 ([TouchTvSyncConflictsPage]);
- * 然后是配对过的每台同步到哪一步了, 再是勾选。
+ * 然后是配对过的每台同步到哪一步了, 再是勾选; 一方没登录而帮得上时, 勾选的头一行是「Bangumi 登录」([TvSyncLoginRow])。
  *
  * @param chosen 此刻勾着的 (没保存的也算), 由面板拿着: 翻去选用哪边的再翻回来还在; null = 还没读出来
  */
@@ -94,6 +96,10 @@ internal fun TouchTvSyncPage(chosen: Set<TvSyncItem>?, onChange: (Set<TvSyncItem
     val known by link.known.collectAsState()
     val statuses by sync.devices.collectAsState()
     val scope = rememberCoroutineScope()
+    val login = rememberTvSyncLoginOption()
+    var loginTicked by remember { mutableStateOf(false) }
+    // 登上了、帮不上了: 下次再有这一行时是没勾的
+    if (login == null) loginTicked = false
     if (chosen == null) return
     TouchTvSyncContent(
         chosen = chosen,
@@ -106,10 +112,13 @@ internal fun TouchTvSyncPage(chosen: Set<TvSyncItem>?, onChange: (Set<TvSyncItem
         declinedBy = declinedBy.mapValues { (_, roots) -> roots.map(link::nameOf) },
         conflictsWith = state.conflictsWith?.let(link::nameOf).orEmpty(),
         downloadsHere = downloadsHere,
+        login = login,
+        loginTicked = loginTicked || login?.busy == true,
         bottomPadding = bottomPadding,
+        onToggleLogin = { loginTicked = !loginTicked },
         onToggle = { item -> onChange(if (item in chosen) chosen - item else chosen + item) },
         onConflicts = onConflicts,
-        onSave = { scope.launch { sync.choose(chosen) } },
+        onSave = { if (login != null && loginTicked) sync.chooseAndSignIn(chosen, login.offers) else scope.launch { sync.choose(chosen) } },
     )
 }
 
@@ -122,6 +131,7 @@ internal data class TvSyncDevice(val name: String, val status: TvSyncStatus, val
  * @param devices 配对过的每台同步到哪一步了; 空 = 只有别的设备来同步这台
  * @param declinedBy 勾选了、但哪几台设备 (名字) 自己没勾选
  * @param conflictsWith [TvSyncItemsState.conflicts] 是跟哪台设备 (名字) 的
+ * @param login 一方没登录、能帮忙登录时最上面多一行 ([TvSyncLoginRow]), [loginTicked] = 勾上了
  * @param downloadsHere 这台设备会自动下载订阅的作品: 「订阅」下面写明同步来的也会下载
  */
 @Composable
@@ -134,7 +144,10 @@ internal fun TouchTvSyncContent(
     declinedBy: Map<TvSyncItem, List<String>>,
     conflictsWith: String,
     downloadsHere: Boolean,
+    login: TvSyncLoginOption?,
+    loginTicked: Boolean,
     bottomPadding: Dp,
+    onToggleLogin: () -> Unit,
     onToggle: (TvSyncItem) -> Unit,
     onConflicts: () -> Unit,
     onSave: () -> Unit,
@@ -149,8 +162,9 @@ internal fun TouchTvSyncContent(
                 }
             }
             Group {
+                login?.let { TvSyncLoginRow(it, loginTicked, onToggleLogin) }
                 TvSyncItem.entries.forEachIndexed { index, item ->
-                    if (index > 0) Divider()
+                    if (index > 0 || login != null) Divider()
                     val checked = item in chosen
                     ItemRow(
                         item,
@@ -172,7 +186,8 @@ internal fun TouchTvSyncContent(
         }
         Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = bottomPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val line = when {
-                chosen != saved && status != TvSyncStatus.Running -> stringResource(Lang.touch_tv_sync_unsaved)
+                login?.busy == true -> null
+                (chosen != saved || loginTicked) && status != TvSyncStatus.Running -> stringResource(Lang.touch_tv_sync_unsaved)
                 saved?.isEmpty() == true -> stringResource(Lang.touch_tv_sync_none)
                 devices.isEmpty() -> tvSyncStatusText(status, syncOnly = false)
                 else -> null
@@ -185,7 +200,7 @@ internal fun TouchTvSyncContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(onSave, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = status != TvSyncStatus.Running) {
+            Button(onSave, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = status != TvSyncStatus.Running && login?.busy != true) {
                 Text(stringResource(Lang.touch_tv_sync_save))
             }
         }

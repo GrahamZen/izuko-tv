@@ -16,13 +16,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import me.him188.ani.app.domain.tvremote.TV_SYNC_FIELD
+import me.him188.ani.app.domain.tvremote.TvSyncLogin
+import me.him188.ani.app.domain.tvremote.TvSyncLoginResponder
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
 import org.koin.mp.KoinPlatform
 
 /**
- * Web 控制台里「手机与电视同步」的两个接口 `api/sync` 与 `api/sync/items` (docs/contributing/code/tv-sync.md「接口」)、互相记住的 `api/sync/device`, 怎么答在 [TvSyncResponder]。
+ * Web 控制台里「手机与电视同步」的两个接口 `api/sync` 与 `api/sync/items` (docs/contributing/code/tv-sync.md「接口」)、互相记住的 `api/sync/device`、帮忙登录的 `api/sync/login`, 怎么答在 [TvSyncResponder]。
  * 因此整部都删了的番同网页控制台删一部那样记「删到哪一刻」([RemoteHistory.hideDeletedBySync])。
  */
 internal object RemoteSync {
@@ -34,6 +36,7 @@ internal object RemoteSync {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             picksHere = { TvInterfaceModeGate.isTabletMode(koin.get<Context>()) },
             link = { koin.get() },
+            login = TvSyncLoginResponder(account = { koin.get() }),
             onSubjectsDeleted = RemoteHistory::hideDeletedBySync,
         )
     }
@@ -45,6 +48,9 @@ internal object RemoteSync {
 
     /** `api/sync/device`; 方法不对时 null */
     fun handlePeer(request: LanHttpRequest): JsonObject? = handle(request) { responder.peers.answer(it) }
+
+    /** [TvSyncLogin.PATH]; 方法不对时 null */
+    fun handleLogin(request: LanHttpRequest): JsonObject? = handle(request) { responder.login.answer(it) }
 
     /** `api/sync`; 方法不对时 null */
     fun handle(request: LanHttpRequest): JsonObject? = handle(request) { responder.answer(it) }

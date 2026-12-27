@@ -384,7 +384,7 @@
     <string name="tv_remote_control_close">Close</string>
     <string name="tv_rail_action_panel">Quick Actions</string>
     <string name="settings_theme_tv_remote_show_on_launch">Show web console on startup</string>
-    <string name="settings_theme_tv_remote_show_on_launch_description">Show the QR code each time the app starts, ready to scan with your phone or open on a computer. It can also be turned off in the popup.</string>
+    <string name="settings_theme_tv_remote_show_on_launch_description">Show the QR code each time the app starts, to control this device from a phone, tablet or computer. It can also be turned off in the popup.</string>
     <string name="tv_remote_control_dont_show_on_launch">Do not show on startup</string>
     <string name="tv_remote_control_panel_hint">Long-press Play on the remote to show this code in the top-right corner any time.</string>
     <string name="tv_remote_pair_title">“%1$s” wants to connect</string>
@@ -399,7 +399,7 @@
     <string name="tv_remote_qr_connected">Connected</string>
     <string name="tv_remote_qr_waiting">Waiting</string>
     <string name="tv_remote_qr_ip_changed">IP changed</string>
-    <string name="tv_remote_qr_hint">Scan with your phone, or open the address below in a computer browser</string>
+    <string name="tv_remote_qr_hint">Scan to control from a phone or tablet, or open the address on a computer</string>
     <string name="tv_remote_qr_troubleshoot">Page not opening? Connect your phone to the same Wi-Fi as this device. If your phone uses a VPN, turn on its LAN bypass or turn the VPN off.</string>
     <string name="tv_remote_qr_troubleshoot_vpn">This device is using a VPN. If the page does not open, turn on LAN bypass in your phone VPN (or turn it off). If it still fails, turn off the VPN on this device.</string>
     <string name="tv_remote_qr_ip_changed_hint">This device’s IP changed. Scan again.</string>
@@ -675,13 +675,14 @@
     <string name="tv_onboarding_welcome_intro">Ad-free: find, follow and watch anime all in one place, with anime info and watch progress synced to Bangumi, multiple video sources, danmaku and offline caching.</string>
     <string name="tv_onboarding_welcome_description">Four quick steps before you start:</string>
     <string name="tv_onboarding_welcome_step_network">Check the network and choose how to connect to Bangumi and load TMDB images</string>
-    <string name="tv_onboarding_welcome_step_remote">Scan a code to use your phone as a remote and keyboard</string>
+    <string name="tv_onboarding_welcome_step_remote">Scan a code to use your phone or tablet as a remote and keyboard</string>
     <string name="tv_onboarding_welcome_step_remote_touch">Scan a code to search, pick sources and change settings from your phone</string>
     <string name="tv_onboarding_welcome_step_login">Sign in to your Bangumi account (optional — it works without signing in)</string>
     <string name="tv_onboarding_welcome_start">Start</string>
     <string name="tv_onboarding_step_network">Network</string>
     <string name="tv_onboarding_step_remote">Phone remote</string>
-    <string name="tv_onboarding_remote_description">Scan the code on the right to open this TV’s Web console. Your phone must be on the same Wi-Fi as the TV. No app needed, the browser is enough:</string>
+    <string name="tv_onboarding_remote_description">Scan the code on the right with a phone or tablet on the same Wi-Fi to open this TV’s Web console. No app needed, the browser is enough:</string>
+    <string name="tv_onboarding_remote_app_hint">Scan with the Izuko app to also play videos here and sync your history</string>
     <string name="tv_onboarding_remote_description_touch">Scan the code on the right to open this device’s Web console. Your phone must be on the same Wi-Fi. No app needed, the browser is enough:</string>
     <string name="tv_onboarding_remote_feature_search">Type on your phone to search; results open on the TV</string>
     <string name="tv_onboarding_remote_feature_search_touch">Type on your phone to search; results open on this device</string>
@@ -2947,6 +2948,22 @@
     <string name="touch_tv_sync_note">These choices apply to this device only. Unticking stops syncing and keeps what is already here. After you tick it again, the latest change wins, and deletions sync too.\nMedia sources and cloud drive sign-in are shared by all users of this device and sync only with the account that turned on sync first.</string>
     <string name="touch_tv_sync_other_owner">Shared by all users of the device and already syncs with another user’s account</string>
     <string name="touch_tv_sync_joined">Settings synced from this account’s other devices. Change this in TV</string>
+    <string name="touch_phone_tv_sync_not_synced">Not synced</string>
+    <string name="touch_tv_sync_login">Bangumi sign-in</string>
+    <string name="touch_tv_sync_login_to">Sign %1$s in to this device’s account (%2$s)</string>
+    <string name="touch_tv_sync_login_from">Sign this device in to the account on %1$s (%2$s)</string>
+    <string name="touch_tv_sync_login_working">Signing in…</string>
+    <string name="touch_tv_sync_login_failed">Couldn’t sign in. Check the network on both devices and try again</string>
+    <string name="touch_tv_sync_login_more">You can use the same Bangumi account on both devices. Tap to choose</string>
+    <!-- 登录页、首次引导与电视设置里的「用已登录的设备登录」 (见 PairedDeviceLogin) -->
+    <string name="login_paired_device_title">Use a signed-in device</string>
+    <string name="login_paired_device_tv">On a phone or tablet that’s signed in, open Izuko, tap the TV icon next to the avatar and scan this code. Then tick “Bangumi sign-in” under “Sync with other devices”.</string>
+    <string name="login_paired_device_qr">Scan with Izuko</string>
+    <string name="login_paired_device_step_open">Open Izuko on a phone or tablet that’s signed in, and tap the TV icon next to the avatar</string>
+    <string name="login_paired_device_step_connect">Choose “Scan to add a TV” and scan the code on the left</string>
+    <string name="login_paired_device_step_tick">Under “Sync with other devices”, tick “Bangumi sign-in” and save</string>
+    <string name="login_paired_device_connect">Connect a device below that’s signed in to Bangumi</string>
+    <string name="login_paired_device_unavailable">Can’t sign in with %1$s. Open the latest Izuko on it and make sure it’s signed in to Bangumi</string>
     <string name="touch_tv_sync_history">Playback history</string>
     <string name="touch_tv_sync_history_note">What you watched and where you stopped. Local users also sync collections and ratings</string>
     <string name="touch_tv_sync_subscriptions">Subscriptions</string>
