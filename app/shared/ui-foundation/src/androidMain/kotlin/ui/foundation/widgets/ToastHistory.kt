@@ -10,7 +10,7 @@
 package me.him188.ani.app.ui.foundation.widgets
 
 /**
- * 最近弹过的提示. Android 上提示是系统 Toast, 画在应用的窗口之外, 从界面树里读不到: 弹的地方记一笔 ([record]),
+ * 最近弹过的提示. 系统 Toast 画在应用的窗口之外, 从界面树里读不到, 应用自己画的 (手机与平板) 几秒就收起: 弹的地方都记一笔 ([record]),
  * Web 控制台的调试接口读 ([recent], 见 ui-tv 的 RemoteDebugUi). 只在内存里留最近 [CAPACITY] 条.
  */
 object ToastHistory {

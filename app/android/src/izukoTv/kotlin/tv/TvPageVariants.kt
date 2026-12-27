@@ -115,9 +115,10 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.data.models.preference.TvLongPressAction
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tvKeyLongPressInterceptor
-import me.him188.ani.app.ui.foundation.widgets.ActionToastHost
+import me.him188.ani.app.ui.foundation.session.tvShellRailInset
+import me.him188.ani.app.ui.foundation.widgets.SnackbarToastHost
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.rememberActionToastState
+import me.him188.ani.app.ui.foundation.widgets.rememberSnackbarToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.playback_session_none
 import me.him188.ani.app.ui.main.LocalTvAdjustWindows
@@ -319,7 +320,11 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     // 手机先不给订阅: 订阅的界面照电视做 (原生视图、靠方向键), 手机上用不了; 各入口拿到 null 自己不出 (见 LocalTvSubscribeFlow).
     // 平板分屏成窄窗口时也照手机算
     val phone = isTouchPhone(touchInput)
+    // 触屏: 应用里的提示用 Snackbar (见 SnackbarToaster); 电视照旧用系统 Toast
+    val systemToaster = LocalToaster.current
+    val snackbars = if (touchInput) rememberSnackbarToaster(systemToaster) else null
     CompositionLocalProvider(
+        LocalToaster provides (snackbars ?: systemToaster),
         LocalTvSubscribeFlow provides subscribeFlow.takeUnless { phone },
         // 根上挂的面板 (动作面板、系统顶栏 / 常驻条菜单开的「电视」页等) 不在导航页里, 也要能跳页
         LocalNavigator provides aniNavigator,
@@ -709,15 +714,15 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                     // 触屏设备上动作面板的入口 (侧边栏条目读它), 与两个长按走同一道"本页可认领"判据.
                     // 电视上不包这一层, content 原样组合
                     val openActionPanel = remember { { if (currentDestinationClaimable()) showQuickMenu = true } }
-                    // 带点按动作的 toast (后台播放的提示) 画在应用里、点得到; 其余照旧系统 Toast (见 ActionToastState)
-                    val actionToasts = rememberActionToastState(plain = LocalToaster.current)
-                    CompositionLocalProvider(LocalTvOpenActionPanel provides openActionPanel, LocalToaster provides actionToasts) {
+                    CompositionLocalProvider(LocalTvOpenActionPanel provides openActionPanel) {
                         // 手机上底栏画在应用外面一层, 推进来的页上照样在 (见 TouchPhoneChromeHost)
-                        TouchPhoneChromeHost(aniNavigator, playbackEntry) { content() }
+                        TouchPhoneChromeHost(aniNavigator, playbackEntry) {
+                            content()
+                            snackbars?.let { SnackbarToastHost(it, startInset = if (phone) null else tvShellRailInset()) }
+                        }
                         // 搜索框里的、别的应用复制的 Bangumi 链接 (提示要点得到, 所以在这一层)
                         TouchExternalLinksHost(aniNavigator)
                     }
-                    ActionToastHost(actionToasts)
                     TouchFeedbackHost()
                 } else {
                     content()

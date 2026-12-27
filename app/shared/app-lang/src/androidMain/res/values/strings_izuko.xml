@@ -3264,6 +3264,10 @@
     <string name="touch_clipboard_open_person">Open “%1$s”</string>
     <string name="touch_clipboard_open_episode">Open the linked episode of “%1$s”</string>
     <string name="touch_clipboard_open_link">Open the copied Bangumi link</string>
+    <string name="touch_clipboard_copied_named">Copied a link to “%1$s”</string>
+    <string name="touch_clipboard_copied_person">Copied a link to “%1$s”</string>
+    <string name="touch_clipboard_copied_episode">Copied an episode link of “%1$s”</string>
+    <string name="touch_clipboard_copied_link">Copied a Bangumi link</string>
     <string name="settings_recognize_copied_links">Recognize copied Bangumi links</string>
     <string name="settings_recognize_copied_links_description">When you return to Izuko, you’ll be prompted to open the Bangumi link you copied in another app.</string>
     <string name="settings_recognize_copied_links_description_ios">When you return to Izuko, you’ll be prompted to open the Bangumi link you copied in another app. The system may ask for permission to paste even if you copied a different link.</string>

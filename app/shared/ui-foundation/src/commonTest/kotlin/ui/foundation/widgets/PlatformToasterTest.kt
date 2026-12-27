@@ -37,7 +37,7 @@ class PlatformToasterTest {
     fun `a toast with an action passes a tap that runs the action`() {
         val platform = RecordingPlatformToast()
         var clicks = 0
-        PlatformToaster(platform).toastWithAction("ready") { clicks++ }
+        PlatformToaster(platform).toastWithAction("ready", "open") { clicks++ }
         val (text, tap) = platform.shown.single()
         assertEquals("ready", text)
         assertNotNull(tap).onTap()
