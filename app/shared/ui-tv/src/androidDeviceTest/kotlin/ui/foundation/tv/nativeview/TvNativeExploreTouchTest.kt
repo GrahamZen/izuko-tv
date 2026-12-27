@@ -140,7 +140,7 @@ class TvNativeExploreTouchTest {
     }
 
     /** 一笔触摸: 第一点按下、中间各点移动、最后一点抬起, 相邻两点隔 [stepMillis]. */
-    private fun stroke(points: List<Pair<Float, Float>>, stepMillis: Long = 16) {
+    private fun stroke(points: List<Pair<Float, Float>>, stepMillis: Long = 16, awaitIdle: Boolean = true) {
         val start = SystemClock.uptimeMillis() - points.size * stepMillis
         points.forEachIndexed { i, (x, y) ->
             val action = when (i) {
@@ -153,7 +153,7 @@ class TvNativeExploreTouchTest {
             host.instrumentation.sendPointerSync(event)
             event.recycle()
         }
-        host.instrumentation.waitForIdleSync()
+        if (awaitIdle) host.instrumentation.waitForIdleSync()
     }
 
     private fun tap(target: View) {
@@ -418,7 +418,7 @@ class TvNativeExploreTouchTest {
             // 往下甩回顶上: 到头冲出去 (这一下没有停靠位, 照橡皮筋)
             val x = width() * 0.6f
             val h = host.onMain { view.height.toFloat() }
-            stroke((0..6).map { x to h * 0.3f + h * 0.08f * it }, stepMillis = 10)
+            stroke((0..6).map { x to h * 0.3f + h * 0.08f * it }, stepMillis = 10, awaitIdle = false)
             host.waitUntil("甩到头冲出去", timeoutMillis = 3000) { list.touchPullPx > 0f }
             // 弹的途中手指接住, 慢慢往下拉过停靠位的一半, 停住松手: 照拉开算, 停在大图上 (不是弹回轮播)
             val detent = host.onMain { list.touchDetentPx }
@@ -427,6 +427,37 @@ class TvNativeExploreTouchTest {
             drag(h * 0.3f, 30f, steps)
             host.waitUntil("停在大图状态", timeoutMillis = 3000) { list.touchRestingOnDetent }
             assertEquals(detent, host.onMain { list.touchPullPx }, 1f)
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
+    }
+
+    @Test
+    fun `in tablet mode a tap on a card while the bounce is almost back opens the card`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            val (list, row, _) = tabletRow(moreRows = 20)
+            // 平板默认点海报直接打开 (不先进 hero 态)
+            host.onMain { view.heroEnabled = false }
+            host.instrumentation.waitForIdleSync()
+            // 停在顶上时这一行第二张卡的位置: 弹回原位以后就在这里
+            val (cardX, cardY) = centerOf(host.onMain { row.getChildAt(1) })
+            host.onMain { list.scrollBy(0, view.height / 2) }
+            host.instrumentation.waitForIdleSync()
+            val x = width() * 0.6f
+            val h = host.onMain { view.height.toFloat() }
+            stroke((0..6).map { x to h * 0.3f + h * 0.08f * it }, stepMillis = 10, awaitIdle = false)
+            // 甩到头冲出去再往回弹, 离原位几个像素
+            val near = 6f * host.onMain { view.resources.displayMetrics.density }
+            var peak = 0f
+            host.waitUntil("快弹回原位", timeoutMillis = 3000) {
+                peak = maxOf(peak, list.touchPullPx)
+                peak > near && list.touchPullPx < near
+            }
+            assertTrue(host.onMain { list.touchPullPx } > 0f, "按下时还在弹")
+            stroke(listOf(cardX to cardY, cardX to cardY))
+            assertEquals(listOf(REC to 1), listener.cardClicks)
+            host.waitUntil("弹回原位") { list.touchPullPx == 0f }
         } finally {
             TvNativeTouchScroll.enabled = false
         }
@@ -524,7 +555,7 @@ class TvNativeExploreTouchTest {
             val (_, row, start) = tabletRow(moreRows = 3, inCompose = true)
             val (x, y) = start
             // 横着往左甩 (约 4000 px/s): 落点在行中间
-            stroke((0..6).map { x + 300f - it * 64f to y }, stepMillis = 16)
+            stroke((0..6).map { x + 300f - it * 64f to y }, stepMillis = 16, awaitIdle = false)
             val released = SystemClock.uptimeMillis()
             host.waitUntil("这一行在落位") { row.scrollState == RecyclerView.SCROLL_STATE_SETTLING }
             host.waitUntil("停稳", timeoutMillis = 3000) { row.scrollState == RecyclerView.SCROLL_STATE_IDLE }
@@ -543,7 +574,7 @@ class TvNativeExploreTouchTest {
         try {
             val (list, row, start) = tabletRow(moreRows = 3, inCompose = true)
             val (x, y) = start
-            stroke((0..6).map { x + 300f - it * 64f to y }, stepMillis = 16)
+            stroke((0..6).map { x + 300f - it * 64f to y }, stepMillis = 16, awaitIdle = false)
             host.waitUntil("这一行在落位") { row.scrollState == RecyclerView.SCROLL_STATE_SETTLING }
             val offset = host.onMain { list.computeVerticalScrollOffset() }
             // 行还在动时按下去: 整个手势归这一行, 竖着推整页也不动
@@ -563,7 +594,7 @@ class TvNativeExploreTouchTest {
             val (list, row, start) = tabletRow(moreRows = 3, inCompose = true)
             val (x, y) = start
             // 行首往右拉一截松手 (拉过头画在这一行的动画矩阵上): 弹回去的途中竖着推
-            stroke((0..8).map { x + it * 30f to y }, stepMillis = 40)
+            stroke((0..8).map { x + it * 30f to y }, stepMillis = 40, awaitIdle = false)
             host.waitUntil("这一行在弹") { row.animationMatrix != null }
             val offset = host.onMain { list.computeVerticalScrollOffset() }
             dragOnRow(x, y, stepX = 4f, stepY = -30f, steps = 10) {

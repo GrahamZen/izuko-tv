@@ -41,6 +41,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.layout.Measurable
@@ -51,6 +52,7 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -68,12 +70,12 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * 平板模式 Compose 列表的甩动 (照 iOS 减速, 见 [TvTouchScrollPhysics]). TV 根部按平板模式给 (见 [tvTouchScroll]); 电视与 iPad 上为 null
- * (iPad 上 Compose 本来就是 iOS 的手感).
+ * 触屏上 Compose 列表的甩动: 减速照 iOS, 滑得慢时轻点照常算点击 (见 [TvTouchStoppableFling]). 安卓根部按平板模式给 ([tvTouchScroll]),
+ * iPad 与 iPhone 根部给 [tvTouchPlatformScroll]; 电视上为 null.
  */
 val LocalTvTouchFlingBehavior = staticCompositionLocalOf<FlingBehavior?> { null }
 
-/** 列表的 flingBehavior: 平板模式照 iOS 减速, 其余照平台默认. 写在会在平板上被手指甩的列表上. */
+/** 列表的 flingBehavior: 触屏上照 [LocalTvTouchFlingBehavior], 其余照平台默认. 写在会被手指甩的列表上. */
 @Composable
 fun tvTouchFlingBehavior(): FlingBehavior = LocalTvTouchFlingBehavior.current ?: ScrollableDefaults.flingBehavior()
 
@@ -85,10 +87,24 @@ fun tvTouchFlingBehavior(): FlingBehavior = LocalTvTouchFlingBehavior.current ?:
 @Composable
 fun tvTouchScroll(touchInput: Boolean): Array<ProvidedValue<*>> {
     val density = LocalDensity.current.density
-    val fling = remember(density) { TvTouchFlingBehavior(TvTouchScrollPhysics.MIN_FLING_VELOCITY_DP * density) }
+    val fling = remember(density) { TvTouchStoppableFling(TvTouchFlingBehavior(TvTouchScrollPhysics.MIN_FLING_VELOCITY_DP * density)) }
     return arrayOf(
         LocalTvTouchFlingBehavior provides if (touchInput) fling else LocalTvTouchFlingBehavior.current,
         LocalOverscrollFactory provides if (touchInput) TvTouchOverscrollFactory else LocalOverscrollFactory.current,
+    )
+}
+
+/**
+ * iPad 与 iPhone 根部给的两项: 甩动仍是平台自带的 (本来就是 iOS 的减速), 只加上「滑得慢时轻点照常算点击」; 拉过头换成 [tvTouchScroll] 同一套
+ * (数与平台自带的相同), 快弹回原位时轻点也算.
+ */
+@Composable
+fun tvTouchPlatformScroll(): Array<ProvidedValue<*>> {
+    val platform = ScrollableDefaults.flingBehavior()
+    val fling = remember(platform) { TvTouchStoppableFling(platform) }
+    return arrayOf(
+        LocalTvTouchFlingBehavior provides fling,
+        LocalOverscrollFactory provides TvTouchOverscrollFactory,
     )
 }
 
@@ -233,6 +249,7 @@ fun rememberTvTouchDetentOverscroll(
  *   [TvTouchScrollPhysics.BOUNCE_STIFFNESS] 带着速度冲出去再回来.
  * - 甩到头: 惯性不进拉过头; 到头那一帧没滚完的那截 + 剩下的速度起一个 [TvTouchScrollPhysics.BOUNCE_STIFFNESS] 弹簧, 冲出去再回来.
  * - 弹的途中手指按下拖动: 当场停住, 从停住的地方接着拉 (甩到头冲出去的那下接住后照拉开算: 起点那头能停靠就有停靠位).
+ * - 列表还在动时轻点: 快弹回原位了 ([TvTouchScrollPhysics.tapPassesBounce]) 或甩得慢 (见 [TvTouchFlingStop]) 时照常算点里面的那一项; 否则只停住.
  * - 起点那头有停靠位 ([startDetent], 见 [rememberTvTouchDetentOverscroll]) 时: 停靠位以内跟手, 过了停靠位照橡皮筋; 拉着松手按落点预估吸到停靠位 (就停在那里) 或照上面回 0.
  *   下拉刷新的用法 ([refreshTrigger] > 0) 照橡皮筋不跟手, 松手时内容挪过它才停在停靠位.
  *
@@ -324,6 +341,9 @@ private class TvTouchOverscrollEffect(
     /** 正在弹的弹簧的目标是停靠位 (见 [settleTo]); 快照状态 */
     private var settleTarget by mutableStateOf(0f)
 
+    /** 正在弹的弹簧此刻的速度 (px/s, 推的是 [overscroll]). */
+    private var springVelocity = 0f
+
     override val settlingToDetent: Boolean get() = springScope != null && settleTarget > 0f
 
     override fun restOnDetent(): Boolean {
@@ -341,7 +361,23 @@ private class TvTouchOverscrollEffect(
      * 拉开着、在弹. 停在停靠位上不算: 列表按下时看这个, 是的话这一下当成接住 (当场开始拖, 不等触摸阈值), 里面的点击收不到 ——
      * 停在大图状态时点下面的卡片会没反应. 停着时照常, 拖过阈值才开始拖 (往回拖照样先收停靠位).
      */
-    override val isInProgress: Boolean get() = !restingOnDetent && visibleOffset.toOffset().getDistance() > 0.5f
+    override val isInProgress: Boolean get() = !pressPassesBounce && awayFromRest
+
+    /** 拉开着或在弹 (停在停靠位上不算). */
+    private val awayFromRest: Boolean get() = !restingOnDetent && visibleOffset.toOffset().getDistance() > 0.5f
+
+    /** 手指这一下是在快弹到位时按下的: 列表不当成接住, 点击交给里面 (弹簧接着走完; 手指真的拖起来时照常当场停住). */
+    private var pressPassesBounce = false
+
+    /** 这个列表正在甩的那一下 (见 [TvTouchFlingStop]). */
+    private val flingStop = TvTouchFlingStop()
+
+    /** 手指按下 (先于列表判断这一下要不要当成接住). [density] = 每 dp 多少像素. */
+    private fun onPress(density: Float) {
+        flingStop.onPress(density)
+        val remaining = visible.along() - offsetOf(settleTarget, detent, dimension)
+        pressPassesBounce = springScope != null && TvTouchScrollPhysics.tapPassesBounce(remaining / density, springVelocity / density)
+    }
 
     /**
      * 正在弹的弹簧所在的协程 (甩动那一段的); 手指拖动时取消它. 是快照状态: [restingOnDetent] 读它, 弹到停靠位停住的那一刻 (拉开的量
@@ -460,7 +496,7 @@ private class TvTouchOverscrollEffect(
             return
         }
         val available = releaseFromOverscroll(velocity)
-        val left = available - fromList { performFling(available) }
+        val left = available - fromList { withContext(flingStop) { performFling(available) } }
         val unconsumed = lastFlingUnconsumed.along()
         if (unconsumed == 0f && overscroll == Offset.Zero) return
         // 甩到头冲出去 (不是拉着松手的那截): 不进停靠位, 照橡皮筋
@@ -484,7 +520,7 @@ private class TvTouchOverscrollEffect(
         val releasing = stiffness == TvTouchScrollPhysics.RELEASE_STIFFNESS
         val initial = overscroll.along() + unconsumed
         val initialSign = sign(initial)
-        var current = velocity
+        springVelocity = velocity
         springScope?.cancel()
         settleTarget = 0f
         springScope = CoroutineScope(currentCoroutineContext())
@@ -498,17 +534,18 @@ private class TvTouchOverscrollEffect(
                 ),
             ) {
                 overscroll = offsetAlong(value)
-                current = this.velocity
+                springVelocity = this.velocity
                 if (releasing && initialSign != 0f && sign(value) != initialSign) cancelAnimation()
             }
             springScope = null
         }
         if (currentCoroutineContext().isActive) overscroll = Offset.Zero
-        return if (releasing) current else 0f
+        return if (releasing) springVelocity else 0f
     }
 
     /** 拉过头的量 (未经橡皮筋) 带着速度 [velocity] 弹到 [target] (停靠位或 0) 停住, 不越过去接着甩. 被手指拖动取消时停在那里. */
     private suspend fun settleTo(target: Float, velocity: Float) {
+        springVelocity = velocity
         springScope?.cancel()
         settleTarget = target
         springScope = CoroutineScope(currentCoroutineContext())
@@ -520,7 +557,10 @@ private class TvTouchOverscrollEffect(
                     stiffness = TvTouchScrollPhysics.RELEASE_STIFFNESS,
                     visibilityThreshold = TvTouchScrollPhysics.SPRING_VISIBILITY_THRESHOLD,
                 ),
-            ) { overscroll = offsetAlong(value) }
+            ) {
+                overscroll = offsetAlong(value)
+                springVelocity = this.velocity
+            }
             springScope = null
         }
         if (currentCoroutineContext().isActive) overscroll = offsetAlong(target)
@@ -559,7 +599,7 @@ private class TvTouchOverscrollEffect(
      * 滚动被打断 (没走到 applyToFling) 时拉过头会停在半路: 画的时候没有手指按着、也没在弹、也不是停在停靠位上, 就收回.
      */
     private fun onDraw(pointersDown: Int) {
-        if (!changedSinceDraw && isInProgress && pointersDown == 0 && !restingOnDetent) overscrollState.value = Offset.Zero
+        if (!changedSinceDraw && awayFromRest && pointersDown == 0) overscrollState.value = Offset.Zero
         changedSinceDraw = false
     }
 
@@ -586,14 +626,23 @@ private class TvTouchOverscrollEffect(
 
         override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
             if (pass != PointerEventPass.Initial) return
-            for (change in pointerEvent.changes) {
-                if (change.changedToDownIgnoreConsumed()) pointersDown++
-                else if (change.changedToUpIgnoreConsumed()) pointersDown = (pointersDown - 1).coerceAtLeast(0)
+            when (pointerEvent.type) {
+                PointerEventType.Scroll -> flingStop.byWheel = true
+                PointerEventType.Press, PointerEventType.PanStart -> flingStop.byWheel = false
             }
+            for (change in pointerEvent.changes) {
+                if (change.changedToDownIgnoreConsumed()) {
+                    if (pointersDown++ == 0) onPress(requireDensity().density)
+                } else if (change.changedToUpIgnoreConsumed()) {
+                    pointersDown = (pointersDown - 1).coerceAtLeast(0)
+                }
+            }
+            if (pointersDown == 0) pressPassesBounce = false
         }
 
         override fun onCancelPointerInput() {
             pointersDown = 0
+            pressPassesBounce = false
         }
     }
 }

@@ -177,7 +177,7 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
                 TvNativeGridPageView(context, sketch, scope, style, metrics, textStyle).also { view ->
                     if (wallBackdrop != null) view.enableWallBackdrop()
                     view.composeRoot = composeRoot
-                    view.restorePositions(state.savedPositions)
+                    view.restorePositions(state.savedPositions, state.savedOffsets)
                     // 返回本页 (重建) 时焦点要回的那张: 排出来就按住聚焦态 (见 TvNativeGridPageView.holdLandingLook)
                     if (landingIndex >= 0) view.holdLandingLook(landingIndex)
                     view.heroText.onShownSubjectChanged = { state.titleSubjectId = it }

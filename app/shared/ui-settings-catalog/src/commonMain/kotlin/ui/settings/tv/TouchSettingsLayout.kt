@@ -101,6 +101,7 @@ import me.him188.ani.app.ui.adaptive.AniTopAppBarDefaults
 import me.him188.ani.app.ui.foundation.lan.QrCodeImage
 import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings
@@ -200,6 +201,7 @@ private fun TouchSettingsRail(
                 // 手机上让开底栏 (设置页上照样在, 见 LocalTouchPhoneBarInset; 它已含底下的系统区域)
                 bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 16.dp,
             ),
+            flingBehavior = tvTouchFlingBehavior(),
         ) {
             items(content.rail, key = { it.id }) { row ->
                 val categoryId = TvSettingsRowIds.parseCategory(row.id)
@@ -279,6 +281,7 @@ private fun TouchSettingsDetail(
                         start = 8.dp, end = 8.dp,
                         bottom = maxOf(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(), LocalTouchPhoneBarInset.current) + 24.dp,
                     ),
+                    flingBehavior = tvTouchFlingBehavior(),
                 ) {
                     screenDescription?.let { description ->
                         item(key = "description") {

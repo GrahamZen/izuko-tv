@@ -152,6 +152,9 @@ internal class TvExplorationNativeState(
     /** 平板模式停在大图状态 (顶上拉到停靠位停住的, 跨导航保存: 进新番时间表、点轮播进详情页再回来照样是大图). */
     internal var bigCarousel: Boolean = bigCarousel
 
+    /** 触屏上手指按着轮播时停住它 (画面报手指, 页面管自动翻页) */
+    internal val carouselHold = TvCarouselTouchHold()
+
     /** 退出 hero 态 (返回键). */
     fun exitHero() {
         surface?.setHeroActive(false)

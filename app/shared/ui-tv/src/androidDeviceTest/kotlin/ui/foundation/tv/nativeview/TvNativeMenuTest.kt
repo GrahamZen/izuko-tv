@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.foundation.tv.nativeview
 
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -248,6 +249,57 @@ class TvNativeMenuTest {
         open(request(options("C", "D"), onDismiss = {}))
         assertEquals(1, dismissed)
         assertTrue(host.onMain { menus.isOpen })
+    }
+
+    /** 在菜单中间一笔: 每 [stepMillis] 挪 [stepPx], 共 [steps] 步, 走窗口的输入派发 (同真触摸). */
+    private fun stroke(stepPx: Float, steps: Int, stepMillis: Long = 10) {
+        val (x, y) = host.onMain {
+            val location = IntArray(2)
+            list().getLocationOnScreen(location)
+            location[0] + list().width / 2f to location[1] + list().height * 0.6f
+        }
+        val start = SystemClock.uptimeMillis() - (steps + 1) * stepMillis
+        for (i in 0..steps + 1) {
+            val action = when (i) {
+                0 -> MotionEvent.ACTION_DOWN
+                steps + 1 -> MotionEvent.ACTION_UP
+                else -> MotionEvent.ACTION_MOVE
+            }
+            val event = MotionEvent.obtain(start, start + i * stepMillis, action, x, y + stepPx * i.coerceAtMost(steps), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            host.instrumentation.sendPointerSync(event)
+            event.recycle()
+        }
+        host.instrumentation.waitForIdleSync()
+    }
+
+    @Test
+    fun `in tablet mode a tap on the slow tail of a fling selects the option and a tap on a fast fling does not`() {
+        TvNativeTouchScroll.enabled = true
+        try {
+            open(request((1..400).map { TvMenuOption("字幕 $it") }))
+            var framePx = 0
+            host.onMain {
+                list().addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                    override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                        framePx = dy
+                    }
+                })
+            }
+            // 甩出去还快着就点: 只停住
+            stroke(stepPx = -40f, steps = 6)
+            host.waitUntil("甩出去了") { list().scrollState == RecyclerView.SCROLL_STATE_SETTLING }
+            stroke(stepPx = 0f, steps = 0)
+            assertEquals(emptyList(), selected)
+            assertTrue(host.onMain { menus.isOpen })
+            // 再甩, 等到每帧只挪一两个像素 (看着已经停了) 再点: 选中手指底下那一项
+            stroke(stepPx = -20f, steps = 6)
+            host.waitUntil("减速的尾巴", timeoutMillis = 6000) { list().scrollState == RecyclerView.SCROLL_STATE_SETTLING && framePx in 1..2 }
+            stroke(stepPx = 0f, steps = 0)
+            assertEquals(1, selected.size, "选中了一项: $selected")
+        } finally {
+            TvNativeTouchScroll.enabled = false
+        }
     }
 
     @Test

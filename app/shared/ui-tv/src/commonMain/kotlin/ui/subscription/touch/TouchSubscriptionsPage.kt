@@ -74,6 +74,7 @@ import me.him188.ani.app.ui.exploration.TvEpisodeIntroDialog
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.tv.getTvEpisodeMedia
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_subscribe_empty
@@ -172,6 +173,7 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
             state = listState,
             contentPadding = contentPadding,
             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
+            flingBehavior = tvTouchFlingBehavior(),
             // 同 B 站动态: 一条一条通栏铺满, 条与条之间露一道页面底色
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

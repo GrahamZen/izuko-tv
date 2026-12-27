@@ -26,11 +26,11 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.flow.collectLatest
-import me.him188.ani.app.ui.foundation.tv.tvWallTapPassesScroll
+import me.him188.ani.app.ui.foundation.tv.TvTouchScrollPhysics
 import kotlin.math.abs
 
 /*
- * 触屏上列表 / 行还在滑时按下去 (见 tvWallTapPassesScroll): Compose 的列表只要还在滚, 按下就当场开始拖动 (按住接住), 这一下被列表吃掉、
+ * 触屏上列表 / 行还在滑时按下去 (见 TvTouchScrollPhysics.tapPassesScroll): Compose 的列表只要还在滚, 按下就当场开始拖动 (按住接住), 这一下被列表吃掉、
  * 卡片的点击取消 —— 不管滑得多慢. 滑得慢 (减速的尾巴, 看着已经停了) 时由卡片自己接住按下与抬起, 照常算点击; 快的照旧只停住.
  */
 
@@ -39,10 +39,10 @@ internal class TvWallScrollSpeed(private val state: ScrollableState) {
     internal var dpPerSecond: Float = 0f
 
     /** 按下的这一刻: 列表在滚且滑得慢 (不在滚 = false, 那时卡片的点击照常, 不用接). */
-    fun slowScrolling(): Boolean = state.isScrollInProgress && tvWallTapPassesScroll(dpPerSecond)
+    fun slowScrolling(): Boolean = state.isScrollInProgress && TvTouchScrollPhysics.tapPassesScroll(dpPerSecond)
 
     /** 按下的这一刻: 列表在滚且滑得快 (这一下只停住). */
-    fun fastScrolling(): Boolean = state.isScrollInProgress && !tvWallTapPassesScroll(dpPerSecond)
+    fun fastScrolling(): Boolean = state.isScrollInProgress && !TvTouchScrollPhysics.tapPassesScroll(dpPerSecond)
 }
 
 @Composable

@@ -42,7 +42,7 @@ class TvNativeGridPageState internal constructor(
     heroActive: Boolean,
     internal val savedPositions: HashMap<Int, Int>,
     wallOpenIndex: Int,
-    /** 各份网格第一张露出的卡滑出去的像素 (见 [TvGridPageSurface.savedOffsets]). */
+    /** 各份网格停的位置里不满一行的那一截 (见 [TvGridPageSurface.savedOffsets]). */
     internal val savedOffsets: HashMap<Int, Int> = HashMap(),
     /** 各份网格上次聚焦的那张 (见 [TvGridPageSurface.savedFocused]). */
     internal val savedFocused: HashMap<Int, Int> = HashMap(),
@@ -304,7 +304,10 @@ interface TvGridPageSurface {
     /** 各份网格停在哪 (按网格的 key): 页面重建时恢复. */
     fun savedPositions(): Map<Any, Int>
 
-    /** 各份网格第一张露出的卡滑出去的像素 (按网格的 key, 同 [savedPositions] 一起恢复); 按行停的端给空. */
+    /**
+     * 按网格的 key, 同 [savedPositions] 一起恢复的像素: Compose 版是第一张露出的卡滑出去多少, 安卓触屏上是选中的那张的顶在网格里的位置;
+     * 按行停的 (电视) 给空.
+     */
     fun savedOffsets(): Map<Any, Int> = emptyMap()
 
     /** 各份网格上次聚焦的那张 (按网格的 key): 页面重建后 hero 态的停位按它算; 不记的端给空. */

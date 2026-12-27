@@ -97,6 +97,7 @@ import me.him188.ani.app.ui.foundation.layout.ProvideBoundedLayers
 import me.him188.ani.app.ui.foundation.navigation.LocalOnBackPressedDispatcherOwner
 import me.him188.ani.app.ui.foundation.navigation.LocalPlatformBackGesture
 import me.him188.ani.app.ui.foundation.navigation.SkikoOnBackPressedDispatcherOwner
+import me.him188.ani.app.ui.foundation.tv.tvTouchPlatformScroll
 import me.him188.ani.app.ui.foundation.widgets.ActionToastState
 import me.him188.ani.app.ui.foundation.widgets.ActionToastHost
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -325,6 +326,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                                 CompositionLocalProvider(
                                     LocalNavigator provides app.aniNavigator,
                                     LocalToaster provides toaster,
+                                    *tvTouchPlatformScroll(),
                                 ) {
                                     Box(Modifier.padding(all = paddingByWindowSize)) {
                                         InstallTvTouchPageVariants(app.aniNavigator) { AniAppContent(app.aniNavigator) }

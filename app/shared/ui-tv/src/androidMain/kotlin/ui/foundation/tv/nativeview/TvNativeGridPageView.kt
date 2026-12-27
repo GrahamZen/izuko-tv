@@ -386,6 +386,9 @@ class TvNativeGridPageView(
     private var slideAnimator: ValueAnimator? = null
     private val savedPosition = HashMap<Any, Int>()
 
+    /** 触屏: 各份网格选中的那张的顶在网格里的位置 (见 [savedOffsets]). */
+    private val savedCardTop = HashMap<Any, Int>()
+
     /** 返回本页时焦点要回的那张 (见 [holdLandingLook]), -1 = 没有. */
     private var landingHeld = -1
     private val scrollTracker = TvNativeScrollTracker { listener?.onScrollingChanged(it) }
@@ -692,9 +695,11 @@ class TvNativeGridPageView(
         next.pullKeepIndex = wallFocus.keep
         // 没记过位置的 (头一回显示 / 被 forgetPosition 忘掉的) 从第一张排起: 复用的那份网格还停在上一个 key 的位置上.
         // hero 态里跨标签翻过来的 (见 flipHeroTo) 停在翻到的那张
-        next.selectedPosition = heroFlip?.takeIf { it.first == key }?.second ?: savedPosition[key] ?: 0
+        val flipped = heroFlip?.takeIf { it.first == key }?.second
+        next.selectedPosition = flipped ?: savedPosition[key] ?: 0
         current = next
         applyTouchLook()
+        if (touchMode && !timeline.active) next.placeAt(flipped ?: savedPosition[key] ?: 0, savedCardTop[key])
         // 墙不动的 hero 态里换上 (返回本页时先套上 hero 态、网格后建): 海报跟上这份网格停的那张
         if (posterHero && timeline.active) showPoster(next.selectedPosition)
         // 进页恢复的那一张只属于建视图后的第一份网格; 换了标签就作废
@@ -705,12 +710,18 @@ class TvNativeGridPageView(
     /** 换内容之前: 焦点还在要换下去的那份上就先停放 (见类说明), 记下网格的位置, 上一次的滑动收尾. */
     private fun beginSwitch() {
         if (gridBox.hasFocus()) parkFocus()
-        // 墙不动的 hero 态里记海报翻到的那张 (同 savedPositions)
-        current?.let { g ->
-            val position = if (posterMode && timeline.active && heroPosterIndex >= 0) heroPosterIndex else g.selectedPosition
-            gridKeys[g]?.let { savedPosition[it] = position }
-        }
+        rememberPosition()
         slideAnimator?.end()
+    }
+
+    /** 记下此刻那份网格停在哪. 墙不动的 hero 态里记海报翻到的那张. */
+    private fun rememberPosition() {
+        val g = current ?: return
+        val key = gridKeys[g] ?: return
+        // 触屏上位置还没摆上 (条目没到): 存着的照旧
+        if (g.isPlacing) return
+        savedPosition[key] = if (posterMode && timeline.active && heroPosterIndex >= 0) heroPosterIndex else g.selectedPosition
+        if (touchInput) g.selectedCardTop()?.let { savedCardTop[key] = it }
     }
 
     /** 新那份 [next] 从 [direction] 那边滑进来、旧的 [cur] 滑出去 (不滑时当场换). */
@@ -785,7 +796,7 @@ class TvNativeGridPageView(
         val grid = grids.firstOrNull { gridKeys[it] == key } ?: return
         val focused = grid.focusedCardIndex()
         val before = focused?.let { grid.cards.subjectIdAt(it) }
-        grid.cards.submit(cards) { it.toLong() }
+        grid.submitCards(cards)
         if (grid === current && posterMode && timeline.active && cards.isNotEmpty()) {
             showPoster(heroPosterIndex.coerceIn(0, cards.lastIndex))
             // 跨标签翻过来的 (见 flipHeroTo): 这一份的卡到了, 报一次聚焦, 页面的 hero 跟上翻到的那部
@@ -931,20 +942,28 @@ class TvNativeGridPageView(
 
     /** 各份网格此刻的选中位置 (页面重建时恢复用). */
     override fun savedPositions(): Map<Any, Int> {
-        current?.let { g ->
-            val position = if (posterMode && timeline.active && heroPosterIndex >= 0) heroPosterIndex else g.selectedPosition
-            gridKeys[g]?.let { savedPosition[it] = position }
-        }
+        rememberPosition()
         return savedPosition
     }
 
-    fun restorePositions(positions: Map<out Any, Int>) {
+    /**
+     * 触屏上网格由手指滚, 停在哪与选中哪张无关: 另存选中的那张的顶在网格里的位置 (滚远了就在屏外), 页面重建、换标签回来照它摆回去
+     * (见 [TvNativeGridView.placeAt]). 电视上按选中的那张停, 没有这一份.
+     */
+    override fun savedOffsets(): Map<Any, Int> {
+        rememberPosition()
+        return savedCardTop
+    }
+
+    fun restorePositions(positions: Map<out Any, Int>, offsets: Map<out Any, Int>) {
         savedPosition.putAll(positions)
+        savedCardTop.putAll(offsets)
     }
 
     /** 忘掉 [key] 那份网格的位置: 下次显示从第一行排起 (新番时间表在日期行上换天, 换过去的那天从头看). */
     override fun forgetPosition(key: Any) {
         savedPosition.remove(key)
+        savedCardTop.remove(key)
     }
 
     // ------------------------------------------------------------------

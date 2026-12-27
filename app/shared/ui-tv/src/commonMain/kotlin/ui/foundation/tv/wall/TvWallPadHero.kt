@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -71,6 +72,7 @@ import me.him188.ani.app.ui.foundation.tv.nativeview.tvPadHeroBlurSpec
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.rememberTvTitleLogoBox
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 /*
  * 平板版的 hero 画法 (轮播的样子), 触屏上 (平板 / iPad) 用: 探索页的热门轮播与各海报墙的
@@ -88,6 +90,12 @@ import kotlin.math.roundToInt
  * 两者错开 (同电视). [overlay] 画在最上面 (轮播的圆点).
  * [pull] = 往下拉出大图拉开了多少 (px, 绘制阶段读; 见 TvPadHeroGeometry 的「往下拉出大图」): 图连同模糊底以右上角为轴放大、左缘羽化收窄,
  * 标题以下几行淡没、标题落到它们原来的底边, 文字与 [overlay] 跟着往下走.
+ * [hideLeaving] = 换到这一部的那一刻读一次, 为 true 时离开的那一部当场藏掉: 轮播淡入下一部的途中退回来时, 底下的上一部当场完整露出来.
+ * 不靠过渡的时长做: 途中掉头的过渡一律按弹簧收尾, 几百毫秒里两部叠着.
+ *
+ * 图与文字两处过渡都只拿「哪一部」当状态, 内容按那一部最近的一份画: 同一部的内容在过渡途中又变了 (图晚一两帧换过来、条目信息或 logo 晚到),
+ * 拿整份内容当状态的话 AnimatedContent 会把正在离开的那一部整个扔掉, 新图还没淡入就先露出底色. 图还是上一部的 ([TvNativeHeroSource.dimming])
+ * 时先不换.
  */
 @Composable
 internal fun TvPadHeroLayer(
@@ -102,6 +110,7 @@ internal fun TvPadHeroLayer(
     textAlpha: () -> Float = { 1f },
     backdropShift: () -> Float = { 0f },
     pull: () -> Float = { 0f },
+    hideLeaving: () -> Boolean = { false },
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val animated = LocalThemeSettings.current.visualEffects.transitions
@@ -130,6 +139,12 @@ internal fun TvPadHeroLayer(
     }
     val summaryFraction = if (phone) 1f else TV_PAD_HERO_SUMMARY_WIDTH_FRACTION / TV_PAD_HERO_TITLE_WIDTH_FRACTION
     var detailHeightPx by remember { mutableIntStateOf(0) }
+    val picture = rememberLastWhere(source) { it?.dimming != true }
+    val pictureId = picture?.rawSubjectId
+    val hideLeavingPicture = remember(pictureId) { hideLeaving() }
+    val textId = source?.text?.subjectId
+    // 文字藏起来 (null: 滚动 / 连发中) 时照常淡出
+    val hideLeavingText = remember(textId) { textId != null && hideLeaving() }
     val reveal = { tvPadPullReveal(pull(), heightPx.toFloat()) }
     val leftFade = { tvPadPullLeftFade(reveal(), TV_PAD_HERO_LEFT_FADE_START, TV_PAD_HERO_LEFT_FADE_END) }
     Box(
@@ -139,7 +154,7 @@ internal fun TvPadHeroLayer(
         },
     ) {
         AnimatedContent(
-            source,
+            pictureId,
             Modifier.fillMaxSize().graphicsLayer {
                 alpha = backdropAlpha()
                 translationY = backdropShift()
@@ -154,13 +169,17 @@ internal fun TvPadHeroLayer(
                 (fadeIn(tween(TV_PAD_HERO_CROSSFADE_MILLIS, easing = LinearEasing)) togetherWith ExitTransition.KeepUntilTransitionsFinished)
                     .using(SizeTransform(clip = false))
             },
-            contentKey = { it?.rawSubjectId },
             label = "padHeroBackdrop",
-        ) { shown ->
-            if (shown != null) TvPadHeroBackdrop(shown, ownBlur, leftFade)
+        ) { id ->
+            val shown = rememberLastWhere(picture) { it?.rawSubjectId == id }
+            if (shown != null) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (hideLeavingPicture && id != pictureId) 0f else 1f }) {
+                    TvPadHeroBackdrop(shown, ownBlur, leftFade)
+                }
+            }
         }
         AnimatedContent(
-            source?.text,
+            textId,
             Modifier.align(Alignment.BottomStart)
                 .padding(start = textStart, bottom = textBottom)
                 .width(textWidth)
@@ -180,20 +199,22 @@ internal fun TvPadHeroLayer(
                 }
                 content using SizeTransform(clip = false) { _, _ -> snap() }
             },
-            contentKey = { it?.subjectId },
             contentAlignment = Alignment.BottomStart,
             label = "padHeroText",
-        ) { text ->
+        ) { id ->
+            val text = rememberLastWhere(source?.text) { it?.subjectId == id }
             // 藏着 (滚动 / 连发中) 时也占满宽度: 块宽变成 0 的话, 外面定宽的约束会把它摆在正中, 正在淡出的旧字整块往右挪半个块宽
             if (text != null) {
-                TvPadHeroText(
-                    text,
-                    textWidth,
-                    summaryFraction,
-                    summaryMaxLines,
-                    detailAlpha = { tvPadPullDetailAlpha(reveal()) },
-                    onDetailHeight = { detailHeightPx = it },
-                )
+                Box(Modifier.graphicsLayer { alpha = if (hideLeavingText && id != textId) 0f else 1f }) {
+                    TvPadHeroText(
+                        text,
+                        textWidth,
+                        summaryFraction,
+                        summaryMaxLines,
+                        detailAlpha = { tvPadPullDetailAlpha(reveal()) },
+                        onDetailHeight = { detailHeightPx = it },
+                    )
+                }
             } else {
                 Box(Modifier.fillMaxWidth())
             }
@@ -205,6 +226,14 @@ internal fun TvPadHeroLayer(
             },
         ) { overlay() }
     }
+}
+
+/** 最近一份满足 [accept] 的 [value]; 还没有过时是 null. */
+@Composable
+private fun <T> rememberLastWhere(value: T, accept: (T) -> Boolean): T? {
+    val last = remember { Ref<T>() }
+    if (accept(value)) last.value = value
+    return last.value
 }
 
 /** 一部的画面: ([ownBlur] 时) 模糊底与往下渐变的墙色 + 顶边压暗, 右上角羽化的横版图 (左缘羽化的起止 [leftFade] 绘制阶段读). */
@@ -419,6 +448,9 @@ private val TV_PAD_HERO_LINE_GAP = 8.dp
 
 /** 换一部的过渡: 背景图在旧图上淡入; 文字同电视版 hero 文字块 (旧字淡出, 新字晚一拍滑一小段淡入). */
 private const val TV_PAD_HERO_CROSSFADE_MILLIS = 600
+
+/** 换了一部之后画面过这么久才换到一半: 在这之前看到的主要还是上一部. */
+internal val TV_PAD_HERO_CROSSFADE_HALFWAY = (TV_PAD_HERO_CROSSFADE_MILLIS / 2).milliseconds
 private const val TV_PAD_HERO_TEXT_OUT_MILLIS = 120
 private const val TV_PAD_HERO_TEXT_IN_MILLIS = 240
 private val TV_PAD_HERO_TEXT_SLIDE = 14.dp

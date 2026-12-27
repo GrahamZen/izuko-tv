@@ -176,6 +176,9 @@ private const val PHONE_CAROUSEL_TEXT_IN_MILLIS = 240
 private val PHONE_CAROUSEL_SETTLE_SPEC: AnimationSpec<Float> =
     spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
+/** 换了一部之后, 整排过这么久才滑过半个卡距 ([PHONE_CAROUSEL_SETTLE_SPEC], 加上晚一两帧起步): 在这之前中间的主要还是上一部。 */
+internal val PHONE_CAROUSEL_SLIDE_HALFWAY = 110.milliseconds
+
 /**
  * 一排里摆哪几张 (离中间那张几部), 按先后取: 中间、右边、左边露出的两张, 再外面各一张 (滑动时从屏外进来)。部数少时同一部只摆先取到的那个位置。
  */

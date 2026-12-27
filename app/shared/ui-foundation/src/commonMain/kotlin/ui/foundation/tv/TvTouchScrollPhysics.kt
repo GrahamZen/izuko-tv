@@ -112,6 +112,21 @@ object TvTouchScrollPhysics {
     fun spring(stiffness: Float): FloatSpringSpec =
         FloatSpringSpec(dampingRatio = 1f, stiffness = stiffness, visibilityThreshold = SPRING_VISIBILITY_THRESHOLD)
 
+    /**
+     * 列表 / 行还在滑 (手指甩出去的惯性) 时按下去: 滑得比这个慢 (dp/秒) 就照常算点里面的那一项 —— 减速的尾巴看着已经停了, 点了没反应像是坏了;
+     * 快的时候这一下只把它停住、不算点 (手指底下是哪一项看不准, 同系统列表的「按住接住」). 见 [tapPassesScroll].
+     */
+    const val TAP_THROUGH_MAX_SPEED_DP: Float = 300f
+
+    /** 拉过头弹回的途中按下去: 离停的位置不到这么多 (dp) 且不快就照常算点里面的那一项, 弹簧接着走完. 见 [tapPassesBounce]. */
+    const val TAP_THROUGH_MAX_BOUNCE_DP: Float = 8f
+
+    /** 滑动速度为 [speedDp] (dp/秒, 不分方向) 时按下去算不算点里面的那一项. */
+    fun tapPassesScroll(speedDp: Float): Boolean = abs(speedDp) < TAP_THROUGH_MAX_SPEED_DP
+
+    /** 离弹回停住的位置还有 [remainingDp] (dp, 不分方向)、速度 [speedDp] (dp/秒) 时按下去算不算点里面的那一项. */
+    fun tapPassesBounce(remainingDp: Float, speedDp: Float): Boolean = abs(remainingDp) < TAP_THROUGH_MAX_BOUNCE_DP && tapPassesScroll(speedDp)
+
     /** 横排卡片行松手时按手速往前看多远 (秒): 落点预估 = 速度 × 它 (页面的减速是速度 × 约 0.5 秒), 再取最近的停位. */
     const val ROW_PROJECTION_SECONDS: Float = 0.3f
 
