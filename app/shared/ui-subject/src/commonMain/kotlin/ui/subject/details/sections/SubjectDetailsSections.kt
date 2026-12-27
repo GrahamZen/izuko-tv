@@ -36,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -171,6 +173,18 @@ fun SubjectSummarySection(
     summary: String,
     modifier: Modifier = Modifier,
     collapsedMaxLines: Int = 5,
+) = SubjectSummarySection(remember(summary) { AnnotatedString(summary) }, modifier, collapsedMaxLines)
+
+/**
+ * 同上, 带样式的字. [textModifier] 挂在字上、比「点一下展开」先收到点按 (字里能点的地方), [onTextLayout] 交出字排在哪.
+ */
+@Composable
+internal fun SubjectSummarySection(
+    summary: AnnotatedString,
+    modifier: Modifier = Modifier,
+    collapsedMaxLines: Int = 5,
+    textModifier: Modifier = Modifier,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var hasOverflow by remember { mutableStateOf(false) }
@@ -181,11 +195,14 @@ fun SubjectSummarySection(
         AniSelectionContainer {
             Text(
                 summary,
-                Modifier.fillMaxWidth().tvReadableBlock().clickable { expanded = !expanded },
+                Modifier.fillMaxWidth().tvReadableBlock().clickable { expanded = !expanded }.then(textModifier),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (!expanded) hasOverflow = it.hasVisualOverflow },
+                onTextLayout = {
+                    if (!expanded) hasOverflow = it.hasVisualOverflow
+                    onTextLayout(it)
+                },
             )
         }
         if (hasOverflow || expanded) {

@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.foundation.tv.wall
 import androidx.compose.runtime.Immutable
 import me.him188.ani.app.platform.PhoneCardDetails
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeCard
+import me.him188.ani.app.ui.richtext.parseBBCodeSummary
 import me.him188.ani.app.ui.subject.person.PeoplePreviewTarget
 
 /**
@@ -58,12 +59,12 @@ internal sealed interface CardPreviewTarget {
 internal fun TvNativeCard.cardPreview(subjectId: Int): CardPreview =
     CardPreview(CardPreviewTarget.Subject(subjectId), title, subtitle.orEmpty(), imageUrl.takeIf { !obscure }, obscured = obscure)
 
-/** 角色 / 制作人员预览上补的: 原名、简介 ([summary] 查不到为 null, 不写) 与原图; 标题下那行 (角色与声优、职位) 一开始就写了, 不换 */
+/** 角色 / 制作人员预览上补的: 原名、简介 ([summary] 查不到为 null, 不写; 剧透遮罩盖着的几段不写原文) 与原图; 标题下那行 (角色与声优、职位) 一开始就写了, 不换 */
 internal fun peopleDetails(people: CardPreviewTarget.People, summary: String?): PhoneCardDetails = PhoneCardDetails(
     originalTitle = people.originalName,
     meta = "",
     score = "",
     ratingSummary = "",
     coverUrl = people.largeImageUrl,
-    summary = cardSummary(summary.orEmpty()),
+    summary = cardSummary(parseBBCodeSummary(summary.orEmpty()).textWithMasksCovered()),
 )
