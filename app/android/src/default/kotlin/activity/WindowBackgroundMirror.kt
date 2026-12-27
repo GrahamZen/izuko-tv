@@ -10,6 +10,7 @@
 package me.him188.ani.android.activity
 
 import android.content.Context
+import android.content.res.Configuration
 
 /**
  * 窗口底色 (用户主题的外壳底色, 见 `AniThemeDefaults.shellBackgroundColor`) 的同步镜像.
@@ -17,23 +18,36 @@ import android.content.Context
  * 真值要等主题设置 (DataStore) 读出来、界面组合时才知道, 而窗口一建好就要有底色: 应用画出第一帧之前, 以及界面留空的地方,
  * 露出来的都是它. 所以每次颜色变了往 SharedPreferences 抄一份, [MainActivity.onCreate] 同步读这份先铺上;
  * 从没抄过 (首次安装) 时是清单主题的纯黑 (`Theme.Izuko`).
+ *
+ * 系统浅色与深色时各记一份: 应用主题跟随系统时两份不同, 系统切换过深浅之后的那次启动也用得上对的那一份.
  */
 internal object WindowBackgroundMirror {
     private const val PREFERENCES_NAME = "ani_window_background"
+
+    /** 系统是浅色时的 (电视上恒为浅色) */
     private const val KEY_COLOR = "color"
+
+    /** 系统是深色时的; 没记过时用 [KEY_COLOR] 那份 */
+    private const val KEY_COLOR_NIGHT = "color_night"
 
     /** 上次记下的颜色 (ARGB); 没有时为 `null`. */
     fun read(context: Context): Int? = runCatching {
         val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-        if (preferences.contains(KEY_COLOR)) preferences.getInt(KEY_COLOR, 0) else null
+        listOf(keyFor(context), KEY_COLOR).firstOrNull { it in preferences }?.let { preferences.getInt(it, 0) }
     }.getOrNull()
 
-    fun write(context: Context, color: Int) {
+    /** [followsSystem] = 应用主题跟随系统: 只记系统此刻的那一份; 否则两份一样. */
+    fun write(context: Context, color: Int, followsSystem: Boolean) {
         runCatching {
             context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putInt(KEY_COLOR, color)
+                .apply { (if (followsSystem) listOf(keyFor(context)) else listOf(KEY_COLOR, KEY_COLOR_NIGHT)).forEach { putInt(it, color) } }
                 .apply()
         }
+    }
+
+    private fun keyFor(context: Context): String {
+        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        return if (night) KEY_COLOR_NIGHT else KEY_COLOR
     }
 }

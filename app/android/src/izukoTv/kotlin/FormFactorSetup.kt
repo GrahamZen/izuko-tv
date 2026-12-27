@@ -101,6 +101,7 @@ internal fun FormFactorStartupPlaceholder() {
  * (只写一次的话, 用户把番标成"看过"后主屏还会挂着它; 应用退到后台时才写, 跟着进程走, 见 TvHomeChannels.keepUpdated).
  */
 internal fun onFormFactorActivityCreated(activity: ComponentActivity) {
+    LaunchSplash.handOff(activity)
     // Web 控制台随 Activity 起, 不等界面组合 (息屏时被重启的进程要到亮屏才组合); 「退出 Ani 后保留」的常驻服务在本模块
     val app = activity.applicationContext
     // 电视上自动解验证码不开 WebView: 主线程一卡几秒, 又几乎解不出来 (见 BackgroundBrowserGate)
