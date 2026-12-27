@@ -313,13 +313,13 @@ class TvRemoteNoticesTest {
               {"key":"subscription.paused:LOW_SPACE","text":"Paused","sub":"Not enough space","at":5,"fresh":true,"pending":true,"href":"#cache","tv":true,
                "kind":"subscription.paused","cat":"Download","seen":true,"bubble":false,"subject":"TV","sid":7,"cover":["api/img?u=1","https://example.com/2"],"blur":true,
                "body":[{"t":"One"},{"t":"Two","h":"Title","b":true,"c":"Error"}],"link":{"t":"Open","u":"https://example.com"}},
-              {"key":"app.update:4.0","text":"Update","at":1,"fresh":false,"pending":true,"tv":false},
+              {"key":"app.update:4.0","text":"Update","at":1,"fresh":false,"pending":true,"tv":false,"kind":"app.update","cat":"Update","seen":true,"acts":[]},
               {"text":"no key"}
             ]}
         """.trimIndent()
         val (first, second) = TvRemoteNotice.parseList(Json.parseToJsonElement(json).jsonObject) { if ("://" in it) it else "http://tv/$it" }
         assertEquals("Download", first.category)
-        assertTrue(first.seen && !first.read && first.pending && first.opensOnTv && first.blurCover && !first.bubbles)
+        assertTrue(first.seen && !first.read && first.pending && first.blurCover && !first.bubbles)
         assertEquals("cache", first.consoleHref)
         assertEquals(7, first.coverSubjectId)
         assertEquals(listOf("http://tv/api/img?u=1", "https://example.com/2"), first.covers)
@@ -328,10 +328,9 @@ class TvRemoteNoticesTest {
             first.body,
         )
         assertEquals(TvRemoteNoticeLink("Open", "https://example.com"), first.link)
-        // 旧版电视: 种类照键认, 读过的就是看过的
         assertEquals("app.update", second.kind)
         assertTrue(second.seen && second.read && second.tvOnly && second.bubbles)
-        assertNull(second.category)
+        assertTrue(second.body.isEmpty() && second.actions.isEmpty())
     }
 
     @Test
@@ -344,12 +343,10 @@ class TvRemoteNoticesTest {
     }
 
     @Test
-    fun `actions done here come with the way to do them and the rest open on the tv`() {
-        fun parse(acts: String) = TvRemoteNotice.parseList(
-            Json.parseToJsonElement("""{"items":[{"key":"a","text":"A","tv":true$acts}]}""").jsonObject,
+    fun `actions done here come with the way to do them and the rest have none`() {
+        val mixed = TvRemoteNotice.parseList(
+            Json.parseToJsonElement("""{"items":[{"key":"a","kind":"k","text":"A","acts":[{"l":"Play","do":"play","sid":1,"ep":2},{"l":"Details","do":"details","sid":3},{"l":"Intro","do":"intro","sid":1,"ep":2},{"l":"Seen","do":"run"},{"l":"Pick"},{"l":"New","do":"later"}]}]}""").jsonObject,
         ) { it }.single()
-
-        val mixed = parse(""","acts":[{"l":"Play","do":"play","sid":1,"ep":2},{"l":"Details","do":"details","sid":3},{"l":"Intro","do":"intro","sid":1,"ep":2},{"l":"Seen","do":"run"},{"l":"Pick"},{"l":"New","do":"later"}]""")
         assertEquals(
             listOf(
                 TvRemoteNoticeAction("Play", TvRemoteNoticeAction.How.Play(1, 2)),
@@ -362,18 +359,12 @@ class TvRemoteNoticesTest {
             ),
             mixed.actions,
         )
-        assertTrue(mixed.opensOnTv)
-        assertFalse(parse(""","acts":[{"l":"Seen","do":"run"}]""").opensOnTv)
-        assertFalse(parse(""","acts":[]""").opensOnTv)
-        // 旧版电视不说有哪些操作
-        assertTrue(parse("").opensOnTv)
     }
 
     @Test
-    fun `the marker falls back to the notices part on older tvs`() {
+    fun `the marker comes from the notices part of the state`() {
         fun marker(text: String) = TvAppState.parse(Json.parseToJsonElement(text).jsonObject).noticesMarker
         assertEquals("r1", marker("""{"notices":{"fresh":1,"rev":"r1","items":[]}}"""))
-        assertEquals("""{"fresh":1,"items":[]}""", marker("""{"notices":{"fresh":1,"items":[]}}"""))
         assertNull(marker("""{"away":true}"""))
     }
 }

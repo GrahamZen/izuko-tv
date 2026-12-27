@@ -77,7 +77,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 「电视」面板里「与其他设备同步」那一页 (见 docs/contributing/code/tv-sync.md「勾选」): 勾选这台设备同步哪几项, 点「保存并同步」才生效,
  * 对配对过的每台设备都一样。两边都改过又不一样的在最上面一行, 点开选用哪边的 ([TouchTvSyncConflictsPage]);
- * 然后是配对过的每台同步到哪一步了 (那台上的 Izuko 版本过旧时写明只同步了哪几项), 再是勾选。
+ * 然后是配对过的每台同步到哪一步了, 再是勾选。
  *
  * @param chosen 此刻勾着的 (没保存的也算), 由面板拿着: 翻去选用哪边的再翻回来还在; null = 还没读出来
  */

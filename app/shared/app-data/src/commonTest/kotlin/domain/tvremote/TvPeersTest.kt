@@ -49,8 +49,8 @@ class TvPeersTest {
         dir.deleteRecursively()
     }
 
-    /** @param remembers 手机与平板为 true, 电视为 false; [old] = 没有互相记住的旧版本 */
-    private inner class Device(val name: String, private val remembers: Boolean = true, private val old: Boolean = false) {
+    /** @param remembers 手机与平板为 true, 电视为 false */
+    private inner class Device(val name: String, private val remembers: Boolean = true) {
         val host = "10.0.0.${devices.size + 2}"
         val root = "http://$host:8792/token-$name/"
         var online = true
@@ -67,7 +67,7 @@ class TvPeersTest {
         }
         val link = TvRemoteLink(
             dir.resolve("$name.json"), dir.resolve("$name-known.json"), dir.resolve("$name-prefs.json"), scope,
-            self = { me.takeIf { remembers && !old } },
+            self = { me.takeIf { remembers } },
             newClient = { HttpClient(MockEngine { request -> answer(request) }) { install(HttpTimeout) } },
         )
         private val responder = TvPeerResponder({ link }, { remembers })
@@ -78,10 +78,10 @@ class TvPeersTest {
 
         suspend fun respond(request: HttpRequestData): String? = when (request.url.encodedPath.substringAfterLast("token-$name/")) {
             "/${TvRemoteDiscoveryProtocol.PATH_WHOAMI}" -> if (tellsId) """{"app":"izuko","id":"$id"}""" else null
-            TvRemoteConsole.PATH_NOTICE -> responder.stateOf(request.url.parameters[TvPeers.PARAM_PEER]).takeUnless { old }
+            TvRemoteConsole.PATH_NOTICE -> responder.stateOf(request.url.parameters[TvPeers.PARAM_PEER])
                 .let { if (it == null) """{"seq":0}""" else """{"seq":0,"peer":"$it"}""" }
 
-            TvPeers.PATH -> if (old) null else responder.answer((request.body as FormDataContent).formData[TV_SYNC_FIELD]).toString()
+            TvPeers.PATH -> responder.answer((request.body as FormDataContent).formData[TV_SYNC_FIELD]).toString()
             else -> null
         }
 
@@ -147,17 +147,14 @@ class TvPeersTest {
     }
 
     @Test
-    fun `TVs and old versions neither list phones nor get their address`() = test {
+    fun `TVs neither list phones nor get their address`() = test {
         val phone = Device("phone")
         val tv = Device("tv", remembers = false)
-        val old = Device("old", old = true)
-        for (device in listOf(tv, old)) {
-            phone.link.connect(device.root, device.name)
-            assertEquals(true, phone.link.meet(device.root))
-            assertEquals(emptyMap(), device.knows())
-        }
+        phone.link.connect(tv.root, tv.name)
+        assertEquals(true, phone.link.meet(tv.root))
+        assertEquals(emptyMap(), tv.knows())
         phone.link.forget(tv.root)
-        assertEquals(mapOf("old" to false), phone.knows())
+        assertEquals(emptyMap(), phone.knows())
     }
 
     @Test

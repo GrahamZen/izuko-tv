@@ -67,8 +67,8 @@ data class TvRemoteTarget(
 )
 
 /**
- * 绑定过的一台电视 (手机「电视」页的列表, 最近连上的在前): 控制台地址、电视报的名字 (旧版电视不报, 空)
- * 与它的设备编号 [tvId] (电视换了 IP 时按它找回来, 见 [TvRemoteRediscovery]; 连上时问来的, 旧版电视没有, 空)。
+ * 绑定过的一台电视 (手机「电视」页的列表, 最近连上的在前): 控制台地址、电视报的名字
+ * 与它的设备编号 [tvId] (电视换了 IP 时按它找回来, 见 [TvRemoteRediscovery]; 连上时问来的, 还没问到时空)。
  * [syncOnly] = 只跟它同步 (见 [TvRemoteSync.followOthers]), 不会成为连着的那台 ([TvRemoteLink.target]): iPhone 与 iPad, 以及自己来配对这台的手机与平板 (见 [TvPeers])。
  */
 @Serializable
@@ -236,7 +236,7 @@ class TvRemoteLink(
         }
     }
 
-    /** [root] 那台电视写给用户看的名字: 它报的名字, 没报过 (旧版电视) 时是 `IP:端口` */
+    /** [root] 那台电视写给用户看的名字: 它报的名字, 不知道时是 `IP:端口` */
     fun nameOf(root: String): String = (_known.value.firstOrNull { it.root == root } ?: KnownTv(root)).let { it.name.ifBlank { it.host } }
 
     /** 打开播放页时接哪台电视: 连着且开着「播放到电视」时是它, 否则 null (在手机上播) */
@@ -364,7 +364,7 @@ class TvRemoteLink(
         if (list.any { it.root == new && it.tvId.isEmpty() }) learnId(new)
     }
 
-    /** 问 [root] 那台电视的设备编号 (不带 token 的身份查询), 记进绑定过的列表 (见 [knownWithLearnedId]); 旧版电视没有, 不记。 */
+    /** 问 [root] 那台电视的设备编号 (不带 token 的身份查询), 记进绑定过的列表 (见 [knownWithLearnedId])。 */
     private fun learnId(root: String) {
         scope.launch {
             val id = TvRemoteRediscovery.whoami(SettingsBackupFromDevice.hostOf(root), client) ?: return@launch
@@ -450,7 +450,7 @@ class TvRemoteLink(
     }
 
     /**
-     * [root] 那台说它认不认得这台 ([peer], null = 它是电视或旧版本): 不认得就把这台的地址交给它; 它那边删掉了这台的, 这台也删掉它, 返回 false.
+     * [root] 那台说它认不认得这台 ([peer], null = 它是电视): 不认得就把这台的地址交给它; 它那边删掉了这台的, 这台也删掉它, 返回 false.
      * 用户刚在这台上重新连了它的不算删掉.
      */
     internal suspend fun settlePeer(root: String, peer: TvPeerState?): Boolean {

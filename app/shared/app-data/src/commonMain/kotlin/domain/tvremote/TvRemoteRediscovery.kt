@@ -117,7 +117,7 @@ object TvRemoteRediscovery {
     }
 
     /**
-     * 问 [hostPort] (`IP:端口`) 上的控制台是不是 Izuko、设备编号是什么 (不带 token); 不是 Izuko (或旧版电视没有这个接口)、连不上时 null。
+     * 问 [hostPort] (`IP:端口`) 上的控制台是不是 Izuko、设备编号是什么 (不带 token); 不是 Izuko、连不上时 null。
      */
     suspend fun whoami(hostPort: String, client: HttpClient, timeout: Duration = WHOAMI_TIMEOUT): String? = try {
         withTimeoutOrNull(timeout) {

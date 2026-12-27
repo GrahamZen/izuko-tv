@@ -48,6 +48,7 @@ internal fun rememberCoverCardPreview(
         cover = { image.bounds },
         cornerPx = cornerPx,
         onClick = onOpen,
+        touchArea = hitArea ?: image,
         hitArea = hitArea?.let { area -> { area.bounds } },
     )
     return CoverCardPreview(

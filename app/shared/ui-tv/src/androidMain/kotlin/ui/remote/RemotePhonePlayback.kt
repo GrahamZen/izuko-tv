@@ -54,7 +54,7 @@ internal object RemotePhonePlayback {
     /** 让电视打开某个数据源的人机验证, 见 [captcha] */
     const val PATH_SOURCE_CAPTCHA = "api/player/sources/captcha"
 
-    /** 同 `api/player`, 只是电视这边跟手机手上的一样时先不回 (见 [awaitChange]); 旧版电视没有这个接口 (405), 手机退回每秒读一次. */
+    /** 同 `api/player`, 只是电视这边跟手机手上的一样时先不回 (见 [awaitChange]). */
     const val PATH_WAIT = "api/player/wait"
 
     private val logger = logger<RemotePhonePlayback>()

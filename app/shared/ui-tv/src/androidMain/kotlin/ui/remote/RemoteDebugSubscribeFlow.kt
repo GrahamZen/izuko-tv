@@ -56,7 +56,7 @@ import org.koin.mp.KoinPlatform
  *   要告诉用户的事 (`events`, 最近的在前, 见 [SubscriptionEventLog]),
  *   以及订阅设置里的几项 (看过的集也下载、别处有缓存时).
  * - `POST api/debug/subscribe/set`: 改上面这些, 没给的不变; 哪一项的值认不出就回 `ok:false`, 什么都不改 (开关也认 true / false):
- *   `onboarded=0|1`、`introduced=0|1`; 订阅方式 `advanced=0|1|unset` (0 播出提醒、1 跟踪版本、unset 当成没切过; 直接写, 不关下载、不接引导);
+ *   `onboarded=0|1`、`introduced=0|1`; 订阅方式 `advanced=0|1` (0 播出提醒、1 跟踪版本; 直接写, 不关下载、不接引导);
  *   「操作前确认」`confirm=0|1` (几类一起)、`confirm.unsubscribe` / `confirm.delete=0|1`
  *   (各管一类, 盖过 `confirm`, 见 [remoteConfirmsChange]); 默认设置 `unfinished.mode=off|auto`、`finished.mode` 同样 (见 [remoteDefaultsChange]);
  *   `subscribeOn=WISH,DOING` / `unsubscribeOn=ON_HOLD,DROPPED` (逗号分隔, 空 = 都不勾);
@@ -112,7 +112,6 @@ internal object RemoteDebugSubscribeFlow {
             put("introduced", config.introduced)
             // 订阅方式: 存着的 (null = 没切过) 与此刻照哪一档
             put("advanced", config.advanced)
-            put("advancedOn", config.advancedOn)
             putJsonObject("confirm") {
                 put("unsubscribe", confirms.unsubscribe)
                 put("delete", confirms.delete)
@@ -184,9 +183,6 @@ internal object RemoteDebugSubscribeFlow {
         val maxActive = form["maxActiveDownloads"]?.let { value ->
             value.trim().toIntOrNull()?.takeIf { it >= 1 } ?: return result(false, "maxActiveDownloads 要是不小于 1 的整数: $value")
         }
-        // 订阅方式: unset = 没切过 (照看没看过引导算); 没给的不变
-        val advancedForm = form["advanced"]?.trim()
-        val advanced = if (advancedForm == null || advancedForm == "unset") null else remoteFlag(advancedForm)
         runBlocking {
             onboarding.setOnboardingState(onboarded = flag("onboarded"), introduced = flag("introduced"))
             defaults?.let { commands.updateDefaults(it) }
@@ -198,7 +194,7 @@ internal object RemoteDebugSubscribeFlow {
                     confirms = confirms?.invoke(it.confirms) ?: it.confirms,
                     downloadWatched = flag("downloadWatched") ?: it.downloadWatched,
                     maxActiveDownloads = maxActive ?: it.maxActiveDownloads,
-                    advanced = if (advancedForm == null) it.advanced else advanced,
+                    advanced = flag("advanced") ?: it.advanced,
                 )
             }
         }
@@ -287,7 +283,7 @@ internal object RemoteDebugSubscribeFlow {
     /** `api/debug/subscribe/set` 里的开关 */
     private val SET_FLAGS = listOf(
         "onboarded", "introduced", "confirm", "confirm.unsubscribe", "confirm.delete",
-        "downloadWatched",
+        "downloadWatched", "advanced",
     )
 
     /** 先让网页读到回答再重启 */

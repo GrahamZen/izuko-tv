@@ -51,6 +51,7 @@ import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.tvremote.TV_SYNC_PATH
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.app.domain.tvremote.sync.TV_SYNC_ITEMS_PATH
+import me.him188.ani.app.domain.tvremote.TvRemoteConsole
 import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.domain.search.SubjectSearchQuery
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelay
@@ -1289,6 +1290,8 @@ actual object TvRemoteControl {
         val (seq, text) = synchronized(lock) { noticeSeq to noticeText }
         return buildJsonObject {
             put("seq", seq)
+            // 手机遥控的接口版本: 比手机要的小时手机只提示先更新电视
+            put(TvRemoteConsole.KEY_PROTOCOL, TvRemoteConsole.PROTOCOL)
             if (after != null && after < seq && text != null) put("text", text)
             put("away", !tvForeground)
             // 有没下完的 BT 缓存而缓存停着 (或系统限制了后台运行, 马上要停) 时, 上面那条要说清楚: 不说的话用户只当是

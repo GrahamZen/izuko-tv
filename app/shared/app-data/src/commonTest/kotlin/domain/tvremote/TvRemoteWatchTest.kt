@@ -96,23 +96,16 @@ class TvRemoteWatchTest {
     }
 
     @Test
-    fun `a TV without the close endpoint is reported as too old`() = runTest {
+    fun `a TV that cannot be reached to close the player is reported`() = runTest {
         val root = "http://192.168.1.5:41894/watch-g/"
-        val engine = MockEngine { request ->
-            when {
-                request.url.encodedPath.endsWith("api/player/close") -> respond("", HttpStatusCode.NotFound)
-                // 核对 token: 是这台电视
-                else -> respond("""{"seq":1}""", headers = jsonHeaders)
-            }
-        }
-        val console = TvRemoteConsole(root, HttpClient(engine) { install(HttpTimeout) })
+        val console = TvRemoteConsole(root, HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }) { install(HttpTimeout) })
         val failure = async(Dispatchers.Default) { TvRemoteWatch.closeFailures.first() }
         withContext(Dispatchers.Default) {
             // 等收的那一头先订上
             delay(100)
             TvRemoteWatch.closeOnTv(console, 12, 34).join()
         }
-        assertEquals(TvRemoteWatch.CloseFailure.Outdated, withContext(Dispatchers.Default) { withTimeout(5.seconds) { failure.await() } })
+        assertEquals(TvRemoteWatch.CloseFailure.Unreachable, withContext(Dispatchers.Default) { withTimeout(5.seconds) { failure.await() } })
         assertEquals(12 to 34, TvRemoteWatch.followTarget(root, snapshot(playing)))
     }
 

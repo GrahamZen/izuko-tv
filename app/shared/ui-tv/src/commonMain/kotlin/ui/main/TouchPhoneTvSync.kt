@@ -37,11 +37,9 @@ import me.him188.ani.app.domain.tvremote.TvSyncStatus
 import me.him188.ani.app.domain.tvremote.sync.TvSyncItems
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_action
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_done
-import me.him188.ani.app.ui.lang.touch_phone_tv_sync_done_only
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_failed
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_idle
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_not_open
@@ -129,8 +127,7 @@ internal fun TouchPhoneTvSyncRow(onOpen: () -> Unit) {
 /** 是不是有要用户管的 (没同步成、那台上的 Izuko 版本过旧); 只能同步的 iPhone、iPad 应用没开着时本来就连不上, 不算 */
 internal fun tvSyncFailed(status: TvSyncStatus, syncOnly: Boolean): Boolean = when (status) {
     is TvSyncStatus.Failed -> !(syncOnly && status.reason == TvSyncFailure.UNREACHABLE)
-    is TvSyncStatus.Done -> status.only != null
-    TvSyncStatus.Idle, TvSyncStatus.Running -> false
+    is TvSyncStatus.Done, TvSyncStatus.Idle, TvSyncStatus.Running -> false
 }
 
 /** 「客厅电视：已同步 · 12:30」; 与哪台无关的 (还没开始、这台没登录) 不写名字 */
@@ -148,14 +145,7 @@ private fun tvSyncOverviewText(overview: TvSyncOverview): String {
 internal fun tvSyncStatusText(status: TvSyncStatus, syncOnly: Boolean): String = when (status) {
     TvSyncStatus.Idle -> stringResource(Lang.touch_phone_tv_sync_idle)
     TvSyncStatus.Running -> stringResource(Lang.touch_phone_tv_sync_running)
-    is TvSyncStatus.Done -> {
-        val only = status.only
-        if (only == null) stringResource(Lang.touch_phone_tv_sync_done, clockOf(status.atMillis))
-        else {
-            val names = only.sorted().map { stringResource(it.title) }.joinToString(stringResource(Lang.list_separator))
-            stringResource(Lang.touch_phone_tv_sync_done_only, names, clockOf(status.atMillis))
-        }
-    }
+    is TvSyncStatus.Done -> stringResource(Lang.touch_phone_tv_sync_done, clockOf(status.atMillis))
     is TvSyncStatus.Failed -> when (status.reason) {
         TvSyncFailure.SIGNED_OUT -> stringResource(Lang.touch_phone_tv_sync_signed_out)
         TvSyncFailure.TV_SIGNED_OUT -> stringResource(Lang.touch_phone_tv_sync_tv_signed_out)

@@ -726,8 +726,8 @@ internal class TvSubscribeModel(
     /** 「当前版本断更时」: 自动下载的作品为断更的那一集换其他版本, 还是只通知 */
     suspend fun setLateAction(action: LateAction) = commands.updateSettings { it.copy(lateAction = action) }
 
-    /** 「断更等待时间」从哪一刻算起 (见 [LateWaits.startsFrom]) */
-    suspend fun setLateWaitFrom(from: LateWaitFrom) = commands.updateSettings { it.copy(lateWait = it.lateWait.startingFrom(from)) }
+    /** 「断更等待时间」从哪一刻算起 (见 [LateWaits.from]) */
+    suspend fun setLateWaitFrom(from: LateWaitFrom) = commands.updateSettings { it.copy(lateWait = it.lateWait.copy(from = from)) }
 
     /** 「断更等待时间」里 [category] 那一类等 [hours] 小时 (见 [LateWaits]) */
     suspend fun setLateWait(category: SourceCategory, hours: Int) = commands.updateSettings { it.copy(lateWait = it.lateWait.with(category, hours)) }

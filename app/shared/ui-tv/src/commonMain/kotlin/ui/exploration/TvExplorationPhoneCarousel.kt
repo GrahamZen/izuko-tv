@@ -340,6 +340,8 @@ internal fun TvPhoneCarouselLayer(
     count: Int,
     selected: Int,
     drag: PhoneCarouselDrag,
+    /** 叠在轮播上面的卡片列表 (长按中间那张时用, 见 TvCarouselCardMenuEntry) */
+    list: PlacedInWindow,
     modifier: Modifier = Modifier,
     pull: () -> Float = { 0f },
     alpha: () -> Float = { 1f },
@@ -499,6 +501,7 @@ internal fun TvPhoneCarouselLayer(
                 text = source?.text,
                 imageUrl = center?.takeIf { it.landscape && !it.obscure && it.subjectId == centerId }?.url,
                 area = { if (alpha() < 0.5f) Rect.Zero else centerPlaced.bounds },
+                list = list,
                 cornerPx = geometry.corner,
                 onOpen = onOpen,
             )

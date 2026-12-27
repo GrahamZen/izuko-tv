@@ -174,10 +174,12 @@ iPhone (系统画底栏时, iOS 26 起) 按住海报卡拖起来, 拖到常驻�
 iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compose 画的, 同样接得住 (落点见下面「Compose 画的落点」), 悬在上面时的样子同上 (淡主题色、放大一点、写提示),
 松手后卡片缩进左边那张图。安卓上没有系统的拖放菜单, 不接。长按菜单最上面一排是 播放、下载 (进这一部的缓存页)、分享。
 
-盖在卡片上面的控件挂着 `cardMenuOccluder` —— 手机上是玻璃底栏、常驻条、顶上的玻璃按钮与分类签 (都经 `touchPhoneGlass` 画), iPad 上是顶栏的玻璃标签栏、搜索词与筛选钮 (都经 `tvGlassBackground` 画)、侧边栏那一列、左上角的按钮与轮播的按钮: 按位置找卡 (`cardAt` / `hasCardAt`) 时
-落在它们上面的不算按在底下的卡上, 长按常驻条或标签不会抬起列表里从它们底下滚过的那张卡。
-iPad 首页轮播的按钮那一排 (「新番时间表」) 同样挂着: 轮播区整块登记成一张横卡, 按钮压在上面, 长按按钮不出轮播的预览。框在按的时候现取
-(按钮跟着列表用图层平移挪动, 摆放回调不报这种挪动, 记下的框会停在原处)。
+按位置找卡 (`cardAt` / `hasCardAt` / `menuButtonAt`) 时先看框, 再看这一点按下去交不交得到这张卡 (`PlacedInWindow.receivesTouchAt`): 当场问 Compose 分派触摸用的那套判断,
+点按落到谁身上长按就认谁。盖在卡片上面的东西 (底栏、常驻条、顶栏的玻璃按钮、侧边栏、通知横幅、应用内小窗…) 只要接手指就不会抬起底下的卡, **不用登记**。
+系统问这一句比 Compose 收到触摸还早 (手指按下、`hitTest` 时), 所以不能等触摸事件, 只能当场问。
+- 自己画底、里面放几颗按钮的浮层挂 `Modifier.blockTouchBelow()` (同 Material 的 `Surface`), 按在按钮之间的缝里也不落到底下 (点按、长按都是): 手机的玻璃 (`touchPhoneGlass`)、
+  顶栏的玻璃 (`tvGlassBackground`)、侧边栏那一列。
+- 首页的轮播画在卡片列表底下, 点它的那一下先交给列表, 所以登记时给的是列表 (`TvCarouselCardMenuEntry` 的 `list`)。
 
 长按抬起后的预览是一个公共组件 (Swift 的 `PhoneCardPreviewController`: 图、标题、原名、一行信息、评分、简介), 写什么由登记的那一块给 (`CardPreview`, 登记用 `TvWallCardSystemMenuEntry`):
 

@@ -60,8 +60,8 @@ sealed interface TvSyncStatus {
 
     data object Running : TvSyncStatus
 
-    /** 同步完了: [atMillis] 那一刻. [only] = 那台上的 Izuko 版本过旧, 勾选的里只同步了这几项; null = 都同步了 */
-    data class Done(val atMillis: Long, val only: Set<TvSyncItem>? = null) : TvSyncStatus
+    /** 同步完了: [atMillis] 那一刻 */
+    data class Done(val atMillis: Long) : TvSyncStatus
 
     /** 没同步: [reason]; 对不上时 [local] = 手机上是本地用户, [localName] 是它起的名字 (空 = 没起) */
     data class Failed(val reason: TvSyncFailure, val local: Boolean = false, val localName: String = "") : TvSyncStatus
@@ -80,7 +80,7 @@ enum class TvSyncFailure {
     /** 连不上电视 (稍后自己再试) */
     UNREACHABLE,
 
-    /** 电视上的 Izuko 没有同步接口 */
+    /** 电视上的 Izuko 没有同步接口: 什么都不同步 (稍后自己再试: 它更新了就能同步) */
     OUTDATED,
 
     /** 电视或手机这边出了错 (稍后自己再试) */
@@ -88,35 +88,23 @@ enum class TvSyncFailure {
     ;
 
     /** 稍后自己再试的那几种 */
-    val retries: Boolean get() = this == UNREACHABLE || this == ERROR
+    val retries: Boolean get() = this == UNREACHABLE || this == OUTDATED || this == ERROR
 }
 
 /**
  * 观看数据以外的内容 (见 TvSyncItem) 上次与一台电视同步的情况, 「电视」面板里同步那一页用。
  *
- * @property outdated 电视上的 Izuko 没有这个接口
  * @property others 勾选了但没同步的: 在电视 (或这台设备) 上几个用户共用一份, 归另一个用户
  * @property declined 勾选了但没同步的: 对面是手机或平板, 那台上没勾选
  * @property conflicts 账号第一次开启同步, 两边都改过又不一样、要用户选用哪边的
  * @property conflictsWith [conflicts] 是跟哪台 (控制台地址) 的
  */
 data class TvSyncItemsState(
-    val outdated: Boolean = false,
     val others: Set<TvSyncItem> = emptySet(),
     val declined: Set<TvSyncItem> = emptySet(),
     val conflicts: List<TvSyncConflict> = emptyList(),
     val conflictsWith: String? = null,
 )
-
-/**
- * 照电视状态里的 [itemsAt], 观看数据以外的内容要不要同步: 比上次同步时的 [marker] 新;
- * 上次还是没有这个接口的旧版本 ([outdated]) 而这次给了的, 是它更新过了.
- */
-internal fun tvSyncItemsNewer(itemsAt: Long?, marker: Long?, outdated: Boolean): Boolean = when {
-    itemsAt == null -> false
-    marker == null -> outdated
-    else -> itemsAt > marker
-}
 
 /**
  * 与电视同步 (docs/contributing/code/tv-remote.md「连上电视时同步」), 手机这一头。内容跟着账号走: 配对过的每台电视, 用户对得上、连得上就同步,
@@ -278,7 +266,8 @@ class TvRemoteSync(
 
     /** 照刚读到的状态 [state], [root] 那台电视上有没有上次同步之后变过的 */
     private fun hasNewer(root: String, state: TvAppState): Boolean {
-        val newItems = tvSyncItemsNewer(state.itemsAt, itemMarkers.value[root], outdated = itemStates.value[root]?.outdated == true)
+        // 还没同步过的由第一次同步带上
+        val newItems = itemMarkers.value[root]?.let { state.itemsAt > it } == true
         if (newItems) itemsPending.update { it + root }
         return newItems || markers.value[root]?.let { state.historyAt > it } == true
     }
@@ -436,8 +425,8 @@ class TvRemoteSync(
         }
         // 先同步设置一类的: 照账号里已有的勾选加入、对面那台没勾选哪几项, 都在这一步知道
         val failure = if (!quiet || root in itemsPending.value) syncItems(root, console, identity, notMine) else null
-        // 用户对不上、连不上: 观看数据也一样
-        if (failure != null && failure.reason != TvSyncFailure.ERROR && failure.reason != TvSyncFailure.OUTDATED) return failure
+        // 用户对不上、连不上、对面的 Izuko 太旧: 观看数据也一样
+        if (failure != null && failure.reason != TvSyncFailure.ERROR) return failure
         val chosen = items.choice()
         val watching = (chosen intersect TvSyncItem.watching) - itemStates.value[root]?.declined.orEmpty()
         watchingPending.update { it - root }
@@ -447,10 +436,9 @@ class TvRemoteSync(
         }
         if (TvSyncItem.SUBSCRIPTIONS !in watching) store.forgetDownloading(root)
         return when {
-            // 观看数据同步成了, 只是电视上的版本没有另外几项: 那一页里写明, 不算没同步
-            failure != null && (failure.reason != TvSyncFailure.OUTDATED || watching.isEmpty()) -> failure
+            failure != null -> failure
             chosen.isEmpty() -> TvSyncStatus.Idle
-            else -> TvSyncStatus.Done(currentTimeMillis(), only = watching.takeIf { itemStates.value[root]?.outdated == true })
+            else -> TvSyncStatus.Done(currentTimeMillis())
         }
     }
 
@@ -470,11 +458,7 @@ class TvRemoteSync(
             requestItems(console, request).also { failure = it.second }.first
         }
         if (round == null) {
-            // 旧版本没有这个接口, 再试也一样: 等它更新了 ([tvSyncItemsNewer])、或这台上又改了再试
-            if (failure?.reason != TvSyncFailure.OUTDATED) itemsPending.update { it + root }
-            // 只同步观看数据的不用提电视太旧
-            val outdated = failure?.reason == TvSyncFailure.OUTDATED && items.chosen.value.orEmpty().any { it !in TvSyncItem.watching }
-            itemStates.update { it + (root to (it[root] ?: TvSyncItemsState()).copy(outdated = outdated)) }
+            itemsPending.update { it + root }
             return failure ?: TvSyncStatus.Failed(TvSyncFailure.ERROR)
         }
         // 电视照写之后它的标记又新了, 手机看到会再来一次, 那一次没有要改的就停
@@ -566,13 +550,12 @@ class TvRemoteSync(
         }
         val declined = TvSyncItem.ofCodes(response.declined)
         if (declined.isNotEmpty()) itemStates.update { it + (root to (it[root] ?: TvSyncItemsState()).let { state -> state.copy(declined = state.declined + declined) }) }
-        // 没同步播放记录的: 旧版本的电视不认识这个要求, 照样回了
         val syncedHistory = withHistory && TvSyncItem.HISTORY !in declined
         val gotHistory = if (syncedHistory) store.mergeHistory(response.history).size else 0
         // 订阅变了的经 subscriptions.changes
         if (gotHistory > 0) spread(root, watchingPending)
         val gotCollections = if (syncedHistory) response.collections?.let { store.mergeCollections(it) } ?: 0 else 0
-        // 没回订阅的: 电视上的 Izuko 不同步订阅 (旧版本), 或它这次没合成
+        // 没回订阅的: 对面没勾选订阅, 或它这次没合成
         response.subscriptions?.let { store.subscriptions.merge(it) }
         store.setPeer(
             root,

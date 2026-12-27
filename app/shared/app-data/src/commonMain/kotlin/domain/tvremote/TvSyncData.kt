@@ -91,7 +91,7 @@ data class TvSyncCollection(
  * - [since]: 上次这台电视回的时间点 (电视的钟, [TvSyncResponse.cursor]); null = 要电视的全部;
  * - [tvProfileId]: [since] 是电视上哪个用户给的; 电视此刻不是这个用户时回 [TV_SYNC_PROFILE_CHANGED], 手机清掉记的时间点全部重来;
  * - [collections]: 本地用户的全部改过的收藏 (只发改过的那几部, 量小, 不按时间点); Bangumi 用户为 null;
- * - [subscriptions]: 手机上这个用户的全部订阅 (量小, 不按时间点, 见 SubscriptionSync); 手机上没勾选订阅、不同步订阅 (旧版本) 或读不出来时为 null;
+ * - [subscriptions]: 手机上这个用户的全部订阅 (量小, 不按时间点, 见 SubscriptionSync); 手机上没勾选订阅或读不出来时为 null;
  * - [withoutHistory]: 手机上没勾选播放记录 ([history]、[collections] 也没有), 电视也不用回。
  */
 @Serializable
@@ -142,7 +142,7 @@ fun changedSince(records: Collection<EpisodeHistory>, mergedAt: Map<Int, Long>, 
     records.filter { maxOf(it.versionMillis, mergedAt[it.episodeId] ?: 0L) > since }
 
 
-/** 同步用的 JSON: 认不出的字段跳过 (以后加字段时旧版本照样读), 默认值不写 */
+/** 同步用的 JSON: 认不出的字段跳过, 默认值不写 */
 val TvSyncJson: Json = Json {
     ignoreUnknownKeys = true
     encodeDefaults = false

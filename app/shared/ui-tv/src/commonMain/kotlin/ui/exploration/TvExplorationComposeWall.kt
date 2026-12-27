@@ -106,7 +106,6 @@ import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_CAROUSEL_BUTTONS_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_TEXT_BOTTOM
 import me.him188.ani.app.ui.foundation.tv.wall.TV_PAD_HERO_WALL_SUMMARY_LINES
 import me.him188.ani.app.ui.foundation.tv.wall.TvPadHeroLayer
-import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallBlurBackdrop
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallHeroBackdrop
@@ -493,6 +492,7 @@ internal fun TvExplorationComposeWall(
                 carouselCount,
                 carouselIndex(),
                 drag = phoneDrag,
+                list = surface.listPlaced,
                 // 跟着列表一起滚 (轮播区就是列表顶上那一段); 往下拉时卡片与字跟着下来, 模糊底不动
                 Modifier.tvWallPlace(x = 0, y = 0, width = -1, height = padCarouselHeightPx)
                     .graphicsLayer { translationY = -phoneScrolled() },
@@ -529,6 +529,7 @@ internal fun TvExplorationComposeWall(
                     val box = padCarouselBox[0]?.takeIf { it.isAttached }
                     if (box == null || showsCard || surface.carouselAlpha() < 0.5f) Rect.Zero else box.boundsInWindow()
                 },
+                list = surface.listPlaced,
                 onOpen = { currentListener.onHeroButtonClick(0) },
             )
         }
@@ -587,9 +588,7 @@ internal fun TvExplorationComposeWall(
                         .padding(
                             start = with(density) { (metrics.bleedLeftPx + metrics.heroStartPx).toDp() },
                             bottom = TV_PAD_CAROUSEL_BUTTONS_BOTTOM,
-                        )
-                        // 按钮压在轮播区上面: 长按按钮不出轮播的预览 (框只是按钮那一排, 左边与下边留的白不算)
-                        .cardMenuOccluder(),
+                        ),
                 )
             }
         } else {

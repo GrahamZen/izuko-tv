@@ -25,7 +25,6 @@ import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -36,12 +35,12 @@ import kotlin.time.Instant
 class BasicSubscriptionTest {
     // 验收 A252
     @Test
-    fun `a new install is the basic subscription and one that has seen the guide is the advanced one`() {
-        assertFalse(SubscriptionSettings().advancedOn)
-        assertTrue(SubscriptionSettings(introduced = true).advancedOn)
-        assertTrue(SubscriptionSettings(onboarded = true).advancedOn)
-        assertFalse(SubscriptionSettings(onboarded = true, advanced = false).advancedOn, "切过的照你选的")
-        assertTrue(SubscriptionSettings(advanced = true).advancedOn)
+    fun `it is the basic subscription until the tracked one is chosen`() {
+        assertFalse(SubscriptionSettings().advanced)
+        // 看没看过引导不算数
+        val guided = SubscriptionSettings(onboarded = true, introduced = true)
+        assertEquals(NoDownloadNotice.AIRED, guided.applied().noDownloadNotice)
+        assertEquals(NoDownloadNotice.FOUND, guided.copy(advanced = true).applied().noDownloadNotice)
     }
 
     // 验收 A253 (B0.9)

@@ -32,9 +32,9 @@ import me.him188.ani.app.ui.lang.settings_subscribe_style_tracked_description
  */
 internal enum class SubscribeStyle { AIRED, TRACKED }
 
-/** 订阅方式 (整机一份, 照 [SubscriptionSettings.advancedOn]): 跟着订阅设置的流读. */
+/** 订阅方式 (整机一份, 照 [SubscriptionSettings.advanced]): 跟着订阅设置的流读. */
 internal val subscribeStyleKey = TvSettingKey.Live<SubscribeStyle>("subscribeStyle") {
-    GlobalKoin.getOrNull<SubscriptionReads>()?.settingsFlow?.map { if (it.advancedOn) SubscribeStyle.TRACKED else SubscribeStyle.AIRED }
+    GlobalKoin.getOrNull<SubscriptionReads>()?.settingsFlow?.map { if (it.advanced) SubscribeStyle.TRACKED else SubscribeStyle.AIRED }
         ?: emptyFlow()
 }
 

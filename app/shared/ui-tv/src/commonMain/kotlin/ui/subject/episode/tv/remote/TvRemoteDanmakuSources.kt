@@ -41,29 +41,27 @@ internal class TvDanmakuState(val loading: Boolean, val sources: List<TvDanmakuS
 
         private fun parseSource(o: JsonObject): TvDanmakuSource? {
             val service = o.string("service").ifEmpty { return null }
-            val count = (o["count"] as? JsonPrimitive)?.intOrNull ?: 0
+            val provider = o.string("provider").ifEmpty { return null }
             return TvDanmakuSource(
                 DanmakuSourceItem(
                     serviceId = DanmakuServiceId(service),
                     enabled = o.bool("on"),
-                    matchMethod = matchMethod(o.string("kind"), count),
+                    matchMethod = matchMethod(o.string("kind")),
                     shiftMillis = (o["shift"] as? JsonPrimitive)?.longOrNull ?: 0L,
-                    count = count,
+                    count = (o["count"] as? JsonPrimitive)?.intOrNull ?: 0,
                 ),
                 name = o.string("name").ifEmpty { service },
-                // 旧版电视不给来源: 那时能重新匹配的只有弹弹play
-                provider = o.string("provider").ifEmpty { null }?.let(::DanmakuProviderId) ?: DanmakuProviderId.Dandanplay,
+                provider = DanmakuProviderId(provider),
             )
         }
 
-        /** 只用来区分胶囊的颜色 (精确 / 不精确), 匹配到的作品名与集名不在这里. 旧版电视不给 [kind]: 有弹幕就当精确. */
-        private fun matchMethod(kind: String, count: Int): DanmakuMatchMethod = when (kind) {
+        /** 只用来区分胶囊的颜色 (精确 / 不精确), 匹配到的作品名与集名不在这里. */
+        private fun matchMethod(kind: String): DanmakuMatchMethod = when (kind) {
             "exact" -> DanmakuMatchMethod.Exact("", "")
             "id" -> DanmakuMatchMethod.ExactId(0, 0)
             "episode" -> DanmakuMatchMethod.ExactSubjectFuzzyEpisode("", "")
             "fuzzy" -> DanmakuMatchMethod.Fuzzy("", "")
-            "none" -> DanmakuMatchMethod.NoMatch
-            else -> if (count > 0) DanmakuMatchMethod.Exact("", "") else DanmakuMatchMethod.NoMatch
+            else -> DanmakuMatchMethod.NoMatch
         }
     }
 }

@@ -152,7 +152,7 @@ class TvSubscribeFlow internal constructor(internal val scope: CoroutineScope, i
      */
     internal val shownInRail: StateFlow<Boolean> by lazy {
         if (tablet) MutableStateFlow(true) else combine(model.config, model.subscriptions, model.newWorks) { config, subscriptions, newWorks ->
-            config != null && (config.advancedOn || !subscriptions.isNullOrEmpty() || !newWorks.isNullOrEmpty())
+            config != null && (config.advanced || !subscriptions.isNullOrEmpty() || !newWorks.isNullOrEmpty())
         }.stateIn(scope, SharingStarted.Eagerly, false)
     }
 

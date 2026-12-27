@@ -160,7 +160,7 @@ private val TV_SUBSCRIBE_GUIDE_AIRED_STEPS =
 internal fun tvSubscribeGuideRouteOf(settings: SubscriptionSettings): TvSubscribeGuideRoute {
     val defaults = settings.defaults
     return when {
-        !settings.advancedOn -> TvSubscribeGuideRoute.AIRED
+        !settings.advanced -> TvSubscribeGuideRoute.AIRED
         defaults.of(false) == DownloadMode.AUTO || defaults.of(true) == DownloadMode.AUTO -> TvSubscribeGuideRoute.DOWNLOAD
         else -> TvSubscribeGuideRoute.ONLINE
     }

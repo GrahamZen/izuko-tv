@@ -103,7 +103,7 @@ class EpisodeStillMenuTest {
         val preview = CardPreview(CardPreviewTarget.Episode(1, 10, original), "Show · Episode 3", "", original)
         TvWallCardSystemMenu.put(
             key,
-            TvWallCardSystemMenu.Entry(preview, { Rect(0f, 0f, 160f, 90f) }, 6f, mutableStateOf(true), null) { clicks++ },
+            TvWallCardSystemMenu.Entry(preview, { Rect(0f, 0f, 160f, 90f) }, 6f, mutableStateOf(true), null, { true }) { clicks++ },
         )
     }
 

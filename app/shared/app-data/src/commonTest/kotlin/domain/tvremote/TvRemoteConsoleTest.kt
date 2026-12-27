@@ -110,16 +110,6 @@ class TvRemoteConsoleTest {
     }
 
     @Test
-    fun `an older TV without the status fields falls back to playing`() = runTest {
-        val s = real {
-            console(MockEngine { respond("""{"available":true,"v":"1","playback":{"playing":true,"position":1,"duration":2}}""") })
-                .player(previous = null)
-        }!!
-        assertNull(s.status)
-        assertTrue(s.playWhenReady)
-    }
-
-    @Test
     fun `a file goes in the body and its name in the address`() = runTest {
         var url: String? = null
         var body: ByteArray? = null
@@ -183,24 +173,42 @@ class TvRemoteConsoleTest {
         real { console.player(previous = first, positionMillis = 62000) }
         assertEquals(root + "api/player", urls[0])
         assertEquals(root + "api/player/wait?v=100&pk=k1&pos=62000", urls[1])
-        assertEquals(true, console.longPolling)
     }
 
     @Test
-    fun `an older TV without long polling is read once a second`() = runTest {
+    fun `an outdated TV is read without waiting and gets no remote commands until it is updated`() = runTest {
+        var notice = """{"seq":0}"""
         val urls = mutableListOf<String>()
         val console = console(MockEngine { request ->
-            urls += request.url.encodedPath
-            if (request.url.encodedPath.endsWith("/wait")) respond("", HttpStatusCode.MethodNotAllowed) else respond(full)
+            val path = request.url.encodedPath.removePrefix("/abcd2345ef/")
+            urls += path
+            when (path) {
+                "api/notice" -> respond(notice)
+                "api/player", "api/player/wait" -> respond(full)
+                else -> respond("""{"ok":true,"message":""}""")
+            }
         })
+        real { console.appState() }
+        assertTrue(console.outdated.value)
         val first = real { console.player(previous = null) }!!
-        val second = real { console.player(previous = first, positionMillis = 1) }
-        assertEquals("100", second?.version)
-        assertEquals(false, console.longPolling)
-        assertEquals(listOf("/abcd2345ef/api/player", "/abcd2345ef/api/player/wait", "/abcd2345ef/api/player"), urls)
-        // 之后不再试长轮询
-        real { console.player(previous = first, positionMillis = 1) }
-        assertEquals("/abcd2345ef/api/player", urls.last())
+        real { console.player(previous = first) }
+        assertEquals(listOf("api/notice", "api/player", "api/player"), urls)
+        // 遥控用的接口不发, 算电视拒绝 (不当成连不上重试); 电视的通知、更新这些照发
+        urls.clear()
+        assertIs<TvRemoteResult.Rejected>(real { console.play(1, 2) })
+        assertIs<TvRemoteResult.Rejected>(real { console.closePlayer(1, 2) })
+        assertIs<TvRemoteResult.Rejected>(real { console.post(TvRemoteConsole.PATH_DOWNLOADS + "/close") })
+        assertNull(real { console.getJson(TvRemoteConsole.PATH_SOURCES) })
+        assertIs<TvRemoteResult.Ok>(real { console.post("api/update/install") })
+        assertEquals(listOf("api/update/install"), urls)
+        // 电视更新了: 下次读到它的状态就能遥控
+        notice = """{"seq":0,"${TvRemoteConsole.KEY_PROTOCOL}":${TvRemoteConsole.PROTOCOL}}"""
+        real { console.appState() }
+        assertEquals(false, console.outdated.value)
+        assertIs<TvRemoteResult.Ok>(real { console.play(1, 2) })
+        urls.clear()
+        real { console.player(previous = first) }
+        assertEquals(listOf("api/player/wait"), urls)
     }
 
     @Test
@@ -227,26 +235,7 @@ class TvRemoteConsoleTest {
     }
 
     @Test
-    fun `an older TV without the remote commands is marked outdated until they work`() = runTest {
-        var missing = true
-        val console = console(MockEngine {
-            if (missing) respond("405 Method Not Allowed", HttpStatusCode.MethodNotAllowed) else respond("""{"ok":true,"message":""}""")
-        })
-        // 遥控用的接口回 405: 算电视拒绝 (不当成连不上重试), 记下电视太旧
-        val refused = real { console.play(1, 2) }
-        assertIs<TvRemoteResult.Rejected>(refused)
-        assertTrue(console.outdated.value)
-        // 网页版控制台本来就有的接口不算
-        missing = false
-        real { console.control("pause") }
-        assertTrue(console.outdated.value)
-        // 电视更新了: 遥控用的接口通了就清掉
-        assertIs<TvRemoteResult.Ok>(real { console.play(1, 2) })
-        assertEquals(false, console.outdated.value)
-    }
-
-    @Test
-    fun `a device at the address that does not take the token is reported unreachable instead of outdated`() = runTest {
+    fun `a device at the address that does not take the token is reported unreachable`() = runTest {
         // 电视换了 IP, 旧地址上是另一台 Izuko: 带这个 token 的路径一律 404
         var unreachable = 0
         val console = console(MockEngine { respond("", HttpStatusCode.NotFound) }).apply { onUnreachable = { unreachable++ } }
@@ -271,20 +260,6 @@ class TvRemoteConsoleTest {
         assertEquals(false to 1, check(HttpStatusCode.Unauthorized, ""))
         assertEquals(false to 1, check(HttpStatusCode.Forbidden, ""))
         assertEquals(null to 0, check(HttpStatusCode.InternalServerError, ""))
-    }
-
-    @Test
-    fun `a TV that takes the token but lacks a remote command is outdated and the token is checked once`() = runTest {
-        val urls = mutableListOf<String>()
-        val console = console(MockEngine { request ->
-            urls += request.url.encodedPath
-            if (request.url.encodedPath.endsWith("/api/notice")) respond("""{"seq":0}""") else respond("", HttpStatusCode.NotFound)
-        })
-        assertIs<TvRemoteResult.Rejected>(real { console.play(1, 2) })
-        assertTrue(console.outdated.value)
-        // 刚核对过认得: 再回 404 不再核对
-        assertIs<TvRemoteResult.Rejected>(real { console.play(1, 2) })
-        assertEquals(listOf("/abcd2345ef/api/player/play", "/abcd2345ef/api/notice", "/abcd2345ef/api/player/play"), urls)
     }
 
     @Test

@@ -42,7 +42,6 @@ import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_tv_close_failed
-import me.him188.ani.app.ui.lang.touch_phone_tv_close_outdated
 import me.him188.ani.app.ui.lang.touch_phone_tv_close_unreachable
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -164,7 +163,6 @@ fun TvRemoteFollowEffect(navigator: AniNavigator, backStack: List<NavRoutes>, ho
     }
     val toaster = LocalToaster.current
     val closeFailed = stringResource(Lang.touch_phone_tv_close_failed)
-    val closeOutdated = stringResource(Lang.touch_phone_tv_close_outdated)
     val closeUnreachable = stringResource(Lang.touch_phone_tv_close_unreachable)
     LaunchedEffect(toaster) {
         // 手机上关掉了跟着电视的会话, 电视却没关掉 (这一集随后照实跟回来): 说一声为什么
@@ -172,7 +170,6 @@ fun TvRemoteFollowEffect(navigator: AniNavigator, backStack: List<NavRoutes>, ho
             toaster.toast(
                 when (failure) {
                     is TvRemoteWatch.CloseFailure.Refused -> failure.message.ifBlank { closeFailed }
-                    TvRemoteWatch.CloseFailure.Outdated -> closeOutdated
                     TvRemoteWatch.CloseFailure.Unreachable -> closeUnreachable
                 },
             )

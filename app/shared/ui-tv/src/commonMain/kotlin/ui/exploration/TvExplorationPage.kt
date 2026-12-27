@@ -532,6 +532,7 @@ private fun TvExplorationPageContent(
         { subjectId ->
             { expanded, onDismiss ->
                 val type = infoCache[subjectId]?.collectionType ?: UnifiedCollectionType.NOT_COLLECTED
+                val title = infoCache[subjectId]?.subjectInfo?.displayName.orEmpty()
                 val rewatch = rewatches.of(subjectId)
                 val hereFlow = LocalTvSubscribeFlow.current
                 EditCollectionTypeDropDown(
@@ -540,7 +541,7 @@ private fun TvExplorationPageContent(
                     onDismissRequest = onDismiss,
                     onClick = { action ->
                         scope.launch {
-                            runCatching { hereFlow.changeCollectionHere(subjectId, "", toaster) { setCollectionTypeUseCase(subjectId, action.type) } }
+                            runCatching { hereFlow.changeCollectionHere(subjectId, title, toaster) { setCollectionTypeUseCase(subjectId, action.type) } }
                                 .onFailure { toaster.showLoadError(LoadError.fromException(it)) }
                         }
                     },
@@ -549,7 +550,7 @@ private fun TvExplorationPageContent(
                     // 摆在长按的那张卡旁边 (右边放得下放右边, 否则左边), 不压住封面
                     positionProvider = rememberTvBesideAnchorPositionProvider(),
                     trailingItems = { TvRewatchMenuItem(rewatch, type, onDismiss) },
-                    leadingItems = { TvSubscribeMenuItem(subjectId, infoCache[subjectId]?.subjectInfo?.displayName, onDismiss) },
+                    leadingItems = { TvSubscribeMenuItem(subjectId, title, onDismiss) },
                 )
             }
         }

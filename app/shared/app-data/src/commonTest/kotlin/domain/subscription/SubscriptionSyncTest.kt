@@ -300,19 +300,6 @@ class SubscriptionSyncTest {
         assertEquals(emptyMap(), phone.watchedHere.current())
     }
 
-    // 验收 A283: 旧版本记的没有时刻
-    @Test
-    fun `A283 episodes recorded without a time are kept from both sides`() {
-        val undated = SubscriptionProfileState(watchedHere = mapOf(5 to setOf(51)))
-        val merged = undated.withSyncedWatchedHere(listOf(SyncedWatchedHere(5, setOf(52), 100), SyncedWatchedHere(6, setOf(61))))
-        assertEquals(mapOf(5 to setOf(51, 52), 6 to setOf(61)), merged.watchedHere)
-        assertEquals(mapOf(5 to 100L), merged.watchedHereAt)
-        // 对方拿到合好的也一样, 再合不变
-        val theirs = SubscriptionProfileState(watchedHere = mapOf(5 to setOf(52)), watchedHereAt = mapOf(5 to 100L)).withSyncedWatchedHere(merged.syncedWatchedHere())
-        assertEquals(merged, theirs)
-        assertEquals(merged, merged.withSyncedWatchedHere(theirs.syncedWatchedHere()))
-    }
-
     // 验收 A284
     @Test
     fun `A284 on phones a synced subscription follows its series and the last synced cancellation stops it`() = runTest {

@@ -48,7 +48,7 @@ internal fun tvRemoteSessionStatusFlow(player: TvRemotePlayer): Flow<PlaybackSes
  *   否则是在播别的 ([TvPlaybackStep.OtherContent], 带电视在播的番名 [tvTitle]; 什么也没在播时没有);
  * - 电视在这一集上且报了还没就绪的那一步 ([session], `api/player` 的 `session`, 带 [tvRemoteSessionCode] 写的码): 照那一步给,
  *   同电视自己的面板说法 (查源、缓冲、等你选源、出错…);
- * - 否则 (已就绪、电视播起来了不报、旧版电视不带码) 看电视的播放器 ([playerError]): 出错 [PlaybackSessionStatus.PlayerError];
+ * - 否则 (已就绪、电视播起来了不报) 看电视的播放器 ([playerError]): 出错 [PlaybackSessionStatus.PlayerError];
  *   电视退出了播放页、这一集留在后台会话里 ([background]) [TvPlaybackStep.LeftPlayer]; 其余 [TvPlaybackStep.Playing].
  */
 internal fun tvRemoteSessionStatus(
@@ -72,7 +72,7 @@ internal fun tvRemoteSessionStatus(
         }
 }
 
-/** [tvRemoteSessionCode] 的反面; 没有码 (旧版电视) 或认不得的码是 null */
+/** [tvRemoteSessionCode] 的反面; 没有码或认不得的码是 null */
 private fun decodeTvRemoteSessionCode(session: JsonObject): PlaybackSessionStatus? = with(TvRemoteSessionCodes) {
     fun string(key: String) = (session[key] as? JsonPrimitive)?.contentOrNull
     fun int(key: String) = (session[key] as? JsonPrimitive)?.intOrNull ?: 0

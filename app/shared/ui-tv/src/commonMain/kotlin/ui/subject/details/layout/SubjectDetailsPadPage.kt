@@ -1128,7 +1128,7 @@ private fun TvPadActions(
                 Text(stringResource(Lang.subject_details_login_to_collect), Modifier.padding(start = 8.dp))
             }
         } else {
-            TvPadCollectionButton(uiState.collectionTypeEdit, state, info.subjectId, tonalColors)
+            TvPadCollectionButton(uiState.collectionTypeEdit, state, info.subjectId, info.displayName, tonalColors)
         }
 
         val subscribe = rememberSubscribeToggle(info.subjectId, info.displayName)
@@ -1164,6 +1164,7 @@ private fun TvPadCollectionButton(
     presentation: EditableSubjectCollectionTypeState.Presentation,
     actions: SubjectCollectionTypeEditActions,
     subjectId: Int,
+    title: String,
     colors: ButtonColors,
 ) {
     EditableSubjectCollectionTypeDialogsHost(presentation, actions)
@@ -1206,7 +1207,7 @@ private fun TvPadCollectionButton(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 onClick = {
-                    scope.launch { hereFlow.changeCollectionHere(subjectId, "", toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
+                    scope.launch { hereFlow.changeCollectionHere(subjectId, title, toaster) { actions.setSelfCollectionType(it.type) }?.let(toaster::showLoadError) }
                 },
                 trailingItems = { TvRewatchMenuItem(rewatch, type, onDismissRequest = { expanded = false }) },
             )

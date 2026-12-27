@@ -1169,7 +1169,6 @@
     <string name="tv_source_menu_exclude">Exclude %1$s</string>
     <string name="tv_source_excluded_toast">Excluded %1$s</string>
     <string name="tv_source_exclude_tv_failed">Couldn’t exclude the subtitle group on the TV</string>
-    <string name="tv_source_exclude_tv_outdated">Izuko on the TV is too old. Update it to exclude subtitle groups from here</string>
     <string name="tv_source_exclude_tv_unreachable">Can’t reach the TV, so the subtitle group wasn’t excluded</string>
     <string name="tv_source_manual_source">Source · %1$s</string>
     <string name="tv_source_manual_keyword">Search · %1$s</string>
@@ -2739,6 +2738,7 @@
     <string name="tv_subscribe_guide_route_aired_note">No background version search or automatic downloads.\nSuits slower devices.</string>
     <string name="tv_subscribe_guide_aired_confirm_title">Switch to Airing alerts?</string>
     <string name="tv_subscribe_guide_aired_add">After you select ① Subscribe, ② a message confirms it. After your first subscription, Subscriptions appears in the sidebar.</string>
+    <string name="tv_subscribe_guide_aired_add_touch">After you select ① Subscribe, ② a message confirms it. Find your subscriptions under Subscriptions in the sidebar.</string>
     <string name="tv_subscribe_guide_aired_add_after">You get an alert after each episode airs.\nSources are searched when you play; nothing downloads automatically.\nSubscriptions are shared by all users on this device.</string>
     <string name="tv_subscribe_guide_aired_bind_note">Changing a show to one of these on this device subscribes to it.\nChanges made on other devices send you a notification.</string>
     <string name="tv_subscribe_guide_aired_reminders_title">Episode alerts</string>
@@ -2926,7 +2926,6 @@
     <string name="touch_phone_tv_sync_other_local_unnamed">Switch the other device to the local user that matches this device</string>
     <string name="touch_phone_tv_sync_unreachable">Can’t reach the other device. Will try again later</string>
     <string name="touch_phone_tv_sync_not_open">Can’t connect right now. Syncs once Izuko is open on that device</string>
-    <string name="touch_phone_tv_sync_done_only">Izuko is too old. Until it’s updated, only %1$s sync · %2$s</string>
     <string name="touch_phone_tv_sync_outdated">Izuko is too old. Update it to sync</string>
     <string name="touch_phone_tv_sync_failed">Sync failed. Will try again later</string>
     <string name="touch_phone_tv_sync_connected">Connected to %1$s. The two devices now sync the ticked items automatically</string>
@@ -3015,7 +3014,6 @@
     <string name="touch_phone_tv_front_next_step">Enabled. One more step: %1$s</string>
     <string name="touch_phone_tv_front_followed">Also turned on “Open Izuko from phone” on the TV.</string>
     <string name="touch_phone_tv_close_failed">Playback on the TV wasn’t stopped</string>
-    <string name="touch_phone_tv_close_outdated">Izuko on the TV is too old to be stopped from here. Stop playback on the TV</string>
     <string name="touch_phone_tv_close_unreachable">Can’t reach the TV, so playback there wasn’t stopped</string>
     <string name="touch_phone_tv_got_it">Got it</string>
     <string name="touch_phone_tv_qr_showing">The QR code is still showing on the TV</string>
@@ -3137,7 +3135,6 @@
     <string name="episode_comment_web_external_browser_note">After signing in with the system browser, posting comments requires signing in to the Bangumi website once more in the app.</string>
     <string name="touch_phone_remote_downloads">Downloads on the TV</string>
     <string name="touch_phone_remote_download_episode">Download episode %1$s to the TV</string>
-    <string name="touch_phone_remote_downloads_outdated">Izuko on the TV is too old for managing its downloads from here. Update Izuko on the TV.</string>
     <string name="touch_phone_remote_open_details_on_tv">Open details on the TV</string>
 
     <!-- 触屏设置的数据源管理 (列表、订阅、网盘、本地) -->

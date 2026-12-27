@@ -126,15 +126,9 @@ class TouchTvSyncPageUiTest {
     }
 
     @Test
-    fun `an outdated device says so on its own row with what it synced`() = runAniComposeUiTest {
-        devices = listOf(
-            TvSyncDevice("Living room", TvSyncStatus.Done(0, only = setOf(TvSyncItem.HISTORY))),
-            TvSyncDevice("Bedroom", TvSyncStatus.Done(0)),
-            TvSyncDevice("Study", TvSyncStatus.Failed(TvSyncFailure.OUTDATED)),
-        )
+    fun `an outdated device says so on its own row`() = runAniComposeUiTest {
+        devices = listOf(TvSyncDevice("Bedroom", TvSyncStatus.Done(0)), TvSyncDevice("Study", TvSyncStatus.Failed(TvSyncFailure.OUTDATED)))
         setContent { Page() }
-        // 「只同步…」那句里写着那一项的名字; 勾选里也有一行同名的
-        onAllNodesWithText(text(Lang.touch_tv_sync_history), substring = true).assertCountEquals(2)
         onAllNodesWithText(text(Lang.touch_phone_tv_sync_outdated)).assertCountEquals(1)
     }
 

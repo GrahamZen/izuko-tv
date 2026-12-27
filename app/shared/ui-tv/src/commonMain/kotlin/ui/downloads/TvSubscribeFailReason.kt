@@ -54,7 +54,7 @@ internal sealed interface TvFailReason {
 
 /**
  * 这一集是哪一种原因: 调度记的 [why] (没记的算 [TvFailReason.Failed]); 没进度的照判的时限 [stalledAfterHours],
- * 没带时限的 BT ([bt]: 升级前的记录、那份不是订阅建的) 照 [TV_SUBSCRIBE_BT_STALL_HOURS_FALLBACK].
+ * 没带时限的 BT ([bt]: 那份不是订阅建的) 照 [TV_SUBSCRIBE_BT_STALL_HOURS_FALLBACK].
  */
 internal fun tvSubscribeFailReason(why: FailWhy?, stalledAfterHours: Int?, bt: Boolean): TvFailReason = when (why) {
     FailWhy.NO_INFO -> TvFailReason.NoInfo
@@ -106,5 +106,5 @@ internal fun TvSubscribeHeroTexts.failReasonText(reason: TvFailReason): String =
     TvFailReason.Failed -> failFailed
 }
 
-/** 没带时限的 BT 停滞 (升级前的记录、那份不是订阅建的, 门槛都是这么多小时) 照这个写 */
+/** 没带时限的 BT 停滞 (那份不是订阅建的, 门槛是这么多小时) 照这个写 */
 internal const val TV_SUBSCRIBE_BT_STALL_HOURS_FALLBACK = 2

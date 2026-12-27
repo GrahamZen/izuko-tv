@@ -105,7 +105,7 @@ data class TvSyncItemsRequest(
 )
 
 /**
- * 电视回的: 电视上记着的 [account]、手机要的那几项 [items] (电视上的版本不认识的项没有)、其中哪几项此刻是别的账号留下的 [foreign]、
+ * 电视回的: 电视上记着的 [account]、手机要的那几项 [items]、其中哪几项此刻是别的账号留下的 [foreign]、
  * 要了但归电视上另一个用户、不能同步的 [others]、对面不是电视而是手机或平板时那台上没勾选的 [declined] ([items] 里都没有它们)、
  * 这几项最后一次变的时刻 [changedAt] (电视的钟, 同 `api/notice` 的 `itemsAt`)。
  * 对不上时 [ok] 为 false, [reason] 同 `api/sync`。

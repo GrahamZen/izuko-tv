@@ -28,7 +28,7 @@ internal object TvPeers {
     const val PATH = "api/sync/device"
     const val PARAM_PEER = "peer"
 
-    /** `api/notice` 回包里认不认得来的那台; 对面是电视或旧版本时没有 */
+    /** `api/notice` 回包里认不认得来的那台; 对面是电视时没有 */
     const val KEY_PEER = "peer"
 
     const val MAX_NAME_LENGTH = 40
@@ -86,7 +86,7 @@ var platformTvRemoteSelf: () -> TvRemoteSelf? = { null }
  * @param remembers 这台列不列连过它的设备: 手机与平板列, 电视不列
  */
 class TvPeerResponder(private val link: () -> TvRemoteLink, private val remembers: () -> Boolean) {
-    /** `api/notice` 里回给编号是 [id] 的那台的 [TvPeers.KEY_PEER]; 来的没报编号 (网页控制台、旧版本)、这台是电视时为 null */
+    /** `api/notice` 里回给编号是 [id] 的那台的 [TvPeers.KEY_PEER]; 来的没报编号 (网页控制台)、这台是电视时为 null */
     fun stateOf(id: String?): String? = if (id.isNullOrBlank() || !remembers()) null else link().peerState(id).code
 
     /** [TvPeers.PATH]; 读不懂、这台是电视时 `ok` 为 false */

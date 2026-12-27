@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -29,6 +30,9 @@ class PlacedInWindow {
 
     /** px; 还没摆出来或已经撤掉时是 [Rect.Zero] */
     val bounds: Rect get() = coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+
+    /** 手指按在窗口里的 [windowPoint] (px) 上时, 这一下交不交得到这一块 (上面盖着别的东西时不算); 没摆出来时 false */
+    fun receivesTouchAt(windowPoint: Offset): Boolean = coordinates?.receivesTouchAt(windowPoint) == true
 
     /** 摆放回调里交来的位置; 平常用 [trackPlacement], 自己写 Modifier.Node 的直接调它 */
     fun place(coordinates: LayoutCoordinates) {

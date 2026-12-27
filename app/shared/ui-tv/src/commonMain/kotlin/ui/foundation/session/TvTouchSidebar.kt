@@ -84,7 +84,6 @@ import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.wall.CardDropTarget
-import me.him188.ani.app.ui.foundation.tv.wall.cardMenuOccluder
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCardDropTarget
 import me.him188.ani.app.ui.foundation.widgets.ANI_GLASS_PANEL_SHAPE
 import me.him188.ani.app.ui.foundation.widgets.aniGlassEdge
@@ -347,7 +346,6 @@ private fun TvSidebarToggle(expanded: Boolean) {
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .padding(start = TV_TOUCH_BACK_START - inset, top = TV_RAIL_BACK_TOP - inset)
             .size(TV_IOS_BACK_TOUCH)
-            .cardMenuOccluder()
             .focusProperties { canFocus = false }
             .clickable(
                 interaction,

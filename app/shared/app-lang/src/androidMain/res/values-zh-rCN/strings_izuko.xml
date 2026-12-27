@@ -1168,7 +1168,6 @@
     <string name="tv_source_menu_exclude">排除字幕组「%1$s」</string>
     <string name="tv_source_excluded_toast">已排除字幕组「%1$s」</string>
     <string name="tv_source_exclude_tv_failed">未能在电视上排除此字幕组</string>
-    <string name="tv_source_exclude_tv_outdated">电视上的 Izuko 版本过旧，更新后才能从此设备排除字幕组</string>
     <string name="tv_source_exclude_tv_unreachable">无法连接电视，未能排除此字幕组</string>
     <string name="tv_source_manual_source">数据源 · %1$s</string>
     <string name="tv_source_manual_keyword">搜索 · %1$s</string>
@@ -2692,6 +2691,7 @@
     <string name="tv_subscribe_guide_route_aired_note">不在后台逐部查找版本，也不自动下载。\n适合性能较弱的设备。</string>
     <string name="tv_subscribe_guide_aired_confirm_title">改为「播出提醒」？</string>
     <string name="tv_subscribe_guide_aired_add">选择 ①「订阅」后，下方会显示 ② 提示。首次订阅后，侧边栏会显示「订阅」。</string>
+    <string name="tv_subscribe_guide_aired_add_touch">选择 ①「订阅」后，下方会显示 ② 提示。已订阅的作品可在侧边栏的「订阅」中查看。</string>
     <string name="tv_subscribe_guide_aired_add_after">每集播出后提醒你。\n播放时再查找资源，不自动下载。\n这台设备上的所有用户共用订阅。</string>
     <string name="tv_subscribe_guide_aired_bind_note">在这台设备上改为所选状态时，自动订阅。\n在其他设备上修改时，仅发送订阅提醒。</string>
     <string name="tv_subscribe_guide_aired_reminders_title">新集提醒</string>
@@ -2879,7 +2879,6 @@
     <string name="touch_phone_tv_sync_other_local_unnamed">请在对方设备上切换到与此设备对应的本地用户</string>
     <string name="touch_phone_tv_sync_unreachable">无法连接对方设备，稍后自动重试</string>
     <string name="touch_phone_tv_sync_not_open">暂时无法连接，在该设备上打开 Izuko 后自动同步</string>
-    <string name="touch_phone_tv_sync_done_only">Izuko 版本过旧，更新前只同步%1$s · %2$s</string>
     <string name="touch_phone_tv_sync_outdated">Izuko 版本过旧，更新后才能同步</string>
     <string name="touch_phone_tv_sync_failed">同步失败，稍后自动重试</string>
     <string name="touch_phone_tv_sync_connected">已连接 %1$s，两台设备会自动同步勾选的内容</string>
@@ -2968,7 +2967,6 @@
     <string name="touch_phone_tv_front_next_step">已开启，还需在电视上授权。%1$s</string>
     <string name="touch_phone_tv_front_followed">已同时开启电视上的「从手机打开 Izuko」。</string>
     <string name="touch_phone_tv_close_failed">未能停止电视上的播放</string>
-    <string name="touch_phone_tv_close_outdated">电视上的 Izuko 版本过旧，请在电视上停止播放</string>
     <string name="touch_phone_tv_close_unreachable">无法连接电视，未能停止电视上的播放</string>
     <string name="touch_phone_tv_got_it">知道了</string>
     <string name="touch_phone_tv_qr_showing">电视上的二维码仍在显示</string>
@@ -3090,7 +3088,6 @@
     <string name="episode_comment_web_external_browser_note">通过系统浏览器登录后，发评论时还需在应用内登录一次 Bangumi 网站。</string>
     <string name="touch_phone_remote_downloads">电视上的下载</string>
     <string name="touch_phone_remote_download_episode">将第 %1$s 话下载到电视</string>
-    <string name="touch_phone_remote_downloads_outdated">电视上的 Izuko 版本过旧，更新后才能在此管理电视上的下载。</string>
     <string name="touch_phone_remote_open_details_on_tv">在电视上打开详情页</string>
 
     <!-- 触屏设置的数据源管理 (列表、订阅、网盘、本地) -->

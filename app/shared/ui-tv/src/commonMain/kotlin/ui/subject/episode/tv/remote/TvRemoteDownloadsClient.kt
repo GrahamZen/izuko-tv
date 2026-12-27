@@ -61,9 +61,6 @@ internal class TvRemoteDownloadsClient(
 
         /** 连不上电视 (还没读到过, 或接连几次读不到) */
         UNREACHABLE,
-
-        /** 电视上的 Izuko 没有这个接口 */
-        OUTDATED,
     }
 
     private val client = Random.nextLong().toULong().toString(36)
@@ -103,12 +100,8 @@ internal class TvRemoteDownloadsClient(
             version?.let { add("v" to it) }
             pickerVersion?.let { add("pv" to it) }
         }
-        val answer = console.postForStatus(PATH, *identity(), *fields.toTypedArray())
-        if (answer?.first == HTTP_NOT_FOUND || answer?.first == HTTP_METHOD_NOT_ALLOWED) {
-            _status.value = Status.OUTDATED
-            return
-        }
-        val body = answer?.second?.let { runCatching { withContext(Dispatchers.Default) { Json.parseToJsonElement(it).jsonObject } }.getOrNull() }
+        val answer = console.postForStatus(PATH, *identity(), *fields.toTypedArray())?.second
+        val body = answer?.let { runCatching { withContext(Dispatchers.Default) { Json.parseToJsonElement(it).jsonObject } }.getOrNull() }
         if (body == null || (body["ok"] as? JsonPrimitive)?.booleanOrNull != true) {
             if (_downloads.value == null || ++failures >= UNREACHABLE_AFTER) _status.value = Status.UNREACHABLE
             return
@@ -202,10 +195,8 @@ internal class TvRemoteDownloadsClient(
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     private companion object {
-        const val PATH = "api/phone/downloads"
+        const val PATH = TvRemoteConsole.PATH_DOWNLOADS
         val PLAY_MARK_WAIT = 1.seconds
-        const val HTTP_NOT_FOUND = 404
-        const val HTTP_METHOD_NOT_ALLOWED = 405
 
         /** 读到过之后接连几次读不到才算连不上 */
         const val UNREACHABLE_AFTER = 3

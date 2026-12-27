@@ -93,6 +93,28 @@ class TouchSubscriptionFeedTest {
     }
 
     @Test
+    fun `a subject whose total counts specials is finished a month after its last episode`() {
+        // Bangumi 写 3 话, 其中 1 话是特别篇: 正片只列得出 2 集. 第 2 集 (19 日, 只有日期) 到 20 日 0 点算播出
+        val info = subject(1, episode(11, 1, day = 9), episode(12, 2, day = 19), total = 3)
+        assertEquals(false, touchSubscriptionLine(info, dayStart(2027, 1, 19)).finished)
+        val done = touchSubscriptionLine(info, dayStart(2027, 1, 20))
+        assertEquals(true, done.finished)
+        assertEquals(2, done.mainCount)
+        assertEquals(null, done.next)
+    }
+
+    @Test
+    fun `a subject without any episode dates is finished by its premiere date`() {
+        fun undated(id: Int, sort: Int) = episode(id, sort, day = 1).let { it.copy(episodeInfo = it.episodeInfo.copy(airDate = PackedDate.Invalid)) }
+        val info = subject(1, undated(11, 1), undated(12, 2), total = 2)
+        fun premiered(date: PackedDate) = info.copy(subjectInfo = info.subjectInfo.copy(airDate = date))
+        val old = touchSubscriptionLine(premiered(PackedDate(2010, 4, 1)), now)
+        assertEquals(true, old.finished)
+        assertEquals(null, old.next)
+        assertEquals(false, touchSubscriptionLine(premiered(PackedDate(2027, 4, 1)), now).finished)
+    }
+
+    @Test
     fun `marking an episode watched removes it`() {
         val before = touchFeedItems(listOf(subject(1, episode(12, 2, day = 9))), setOf(1), now)
         val after = touchFeedItems(listOf(subject(1, episode(12, 2, day = 9, watched = true))), setOf(1), now)

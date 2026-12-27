@@ -84,7 +84,7 @@ internal fun tvRemoteVideoBackdrop(vm: EpisodeViewModel, episodeId: Int, modifie
 
 /**
  * 加载提示那一格 (画面正中, 压在手势层上面, 按钮点得到): 遥控模式写电视此刻的情况并返回 true, 否则什么也不画.
- * - 连不上电视: 哪一台、怎么排查; 电视上的 Izuko 太旧 (没有遥控用的接口, 见 TvRemoteConsole.outdated): 让先更新电视;
+ * - 连不上电视: 哪一台、怎么排查; 电视上的 Izuko 太旧 (见 TvRemoteConsole.outdated): 让先更新电视;
  * - 电视上没在显示 Izuko (屏保 / 别的应用): 同网页控制台那一条, 给「打开 Izuko」;
  * - 电视在播这一集: 缓冲、准备中写电视给的那句 (如「准备中 · 已查完 9/14 个数据源」), 否则「正在电视上播放」;
  * - 手机刚让电视播这一集、电视还没换过来 (见 TvRemotePlayer.awaitingSwitch): 转圈等;

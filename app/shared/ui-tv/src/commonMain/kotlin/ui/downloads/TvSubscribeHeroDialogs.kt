@@ -417,9 +417,9 @@ internal fun TvSubscribeEditPrefsDialog(
         TvSubscribePrefsTab.PLAYBACK -> playback
         TvSubscribePrefsTab.DOWNLOAD -> download?.media
     } ?: return
-    // 弹窗里各套改的类别与最低分辨率 (没改的套不在里面, 照存着的); 别的几项照存着的, 开着的时候在 Web 控制台里改了关键字, 这里跟着它
+    // 弹窗里各套改的类别、最低分辨率与字幕语言 (没改的套不在里面, 照存着的); 别的几项照存着的, 开着的时候在 Web 控制台里改了关键字, 这里跟着它
     var edited by remember { mutableStateOf(mapOf<TvSubscribePrefsTab, TvSubscribeMediaPrefs>()) }
-    val shown = edited[shownTab]?.let { stored.copy(kinds = it.kinds, minHeight = it.minHeight, customResolutions = it.customResolutions) } ?: stored
+    val shown = edited[shownTab]?.let { stored.copy(kinds = it.kinds, minHeight = it.minHeight, customResolutions = it.customResolutions, subtitles = it.subtitles) } ?: stored
     TvSubscribeMediaPrefsAutosave(model, edited)
     val dismiss = {
         val pending = edited

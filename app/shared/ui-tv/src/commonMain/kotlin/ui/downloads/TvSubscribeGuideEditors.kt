@@ -69,7 +69,7 @@ internal fun tvGuideLateWaitLabel(hours: Int): String =
 @Composable
 internal fun tvGuideLateWaitSummary(settings: SubscriptionSettings): String =
     stringResource(
-        subscribeLateWaitSummaryFormat(settings.lateWait.startsFrom),
+        subscribeLateWaitSummaryFormat(settings.lateWait.from),
         subscribeLateWaitCategories.map { category ->
             stringResource(subscribeLateWaitCategoryLabel(category)) + " " + tvGuideLateWaitLabel(settings.lateWait.of(category))
         }.joinToString(stringResource(Lang.list_separator)),
@@ -87,8 +87,8 @@ internal fun TvSubscribeLateWaitDialog(model: TvSubscribeModel, onDismiss: () ->
     val description = stringResource(Lang.settings_subscribe_late_wait_description)
     val fromRow = tvPrefsRow(
         "late-from", stringResource(Lang.settings_subscribe_late_wait_from),
-        LateWaitFrom.entries.map { TvNativeChip(tvGuideLateWaitFromId(it), stringResource(subscribeLateWaitFromLabel(it)), selected = it == waits.startsFrom) },
-        TvOptionInfo(text = stringResource(subscribeLateWaitFromDescription(waits.startsFrom))),
+        LateWaitFrom.entries.map { TvNativeChip(tvGuideLateWaitFromId(it), stringResource(subscribeLateWaitFromLabel(it)), selected = it == waits.from) },
+        TvOptionInfo(text = stringResource(subscribeLateWaitFromDescription(waits.from))),
     )
     val rows = subscribeLateWaitCategories.map { category ->
         val selected = waits.of(category)

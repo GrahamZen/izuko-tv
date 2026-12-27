@@ -48,7 +48,7 @@ internal object LookTimes {
      * 这一路通常晚多久 ([usualLagMillis], 不知道为 0)
      */
     fun lateWaitOf(waits: LateWaits, category: SourceCategory, usualLagMillis: Long): Long =
-        waits.of(category).hours.inWholeMilliseconds + if (waits.startsFrom == LateWaitFrom.USUAL) usualLagMillis else 0
+        waits.of(category).hours.inWholeMilliseconds + if (waits.from == LateWaitFrom.USUAL) usualLagMillis else 0
 
     /** 每台设备 ([salt])、每部作品固定的错峰 */
     fun offsetOf(subjectId: Int, salt: Int): Long {
