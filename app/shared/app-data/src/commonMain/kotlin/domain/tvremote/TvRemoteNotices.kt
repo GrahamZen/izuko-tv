@@ -64,15 +64,14 @@ data class TvRemoteNoticeLink(val text: String, val url: String)
  * 电视上的一条通知 (`api/notices` 里的一项, 见 ui-tv 的 RemoteNotices).
  *
  * @property kind 种类 id, 同电视上的 TvNoticeKind.id
- * @property category 类别的名字 (TvNoticeCategory), 图标照它画; 旧版电视不给时 null
+ * @property category 类别的名字 (TvNoticeCategory), 图标照它画
  * @property atMillis 电视记的时间
  * @property seen 看过 (列出来过); [read] 读过 (内容显示出来过), 同电视上的两步
  * @property bubbles 电视上这一条弹不弹横幅; 手机上的横幅跟着它
- * @property coverSubjectId 说的是哪一部作品 (旧版电视不给), [covers] 是它的封面的几个地址, 都是同一张
- * @property body 说明; 旧版电视不给时为空 (只有标题与摘要)
+ * @property coverSubjectId 说的是哪一部作品 (说的不是哪一部的没有), [covers] 是它的封面的几个地址, 都是同一张
+ * @property body 说明; 只有标题与摘要的为空
  * @property consoleHref 控制台里能处理它的那一页 (不带 `#`, 如 `settings/maintain`)
- * @property actions 电视上这一条的操作 (先后同电视); 旧版电视不给时为空
- * @property opensOnTv 有只能在电视上做的操作
+ * @property actions 电视上这一条的操作 (先后同电视)
  */
 data class TvRemoteNotice(
     val key: String,
@@ -92,7 +91,6 @@ data class TvRemoteNotice(
     val body: List<TvRemoteNoticeParagraph> = emptyList(),
     val link: TvRemoteNoticeLink? = null,
     val consoleHref: String? = null,
-    val opensOnTv: Boolean = false,
     val actions: List<TvRemoteNoticeAction> = emptyList(),
 ) {
     /** 只有电视知道的事 (电视上的下载、挑版本、电视自己的更新…): 手机上记数字、弹横幅的只有这些, 手机自己也会通知的 ([ON_PHONE_TOO]) 只列出来 */
@@ -121,18 +119,15 @@ data class TvRemoteNotice(
 
         private fun parse(json: JsonObject, resolve: (String) -> String): TvRemoteNotice? {
             val key = json.text("key") ?: return null
-            val read = json.flag("fresh") != true
-            val actions = (json["acts"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::parseAction) }
             return TvRemoteNotice(
                 key = key,
-                // 旧版电视不给种类: 键以种类开头 (一种只有一条的键就是种类, 否则后面接「:」与是哪一个)
-                kind = json.text("kind") ?: key.substringBefore(':'),
+                kind = json.text("kind") ?: return null,
                 title = json.text("text") ?: return null,
                 atMillis = (json["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
                 category = json.text("cat"),
                 summary = json.text("sub"),
-                seen = json.flag("seen") ?: read,
-                read = read,
+                seen = json.flag("seen") == true,
+                read = json.flag("fresh") != true,
                 pending = json.flag("pending") == true,
                 bubbles = json.flag("bubble") != false,
                 coverSubjectId = (json["sid"] as? JsonPrimitive)?.intOrNull,
@@ -153,8 +148,7 @@ data class TvRemoteNotice(
                     TvRemoteNoticeLink(link.text("t") ?: url, url)
                 },
                 consoleHref = json.text("href")?.removePrefix("#")?.ifBlank { null },
-                opensOnTv = actions?.any { it.how == null } ?: (json.flag("tv") == true),
-                actions = actions.orEmpty(),
+                actions = (json["acts"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::parseAction) },
             )
         }
 
@@ -198,7 +192,7 @@ private class ConsoleNoticesApi(private val console: (root: String) -> TvRemoteC
     }
 
     override suspend fun mark(root: String, keys: Collection<String>, read: Boolean) {
-        // 不认 only 的旧版电视把看过的也当读过
+        // 不带 only 时电视把它们都记成读过
         val only = if (read) emptyArray() else arrayOf("only" to "seen")
         console(root).post(PATH_NOTICES_SEEN, *keys.map { "key" to it }.toTypedArray(), *only)
     }

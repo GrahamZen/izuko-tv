@@ -72,7 +72,7 @@ import kotlin.time.TimeSource
 
 /**
  * 接到电视上的播放器: 遥控模式下播放页 (EpisodeViewModel) 用它代替本机播放器, 界面照旧 (进度条、播放暂停、倍速),
- * 画面在电视上. 状态每 [POLL_INTERVAL] 读一次电视的控制台 ([TvRemoteConsole.player]), 两次之间按倍速往前推进度;
+ * 画面在电视上. 状态一直读电视的控制台 ([TvRemoteConsole.player], 长轮询: 电视有变化才回), 两次之间按倍速往前推进度;
  * 播放 / 暂停 / 跳转 / 倍速发给电视, 发出去那一刻界面就按新状态画 (电视那边跟上来之前的那一两次读数不采信, 见 [Pending]).
  *
  * 不在手机上放任何东西: [setMediaData] 不接 (遥控模式下手机不查源、不选源), [stopPlayback] 只清本地 (换集、退出播放页不让电视停).
@@ -173,7 +173,7 @@ class TvRemotePlayer(
     private val _tvVolume = MutableStateFlow<TvVolume?>(null)
 
     /**
-     * 电视的音量; 还没读到 (电视不在播放页、旧版电视不报) 时 null. 不当作播放器的音量 (播放页开页时会把手机记的播放器音量套到播放器上,
+     * 电视的音量; 还没读到 (电视不在播放页) 时 null. 不当作播放器的音量 (播放页开页时会把手机记的播放器音量套到播放器上,
      * 接上就会改电视的音量), 由画面上的音量手势与系统音量键 (媒体通知) 来调, 见 [setTvVolume].
      */
     val tvVolume: StateFlow<TvVolume?> = _tvVolume.asStateFlow()
@@ -437,11 +437,11 @@ class TvRemotePlayer(
             }
             delay(
                 when {
-                    next == null -> POLL_INTERVAL
+                    next == null -> RETRY_INTERVAL
+                    // 电视太旧时没有长轮询可等, 只看它连不连得上
+                    console.outdated.value -> OUTDATED_POLL_INTERVAL
                     // 电视自己等到有变化才回, 这边不用再等
-                    console.longPolling == true -> LONG_POLL_GAP
-                    next.available -> POLL_INTERVAL
-                    else -> IDLE_POLL_INTERVAL
+                    else -> LONG_POLL_GAP
                 },
             )
         }
@@ -769,10 +769,11 @@ class TvRemotePlayer(
         /** 系统控件与小窗都不看封面了以后, 取到的图再留这么久 (从小窗回到播放页、锁屏亮灭时不重取) */
         const val ART_KEEP_MILLIS = 30_000L
 
-        val POLL_INTERVAL = 1.seconds
+        /** 读不到时隔这么久再读 */
+        val RETRY_INTERVAL = 1.seconds
 
-        /** 电视不在播放页时读得慢一点 */
-        val IDLE_POLL_INTERVAL = 2.seconds
+        /** 电视上的 Izuko 太旧时多久读一次 */
+        val OUTDATED_POLL_INTERVAL = 2.seconds
 
         val TICK_INTERVAL = 200.milliseconds
 

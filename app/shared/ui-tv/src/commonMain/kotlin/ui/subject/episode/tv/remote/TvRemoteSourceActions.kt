@@ -36,7 +36,6 @@ import me.him188.ani.app.domain.tvremote.TvRemoteResult
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_source_exclude_tv_failed
-import me.him188.ani.app.ui.lang.tv_source_exclude_tv_outdated
 import me.him188.ani.app.ui.lang.tv_source_exclude_tv_unreachable
 import me.him188.ani.app.ui.settings.tabs.media.CloudDriveQrLoginDialog
 import me.him188.ani.app.ui.settings.tv.splitFormLines
@@ -51,7 +50,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * 遥控模式选源面板的「修改搜索词」: 同本机那个弹窗 ([TabletKeywordsDialog]), 名字与集数取电视此刻的查询条件 (`api/player` 的 `request`),
  * 改好发给电视 (`api/player/request`, 第一行是主搜索名); 电视用的不是默认条件时多一颗「恢复默认」(`reset=1`).
- * 电视还没给查询条件 (还在加载、旧版电视) 时不弹.
+ * 电视还没给查询条件 (还在加载) 时不弹.
  */
 @Composable
 internal fun TvRemoteKeywordsDialog(
@@ -164,13 +163,13 @@ internal fun TvRemoteDriveLoginDialog(console: TvRemoteConsole, driveId: String,
 /**
  * 把字幕组加进电视设置里的「排除的字幕组」(同本机长按菜单里那一项, 改的是电视的设置): 读电视设置里的那张表单
  * (`api/settings` 的 `forms` 里 key 为 `excludedAlliances` 的, 一个一行一条的输入框), 没有这一条就加在末尾, 经 `api/settings/form/save` 存回去
- * (已有的照留). 回 null = 加上了 (或本来就有); 否则是要提示的原因: 电视给的, 或读不到这张表单 (电视太旧)、连不上、电视没存下时的一句.
+ * (已有的照留). 回 null = 加上了 (或本来就有); 否则是要提示的原因: 电视给的, 或连不上、电视没存下时的一句.
  */
 internal suspend fun excludeAllianceOnTv(console: TvRemoteConsole, alliance: String): String? {
     val settings = console.getJson(PATH_SETTINGS) ?: return getStringOffMain(Lang.tv_source_exclude_tv_unreachable)
     val form = (settings["forms"] as? JsonArray)?.firstOrNull { (it as? JsonObject)?.string("key") == EXCLUDED_ALLIANCES } as? JsonObject
     val field = (form?.get("fields") as? JsonArray)?.firstOrNull { (it as? JsonObject)?.string("id") == FORM_LINES } as? JsonObject
-        ?: return getStringOffMain(Lang.tv_source_exclude_tv_outdated)
+        ?: return getStringOffMain(Lang.tv_source_exclude_tv_failed)
     val current = splitFormLines(field.string("value"), splitCommas = true)
     val pattern = alliancePattern(alliance)
     if (pattern in current) return null

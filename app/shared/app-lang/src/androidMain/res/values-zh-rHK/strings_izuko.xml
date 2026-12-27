@@ -915,7 +915,6 @@
     <string name="tv_source_menu_exclude">排除字幕組「%1$s」</string>
     <string name="tv_source_excluded_toast">已排除字幕組「%1$s」</string>
     <string name="tv_source_exclude_tv_failed">未能在電視上排除此字幕組</string>
-    <string name="tv_source_exclude_tv_outdated">電視上的 Izuko 版本過舊，更新後才能從此裝置排除字幕組</string>
     <string name="tv_source_exclude_tv_unreachable">無法連接電視，未能排除此字幕組</string>
     <string name="tv_source_manual_source">數據源 · %1$s</string>
     <string name="tv_source_manual_keyword">搜索 · %1$s</string>
@@ -2948,7 +2947,6 @@
     <string name="touch_phone_tv_front_next_step">已開啟，還需在電視上授權。%1$s</string>
     <string name="touch_phone_tv_front_followed">已同時開啟電視上的「從手機打開 Izuko」。</string>
     <string name="touch_phone_tv_close_failed">未能停止電視上的播放</string>
-    <string name="touch_phone_tv_close_outdated">電視上的 Izuko 版本過舊，請在電視上停止播放</string>
     <string name="touch_phone_tv_close_unreachable">無法連接電視，未能停止電視上的播放</string>
     <string name="touch_phone_tv_got_it">知道了</string>
     <string name="touch_phone_tv_qr_showing">電視上的二維碼仍在顯示</string>
@@ -3070,7 +3068,6 @@
     <string name="episode_comment_web_external_browser_note">通過系統瀏覽器登錄後，發評論時還需在應用內登錄一次 Bangumi 網站。</string>
     <string name="touch_phone_remote_downloads">電視上的下載</string>
     <string name="touch_phone_remote_download_episode">將第 %1$s 話下載到電視</string>
-    <string name="touch_phone_remote_downloads_outdated">電視上的 Izuko 版本過舊，更新後才能在此管理電視上的下載。</string>
     <string name="touch_phone_remote_open_details_on_tv">在電視上開啟詳情頁</string>
 
     <!-- 触屏设置的数据源管理 (列表、订阅、网盘、本地) -->

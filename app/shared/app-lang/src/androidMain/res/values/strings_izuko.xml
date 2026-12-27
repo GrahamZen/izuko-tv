@@ -1169,7 +1169,6 @@
     <string name="tv_source_menu_exclude">Exclude %1$s</string>
     <string name="tv_source_excluded_toast">Excluded %1$s</string>
     <string name="tv_source_exclude_tv_failed">Couldn’t exclude the subtitle group on the TV</string>
-    <string name="tv_source_exclude_tv_outdated">Izuko on the TV is too old. Update it to exclude subtitle groups from here</string>
     <string name="tv_source_exclude_tv_unreachable">Can’t reach the TV, so the subtitle group wasn’t excluded</string>
     <string name="tv_source_manual_source">Source · %1$s</string>
     <string name="tv_source_manual_keyword">Search · %1$s</string>
@@ -3015,7 +3014,6 @@
     <string name="touch_phone_tv_front_next_step">Enabled. One more step: %1$s</string>
     <string name="touch_phone_tv_front_followed">Also turned on “Open Izuko from phone” on the TV.</string>
     <string name="touch_phone_tv_close_failed">Playback on the TV wasn’t stopped</string>
-    <string name="touch_phone_tv_close_outdated">Izuko on the TV is too old to be stopped from here. Stop playback on the TV</string>
     <string name="touch_phone_tv_close_unreachable">Can’t reach the TV, so playback there wasn’t stopped</string>
     <string name="touch_phone_tv_got_it">Got it</string>
     <string name="touch_phone_tv_qr_showing">The QR code is still showing on the TV</string>
@@ -3137,7 +3135,6 @@
     <string name="episode_comment_web_external_browser_note">After signing in with the system browser, posting comments requires signing in to the Bangumi website once more in the app.</string>
     <string name="touch_phone_remote_downloads">Downloads on the TV</string>
     <string name="touch_phone_remote_download_episode">Download episode %1$s to the TV</string>
-    <string name="touch_phone_remote_downloads_outdated">Izuko on the TV is too old for managing its downloads from here. Update Izuko on the TV.</string>
     <string name="touch_phone_remote_open_details_on_tv">Open details on the TV</string>
 
     <!-- 触屏设置的数据源管理 (列表、订阅、网盘、本地) -->

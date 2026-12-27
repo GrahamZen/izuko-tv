@@ -17,7 +17,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
- * 电视上的 Izuko 此刻的样子: 网页控制台轮询的 `api/notice` 里那几项 (各版电视都有), 手机照它画「不在前台」那一条与二维码横幅.
+ * 电视上的 Izuko 此刻的样子: 网页控制台轮询的 `api/notice` 里那几项, 手机照它画「不在前台」那一条与二维码横幅.
  *
  * @property away 电视上没在显示 Izuko (屏保 / 别的应用 / 电视休眠)
  * @property frontOn 电视上开了「从手机打开 Izuko」
@@ -37,7 +37,7 @@ data class TvAppState(
     val historyAt: Long = 0,
     /** 电视上观看数据以外的同步内容变到哪 (电视的钟, 见 TvSyncItems.changedAt) */
     val itemsAt: Long = 0,
-    /** 电视通知列表的标记: 变了 = 列表 (含看没看过) 变了, 见 [TvRemoteNotices]; 电视不给通知时 null */
+    /** 电视通知列表的标记: 变了 = 列表 (含看没看过) 变了, 见 [TvRemoteNotices]; 对面不是电视时 null */
     val noticesMarker: String? = null,
     /** 电视此刻是哪个用户 (电视上用户档的编号): 通知是按人的, 换了人就是另一份 */
     val user: String? = null,
@@ -64,10 +64,7 @@ data class TvAppState(
                 bgRestricted = flag("bgRestricted"),
                 historyAt = (json["historyAt"] as? JsonPrimitive)?.longOrNull ?: 0L,
                 itemsAt = (json["itemsAt"] as? JsonPrimitive)?.longOrNull ?: 0L,
-                // 旧版电视没有标记: 拿这一段本身 (没看过的条数与最新几条) 当标记
-                noticesMarker = (json["notices"] as? JsonObject)?.let { notices ->
-                    (notices["rev"] as? JsonPrimitive)?.contentOrNull ?: notices.toString()
-                },
+                noticesMarker = ((json["notices"] as? JsonObject)?.get("rev") as? JsonPrimitive)?.contentOrNull,
                 user = (json["user"] as? JsonPrimitive)?.contentOrNull,
                 peer = TvPeerState.ofCode((json[TvPeers.KEY_PEER] as? JsonPrimitive)?.contentOrNull),
             )

@@ -59,7 +59,7 @@ private fun openTogether(tv: TvRemoteConsole?) {
     TvTogetherEntry.openFor(tv?.let { TvRemoteTogetherControl(it, tvName = GlobalKoin.get<TvRemoteLink>().nameOf(it.root)) })
 }
 
-/** 遥控着的电视在一起看的房间里时, 房间里有几个人 (`api/player` 的 `together`); 不在房间里、旧版电视不给时为 null. */
+/** 遥控着的电视在一起看的房间里时, 房间里有几个人 (`api/player` 的 `together`); 不在房间里时为 null. */
 @Composable
 internal fun tvRemoteTogetherMembers(player: TvRemotePlayer): Int? {
     val snapshot by player.snapshot.collectAsState()

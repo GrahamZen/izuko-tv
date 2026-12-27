@@ -92,10 +92,10 @@ class TvRemoteSessionStatusTest {
     }
 
     @Test
-    fun `session without a code from an older TV falls back to the player`() {
-        val old = JsonObject(mapOf("kind" to JsonPrimitive("busy"), "label" to JsonPrimitive("x"), "text" to JsonPrimitive("y")))
-        assertEquals(PlaybackSessionStatus.OnTv(TvPlaybackStep.Playing), status(session = old))
-        assertEquals(PlaybackSessionStatus.PlayerError, status(session = old, playerError = true))
+    fun `session without a known code falls back to the player`() {
+        val unknown = JsonObject(mapOf("kind" to JsonPrimitive("busy"), "label" to JsonPrimitive("x"), "text" to JsonPrimitive("y")))
+        assertEquals(PlaybackSessionStatus.OnTv(TvPlaybackStep.Playing), status(session = unknown))
+        assertEquals(PlaybackSessionStatus.PlayerError, status(session = unknown, playerError = true))
     }
 
     @Test

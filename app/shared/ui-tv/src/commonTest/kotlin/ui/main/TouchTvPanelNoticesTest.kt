@@ -11,20 +11,17 @@ package me.him188.ani.app.ui.main
 
 import me.him188.ani.app.domain.tvremote.TvRemoteNotice
 import me.him188.ani.app.ui.notice.TvNoticeCategory
-import me.him188.ani.app.ui.notice.TvSubscribeNewEpisodeNotice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** 电视上的通知按哪个类别画 (见 TouchTvPanelNotices.kt) */
 class TouchTvPanelNoticesTest {
-    private fun category(name: String?, kind: String) =
-        TvRemoteNotice(key = kind, kind = kind, title = "", atMillis = 0, category = name).category()
+    private fun category(name: String?) =
+        TvRemoteNotice(key = "k", kind = "k", title = "", atMillis = 0, category = name).category()
 
     @Test
-    fun `the category comes from the tv and falls back to the kind`() {
-        assertEquals(TvNoticeCategory.Update, category(TvNoticeCategory.Update.name, "unknown.kind"))
-        // 旧版电视不给类别, 或给了这一版不认识的
-        for (name in listOf(null, "Whatever")) assertEquals(TvSubscribeNewEpisodeNotice.category, category(name, TvSubscribeNewEpisodeNotice.id))
-        assertEquals(TvNoticeCategory.Announcement, category(null, "unknown.kind"))
+    fun `the category comes from the tv and an unknown one counts as an announcement`() {
+        assertEquals(TvNoticeCategory.Update, category(TvNoticeCategory.Update.name))
+        for (name in listOf(null, "Whatever")) assertEquals(TvNoticeCategory.Announcement, category(name))
     }
 }

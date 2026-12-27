@@ -91,8 +91,10 @@ internal fun TouchPhonePanelRemote() {
     val colors = MaterialTheme.colorScheme
     val appState = rememberTvAppState()
     val front = rememberTouchPhoneTvFront()
+    // 连得上但电视上的 Izuko 太旧, 遥控不了: 只写这一句
+    val outdated = target?.root?.let { root -> remember(root) { link.console(root).outdated }.collectAsState().value } == true
     // 关着「播放到电视」时电视在不在前台与手机无关, 不提
-    if (target?.enabled == true && appState?.away == true) TouchPhoneTvAwayRow(appState, front)
+    if (target?.enabled == true && !outdated && appState?.away == true) TouchPhoneTvAwayRow(appState, front)
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -103,13 +105,13 @@ internal fun TouchPhonePanelRemote() {
             Text(stringResource(Lang.touch_phone_remote_title), style = MaterialTheme.typography.titleSmall)
             val t = target
             Text(
-                if (t == null) {
-                    stringResource(Lang.touch_phone_remote_not_connected)
-                } else {
-                    stringResource(Lang.touch_phone_remote_connected, SettingsBackupFromDevice.hostOf(t.root))
+                when {
+                    t == null -> stringResource(Lang.touch_phone_remote_not_connected)
+                    outdated -> stringResource(Lang.touch_phone_remote_tv_outdated)
+                    else -> stringResource(Lang.touch_phone_remote_connected, SettingsBackupFromDevice.hostOf(t.root))
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
+                color = if (outdated) colors.error else colors.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -132,13 +134,13 @@ private sealed interface ConnectStep {
     /** 连不上; [localNetworkDenied] = 系统拦着连局域网 (iPhone「本地网络」权限被拒, 见 TvRemoteLink.checkLocalNetwork) */
     class Failed(val host: String, val localNetworkDenied: Boolean) : ConnectStep
 
-    /** 连得上, 但电视上的 Izuko 太旧 (完整的播放状态里没有设备名: 遥控用的接口是同一版加的), 不连 */
+    /** 连得上, 但电视上的 Izuko 太旧, 遥控不了 (见 TvRemoteConsole.outdated), 不连 */
     data object Outdated : ConnectStep
 }
 
 /**
  * 连电视: 全屏相机认电视上控制台的码 (同设置里扫码导入, 只认 Web 控制台的地址), 也可以在下面输入控制台地址 (没有相机、码不好扫时);
- * 认到后先读一次播放状态确认连得上 (电视上的 Izuko 太旧、没有遥控用的接口时说要先更新, 不连), 连上就记下并打开「播放到电视」. 已连着时下面多一颗「断开连接」.
+ * 认到后先读一次电视的状态确认连得上 (电视上的 Izuko 太旧、遥控不了时说要先更新, 不连), 连上就记下并打开「播放到电视」. 已连着时下面多一颗「断开连接」.
  */
 @Composable
 internal fun TouchPhoneRemoteConnectDialog(link: TvRemoteLink, onDismiss: () -> Unit) {
@@ -167,18 +169,19 @@ internal fun TouchPhoneRemoteConnectDialog(link: TvRemoteLink, onDismiss: () -> 
         val host = SettingsBackupFromDevice.hostOf(root)
         step = ConnectStep.Checking(host)
         job = scope.launch {
-            val snapshot = link.console(root).player(previous = null)
+            val console = link.console(root)
+            val state = console.appState()
+            if (state != null && console.outdated.value) {
+                step = ConnectStep.Outdated
+                return@launch
+            }
+            val snapshot = if (state != null) console.player(previous = null) else null
             if (snapshot == null) {
                 step = ConnectStep.Failed(host, localNetworkDenied = link.checkLocalNetwork(root))
                 return@launch
             }
-            // 电视报的名字, 「电视」页的列表按它写; 不报名字的是遥控用的接口还没加的旧版电视
-            val device = (snapshot.content["device"] as? JsonPrimitive)?.contentOrNull
-            if (device == null) {
-                step = ConnectStep.Outdated
-                return@launch
-            }
-            link.connect(root, name = device)
+            // 电视报的名字, 「电视」页的列表按它写
+            link.connect(root, name = (snapshot.content["device"] as? JsonPrimitive)?.contentOrNull.orEmpty())
             if (!quietConnected) toaster.toast(getStringOffMain(Lang.touch_phone_remote_connected_toast, host))
             onDismiss()
         }

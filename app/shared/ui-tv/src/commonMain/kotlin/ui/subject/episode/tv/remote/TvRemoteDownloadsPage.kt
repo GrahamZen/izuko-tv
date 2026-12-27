@@ -54,8 +54,8 @@ import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_remote_captcha_on_tv
 import me.him188.ani.app.ui.lang.touch_phone_remote_download_episode
 import me.him188.ani.app.ui.lang.touch_phone_remote_downloads
-import me.him188.ani.app.ui.lang.touch_phone_remote_downloads_outdated
 import me.him188.ani.app.ui.lang.touch_phone_remote_not_connected
+import me.him188.ani.app.ui.lang.touch_phone_remote_tv_outdated
 import me.him188.ani.app.ui.mediafetch.MediaSourceInfoProvider
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletDownloadEpisodePage
@@ -86,7 +86,13 @@ fun TvRemoteDownloadsPage(
         TvRemoteDownloadsHint(title, stringResource(Lang.touch_phone_remote_not_connected), windowInsets, navigationIcon, modifier)
         return
     }
-    val client = viewModel(key = "tv-remote-downloads-$subjectId-$root") { TvRemoteDownloadsClient(link.console(root), subjectId) }
+    val console = remember(root) { link.console(root) }
+    val outdated by console.outdated.collectAsStateWithLifecycle()
+    if (outdated) {
+        TvRemoteDownloadsHint(title, stringResource(Lang.touch_phone_remote_tv_outdated), windowInsets, navigationIcon, modifier)
+        return
+    }
+    val client = viewModel(key = "tv-remote-downloads-$subjectId-$root") { TvRemoteDownloadsClient(console, subjectId) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(client, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { client.poll() } }
     val scope = rememberCoroutineScope()
@@ -94,10 +100,6 @@ fun TvRemoteDownloadsPage(
     LaunchedEffect(client) { client.messages.collect { toaster.toast(it) } }
 
     val status by client.status.collectAsStateWithLifecycle()
-    if (status == TvRemoteDownloadsClient.Status.OUTDATED) {
-        TvRemoteDownloadsHint(title, stringResource(Lang.touch_phone_remote_downloads_outdated), windowInsets, navigationIcon, modifier)
-        return
-    }
     val downloads by client.downloads.collectAsStateWithLifecycle()
     var pickerVisible by remember(client) { mutableStateOf(true) }
     val actions = remember(client) {

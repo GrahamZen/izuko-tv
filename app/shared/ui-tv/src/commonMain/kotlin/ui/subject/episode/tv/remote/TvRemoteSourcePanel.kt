@@ -186,7 +186,7 @@ private fun TvRemoteSourcePanel(player: TvRemotePlayer, closeOnPick: Boolean, ta
             // 电视那边只能打开完整搜索 (同网页版控制台)
             onFullSearch = { if (s.fullSearch != true) send(TvRemoteConsole.PATH_FULL_SEARCH) },
             onRefresh = { send(TvRemoteConsole.PATH_REFETCH) },
-            // 电视还没给查询条件 (还在加载、旧版电视) 时不放
+            // 电视还没给查询条件 (还在加载) 时不放
             onEditKeywords = { editingKeywords = true }.takeIf { snapshot?.content?.get("request") is JsonObject },
             // 手动查找页同本机的, 数据源是电视的 (见 TvRemoteManualBrowse)
             onManualSearch = { tablet.openManualSearch() },
@@ -271,8 +271,8 @@ private fun TvRemoteSourceItemMenu(
 
 /**
  * 遥控模式下的「当前数据源」卡片 (竖屏在视频下面, 横屏在右栏顶上): 电视选中的源与规格; 还没选好时写电视此刻在做什么.
- * 「更换」开 [tvRemoteSourcePanel].
- * @return 是遥控模式 (画了这一块, 调用方就不画本机的卡片了)
+ * 「更换」开 [tvRemoteSourcePanel]. 连不上电视或电视上的 Izuko 太旧、又没有选好的源可写时不画 (原因写在画面上, 见 [tvRemoteVideoStatus]).
+ * @return 是遥控模式 (调用方不画本机的卡片)
  */
 @Composable
 internal fun tvRemoteSourceSummary(vm: EpisodeViewModel, onClick: () -> Unit, modifier: Modifier = Modifier): Boolean {
@@ -280,6 +280,9 @@ internal fun tvRemoteSourceSummary(vm: EpisodeViewModel, onClick: () -> Unit, mo
     val snapshot by player.snapshot.collectAsState()
     val content = snapshot?.content
     val source = (content?.get("selectedSource") as? JsonPrimitive)?.contentOrNull
+    val reachable by player.reachable.collectAsState()
+    val outdated by player.console.outdated.collectAsState()
+    if (source == null && (reachable == false || outdated)) return true
     val meta = (content?.get("selectedMeta") as? JsonPrimitive)?.contentOrNull
     val tvLine = snapshot?.let { s -> listOfNotNull(s.sessionLabel, s.sessionText).filter { it.isNotBlank() }.joinToString(" · ") }
     val colors = MaterialTheme.colorScheme

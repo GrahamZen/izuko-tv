@@ -12,7 +12,7 @@
 | 位置 | 职责 |
 |---|---|
 | `app-data/.../domain/tvremote/TvRemoteLink.kt` | 连着哪台电视 (`TvRemoteTarget`: 控制台地址 + 「播放到电视」开没开), 存在数据目录的 `tv-remote.json`, 跟设备走不分用户; 共用一个不带应用代理设置的局域网 HTTP 客户端 |
-| `app-data/.../domain/tvremote/TvRemoteConsole.kt` | 一台电视的控制台: 读播放状态 (长轮询 `api/player/wait`, 旧版电视退回 `api/player`) 拆成 `TvPlayerSnapshot`; 发操作 (`api/player/control`、`api/player/play`、弹幕开关) |
+| `app-data/.../domain/tvremote/TvRemoteConsole.kt` | 一台电视的控制台: 读播放状态 (第一次 `api/player`, 之后长轮询 `api/player/wait`) 拆成 `TvPlayerSnapshot`; 发操作 (`api/player/control`、`api/player/play`、弹幕开关) |
 | `app-data/.../domain/tvremote/TvRemotePlayer.kt` | 接到电视上的 `MediampPlayer`, 与电视的音量, 见下 |
 | `app-data/.../domain/tvremote/TvRemoteTracks.kt` | 遥控播放器的字幕轨与音轨 (照电视的, 选了发给电视) |
 | `app-data/.../domain/tvremote/TvRemoteSession.kt` | 播放页在遥控模式下换掉的三样 (播放器、扩展、查询会话) 与扩展 `TvRemoteExtension` |
@@ -99,7 +99,8 @@
 加载提示那一格换成 `tvRemoteVideoStatus` (连不上 / 电视上没在显示 Izuko / 准备中 / 加载失败 / 在播 / 电视退出了播放页 / 电视在播别的;
 没在显示 Izuko 时给「打开 Izuko」(见「电视在不在前台」), 后两种给一颗「在电视上播放此集」, 退出播放页时按它电视把播放页打开)。电视退出了播放页时在手机上按播放, 先让电视把播放页打开 (`TvRemotePlayer.setPlayWhenReady`):
 后台会话不在电视眼前, 按了播放电视那边马上又按回暂停。
-「当前数据源」卡片换成电视选中的那个 (`tvRemoteSourceSummary`), 全屏时右上的数据源按钮也照电视的写; 源的图标经电视的 `api/source-icon` 取 (同网页版控制台)。
+「当前数据源」卡片换成电视选中的那个 (`tvRemoteSourceSummary`), 全屏时右上的数据源按钮也照电视的写; 源的图标经电视的 `api/source-icon` 取 (同网页版控制台);
+连不上电视或电视太旧、又没有选好的源可写时这张卡片不画。
 
 ### 没点播放就不叫电视播
 
@@ -130,7 +131,7 @@
   (`api/player/shares*`、`api/player/drive*`; 网盘目录经 `DriveBrowserSource` 读电视的); 加分享、删分享、播分享里的文件、指定文件 / 文件夹、挂字幕
   都带上手机这一页的番与集 (`pageSubject` / `pageEpisode`, 见下面手动查找那条), 电视此刻不在这一集时不做 (`RemotePhonePage`, 回「不是这一集」);
 - 长按一条: 在电视上缓存它、在手机上打开它的链接、把字幕组加进电视设置里的排除列表 (读 `api/settings` 的 `forms` 里 `excludedAlliances`
-  那张一行一条的表单, 加在末尾经 `api/settings/form/save` 存回去, 已有的照留; 已经在里面就不存; 读不到这张表单 (电视太旧)、连不上、电视没存下都提示一句);
+  那张一行一条的表单, 加在末尾经 `api/settings/form/save` 存回去, 已有的照留; 已经在里面就不存; 连不上、电视没存下都提示一句);
 - 手动查找: 同本机的手动查找页 (`TabletManualBrowse`, 状态是上游的 `ManualBrowseState`), 状态换成 `TvRemoteManualBrowse` 那一份 (`TabletManualSearchPanel` 里一行):
   给 `ManualBrowseState` 的每个源都是电视上的一个能浏览的源 (`api/player/manual/sources`, 默认选哪个、「记住选择」开没开照电视的手动查找页),
   搜、打开条目问电视 (`api/player/manual/search`、`browse`); 点一集时手机上只生成占位资源、记下点的是哪一项, 发给电视
@@ -148,12 +149,12 @@
 - 作用在电视上: 播放暂停、从头开始、拖进度、点进度条两端的时间输入要跳到哪 (`TabletJumpToTimeDialog`)、双击快进退、跳过 OP、长按倍速、倍速、下一集与选集、弹幕开关、音量 (见「音量」)、
   字幕轨与音轨 (`TvRemoteTracks`: 候选与选中照 `api/player` 的 `tracks`, 选一条发 `api/player/track`, 电视拒了退回电视的)、
   发弹幕 (`api/player/danmaku/send`: 电视按它的进度、用它匹配的弹幕库发, 马上画在电视上; 只发文字, 颜色与位置是电视的默认, 输入框里不出「弹幕样式」)。
-- 样子与位置同本机、数据和操作都是电视的 (`ui/subject/episode/tv/remote/`, 接口同网页版控制台, 旧版电视上也能用):
+- 样子与位置同本机、数据和操作都是电视的 (`ui/subject/episode/tv/remote/`, 接口同网页版控制台):
   - 弹幕面板 (`TvRemoteDanmakuPanel`): 电视这一集的弹幕来源 (`api/player` 的 `danmaku`, 见 `TvDanmakuState`), 开关、时间偏移、重新匹配
     (同一个 `MatchingDanmakuDialog`, 搜作品、列剧集、换上都由电视做, 见 `TvRemoteDanmakuMatcher`) 与栏顶的「导入」(`TabletDanmakuImportDialog`,
     往哪里导入由 `DanmakuImportTarget` 定: 本机的这一集或电视的; 文件从手机传过去)。只管来源, 不列弹幕, 也不改电视的弹幕设置。改了先照改完的样子画, 电视回的对上了就照电视的。
   - 播放信息 (`tvRemotePlayerStats`): ⋮ 里同一个开关、同一块悬浮层, 开着期间每秒读一次 `api/player?stats=1` (电视有人读才采集)。
-  - 一起看: 视频下面那一排、全屏的 ⋮、画面右上的「一起看 · N 人」(人数是 `api/player` 的 `together`, 旧版电视不给就不画), 打开的是同一个弹窗,
+  - 一起看: 视频下面那一排、全屏的 ⋮、画面右上的「一起看 · N 人」(人数是 `api/player` 的 `together`), 打开的是同一个弹窗,
     操作电视的房间, 标题下面写明「用于电视「名字」」(平时操作这台设备自己的房间, 不写; `openTogether`; 弹窗经 `TogetherRoomControl` 操作, 本机的是 `LocalTogetherRoomControl`, 电视的是 `TvRemoteTogetherControl`,
     开着期间每秒读一次 `api/together`)。电视的房间不画二维码, 成员名单里电视写「此电视」; 最近的房间不带密码, 由电视用记下的进。
     播放页以外的入口 (手机的账户面板、详情页的「更多」、动作面板) 开着「播放到电视」时同样是电视的房间。
@@ -193,7 +194,7 @@
 - **手动查找**: 能浏览的源与点一集走 `api/phone/downloads/manual/sources`、`play` (带整条线路, 别的集按位置对上, 选集时可以一并勾), 搜与打开条目同选源面板的 `api/player/manual/search`、`browse`。
 - 点下好的一集就播它 (投屏时在电视上播), 开播放页之前先告诉电视 (`TvRemoteDownloadsClient.markPlay` → `api/phone/downloads/play`, 最多等 1 秒):
   电视记成「从下载页点的」(`CachePlayRequests`), 这一集就播那份下载, 同在电视的下载页上点。没有「缓存详情」(那是本机文件的信息)。
-- 连不上电视时照「加载失败」画, 手上有的照样列着; 旧版电视没有这个接口 (404 / 405), 整页写一句先更新电视。
+- 连不上电视时照「加载失败」画, 手上有的照样列着; 电视太旧时 (见「电视上的 Izuko 太旧」) 整页写一句。
 
 ### 中途切换
 
@@ -245,7 +246,7 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 开着「播放到电视」时手机像开着网页控制台: 常驻条、动作面板、小窗、锁屏 / 控制中心只照电视写, 不会电视在播这一集、手机上写的是另一集。
 
 - 手机上有接电视的播放器 (跟着电视的会话、播放页) 时由它读电视 (见「读状态」); 没有时 (没开过播放、关掉了) 由 `TvRemoteWatch.watch` 读
-  (`TvRemoteFollowEffect` 第二段): 应用在前台就一直读 (长轮询, 电视有变化才回; 没有长轮询的旧电视同网页每 1.5 秒读一次), 退到后台不读, 回到前台马上补读。
+  (`TvRemoteFollowEffect` 第二段): 应用在前台就一直读 (长轮询, 电视有变化才回; 电视太旧时不跟), 退到后台不读, 回到前台马上补读。
 - 电视上有播放器 (播放页, 或退出播放页后留着的后台会话) 而手机上没有会话: 建一个跟着它的会话 (`BackgroundStart.Follow`)。它只读电视、
   第一集开始时不叫电视做任何事 (`TvRemotePlayer.markFollowOnly`; 电视的后台会话也不叫回前台), 不弹小窗; 电视换到别的番时跟着换, 仍不弹。在手机上按了播放、打开过播放页之后同别的接电视的会话。
 - 电视上的播放器没了 (这一集在电视上播起来过, 之后 5 秒都没有播放器: 电视上退出播放页又关掉了后台会话) 时, 跟着它的后台会话一起结束
@@ -253,7 +254,7 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 - 电视上什么都没在播时写「接下来播放」, ▶ 是让电视播这一集 (同前)。
 - 用户「关闭」会话 (常驻条菜单的「关闭」、动作面板上的 ✕): 电视也关掉播放器 (`TvRemoteWatch.closeOnTv` → `api/player/close`, 带上手机上的这一集), 连同它的后台会话;
   电视此刻播的不是这一集 (两边一时对不上: 电视自己连播了、断网时电视上换了) 时电视不动。刚关掉的那一集不再自动跟回来, 等电视上没了播放器或换了别的一集才重新跟。
-  电视没关掉 (拒绝: 不是这一集、播放页没能退出; 电视太旧没有这个接口, 算 `TvRemoteConsole.outdated`; 连不上) 时这一集照常跟回来 (电视还在放, 手机照实显示),
+  电视没关掉 (拒绝: 不是这一集、播放页没能退出; 连不上) 时这一集照常跟回来 (电视还在放, 手机照实显示),
   并提示一句为什么 (`TvRemoteWatch.closeFailures`, 根部的 `TvRemoteFollowEffect` 收: 拒绝的照电视给的原因, 没给原因时写「电视上的播放没有关掉」)。
   设置里关掉「保留播放会话」只结束手机上的会话, 电视不动。
 - 离开播放页、锁屏、手机退到后台都不动电视 (同前)。
@@ -266,10 +267,10 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 
 ## 读状态
 
-`TvRemoteConsole.player` 读 `api/player` 那一份 (整份状态 + 播放进度; 带上次的 `v`, 整份没变时只回进度那一截)。电视支持时走长轮询
+`TvRemoteConsole.player` 读 `api/player` 那一份 (整份状态 + 播放进度; 带上次的 `v`, 整份没变时只回进度那一截)。第一次之后都走长轮询
 `api/player/wait`: 电视这边跟手机手上的一样就先不回, 最多 15 秒, 一变就回。「一样」比三样 (见 `RemotePhonePlayback.awaitChange`):
 整份状态的版本 `v`、播放状态那几项的指纹 `pk` (播放暂停、缓冲、哪一集、倍速、音量…), 进度 (`pos` = 手机此刻推算的位置, 对不上 2.5 秒以上算电视上拖了进度)。
-于是状态一变手机马上知道, 什么都没变时十几秒一个请求 (退到后台时省电)。旧版电视 `api/player/wait` 回 405, 手机记下来改成每秒读一次。
+于是状态一变手机马上知道, 什么都没变时十几秒一个请求 (退到后台时省电)。
 请求一律自己看状态码 (`expectSuccess = false`, 应用里的客户端默认 4xx 就抛异常)。
 
 长轮询在电视的控制台服务里占一个处理线程等着, 看门狗把它当长连接 (同发视频文件), 不算卡住、不记慢请求。
@@ -306,10 +307,9 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
   要人机验证时在电视上打开验证页, 回一句让用户做完再试。
 - `api/player` 完整的回包 (不是只回 `same` 的那种) 多给 `device`: 这台电视的名字, 手机「电视」面板用 (`RemotePhonePlayback.deviceName`)。
 - `api/player` 的 `playback` 多给 `status` (idle / opening / ready / ended / error)、`playWhenReady`、`buffering`、`subjectId`、`episodeId`、`pk`。
-  旧版电视不给这几项时, 手机按 `playing` 推。
 - `api/player` 的 `session` (保留会话进行到哪一步, 给网页的 `kind` / `label` / `text`) 多给码 (`tvRemoteSessionCode`): `code`
   (ready / preparing / buffering / selection / nomedia / player / failed), 准备中另带 `stage` 与查源计数 `finished` / `total` / `found`,
-  加载失败另带 `cause`。手机动作面板用 (见「动作面板」); 旧版电视不给码时, 手机看电视的播放器。
+  加载失败另带 `cause`。手机动作面板用 (见「动作面板」); 没有码时, 手机看电视的播放器。
 - 播放控制 (`api/player/control`) 照网页版的规矩: Izuko 不在前台时先叫回来 (要开着「切到电视前台」), 叫不回来回原因, 手机上弹出来。
 - `api/player/close` (POST, `subject` / `episode`): 手机上「关闭」了跟着电视的会话 (`TvRemoteControl.closePlayer`)。电视此刻播的 (前台播放页, 没有就是后台会话)
   不是这一集时什么都不动, 回「不是这一集」; 是的话在播放页就退出播放页 (连同压在它上面的页面), 等播放页退场、会话留到后台后连后台会话一起关
@@ -432,7 +432,7 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 
 - 电视那边报出自己是哪一台: 设备编号、不带 token 的身份查询 `izuko-whoami`、局域网广播 `_izuko._tcp` (TXT 里写编号、IP 与端口),
   见 [tv-rediscovery.md](tv-rediscovery.md)。
-- 手机连上一台时问来它的编号, 记在绑定过的列表里 (`KnownTv.tvId`; 这个功能之前绑的, 下次连得上时补上; 旧版电视没有编号)。
+- 手机连上一台时问来它的编号, 记在绑定过的列表里 (`KnownTv.tvId`; 还没有的, 下次连得上时补上)。
   问来的编号跟列表里别的地址那一条一样 (换 IP 后、找回之前手动扫了新地址), 是同一台电视: 旧地址那一条并掉, 留新地址 (`knownWithLearnedId`);
   找回改地址时新地址已经记着的, 改完也只留一条。
 - 记着的电视请求连不上 (两次都出错或到点没回; 电视回了拒绝不算) 时 (`TvRemoteConsole.onUnreachable` → `TvRemoteLink`), 不是「本地网络」权限被拒 (见「本地网络权限」) 就找它
@@ -444,9 +444,15 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
   每一步都记一行日志 (只写 IP:端口)。
 - 浏览器里收藏的网页控制台链接管不到, 要么重新扫码, 要么在路由器里给电视固定 IP。
 
-电视上的 Izuko 太旧 (遥控用的接口还没加) 时: 连接时完整的播放状态里没有设备名 (`device`, 与那些接口同一版加的), 说要先更新电视、不连;
-已经连着的, 遥控专用的接口 (播某集、长轮询、选源面板、手动查找) 回 404 / 405 时 `TvRemoteConsole.outdated` 记下, 操作算电视拒绝 (不当成连不上一直重试),
-视频框、动作面板、「电视」面板都写「电视上的 Izuko 版本太旧, 不支持手机遥控」; 这些接口之后通了 (电视更新了) 就清掉。
+### 电视上的 Izuko 太旧
+
+遥控的接口只有一个版本号: 电视在 `api/notice` 里报 `remote` (`TvRemoteConsole.PROTOCOL`), 手机读电视状态时 (开着应用、连着电视时每 3 秒一次) 比它。报得比手机小或不报,
+就是遥控不了 (`TvRemoteConsole.outdated`): 连接时说要先更新电视、不连; 已经连着的, 遥控播放与下载用的接口 (`api/player/…`、`api/phone/…`、导入弹幕) 不发、算电视拒绝,
+也不跟着电视, 视频框、动作面板、投屏时的下载页、「电视」面板都写「电视上的 Izuko 版本过旧，不支持遥控」(动作面板与「电视」面板这时不写电视没在显示 Izuko)。电视的通知与「更新电视上的 Izuko」照常用。电视更新后报的号对上了就恢复。
+
+各处不分别顾着电视少哪一项: 改了遥控的接口、更早的电视配不上时把 `PROTOCOL` 加一。同步另有自己的判断 (见 [tv-sync.md](tv-sync.md))。
+
+### 「电视」面板
 
 「电视」面板 (`TouchPhoneTvPage`; 长按一台复制它的控制台地址) 的入口是头像旁边的「电视」按钮 (`TouchTvButton.kt`; iPhone 顶栏由系统画的在 `TouchPhoneNativeTopBar.kt`):
 手机在首页、追番、订阅、下载顶上头像左边, 平板在侧边栏头像下面。没绑定过电视时也在 (面板里能添加), 开着「播放到电视」时亮着 (主题色),
@@ -457,7 +463,7 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 面板从上往下: 当前电视 (名字、连不连得上、「打开 Izuko」) → 电视的通知 → 「播放到电视」开关、Web 控制台、同步、断开 → 绑定过的设备 → 附近的设备 → 扫码添加。主页、「全部通知」与某一条的说明一样高 (手机上占满到状态栏下面), 来回翻时面板不变高矮。
 
 `TvRemoteLink` 除了当前这台 (`tv-remote.json`) 还记着绑定过的电视 (`tv-remote-known.json`, 最近用过的在前): 同一个 `IP:端口` 只记一条
-(控制台地址重置过就换成新的); 名字是电视在完整的播放状态里报的 `device` (系统设置里的设备名, 没有就是型号), 旧版电视不报就写地址。
+(控制台地址重置过就换成新的); 名字是电视在完整的播放状态里报的 `device` (系统设置里的设备名, 没有就是型号), 不知道时写地址。
 在「电视」面板里点一台绑定过的就换过去 (「播放到电视」开关照旧), 删掉正连着的那台等于断开。
 
 ### 本地网络权限

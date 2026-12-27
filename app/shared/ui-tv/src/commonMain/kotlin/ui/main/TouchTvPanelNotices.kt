@@ -72,7 +72,6 @@ import me.him188.ani.app.ui.notice.TvNoticeOverlayHost
 import me.him188.ani.app.ui.notice.TvNoticeParagraph
 import me.him188.ani.app.ui.notice.TvNoticeQr
 import me.him188.ani.app.ui.notice.TvNoticeTone
-import me.him188.ani.app.ui.notice.TvNotices
 import me.him188.ani.app.ui.notice.TvUpdateNotice
 import me.him188.ani.app.ui.notice.noticeTimeText
 import org.jetbrains.compose.resources.stringResource
@@ -108,7 +107,7 @@ internal fun TvRemoteNotices.consolePageOf(key: String): String? =
     items.value?.firstOrNull { it.key == key }?.takeIf { it.opensConsole }?.consoleHref?.also { markRead(key) }
 
 internal fun TvRemoteNotice.category(): TvNoticeCategory =
-    TvNoticeCategory.entries.firstOrNull { it.name == category } ?: TvNotices.kindOf(kind)?.category ?: TvNoticeCategory.Announcement
+    TvNoticeCategory.entries.firstOrNull { it.name == category } ?: TvNoticeCategory.Announcement
 
 /** 封面: 用写全的地址 (应用自己的图片加载认得它, 国内也取得到), 没有才用电视转发的; 电视与这台设备有一边设了打码就打码 */
 internal fun TvRemoteNotice.coverImage(nsfw: NsfwPolicy): TvNoticeCoverImage? {
@@ -116,7 +115,7 @@ internal fun TvRemoteNotice.coverImage(nsfw: NsfwPolicy): TvNoticeCoverImage? {
     return TvNoticeCoverImage(url, obscure = blurCover || coverSubjectId?.let(nsfw::obscuresOwned) == true)
 }
 
-/** 说明: 旧版电视不给正文, 写摘要; 外部链接画成在浏览器里打开的按钮 */
+/** 说明: 没有正文的写摘要; 外部链接画成在浏览器里打开的按钮 */
 private fun TvRemoteNotice.blocks(): List<TvNoticeBlock> = buildList {
     body.forEach { p ->
         add(TvNoticeParagraph(p.text, p.title, p.bullet, tone = TvNoticeTone.entries.firstOrNull { it.name == p.tone } ?: TvNoticeTone.Normal))
@@ -282,8 +281,6 @@ private fun TouchTvNoticeActions(
             TvRemoteNoticeAction.How.RunOnTv -> add(action.label to { ask({ notices.runOnTv(notice.key, action) }, onDone) })
             null -> if (!updating && openOnTv !in this) add(openOnTv)
         }
-        // 旧版电视不说有哪些操作
-        if (notice.opensOnTv && !updating && openOnTv !in this) add(openOnTv)
     }
     if (buttons.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)

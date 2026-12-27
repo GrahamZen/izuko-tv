@@ -78,6 +78,7 @@ import me.him188.ani.app.ui.lang.touch_phone_remote_disconnect
 import me.him188.ani.app.ui.lang.touch_phone_remote_not_connected
 import me.him188.ani.app.ui.lang.touch_phone_remote_title
 import me.him188.ani.app.ui.lang.touch_phone_remote_tv_outdated
+import me.him188.ani.app.ui.lang.touch_phone_remote_tv_outdated_hint
 import me.him188.ani.app.ui.lang.touch_phone_local_network_denied
 import me.him188.ani.app.ui.lang.touch_phone_remote_unreachable_short
 import me.him188.ani.app.ui.lang.touch_phone_tv_add
@@ -107,7 +108,7 @@ import me.him188.ani.app.ui.lang.touch_tv_launch_qr
  * 「电视」面板 (手机上从底下升起, 平板上居中): 头像旁边的「电视」([TouchTvPanel])、常驻条按住出的菜单、详情页与播放器的投屏按钮、动作面板里「播放到电视」那一行打开它。
  * 见 docs/contributing/code/tv-remote.md「连接」, 从上往下:
  * - 标题行右边「反馈」: 写这台电视的反馈 (见 [TouchTvPanelTitle]);
- * - 当前电视: 电视报的名字 (旧版电视写 `IP:端口`)、这会儿连不连得上 (打开面板、换了电视时读一次), 名字右边「打开 Izuko」
+ * - 当前电视: 电视报的名字、这会儿连不连得上 (打开面板、换了电视时读一次), 名字右边「打开 Izuko」
  *   (电视上没在显示 Izuko 时切过去, 三态同网页控制台; 在显示时变灰);
  * - 电视的通知: 最近几条与「全部通知」, 点一条在这个面板里翻到它的说明 (见 TouchTvPanelNotices.kt);
  * - 「播放到电视」开关 (打开时顺手开电视上的「从手机打开 Izuko」, 见 TvRemoteLink.followFront)、Web 控制台、与其他设备同步 (点开在这个面板里选同步哪几项, 见 [TouchTvSyncPage]; 没连着电视、但有别的设备能同步时只有这一行)、断开;
@@ -231,23 +232,21 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
     var adding by remember { mutableStateOf(false) }
     // 当前这台连不连得上: null = 正在读
     var reachable by remember { mutableStateOf<Boolean?>(null) }
-    // 连得上但电视上的 Izuko 太旧 (完整的播放状态里没有设备名, 遥控用的接口是同一版加的)
-    var outdated by remember { mutableStateOf(false) }
     val copyAddress = rememberCopyConsoleAddress()
     val appState = rememberTvAppState()
     val front = rememberTouchPhoneTvFront()
     // 系统拦着连局域网 (iPhone「本地网络」权限被拒): 连不上时改说去设置里打开
     val localNetworkDenied by link.localNetworkDenied.collectAsState()
     val currentRoot = target?.root
+    // 连得上但电视上的 Izuko 太旧, 遥控不了
+    val outdated = currentRoot?.let { root -> remember(root) { link.console(root).outdated }.collectAsState().value } == true
     LaunchedEffect(currentRoot) {
         reachable = null
-        outdated = false
         val root = currentRoot ?: return@LaunchedEffect
         suspend fun check() {
             val snapshot = link.console(root).player(previous = null)
             reachable = snapshot != null
-            outdated = snapshot != null && snapshot.content["device"] == null
-            // 顺手记上电视报的名字 (绑定的时候是旧版电视、后来升级了的那种)
+            // 顺手记上电视此刻报的名字 (在电视上改过名的)
             (snapshot?.content?.get("device") as? JsonPrimitive)?.contentOrNull?.let { link.updateName(root, it) }
         }
         check()
@@ -299,10 +298,15 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
                 if (reachable == true && !outdated) TouchPhoneTvFrontButton(appState, front)
                 if (reachable == false && localNetworkDenied) LocalNetworkSettingsButton()
             }
-            // 电视上没在显示 Izuko: 那句说明 (同动作面板那一行)
-            if (appState?.away == true) {
+            // 电视太旧: 让先更新电视; 电视上没在显示 Izuko: 那句说明 (同动作面板那一行)
+            val hint = when {
+                reachable == true && outdated -> stringResource(Lang.touch_phone_remote_tv_outdated_hint)
+                appState?.away == true -> tvAwayText(appState)
+                else -> null
+            }
+            if (hint != null) {
                 Text(
-                    tvAwayText(appState),
+                    hint,
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
