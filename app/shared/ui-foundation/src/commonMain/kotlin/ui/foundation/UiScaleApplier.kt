@@ -50,8 +50,8 @@ interface UiScaleApplier {
 }
 
 /**
- * 不支持窗口层缩放的平台 (桌面 / iOS) 的实现: 基线恒为 `1f`, [apply][UiScaleApplier.apply] 无操作.
- * 这些平台上界面缩放退化为「只有 Compose 层生效」, 而它们并不暴露该设置项, 所以恒为空转.
+ * 不支持窗口层缩放的平台 (桌面 / iOS) 的实现: 基线恒为 `1f`, [apply][UiScaleApplier.apply] 无操作, 界面缩放只在 Compose 层生效.
+ * iOS 上弹窗与菜单由开新层的入口换成页面的 density (见 ProvideBoundedLayers), 调了立刻跟着变; 桌面不列这一项.
  */
 object NoopUiScaleApplier : UiScaleApplier {
     override val appliedScale: Float get() = 1f

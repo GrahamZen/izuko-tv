@@ -200,6 +200,7 @@ fun startIosApp(): AniIosApplication {
     // iPhone 与 iPad 上订阅就是连同系列一起跟: 不等界面, 连着电视时应用一起来就同步
     koin.get<SubscriptionFollowSeries>().mode = FollowSeriesMode.Always
     val userRepository = koin.get<UserRepository>()
+    runBlocking { applyInitialPadUiScale(context, koin.get()) } // 界面一出来就按它排
 
     val analyticsInitializer = scope.launch {
         val settingsRepository = koin.get<SettingsRepository>()
@@ -294,7 +295,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
     // 画布不透明的话每帧先整张清成白 (浅色) 再画页面; 转屏时画布先变成新的大小、页面还按旧尺寸排着, 没画到的地方就是一大片白。
     // 不透明关掉: 没画到的地方是透明的, 露出底下垫黑的那层 (见 Swift 的 MyUIViewController.blackenPage)。平时页面整屏都画满, 看不出区别
     val contentViewController = ComposeUIViewController(configure = { opaque = false }) {
-        // 弹窗、菜单开出来的每一层都有大小上限 (见 ProvideBoundedLayers)
+        // 弹窗、菜单开出来的每一层都有大小上限、跟着界面缩放 (见 ProvideBoundedLayers)
         ProvideIosResourceEnvironment { ProvideBoundedLayers {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides app.onBackPressedDispatcherOwner,

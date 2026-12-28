@@ -1269,6 +1269,7 @@
     <string name="settings_theme_tv_episode_specials_by_number">按序號插在正片之間</string>
     <string name="settings_theme_tv_ui_scale">介面縮放</string>
     <string name="settings_theme_tv_ui_scale_description">整體放大或縮小介面。電視 / 盒子回報的螢幕密度不準、導致介面過大或過小時可用此項校正，100% 為跟隨系統。離開設定頁時介面會重新載入一次，使彈窗與選單一併生效</string>
+    <string name="settings_theme_tv_ui_scale_description_ios">整體放大或縮小介面，彈窗和選單也一併變化。100% 為系統預設大小</string>
     <string name="comment_reply_to">回覆 %1$s</string>
     <string name="comment_new_comment">發表評論</string>
     <string name="comment_view_comment">查看評論</string>

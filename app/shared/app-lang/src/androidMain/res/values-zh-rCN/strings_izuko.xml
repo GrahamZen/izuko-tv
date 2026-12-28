@@ -608,6 +608,7 @@
     <string name="settings_theme_tv_episode_specials_by_number">按序号插在正片之间</string>
     <string name="settings_theme_tv_ui_scale">界面缩放</string>
     <string name="settings_theme_tv_ui_scale_description">整体放大或缩小界面。电视 / 盒子上报的屏幕密度不准、导致界面过大或过小时可用此项校正，100% 为跟随系统。离开设置页时界面会重载一次，使弹窗与菜单一并生效</string>
+    <string name="settings_theme_tv_ui_scale_description_ios">整体放大或缩小界面，弹窗和菜单也一起变化。100% 为系统默认大小</string>
     <string name="settings_theme_tv_retain_playback_session">退出播放页后保留播放状态</string>
     <string name="settings_theme_tv_retain_playback_session_description">退出后保留播放器状态（在快捷操作面板里显示），可以播放时会有气泡提示。关闭则不保留</string>
     <string name="settings_theme_tv_hide_navigation_bar">藏起导航栏</string>

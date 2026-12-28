@@ -608,6 +608,7 @@
     <string name="settings_theme_tv_episode_specials_by_number">Between main episodes, by number</string>
     <string name="settings_theme_tv_ui_scale">Interface scale</string>
     <string name="settings_theme_tv_ui_scale_description">Scale the whole interface up or down. Use this when your TV or box reports a wrong screen density and everything looks too large or too small. 100% follows the system. The interface reloads once when you leave settings so that dialogs and menus match</string>
+    <string name="settings_theme_tv_ui_scale_description_ios">Scale the whole interface up or down, including dialogs and menus. 100% is the system default size</string>
     <string name="settings_theme_tv_retain_playback_session">Keep playback session after leaving</string>
     <string name="settings_theme_tv_retain_playback_session_description">Keeps the player alive after you leave (shown in the Quick Actions panel), with a toast once it is ready to play. Off: nothing is kept</string>
     <string name="settings_theme_tv_hide_navigation_bar">Hide navigation bar</string>

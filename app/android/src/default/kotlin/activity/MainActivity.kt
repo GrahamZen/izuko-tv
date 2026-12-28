@@ -138,6 +138,11 @@ class MainActivity : AniComponentActivity(), PictureInPictureHost {
         super.attachBaseContext(newBase.withUiScale(scale))
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        updateScaledConfiguration(newConfig, appliedUiScale)
+        super.onConfigurationChanged(newConfig)
+    }
+
     private val userLeaveHintListeners = CopyOnWriteArrayList<UserLeaveHintListener>()
     private val pipModeChangedListeners = CopyOnWriteArrayList<PIPModeChangedListener>()
 

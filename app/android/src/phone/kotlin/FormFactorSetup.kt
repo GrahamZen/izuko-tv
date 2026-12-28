@@ -28,6 +28,10 @@ internal val formFactorUiBehavior: AniUiBehavior get() = AniUiBehavior.Default
 @Suppress("UNUSED_PARAMETER")
 internal fun formFactorAutoUiScaleEligible(context: Context): Boolean = false
 
+/** 只有电视包分平板模式与电视模式. */
+@Suppress("UNUSED_PARAMETER")
+internal fun formFactorTabletMode(context: Context): Boolean = false
+
 /** 没有订阅的界面. */
 @Suppress("UNUSED_PARAMETER")
 internal fun formFactorFollowSeries(context: Context): FollowSeriesMode = FollowSeriesMode.Never

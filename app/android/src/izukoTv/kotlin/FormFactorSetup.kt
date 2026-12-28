@@ -62,6 +62,9 @@ internal fun formFactorAutoUiScaleEligible(context: Context): Boolean {
     return TvOnboardingGate.isPending(context)
 }
 
+/** 平板模式 (见 [TvInterfaceModeGate]): 因设备而异的设置默认值照它定 (见 isTouchDevice). */
+internal fun formFactorTabletMode(context: Context): Boolean = TvInterfaceModeGate.isTabletMode(context)
+
 /** 这台设备上订阅是不是连同系列一起跟: 手机总是; 平板选着「播出提醒」时是; 电视、平板用着电视模式时在订阅弹窗里勾. */
 internal fun formFactorFollowSeries(context: Context): FollowSeriesMode = when {
     isPhoneDevice() -> FollowSeriesMode.Always
