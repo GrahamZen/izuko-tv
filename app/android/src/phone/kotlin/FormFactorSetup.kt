@@ -21,6 +21,12 @@ import me.him188.ani.app.ui.foundation.AniUiBehavior
  * MainActivity 只调用它, 因此不必知道自己跑在什么设备上. 见 src/izukoTv 下的对应文件.
  */
 
+/** 没有后台运行. */
+@Suppress("UNUSED_PARAMETER")
+internal fun onFormFactorProcessStart(context: Context) {
+    // no-op
+}
+
 /** 指针设备 (触屏/鼠标) 的界面行为. */
 internal val formFactorUiBehavior: AniUiBehavior get() = AniUiBehavior.Default
 

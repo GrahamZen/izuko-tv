@@ -39,6 +39,7 @@ import me.him188.ani.app.ui.main.TvStartupLogo
 import me.him188.ani.app.ui.main.TvStartupLogoHost
 import me.him188.ani.app.ui.notice.attachSystemNoticeIntents
 import me.him188.ani.app.ui.onboarding.TvOnboardingGate
+import me.him188.ani.app.ui.remote.SubscriptionWakeAlarm
 import me.him188.ani.app.ui.remote.TvRemoteControl
 import me.him188.ani.app.ui.tv.TvAniUiBehavior
 import org.koin.android.ext.android.getKoin
@@ -47,6 +48,9 @@ import org.koin.android.ext.android.getKoin
  * 形态适配接缝 (tv 变体): 与 src/phone 下的同名文件一一对应, MainActivity 只调用它.
  * 遥控器形态的全部差异都收在这里 —— 界面行为开关 + 页面变体 + 主屏频道初始化.
  */
+
+/** 应用的主进程刚起来, 什么都还没初始化 (日志也没有): 后台运行的保底唤醒闹钟在这里排, 见 [SubscriptionWakeAlarm]. */
+internal fun onFormFactorProcessStart(context: Context) = SubscriptionWakeAlarm.guardProcessStart(context)
 
 /** 遥控器设备的界面行为. */
 internal val formFactorUiBehavior: AniUiBehavior get() = TvAniUiBehavior

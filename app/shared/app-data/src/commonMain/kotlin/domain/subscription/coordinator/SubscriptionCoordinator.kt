@@ -400,6 +400,7 @@ class SubscriptionCoordinator internal constructor(
 
     private suspend fun loop() {
         while (true) {
+            guardRound()
             val wakeAt = try {
                 recomputing.withLock { recompute() }
             } catch (e: CancellationException) {
@@ -414,16 +415,20 @@ class SubscriptionCoordinator internal constructor(
         }
     }
 
+    /** 一轮算完之前先排保底的叫醒 ([SubscriptionWakeup.GUARD]), 盖掉上一个时刻; 算完由 [sleep] 换成真正的下一个时刻 */
+    private fun guardRound() {
+        wakeup?.takeIf { it.allowed }?.schedule(clock() + SubscriptionWakeup.GUARD.inWholeMilliseconds) { wake() }
+    }
+
+    /** 睡到 [wakeAt] 或有动静. 醒来时不撤闹钟, 由下一轮的 [guardRound] 换掉; 没有下一个时刻 (或关了后台运行) 才撤 */
     private suspend fun sleep(wakeAt: Long?) {
         val now = clock()
         val target = (wakeAt ?: (now + MAX_SLEEP.inWholeMilliseconds)).coerceIn(now + MIN_GAP.inWholeMilliseconds, now + MAX_SLEEP.inWholeMilliseconds)
-        val alarm = wakeup?.takeIf { it.allowed && wakeAt != null }
-        alarm?.schedule(target) { wake() }
+        wakeup?.let { if (it.allowed && wakeAt != null) it.schedule(target) { wake() } else it.cancel() }
         select {
             wakes.onReceive { }
             onTimeout((target - now).milliseconds) { }
         }
-        alarm?.cancel()
     }
 
     /** 读记录与事实算一遍, 对齐; 照写回的再算, 直到不再有新的结论 (至多几遍). 返回下次醒的时刻 */
