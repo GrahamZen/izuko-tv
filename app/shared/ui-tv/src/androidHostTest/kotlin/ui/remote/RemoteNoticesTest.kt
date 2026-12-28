@@ -46,7 +46,7 @@ class RemoteNoticesTest {
     @Test
     fun `server messages are translated`() {
         val keys = REMOTE_I18N_TABLE.map { it.zh }.toSet()
-        for (t in listOf("这条通知已经处理过了", "这条通知只是告知，没有要打开的内容", "电视上的 Izuko 界面还没打开", "已在电视上打开")) {
+        for (t in listOf("这条通知已经处理过了", "这条通知没有可以打开的内容", "电视上的 Izuko 界面还没打开", "已在电视上打开")) {
             assertTrue(t in keys, "没有译文：$t")
         }
     }

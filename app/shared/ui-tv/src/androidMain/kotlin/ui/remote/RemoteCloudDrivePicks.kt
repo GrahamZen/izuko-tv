@@ -39,7 +39,7 @@ import org.koin.mp.KoinPlatform
 import java.net.URLDecoder
 
 /**
- * Web 控制台播放器页的「从网盘挑」(每个已配置的网盘一个按钮, 请求都带 `drive`): 自动匹配对不上时, 用户在手机上搜自己的网盘或一层层点进去,
+ * Web 控制台播放器页的「从网盘选择」(每个已配置的网盘一个按钮, 请求都带 `drive`): 自动匹配对不上时, 用户在手机上搜自己的网盘或一层层点进去,
  * 指定「这部番就在这个文件夹里」或「这个文件是这一集」. 记在这个网盘账号里 (见 [CloudDriveService.picksOf]),
  * 这个网盘自己网盘的数据源之后每一集都照它给出资源 (算精确匹配, 能自动选、自动接着播下一集).
  * 也能把网盘里的字幕文件挂到电视上正在播的、来自这个网盘的视频上 (见 [CloudDriveService.pickSubtitle]).
@@ -54,7 +54,7 @@ internal object RemoteCloudDrivePicks {
     /** 最近搜到或列出的一项, 以及它所在的文件夹名 (搜索结果不知道在哪个文件夹里). */
     private class Seen(val file: DriveFile, val folderName: String?)
 
-    /** 最近搜到或列出的文件与文件夹 (`网盘 id/文件 id` → 那一项), 手机上点「播放」「就是这个文件夹」时凭它. */
+    /** 最近搜到或列出的文件与文件夹 (`网盘 id/文件 id` → 那一项), 手机上点「播放」「设为作品文件夹」时凭它. */
     private val seen = object : LinkedHashMap<String, Seen>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Seen>?) = size > MAX_SEEN
     }
@@ -70,7 +70,7 @@ internal object RemoteCloudDrivePicks {
         return try {
             when {
                 !get && !post -> null
-                drive == null -> result(false, tr("没有这个网盘，请刷新"))
+                drive == null -> result(false, tr("找不到这个网盘，请刷新"))
                 request.path == "api/player/drive" && get -> picks(drive, player)
                 request.path == "api/player/drive/search" && get -> search(drive, request.queryParam("q").orEmpty())
                 request.path == "api/player/drive/list" && get ->
@@ -78,7 +78,7 @@ internal object RemoteCloudDrivePicks {
 
                 !post -> null
                 // 手机那一页跟电视此刻这一集对不上: 不往电视这一部上记 (见 RemotePhonePage)
-                !RemotePhonePage.matches(player, request.formFields()) -> result(false, tr("电视上播的已经不是这一集，没有照做"))
+                !RemotePhonePage.matches(player, request.formFields()) -> result(false, tr("电视已切换到其他剧集，未执行操作"))
                 request.path == "api/player/drive/play" -> play(drive, player, request.field("fid"))
                 request.path == "api/player/drive/folder" -> pickFolder(drive, player, request.field("fid"))
                 request.path == "api/player/drive/forget" -> forget(drive, player, request.field("fid"))
@@ -87,7 +87,7 @@ internal object RemoteCloudDrivePicks {
                 else -> null
             }
         } catch (_: CloudDriveAuthException) {
-            result(false, tr("{0}没登录或登录已失效，请在「数据源」页登录", drive?.let(RemoteCloudDrive::nameOf).orEmpty()))
+            result(false, tr("{0}未登录或登录已失效，请在「数据源」页登录", drive?.let(RemoteCloudDrive::nameOf).orEmpty()))
         } catch (e: Exception) {
             logger.warn(e) { "Remote cloud drive picks request failed: ${request.method} ${request.path}" }
             result(false, tr("操作失败：{0}", e.message ?: e::class.simpleName))
@@ -129,7 +129,7 @@ internal object RemoteCloudDrivePicks {
                 for (file in picks.files) addJsonObject {
                     put("fid", file.fid)
                     put("name", file.fileName)
-                    put("meta", tr("当作第 {0} 集", file.episode))
+                    put("meta", tr("作为第 {0} 集", file.episode))
                 }
             }
             // 正在播的是这个网盘的视频时才能挂字幕
@@ -202,7 +202,7 @@ internal object RemoteCloudDrivePicks {
         } else {
             handle.vm.playTemporarily(media)
         }
-        return result(true, tr("已记下这个文件是第 {0} 集，正在电视上播放", request.episodeSort) + refreshed)
+        return result(true, tr("已将此文件设为第 {0} 集，正在电视上播放", request.episodeSort) + refreshed)
     }
 
     /**
@@ -215,14 +215,14 @@ internal object RemoteCloudDrivePicks {
             ?: return result(false, tr("找不到这个文件夹，请重新搜索"))
         val found = runBlocking { drive.episodesInFolder(request, folder) }
         if (found.isEmpty()) {
-            return result(false, tr("这个文件夹里没认出这部番的剧集（文件名认不出集号）。可以点进去挑一个文件当作这一集"))
+            return result(false, tr("这个文件夹中没有识别出这部作品的剧集（文件名中没有集数）。可以打开文件夹，选择一个文件作为本集播放"))
         }
         runBlocking { drive.pickFolder(handle.vm.subjectId, folder) }
         val episodes = RemoteCloudDriveShares.formatEpisodes(found.map { it.third }.distinct().sorted())
         val current = found.firstOrNull { it.third == request.episodeSort }
             ?: return result(
                 true,
-                tr("已记下：这部番在「{0}」里，认出第 {1} 集，没有第 {2} 集", folder.fileName, episodes, request.episodeSort) +
+                tr("已将「{0}」设为作品文件夹，识别出第 {1} 集，没有第 {2} 集", folder.fileName, episodes, request.episodeSort) +
                         refreshSource(drive, handle),
             )
         val refreshed = refreshSource(drive, handle)
@@ -235,7 +235,7 @@ internal object RemoteCloudDrivePicks {
         }
         return result(
             true,
-            tr("已记下：这部番在「{0}」里，认出第 {1} 集，正在电视上播放第 {2} 集", folder.fileName, episodes, request.episodeSort) + refreshed,
+            tr("已将「{0}」设为作品文件夹，识别出第 {1} 集，正在电视上播放第 {2} 集", folder.fileName, episodes, request.episodeSort) + refreshed,
         )
     }
 
@@ -246,22 +246,22 @@ internal object RemoteCloudDrivePicks {
         val handle = player ?: return result(false, tr("电视当前不在播放页"))
         val file = synchronized(seen) { seen[seenKey(drive, fid)] }?.file?.takeIf { !it.dir && drive.isSubtitleFile(it.fileName) }
             ?: return result(false, tr("找不到这个文件，请重新搜索"))
-        val media = handle.vm.loadedMedia.value ?: return result(false, tr("电视上还没有在播的视频"))
+        val media = handle.vm.loadedMedia.value ?: return result(false, tr("电视上没有正在播放的视频"))
         val key = drive.subtitleKeyOf(media)
-            ?: return result(false, tr("只能给{0}里的视频挂字幕，电视上正在播的不是", RemoteCloudDrive.nameOf(drive)))
+            ?: return result(false, tr("只能为{0}中的视频添加字幕，电视上正在播放的视频不是", RemoteCloudDrive.nameOf(drive)))
         runBlocking { drive.pickSubtitle(key, file) }
         reload(handle, drive.subtitleLabelOf(file.fileName))
-        return result(true, tr("已给正在播的视频挂上「{0}」，电视上的视频正在重新加载", file.fileName))
+        return result(true, tr("已为正在播放的视频添加「{0}」，电视上的视频正在重新加载", file.fileName))
     }
 
     private fun detachSubtitle(drive: CloudDriveService, player: RemotePlayerHandle?, fid: String): JsonObject {
         val handle = player ?: return result(false, tr("电视当前不在播放页"))
-        val media = handle.vm.loadedMedia.value ?: return result(false, tr("电视上还没有在播的视频"))
+        val media = handle.vm.loadedMedia.value ?: return result(false, tr("电视上没有正在播放的视频"))
         val key = drive.subtitleKeyOf(media)
-            ?: return result(false, tr("只能给{0}里的视频挂字幕，电视上正在播的不是", RemoteCloudDrive.nameOf(drive)))
+            ?: return result(false, tr("只能为{0}中的视频添加字幕，电视上正在播放的视频不是", RemoteCloudDrive.nameOf(drive)))
         runBlocking { drive.forgetSubtitle(key, fid) }
         reload(handle, label = null)
-        return result(true, tr("已取下这条字幕，电视上的视频正在重新加载"))
+        return result(true, tr("已移除这条字幕，电视上的视频正在重新加载"))
     }
 
     /**
@@ -307,7 +307,7 @@ internal object RemoteCloudDrivePicks {
         return if (changed || !handle.hasSource(drive.protocol.driveMediaSourceId)) {
             handle.searchAllSources()
             KoinPlatform.getKoin().get<MediaFetchSessionRefresh>().request()
-            tr("。正在重新搜索一次，让「{0}」加入，电视上的视频会重新加载", RemoteCloudDrive.sourceNameOf(drive))
+            tr("。正在重新搜索，以加入「{0}」，电视上的视频会重新加载", RemoteCloudDrive.sourceNameOf(drive))
         } else {
             handle.vm.restartSource(instanceId)
             ""

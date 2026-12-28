@@ -172,7 +172,7 @@ class PerfAnalysisTest {
             )
         }
         val texts = PerfAnalysis.analyze(rec).findings.map { it.text }
-        assertTrue(texts.any { it.startsWith("后台任务很重：DefaultDispatch") }, texts.joinToString())
+        assertTrue(texts.any { it.startsWith("后台任务较重：DefaultDispatch") }, texts.joinToString())
         assertTrue(texts.any { it.startsWith("JIT 编译用了") }, texts.joinToString())
     }
 

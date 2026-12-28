@@ -455,7 +455,7 @@ class CloudDriveAddedShareMediaSource(
 
         val INFO = MediaSourceInfo(
             displayName = DISPLAY_NAME,
-            description = "在 Web 控制台的播放器页给番添加的网盘分享链接, 播放时转存到自己的网盘",
+            description = "添加的网盘分享链接，播放时转存到你的网盘",
         )
     }
 }

@@ -55,7 +55,7 @@ internal object RemoteRewatch {
         return when (outcome) {
             RewatchStartResult.STARTED -> result(true, tr("已开始重温，这一轮的进度只记在电视上"))
             RewatchStartResult.NOT_DONE -> result(false, tr("只有看过的番能重温"))
-            RewatchStartResult.PENDING_SYNC -> result(false, tr("这部还有看过记录没同步到 Bangumi，同步完再开始重温"))
+            RewatchStartResult.PENDING_SYNC -> result(false, tr("这部作品还有看过记录未同步到 Bangumi，同步完成后才能开始重温"))
             null -> result(false, tr("操作超时，请重试"))
         }
     }

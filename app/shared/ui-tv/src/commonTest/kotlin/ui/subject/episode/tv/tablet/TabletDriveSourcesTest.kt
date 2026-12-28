@@ -14,7 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * 「添加网盘分享」「从网盘挑」报认出了哪几集时的写法 ([formatDriveEpisodes]): 连着的整数集并成一段, 别的照写.
+ * 「添加网盘分享」「从网盘选择」报认出了哪几集时的写法 ([formatDriveEpisodes]): 连着的整数集并成一段, 别的照写.
  */
 class TabletDriveSourcesTest {
     private fun eps(vararg values: String) = values.map { EpisodeSort(it) }

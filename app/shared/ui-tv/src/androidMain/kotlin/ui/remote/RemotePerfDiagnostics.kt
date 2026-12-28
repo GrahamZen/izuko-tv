@@ -119,7 +119,7 @@ internal object RemotePerfDiagnostics {
 
     private fun health(): JsonObject {
         val report = TvPerfDiagnostics.runHealthCheck()
-            ?: return result(false, tr("现在不能体检：电视上的 Izuko 还没打开界面，或者正在录制"))
+            ?: return result(false, tr("暂时无法体检：电视上的 Izuko 还没有打开界面，或正在录制"))
         return buildJsonObject {
             put("ok", true)
             put("report", report)
@@ -163,7 +163,7 @@ internal object RemotePerfDiagnostics {
         val intervalMicros = fields["us"]?.toIntOrNull()?.coerceIn(TRACE_MIN_INTERVAL_US, TRACE_MAX_INTERVAL_US) ?: TRACE_DEFAULT_INTERVAL_US
         return when (TvMethodTrace.start(seconds, intervalMicros)) {
             TvMethodTrace.StartResult.STARTED -> result(true, tr("开始方法采样 {0} 秒，请在电视上操作要测的界面", seconds))
-            TvMethodTrace.StartResult.NO_UI -> result(false, tr("电视上的 Izuko 还没打开界面"))
+            TvMethodTrace.StartResult.NO_UI -> result(false, tr("电视上的 Izuko 还没有打开界面"))
             TvMethodTrace.StartResult.BUSY -> result(false, tr("正在采样"))
         }
     }

@@ -112,7 +112,7 @@ internal object RemoteSubscriptions {
                     put("period", tr("每 {0}自动更新", periodText(sub.updatePeriod)))
                     val last = sub.lastUpdated
                     when {
-                        last == null -> put("status", tr("还没有更新过"))
+                        last == null -> put("status", tr("尚未更新"))
                         last.error != null || last.mediaSourceCount == null -> {
                             put("failed", true)
                             put("status", tr("{0} 更新失败：{1}", timeText(last.timeMillis), errorText(last.error)))

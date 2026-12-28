@@ -52,7 +52,7 @@ import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletSourceTextAction
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 遥控模式选源面板操作行里的「添加网盘分享」与「从网盘挑」: 同本机那两颗与那两个弹窗的界面 (TabletShareAddFrame / TabletDrivePickFrame),
+ * 遥控模式选源面板操作行里的「添加网盘分享」与「从网盘选择」: 同本机那两颗与那两个弹窗的界面 (TabletShareAddFrame / TabletDrivePickFrame),
  * 做的是电视那边的 —— 电视的网盘、加到电视上的分享、电视播放页的选源 (同网页版控制台播放器页那两块: `api/player/shares`、`api/player/drive`).
  * 有没有这两颗照电视的网盘 ([content] = `api/player` 的整份状态, 其中 `drives`: 能加分享的、能搜或能列目录的).
  * @param page 手机播放页是哪部番的哪一集 (TvRemotePlayer.pageFields), 跟每个操作一起发: 电视此刻不在这一集就不动
@@ -192,7 +192,7 @@ private fun TvRemoteShareAddDialog(
 }
 
 /**
- * 「从网盘挑」挑的是电视的网盘: 搜索与一层层列目录经电视 (`api/player/drive/search`、`/list`), 指定文件夹 / 文件、挂字幕、忘掉都让电视做
+ * 「从网盘选择」挑的是电视的网盘: 搜索与一层层列目录经电视 (`api/player/drive/search`、`/list`), 指定文件夹 / 文件、挂字幕、忘掉都让电视做
  * (`api/player/drive/folder`、`/play`、`/subtitle`、`/forget`、`/unsubtitle`), 顶上已记下的位置照电视 (`api/player/drive`).
  */
 @Composable

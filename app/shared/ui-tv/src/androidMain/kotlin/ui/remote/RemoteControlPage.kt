@@ -187,7 +187,7 @@ internal fun renderRemoteControlPage(
     <div class="sheet-body" id="share-body"></div>
     </div>
     <div id="drive-sheet" class="sheet" hidden>
-    <div class="sheet-head"><div class="sheet-title" id="drive-title">从网盘挑</div><button type="button" class="sheet-btn" id="drive-close" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
+    <div class="sheet-head"><div class="sheet-title" id="drive-title">从网盘选择</div><button type="button" class="sheet-btn" id="drive-close" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
     <div class="sheet-body" id="drive-body"></div>
     </div>
     <div id="toast"></div>
@@ -1415,12 +1415,12 @@ private val LOGS_SCRIPT = """
   function render(d) {
     if (!d.supported) { box.innerHTML = ''; return; }
     box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('日志') + '</div>' +
-      '<p class="hint">' + T('遇到问题时下载下来发给开发者。app.log 是今天的，app-torrent 开头的是 BT 下载服务的，带日期的是以前的。') + '</p>' +
+      '<p class="hint">' + T('遇到问题时，请下载后发给开发者。app.log 是今天的日志，app-torrent 开头的是 BT 下载服务的日志，带日期的是以前的日志。') + '</p>' +
       (d.items.length ? '<div class="log-list">' + d.items.map(function (x) {
         return '<a class="log-item" href="api/logs/' + encodeURIComponent(x.name) + '" download="' + esc(x.name) + '">' +
           '<span class="log-name">' + esc(x.name) + '</span><span class="log-meta">' + esc(x.size) + ' · ' + esc(x.time) + '</span></a>';
       }).join('') + '</div>' : '<p class="hint">' + T('还没有日志文件') + '</p>') +
-      '<p class="hint">' + T('点了没开始下载的话，换系统浏览器打开本页再试。') + '</p></div>';
+      '<p class="hint">' + T('如果没有开始下载，请在系统浏览器中打开本页再试。') + '</p></div>';
   }
 })();
 """.trimIndent()
@@ -3157,7 +3157,7 @@ private val SCRIPT = """
       var typeLoading = srcType && s.sources.some(function (x) { return window.srcSecOf(x) === srcType && x.state === 'loading'; });
       var why = (fRes || fSub || fAll) ? T('没有符合筛选条件的结果')
         : !srcFilter && srcType ? (typeLoading ? T('正在搜索数据源…') : T('这一类数据源没有匹配的结果'))
-        : !srcFilter ? (s.loading ? T('正在搜索数据源…') : T('没有找到可用的数据源，可以试试修改查询条件'))
+        : !srcFilter ? (s.loading ? T('正在搜索数据源…') : T('没有找到可用的数据源，请尝试修改查询条件'))
         : !one ? T('这个数据源没有匹配的结果')
         : one.state === 'loading' ? T('这个数据源还在搜索…')
         : one.state === 'captcha' ? T('这个数据源需要人机验证，请在电视上处理')
@@ -3215,7 +3215,7 @@ private val SCRIPT = """
         // 自动匹配对不上时, 在自己的网盘里给这部番挑文件夹或文件 (见 DRIVE_SCRIPT)
         picks.map(function (d) {
           return '<button type="button" data-src-drive="' + esc(d.id) + '" data-src-drive-name="' + esc(d.name) + '">' +
-            T('从{0}挑…', esc(d.name)) + '</button>';
+            T('从{0}选择…', esc(d.name)) + '</button>';
         }).join(' ') + '</div>'
       : '';
   }
@@ -3284,7 +3284,7 @@ private val SCRIPT = """
     });
     h += '</div>';
     if (g.more > 0) h += '<p class="hint">' + T('还有 {0} 条未列出，', g.more) +
-      (srcFilter ? T('可以勾选上面的「显示全部」') : T('点上面这个数据源的胶囊后可以选择显示全部')) + '</p>';
+      (srcFilter ? T('可以勾选上面的「显示全部」') : T('点上面这个数据源的标签后，可以选择显示全部')) + '</p>';
     return h;
   }
 
@@ -4340,7 +4340,7 @@ private val CONTROL_SCRIPT = """
       var nb = document.createElement('b');
       nb.id = 'pb-vol-val';
       nb.setAttribute('data-vol', 'edit');
-      nb.setAttribute('title', T('点一下输入，按住左右拖可调'));
+      nb.setAttribute('title', T('点一下输入，按住左右拖动调整'));
       nb.textContent = Math.round(volNow()) + '%';
       input.replaceWith(nb);
     }
@@ -4377,7 +4377,7 @@ private val CONTROL_SCRIPT = """
     }
     return '<div class="pb-vol pb-vol-btns" id="pb-volrow" hidden>' + mute +
       '<button type="button" data-vol="-1" aria-label="' + T('调低音量') + '">' + window.ICONS.minus + '</button>' +
-      '<b id="pb-vol-val" data-vol="edit" title="' + T('点一下输入，按住左右拖可调') + '"></b>' +
+      '<b id="pb-vol-val" data-vol="edit" title="' + T('点一下输入，按住左右拖动调整') + '"></b>' +
       '<button type="button" data-vol="1" aria-label="' + T('调高音量') + '">' + window.ICONS.plus + '</button></div>';
   }
   // 设置里换了样式要立刻重建这张卡 (整块重画才会换掉控件)
@@ -4797,7 +4797,7 @@ private val CONTROL_SCRIPT = """
     if (e.target.id !== 'pb-jump') return;
     e.preventDefault();
     var ms = parseTime(e.target.elements.t.value);
-    if (ms == null) { toast(T('时间格式不对，例如 21:30 或 1:05:10')); return; }
+    if (ms == null) { toast(T('时间格式不正确，例如 21:30 或 1:05:10')); return; }
     if (pb && pb.duration && ms > pb.duration) { toast(T('超过片长了（{0}）', fmt(pb.duration))); return; }
     editing = false;
     e.target.elements.t.blur();
@@ -4920,7 +4920,7 @@ private val SOURCES_SCRIPT = """
       '<div class="chips">' + chips.map(function (x) {
         return '<button type="button" class="chip' + (view.filter === x[0] ? ' on' : '') + '" data-view-filter="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
-      (view.group === 'tier' ? '<p class="hint">' + T('层级越小越优先；T0 的源一搜到结果就直接选，不等其他源') + '</p>' : '');
+      (view.group === 'tier' ? '<p class="hint">' + T('层级越小越优先；T0 的数据源搜到结果后立即选用，不等其他数据源') + '</p>' : '');
   }
   viewBox.addEventListener('click', function (e) {
     var g = e.target.closest('[data-view-group]'), f = e.target.closest('[data-view-filter]');
@@ -5061,7 +5061,7 @@ private val SOURCES_SCRIPT = """
     var box = form.querySelector('.je-form');
     var args = value && value.arguments;
     if (!args || typeof args !== 'object') {
-      box.innerHTML = '<p class="hint">' + T('这份 JSON 里没有 arguments，只能在源码里改') + '</p>';
+      box.innerHTML = '<p class="hint">' + T('这份 JSON 中没有 arguments，只能在源码中修改') + '</p>';
       return;
     }
     box.innerHTML = '<p class="hint">' + T('类型 {0} · 版本 {1}', esc(value.factoryId), esc(value.version)) + '</p>' +
@@ -5628,7 +5628,7 @@ private val SOURCES_SCRIPT = """
       // 订阅来的源删不掉 (跟单行逻辑一致), 先挑出去免得一串失败
       var del = xs.filter(function (x) { return x.subscription == null; });
       var skipped = xs.length - del.length;
-      if (!del.length) { toast(T('选中的都是订阅源，不能删除')); return; }
+      if (!del.length) { toast(T('选中的数据源都来自订阅，不能删除')); return; }
       // 列出具体名字: 只报个数的话, 选错了也看不出来, 而这一步不可撤销
       var show = del.slice(0, 10).map(function (x) { return '・' + x.name; }).join('\n');
       if (del.length > 10) show += '\n' + T('…以及其余 {0} 个', del.length - 10);
@@ -5702,7 +5702,7 @@ private val SOURCES_SCRIPT = """
         btn.innerHTML = label;
         var p = document.getElementById('src-bulk');
         if (!p) return;
-        p.innerHTML = '<p class="hint">' + T('已合成 {0} 个数据源的配置，可以直接用「导入」粘贴回去。', out.length) +
+        p.innerHTML = '<p class="hint">' + T('已合并 {0} 个数据源的配置，可以直接在「导入」中粘贴。', out.length) +
           (skipped ? T('（{0} 个不支持导出，已跳过）', skipped) : '') + '</p>' +
           '<textarea rows="10" readonly spellcheck="false"></textarea>' +
           '<div class="row"><button type="button" class="ghost" data-bulk="hide">' + T('收起') + '</button>' +
@@ -5910,7 +5910,7 @@ private val SUBS_SCRIPT = """
     var h = '<div class="card sub-card"><div class="sub-head"><b>' + T('订阅') + '</b><small>' + T('在线数据源都来自订阅') + '</small>' +
       '<button type="button" class="sub-refresh ic" data-sub="refresh"' + (d.updating ? ' disabled' : '') + '>' +
       window.ICONS.refresh + (d.updating ? (d.total ? T('更新中 {0}/{1}…', d.current, d.total) : T('更新中…')) : T('立即更新')) + '</button></div>';
-    if (!items.length) h += '<p class="hint">' + T('还没有订阅，把订阅地址粘贴到下面添加') + '</p>';
+    if (!items.length) h += '<p class="hint">' + T('还没有订阅，请在下面粘贴订阅地址') + '</p>';
     items.forEach(function (s) {
       h += '<div class="sub-item" data-lp="' + esc(s.id) + '"><span class="sel-mark" aria-hidden="true"></span><div class="sub-url">' + esc(s.url) + '</div>' +
         '<div class="sub-status' + (s.failed ? ' bad' : '') + '">' + esc(s.status) + '</div>' +
@@ -5954,7 +5954,7 @@ private val SUBS_SCRIPT = """
   box.addEventListener('longpress', function (e) {
     window.selStart({
       box: box,
-      ask: function (n) { return T('删除选中的 {0} 个订阅？它们带来的数据源会一起删除。', n); },
+      ask: function (n) { return T('删除选中的 {0} 个订阅？它们包含的数据源也会一起删除。', n); },
       del: function (ids) {
         return post('api/sources/subs/delete', { ids: ids.join(',') }).then(function (r) {
           toast(r.message);
@@ -5969,7 +5969,7 @@ private val SUBS_SCRIPT = """
     if (!b) return;
     if (b.getAttribute('data-sub') === 'refresh') {
       post('api/sources/subs/refresh', {}).then(function (r) { toast(r.message); load(); }).catch(fail);
-    } else if (confirm(T('删除这个订阅？它带来的数据源会一起删除。'))) {
+    } else if (confirm(T('删除这个订阅？它包含的数据源也会一起删除。'))) {
       post('api/sources/subs/delete', { id: b.getAttribute('data-id') }).then(function (r) {
         toast(r.message);
         if (r.ok) { load(); if (window.loadSources) window.loadSources(); }
@@ -6042,7 +6042,7 @@ private val CLOUD_DRIVE_SCRIPT = """
   // 正在浏览的 WebDAV 文件夹 (按网盘): 服务端 api/drive/folders 的回复. 卡片重画后照它把面板画回去
   var browsing = {};
   function disabledNotice(d) {
-    return '<div class="now-status attention"><b>' + T('「{0}」数据源已停用', esc(d.sourceName)) + '</b><span>' + T('启用后播放时才会在网盘里找') + '</span></div>' +
+    return '<div class="now-status attention"><b>' + T('「{0}」数据源已停用', esc(d.sourceName)) + '</b><span>' + T('启用后，播放时才会搜索网盘') + '</span></div>' +
       '<div class="row"><button type="button" class="primary" data-cd="enable">' + T('启用') + '</button></div>';
   }
   // 本地页的卡片收起成一行: 图标 + 名字, 下面一行是媒体文件夹 (WebDAV 是服务器地址), 右边是状态; 展开才是名字地址、登录、媒体文件夹.
@@ -6070,7 +6070,7 @@ private val CLOUD_DRIVE_SCRIPT = """
     var id = esc(d.id);
     var ok = d.loggedIn && !d.expired;
     var h = d.enabled ? '' : disabledNotice(d);
-    if (d.expired) h += '<div class="now-status error"><b>' + T('连不上服务器或账号密码不对') + '</b><span>' + T('确认服务器开着、地址与账号密码没变') + '</span></div>';
+    if (d.expired) h += '<div class="now-status error"><b>' + T('无法连接服务器，或账号密码不正确') + '</b><span>' + T('请确认服务器正在运行，地址与账号密码没有变化') + '</span></div>';
     h += '<div class="cd-kvs">' + kvRow(T('名字'), d.name, 'name') + kvRow(T('地址'), d.server, 'url') +
       (ok ? kvRow(T('用户名'), d.username, '', '<button type="button" class="cd-link" data-cd="logout">' + T('退出登录') + '</button>') : '') + '</div>';
     if (!ok) {
@@ -6079,7 +6079,7 @@ private val CLOUD_DRIVE_SCRIPT = """
         '<label class="f"><span>' + T('密码') + '</span><input type="password" name="password" autocomplete="new-password"></label>' +
         '<div class="row"><button type="submit" class="primary">' + T('登录') + '</button></div></form>';
     }
-    h += libraryHtml(d, ok, T('还没有添加：播放时在整个服务器里按番名找。添加放动画的文件夹，找得更快也更准。'));
+    h += libraryHtml(d, ok, T('尚未添加：播放时按作品名搜索整个服务器。添加存放动画的文件夹，查找更快也更准确。'));
     var status = !d.enabled ? [T('已停用'), 'warn'] : ok ? [T('已连接'), 'ok'] : d.expired ? [T('连不上'), 'err'] : [T('未登录'), 'warn'];
     return foldCard(d, '', esc(d.server), status, h);
   }
@@ -6110,7 +6110,7 @@ private val CLOUD_DRIVE_SCRIPT = """
           : T('电视上没有弹出授权框时，在电脑上运行：{0}', esc(d.grantAdb))) + '</p>' : '');
     }
     h += '<div class="cd-kvs">' + kvRow(T('名字'), d.name, 'name') + '</div>';
-    h += libraryHtml(d, d.accessible, T('还没有添加：播放时在各块盘里按番名找（从盘的根目录往下）。添加放动画的文件夹，找得更快也更准。'));
+    h += libraryHtml(d, d.accessible, T('尚未添加：播放时按作品名搜索各块盘（从根目录开始）。添加存放动画的文件夹，查找更快也更准确。'));
     var status = !d.enabled ? [T('已停用'), 'warn'] : d.accessible ? [T('已授权'), 'ok'] : [T('未授权'), 'warn'];
     return foldCard(d, 'local', libraryLine(d), status, h);
   }
@@ -6168,12 +6168,12 @@ private val CLOUD_DRIVE_SCRIPT = """
   var driveIds = {};
   window.webdavAdd = {
     form: function () {
-      return '<p class="hint">' + T('在 NAS 的系统设置里打开 WebDAV 服务，把地址填在这里。添加后，播放时会在服务器上按番名找视频，直接播放原文件。') + '</p>' +
+      return '<p class="hint">' + T('在 NAS 的系统设置中打开 WebDAV 服务，把地址填在这里。添加后，播放时会在服务器上按作品名查找视频，直接播放原文件。') + '</p>' +
         '<label class="f"><span>' + T('名字') + '</span><input type="text" name="name" autocomplete="off" placeholder="' + T('例如：家里的 NAS') + '"></label>' +
         '<label class="f"><span>' + T('WebDAV 地址') + '</span><input type="text" name="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.10:5005/"></label>' +
         '<label class="f"><span>' + T('用户名') + '</span><input type="text" name="username" autocomplete="off" spellcheck="false"></label>' +
         '<label class="f"><span>' + T('密码') + '</span><input type="password" name="password" autocomplete="new-password"></label>' +
-        '<p class="hint">' + T('添加后会打开这台服务器的文件夹，选上放动画的文件夹（媒体文件夹），找番更快也更准。') + '</p>';
+        '<p class="hint">' + T('添加后会打开这台服务器的文件夹，请选择存放动画的文件夹（媒体文件夹），查找更快也更准确。') + '</p>';
     },
     submit: function (form) {
       var v = { name: form.elements.name.value.trim(), url: form.elements.url.value.trim(), username: form.elements.username.value.trim(), password: form.elements.password.value };
@@ -6235,7 +6235,7 @@ private val CLOUD_DRIVE_SCRIPT = """
     var q = d.qr || null, name = esc(d.name), id = esc(d.id), source = esc(d.sourceName);
     var app = d.appName ? esc(d.appName) : T('{0} App', name);
     var h = '<div class="card set-card" data-drive="' + id + '" data-name="' + name + '"><div class="set-title">' +
-      window.srcIcon(d.sourceId, d.name) + name + '<small>' + (d.shares ? T('你网盘里的和别人分享的都能看') : T('在你自己的{0}里找番', name)) + '</small></div>';
+      window.srcIcon(d.sourceId, d.name) + name + '<small>' + (d.shares ? T('你网盘里的和别人分享的都能看') : T('在你自己的{0}中查找视频', name)) + '</small></div>';
     if (!d.enabled) h += disabledNotice(d);
     if (d.loggedIn) {
       var who = [d.nickname, d.tier].filter(Boolean).join(' · ');
@@ -6249,8 +6249,8 @@ private val CLOUD_DRIVE_SCRIPT = """
     } else {
       // 能播别人分享的网盘 (分享合集、网盘搜索、添加的分享链接都要登录才能转存), 不只是自己存的
       h += '<p class="hint">' + (d.shares
-        ? T('登录后，播放时会按番名在你的{0}里找视频（选源列表里的「{1}」）；别人分享的{0}资源也能播：分享合集、网盘搜索这类数据源找到的，和你添加的分享链接，播放时转存到你的网盘。', name, source)
-        : T('登录后，播放时会按番名在你的{0}里找视频，找到的出现在选源列表的「{1}」里。', name, source)) + '</p>';
+        ? T('登录后，播放时会按作品名在你的{0}中查找视频（选源列表中的「{1}」）；也能播放他人分享的{0}资源：分享合集、网盘搜索等数据源找到的，以及你添加的分享链接，播放时转存到你的网盘。', name, source)
+        : T('登录后，播放时会按作品名在你的{0}中查找视频，结果显示在选源列表的「{1}」中。', name, source)) + '</p>';
     }
     if (!d.loggedIn || d.expired) {
       if (q && q.state === 'waiting') {
@@ -6266,7 +6266,7 @@ private val CLOUD_DRIVE_SCRIPT = """
           '<div class="row">' +
           (canOpen ? '<a class="primary" href="' + esc(href) + '"' + (inApp(d) ? ' target="_blank" rel="noopener"' : '') + '>' + T('在{0}中确认', app) + '</a>' : '') +
           '<button type="button" class="ghost" data-cd="qr-cancel">' + T('取消') + '</button></div>';
-        if (canOpen && !inApp(d)) h += '<p class="hint">' + T('在{0}里确认后回到这里。点了没反应的话，确认这台手机装了{0}。', app) + '</p>';
+        if (canOpen && !inApp(d)) h += '<p class="hint">' + T('在{0}中确认后回到这里。没有反应时，请确认这台手机安装了{0}。', app) + '</p>';
       } else if (q && q.state === 'loading') {
         h += '<div class="now-status"><b>' + T('正在获取二维码…') + '</b></div>';
       } else if (q && q.state === 'confirmed') {
@@ -6374,8 +6374,8 @@ private val CLOUD_DRIVE_SCRIPT = """
     else if (a === 'remove') {
       var serverName = b.getAttribute('data-name') || '';
       if (confirm(b.getAttribute('data-type') === 'local'
-        ? T('删除{0}？选的媒体文件夹一起删掉，盘上的文件不受影响。', serverName)
-        : T('删除{0}？账号密码与选的媒体文件夹一起删掉，服务器上的文件不受影响。', serverName))) {
+        ? T('删除{0}？选择的媒体文件夹会一起删除，盘上的文件不受影响。', serverName)
+        : T('删除{0}？账号密码和选择的媒体文件夹会一起删除，服务器上的文件不受影响。', serverName))) {
         delete browsing[drive];
         act('api/drive/remove', { drive: drive }, true).then(function (r) { if (!r || !r.ok) window.swClose(b.closest('.sw')); });
       } else {
@@ -6863,7 +6863,7 @@ private val DANMAKU_SCRIPT = """
           // 只给 ±1: 更细的调整交给拖动 (0.1 秒一档), 这一行在 iPhone 上本来就挤到换行了
           '<div class="dm-shift"><span>' + T('时间偏移') + '</span>' + shiftBtn(x.service, -1000, '-1') +
           // 数字本身就是输入入口: 点一下就地变成输入框, 想调几秒直接打, 不用连按十几下
-          '<b data-dm="edit" data-sv="' + esc(x.service) + '" title="' + T('点一下输入，按住左右拖可调') + '">' + fmtShift(x.shift) + '</b>' +
+          '<b data-dm="edit" data-sv="' + esc(x.service) + '" title="' + T('点一下输入，按住左右拖动调整') + '">' + fmtShift(x.shift) + '</b>' +
           shiftBtn(x.service, 1000, '+1') +
           // 这串 HTML **只反映电视上的值**: 掺进手上还没发出去的值, 每按一下 HTML 就变一次, 整块被重画,
           // 按钮又在手指底下被换掉了。手上的值走 paintShift 单独刷那个数字。
@@ -6923,7 +6923,7 @@ private val DANMAKU_SCRIPT = """
       if (!r.ok) { hint(esc(r.message)); return; }
       results().innerHTML = r.items.length ? '<p class="hint">' + T('选一个条目') + '</p>' + r.items.map(function (x) {
         return '<button type="button" data-mt="subject" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '">' + esc(x.name) + '</button>';
-      }).join('') : '<p class="hint">' + T('没有搜到，换个名字试试') + '</p>';
+      }).join('') : '<p class="hint">' + T('没有找到，请尝试其他名称') + '</p>';
     }).catch(fail);
   });
   dmMatch.addEventListener('click', function (e) {
@@ -7062,7 +7062,7 @@ private val CACHE_SCRIPT = """
           window.mmss(b.waited), window.mmss(b.waitLimit)) + '</span>' : '') + '</div>' +
         '<button type="button" class="ghost wide cache-cancel">' + T('取消自动缓存') + '</button>';
     } else if (b && b.failures.length) {
-      h += '<div class="now-status error"><b>' + T('{0} 集没能自动缓存', b.failures.length) + '</b><span>' + T('原因写在对应那一集下面，可以点「选资源」自己挑') + '</span></div>';
+      h += '<div class="now-status error"><b>' + T('{0} 集没能自动缓存', b.failures.length) + '</b><span>' + T('原因显示在对应的那一集下面，可以点「选资源」手动选择') + '</span></div>';
     }
     // 已缓存的合集还覆盖着的集 (同电视缓存页: 点一集直接用合集, 不用再挑); 一次全部补上走自动批量 (它先找合集)
     var packIds = d.episodes.filter(function (x) { return x.status === 'none' && x.pack && inScope(x); }).map(function (x) { return x.id; });
@@ -7083,7 +7083,7 @@ private val CACHE_SCRIPT = """
       var st = x.status === 'cached' ? ['ok', T('已缓存') + size] : x.status === 'caching'
         // 进度满了还是 caching = 文件已经下完, 在等做种达标 (或 10 分钟没有上传活动) 才会标成已完成,
         // 见 TorrentMediaCacheEngine.subscribeStats. 这时再显示「缓存中 100%」会让人以为卡住了.
-        ? ['run', (x.progress >= 100 ? T('已下完 · 做种中') : T('缓存中 {0}%', x.progressText || x.progress)) + size]
+        ? ['run', (x.progress >= 100 ? T('已下载完 · 做种中') : T('缓存中 {0}%', x.progressText || x.progress)) + size]
         : x.error ? ['bad', x.error] : x.pack ? ['', T('未缓存 · 已缓存的合集里有这一集')] : ['', T('未缓存')];
       var free = x.status === 'none';
       if (!free) delete picked[x.id];
@@ -7253,7 +7253,7 @@ private val CACHE_SCRIPT = """
       (bad && !ccSrc ? T('，{0} 个数据源没查到', bad) : '') + T('。点一条开始缓存。') + '</p>';
     if (!groups.length) {
       var src = ccSrc ? d.sources.filter(function (x) { return x.id === ccSrc; })[0] : null;
-      var why = (fRes || fSub || fAll) ? T('没有符合筛选条件的资源，试试放宽筛选')
+      var why = (fRes || fSub || fAll) ? T('没有符合筛选条件的资源，请放宽筛选条件')
         : !ccSrc ? (d.loading ? '' : T('没有找到可以缓存的资源'))
         : !src || src.state === 'done' ? T('这个数据源没有匹配的资源')
         : src.state === 'loading' ? T('这个数据源还在搜索…')
@@ -7274,8 +7274,8 @@ private val CACHE_SCRIPT = """
           (it.excluded ? '<span class="why">' + T('已排除：') + esc(it.reason || '') + '</span>' : '') + '</button>';
       });
       h += '</div>';
-      if (g.more > 0) h += '<p class="hint">' + T('还有 {0} 条没列出，', g.more) +
-        (ccSrc ? T('可以勾选上面的「显示全部」') : T('点上面这个数据源的胶囊后可以选择显示全部')) + '</p>';
+      if (g.more > 0) h += '<p class="hint">' + T('还有 {0} 条未列出，', g.more) +
+        (ccSrc ? T('可以勾选上面的「显示全部」') : T('点上面这个数据源的标签后，可以选择显示全部')) + '</p>';
     });
     setHtml(list, h);
   }
@@ -7434,13 +7434,13 @@ private val CACHE_LIST_SCRIPT = """
       if (d.count) s += '<div class="cl-line">' + T('{0} 集缓存，共 {1}', d.count, esc(d.used)) + '</div>';
       var run = [];
       if (d.downloading) run.push(T('{0} 集下载中', d.downloading) + (d.speed ? ' ↓ ' + esc(d.speed) : ''));
-      if (d.pending) run.push(T('没下完的还差') + ' ' + esc(d.pending));
+      if (d.pending) run.push(T('未下载完的还差') + ' ' + esc(d.pending));
       if (run.length) s += '<div class="cl-line">' + run.join(' · ') + '</div>';
-      if (d.btStarting) s += '<div class="cl-line">' + T('正在启动 BT 服务，第一次要十几秒…') + '</div>';
-      else if (d.tvBackground) s += '<div class="cl-warn">' + T('电视上没有打开 Izuko，要打开后才会开始下载') + '</div>';
+      if (d.btStarting) s += '<div class="cl-line">' + T('正在启动 BT 服务，首次启动需要十几秒…') + '</div>';
+      else if (d.tvBackground) s += '<div class="cl-warn">' + T('电视上没有打开 Izuko，打开后才会开始下载') + '</div>';
       // 系统限制了后台运行: 切走 (屏保、别的应用) 约 1 分钟后 BT 缓存就停, 提前说并给出放开的地方 (见 isBackgroundRestricted)
-      if (d.bgRestricted) s += '<div class="cl-warn">' + T('电视系统限制了 Izuko 在后台运行：进屏保或切到别的应用约 1 分钟后，BT 缓存就会停下，回到 Izuko 才继续。可以在电视的应用设置（后台管理、省电或自启动）里允许 Izuko 在后台运行。') + '</div>';
-      if (d.lowSpace) s += '<div class="cl-warn">' + T('剩余空间不够把没下完的都下完') + '</div>';
+      if (d.bgRestricted) s += '<div class="cl-warn">' + T('电视系统限制了 Izuko 在后台运行：进入屏保或切换到其他应用约 1 分钟后，BT 缓存会停止下载，回到 Izuko 才继续。可以在电视的应用设置（后台管理、省电或自启动）中允许 Izuko 在后台运行。') + '</div>';
+      if (d.lowSpace) s += '<div class="cl-warn">' + T('剩余空间不足，无法下载完全部缓存') + '</div>';
       s += '</div>';
       if (!d.groups.length) {
         h = '<div class="empty"><p>' + T('电视上还没有缓存') + '</p><p class="hint">' + T('在「播放器」卡片右上角点「缓存」开始缓存') + '</p></div>';
@@ -7578,7 +7578,7 @@ private val CACHE_LIST_SCRIPT = """
       if (b.getAttribute('data-playing')) msg += '\n\n' + T('这一集正在播放，删除后需要重新选择数据源。');
       // 合集的文件要等同一个种子的集都删了才一起回收 (见 TorrentMediaCacheEngine)
       var share = b.getAttribute('data-share');
-      if (share) msg += '\n\n' + T('这一集来自合集，同一个种子还有 {0} 集缓存着：删掉它不会马上腾出空间，等这些集也都删了才一起回收。', share);
+      if (share) msg += '\n\n' + T('这一集来自合集，同一个种子还有 {0} 集缓存：删除它不会马上释放空间，这些集也都删除后才会一起释放。', share);
       // 不删了: 滑到底时行已经滑出去, 放回来
       if (!confirm(msg)) { window.swClose(b.closest('.sw')); return; }
     }
@@ -7935,7 +7935,7 @@ private val PROFILES_SCRIPT = """
         esc(d.nextName || '') + '"></label><div class="pills pf-kinds">' + kinds.map(function (k) {
           return '<label><input type="radio" name="kind" value="' + k[0] + '"' + (addKind === k[0] ? ' checked' : '') + '><span>' + k[1] + '</span></label>';
         }).join('') + '</div><p class="hint">' + (addKind === 'local'
-          ? T('收藏、看过和评分只记在这台电视上，适合登录不了 Bangumi 的人。')
+          ? T('收藏、看过的剧集和评分保存在这台电视上，不会同步到 Bangumi。')
           : T('收藏、看过和评分同步到这个人的 Bangumi 账号；切过去时先登录，也可以跳过。')) + '</p><p class="hint">' +
         T('每个用户有自己的收藏、播放记录、Bangumi 登录、弹幕屏蔽词和样式、播放习惯和选源偏好；其他设置、数据源和缓存的视频由这台电视上的所有用户共用。') + '</p><div class="row">' +
         '<button type="button" class="ghost" data-pf="add-cancel">' + T('取消') + '</button><button type="submit" class="primary">' + T('添加') + '</button></div></form>';
@@ -7981,8 +7981,8 @@ private val PROFILES_SCRIPT = """
     var started = Date.now();
     function next() {
       if (Date.now() - started < SWITCH_WAIT) { setTimeout(tick, 1000); return; }
-      dlg.querySelector('.link-dlg-box').innerHTML = '<div class="link-dlg-t">' + T('电视还没有切换好') + '</div><p class="dlg-p">' +
-        T('看看电视上的 Izuko 有没有重新打开。打开了就刷新这个页面；没打开的话，在电视上打开 Izuko 再刷新。') + '</p><div class="row">' +
+      dlg.querySelector('.link-dlg-box').innerHTML = '<div class="link-dlg-t">' + T('电视尚未切换完成') + '</div><p class="dlg-p">' +
+        T('请确认电视上的 Izuko 是否已重新打开。已打开就刷新这个页面；没有打开时，请在电视上打开 Izuko 后再刷新。') + '</p><div class="row">' +
         '<button type="button" class="ghost" data-pfd="close">' + T('知道了') + '</button><button type="button" class="primary" data-pfd="reload">' + T('刷新') + '</button></div>';
     }
     function tick() {
@@ -8045,15 +8045,15 @@ private val PROFILES_SCRIPT = """
       var add = d.add || [];
       if (d.total) imp.total = d.total;
       if (!add.length) {
-        impBox('<p class="dlg-p">' + T('没有要导入的：这些收藏在 Bangumi 上都已经有了。') + '</p>' + (imp.pending
+        impBox('<p class="dlg-p">' + T('没有需要导入的内容，这些收藏在 Bangumi 上都已存在。') + '</p>' + (imp.pending
           ? '<div class="row"><button type="button" class="primary" data-pfi="done">' + T('知道了') + '</button></div>' : impCloseRow()));
         return;
       }
       imp.count = add.length;
-      impBox((imp.pending ? '<p class="dlg-p">' + T('这个用户改成 Bangumi 用户之前在这台电视上的收藏，可以合并到刚登录的账号，也可以删除。') + '</p>' : '') +
-        '<p class="dlg-p">' + T('会在当前用户的 Bangumi 账号里新加 {0} 部收藏，带上评分与短评，看过的集标成看过。', add.length) +
-        (d.skipped ? T('Bangumi 上已经收藏的 {0} 部不动。', d.skipped) : '') + '</p>' +
-        '<p class="dlg-p risk">' + T('加上去的每一条都会出现在这个账号的 Bangumi 时间线上。Bangumi 不能取消收藏，要撤回只能去 Bangumi 网页上逐条改。') + '</p>' +
+      impBox((imp.pending ? '<p class="dlg-p">' + T('改为 Bangumi 用户之前，保存在这台电视上的收藏可以合并到刚登录的账号，也可以删除。') + '</p>' : '') +
+        '<p class="dlg-p">' + T('会向当前用户的 Bangumi 账号新增 {0} 部收藏，包括评分与短评，并标记看过的剧集。', add.length) +
+        (d.skipped ? T('Bangumi 上已有的 {0} 部收藏保持不变。', d.skipped) : '') + '</p>' +
+        '<p class="dlg-p risk">' + T('新增的每一条都会出现在这个账号的 Bangumi 时间线上。Bangumi 不能取消收藏，要撤回只能在 Bangumi 网页上逐条修改。') + '</p>' +
         '<ol class="pf-imp-list">' + add.map(function (x) {
           var bits = [TYPE_LABELS[x.type] || x.type];
           if (x.score > 0) bits.push(T('{0} 分', x.score));
@@ -8079,20 +8079,20 @@ private val PROFILES_SCRIPT = """
       if (s.running) {
         impBox('<p class="dlg-p">' + (imp.pending ? T('正在合并 {0}/{1}…', s.done, s.total || imp.count || 0)
           : T('正在导入 {0}/{1}…', s.done, s.total || imp.count || 0)) + '</p>' +
-          (s.waiting ? '<p class="dlg-p">' + T('Bangumi 每 5 分钟只允许改 15 次收藏，稍等一会儿会自动接着导。') + '</p>' : ''));
+          (s.waiting ? '<p class="dlg-p">' + T('Bangumi 每 5 分钟只允许修改 15 次收藏，稍后会自动继续导入。') + '</p>' : ''));
         impTimer = setTimeout(pollImport, 1000);
         return;
       }
-      if (s.error) { impBox('<p class="dlg-p">' + T('导入没有完成：{0}', esc(s.error)) + '</p>' + impCloseRow()); return; }
+      if (s.error) { impBox('<p class="dlg-p">' + T('导入未完成：{0}', esc(s.error)) + '</p>' + impCloseRow()); return; }
       var r = s.result || {}, fails = r.failures || [];
       // 合并的: 收藏没加上的还留在电视上, 下次再问; 用户卡片下面的按钮跟着更新
       var kept = fails.filter(function (f) { return !f.added; }).length;
       if (imp.pending) load();
       impBox('<p class="dlg-p">' + (imp.pending ? T('合并完成：新加 {0} 部收藏，标了 {1} 集看过。', r.added || 0, r.episodes || 0)
           : T('导入完成：新加 {0} 部收藏，标了 {1} 集看过。', r.added || 0, r.episodes || 0)) +
-        (r.skipped ? T('跳过已经有的 {0} 部。', r.skipped) : '') + (imp.pending && kept ? T('没合并上的 {0} 部还留着，下次再问。', kept) : '') + '</p>' +
-        (fails.length ? '<p class="dlg-p risk">' + T('{0} 部没有导好：', fails.length) + '</p><ol class="pf-imp-list">' + fails.map(function (f) {
-          return '<li>' + esc(f.name) + ' <small>' + esc((f.added ? T('收藏加上了，看过的集没标上') + T('：') : '') + (f.message || '')) + '</small></li>';
+        (r.skipped ? T('跳过已有的 {0} 部。', r.skipped) : '') + (imp.pending && kept ? T('未能合并的 {0} 部已保留，下次会再次询问。', kept) : '') + '</p>' +
+        (fails.length ? '<p class="dlg-p risk">' + T('{0} 部导入失败：', fails.length) + '</p><ol class="pf-imp-list">' + fails.map(function (f) {
+          return '<li>' + esc(f.name) + ' <small>' + esc((f.added ? T('已添加收藏，但未能标记看过的剧集') + T('：') : '') + (f.message || '')) + '</small></li>';
         }).join('') + '</ol>' : '') + impCloseRow());
     }).catch(function () {
       // 电视一时没答 (正忙着写): 过一会儿再问
@@ -8101,7 +8101,7 @@ private val PROFILES_SCRIPT = """
   }
   // 不要留下的本地收藏了 (删了找不回来, 先问一句); b 为 null = 账号里都有了, 不用问
   function discardPending(b) {
-    if (b && !confirm(T('删除这 {0} 部本地收藏？删除后找不回来。', imp && imp.total || 0))) return;
+    if (b && !confirm(T('删除这 {0} 部本地收藏？此操作无法撤销。', imp && imp.total || 0))) return;
     if (b) b.disabled = true;
     post('api/profiles/pending/discard', {}).then(function (r) {
       if (b || !r.ok) toast(r.message);
@@ -8177,7 +8177,7 @@ private val PROFILES_SCRIPT = """
     try { a = JSON.parse(text); } catch (e) { a = null; }
     if (!a || a.format !== 'izuko-tv-profile') { toast(T('这不是 Izuko 导出的用户文件')); return; }
     // 认到 ProfileArchive.VERSION 为止
-    if ((a.version || 0) > 2) { toast(T('这个文件是新版本的 Izuko 导出的，先把电视上的 Izuko 升级到新版再导入')); return; }
+    if ((a.version || 0) > 2) { toast(T('这个文件由新版本的 Izuko 导出，请先更新电视上的 Izuko 再导入')); return; }
     var items = (a.collections || []).filter(function (x) { return x && x.subjectId > 0 && x.type; });
     rst = { id: u.id, name: u.name, playback: (a.playback || []).filter(function (x) { return x && x.episodeId > 0; }) };
     var s = rst, ids = items.map(function (x) { return x.subjectId; }), collected = {}, at = 0;
@@ -8208,14 +8208,14 @@ private val PROFILES_SCRIPT = """
     rst.add = add;
     rst.skippedBefore = skipped;
     if (!add.length && !pb) {
-      rstBox('<p class="dlg-p">' + T('没有要导入的：文件里的收藏这个用户都已经有了。') + '</p>' + rstCloseRow());
+      rstBox('<p class="dlg-p">' + T('没有需要导入的内容，这个用户已有文件中的全部收藏。') + '</p>' + rstCloseRow());
       return;
     }
     var first = add.length
-      ? T('会新加 {0} 部收藏，带上评分、短评和看过的集。', add.length) + (skipped ? T('已经收藏的 {0} 部不动。', skipped) : '')
-      : skipped ? T('文件里的 {0} 部收藏这个用户都已经有了，不动。', skipped) : '';
+      ? T('会新加 {0} 部收藏，带上评分、短评和看过的集。', add.length) + (skipped ? T('已有的 {0} 部收藏保持不变。', skipped) : '')
+      : skipped ? T('这个用户已有文件中的全部 {0} 部收藏，保持不变。', skipped) : '';
     rstBox((first ? '<p class="dlg-p">' + first + '</p>' : '') +
-      (pb ? '<p class="dlg-p">' + T('播放进度 {0} 条，电视上更新的不会被盖掉。', pb) + '</p>' : '') +
+      (pb ? '<p class="dlg-p">' + T('播放进度 {0} 条，电视上较新的进度会保留。', pb) + '</p>' : '') +
       (add.length ? '<p class="hint">' + T('条目信息要从 Bangumi 取，收藏多的话要等一会儿；导的时候别关这个页面。') + '</p>' +
         '<ol class="pf-imp-list">' + add.map(function (x) {
           return '<li>' + esc(x.name || ('#' + x.subjectId)) + ' <small>' + esc(TYPE_LABELS[x.type] || x.type) + '</small></li>';
@@ -8242,10 +8242,10 @@ private val PROFILES_SCRIPT = """
       if (rst !== s) return;
       var h = (why ? '<p class="dlg-p">' + esc(why) + '</p>' : '') + '<p class="dlg-p">' + (why ? T('已导入：') : T('导入完成：')) +
         T('新加 {0} 部收藏，标了 {1} 集看过，导入 {2} 条播放进度。', s.added, s.episodes, s.restored) +
-        (s.skipped ? T('跳过已经有的 {0} 部。', s.skipped) : '') + '</p>';
+        (s.skipped ? T('跳过已有的 {0} 部。', s.skipped) : '') + '</p>';
       if (why) h += '<p class="hint">' + T('再导一次会接着导剩下的，导过的会跳过。') + '</p>';
       if (s.fails.length) {
-        h += '<p class="dlg-p risk">' + T('{0} 部没有导好：', s.fails.length) + '</p><ol class="pf-imp-list">' + s.fails.map(function (f) {
+        h += '<p class="dlg-p risk">' + T('{0} 部导入失败：', s.fails.length) + '</p><ol class="pf-imp-list">' + s.fails.map(function (f) {
           return '<li>' + esc(f.name) + ' <small>' + esc(f.message || '') + '</small></li>';
         }).join('') + '</ol>';
       }
@@ -8371,12 +8371,12 @@ private val ACCOUNT_SCRIPT = """
       '<label class="f"><span>' + T('令牌') + '</span><input type="text" name="token" autocomplete="off" spellcheck="false"></label>' +
       '<label class="f"><span>' + T('有效期') + '</span><select name="days">' + TOKEN_DAYS.map(function (n) {
         return '<option value="' + n + '"' + (n === 365 ? ' selected' : '') + '>' + T('{0} 天', n) + '</option>';
-      }).join('') + '</select><em>' + T('和生成令牌时选的一样。到期后电视会退出登录，再生成一个新的就行。') + '</em></label>' +
+      }).join('') + '</select><em>' + T('与生成令牌时选择的有效期相同。到期后电视会退出登录，届时重新生成一个令牌即可。') + '</em></label>' +
       '<div class="row"><button type="submit" class="primary">' + T('登录') + '</button></div></form>';
   }
   function webForm() {
     return '<form class="acct-token" id="acct-web">' +
-      '<p class="hint">' + T('电视替你登录 Bangumi：邮箱和密码只经过这台手机和电视，由电视直接发给 Bangumi，不会存下来。') + '</p>' +
+      '<p class="hint">' + T('由电视登录 Bangumi：邮箱和密码只经过这台手机和电视，由电视直接发送给 Bangumi，不会保存。') + '</p>' +
       '<label class="f"><span>' + T('邮箱') + '</span><input type="email" name="email" autocomplete="username" spellcheck="false" autocapitalize="off"></label>' +
       '<label class="f"><span>' + T('密码') + '</span><input type="password" name="password" autocomplete="current-password"></label>' +
       '<label class="f"><span>' + T('验证码') + '</span><span class="acct-cap"><input type="text" name="captcha" autocomplete="off" spellcheck="false" autocapitalize="off">' +
@@ -8408,7 +8408,7 @@ private val ACCOUNT_SCRIPT = """
     if (d.local) {
       // 本地档: 没有 Bangumi 账号 (要登录先在电视上改成 Bangumi 用户, 见 RemoteAccount)
       var lh = '<div class="card set-card"><div class="set-title">' + T('账号') + '</div><p class="hint">' +
-        T('这是本地用户：收藏、看过和评分只记在这台电视上。想同步到 Bangumi，可以在电视的「设置 → 账号」里改成 Bangumi 用户，或者在上面的「用户」里新建一个登录 Bangumi 的用户。') +
+        T('这是本地用户：收藏、看过的剧集和评分保存在这台电视上。想同步到 Bangumi，可以在电视的「设置 → 账号」中改成 Bangumi 用户，或在上面的「用户」中新建一个登录 Bangumi 的用户。') +
         '</p></div>';
       if (lh !== last) { box.innerHTML = lh; last = lh; }
       waiting = false;
@@ -8432,7 +8432,7 @@ private val ACCOUNT_SCRIPT = """
           '<button type="button" class="ghost acct-danger ic" data-acct="logout">' + window.ICONS.logout + T('退出登录') + '</button></div>';
       }
     } else if (d.offline) {
-      h += '<p class="hint">' + T('电视现在连不上 Bangumi，确认不了登录状态，稍后再看。') + '</p>';
+      h += '<p class="hint">' + T('电视无法连接 Bangumi，暂时无法确认登录状态，请稍后查看。') + '</p>';
     } else {
       h += '<p class="hint">' + T('电视还没登录。登录后收藏、看过的进度和评分都会同步到你的 Bangumi 账号。') + '</p>';
     }
@@ -8441,7 +8441,7 @@ private val ACCOUNT_SCRIPT = """
       if (l.expiresIn != null) loginDeadline = Date.now() + l.expiresIn;
       h += '<div class="acct-wait"><div class="now-status busy"><b>' + T('等待授权') + '</b>' +
         (l.expiresIn != null ? '<span class="acct-left"></span>' : '') + '<span class="now-sub">' +
-        (l.url ? T('授权完会自动回到电视，电视就登录好了') : T('电视上已经打开 Bangumi 授权页，用遥控器完成登录')) + '</span></div>' +
+        (l.url ? T('授权后会自动回到电视，并完成登录') : T('电视上已经打开 Bangumi 授权页，用遥控器完成登录')) + '</span></div>' +
         (l.url ? '<p class="hint">' + T('授权页没打开？') + '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + T('点这里打开') + '</a></p>' : '') +
         '<div class="row"><button type="button" class="ghost" data-acct="cancel">' + T('取消登录') + '</button></div></div>';
     } else if (!d.loggedIn && !d.offline) {
@@ -8452,7 +8452,7 @@ private val ACCOUNT_SCRIPT = """
         // 经第三方镜像: 授权页与换 token 在镜像上走不通, 只剩个人令牌; 而令牌要经镜像校验, 得先许凭证经过镜像
         // (不开的话校验请求被留在官方, 连不上, 只会等到超时)
         h += '<div class="now-status attention"><b>' + T('现在经镜像连接 Bangumi') + '</b><span>' +
-          T('经镜像时授权登录走不通，只能用个人令牌登录。') + '</span></div>';
+          T('通过镜像连接时无法授权登录，只能使用个人令牌登录。') + '</span></div>';
         h += d.mirrorCred && tok ? tokenForm(d)
           : '<div class="row"><button type="button" class="primary" data-acct="token-guide">' + T('用个人令牌登录') + '</button></div>';
       } else if (path === 'web') {
@@ -8468,7 +8468,7 @@ private val ACCOUNT_SCRIPT = """
           ? '<button type="button" class="primary" data-login="1">' + T('用手机登录 Bangumi') + '</button>'
           : '<button type="button" class="primary" data-acct="web">' + T('输入账号密码登录') + '</button>') +
           '<button type="button" class="ghost" data-login="tv">' + T('改在电视上登录') + '</button></div><p class="hint">' +
-          (d.phoneRelay ? T('在手机上授权，完成后会自动回到电视；电视上打字麻烦，所以默认走这条。')
+          (d.phoneRelay ? T('在手机上完成授权，电视会自动登录，不用在电视上输入文字。')
             : T('电视替你登录 Bangumi，并生成一个一年有效的令牌；到期后再登录一次就行。')) + '</p>';
       }
       // 用配对过的手机或平板登录 (见 TvSyncLogin); 经镜像时多半帮不上, 不写
@@ -8503,12 +8503,12 @@ private val ACCOUNT_SCRIPT = """
     var link = '<a href="' + esc(page) + '" target="_blank" rel="noopener">' + esc(page.replace(/^https?:\/\//, '')) + '</a>';
     var steps = [];
     if (needCred) {
-      steps.push(T('打开「登录与收藏同步也经过镜像」，不然令牌校验发不出去。') +
+      steps.push(T('打开「登录与收藏同步也经过镜像」，才能校验令牌。') +
         '<span class="risk">' + T('打开后，令牌、收藏和观看进度都会经过第三方镜像，对方能看到并使用你的账号。点下面的「我了解风险，打开并继续」会直接打开这个选项，即表示你接受这个风险。') + '</span>');
     }
     steps.push(T('生成个人令牌：让手机临时开代理，或者换一个能打开 bgm.tv 的网络，打开 {0}，登录你的 Bangumi 账号，新建一个令牌，有效期建议选最长的。镜像网站上的登录页过不了人机验证，这一步只能在官网做。', link));
     steps.push(T('复制生成的令牌，回到这里粘到「令牌」框，「有效期」选和刚才一样的天数，点「登录」。'));
-    steps.push(T('令牌到期后电视会退出登录，到时再生成一个新的粘进来就行。'));
+    steps.push(T('令牌到期后电视会退出登录，届时重新生成一个令牌并粘贴到这里。'));
     var old = document.getElementById('login-dlg');
     if (old) old.remove();
     var dlg = document.createElement('div');
@@ -8568,10 +8568,10 @@ private val ACCOUNT_SCRIPT = """
     if (b) {
       if (b.disabled) return;
       // 经镜像时授权登录走不通 (评论与评分区的登录按钮也走这里): 指到账号卡片的个人令牌
-      if (lastData && lastData.viaMirror) { toast(T('现在经镜像连接 Bangumi，授权登录走不通。请在「设置 → 账号」里用个人令牌登录')); return; }
-      if (lastData && lastData.loginPath === 'web') { toast(T('现在经加密直连连接 Bangumi，手机打不开授权页。请在「设置 → 账号」里输入账号密码登录')); return; }
+      if (lastData && lastData.viaMirror) { toast(T('当前通过镜像连接 Bangumi，无法授权登录。请在「设置 → 账号」中用个人令牌登录')); return; }
+      if (lastData && lastData.loginPath === 'web') { toast(T('当前通过加密直连连接 Bangumi，手机可能无法打开授权页。请在「设置 → 账号」中输入账号密码登录')); return; }
       // 手机授权跳不回来 (评论与评分区的登录按钮也走这里): 指到账号卡片的账号密码登录
-      if (b.getAttribute('data-login') !== 'tv' && lastData && !lastData.phoneRelay) { toast(T('这里用不了手机扫码授权，请在「设置 → 账号」里输入账号密码登录')); return; }
+      if (b.getAttribute('data-login') !== 'tv' && lastData && !lastData.phoneRelay) { toast(T('这里不支持手机扫码授权，请在「设置 → 账号」中输入账号密码登录')); return; }
       startLogin(b);
       return;
     }
@@ -8933,40 +8933,40 @@ private val HELP_SCRIPT = """
   }
   var SEARCH = sec(T('搜索'), [
     T('输入关键词，按需要选排序、最低评分和标签，点「在电视上搜索」，电视会跳到搜索结果。'),
-    T('点搜索框会列出最近搜过的词：点一条直接搜，点 × 删掉这条记录。')
+    T('点搜索框会列出最近的搜索记录：点一条直接搜索，点 × 删除这条记录。')
   ]) + sec(T('结果'), [
     T('列的是电视搜索页已经加载的结果，翻到底会自动加载更多。'),
-    T('点右边的封面（没有封面的点 ▶）：电视直接开始播放；点标题或其他地方：电视打开详情页。'),
-    T('右滑一行：缓存这部番；左滑：设置收藏状态。滑过一半松手直接执行。'),
+    T('点右边的封面（没有封面时点 ▶）：电视直接开始播放；点标题或其他地方：电视打开详情页。'),
+    T('右滑一行：缓存这部作品；左滑：设置收藏状态。滑过一半后松手直接执行。'),
     T('电视离开了搜索页时，底部可以让它回到原来的搜索结果。')
   ]);
   var PLAYER = sec(T('播放卡'), [
     T('点剧名：电视打开详情页（叠在播放器上，按返回回来）。'),
     T('「第几集」那一行可以点开选集，打 ✓ 的是看过的。'),
-    T('点数据源胶囊：跳到下面正在播的那一条；右上角「缓存」：打开这部番的缓存面板。'),
+    T('点数据源标签：定位到下面正在播放的资源；右上角「缓存」：打开这部作品的缓存面板。'),
     T('播放 / 暂停、后退 / 前进 10 秒；拖进度条跳转，点时间可以直接输入要跳到哪。'),
     T('点「接入锁屏 / 控制中心」后，可用手机的系统播放控件操作电视；网页只播放无声占位音轨，不会把电视声音传到手机。')
   ]) + sec(T('数据源'), [
-    T('点一条就换成它播放；上面的胶囊可以只看某个源，下拉框按分辨率、字幕、字幕组筛。'),
-    T('右滑一条：用它缓存这一集，这一集已在下载或已缓存时只提示；左滑：在手机上打开它的播放链接。滑过一半松手直接执行。'),
+    T('点一条资源就换成它播放；上面的标签可以只看某个数据源，下拉框按分辨率、字幕、字幕组筛选。'),
+    T('右滑一条：用它缓存这一集，这一集已在下载或已缓存时只提示；左滑：在手机上打开它的播放链接。滑过一半后松手直接执行。'),
     T('弹幕、音轨与字幕、播放信息、评论与评分在下面可以展开的卡片里。'),
-    T('电视退出了播放器（播放还在后台留着）时也能换源，播放控制要回到播放器才能用。')
+    T('电视退出播放页后，如果播放仍保留在后台，也能更换资源；回到播放页才能控制播放。')
   ]);
   var CACHE = sec(T('缓存'), [
-    T('列出电视上的全部缓存，按番分组，下载中的会自动刷新；顶上是电视的剩余空间。'),
+    T('列出电视上的全部缓存，按作品分组，下载进度自动刷新；顶部显示电视的剩余空间。'),
     T('点击番名：在电视上打开详情页。点击右侧封面或 ▶：按观看进度继续播放（同详情页的播放按钮）。'),
     T('点击某一集：在电视上播放这一集。'),
-    T('选资源时可以展开「搜索名与集数」：改过的搜索名会记住，这部番以后缓存和播放都用它；集数只影响这一集，BT 合集编号和 Bangumi 不同时改这里才能下对文件。'),
+    T('选资源时可以展开「搜索名与集数」：改过的搜索名会记住，之后缓存和播放这部作品都会使用；集数只影响这一集，BT 合集的编号与 Bangumi 不同时，在这里修改才能下载正确的文件。'),
     T('「全选」默认只选择正片，特别篇需要手动选择。可在「设置 → 这台手机」中改为同时选择特别篇。'),
     T('左滑可删除该集缓存，删除前会再次确认。点击行尾按钮可暂停或继续。长按可进入多选，跨番批量删除。'),
-    T('番名那一行右滑：缓存更多剧集；左滑：删除这部番的全部缓存（先确认）。滑过一半松手直接执行。'),
+    T('作品名那一行右滑：缓存更多剧集；左滑：删除这部作品的全部缓存（会先确认）。滑过一半后松手直接执行。'),
     T('最下面「挑番缓存」：从在看 / 想看里挑番缓存，在看里有新集的排在前面，并标出几集还没缓存；「新番时间表」按星期列出这一周每天更新的番，自己在看 / 想看的用主题色标出。')
   ]);
   var GENERAL = sec(T('用户'), [
     T('每个用户有自己的收藏、播放记录、Bangumi 登录、弹幕屏蔽词和样式、播放习惯和选源偏好；其他设置、数据源和缓存的视频由这台电视上的所有用户共用。'),
     T('「添加用户」只新建，不会切过去；要用时点那个人右边的「切换」，电视上的 Izuko 会重新打开，这个页面随后自动刷新。'),
-    T('点头像或名字：改名或删除。第一个用户和正在用的用户不能删除。'),
-    T('添加时选「不登录」就是本地用户：收藏、看过和评分只记在这台电视上，不能登录 Bangumi。'),
+    T('点头像或名字：改名或删除。第一个用户和正在使用的用户不能删除。'),
+    T('添加时选择「不登录」就是本地用户：收藏、看过的剧集和评分保存在这台电视上，不会同步到 Bangumi。'),
     T('本地用户可以「导出收藏和播放进度」存成文件，换电视或重装后，在新的本地用户里「从文件导入」；已经收藏的不动。'),
     T('想把本地用户的收藏搬进 Bangumi：先切到登录了 Bangumi 的用户，再点那个本地用户，选「把收藏导入当前用户的 Bangumi 账号」。')
   ]) + sec(T('账号'), [
@@ -8979,7 +8979,7 @@ private val HELP_SCRIPT = """
     T('「检查更新」后可以直接下载并安装新版本；也可以「上传安装包」，用手机上下好的安装包更新或装测试版，卡片上会显示传的是哪个包。'),
     T('安卓 11 及以下的电视安装时会弹出确认框，请用遥控器选择「安装」或「更新」；安装失败时，这里会显示原因。')
   ]) + sec(T('其他'), [
-    T('设置分成几组，点一组进去修改；点左上角的返回或用手机的返回键回到上一级。最上面的搜索框可以直接找某一项设置。'),
+    T('设置分成几组，点一组进入修改；点左上角的返回或用手机的返回键回到上一级。在顶部的搜索框中可以直接查找设置。'),
     T('「这台手机」里的设置只影响这台手机；代理、弹幕屏蔽词改完立即生效；「维护」里可以下载电视的日志。')
   ]);
   var SOURCES = sec(T('数据源'), [
@@ -9066,7 +9066,7 @@ private val PICK_SCRIPT = """
     }
     var list = p.querySelector(':scope > .list');
     if (!list) {
-      p.innerHTML = '<p class="hint pick-stale" hidden>' + T('电视没连上服务器，下面是它上次同步的列表') + '</p><div class="list"></div>';
+      p.innerHTML = '<p class="hint pick-stale" hidden>' + T('电视无法连接服务器，下面是上次同步的列表') + '</p><div class="list"></div>';
       list = p.querySelector(':scope > .list');
     }
     p.querySelector('.pick-stale').hidden = !d.stale;
@@ -9133,7 +9133,7 @@ private val PICK_SCRIPT = """
       if (t === 'SCHEDULE') retrySchedule();
     }).catch(function () {
       loading[t] = false;
-      if (!data[t]) data[t] = { ok: false, message: T('读取失败，关掉再打开试试') };
+      if (!data[t]) data[t] = { ok: false, message: T('读取失败，请重新打开') };
       if (!sheet.hidden) paint(t);
       if (t === 'SCHEDULE') retrySchedule();
     });
@@ -9229,7 +9229,7 @@ private val HISTORY_SCRIPT = """
       if (!sheet.hidden) paintList();
     }).catch(function () {
       loading = false;
-      if (!sheet.hidden && !items) hb.innerHTML = '<p class="hint">' + T('读取播放记录失败，关掉再打开试试') + '</p>';
+      if (!sheet.hidden && !items) hb.innerHTML = '<p class="hint">' + T('读取播放记录失败，请重新打开') + '</p>';
     });
   }
   function paintEntry(list) {
@@ -9241,7 +9241,7 @@ private val HISTORY_SCRIPT = """
   function paintList() {
     if (!items) { hb.innerHTML = '<p class="hint">' + T('正在读取…') + '</p>'; return; }
     if (!items.length) {
-      hb.innerHTML = '<div class="empty"><p>' + T('还没有播放记录') + '</p><p class="hint">' + T('在电视上看过的番会按最近看的顺序列在这里') + '</p></div>';
+      hb.innerHTML = '<div class="empty"><p>' + T('还没有播放记录') + '</p><p class="hint">' + T('在电视上看过的作品会按最近观看的顺序显示在这里') + '</p></div>';
       return;
     }
     // 怎么用 (点封面接着看 / 滑动 / 长按多选) 在右上角「?」里, 第一行会自动滑开一次提示 (swPeek)
@@ -9295,7 +9295,7 @@ private val HISTORY_SCRIPT = """
   hb.addEventListener('longpress', function (e) {
     window.selStart({
       box: hb,
-      ask: function (n) { return T('删除选中的 {0} 部番的播放记录？电视上的播放历史也会一起删掉。', n); },
+      ask: function (n) { return T('删除选中的 {0} 部作品的播放记录？电视上的播放历史也会一起删除。', n); },
       del: deleteSubjects
     }, e.target.getAttribute('data-lp'));
   });
@@ -9355,7 +9355,7 @@ private val SHARES_SCRIPT = """
     if (old) typed = old.value;
     var h = '<form id="share-form"><label class="f"><span>' + T('分享链接') + '</span>' +
       '<textarea name="text" rows="4" spellcheck="false" autocomplete="off" placeholder="' + T('粘贴分享链接，可以连「提取码：xxxx」一起') + '"></textarea>' +
-      '<em>' + T('在别处搜到网盘分享后，把链接粘贴到这里。电视会打开分享、认出这部番的剧集并记到这部番名下，之后每一集的选源列表里都有「我添加的分享」。播放时转存到你的网盘，不改变画质。') +
+      '<em>' + T('把其他地方找到的网盘分享链接粘贴到这里。电视会打开分享、识别这部作品的剧集并记住，之后每一集的选源列表中都有「我添加的分享」。播放时转存到你的网盘，不改变画质。') +
       (drives.length ? T('支持的网盘：{0}', names(drives)) : '') + '</em></label>' +
       '<div class="row"><button type="submit" class="primary"' + (busy ? ' disabled' : '') + '>' + (busy ? T('正在打开分享…') : T('添加')) + '</button></div></form>';
     // 分享可以先加, 播放时要转存到自己的网盘, 所以没登录的网盘提一句
@@ -9370,12 +9370,12 @@ private val SHARES_SCRIPT = """
         h += '<div class="list">' + r.current.map(function (f) { return fileRow(r, f, T('播放这一集')); }).join('') + '</div>';
       }
       if (r.files && r.files.length) {
-        h += '<div class="list">' + r.files.map(function (f) { return fileRow(r, f, T('当作这一集播放')); }).join('') + '</div>';
-        if (r.moreFiles) h += '<p class="hint">' + T('还有 {0} 个视频没列出', r.moreFiles) + '</p>';
+        h += '<div class="list">' + r.files.map(function (f) { return fileRow(r, f, T('作为本集播放')); }).join('') + '</div>';
+        if (r.moreFiles) h += '<p class="hint">' + T('还有 {0} 个视频未列出', r.moreFiles) + '</p>';
       }
       h += '</div>';
     });
-    h += '<div class="card set-card"><div class="set-title">' + T('这部番已添加的分享') + '</div>';
+    h += '<div class="card set-card"><div class="set-title">' + T('这部作品已添加的分享') + '</div>';
     if (!shares.length) h += '<p class="hint">' + T('还没有添加') + '</p>';
     shares.forEach(function (s) {
       h += '<div class="sub-item"><div class="sub-url">' + esc(s.title) + '</div>' +
@@ -9425,7 +9425,7 @@ private val SHARES_SCRIPT = """
   body.addEventListener('click', function (e) {
     var del = e.target.closest('[data-sp-del]');
     if (del) {
-      if (!confirm(T('删除这个分享？这部番的选源列表里就不再有它'))) return;
+      if (!confirm(T('删除这个分享？这部作品的选源列表中不再显示它'))) return;
       del.disabled = true;
       post('api/player/shares/delete', { drive: del.getAttribute('data-sp-drive'), id: del.getAttribute('data-sp-del') }).then(function (r) {
         if (r.message) toast(r.message);
@@ -9449,7 +9449,7 @@ private val SHARES_SCRIPT = """
 
 /**
  * 播放器标签「从某某挑…」的面板 (见 RemoteCloudDrivePicks), 每个已配置的网盘一个按钮, 打开时记下是哪个网盘 (st.drive), 请求都带上它:
- * 自动匹配对不上时, 在自己的网盘里搜或一层层点进去, 点视频当作当前这一集播放, 或在放这部番的文件夹里按「就是这个文件夹」,
+ * 自动匹配对不上时, 在自己的网盘里搜或一层层点进去, 点视频当作当前这一集播放, 或在放这部番的文件夹里按「设为作品文件夹」,
  * 之后每一集这个网盘的数据源都从那里找. 网盘不支持搜索 (canSearch) 时只能一层层点进去, 打开时直接列根目录.
  * 上面列着这部番记下的网盘位置, 可以删. 只在打开面板与操作之后拉数据, 不轮询.
  */
@@ -9477,14 +9477,14 @@ private val DRIVE_SCRIPT = """
     }
     if (it.sub) {
       return '<button type="button" class="item" data-dv-sub="' + esc(it.fid) + '">' +
-        '<span class="t">' + esc(it.name) + '</span><span class="m">' + esc([T('字幕'), it.meta, T('挂到正在播的视频上')].filter(Boolean).join(' · ')) + '</span></button>';
+        '<span class="t">' + esc(it.name) + '</span><span class="m">' + esc([T('字幕'), it.meta, T('用于正在播放的视频')].filter(Boolean).join(' · ')) + '</span></button>';
     }
     return '<button type="button" class="item" data-dv-play="' + esc(it.fid) + '">' +
-      '<span class="t">' + esc(it.name) + '</span><span class="m">' + esc([it.meta, T('当作这一集播放')].filter(Boolean).join(' · ')) + '</span></button>';
+      '<span class="t">' + esc(it.name) + '</span><span class="m">' + esc([it.meta, T('作为本集播放')].filter(Boolean).join(' · ')) + '</span></button>';
   }
   function pickRow(p, meta) {
     return '<div class="sub-item"><div class="sub-url">' + esc(p.name) + '</div><div class="sub-meta"><span>' + esc(meta) + '</span>' +
-      '<button type="button" class="sub-del icb" data-dv-forget="' + esc(p.fid) + '" aria-label="' + T('忘掉这个位置') + '" title="' + T('忘掉这个位置') + '">' +
+      '<button type="button" class="sub-del icb" data-dv-forget="' + esc(p.fid) + '" aria-label="' + T('清除这个位置') + '" title="' + T('清除这个位置') + '">' +
       window.ICONS.trash + '</button></div></div>';
   }
   function render() {
@@ -9495,30 +9495,30 @@ private val DRIVE_SCRIPT = """
     var h = '<form id="drive-form"><label class="f">' +
       (st.canSearch ? '<span>' + (st.local ? T('在本地文件夹里搜') : T('搜索网盘')) + '</span><input type="text" name="q" autocomplete="off" placeholder="' + T('番名或文件夹名') + '">' : '') +
       '<em>' + (st.local
-        ? T('自动匹配对不上时在这里找：点视频当作当前这一集播放；或者进到放这部番的文件夹，按「就是这个文件夹」，之后每一集都从这里找。点字幕文件（.ass、.srt 等）挂到电视上正在播的视频上。')
-        : T('自动匹配对不上时在这里找：点视频当作当前这一集播放；或者进到放这部番的文件夹，按「就是这个文件夹」，之后每一集都从这里找。点字幕文件（.ass、.srt 等）挂到电视上正在播的视频上。记下的位置跟着这个网盘账号。')) + '</em></label>' +
+        ? T('自动匹配不正确时在这里选择：点视频，作为本集播放；或打开存放这部作品的文件夹，点「设为作品文件夹」，之后每一集都从这里查找。点字幕文件（.ass、.srt 等），用于电视上正在播放的视频。')
+        : T('自动匹配不正确时在这里选择：点视频，作为本集播放；或打开存放这部作品的文件夹，点「设为作品文件夹」，之后每一集都从这里查找。点字幕文件（.ass、.srt 等），用于电视上正在播放的视频。选择的位置只用于这个网盘账号。')) + '</em></label>' +
       '<div class="row">' + (st.canSearch ? '<button type="submit" class="primary"' + (st.busy ? ' disabled' : '') + '>' + T('搜索') + '</button>' : '') +
       '<button type="button" class="ghost" data-dv-root>' + (st.local ? T('浏览各块盘') : T('浏览网盘根目录')) + '</button></div></form>';
     // 这部番的搜索名 (编辑查询请求里那些), 点一下就搜, 不用手打
     if (st.canSearch && st.names.length) {
-      h += '<p class="hint">' + T('这部番的搜索名，点一下直接搜') + '</p><div class="chips">' + st.names.map(function (n) {
+      h += '<p class="hint">' + T('这部作品的搜索名，点一下直接搜索') + '</p><div class="chips">' + st.names.map(function (n) {
         return '<button type="button" class="chip' + (n === st.keyword.trim() ? ' on' : '') + '" data-dv-q="' + esc(n) + '">' + esc(n) + '</button>';
       }).join('') + '</div>';
     }
     if (!st.loggedIn) {
       h += '<div class="now-status attention"><b>' + T('还没登录{0}', name) + '</b><span>' + T('先在「数据源」页登录{0}', name) + '</span></div>';
     }
-    h += '<div class="card set-card"><div class="set-title">' + (st.local ? T('这部番记下的文件夹') : T('这部番记下的网盘位置')) + '</div>';
-    if (!st.folders.length && !st.files.length) h += '<p class="hint">' + T('还没有记下') + '</p>';
+    h += '<div class="card set-card"><div class="set-title">' + (st.local ? T('这部作品的文件夹') : T('这部作品的网盘位置')) + '</div>';
+    if (!st.folders.length && !st.files.length) h += '<p class="hint">' + T('尚未设置') + '</p>';
     st.folders.forEach(function (f) { h += pickRow(f, T('文件夹')); });
     st.files.forEach(function (f) { h += pickRow(f, f.meta); });
     h += '</div>';
     if (st.canAttach) {
-      h += '<div class="card set-card"><div class="set-title">' + T('正在播的视频挂上的字幕') + '</div>';
-      if (!st.subtitles.length) h += '<p class="hint">' + T('还没有。点下面列表里的字幕文件就挂上') + '</p>';
+      h += '<div class="card set-card"><div class="set-title">' + T('正在播放的视频的字幕') + '</div>';
+      if (!st.subtitles.length) h += '<p class="hint">' + T('暂无，点下面列表中的字幕文件即可添加') + '</p>';
       st.subtitles.forEach(function (s) {
         h += '<div class="sub-item"><div class="sub-url">' + esc(s.name) + '</div><div class="sub-meta"><span>' + T('字幕') + '</span>' +
-          '<button type="button" class="sub-del icb" data-dv-unsub="' + esc(s.fid) + '" aria-label="' + T('取下这条字幕') + '" title="' + T('取下这条字幕') + '">' +
+          '<button type="button" class="sub-del icb" data-dv-unsub="' + esc(s.fid) + '" aria-label="' + T('移除这条字幕') + '" title="' + T('移除这条字幕') + '">' +
           window.ICONS.trash + '</button></div></div>';
       });
       h += '</div>';
@@ -9532,7 +9532,7 @@ private val DRIVE_SCRIPT = """
           }).join('') + '</div>';
         if (st.path.length) {
           h += '<div class="row"><button type="button" class="primary" data-dv-pick="' + esc(st.path[st.path.length - 1].fid) + '"' + (st.busy ? ' disabled' : '') + '>' +
-            T('就是这个文件夹') + '</button></div>';
+            T('设为作品文件夹') + '</button></div>';
         }
       } else {
         h += '<div class="set-title">' + T('搜索结果') + '</div>';
@@ -9540,7 +9540,7 @@ private val DRIVE_SCRIPT = """
       if (st.busy) h += '<p class="hint">' + T('加载中…') + '</p>';
       else if (st.message) h += '<p class="hint">' + esc(st.message) + '</p>';
       if (!st.busy && st.items && st.items.length) h += '<div class="list">' + st.items.map(itemRow).join('') + '</div>';
-      if (!st.busy && st.more) h += '<p class="hint">' + T('还有 {0} 项没列出', st.more) + '</p>';
+      if (!st.busy && st.more) h += '<p class="hint">' + T('还有 {0} 项未列出', st.more) + '</p>';
       h += '</div>';
     }
     body.innerHTML = h;
@@ -9605,7 +9605,7 @@ private val DRIVE_SCRIPT = """
     }
     st.drive = id;
     st.driveName = b.getAttribute('data-src-drive-name') || '';
-    document.getElementById('drive-title').textContent = T('从{0}挑', st.driveName);
+    document.getElementById('drive-title').textContent = T('从{0}选择', st.driveName);
     window.sheets.open(sheet);
     render();
     loadPicks(true);
@@ -9639,7 +9639,7 @@ private val DRIVE_SCRIPT = """
       return;
     }
     if ((el = e.target.closest('[data-dv-forget]'))) {
-      if (!confirm(T('忘掉这个位置？{0}就不再从这里给这部番找资源', st.driveName))) return;
+      if (!confirm(T('清除这个位置？{0}不再从这里查找这部作品', st.driveName))) return;
       el.disabled = true;
       send('/forget', { fid: el.getAttribute('data-dv-forget') }).then(function (r) {
         if (r.message) toast(r.message);

@@ -130,7 +130,7 @@ internal object RemoteScreenshot {
             return buildJsonObject {
                 put("ok", false)
                 put("unreadable", true)
-                put("message", tr("这台设备截不到视频画面"))
+                put("message", tr("这台设备无法截取视频画面"))
             }
         }
         if (!black && !frameReadable) frameReadable = true
@@ -276,7 +276,7 @@ internal object RemoteScreenshot {
             withTimeoutOrNull(LOGOS_TIMEOUT) {
                 tmdb.getTitleLogoCandidates(player.vm.subjectId, page.subjectPresentation.originalTitle, logoLanguage())
             }
-        } ?: return result(false, tr("没能从 TMDB 拿到这部番的 logo"))
+        } ?: return result(false, tr("无法从 TMDB 获取这部作品的 logo"))
         return buildJsonObject {
             put("ok", true)
             putJsonArray("logos") {

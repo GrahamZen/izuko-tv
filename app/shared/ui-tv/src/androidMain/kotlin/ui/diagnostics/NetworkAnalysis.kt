@@ -45,10 +45,10 @@ internal object NetworkAnalysis {
         if (!env.connected) {
             out += PerfFinding(PerfFinding.Level.BAD, tr("电视当前没有连上网络。"))
         } else if (env.validated == false) {
-            out += PerfFinding(PerfFinding.Level.WARN, tr("系统检测这个网络上不了外网（可能要先在网页上登录，或者网络本身断了）。"))
+            out += PerfFinding(PerfFinding.Level.WARN, tr("系统检测到这个网络无法访问互联网（可能需要先在网页上登录，或网络已中断）。"))
         }
         env.clockSkewSeconds?.takeIf { abs(it) >= CLOCK_SKEW_SECONDS }?.let {
-            out += PerfFinding(PerfFinding.Level.BAD, tr("电视的时间与服务器差 {0} 分钟：加密连接会失败。到系统设置里把时间改成自动校准。", abs(it) / 60))
+            out += PerfFinding(PerfFinding.Level.BAD, tr("电视的时间与服务器相差 {0} 分钟，加密连接会失败。请在系统设置中把时间改为自动校准。", abs(it) / 60))
         }
 
         routeFindings(report, out)
@@ -58,7 +58,7 @@ internal object NetworkAnalysis {
         if (poisoned.isNotEmpty()) {
             out += PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("这些域名的系统 DNS 回答像是被污染了（是 2001:: 开头的假地址，或与加密 DNS 的回答对不上而且直连连不上）：{0}", poisoned.joinToString(tr("、"))),
+                tr("这些域名的系统 DNS 回答像是被污染了（是 2001:: 开头的假地址，或与加密 DNS 的回答对不上而且直连无法连接）：{0}", poisoned.joinToString(tr("、"))),
             )
         }
 
@@ -88,14 +88,14 @@ internal object NetworkAnalysis {
                     val first = sent.first()
                     out += PerfFinding(
                         level,
-                        if (route.enabled) tr("{0}连不上：{1}", name, failureText(first)) else tr("{0}（设置里没开）连不上：{1}", name, failureText(first)),
+                        if (route.enabled) tr("{0}无法连接：{1}", name, failureText(first)) else tr("{0}（设置中未打开）无法连接：{1}", name, failureText(first)),
                     )
                 }
 
                 answered.filter { it.name != "trace" }.let { api -> api.isNotEmpty() && api.all { it.redirected } } -> {
                     // 镜像搬家后旧域名整个跳到新域名: 应用不跟 API 的跳转 (跟过去会丢令牌), 这条线路等于用不上
                     val status = answered.first { it.name != "trace" }.status
-                    out += PerfFinding(PerfFinding.Level.INFO, tr("{0}的请求都被跳转到了别的地址（HTTP {1}）：这条线路用不上，多半是搬家了。", name, status))
+                    out += PerfFinding(PerfFinding.Level.INFO, tr("{0}的请求都被重定向到其他地址（HTTP {1}）：这条线路无法使用，服务地址可能已更换。", name, status))
                 }
 
                 else -> {
@@ -127,7 +127,7 @@ internal object NetworkAnalysis {
             working.firstOrNull()?.let {
                 out += PerfFinding(
                     PerfFinding.Level.BAD,
-                    tr("现在开着的线路都连不上，而{0}能用：到「设置 → 代理 → Bangumi 连接方式」把它打开。", routeLabel(it.route)),
+                    tr("已打开的线路都无法连接，而{0}可用：请在「设置 → 代理 → Bangumi 连接方式」中打开它。", routeLabel(it.route)),
                 )
             }
         } else {
@@ -136,7 +136,7 @@ internal object NetworkAnalysis {
                 enabled.firstOrNull { it !== origin && routeWorks(it) }?.let {
                     out += PerfFinding(
                         PerfFinding.Level.WARN,
-                        tr("官方直连连不上却排在第一条：每个请求要先等官方超时，才轮到{0}。可以在「Bangumi 连接方式」里关掉官方直连。", routeLabel(it.route)),
+                        tr("官方直连无法连接，却排在第一条：每个请求都要先等官方超时，才轮到{0}。可以在「Bangumi 连接方式」中关闭官方直连。", routeLabel(it.route)),
                     )
                 }
             }
@@ -156,12 +156,12 @@ internal object NetworkAnalysis {
         if (first in down) {
             out += PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("加密直连排在第一的地址 {0} 连不上（{1}）：每次新建连接都要先等它超时才换下一个。能用的地址：{2}。", first.address, failureText(first.probe), up.joinToString(tr("、"))),
+                tr("加密直连的首选地址 {0} 无法连接（{1}）：每次新建连接都要等它超时才换下一个。可用的地址：{2}。", first.address, failureText(first.probe), up.joinToString(tr("、"))),
             )
         }
         val others = down.filter { it !== first }
         if (others.isNotEmpty()) {
-            out += PerfFinding(PerfFinding.Level.INFO, tr("加密直连有的地址连不上：{0}；能用的：{1}。", others.joinToString(tr("、")) { it.address }, up.joinToString(tr("、"))))
+            out += PerfFinding(PerfFinding.Level.INFO, tr("加密直连的部分地址无法连接：{0}；可用的：{1}。", others.joinToString(tr("、")) { it.address }, up.joinToString(tr("、"))))
         }
         checks.filter { it.probe.answered && it.sni != null && it.sni != "encrypted" }.forEach {
             out += PerfFinding(PerfFinding.Level.WARN, tr("加密直连经 {0} 连上了，但没用上加密握手（sni={1}）。", it.address, it.sni))
@@ -172,10 +172,10 @@ internal object NetworkAnalysis {
         val byName = report.services.groupBy { it.name }
         fun down(name: String) = byName[name]?.let { list -> list.isNotEmpty() && list.none { it.answered } } == true
         if (down("tickets")) {
-            out += PerfFinding(PerfFinding.Level.WARN, tr("故障反馈服务连不上（直连和加密直连都不行）：工单暂时发不出去。"))
+            out += PerfFinding(PerfFinding.Level.WARN, tr("无法连接反馈服务（直连和加密直连都不行），暂时无法提交反馈。"))
         }
         if (down("relay")) {
-            out += PerfFinding(PerfFinding.Level.WARN, tr("反馈中转连不上：标题 logo 修正与手机扫码登录用不了。"))
+            out += PerfFinding(PerfFinding.Level.WARN, tr("无法连接反馈中转服务，暂时无法提交标题 logo 修正，也无法用手机扫码登录。"))
         }
         val lists = report.services.filter { it.name.startsWith("list:") }
         if (lists.isNotEmpty() && lists.none { it.answered }) {
@@ -187,10 +187,10 @@ internal object NetworkAnalysis {
         val imagesDown = images.filter { !it.answered }.map { it.name.removePrefix(TMDB_IMAGE) }
         when {
             images.isEmpty() -> Unit
-            imagesUp.isEmpty() -> out += PerfFinding(PerfFinding.Level.INFO, tr("TMDB 图片的各个入口都连不上：背景图与标题 logo 会缺。"))
+            imagesUp.isEmpty() -> out += PerfFinding(PerfFinding.Level.INFO, tr("TMDB 图片的地址都无法连接，背景图与标题 logo 可能无法显示。"))
             imagesDown.isNotEmpty() -> out += PerfFinding(
                 PerfFinding.Level.INFO,
-                tr("TMDB 图片有的入口连不上：{0}；能用的：{1}。", imagesDown.joinToString(tr("、")), imagesUp.joinToString(tr("、"))),
+                tr("TMDB 图片的部分地址无法连接：{0}；可用的：{1}。", imagesDown.joinToString(tr("、")), imagesUp.joinToString(tr("、"))),
             )
         }
     }
@@ -203,7 +203,7 @@ internal object NetworkAnalysis {
         if (stale.isEmpty()) return
         out += PerfFinding(
             PerfFinding.Level.INFO,
-            tr("这些清单没拉到最新的，用的是之前存下的或安装包里自带的：{0}", stale.joinToString(tr("、")) { it.file }),
+            tr("以下清单未能更新，使用的是之前保存的或安装包内置的：{0}", stale.joinToString(tr("、")) { it.file }),
         )
     }
 
@@ -212,7 +212,7 @@ internal object NetworkAnalysis {
         app.inFlight.filter { it.count >= QUEUE_COUNT || it.oldestSeconds >= QUEUE_OLDEST_SECONDS }.forEach {
             out += PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("应用里有 {0} 个发往 {1} 的请求还没结束，最久的已等 {2} 秒：前面的请求挂住时，后面的都在排队。", it.count, it.host, it.oldestSeconds),
+                tr("应用中有 {0} 个发往 {1} 的请求尚未完成，最久的已等待 {2} 秒：前面的请求卡住时，后面的都在排队。", it.count, it.host, it.oldestSeconds),
             )
         }
         if (app.allFailedRecently > 0) {

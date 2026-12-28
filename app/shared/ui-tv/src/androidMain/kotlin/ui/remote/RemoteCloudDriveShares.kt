@@ -80,7 +80,7 @@ internal object RemoteCloudDriveShares {
                 request.path == "api/player/shares" && get -> list(player)
                 !post -> null
                 // 手机那一页跟电视此刻这一集对不上: 不往电视这一部上记 (见 RemotePhonePage)
-                !RemotePhonePage.matches(player, request.formFields()) -> result(false, tr("电视上播的已经不是这一集，没有照做"))
+                !RemotePhonePage.matches(player, request.formFields()) -> result(false, tr("电视已切换到其他剧集，未执行操作"))
                 request.path == "api/player/shares/add" -> add(player, request.field("text"))
                 request.path == "api/player/shares/delete" -> delete(player, request.field("drive"), request.field("id"))
                 request.path == "api/player/shares/play" ->
@@ -137,12 +137,12 @@ internal object RemoteCloudDriveShares {
     /** 最近一次打开这个分享时出了问题的话, 说一句是什么问题、还能不能播. 打开了且有视频时为 null. */
     private fun noteOf(status: DriveShareReadStatus, driveName: String): String? {
         if (status.videos > 0) return null
-        val reason = status.error?.let { tr("打不开这个分享（{0}）", it) }
-            ?: tr("分享里已经没有文件了，可能被分享者删除或被{0}屏蔽", driveName)
+        val reason = status.error?.let { tr("无法打开这个分享（{0}）", it) }
+            ?: tr("分享中已经没有文件，可能已被分享者删除或被{0}屏蔽", driveName)
         val playable = if (status.savedCopies > 0) {
-            tr("。已经转存到你网盘的 {0} 集照常能播", status.savedCopies)
+            tr("。已转存到你网盘的 {0} 集仍可播放", status.savedCopies)
         } else {
-            tr("。可以删掉它，换一个分享链接")
+            tr("。可以删除它，换一个分享链接")
         }
         return reason + playable
     }
@@ -157,10 +157,10 @@ internal object RemoteCloudDriveShares {
         val handle = player ?: return result(false, tr("电视当前不在播放页"))
         val request = handle.page?.fetchRequest ?: return result(false, tr("数据源还在加载，请稍后再试"))
         val drives = shareDrives()
-        if (drives.isEmpty()) return result(false, tr("没有能添加分享链接的网盘。网盘来自订阅或导入的数据源"))
+        if (drives.isEmpty()) return result(false, tr("没有支持添加分享链接的网盘。网盘来自订阅或导入的数据源"))
         val (drive, links) = firstWithLinks(drives, text) { it.shareLinks }
             ?: return result(false, tr("没有找到{0}的分享链接", drives.joinToString(tr("、")) { RemoteCloudDrive.nameOf(it) }))
-        val service = registry.addedShareService(drive.driveId) ?: return result(false, tr("没有这个网盘，请刷新"))
+        val service = registry.addedShareService(drive.driveId) ?: return result(false, tr("找不到这个网盘，请刷新"))
         val driveName = RemoteCloudDrive.nameOf(drive)
         val subjectId = handle.vm.subjectId
         val outcomes = runBlocking {
@@ -203,8 +203,8 @@ internal object RemoteCloudDriveShares {
             val needsPasscode = link.passcode.isEmpty() && e.message.orEmpty().let { it.contains("提取码") || it.contains("密码") }
             return Outcome(
                 link,
-                if (needsPasscode) tr("这个分享要提取码，请把「提取码：xxxx」一起粘贴进来")
-                else tr("分享打不开：{0}", e.message.orEmpty()),
+                if (needsPasscode) tr("这个分享需要提取码，请把「提取码：xxxx」一起粘贴")
+                else tr("无法打开分享：{0}", e.message.orEmpty()),
             )
         } catch (e: Exception) {
             logger.warn(e) { "Remote failed to open $driveId share ${link.shareId}" }
@@ -212,13 +212,13 @@ internal object RemoteCloudDriveShares {
         }
         synchronized(recent) { recent[recentKey(driveId, link.shareId)] = inspection }
         val message = when {
-            inspection.files.isEmpty() -> tr("分享里没有视频文件，可能被分享者删除或被{0}屏蔽了", driveName)
+            inspection.files.isEmpty() -> tr("分享中没有视频文件，可能已被分享者删除或被{0}屏蔽", driveName)
 
             inspection.episodes.isEmpty() ->
-                tr("没认出这部番的剧集（文件名认不出集号，或者季对不上）。在下面点一个文件当作这一集播放，会记下这个分享和这一集")
+                tr("没有识别出这部作品的剧集（文件名中没有集数，或季数不符）。请在下面选择一个文件作为本集播放，之后会记住这个分享和这一集")
 
-            inspection.currentFiles.isNotEmpty() -> tr("认出第 {0} 集", formatEpisodes(inspection.episodes))
-            else -> tr("认出第 {0} 集，没有第 {1} 集", formatEpisodes(inspection.episodes), request.episodeSort)
+            inspection.currentFiles.isNotEmpty() -> tr("识别出第 {0} 集", formatEpisodes(inspection.episodes))
+            else -> tr("识别出第 {0} 集，没有第 {1} 集", formatEpisodes(inspection.episodes), request.episodeSort)
         }
         return Outcome(link, message, inspection)
     }
@@ -253,7 +253,7 @@ internal object RemoteCloudDriveShares {
         val handle = player ?: return result(false, tr("电视当前不在播放页"))
         if (shareId.isBlank()) return result(false, tr("这个分享已经不在了"))
         val service = RemoteCloudDrive.driveOf(driveId)?.let { registry.addedShareService(it.driveId) }
-            ?: return result(false, tr("没有这个网盘，请刷新"))
+            ?: return result(false, tr("找不到这个网盘，请刷新"))
         runBlocking { service.remove(handle.vm.subjectId, shareId) }
         addedSourceId(driveId)?.let { handle.vm.restartSource(it) }
         return result(true, tr("已删除"))
@@ -268,8 +268,8 @@ internal object RemoteCloudDriveShares {
     private fun play(player: RemotePlayerHandle?, driveId: String, shareId: String, fid: String): JsonObject {
         val handle = player ?: return result(false, tr("电视当前不在播放页"))
         val request = handle.page?.fetchRequest ?: return result(false, tr("数据源还在加载，请稍后再试"))
-        val drive = RemoteCloudDrive.driveOf(driveId) ?: return result(false, tr("没有这个网盘，请刷新"))
-        val service = registry.addedShareService(driveId) ?: return result(false, tr("没有这个网盘，请刷新"))
+        val drive = RemoteCloudDrive.driveOf(driveId) ?: return result(false, tr("找不到这个网盘，请刷新"))
+        val service = registry.addedShareService(driveId) ?: return result(false, tr("找不到这个网盘，请刷新"))
         val inspection = synchronized(recent) { recent[recentKey(driveId, shareId)] }
             ?: return result(false, tr("找不到这个文件，请重新粘贴链接"))
         if (inspection.files.none { it.fid == fid }) return result(false, tr("找不到这个文件，请重新粘贴链接"))
@@ -286,7 +286,7 @@ internal object RemoteCloudDriveShares {
             handle.vm.playTemporarily(media)
         }
         val hint = if (loggedIn(drive)) "" else tr("。播放前要先在「数据源」页登录{0}", RemoteCloudDrive.nameOf(drive))
-        val message = if (picked) tr("已记下这个文件是第 {0} 集，正在电视上播放", request.episodeSort) else tr("正在电视上播放")
+        val message = if (picked) tr("已将此文件设为第 {0} 集，正在电视上播放", request.episodeSort) else tr("正在电视上播放")
         return result(true, message + hint)
     }
 
@@ -301,7 +301,7 @@ internal object RemoteCloudDriveShares {
         return if (changed || !handle.hasSource(instanceId)) {
             handle.searchAllSources()
             KoinPlatform.getKoin().get<MediaFetchSessionRefresh>().request()
-            tr("。正在重新搜索一次，让「我添加的分享」加入，电视上的视频会重新加载")
+            tr("。正在重新搜索，以加入「我添加的分享」，电视上的视频会重新加载")
         } else {
             handle.vm.restartSource(instanceId)
             tr("。已加到选源列表的「我添加的分享」")

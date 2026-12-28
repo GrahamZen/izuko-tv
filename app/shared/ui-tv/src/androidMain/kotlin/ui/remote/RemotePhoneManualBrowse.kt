@@ -145,7 +145,7 @@ internal object RemotePhoneManualBrowse {
         handle ?: return result(false, tr("电视当前不在播放页"))
         val sort = handle.page?.fetchRequest?.episodeSort ?: return result(false, tr("数据源还在加载，请稍后再试"))
         val fields = request.formFields()
-        if (!RemotePhonePage.matches(handle, fields)) return result(false, tr("电视上播的已经不是这一集，没有换成这个资源"))
+        if (!RemotePhonePage.matches(handle, fields)) return result(false, tr("电视已切换到其他剧集，未更换资源"))
         val episodeId = handle.currentEpisodeId
         val instance = instance(fields["id"]) ?: return result(false, tr("无效的数据源"))
         val subject = decode(fields["subject"], BrowseSubject.serializer()) ?: return result(false, tr("无效的条目"))
@@ -184,7 +184,7 @@ internal object RemotePhoneManualBrowse {
         }
         // 等不到 (播放页正在退出) 照已交给播放页算
         val done = runBlocking { withTimeoutOrNull(SWITCH_WAIT) { switched.await() } }
-        if (done == false) return result(false, tr("电视上播的已经不是这一集，没有换成这个资源"))
+        if (done == false) return result(false, tr("电视已切换到其他剧集，未更换资源"))
         return result(true, "")
     }
 
@@ -192,7 +192,7 @@ internal object RemotePhoneManualBrowse {
     private fun remember(handle: RemotePlayerHandle?, request: LanHttpRequest): JsonObject {
         handle ?: return result(false, tr("电视当前不在播放页"))
         val fields = request.formFields()
-        if (!RemotePhonePage.matches(handle, fields)) return result(false, tr("电视上播的已经不是这一集，没有改「记住选择」"))
+        if (!RemotePhonePage.matches(handle, fields)) return result(false, tr("电视已切换到其他剧集，未更改「记住选择」"))
         handle.vm.manualBrowseState.setRememberSelection(fields["remember"] == "1")
         return result(true, "")
     }

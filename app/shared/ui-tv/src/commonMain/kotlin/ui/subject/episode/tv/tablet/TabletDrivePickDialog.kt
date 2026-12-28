@@ -119,7 +119,7 @@ import org.openani.mediamp.metadata.SubtitleTrack
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 「从网盘挑」(同控制台播放器页那一块): 自动匹配对不上时, 搜自己的网盘或一层层点进去, 指定「这部番在这个文件夹里」或「这个文件是这一集」
+ * 「从网盘选择」(同控制台播放器页那一块): 自动匹配对不上时, 搜自己的网盘或一层层点进去, 指定「这部番在这个文件夹里」或「这个文件是这一集」
  * (记在这个网盘账号里, 这个网盘自己网盘的数据源之后每一集都照它给出资源); 字幕文件能挂到正在播的、来自这个网盘的视频上。
  * 顶上是这部番已经记下的位置与挂上的字幕, 能忘掉 / 取下。网盘有几个时上面一排切换。
  */
@@ -304,7 +304,7 @@ private fun DrivePickContent(
 internal class TabletPickRow(val text: String, val action: String, val onClick: () -> Unit)
 
 /**
- * 「从网盘挑」的界面 (本机的见 [TabletDrivePickDialog], 遥控电视时同一个界面照电视的网盘, 见 remote 下的 TvRemoteDrivePickDialog):
+ * 「从网盘选择」的界面 (本机的见 [TabletDrivePickDialog], 遥控电视时同一个界面照电视的网盘, 见 remote 下的 TvRemoteDrivePickDialog):
  * 顶上网盘切换 ([drives] 有几个时) 与已记下的位置 ([remembered]), 搜索框 ([canSearch] 时; [names] 是这部番的几个搜索名, 点了就搜),
  * 下面 [state] 这一层的列表: 文件夹「就是这里」、视频「播这个」、字幕文件「挂上字幕」([canAttach] 时能按).
  * @param episode 给第几集挑 (标题下面那一行); null = 还不知道

@@ -47,7 +47,7 @@
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourcePanel.kt` | 遥控模式的「当前数据源」卡片与「选择数据源」面板 (同本机那个面板, 数据与操作照电视, 见下) |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourcesCodec.kt` | 选源面板的数据 (候选、排除原因、各数据源状态、正在播的那条) 在电视与手机之间的写法, 两边共用 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteSourceActions.kt` | 选源面板里替电视做的: 改搜索词、登录电视的网盘、排除字幕组 |
-| `ui-tv/.../subject/episode/tv/remote/TvRemoteDriveDialogs.kt` | 选源面板里的「添加网盘分享」「从网盘挑」, 做的是电视那边的 |
+| `ui-tv/.../subject/episode/tv/remote/TvRemoteDriveDialogs.kt` | 选源面板里的「添加网盘分享」「从网盘选择」, 做的是电视那边的 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteDanmaku.kt` | 发弹幕发给电视 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteManualBrowse.kt` | 遥控模式的手动查找: 数据源是电视的, 见「选择数据源」; 下载页挑资源时也用它 |
 | `ui-tv/.../subject/episode/tv/remote/TvRemoteDownloadsPage.kt` | 投屏时的下载页 (`NavRoutes.TvSubjectCaches`), 数据与操作在 `TvRemoteDownloadsClient`, 两边共用的写法在 `TvRemoteDownloadsCodec`, 见「电视上的下载」 |

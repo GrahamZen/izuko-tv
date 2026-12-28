@@ -70,7 +70,7 @@ internal object RemoteProfileArchive {
     private fun export(request: LanHttpRequest): JsonObject {
         val manager = manager ?: return unsupported()
         val profile = request.queryParam("id")?.toIntOrNull()?.let { manager.state.value.find(it) }
-            ?: return result(false, tr("没有这个用户了，刷新页面再看看"))
+            ?: return result(false, tr("这个用户已不存在，请刷新页面"))
         if (!profile.isLocal) return result(false, tr("只有本地用户可以导出"))
         val archiver = archiver ?: return unsupported()
         val archive = runBlocking { withTimeoutOrNull(EXPORT_TIMEOUT) { archiver.export(profile) } }

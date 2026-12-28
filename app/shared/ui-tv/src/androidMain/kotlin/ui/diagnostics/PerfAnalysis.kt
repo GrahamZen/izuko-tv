@@ -353,11 +353,11 @@ internal object PerfAnalysis {
         val enoughFrames = frames.count >= MIN_FRAMES
         if (!enoughFrames && playback.hasPlayback) {
             // 视频画面直接交给系统合成, 不经过界面这一层: 看视频时界面几乎不重画是正常的
-            findings += PerfFinding(PerfFinding.Level.INFO, tr("界面几乎没有重画（{0} 帧），看视频时是正常的；视频画面看下面关于画面的几条。", frames.count))
+            findings += PerfFinding(PerfFinding.Level.INFO, tr("界面几乎没有重绘（{0} 帧），看视频时属于正常情况；视频画面请看下面关于画面的几条。", frames.count))
         } else if (!enoughFrames) {
             findings += PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("录制期间几乎没有画面更新（{0} 帧），帧相关的结论不准。录制时要在电视上操作想测的界面。", frames.count),
+                tr("录制期间几乎没有画面更新（{0} 帧），帧相关的结论不准确。录制时请在电视上操作要检查的界面。", frames.count),
             )
         } else {
             val level = when {
@@ -407,7 +407,7 @@ internal object PerfAnalysis {
             else -> PerfFinding(PerfFinding.Level.OK, tr("GC 正常：{0} 次，共 {1} 毫秒；每秒分配 {2} MB。", gcCount, gcTimeMs, fmt1(allocMbPerSec)))
         }
         if (!rec.gcLogAvailable) {
-            findings += PerfFinding(PerfFinding.Level.INFO, tr("这台电视上读不到 GC 日志，没法逐帧对上 GC，只能看总次数。"))
+            findings += PerfFinding(PerfFinding.Level.INFO, tr("无法读取这台电视的 GC 日志，不能逐帧对应 GC，只能查看总次数。"))
         }
 
         // ---- 内存
@@ -425,7 +425,7 @@ internal object PerfAnalysis {
 
             enoughFrames && causes.janky >= 5 && faultShare >= CAUSE_SHARE -> PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("慢帧里 {0} 个发生时主线程在从存储读内存页，但系统内存并不紧张：多半是第一次用到的代码或资源（刚安装、刚更新、还没编译时常见）。", causes.pageFault),
+                tr("慢帧里 {0} 个发生时主线程在从存储读内存页，但系统内存并不紧张：很可能是首次用到的代码或资源（刚安装、刚更新、还没编译时常见）。", causes.pageFault),
             )
 
             else -> PerfFinding(
@@ -463,12 +463,12 @@ internal object PerfAnalysis {
             if (gpu != null && gpu.p90Ns > period) {
                 findings += PerfFinding(
                     if (gpu.p90Ns > period * 1.3) PerfFinding.Level.BAD else PerfFinding.Level.WARN,
-                    tr("GPU 画不动：每帧 GPU p90 {0} 毫秒，超过一帧的 {1} 毫秒。界面按 {2} 渲染，降到 1080p 或把视觉效果调成「流畅」会轻很多。", ms(gpu.p90Ns), ms(periodNs), rec.windowSize),
+                    tr("GPU 性能不足：每帧 GPU p90 {0} 毫秒，超过一帧的 {1} 毫秒。界面按 {2} 渲染，降到 1080p 或把视觉效果调成「流畅」会明显减轻负担。", ms(gpu.p90Ns), ms(periodNs), rec.windowSize),
                 )
             } else if (gpu == null && (frames.swap?.p90Ns ?: 0) > period * 0.5) {
                 findings += PerfFinding(
                     PerfFinding.Level.WARN,
-                    tr("交换缓冲区耗时偏高（p90 {0} 毫秒），多半是 GPU 跟不上；这台电视的系统版本拿不到每帧的 GPU 耗时。界面按 {1} 渲染。", ms(frames.swap?.p90Ns ?: 0), rec.windowSize),
+                    tr("交换缓冲区耗时偏高（p90 {0} 毫秒），很可能是 GPU 性能不足；这台电视的系统版本无法提供每帧的 GPU 耗时。界面按 {1} 渲染。", ms(frames.swap?.p90Ns ?: 0), rec.windowSize),
                 )
             }
             if ((frames.delay?.p90Ns ?: 0) > period) {
@@ -476,7 +476,7 @@ internal object PerfAnalysis {
             }
         }
         if (rec.cores > 0 && coresUsed > rec.cores * 0.85) {
-            findings += PerfFinding(PerfFinding.Level.WARN, tr("CPU 接近吃满：本应用平均用了 {0} 核（共 {1} 核）。", fmt1(coresUsed), rec.cores))
+            findings += PerfFinding(PerfFinding.Level.WARN, tr("CPU 接近满载：本应用平均使用 {0} 核（共 {1} 核）。", fmt1(coresUsed), rec.cores))
         }
         // 某个后台线程组 (协程线程池、图片解码…) 平均占掉大半个核
         val busiest = rec.threadCpuMs.entries
@@ -485,7 +485,7 @@ internal object PerfAnalysis {
         if (busiest != null && busiest.value > seconds * 1000 * 0.75) {
             findings += PerfFinding(
                 PerfFinding.Level.WARN,
-                tr("后台任务很重：{0} 线程平均占 {1} 核（共 {2} 核），会和界面抢 CPU。", busiest.key, fmt1(busiest.value / (seconds * 1000)), rec.cores),
+                tr("后台任务较重：{0} 线程平均占用 {1} 核（共 {2} 核），会与界面争用 CPU。", busiest.key, fmt1(busiest.value / (seconds * 1000)), rec.cores),
             )
         }
         // 还没编译成机器码时 JIT 一直在编译, 主线程也跑得慢: 这时的数据比平时悲观
@@ -501,7 +501,7 @@ internal object PerfAnalysis {
             findings += PerfFinding(PerfFinding.Level.WARN, tr("电视正在因为发热降频（温控等级 {0}）。", rec.thermalStatus))
         }
         if (rec.videoEnhancementOn && playback.hasPlayback) {
-            findings += PerfFinding(PerfFinding.Level.WARN, tr("画质增强开着：视频每一帧都要经显卡处理，显卡算不过来时就只有播放才卡。先把「默认画质增强模式」改成关闭，退出播放页重进再看。"))
+            findings += PerfFinding(PerfFinding.Level.WARN, tr("画质增强已开启：视频的每一帧都要经显卡处理，显卡性能不足时只有播放会卡顿。请先把「默认画质增强模式」改为关闭，再退出并重新进入播放页。"))
         }
         if (findings.none { it.level == PerfFinding.Level.BAD || it.level == PerfFinding.Level.WARN }) {
             findings += PerfFinding(PerfFinding.Level.OK, tr("没有发现明显的瓶颈。"))

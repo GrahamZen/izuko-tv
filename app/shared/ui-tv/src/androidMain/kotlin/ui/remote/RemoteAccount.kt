@@ -117,7 +117,7 @@ internal object RemoteAccount {
                 request.path == "api/account" && get -> state(request)
                 !post -> null
                 // 本地档不能登录 (收藏只在本地库, 登录了也不会同步), 网页上本来就不给入口
-                UserProfiles.current.isLocal -> result(false, tr("本地用户不能直接登录 Bangumi。想同步到 Bangumi，请在电视的「设置 → 账号」里改成 Bangumi 用户，或者在「用户」里新建一个登录 Bangumi 的用户"))
+                UserProfiles.current.isLocal -> result(false, tr("本地用户不能直接登录 Bangumi。想同步到 Bangumi，请在电视的「设置 → 账号」中改成 Bangumi 用户，或在「用户」中新建一个登录 Bangumi 的用户"))
                 request.path == "api/account/login" -> startLogin(request)
                 request.path == "api/account/login/callback" -> submitCallback(request)
                 request.path == "api/account/login/cancel" -> cancelLogin()
@@ -210,10 +210,10 @@ internal object RemoteAccount {
         if (session is SessionState.Valid) return result(false, tr("电视已经登录了"))
         // 网页上经镜像时本来就不给这个入口; 评论区那颗登录按钮之类的旧入口走到这里时说清楚
         if (endpoints.viaThirdPartyMirror.value) {
-            return result(false, tr("现在经镜像连接 Bangumi，授权登录走不通。请在「设置 → 账号」里用个人令牌登录"))
+            return result(false, tr("当前通过镜像连接 Bangumi，无法授权登录。请在「设置 → 账号」中用个人令牌登录"))
         }
         if (endpoints.loginPath.value == BangumiLoginPath.TV_WEB_LOGIN) {
-            return result(false, tr("现在经加密直连连接 Bangumi，手机打不开授权页。请在「设置 → 账号」里输入账号密码登录"))
+            return result(false, tr("当前通过加密直连连接 Bangumi，手机可能无法打开授权页。请在「设置 → 账号」中输入账号密码登录"))
         }
         val manager = oauthManager
         val fields = request.formFields()
@@ -224,7 +224,7 @@ internal object RemoteAccount {
         // 手机经内网 IPv4 连着控制台: 授权完 Worker 能把它跳回来 (公网地址、域名不跳, 见 BangumiOAuthRelay); 跳不回来的走账号密码
         val lanHost = fields["host"]?.takeIf { BangumiOAuthRelay.isPrivateLanHost(it) }
         if (!onTv && (lanHost == null || !manager.relaySupported)) {
-            return result(false, tr("这里用不了手机扫码授权，请在「设置 → 账号」里输入账号密码登录"))
+            return result(false, tr("这里不支持手机扫码授权，请在「设置 → 账号」中输入账号密码登录"))
         }
         var url: String? = null
         var relay = false
@@ -245,7 +245,7 @@ internal object RemoteAccount {
                 scope.launch { awaitResult(coroutineContext.job, manager) }.also { job = it }
             }
         }
-        if (!configured) return result(false, tr("这个版本没有带 Bangumi 授权凭据，登录不了"))
+        if (!configured) return result(false, tr("这个版本没有 Bangumi 授权信息，无法登录"))
         logger.info {
             "Remote control started Bangumi OAuth (${if (onTv) "on TV" else if (relay) "on phone via relay" else "on phone"})"
         }
@@ -289,13 +289,13 @@ internal object RemoteAccount {
                 // 换 token 失败最常见的是授权码过期或已经用过 (bangumi 回 invalid_grant),
                 // 那时 LoadError 只是个 UnknownError, 照实报"未知错误"对用户没有任何帮助
                 if (state.error is LoadError.UnknownError) {
-                    tr("这个地址没换到登录凭据，多半是过期了或者已经用过一次。请重新开始一次。")
+                    tr("此授权地址可能已过期或已使用，请重新登录。")
                 } else {
                     runBlocking { failedText(state) }
                 },
             )
             // 粘错了上一次的回调 (state 对不上) 会被原样忽略, 这里只能说它没生效
-            else -> result(false, tr("这个地址没能完成登录，请重新开始一次"))
+            else -> result(false, tr("无法通过此地址完成登录，请重新登录"))
         }
     }
 
@@ -318,7 +318,7 @@ internal object RemoteAccount {
         val outcome = manager.state.value
         val console = if (accepted == true) TvRemoteControl.consolePath() else null
         val (ok, title, message) = when {
-            accepted == null -> Triple(false, tr("还在登录"), tr("电视还在换取登录凭据，回到控制台看结果。"))
+            accepted == null -> Triple(false, tr("还在登录"), tr("电视正在获取登录凭据，请回到控制台查看结果。"))
             accepted && outcome == BangumiOAuthManager.State.Success ->
                 Triple(true, tr("登录成功"), tr("电视已登录，可以关掉这个页面了。"))
             accepted && params["code"].isNullOrEmpty() ->
@@ -365,7 +365,7 @@ h1{font-size:24px;margin:0 0 12px}p{margin:8px 0;opacity:.85}a{font-weight:600}<
             }
 
             BangumiOAuthManager.State.NotConfigured -> {
-                update(me, Login.Failed(tr("这个版本没有带 Bangumi 授权凭据，登录不了")))
+                update(me, Login.Failed(tr("这个版本没有 Bangumi 授权信息，无法登录")))
             }
 
             // 授权页被关掉了 (电视上关的, 或者又点了一次登录)
@@ -374,7 +374,7 @@ h1{font-size:24px;margin:0 0 12px}p{margin:8px 0;opacity:.85}a{font-weight:600}<
             null -> {
                 manager.cancel()
                 update(me, Login.Failed(tr("等太久没有结果，请重新登录")))
-                TvRemoteControl.postNotice(tr("登录没有完成：等太久没有结果，请重新登录"))
+                TvRemoteControl.postNotice(tr("登录超时，请重新登录"))
             }
 
             else -> {}
@@ -451,12 +451,12 @@ h1{font-size:24px;margin:0 0 12px}p{margin:8px 0;opacity:.85}a{font-weight:600}<
     private suspend fun failedText(state: BangumiOAuthManager.State.Failed): String {
         val proxy = withTimeoutOrNull(STATE_TIMEOUT) { proxyProvider.proxy.first() }
         return unreachableProxyOf(state.cause, proxy)
-            ?.let { tr("电视上的代理 {0} 连不上：打开或关掉提供代理的应用，或者在设置的「代理」里把代理方式改成「禁用」，然后重新登录", it) }
+            ?.let { tr("无法连接电视上的代理 {0}：请打开或关闭提供代理的应用，或在设置的「代理」中把代理方式改为「禁用」，再重新登录", it) }
             ?: errorText(state.error)
     }
 
     fun errorText(error: LoadError): String = when (error) {
-        LoadError.NetworkError -> tr("网络错误，电视连不上 Bangumi")
+        LoadError.NetworkError -> tr("网络错误，电视无法连接 Bangumi")
         LoadError.ServiceUnavailable -> tr("Bangumi 暂时不可用，稍后再试")
         LoadError.RateLimited -> tr("操作太频繁，稍后再试")
         LoadError.RequiresLogin -> tr("登录状态有问题，请重试")

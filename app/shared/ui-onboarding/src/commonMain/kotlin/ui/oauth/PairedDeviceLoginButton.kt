@@ -30,7 +30,7 @@ import me.him188.ani.app.ui.lang.login_paired_device_title
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 登录页的「用已登录的设备登录」: 另一台设备上的 Izuko 已登录时用它登录 (docs/contributing/code/tv-sync.md「帮对方登录」).
+ * 登录页的「通过其他设备登录」: 另一台设备上的 Izuko 已登录时用它登录 (docs/contributing/code/tv-sync.md「帮对方登录」).
  * 没有「电视」面板的端 (桌面版) 不画. 经第三方镜像时多半帮不上, 调用处不放.
  */
 @Composable

@@ -51,7 +51,7 @@ import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 手机与平板登录页的「用已登录的设备登录」(见 PairedDeviceLogin): 最上面一张卡写着能用哪台设备的账号, 「登录」当场登;
+ * 手机与平板登录页的「通过其他设备登录」(见 PairedDeviceLogin): 最上面一张卡写着能用哪台设备的账号, 「登录」当场登;
  * 下面是「电视」面板里连接设备的那几段 ([TouchPhoneKnownDevices]、附近的设备、扫码添加). 只登录, 不改「与其他设备同步」的勾选.
  *
  * 与「电视」面板分开: 首次引导时还没有页面可去, 面板里打开控制台、看通知那几行用不了.
@@ -109,7 +109,7 @@ internal fun TouchPairedLoginCard(option: TvSyncLoginOption?, overview: TvSyncOv
                 when {
                     option != null -> stringResource(Lang.touch_tv_sync_login_from, option.devices.first(), option.offers.first().account)
                     device == null || !connected && status == TvSyncStatus.Idle -> stringResource(Lang.login_paired_device_connect)
-                    // 这台没登录时先停在「没登录」, 分不出对方是没登录、没开着还是版本太旧
+                    // 这台没登录时先停在「未登录」, 分不出对方是没登录、没开着还是版本太旧
                     !unavailable -> stringResource(Lang.touch_phone_remote_checking, device)
                     reason == TvSyncFailure.UNREACHABLE -> tvSyncOverviewText(overview)
                     else -> stringResource(Lang.login_paired_device_unavailable, device)

@@ -127,7 +127,7 @@ internal val SOURCE_PROFILE_SCRIPT = """
     if (o.kbps) v.push(rate(o.kbps));
     return v;
   }
-  var REASONS = { ADS: T('有插播广告'), WEB_VIEW: T('要 WebView'), BELOW_1080P: T('不到 1080p'), FAILURES: T('失败多'), SEARCH_FAILS: T('搜索常失败') };
+  var REASONS = { ADS: T('有插播广告'), WEB_VIEW: T('需要网页解析'), BELOW_1080P: T('不到 1080p'), FAILURES: T('经常失败'), SEARCH_FAILS: T('搜索经常失败') };
   /** 各源最近一次深度测试的结果 (列表重画后照样显示): id -> { cls, text } */
   var deep = {};
   window.srcProfileHtml = function (s) {
@@ -135,14 +135,14 @@ internal val SOURCE_PROFILE_SCRIPT = """
     var h = '';
     if (p) {
       var parts = videoText(p);
-      if (p.webView != null) parts.push(p.webView ? T('要 WebView') : T('直连'));
-      if (p.hlsPlays) parts.push(p.adPlays ? T('删到插播广告 {0} 次', p.adPlays) : T('没删到插播广告'));
+      if (p.webView != null) parts.push(p.webView ? T('需要网页解析') : T('直连'));
+      if (p.hlsPlays) parts.push(p.adPlays ? T('{0} 次播放时去掉了插播广告', p.adPlays) : T('没有插播广告'));
       if (p.startupMs != null) parts.push(T('开播 {0} 秒', (p.startupMs / 1000).toFixed(1)));
       if (p.failures) parts.push(T('失败 {0} 次', p.failures));
       if (p.searchMs != null) parts.push(T('搜索 {0} 秒', (p.searchMs / 1000).toFixed(1)));
       if (p.searchFailures) parts.push(T('搜索失败 {0}/{1} 次', p.searchFailures, p.searches));
       var n = p.plays + p.tests + p.failures;
-      h += '<b>' + (n ? T('画像（近 {0} 次）', n) : T('画像')) + '</b> ' + parts.map(esc).join(' · ');
+      h += '<b>' + (n ? T('数据源统计（近 {0} 次）', n) : T('数据源统计')) + '</b> ' + parts.map(esc).join(' · ');
       if (p.suggestedTier != null) {
         var current = s.tier != null ? s.tier : 2;
         var why = (p.reasons || []).map(function (r) { return REASONS[r] || r; }).join('、');
@@ -150,7 +150,7 @@ internal val SOURCE_PROFILE_SCRIPT = """
           (why ? '（' + esc(why) + '）' : '') + '</span>';
       }
     }
-    if (s.webViewDemoted) h += (h ? '<br>' : '') + T('要 WebView 才拿得到视频，选源时降了一级');
+    if (s.webViewDemoted) h += (h ? '<br>' : '') + T('需要用网页解析才能获取视频，选源时降低一级');
     var d = deep[s.id];
     return (h ? '<div class="src-prof">' + h + '</div>' : '') + (d ? '<div class="src-deep' + d.cls + '">' + esc(d.text) + '</div>' : '');
   };
@@ -158,18 +158,18 @@ internal val SOURCE_PROFILE_SCRIPT = """
     return '<button data-act="deep" class="ic">' + window.ICONS.speed + T('深度测试') + '</button>';
   };
   var ERRORS = {
-    search_timeout: T('搜索超时'), search_empty: T('没搜到'), search_failed: T('搜索失败'), not_web: T('BT 源只测搜索'),
-    needs_webview: T('要 WebView 嗅探，离开播放页测不了，播放时会补上画像'),
-    resolve_failed: T('解析不出视频地址'), probe_failed: T('读不出视频信息'), missing: T('数据源不存在，请刷新'), failed: T('测试出错')
+    search_timeout: T('搜索超时'), search_empty: T('没有搜索结果'), search_failed: T('搜索失败'), not_web: T('BT 源只测试搜索'),
+    needs_webview: T('需要用网页解析，离开播放页后无法测试，播放时会补上统计'),
+    resolve_failed: T('无法解析视频地址'), probe_failed: T('无法读取视频信息'), missing: T('数据源不存在，请刷新'), failed: T('测试出错')
   };
   function deepText(d) {
     var parts = [];
     if (d.searchMs != null) parts.push(T('搜索 {0} 秒', (d.searchMs / 1000).toFixed(1)) + (d.count != null ? T('，{0} 条', d.count) : ''));
-    if (d.resolveMs != null) parts.push(T('解析 {0} 秒', (d.resolveMs / 1000).toFixed(1)) + (d.webView != null ? '（' + (d.webView ? T('要 WebView') : T('直连')) + '）' : ''));
+    if (d.resolveMs != null) parts.push(T('解析 {0} 秒', (d.resolveMs / 1000).toFixed(1)) + (d.webView != null ? '（' + (d.webView ? T('需要网页解析') : T('直连')) + '）' : ''));
     var v = videoText(d);
     if (v.length) parts.push(v.join(' · ') + (d.container ? '（' + d.container + '）' : ''));
     if (d.error) parts.push((ERRORS[d.error] || d.error) + (d.detail ? '：' + d.detail : ''));
-    if (d.state === 'running') parts.push(d.stage === 'resolve' ? T('正在解析…') : d.stage === 'probe' ? T('正在读视频信息…') : T('正在搜索…'));
+    if (d.state === 'running') parts.push(d.stage === 'resolve' ? T('正在解析…') : d.stage === 'probe' ? T('正在读取视频信息…') : T('正在搜索…'));
     return parts.map(esc).join(' → ');
   }
   /** 「深度测试」: 开始后每 2 秒查一次, 结果留在这一行下面; 做完重拉列表, 画像那一行跟着更新. */

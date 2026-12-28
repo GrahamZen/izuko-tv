@@ -73,7 +73,7 @@ internal object RemoteCollections {
                 return buildJsonObject {
                     put("ok", false)
                     put("needLogin", !offline)
-                    put("message", if (offline) tr("电视连不上 Bangumi，稍后再试") else tr("电视还没登录，登录后才能看到在看 / 想看"))
+                    put("message", if (offline) tr("电视无法连接 Bangumi，请稍后重试") else tr("电视尚未登录，登录后才能查看在看 / 想看"))
                 }
             }
         }

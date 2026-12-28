@@ -11,15 +11,19 @@ package me.him188.ani.app.ui.settings.tv
 
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_player_up_next_tip_description
+import me.him188.ani.app.ui.lang.settings_theme_tv_poster_confirm
+import me.him188.ani.app.ui.lang.settings_theme_tv_poster_confirm_description
 import me.him188.ani.app.ui.lang.touch_settings_danmaku_rule_hint
 import me.him188.ani.app.ui.lang.touch_settings_link_description
 import me.him188.ani.app.ui.lang.touch_settings_log_send_description
 import me.him188.ani.app.ui.lang.touch_settings_perf_diag_dialog_hint
+import me.him188.ani.app.ui.lang.touch_settings_poster_confirm_description
 import me.him188.ani.app.ui.lang.touch_settings_sorter_hint
 import me.him188.ani.app.ui.lang.touch_settings_up_next_tip_description
 import me.him188.ani.app.ui.lang.touch_settings_update_download_failed
 import me.him188.ani.app.ui.lang.touch_settings_update_downloaded
 import me.him188.ani.app.ui.lang.touch_settings_update_new_hint
+import me.him188.ani.app.ui.lang.tv_onboarding_theme_confirm_touch
 import me.him188.ani.app.ui.lang.tv_perf_diag_dialog_hint
 import me.him188.ani.app.ui.lang.tv_settings_danmaku_rule_hint
 import me.him188.ani.app.ui.lang.tv_settings_link_description
@@ -38,6 +42,8 @@ internal val TouchSettingsTextOverrides: Map<StringResource, StringResource> = m
     Lang.tv_settings_link_description to Lang.touch_settings_link_description,
     Lang.tv_settings_sorter_hint to Lang.touch_settings_sorter_hint,
     Lang.settings_player_up_next_tip_description to Lang.touch_settings_up_next_tip_description,
+    Lang.settings_theme_tv_poster_confirm to Lang.tv_onboarding_theme_confirm_touch,
+    Lang.settings_theme_tv_poster_confirm_description to Lang.touch_settings_poster_confirm_description,
     Lang.tv_perf_diag_dialog_hint to Lang.touch_settings_perf_diag_dialog_hint,
     Lang.tv_settings_danmaku_rule_hint to Lang.touch_settings_danmaku_rule_hint,
     Lang.tv_settings_update_downloaded to Lang.touch_settings_update_downloaded,

@@ -268,8 +268,8 @@ internal val SHOT_SCRIPT = """
     el('shot-title').textContent = !add ? T('截图') : replacing ? T('换图') : T('添加水印');
     el('shot-body').scrollTop = 0;
     if (!add) return;
-    el('shot-addhint').textContent = replacing ? T('点一下就换掉「{0}」，位置、角度和大小都不变。', replacing.name)
-      : T('点一下就加到截图上，可以加好几个；加上之后在列表里调位置、角度和大小。');
+    el('shot-addhint').textContent = replacing ? T('点一下替换「{0}」，位置、角度和大小都不变。', replacing.name)
+      : T('点一下添加到截图上，可以添加多个；添加后在列表中调整位置、角度和大小。');
     renderCands();
   }
   function msg(text) {
@@ -283,8 +283,8 @@ internal val SHOT_SCRIPT = """
     [].forEach.call(sheet.querySelectorAll('[data-o] > [data-v]'), function (b) {
       b.classList.toggle('on', opts[b.parentElement.getAttribute('data-o')] === b.getAttribute('data-v'));
     });
-    layerOpt('shot-sub', 'subtitles', T('这一刻画面上没有字幕'));
-    layerOpt('shot-dm', 'danmaku', T('电视上弹幕关着，或者这一刻屏上没有弹幕'));
+    layerOpt('shot-sub', 'subtitles', T('当前画面没有字幕'));
+    layerOpt('shot-dm', 'danmaku', T('电视上的弹幕已关闭，或当前画面没有弹幕'));
   }
   function layerOpt(id, layer, note) {
     var row = el(id), has = !shot || !!(shot.layers || {})[layer];
@@ -308,10 +308,10 @@ internal val SHOT_SCRIPT = """
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   // 这一张上画不画它, 不画时说明原因
   function unusable(e) {
-    if (e.kind === 'title' && shot && !shot.logo) return T('这部番没有番剧 logo');
-    if (e.kind === 'tmdb' && shot && e.subject !== shot.subjectId) return T('这是别的番的 logo，这部不画');
-    if (e.kind === 'upload' && !uploads[e.id]) return T('上传的图没存下来，请重新上传');
-    if (e.kind === 'text' && !e.title && !e.ep && !e.time) return T('还没勾要显示什么');
+    if (e.kind === 'title' && shot && !shot.logo) return T('这部作品没有标题 logo');
+    if (e.kind === 'tmdb' && shot && e.subject !== shot.subjectId) return T('这是其他作品的 logo，这部作品不添加');
+    if (e.kind === 'upload' && !uploads[e.id]) return T('上传的图片未能保存，请重新上传');
+    if (e.kind === 'text' && !e.title && !e.ep && !e.time) return T('请先选择要显示的内容');
     return '';
   }
   function thumbOf(e) {
@@ -344,7 +344,7 @@ internal val SHOT_SCRIPT = """
   // after: 接在 + 后面的按钮 (角度的「归零」)
   function stepRow(e, k, label, after) {
     return '<div class="dm-shift"><span>' + label + '</span><button type="button" data-st="' + k + '" data-d="-1">−</button>' +
-      '<b data-st="' + k + '" title="' + T('点一下输入，按住左右拖可调') + '">' + fmtStep(e, k) + '</b>' +
+      '<b data-st="' + k + '" title="' + T('点一下输入，按住左右拖动调整') + '">' + fmtStep(e, k) + '</b>' +
       '<button type="button" data-st="' + k + '" data-d="1">+</button>' + (after || '') + '</div>';
   }
   function sizePresets(e) {
@@ -582,7 +582,7 @@ internal val SHOT_SCRIPT = """
     if (del) {
       var pid = del.getAttribute('data-pdel');
       var target = (presets || []).filter(function (x) { return x.id === pid; })[0];
-      if (!target || !confirm(T('删掉预设「{0}」？', target.name))) return;
+      if (!target || !confirm(T('删除预设「{0}」？', target.name))) return;
       post('api/player/screenshot/presets/delete', { id: pid }).then(function (r) {
         presets = r.presets || presets;
         if (!r.ok && r.message) toast(r.message);
@@ -604,7 +604,7 @@ internal val SHOT_SCRIPT = """
     var d = document.createElement('div');
     d.id = 'shot-pdlg';
     d.innerHTML = '<form class="link-dlg-box"><div class="link-dlg-t">' + T('存成预设') + '</div>' +
-      '<p class="dlg-p">' + T('存下这个水印的位置、角度和大小（文字水印还有显示哪几样），以后在别的水印上也能套用。预设存在电视上，换手机、换浏览器也能用。') + '</p>' +
+      '<p class="dlg-p">' + T('保存这个水印的位置、角度和大小（文字水印还包括显示内容），以后可以用在其他水印上。预设保存在电视上，更换手机或浏览器后仍可使用。') + '</p>' +
       '<input type="text" name="name" maxlength="40" autocomplete="off" aria-label="' + T('预设名字') + '" value="' + esc(nextPresetName()) + '">' +
       '<div class="row"><button type="button" class="ghost" data-pd="cancel">' + T('取消') + '</button>' +
       '<button type="submit" class="primary">' + T('保存') + '</button></div></form>';
@@ -624,7 +624,7 @@ internal val SHOT_SCRIPT = """
       post('api/player/screenshot/presets/add', { preset: JSON.stringify(presetOf(entry, name)) }).then(function (r) {
         saveBtn.disabled = false;
         if (r.presets) presets = r.presets;
-        if (!r.ok) { toast(r.message || T('没存上')); return; }
+        if (!r.ok) { toast(r.message || T('保存失败')); return; }
         d.remove();
         toast(T('已存成预设「{0}」', name));
       }).catch(function () { saveBtn.disabled = false; fail(); });
@@ -713,7 +713,7 @@ internal val SHOT_SCRIPT = """
     box.innerHTML = '<p class="hint">' + T('正在从 TMDB 找 logo…') + '</p>';
     getJson('api/player/screenshot/logos', 30000).then(function (r) {
       if (!r.ok) { box.innerHTML = '<p class="hint">' + esc(r.message || '') + '</p>'; more.hidden = false; return; }
-      if (!r.logos.length) { box.innerHTML = '<p class="hint">' + T('TMDB 上没有这部番的 logo') + '</p>'; return; }
+      if (!r.logos.length) { box.innerHTML = '<p class="hint">' + T('TMDB 上没有这部作品的 logo') + '</p>'; return; }
       tmdbLoaded = true;
       box.innerHTML = r.logos.map(function (l, i) {
         var name = T('TMDB logo {0}', i + 1) + (l.lang ? ' · ' + (LANGS[l.lang] || l.lang.toUpperCase()) : '');
@@ -721,7 +721,7 @@ internal val SHOT_SCRIPT = """
         return candHtml('data-cand="tmdb" data-logo="' + data + '"', l.thumb, name, true);
       }).join('');
       queueThumbs(box);
-    }).catch(function () { box.innerHTML = '<p class="hint">' + T('没能从 TMDB 拿到这部番的 logo') + '</p>'; more.hidden = false; });
+    }).catch(function () { box.innerHTML = '<p class="hint">' + T('无法从 TMDB 获取这部作品的 logo') + '</p>'; more.hidden = false; });
   }
   // 缩略图经电视转发, 电视同时只拉几张: 两张两张地要, 回 503 (排不上) 的过一会儿再要
   function queueThumbs(box) {
@@ -802,7 +802,7 @@ internal val SHOT_SCRIPT = """
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       var entry = { id: replacing ? replacing.id : newId(), kind: 'upload', name: file.name || T('上传的图片'), size: DEFAULT_SIZE.upload };
       uploads[entry.id] = c.toDataURL('image/png');
-      if (!store('shotUploads', uploads)) toast(T('图片太大，存不下，只在这次截图里能用'));
+      if (!store('shotUploads', uploads)) toast(T('图片过大，无法保存，只能用于本次截图'));
       commit(entry, 'tl', c);
     }).catch(function () {
       URL.revokeObjectURL(url);
@@ -867,7 +867,7 @@ internal val SHOT_SCRIPT = """
       });
     }).catch(function () {
       if (my !== seq) return;
-      msg(T('没取到画面，请重新截一张'));
+      msg(T('未能获取画面，请重新截图'));
     });
   }
   // 预设位置按这一张的尺寸、这一部的文字、已经到手的水印图重新摆, 再出预览
@@ -1072,8 +1072,8 @@ internal val SHOT_SCRIPT = """
   function unreadable() {
     var d = document.createElement('div');
     d.id = 'shot-dlg';
-    d.innerHTML = '<div class="link-dlg-box"><div class="link-dlg-t">' + T('这台设备截不到视频画面') + '</div>' +
-      '<p class="dlg-p">' + T('这台设备播放时，视频画面由芯片直接送到屏幕上的专用通道显示，不经过系统的图形合成，应用读不到这一层，截出来只会是一块黑（晶晨芯片的电视、盒子、投影常见这种情况）。这是设备的限制，换番、换片源都一样。') + '</p>' +
+    d.innerHTML = '<div class="link-dlg-box"><div class="link-dlg-t">' + T('这台设备无法截取视频画面') + '</div>' +
+      '<p class="dlg-p">' + T('这台设备播放时，视频画面由芯片直接送到屏幕，不经过系统的图形合成，应用无法读取，截图中的视频区域会是黑色（晶晨芯片的电视、盒子、投影常见）。这是设备的限制，更换作品或片源也无法解决。') + '</p>' +
       '<p class="dlg-p">' + T('如果电视上这一刻画面本来就是黑的，换个画面再截一次。') + '</p>' +
       '<div class="dlg-acts"><button type="button" class="primary" data-shot-dlg>' + T('知道了') + '</button></div></div>';
     d.addEventListener('click', function (e) {

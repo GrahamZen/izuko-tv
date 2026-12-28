@@ -31,18 +31,18 @@ import javax.net.ssl.SSLException
  *
  * | 情况 | 判据 | 说法 |
  * |---|---|---|
- * | 被限流 | 403 / 429 | 被限流了 |
+ * | 被限流 | 403 / 429 | 请求过于频繁 |
  * | 找不到 | 404 | 找不到文件 |
  * | 服务器出错 | 5xx | 服务器出错（502） |
  * | 别的状态码 | 其余 4xx | 服务器拒绝了（451） |
- * | 校验不对 | [ChecksumMismatchException] | 下载的文件校验不对 |
- * | 域名解析不了 | UnknownHost / UnresolvedAddress | 解析不了域名 |
+ * | 校验不对 | [ChecksumMismatchException] | 下载的文件校验失败 |
+ * | 域名解析不了 | UnknownHost / UnresolvedAddress | 无法解析域名 |
  * | 超时 | 类名带 Timeout (ktor 的请求 / 连接 / 读超时, 协程超时) | 连接超时 |
  * | 安全连接失败 | SSLException (证书不对、握手被掐) | 安全连接失败 |
  * | 连不上 | ConnectException / NoRouteToHost | 连不上 |
  * | 存储满了 | ENOSPC | 电视存储空间不够 |
- * | 连接断了 | SocketException / EOF / 读到一半通道关了 | 连接断了 |
- * | 内容不对 | 解析返回的 JSON 失败 | 返回的内容不对 |
+ * | 连接中断 | SocketException / EOF / 读到一半通道关了 | 连接中断 |
+ * | 内容不对 | 解析返回的 JSON 失败 | 返回的内容有误 |
  * | 其他 | — | 出错了（类名） |
  */
 
@@ -52,7 +52,7 @@ internal fun updateErrorReason(e: Throwable): String {
     chain.firstNotNullOfOrNull { it as? ResponseException }?.let { r ->
         val code = r.response.status.value
         return when {
-            code == 403 || code == 429 -> tr("被限流了")
+            code == 403 || code == 429 -> tr("请求过于频繁")
             code == 404 -> tr("找不到文件")
             code in 500..599 -> tr("服务器出错（{0}）", code)
             else -> tr("服务器拒绝了（{0}）", code)
@@ -60,16 +60,16 @@ internal fun updateErrorReason(e: Throwable): String {
     }
     fun has(test: (Throwable) -> Boolean) = chain.any(test)
     return when {
-        has { it is ChecksumMismatchException } -> tr("下载的文件校验不对")
-        has { it is UnknownHostException || it is UnresolvedAddressException } -> tr("解析不了域名")
+        has { it is ChecksumMismatchException } -> tr("下载的文件校验失败")
+        has { it is UnknownHostException || it is UnresolvedAddressException } -> tr("无法解析域名")
         has { it::class.simpleName.orEmpty().contains("Timeout") } -> tr("连接超时")
         has { it is SSLException } -> tr("安全连接失败")
         has { it is ConnectException || it is NoRouteToHostException } -> tr("连不上")
         has(::isOutOfSpace) -> tr("电视存储空间不够")
         has { it is SocketException || it is EOFException || it::class.simpleName.orEmpty().contains("ClosedReceiveChannel") } ->
-            tr("连接断了")
+            tr("连接中断")
 
-        has { it is SerializationException } -> tr("返回的内容不对")
+        has { it is SerializationException } -> tr("返回的内容有误")
         else -> tr("出错了（{0}）", e::class.simpleName ?: "?")
     }
 }

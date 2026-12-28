@@ -36,7 +36,7 @@ internal val SOURCES_TAB_HTML = """
 <button type="button" class="card src-go-cache" data-go-tab="cache"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5z"/></svg><span><b>下载的缓存</b><small>在「缓存」标签里管理</small></span><span class="set-nav-go">›</span></button>
 </div>
 <div class="src-pane" data-stab="bt" hidden>
-<p class="hint">BT 源怎么连接、怎么下载；BT 源本身的启用停用在「列表」里。</p>
+<p class="hint">BT 源的连接和下载方式；启用或停用 BT 源请到「列表」。</p>
 <div id="src-bt"></div>
 </div>
 </section>
@@ -184,7 +184,7 @@ internal fun sourcesTabTexts() = listOf(
     RemoteText("本地文件夹和局域网 WebDAV 里有这一集时，开播直接选它，不等在线源。", "When a local folder or a WebDAV server on your network has this episode, playback picks it right away without waiting for online sources.", "本地文件夾和局域網 WebDAV 裡有這一集時，開播直接選它，不等在線源。", "本機資料夾和區域網路 WebDAV 裡有這一集時，開播直接選它，不等線上源。"),
     RemoteText("下载的缓存", "Downloaded caches", "下載的緩存", "下載的快取"),
     RemoteText("在「缓存」标签里管理", "Manage them in the “Cache” tab", "在「緩存」標籤裡管理", "在「快取」分頁裡管理"),
-    RemoteText("BT 源怎么连接、怎么下载；BT 源本身的启用停用在「列表」里。", "How BT sources connect and download. Turn BT sources themselves on or off under “List”.", "BT 源怎麼連接、怎麼下載；BT 源本身的啟用停用在「列表」裡。", "BT 源怎麼連線、怎麼下載；BT 源本身的啟用停用在「列表」裡。"),
+    RemoteText("BT 源的连接和下载方式；启用或停用 BT 源请到「列表」。", "How BT sources connect and download. Turn BT sources themselves on or off under “List”.", "BT 源的連接和下載方式；啟用或停用 BT 源請到「列表」。", "BT 源的連線和下載方式；啟用或停用 BT 源請到「列表」。"),
     RemoteText("没有", "None", "沒有", "沒有"),
     RemoteText("顶上分五页：列表、订阅、网盘、本地、BT。右上角的「+」按所在的页添加：列表页添加单个数据源或导入 JSON，本地页添加本地文件夹或 WebDAV。", "Five pages at the top: List, Subscriptions, Cloud drive, Local and BT. The “+” at the top right adds to the current page: a single source or a JSON import on List, a local folder or WebDAV server on Local.", "頂上分五頁：列表、訂閲、網盤、本地、BT。右上角的「+」按所在的頁添加：列表頁添加單個數據源或導入 JSON，本地頁添加本地文件夾或 WebDAV。", "頂上分五頁：列表、訂閱、網盤、本地、BT。右上角的「+」按所在的頁新增：列表頁新增單個資料源或匯入 JSON，本地頁新增本機資料夾或 WebDAV。"),
     RemoteText("BT 页：额外 Tracker、Peer 过滤规则与 PikPak 账号，点一行展开修改。", "BT: extra trackers, peer filter rules and the PikPak account. Tap a row to expand and edit it.", "BT 頁：額外 Tracker、Peer 過濾規則與 PikPak 帳號，點一行展開修改。", "BT 頁：額外 Tracker、Peer 過濾規則與 PikPak 帳號，點一行展開修改。"),

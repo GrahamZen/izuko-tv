@@ -208,7 +208,7 @@ class CloudDriveMediaSource(
         /** 数据源类型本身的说明 (没有具体网盘时). */
         val INFO = MediaSourceInfo(
             displayName = "网盘",
-            description = "在你的网盘里找视频. 网盘的接入方式由数据源配置给出, 登录在设置里完成",
+            description = "在你的网盘中查找视频，需要先在「数据源管理」中登录",
         )
 
         private val logger = logger<CloudDriveMediaSource>()
