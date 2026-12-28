@@ -33,7 +33,7 @@ import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 import me.him188.ani.app.ui.main.TouchExternalLinksHost
 import me.him188.ani.app.ui.main.TouchPhoneActionPanel
 import me.him188.ani.app.ui.main.TouchPhoneChromeHost
-import me.him188.ani.app.ui.main.TouchPhoneTheme
+import me.him188.ani.app.ui.main.TouchTheme
 import me.him188.ani.app.ui.main.TouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import androidx.compose.foundation.layout.Box
@@ -450,8 +450,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, licenses, modifier ->
             TvSettingsPage(vm, initialTab, licenses, modifier)
         },
-    ) { TouchPhoneTheme { // 手机上页面与根上挂的弹窗同一套配色 (见 TouchPhoneTheme)
-        // 启动页的颜色抄一份, 下次冷启动主题读出来之前的占位用 (见 FormFactorStartupPlaceholder): 在手机的配色层里读, 手机上是手机那套浅色
+    ) { TouchTheme { // 触屏上页面与根上挂的弹窗同一套配色 (见 TouchTheme)
+        // 启动页的颜色抄一份, 下次冷启动主题读出来之前的占位用 (见 FormFactorStartupPlaceholder): 在触屏的配色层里读, 手机与平板上是那一套的浅色
         val logoContext = LocalContext.current
         val logoColors = tvStartupLogoColors()
         LaunchedEffect(logoColors) { TvStartupLogoPaletteMirror.write(logoContext, logoColors) }

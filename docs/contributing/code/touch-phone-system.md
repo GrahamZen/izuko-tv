@@ -24,7 +24,7 @@
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
 | `ui-foundation/src/skikoMain/.../layout/BoundedLayers.skiko.kt` | iOS 上弹窗、菜单、底部面板每一层的大小上限, 见「弹出层的大小上限」 |
-| `application/src/iosMain/.../ios/IosLocalNowPlaying.kt` | iPhone / iPad 本机播放的锁屏与控制中心 |
+| `application/src/iosMain/.../ios/IosDataEraser.kt`、`ui-settings-catalog/.../tv/EraseAllDataItem.kt` | 「调试」里的「清除所有数据」(只有 iOS, 系统没有「清除数据」): 记下来并请用户重开, 下次启动在打开任何文件之前清空沙盒与本机偏好 |
 | `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 每一层的大小上限 (`ProvideBoundedLayers`) 按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
 
 ## 锁屏与控制中心 (本机播放)
@@ -324,6 +324,22 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
 这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。
 
+## 触屏的底色
+
+手机与平板用同一套底色，照 iOS 的系统色；电视另有一套（照 Apple TV）。两套都在 `AniSurfacePalette`（`Touch` / `Tv`），用到的地方从 `LocalAniSurfacePalette` 取，不各自写死颜色。
+
+| 地方 | 浅色 | 深色 |
+|---|---|---|
+| 页面（首页、追番、搜索、下载、设置、详情页的底） | 白 | 跟外壳（默认纯黑） |
+| 页面上的小块（封面占位、设置右栏） | #F2F2F7 | #1C1C1E |
+| 顶栏的标签与日期胶囊 | #E5E5EA 底，选中黑底白字 | 半透明深灰，选中半透明浅灰（与电视同一档，见 `tvGlassColors`） |
+| 分组列表那一类页（订阅、通知、账号、「电视」、网页控制台） | #F2F2F7 底加白色的行 | 外壳的底加 #1C1C1E 的行 |
+| 弹窗与面板 | 白底，里面的块 #F2F2F7 | #1C1C1E 底，里面的块 #2C2C2E |
+
+- `TouchTheme` 在装配根上把整个应用换成这一套；分组列表那一类页再套 `TouchGroupedTheme`。
+- 平板的侧边栏没有自己的底，浮在页面上：首页的大图与海报一直铺到它底下。
+- 开屏的底色同浅深两种页面底：iOS 在 `LaunchBackground.colorset`，安卓 12 起在 `launch_splash_themes.xml`（见 `LaunchSplash`）。改页面底时两处一起改，不然打开时会闪一下。
+
 ## 顶栏按钮、点按与开关照 iOS
 
 手机上不是电视版的页 (上游的播放记录、下载、某一部的缓存、下载详情、人物与角色、编辑数据源, 以及触屏设置) 的顶栏按钮统一由 ui-foundation 的 `TouchTopBar.kt` 接:
@@ -338,7 +354,7 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 返回键都经 `BackNavigationIconButton`, 不用每页改; 右边的按钮要页面改成登记的写法 (播放记录、下载页、某一部的缓存页、触屏设置已改)。
 整屏的页 (播放页、授权、首次引导、Web 控制台) 顶上没有这一行; 详情页、时间表、通知、各标签最上面一页各有自己的那一套。
 
-点按: 手机上各层配色 (`TouchPhoneTheme`、`TvDetailsTheme`) 与上游的页 (`ProvideTouchUpstreamUi`) 里, 默认的点按效果 (列表行、设置项这类直接用 clickable 的) 换成
+点按: 手机上, 各层配色 (`TouchTheme`、`TvDetailsTheme`) 与上游的页 (`ProvideTouchUpstreamUi`) 里, 默认的点按效果 (列表行、设置项这类直接用 clickable 的) 换成
 `TouchRowHighlight` (按下整行垫灰、松手淡掉, 同 iOS 的列表; 见 `TouchPhonePressStyle`); Material 的按钮、卡片自带的水波纹不动。开关在手机上是 `TouchSwitch` (iOS 的绿底白圆钮), 别处是 Material 的。
 
 ## 触感反馈

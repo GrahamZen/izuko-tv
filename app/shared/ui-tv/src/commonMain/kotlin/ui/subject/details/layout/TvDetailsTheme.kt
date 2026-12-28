@@ -19,8 +19,8 @@ import me.him188.ani.app.ui.main.TouchPhonePressStyle
 
 /**
  * 详情页的配色层: 浅色主题下把各档底色与文字色换成海报墙那套浅色取值 ([tvPosterWallColorScheme], 那几档按所在设备取, 见 [LocalAniSurfacePalette]) ——
- * 电视与平板页面底 #BFC4C7、底板 / 卡片从它往白走, 手机白底、底板 systemGray6; 正文纯黑、次要文字黑 60%; 主题色 (条目取色) 不动.
- * 深色主题电视与平板原样, 手机同样换 (页面底跟外壳、底板 #1C1C1E, 见 [AniSurfacePalette.darkEverywhere]).
+ * 电视页面底 #BFC4C7、底板 / 卡片从它往白走, 手机与平板白底、底板 systemGray6; 正文纯黑、次要文字黑 60%; 主题色 (条目取色) 不动.
+ * 深色主题电视原样, 手机与平板同样换 (页面底跟外壳、底板 #1C1C1E, 见 [AniSurfacePalette.darkEverywhere]).
  *
  * Material 浅色配色的页面底 (surfaceContainerLowest) 是纯白, 条目取色后的 surface 也在 tone 98: 从浅灰的列表页放大进来
  * 整屏一下亮一截, 电视上大片白底又刺眼. Apple TV 的产品页不铺白 —— 首屏满版剧照, 往下是剧照模糊后压 20% 黑 (剧照本身

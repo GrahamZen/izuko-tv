@@ -20,8 +20,6 @@ import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.him188.ani.app.data.models.preference.DarkMode
-import me.him188.ani.app.platform.isPhoneDevice
-import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
 
@@ -63,9 +61,8 @@ internal object LaunchSplash {
     /** 深色主题都用纯黑那一套 (默认的高对比度深色就是纯黑). */
     @StyleRes
     private fun themeFor(background: Color, followsSystem: Boolean): Int = when {
-        followsSystem -> if (isPhoneDevice()) R.style.Theme_Izuko_Launch_PhoneSystem else R.style.Theme_Izuko_Launch_TabletSystem
+        followsSystem -> R.style.Theme_Izuko_Launch_System
         background.luminance() < 0.5f -> R.style.Theme_Izuko_Launch_Dark
-        background == AniSurfacePalette.TvLightPage -> R.style.Theme_Izuko_Launch_TabletLight
-        else -> R.style.Theme_Izuko_Launch_PhoneLight
+        else -> R.style.Theme_Izuko_Launch_Light
     }
 }

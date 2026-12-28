@@ -15,24 +15,14 @@
         <item name="android:windowLightNavigationBar">false</item>
     </style>
 
-    <!-- 手机浅色主题的页面底 (AniSurfacePalette.Phone) -->
-    <style name="Theme.Izuko.Launch.PhoneLight">
+    <!-- 浅色主题的页面底 (AniSurfacePalette.Touch) -->
+    <style name="Theme.Izuko.Launch.Light">
         <item name="android:windowSplashScreenBackground">@android:color/white</item>
         <item name="android:windowBackground">@android:color/white</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
 
-    <!-- 平板浅色主题的页面底 (AniSurfacePalette.TvLightPage) -->
-    <style name="Theme.Izuko.Launch.TabletLight">
-        <item name="android:windowSplashScreenBackground">#BFC4C7</item>
-        <item name="android:windowBackground">#BFC4C7</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
-    </style>
-
     <!-- 应用主题跟随系统时: 系统照当时的深浅挑, 深色的一份在 values-night-v31 -->
-    <style name="Theme.Izuko.Launch.PhoneSystem" parent="Theme.Izuko.Launch.PhoneLight" />
-
-    <style name="Theme.Izuko.Launch.TabletSystem" parent="Theme.Izuko.Launch.TabletLight" />
+    <style name="Theme.Izuko.Launch.System" parent="Theme.Izuko.Launch.Light" />
 </resources>

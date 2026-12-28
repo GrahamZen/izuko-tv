@@ -97,7 +97,6 @@ import me.him188.ani.app.ui.foundation.layout.ProvideBoundedLayers
 import me.him188.ani.app.ui.foundation.navigation.LocalOnBackPressedDispatcherOwner
 import me.him188.ani.app.ui.foundation.navigation.LocalPlatformBackGesture
 import me.him188.ani.app.ui.foundation.navigation.SkikoOnBackPressedDispatcherOwner
-import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
 import me.him188.ani.app.ui.foundation.widgets.ActionToastState
 import me.him188.ani.app.ui.foundation.widgets.ActionToastHost
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -303,9 +302,9 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                 // 左边缘右滑返回: Compose 自带, 返回前要先做别的页面也接 (见 PlatformBackGesture)
                 LocalPlatformBackGesture provides IosBackGesture,
             ) {
-                // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants); 页面底色同电视包 (浅色下整屏同海报墙的浅灰, 见 TvPageBackgroundTheme)
+                // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants; 配色在那里面换, 见 TouchTheme)
                 // 主题读出来之前接住系统开屏页 (同一张: 底色与正中的图标, 见 TouchPhoneLaunchCover)
-                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder(phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) }) { TvPageBackgroundTheme {
+                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder() }) {
                     val platformWindow = rememberPlatformWindow()
                     CompositionLocalProvider(
                         LocalPlatformWindow provides platformWindow,
@@ -336,7 +335,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                             }
                         }
                     }
-                } }
+                }
             }
         } }
     }

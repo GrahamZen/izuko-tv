@@ -107,23 +107,23 @@ val TV_POSTER_WALL_BOTTOM_BLEED: Dp = 64.dp
 val TV_POSTER_WALL_END_MARGIN: Dp = 30.dp
 
 /**
- * 电视与平板深色主题下海报墙页面的底色: Android TV 上 Apple TV App 的页面底色 (44, 44, 46) —— 它界面包里 `BackgroundWidget` 默认
+ * 电视深色主题下海报墙页面的底色: Android TV 上 Apple TV App 的页面底色 (44, 44, 46) —— 它界面包里 `BackgroundWidget` 默认
  * 用的 `Color.Background`, 与 Apple 深色系统灰 Gray 5 同值. 不是纯黑; 网页版 tv.apple.com 深色的 #1F1F1F 在电视上跟纯黑
- * 分不出来. 手机是另一套 (iOS 系统色, 深色墙页的底跟外壳), 页面按所在设备取 ([LocalAniSurfacePalette], 见 [AniSurfacePalette]).
+ * 分不出来. 手机与平板是另一套 (iOS 系统色, 深色墙页的底跟外壳), 页面按所在设备取 ([LocalAniSurfacePalette], 见 [AniSurfacePalette]).
  */
 val TV_POSTER_WALL_BACKGROUND_DARK: Color = AniSurfacePalette.TvDarkPage
 
 /**
- * 电视与平板浅色主题下海报墙页面的底色 (191, 196, 199): Apple TV App 关掉透明效果时浅色主题的实色页面底 (app.js 的
+ * 电视浅色主题下海报墙页面的底色 (191, 196, 199): Apple TV App 关掉透明效果时浅色主题的实色页面底 (app.js 的
  * `AccessibilityReduceTransparencyBackground`), 同一张表里深色那一档正是 [TV_POSTER_WALL_BACKGROUND_DARK]. tvOS 平时的页面是半透明
  * 材质叠在画面上, 这是它的实色等价. 不用纯白或更浅的灰: 电视上大片亮底刺眼 (Android TV 设计指南: 除非必要不要用白底).
- * 浅色外壳的底色也是这一档. 手机的浅色是另一套 (iOS 系统色), 页面按所在设备取 ([LocalAniSurfacePalette], 见 [AniSurfacePalette]).
+ * 浅色外壳的底色也是这一档. 手机与平板的浅色是另一套 (iOS 系统色), 页面按所在设备取 ([LocalAniSurfacePalette], 见 [AniSurfacePalette]).
  */
 val TV_POSTER_WALL_BACKGROUND_LIGHT: Color = AniSurfacePalette.TvLightPage
 
 /**
- * 海报墙卡片墙的底色: 这一处的页面底 ([LocalAniSurfacePalette]: 电视与平板深色 [TV_POSTER_WALL_BACKGROUND_DARK]、浅色
- * [TV_POSTER_WALL_BACKGROUND_LIGHT]; 手机浅色白、深色跟外壳). hero 态的底色与两者之间的过渡见 [TvPosterWallTone].
+ * 海报墙卡片墙的底色: 这一处的页面底 ([LocalAniSurfacePalette]: 电视深色 [TV_POSTER_WALL_BACKGROUND_DARK]、浅色
+ * [TV_POSTER_WALL_BACKGROUND_LIGHT]; 手机与平板浅色白、深色跟外壳). hero 态的底色与两者之间的过渡见 [TvPosterWallTone].
  */
 @Composable
 fun tvPosterWallBackground(): Color {
@@ -141,7 +141,7 @@ fun tvPosterWallHeroBackground(default: Color): Color =
     if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) default else LocalAniSurfacePalette.current.light.page ?: default
 
 /*
- * 电视与平板深色海报墙页面上比底色亮的几档灰, 取自 Android TV 版 Apple TV App 的深色主题 (app.js 的 SystemGray 表; 按钮 / 卡片底板
+ * 电视深色海报墙页面上比底色亮的几档灰, 取自 Android TV 版 Apple TV App 的深色主题 (app.js 的 SystemGray 表; 按钮 / 卡片底板
  * 未聚焦是"白 10%"叠在页面底上, 聚焦加到 20%). 页面上的块一律从底色往上亮, 不出现比底色更黑的. 值在 [AniSurfacePalette.Tv].
  */
 /** SystemGray4 (58, 58, 60). */
@@ -157,9 +157,9 @@ val TV_POSTER_WALL_GRAY3: Color = AniSurfacePalette.Tv.dark.pressed
 val TV_POSTER_WALL_PLATTER_HIGH: Color = AniSurfacePalette.Tv.dark.sunken
 
 /*
- * 电视与平板浅色海报墙页面上的几档, 都是白 / 黑按比例叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上 (Apple TV App 浅色表里按钮底板是"白 20%"叠在页面底上):
+ * 电视浅色海报墙页面上的几档, 都是白 / 黑按比例叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上 (Apple TV App 浅色表里按钮底板是"白 20%"叠在页面底上):
  * 底板这几档从底色往白走, 同深色那套从底色往上亮. 聚焦时换上的两档见 [tvPosterWallColorScheme]. 值在 [AniSurfacePalette.Tv];
- * 手机那套见 [AniSurfacePalette.Phone], 页面按所在设备取 ([LocalAniSurfacePalette]).
+ * 手机与平板那套见 [AniSurfacePalette.Touch], 页面按所在设备取 ([LocalAniSurfacePalette]).
  */
 /** 白 10% 叠在 [TV_POSTER_WALL_BACKGROUND_LIGHT] 上. */
 val TV_POSTER_WALL_PLATTER_LIGHT: Color = AniSurfacePalette.Tv.light.platter
@@ -172,11 +172,11 @@ val TV_POSTER_WALL_SECONDARY_LABEL_LIGHT: Color = Color(0xFF4C4E50)
 
 /**
  * 海报墙页面的配色: 把 Material 的各档底色 (background / surface / surfaceContainer* / surfaceVariant / surfaceBright) 换成 [palette]
- * 那几档 (按 [base] 的深浅取一组; 电视与平板 [AniSurfacePalette.Tv], 手机 [AniSurfacePalette.Phone]) —— 默认深色主题里这些是近黑,
- * 搜索框、扫码面板、卡片底、菜单与弹窗铺在深灰页面上就是一块块黑的; 浅色的 Material 那套偏紫. 页面底没给 (手机深色) 时照 [base] 的页面底
+ * 那几档 (按 [base] 的深浅取一组; 电视 [AniSurfacePalette.Tv], 手机与平板 [AniSurfacePalette.Touch]) —— 默认深色主题里这些是近黑,
+ * 搜索框、扫码面板、卡片底、菜单与弹窗铺在深灰页面上就是一块块黑的; 浅色的 Material 那套偏紫. 页面底没给 (手机与平板深色) 时照 [base] 的页面底
  * (surfaceContainerLowest, 同外壳). 主题色 (聚焦时的主色等) 不动; 浅色的文字色照 Apple 浅色表: 正文纯黑 (LabelPrimary), 次要文字黑 60% (LabelSecondary).
  *
- * 电视与平板浅色的 surfaceContainerHigh 只比页面亮一丝、surfaceContainerHighest 比页面暗一丝: High 是搜索候选行聚焦时换上的底色, 焦点态层
+ * 电视浅色的 surfaceContainerHigh 只比页面亮一丝、surfaceContainerHighest 比页面暗一丝: High 是搜索候选行聚焦时换上的底色, 焦点态层
  * (浅色下是一层深色) 叠上去整体仍比页面暗, 与底色变化同向; 聚焦底明显比周围亮的话, 就成了先变亮、焦点态层晚约 0.1 秒再压暗,
  * 每挪一次焦点新旧两块都闪一下.
  */
@@ -235,7 +235,7 @@ fun TvPosterWallTheme(content: @Composable () -> Unit) {
 
 /**
  * 电视端所有页面的整屏底色: 浅色主题下把页面底那几档 (background / surface / surfaceContainerLowest) 换成浅色页面底 ([palette] 的浅色 page:
- * 电视与平板是海报墙那档浅灰 [TV_POSTER_WALL_BACKGROUND_LIGHT]) —— Material 浅色的页面底近白, 设置、缓存这些页面压在主壳的浅灰上就是一块块白的.
+ * 电视是海报墙那档浅灰 [TV_POSTER_WALL_BACKGROUND_LIGHT]) —— Material 浅色的页面底近白, 设置、缓存这些页面压在主壳的浅灰上就是一块块白的.
  * 只换页面底, 底板、弹窗、菜单与文字色仍是应用主题的; 深色原样.
  */
 fun tvPageBackgroundColorScheme(base: ColorScheme, palette: AniSurfacePalette = AniSurfacePalette.Tv): ColorScheme {
@@ -562,8 +562,11 @@ internal class TvGlassColors(
 
 /** 当前主题的顶栏玻璃配色 (见 [TvGlassColors]). */
 @Composable
-internal fun tvGlassColors(): TvGlassColors =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) TV_GLASS_COLORS_DARK else TV_GLASS_COLORS_LIGHT
+internal fun tvGlassColors(): TvGlassColors = when {
+    MaterialTheme.colorScheme.surface.luminance() < 0.5f -> TV_GLASS_COLORS_DARK
+    LocalTvTouchInputEnabled.current -> TOUCH_GLASS_COLORS_LIGHT
+    else -> TV_GLASS_COLORS_LIGHT
+}
 
 /** 顶栏控件的玻璃底 (见 [TvGlassColors]). 只管常态: 聚焦时各控件自己换成 [TvGlassColors.focusedPlatter]. 卡片从它底下滚过, 按在它的空白处不落到底下的卡上. */
 internal fun Modifier.tvGlassBackground(shape: Shape): Modifier = composed {
@@ -642,6 +645,20 @@ private val TV_GLASS_COLORS_LIGHT = TvGlassColors(
     edge = Color.White.copy(alpha = 0.2f),
     idleContent = Color.Black.copy(alpha = 0.7f),
     selectedPlatter = Color.Black.copy(alpha = 0.37f),
+    selectedContent = Color.White,
+    focusedPlatter = Color.White,
+    focusedContent = Color.Black,
+)
+
+/**
+ * 触屏的浅色档: 页面是白底 (见 TouchTheme), 胶囊用 iOS 的 systemGray5, 选中的照手机的标签 (TouchPhoneTabChip) 黑底白字.
+ * 新番时间表的日期是一颗颗独立胶囊, 选中片盖住整颗, 不能用与页面同色的白.
+ */
+private val TOUCH_GLASS_COLORS_LIGHT = TvGlassColors(
+    fill = Color(0xFFE5E5EA).copy(alpha = 0.94f),
+    edge = Color.Black.copy(alpha = 0.04f),
+    idleContent = Color.Black.copy(alpha = 0.7f),
+    selectedPlatter = Color.Black,
     selectedContent = Color.White,
     focusedPlatter = Color.White,
     focusedContent = Color.Black,
