@@ -61,8 +61,6 @@ import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
 import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.main.TouchPanelPages
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
-import me.him188.ani.app.ui.foundation.tv.isTouchPhone
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
@@ -81,7 +79,7 @@ import me.him188.ani.app.ui.lang.touch_phone_filter_tags
 import me.him188.ani.app.ui.lang.tv_rail_back
 import me.him188.ani.app.ui.main.AccountDivider
 import me.him188.ani.app.ui.main.AccountGroup
-import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
+import me.him188.ani.app.ui.main.TouchGroupedTheme
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -117,8 +115,8 @@ internal fun TouchPhoneSearchFilterSheet(
     }
     val bar = platformPhoneSheets
     if (bar != null) {
-        // 系统画的面板照 App 的配色 (同头像面板: 浅色下海报墙那套灰)
-        val colors = TvDetailsColors()
+        // 系统画的面板照 App 的配色 (同头像面板)
+        val colors = touchGroupedPanelColors()
         val native = sheet.copy(background = colors.first, rowBackground = colors.second)
         LaunchedEffect(bar, native) { bar.showFilterSheet(native, listener) }
         DisposableEffect(bar) { onDispose { bar.hideFilterSheet() } }
@@ -267,7 +265,7 @@ private fun TouchPhoneFilterSheetPanel(sheet: PhoneFilterSheet, listener: PhoneF
     var openKey by remember { mutableStateOf<String?>(null) }
     val rowOf = { key: String? -> key?.let { k -> (sheet.rows + sheet.tagRows).firstOrNull { it.key == k } } }
     val open = rowOf(openKey)
-    TvDetailsTheme { TouchPhoneGroupedTheme {
+    TvDetailsTheme { TouchGroupedTheme {
         AniCenteredPanelDialog(
             onDismissRequest = listener::onFilterCancel,
             heightFraction = TOUCH_PHONE_FILTER_SHEET_HEIGHT,
@@ -384,23 +382,9 @@ private fun FilterOptionRow(option: PhoneFilterOption, onClick: () -> Unit) {
     }
 }
 
-/**
- * 头像面板那套配色的面板底与分组底 (ARGB), 给系统画的面板用: 手机上是分组列表那一类面板 (浅色 #F2F2F7 底加白行, 深色 #1C1C1E 底加 #2C2C2E 的行,
- * 见 TouchPhoneGroupedTheme), 别处是 [TvDetailsTheme] 那套 (浅色下海报墙那套灰)。
- */
+/** 系统画的面板的底与里面的行 (ARGB): 分组列表那一类面板 (浅色 #F2F2F7 底加白行, 深色 #1C1C1E 底加 #2C2C2E 的行, 见 TouchGroupedTheme) */
 @Composable
-internal fun TvDetailsColors(): Pair<Int, Int> {
-    val base = MaterialTheme.colorScheme
-    val palette = LocalAniSurfacePalette.current
-    val phone = isTouchPhone()
-    return remember(base, palette, phone) {
-        val lightTheme = base.surface.luminance() >= 0.5f
-        if (phone) {
-            val tones = palette.tones(dark = !lightTheme)
-            tones.groupedPanel.toArgb() to tones.groupedPanelRow.toArgb()
-        } else {
-            val scheme = if (lightTheme) tvPosterWallColorScheme(base, palette) else base
-            scheme.surfaceContainerLow.toArgb() to scheme.surfaceContainer.toArgb()
-        }
-    }
+internal fun touchGroupedPanelColors(): Pair<Int, Int> {
+    val tones = LocalAniSurfacePalette.current.tones(dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+    return tones.groupedPanel.toArgb() to tones.groupedPanelRow.toArgb()
 }

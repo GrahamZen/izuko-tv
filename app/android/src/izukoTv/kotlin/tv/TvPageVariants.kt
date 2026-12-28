@@ -23,6 +23,7 @@ import me.him188.ani.app.ui.downloads.TvSubscribeFlowEffects
 import me.him188.ani.app.ui.downloads.rememberTvSubscribeFlow
 import me.him188.ani.app.ui.feedback.TouchFeedbackHost
 import me.him188.ani.app.ui.foundation.AniStartupProgress
+import me.him188.ani.app.ui.foundation.tv.LocalPairedDeviceLogin
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneNoticesPage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTouchSubscriptionListPage
@@ -32,7 +33,7 @@ import me.him188.ani.app.ui.foundation.tv.touchTextSelectionHost
 import me.him188.ani.app.ui.main.TouchExternalLinksHost
 import me.him188.ani.app.ui.main.TouchPhoneActionPanel
 import me.him188.ani.app.ui.main.TouchPhoneChromeHost
-import me.him188.ani.app.ui.main.TouchPhoneTheme
+import me.him188.ani.app.ui.main.TouchTheme
 import me.him188.ani.app.ui.main.TouchPhoneWebConsolePage
 import me.him188.ani.app.ui.foundation.tv.LocalTvOpenActionPanel
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import me.him188.ani.android.LaunchSplash
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.navigation.BangumiAuthorizeRedirect
 import me.him188.ani.app.navigation.AniNavigator
@@ -66,6 +68,7 @@ import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.tv.nativeview.TvNativeTouchScroll
 import me.him188.ani.app.ui.foundation.tv.tvTouchScroll
 import me.him188.ani.app.ui.foundation.tv.forTouchPhone
+import me.him188.ani.app.ui.remote.PairedDeviceLogin
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastPanelHost
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDownloadsPage
 import me.him188.ani.app.ui.tv.withTouchNavigation
@@ -112,9 +115,10 @@ import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
 import me.him188.ani.app.data.models.preference.TvLongPressAction
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tvKeyLongPressInterceptor
-import me.him188.ani.app.ui.foundation.widgets.ActionToastHost
+import me.him188.ani.app.ui.foundation.session.tvShellRailInset
+import me.him188.ani.app.ui.foundation.widgets.SnackbarToastHost
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.rememberActionToastState
+import me.him188.ani.app.ui.foundation.widgets.rememberSnackbarToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.playback_session_none
 import me.him188.ani.app.ui.main.LocalTvAdjustWindows
@@ -316,7 +320,11 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
     // 手机先不给订阅: 订阅的界面照电视做 (原生视图、靠方向键), 手机上用不了; 各入口拿到 null 自己不出 (见 LocalTvSubscribeFlow).
     // 平板分屏成窄窗口时也照手机算
     val phone = isTouchPhone(touchInput)
+    // 触屏: 应用里的提示用 Snackbar (见 SnackbarToaster); 电视照旧用系统 Toast
+    val systemToaster = LocalToaster.current
+    val snackbars = if (touchInput) rememberSnackbarToaster(systemToaster) else null
     CompositionLocalProvider(
+        LocalToaster provides (snackbars ?: systemToaster),
         LocalTvSubscribeFlow provides subscribeFlow.takeUnless { phone },
         // 根上挂的面板 (动作面板、系统顶栏 / 常驻条菜单开的「电视」页等) 不在导航页里, 也要能跳页
         LocalNavigator provides aniNavigator,
@@ -406,6 +414,8 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalTvOnboardingVariant provides onboarding,
         // 登录页右侧的手机控制台码 (扫码在手机上登录); 平板模式不挂, 登录页自己给输入框 (见 BangumiDirectLoginForm)
         LocalTvLoginSidePanel provides (if (touchInput) null else ({ TvRemoteLoginCard() })),
+        // 登录页的「通过其他设备登录」
+        LocalPairedDeviceLogin provides { onDismiss -> PairedDeviceLogin(onDismiss) },
         // 人物 / 角色预览弹窗与整页里的横滑行用原生实现 (长按左右连发不卡)
         LocalPeoplePreviewRows provides TvPeoplePreviewRows,
         // 「查看全部」弹窗的人物 / 作品画廊同样用原生网格
@@ -440,11 +450,12 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, licenses, modifier ->
             TvSettingsPage(vm, initialTab, licenses, modifier)
         },
-    ) { TouchPhoneTheme { // 手机上页面与根上挂的弹窗同一套配色 (见 TouchPhoneTheme)
-        // 启动页的颜色抄一份, 下次冷启动主题读出来之前的占位用 (见 FormFactorStartupPlaceholder): 在手机的配色层里读, 手机上是手机那套浅色
+    ) { TouchTheme { // 触屏上页面与根上挂的弹窗同一套配色 (见 TouchTheme)
+        // 启动页的颜色抄一份, 下次冷启动主题读出来之前的占位用 (见 FormFactorStartupPlaceholder): 在触屏的配色层里读, 手机与平板上是那一套的浅色
         val logoContext = LocalContext.current
         val logoColors = tvStartupLogoColors()
         LaunchedEffect(logoColors) { TvStartupLogoPaletteMirror.write(logoContext, logoColors) }
+        LaunchSplash.SyncEffect(logoColors.background)
         // 长按手势兜不兜、菜单开不开, 都要先看当前在哪个目的地:
         //  - 播放页: 长按返回归播放器自己 (收叠层, 注册在栈顶), 播放键本来就在播放器语义里;
         //  - 登录/授权这类流程页: 中途跳走会把没做完的流程整个丢掉, 长按保持普通语义
@@ -703,15 +714,15 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
                     // 触屏设备上动作面板的入口 (侧边栏条目读它), 与两个长按走同一道"本页可认领"判据.
                     // 电视上不包这一层, content 原样组合
                     val openActionPanel = remember { { if (currentDestinationClaimable()) showQuickMenu = true } }
-                    // 带点按动作的 toast (后台播放的提示) 画在应用里、点得到; 其余照旧系统 Toast (见 ActionToastState)
-                    val actionToasts = rememberActionToastState(plain = LocalToaster.current)
-                    CompositionLocalProvider(LocalTvOpenActionPanel provides openActionPanel, LocalToaster provides actionToasts) {
+                    CompositionLocalProvider(LocalTvOpenActionPanel provides openActionPanel) {
                         // 手机上底栏画在应用外面一层, 推进来的页上照样在 (见 TouchPhoneChromeHost)
-                        TouchPhoneChromeHost(aniNavigator, playbackEntry) { content() }
+                        TouchPhoneChromeHost(aniNavigator, playbackEntry) {
+                            content()
+                            snackbars?.let { SnackbarToastHost(it, startInset = if (phone) null else tvShellRailInset()) }
+                        }
                         // 搜索框里的、别的应用复制的 Bangumi 链接 (提示要点得到, 所以在这一层)
                         TouchExternalLinksHost(aniNavigator)
                     }
-                    ActionToastHost(actionToasts)
                     TouchFeedbackHost()
                 } else {
                     content()

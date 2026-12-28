@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import me.him188.ani.app.data.models.preference.TvPlayerChromeItem
@@ -44,7 +43,6 @@ import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TvTouchDialogSystemBars
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_wall_scale_title
 import me.him188.ani.app.ui.remote.TvRemoteControl
@@ -121,8 +119,6 @@ fun TvAdjustWindowHost(windows: TvAdjustWindows) {
     // Web 控制台把电视带去别的页面 (搜索 / 播放 / 打开详情): 窗口是独立的, 页面换了它还挡在上面, 自己撤掉 (草稿照样写, 见各编辑页)
     LaunchedEffect(windows) { TvRemoteControl.remoteNavigations.collect { windows.dismiss() } }
     val touch = LocalTvTouchInputEnabled.current
-    // 弹窗那一层照窗口自己的缩放排 (iOS 上不含界面缩放, 见 LocalWindowDensity), 编辑页要与底下的真页面一样大: 照页面的来
-    val pageDensity = LocalDensity.current
     Dialog(
         onDismissRequest = {},
         // 触屏上有系统栏: 窗口铺到它们底下, 同底下的页面一样满屏 (不然顶上、底下各露出一条底下的页面)
@@ -141,12 +137,8 @@ fun TvAdjustWindowHost(windows: TvAdjustWindows) {
         PlatformBackGestureHandler {}
         // 长按开出来的 (标签 / 播放器按钮): 那次按住剩下的连发与抬起转投到本窗口, 落在编辑页里就是"刚拿起就放下了".
         // 内容色同主壳 (MainScreen 的沉浸式外壳给页面的是 onSurface): 窗口在主壳外面, 不给的话假页面里取内容色的字 (hero 信息行、组标题) 是黑的
-        // 不超过窗口: iOS 转屏那一下弹窗拿到不限的约束 (见 windowSizeCap)
-        Box(Modifier.windowSizeCap().fillMaxSize().consumeHeldConfirmKey()) {
-            CompositionLocalProvider(
-                LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-                LocalDensity provides pageDensity,
-            ) {
+        Box(Modifier.fillMaxSize().consumeHeldConfirmKey()) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                 key(window) {
                     // 编辑页在写入之前报出要写的值, 离开时连同改没改一起交给打开它的那一页
                     var committed by remember { mutableStateOf<Any?>(null) }

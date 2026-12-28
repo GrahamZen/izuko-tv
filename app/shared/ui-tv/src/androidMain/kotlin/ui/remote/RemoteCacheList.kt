@@ -195,9 +195,9 @@ internal object RemoteCacheList {
                     val back = withTimeoutOrNull(FLOW_TIMEOUT) { (cache as? UnavailableMediaCache)?.reconnected?.first() } == true
                     val text = when {
                         (cache as? UnavailableMediaCache)?.moving == true -> tr("正在移动到其他盘")
-                        (cache as? UnavailableMediaCache)?.accessLost == true -> tr("「所有文件访问」被关掉了")
+                        (cache as? UnavailableMediaCache)?.accessLost == true -> tr("「所有文件访问」权限已关闭")
                         back -> tr("盘已接上，正在恢复")
-                        else -> tr("所在的盘没接上")
+                        else -> tr("所在的盘未连接")
                     }
                     return@async Row(cache, null, MediaCache.FileStats.Unspecified, false, offlineText = text)
                 }
@@ -252,7 +252,7 @@ internal object RemoteCacheList {
         // 用户在通知里停了时不起 —— 这时说"正在启动"是骗人的 (2026-09-15 用户报"后台点下载没反应")
         !engineAccess.isServiceConnected.value ->
             if (TvRemoteControl.isTvForeground() || engineAccess.connectsInBackground.value) tr("正在启动 BT 服务…")
-            else tr("电视上没打开 Izuko，暂时不会下载")
+            else tr("电视上没有打开 Izuko，暂时不会下载")
         System.nanoTime() < torrentStuckUntil.get() -> tr("读取超时，正在重试")
         else -> null
     }
@@ -504,8 +504,8 @@ internal object RemoteCacheList {
         val cache = findCache(request) ?: return result(false, tr("这条缓存已经不在了，请刷新"))
         val nav = navigator ?: return result(false, tr("电视还没准备好"))
         val m = cache.metadata
-        val subjectId = m.subjectId.toIntOrNull() ?: return result(false, tr("这条缓存没有记录是哪部番，播不了"))
-        val episodeId = m.episodeId.toIntOrNull() ?: return result(false, tr("这条缓存没有记录是哪一集，播不了"))
+        val subjectId = m.subjectId.toIntOrNull() ?: return result(false, tr("此缓存没有作品信息，无法播放"))
+        val episodeId = m.episodeId.toIntOrNull() ?: return result(false, tr("此缓存没有集数信息，无法播放"))
         // 读不到就都当未知 (BT 服务没连上时不读, 会永久占住线程, 见 torrentSkipReason), 未知就不多说那一句
         val readable = !cache.needsTorrentService || torrentReadable()
         val state = if (!readable) null else runBlocking { withTimeoutOrNull(FLOW_TIMEOUT) { cache.state.first() } }
@@ -532,7 +532,7 @@ internal object RemoteCacheList {
             // 这一条播不了 (下载中的 web 缓存), 电视会去别的源找
             canPlay == false -> tr("：这一集的缓存还不能播，先从其他数据源播")
             // 能播但没下完: 用的还是这条缓存, 边下边看
-            state != null && state != MediaCacheState.COMPLETED -> tr("：这一集还没下完，边下边看")
+            state != null && state != MediaCacheState.COMPLETED -> tr("：这一集还没下载完，会边下边播")
             else -> ""
         }
         return result(true, msg, player = true)
@@ -615,7 +615,7 @@ internal object RemoteCacheList {
         RemoteCache.rememberDeleted(subjectId, listOf(cache))
         val deletion = scope.async { logDeleteFailure(cache.cacheId) { cacheManager.deleteDownload(cache) } }
         val finished = runBlocking { withTimeoutOrNull(DELETE_TIMEOUT) { deletion.await(); true } } ?: false
-        return result(true, if (finished) tr("已删除「{0}」", episodeLabel(m)) else tr("正在删除，稍后刷新看看"))
+        return result(true, if (finished) tr("已删除「{0}」", episodeLabel(m)) else tr("正在删除，请稍后刷新"))
     }
 
     /**
@@ -689,7 +689,7 @@ internal object RemoteCacheList {
         val caches = runBlocking {
             withTimeoutOrNull(OP_TIMEOUT) { remoteSubjectDeletionTargets(subjectId, ids, liveCaches()) { it.mediaCacheKey } }
         } ?: return result(false, tr("读取缓存失败，请重试"))
-        if (caches.isEmpty()) return result(false, tr("这部番已经没有缓存了，请刷新"))
+        if (caches.isEmpty()) return result(false, tr("这部作品已经没有缓存，请刷新"))
         val finished = deleteAll(caches, "whole subject")
         return result(true, if (finished) tr("已删除 {0} 集缓存", caches.episodeCount()) else tr("正在删除 {0} 集，请稍后刷新。", caches.episodeCount()))
     }

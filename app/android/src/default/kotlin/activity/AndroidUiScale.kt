@@ -9,6 +9,7 @@
 
 package me.him188.ani.android.activity
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import me.him188.ani.app.data.models.preference.ThemeSettings
@@ -70,12 +71,28 @@ internal object UiScaleMirror {
  */
 internal fun Context.withUiScale(scale: Float): Context {
     if (scale == 1f) return this
-    val scaled = Configuration(resources.configuration).apply {
-        densityDpi = (densityDpi * scale).roundToInt()
-        // 物理尺寸没变, density 变大 => 可用 dp 变少
-        screenWidthDp = (screenWidthDp / scale).roundToInt()
-        screenHeightDp = (screenHeightDp / scale).roundToInt()
-        smallestScreenWidthDp = (smallestScreenWidthDp / scale).roundToInt()
-    }
-    return createConfigurationContext(scaled)
+    return createConfigurationContext(resources.configuration.scaledBy(scale))
+}
+
+private fun Configuration.scaledBy(scale: Float) = Configuration(this).apply {
+    densityDpi = (densityDpi * scale).roundToInt()
+    // 物理尺寸没变, density 变大 => 可用 dp 变少
+    screenWidthDp = (screenWidthDp / scale).roundToInt()
+    screenHeightDp = (screenHeightDp / scale).roundToInt()
+    smallestScreenWidthDp = (smallestScreenWidthDp / scale).roundToInt()
+}
+
+/**
+ * 转屏、分屏改了窗口而 Activity 不重建时 (manifest 的 `configChanges`), 在 `onConfigurationChanged` 里调.
+ *
+ * [withUiScale] 与应用内语言 (AppLocales.wrap) 交给系统的都是整份 Configuration, 系统每次更新后照它盖回去, 资源里的方向与尺寸
+ * 就停在启动那一刻: 弹窗按它量内容 (转屏后贴着屏幕边), 界面也按它判断横竖. 这里照系统给的 [newConfig] 重算, 语言留着自己的.
+ */
+internal fun Activity.updateScaledConfiguration(newConfig: Configuration, scale: Float) {
+    val current = resources.configuration
+    val updated = newConfig.scaledBy(scale).apply { setLocales(current.locales) }
+    if (updated.diff(current) == 0) return
+    // 只改这个 Activity 自己的 Resources: 没有别的入口能换掉已经交给系统的那份
+    @Suppress("DEPRECATION")
+    resources.updateConfiguration(updated, null)
 }

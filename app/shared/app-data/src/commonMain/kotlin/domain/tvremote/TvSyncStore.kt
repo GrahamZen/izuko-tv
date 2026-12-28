@@ -50,6 +50,8 @@ class TvSyncStore(
     shelfFile: SystemPath,
     /** 订阅的读、合、「变了」都经它 */
     val subscriptions: SubscriptionSync,
+    /** 存着 Bangumi 登录 (哪怕眼下连不上); 没登录时不用等账号编号 */
+    private val hasSession: suspend () -> Boolean = { true },
     private val clock: () -> Long = { currentTimeMillis() },
 ) {
     private val logger = logger<TvSyncStore>()
@@ -61,6 +63,7 @@ class TvSyncStore(
     suspend fun identity(): TvSyncIdentity? {
         val profile = UserProfiles.current
         if (profile.isLocal) return TvSyncIdentity(local = true, name = profile.name, profileId = profile.id)
+        if (!hasSession()) return null
         // 刚启动时登录状态还没定下来 (先出一个空的), 等到拿到为止; 到点还没有就当没登录
         val id = withTimeoutOrNull(IDENTITY_TIMEOUT) { users.selfInfoFlow.filterNotNull().first() }?.id ?: return null
         return TvSyncIdentity(local = false, bangumiId = id, profileId = profile.id)

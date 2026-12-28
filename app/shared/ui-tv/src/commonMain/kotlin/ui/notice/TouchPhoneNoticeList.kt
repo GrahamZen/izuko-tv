@@ -73,6 +73,7 @@ import kotlinx.coroutines.launch
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchRowHighlight
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.notification_title
 import me.him188.ani.app.ui.lang.touch_phone_notice_mark_read
@@ -124,6 +125,7 @@ internal fun TouchPhoneNoticeList(
             state = listState,
             contentPadding = PaddingValues(top = top, bottom = bottom),
             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
+            flingBehavior = tvTouchFlingBehavior(),
         ) {
             item(key = "title") {
                 Text(

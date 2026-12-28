@@ -355,7 +355,7 @@ internal object RemoteSources {
     private fun delete(request: LanHttpRequest): JsonObject {
         val instance = instances().find { it.instanceId == request.field("id") } ?: return result(false, tr("数据源不存在，请刷新"))
         // 订阅来的删了也会在下次更新时回来, 不给单个删; 要删就删整个订阅 (本标签顶部的订阅块, 见 RemoteSubscriptions)
-        if (instance.config.subscriptionId != null) return result(false, tr("订阅来的源会随订阅更新恢复，要删请在上面的「订阅」里删掉整个订阅"))
+        if (instance.config.subscriptionId != null) return result(false, tr("来自订阅的数据源会随订阅更新恢复，要删除请在上面的「订阅」中删除整个订阅"))
         runBlocking { manager.removeInstance(instance.instanceId) }
         logger.info { "Remote control removed media source ${instance.factoryId.value} ${instance.instanceId}" }
         return result(true, tr("已删除"))

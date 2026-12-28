@@ -402,7 +402,7 @@ internal fun TouchPhoneMainScreen(
                 )
                 TouchPhoneTab.Downloads -> if (!TouchPhoneDownloadsTab.ownTopBar) TouchPhoneDownloadsHeader(selfInfo, Modifier.align(Alignment.TopCenter))
                 // 往下滚后垫的那层同订阅页的底 (分组列表那一类, 见 TouchSubscriptionsPage); 全部订阅的入口在动态里头像那一排的右上角
-                TouchPhoneTab.Subscriptions -> TouchPhoneGroupedTheme {
+                TouchPhoneTab.Subscriptions -> TouchGroupedTheme {
                     TouchPhoneListTabHeader(
                         MainScreenPage.Subscriptions.getText(),
                         selfInfo,

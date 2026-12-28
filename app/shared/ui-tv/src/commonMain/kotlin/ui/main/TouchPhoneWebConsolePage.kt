@@ -51,7 +51,6 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
-import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.subject_details_tv_feedback
@@ -175,15 +174,14 @@ internal data class WebConsolePalette(val dark: Boolean, val entries: List<Pair<
 /**
  * 照这一页此刻的配色 (MaterialTheme, 同「电视」面板) 给网页那组颜色变量: 页面底、卡片与输入框、字与次要字、胶囊 (没选中的同应用里的胶囊, 选中的同 secondaryContainer)、
  * 主题色与它上面的字、分隔线。成功 / 警告 / 出错的颜色与阴影照网页自己的。
- * 手机上照 iOS 的分组列表 (同设置): 底 systemGroupedBackground (深色跟外壳)、卡片白 (深色 #1C1C1E), 卡片里的输入框与浅色块、胶囊、分段选中那格
+ * 底与卡片照 iOS 的分组列表 (同设置): 底 systemGroupedBackground (深色跟外壳)、卡片白 (深色 #1C1C1E), 卡片里的输入框与浅色块、胶囊、分段选中那格
  * 比卡片深 / 亮一档 (见 [AniSurfaceTones])。
  */
 @Composable
 internal fun rememberWebConsolePalette(): WebConsolePalette {
     val c = MaterialTheme.colorScheme
     val palette = LocalAniSurfacePalette.current
-    val phone = isTouchPhone()
-    return remember(c, palette, phone) {
+    return remember(c, palette) {
         val dark = c.background.luminance() < 0.5f
         val tones = palette.tones(dark)
         // 卡片里的块: 浅色 systemGray6 (白卡片上), 深色 #2C2C2E (#1C1C1E 卡片上)
@@ -191,22 +189,22 @@ internal fun rememberWebConsolePalette(): WebConsolePalette {
         WebConsolePalette(
             dark = dark,
             entries = listOf(
-                "bg" to if (phone) tones.groupedPage ?: c.background else c.background,
-                "card" to if (phone) tones.groupedRow else c.surfaceContainer,
-                "raised" to if (phone) tones.groupedRow else c.surfaceContainerHigh,
-                "field" to if (phone) inner else c.surfaceContainerHigh,
-                "soft" to if (phone) inner else c.surfaceContainerLow,
-                "soft2" to if (phone) inner else c.surfaceContainerLow,
-                "disabled" to if (phone) inner else c.surfaceContainerLow,
+                "bg" to (tones.groupedPage ?: c.background),
+                "card" to tones.groupedRow,
+                "raised" to tones.groupedRow,
+                "field" to inner,
+                "soft" to inner,
+                "soft2" to inner,
+                "disabled" to inner,
                 "fg" to c.onSurface,
                 "sub" to c.onSurfaceVariant,
                 "mute" to c.outline,
-                "chip" to if (phone) tones.pressed else c.surfaceContainerHighest,
+                "chip" to tones.pressed,
                 "on-chip" to c.onSurface,
                 "p" to c.primary,
                 "on-p" to c.onPrimary,
                 "p-soft" to c.secondaryContainer,
-                "seg-on" to if (phone) (if (dark) inner else tones.groupedRow) else c.surfaceContainerLowest,
+                "seg-on" to if (dark) inner else tones.groupedRow,
                 "outline" to c.outlineVariant,
                 "line" to c.outlineVariant,
                 "line2" to c.outlineVariant,

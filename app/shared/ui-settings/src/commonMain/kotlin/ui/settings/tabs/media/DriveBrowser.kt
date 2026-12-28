@@ -83,7 +83,7 @@ fun CloudDriveService.browserSource(): DriveBrowserSource = object : DriveBrowse
 }
 
 /**
- * 网盘目录浏览 (「从网盘挑」与 WebDAV 选媒体文件夹共用): 一层层点进去、回上一层; 搜索结果算一层, 挂在根下面.
+ * 网盘目录浏览 (「从网盘选择」与 WebDAV 选媒体文件夹共用): 一层层点进去、回上一层; 搜索结果算一层, 挂在根下面.
  * 列表经 [source] 取, 换层时取消还没回来的那次.
  */
 @Stable

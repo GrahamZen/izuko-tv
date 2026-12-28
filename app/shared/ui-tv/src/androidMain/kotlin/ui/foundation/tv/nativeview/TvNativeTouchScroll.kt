@@ -113,10 +113,10 @@ private class ListPhysics(
     private var touchDowns = 0
 
     /**
-     * 这一下按下时内容停在起点那头的停靠位上: 按下那一刻起点那头的 EdgeEffect 报没拉着 (见 [Edge.getDistance]) —— 不然 RecyclerView 按下就把手势
-     * 当成「接住拉过头的动画」整个拦下, 停靠位上的卡片点不到. 手指一动就恢复, 往回拖照常先收停靠位.
+     * 这一下按下时内容停在起点那头的停靠位上, 或者快弹到位了 ([Edges.nearlySettled]): 按下那一刻 EdgeEffect 报没拉着 (见 [Edge.getDistance]) ——
+     * 不然 RecyclerView 按下就把手势当成「接住拉过头的动画」整个拦下, 里面的卡片点不到. 手指一动就恢复, 往回拖照常先收拉过头的那截.
      */
-    private var passDownOnDetent = false
+    private var passDown = false
 
     private val startDetentPx: Float get() = startDetent?.invoke()?.coerceAtLeast(0f) ?: 0f
 
@@ -288,10 +288,11 @@ private class ListPhysics(
         override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    stopSlowFling()
                     touchDowns++
                     fingerDown = true
                     restLandedFrom = Float.NaN
-                    passDownOnDetent = edges.restingOnStartDetent
+                    passDown = edges.restingOnStartDetent || edges.nearlySettled
                     lockFrom = null
                     if (TvNativeTouchScroll.enabled && horizontal) {
                         if (movingAt(e.eventTime)) list.parent?.requestDisallowInterceptTouchEvent(true) else lockFrom = PointF(e.rawX, e.rawY)
@@ -299,21 +300,33 @@ private class ListPhysics(
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    passDownOnDetent = false
+                    passDown = false
                     lockFrom?.let { from -> decideAxis(from, e) }
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     fingerDown = false
-                    passDownOnDetent = false
+                    passDown = false
                     // 松手太慢系统不报甩动、按住接住了还在落位的行、手势被外面接走: 停在两个停位之间
                     landBetweenStops()
                 }
 
-                else -> passDownOnDetent = false
+                else -> passDown = false
             }
             return false
         }
+    }
+
+    /**
+     * 按下时还在甩、滑得慢 ([TvTouchScrollPhysics.tapPassesScroll]): 先停住, 这一下照常交给里面的那一项 (RecyclerView 不管多慢都当成接住).
+     * 有自己一套按下规矩的列表 (见 stopScrollOnTouchDown) 走到这里时已经停住了.
+     */
+    private fun stopSlowFling() {
+        val f = fling ?: return
+        val dp = f.velocityAt(AnimationUtils.currentAnimationTimeMillis()) / list.resources.displayMetrics.density
+        if (!TvTouchScrollPhysics.tapPassesScroll(dp)) return
+        fling = null
+        list.stopScroll()
     }
 
     /** 手指按在列表上 (按下到抬起 / 取消). */
@@ -353,6 +366,10 @@ private class ListPhysics(
     inner class Edges : RecyclerView.EdgeEffectFactory() {
         private var pull = 0f
         private var spring: ValueAnimator? = null
+
+        /** 正在弹的弹簧要停在哪、此刻的速度 (px/s), 都按 [pull] 算. */
+        private var springTarget = 0f
+        private var springVelocity = 0f
         private val matrix = Matrix()
 
         val dimension: Float get() = (if (horizontal) list.width else list.height).toFloat()
@@ -386,6 +403,15 @@ private class ListPhysics(
         /** 停在起点那头的停靠位上 (不在弹). */
         val restingOnStartDetent: Boolean
             get() = spring == null && pull > 0f && pull == latchedDetent
+
+        /** 正在弹, 快到位了 (见 [TvTouchScrollPhysics.tapPassesBounce]). */
+        val nearlySettled: Boolean
+            get() {
+                if (spring == null) return false
+                val density = list.resources.displayMetrics.density
+                val remaining = visible() - TvTouchScrollPhysics.detentOffset(springTarget, detent, dimension)
+                return TvTouchScrollPhysics.tapPassesBounce(remaining / density, springVelocity / density)
+            }
 
         /** 这一头的拉出量加 [deltaPx] (可为负, 最多推回到 0); 返回实际变了多少. 弹的途中被手指按住 (加 0) 就停在那里. */
         fun pullBy(sign: Float, deltaPx: Float): Float {
@@ -494,6 +520,8 @@ private class ListPhysics(
                 return
             }
             val startSign = sign(x0)
+            springTarget = target
+            springVelocity = v0
             spring = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = (nanos / 1_000_000L).coerceAtLeast(1L)
                 interpolator = LinearInterpolator()
@@ -518,6 +546,7 @@ private class ListPhysics(
                         return@addUpdateListener
                     }
                     pull = target + x
+                    springVelocity = spec.getVelocityFromNanos(t, x0, 0f, v0)
                     place()
                 }
                 start()
@@ -567,11 +596,11 @@ private class ListPhysics(
         /**
          * 拉着时报一个远大于任何甩动距离的数: 系统松手时据此 (RecyclerView.fling 的 shouldAbsorb) 一律把甩动交给这一头 ([onAbsorb]), 由这里照 iOS 弹;
          * 报实际的拉出量的话甩得够快时系统会照它自己的曲线甩内容. 别处只看是不是 0, 收回多少看 [onPullDistance] 的返回值.
-         * 停在停靠位上按下的那一刻报 0 (见 [passDownOnDetent]).
+         * 停在停靠位上或快弹到位时按下的那一刻报 0 (见 [passDown]).
          */
         override fun getDistance(): Float = when {
             !alongScroll || edges.pulled(sign) <= 0f -> 0f
-            sign > 0f && passDownOnDetent -> 0f
+            passDown -> 0f
             else -> ABSORB_ALL_DISTANCE
         }
 

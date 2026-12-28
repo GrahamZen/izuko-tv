@@ -58,7 +58,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -79,6 +78,7 @@ import me.him188.ani.app.ui.foundation.trackPlacement
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCoverCardPreview
@@ -89,6 +89,7 @@ import me.him188.ani.app.ui.lang.touch_subscribe_feed_unwatched
 import me.him188.ani.app.ui.lang.touch_subscribe_list_title
 import me.him188.ani.app.ui.lang.touch_subscribe_summary
 import me.him188.ani.app.ui.lang.touch_subscribe_summary_note
+import me.him188.ani.app.ui.main.TouchGroupedTheme
 import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
 import me.him188.ani.app.ui.main.touchListShortPull
@@ -131,7 +132,8 @@ internal fun TouchSubscriptionsPadPage(modifier: Modifier = Modifier) {
 internal fun PadContent(state: TouchSubscriptionsState?, notificationsOff: Boolean, inset: Dp, pending: Dp) {
     val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // 自己铺底 (外壳那一层是卡片墙页的底), 一直铺到侧边栏底下
+    BoxWithConstraints(Modifier.fillMaxSize().background(tvPosterWallBackground())) {
         val columns = padFeedColumns(maxWidth - inset)
         // 那一整块 (两栏; 没有两栏时是侧边栏右边剩下的) 的位置
         val total = columns?.total ?: (maxWidth - inset - PAD_SIDE_MARGIN * 2)
@@ -168,20 +170,17 @@ internal fun PadContent(state: TouchSubscriptionsState?, notificationsOff: Boole
 }
 
 /**
- * 这一页的配色: 海报墙那套; 次要的字与图标 (时间、说明、卡片底下那一排) 是正文色六成 (同 Apple 的 LabelSecondary, 海报墙那套里几乎是纯白);
- * 浅色的卡片再亮一档, 不然与页面底只差一丝, 看不出分栏
+ * 这一页的配色: 分组列表那一类 (同手机上的订阅页, 浅色 #F2F2F7 底加白色的卡片, 见 [TouchGroupedTheme]);
+ * 次要的字与图标 (时间、说明、卡片底下那一排) 是正文色六成 (同 Apple 的 LabelSecondary)
  */
 @Composable
 internal fun PadTheme(content: @Composable () -> Unit) {
     TvPosterWallTheme {
-        val base = MaterialTheme.colorScheme
-        val scheme = remember(base) {
-            base.copy(
-                onSurfaceVariant = base.onSurface.copy(alpha = 0.6f),
-                surfaceContainerLow = if (base.surface.luminance() >= 0.5f) base.surfaceContainer else base.surfaceContainerLow,
-            )
+        TouchGroupedTheme {
+            val base = MaterialTheme.colorScheme
+            val scheme = remember(base) { base.copy(onSurfaceVariant = base.onSurface.copy(alpha = 0.6f)) }
+            MaterialTheme(colorScheme = scheme, content = content)
         }
-        MaterialTheme(colorScheme = scheme, content = content)
     }
 }
 
@@ -289,6 +288,7 @@ private fun PadSubjects(
     LazyColumn(
         modifier.fillMaxHeight().clip(RoundedCornerShape(topStart = PAD_CORNER)).background(background),
         contentPadding = PaddingValues(bottom = contentBottom),
+        flingBehavior = tvTouchFlingBehavior(),
     ) {
         item(key = "all") {
             PadSubjectRow(
@@ -414,6 +414,7 @@ private fun PadFeed(
                 state = listState,
                 contentPadding = PaddingValues(bottom = contentBottom),
                 overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
+                flingBehavior = tvTouchFlingBehavior(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (notificationsOff) item(key = "off") { NotificationsOffBanner(Modifier.padding(start = 8.dp)) }

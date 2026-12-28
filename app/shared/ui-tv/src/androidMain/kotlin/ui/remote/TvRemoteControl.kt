@@ -49,6 +49,7 @@ import me.him188.ani.app.data.repository.subject.SubjectSearchHistoryRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.tvremote.TV_SYNC_PATH
+import me.him188.ani.app.domain.tvremote.TvSyncLogin
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.app.domain.tvremote.sync.TV_SYNC_ITEMS_PATH
 import me.him188.ani.app.domain.tvremote.TvRemoteConsole
@@ -1109,6 +1110,7 @@ actual object TvRemoteControl {
             // 手机连上时同步观看数据, 见 RemoteSync
             path == TV_SYNC_PATH -> RemoteSync.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             path == TV_SYNC_ITEMS_PATH -> RemoteSync.handleItems(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            path == TvSyncLogin.PATH -> RemoteSync.handleLogin(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             path == TvSyncResponder.PEER_PATH -> RemoteSync.handlePeer(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 「设置」里的播放记录 (列表 / 打开详情 / 接着播), 见 RemoteHistory
             path == "api/history" || path.startsWith("api/history/") ->
@@ -1194,9 +1196,9 @@ actual object TvRemoteControl {
             return result(true, tr("电视已回到刚才的搜索页"))
         }
         val submission = lastSearchResults?.query?.let { RemoteSearchFormValues.from(it).toSubmission() }
-            ?: return result(false, tr("没有可以恢复的搜索，重新搜一次吧"))
+            ?: return result(false, tr("没有可以恢复的搜索，请重新搜索"))
         logger.info { "Remote resume search: no search page in the back stack, searching again" }
-        return deliver(submission, okMessage = tr("刚才的搜索页已经关了，电视重新搜索"))
+        return deliver(submission, okMessage = tr("之前的搜索页已关闭，电视会重新搜索"))
     }
 
     /** 把一次搜索交给电视: 搜索页在场就直接换查询, 不在就把搜索页叠上去. @param okMessage 成功时的提示, 默认「已发送到电视」 */
@@ -1666,8 +1668,8 @@ actual object TvRemoteControl {
         return when (outcome) {
             CloseOutcome.Closed -> result(true, tr("已关闭电视上的播放"))
             CloseOutcome.NothingPlaying -> result(false, tr("电视上没有正在播放的内容"))
-            CloseOutcome.NotThisOne -> result(false, tr("电视上播的已经不是这一集，没有关闭"))
-            CloseOutcome.Failed -> result(false, tr("电视上的播放页没能退出，没有关闭"))
+            CloseOutcome.NotThisOne -> result(false, tr("电视已切换到其他剧集，未关闭"))
+            CloseOutcome.Failed -> result(false, tr("未能退出电视上的播放页，没有关闭"))
         }
     }
 
@@ -1706,7 +1708,7 @@ actual object TvRemoteControl {
                     }
 
                     PlaybackPreparingStage.WaitingForNetwork -> tr("网络已断开，恢复后自动继续")
-                    PlaybackPreparingStage.StartingBtService -> tr("正在启动 BT 服务，第一次要十几秒…")
+                    PlaybackPreparingStage.StartingBtService -> tr("正在启动 BT 服务，首次启动需要十几秒…")
                     PlaybackPreparingStage.ResolvingSource -> tr("正在解析资源链接")
                     PlaybackPreparingStage.PreparingVideo -> tr("资源解析成功，正在准备视频")
                     PlaybackPreparingStage.FetchingTorrentInfo -> tr("正在获取种子信息")
@@ -1714,7 +1716,7 @@ actual object TvRemoteControl {
                 },
             )
             PlaybackSessionStatus.Buffering -> Triple("busy", tr("缓冲中"), tr("马上就好"))
-            PlaybackSessionStatus.NeedsSelection -> Triple("attention", tr("等你选数据源"), tr("在下面挑一个就会开始加载"))
+            PlaybackSessionStatus.NeedsSelection -> Triple("attention", tr("等你选数据源"), tr("在下面选择一个后开始加载"))
             PlaybackSessionStatus.NoMedia -> Triple("error", tr("没有可播放的资源"), tr("可以试试修改查询条件"))
             PlaybackSessionStatus.PlayerError -> Triple("error", tr("播放出错"), tr("可以在下面换一个数据源"))
             is PlaybackSessionStatus.LoadFailed -> Triple("error", tr("加载失败"), tr("可以在下面换一个数据源"))
@@ -1793,7 +1795,7 @@ actual object TvRemoteControl {
     private val FRONT_AUTH_DELAY = 1500.milliseconds
 
     /** 网页设置里「退出 Ani 后保留 Web 控制台」开没开 (默认关), 见 [keepAliveOnExit]. */
-    private const val KEY_KEEP_ALIVE = "keep_alive_on_exit"
+    internal const val KEY_KEEP_ALIVE = "keep_alive_on_exit"
 
     /** 界面不在时拉起 Ani 后, 等新界面装上多久. */
     private val UI_WAIT = 10.seconds
@@ -1886,7 +1888,7 @@ actual object TvRemoteControl {
     private const val OTHER_PORT_COUNT = 5
 
     // 沿用「搜索输入」时代的存储名与键: 升级后 token 不变, 手机上已加的书签照样能用
-    private const val PREFS_NAME = "tv_remote_search_input"
+    internal const val PREFS_NAME = "tv_remote_search_input"
     private const val KEY_TOKEN = "token"
     private const val KEY_KNOWN_HOST = "known_host"
 }

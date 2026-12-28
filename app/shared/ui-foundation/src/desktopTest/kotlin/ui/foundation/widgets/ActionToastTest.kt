@@ -38,7 +38,7 @@ class ActionToastTest {
             state = rememberActionToastState(plain = RecordingToaster())
             ActionToastHost(state)
         }
-        runOnIdle { state.toastWithAction("ready") { clicks++ } }
+        runOnIdle { state.toastWithAction("ready", "open") { clicks++ } }
         onNodeWithText("ready").assertIsDisplayed().performClick()
         runOnIdle {
             assertEquals(1, clicks)
@@ -78,7 +78,7 @@ class ActionToastTest {
     fun `a system toaster ignores the action and shows the text`() {
         val plain = RecordingToaster()
         var clicks = 0
-        plain.toastWithAction("ready") { clicks++ }
+        plain.toastWithAction("ready", "open") { clicks++ }
         assertEquals(listOf("ready"), plain.texts)
         assertEquals(0, clicks)
     }

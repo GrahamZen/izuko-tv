@@ -13,16 +13,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.persistent.dataStores
+import me.him188.ani.app.data.repository.user.AccessTokenSession
+import me.him188.ani.app.data.repository.user.TokenRepository
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.mediasource.clouddrive.ensureAddedShareMediaSource
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscriptionUpdater
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.session.auth.BangumiPairedDeviceLogin
 import me.him188.ani.app.domain.settings.SettingAdjustment
 import me.him188.ani.app.domain.settings.SettingAdjustments
 import me.him188.ani.app.domain.subscription.SubscriptionSync
 import me.him188.ani.app.domain.tvremote.TvSyncAccountFollower
 import me.him188.ani.app.domain.tvremote.TvSyncLedger
+import me.him188.ani.app.domain.tvremote.TvSyncLoginAccount
 import me.him188.ani.app.domain.tvremote.TvSyncStore
 import me.him188.ani.app.domain.tvremote.sync.TvSyncItems
 import me.him188.ani.app.domain.tvremote.sync.TvSyncItemsFiles
@@ -73,8 +77,11 @@ internal fun Module.tvSync(getContext: () -> Context, coroutineScope: CoroutineS
             ledger = TvSyncLedger(tvSyncLedgerFile(getContext(), UserProfiles.current)),
             shelfFile = tvSyncShelfFile(getContext(), UserProfiles.current),
             subscriptions = get(),
+            hasSession = getKoin().let { koin -> { koin.get<TokenRepository>().session.first() is AccessTokenSession } },
         )
     }
+    // 一方没登录时用另一方的账号帮忙登录 (见 TvSyncLogin)
+    single<TvSyncLoginAccount> { BangumiPairedDeviceLogin(get(), get(), get(), get(), get(), get()) }
     // 登录了别的账号就把上一个账号的收起来, 不等到同步: 等的那一会儿新账号记的会被一起收走
     single<TvSyncAccountFollower>(createdAtStart = true) {
         val koin = getKoin()

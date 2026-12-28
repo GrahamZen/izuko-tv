@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Tablet
@@ -133,6 +134,7 @@ import me.him188.ani.app.ui.foundation.widgets.AniFocusActionButton
 import me.him188.ani.app.ui.foundation.widgets.AniPanelBackButton
 import me.him188.ani.app.ui.foundation.widgets.selectedSemantics
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.login_paired_device_title
 import me.him188.ani.app.ui.lang.oauth_bangumi_stage_authorizing
 import me.him188.ani.app.ui.lang.oauth_bangumi_stage_exchanging
 import me.him188.ani.app.ui.lang.oauth_bangumi_stage_opening
@@ -210,6 +212,7 @@ import me.him188.ani.app.ui.lang.tv_onboarding_proxy_description
 import me.him188.ani.app.ui.lang.tv_onboarding_proxy_on_tv
 import me.him188.ani.app.ui.lang.tv_onboarding_recheck
 import me.him188.ani.app.ui.lang.tv_onboarding_recommended
+import me.him188.ani.app.ui.lang.tv_onboarding_remote_app_hint
 import me.him188.ani.app.ui.lang.tv_onboarding_remote_description
 import me.him188.ani.app.ui.lang.tv_onboarding_remote_description_touch
 import me.him188.ani.app.ui.lang.tv_onboarding_remote_feature_login
@@ -256,6 +259,7 @@ import me.him188.ani.app.ui.main.LocalTvStartupLogo
 import me.him188.ani.app.ui.oauth.BangumiDirectLoginForm
 import me.him188.ani.app.ui.remote.CONNECTED_GREEN_DARK
 import me.him188.ani.app.ui.remote.CONNECTED_GREEN_LIGHT
+import me.him188.ani.app.ui.remote.PairedDeviceLogin
 import me.him188.ani.app.ui.remote.RemoteAddressText
 import me.him188.ani.app.ui.remote.RemoteConnectionStatus
 import me.him188.ani.app.ui.remote.RemoteQrCode
@@ -585,8 +589,15 @@ private fun RemoteStep(focus: TvFocusScope, loginViaConsole: Boolean, onNext: ()
                     }
                 }
             }
+            // 上面几条用浏览器就行, 这一条要装了 Izuko 才有, 不列在一起
+            Spacer(Modifier.height(24.dp))
+            Text(
+                stringResource(Lang.tv_onboarding_remote_app_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
             if (!touch) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(Lang.tv_remote_control_panel_hint),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1148,15 +1159,29 @@ private fun LoginStep(
                 }
 
                 else -> {
-                    if (tvLogin) {
+                    var pairedLogin by rememberSaveable { mutableStateOf(false) }
+                    // 手机上两颗按钮一排放不下, 折行
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (tvLogin) {
+                            TvHeroButton(
+                                stringResource(if (touch) Lang.tv_onboarding_login_on_tv_touch else Lang.tv_onboarding_login_on_tv),
+                                Icons.AutoMirrored.Rounded.Login,
+                                filled = true,
+                                onClick = vm::startTvLogin,
+                                onFocused = {},
+                                modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.TvLogin),
+                            )
+                        }
                         TvHeroButton(
-                            stringResource(if (touch) Lang.tv_onboarding_login_on_tv_touch else Lang.tv_onboarding_login_on_tv),
-                            Icons.AutoMirrored.Rounded.Login,
+                            stringResource(Lang.login_paired_device_title),
+                            Icons.Rounded.Devices,
                             filled = true,
-                            onClick = vm::startTvLogin,
+                            onClick = { pairedLogin = true },
                             onFocused = {},
-                            modifier = Modifier.tvFocusAnchor(focus, OnboardingFocus.TvLogin),
                         )
+                    }
+                    if (pairedLogin) PairedDeviceLogin { pairedLogin = false }
+                    if (tvLogin) {
                         Spacer(Modifier.height(8.dp))
                         // 同一个位置三态: 说明 / 授权进行到哪一步 (打开登录页 / 等授权 / 换凭证) / 没成功; 只看电视上发起的那次
                         val tvStage = if (lastStart == TvOnboardingLoginViewModel.LoginStart.Tv) oauth.stage else null
@@ -1176,8 +1201,8 @@ private fun LoginStep(
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (tvStage == null && tvFailed) scheme.error else scheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(24.dp))
                     }
+                    Spacer(Modifier.height(24.dp))
                     if (onPhone) {
                         if (loginPath != BangumiLoginPath.BROWSER) {
                             BangumiDirectLoginForm(loginPath, Modifier.fillMaxWidth())

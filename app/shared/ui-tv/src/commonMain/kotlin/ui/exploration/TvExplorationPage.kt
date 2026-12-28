@@ -381,8 +381,10 @@ private fun TvExplorationPageContent(
     // 完整档透传. 背景图照旧走上面的换挡合并. 机理与实测见 TvScrollActivity
     val heroTextDisplay = rememberTvScrollHiddenProvider(flushOn = { nativeState.heroActive }) { heroTarget }
     // 轮播那一路. 与聚焦卡那一路共用一个换挡的话, 按下确定后要等静默与抬键才换到聚焦卡, 头几帧背景与文字还是轮播那一部
-    val carouselHeroDisplay = rememberTvSettledHeroProvider(awaitKeyRelease = { false }) { carouselHeroTarget }
-    val carouselHeroText = rememberTvScrollHiddenProvider { carouselHeroTarget }
+    // 手指按下把刚自动翻过去的退回来时当场换: 离上一次翻页很近, 按连发处理的话图与文字晚一个静默期才回来 (见 TvCarouselTouchHold)
+    val carouselReturned = { if (nativeState.carouselHold.returned) carouselHeroTarget else null }
+    val carouselHeroDisplay = rememberTvSettledHeroProvider(awaitKeyRelease = { false }, flushOn = carouselReturned) { carouselHeroTarget }
+    val carouselHeroText = rememberTvScrollHiddenProvider(flushOn = carouselReturned) { carouselHeroTarget }
 
     val onFocusItem: (
         subjectId: Int, title: String, seed: SubjectCollectionInfo?, fromFollowed: Boolean, coverUrl: String,
@@ -577,8 +579,12 @@ private fun TvExplorationPageContent(
     }
     // 这一次换页是不是自动轮播推进的: 自动换页文字用放慢的过渡, 按键翻页跟卡片行一个节奏 (用户 2026-09-10)
     var carouselAutoAdvanced by remember { mutableStateOf(false) }
+    // 触屏上手指按着轮播时停住它; 按下时画面还没换过去的, 退回上一部
+    val carouselHold = nativeState.carouselHold
+    carouselHold.onReturn = { carouselIndex = it }
     val switchCarousel: (Int) -> Unit = { delta ->
         if (carouselSize > 0) {
+            carouselHold.onSwitched()
             carouselAutoAdvanced = false
             // 从此刻画着的那一部翻 (热门变少了时记着的位置可能超出, 同 carouselItem 夹住)
             carouselIndex = ((carouselIndex.coerceIn(0, carouselSize - 1) + delta) % carouselSize + carouselSize) % carouselSize
@@ -929,16 +935,18 @@ private fun TvExplorationPageContent(
         // 回到前台后**重新计时** —— 不能"等满 6 秒再等前台", 那样停久了一回来就立刻换图: 缩回刚落地画面就跳, hero 地址也对不上缩回那张
         // (撤层要等到就绪超时). 2026-09-15 审查
         // 轮播上按「立即观看」正在对焦 / 停在点开的样子 (见 TvNativeExploreView.heroBlur) 时也不计时: 换图会把对焦的背景换走;
-        // 卡片长按抬着 (系统菜单开着、拖着) 时也不计时, 收起时要落回原来那一部 (见 TvWallCardSystemMenu.lifted)
+        // 手指按着轮播时 (见 TvCarouselTouchHold)、卡片长按抬着 (系统菜单开着、拖着) 时也不计时, 收起时要落回原来那一部 (见 TvWallCardSystemMenu.lifted)
         snapshotFlow {
             pageForeground.value && windowInfo.isWindowFocused && !nativeState.wallOpening && !nativeState.wallOpened &&
-                !TvWallCardSystemMenu.lifted
+                !carouselHold.pressed && !TvWallCardSystemMenu.lifted
         }.collectLatest { active ->
             if (!active) return@collectLatest
             while (true) {
                 delay(TV_CAROUSEL_AUTO_ADVANCE_MILLIS)
                 carouselAutoAdvanced = true
-                carouselIndex = (carouselIndex.coerceIn(0, carouselSize - 1) + 1) % carouselSize
+                val from = carouselIndex.coerceIn(0, carouselSize - 1)
+                carouselHold.onAutoAdvanced(from)
+                carouselIndex = (from + 1) % carouselSize
             }
         }
     }

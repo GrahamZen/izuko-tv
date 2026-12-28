@@ -63,8 +63,8 @@ class NetworkAnalysisTest {
         )
         assertEquals(PerfFinding.Level.BAD, findings.first().level)
         assertTrue(findings.any { it.level == PerfFinding.Level.BAD && "bangumi.lat" in it.text && "打开" in it.text }, findings.joinToString { it.text })
-        assertTrue(findings.any { it.text.startsWith("官方直连连不上") && "连接失败" in it.text })
-        assertTrue(findings.any { it.text.startsWith("加密直连连不上") })
+        assertTrue(findings.any { it.text.startsWith("官方直连无法连接") && "连接失败" in it.text })
+        assertTrue(findings.any { it.text.startsWith("加密直连无法连接") })
     }
 
     @Test
@@ -110,7 +110,7 @@ class NetworkAnalysisTest {
         val all = findings.joinToString("\n") { it.text }
         assertTrue("很慢" in all, all)
         assertTrue("被污染" in all && "izuko-tickets.grahamzen.workers.dev" in all, all)
-        assertTrue("故障反馈服务连不上" in all, all)
+        assertTrue("无法连接反馈服务" in all, all)
         assertTrue("32 个发往 next.bgm.tv" in all, all)
         assertTrue("120 个 Bangumi 请求所有线路都失败" in all && "next.bgm.tv/p1/subjects/{n}/characters" in all, all)
     }
@@ -126,7 +126,7 @@ class NetworkAnalysisTest {
                 ),
             ),
         )
-        assertTrue(findings.any { "有的入口连不上：image.tmdb.org" in it.text && "能用的：images.tmdb.org" in it.text }, findings.joinToString { it.text })
+        assertTrue(findings.any { "部分地址无法连接：image.tmdb.org" in it.text && "可用的：images.tmdb.org" in it.text }, findings.joinToString { it.text })
     }
 
     @Test
@@ -152,9 +152,9 @@ class NetworkAnalysisTest {
                 ),
             ),
         )
-        assertTrue(findings.any { it.level == PerfFinding.Level.INFO && "跳转" in it.text && "bangumi.vip" in it.text }, findings.joinToString { it.text })
+        assertTrue(findings.any { it.level == PerfFinding.Level.INFO && "重定向" in it.text && "bangumi.vip" in it.text }, findings.joinToString { it.text })
         // 开着的两条都用不上: 官方连不上、镜像只跳转
-        assertTrue(findings.any { it.text.startsWith("官方直连连不上") })
+        assertTrue(findings.any { it.text.startsWith("官方直连无法连接") })
         assertTrue(findings.none { "排在第一条" in it.text })
     }
 
@@ -176,7 +176,7 @@ class NetworkAnalysisTest {
         val r = report(listOf(route("ech", "ech", true, names.map { ok(it) }, trace = mapOf("sni" to "encrypted"))))
             .copy(echAddressChecks = listOf(echCheck("172.67.134.140", up = false), echCheck("104.21.6.61", up = true), echCheck("104.26.8.23", up = true)))
         val findings = texts(r)
-        assertTrue(findings.any { it.level == PerfFinding.Level.WARN && "排在第一的地址 172.67.134.140 连不上" in it.text && "104.21.6.61" in it.text }, findings.joinToString { it.text })
+        assertTrue(findings.any { it.level == PerfFinding.Level.WARN && "首选地址 172.67.134.140 无法连接" in it.text && "104.21.6.61" in it.text }, findings.joinToString { it.text })
     }
 
     @Test
@@ -184,9 +184,9 @@ class NetworkAnalysisTest {
         val r = report(listOf(route("ech", "ech", true, names.map { ok(it) }, trace = mapOf("sni" to "encrypted"))))
             .copy(echAddressChecks = listOf(echCheck("172.67.134.140", up = true), echCheck("104.21.6.61", up = false), echCheck("104.26.8.23", up = true, sni = "plaintext")))
         val findings = texts(r)
-        assertTrue(findings.any { it.level == PerfFinding.Level.INFO && "有的地址连不上：104.21.6.61" in it.text }, findings.joinToString { it.text })
+        assertTrue(findings.any { it.level == PerfFinding.Level.INFO && "部分地址无法连接：104.21.6.61" in it.text }, findings.joinToString { it.text })
         assertTrue(findings.any { it.level == PerfFinding.Level.WARN && "104.26.8.23" in it.text && "sni=plaintext" in it.text })
-        assertTrue(findings.none { "排在第一" in it.text })
+        assertTrue(findings.none { "首选地址" in it.text })
     }
 
     @Test

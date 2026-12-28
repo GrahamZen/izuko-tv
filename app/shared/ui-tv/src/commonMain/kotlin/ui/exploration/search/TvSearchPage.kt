@@ -142,7 +142,6 @@ import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.tv.tvGridPageWallGrid
 import me.him188.ani.app.ui.foundation.tv.tvImeVisible
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.main.TouchPhoneDeepLinks
 import me.him188.ani.app.ui.main.TvPosterWallPreviewPage
 import me.him188.ani.app.ui.main.TvWallScaleEntry
@@ -2295,8 +2294,6 @@ private fun TvSearchFilterDialog(
         Surface(
             // 独立窗口: 遥控器全局键接回主窗口 (长按返回一步弹快捷菜单, 见 tvOverlayWindowKeys)
             Modifier.tvOverlayWindowKeys(onDismiss)
-                // 不超过窗口: iOS 转屏时弹窗拿到不限的约束, 按比例定的宽高不起作用, 里面的 verticalScroll 会抛异常
-                .windowSizeCap()
                 .fillMaxWidth(TV_SEARCH_FILTER_DIALOG_WIDTH_FRACTION)
                 .fillMaxHeight(TV_SEARCH_FILTER_DIALOG_HEIGHT_FRACTION),
             shape = CENTERED_PANEL_SHAPE,

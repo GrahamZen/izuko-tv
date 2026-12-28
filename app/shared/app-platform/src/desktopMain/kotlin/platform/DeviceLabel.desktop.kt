@@ -11,7 +11,8 @@ package me.him188.ani.app.platform
 
 import java.security.MessageDigest
 
-actual fun Context.deviceLabel(): String = System.getProperty("os.name").orEmpty().ifEmpty { "Desktop" }
+actual fun Context.deviceLabel(): String =
+    "${System.getProperty("os.name").orEmpty().ifEmpty { "Desktop" }} ${feedbackDeviceId().take(4)}"
 
 actual fun Context.feedbackDeviceId(): String {
     val id = "${System.getProperty("user.name")}|${System.getProperty("os.name")}|${System.getProperty("user.home")}"

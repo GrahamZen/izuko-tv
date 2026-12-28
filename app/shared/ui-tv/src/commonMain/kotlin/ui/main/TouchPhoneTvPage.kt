@@ -100,6 +100,7 @@ import androidx.compose.material.icons.rounded.Language
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.NavRoutes
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.touch_phone_web_console
 import me.him188.ani.app.ui.lang.touch_phone_web_console_summary
 import me.him188.ani.app.ui.lang.touch_tv_launch_qr
@@ -141,6 +142,7 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
     val scope = rememberCoroutineScope()
     // 选完最后一处就没有不一致了, 那一页收起时标题里还写着那台的名字
     val sync = remember { GlobalKoin.get<TvRemoteSync>() }
+    LaunchedEffect(sync) { sync.recheckLogins() }
     var conflictsWith by remember { mutableStateOf("") }
     LaunchedEffect(sync) { sync.itemsState.collect { state -> state.conflictsWith?.let { conflictsWith = link.nameOf(it) } } }
     val notices = remember { GlobalKoin.get<TvRemoteNotices>() }
@@ -148,9 +150,9 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
         val consolePage = notices.consolePageOf(key)
         if (consolePage != null) openConsole(consolePage) else pages = pages + TvPanelPage.Notice(key)
     }
-    // 配色同账户面板 (分组列表: 浅色下 #F2F2F7 底加白色分组, 见 TouchPhoneGroupedTheme): 从哪一处打开都是同一个样子
+    // 配色同账户面板 (分组列表: 浅色下 #F2F2F7 底加白色分组, 见 TouchGroupedTheme): 从哪一处打开都是同一个样子
     TvDetailsTheme {
-        TouchPhoneGroupedTheme {
+        TouchGroupedTheme {
             // 从底下升起的面板 (手机上 AniCenteredPanelDialog 画成底部面板), 同常见的投屏面板
             AniCenteredPanelDialog(
                 onDismissRequest = onDismiss,
@@ -173,7 +175,7 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
                 val bottom = LocalAniPanelBottomPadding.current
                 AniPanelInnerBackHandler(enabled = pages.isNotEmpty(), onBack = back)
                 TouchPanelPages(pages, depthOf = { it.size }) { shown -> when (val page = shown.lastOrNull()) {
-                    null -> Column(Modifier.fillMaxHeight().verticalScroll(rootScroll).padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    null -> Column(Modifier.fillMaxHeight().verticalScroll(rootScroll, flingBehavior = tvTouchFlingBehavior()).padding(bottom = bottom), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         TouchPhoneTvPanelContent(
                             onConsole = { openConsole(null) },
                             onNotice = openNotice,
@@ -200,7 +202,7 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
                         onDone = { if (pages.lastOrNull() == TvPanelPage.SyncConflicts) back() },
                     )
 
-                    TvPanelPage.Notices -> Column(Modifier.fillMaxHeight().verticalScroll(listScroll).padding(bottom = bottom)) {
+                    TvPanelPage.Notices -> Column(Modifier.fillMaxHeight().verticalScroll(listScroll, flingBehavior = tvTouchFlingBehavior()).padding(bottom = bottom)) {
                         TouchTvNoticeList(onOpen = openNotice)
                     }
 
@@ -229,7 +231,6 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
     val known by link.known.collectAsState()
     val launchQrMode by link.launchQrMode.collectAsState()
     val scope = rememberCoroutineScope()
-    var adding by remember { mutableStateOf(false) }
     // 当前这台连不连得上: null = 正在读
     var reachable by remember { mutableStateOf<Boolean?>(null) }
     val copyAddress = rememberCopyConsoleAddress()
@@ -371,30 +372,44 @@ private fun TouchPhoneTvPanelContent(onConsole: () -> Unit, onNotice: (key: Stri
     val syncChosen by remember { GlobalKoin.get<TvSyncItems>().chosen }.collectAsState()
     if (t == null && (known.isNotEmpty() || syncChosen != null)) Group { TouchPhoneTvSyncRow(onOpen = onSync) }
 
-    if (known.isNotEmpty()) {
-        val statuses by remember { GlobalKoin.get<TvRemoteSync>().devices }.collectAsState()
-        SectionLabel(stringResource(Lang.touch_phone_tv_known))
-        Group {
-            known.forEachIndexed { index, tv ->
-                if (index > 0) Divider()
-                if (tv.syncOnly) {
-                    SyncOnlyDeviceRow(tv, statuses[tv.root] ?: TvSyncStatus.Idle, onForget = { scope.launch { link.forget(tv.root) } })
-                    return@forEachIndexed
-                }
-                KnownTvRow(
-                    tv,
-                    inUse = tv.root == t?.root,
-                    onClick = { if (tv.root != t?.root) scope.launch { link.switchTo(tv.root) } },
-                    onForget = { scope.launch { link.forget(tv.root) } },
-                    onLongClick = { copyAddress(tv.root) },
-                )
-            }
-        }
-    }
+    TouchPhoneKnownDevices(link, known, t?.root)
 
     // 局域网里找到的、还没绑定的设备: 点了输它显示的配对码就连上 (见 TouchPhoneNearbyTvs)
     TouchPhoneNearbyTvs(link, known)
 
+    TouchPhoneAddDevice(link)
+}
+
+/** 「连接过的设备」一段 (没有时不画): 点一台电视或平板换过去, 垃圾桶删掉. @param inUse 正在用的那台的控制台地址 */
+@Composable
+internal fun TouchPhoneKnownDevices(link: TvRemoteLink, known: List<KnownTv>, inUse: String?) {
+    if (known.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    val copyAddress = rememberCopyConsoleAddress()
+    val statuses by remember { GlobalKoin.get<TvRemoteSync>().devices }.collectAsState()
+    SectionLabel(stringResource(Lang.touch_phone_tv_known))
+    Group {
+        known.forEachIndexed { index, tv ->
+            if (index > 0) Divider()
+            if (tv.syncOnly) {
+                SyncOnlyDeviceRow(tv, statuses[tv.root] ?: TvSyncStatus.Idle, onForget = { scope.launch { link.forget(tv.root) } })
+                return@forEachIndexed
+            }
+            KnownTvRow(
+                tv,
+                inUse = tv.root == inUse,
+                onClick = { if (tv.root != inUse) scope.launch { link.switchTo(tv.root) } },
+                onForget = { scope.launch { link.forget(tv.root) } },
+                onLongClick = { copyAddress(tv.root) },
+            )
+        }
+    }
+}
+
+/** 「扫码添加电视」 */
+@Composable
+internal fun TouchPhoneAddDevice(link: TvRemoteLink) {
+    var adding by remember { mutableStateOf(false) }
     FilledTonalButton(onClick = { adding = true }, Modifier.fillMaxWidth()) {
         Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, Modifier.padding(end = 8.dp))
         Text(stringResource(Lang.touch_phone_tv_add))

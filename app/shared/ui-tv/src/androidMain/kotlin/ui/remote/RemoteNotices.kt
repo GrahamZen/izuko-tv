@@ -114,7 +114,7 @@ internal object RemoteNotices {
         val key = request.formFieldList().lastOrNull { it.first == "key" }?.second
         val item = TvNotices.shown.value.orEmpty().firstOrNull { it.key == key }
             ?: return result(false, tr("这条通知已经处理过了"))
-        if (item.actions.isEmpty()) return result(false, tr("这条通知只是告知，没有要打开的内容"))
+        if (item.actions.isEmpty()) return result(false, tr("这条通知没有可以打开的内容"))
         // 电视上打开通知弹窗、停在这一条 (在别的签里看的开到那个签), 不直接做它的操作: 手机列表上只写了「在电视上打开」, 没写会做什么.
         // 看说明、挑操作在电视上. 界面还没起来时做不了
         if (navigator == null) return result(false, tr("电视上的 Izuko 界面还没打开"))
@@ -376,7 +376,7 @@ internal val NOTICE_SCRIPT = """
       box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('新通知提示') + '<small>' + T('只影响这台手机') + '</small></div>' +
         '<div class="seg"><button type="button" data-nb="on"' + (on ? ' class="on"' : '') + '>' + T('提示') + '</button>' +
         '<button type="button" data-nb="off"' + (on ? '' : ' class="on"') + '>' + T('不提示') + '</button></div>' +
-        '<p class="hint">' + T('网页开着时，电视上来了新通知就在顶上提示一条；点它打开通知列表。') + '</p></div>';
+        '<p class="hint">' + T('网页打开时，电视上的新通知会在顶部提示；点它打开通知列表。') + '</p></div>';
     };
     paint();
     box.addEventListener('click', function (e) {
@@ -402,13 +402,13 @@ internal fun noticeTexts() = listOf(
     RemoteText("提示", "Show", "提示", "提示"),
     RemoteText("不提示", "Don’t show", "不提示", "不提示"),
     RemoteText(
-        "网页开着时，电视上来了新通知就在顶上提示一条；点它打开通知列表。",
+        "网页打开时，电视上的新通知会在顶部提示；点它打开通知列表。",
         "While this page is open, new notifications from the TV appear at the top. Tap one to open the list.",
-        "網頁開着時，電視上來了新通知就在頂上提示一條；點它打開通知列表。",
-        "網頁開著時，電視上來了新通知就在頂端提示一則；點它開啟通知列表。",
+        "網頁打開時，電視上的新通知會在頂部提示；點它打開通知列表。",
+        "網頁開啟時，電視上的新通知會在頂部提示；點它開啟通知列表。",
     ),
     RemoteText("这条通知已经处理过了", "This notification has already been handled", "這條通知已經處理過了", "這則通知已經處理過了"),
-    RemoteText("这条通知只是告知，没有要打开的内容", "This notification is for information only; there is nothing to open", "這條通知只是告知，沒有要打開的內容", "這則通知只是告知，沒有要開啟的內容"),
+    RemoteText("这条通知没有可以打开的内容", "This notification is for information only; there is nothing to open", "這條通知沒有可以打開的內容", "這條通知沒有可以開啟的內容"),
     RemoteText("电视上的 Izuko 界面还没打开", "Izuko isn't open on the TV yet", "電視上的 Izuko 介面還沒打開", "電視上的 Izuko 介面還沒開啟"),
     RemoteText("已在电视上打开", "Opened on the TV", "已在電視上打開", "已在電視上開啟"),
     RemoteText("刚刚", "Just now", "剛剛", "剛剛"),

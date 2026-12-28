@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.him188.ani.app.data.models.preference.CloudDrivePlaybackMode
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchSwitch
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
 import me.him188.ani.app.ui.foundation.widgets.AniTextButton
 import me.him188.ani.app.ui.lang.Lang
@@ -62,7 +63,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun DrivesTab(drives: List<CloudDriveGroupState>, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     TouchPhoneStatusBarScrollToTop(listState)
-    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding) {
+    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding, flingBehavior = tvTouchFlingBehavior()) {
         if (drives.isEmpty()) item(key = "empty") {
             Text(
                 stringResource(Lang.source_manage_drives_none),

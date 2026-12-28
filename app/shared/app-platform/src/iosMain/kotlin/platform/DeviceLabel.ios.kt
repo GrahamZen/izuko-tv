@@ -17,7 +17,7 @@ import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIDevice
 
-actual fun Context.deviceLabel(): String = "iOS"
+actual fun Context.deviceLabel(): String = "${UIDevice.currentDevice.model} ${feedbackDeviceId().take(4)}"
 
 /**
  * 同安卓 (SHA-256 后取前 8 个字节, 16 位十六进制): 底子是系统给本应用开发者的设备标识 (identifierForVendor, 同一台设备上不变, 删光同一开发者的应用后才换);

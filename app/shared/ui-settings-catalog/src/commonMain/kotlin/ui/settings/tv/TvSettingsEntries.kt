@@ -240,6 +240,7 @@ import me.him188.ani.app.ui.lang.settings_theme_tv_title_logo_original
 import me.him188.ani.app.ui.lang.settings_theme_tv_title_logo_text
 import me.him188.ani.app.ui.lang.settings_theme_tv_ui_scale
 import me.him188.ani.app.ui.lang.settings_theme_tv_ui_scale_description
+import me.him188.ani.app.ui.lang.settings_theme_tv_ui_scale_description_ios
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_balanced
 import me.him188.ani.app.ui.lang.settings_theme_tv_visual_effects_description
@@ -265,6 +266,8 @@ import me.him188.ani.app.ui.theme.DefaultSeedColor
 import me.him188.ani.app.ui.theme.themeColorOptions
 import me.him188.ani.app.utils.formatSpeedValue
 import me.him188.ani.app.videoplayer.audio.AudioPassthroughMode
+import me.him188.ani.utils.platform.currentPlatform
+import me.him188.ani.utils.platform.isIos
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
@@ -380,7 +383,8 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
     )
     // 界面缩放紧跟其后 (改了整页重排)
     choice(
-        theme, Lang.settings_theme_tv_ui_scale, Lang.settings_theme_tv_ui_scale_description,
+        theme, Lang.settings_theme_tv_ui_scale,
+        if (currentPlatform().isIos()) Lang.settings_theme_tv_ui_scale_description_ios else Lang.settings_theme_tv_ui_scale_description,
         options = { UI_SCALE_PERCENTS },
         label = { tvText("$it%") },
         read = { (it.effectiveUiScale * 100).roundToInt().roundToStep(UI_SCALE_STEP_PERCENT) },

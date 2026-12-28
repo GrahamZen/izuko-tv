@@ -42,10 +42,15 @@ import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.toastWithAction
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.touch_clipboard_copied_episode
+import me.him188.ani.app.ui.lang.touch_clipboard_copied_link
+import me.him188.ani.app.ui.lang.touch_clipboard_copied_named
+import me.him188.ani.app.ui.lang.touch_clipboard_copied_person
 import me.him188.ani.app.ui.lang.touch_clipboard_open_episode
 import me.him188.ani.app.ui.lang.touch_clipboard_open_link
 import me.him188.ani.app.ui.lang.touch_clipboard_open_named
 import me.him188.ani.app.ui.lang.touch_clipboard_open_person
+import me.him188.ani.app.ui.lang.tv_source_detail_open
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.exists
 import me.him188.ani.utils.io.readText
@@ -83,7 +88,9 @@ private fun TouchCopiedLinkHost() {
             delay(RETURN_SETTLE)
             val link = source.newCopiedLink(seen) ?: return@collect
             val text = copiedLinkText(link)
-            toaster.toastWithAction(text) { TouchPhoneDeepLinks.pending.value = link }
+            toaster.toastWithAction(text.open, getStringOffMain(Lang.tv_source_detail_open), message = text.copied) {
+                TouchPhoneDeepLinks.pending.value = link
+            }
         }
     }
 }
@@ -118,8 +125,11 @@ internal class CopiedLinkSeen(private val file: SystemPath) {
     }
 }
 
+/** 提示的两种写法 (见 [toastWithAction]): 整条可点的 [open]「打开《作品名》」, 带按钮的 [copied]「已复制《作品名》的链接」. */
+private class CopiedLinkText(val open: String, val copied: String)
+
 /** 提示里的字: 查得到名字就写名字 (作品名带书名号, 角色与人物名用引号; 单集写的是作品名), 查得慢或查不到时不写. */
-private suspend fun copiedLinkText(link: TouchPhoneDeepLink): String {
+private suspend fun copiedLinkText(link: TouchPhoneDeepLink): CopiedLinkText {
     val name = withTimeoutOrNull(NAME_LOOKUP_LIMIT) {
         try {
             linkedName(link)
@@ -130,12 +140,13 @@ private suspend fun copiedLinkText(link: TouchPhoneDeepLink): String {
             null
         }
     }?.takeIf { it.isNotBlank() }
-    return when {
-        name == null -> getStringOffMain(Lang.touch_clipboard_open_link)
-        link is TouchPhoneDeepLink.Episode -> getStringOffMain(Lang.touch_clipboard_open_episode, name)
-        link is TouchPhoneDeepLink.Character || link is TouchPhoneDeepLink.Person -> getStringOffMain(Lang.touch_clipboard_open_person, name)
-        else -> getStringOffMain(Lang.touch_clipboard_open_named, name)
+    if (name == null) return CopiedLinkText(getStringOffMain(Lang.touch_clipboard_open_link), getStringOffMain(Lang.touch_clipboard_copied_link))
+    val (open, copied) = when (link) {
+        is TouchPhoneDeepLink.Episode -> Lang.touch_clipboard_open_episode to Lang.touch_clipboard_copied_episode
+        is TouchPhoneDeepLink.Character, is TouchPhoneDeepLink.Person -> Lang.touch_clipboard_open_person to Lang.touch_clipboard_copied_person
+        else -> Lang.touch_clipboard_open_named to Lang.touch_clipboard_copied_named
     }
+    return CopiedLinkText(getStringOffMain(open, name), getStringOffMain(copied, name))
 }
 
 private suspend fun linkedName(link: TouchPhoneDeepLink): String? {

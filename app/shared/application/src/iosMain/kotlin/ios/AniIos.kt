@@ -64,6 +64,7 @@ import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.IosBrowserNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.platform.AniHostingUIViewController
+import me.him188.ani.app.platform.AppDataEraser
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.AppStartupTasks
 import me.him188.ani.app.platform.DevSwitches
@@ -92,10 +93,11 @@ import me.him188.ani.app.ui.debugconsole.startIosDebugConsole
 import me.him188.ani.app.ui.remote.startIosSyncOnlyServer
 import me.him188.ani.app.ui.foundation.TestGlobalLifecycleOwner
 import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
+import me.him188.ani.app.ui.foundation.layout.ProvideBoundedLayers
 import me.him188.ani.app.ui.foundation.navigation.LocalOnBackPressedDispatcherOwner
 import me.him188.ani.app.ui.foundation.navigation.LocalPlatformBackGesture
 import me.him188.ani.app.ui.foundation.navigation.SkikoOnBackPressedDispatcherOwner
-import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
+import me.him188.ani.app.ui.foundation.tv.tvTouchPlatformScroll
 import me.him188.ani.app.ui.foundation.widgets.ActionToastState
 import me.him188.ani.app.ui.foundation.widgets.ActionToastHost
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -158,6 +160,7 @@ class AniIosApplication(
 // Called from Swift
 @Suppress("unused")
 fun startIosApp(): AniIosApplication {
+    IosDataEraser.eraseIfRequested() // 要在打开任何文件之前
     val startupTimeMonitor = StartupTimeMonitor()
     val scope = createAppRootCoroutineScope()
 
@@ -198,6 +201,7 @@ fun startIosApp(): AniIosApplication {
     // iPhone 与 iPad 上订阅就是连同系列一起跟: 不等界面, 连着电视时应用一起来就同步
     koin.get<SubscriptionFollowSeries>().mode = FollowSeriesMode.Always
     val userRepository = koin.get<UserRepository>()
+    runBlocking { applyInitialPadUiScale(context, koin.get()) } // 界面一出来就按它排
 
     val analyticsInitializer = scope.launch {
         val settingsRepository = koin.get<SettingsRepository>()
@@ -292,16 +296,17 @@ fun MainViewController(app: AniIosApplication): UIViewController {
     // 画布不透明的话每帧先整张清成白 (浅色) 再画页面; 转屏时画布先变成新的大小、页面还按旧尺寸排着, 没画到的地方就是一大片白。
     // 不透明关掉: 没画到的地方是透明的, 露出底下垫黑的那层 (见 Swift 的 MyUIViewController.blackenPage)。平时页面整屏都画满, 看不出区别
     val contentViewController = ComposeUIViewController(configure = { opaque = false }) {
-        ProvideIosResourceEnvironment {
+        // 弹窗、菜单开出来的每一层都有大小上限、跟着界面缩放 (见 ProvideBoundedLayers)
+        ProvideIosResourceEnvironment { ProvideBoundedLayers {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides app.onBackPressedDispatcherOwner,
                 LocalContext provides app.context,
                 // 左边缘右滑返回: Compose 自带, 返回前要先做别的页面也接 (见 PlatformBackGesture)
                 LocalPlatformBackGesture provides IosBackGesture,
             ) {
-                // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants); 页面底色同电视包 (浅色下整屏同海报墙的浅灰, 见 TvPageBackgroundTheme)
+                // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants; 配色在那里面换, 见 TouchTheme)
                 // 主题读出来之前接住系统开屏页 (同一张: 底色与正中的图标, 见 TouchPhoneLaunchCover)
-                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder(phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) }) { TvPageBackgroundTheme {
+                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder() }) {
                     val platformWindow = rememberPlatformWindow()
                     CompositionLocalProvider(
                         LocalPlatformWindow provides platformWindow,
@@ -321,6 +326,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                                 CompositionLocalProvider(
                                     LocalNavigator provides app.aniNavigator,
                                     LocalToaster provides toaster,
+                                    *tvTouchPlatformScroll(),
                                 ) {
                                     Box(Modifier.padding(all = paddingByWindowSize)) {
                                         InstallTvTouchPageVariants(app.aniNavigator) { AniAppContent(app.aniNavigator) }
@@ -332,9 +338,9 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                             }
                         }
                     }
-                } }
+                }
             }
-        }
+        } }
     }
 
     return AniHostingUIViewController().apply {
@@ -369,6 +375,7 @@ fun getIosModules(
         GrantedPermissionManager
     }
     single<BrowserNavigator> { IosBrowserNavigator() }
+    single<AppDataEraser> { IosDataEraser } // 「调试」里的清除所有数据
     single<AppRestarter> { ManualRelaunchRestarter } // 改成本地用户等: 改完请用户手动重开 (见 ManualRelaunchPrompt)
     single<SystemNotifier> { IosSystemNotifier } // 系统通知 (见 TvSystemNotices)
     single<SystemNotificationSchedule> { IosSystemNotificationSchedule } // 订阅的播出提醒 (见 TouchSubscriptionReminders)

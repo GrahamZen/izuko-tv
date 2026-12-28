@@ -143,7 +143,7 @@ internal sealed interface MirrorVerdict {
     companion object {
         const val REASON_NOT_PLAYING = "电视还没开始播放"
         const val REASON_LOCAL = "这个片源还在电视上边下边播（如 BT），缓存下完后手机才能播"
-        const val REASON_LOCAL_PROXY = "电视在经本机代理播这个片源（如 HLS 去广告），手机拿不到原地址"
+        const val REASON_LOCAL_PROXY = "电视正在通过本机代理播放这个片源（例如 HLS 去广告），手机无法获取原地址"
         const val REASON_CREDENTIALS = "这个片源要带登录信息（如网盘），手机浏览器带不了"
     }
 }
@@ -243,10 +243,10 @@ internal fun mirrorTexts() = listOf(
         "這個片源還在電視上邊下邊播（如 BT），快取下完後手機才能播",
     ),
     RemoteText(
-        "电视在经本机代理播这个片源（如 HLS 去广告），手机拿不到原地址",
+        "电视正在通过本机代理播放这个片源（例如 HLS 去广告），手机无法获取原地址",
         "The TV plays this through its own proxy (e.g. HLS ad filtering), so the phone can't get the original link",
-        "電視在經本機代理播這個片源（如 HLS 去廣告），手機拿不到原地址",
-        "電視在經本機代理播這個片源（如 HLS 去廣告），手機拿不到原網址",
+        "電視正在通過本機代理播放這個片源（例如 HLS 去廣告），手機無法獲取原地址",
+        "電視正在透過本機代理播放這個片源（例如 HLS 去廣告），手機無法取得原網址",
     ),
     RemoteText(
         "这个片源要带登录信息（如网盘），手机浏览器带不了",

@@ -99,7 +99,7 @@
 
 协调器不判忙、不判额度、不合并请求、不存结果：查询中心挡着的就是挡着（没网全停，网盘要登录挡那个网盘，内存低全停，播放页在眼前只挡后台那类 `Bulk`）。J4.2 要的「别的数据源最近 1 小时答上来过没有」由查询中心记（`SourceAnswerTimes`，任何查询答上来都算，播放的也算），经 `SubscriptionFacts.answeredSince` 读。下载给播放让路照旧在缓存层。
 
-后台：闹钟与唤醒锁（`SubscriptionWakeup`，安卓的在 ui-tv 的 `AndroidSubscriptionWakeup`；只为下一次要查的事排，P1），回到前台时调 `foregrounded`。订阅有没下完的 BT 而开着后台运行时一直要着 BT 服务（`SubscriptionScheduleModule.followUnfinishedBt`）；要着却一直没连上时照 `BtRevivePolicy`（1、2、5 分钟，之后每 5 分钟）经平台给的 `TorrentServiceRevive` 再起一次服务（P2）。
+后台：闹钟与唤醒锁（`SubscriptionWakeup`，安卓的在 ui-tv 的 `AndroidSubscriptionWakeup`；只为下一次要查的事排，P1），回到前台时调 `foregrounded`。闹钟只响一次，进程又随时可能被系统收掉，所以下一个时刻还没定下来的时候先排保底的（`SubscriptionWakeup.GUARD`，15 分钟后）：每一轮开始时由循环排（`guardRound`），进程刚起来、循环还没跑到时由 `SubscriptionWakeAlarm.guardProcessStart` 排（只在闹钟能把常驻服务补起来的安卓 11 及以下）；一轮算完换成真正的时刻，没有下一个时刻才撤。订阅有没下完的 BT 而开着后台运行时一直要着 BT 服务（`SubscriptionScheduleModule.followUnfinishedBt`）；要着却一直没连上时照 `BtRevivePolicy`（1、2、5 分钟，之后每 5 分钟）经平台给的 `TorrentServiceRevive` 再起一次服务（P2）。
 
 从 bgm 取的（循环外 `syncCollections`，`CollectionRefreshes.kt`）：订阅着的在播作品的条目与分集照「继续观看」的频率重读（`episodeRefreshesDue`，一小时内本机取过的不发，下一次从本机分集取的那一刻算、重启后也一样，见 `episodesReadAtOf`）；可能发新剧集通知的作品（`mayNotifyNewEpisodes`；「播出后」通知的不下的集到了首发时刻或在全站列表里出现了也算）与可能发已完结通知的作品（`mayNotifyFinished`：播完两周内、完结前订上、还有没看的集，没追平的也算）这个进程里先对一次进度（`SubscriptionFacts.refreshProgress`），对过之前界面不发新剧集通知（`SubjectStatus.progressSynced`）；还没首播的只在系列关系表上的首播日期跟本机对不上时读一次（`premiereChangesOf`）。
 

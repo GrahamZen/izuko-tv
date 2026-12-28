@@ -350,7 +350,7 @@
     <string name="settings_update_current_version">Current version</string>
     <string name="settings_update_view_changelog">View changelog</string>
     <string name="settings_update_auto_check">Check for updates automatically</string>
-    <string name="settings_update_auto_check_description">Only shows an update icon, no automatic download</string>
+    <string name="settings_update_auto_check_description">Tells you when there’s a new version. Whether it downloads by itself is set below</string>
     <string name="settings_update_type">Update type</string>
     <string name="settings_update_type_alpha">Daily builds (earliest access to new features)</string>
     <string name="settings_update_type_beta">Beta (new features with some stability)</string>
@@ -392,7 +392,7 @@
     <string name="settings_player_foldable_hover_mode_description">Split the video and controls when the device is half-folded</string>
     <string name="settings_player_auto_play_next">Auto-play next episode</string>
     <string name="settings_player_background_behavior">When leaving the app</string>
-    <string name="settings_player_background_behavior_description">Keep the video playing in a floating window (picture-in-picture) when you switch away during playback</string>
+    <string name="settings_player_background_behavior_description">When you switch to another app, keep playing in a floating window or pause</string>
     <string name="settings_player_background_behavior_auto_pip">Continue in picture-in-picture</string>
     <string name="settings_player_background_behavior_pause">Pause playback</string>
     <string name="settings_player_background_behavior_background_playback">Continue playing in background</string>
@@ -501,8 +501,8 @@
     <string name="settings_media_source_subscription_website">Website</string>
     <string name="settings_media_source_subscription_link">Subscription URL</string>
     <string name="settings_media_source_subscription_update_now">Update now</string>
-    <string name="settings_media_source_subscription_unsupported_media_sources">%1$d data sources require a newer version of Animeko</string>
-    <string name="settings_media_source_subscription_requires_newer_app">Requires a newer version of Animeko</string>
+    <string name="settings_media_source_subscription_unsupported_media_sources">%1$d data sources require a newer version of Izuko</string>
+    <string name="settings_media_source_subscription_requires_newer_app">Requires a newer version of Izuko</string>
     <string name="settings_media_source_test_connection">Test connection</string>
     <string name="settings_media_source_done">Done</string>
     <string name="settings_media_source_disabled_label">Disabled</string>
@@ -804,7 +804,7 @@
     <string name="oauth_bangumi_help_cant_receive_email">I can’t receive the email verification code</string>
     <string name="oauth_bangumi_help_activation_failed">Account activation keeps failing during registration</string>
     <string name="oauth_bangumi_help_others">Other issues</string>
-    <string name="oauth_bangumi_help_bangumi_desc_content">Bangumi is a Chinese ACGN community website for sharing and discussion.\nBangumi provides anime indexes, collections, and watch progress tracking. Ani can sync your watch history to Bangumi.</string>
+    <string name="oauth_bangumi_help_bangumi_desc_content">Bangumi is a Chinese ACGN community website for sharing and discussion.\nBangumi provides anime indexes, collections, and watch progress tracking. Izuko can sync your watch history to Bangumi.</string>
     <string name="oauth_bangumi_help_website_blocked_content">Change your default browser in system settings. Google Chrome, Microsoft Edge, and Mozilla Firefox are recommended.</string>
     <string name="oauth_bangumi_help_register_choose_content">Choose the option for managing ACG collections and watch progress, then sharing and discussing them.</string>
     <string name="oauth_bangumi_help_wrong_captcha_content">If there is no captcha input box, try clicking the password box a few more times. If you entered the captcha incorrectly, refresh the page before signing in again.</string>

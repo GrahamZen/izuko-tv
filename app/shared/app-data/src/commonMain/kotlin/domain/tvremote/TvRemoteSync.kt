@@ -10,6 +10,7 @@
 package me.him188.ani.app.domain.tvremote
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +75,9 @@ enum class TvSyncFailure {
     /** 电视此刻的用户没登录 Bangumi */
     TV_SIGNED_OUT,
 
+    /** 上面两种里能用另一方的账号帮忙登录的 (见 [TvSyncLogins]) */
+    CAN_SIGN_IN,
+
     /** 电视此刻的用户不是同一个人 (Bangumi 账号不同 / 本地用户名字不同 / 一边本地一边 Bangumi) */
     MISMATCH,
 
@@ -127,7 +131,8 @@ class TvRemoteSync(
     private val link: TvRemoteLink,
     private val store: () -> TvSyncStore,
     private val items: () -> TvSyncItems,
-    scope: CoroutineScope,
+    val logins: TvSyncLogins,
+    private val scope: CoroutineScope,
 ) {
     private val logger = logger<TvRemoteSync>()
 
@@ -212,6 +217,7 @@ class TvRemoteSync(
                 val roots = known.mapTo(HashSet()) { it.root } + setOfNotNull(link.target.value?.root)
                 _devices.update { it.filterKeys(roots::contains) }
                 itemStates.update { it.filterKeys(roots::contains) }
+                logins.keepOnly(roots)
             }
         }
         scope.launch {
@@ -293,6 +299,36 @@ class TvRemoteSync(
     suspend fun choose(chosen: Set<TvSyncItem>) {
         items().choose(chosen)
         manual.value++
+    }
+
+    private var signingIn: Job? = null
+
+    /**
+     * 同 [choose], 再照 [offers] 帮对方 (或这台) 登录, 登好马上同步. 面板收起了也接着办, 到哪一步在 [TvSyncLogins.progress].
+     */
+    fun chooseAndSignIn(chosen: Set<TvSyncItem>, offers: List<TvLoginOffer>) {
+        if (signingIn?.isActive == true) return
+        signingIn = scope.launch {
+            choose(chosen)
+            if (!logins.signIn(offers)) return@launch
+            // 登录前选的记在上一个账号 (或还没有账号) 名下: 换到这个账号后再记一次
+            store().identity()?.let { items().claim(it, begin = false) }
+            choose(chosen)
+        }
+    }
+
+    /** 只照 [offers] 登录, 不动勾选 (登录页的「通过其他设备登录」); 界面收起了也接着办 */
+    fun signIn(offers: List<TvLoginOffer>) {
+        if (signingIn?.isActive == true) return
+        signingIn = scope.launch { logins.signIn(offers) }
+    }
+
+    /** 打开面板时: 上次因为没登录停下的再看一次 (可能在那台上自己登录了); 没停下的问一下连着的那台, 上次同步之后有一方退出登录的也重新来 */
+    suspend fun recheckLogins() {
+        if (signingIn?.isActive == true) return
+        logins.clearFailure()
+        val stopped = _devices.value.values.any { (it as? TvSyncStatus.Failed)?.reason in SIGNED_OUT_REASONS }
+        if (stopped || link.target.value?.let { logins.check(it.root) } == true) manual.value++
     }
 
     /** [sides] 那几处 ([TvSyncItemsState.conflicts] 里的) 用选的那一边的, 马上同步; 没选的照旧列着 */
@@ -386,8 +422,11 @@ class TvRemoteSync(
         fun show(status: TvSyncStatus) = _devices.update { if (root in roots()) it + (root to status) else it - root }
         val before = statusOf(root)
         if (!quiet) show(TvSyncStatus.Running)
+        var canSignIn = false
         val result = try {
-            attempt(root, quiet)
+            attempt(root, quiet).also {
+                if ((it as? TvSyncStatus.Failed)?.reason in SIGNED_OUT_REASONS) canSignIn = logins.check(root) else logins.forget(root)
+            }
         } catch (e: CancellationException) {
             if (!quiet) show(before.takeUnless { it == TvSyncStatus.Running } ?: TvSyncStatus.Idle)
             throw e
@@ -395,7 +434,7 @@ class TvRemoteSync(
             logger.warn(e) { "TV sync failed" }
             TvSyncStatus.Failed(TvSyncFailure.ERROR)
         }
-        show(result)
+        show(if (canSignIn) TvSyncStatus.Failed(TvSyncFailure.CAN_SIGN_IN) else result)
         otherUserAfter(result, before = answers.value[root])?.let { other -> answers.update { it + (root to other) } }
         result
     }
@@ -587,6 +626,8 @@ class TvRemoteSync(
 
         /** 有了新的播放记录时隔这么久合成一次 (同上游的播放记录同步) */
         val EVENT_COOLDOWN = 5.seconds
+
+        val SIGNED_OUT_REASONS = setOf(TvSyncFailure.SIGNED_OUT, TvSyncFailure.TV_SIGNED_OUT, TvSyncFailure.CAN_SIGN_IN)
 
         /** 第一次 (全部) 时几千条记录在电视上合库也就几秒, 放宽些 */
         val SYNC_TIMEOUT = 60.seconds

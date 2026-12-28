@@ -361,7 +361,7 @@
     <string name="settings_update_current_version">當前版本</string>
     <string name="settings_update_view_changelog">查看更新日誌</string>
     <string name="settings_update_auto_check">自動檢查更新</string>
-    <string name="settings_update_auto_check_description">只會顯示一個更新圖標，不會自動下載</string>
+    <string name="settings_update_auto_check_description">有新版本時提示。是否自動下載由下面的開關決定</string>
     <string name="settings_update_type">更新類型</string>
     <string name="settings_update_type_alpha">每日構建 (最早體驗新功能)</string>
     <string name="settings_update_type_beta">測試版 (兼顧新功能和一定穩定性)</string>
@@ -405,7 +405,7 @@
     <string name="settings_player_foldable_hover_mode_description">裝置半摺疊時分開顯示影片和控制器</string>
     <string name="settings_player_auto_play_next">自動連播</string>
     <string name="settings_player_background_behavior">切換到其他應用程式時</string>
-    <string name="settings_player_background_behavior_description">播放中離開應用程式時，自動以小窗繼續播放</string>
+    <string name="settings_player_background_behavior_description">切換到其他應用程式時，以小窗繼續播放或暫停</string>
     <string name="settings_player_background_behavior_auto_pip">小窗繼續播放</string>
     <string name="settings_player_background_behavior_pause">暫停播放</string>
     <string name="settings_player_background_behavior_background_playback">背景繼續播放</string>
@@ -516,8 +516,8 @@
     <string name="settings_media_source_subscription_website">主頁</string>
     <string name="settings_media_source_subscription_link">訂閱鏈接</string>
     <string name="settings_media_source_subscription_update_now">立即更新</string>
-    <string name="settings_media_source_subscription_unsupported_media_sources">%1$d 個數據源需要新版 Animeko</string>
-    <string name="settings_media_source_subscription_requires_newer_app">需要新版 Animeko</string>
+    <string name="settings_media_source_subscription_unsupported_media_sources">%1$d 個數據源需要新版 Izuko</string>
+    <string name="settings_media_source_subscription_requires_newer_app">需要新版 Izuko</string>
     <string name="settings_media_source_test_connection">測試連接</string>
     <string name="settings_media_source_done">完成</string>
     <string name="settings_media_source_disabled_label">已禁用</string>
@@ -843,7 +843,7 @@
     <string name="oauth_bangumi_help_cant_receive_email">無法收到電子郵件驗證碼</string>
     <string name="oauth_bangumi_help_activation_failed">註冊時一直激活失敗</string>
     <string name="oauth_bangumi_help_others">其他問題</string>
-    <string name="oauth_bangumi_help_bangumi_desc_content">Bangumi 番組計劃是一個中文互聯網的 ACGN 內容分享與交流網站，致力於提供一個輕鬆便捷而獨特的交流環境。\nBangumi 提供番劇索引、番劇收藏和追番進度等功能，Ani 可以將你的觀看記錄同步至 Bangumi。</string>
+    <string name="oauth_bangumi_help_bangumi_desc_content">Bangumi 番組計劃是一個中文互聯網的 ACGN 內容分享與交流網站，致力於提供一個輕鬆便捷而獨特的交流環境。\nBangumi 提供番劇索引、番劇收藏和追番進度等功能，Izuko 可以將你的觀看記錄同步至 Bangumi。</string>
     <string name="oauth_bangumi_help_website_blocked_content">請在系統設置中更換預設瀏覽器，建議使用 Google Chrome、Microsoft Edge 或 Mozilla Firefox。</string>
     <string name="oauth_bangumi_help_register_choose_content">選擇「管理 ACG 收藏與收視進度，分享交流」這一項。</string>
     <string name="oauth_bangumi_help_wrong_captcha_content">如果沒有驗證碼輸入框，可以多點幾次密碼輸入框；如果輸錯了驗證碼，需要重新整理頁面後再登入。</string>

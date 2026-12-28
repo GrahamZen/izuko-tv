@@ -84,6 +84,7 @@ import me.him188.ani.app.ui.foundation.theme.appChromeFrostedGlass
 import me.him188.ani.app.ui.foundation.theme.appChromeHazeSource
 import me.him188.ani.app.ui.foundation.theme.isAppChromeFrostedGlassActive
 import me.him188.ani.app.ui.foundation.focus.tvWindowInitialFocus
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.list_separator
 import me.him188.ani.app.ui.lang.person_details_basic_info
@@ -98,7 +99,6 @@ import me.him188.ani.app.ui.subject.details.sections.CharacterSubjectsGalleryDia
 import me.him188.ani.app.ui.subject.details.sections.PersonCastsGalleryDialog
 import me.him188.ani.app.ui.subject.details.sections.PersonWorksGalleryDialog
 import me.him188.ani.app.ui.subject.details.sections.SectionHeader
-import me.him188.ani.app.ui.subject.details.sections.SubjectSummarySection
 import me.him188.ani.app.ui.subject.details.sections.ViewAllSheet
 import org.jetbrains.compose.resources.stringResource
 
@@ -305,7 +305,7 @@ internal fun PeopleDetailsScaffold(
                             start = padding.calculateStartPadding(layoutDirection),
                             end = padding.calculateEndPadding(layoutDirection),
                         )
-                        .verticalScroll(scrollState)
+                        .verticalScroll(scrollState, flingBehavior = tvTouchFlingBehavior())
                         .padding(top = padding.calculateTopPadding())
                         .padding(horizontal = layoutParams.contentHorizontalPadding)
                         // 底部让开的 (手势条、手机的底栏) 也放在滚动内容内: 内容能滚到底栏下面透着, 最后一行滚得上来
@@ -323,7 +323,7 @@ internal fun PeopleDetailsScaffold(
                         // 毛玻璃粘性顶栏的模糊来源 (多栏内容不延伸到顶栏下方, 采样到页面背景).
                         .appChromeHazeSource(backgroundColor = backgroundColor)
                         .padding(padding)
-                        .verticalScroll(scrollState)
+                        .verticalScroll(scrollState, flingBehavior = tvTouchFlingBehavior())
                         .padding(
                             start = layoutParams.contentHorizontalPadding,
                             end = layoutParams.contentHorizontalPadding,
@@ -411,7 +411,7 @@ internal fun PeopleDetailsScaffold(
                                 // 容器上会在数据到达前就被消化掉 (那一刻它进不去任何子节点, 失败且不会重来),
                                 // 挂在"数据到了才组合"的节点上才正好赶上. 简介落焦还会触发上面那个
                                 // animateScrollTo(0), 画面一并回到顶部.
-                                SubjectSummarySection(
+                                PeopleSummarySection(
                                     summary,
                                     Modifier.ifThen(focusDriven) { tvWindowInitialFocus() },
                                 )
@@ -515,7 +515,7 @@ internal fun PersonDetailsContentColumn(
             details?.person?.summary?.takeIf { it.isNotBlank() }?.let { summaryText ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionHeader(stringResource(Lang.subject_details_summary))
-                    SubjectSummarySection(summaryText)
+                    PeopleSummarySection(summaryText)
                 }
             }
         }
@@ -699,7 +699,7 @@ internal fun CharacterDetailsContentColumn(
             details?.summary?.takeIf { it.isNotBlank() }?.let { summaryText ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SectionHeader(stringResource(Lang.subject_details_summary))
-                    SubjectSummarySection(summaryText)
+                    PeopleSummarySection(summaryText)
                 }
             }
         }

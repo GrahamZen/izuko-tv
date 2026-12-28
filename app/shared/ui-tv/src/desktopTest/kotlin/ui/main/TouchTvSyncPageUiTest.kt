@@ -34,6 +34,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import me.him188.ani.app.domain.tvremote.TvLoginOffer
+import me.him188.ani.app.domain.tvremote.TvLoginProgress
 import me.him188.ani.app.domain.tvremote.TvSyncFailure
 import me.him188.ani.app.domain.tvremote.TvSyncItemsState
 import me.him188.ani.app.domain.tvremote.TvSyncStatus
@@ -43,6 +45,8 @@ import me.him188.ani.app.domain.tvremote.sync.TvSyncSide
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_not_open
+import me.him188.ani.app.ui.lang.touch_phone_tv_sync_not_synced
+import me.him188.ani.app.ui.lang.touch_phone_tv_sync_tv_signed_out
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_unreachable
 import me.him188.ani.app.ui.lang.touch_phone_tv_sync_outdated
 import me.him188.ani.app.ui.lang.touch_tv_sync_all_here
@@ -52,6 +56,11 @@ import me.him188.ani.app.ui.lang.touch_tv_sync_declined
 import me.him188.ani.app.ui.lang.touch_tv_sync_drives
 import me.him188.ani.app.ui.lang.touch_tv_sync_here_value
 import me.him188.ani.app.ui.lang.touch_tv_sync_history
+import me.him188.ani.app.ui.lang.touch_tv_sync_login
+import me.him188.ani.app.ui.lang.touch_tv_sync_login_failed
+import me.him188.ani.app.ui.lang.touch_tv_sync_login_from
+import me.him188.ani.app.ui.lang.touch_tv_sync_login_to
+import me.him188.ani.app.ui.lang.touch_tv_sync_login_working
 import me.him188.ani.app.ui.lang.touch_tv_sync_other_owner
 import me.him188.ani.app.ui.lang.touch_tv_sync_save
 import me.him188.ani.app.ui.lang.touch_tv_sync_subscriptions_download
@@ -72,6 +81,8 @@ class TouchTvSyncPageUiTest {
     private var devices by mutableStateOf(emptyList<TvSyncDevice>())
     private var declinedBy by mutableStateOf(emptyMap<TvSyncItem, List<String>>())
     private var downloadsHere by mutableStateOf(false)
+    private var login by mutableStateOf<TvSyncLoginOption?>(null)
+    private var loginTicked by mutableStateOf(false)
     private var saved = 0
     private var opened = 0
     private var resolved: Map<TvSyncConflict, TvSyncSide>? = null
@@ -141,6 +152,43 @@ class TouchTvSyncPageUiTest {
     }
 
     @Test
+    fun `signing the other device in is one more row that is not ticked at first`() = runAniComposeUiTest {
+        devices = listOf(TvSyncDevice("Bedroom", TvSyncStatus.Failed(TvSyncFailure.CAN_SIGN_IN)))
+        login = TvSyncLoginOption(listOf(TvLoginOffer("a", toPeer = true, "Tester")), listOf("Bedroom"))
+        savedItems = chosen
+        setContent { Page() }
+        onNodeWithText(text(Lang.touch_phone_tv_sync_not_synced)).assertExists()
+        onNodeWithText(text(Lang.touch_phone_tv_sync_tv_signed_out)).assertDoesNotExist()
+        val row = onNode(hasText(text(Lang.touch_tv_sync_login)) and isToggleable())
+        row.performScrollTo().assertIsOff()
+        onNodeWithText(text(Lang.touch_tv_sync_login_to, "Bedroom", "Tester"), substring = true).assertExists()
+        onNodeWithText(text(Lang.touch_tv_sync_unsaved)).assertDoesNotExist()
+        row.performClick()
+        row.assertIsOn()
+        onNodeWithText(text(Lang.touch_tv_sync_unsaved)).assertIsDisplayed()
+        // 登上以后这一行没有了
+        login = null
+        waitForIdle()
+        onNode(hasText(text(Lang.touch_tv_sync_login)) and isToggleable()).assertDoesNotExist()
+    }
+
+    @Test
+    fun `signing in with the other account shows progress and says when it failed`() = runAniComposeUiTest {
+        val option = TvSyncLoginOption(listOf(TvLoginOffer("a", toPeer = false, "Tester")), listOf("Bedroom"))
+        login = option.copy(progress = TvLoginProgress.WORKING)
+        loginTicked = true
+        setContent { Page() }
+        onNodeWithText(text(Lang.touch_tv_sync_login_from, "Bedroom", "Tester"), substring = true).assertExists()
+        onNodeWithText(text(Lang.touch_tv_sync_login_working), substring = true).assertExists()
+        val save = onNode(hasText(text(Lang.touch_tv_sync_save)) and hasClickAction())
+        save.assertIsNotEnabled()
+        login = option.copy(progress = TvLoginProgress.FAILED)
+        waitForIdle()
+        onNodeWithText(text(Lang.touch_tv_sync_login_failed), substring = true).assertExists()
+        save.assertIsEnabled()
+    }
+
+    @Test
     fun `a device that has not ticked an item is named and downloading here is said`() = runAniComposeUiTest {
         val declined = text(Lang.touch_tv_sync_declined, "iPad")
         declinedBy = mapOf(TvSyncItem.SUBSCRIPTIONS to listOf("iPad"))
@@ -203,7 +251,10 @@ class TouchTvSyncPageUiTest {
                 declinedBy = declinedBy,
                 conflictsWith = "Living room",
                 downloadsHere = downloadsHere,
+                login = login,
+                loginTicked = loginTicked,
                 bottomPadding = 16.dp,
+                onToggleLogin = { loginTicked = !loginTicked },
                 onToggle = { chosen = if (it in chosen) chosen - it else chosen + it },
                 onConflicts = { opened++ },
                 onSave = { saved++ },

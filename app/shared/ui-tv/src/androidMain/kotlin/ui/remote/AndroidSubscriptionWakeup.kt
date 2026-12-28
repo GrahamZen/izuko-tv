@@ -10,8 +10,6 @@
 package me.him188.ani.app.ui.remote
 
 import android.annotation.SuppressLint
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -55,21 +53,14 @@ internal fun attachSubscriptionWakeup(context: Context) {
 /**
  * 后台运行与「退出后保留 Web 控制台」共用一个开关 ([TvRemoteControl.keepAliveEnabled]): 它的前台服务保住进程和网络, 这里补上叫醒 CPU.
  *
- * 用不精确的 [AlarmManager.setAndAllowWhileIdle]: 不要权限, 休眠时也响, 系统限制频率 (安卓 12 约 9 分钟一次), 够用.
+ * 闹钟本身见 [SubscriptionWakeAlarm] (不精确、休眠时也响、只响一次).
  * 这里的接收器随进程注册, 叫醒协调器; 进程没了 (常驻服务的重启又被系统撤掉) 时, app 模块 izukoTv 清单里的 `SubscriptionWakeReceiver`
  * 收同一条广播, 把应用叫起来、补起常驻服务, 进程起来后照常接着排.
  */
 private class AndroidSubscriptionWakeup(private val context: Context) : SubscriptionWakeup {
-    private val alarms = context.getSystemService(AlarmManager::class.java)
     private val wakeLock = context.getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "izuko:subscription")
         .apply { setReferenceCounted(false) }
-
-    private val action = context.packageName + ".SUBSCRIPTION_WAKE"
-    private val pendingIntent = PendingIntent.getBroadcast(
-        context, 0, Intent(action).setPackage(context.packageName),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
 
     @Volatile
     private var onWake: (() -> Unit)? = null
@@ -85,7 +76,7 @@ private class AndroidSubscriptionWakeup(private val context: Context) : Subscrip
                     onWake?.invoke()
                 }
             },
-            IntentFilter(action),
+            IntentFilter(SubscriptionWakeAlarm.action(context)),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
@@ -97,11 +88,11 @@ private class AndroidSubscriptionWakeup(private val context: Context) : Subscrip
 
     override fun schedule(atMillis: Long, onWake: () -> Unit) {
         this.onWake = onWake
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pendingIntent)
+        SubscriptionWakeAlarm.set(context, atMillis)
     }
 
     override fun cancel() {
-        alarms.cancel(pendingIntent)
+        SubscriptionWakeAlarm.cancel(context)
     }
 
     @SuppressLint("WakelockTimeout")

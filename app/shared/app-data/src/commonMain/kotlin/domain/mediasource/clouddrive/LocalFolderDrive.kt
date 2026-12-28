@@ -129,7 +129,7 @@ internal class LocalFolderClient(private val roots: LocalFolderRoots) {
         }
         val path = LocalFolderDrive.pathOf(folderId).trimEnd('/')
         val folder = Path(path).inSystem
-        if (!folder.isDirectory()) throw LocalFolderUnavailableException("文件夹不在了（盘没接上或已删除）：$path")
+        if (!folder.isDirectory()) throw LocalFolderUnavailableException("找不到文件夹（盘未连接，或文件夹已删除）：$path")
         val atVolumeRoot = volumes.any { it.path == path }
         folder.list().mapNotNull { child ->
             val name = child.name

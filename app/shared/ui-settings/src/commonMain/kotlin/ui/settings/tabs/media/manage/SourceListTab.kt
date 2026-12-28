@@ -77,7 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchSwitch
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_source_custom
 import me.him188.ani.app.ui.lang.source_manage_clear_search
@@ -139,7 +139,7 @@ internal fun SourceListTab(
     val groups = visible.groupSources(state.grouping)
     val listState = rememberLazyListState()
     TouchPhoneStatusBarScrollToTop(listState)
-    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding) {
+    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding, flingBehavior = tvTouchFlingBehavior()) {
         item(key = "tools") { SourceListTools(sources, state, onReorder) }
         if (visible.isEmpty()) item(key = "empty") {
             Text(
@@ -257,7 +257,7 @@ private fun SourceGroupingButton(state: SourceListState) {
             )
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(18.dp))
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }, Modifier.menuHeightCap()) {
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             for (grouping in ManagedSourceGrouping.entries) DropdownMenuItem(
                 text = {
                     Text(

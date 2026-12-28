@@ -15,7 +15,7 @@
     <string name="too_old">This device runs Android %1$s (API %2$d). Izuko TV needs Android %3$s (API %4$d) or later, so it can\'t be installed here.</string>
     <string name="unsupported_abi">This device\'s processor architecture is %1$s. Izuko TV has no package for it, so it can\'t be installed here.</string>
     <string name="permission_title">First, allow installing apps</string>
-    <string name="permission_hint">1. Choose Allow installing apps\n2. Turn on Izuko TV Installer in the list (some TVs call this Unknown sources)\n3. Press Back to return here. If you don\'t, open Izuko TV Installer again from the home screen</string>
+    <string name="permission_hint">1. Choose Go to settings\n2. Turn on Izuko TV Installer in the list (some TVs call this Unknown sources)\n3. Press Back to return here. If you don\'t, open Izuko TV Installer again from the home screen</string>
     <string name="permission_still_missing">It\'s still off. On some TVs the switch is elsewhere or has no effect; choose Continue and the system will ask again when installing.</string>
     <string name="permission_settings_unavailable">This TV can\'t open that settings page. Choose Continue; the system will ask whether to allow it when installing.</string>
     <string name="ready_title">Izuko TV %1$s is downloaded</string>
@@ -48,7 +48,7 @@
     <string name="button_continue">Continue</string>
     <string name="button_retry">Retry</string>
     <string name="button_system_installer">Open with the system installer</string>
-    <string name="button_allow_unknown_sources">Allow installing apps</string>
+    <string name="button_allow_unknown_sources">Go to settings</string>
     <string name="button_exit">Exit</string>
     <string name="footer">Izuko TV installer %1$s · github.com/%2$s</string>
     <string name="report_title">Diagnostics (take a photo of this screen when reporting a problem)</string>
@@ -126,7 +126,7 @@
     <string name="page_title">Send the package to the TV</string>
     <string name="page_device">This TV: Android %1$s · %2$s</string>
     <string name="page_version_note">Replace * with the latest version number on the release page.</string>
-    <string name="page_release_page">Release page (find it yourself)</string>
+    <string name="page_release_page">Release page</string>
     <string name="page_iphone">iPhone: after downloading in Safari, the file is in the Files app under Downloads.</string>
     <string name="page_upload">Send to TV</string>
     <string name="page_uploading">Sending to the TV {n}</string>
@@ -179,7 +179,7 @@
     <string name="button_install_test">Install test build</string>
     <string name="page_channel_title">Choose a version</string>
     <string name="installing_silent_hint">The system is installing in the background; no window will appear. It takes about half a minute to a minute. When it\'s done, this installer closes; open Izuko TV from the home screen.</string>
-    <string name="phone_title">This installer is for TVs</string>
-    <string name="phone_hint">Izuko TV is made for TVs and TV boxes, and this device looks like a phone.\n\nInstall this installer on your TV instead: copy install-izuko.apk to a USB drive and open it on the TV, or send it with your TV brand\'s phone app. You can uninstall it from this phone.\n\nIt can also be installed on a phone, but the interface is designed for TVs and is awkward to use here.</string>
-    <string name="button_continue_on_phone">Install on this device anyway</string>
+    <string name="phone_title">Where do you want to install Izuko TV?</string>
+    <string name="phone_hint">To install on a TV: copy install-izuko.apk to a USB drive and open it on the TV, or send it with your TV brand\'s phone app.\n\nTo use Izuko TV here: choose Install on this device.</string>
+    <string name="button_continue_on_phone">Install on this device</string>
 </resources>

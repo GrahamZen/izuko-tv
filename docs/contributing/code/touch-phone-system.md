@@ -23,7 +23,9 @@
 | `ui-tv/.../ui/subject/episode/tv/tablet/TabletVideoEnhancementButton.kt` | 播放器右上角的画质增强开关 (手机、平板共用); iOS 的渲染在 `app/ios/Animeko/EnhancedPlayerView.swift` |
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
-| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 按窗口定的上限 (`windowSizeCap` / `menuHeightCap`, 常在页面里建好当弹窗的 modifier 交过去) 在排的时候按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
+| `ui-foundation/src/skikoMain/.../layout/BoundedLayers.skiko.kt` | iOS 上弹窗、菜单、底部面板每一层的大小上限与缩放, 见「弹出层照页面的窗口」 |
+| `application/src/iosMain/.../ios/IosDataEraser.kt`、`ui-settings-catalog/.../tv/EraseAllDataItem.kt` | 「调试」里的「清除所有数据」(只有 iOS, 系统没有「清除数据」): 记下来并请用户重开, 下次启动在打开任何文件之前清空沙盒与本机偏好 |
+| `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素: 弹窗那一层的 density 可能跟页面的不一样 (`layerDensity()`: iOS 上就是页面的; 安卓上是窗口本身的, 在设置里调着界面缩放时差一截), 页面里算好的 dp 要按它折 (如底部弹层的最大宽 `AniBottomSheetDefaults.sheetMaxWidth`), `pageWindow()` 在弹窗里调时按那一层的 density 折; 窗口尺寸或 density 对不上时 `PageWindow` 记一行 |
 
 ## 锁屏与控制中心 (本机播放)
 
@@ -84,12 +86,12 @@
 
 **搜索框。** 触屏的搜索框里粘贴进来的字带着 Bangumi 链接时直接打开 (`openPastedLink`), 框里留着原来的词; 一个字一个字打出来的在提交搜索时打开。电视不认。
 
-**剪贴板。** 在别的应用复制 Bangumi 链接后回到应用, 弹一条「打开《作品名》」(单集「打开《作品名》的这一集」, 角色与人物「打开「名字」」, 查不到名字时「打开复制的 Bangumi 链接」), 点了才跳 (`TouchCopiedLinkHost`)。同一次复制只提示一次, 重开应用也算; 应用自己复制的不提示。
+**剪贴板。** 在别的应用复制 Bangumi 链接后回到应用, 弹一条「打开《作品名》」(单集「打开《作品名》的这一集」, 角色与人物「打开「名字」」, 查不到名字时「打开复制的 Bangumi 链接」; 安卓上写成「已复制《作品名》的链接」与按钮「打开」), 点了才跳 (`TouchCopiedLinkHost`)。同一次复制只提示一次, 重开应用也算; 应用自己复制的不提示。
 
 | | 安卓 | iOS |
 |---|---|---|
 | 设置「识别复制的 Bangumi 链接」 | 默认开 | 默认关 |
-| 读内容时系统的反应 | 安卓 12 起弹一句已粘贴 | iOS 16 起问允不允许粘贴 |
+| 读内容时系统的反应 | 安卓 12 起在屏底弹一句已读取剪贴板 (应用关不掉), 我们的提示让开它 | iOS 16 起问允不允许粘贴 |
 | 读之前先看 | 安卓 12 起系统标着内容里有没有链接, 没有就不读 | 系统认不认为里面有网址, 没有就不读; 有网址但不是 Bangumi 的也会问 |
 | 应用自己复制的怎么认 | 在前台时剪贴板变了 | 离开应用那一刻的次数 |
 
@@ -141,9 +143,14 @@ iPhone 上搜索的筛选、追番标签的排序 iOS 15 起由系统画 (半屏
 
 ## 提示 (toast)
 
+**安卓手机与平板。** 提示都用 Material 的 Snackbar (`SnackbarToaster` 在根上当 `LocalToaster`, `SnackbarToastHost` 画): 显示 4 秒, 带按钮的、字多的 10 秒, 新的来了旧的淡出。
+位置照 Material: 手机在底部正中、标签栏与正在播放条上面; 平板在左下、侧边栏右边 —— 平板的底部正中是系统自己的提示 (读了别处复制的内容时一定弹一条, 应用关不掉)。键盘开着时在键盘上面。
+每条单独一层窗口, 弹窗、面板开着时也在它们上面; 窗口不拿焦点, 别处的点按照常。应用不在屏幕上或在画中画里时交给系统 Toast (没有按钮)。电视用系统 Toast。
+
 iPhone 与 iPad 上应用里的提示交给系统样子的顶部胶囊 (iPhone 底下是标签栏与常驻条, 画在底部会被盖住; iPad 跟着一样, 照系统的习惯): 从灵动岛 / 刘海下面带回弹滑下来, iOS 26 起是系统的液态玻璃 (`UIGlassEffect`, 同系统底栏, 按住有系统的反馈),
 更早是系统的毛玻璃加一圈很淡的描边与投影 (都跟窗口的深浅色), 中间一到三行字 (副标题字号、半粗, 跟系统字号设置), 带点按动作的 (如后台播放出了问题、点了回到播放页) 末尾一个 ›。
 `PhoneToastHost` 在建 Compose 页面之前设好 (`platformToast`), 根上见它在就用 `PlatformToaster` 当 `LocalToaster`, 应用各处照旧调 `toast` / `toastWithAction`。
+`toastWithAction` 带两种写法: 整条可点的 (iPhone、iPad、电脑)「打开《作品名》」, 带按钮的 (安卓)「已复制《作品名》的链接」+「打开」。
 
 | 情况 | 做法 |
 |---|---|
@@ -181,12 +188,17 @@ iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compo
   顶栏的玻璃 (`tvGlassBackground`)、侧边栏那一列。
 - 首页的轮播画在卡片列表底下, 点它的那一下先交给列表, 所以登记时给的是列表 (`TvCarouselCardMenuEntry` 的 `list`)。
 
+**按着轮播时它不换。** 轮播一直是登记着的同一块, 翻页只换内容; 长按这一下, 菜单与预览、拖出去的图与链接、拖到侧边栏播的那一部各在不同时刻来问它是哪一部。
+所以手指按在轮播上就停住 (`TvCarouselTouchHold`, 两套 Compose 轮播都用, 安卓平板的原生轮播没有长按菜单, 不用): 按着不自动翻页, 停在手指落下时屏上看到的那一部。
+自动翻页当场换了是哪一部, 画面随后才换过去 (iPad 600 ms 淡入, 手机整排滑过去): 画面换到一半之前按下就退回上一部 (iPad 上画面当场换回去, 手机上滑回去),
+过了一半留在新的一部。菜单开着、拖着时由 `TvWallCardSystemMenu.lifted` 接着停。Swift 那边拖动用的图按「同一块且同一部」认, 不拿上一次长按画的图。
+
 长按抬起后的预览是一个公共组件 (Swift 的 `PhoneCardPreviewController`: 图、标题、原名、一行信息、评分、简介), 写什么由登记的那一块给 (`CardPreview`, 登记用 `TvWallCardSystemMenuEntry`):
 
 | 那一块 | 一开始写 | 预览出来后补上 | 菜单 / 拖放 |
 |---|---|---|---|
 | 海报卡、轮播 (一部番) | 卡上的标题、那行小字、封面 | 查条目: 原名、季度与连载、评分、简介、大图 | 有 (收藏、播放、下载、分享; 拖出链接, 拖到常驻条 / 侧边栏后台播) |
-| iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `TvPadPeoplePreview.kt`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
+| iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `TvPadPeoplePreview.kt`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次; `[mask]` 盖着的几段写成 ████, 见 `BBCodeSummary`) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
 | iPad 与 iPhone 详情页的制作人员 | 名字、职位、大图 | 原名、简介 (只问 `/p1/persons/{id}` 一次) | 同上 (链接 `bgm.tv/person/…`) |
 
 点预览都同点那一块 (角色、制作人员进各自的页); 电视的详情页不接。登记了的那一块自己不认长按, 点按等系统的结果 (`TvWallCardSystemMenu.deferClick`)。
@@ -317,6 +329,22 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
 这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。
 
+## 触屏的底色
+
+手机与平板用同一套底色，照 iOS 的系统色；电视另有一套（照 Apple TV）。两套都在 `AniSurfacePalette`（`Touch` / `Tv`），用到的地方从 `LocalAniSurfacePalette` 取，不各自写死颜色。
+
+| 地方 | 浅色 | 深色 |
+|---|---|---|
+| 页面（首页、追番、搜索、下载、设置、详情页的底） | 白 | 跟外壳（默认纯黑） |
+| 页面上的小块（封面占位、设置右栏） | #F2F2F7 | #1C1C1E |
+| 顶栏的标签与日期胶囊 | #E5E5EA 底，选中黑底白字 | 半透明深灰，选中半透明浅灰（与电视同一档，见 `tvGlassColors`） |
+| 分组列表那一类页（订阅、通知、账号、「电视」、网页控制台） | #F2F2F7 底加白色的行 | 外壳的底加 #1C1C1E 的行 |
+| 弹窗与面板 | 白底，里面的块 #F2F2F7 | #1C1C1E 底，里面的块 #2C2C2E |
+
+- `TouchTheme` 在装配根上把整个应用换成这一套；分组列表那一类页再套 `TouchGroupedTheme`。
+- 平板的侧边栏没有自己的底，浮在页面上：首页的大图与海报一直铺到它底下。
+- 开屏的底色同浅深两种页面底：iOS 在 `LaunchBackground.colorset`，安卓 12 起在 `launch_splash_themes.xml`（见 `LaunchSplash`）。改页面底时两处一起改，不然打开时会闪一下。
+
 ## 顶栏按钮、点按与开关照 iOS
 
 手机上不是电视版的页 (上游的播放记录、下载、某一部的缓存、下载详情、人物与角色、编辑数据源, 以及触屏设置) 的顶栏按钮统一由 ui-foundation 的 `TouchTopBar.kt` 接:
@@ -331,7 +359,7 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 返回键都经 `BackNavigationIconButton`, 不用每页改; 右边的按钮要页面改成登记的写法 (播放记录、下载页、某一部的缓存页、触屏设置已改)。
 整屏的页 (播放页、授权、首次引导、Web 控制台) 顶上没有这一行; 详情页、时间表、通知、各标签最上面一页各有自己的那一套。
 
-点按: 手机上各层配色 (`TouchPhoneTheme`、`TvDetailsTheme`) 与上游的页 (`ProvideTouchUpstreamUi`) 里, 默认的点按效果 (列表行、设置项这类直接用 clickable 的) 换成
+点按: 手机上, 各层配色 (`TouchTheme`、`TvDetailsTheme`) 与上游的页 (`ProvideTouchUpstreamUi`) 里, 默认的点按效果 (列表行、设置项这类直接用 clickable 的) 换成
 `TouchRowHighlight` (按下整行垫灰、松手淡掉, 同 iOS 的列表; 见 `TouchPhonePressStyle`); Material 的按钮、卡片自带的水波纹不动。开关在手机上是 `TouchSwitch` (iOS 的绿底白圆钮), 别处是 Material 的。
 
 ## 触感反馈
@@ -343,6 +371,16 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 | 再点已选中的标签、页面滚回顶上 (只在外壳里收一份, 不随列表数震几下; 点状态栏回顶不震) | `SegmentTick` |
 
 长按卡片出菜单、长按复制地址这些本来就有的照旧 (系统菜单自带)。
+
+## 弹出层照页面的窗口
+
+iOS 上 Compose 给每个弹窗、菜单、底部面板单独一层，这一层要等系统排过版才知道自己多大。在那之前画了一帧（转屏；已经有一层开着时又从页面开一层），里面的内容就按不限宽高去量，能滚的（`verticalScroll`、列表、网格）收到无限大会抛异常，整个应用退出。
+
+`ProvideBoundedLayers` 装在 iOS 的界面根上（`MainViewController`），接住 Compose 开新层的入口，把无限的那一边换成页面窗口的大小，有尺寸时原样往里传。菜单、弹窗、第三方组件自己弹的、弹窗里再开的都经过它，写界面时不用自己限。界面缩放也在这里接：缩放乘在页面的 `LocalDensity` 上，每一层里的 density 会回到窗口本身的，这里换成页面的，弹窗、菜单里的字与页面一样大，调了立刻跟着变。安卓上每个弹窗是单独的窗口，缩放落在 Activity 的 `densityDpi` 上（见 `UiScaleApplier`），不经过这里；那一份 Configuration 里连屏幕的方向与尺寸也在，转屏、分屏后由 `updateScaledConfiguration` 照系统给的重算，不然弹窗还按启动时的方向量。
+
+iPad 首次安装时界面缩放定成 120%（`applyInitialPadUiScale`，设置里照实显示）：页面沿用电视的字号，100% 下比别的 iPad 应用小一圈。
+
+它用到 Compose 的内部接口 `LocalComposeSceneContext`，升级 Compose 后编译不过时照新的接；行为由 `BoundedLayersTest` 验证。
 
 ## 手机不出平板的排法
 

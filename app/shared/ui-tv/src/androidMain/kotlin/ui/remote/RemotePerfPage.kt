@@ -83,7 +83,7 @@ internal val PERF_SCRIPT = """
     return ({ dns: T('解析域名'), connect: T('连接'), tls: T('加密握手'), request: T('发请求'), response: T('等回应'), setup: T('准备') })[s] || T('未知');
   }
   function probeText(p) {
-    if (p.skipped) return T('没发（前面的都连不上）');
+    if (p.skipped) return T('未发送（前面的都无法连接）');
     var parts = [];
     if (p.dnsMs != null) parts.push(T('解析 {0}', p.dnsMs));
     if (p.connectMs != null) parts.push(T('连接 {0}', p.connectMs));
@@ -100,15 +100,15 @@ internal val PERF_SCRIPT = """
     if (r.trigger) h += '<p class="hint">' + esc(T('自动体检的原因：{0}', r.trigger)) + '</p>';
     h += findings(r.findings);
     var transport = function (t) { return ({ wifi: 'Wi-Fi', ethernet: T('有线'), cellular: T('移动网络'), vpn: 'VPN' })[t] || t; };
-    rows.push([T('网络'), e.connected ? (e.transports || []).map(transport).join(' + ') + (e.validated === false ? ' · ' + T('系统判定上不了外网') : '') : T('没联网')]);
+    rows.push([T('网络'), e.connected ? (e.transports || []).map(transport).join(' + ') + (e.validated === false ? ' · ' + T('系统判定无法访问互联网') : '') : T('未联网')]);
     rows.push([T('DNS 服务器'), (e.dnsServers || []).join(', ') + (e.privateDns && e.privateDns !== 'off' ? ' · ' + T('私人 DNS：{0}', e.privateDns) : '')]);
     rows.push([T('地址'), [e.ipv4 ? 'IPv4' : '', e.ipv6 ? 'IPv6' : ''].filter(Boolean).join(' + ')]);
     rows.push([T('代理'), [e.systemProxy ? T('系统 {0}', e.systemProxy) : '', e.appProxy ? T('应用 {0}', e.appProxy) : ''].filter(Boolean).join(' · ') || T('没有')]);
     rows.push([T('Bangumi 线路'), (e.routes || []).map(route).join(' → ') + (e.settledRoute ? ' · ' + T('现在走{0}', route(e.settledRoute)) : '')]);
     var ec = e.echConfig;
-    rows.push([T('加密直连'), !e.echUsable ? T('用不了（设备不支持或设了代理）') : ec && ec.bundled ? T('用的是包里带的配置') :
+    rows.push([T('加密直连'), !e.echUsable ? T('不可用（设备不支持或设置了代理）') : ec && ec.bundled ? T('用的是包里带的配置') :
       T('配置 {0} 秒前取过', ec && ec.fetchedAgoSeconds != null ? ec.fetchedAgoSeconds : '?')]);
-    rows.push([T('登录'), e.loggedIn ? T('已登录') : T('没登录')]);
+    rows.push([T('登录'), e.loggedIn ? T('已登录') : T('未登录')]);
     if (e.clockSkewSeconds != null) rows.push([T('时钟'), T('比服务器快 {0} 秒', e.clockSkewSeconds)]);
     rows.push([T('用时'), T('{0} 秒', Math.round((n.durationMs || 0) / 1000))]);
     h += kv(rows);
@@ -127,7 +127,7 @@ internal val PERF_SCRIPT = """
     if ((n.lists || []).length) {
       h += '<div class="set-title">' + T('清单') + '</div>' + kv(n.lists.map(function (l) {
         var where = l.bundled ? T('安装包里自带的') : l.updatedAgoSeconds != null ? T('{0} 分钟前拉到的', Math.round(l.updatedAgoSeconds / 60)) : '';
-        return [l.file, T('{0} 条', l.entries) + (where ? ' · ' + where : '') + (l.refreshed ? '' : ' · ' + T('这次没拉到新的'))];
+        return [l.file, T('{0} 条', l.entries) + (where ? ' · ' + where : '') + (l.refreshed ? '' : ' · ' + T('本次未能更新'))];
       }));
     }
     var bad = {};
@@ -139,7 +139,7 @@ internal val PERF_SCRIPT = """
     }));
     h += '<div class="set-title">' + T('其他服务') + '</div>' + kv((n.services || []).map(function (p) { return [(L[p.name] || p.name) + ' · ' + p.via, probeText(p)]; }));
     var a = n.app || {}, app = [];
-    (a.inFlight || []).forEach(function (x) { app.push([x.host, T('{0} 个请求还没结束，最久的等了 {1} 秒', x.count, x.oldestSeconds)]); });
+    (a.inFlight || []).forEach(function (x) { app.push([x.host, T('{0} 个请求尚未完成，最久的已等待 {1} 秒', x.count, x.oldestSeconds)]); });
     (a.routeCounts || []).forEach(function (x) { app.push([route(x.route), T('最近 10 分钟成功 {0} 次、失败 {1} 次', x.ok, x.failed)]); });
     (a.recentFailures || []).slice(0, 8).forEach(function (x) {
       app.push([T('{0} 秒前', x.agoSeconds), route(x.route) + ' · ' + x.host + (x.path || '') + ' · ' + T('{0} 毫秒', x.elapsedMs) + ' · ' + x.cause]);
@@ -207,7 +207,7 @@ internal val PERF_SCRIPT = """
       h += kv(rows);
       var bad = pb ? (pb.seconds || []).filter(function (s) { return s.stutter; }).slice(0, 8) : [];
       if (bad.length) {
-        h += '<div class="set-title">' + T('卡的那几秒') + '</div>' + kv(bad.map(function (s) {
+        h += '<div class="set-title">' + T('卡顿的几秒') + '</div>' + kv(bad.map(function (s) {
           return [T('第 {0} 秒', s.sec), T('出帧 {0} · 丢 {1} · 跳 {2} · CPU {3} 核（{4}）· 选源器 {5} 毫秒 · 在查 {6} 个源 · GC {7} 次 · 缓冲余量 {8} 毫秒',
             s.rendered, s.dropped, s.skipped, s.cores, s.top || '—', s.selectorMs, s.searching, s.gc, s.bufferedMs == null ? '—' : s.bufferedMs) +
             (s.memAvailMb != null ? ' · ' + T('可用内存 {0} MB', s.memAvailMb) : '') + (s.mainStallMs ? ' · ' + T('主线程卡 {0} 毫秒', s.mainStallMs) : '')];
@@ -220,7 +220,7 @@ internal val PERF_SCRIPT = """
     if (!data) return;
     var s = data.status, idle = s.state === 'idle';
     var h = '<div class="card set-card"><div class="set-title">' + T('性能诊断') + '</div>' +
-      '<p class="hint">' + T('体检看设备、内存、存储和最近为什么被关掉；录制时在电视上照常操作要测的界面，结束后分析卡顿是 GC、内存不足、主线程还是 GPU 造成的。') + '</p>' +
+      '<p class="hint">' + T('体检会检查设备、内存、存储和应用最近被关闭的原因；录制时在电视上照常操作要检查的界面，结束后分析卡顿是由 GC、内存不足、主线程还是 GPU 造成的。') + '</p>' +
       '<p class="hint">' + T('查播放卡顿：先点录制，再在电视上开播一集，报告里会列出开播各步用时、视频画面卡在哪几秒，以及那几秒是搜索、CPU、GC 还是网络在拖累。') + '</p>' +
       '<p class="hint">' + T('播放时画面异常卡顿（掉帧、画面停住、主线程卡住）会自动录一份，连同卡之前一分钟的情况，在「录制」里标着「自动」。') + '</p>' +
       '<p class="hint">' + T('网络体检把 Bangumi 每条线路（官方、加密直连、镜像）上常用的请求和反馈、清单、TMDB 等服务各测一遍，记下域名解析、连接、握手各花多久、失败在哪一步，大约一分钟。Bangumi 请求接连连不上时会自动做一次，标着「自动」。') + '</p>';

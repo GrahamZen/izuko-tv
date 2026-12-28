@@ -125,7 +125,6 @@ import me.him188.ani.app.ui.foundation.icons.SubtitleGear
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.theme.slightlyWeaken
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.episode_danmaku
@@ -641,7 +640,7 @@ internal fun TabletMoreMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = close,
-            modifier = Modifier.widthIn(min = TABLET_MENU_MIN_WIDTH).menuHeightCap(),
+            modifier = Modifier.widthIn(min = TABLET_MENU_MIN_WIDTH),
             shape = RoundedCornerShape(16.dp),
             containerColor = TabletMenuContainerColor,
         ) {

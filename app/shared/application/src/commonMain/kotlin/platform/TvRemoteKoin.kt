@@ -10,10 +10,13 @@
 package me.him188.ani.app.platform
 
 import kotlinx.coroutines.CoroutineScope
+import me.him188.ani.app.domain.tvremote.TV_SYNC_FIELD
 import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.domain.tvremote.TvRemoteNearby
 import me.him188.ani.app.domain.tvremote.TvRemoteNotices
 import me.him188.ani.app.domain.tvremote.TvRemoteSync
+import me.him188.ani.app.domain.tvremote.TvSyncLogin
+import me.him188.ani.app.domain.tvremote.TvSyncLogins
 import me.him188.ani.app.domain.tvremote.pairingAccountOf
 import me.him188.ani.utils.io.resolve
 import org.koin.core.module.Module
@@ -44,6 +47,10 @@ internal fun Module.tvRemote(getContext: () -> Context, coroutineScope: Coroutin
             link = get(),
             store = { koin.get() },
             items = { koin.get() },
+            logins = TvSyncLogins(
+                account = { koin.get() },
+                post = { root, json, timeout -> koin.get<TvRemoteLink>().console(root).postForStatus(TvSyncLogin.PATH, TV_SYNC_FIELD to json, timeout = timeout)?.second },
+            ),
             scope = coroutineScope,
         )
     }

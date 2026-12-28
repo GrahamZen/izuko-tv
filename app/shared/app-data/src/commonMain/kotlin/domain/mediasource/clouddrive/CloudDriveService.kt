@@ -180,7 +180,7 @@ class CloudDriveService internal constructor(
         return result
     }
 
-    // region 手动指定 (Web 控制台「从网盘挑」)
+    // region 手动指定 (Web 控制台「从网盘选择」)
 
     private val pickMatcher by lazy { DriveSubjectMatcher(browser, episodeNumbering, identities) }
 
@@ -377,7 +377,7 @@ class CloudDriveService internal constructor(
 
     // endregion
 
-    // region 手动挂上的字幕 (Web 控制台「从网盘挑」里点字幕文件)
+    // region 手动挂上的字幕 (Web 控制台「从网盘选择」里点字幕文件)
 
     /**
      * 资源 [media] 在「手动挂字幕」里的键: 自己网盘的视频按文件 id, 分享里的按分享与分享里的文件 (转存出来的副本 id 会变).

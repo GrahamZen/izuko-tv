@@ -77,6 +77,7 @@ import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.getTvEpisodeMedia
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_subscribe_empty
@@ -95,7 +96,7 @@ import me.him188.ani.app.ui.lang.touch_subscribe_notifications_off_body
 import me.him188.ani.app.ui.lang.touch_subscribe_open_settings
 import me.him188.ani.app.ui.main.TouchListPullRefreshIndicator
 import me.him188.ani.app.ui.main.TouchPhoneCollectionScrollReport
-import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
+import me.him188.ani.app.ui.main.TouchGroupedTheme
 import me.him188.ani.app.ui.main.rememberTouchListPullRefresh
 import me.him188.ani.app.ui.main.touchListShortPull
 import me.him188.ani.app.ui.subject.collection.dayAndClock
@@ -111,9 +112,9 @@ import kotlin.time.Clock
  */
 @Composable
 internal fun TouchSubscriptionsPage(contentPadding: PaddingValues, modifier: Modifier = Modifier, header: (@Composable () -> Unit)? = null) {
-    // 手机上同 B 站动态与 iOS 的分组列表: 浅色是 #F2F2F7 底上一条条白色的卡片, 深色是外壳的底上 #1C1C1E 的卡片 (见 TouchPhoneGroupedTheme);
+    // 同 B 站动态与 iOS 的分组列表: 浅色是 #F2F2F7 底上一条条白色的卡片, 深色是外壳的底上 #1C1C1E 的卡片 (见 TouchGroupedTheme);
     // 页面自己铺底 (外壳那一层是卡片墙页的底)
-    TouchPhoneGroupedTheme {
+    TouchGroupedTheme {
         // 这一页直接画在页面底色上 (外面没有 Surface 给字色): 没写颜色的字、图标照 onSurface, 不然深色底上是深色字
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             SubscriptionsFeed(contentPadding, modifier.background(tvPosterWallBackground()), header)
@@ -189,6 +190,7 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
             state = listState,
             contentPadding = contentPadding,
             overscrollEffect = pullRefresh?.overscroll ?: rememberOverscrollEffect(),
+            flingBehavior = tvTouchFlingBehavior(),
             // 同 B 站动态: 一条一条通栏铺满, 条与条之间露一道页面底色
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

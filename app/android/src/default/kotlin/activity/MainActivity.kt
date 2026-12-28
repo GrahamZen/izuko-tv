@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.repository.RepositoryException
 import me.him188.ani.app.domain.episode.EpisodeLink
 import me.him188.ani.app.domain.episode.ResolveEpisodeLinkUseCase
@@ -70,6 +71,7 @@ import me.him188.ani.app.ui.foundation.UiScaleApplier
 import me.him188.ani.app.ui.foundation.tv.TvPolishFlags
 import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
+import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.theme.SystemBarColorEffect
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.foundation.widgets.ToastHistory
@@ -134,6 +136,11 @@ class MainActivity : AniComponentActivity(), PictureInPictureHost {
         val scale = AutoUiScale.decide(newBase, formFactorAutoUiScaleEligible(newBase)) ?: UiScaleMirror.read(newBase)
         appliedUiScale = scale
         super.attachBaseContext(newBase.withUiScale(scale))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        updateScaledConfiguration(newConfig, appliedUiScale)
+        super.onConfigurationChanged(newConfig)
     }
 
     private val userLeaveHintListeners = CopyOnWriteArrayList<UserLeaveHintListener>()
@@ -344,9 +351,10 @@ class MainActivity : AniComponentActivity(), PictureInPictureHost {
     @Composable
     private fun WindowBackgroundSyncEffect() {
         val color = AniThemeDefaults.shellBackgroundColor.toArgb()
-        LaunchedEffect(color) {
+        val followsSystem = LocalThemeSettings.current.darkMode == DarkMode.AUTO
+        LaunchedEffect(color, followsSystem) {
             window.setBackgroundDrawable(ColorDrawable(color))
-            WindowBackgroundMirror.write(this@MainActivity, color)
+            WindowBackgroundMirror.write(this@MainActivity, color, followsSystem)
         }
     }
 }

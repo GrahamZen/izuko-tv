@@ -80,7 +80,7 @@ fun AniCenteredPanelDialog(
      */
     aspectRatio: Float? = null,
     /**
-     * 宽度上限; 给了它就按 `min(它, 窗口宽)` 定宽, [widthFraction] 不再生效.
+     * 宽度上限; 给了它就按 `min(它, 窗口宽)` 定宽, [widthFraction] 不再生效. 触屏上窗口更窄时左右各留 [CENTERED_PANEL_TOUCH_SIDE_MARGIN].
      *
      * 内容本身有天然宽度时用它 (如评分弹窗: 十颗星就那么宽, 再宽只是星星两边空一大片) ——
      * 光靠比例, 窗口越宽两边就越松.
@@ -175,13 +175,11 @@ private fun CenteredPanel(
             // Dialog 是独立窗口, 按键到不了播放页的根路由, 得自己接一道. 播放页之外为空操作
             .tvOverlayWindowKeys(onDismissRequest)
             .touchTextSelectionHost()
-            // 不超过窗口: iOS 转屏时弹窗拿到不限的约束, 按比例定的宽高不起作用, 里面可滚的会抛异常 (见 windowSizeCap)
-            .windowSizeCap()
             .then(
                 when {
                     // 叠在要同框的面板上: 同宽同高 (同位置)
                     frame != null -> Modifier.size(frame.width, frame.height)
-                    maxWidth != Dp.Unspecified -> Modifier.widthIn(max = maxWidth).fillMaxWidth()
+                    maxWidth != Dp.Unspecified -> Modifier.touchSideMargin(LocalTvTouchInputEnabled.current).widthIn(max = maxWidth).fillMaxWidth()
                     else -> Modifier.fillMaxWidth(widthFraction)
                 },
             )
@@ -267,6 +265,16 @@ val CENTERED_PANEL_CONTENT_PADDING: PaddingValues = PaddingValues(horizontal = 2
 
 /** 标题 (titleLarge) 与正文之间的间距. */
 val CENTERED_PANEL_TITLE_GAP: Dp = 16.dp
+
+/** 触屏上 ([touch]) 面板最宽到窗口两边各剩 [CENTERED_PANEL_TOUCH_SIDE_MARGIN], 不贴屏幕边. 只收窄约束, 不占地方: 点两侧照样算点面板外面. */
+private fun Modifier.touchSideMargin(touch: Boolean): Modifier = if (!touch) this else layout { measurable, constraints ->
+    val max = if (constraints.hasBoundedWidth) (constraints.maxWidth - CENTERED_PANEL_TOUCH_SIDE_MARGIN.roundToPx() * 2).coerceAtLeast(0) else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth.coerceAtMost(max), maxWidth = max))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** 平板竖着时窗口常比弹窗的定宽窄 */
+internal val CENTERED_PANEL_TOUCH_SIDE_MARGIN = 16.dp
 
 private const val CENTERED_PANEL_WIDTH_FRACTION = 0.72f
 private const val CENTERED_PANEL_HEIGHT_FRACTION = 0.85f

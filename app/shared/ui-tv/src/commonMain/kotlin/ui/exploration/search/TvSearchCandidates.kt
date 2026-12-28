@@ -27,6 +27,7 @@ import androidx.paging.compose.itemKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import androidx.paging.compose.collectAsLazyPagingItemsWithLifecycle
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 
 /** 输入态搜索框下面的候选: 框里没字时是搜索历史 ([isHistory]), 有字时是补全建议. */
 internal class TvSearchCandidates(val isHistory: Boolean, val items: LazyPagingItems<String>) {
@@ -64,7 +65,7 @@ internal fun TvSearchCandidateList(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val items = candidates.items
-    LazyColumn(modifier, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    LazyColumn(modifier, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(2.dp), flingBehavior = tvTouchFlingBehavior()) {
         items(
             count = items.itemCount,
             key = items.itemKey { "tv-search-suggestion-$it" },

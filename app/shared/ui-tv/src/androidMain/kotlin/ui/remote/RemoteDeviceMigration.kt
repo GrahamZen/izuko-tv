@@ -200,13 +200,13 @@ internal object RemoteDeviceMigration {
                 }
                 putJsonArray("notes") {
                     add(tr("旧电视：Izuko {0}", manifest.appVersion))
-                    add(tr("{0} 个数据源、{1} 个订阅，连同设置、网盘与 PikPak 账号、弹幕屏蔽词一起搬过来", manifest.mediaSources, manifest.subscriptions))
+                    add(tr("{0} 个数据源、{1} 个订阅，以及设置、网盘与 PikPak 账号、弹幕屏蔽词会一起迁移", manifest.mediaSources, manifest.subscriptions))
                     add(
-                        if (takeOver) tr("这台电视还没有人用过，旧电视的 1 号用户直接放进这台的 1 号用户。")
-                        else tr("这台电视原有的用户与收藏不动，旧电视的用户作为新用户加进来。"),
+                        if (takeOver) tr("这台电视还没有使用过，旧电视的 1 号用户会成为这台电视的 1 号用户。")
+                        else tr("保留这台电视原有的用户和收藏，旧电视的用户会添加为新用户。"),
                     )
-                    add(tr("这台电视的设置会换成旧电视的，数据源与订阅两边合并。缓存的视频不搬。"))
-                    add(tr("搬完这台电视会重启。旧电视上的数据不动；同一个 Bangumi 账号在两台电视上都用的话，其中一台过几天可能要重新登录。"))
+                    add(tr("这台电视的设置会换成旧电视的设置，两台电视的数据源和订阅会合并。缓存的视频不会迁移。"))
+                    add(tr("迁移完成后，这台电视上的 Izuko 会重启。旧电视上的数据保持不变；如果两台电视继续使用同一个 Bangumi 账号，其中一台过几天可能需要重新登录。"))
                 }
             }
         } catch (e: MigrationException) {
@@ -229,19 +229,19 @@ internal object RemoteDeviceMigration {
         val (source, error) = sourceOf(request)
         if (source == null) return result(false, error.orEmpty())
         synchronized(this) {
-            if (job?.isActive == true) return result(false, tr("正在搬，搬完再试"))
-            if (ProfileImportSession.isRunning) return result(false, tr("正在导入收藏，导完再搬"))
+            if (job?.isActive == true) return result(false, tr("正在迁移，请在完成后重试"))
+            if (ProfileImportSession.isRunning) return result(false, tr("正在导入收藏，请在完成后迁移"))
             if (!TvRemoteControl.bringToFrontForRestart()) {
                 return result(false, tr("电视上没有显示 Izuko。先在电视上打开 Izuko 再试"))
             }
             state = State.Running(tr("正在连接旧电视…"))
             job = scope.launch { migrate(source) }
         }
-        return result(true, tr("开始搬了"))
+        return result(true, tr("已开始迁移"))
     }
 
     private fun cancel(): JsonObject =
-        if (stop()) result(true, tr("已停止，这台电视上什么都没改")) else result(false, tr("现在停不了"))
+        if (stop()) result(true, tr("已停止，这台电视上没有任何更改")) else result(false, tr("现在无法停止"))
 
     /**
      * 停下正在下载的搬运 (手机上的「停止」与电视动作面板上的 ✕ 共用); 开始写入之后停不了.
@@ -296,17 +296,17 @@ internal object RemoteDeviceMigration {
             withContext(NonCancellable) {
                 apply(shared, profiles, takeOver)
                 logger.info { "Device migration finished: ${profiles.size} user profiles, takeOver=$takeOver" }
-                state = State.Finished(true, tr("搬完了，电视马上重启"))
+                state = State.Finished(true, tr("迁移完成，正在重启 Izuko"))
                 restart()
             }
         } catch (e: CancellationException) {
-            state = State.Finished(false, tr("已停止，这台电视上什么都没改"))
+            state = State.Finished(false, tr("已停止，这台电视上没有任何更改"))
             logger.info { "Device migration cancelled" }
         } catch (e: MigrationException) {
             state = State.Finished(false, e.message.orEmpty())
             logger.warn { "Device migration failed: ${e.message}" }
         } catch (e: Exception) {
-            state = State.Finished(false, tr("搬的时候出错了：{0}", e.message ?: e::class.simpleName))
+            state = State.Finished(false, tr("迁移失败：{0}", e.message ?: e::class.simpleName))
             logger.error(e) { "Device migration failed" }
         } finally {
             withContext(NonCancellable) { dir.deleteRecursively() }
@@ -317,10 +317,10 @@ internal object RemoteDeviceMigration {
     private suspend fun inspect(source: String): Pair<DeviceMigrationManifest, Boolean> {
         val manifest = fetch(source + EXPORT_PREFIX + "manifest", DeviceMigrationManifest.serializer())
         if (manifest.format != DeviceMigrationManifest.FORMAT || manifest.version > DeviceMigrationManifest.VERSION) {
-            throw MigrationException(tr("旧电视上的 Izuko 比这台新，先在这台的控制台「维护 → 应用更新」里更新"))
+            throw MigrationException(tr("旧电视上的 Izuko 版本较新，请先在这台电视的控制台「维护 → 应用更新」中更新"))
         }
         if (manifest.databaseVersion > importer.databaseVersion()) {
-            throw MigrationException(tr("旧电视上的 Izuko 比这台新，先在这台的控制台「维护 → 应用更新」里更新"))
+            throw MigrationException(tr("旧电视上的 Izuko 版本较新，请先在这台电视的控制台「维护 → 应用更新」中更新"))
         }
         return manifest to importer.canTakeOverPrimary()
     }
@@ -351,7 +351,7 @@ internal object RemoteDeviceMigration {
         delay(RESTART_DELAY)
         val restarter = koin.getOrNull<AppRestarter>()
         if (restarter == null || !restarter.isSupported || !TvRemoteControl.bringToFrontForRestart()) {
-            state = State.Finished(true, tr("搬完了。请在电视上退出 Izuko 再重新打开"))
+            state = State.Finished(true, tr("迁移完成，请在电视上退出 Izuko 后重新打开"))
             return
         }
         logger.info { "Device migration: restarting (current user profile ${UserProfiles.currentId})" }
@@ -362,7 +362,7 @@ internal object RemoteDeviceMigration {
     private fun sourceOf(request: LanHttpRequest): Pair<String?, String?> {
         val source = parseSource(request.formFields()["url"].orEmpty()) ?: return null to tr("请粘贴旧电视控制台的完整地址")
         if (tokenOf(source) == TvRemoteControl.url.value?.let(::tokenOf)) {
-            return null to tr("这是这台电视自己的地址。请在旧电视的控制台里复制它的地址")
+            return null to tr("这是这台电视自己的地址。请在旧电视的控制台中复制它的地址")
         }
         return source to null
     }
@@ -392,7 +392,7 @@ internal object RemoteDeviceMigration {
             try {
                 DeviceMigrationJson.decodeFromString(serializer, text)
             } catch (e: SerializationException) {
-                throw MigrationException(tr("旧电视给的数据读不懂，两台电视都更新到最新版再试"))
+                throw MigrationException(tr("无法读取旧电视的数据，请把两台电视都更新到最新版后重试"))
             }
         } catch (e: IOException) {
             throw unreachable(e)
@@ -424,7 +424,7 @@ internal object RemoteDeviceMigration {
                         }
                     }
                 }
-                if (total >= 0 && done != total) throw MigrationException(tr("没收全，网络断了一下，再试一次"))
+                if (total >= 0 && done != total) throw MigrationException(tr("传输中断，数据不完整，请重试"))
             } catch (e: IOException) {
                 throw unreachable(e)
             } finally {
@@ -445,16 +445,16 @@ internal object RemoteDeviceMigration {
         when (val code = connection.responseCode) {
             200 -> Unit
             // token 不对 (地址重置过) 时控制台回 404
-            404 -> throw MigrationException(tr("这个地址打不开，可能旧电视控制台的地址变了。在旧电视的控制台里重新复制"))
+            404 -> throw MigrationException(tr("无法打开此地址，旧电视控制台的地址可能已改变。请在旧电视的控制台中重新复制"))
             // 有 token 但不认得这个接口: 旧电视的版本没有换电视
-            405 -> throw MigrationException(tr("旧电视上的 Izuko 没有换电视功能，先在它的控制台「维护 → 应用更新」里更新"))
-            else -> throw MigrationException(tr("旧电视出错了（HTTP {0}），稍后再试", code))
+            405 -> throw MigrationException(tr("旧电视上的 Izuko 不支持迁移，请先在它的控制台「维护 → 应用更新」中更新"))
+            else -> throw MigrationException(tr("旧电视返回错误（HTTP {0}），请稍后重试", code))
         }
     }
 
     private fun unreachable(e: IOException): MigrationException {
         logger.warn { "Device migration: source unreachable: ${e::class.simpleName}" }
-        return MigrationException(tr("连不上旧电视。确认两台电视在同一个网络里，旧电视上 Izuko 开着"))
+        return MigrationException(tr("无法连接旧电视。请确认两台电视在同一个网络，并且旧电视上已打开 Izuko"))
     }
 
     private fun workDir(): File = File(context.cacheDir, "device-migration").apply { mkdirs() }

@@ -22,7 +22,8 @@ import me.him188.ani.app.ui.remote.TvRemoteControl
  * 进程被系统收掉以后, 常驻服务 ([RemoteKeepAliveService], START_STICKY) 由系统排队重启; 排得久了 (一批被杀的多、收得密时间隔翻倍)
  * 应用在后台就算空闲, 系统会把排着的重启撤掉, 订阅、Web 控制台、BT 都停到用户下次打开界面. 闹钟不跟着进程走, 照样响:
  * 由这里把应用叫起来、补起常驻服务 ([TvBackgroundServices.startsKeepAliveOnWake]); 叫醒协调器的是随进程注册的那个接收器
- * (进程本来就在时两个都收到, 常驻服务已经在跑, 再起一次没有副作用). 强停时系统连闹钟一起撤, 不会被叫起.
+ * (进程本来就在时两个都收到, 常驻服务已经在跑, 再起一次没有副作用). 闹钟只响一次, 下一次由进程起来时的保底与协调器排
+ * (见 ui-tv 的 `SubscriptionWakeAlarm`). 强停时系统连闹钟一起撤, 不会被叫起.
  *
  * 开机也收: 重启会清掉闹钟, 常驻服务也不会自己回来, 开着后台运行的由这里补起 ([TvBackgroundServices.startsKeepAliveOnBoot]).
  */

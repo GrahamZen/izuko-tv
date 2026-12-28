@@ -27,11 +27,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** 手机那套 (iOS 系统色) 与电视、平板那套的取值 (见 AniSurfacePalette) */
-class TouchPhoneSurfaceColorsTest {
+/** 触屏 (手机与平板) 那套 (iOS 系统色) 与电视那套的取值 (见 AniSurfacePalette) */
+class TouchSurfaceColorsTest {
     @Test
-    fun `phone light wall pages are white with systemGray6 platters and a systemGray5 pressed tone`() {
-        val scheme = tvPosterWallColorScheme(lightColorScheme(), AniSurfacePalette.Phone)
+    fun `touch light wall pages are white with systemGray6 platters and a systemGray5 pressed tone`() {
+        val scheme = tvPosterWallColorScheme(lightColorScheme(), AniSurfacePalette.Touch)
         assertEquals(Color.White, scheme.background)
         assertEquals(Color.White, scheme.surface)
         assertEquals(Color.White, scheme.surfaceContainerLowest)
@@ -43,26 +43,26 @@ class TouchPhoneSurfaceColorsTest {
     }
 
     @Test
-    fun `phone light grouped lists sit on systemGroupedBackground with white groups and rows`() {
-        val scheme = touchPhoneGroupedColorScheme(lightColorScheme(), AniSurfacePalette.Phone)
+    fun `touch light grouped lists sit on systemGroupedBackground with white groups and rows`() {
+        val scheme = touchGroupedColorScheme(lightColorScheme(), AniSurfacePalette.Touch)
         assertEquals(SYSTEM_GRAY6, scheme.background)
         assertEquals(SYSTEM_GRAY6, scheme.surfaceContainerLowest)
         assertEquals(Color.White, scheme.surfaceContainerLow)
         assertEquals(Color.White, scheme.surfaceContainer)
         assertEquals(SYSTEM_GRAY5, scheme.surfaceContainerHigh)
         // 分组列表那一类面板: #F2F2F7 底, 里面白行
-        val grouped = AniSurfacePalette.Phone.grouped().light
+        val grouped = AniSurfacePalette.Touch.grouped().light
         assertEquals(SYSTEM_GRAY6, grouped.panel)
         assertEquals(Color.White, grouped.panelBlock)
         // 别的面板白底, 里面的块 systemGray6
-        assertEquals(Color.White, AniSurfacePalette.Phone.light.panel)
-        assertEquals(SYSTEM_GRAY6, AniSurfacePalette.Phone.light.panelBlock)
+        assertEquals(Color.White, AniSurfacePalette.Touch.light.panel)
+        assertEquals(SYSTEM_GRAY6, AniSurfacePalette.Touch.light.panelBlock)
     }
 
     @Test
-    fun `phone dark wall pages follow the shell with 1C1C1E platters and a 2C2C2E pressed tone`() {
+    fun `touch dark wall pages follow the shell with 1C1C1E platters and a 2C2C2E pressed tone`() {
         val base = darkColorScheme(surfaceContainerLowest = Color.Black)
-        val scheme = tvPosterWallColorScheme(base, AniSurfacePalette.Phone)
+        val scheme = tvPosterWallColorScheme(base, AniSurfacePalette.Touch)
         assertEquals(Color.Black, scheme.background)
         assertEquals(Color.Black, scheme.surface)
         assertEquals(Color.Black, scheme.surfaceContainerLowest)
@@ -72,37 +72,37 @@ class TouchPhoneSurfaceColorsTest {
         assertEquals(DARK_TERTIARY, scheme.surfaceContainerHigh)
         assertEquals(DARK_TERTIARY, scheme.surfaceContainerHighest)
         // 外壳关了高对比度时页面底跟着外壳那一档, 不是电视那档 #2C2C2E
-        val soft = tvPosterWallColorScheme(darkColorScheme(surfaceContainerLowest = Color(0xFF101114)), AniSurfacePalette.Phone)
+        val soft = tvPosterWallColorScheme(darkColorScheme(surfaceContainerLowest = Color(0xFF101114)), AniSurfacePalette.Touch)
         assertEquals(Color(0xFF101114), soft.background)
     }
 
     @Test
-    fun `phone dark grouped lists follow the shell with 1C1C1E rows and panels lift rows to 2C2C2E`() {
-        val scheme = touchPhoneGroupedColorScheme(darkColorScheme(surfaceContainerLowest = Color.Black), AniSurfacePalette.Phone)
+    fun `touch dark grouped lists follow the shell with 1C1C1E rows and panels lift rows to 2C2C2E`() {
+        val scheme = touchGroupedColorScheme(darkColorScheme(surfaceContainerLowest = Color.Black), AniSurfacePalette.Touch)
         assertEquals(Color.Black, scheme.background)
         assertEquals(DARK_SECONDARY, scheme.surfaceContainerLow)
         assertEquals(DARK_SECONDARY, scheme.surfaceContainer)
-        val dark = AniSurfacePalette.Phone.dark
+        val dark = AniSurfacePalette.Touch.dark
         assertEquals(DARK_SECONDARY, dark.panel)
         assertEquals(DARK_TERTIARY, dark.panelBlock)
-        val grouped = AniSurfacePalette.Phone.grouped().dark
+        val grouped = AniSurfacePalette.Touch.grouped().dark
         assertEquals(DARK_SECONDARY, grouped.panel)
         assertEquals(DARK_TERTIARY, grouped.panelBlock)
     }
 
     @Test
-    fun `phone dark panels lift pressed rows to 3A3A3C and light panels press to systemGray5`() {
-        assertEquals(Color(0xFF3A3A3C), AniSurfacePalette.Phone.dark.panelPressed)
-        assertEquals(Color(0xFF3A3A3C), AniSurfacePalette.Phone.grouped().dark.panelPressed)
-        assertEquals(SYSTEM_GRAY5, AniSurfacePalette.Phone.light.panelPressed)
+    fun `touch dark panels lift pressed rows to 3A3A3C and light panels press to systemGray5`() {
+        assertEquals(Color(0xFF3A3A3C), AniSurfacePalette.Touch.dark.panelPressed)
+        assertEquals(Color(0xFF3A3A3C), AniSurfacePalette.Touch.grouped().dark.panelPressed)
+        assertEquals(SYSTEM_GRAY5, AniSurfacePalette.Touch.light.panelPressed)
         assertEquals(null, AniSurfacePalette.Tv.dark.panelPressed)
         assertEquals(null, AniSurfacePalette.Tv.light.panelPressed)
     }
 
     @Test
-    fun `phone never uses the tv dark grays outside the pressed tone in panels`() {
+    fun `touch never uses the tv dark grays outside the pressed tone in panels`() {
         val tvGrays = setOf(TV_POSTER_WALL_GRAY4, TV_POSTER_WALL_PLATTER, TV_POSTER_WALL_GRAY3, TV_POSTER_WALL_PLATTER_HIGH)
-        for (palette in listOf(AniSurfacePalette.Phone, AniSurfacePalette.Phone.grouped())) {
+        for (palette in listOf(AniSurfacePalette.Touch, AniSurfacePalette.Touch.grouped())) {
             val d = palette.dark
             // 面板里的按下 (panelPressed) 用 #3A3A3C (12-21 用户定), 别处都不许
             val used = listOfNotNull(d.page, d.platter, d.raised, d.bright, d.pressed, d.sunken, d.groupedPage, d.groupedRow, d.panel, d.panelBlock, d.groupedPanel, d.groupedPanelRow)
@@ -113,14 +113,14 @@ class TouchPhoneSurfaceColorsTest {
     }
 
     @Test
-    fun `phone page background roles are white in light`() {
-        val scheme = tvPageBackgroundColorScheme(lightColorScheme(), AniSurfacePalette.Phone)
+    fun `touch page background roles are white in light`() {
+        val scheme = tvPageBackgroundColorScheme(lightColorScheme(), AniSurfacePalette.Touch)
         assertEquals(Color.White, scheme.background)
         assertEquals(Color.White, scheme.surfaceContainerLowest)
     }
 
     @Test
-    fun `tv and tablet light values stay the same`() {
+    fun `tv light values stay the same`() {
         val scheme = tvPosterWallColorScheme(lightColorScheme())
         assertEquals(Color(0xFFBFC4C7), TV_POSTER_WALL_BACKGROUND_LIGHT)
         assertEquals(TV_POSTER_WALL_BACKGROUND_LIGHT, scheme.background)
@@ -136,7 +136,7 @@ class TouchPhoneSurfaceColorsTest {
     }
 
     @Test
-    fun `tv and tablet dark values stay the same`() {
+    fun `tv dark values stay the same`() {
         val scheme = tvPosterWallColorScheme(darkColorScheme())
         assertEquals(Color(0xFF2C2C2E), TV_POSTER_WALL_BACKGROUND_DARK)
         assertEquals(TV_POSTER_WALL_BACKGROUND_DARK, scheme.background)
@@ -148,13 +148,13 @@ class TouchPhoneSurfaceColorsTest {
         assertEquals(Color(0xFF48484A), scheme.surfaceBright)
         assertEquals(Color(0xFF3A3A3C), scheme.surfaceVariant)
         assertEquals(Color(0xFF19191A), AniSurfacePalette.Tv.dark.panel)
-        // 电视与平板深色只换海报墙页, 面板里不另换
+        // 电视深色只换海报墙页, 面板里不另换
         assertEquals(null, AniSurfacePalette.Tv.dark.panelBlock)
         assertEquals(false, AniSurfacePalette.Tv.darkEverywhere)
-        // 电视与平板的面板略透; 手机的面板实底 (同 iOS)
+        // 电视的面板略透; 触屏的面板实底 (同 iOS)
         assertEquals(false, AniSurfacePalette.Tv.solidPanels)
-        assertEquals(true, AniSurfacePalette.Phone.solidPanels)
-        assertEquals(true, AniSurfacePalette.Phone.grouped().solidPanels)
+        assertEquals(true, AniSurfacePalette.Touch.solidPanels)
+        assertEquals(true, AniSurfacePalette.Touch.grouped().solidPanels)
     }
 
     private companion object {

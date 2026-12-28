@@ -124,7 +124,7 @@ internal object RemoteFeedback {
     }
 
     private fun record(target: Int, action: String?): JsonObject {
-        if (!tickets.available) return result(false, tr("故障反馈还没开放"))
+        if (!tickets.available) return result(false, tr("故障反馈尚未开放"))
         when (action) {
             "start" -> if (blocking(5.seconds) { tickets.startRecording(target) } != true) {
                 return result(false, tr("另一条反馈正在记录日志，请先结束"))
@@ -139,7 +139,7 @@ internal object RemoteFeedback {
     }
 
     private fun recentLog(target: Int, action: String?, minutes: Int?): JsonObject {
-        if (!tickets.available) return result(false, tr("故障反馈还没开放"))
+        if (!tickets.available) return result(false, tr("故障反馈尚未开放"))
         return when (action) {
             "attach" -> if (blocking(5.seconds) { tickets.attachRecentLog(target) } == true) result(true, "") else result(false, tr("正在记录日志，请先点「结束」"))
             "range" -> ok { tickets.setRecentLogMinutes(target, minutes ?: 0) }
@@ -170,7 +170,7 @@ internal object RemoteFeedback {
     }
 
     private fun submit(summary: String, description: String): JsonObject {
-        if (!tickets.available) return result(false, tr("故障反馈还没开放"))
+        if (!tickets.available) return result(false, tr("故障反馈尚未开放"))
         if (summary.length < MIN_SUMMARY) return result(false, tr("「问题」至少需要 {0} 个字", MIN_SUMMARY))
         if (summary.length > MAX_SUMMARY) return result(false, tr("「问题」最多 {0} 个字，详细情况请写在「描述」中", MAX_SUMMARY))
         if (FeedbackTextLimits.length(description) < MIN_DESCRIPTION) {
@@ -615,7 +615,7 @@ internal val FEEDBACK_SCRIPT = """
         '<button type="button" class="fb-refresh ic" data-act="sync"' + (syncing || Date.now() < syncUntil ? ' disabled' : '') + '>' +
         window.ICONS.refresh + (syncing ? T('刷新中…') : T('刷新')) + '</button>' : '') + '</div>' +
       (items.length ? '<div class="fb-list">' + items.map(row).join('') + '</div>'
-        : '<p class="hint">' + T('还没有提交过反馈。在详情页「反馈」里改标题 logo、对应作品，也会记在这里。') + '</p>') +
+        : '<p class="hint">' + T('还没有提交过反馈。在详情页「反馈」中更改标题 logo、对应的作品，也会显示在这里。') + '</p>') +
       '<p class="hint fb-device">' + T('本机反馈编号：{0}', esc(d.device || '')) + '</p></div>';
     return h;
   }
@@ -707,7 +707,7 @@ internal val FEEDBACK_SCRIPT = """
         return '<button type="button" class="fb-menu-i" data-act="toggle-report" data-id="' + esc(r.id) + '" data-on="' + (on[r.id] ? '0' : '1') + '"><span>' +
           esc(reportLabel(r)) + (r.headline ? '<small>' + esc(r.headline) + '</small>' : '') + '</span>' +
           (on[r.id] ? '<b class="on">' + T('已附上') + '</b>' : '<b>' + T('附上') + '</b>') + '</button>';
-      }).join('') : '<p class="hint">' + T('还没有这类报告：先在「设置 → 维护 → 性能诊断」里做一次。') + '</p>') + '</div>';
+      }).join('') : '<p class="hint">' + T('还没有这类报告，请先在「设置 → 维护 → 性能诊断」中生成。') + '</p>') + '</div>';
   }
 
   // ---------------- 现场录制的悬浮条
@@ -1058,7 +1058,7 @@ internal fun feedbackTexts() = listOf(
     RemoteText("照片", "Photos", "照片", "照片"),
     RemoteText("最多 {0} 张，每张压缩后不超过 {1}", "Up to {0}, each at most {1} after compression", "最多 {0} 張，每張壓縮後不超過 {1}", "最多 {0} 張，每張壓縮後不超過 {1}"),
     RemoteText("已附上", "Attached", "已附上", "已附上"),
-    RemoteText("还没有这类报告：先在「设置 → 维护 → 性能诊断」里做一次。", "No such report yet. Run one under Settings → Maintenance → Performance diagnostics first.", "還沒有這類報告：先在「設置 → 維護 → 性能診斷」裡做一次。", "還沒有這類報告：先在「設定 → 維護 → 效能診斷」裡做一次。"),
+    RemoteText("还没有这类报告，请先在「设置 → 维护 → 性能诊断」中生成。", "No such report yet. Run one under Settings → Maintenance → Performance diagnostics first.", "還沒有這類報告，請先在「設置 → 維護 → 性能診斷」中生成。", "還沒有這類報告，請先在「設定 → 維護 → 效能診斷」中產生。"),
     // 录制条
     RemoteText("结束", "Stop", "結束", "結束"),
     RemoteText("放弃", "Discard", "放棄", "放棄"),
@@ -1076,10 +1076,10 @@ internal fun feedbackTexts() = listOf(
     RemoteText("{0} 更新", "Updated {0}", "{0} 更新", "{0} 更新"),
     RemoteText("刷新中…", "Refreshing…", "刷新中…", "重新整理中…"),
     RemoteText(
-        "还没有提交过反馈。在详情页「反馈」里改标题 logo、对应作品，也会记在这里。",
+        "还没有提交过反馈。在详情页「反馈」中更改标题 logo、对应的作品，也会显示在这里。",
         "No feedback yet. Title logo and matched-title corrections sent from a details page's Feedback also show up here.",
-        "還沒有提交過反饋。在詳情頁「反饋」裡改標題 logo、對應作品，也會記在這裡。",
-        "還沒有提交過回饋。在詳情頁「回饋」裡改標題 logo、對應作品，也會記在這裡。",
+        "還沒有提交過反饋。在詳情頁「反饋」中更改標題 logo、對應的作品，也會顯示在這裡。",
+        "還沒有提交過回饋。在詳情頁「回饋」中更改標題 logo、對應的作品，也會顯示在這裡。",
     ),
     RemoteText("本机反馈编号：{0}", "This TV's feedback ID: {0}", "本機反饋編號：{0}", "本機回饋編號：{0}"),
     RemoteText("我", "Me", "我", "我"),
@@ -1090,7 +1090,7 @@ internal fun feedbackTexts() = listOf(
     RemoteText("重新上传", "Upload again", "重新上傳", "重新上傳"),
     RemoteText("此反馈已关闭，无法继续补充。", "This report is closed and can't take more notes.", "此反饋已關閉，無法繼續補充。", "此回饋已關閉，無法繼續補充。"),
     // 服务端回的提示
-    RemoteText("故障反馈还没开放", "Bug reports aren't open yet", "故障反饋還沒開放", "故障回饋還沒開放"),
+    RemoteText("故障反馈尚未开放", "Bug reports aren't open yet", "故障反饋尚未開放", "故障回饋尚未開放"),
     RemoteText("另一条反馈正在记录日志，请先结束", "Another report is recording a log. Stop that one first", "另一條反饋正在記錄日誌，請先結束", "另一條回饋正在記錄日誌，請先結束"),
     RemoteText("此报告已不存在", "This report no longer exists", "此報告已不存在", "此報告已不存在"),
     RemoteText("只能删除已结束的反馈", "Only finished feedback can be deleted", "只能刪除已結束的反饋", "只能刪除已結束的回饋"),
@@ -1138,9 +1138,9 @@ internal fun feedbackTexts() = listOf(
     RemoteText("测试包（反馈 #{0}）：{1}", "Test build (report #{0}): {1}", "測試包（反饋 #{0}）：{1}", "測試包（回饋 #{0}）：{1}"),
     RemoteText("下载并安装测试包", "Download and install the test build", "下載並安裝測試包", "下載並安裝測試包"),
     RemoteText(
-        "测试包已经不在了，回到「反馈」页再点一次「装到电视」",
+        "测试包已不存在，请回到「反馈」页重新点「装到电视」",
         "The test build is gone. Go back to Feedback and tap “Install on TV” again",
-        "測試包已經不在了，回到「反饋」頁再點一次「裝到電視」",
-        "測試包已經不在了，回到「回饋」頁再點一次「裝到電視」",
+        "測試包已不存在，請回到「反饋」頁重新點「裝到電視」",
+        "測試包已不存在，請回到「回饋」頁重新點「裝到電視」",
     ),
 )

@@ -138,7 +138,7 @@ object AniThemeDefaults {
 
     /**
      * 沉浸式外壳的全屏背景色 (外壳统一背景、侧边栏展开面板、启动页, 以及外壳里页面自己铺的不透明顶栏共用, 必须一致):
-     * 深色主题用页面背景色 [pageContentBackgroundColor]; 浅色主题用这一处的浅色页面底 ([LocalAniSurfacePalette]: 电视与平板 [AniSurfacePalette.TvLightPage], 手机白)。
+     * 深色主题用页面背景色 [pageContentBackgroundColor]; 浅色主题用这一处的浅色页面底 ([LocalAniSurfacePalette]: 电视 [AniSurfacePalette.TvLightPage], 手机与平板白)。
      */
     val shellBackgroundColor: Color
         @Composable get() {

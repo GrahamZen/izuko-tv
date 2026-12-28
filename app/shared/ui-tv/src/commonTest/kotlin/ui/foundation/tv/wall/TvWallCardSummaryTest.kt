@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.foundation.tv.wall
 
+import me.him188.ani.app.ui.subject.person.PeoplePreviewTarget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -27,5 +28,11 @@ class TvWallCardSummaryTest {
     fun `long summary is cut to the limit`() {
         val summary = cardSummary("字".repeat(CARD_SUMMARY_MAX_CHARS + 50))
         assertEquals(CARD_SUMMARY_MAX_CHARS, summary.length)
+    }
+
+    @Test
+    fun `the preview of a character does not reveal the masked part`() {
+        val people = CardPreviewTarget.People(PeoplePreviewTarget.Character(1), originalName = "Original", largeImageUrl = "https://example.com/a.jpg")
+        assertEquals("她是████。 后来", peopleDetails(people, "她是[mask]真正的\n犯人[/mask]。\n[b]后来[/b]").summary)
     }
 }

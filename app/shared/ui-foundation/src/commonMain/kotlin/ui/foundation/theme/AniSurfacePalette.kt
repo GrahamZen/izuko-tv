@@ -58,33 +58,33 @@ class AniSurfaceTones(
 
 /**
  * 页面与底板的那几档底色, 深浅两组 ([light] / [dark]), 按设备各一套:
- * - 电视与平板 ([Tv]): 照 Apple TV App 的电视版 —— 浅色是关掉透明效果时的实色 (页面 #BFC4C7, 底板是白 / 黑按比例叠在页面上的几档;
+ * - 电视 ([Tv]): 照 Apple TV App 的电视版 —— 浅色是关掉透明效果时的实色 (页面 #BFC4C7, 底板是白 / 黑按比例叠在页面上的几档;
  *   不用白底: 电视上大片亮底刺眼), 深色页面 #2C2C2E、底板是白 10% / 20% 叠上去的几档。深色只有海报墙页换, 别的页照应用主题。
- * - 手机 ([Phone], iPhone 与安卓手机): 照 iOS 的系统色。浅色: 卡片墙页白底, 小块 systemGray6 (#F2F2F7), 按下 systemGray5 (#E5E5EA);
+ * - 手机与平板 ([Touch]): 照 iOS 的系统色。浅色: 卡片墙页白底, 小块 systemGray6 (#F2F2F7), 按下 systemGray5 (#E5E5EA);
  *   分组列表页 systemGroupedBackground (#F2F2F7) 底加白色行; 面板白底, 分组列表那一类面板 #F2F2F7 底加白行。深色: 卡片墙页与分组列表页
  *   的底跟外壳 (默认纯黑), 小块与分组的行 #1C1C1E, 按下 #2C2C2E; 面板照 iOS 浮起的一层, #1C1C1E 底、里面的行 #2C2C2E、按下 #3A3A3C。
- * 根上按设备提供 ([LocalAniSurfacePalette]: 默认 [Tv], 手机的外壳换成 [Phone]), 用到这几档的地方都从这里取, 不各自写死。
+ * 根上按设备提供 ([LocalAniSurfacePalette]: 默认 [Tv], 触屏的外壳换成 [Touch]), 用到这几档的地方都从这里取, 不各自写死。
  */
 @Immutable
 class AniSurfacePalette(
     val light: AniSurfaceTones,
     val dark: AniSurfaceTones,
-    /** 深色主题下整个应用都换成 [dark] 这几档 (手机); false = 深色只有海报墙页换, 别的页照应用主题 (电视与平板) */
+    /** 深色主题下整个应用都换成 [dark] 这几档 (手机与平板); false = 深色只有海报墙页换, 别的页照应用主题 (电视) */
     val darkEverywhere: Boolean,
-    /** 面板 (底部面板、弹窗) 是实底 (手机, 同 iOS); false = 略透 (电视与平板, 见 aniGlassPanelColor) */
+    /** 面板 (底部面板、弹窗) 是实底 (手机与平板, 同 iOS); false = 略透 (电视, 见 aniGlassPanelColor) */
     val solidPanels: Boolean,
 ) {
     /** [dark] 主题下的那一组 */
     fun tones(dark: Boolean): AniSurfaceTones = if (dark) this.dark else light
 
     companion object {
-        /** 电视与平板浅色的页面底 (191, 196, 199), 也是浅色外壳的底 */
+        /** 电视浅色的页面底 (191, 196, 199), 也是浅色外壳的底 */
         val TvLightPage: Color = Color(0xFFBFC4C7)
 
-        /** 电视与平板深色海报墙页面的底 (44, 44, 46): Apple TV App 的页面底色, 同 Apple 深色系统灰 Gray 5 */
+        /** 电视深色海报墙页面的底 (44, 44, 46): Apple TV App 的页面底色, 同 Apple 深色系统灰 Gray 5 */
         val TvDarkPage: Color = Color(0xFF2C2C2E)
 
-        /** 电视与平板 (见类说明) */
+        /** 电视 (见类说明) */
         val Tv: AniSurfacePalette = AniSurfacePalette(
             light = AniSurfaceTones(
                 page = TvLightPage,
@@ -128,8 +128,8 @@ class AniSurfacePalette(
             solidPanels = false,
         )
 
-        /** 手机 (见类说明): iOS 的系统色 */
-        val Phone: AniSurfacePalette = AniSurfacePalette(
+        /** 手机与平板 (见类说明): iOS 的系统色 */
+        val Touch: AniSurfacePalette = AniSurfacePalette(
             light = AniSurfaceTones(
                 page = Color.White,
                 // systemGray6
@@ -172,11 +172,11 @@ class AniSurfacePalette(
     }
 }
 
-/** 这一处用的页面与底板的那几档 (见 [AniSurfacePalette]); 手机的外壳 (TouchPhoneTheme) 提供 [AniSurfacePalette.Phone], 别处是 [AniSurfacePalette.Tv]。 */
+/** 这一处用的页面与底板的那几档 (见 [AniSurfacePalette]); 触屏的外壳 (TouchTheme) 提供 [AniSurfacePalette.Touch], 别处是 [AniSurfacePalette.Tv]。 */
 val LocalAniSurfacePalette: ProvidableCompositionLocal<AniSurfacePalette> = staticCompositionLocalOf { AniSurfacePalette.Tv }
 
 /**
- * 面板里的配色 (面板弹窗的内容外面套它): 这一处的那几档给了面板里的小块与行 ([AniSurfaceTones.panelBlock], 手机) 时, surfaceContainerLow /
+ * 面板里的配色 (面板弹窗的内容外面套它): 这一处的那几档给了面板里的小块与行 ([AniSurfaceTones.panelBlock], 手机与平板) 时, surfaceContainerLow /
  * surfaceContainer / surfaceVariant 换成它 —— 深色下比面板底亮一档 (同 iOS 浮起的一层), 浅色下同页面那几档 (分组列表那一类面板是白行);
  * surfaceContainerHigh (聚焦 / 按下) 换成 [AniSurfaceTones.panelPressed], 比行再亮 / 深一档。别处原样。
  * 换配色时接着用外面的点按效果 (每套一层 MaterialTheme 都会换回水波纹, 手机上外面是按下垫灰的那种)。

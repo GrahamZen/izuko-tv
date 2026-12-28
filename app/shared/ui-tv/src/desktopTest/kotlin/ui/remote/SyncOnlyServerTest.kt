@@ -27,6 +27,7 @@ import me.him188.ani.app.domain.tvremote.NearbyTv
 import me.him188.ani.app.domain.tvremote.TvPairingOutcome
 import me.him188.ani.app.domain.tvremote.TvRemoteDiscoveryProtocol
 import me.him188.ani.app.domain.tvremote.TvRemoteNearby
+import me.him188.ani.app.domain.tvremote.TvSyncLoginResponder
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.app.domain.tvremote.platformTvRemoteSelf
 import me.him188.ani.app.platform.LanServiceInfo
@@ -67,7 +68,14 @@ class SyncOnlyServerTest {
                 advertise = { advertised.value = it },
                 defaultPort = 0,
             ),
-            TvSyncResponder(store = { error("not signed in here") }, items = { error("not signed in here") }, scope, picksHere = { true }, link = { error("no devices here") }),
+            TvSyncResponder(
+                store = { error("not signed in here") },
+                items = { error("not signed in here") },
+                scope,
+                picksHere = { true },
+                link = { error("no devices here") },
+                login = TvSyncLoginResponder(account = { error("not signed in here") }),
+            ),
             scope,
         ).apply { start() }
     }
@@ -124,11 +132,13 @@ class SyncOnlyServerTest {
         val base = "http://${nearby().hostPort}/"
         assertEquals(200, status("GET", base + TvRemoteDiscoveryProtocol.PATH_WHOAMI))
         for (path in listOf("api/player", "api/logs", "api/settings", "api/notice/x", "")) assertEquals(404, status("GET", root + path), path)
-        // 同步的两个只收 POST; 口令不对的一律没有
+        // 同步的只收 POST; 口令不对的一律没有
         assertEquals(404, status("GET", root + "api/sync"))
         assertNotEquals(404, status("POST", root + "api/sync"))
         assertNotEquals(404, status("POST", root + "api/sync/items"))
-        for (path in listOf("api/sync", "wrong/api/sync", "api/sync/items")) assertEquals(404, status("POST", base + path), path)
+        assertEquals(404, status("GET", root + "api/sync/login"))
+        assertEquals(200, status("POST", root + "api/sync/login"))
+        for (path in listOf("api/sync", "wrong/api/sync", "api/sync/items", "api/sync/login", "wrong/api/sync/login")) assertEquals(404, status("POST", base + path), path)
         assertEquals(404, status("GET", base + "wrong/api/notice"))
     }
 

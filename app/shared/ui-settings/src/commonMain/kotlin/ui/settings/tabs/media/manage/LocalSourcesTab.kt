@@ -63,6 +63,7 @@ import me.him188.ani.app.domain.mediasource.clouddrive.WebDavSources
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchSwitch
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.foundation.widgets.AniPanelCloseButton
 import me.him188.ani.app.ui.foundation.widgets.AniPanelInnerBackHandler
@@ -139,7 +140,7 @@ internal fun LocalSourcesTab(
     }
     val listState = rememberLazyListState()
     TouchPhoneStatusBarScrollToTop(listState)
-    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding) {
+    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding, flingBehavior = tvTouchFlingBehavior()) {
         item(key = "intro") {
             Text(
                 stringResource(

@@ -118,11 +118,11 @@ internal object RemoteHistory {
             val now = System.currentTimeMillis()
             removed.associateWith { now }
         }
-        if (deletedAt.isEmpty()) return result(false, if (ids.size > 1) tr("播放记录里找不到这些番，刷新一下再试") else tr("播放记录里找不到这部番，刷新一下再试"))
+        if (deletedAt.isEmpty()) return result(false, if (ids.size > 1) tr("没有找到这些作品的播放记录，请刷新后重试") else tr("没有找到这部作品的播放记录，请刷新后重试"))
         hide(deletedAt)
         logger.info { "Remote history delete: subjects ${deletedAt.keys}" }
         val message = when {
-            ids.size > 1 -> tr("已删除 {0} 部番的播放记录", deletedAt.size)
+            ids.size > 1 -> tr("已删除 {0} 部作品的播放记录", deletedAt.size)
             else -> name?.let { tr("已删除「{0}」的播放记录", it) } ?: tr("已删除播放记录")
         }
         return buildJsonObject {
@@ -215,7 +215,7 @@ internal object RemoteHistory {
         val subjectId = request.formFields()["id"]?.toIntOrNull() ?: return result(false, tr("无效的条目"))
         val nav = navigator ?: return result(false, tr("电视还没准备好"))
         val latest = latestPerSubject().firstOrNull { it.subjectId == subjectId }
-            ?: return result(false, tr("播放记录里找不到这部番，刷新一下再试"))
+            ?: return result(false, tr("没有找到这部作品的播放记录，请刷新后重试"))
         val title = latest.subjectName.orEmpty()
         val target = runCatching { runBlocking { TvUpNextStore.resolveTarget(latest) } }
             .onFailure { logger.warn(it) { "Failed to resolve what to play for remote history, subject $subjectId" } }
@@ -227,7 +227,7 @@ internal object RemoteHistory {
                 runCatching { nav.navigateSubjectDetails(subjectId, latest.placeholder(subjectId)) }
                     .onFailure { logger.warn(it) { "Failed to open subject details from remote history" } }
             }
-            return result(true, tr("「{0}」没有能接着播的下一集，已在电视上打开详情页", title))
+            return result(true, tr("「{0}」没有可以继续播放的剧集，已在电视上打开详情页", title))
         }
         logger.info { "Remote history play: subject $subjectId episode ${target.episodeId} continuing=${target.continuing}" }
         // 电视正在播这部番时就地换集, 不再叠一个新的播放页 (见 TvRemoteControl.playEpisode)

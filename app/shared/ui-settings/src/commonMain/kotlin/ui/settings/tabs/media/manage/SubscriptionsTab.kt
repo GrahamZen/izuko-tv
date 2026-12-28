@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchSwitch
+import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_add_dialog
 import me.him188.ani.app.ui.lang.settings_media_source_subscription_auto_update
@@ -82,7 +83,7 @@ internal fun SubscriptionsTab(
 ) {
     val listState = rememberLazyListState()
     TouchPhoneStatusBarScrollToTop(listState)
-    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding) {
+    LazyColumn(modifier.fillMaxSize(), listState, contentPadding = contentPadding, flingBehavior = tvTouchFlingBehavior()) {
         items(state.subscriptions, key = { it.subscriptionId }) { subscription ->
             val sources = sourcesOf(subscription.subscriptionId)
             SourceManageRow(
@@ -140,7 +141,7 @@ internal fun SubscriptionDetails(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = contentPadding, flingBehavior = tvTouchFlingBehavior()) {
         item {
             subscription.description?.let {
                 Text(

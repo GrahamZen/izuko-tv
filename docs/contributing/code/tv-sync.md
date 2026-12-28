@@ -26,8 +26,11 @@
 | `app-data/.../domain/tvremote/sync/TvSyncItems.kt` | 两边共用: 读出各项并比出哪几条在这台上改过 (`export`)、照合并结果写 (`apply`)、这台设备的勾选 (`chosen` / `choose` / `choice`)、两本账 (每人一份的 `tv-sync-items.json` 与几个用户共用的 `tv-sync-shared-items.json`)、归谁与换账号 (`claim`, 收起来的在 `…-shelf.json`) |
 | `app-data/.../domain/tvremote/sync/TvSyncSourceKeys.kt` | 两边怎么认出是同一个数据源 (各设备的编号是随机的) |
 | `app-data/.../domain/tvremote/TvPeers.kt` | 手机与平板之间配对一次两边都记着对方: 接口、对面认不认得这台、这台给别的设备连的地址 (`TvRemoteSelf`), 见「互相记住」 |
-| `application/.../platform/TvSyncKoin.kt` | 注册 `TvSyncStore`、`TvSyncItems` 与 `TvSyncAccountFollower` (两边都要) |
-| `app-data/.../domain/tvremote/TvSyncResponder.kt` | 被连的那一头怎么答 `api/sync`、`api/sync/items`, 与 `api/notice` 里的 `historyAt`、`itemsAt` |
+| `app-data/.../domain/tvremote/TvSyncLogin.kt` | 一方没登录 Bangumi 时用另一方的账号帮忙登录: 接口、帮不帮得上的规则 (`tvLoginOffer`), 见「帮对方登录」 |
+| `app-data/.../domain/tvremote/TvSyncLogins.kt`、`TvSyncLoginResponder.kt` | 上一行发起的一头与答的一头 |
+| `app-data/.../domain/session/auth/BangumiPairedDeviceLogin.kt` | 上面两行要的「这台的 Bangumi 登录」: 是什么样、替对方生成令牌、用收到的登录 |
+| `application/.../platform/TvSyncKoin.kt` | 注册 `TvSyncStore`、`TvSyncItems`、`TvSyncAccountFollower` 与上一行 (两边都要) |
+| `app-data/.../domain/tvremote/TvSyncResponder.kt` | 被连的那一头怎么答 `api/sync`、`api/sync/items`、`api/sync/login`, 与 `api/notice` 里的 `historyAt`、`itemsAt` |
 | `ui-tv/.../ui/remote/RemoteSync.kt` | 电视、安卓手机与平板: 把上一行接到 Web 控制台上 |
 | `ui-tv/.../ui/remote/SyncOnlyServer.kt` (iOS 的登记与地址在 `SyncOnlyServer.ios.kt`) | iPhone 与 iPad: 只开同步与配对几个接口的小服务, 见「iPhone 与 iPad」 |
 | `ui-tv/.../ui/remote/socket/LanSocketServer.kt` | 没有 Web 控制台的端用的小 HTTP 服务: 监听、回到前台重新监听、地址变了通知; 上一行与 iOS 的调试控制台共用 |
@@ -119,7 +122,48 @@ JSON 里认不出的字段跳过、默认值不写 (`TvSyncJson`)。两边的 Iz
 | 本地用户 | 本地用户, 名字相同 (去掉首尾空白; 都没起名字时比用户编号) | 同步 |
 | 本地用户 | 别的名字, 或 Bangumi 用户 (登录与否) | 不同步, 回 `mismatch` |
 
-账号编号取各自缓存的 `SelfInfo.id` (Bangumi 的用户 id); 刚启动时登录状态还没定下来, 等到拿到为止, 10 秒还没有就当没登录。
+账号编号取各自缓存的 `SelfInfo.id` (Bangumi 的用户 id); 刚启动时登录状态还没定下来, 等到拿到为止, 10 秒还没有就当没登录。没存着登录的 (`TvSyncStore` 的 `hasSession`) 不等。
+
+一方没登录、另一方登录着的那两行, 能帮忙登录时界面上不写成出错, 见下。
+
+## 帮对方登录
+
+两台里一台登录着 Bangumi、另一台没登录时, 手机「与其他设备同步」那一页的勾选最上面多一行「Bangumi 登录」(`TvSyncLoginRow`), 写明用哪台的账号登录哪台。
+默认不勾; 勾上点「保存并同步」就登录, 登好马上同步勾选的其他几项。只办这一次: 登上以后这一行就没有了, 不记成勾选, 哪边退出登录也不会再自动登上。
+
+**不搬登录本身**: 登录着的那台用自己的令牌替对方另生成一份个人令牌 (`BangumiWebLogin.issueToken`, 与账号密码登录后生成的是同一种), 对方用它登录。
+两台各用各的: 授权登录的续期会让旧的续期凭证作废, 搬过去的话两台会互相挤掉。令牌名是对方的 (`Izuko TV · <设备名>`, 每台设备不同), 替同一台再生成时先撤掉它以前的; 用户在 Bangumi 的令牌列表里能单独撤掉。
+
+| 哪边没登录 | 怎么办 |
+|---|---|
+| 对方 | 手机生成令牌交过去; 几台都没登录时一起登 |
+| 这台手机 | 请对方生成一份; 几台都登着时用连着的那台的 |
+
+两种都只在发起的这台上点一次, 对方屏幕上不问: 配对时已经在对方屏幕上看过配对码。所以**配对过的设备就能用对方的账号登录**, 不想让它再用时在 Bangumi 的令牌列表里撤掉它那一份。
+
+**登录的地方都有这个入口**, 「通过其他设备登录」(`PairedDeviceLogin`): 登录页 (`PairedDeviceLoginButton`)、首次引导的登录那一步。
+
+- 手机、平板、iPhone、iPad (`TouchPairedLoginPanel`): 最上面一张卡写着能用哪台设备的账号, 「登录」当场登 (`TvRemoteSync.signIn`, 不改勾选);
+  下面连接设备的几段同「电视」面板。登录了自己收起。
+- 电视 (`TvPairedLoginDialog`): 要在手机或平板上操作, 给出控制台的码与三步做法; 设置的账号页那一行在说明栏里画同一个码。
+- 网页控制台的账号卡片只写一句怎么做。
+
+经第三方镜像时多半帮不上, 不放; 桌面版没有「电视」面板, 也没有 (`LocalPairedDeviceLogin` 为 null)。
+
+**帮不上的不出现这一行**, 照旧写原因 (「请先在对方设备上登录 Bangumi」等): 两边都没登录; 有一边是本地用户; 登录着的那台连不到 Bangumi 主站 (只剩社区镜像, 生成不了令牌);
+没登录的那台只剩社区镜像、又不许凭证经过它; 连不上对方。帮得上时那台后面写「未同步」(`TvSyncFailure.CAN_SIGN_IN`), 不算出错。
+
+**接口** `api/sync/login` (POST, 字段 `data` = `TvLoginRequest`, `op` 是下面几种):
+
+| `op` | 对方做什么 |
+|---|---|
+| `state` | 回自己登没登录、账号昵称、令牌名、能不能给、能不能收 (`TvLoginSide`) |
+| `give` | 用带来的令牌登录; 这会儿已经自己登录了的不动 |
+| `take` | 替带来的令牌名生成一份, 当场回过去 |
+
+令牌不存、不写日志; 与控制台的其他接口一样要带 token 的地址, 在局域网里走明文 HTTP (同网盘登录的同步)。
+
+测试: `TvSyncLoginTest` (两头对着跑: 帮不帮得上、给对方、向对方要、没成)、`BangumiWebLoginTest` (用令牌替别的设备生成)、`TouchTvSyncPageUiTest` (那一行)。
 
 ## 数据与合并规则
 
@@ -167,7 +211,7 @@ JSON 里认不出的字段跳过、默认值不写 (`TvSyncJson`)。两边的 Iz
 | 播放习惯 | 跳过 OP 和 ED、自动连播、片尾提示、倍速、自动标记看过、播放失败换资源、过滤贴片广告 | 设置项一组一个键 | 勾着 |
 | 网盘登录 (共用) | 各网盘的登录 (账号密码或 Cookie) | `drive:<网盘>`、`pikpak` | 没勾 |
 
-不同步的: 主题与缩放、弹幕样式、缓存位置与上限、代理与线路、画质增强、通知、订阅方式与下载设置、搜索历史、NSFW、Bangumi 登录 —— 各设备自己的; 指向这台设备上文件夹的数据源也不带过去。
+不同步的: 主题与缩放、弹幕样式、缓存位置与上限、代理与线路、画质增强、通知、订阅方式与下载设置、搜索历史、NSFW —— 各设备自己的; Bangumi 登录只在一方没登录时帮一次 (见「帮对方登录」); 指向这台设备上文件夹的数据源也不带过去。
 
 写着「共用」的两项由一台设备上的几个用户共用, 归谁见「跟着账号走」; 其余每个用户各一份。能不能同步照旧看两边是不是同一个人 (同一套身份比对)。
 
@@ -240,7 +284,7 @@ iOS 上没有 Web 控制台, 也遥控不了播放, 所以只开一个能同步�
 |---|---|
 | `izuko-whoami`、`izuko-pair`、`izuko-pair-code`、`izuko-pair-result` | 不带 token, 同电视的 (见 [tv-rediscovery.md](tv-rediscovery.md)); 有设备来配对时整屏显示配对码 (`SyncOnlyPairingHost`) |
 | `<token>/api/notice` | 只有 `seq`、`user`、`historyAt`、`itemsAt`、`peer` 与 `kind` |
-| `<token>/api/sync`、`<token>/api/sync/items`、`<token>/api/sync/device` | 只收 POST |
+| `<token>/api/sync`、`<token>/api/sync/items`、`<token>/api/sync/login`、`<token>/api/sync/device` | 只收 POST |
 
 - 广播、身份查询与 `api/notice` 里写着 `kind` = `sync`: 别的设备把它记成只能同步的 (`KnownTv.syncOnly`), 不会成为连着的那台, 不出现「播放到电视」与 Web 控制台,
   在 `TvRemoteSync.followOthers` 里同步。

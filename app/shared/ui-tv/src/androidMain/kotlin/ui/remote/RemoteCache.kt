@@ -563,7 +563,7 @@ internal object RemoteCache {
         if (TvRemoteControl.isTvForeground() || engineAccess.isServiceConnected.value || engineAccess.connectsInBackground.value) return ""
         return when (kind) {
             // 只有 BT 会被挡住: 服务跑在独立进程里
-            MediaSourceKind.BitTorrent -> tr("。电视上没有打开 Izuko，要打开后才会开始下载")
+            MediaSourceKind.BitTorrent -> tr("。电视上没有打开 Izuko，打开后才会开始下载")
             // 自动挑资源时还不知道会挑到什么, 挑到在线源就不受影响, 所以说得留余地
             null -> tr("。电视上没有打开 Izuko，挑到 BT 资源的话要打开后才会开始下载")
             // 在线源走 HTTP 引擎, 在主进程里下, 电视回不回前台都一样
@@ -583,7 +583,7 @@ internal object RemoteCache {
         if (entry.exclusionReason?.blocksSelection == true) return result(false, tr("这个资源现在不能选"))
         // 有没有存储能缓存它: 一个都没有就是不支持 (比如没开 PikPak 的磁链走不了 HTTP 缓存), 当场说 ——
         // 上游把选存储收进了会话内部 (defaultStorageFor, 没有支持的就抛), 这里先问一次, 免得到后台才失败
-        if (!canDownload(entry.original)) return result(false, tr("这个资源不支持缓存，换一个试试"))
+        if (!canDownload(entry.original)) return result(false, tr("此资源不支持缓存，请换一个"))
         synchronized(lock) { if (browse === b) browse = null }
         b.job?.cancel()
         val key = subjectId to episodeId
@@ -631,7 +631,7 @@ internal object RemoteCache {
             is EpisodeCacheStatus.Cached -> return result(false, tr("这一集已经缓存好了"))
             EpisodeCacheStatus.NotCached -> {}
         }
-        if (!canDownload(media)) return result(false, tr("这个资源不支持缓存，换一个试试"))
+        if (!canDownload(media)) return result(false, tr("此资源不支持缓存，请换一个"))
         val info = loadSubject(subjectId) ?: return result(false, tr("读取剧集失败，请重试"))
         val ep = info.episodes.firstOrNull { it.episodeId == episodeId } ?: return result(false, tr("没有找到这一集"))
         val key = subjectId to episodeId
@@ -681,7 +681,7 @@ internal object RemoteCache {
         val (session, state) = opened
         if (state is DownloadRequestState.AwaitingSelection) {
             scope.launch { runCatching { session.cancel() } }
-            return result(false, tr("已缓存的合集里没有这一集，请点「选资源」自己挑"))
+            return result(false, tr("已缓存的合集中没有这一集，请点「选资源」手动选择"))
         }
         val error = (state as DownloadRequestState.Finished).error
         if (error != null) {
@@ -752,7 +752,7 @@ internal object RemoteCache {
                     "created=${b.created.size} strays=${strays.count { it !in b.created }}"
         }
         if (request.formFields()["remove"] != "1" || created.isEmpty()) {
-            return result(true, tr("已取消，还没开始的 {0} 集不再缓存", remaining))
+            return result(true, tr("已取消，尚未开始的 {0} 集不再缓存", remaining))
         }
         val removed = RemoteCacheList.deleteByCacheIds(created)
         b.created.clear()
