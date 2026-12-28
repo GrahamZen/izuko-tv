@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.player_video_enhancement_unavailable
 import me.him188.ani.app.ui.lang.video_player_off
@@ -76,7 +75,7 @@ internal fun TabletVideoEnhancementButton(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.widthIn(min = 200.dp).menuHeightCap(),
+            modifier = Modifier.widthIn(min = 200.dp),
             shape = RoundedCornerShape(16.dp),
             containerColor = TabletMenuContainerColor,
         ) {

@@ -60,8 +60,7 @@ fun AniFullScreenDialog(
         val scheme = MaterialTheme.colorScheme
         if (touch) DialogSystemBarsAppearance(lightBars = scheme.background.luminance() > 0.5f)
         Surface(
-            // 不超过窗口: iOS 转屏那一下弹窗拿到不限的约束, 里面可滚的会抛异常 (见 windowSizeCap)
-            Modifier.windowSizeCap().fillMaxSize(),
+            Modifier.fillMaxSize(),
             color = scheme.background,
             contentColor = scheme.onBackground,
         ) {

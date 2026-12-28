@@ -91,7 +91,6 @@ import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreview
 import me.him188.ani.app.ui.foundation.tv.wall.CardPreviewTarget
 import me.him188.ani.app.ui.foundation.tv.wall.rememberCoverCardPreview
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.touch_subscribe_feed_open_subject
 import me.him188.ani.app.ui.lang.touch_subscribe_feed_recent
@@ -294,7 +293,7 @@ internal fun TouchFeedSubjectPanel(
         DialogSystemBarsAppearance(lightBars = page.luminance() > 0.5f)
         val transition = rememberTransition(visible, label = "TouchFeedSubjectPanel")
         CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
-            Box(Modifier.windowSizeCap().fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
                 transition.AnimatedVisibility({ it }, enter = fadeIn(tween(PANEL_MOTION_MS)), exit = fadeOut(tween(PANEL_MOTION_MS))) {
                     Box(Modifier.fillMaxSize().background(page))
                 }

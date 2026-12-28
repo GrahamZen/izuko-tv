@@ -112,7 +112,6 @@ import me.him188.ani.app.ui.foundation.AniSelectionContainer
 import me.him188.ani.app.ui.foundation.AsyncImage
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.media_selector_filter_alliance
@@ -1115,7 +1114,7 @@ private fun TabletFilterDropdown(
             )
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.menuHeightCap()) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(Lang.tv_source_all)) },
                 onClick = {
@@ -1461,7 +1460,7 @@ private fun TabletSourceItemMenu(vm: EpisodeViewModel, media: Media, expanded: B
     val toaster = LocalToaster.current
     val alliance = media.properties.alliance.trim().takeIf { media.kind == MediaSourceKind.BitTorrent && it.isNotEmpty() }
     val excludedToast = stringResource(Lang.tv_source_excluded_toast, alliance.orEmpty())
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.menuHeightCap()) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (tvCanCacheMedia && media.kind != MediaSourceKind.LocalCache) {
             DropdownMenuItem(
                 text = { Text(stringResource(Lang.tv_source_menu_cache)) },

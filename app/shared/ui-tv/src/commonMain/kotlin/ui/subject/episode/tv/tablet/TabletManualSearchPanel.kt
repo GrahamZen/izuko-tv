@@ -76,7 +76,6 @@ import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.media_selector_load_failed
 import me.him188.ani.app.ui.lang.media_selector_manual_captcha_unsupported
@@ -355,7 +354,7 @@ private fun TabletManualSourcePicker(sources: List<ManualBrowseSource>, selected
             )
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.menuHeightCap()) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (source in sources) {
                 val current = source.instanceId == selected?.instanceId
                 DropdownMenuItem(

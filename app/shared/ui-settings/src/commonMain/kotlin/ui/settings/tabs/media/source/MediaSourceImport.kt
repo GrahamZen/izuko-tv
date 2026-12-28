@@ -69,7 +69,6 @@ import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.ui.foundation.getClipEntryText
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.clause_separator
 import me.him188.ani.app.ui.lang.settings_media_source_cancel
@@ -183,7 +182,6 @@ internal fun MediaSourceImportDialog(onDismissRequest: () -> Unit) {
     val content = loaded?.text ?: text
     AlertDialog(
         onDismissRequest = { if (!importing) onDismissRequest() },
-        modifier = Modifier.windowSizeCap(), // iOS 转屏 (见 windowSizeCap)
         title = { Text(stringResource(Lang.settings_media_source_import_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
