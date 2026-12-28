@@ -131,7 +131,7 @@ internal object TvPerfDiagnostics {
 
     /** 开始录制 [seconds] 秒; 返回 null = 已开始, 否则是不能开始的原因. */
     fun startRecording(seconds: Int): String? {
-        val context = appContext ?: return tr("电视上的 Izuko 还没打开界面")
+        val context = appContext ?: return tr("电视上的 Izuko 还没有打开界面")
         if (_status.value is Status.Recording) return tr("正在录制中")
         val error = onMain { openRecorder(context, timelineFromNs = null) }
         if (error != null) return error
@@ -148,10 +148,10 @@ internal object TvPerfDiagnostics {
     private fun openRecorder(context: Context, timelineFromNs: Long?): String? {
         if (recorder != null) return tr("正在录制中")
         val activity = activityRef?.get()
-            ?: return tr("电视上的 Izuko 还没打开界面")
+            ?: return tr("电视上的 Izuko 还没有打开界面")
         val resumed = (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true
         if (!resumed) return tr("电视当前没有显示 Izuko，切回 Izuko 再录制")
-        val window = activity.window ?: return tr("电视上的 Izuko 还没打开界面")
+        val window = activity.window ?: return tr("电视上的 Izuko 还没有打开界面")
         val decor = window.decorView
         val r = TvPerfRecorder(
             context = context,

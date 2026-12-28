@@ -336,7 +336,7 @@ internal actual object RemoteAppUpdate {
             put("noConfirm", installsSelfWithoutConfirming(Build.VERSION.SDK_INT))
             put("checking", checking)
             (checkProgress as? UpdateCheckProgress.Mirror)?.takeIf { checking }?.let {
-                put("checkText", tr("GitHub 连不上，正在查镜像 {0}/{1}", it.index, it.total))
+                put("checkText", tr("无法连接 GitHub，正在检查镜像 {0}/{1}", it.index, it.total))
             }
             put("checked", checked)
             checkError?.let { put("checkError", it) }
@@ -397,7 +397,7 @@ internal actual object RemoteAppUpdate {
         Phase.IDLE -> ""
         Phase.DOWNLOADING -> when (val stage = s.download) {
             null -> tr("正在下载 {0}", s.version.orEmpty())
-            is FileDownloadStage.Probing -> tr("正在挑选下载线路 {0}/{1}", stage.finished, stage.total)
+            is FileDownloadStage.Probing -> tr("正在选择下载线路 {0}/{1}", stage.finished, stage.total)
             is FileDownloadStage.Transferring -> tr(
                 "正在下载 {0}：{1}",
                 s.version.orEmpty(),
@@ -491,7 +491,7 @@ internal actual object RemoteAppUpdate {
             } catch (e: Exception) {
                 logger.warn(e) { "Remote update check failed" }
                 // 抛出来的是查 GitHub 的那个错误, 这时镜像也都试过了 (见 UpdateChecker.checkLatestVersion)
-                checkError = tr("检查失败：GitHub {0}，镜像也没查到", updateErrorReason(e))
+                checkError = tr("检查失败：GitHub {0}，镜像也无法获取更新信息", updateErrorReason(e))
             } finally {
                 checked = true
                 checking = false
@@ -606,7 +606,7 @@ internal actual object RemoteAppUpdate {
      * (维护者让装的就是它; 比现在旧的系统会拒, 原因照常显示). 没装成时可以「用这个安装包再装一次」.
      */
     private fun startOfferInstall(request: LanHttpRequest): JsonObject {
-        val o = offered ?: return result(false, tr("测试包已经不在了，回到「反馈」页再点一次「装到电视」"))
+        val o = offered ?: return result(false, tr("测试包已不存在，请回到「反馈」页重新点「装到电视」"))
         val ctx = context ?: return result(false, NOT_READY)
         needPermission(ctx, request)?.let { return it }
         if (!startOffer(ctx, o, onTv = false, confirmOnTv = false)) return result(false, tr("正在安装，请在完成后重试"))
@@ -830,12 +830,12 @@ internal actual object RemoteAppUpdate {
             val current = installedVersion(ctx)
             val question = when {
                 other != null -> tr(
-                    "这个安装包是另一个 Izuko TV：{0}（{1}）。电视上已经装着它的话会更新它，没装的话会另外装一个；现在这个不受影响。确定要装吗？",
+                    "这个安装包是另一个 Izuko TV：{0}（{1}）。电视上已安装它时会更新，未安装时会另外安装一个；当前应用不受影响。确定要安装吗？",
                     other, verified.versionName.orEmpty(),
                 )
 
                 isOlder(verified.versionName, current) ->
-                    tr("这个安装包是 {0}，比现在的 {1} 旧，确定要装吗？", verified.versionName.orEmpty(), current)
+                    tr("这个安装包是 {0}，比当前的 {1} 旧，确定要安装吗？", verified.versionName.orEmpty(), current)
 
                 else -> null
             }
@@ -867,7 +867,7 @@ internal actual object RemoteAppUpdate {
         val ctx = context ?: return result(false, NOT_READY)
         needPermission(ctx, request)?.let { return it }
         val r = synchronized(lock) {
-            val r = retry?.takeIf { it.file.exists() } ?: return result(false, tr("刚才上传的安装包已经不在了，请重新选择文件"))
+            val r = retry?.takeIf { it.file.exists() } ?: return result(false, tr("刚才上传的安装包已不存在，请重新选择文件"))
             if (state.phase in BUSY) return result(false, tr("正在安装，请在完成后重试"))
             abandonSession(ctx)
             lastResult = null
@@ -956,11 +956,11 @@ internal actual object RemoteAppUpdate {
         val pkg = archive.packageName
         if (sameAppOnly && pkg != ctx.packageName) {
             logger.warn { "Remote update: rejected package $pkg (expected ${ctx.packageName})" }
-            return Checked(error = tr("这个安装包是别的应用（{0}），这里只能装 Izuko TV 自己的更新", pkg))
+            return Checked(error = tr("这个安装包属于其他应用（{0}），这里只能安装 Izuko TV 自己的更新", pkg))
         }
         if (!pkg.startsWith(PROJECT_PACKAGE_PREFIX)) {
             logger.warn { "Remote update: rejected package $pkg (not an Izuko TV package)" }
-            return Checked(error = tr("这个安装包不是 Izuko TV 的（{0}），装不了", pkg))
+            return Checked(error = tr("此安装包不是 Izuko TV 的（{0}），无法安装", pkg))
         }
         val theirs = signersOf(archive)
         if (theirs.isNullOrEmpty()) {
@@ -969,7 +969,7 @@ internal actual object RemoteAppUpdate {
         }
         if (pkg == ctx.packageName && theirs != signersOf(pm.getPackageInfo(pkg, SIGNATURE_FLAGS))) {
             logger.warn { "Remote update: rejected ${archive.versionName}, signature differs from the installed app" }
-            return Checked(error = tr("安装包的签名与已安装的 Izuko TV 不一致，装不上"))
+            return Checked(error = tr("安装包的签名与已安装的 Izuko TV 不一致，无法安装"))
         }
         return Checked(pkg, archive.versionName)
     }
@@ -1138,7 +1138,7 @@ internal actual object RemoteAppUpdate {
 
     private fun failureText(status: Int, message: String?): String {
         val reason = when (status) {
-            PackageInstaller.STATUS_FAILURE_ABORTED -> tr("安装被取消了（电视上点了取消，或确认框被关掉）")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> tr("安装已取消（在电视上选择了取消，或确认框已关闭）")
             PackageInstaller.STATUS_FAILURE_BLOCKED -> tr("安装被系统或电视厂商拦下了")
             PackageInstaller.STATUS_FAILURE_CONFLICT -> tr("和已安装的版本冲突")
             PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> tr("和这台电视不兼容（处理器架构或系统版本不符）")
@@ -1184,7 +1184,7 @@ internal actual object RemoteAppUpdate {
         lastResult = if (updatedAt >= at) {
             true to tr("已更新到 {0}", installedVersion(ctx))
         } else {
-            false to tr("上次的安装没有完成（{0}）：电视上取消了，或者安装失败了。", version)
+            false to tr("上次安装未完成（{0}）：可能在电视上取消了，或安装失败。", version)
         }
         logger.info { "Remote install result after restart: ${lastResult?.second}" }
     }
@@ -1260,7 +1260,7 @@ internal actual object RemoteAppUpdate {
         put("message", message)
     }
 
-    private val NOT_READY get() = tr("电视上的 Izuko TV 还没准备好，稍后再试")
+    private val NOT_READY get() = tr("电视上的 Izuko TV 尚未就绪，请稍后重试")
 
     /** 本项目各个包的包名开头 (见 app/android/build.gradle.kts 的 applicationId): 正式包、测试包 (.debug2)、加后缀的对比包都以它开头 */
     private const val PROJECT_PACKAGE_PREFIX = "io.github.grahamzen.anime"

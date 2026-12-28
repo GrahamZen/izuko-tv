@@ -34,7 +34,7 @@
     <string name="subject_episode_video_loading_cause_http_error">Server error (HTTP %1$s)</string>
     <string name="subject_episode_video_loading_cause_drive_login">Not signed in to the cloud drive. Sign in to play files from it.</string>
     <string name="subject_episode_video_loading_cause_drive_full">Not enough space in the cloud drive for this file (%1$s). Delete some files in the drive and try again.</string>
-    <string name="subject_episode_video_loading_cause_drive_share_unavailable">The cloud drive share is unavailable (cancelled, blocked or needs a passcode)</string>
+    <string name="subject_episode_video_loading_cause_drive_share_unavailable">Can’t open the cloud drive share (it may be cancelled, blocked or need a passcode)</string>
     <string name="subject_episode_video_loading_cause_drive_error">Cloud drive error: %1$s</string>
     <string name="subject_episode_video_loading_cause_not_video">The link did not return a video (it may have expired)</string>
     <string name="subject_episode_video_loading_player_error_cause">Playback failed: %1$s</string>
@@ -59,7 +59,7 @@
     <string name="settings_player_notice_sound_delete">Delete key</string>
     <string name="settings_player_notice_sound_space">Space key</string>
     <string name="settings_player_notice_sound_tick">Tick</string>
-    <string name="settings_player_idle_progress_bar">Bottom progress bar when idle</string>
+    <string name="settings_player_idle_progress_bar">Bottom progress bar when controls are hidden</string>
     <string name="settings_player_idle_progress_bar_description">Shown at the very bottom edge while all player controls are hidden. Slide all the way left to hide it; further right is thicker</string>
     <string name="settings_player_idle_progress_bar_off">Off</string>
     <string name="settings_player_pause_on_scrub">Pause while scrubbing</string>
@@ -176,7 +176,7 @@
     <string name="tablet_danmaku_import_delete">Delete</string>
     <string name="source_deep_test">Deep test</string>
     <string name="source_deep_test_title">Deep test · %1$s</string>
-    <string name="source_deep_test_hint">Searches a show that almost every site has, resolves episode 1 and reads the video info. Takes a minute or two. The test keeps running if you close this, and the result goes into this source’s profile.</string>
+    <string name="source_deep_test_hint">Searches a show that almost every site has, resolves episode 1 and reads the video info. Takes a minute or two. The test keeps running if you close this, and the result goes into this source’s stats.</string>
     <string name="source_deep_test_search">Search</string>
     <string name="source_deep_test_resolve">Resolve video link</string>
     <string name="source_deep_test_probe">Read video info</string>
@@ -188,15 +188,15 @@
     <string name="source_deep_test_error_search_timeout">Search timed out</string>
     <string name="source_deep_test_error_search_empty">Nothing found</string>
     <string name="source_deep_test_error_not_web">BT sources are only tested for search</string>
-    <string name="source_deep_test_error_needs_webview">This source needs WebView to find the video, which only works on the player page. Its profile fills in when you play from it</string>
+    <string name="source_deep_test_error_needs_webview">This source needs WebView to find the video, which only works on the player page. Its stats fill in when you play from it</string>
     <string name="source_deep_test_error_resolve_failed">Couldn’t resolve the video link</string>
     <string name="source_deep_test_error_probe_failed">Couldn’t read the video info</string>
     <string name="source_deep_test_error_failed">The test ran into an error</string>
-    <string name="source_profile_title">Profile (last %1$d)</string>
-    <string name="source_profile">Profile</string>
+    <string name="source_profile_title">Source stats (last %1$d)</string>
+    <string name="source_profile">Source stats</string>
     <string name="source_profile_webview">Needs WebView</string>
     <string name="source_profile_direct">Direct</string>
-    <string name="source_profile_ads">Inserted ads removed %1$d times</string>
+    <string name="source_profile_ads">Inserted ads removed in %1$d plays</string>
     <string name="source_profile_no_ads">No inserted ads found</string>
     <string name="source_profile_startup">Starts in %1$s s</string>
     <string name="source_profile_failures">%1$d failures</string>
@@ -281,8 +281,8 @@
     <string name="tablet_drive_pick_search">Search</string>
     <string name="tablet_drive_pick_search_placeholder">Search the files in your drive</string>
     <string name="tablet_drive_pick_names_hint">Tap to search by this name</string>
-    <string name="tablet_drive_pick_here">This show is here</string>
-    <string name="tablet_drive_pick_attach">Attach</string>
+    <string name="tablet_drive_pick_here">Use this folder</string>
+    <string name="tablet_drive_pick_attach">Add subtitle</string>
     <string name="tablet_drive_pick_hint">Tap a folder name to go in, ← to go back. Once “This show is here” is remembered, every episode is looked up in that folder.</string>
     <string name="tablet_drive_pick_folder_none">No episodes of this show recognized in this folder (episode numbers can’t be read from the file names). Go in and pick a file as this episode</string>
     <string name="tablet_drive_pick_folder_picked">Remembered: this show is in “%1$s”, episodes %2$s recognized</string>
@@ -423,7 +423,7 @@
     <string name="settings_theme_tv_immersive_schedule">Immersive Airing Schedule (TV)</string>
     <string name="settings_theme_tv_immersive_schedule_description">Show the airing schedule as a date rail plus a poster grid. Turn off to fall back to the classic side-by-side day columns</string>
     <string name="settings_theme_tv_backdrop_blur">Blurred background</string>
-    <string name="settings_theme_tv_backdrop_blur_description">Fills the page behind with a blurred version of the title artwork, at two levels picked together: the poster wall level for the wall after selecting a poster (when “Selecting a poster” is “Show the overview first”) and for the airing schedule (Medium when Off), and the details level past the first screen of a details page. A strong wall and a light details page look best: the wall background stays out of the way and the details page still shows the artwork. With Off, the details zoom in from the artwork and the details page keeps the artwork sharp and dimmed</string>
+    <string name="settings_theme_tv_backdrop_blur_description">Fills the page behind with a blurred version of the title artwork, at two levels picked together. The poster wall level is used while the overview is open and on the airing schedule (Medium when Off); the details level is used past the first screen of a details page. Strong for the wall and Light for the details page is recommended: posters stand out, and the details page still shows the artwork</string>
     <string name="settings_theme_tv_backdrop_blur_pair">%1$s on the poster wall, %2$s on details</string>
     <string name="settings_theme_tv_backdrop_blur_both">%1$s everywhere</string>
     <string name="settings_theme_tv_title_logo">Title logo</string>
@@ -587,7 +587,7 @@
     <string name="settings_theme_tv_poster_idle_dim">Dim other posters when idle</string>
     <string name="settings_theme_tv_poster_idle_dim_description">On Explore, Collection, Search and the airing schedule, after you rest on a poster for 3 seconds the other posters dim and this one grows a little; any arrow key brings them back. They also stay dimmed while the overview is open.</string>
     <string name="settings_theme_tv_explore_layout">Explore style</string>
-    <string name="settings_theme_tv_explore_layout_description">Poster wall: focus moves between the cards and the focused poster grows. Fixed focus: the focus frame stays at the start of each row and the cards slide under it; the details of the focused card stay on screen, a single OK opens it (details page or playback, as set in Selecting a poster), and before you sign in the rows keep looping when you press right.</string>
+    <string name="settings_theme_tv_explore_layout_description">Poster wall: focus moves between the cards and the focused poster grows. Fixed focus: the focus frame stays at the start of each row and the cards slide under it; the details of the focused card stay on screen, a single OK opens it (details page or playback), and before you sign in the rows keep looping when you press right.</string>
     <string name="settings_theme_tv_explore_layout_poster_wall">Poster wall</string>
     <string name="settings_theme_tv_explore_layout_fixed_focus">Fixed focus</string>
     <string name="settings_theme_tv_continue_watching">Continue watching</string>
@@ -612,7 +612,7 @@
     <string name="settings_theme_tv_ui_scale_description_ios">Scale the whole interface up or down, including dialogs and menus. 100% is the system default size</string>
     <string name="settings_theme_tv_retain_playback_session">Keep playback session after leaving</string>
     <string name="settings_theme_tv_retain_playback_session_description">Keeps the player alive after you leave (shown in the Quick Actions panel), with a toast once it is ready to play. Off: nothing is kept</string>
-    <string name="settings_theme_tv_hide_navigation_bar">Hide navigation bar</string>
+    <string name="settings_theme_tv_hide_navigation_bar">Hide system navigation bar</string>
     <string name="settings_theme_tv_hide_navigation_bar_description">Tablets and phones: hide the bottom navigation bar on every page, not just in the player. Swipe in from the screen edge to show it briefly. The player always hides both bars</string>
     <string name="tv_settings_interface_mode">Interface mode</string>
     <string name="tv_settings_interface_mode_description">Which interface to use on a device with a touchscreen. The app restarts when you switch.</string>
@@ -640,7 +640,7 @@
     <string name="settings_theme_tv_long_press_none">Nothing</string>
     <string name="tv_exit_press_again">Press Back again to quit Izuko TV</string>
     <string name="settings_network_bangumi_endpoint">Bangumi connection</string>
-    <string name="settings_network_bangumi_endpoint_description">Bangumi is blocked in mainland China since May 2026, including its API. Setting up a proxy is recommended: the app then connects to Bangumi directly without any third party. The routes below are tried in order; when one can’t connect, the next one is used.</string>
+    <string name="settings_network_bangumi_endpoint_description">In mainland China, Bangumi and its API usually can’t be reached directly. Setting up a proxy is recommended, so that the app connects to the official Bangumi site. The routes below are tried in order; when one can’t connect, the next one is used.</string>
     <string name="settings_network_bangumi_route_origin">Official site</string>
     <string name="settings_network_bangumi_route_origin_description">Connects to Bangumi directly. If it proves unreachable, you’ll be asked whether to turn it off so later requests skip it; turn it back on when your network allows.</string>
     <string name="settings_network_bangumi_route_custom_description">%1$s · your own reverse proxy; signing in and syncing use it too.</string>
@@ -655,7 +655,7 @@
     <string name="settings_network_bangumi_mirror_credentials">Also send sign-in and collection sync through the mirror</string>
     <string name="settings_network_bangumi_mirror_credentials_on">Your sign-in credentials and collection data go through the mirror. You accept the risk.</string>
     <string name="settings_network_bangumi_mirror_credentials_risk_title">Let account data go through the mirror?</string>
-    <string name="settings_network_bangumi_mirror_credentials_risk_message">Mirrors are run by third parties. If you turn this on, your Bangumi credentials, collections and watch progress pass through the mirror server, and whoever runs it can see and use your account. You take full responsibility for any consequences.\n\nThe safer option is to set up a proxy: the app then connects to Bangumi directly without any third party.</string>
+    <string name="settings_network_bangumi_mirror_credentials_risk_message">Mirrors are run by third parties. If you turn this on, your Bangumi credentials, collections and watch progress pass through the mirror server, and whoever runs it can see and use your account. You take full responsibility for any consequences.\n\nThe safer option is to set up a proxy and connect to the official Bangumi site directly.</string>
     <string name="settings_network_bangumi_mirror_credentials_risk_confirm">I understand the risk, turn on</string>
     <string name="settings_network_bangumi_mirror_credentials_cancel">Cancel</string>
     <string name="settings_network_bangumi_mirror_switch_title">Use the mirror while signed in?</string>
@@ -784,7 +784,7 @@
     <string name="tv_profile_kind_bangumi_title">Sign in to Bangumi</string>
     <string name="tv_profile_kind_bangumi_description">Collections, watched episodes and ratings sync with your Bangumi account. Sign in first, or skip for now.</string>
     <string name="tv_profile_kind_local_title">Do not sign in</string>
-    <string name="tv_profile_kind_local_description">Collections, watched episodes and ratings stay on this TV only. For anyone who cannot sign in to Bangumi.</string>
+    <string name="tv_profile_kind_local_description">Collections, watched episodes and ratings are kept on this TV and don’t sync to Bangumi.</string>
     <string name="tv_profile_import">Import into the current Bangumi account</string>
     <string name="tv_profile_import_title">Import collections of “%1$s”</string>
     <string name="tv_profile_import_loading">Reading collections on Bangumi…</string>
@@ -803,13 +803,13 @@
     <string name="tv_profile_import_ok">OK</string>
     <string name="tv_profile_import_busy">Collections are being imported. Switch users after it finishes.</string>
     <string name="settings_account_local_title">Local user</string>
-    <string name="settings_account_local_description">Collections, watched episodes and ratings stay on this device. To sync with Bangumi, switch to a Bangumi user below.</string>
+    <string name="settings_account_local_description">Collections, watched episodes and ratings are kept on this device. To sync with Bangumi, switch to a Bangumi user below.</string>
     <string name="tv_onboarding_login_local">Do not sign in, keep collections on this TV</string>
     <string name="tv_onboarding_login_local_hint">Collections, watched episodes and ratings are kept on this TV. You can sign in to Bangumi later on the Account page in Settings.</string>
     <string name="tv_onboarding_login_optional">The app works fully without signing in. Choose “Skip” to start.</string>
     <string name="tv_onboarding_login_local_failed">Could not change to a local user: %1$s</string>
     <string name="settings_account_convert_local">Change to a local user</string>
-    <string name="settings_account_convert_local_description">Collect without signing in: collections, watched episodes and ratings stay on this device</string>
+    <string name="settings_account_convert_local_description">Collect without signing in: your records are kept on this device</string>
     <string name="settings_account_clear_records">Clear collection records</string>
     <string name="settings_account_clear_records_description">Removes this user’s collections, ratings and watched episodes. Playback positions are kept.</string>
     <string name="settings_account_choose_profile_on_launch">Choose user on startup</string>
@@ -934,8 +934,8 @@
     <string name="settings_storage_cache_location_space">%1$s free of %2$s</string>
     <string name="settings_storage_cache_location_disconnected">Drive not connected</string>
     <string name="settings_storage_cache_location_disconnected_description">New downloads go to internal storage until this drive is plugged back in</string>
-    <string name="settings_storage_cache_location_fat32">%1$s is formatted as FAT32, which can’t hold files over 4 GB. Reformat it as exFAT on a computer to use it</string>
-    <string name="settings_storage_cache_location_read_only">%1$s is read-only on this device (NTFS drives often are). Reformat it as exFAT on a computer to use it</string>
+    <string name="settings_storage_cache_location_fat32">%1$s is formatted as FAT32, which can’t hold files over 4 GB. Back it up, then reformat it as exFAT on a computer</string>
+    <string name="settings_storage_cache_location_read_only">%1$s is read-only on this device (NTFS drives often are). Back it up, then reformat it as exFAT on a computer</string>
     <string name="settings_storage_cache_move">Move existing downloads</string>
     <string name="settings_storage_cache_move_description">Move downloads saved elsewhere to the drive chosen in Download location. While moving they pause and can’t be played; the show that is playing moves once playback stops. Unfinished BT downloads are checked again after moving</string>
     <string name="settings_storage_cache_move_pending">%1$d elsewhere · %2$s</string>
@@ -958,8 +958,8 @@
     <string name="settings_storage_media_library_grant_adb_ok">OK</string>
     <string name="settings_storage_media_library_confirm_delete_when_done">“Delete cache after marking as watched” will be turned off: while the library is on, it deletes videos in the library.</string>
     <string name="settings_storage_media_library_delete_when_done_off">Turned off “Delete cache after marking as watched”: while the library is on, it deletes videos in the library</string>
-    <string name="settings_storage_delete_cache_when_done_library_title">Delete even with the library on?</string>
-    <string name="settings_storage_delete_cache_when_done_library_text">While the library is on, marking a show as watched deletes its videos in the library, including the files in the Izuko folder.</string>
+    <string name="settings_storage_delete_cache_when_done_library_title">Delete videos in the library too?</string>
+    <string name="settings_storage_delete_cache_when_done_library_text">While the library is on, marking a show as watched deletes its videos in the library, which are the files in the Izuko folder.</string>
     <string name="settings_storage_delete_cache_when_done_library_confirm">Turn on anyway</string>
     <string name="settings_storage_where">Where downloads go</string>
     <string name="settings_storage_where_description">Which drive downloads are saved on, and whether finished ones go into the library. Press OK to change it; existing downloads can move along</string>
@@ -1562,7 +1562,7 @@
     <string name="tv_settings_debug_crash">Crash the app (test)</string>
     <string name="settings_debug_erase_all">Erase all data</string>
     <string name="settings_debug_erase_all_description">Returns the app to a fresh install</string>
-    <string name="settings_debug_erase_all_confirm">Collections, watch progress, settings, sign-in and downloaded videos on this device will be deleted. This can’t be undone. Your Bangumi account isn’t affected.</string>
+    <string name="settings_debug_erase_all_confirm">The next time Izuko opens, it erases every user’s collections, watch progress, settings, sign-in and downloaded videos on this device. This can’t be undone. Your data on Bangumi isn’t affected.</string>
     <string name="tv_settings_debug_console">Debug console</string>
     <string name="tv_settings_debug_console_description">A development machine on the same Wi-Fi drives this device through this address (debug builds only). Tap to copy it.\n%1$s</string>
     <string name="tv_settings_debug_console_off">Not listening yet (no Wi-Fi address).</string>
@@ -1618,6 +1618,7 @@
     <string name="touch_settings_link_description">Tap to open it in the browser.</string>
     <string name="touch_settings_sorter_hint">Tap to select or deselect. Long-press a row, then use the arrows to reorder; items higher up are preferred. Choices made while watching a show override these.</string>
     <string name="touch_settings_up_next_tip_description">Near the end, the episode strip opens with the next episode selected; tap it to play now, Back closes it</string>
+    <string name="touch_settings_poster_confirm_description">What tapping a poster does on Explore, Collection, Search and the airing schedule. Long press is unaffected</string>
     <string name="touch_settings_perf_diag_dialog_hint">Tap this row to show a code, then scan it with your phone to open Settings → Maintenance → Performance diagnostics in the web console. Run a device check, or record a session: keep using the screen you want to test while it records, then read what caused the stutter and download the report on the web page.</string>
     <string name="touch_settings_danmaku_rule_hint">Regex: %1$s\n\nTap to turn this rule on or off.</string>
     <string name="touch_settings_update_downloaded">Downloaded. Tap to install</string>
@@ -1700,7 +1701,7 @@
     <string name="tv_feedback_new_scan">Scan with your phone</string>
     <string name="tv_feedback_new_scan_target">Opens Settings → Feedback in the console</string>
     <string name="tv_feedback_new_hint_write">Describe what happened and how to reproduce it. You can attach photos and performance reports.</string>
-    <string name="tv_feedback_new_hint_record">A new report needs a log: choose Recent log if the problem just happened, or Live recording to reproduce it on the TV.</string>
+    <string name="tv_feedback_new_hint_record">A new report needs a log: choose “Recent log” if the problem just happened, or “Record a log” to reproduce it on the TV.</string>
     <string name="tv_feedback_new_hint_after">Your ticket shows up here after you submit; new replies get a red dot.</string>
     <string name="tv_feedback_action_install">Install test build</string>
     <string name="tv_feedback_action_cancel">Cancel download</string>
@@ -1716,7 +1717,7 @@
     <string name="tv_feedback_apk_installing">Installing</string>
     <string name="tv_feedback_apk_failed">Not installed: %1$s</string>
     <string name="tv_feedback_supplement_title">Add details on phone</string>
-    <string name="tv_feedback_supplement_hint">Scan with your phone to add details, photos or another log recording to ticket #%1$d in the console.</string>
+    <string name="tv_feedback_supplement_hint">Scan with your phone to add details, photos or another log to report #%1$d in the console.</string>
     <string name="tv_notice_refresh">Refresh</string>
     <string name="tv_notice_refreshing">Refreshing</string>
     <string name="tv_notice_refresh_busy">Release notices · New version · Feedback replies</string>
@@ -2961,8 +2962,8 @@
     <string name="touch_tv_sync_login_failed">Couldn’t sign in. Check the network on both devices and try again</string>
     <string name="touch_tv_sync_login_more">You can use the same Bangumi account on both devices. Tap to choose</string>
     <!-- 登录页、首次引导与电视设置里的「用已登录的设备登录」 (见 PairedDeviceLogin) -->
-    <string name="login_paired_device_title">Use a signed-in device</string>
-    <string name="login_paired_device_tv">On a phone or tablet that’s signed in, open Izuko, tap the TV icon next to the avatar and scan this code. Then tick “Bangumi sign-in” under “Sync with other devices”.</string>
+    <string name="login_paired_device_title">Sign in with another device</string>
+    <string name="login_paired_device_tv">On a phone or tablet that’s signed in, open Izuko, tap the TV icon next to the avatar and scan this code. Then tick “Bangumi sign-in” under “Sync with other devices” and save.</string>
     <string name="login_paired_device_qr">Scan with Izuko</string>
     <string name="login_paired_device_step_open">Open Izuko on a phone or tablet that’s signed in, and tap the TV icon next to the avatar</string>
     <string name="login_paired_device_step_connect">Choose “Scan to add a TV” and scan the code on the left</string>

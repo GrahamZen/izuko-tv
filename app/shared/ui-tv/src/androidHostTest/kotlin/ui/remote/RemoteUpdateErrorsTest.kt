@@ -29,11 +29,11 @@ class RemoteUpdateErrorsTest {
     @Test
     fun `network errors read as short reasons`() {
         assertEquals("连接超时", updateErrorReason(SocketTimeoutException("Read timed out")))
-        assertEquals("解析不了域名", updateErrorReason(UnknownHostException("Unable to resolve host \"api.github.com\"")))
+        assertEquals("无法解析域名", updateErrorReason(UnknownHostException("Unable to resolve host \"api.github.com\"")))
         assertEquals("连不上", updateErrorReason(ConnectException("Failed to connect to /20.205.243.166:443")))
         assertEquals("安全连接失败", updateErrorReason(SSLHandshakeException("Chain validation failed")))
-        assertEquals("连接断了", updateErrorReason(SocketException("Connection reset")))
-        assertEquals("返回的内容不对", updateErrorReason(SerializationException("Expected start of the array '['")))
+        assertEquals("连接中断", updateErrorReason(SocketException("Connection reset")))
+        assertEquals("返回的内容有误", updateErrorReason(SerializationException("Expected start of the array '['")))
     }
 
     @Test
@@ -43,7 +43,7 @@ class RemoteUpdateErrorsTest {
 
     @Test
     fun `checksum and storage failures`() {
-        assertEquals("下载的文件校验不对", updateErrorReason(ChecksumMismatchException("mismatch (from https://ghfast.top/…)")))
+        assertEquals("下载的文件校验失败", updateErrorReason(ChecksumMismatchException("mismatch (from https://ghfast.top/…)")))
         assertEquals("电视存储空间不够", updateErrorReason(IOException("write failed: ENOSPC (No space left on device)")))
     }
 

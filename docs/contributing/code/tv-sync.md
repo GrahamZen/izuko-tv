@@ -141,7 +141,7 @@ JSON 里认不出的字段跳过、默认值不写 (`TvSyncJson`)。两边的 Iz
 
 两种都只在发起的这台上点一次, 对方屏幕上不问: 配对时已经在对方屏幕上看过配对码。所以**配对过的设备就能用对方的账号登录**, 不想让它再用时在 Bangumi 的令牌列表里撤掉它那一份。
 
-**登录的地方都有这个入口**, 「用已登录的设备登录」(`PairedDeviceLogin`): 登录页 (`PairedDeviceLoginButton`)、首次引导的登录那一步。
+**登录的地方都有这个入口**, 「通过其他设备登录」(`PairedDeviceLogin`): 登录页 (`PairedDeviceLoginButton`)、首次引导的登录那一步。
 
 - 手机、平板、iPhone、iPad (`TouchPairedLoginPanel`): 最上面一张卡写着能用哪台设备的账号, 「登录」当场登 (`TvRemoteSync.signIn`, 不改勾选);
   下面连接设备的几段同「电视」面板。登录了自己收起。

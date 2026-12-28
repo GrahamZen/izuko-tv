@@ -44,7 +44,7 @@ import me.him188.ani.app.ui.main.TouchPairedLoginPanel
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 「用已登录的设备登录」点开的那一层 (登录页与首次引导的登录那一步): 手机和平板上在这里连接另一台设备并登录 ([TouchPairedLoginPanel]),
+ * 「通过其他设备登录」点开的那一层 (登录页与首次引导的登录那一步): 手机和平板上在这里连接另一台设备并登录 ([TouchPairedLoginPanel]),
  * 电视上要在手机或平板上操作, 给出控制台的码与步骤 ([TvPairedLoginDialog]). 这台设备登录了 (不管是怎么登上的) 就自己收起.
  */
 @Composable

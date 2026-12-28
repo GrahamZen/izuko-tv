@@ -90,7 +90,7 @@ internal object TvNetworkDiagnostics {
      * 返回 `null` = 已开始, 否则是不能开始的原因.
      */
     fun start(trigger: String? = null): String? {
-        val context = appContext ?: return tr("电视上的 Izuko 还没打开界面")
+        val context = appContext ?: return tr("电视上的 Izuko 还没有打开界面")
         val running = Status.Running(System.currentTimeMillis(), auto = trigger != null, step = null)
         if (!_status.compareAndSet(Status.Idle, running)) return tr("正在网络体检")
         scope.launch {

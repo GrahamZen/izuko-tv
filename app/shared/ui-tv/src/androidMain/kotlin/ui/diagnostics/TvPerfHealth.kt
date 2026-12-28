@@ -70,19 +70,19 @@ internal object TvPerfHealth {
 
         if (freeMb != null) {
             when {
-                freeMb < 500 -> findings += PerfFinding(PerfFinding.Level.BAD, tr("存储只剩 {0} MB：剩得太少时整台电视都会卡，甚至应用无响应。清理一下缓存或卸载不用的应用。", freeMb))
+                freeMb < 500 -> findings += PerfFinding(PerfFinding.Level.BAD, tr("存储空间只剩 {0} MB：空间过少时整台电视都会卡顿，甚至应用无响应。请清理缓存或卸载不用的应用。", freeMb))
                 freeMb < 1500 -> findings += PerfFinding(PerfFinding.Level.WARN, tr("存储剩余 {0} MB，偏少；低于 500 MB 时整台电视会明显变卡。", freeMb))
             }
         }
         if (mem.lowMemory || availMb < maxOf(300L, totalMb / 10)) {
-            findings += PerfFinding(PerfFinding.Level.WARN, tr("系统可用内存只剩 {0} MB（共 {1} MB）：后台的应用会被回收，Izuko 切到后台后也容易被关掉。", availMb, totalMb))
+            findings += PerfFinding(PerfFinding.Level.WARN, tr("系统可用内存只剩 {0} MB（共 {1} MB）：后台的应用会被回收，Izuko 切换到后台后也容易被关闭。", availMb, totalMb))
         }
         when (compiled.level) {
             0 -> findings += PerfFinding(PerfFinding.Level.WARN, tr("应用还没有编译成机器码（刚安装或刚更新时是这样），这时会慢好几倍；电视空闲一段时间后系统会自动编译。"))
             1 -> findings += PerfFinding(PerfFinding.Level.INFO, tr("应用只编译了常用的部分（按使用记录），不常用的界面第一次打开会慢一些。"))
         }
         if (windowWidth >= 3000) {
-            findings += PerfFinding(PerfFinding.Level.WARN, tr("界面按 {0} 渲染：4K 界面的 GPU 负担是 1080p 的 4 倍。卡的话把电视的输出分辨率改为 1080p，或把视觉效果调成「流畅」。", windowSize))
+            findings += PerfFinding(PerfFinding.Level.WARN, tr("界面按 {0} 渲染：4K 界面的 GPU 负担是 1080p 的 4 倍。卡顿时，请把电视的输出分辨率改为 1080p，或把视觉效果调成「流畅」。", windowSize))
         }
         if (javaMaxMb > 0 && javaUsedMb * 100 / javaMaxMb >= 85) {
             findings += PerfFinding(PerfFinding.Level.WARN, tr("Java 堆接近上限（{0}/{1} MB），GC 会越来越频繁。", javaUsedMb, javaMaxMb))

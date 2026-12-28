@@ -750,7 +750,7 @@ class CloudDriveShareSearchMediaSource(
 
         val INFO = MediaSourceInfo(
             displayName = "网盘分享搜索",
-            description = "从整理好的网盘分享合集或站点的搜索接口里找别人分享的网盘链接, 播放时转存到自己的网盘",
+            description = "从网盘分享合集或网站搜索他人分享的资源，播放时转存到你的网盘",
         )
 
         private val logger = logger<CloudDriveShareSearchMediaSource>()

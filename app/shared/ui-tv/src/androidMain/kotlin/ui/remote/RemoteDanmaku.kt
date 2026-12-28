@@ -122,7 +122,7 @@ internal object RemoteDanmaku {
 
     private fun addServer(rawName: String, rawUrl: String): JsonObject {
         val url = normalizeDanmakuServerUrl(rawUrl)
-            ?: return result(false, tr("地址要以 http:// 或 https:// 开头；弹弹play 官方已经内置，不用添加"))
+            ?: return result(false, tr("地址需要以 http:// 或 https:// 开头；弹弹play 官方已经内置，不用添加"))
         val name = rawName.trim()
         val exists = runBlocking { registry.items() }.any { it.baseUrl == url }
         if (exists) return result(false, tr("这台服务器已经添加过了"))
@@ -171,11 +171,11 @@ internal object RemoteDanmaku {
                 }
             }
         }
-        if (done == null) tr("服务器太久没有回应") else null
+        if (done == null) tr("服务器响应超时") else null
     } catch (e: CancellationException) {
         throw e
     } catch (e: DanmakuServerException) {
-        e.serverMessage ?: tr("连不上服务器")
+        e.serverMessage ?: tr("无法连接服务器")
     }
 
     // ============================ 导入弹幕 ============================
@@ -231,10 +231,10 @@ internal object RemoteDanmaku {
             }
 
             DanmakuLinkImportResult.InvalidLink -> result(false, tr("这不是网页链接"))
-            DanmakuLinkImportResult.NoServer -> result(false, tr("没有能按链接取弹幕的服务器，先在「设置 → 播放与弹幕」里添加"))
-            DanmakuLinkImportResult.Empty -> result(false, tr("服务器没有取到这个链接的弹幕。有的服务器只支持番剧页面的链接，手机分享的短链接也不一定支持，可以换成完整链接试试"))
-            DanmakuLinkImportResult.Timeout -> result(false, tr("服务器太久没有回应，请重试"))
-            is DanmakuLinkImportResult.Failed -> result(false, tr("服务器没能取到弹幕：{0}", r.message ?: tr("未知错误")))
+            DanmakuLinkImportResult.NoServer -> result(false, tr("没有支持从链接导入弹幕的服务器，请先在「设置 → 播放与弹幕」中添加"))
+            DanmakuLinkImportResult.Empty -> result(false, tr("服务器没有获取到此链接的弹幕。部分服务器只支持番剧页面的链接，可能不支持手机分享的短链接，请尝试完整链接"))
+            DanmakuLinkImportResult.Timeout -> result(false, tr("服务器响应超时，请重试"))
+            is DanmakuLinkImportResult.Failed -> result(false, tr("服务器未能获取弹幕：{0}", r.message ?: tr("未知错误")))
         }
     }
 

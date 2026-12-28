@@ -46,7 +46,7 @@ import kotlin.math.floor
 import kotlin.time.Duration.Companion.seconds
 
 /*
- * 平板选源面板里的「添加网盘分享」与「从网盘挑」(电视上在 Web 控制台的播放器页做): 操作行多两颗,
+ * 平板选源面板里的「添加网盘分享」与「从网盘选择」(电视上在 Web 控制台的播放器页做): 操作行多两颗,
  * 没有能加分享 / 能搜或能列目录的网盘时不出现。弹窗见 TabletShareAddDialog、TabletDrivePickDialog。
  */
 

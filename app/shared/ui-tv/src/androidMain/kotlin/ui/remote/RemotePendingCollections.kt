@@ -143,7 +143,7 @@ internal object RemotePendingCollections {
         return result(true, tr("已删除之前的本地收藏"))
     }
 
-    private fun nothingPending(): JsonObject = result(false, tr("没有等着处理的本地收藏了"))
+    private fun nothingPending(): JsonObject = result(false, tr("没有待处理的本地收藏"))
 
     private fun result(ok: Boolean, message: String): JsonObject = buildJsonObject {
         put("ok", ok)
@@ -165,17 +165,17 @@ internal fun pendingCollectionsTexts() = listOf(
     RemoteText("预览已经过期，请重新打开", "The preview has expired. Please open it again.", "預覽已經過期，請重新打開", "預覽已經過期，請重新開啟"),
     RemoteText("开始合并", "Merging", "開始合併", "開始合併"),
     RemoteText("已删除之前的本地收藏", "Earlier local collections deleted", "已刪除之前的本地收藏", "已刪除先前的本機收藏"),
-    RemoteText("没有等着处理的本地收藏了", "No earlier local collections left to handle", "沒有等著處理的本地收藏了", "沒有等待處理的本機收藏了"),
+    RemoteText("没有待处理的本地收藏", "No earlier local collections left to handle", "沒有待處理的本地收藏", "沒有待處理的本地收藏"),
     RemoteText("合并之前的本地收藏", "Merge earlier local collections", "合併之前的本地收藏", "合併先前的本機收藏"),
     RemoteText(
-        "这个用户改成 Bangumi 用户之前在这台电视上的收藏，可以合并到刚登录的账号，也可以删除。",
+        "改为 Bangumi 用户之前，保存在这台电视上的收藏可以合并到刚登录的账号，也可以删除。",
         "Collections saved on this TV before this user switched to Bangumi can be merged into the account you just signed in to, or deleted.",
-        "這個用戶改成 Bangumi 用戶之前在這台電視上的收藏，可以合併到剛登錄的帳號，也可以刪除。",
-        "這位使用者改成 Bangumi 使用者之前在這台電視上的收藏，可以合併到剛登入的帳號，也可以刪除。",
+        "改為 Bangumi 用戶之前，儲存在這台電視上的收藏可以合併到剛登錄的帳號，也可以刪除。",
+        "改為 Bangumi 使用者之前，儲存在這台電視上的收藏可以合併到剛登入的帳號，也可以刪除。",
     ),
     RemoteText("合并 {0} 部", "Merge {0}", "合併 {0} 部", "合併 {0} 部"),
     RemoteText("以后再说", "Later", "以後再說", "之後再說"),
-    RemoteText("删除这 {0} 部本地收藏？删除后找不回来。", "Delete these {0} local collections? This can’t be undone.", "刪除這 {0} 部本地收藏？刪除後找不回來。", "刪除這 {0} 部本機收藏？刪除後無法復原。"),
+    RemoteText("删除这 {0} 部本地收藏？此操作无法撤销。", "Delete these {0} local collections? This can’t be undone.", "刪除這 {0} 部本地收藏？此操作無法撤銷。", "刪除這 {0} 部本地收藏？此操作無法復原。"),
     RemoteText(
         "之前的 {0} 部本地收藏还留着，登录 Bangumi 后可以合并到账号，也可以删除。",
         "{0} earlier local collections are kept. After signing in to Bangumi you can merge them into the account or delete them.",
@@ -185,5 +185,5 @@ internal fun pendingCollectionsTexts() = listOf(
     RemoteText("处理之前的本地收藏（{0} 部）", "Handle earlier local collections ({0})", "處理之前的本地收藏（{0} 部）", "處理先前的本機收藏（{0} 部）"),
     RemoteText("正在合并 {0}/{1}…", "Merging {0}/{1}…", "正在合併 {0}/{1}…", "正在合併 {0}/{1}…"),
     RemoteText("合并完成：新加 {0} 部收藏，标了 {1} 集看过。", "Merge complete: added {0} collections and marked {1} episodes as watched.", "合併完成：新加 {0} 部收藏，標了 {1} 集看過。", "合併完成：新增 {0} 部收藏，標了 {1} 集看過。"),
-    RemoteText("没合并上的 {0} 部还留着，下次再问。", "The {0} not merged are kept; you’ll be asked again next time.", "沒合併上的 {0} 部還留著，下次再問。", "沒合併成功的 {0} 部還保留著，下次再問。"),
+    RemoteText("未能合并的 {0} 部已保留，下次会再次询问。", "The {0} not merged are kept; you’ll be asked again next time.", "未能合併的 {0} 部已保留，下次會再次詢問。", "未能合併的 {0} 部已保留，下次會再次詢問。"),
 )

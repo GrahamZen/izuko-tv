@@ -317,7 +317,7 @@ class TvRemoteSync(
         }
     }
 
-    /** 只照 [offers] 登录, 不动勾选 (登录页的「用已登录的设备登录」); 界面收起了也接着办 */
+    /** 只照 [offers] 登录, 不动勾选 (登录页的「通过其他设备登录」); 界面收起了也接着办 */
     fun signIn(offers: List<TvLoginOffer>) {
         if (signingIn?.isActive == true) return
         signingIn = scope.launch { logins.signIn(offers) }

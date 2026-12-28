@@ -21,7 +21,7 @@ internal val DEVICE_MIGRATION_SCRIPT = """
   // 本页就是这台电视的控制台根地址 (http://IP:端口/token/), 去掉 #标签
   var own = location.origin + location.pathname;
   box.innerHTML = '<div class="card set-card"><div class="set-title">' + T('换电视') + '</div>' +
-    '<p class="hint">' + T('把另一台电视上 Izuko 的用户、收藏与播放记录、设置、数据源和登录一次搬到这台。两台电视要连在同一个网络里，并且都更新到最新版。') + '</p>' +
+    '<p class="hint">' + T('把另一台电视上 Izuko 的用户、收藏与播放记录、设置、数据源和登录信息一次迁移到这台。两台电视需要连接同一个网络，并且都更新到最新版。') + '</p>' +
     '<p class="hint">' + T('1. 在旧电视的控制台里打开这一页，点「复制本机地址」。') + '<br>' + T('2. 回到新电视的控制台，把地址粘贴到下面，点「读取」。') + '</p>' +
     '<div class="row"><button type="button" class="ghost" data-mg="copy">' + T('复制本机地址') + '</button></div>' +
     '<label class="f"><span>' + T('旧电视控制台的地址') + '</span><input type="text" inputmode="url" name="mg-url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://"></label>' +
@@ -60,12 +60,12 @@ internal val DEVICE_MIGRATION_SCRIPT = """
       r.notes.forEach(function (n) { h += '<p class="hint">' + esc(n) + '</p>'; });
       r.profiles.forEach(function (p) { h += '<p class="hint"><b>' + esc(p.name) + '</b><br>' + esc(p.detail) + '</p>'; });
       h += '<div class="row"><button type="button" class="ghost" data-mg="dismiss">' + T('取消') + '</button>' +
-        '<button type="button" class="primary" data-mg="start">' + T('开始搬') + '</button></div>';
+        '<button type="button" class="primary" data-mg="start">' + T('开始迁移') + '</button></div>';
       out.innerHTML = h;
     }).catch(function () { out.innerHTML = ''; fail(); });
   }
   function start(b) {
-    if (!confirm(T('开始搬？这台电视的设置会换成旧电视的，搬完这台电视会重启。'))) return;
+    if (!confirm(T('开始迁移？这台电视的设置会换成旧电视的设置，完成后 Izuko 会重启。'))) return;
     b.disabled = true;
     post('api/migrate/start', { url: url }).then(function (r) {
       if (!r.ok) { b.disabled = false; toast(r.message, 5000); return; }
@@ -80,7 +80,7 @@ internal val DEVICE_MIGRATION_SCRIPT = """
       return true;
     }
     if (s.state === 'done') {
-      out.innerHTML = '<p class="hint">' + esc(s.message) + '</p><p class="hint">' + T('电视重启后，刷新本页就能看到搬过来的用户。') + '</p>';
+      out.innerHTML = '<p class="hint">' + esc(s.message) + '</p><p class="hint">' + T('Izuko 重启后，刷新本页就能看到迁移过来的用户。') + '</p>';
       // 再看几秒: 电视叫不回前台、重启不了时, 提示会换成「请自己重开」
       return ++doneTicks < 8;
     }
@@ -93,7 +93,7 @@ internal val DEVICE_MIGRATION_SCRIPT = """
       if (render(s)) polling = setTimeout(poll, 1000);
     }).catch(function () {
       // 搬完重启时连不上是正常的
-      out.innerHTML = '<p class="hint">' + T('电视正在重启，过一会儿刷新本页。') + '</p>';
+      out.innerHTML = '<p class="hint">' + T('正在重启 Izuko，请稍后刷新本页。') + '</p>';
     });
   }
   box.addEventListener('click', function (e) {

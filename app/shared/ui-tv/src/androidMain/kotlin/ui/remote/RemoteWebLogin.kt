@@ -117,7 +117,7 @@ internal object RemoteWebLogin {
                 val next = runCatching { runBlocking { withTimeout(OP_TIMEOUT) { webLogin.newCaptcha() } } }.getOrNull()
                 buildJsonObject {
                     put("ok", false)
-                    put("message", outcome.message?.let { tr("Bangumi 没让登录：{0}", it) } ?: tr("没有登录上，请检查邮箱、密码和验证码"))
+                    put("message", outcome.message?.let { tr("Bangumi 拒绝了登录：{0}", it) } ?: tr("登录失败，请检查邮箱、密码和验证码"))
                     next?.let { put("captcha", dataUrl(it)) }
                 }
             }
@@ -140,7 +140,7 @@ internal object RemoteWebLogin {
             logger.info { "Remote control web login succeeded" }
             return result(true, tr("登录成功，电视已登录"))
         }
-        return result(false, tr("令牌生成好了，但电视没能用它登录：{0}", RemoteAccount.errorText(error)))
+        return result(false, tr("已生成令牌，但电视登录失败：{0}", RemoteAccount.errorText(error)))
     }
 
     private class TokenLoginOutcome(val error: LoadError?)
@@ -157,11 +157,11 @@ internal object RemoteWebLogin {
         is BangumiWebLogin.NotStartedException -> buildJsonObject {
             put("ok", false)
             put("expired", true)
-            put("message", tr("这次登录已经失效，请重新开始"))
+            put("message", tr("本次登录已失效，请重新开始"))
         }
         is TimeoutCancellationException, is IOException -> {
             logger.info { "Remote web login failed: ${e::class.simpleName}: ${e.message}" }
-            result(false, tr("电视连不上 Bangumi 的登录页，稍后再试"))
+            result(false, tr("电视无法连接 Bangumi 的登录页，请稍后重试"))
         }
         else -> throw e
     }
@@ -202,21 +202,21 @@ internal object RemoteWebLogin {
 internal fun webLoginTexts() = listOf(
     RemoteText("输入账号密码登录", "Sign in with email and password", "輸入帳號密碼登錄", "輸入帳號密碼登入"),
     RemoteText(
-        "电视替你登录 Bangumi：邮箱和密码只经过这台手机和电视，由电视直接发给 Bangumi，不会存下来。",
+        "由电视登录 Bangumi：邮箱和密码只经过这台手机和电视，由电视直接发送给 Bangumi，不会保存。",
         "The TV signs in to Bangumi for you. Your email and password only pass through this phone and the TV, go straight to Bangumi, and are not stored.",
-        "電視替你登錄 Bangumi：郵箱和密碼只經過這台手機和電視，由電視直接發給 Bangumi，不會存下來。",
-        "電視替你登入 Bangumi：郵箱和密碼只經過這台手機和電視，由電視直接傳給 Bangumi，不會存下來。",
+        "由電視登錄 Bangumi：郵箱和密碼只經過這台手機和電視，由電視直接發送給 Bangumi，不會儲存。",
+        "由電視登入 Bangumi：電子郵件和密碼只經過這台手機和電視，由電視直接傳送給 Bangumi，不會儲存。",
     ),
     RemoteText("看不清？点图换一张", "Can't read it? Tap the image for a new one", "看不清？點圖換一張", "看不清？點圖換一張"),
     RemoteText("正在连接 Bangumi…", "Connecting to Bangumi…", "正在連接 Bangumi…", "正在連線 Bangumi…"),
     RemoteText("请填写邮箱和密码", "Enter your email and password", "請填寫郵箱和密碼", "請填寫郵箱和密碼"),
     RemoteText("请填写验证码", "Enter the verification code", "請填寫驗證碼", "請填寫驗證碼"),
-    RemoteText("Bangumi 没让登录：{0}", "Bangumi refused the sign-in: {0}", "Bangumi 沒讓登錄：{0}", "Bangumi 沒讓登入：{0}"),
+    RemoteText("Bangumi 拒绝了登录：{0}", "Bangumi refused the sign-in: {0}", "Bangumi 拒絕了登錄：{0}", "Bangumi 拒絕了登入：{0}"),
     RemoteText(
-        "没有登录上，请检查邮箱、密码和验证码",
+        "登录失败，请检查邮箱、密码和验证码",
         "Couldn't sign in. Check your email, password and verification code.",
-        "沒有登錄上，請檢查郵箱、密碼和驗證碼",
-        "沒有登入成功，請檢查郵箱、密碼和驗證碼",
+        "登錄失敗，請檢查郵箱、密碼和驗證碼",
+        "登入失敗，請檢查電子郵件、密碼和驗證碼",
     ),
     RemoteText("已登录 Bangumi 网站，但未能完成应用授权：{0}", "Signed in to the Bangumi website, but Izuko couldn't be authorized: {0}", "已登錄 Bangumi 網站，但未能完成應用授權：{0}", "已登入 Bangumi 網站，但未能完成應用程式授權：{0}"),
     RemoteText(
@@ -232,10 +232,10 @@ internal fun webLoginTexts() = listOf(
         "令牌產生好了，但驗證逾時，請重新開始一次",
     ),
     RemoteText(
-        "令牌生成好了，但电视没能用它登录：{0}",
+        "已生成令牌，但电视登录失败：{0}",
         "The token was created, but the TV couldn't sign in with it: {0}",
-        "令牌生成好了，但電視沒能用它登錄：{0}",
-        "令牌產生好了，但電視沒能用它登入：{0}",
+        "已生成令牌，但電視登錄失敗：{0}",
+        "已產生令牌，但電視登入失敗：{0}",
     ),
     RemoteText(
         "电视替你登录 Bangumi，并生成一个一年有效的令牌；到期后再登录一次就行。",
@@ -244,16 +244,16 @@ internal fun webLoginTexts() = listOf(
         "電視替你登入 Bangumi，並產生一個一年有效的令牌；到期後再登入一次就行。",
     ),
     RemoteText(
-        "这里用不了手机扫码授权，请在「设置 → 账号」里输入账号密码登录",
+        "这里不支持手机扫码授权，请在「设置 → 账号」中输入账号密码登录",
         "Phone authorization isn't available here. Sign in with email and password under Settings → Account.",
-        "這裡用不了手機掃碼授權，請在「設置 → 帳號」裡輸入帳號密碼登錄",
-        "這裡用不了手機掃碼授權，請在「設定 → 帳號」裡輸入帳號密碼登入",
+        "這裡不支援手機掃碼授權，請在「設置 → 帳號」中輸入帳號密碼登錄",
+        "這裡不支援手機掃碼授權，請在「設定 → 帳號」中輸入帳號密碼登入",
     ),
     RemoteText(
-        "现在经加密直连连接 Bangumi，手机打不开授权页。请在「设置 → 账号」里输入账号密码登录",
+        "当前通过加密直连连接 Bangumi，手机可能无法打开授权页。请在「设置 → 账号」中输入账号密码登录",
         "Bangumi is reached through encrypted direct, so your phone can't open the authorization page. Sign in with email and password under Settings → Account.",
-        "現在經加密直連連接 Bangumi，手機打不開授權頁。請在「設置 → 帳號」裡輸入帳號密碼登錄",
-        "現在經加密直連連線 Bangumi，手機打不開授權頁。請在「設定 → 帳號」裡輸入帳號密碼登入",
+        "當前通過加密直連連接 Bangumi，手機可能無法打開授權頁。請在「設置 → 帳號」中輸入帳號密碼登錄",
+        "目前透過加密直連連線 Bangumi，手機可能無法開啟授權頁。請在「設定 → 帳號」中輸入帳號密碼登入",
     ),
     RemoteText(
         "现在没有不经第三方、能连到 Bangumi 的线路。请在设置的「Bangumi 连接方式」里打开「加密直连」",
@@ -261,6 +261,6 @@ internal fun webLoginTexts() = listOf(
         "現在沒有不經第三方、能連到 Bangumi 的線路。請在設置的「Bangumi 連接方式」裡打開「加密直連」",
         "現在沒有不經第三方、能連到 Bangumi 的線路。請在設定的「Bangumi 連線方式」裡開啟「加密直連」",
     ),
-    RemoteText("这次登录已经失效，请重新开始", "This sign-in has expired. Please start over.", "這次登錄已經失效，請重新開始", "這次登入已經失效，請重新開始"),
-    RemoteText("电视连不上 Bangumi 的登录页，稍后再试", "The TV can't reach the Bangumi sign-in page. Try again later.", "電視連不上 Bangumi 的登錄頁，稍後再試", "電視連不上 Bangumi 的登入頁，稍後再試"),
+    RemoteText("本次登录已失效，请重新开始", "This sign-in has expired. Please start over.", "本次登錄已失效，請重新開始", "本次登入已失效，請重新開始"),
+    RemoteText("电视无法连接 Bangumi 的登录页，请稍后重试", "The TV can't reach the Bangumi sign-in page. Try again later.", "電視無法連接 Bangumi 的登錄頁，請稍後重試", "電視無法連線 Bangumi 的登入頁，請稍後重試"),
 )

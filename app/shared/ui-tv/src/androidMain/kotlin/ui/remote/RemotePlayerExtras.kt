@@ -119,7 +119,7 @@ internal object RemotePlayerExtras {
                     val id = f["id"].orEmpty()
                     if (f["kind"] == "audio" && id in unplayableAudio(handle)) {
                         // 切过去播放器就报错, 自动换源会把整个资源换掉 (见 AudioTrackSupport)
-                        return@runCatching result(false, tr("这台电视放不了这条音轨的格式，请选别的音轨"))
+                        return@runCatching result(false, tr("这台电视不支持此音轨的格式，请选择其他音轨"))
                     }
                     val ok = when (f["kind"]) {
                         "sub" -> handle.selectSubtitle(id)
@@ -229,7 +229,7 @@ internal object RemotePlayerExtras {
                 return result(
                     false,
                     when (it) {
-                        is DanmakuNotMatchedException -> tr("这一集还没匹配到弹幕库，等电视上的弹幕加载出来再发")
+                        is DanmakuNotMatchedException -> tr("这一集还没有匹配到弹幕库，请等电视上的弹幕加载后再发送")
                         is RepositoryAuthorizationException -> tr("弹弹play 拒绝了这次发送，稍后再试")
                         // 应用的发弹幕额度 (所有用户共用) 用完了, 要等弹弹play 重置
                         is RepositoryRateLimitedException -> tr("弹弹play 发弹幕的额度暂时用完了，过一阵再试")
@@ -436,8 +436,8 @@ internal object RemotePlayerExtras {
                                     "name",
                                     when {
                                         format == null -> name
-                                        format.isEmpty() -> tr("{0}（这台电视放不了）", name)
-                                        else -> tr("{0}（{1}，这台电视放不了）", name, format)
+                                        format.isEmpty() -> tr("{0}（这台电视不支持）", name)
+                                        else -> tr("{0}（{1}，这台电视不支持）", name, format)
                                     },
                                 )
                                 if (format != null) put("off", true)

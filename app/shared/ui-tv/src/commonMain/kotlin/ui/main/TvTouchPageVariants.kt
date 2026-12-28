@@ -237,7 +237,7 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         },
         // 登录页不挂手机控制台码 (没有 Web 控制台), 登录页自己给输入框
         LocalTvLoginSidePanel provides null,
-        // 登录页的「用已登录的设备登录」
+        // 登录页的「通过其他设备登录」
         LocalPairedDeviceLogin provides { onDismiss -> PairedDeviceLogin(onDismiss) },
         // 人物页 / 角色页 (上游的页面) 那几排卡片长按出系统预览, 同详情页 (见 TouchPeopleCardPreviewHost)
         LocalPeopleCardPreviewHost provides TouchPeopleCardPreviewHost,

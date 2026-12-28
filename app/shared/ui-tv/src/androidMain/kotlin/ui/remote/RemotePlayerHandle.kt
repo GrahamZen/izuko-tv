@@ -249,7 +249,7 @@ internal class RemotePlayerHandle(
     fun select(mediaId: String): String? {
         val page = page ?: return tr("电视当前不在播放页")
         val entry = findCandidate(mediaId) ?: return tr("列表中未找到此数据源，请刷新后重试")
-        if (entry.exclusionReason?.blocksSelection == true) return tr("这个资源现在不能播放（缓存还没下完）")
+        if (entry.exclusionReason?.blocksSelection == true) return tr("此资源还没下载完，暂时无法播放")
         uiScope.launch { page.mediaSelectorState.select(entry.original) }
         return null
     }

@@ -1196,9 +1196,9 @@ actual object TvRemoteControl {
             return result(true, tr("电视已回到刚才的搜索页"))
         }
         val submission = lastSearchResults?.query?.let { RemoteSearchFormValues.from(it).toSubmission() }
-            ?: return result(false, tr("没有可以恢复的搜索，重新搜一次吧"))
+            ?: return result(false, tr("没有可以恢复的搜索，请重新搜索"))
         logger.info { "Remote resume search: no search page in the back stack, searching again" }
-        return deliver(submission, okMessage = tr("刚才的搜索页已经关了，电视重新搜索"))
+        return deliver(submission, okMessage = tr("之前的搜索页已关闭，电视会重新搜索"))
     }
 
     /** 把一次搜索交给电视: 搜索页在场就直接换查询, 不在就把搜索页叠上去. @param okMessage 成功时的提示, 默认「已发送到电视」 */
@@ -1668,8 +1668,8 @@ actual object TvRemoteControl {
         return when (outcome) {
             CloseOutcome.Closed -> result(true, tr("已关闭电视上的播放"))
             CloseOutcome.NothingPlaying -> result(false, tr("电视上没有正在播放的内容"))
-            CloseOutcome.NotThisOne -> result(false, tr("电视上播的已经不是这一集，没有关闭"))
-            CloseOutcome.Failed -> result(false, tr("电视上的播放页没能退出，没有关闭"))
+            CloseOutcome.NotThisOne -> result(false, tr("电视已切换到其他剧集，未关闭"))
+            CloseOutcome.Failed -> result(false, tr("未能退出电视上的播放页，没有关闭"))
         }
     }
 
@@ -1708,7 +1708,7 @@ actual object TvRemoteControl {
                     }
 
                     PlaybackPreparingStage.WaitingForNetwork -> tr("网络已断开，恢复后自动继续")
-                    PlaybackPreparingStage.StartingBtService -> tr("正在启动 BT 服务，第一次要十几秒…")
+                    PlaybackPreparingStage.StartingBtService -> tr("正在启动 BT 服务，首次启动需要十几秒…")
                     PlaybackPreparingStage.ResolvingSource -> tr("正在解析资源链接")
                     PlaybackPreparingStage.PreparingVideo -> tr("资源解析成功，正在准备视频")
                     PlaybackPreparingStage.FetchingTorrentInfo -> tr("正在获取种子信息")
@@ -1716,7 +1716,7 @@ actual object TvRemoteControl {
                 },
             )
             PlaybackSessionStatus.Buffering -> Triple("busy", tr("缓冲中"), tr("马上就好"))
-            PlaybackSessionStatus.NeedsSelection -> Triple("attention", tr("等你选数据源"), tr("在下面挑一个就会开始加载"))
+            PlaybackSessionStatus.NeedsSelection -> Triple("attention", tr("等你选数据源"), tr("在下面选择一个后开始加载"))
             PlaybackSessionStatus.NoMedia -> Triple("error", tr("没有可播放的资源"), tr("可以试试修改查询条件"))
             PlaybackSessionStatus.PlayerError -> Triple("error", tr("播放出错"), tr("可以在下面换一个数据源"))
             is PlaybackSessionStatus.LoadFailed -> Triple("error", tr("加载失败"), tr("可以在下面换一个数据源"))

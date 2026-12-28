@@ -158,7 +158,7 @@ internal object RemoteProfiles {
         // 切换会重启应用, 在跑的导入跟着断掉
         if (ProfileImportSession.isRunning) return result(false, tr("正在导入收藏，导完再切换用户"))
         if (!TvRemoteControl.bringToFrontForRestart()) {
-            return result(false, tr("电视上没有显示 Izuko，切换不了。先在电视上打开 Izuko 再试"))
+            return result(false, tr("电视上没有显示 Izuko，无法切换。请先在电视上打开 Izuko"))
         }
         logger.info { "Remote control switching user profile ${manager.currentId} -> ${target.id}" }
         scope.launch {
@@ -320,7 +320,7 @@ internal object RemoteProfiles {
 
     private fun unsupported(): JsonObject = result(false, tr("这台设备不支持多用户"))
 
-    private fun notFound(): JsonObject = result(false, tr("没有这个用户了，刷新页面再看看"))
+    private fun notFound(): JsonObject = result(false, tr("这个用户已不存在，请刷新页面"))
 
     private fun result(ok: Boolean, message: String): JsonObject = buildJsonObject {
         put("ok", ok)

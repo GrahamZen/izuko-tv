@@ -38,7 +38,7 @@ import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** 「用已登录的设备登录」最上面那张卡 ([TouchPairedLoginCard]) */
+/** 「通过其他设备登录」最上面那张卡 ([TouchPairedLoginCard]) */
 class TouchPairedLoginCardUiTest {
     private var option by mutableStateOf<TvSyncLoginOption?>(null)
     private var status by mutableStateOf<TvSyncStatus>(TvSyncStatus.Idle)

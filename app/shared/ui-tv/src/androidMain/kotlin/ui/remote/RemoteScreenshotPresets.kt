@@ -68,7 +68,7 @@ internal object RemoteScreenshotPresets {
         val preset = runCatching { sanitize(Json.parseToJsonElement(raw).jsonObject) }.getOrNull()
             ?: return result(false, tr("预设的格式不对"), read())
         val list = read().filterNot { it["id"] == preset["id"] }
-        if (list.size >= MAX_PRESETS) return result(false, tr("预设最多存 {0} 个，先删掉几个", MAX_PRESETS), list)
+        if (list.size >= MAX_PRESETS) return result(false, tr("最多保存 {0} 个预设，请先删除几个", MAX_PRESETS), list)
         val updated = list + preset
         write(updated)
         result(true, null, updated)

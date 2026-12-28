@@ -86,9 +86,9 @@ class PerfPlaybackAnalysisTest {
         for (i in 3..9) playSecond(i, rendered = 24)
 
         val on = PerfAnalysis.analyze(recording(videoEnhancementOn = true)).findings
-        assertTrue(on.any { it.level == PerfFinding.Level.WARN && it.text.startsWith("画质增强开着") }, on.joinToString("\n") { it.text })
+        assertTrue(on.any { it.level == PerfFinding.Level.WARN && it.text.startsWith("画质增强已开启") }, on.joinToString("\n") { it.text })
         val off = PerfAnalysis.analyze(recording()).findings
-        assertTrue(off.none { it.text.startsWith("画质增强开着") })
+        assertTrue(off.none { it.text.startsWith("画质增强已开启") })
     }
 
     @Test
@@ -131,8 +131,8 @@ class PerfPlaybackAnalysisTest {
         val stutter = assertNotNull(result.json)["stutterSeconds"]!!.jsonArray.map { it.jsonPrimitive.int }
         assertEquals(listOf(4, 5), stutter)
         assertTrue(result.findings.any { it.text.startsWith("视频画面卡了 2 秒") }, texts)
-        assertTrue(result.findings.any { it.text.startsWith("卡的那 2 秒里：2 秒数据源还在查询，2 秒本应用 CPU 接近吃满") }, texts)
-        assertTrue(result.findings.any { it.text.startsWith("多半是开播时还在搜索的数据源和选源器抢了 CPU") }, texts)
+        assertTrue(result.findings.any { it.text.startsWith("卡顿的 2 秒中：2 秒数据源仍在查询，2 秒本应用 CPU 接近满载") }, texts)
+        assertTrue(result.findings.any { it.text.startsWith("很可能是开播时仍在搜索的数据源和选源占用了 CPU") }, texts)
         assertTrue(result.findings.any { it.text.startsWith("首帧后搜索又持续了 3.8 秒") }, texts)
     }
 
@@ -182,7 +182,7 @@ class PerfPlaybackAnalysisTest {
 
         val result = PerfAnalysis.analyze(recording())
         val texts = result.findings.joinToString("\n") { it.text }
-        assertTrue(result.findings.any { it.text.startsWith("界面几乎没有重画") }, texts)
+        assertTrue(result.findings.any { it.text.startsWith("界面几乎没有重绘") }, texts)
         assertTrue(result.findings.any { it.text.startsWith("视频画面流畅") }, texts)
         assertNotNull(result.json["playback"])
     }
@@ -281,9 +281,9 @@ class PerfPlaybackAnalysisTest {
         val result = PerfAnalysis.analyze(recording())
         val texts = result.findings.joinToString("\n") { it.text }
         assertTrue(result.findings.first().text.startsWith("画面异常卡顿，自动录下了这份报告：5 秒只出了 92 帧"), texts)
-        assertTrue(result.findings.any { it.text.startsWith("卡的那几秒里：2 秒整机内存紧（可用内存最低 300 MB") }, texts)
-        assertTrue(result.findings.any { it.text.startsWith("多半是整机内存太紧") }, texts)
-        assertTrue(result.findings.any { it.text.startsWith("播放时有 7 秒整机内存紧") }, texts)
+        assertTrue(result.findings.any { it.text.startsWith("卡顿的几秒中：2 秒整机内存不足（可用内存最低 300 MB") }, texts)
+        assertTrue(result.findings.any { it.text.startsWith("很可能是整机内存不足") }, texts)
+        assertTrue(result.findings.any { it.text.startsWith("播放时有 7 秒整机内存不足") }, texts)
     }
 
     @Test

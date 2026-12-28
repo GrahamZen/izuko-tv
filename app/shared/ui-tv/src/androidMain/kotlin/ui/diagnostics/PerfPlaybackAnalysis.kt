@@ -195,7 +195,7 @@ internal object PerfPlaybackAnalysis {
         bufferingFinding(events, base)?.let { findings += it }
         val underruns = events.count { it.category == PLAYBACK && it.name == "音频断流" && it.tNs >= base }
         if (underruns > 0) {
-            findings += PerfFinding(PerfFinding.Level.WARN, tr("声音断流 {0} 次：音频没及时送进去，多半是 CPU 太忙或解码跟不上。", underruns))
+            findings += PerfFinding(PerfFinding.Level.WARN, tr("声音中断 {0} 次：音频没有及时送达，通常是 CPU 太忙或解码速度不够。", underruns))
         }
         searchWindowFinding(rec, base, seconds, milestones)?.let { findings += it }
         memoryFinding(seconds, events, base)?.let { findings += it }
@@ -493,7 +493,7 @@ internal object PerfPlaybackAnalysis {
         val findings = ArrayList<PerfFinding>()
         val playing = seconds.filter { it.counted && it.rendered > 0 }
         if (playing.isEmpty()) {
-            findings += PerfFinding(PerfFinding.Level.INFO, tr("录制期间视频没有出画面，没有画面流畅度的数据。要查播放卡顿，开始录制后在电视上播一集。"))
+            findings += PerfFinding(PerfFinding.Level.INFO, tr("录制期间没有视频画面，无法分析播放流畅度。要检查播放卡顿，请在开始录制后在电视上播放一集。"))
             return findings
         }
         val rendered = seconds.sumOf { it.rendered }
@@ -535,7 +535,7 @@ internal object PerfPlaybackAnalysis {
         findings += PerfFinding(
             level,
             tr(
-                "卡的那 {0} 秒里：{1} 秒数据源还在查询，{2} 秒本应用 CPU 接近吃满，{3} 秒在做 GC，{4} 秒缓冲余量不到 1 秒，{5} 秒选源器筛选超过 100 毫秒；平均每秒最占 CPU 的是 {6}（核）。",
+                "卡顿的 {0} 秒中：{1} 秒数据源仍在查询，{2} 秒本应用 CPU 接近满载，{3} 秒在做 GC，{4} 秒缓冲余量不到 1 秒，{5} 秒选源器筛选超过 100 毫秒；平均每秒最占 CPU 的是 {6}（核）。",
                 n, searching, cpuBusy, gc, bufferLow, selector, topThreads.ifEmpty { "—" },
             ),
         )
@@ -543,7 +543,7 @@ internal object PerfPlaybackAnalysis {
             findings += PerfFinding(
                 level,
                 tr(
-                    "卡的那几秒里：{0} 秒整机内存紧（可用内存最低 {1} MB，本应用一秒最多缺页 {2} 次），{3} 秒主线程卡住超过 200 毫秒。",
+                    "卡顿的几秒中：{0} 秒整机内存不足（可用内存最低 {1} MB，本应用一秒最多缺页 {2} 次），{3} 秒主线程卡住超过 200 毫秒。",
                     memTight, stutter.mapNotNull { it.memAvailMb }.minOrNull() ?: "—",
                     stutter.mapNotNull { it.majorFaults }.maxOrNull() ?: "—", mainStall,
                 ),
@@ -555,21 +555,21 @@ internal object PerfPlaybackAnalysis {
         val background = events.filter { it.category == BACKGROUND && it.tNs in fromNs..toNs }
         if (background.isNotEmpty()) {
             val text = background.groupBy { it.name }.entries.joinToString(tr("、")) { (name, list) -> if (list.size > 1) "$name ×${list.size}" else name }
-            findings += PerfFinding(PerfFinding.Level.INFO, tr("卡的前后还在做：{0}。", text))
+            findings += PerfFinding(PerfFinding.Level.INFO, tr("卡顿前后还在进行：{0}。", text))
         }
         val half = n / 2.0
         findings += PerfFinding(
             level,
             when {
                 searching >= half && (cpuBusy >= half || selector >= n * 0.3) ->
-                    tr("多半是开播时还在搜索的数据源和选源器抢了 CPU：画面卡的时候搜索还没结束，CPU 也接近吃满。")
+                    tr("很可能是开播时仍在搜索的数据源和选源占用了 CPU：画面卡顿时搜索还没结束，CPU 也接近满载。")
 
-                bufferLow >= half -> tr("多半是数据没喂上：卡的时候缓冲快见底了，看网络和片源码率。")
-                memTight >= half -> tr("多半是整机内存太紧：系统忙着在交换区换进换出、杀后台，应用的线程跟着被拖慢。")
-                mainStall >= half -> tr("卡的时候主线程卡住了：看报告里主线程卡住时停在哪。")
-                gc >= half -> tr("卡的时候常在 GC：内存分配太多，GC 抢了 CPU。")
-                cpuBusy >= half -> tr("卡的时候本应用 CPU 接近吃满，但不全是搜索：看最占 CPU 的线程组。")
-                software -> tr("卡的时候 CPU、GC、缓冲都不紧张，用的又是软解：多半是软解本身跟不上这个片源。")
+                bufferLow >= half -> tr("很可能是数据供应不足：卡顿时缓冲即将耗尽，请检查网络和片源码率。")
+                memTight >= half -> tr("很可能是整机内存不足：系统忙于内存交换和关闭后台应用，拖慢了本应用的线程。")
+                mainStall >= half -> tr("卡顿时主线程被阻塞：请看报告中主线程停在哪里。")
+                gc >= half -> tr("卡顿时常在进行 GC：内存分配过多，GC 占用了 CPU。")
+                cpuBusy >= half -> tr("卡顿时本应用的 CPU 接近满载，但不全是搜索造成的：请看最占 CPU 的线程组。")
+                software -> tr("卡顿时 CPU、GC、缓冲都不紧张，且使用软件解码：很可能是软件解码的速度跟不上这个片源。")
                 else -> tr("卡的时候 CPU、GC、缓冲都不紧张：可能是解码器或系统合成跟不上，看解码器和片源格式。")
             },
         )
@@ -588,7 +588,7 @@ internal object PerfPlaybackAnalysis {
         return PerfFinding(
             PerfFinding.Level.WARN,
             tr(
-                "片源 {0} fps、屏幕 {1} Hz，不是整数倍：有的帧显示 {2} 次、有的显示 {3} 次，平移镜头会一顿一顿（一帧没丢也会这样）。把设置里的「播放时屏幕刷新率」选成 {4} Hz 就没有了。",
+                "片源 {0} fps、屏幕 {1} Hz，不是整数倍：有的帧显示 {2} 次、有的显示 {3} 次，平移镜头会有顿挫感（没有丢帧也会这样）。把设置中的「播放时屏幕刷新率」选为 {4} Hz 即可避免。",
                 fmt1(fps), fmt1(displayHz), low, low + 1, fps.roundToInt(),
             ),
         )
@@ -605,7 +605,7 @@ internal object PerfPlaybackAnalysis {
         }
         return PerfFinding(
             PerfFinding.Level.WARN,
-            tr("播放中缓冲 {0} 次，共 {1} 秒：数据没喂上，看网络和片源码率（app.log 里搜 [Rebuffer] 有每次的详情）。", stalls.size, fmt1(totalNs / 1e9)),
+            tr("播放中缓冲 {0} 次，共 {1} 秒：数据供应不足，请检查网络和片源码率（在 app.log 中搜索 [Rebuffer] 可查看每次的详情）。", stalls.size, fmt1(totalNs / 1e9)),
         )
     }
 
@@ -639,7 +639,7 @@ internal object PerfPlaybackAnalysis {
         return PerfFinding(
             PerfFinding.Level.WARN,
             tr(
-                "播放时有 {0} 秒整机内存紧：可用内存最低 {1} MB，本应用一秒最多缺页 {2} 次（被换出的内存页又要读回来）。内存紧时系统忙着换进换出、杀后台，播放和界面都会被拖慢。",
+                "播放时有 {0} 秒整机内存不足：可用内存最低 {1} MB，本应用一秒最多缺页 {2} 次（被换出的内存页又要读回来）。内存不足时系统忙于内存交换和关闭后台应用，播放和界面都会变慢。",
                 tight.size, tight.mapNotNull { it.memAvailMb }.minOrNull() ?: "—", tight.mapNotNull { it.majorFaults }.maxOrNull() ?: "—",
             ) + (atTrigger?.let { " " + tr("触发时整机内存：{0}。", it) } ?: ""),
         )

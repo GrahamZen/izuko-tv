@@ -66,7 +66,7 @@ import kotlin.time.Duration.Companion.seconds
  * 添加的表单在数据源标签本地页「+」打开的添加面板里. 本地文件夹 ([LocalFolderDrive]) 也是在那里加的: 不用登录, 卡片上是权限状态、媒体文件夹 (浏览各块盘选)、改名字、删除.
  * 云盘的卡片在网盘页, WebDAV 服务器与本地文件夹的在本地页.
  *
- * 也给另外两处 (播放器页的「添加网盘分享」「从网盘挑」) 提供已配置的网盘.
+ * 也给另外两处 (播放器页的「添加网盘分享」「从网盘选择」) 提供已配置的网盘.
  */
 internal object RemoteCloudDrive {
     private val logger = logger<RemoteCloudDrive>()
@@ -110,7 +110,7 @@ internal object RemoteCloudDrive {
                 request.path == "api/drive/local/grant" -> openLocalFolderGrant()
                 request.path in DRIVE_ACTIONS -> {
                     val service = driveOf(request.field("drive"))
-                        ?: return@runCatching status(tr("没有这个网盘，请刷新"), ok = false)
+                        ?: return@runCatching status(tr("找不到这个网盘，请刷新"), ok = false)
                     when (request.path) {
                         "api/drive/qr/start" -> startQr(service, scope)
                         "api/drive/qr/cancel" -> cancelQr(service.driveId)
@@ -459,7 +459,7 @@ internal object RemoteCloudDrive {
 
     /** 删掉用户自己加的 WebDAV 服务器 (连同账号密码) 或本地文件夹 (盘上的文件不动); 订阅来的网盘会随订阅更新回来, 不在这里删. */
     private fun removeWebDav(service: CloudDriveService): JsonObject {
-        if (!service.protocol.isUserAdded) return status(tr("订阅来的网盘不能在这里删除"), ok = false)
+        if (!service.protocol.isUserAdded) return status(tr("来自订阅的网盘不能在这里删除"), ok = false)
         val name = nameOf(service)
         runBlocking {
             service.logout()

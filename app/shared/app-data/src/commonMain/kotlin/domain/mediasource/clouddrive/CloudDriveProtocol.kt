@@ -74,7 +74,7 @@ data class CloudDriveProtocol(
     /** 用户在控制台自己加的 (WebDAV 服务器、本地文件夹): 能在那里改媒体文件夹、删掉; 其余的来自订阅或导入. */
     val isUserAdded: Boolean get() = isWebDav || isLocalFolder
 
-    /** 能列目录 (控制台「从网盘挑」、媒体文件夹的索引都靠它). */
+    /** 能列目录 (控制台「从网盘选择」、媒体文件夹的索引都靠它). */
     val supportsListing: Boolean get() = isUserAdded || api.listFolder != null
 
     /**
