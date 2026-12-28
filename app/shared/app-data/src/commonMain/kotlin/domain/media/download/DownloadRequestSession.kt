@@ -273,7 +273,7 @@ class DownloadRequestSession internal constructor(
      */
     private suspend fun processEpisode(episodeId: Int, pending: List<Int>): Set<Int> {
         mutableState.value = DownloadRequestState.Preparing(episodeId, pending)
-        val collection = subjects.subjectCollectionFlow(subjectId).first()
+        val collection = subjects.subjectCollectionWithEpisodes(subjectId)
         val subject = collection.subjectInfo
         val splitSeason = collection.relations.splitSeason
         val episodes = collection.episodes.map { it.episodeInfo }

@@ -121,7 +121,7 @@ class EpisodeStillMenuTest {
         density = 1f,
         labels = { LABELS },
         scope = CoroutineScope(Dispatchers.Unconfined),
-        subject = { null },
+        subject = { emptyFlow() },
         collectionType = { emptyFlow() },
         canRemove = { false },
         setCollectionType = { _, _ -> },

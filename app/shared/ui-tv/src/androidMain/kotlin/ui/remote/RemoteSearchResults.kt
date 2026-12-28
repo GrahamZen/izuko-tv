@@ -11,7 +11,6 @@ package me.him188.ani.app.ui.remote
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -143,14 +142,14 @@ internal object RemoteSearchResults {
     }
 
     /**
-     * 点了一条结果的 ▶: 电视直接进播放页. 条目没缓存时 [SubjectCollectionRepository.subjectCollectionFlow] 会先拉一次
+     * 点了一条结果的 ▶: 电视直接进播放页. 条目没缓存时 [SubjectCollectionRepository.subjectCollectionWithEpisodes] 会先拉一次
      * (含分集), 所以要等一会儿; 没有分集信息的 (比如还没公布) 退而打开详情页.
      */
     fun play(request: LanHttpRequest, navigator: AniNavigator?, scope: CoroutineScope): JsonObject {
         val subjectId = request.formFields()["id"]?.toIntOrNull() ?: return result(false, tr("无效的条目"))
         val nav = navigator ?: return result(false, tr("电视还没准备好"))
         val info = runCatching {
-            runBlocking { withTimeoutOrNull(PLAY_TIMEOUT) { collectionRepository.subjectCollectionFlow(subjectId).first() } }
+            runBlocking { withTimeoutOrNull(PLAY_TIMEOUT) { collectionRepository.subjectCollectionWithEpisodes(subjectId) } }
         }.getOrElse {
             logger.warn(it) { "Failed to load subject $subjectId for remote play" }
             return result(false, tr("获取剧集信息失败：{0}", it.message ?: it::class.simpleName))

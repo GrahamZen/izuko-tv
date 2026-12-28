@@ -10,13 +10,13 @@
 package me.him188.ani.app.domain.usecase
 
 import kotlinx.coroutines.flow.first
-import me.him188.ani.app.data.repository.episode.EpisodeCollectionRepository
 import me.him188.ani.app.data.repository.episode.EpisodeSubjectRepository
 import me.him188.ani.app.data.repository.media.SelectorMediaSourceEpisodeCacheRepository
 import me.him188.ani.app.data.repository.subject.GetEpisodeTypeFiltersUseCase
 import me.him188.ani.app.data.repository.subject.GetEpisodeTypeFiltersUseCaseImpl
 import me.him188.ani.app.data.repository.subject.SetSubjectCollectionTypeOrDeleteUseCase
 import me.him188.ani.app.data.repository.subject.SetSubjectCollectionTypeOrDeleteUseCaseImpl
+import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.subject.SubjectRelationsRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.comment.PostCommentUseCase
@@ -97,10 +97,10 @@ import org.koin.mp.KoinPlatform
 
 fun KoinApplication.useCaseModules() = module {
     single {
-        val episodes = get<EpisodeCollectionRepository>()
+        val collections = get<SubjectCollectionRepository>()
         val subjects = get<EpisodeSubjectRepository>()
         ResolveEpisodeLinkUseCase(
-            getEpisodes = { id -> episodes.subjectEpisodeCollectionInfosFlow(id).first().map { it.episodeInfo } },
+            getEpisodes = { id -> collections.subjectCollectionWithEpisodes(id).episodes.map { it.episodeInfo } },
             getSubjectId = subjects::getSubjectId,
         )
     }

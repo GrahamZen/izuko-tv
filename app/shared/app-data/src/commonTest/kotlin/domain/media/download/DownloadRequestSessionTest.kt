@@ -227,7 +227,7 @@ class DownloadRequestSessionTest {
         session.start()
         testScope.runCurrent()
 
-        assertSame(failure, assertIs<DownloadRequestState.Finished>(session.state.value).error)
+        assertEquals(failure.message, assertIs<IllegalStateException>(assertIs<DownloadRequestState.Finished>(session.state.value).error).message)
         assertEquals(1, subjectLoads)
         assertTrue(queried.isEmpty())
         assertTrue(created.isEmpty())

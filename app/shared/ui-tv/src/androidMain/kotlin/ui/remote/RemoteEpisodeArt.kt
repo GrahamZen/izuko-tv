@@ -84,7 +84,7 @@ internal object RemoteEpisodeArt {
         // 同 TV 各页取剧照的语言: 剧照缓存按抓取语言记
         val language = (settings.uiSettings.flow.first().appLanguage ?: Locale.current).toTmdbLanguage()
         val still = tmdb.peekCachedEpisodeStills(subjectId, language)?.let { stills ->
-            val info = collections.subjectCollectionFlow(subjectId).first()
+            val info = collections.subjectCollectionWithEpisodes(subjectId)
             stills.matchToEpisodes(info.episodes, info.subjectInfo.airDate.toLocalDateOrNull()?.toString())?.get(episodeId)?.stillUrl
         }
         val backdrop = tmdb.peekCachedBackdropUrl(subjectId)

@@ -17,7 +17,6 @@ import androidx.paging.cachedIn
 import androidx.paging.map
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -33,11 +32,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -45,6 +44,7 @@ import kotlinx.coroutines.flow.transformLatest
 import me.him188.ani.app.data.models.subject.tvPrefersTmdbText
 import me.him188.ani.app.data.network.TmdbSubjectText
 import me.him188.ani.app.data.network.subjectText
+import me.him188.ani.app.data.repository.subject.episodesPending
 import me.him188.ani.app.data.repository.subject.withoutHiddenNsfw
 import me.him188.ani.app.data.models.subject.RelatedCharacterInfo
 import me.him188.ani.app.data.models.subject.SelfRatingInfo
@@ -84,7 +84,6 @@ import me.him188.ani.app.ui.subject.episode.list.EpisodeListUiState
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.toLocalDateOrNull
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
-import me.him188.ani.datasources.api.topic.isDoneOrDropped
 import me.him188.ani.utils.platform.annotations.TestOnly
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -172,15 +171,17 @@ class DefaultSubjectDetailsStateFactory : SubjectDetailsStateFactory, KoinCompon
         subjectCollectionFlow: SharedFlow<SubjectCollectionInfo>,
     ): SubjectDetailsState {
         val subjectId = subjectInfo.subjectId
+        // 条目先到、分集还在取的时候第二项为 true: 有了分集才算得准的 (连载状态、照 TMDB 认是哪一季) 先不给
+        val collectionAndEpisodesPending = combine(
+            subjectCollectionFlow,
+            subjectCollectionRepository.episodesFetchStateFlow(subjectId),
+        ) { collection, fetch ->
+            collection to fetch.episodesPending(collection.episodes.isNotEmpty())
+        }.distinctUntilChanged()
         val editableSubjectCollectionTypeState = EditableSubjectCollectionTypeState(
             selfCollectionTypeFlow = subjectCollectionFlow
                 .map { it.collectionType },
-            hasAnyUnwatched = hasAnyUnwatched@{
-                val collections = episodeCollectionRepository.subjectEpisodeCollectionInfosFlow(subjectId)
-                    .flowOn(Dispatchers.Default).firstOrNull() ?: return@hasAnyUnwatched true
-
-                collections.any { !it.collectionType.isDoneOrDropped() }
-            },
+            hasAnyUnwatched = { episodeCollectionRepository.hasUnwatchedEpisodes(subjectId) },
             onSetSelfCollectionType = {
                 setSubjectCollectionTypeOrDeleteUseCase(subjectId, it)
             },
@@ -270,7 +271,10 @@ class DefaultSubjectDetailsStateFactory : SubjectDetailsStateFactory, KoinCompon
         val tmdbLanguageFlow = settingsRepository.uiSettings.flow
             .map { (it.appLanguage ?: Locale.current).toTmdbLanguage() }
             .distinctUntilChanged()
-        val tmdbEpisodeMediaFlow = combine(subjectCollectionFlow, tmdbLanguageFlow) { collection, language ->
+        val tmdbEpisodeMediaFlow = combine(
+            collectionAndEpisodesPending.filter { (_, episodesPending) -> !episodesPending }.map { it.first },
+            tmdbLanguageFlow,
+        ) { collection, language ->
             // 连载番的永久缓存可能不含新播集: 传"最后一集播出日期"触发陈旧重取 (进程内每条目一次)
             // 拉取失败 (null) 与"确实没有剧照"在这里等价: 本页每次收集都重新请求, 不留负缓存
             val stills = tmdbImageService.getEpisodeStills(
@@ -377,20 +381,20 @@ class DefaultSubjectDetailsStateFactory : SubjectDetailsStateFactory, KoinCompon
             // 页面展示内容只从这一处派生, 每分钟重算一次以跟上日期变化 (播出状态、未开播判断)
             uiState = combine(
                 minuteTicker,
-                subjectCollectionFlow,
+                collectionAndEpisodesPending,
                 playProgressFlow,
                 combine(relatedPersonsFlow, relatedCharactersFlow) { persons, characters ->
                     persons?.size to characters?.size
                 },
                 combine(editableSubjectCollectionTypeState.presentationFlow, ratingUiStateFlow) { c, r -> c to r },
-            ) { _, collection, playProgress, (staffCount, charactersCount), (collectionTypeEdit, rating) ->
+            ) { _, (collection, episodesPending), playProgress, (staffCount, charactersCount), (collectionTypeEdit, rating) ->
                 val now = Clock.System.now()
                 SubjectDetailsUiState(
                     subjectId = subjectId,
                     displayName = collection.subjectInfo.displayName,
                     selfCollectionType = collection.collectionType,
                     collectionStats = collection.subjectInfo.collectionStats,
-                    airingInfo = collection.airingInfo,
+                    airingInfo = collection.airingInfo.takeUnless { episodesPending },
                     progressInfo = SubjectProgressInfo.compute(
                         collection.subjectInfo, collection.episodes, PackedDate.now(),
                         recurrence = collection.recurrence,

@@ -201,6 +201,8 @@ iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compo
 | iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `TvPadPeoplePreview.kt`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次; `[mask]` 盖着的几段写成 ████, 见 `BBCodeSummary`) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
 | iPad 与 iPhone 详情页的制作人员 | 名字、职位、大图 | 原名、简介 (只问 `/p1/persons/{id}` 一次) | 同上 (链接 `bgm.tv/person/…`) |
 
+一部番的条目信息先到、分集后到（见 [条目与分集分开到](subjects.md#条目与分集分开到)）时，预览先填条目信息，分集到了再补全「看到第几话」；至多等 30 秒，晚到的照样填进开着的预览。
+
 点预览都同点那一块 (角色、制作人员进各自的页); 电视的详情页不接。登记了的那一块自己不认长按, 点按等系统的结果 (`TvWallCardSystemMenu.deferClick`)。
 菜单只有分享那一项时照普通的一行排 (不排成图标在上的那一排)。
 「分享」弹系统的分享面板, 分享的是那一页在 Bangumi 上的链接 (`PhoneCardShareItem`, 不是一段字): 面板顶上出链接预览 (标题是名字, 图是预览取过的封面 / 头像,

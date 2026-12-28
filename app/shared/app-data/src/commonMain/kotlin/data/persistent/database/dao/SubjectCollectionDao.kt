@@ -191,9 +191,6 @@ interface SubjectCollectionDao {
     @Upsert
     suspend fun upsertEpisodesInternal(items: List<EpisodeCollectionEntity>)
 
-    @Query("""SELECT episodeId FROM episode_collection WHERE subjectId = :subjectId""")
-    suspend fun episodeIdsOf(subjectId: Int): List<Int>
-
     @Query("""DELETE FROM episode_collection WHERE subjectId = :subjectId AND episodeId IN (:episodeIds)""")
     suspend fun deleteEpisodesByIds(subjectId: Int, episodeIds: List<Int>)
 
@@ -221,18 +218,63 @@ interface SubjectCollectionDao {
      * 单条目 + 其分集的完整落库, **单个事务**: 中途取消/失败就整体回滚, 不会留下
      * "subject 已盖新 lastFetched 但分集残缺"的中间态 (那会让下一次判"新鲜"跳过刷新,
      * 选集残缺一整个缓存周期). 差集删除 (服务器已删的集) 也在同一事务里.
+     *
+     * @param watchedBefore 这次取数开始时库里的看过状态 ([episodeSelfStatesOf]): 之后在本机改过的以本机为准
      */
     @Transaction
     suspend fun upsertSubjectWithEpisodes(
         subject: SubjectCollectionEntity,
         episodes: List<EpisodeCollectionEntity>,
+        watchedBefore: List<EpisodeSelfState>,
     ) {
         upsert(listOf(subject).preservingRelationsFreshness().single())
-        val newIds = episodes.mapTo(HashSet()) { it.episodeId }
-        val staleIds = episodeIdsOf(subject.subjectId).filter { it !in newIds }
-        upsertEpisodesInternal(episodes)
-        if (staleIds.isNotEmpty()) deleteEpisodesByIds(subject.subjectId, staleIds)
+        replaceEpisodes(subject.subjectId, episodes, keepWatched = false, watchedBefore)
     }
+
+    /**
+     * 只写 [subjectId] 的分集 (null = 这次没取到, 不动), 差集删除同 [upsertSubjectWithEpisodes]; 条目那一行除了取数时刻 [subjectFetchedAt] (null = 不动)
+     * 一概不碰: 取分集的这段时间里用户改的收藏与评分都记在那一行上. 那一行已经不在库里时什么都不写.
+     *
+     * @param keepWatched 每集的看过状态保留库里的 (本地档、重温中的条目)
+     * @param watchedBefore 见 [upsertSubjectWithEpisodes]
+     */
+    @Transaction
+    suspend fun upsertEpisodesOf(
+        subjectId: Int,
+        episodes: List<EpisodeCollectionEntity>?,
+        subjectFetchedAt: Long?,
+        keepWatched: Boolean,
+        watchedBefore: List<EpisodeSelfState>,
+    ) {
+        if (getById(subjectId) == null) return
+        if (subjectFetchedAt != null) updateLastFetched(subjectId, subjectFetchedAt)
+        if (episodes != null) replaceEpisodes(subjectId, episodes, keepWatched, watchedBefore)
+    }
+
+    @Query("""UPDATE subject_collection SET lastFetched = :lastFetched WHERE subjectId = :subjectId""")
+    suspend fun updateLastFetched(subjectId: Int, lastFetched: Long)
+
+    /**
+     * [subjectId] 的分集换成 [episodes], 其中没有的删掉. 看过状态以本机为准的: [keepWatched] 时全部; 否则是取数开始 ([watchedBefore]) 以后
+     * 在本机改过的, 与还没同步上去的 —— 服务端给的都可能是改之前的. 只在 @Transaction 的方法里调.
+     */
+    private suspend fun replaceEpisodes(
+        subjectId: Int,
+        episodes: List<EpisodeCollectionEntity>,
+        keepWatched: Boolean,
+        watchedBefore: List<EpisodeSelfState>,
+    ) {
+        val current = episodeSelfStatesOf(subjectId)
+        val kept = (if (keepWatched) current else current - watchedBefore.toSet()).associate { it.episodeId to it.selfCollectionType }
+        upsertEpisodesInternal(episodes.map { episode -> kept[episode.episodeId]?.let { episode.copy(selfCollectionType = it) } ?: episode })
+        val newIds = episodes.mapTo(HashSet()) { it.episodeId }
+        val staleIds = current.map { it.episodeId }.filter { it !in newIds }
+        if (staleIds.isNotEmpty()) deleteEpisodesByIds(subjectId, staleIds)
+        reapplyPendingCollectionTypes()
+    }
+
+    @Query(REAPPLY_PENDING_EPISODE_COLLECTION_TYPES)
+    suspend fun reapplyPendingCollectionTypes()
 
     @Query("""SELECT * FROM subject_collection WHERE subjectId = :subjectId""")
     suspend fun getById(subjectId: Int): SubjectCollectionEntity?
@@ -260,15 +302,7 @@ interface SubjectCollectionDao {
             )
         } ?: subject
         upsert(listOf(kept).preservingRelationsFreshness().single())
-        if (episodes == null) return
-        val watched = episodeSelfStatesOf(subject.subjectId).associate { it.episodeId to it.selfCollectionType }
-        val keptEpisodes = episodes.map { episode ->
-            watched[episode.episodeId]?.let { episode.copy(selfCollectionType = it) } ?: episode
-        }
-        val newIds = keptEpisodes.mapTo(HashSet()) { it.episodeId }
-        val staleIds = watched.keys.filter { it !in newIds }
-        upsertEpisodesInternal(keptEpisodes)
-        if (staleIds.isNotEmpty()) deleteEpisodesByIds(subject.subjectId, staleIds)
+        if (episodes != null) replaceEpisodes(subject.subjectId, episodes, keepWatched = true, watchedBefore = emptyList())
     }
 
     /** 收藏了的条目数 (浏览过而没收藏的不算). */
@@ -307,7 +341,9 @@ interface SubjectCollectionDao {
         episodes: List<EpisodeCollectionEntity>,
     ) {
         upsert(subjects.preservingRelationsFreshness())
+        if (episodes.isEmpty()) return
         upsertEpisodesInternal(episodes)
+        reapplyPendingCollectionTypes()
     }
 
     @Query("""UPDATE subject_collection SET collectionType = :collectionType, lastUpdated = :lastUpdated WHERE subjectId = :subjectId""")

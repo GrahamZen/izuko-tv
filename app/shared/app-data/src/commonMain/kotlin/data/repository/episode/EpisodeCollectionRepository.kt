@@ -28,10 +28,12 @@ import me.him188.ani.app.data.repository.RepositoryException
 import me.him188.ani.app.data.repository.subject.GetEpisodeTypeFiltersUseCase
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.subject.SubjectRewatch
+import me.him188.ani.app.data.repository.subject.episodesPending
 import me.him188.ani.app.domain.episode.EpisodeCollections
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
+import me.him188.ani.datasources.api.topic.isDoneOrDropped
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
@@ -157,6 +159,13 @@ class EpisodeCollectionRepository(
         it.episodes
     }.flowOn(defaultDispatcher)
 
+    /** 这个条目有没有还没看的集 (标成看过之后, 问要不要把各集也标上). 分集还没到时按有算: 标的时候会等它们到, 见 [setAllEpisodesWatched]. */
+    suspend fun hasUnwatchedEpisodes(subjectId: Int): Boolean = withContext(defaultDispatcher) {
+        val episodes = subjectEpisodeCollectionInfosFlow(subjectId).firstOrNull() ?: return@withContext true
+        subjectCollectionRepository.episodesFetchStateFlow(subjectId).first().episodesPending(episodes.isNotEmpty()) ||
+            episodes.any { !it.collectionType.isDoneOrDropped() }
+    }
+
     private suspend fun shouldUseCache(
         allowCached: Boolean,
         cachedEpisodes: List<EpisodeCollectionEntity>,
@@ -208,7 +217,7 @@ class EpisodeCollectionRepository(
     suspend fun setAllEpisodesWatched(subjectId: Int) = withContext(defaultDispatcher) {
         // 优先用本地缓存, 离线也能标; 缓存为空 (还没打开过条目) 才走会拉网络的流.
         val episodeIds = episodeCollectionDao.listIdBySubjectId(subjectId).first().ifEmpty {
-            subjectEpisodeCollectionInfosFlow(subjectId).first().map { it.episodeId }
+            subjectCollectionRepository.subjectCollectionWithEpisodes(subjectId).episodes.map { it.episodeId }
         }
         if (episodeIds.isEmpty()) return@withContext
         watchedSink?.edited(subjectId, episodeIds, UnifiedCollectionType.DONE, subjectDao.findById(subjectId).first()?.collectionType != UnifiedCollectionType.NOT_COLLECTED)

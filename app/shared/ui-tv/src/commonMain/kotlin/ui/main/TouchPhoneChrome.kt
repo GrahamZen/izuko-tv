@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.repository.person.PersonDetailsRepository
@@ -287,7 +286,7 @@ internal fun TouchCardMenuSync(
         fun sourceOf(layer: Any?): PhoneCardMenuSource = TvWallCardSystemMenu.source(
             density, { currentLabels }, scope,
             layer = layer,
-            subject = { id -> withTimeoutOrNull(5.seconds) { repository.subjectCollectionFlow(id).first() } },
+            subject = repository::subjectCollectionFlow,
             collectionType = { repository.getSubjectCollectionTypeOffline(it) },
             canRemove = { UserProfiles.current.isLocal },
             setCollectionType = { id, type -> setType(id, type) },
@@ -295,7 +294,7 @@ internal fun TouchCardMenuSync(
             play = play@{ id, background ->
                 // 读不到 (超时、条目删了或没权限看): 说读取失败, 不当成没有能播的集
                 val info = try {
-                    withTimeoutOrNull(5.seconds) { repository.subjectCollectionFlow(id).first() }
+                    withTimeoutOrNull(5.seconds) { repository.subjectCollectionWithEpisodes(id) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
