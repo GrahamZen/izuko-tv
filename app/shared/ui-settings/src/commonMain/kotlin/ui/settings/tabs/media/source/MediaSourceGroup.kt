@@ -77,8 +77,6 @@ import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.interaction.onRightClickIfSupported
 import me.him188.ani.app.ui.foundation.navigation.BackHandlerWithGesture
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_source_add
 import me.him188.ani.app.ui.lang.settings_media_source_bt
@@ -384,7 +382,7 @@ internal fun SettingsScope.MediaSourceGroup(
                                 )
                             }
 
-                            DropdownMenu(showMoreDropdown, onDismissRequest = { showMoreDropdown = false }, modifier = Modifier.menuHeightCap()) {
+                            DropdownMenu(showMoreDropdown, onDismissRequest = { showMoreDropdown = false }) {
                                 ToggleEnabledMenuItem(
                                     item,
                                     onEnabledChange = { edit.toggleMediaSourceEnabled(item, it) },
@@ -716,7 +714,7 @@ internal fun SelectMediaSourceTemplateDialog(
                 }
             }
         },
-        modifier = modifier.windowSizeCap(), // iOS 转屏 (见 windowSizeCap)
+        modifier = modifier,
     )
 }
 

@@ -44,7 +44,6 @@ import me.him188.ani.app.ui.foundation.navigation.PlatformBackGestureHandler
 import me.him188.ani.app.ui.foundation.tv.LocalTvPosterWallScale
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TvTouchDialogSystemBars
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.tv_wall_scale_title
 import me.him188.ani.app.ui.remote.TvRemoteControl
@@ -141,8 +140,7 @@ fun TvAdjustWindowHost(windows: TvAdjustWindows) {
         PlatformBackGestureHandler {}
         // 长按开出来的 (标签 / 播放器按钮): 那次按住剩下的连发与抬起转投到本窗口, 落在编辑页里就是"刚拿起就放下了".
         // 内容色同主壳 (MainScreen 的沉浸式外壳给页面的是 onSurface): 窗口在主壳外面, 不给的话假页面里取内容色的字 (hero 信息行、组标题) 是黑的
-        // 不超过窗口: iOS 转屏那一下弹窗拿到不限的约束 (见 windowSizeCap)
-        Box(Modifier.windowSizeCap().fillMaxSize().consumeHeldConfirmKey()) {
+        Box(Modifier.fillMaxSize().consumeHeldConfirmKey()) {
             CompositionLocalProvider(
                 LocalContentColor provides MaterialTheme.colorScheme.onSurface,
                 LocalDensity provides pageDensity,

@@ -175,8 +175,6 @@ private fun CenteredPanel(
             // Dialog 是独立窗口, 按键到不了播放页的根路由, 得自己接一道. 播放页之外为空操作
             .tvOverlayWindowKeys(onDismissRequest)
             .touchTextSelectionHost()
-            // 不超过窗口: iOS 转屏时弹窗拿到不限的约束, 按比例定的宽高不起作用, 里面可滚的会抛异常 (见 windowSizeCap)
-            .windowSizeCap()
             .then(
                 when {
                     // 叠在要同框的面板上: 同宽同高 (同位置)

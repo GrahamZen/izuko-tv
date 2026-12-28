@@ -77,7 +77,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TouchSwitch
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_source_custom
 import me.him188.ani.app.ui.lang.source_manage_clear_search
@@ -257,7 +256,7 @@ private fun SourceGroupingButton(state: SourceListState) {
             )
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(18.dp))
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }, Modifier.menuHeightCap()) {
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             for (grouping in ManagedSourceGrouping.entries) DropdownMenuItem(
                 text = {
                     Text(

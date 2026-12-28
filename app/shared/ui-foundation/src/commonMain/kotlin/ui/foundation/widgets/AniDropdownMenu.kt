@@ -98,8 +98,7 @@ fun AniDropdownMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
-            // 高度上限: iOS 转屏时菜单不被量成无限高 (见 menuHeightCap)
-            modifier = modifier.menuHeightCap(),
+            modifier = modifier,
             offset = offset,
             properties = properties,
             content = content,
@@ -110,8 +109,7 @@ fun AniDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         // 菜单是独立窗口: 遥控器的播放/暂停与全局长按接回主窗口 (见 tvOverlayWindowKeys)
-        // 高度上限: iOS 转屏时菜单不被量成无限高 (见 menuHeightCap)
-        modifier = modifier.menuHeightCap().tvOverlayWindowKeys(onDismissRequest),
+        modifier = modifier.tvOverlayWindowKeys(onDismissRequest),
         offset = offset,
         properties = properties,
         shape = CENTERED_PANEL_SHAPE,
@@ -173,7 +171,6 @@ private fun TvPositionedMenu(
             ProvideScrollFadeFocusMargin(MENU_SCROLL_FADE) {
                 Column(
                     modifier
-                        .menuHeightCap()
                         .padding(vertical = 8.dp)
                         .width(IntrinsicSize.Max)
                         .aniVerticalScrollFade(scroll, MENU_SCROLL_FADE)

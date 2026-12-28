@@ -92,6 +92,7 @@ import me.him188.ani.app.ui.debugconsole.startIosDebugConsole
 import me.him188.ani.app.ui.remote.startIosSyncOnlyServer
 import me.him188.ani.app.ui.foundation.TestGlobalLifecycleOwner
 import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
+import me.him188.ani.app.ui.foundation.layout.ProvideBoundedLayers
 import me.him188.ani.app.ui.foundation.navigation.LocalOnBackPressedDispatcherOwner
 import me.him188.ani.app.ui.foundation.navigation.LocalPlatformBackGesture
 import me.him188.ani.app.ui.foundation.navigation.SkikoOnBackPressedDispatcherOwner
@@ -292,7 +293,8 @@ fun MainViewController(app: AniIosApplication): UIViewController {
     // 画布不透明的话每帧先整张清成白 (浅色) 再画页面; 转屏时画布先变成新的大小、页面还按旧尺寸排着, 没画到的地方就是一大片白。
     // 不透明关掉: 没画到的地方是透明的, 露出底下垫黑的那层 (见 Swift 的 MyUIViewController.blackenPage)。平时页面整屏都画满, 看不出区别
     val contentViewController = ComposeUIViewController(configure = { opaque = false }) {
-        ProvideIosResourceEnvironment {
+        // 弹窗、菜单开出来的每一层都有大小上限 (见 ProvideBoundedLayers)
+        ProvideIosResourceEnvironment { ProvideBoundedLayers {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides app.onBackPressedDispatcherOwner,
                 LocalContext provides app.context,
@@ -334,7 +336,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                     }
                 } }
             }
-        }
+        } }
     }
 
     return AniHostingUIViewController().apply {

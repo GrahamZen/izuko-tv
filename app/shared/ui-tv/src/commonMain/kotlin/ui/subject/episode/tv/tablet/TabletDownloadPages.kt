@@ -89,9 +89,7 @@ import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.glassContainerColor
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.cache_management_episode_label
 import me.him188.ani.app.ui.lang.cache_subject_cache
@@ -602,7 +600,6 @@ private fun TabletDownloadEpisodeRow(option: DownloadEpisodeOption, checked: Boo
 
 /**
  * 下载这两页的窗口: 铺满屏幕 (含系统栏与 iOS 安全区), 底色与底板同详情页 (见 TvDetailsTheme), 内容自己让开系统栏. [onDismiss] 接系统返回.
- * 不超过窗口 ([windowSizeCap]): iOS 转屏时弹窗拿到不限的约束, 里面的列表量成无限大会让整个应用退出.
  */
 @Composable
 private fun TabletDownloadWindow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
@@ -612,7 +609,7 @@ private fun TabletDownloadWindow(onDismiss: () -> Unit, content: @Composable () 
     ) {
         TvDetailsTheme {
             Surface(
-                Modifier.windowSizeCap().fillMaxSize(),
+                Modifier.fillMaxSize(),
                 color = AniThemeDefaults.pageContentBackgroundColor,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
@@ -656,7 +653,7 @@ private fun TabletDownloadHeader(
 /** 长按一条: 打开它在数据源上的链接 (只认 http(s), 没有就不出这一项)、复制资源名. */
 @Composable
 private fun TabletDownloadItemMenu(media: Media, expanded: Boolean, onDismiss: () -> Unit) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.menuHeightCap()) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         TabletOpenMediaLinkItem(media, onDismiss)
         TabletCopyMediaNameItem(media, onDismiss)
     }

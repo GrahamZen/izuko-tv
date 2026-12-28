@@ -72,7 +72,6 @@ import me.him188.ani.app.ui.foundation.tv.TouchTopBarAction
 import me.him188.ani.app.ui.foundation.tv.TouchTopBarActions
 import me.him188.ani.app.ui.foundation.widgets.BackNavigationIconButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
-import me.him188.ani.app.ui.foundation.widgets.menuHeightCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_media_source_add
 import me.him188.ani.app.ui.lang.settings_media_source_cancel
@@ -492,7 +491,7 @@ private fun RowScope.ManageActions(vararg actions: ManageAction) {
     }
     val menu = actions.firstNotNullOfOrNull { it.menu } ?: return
     Box {
-        DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }, Modifier.menuHeightCap()) {
+        DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
             ManageMenuScope { menuOpen = false }.menu()
         }
     }

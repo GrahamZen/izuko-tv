@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
 import me.him188.ani.app.ui.foundation.dialogs.PlatformDialogProperties
-import me.him188.ani.app.ui.foundation.widgets.windowSizeCap
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.settings_danmaku_cancel
 import me.him188.ani.app.ui.lang.settings_storage_backup_scan_camera_allow
@@ -70,7 +69,7 @@ fun ConsoleQrScanDialog(
         onDismissRequest = onDismiss,
         properties = PlatformDialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, usePlatformInsets = false),
     ) {
-        Surface(Modifier.windowSizeCap().fillMaxSize(), color = Color.Black, contentColor = Color.White) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             Box(Modifier.fillMaxSize()) {
                 if (isQrCodeScannerSupported) {
                     QrCodeScanner(

@@ -185,7 +185,6 @@ internal fun AniPhoneBottomPanel(
         )
         Surface(
             Modifier
-                .windowSizeCap()
                 .then(if (maxWidth != Dp.Unspecified) Modifier.widthIn(max = maxWidth) else Modifier)
                 .fillMaxWidth()
                 .then(
