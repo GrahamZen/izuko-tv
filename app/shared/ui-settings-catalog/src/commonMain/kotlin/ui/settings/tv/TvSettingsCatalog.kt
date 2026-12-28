@@ -238,6 +238,8 @@ sealed class TvSettingItem(
         private val optionDescription: ((V) -> TvText?)?,
         visible: (TvSettingsValues) -> Boolean,
         qr: ((TvSettingsValues) -> TvQr?)? = null,
+        /** 触屏页上就地画出全部选项的样子; null = 点了进一层. */
+        val panel: TvChoicePanel? = null,
     ) : TvSettingItem(id, keys, visible, qr) {
         fun optionLabels(values: TvSettingsValues): List<TvText> = options(values).map(label)
 
@@ -560,6 +562,7 @@ class TvSettingsItemsBuilder(private val prefix: String) {
         swatch: ((V) -> Int?)? = null,
         optionDescription: ((V) -> TvText?)? = null,
         after: ((V) -> TvSettingsEdit)? = null,
+        panel: TvChoicePanel? = null,
     ) {
         items += TvSettingItem.Choice(
             id = nextId(),
@@ -574,6 +577,7 @@ class TvSettingsItemsBuilder(private val prefix: String) {
             swatch = swatch,
             optionDescription = optionDescription,
             visible = { values -> values[key]?.let(visible) ?: false },
+            panel = panel,
         )
     }
 
@@ -594,6 +598,7 @@ class TvSettingsItemsBuilder(private val prefix: String) {
         optionDescription: ((V) -> TvText?)? = null,
         dynamicDescription: ((TvSettingsValues) -> TvText?)? = null,
         qr: ((TvSettingsValues) -> TvQr?)? = null,
+        panel: TvChoicePanel? = null,
     ) {
         items += TvSettingItem.Choice(
             id = nextId(),
@@ -609,6 +614,7 @@ class TvSettingsItemsBuilder(private val prefix: String) {
             optionDescription = optionDescription,
             visible = { values -> keys.all { values.has(it) } && visible(values) },
             qr = qr,
+            panel = panel,
         )
     }
 

@@ -292,6 +292,10 @@ private fun TouchSettingsDetail(
                     }
                     embedded?.let { item(key = "embedded") { it.content(paneColor) } }
                     items(if (embedded?.replacesRows == true) emptyList() else screen.rows, key = { it.id }) { row ->
+                        row.panel?.let { panel ->
+                            TouchChoicePanel(panel, row, onSelect = state::onRowClicked, Modifier.widthIn(max = TOUCH_SETTINGS_CONTENT_MAX_WIDTH))
+                            return@items
+                        }
                         val info = content.info[row.id]
                         val group = row.moveGroup
                         TouchSettingsRowView(
@@ -353,12 +357,7 @@ private fun TouchSettingsRowView(
     onMoveDone: () -> Unit,
 ) {
     if (row.kind == TvSettingsRowKind.Header) {
-        Text(
-            row.title,
-            Modifier.padding(start = 16.dp, end = 16.dp, top = if (row.note) 8.dp else 24.dp, bottom = if (row.note) 0.dp else 8.dp),
-            style = if (row.note) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
-            color = if (row.note) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-        )
+        TouchSettingsHeaderText(row.title, note = row.note)
         return
     }
     val sorted = TvSettingsRowIds.parseSorted(row.id) != null
@@ -423,6 +422,17 @@ private fun TouchSettingsRowView(
         colors = ListItemDefaults.colors(
             containerColor = if (moving) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         ),
+    )
+}
+
+/** 组标题; [note] = 一屏最上面的一句说明, 画成小字. */
+@Composable
+internal fun TouchSettingsHeaderText(title: String, note: Boolean = false) {
+    Text(
+        title,
+        Modifier.padding(start = 16.dp, end = 16.dp, top = if (note) 8.dp else 24.dp, bottom = if (note) 0.dp else 8.dp),
+        style = if (note) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+        color = if (note) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
     )
 }
 

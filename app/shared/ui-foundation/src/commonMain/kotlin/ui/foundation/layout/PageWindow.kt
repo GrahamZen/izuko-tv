@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import me.him188.ani.app.ui.foundation.LocalWindowDensity
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 
@@ -43,10 +44,21 @@ internal fun rememberLayerWindow(): PageWindow {
     return remember(size, density) { PageWindow(size, density) }
 }
 
+/** 开新层的入口让每一层都按页面的 density 排 (iOS, 见 ProvideBoundedLayers) */
+internal val LocalLayersFollowPageDensity = staticCompositionLocalOf { false }
+
 /**
- * 页面那一层的窗口 (见 [PageWindow]): 大小 (像素) 是页面那一层的, 折成 dp 用当前这一层的 density。iPad 上页面按界面缩放过的 density 排,
- * 弹窗那一层的 density 是系统原样的 (改不了), 弹窗里按窗口定的宽高上限要照弹窗自己的 density 折, 不然按页面的 dp 当弹窗的 dp 用,
- * 窄窗口里弹窗只铺到两者之比那么宽。没有记下的地方 (预览、测试) 是当前这一层的。
+ * 从这里开出来的弹窗、菜单、底部面板那一层按多大的 density 排: iOS 上是页面的 (乘过界面缩放); 别的平台是窗口本身的
+ * ([LocalWindowDensity]; 安卓的窗口已经乘过界面缩放, 只有在设置里调着、还没对齐时跟页面差一截, 见 UiScaleApplier)。
+ * 在页面里算好、交给那一层去排的 dp 按它折。
+ */
+@Composable
+internal fun layerDensity(): Density =
+    if (LocalLayersFollowPageDensity.current) LocalPageWindow.current?.density ?: LocalDensity.current else LocalWindowDensity.current
+
+/**
+ * 页面那一层的窗口 (见 [PageWindow]): 大小 (像素) 是页面那一层的, 折成 dp 用当前这一层的 density —— 弹窗那一层的 density 可能跟页面的不一样
+ * (见 [layerDensity]), 照页面的 dp 当弹窗的 dp 用的话只铺到两者之比那么宽。没有记下的地方 (预览、测试) 是当前这一层的。
  * 在弹窗那一层里调到、而那一层的尺寸跟页面的不一样时记一行 (同一对尺寸只记一次), 弹窗排得不对时看。
  */
 @Composable

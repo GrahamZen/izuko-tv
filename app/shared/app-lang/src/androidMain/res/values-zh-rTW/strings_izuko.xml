@@ -1098,6 +1098,7 @@
     <string name="settings_theme_tv_title_logo_original">不調色</string>
     <string name="settings_theme_tv_title_logo_off">不顯示</string>
     <string name="settings_theme_mode_black">純黑</string>
+    <string name="settings_theme_dark_background">深色背景</string>
     <string name="settings_app_nsfw_content_description">成人向作品在所有頁面和 Web 控制台裡怎麼顯示：隱藏 = 各處列表裡都不出現；模糊 = 封面和背景圖打碼。快取和播放記錄裡的不刪，隱藏和模糊都打碼；電視主畫面的推薦列和螢幕保護程式裡只要不是「顯示」就不放</string>
     <string name="settings_tv_use_original_title_description">番名、集名顯示原名（通常是日文）。關閉時跟隨介面語言：中文介面顯示中文名，其他語言顯示原名</string>
     <string name="subject_details_tv_title_logo_dialog_title">選擇標題 logo</string>
@@ -1269,6 +1270,7 @@
     <string name="settings_theme_tv_episode_specials_by_number">按序號插在正片之間</string>
     <string name="settings_theme_tv_ui_scale">介面縮放</string>
     <string name="settings_theme_tv_ui_scale_description">整體放大或縮小介面。電視 / 盒子回報的螢幕密度不準、導致介面過大或過小時可用此項校正，100% 為跟隨系統。離開設定頁時介面會重新載入一次，使彈窗與選單一併生效</string>
+    <string name="settings_theme_tv_ui_scale_description_ios">整體放大或縮小介面，彈窗和選單也一併變化。100% 為系統預設大小</string>
     <string name="comment_reply_to">回覆 %1$s</string>
     <string name="comment_new_comment">發表評論</string>
     <string name="comment_view_comment">查看評論</string>

@@ -20,7 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * [pageWindow]: 大小照页面那一层的像素, 折成 dp 照当前这一层的 density。iPad 上页面按界面缩放过的 density (如 2.4) 排, 弹窗那一层是系统原样的 (2.0),
+ * [pageWindow]: 大小照页面那一层的像素, 折成 dp 照当前这一层的 density。页面乘过界面缩放 (如 2.4) 而弹窗那一层没乘 (2.0) 时,
  * 窄窗口里弹窗按窗口定的宽要照 2.0 折才铺得满。
  */
 class PageWindowTest {

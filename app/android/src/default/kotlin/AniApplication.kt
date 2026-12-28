@@ -52,6 +52,7 @@ import me.him188.ani.app.platform.AndroidLocalNetworkAccess
 import me.him188.ani.app.platform.DevSwitches
 import me.him188.ani.app.platform.DevSwitchesAndroid
 import me.him188.ani.app.platform.PhoneDeviceScreen
+import me.him188.ani.app.platform.TabletMode
 import me.him188.ani.app.platform.PreviousExits
 import me.him188.ani.app.videoplayer.media.SeekPreviewCrashMarker
 import me.him188.ani.app.platform.JvmLogHelper
@@ -118,6 +119,7 @@ class AniApplication : Application() {
         if (processName() == base.packageName) onFormFactorProcessStart(base)
         DevSwitchesAndroid.install(base)
         PhoneDeviceScreen.install(base)
+        TabletMode.install(formFactorTabletMode(base))
     }
 
     @OptIn(ExperimentalUuidApi::class)

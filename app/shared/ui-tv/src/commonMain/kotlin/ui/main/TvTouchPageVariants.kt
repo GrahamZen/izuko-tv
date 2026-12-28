@@ -245,7 +245,7 @@ fun InstallTvTouchPageVariants(aniNavigator: AniNavigator, content: @Composable 
         LocalSettingsScreenVariant provides SettingsScreenVariant { vm, initialTab, licenses, modifier ->
             TvDetailsTheme { TouchSettingsPage(vm, initialTab, licenses, remember { TvSettingsPlatform.None.withDebugConsole() }, modifier) }
         },
-    ) { TouchPhoneTheme { // 手机上页面与根上挂的弹窗同一套配色 (见 TouchPhoneTheme)
+    ) { TouchTheme { // 触屏上页面与根上挂的弹窗同一套配色 (见 TouchTheme)
         // 动作面板顶上那张卡在没有会话时显示「接下来播放」, 它的目标由这条链算 (见 TvUpNextStore)
         LaunchedEffect(Unit) { TvUpNextStore.run(touch = true) }
         // 应用自己改用户设置时告知或询问 (见 SettingAdjustments)

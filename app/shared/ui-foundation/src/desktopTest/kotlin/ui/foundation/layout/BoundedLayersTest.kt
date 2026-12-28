@@ -107,7 +107,46 @@ class BoundedLayersTest {
         assertWithin(window, size)
     }
 
-    /** 页面乘了界面缩放、弹窗那一层没乘 (iPad): 上限按页面窗口的像素算, 弹窗铺得满整个窗口. */
+    /** 页面乘过界面缩放 (iPad), 每一层自己的 density 没乘: 弹窗、弹窗里再开的菜单都按页面的排. */
+    @Test
+    fun `every layer uses the page density`() = runAniComposeUiTest {
+        val page = Density(2.4f)
+        var dialog: Density? = null
+        var menu: Density? = null
+        var expected: Density? = null
+        setContent {
+            CompositionLocalProvider(LocalPageWindow provides PageWindow(IntSize(750, 2048), page), LocalDensity provides page) {
+                ProvideUnsizedLayers {
+                    ProvideBoundedLayers {
+                        expected = layerDensity()
+                        Dialog(onDismissRequest = {}, properties = DialogProperties()) {
+                            dialog = LocalDensity.current
+                            DropdownMenu(expanded = true, onDismissRequest = {}) { menu = LocalDensity.current }
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals(page, dialog)
+        assertEquals(page, menu)
+        assertEquals(page, expected)
+    }
+
+    /** 前提: 不接的话弹窗里是那一层自己的 density. */
+    @Test
+    fun `without the hook a layer keeps its own density`() = runAniComposeUiTest {
+        var dialog: Density? = null
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2.4f)) {
+                ProvideUnsizedLayers { Dialog(onDismissRequest = {}, properties = DialogProperties()) { dialog = LocalDensity.current } }
+            }
+        }
+        waitForIdle()
+        assertEquals(LAYER_DENSITY, dialog)
+    }
+
+    /** 上限按页面窗口的像素算, 弹窗铺得满整个窗口. */
     @Test
     fun `the bound is the page window in pixels`() = runAniComposeUiTest {
         var size = IntSize.Zero
@@ -161,7 +200,9 @@ class BoundedLayersTest {
     }
 }
 
-/** [content] 里开出来的每一层都按不限宽高去量自己的内容, 同 iOS 上还没排过版的那一层. */
+private val LAYER_DENSITY = Density(2f)
+
+/** [content] 里开出来的每一层都按不限宽高去量自己的内容、用自己的 density ([LAYER_DENSITY]), 同 iOS 上还没排过版的那一层. */
 @Composable
 private fun ProvideUnsizedLayers(content: @Composable () -> Unit) {
     val context = checkNotNull(LocalComposeSceneContext.current)
@@ -183,7 +224,7 @@ private class UnsizedLayersContext(private val delegate: ComposeSceneContext) : 
             override fun setContent(parentCompositionContext: CompositionContext, content: @Composable () -> Unit) =
                 layer.setContent(parentCompositionContext) {
                     ProvideUnsizedLayers {
-                        Layout(content) { measurables, _ ->
+                        Layout({ CompositionLocalProvider(LocalDensity provides LAYER_DENSITY, content = content) }) { measurables, _ ->
                             val placeables = measurables.map { it.measure(Constraints()) }
                             layout(placeables.maxOfOrNull { it.width } ?: 0, placeables.maxOfOrNull { it.height } ?: 0) {
                                 placeables.forEach { it.place(0, 0) }

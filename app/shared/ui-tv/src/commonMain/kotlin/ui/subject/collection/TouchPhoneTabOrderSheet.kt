@@ -55,7 +55,7 @@ import me.him188.ani.app.platform.PhoneReorderItem
 import me.him188.ani.app.platform.PhoneReorderSheet
 import me.him188.ani.app.platform.PhoneReorderSheetListener
 import me.him188.ani.app.platform.platformPhoneSheets
-import me.him188.ani.app.ui.exploration.search.TvDetailsColors
+import me.him188.ani.app.ui.exploration.search.touchGroupedPanelColors
 import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.widgets.AniCenteredPanelDialog
 import me.him188.ani.app.ui.lang.Lang
@@ -64,7 +64,7 @@ import me.him188.ani.app.ui.lang.collection_tv_tab_order_title
 import me.him188.ani.app.ui.lang.touch_phone_tab_order_cancel
 import me.him188.ani.app.ui.lang.touch_phone_tab_order_done
 import me.him188.ani.app.ui.main.AccountGroup
-import me.him188.ani.app.ui.main.TouchPhoneGroupedTheme
+import me.him188.ani.app.ui.main.TouchGroupedTheme
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import org.burnoutcrew.reorderable.ReorderableItem
@@ -121,7 +121,7 @@ internal fun TouchPhoneTabOrderSheet(onDismiss: () -> Unit) {
     val bar = platformPhoneSheets
     if (bar != null) {
         // 系统画的面板照 App 的配色 (同筛选面板)
-        val colors = TvDetailsColors()
+        val colors = touchGroupedPanelColors()
         val native = sheet.copy(background = colors.first, rowBackground = colors.second)
         LaunchedEffect(bar) { bar.showReorderSheet(native, listener) }
         DisposableEffect(bar) { onDispose { bar.hideReorderSheet() } }
@@ -144,7 +144,7 @@ private fun TouchPhoneTabOrderPanel(sheet: PhoneReorderSheet, listener: PhoneReo
     val reorder = rememberReorderableLazyListState(
         onMove = { from, to -> items = items.toMutableList().apply { add(to.index, removeAt(from.index)) } },
     )
-    TvDetailsTheme { TouchPhoneGroupedTheme {
+    TvDetailsTheme { TouchGroupedTheme {
         AniCenteredPanelDialog(
             onDismissRequest = listener::onReorderCancel,
             heightFraction = null,

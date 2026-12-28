@@ -437,6 +437,7 @@
     <string name="settings_theme_tv_title_logo_original">Original colors</string>
     <string name="settings_theme_tv_title_logo_off">Off</string>
     <string name="settings_theme_mode_black">Black</string>
+    <string name="settings_theme_dark_background">Dark background</string>
     <string name="settings_app_nsfw_content_description">How adult titles show up everywhere in the app and the web console: Hide leaves them out of every list, Blur obscures their covers and backdrops. Downloads and playback history keep them, blurred in both Hide and Blur. The Android TV home screen rows and the screensaver leave them out unless set to Show</string>
     <string name="settings_tv_use_original_title_description">Show titles and episode names in their original language (usually Japanese). When off, follows the app language: Chinese names in Chinese, original names in other languages</string>
     <string name="subject_details_tv_title_logo_dialog_title">Choose the title logo</string>
@@ -608,6 +609,7 @@
     <string name="settings_theme_tv_episode_specials_by_number">Between main episodes, by number</string>
     <string name="settings_theme_tv_ui_scale">Interface scale</string>
     <string name="settings_theme_tv_ui_scale_description">Scale the whole interface up or down. Use this when your TV or box reports a wrong screen density and everything looks too large or too small. 100% follows the system. The interface reloads once when you leave settings so that dialogs and menus match</string>
+    <string name="settings_theme_tv_ui_scale_description_ios">Scale the whole interface up or down, including dialogs and menus. 100% is the system default size</string>
     <string name="settings_theme_tv_retain_playback_session">Keep playback session after leaving</string>
     <string name="settings_theme_tv_retain_playback_session_description">Keeps the player alive after you leave (shown in the Quick Actions panel), with a toast once it is ready to play. Off: nothing is kept</string>
     <string name="settings_theme_tv_hide_navigation_bar">Hide navigation bar</string>

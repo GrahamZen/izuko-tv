@@ -46,6 +46,7 @@ enum class TvSettingsRowKind {
  * [form] = 要打字的一项 ([TvSettingItem.Form]): 触屏上点了弹表单 (不画控制台的码), 遥控器上照常在说明栏画码.
  * [icon] / [status] = 行首的小图标与行尾的状态 (见 [TvIcon] / [TvRowStatus]), 只有触屏页画.
  * [note] = 一屏最上面的一句说明 (不是组标题, 触屏页画成小字).
+ * [panel] 非空时触屏页不进一层, 就地画出 [options] (选项行, 点了同进一层后点它); 电视页不看这两个.
  */
 @Immutable
 data class TvSettingsRow(
@@ -62,6 +63,8 @@ data class TvSettingsRow(
     val icon: TvIcon? = null,
     val status: TvRowStatus? = null,
     val note: Boolean = false,
+    val panel: TvChoicePanel? = null,
+    val options: List<TvSettingsRow> = emptyList(),
 ) {
     val focusable: Boolean get() = kind != TvSettingsRowKind.Header
 }
@@ -297,6 +300,8 @@ private fun itemRows(
                 item.id, TvSettingsRowKind.Item, resolver.resolve(item.title),
                 value = item.currentLabel(values)?.let { resolver.resolve(it) }.orEmpty(),
                 chevron = true,
+                panel = item.panel,
+                options = if (item.panel == null) emptyList() else optionRows(item, values, resolver),
             ),
         )
     }
@@ -369,25 +374,31 @@ private fun optionsScreen(
     resolver: TvTextResolver,
     info: MutableMap<String, TvSettingsInfo>,
 ): TvSettingsScreen {
-    val current = item.currentIndex(values)
-    val swatches = item.optionSwatches(values)
     val descriptions = item.optionDescriptions(values)
     val itemDescription = item.description(values)
-    val rows = item.optionLabels(values).mapIndexed { index, label ->
-        val id = TvSettingsRowIds.option(item.id, index)
-        info[id] = itemInfo(label.takeIf { descriptions[index] != null } ?: item.title, descriptions[index] ?: itemDescription, resolver)
-        TvSettingsRow(
-            id, TvSettingsRowKind.Option, resolver.resolve(label),
-            checked = index == current,
-            swatch = swatches.getOrNull(index),
-        )
+    val rows = optionRows(item, values, resolver)
+    item.optionLabels(values).forEachIndexed { index, label ->
+        info[rows[index].id] = itemInfo(label.takeIf { descriptions[index] != null } ?: item.title, descriptions[index] ?: itemDescription, resolver)
     }
     return TvSettingsScreen(
         key = parentKey + "/" + item.id,
         title = resolver.resolve(item.title),
         rows = rows,
-        focusId = rows.getOrNull(current)?.id ?: rows.firstOrNull()?.id,
+        focusId = (rows.firstOrNull { it.checked } ?: rows.firstOrNull())?.id,
     )
+}
+
+/** 单选的全部选项, 当前值打勾: 进一层后的那几行, 也是触屏页就地画的那几个 ([TvSettingsRow.options]). */
+private fun optionRows(item: TvSettingItem.Choice<*>, values: TvSettingsValues, resolver: TvTextResolver): List<TvSettingsRow> {
+    val current = item.currentIndex(values)
+    val swatches = item.optionSwatches(values)
+    return item.optionLabels(values).mapIndexed { index, label ->
+        TvSettingsRow(
+            TvSettingsRowIds.option(item.id, index), TvSettingsRowKind.Option, resolver.resolve(label),
+            checked = index == current,
+            swatch = swatches.getOrNull(index),
+        )
+    }
 }
 
 /** 排序进一层: 全部选项按当前顺序, 选中的打勾; 都可以长按挪. */

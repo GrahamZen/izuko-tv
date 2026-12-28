@@ -43,8 +43,6 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.ui.foundation.AniStartupProgress
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.app_icon
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BACKGROUND_DARK
-import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BACKGROUND_LIGHT
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
@@ -114,12 +112,8 @@ object TouchPhoneLaunch {
     }
 }
 
-/** 系统开屏页那一档底色 (同资源里的 LaunchBackground): 只看系统深浅色; iPhone ([phone]) 浅色白、深色纯黑 (同外壳默认的高对比度), iPad 同电视那两档。 */
-private fun touchPhoneLaunchSystemBackground(dark: Boolean, phone: Boolean): Color = when {
-    phone -> if (dark) Color.Black else Color.White
-    dark -> TV_POSTER_WALL_BACKGROUND_DARK
-    else -> TV_POSTER_WALL_BACKGROUND_LIGHT
-}
+/** 系统开屏页那一档底色 (同资源里的 LaunchBackground): 只看系统深浅色; 浅色白、深色纯黑 (同外壳默认的高对比度)。 */
+private fun touchPhoneLaunchSystemBackground(dark: Boolean): Color = if (dark) Color.Black else Color.White
 
 /** 开屏的图标: 位置、大小、圆角同系统开屏页的 LaunchIcon (整屏正中)。 */
 @Composable
@@ -131,11 +125,11 @@ private fun TouchPhoneLaunchIcon() {
     )
 }
 
-/** 第 2 段: 应用状态读出来之前 (主题还不知道), 照系统深浅色画系统开屏页那一张。iPad 也用 (接住同一张系统开屏页); [phone] = iPhone。 */
+/** 第 2 段: 应用状态读出来之前 (主题还不知道), 照系统深浅色画系统开屏页那一张。iPad 也用 (接住同一张系统开屏页)。 */
 @Composable
-fun TouchPhoneLaunchPlaceholder(phone: Boolean) {
+fun TouchPhoneLaunchPlaceholder() {
     Box(
-        Modifier.fillMaxSize().background(touchPhoneLaunchSystemBackground(isSystemInDarkTheme(), phone)),
+        Modifier.fillMaxSize().background(touchPhoneLaunchSystemBackground(isSystemInDarkTheme())),
         contentAlignment = Alignment.Center,
     ) {
         TouchPhoneLaunchIcon()
@@ -149,8 +143,7 @@ fun TouchPhoneLaunchPlaceholder(phone: Boolean) {
 @Composable
 internal fun TouchPhoneLaunchCover(navigator: AniNavigator) {
     if (!TouchPhoneLaunch.began) return
-    // 只在 iPhone 上盖 (见 TouchPhoneLaunch.begin)
-    val systemColor = touchPhoneLaunchSystemBackground(isSystemInDarkTheme(), phone = true)
+    val systemColor = touchPhoneLaunchSystemBackground(isSystemInDarkTheme())
     val appColor = tvPosterWallBackground()
     // 从系统那一档接上, 再过渡到应用主题的底色
     val background = remember { Animatable(systemColor) }

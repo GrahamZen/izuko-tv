@@ -11,8 +11,6 @@ package me.him188.ani.app.ui.main
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -48,13 +46,10 @@ import me.him188.ani.app.navigation.NavRoutes
 import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.platform.PhoneCardMenuSource
 import me.him188.ani.app.platform.platformPhoneTabBar
-import me.him188.ani.app.ui.adaptive.LocalAniTopAppBarExpandedHeight
 import me.him188.ani.app.ui.downloads.LocalTvSubscribeFlow
 import me.him188.ani.app.ui.foundation.LocalWindowDensity
 import me.him188.ani.app.ui.foundation.playback.BackgroundStart
 import me.him188.ani.app.ui.foundation.playback.PlaybackSessionEntry
-import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
-import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarArea
 import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneBarInset
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneBarArea
@@ -64,7 +59,6 @@ import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.isTouchPhoneUpright
 import me.him188.ani.app.ui.foundation.tv.showsTouchPhoneBar
-import me.him188.ani.app.ui.foundation.tv.tvPosterWallColorScheme
 import me.him188.ani.app.ui.foundation.tv.wall.TvWallCardSystemMenu
 import me.him188.ani.app.ui.foundation.tv.wall.cardMenuSurface
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -213,30 +207,6 @@ private fun TouchPhoneBarAreaSync(area: TouchPhoneBarArea, shown: Boolean, state
     // 就在组合里写: 读它的 (小窗) 都在这后面组合, 离开播放页的那一帧小窗与底栏同时出来, 位置当场就对
     area.top = top
     area.bottom = bottomPx
-}
-
-/**
- * 手机上的配色层: 整个应用 (页面、底栏、根上挂的弹窗 —— 一起看、更新提示、反馈等) 换成手机那几档 ([AniSurfacePalette.Phone], iOS 系统色:
- * 浅色卡片墙页白底、小块 systemGray6; 深色页面底跟外壳、小块 #1C1C1E), 里面再用到这几档的地方 ([LocalAniSurfacePalette]: 海报墙、详情页、外壳、
- * 面板) 都跟着取手机那套; 分组列表那一类页面与面板再套 [TouchPhoneGroupedTheme]。不是手机时照原样。
- * 窗口在手机与平板宽度之间变时只换配色, 不换组合的结构 (里面的状态不丢)。
- */
-@Composable
-fun TouchPhoneTheme(content: @Composable () -> Unit) {
-    val base = MaterialTheme.colorScheme
-    val phone = isTouchPhone()
-    val palette = if (phone) AniSurfacePalette.Phone else LocalAniSurfacePalette.current
-    // 配色对象按底色方案记住: 配色是静态的 CompositionLocal, 每次重组换新实例会让整个应用重组
-    val scheme = remember(base, phone) { if (phone) tvPosterWallColorScheme(base, palette) else base }
-    // 点按照 iOS (不画水波纹, 列表行按下垫灰, 见 TouchPhonePressStyle); 上游页面顶栏 (AniTopAppBar) 的高同首页顶上那一行,
-    // 标题与系统画的顶栏按钮、玻璃圆钮同一条中线 (见 LocalAniTopAppBarExpandedHeight). 不是手机时只换值、不换结构
-    val topBarHeight = if (phone) TOUCH_PHONE_HEADER_ITEM + TOUCH_PHONE_HEADER_VERTICAL_PADDING * 2 else TopAppBarDefaults.TopAppBarExpandedHeight
-    MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(
-            LocalAniTopAppBarExpandedHeight provides topBarHeight,
-            LocalAniSurfacePalette provides palette,
-        ) { TouchPhonePressStyle(content) }
-    }
 }
 
 /**

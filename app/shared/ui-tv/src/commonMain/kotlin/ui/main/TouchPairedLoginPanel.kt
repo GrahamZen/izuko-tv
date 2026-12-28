@@ -70,7 +70,7 @@ internal fun TouchPairedLoginPanel(onDismiss: () -> Unit) {
     val overview = rememberTvSyncOverview()
     val option = rememberTvSyncLoginOption()?.takeIf { option -> option.offers.none { it.toPeer } }
     TvDetailsTheme {
-        TouchPhoneGroupedTheme {
+        TouchGroupedTheme {
             AniCenteredPanelDialog(
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(Lang.login_paired_device_title)) },

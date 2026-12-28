@@ -97,7 +97,6 @@ import me.him188.ani.app.ui.foundation.layout.ProvideBoundedLayers
 import me.him188.ani.app.ui.foundation.navigation.LocalOnBackPressedDispatcherOwner
 import me.him188.ani.app.ui.foundation.navigation.LocalPlatformBackGesture
 import me.him188.ani.app.ui.foundation.navigation.SkikoOnBackPressedDispatcherOwner
-import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
 import me.him188.ani.app.ui.foundation.widgets.ActionToastState
 import me.him188.ani.app.ui.foundation.widgets.ActionToastHost
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
@@ -201,6 +200,7 @@ fun startIosApp(): AniIosApplication {
     // iPhone 与 iPad 上订阅就是连同系列一起跟: 不等界面, 连着电视时应用一起来就同步
     koin.get<SubscriptionFollowSeries>().mode = FollowSeriesMode.Always
     val userRepository = koin.get<UserRepository>()
+    runBlocking { applyInitialPadUiScale(context, koin.get()) } // 界面一出来就按它排
 
     val analyticsInitializer = scope.launch {
         val settingsRepository = koin.get<SettingsRepository>()
@@ -295,7 +295,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
     // 画布不透明的话每帧先整张清成白 (浅色) 再画页面; 转屏时画布先变成新的大小、页面还按旧尺寸排着, 没画到的地方就是一大片白。
     // 不透明关掉: 没画到的地方是透明的, 露出底下垫黑的那层 (见 Swift 的 MyUIViewController.blackenPage)。平时页面整屏都画满, 看不出区别
     val contentViewController = ComposeUIViewController(configure = { opaque = false }) {
-        // 弹窗、菜单开出来的每一层都有大小上限 (见 ProvideBoundedLayers)
+        // 弹窗、菜单开出来的每一层都有大小上限、跟着界面缩放 (见 ProvideBoundedLayers)
         ProvideIosResourceEnvironment { ProvideBoundedLayers {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides app.onBackPressedDispatcherOwner,
@@ -303,9 +303,9 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                 // 左边缘右滑返回: Compose 自带, 返回前要先做别的页面也接 (见 PlatformBackGesture)
                 LocalPlatformBackGesture provides IosBackGesture,
             ) {
-                // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants); 页面底色同电视包 (浅色下整屏同海报墙的浅灰, 见 TvPageBackgroundTheme)
+                // 电视界面 (同电视包装在平板上的样子, 见 InstallTvTouchPageVariants; 配色在那里面换, 见 TouchTheme)
                 // 主题读出来之前接住系统开屏页 (同一张: 底色与正中的图标, 见 TouchPhoneLaunchCover)
-                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder(phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) }) { TvPageBackgroundTheme {
+                AniApp(uiBehavior = TvTouchAniUiBehavior, loadingPlaceholder = { TouchPhoneLaunchPlaceholder() }) {
                     val platformWindow = rememberPlatformWindow()
                     CompositionLocalProvider(
                         LocalPlatformWindow provides platformWindow,
@@ -336,7 +336,7 @@ fun MainViewController(app: AniIosApplication): UIViewController {
                             }
                         }
                     }
-                } }
+                }
             }
         } }
     }

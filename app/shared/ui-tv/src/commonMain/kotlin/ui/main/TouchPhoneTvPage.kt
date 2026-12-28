@@ -149,9 +149,9 @@ internal fun TouchPhoneTvPage(onDismiss: () -> Unit, noticeKey: String? = null) 
         val consolePage = notices.consolePageOf(key)
         if (consolePage != null) openConsole(consolePage) else pages = pages + TvPanelPage.Notice(key)
     }
-    // 配色同账户面板 (分组列表: 浅色下 #F2F2F7 底加白色分组, 见 TouchPhoneGroupedTheme): 从哪一处打开都是同一个样子
+    // 配色同账户面板 (分组列表: 浅色下 #F2F2F7 底加白色分组, 见 TouchGroupedTheme): 从哪一处打开都是同一个样子
     TvDetailsTheme {
-        TouchPhoneGroupedTheme {
+        TouchGroupedTheme {
             // 从底下升起的面板 (手机上 AniCenteredPanelDialog 画成底部面板), 同常见的投屏面板
             AniCenteredPanelDialog(
                 onDismissRequest = onDismiss,

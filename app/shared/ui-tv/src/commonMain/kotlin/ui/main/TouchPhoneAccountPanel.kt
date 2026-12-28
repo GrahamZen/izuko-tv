@@ -99,9 +99,9 @@ internal fun TouchPhoneAccountPanel(
 ) {
     // 翻到「网络」那一页, 左上返回回到账户
     var network by remember { mutableStateOf(false) }
-    // 配色同设置页: 分组列表 (浅色下 #F2F2F7 底加白色分组, 同 iOS 设置, 见 TouchPhoneGroupedTheme)
+    // 配色同设置页: 分组列表 (浅色下 #F2F2F7 底加白色分组, 同 iOS 设置, 见 TouchGroupedTheme)
     TvDetailsTheme {
-        TouchPhoneGroupedTheme { AniCenteredPanelDialog(
+        TouchGroupedTheme { AniCenteredPanelDialog(
             onDismissRequest = onDismiss,
             title = {
                 if (network) {

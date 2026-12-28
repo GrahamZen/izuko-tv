@@ -437,6 +437,7 @@
     <string name="settings_theme_tv_title_logo_original">不调色</string>
     <string name="settings_theme_tv_title_logo_off">不显示</string>
     <string name="settings_theme_mode_black">纯黑</string>
+    <string name="settings_theme_dark_background">深色背景</string>
     <string name="settings_app_nsfw_content_description">成人向作品在所有页面和 Web 控制台里怎么显示：隐藏 = 各处列表里都不出现；模糊 = 封面和背景图打码。缓存和播放记录里的不删，隐藏和模糊都打码；电视主屏的推荐行和屏保里只要不是「显示」就不放</string>
     <string name="settings_tv_use_original_title_description">番名、集名显示原名（通常是日文）。关闭时跟随界面语言：中文界面显示中文名，其他语言显示原名</string>
     <string name="subject_details_tv_title_logo_dialog_title">选择标题 logo</string>
@@ -608,6 +609,7 @@
     <string name="settings_theme_tv_episode_specials_by_number">按序号插在正片之间</string>
     <string name="settings_theme_tv_ui_scale">界面缩放</string>
     <string name="settings_theme_tv_ui_scale_description">整体放大或缩小界面。电视 / 盒子上报的屏幕密度不准、导致界面过大或过小时可用此项校正，100% 为跟随系统。离开设置页时界面会重载一次，使弹窗与菜单一并生效</string>
+    <string name="settings_theme_tv_ui_scale_description_ios">整体放大或缩小界面，弹窗和菜单也一起变化。100% 为系统默认大小</string>
     <string name="settings_theme_tv_retain_playback_session">退出播放页后保留播放状态</string>
     <string name="settings_theme_tv_retain_playback_session_description">退出后保留播放器状态（在快捷操作面板里显示），可以播放时会有气泡提示。关闭则不保留</string>
     <string name="settings_theme_tv_hide_navigation_bar">藏起导航栏</string>

@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.ui.settings.tv
 
+import me.him188.ani.app.data.models.preference.DarkMode
 import me.him188.ani.app.data.models.preference.LowRamDevice
 import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.data.models.preference.UISettings
@@ -82,6 +83,28 @@ class TvSettingsTouchPageTest {
         assertTrue("settings_theme_tv_backdrop_blur_none" in tv)
         assertFalse("settings_theme_tv_backdrop_blur_none" in touch)
         assertEquals(tv.size - 1, touch.size, "只少了不模糊那一档")
+    }
+
+    @Test
+    fun `dark mode is three choices on touch and four on TV`() {
+        fun options(touchPage: Boolean): List<String> {
+            val values = values(touchPage)
+            val mode = rows(SettingsTab.THEME, values).single { it.title == "tv_settings_dark_mode" }
+            return rows(SettingsTab.THEME, values, drill = listOf(mode.id)).map { it.title.removePrefix("settings_theme_mode_") }
+        }
+        assertEquals(listOf("light", "dark", "auto"), options(touchPage = true))
+        assertEquals(listOf("light", "dark", "black", "auto"), options(touchPage = false))
+    }
+
+    @Test
+    fun `the dark background is a touch choice shown when a dark look can be used`() {
+        val title = "settings_theme_dark_background"
+        fun shown(mode: DarkMode, touchPage: Boolean) =
+            title in rows(SettingsTab.THEME, values(touchPage, TvSettingKeys.theme to ThemeSettings.Default.copy(darkMode = mode))).map { it.title }
+        assertTrue(shown(DarkMode.AUTO, touchPage = true))
+        assertTrue(shown(DarkMode.DARK, touchPage = true))
+        assertFalse(shown(DarkMode.LIGHT, touchPage = true))
+        for (mode in DarkMode.entries) assertFalse(shown(mode, touchPage = false), "电视在深色模式那一项里选")
     }
 
     @Test

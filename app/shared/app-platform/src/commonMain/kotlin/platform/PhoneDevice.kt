@@ -10,7 +10,7 @@
 package me.him188.ani.app.platform
 
 /**
- * 这台设备是不是手机 (iPhone、装了电视包的安卓手机), 照设备本身算, 不看此刻的窗口与界面缩放, 哪里都能问: 给因设备而异的设置默认值用
- * (见 ThemeSettings.tvPosterConfirm). 界面怎么排照 isTouchPhone.
+ * 这台设备是不是手机 (iPhone、装了电视包的安卓手机), 照设备本身算, 不看此刻的窗口与界面缩放, 哪里都能问.
+ * 界面怎么排照 isTouchPhone.
  */
 expect fun isPhoneDevice(): Boolean

@@ -46,6 +46,8 @@ import me.him188.ani.app.ui.foundation.LocalTvPlayPauseHandler
 import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.dialogs.phonePanelDialogProperties
+import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.ProvidePanelSurfaces
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.isTouchPhoneUpright
@@ -80,7 +82,7 @@ fun AniCenteredPanelDialog(
      */
     aspectRatio: Float? = null,
     /**
-     * 宽度上限; 给了它就按 `min(它, 窗口宽)` 定宽, [widthFraction] 不再生效.
+     * 宽度上限; 给了它就按 `min(它, 窗口宽)` 定宽, [widthFraction] 不再生效. 触屏上窗口更窄时左右各留 [CENTERED_PANEL_TOUCH_SIDE_MARGIN].
      *
      * 内容本身有天然宽度时用它 (如评分弹窗: 十颗星就那么宽, 再宽只是星星两边空一大片) ——
      * 光靠比例, 窗口越宽两边就越松.
@@ -179,7 +181,7 @@ private fun CenteredPanel(
                 when {
                     // 叠在要同框的面板上: 同宽同高 (同位置)
                     frame != null -> Modifier.size(frame.width, frame.height)
-                    maxWidth != Dp.Unspecified -> Modifier.widthIn(max = maxWidth).fillMaxWidth()
+                    maxWidth != Dp.Unspecified -> Modifier.touchSideMargin(LocalTvTouchInputEnabled.current).widthIn(max = maxWidth).fillMaxWidth()
                     else -> Modifier.fillMaxWidth(widthFraction)
                 },
             )
@@ -266,6 +268,16 @@ val CENTERED_PANEL_CONTENT_PADDING: PaddingValues = PaddingValues(horizontal = 2
 /** 标题 (titleLarge) 与正文之间的间距. */
 val CENTERED_PANEL_TITLE_GAP: Dp = 16.dp
 
+/** 触屏上 ([touch]) 面板最宽到窗口两边各剩 [CENTERED_PANEL_TOUCH_SIDE_MARGIN], 不贴屏幕边. 只收窄约束, 不占地方: 点两侧照样算点面板外面. */
+private fun Modifier.touchSideMargin(touch: Boolean): Modifier = if (!touch) this else layout { measurable, constraints ->
+    val max = if (constraints.hasBoundedWidth) (constraints.maxWidth - CENTERED_PANEL_TOUCH_SIDE_MARGIN.roundToPx() * 2).coerceAtLeast(0) else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth.coerceAtMost(max), maxWidth = max))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** 平板竖着时窗口常比弹窗的定宽窄 */
+internal val CENTERED_PANEL_TOUCH_SIDE_MARGIN = 16.dp
+
 private const val CENTERED_PANEL_WIDTH_FRACTION = 0.72f
 private const val CENTERED_PANEL_HEIGHT_FRACTION = 0.85f
 
@@ -288,6 +300,8 @@ private const val CENTERED_PANEL_ALPHA_OVER_PLAYER = 0.85f
  * 面板底色 = `surfaceContainerHigh` + 半透明: 盖在播放器上 (播放页提供了 [LocalTvPlayPauseHandler], 从播放器里开的弹窗同样拿得到)
  * 按 [CENTERED_PANEL_ALPHA_OVER_PLAYER], 其余按 [CENTERED_PANEL_ALPHA].
  *
+ * 手机与平板 ([AniSurfacePalette.solidPanels]) 同玻璃弹窗 ([aniGlassPanelColor]): 那里 `surfaceContainerHigh` 是按下那一档, 与面板里没选中的选项同色.
+ *
  * 角色刻意与 M3 `AlertDialog` 的默认容器色一致: 所有弹窗 (这里的大面板、复用的手机端对话框、
  * 弹幕延迟这类小对话框) 底色于是同出一处, 不会一个偏亮一个偏暗.
  *
@@ -302,9 +316,13 @@ private const val CENTERED_PANEL_ALPHA_OVER_PLAYER = 0.85f
  */
 val centeredPanelColor: Color
     @Composable
-    get() = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-        alpha = if (LocalTvPlayPauseHandler.current != null) CENTERED_PANEL_ALPHA_OVER_PLAYER else CENTERED_PANEL_ALPHA,
-    )
+    get() = if (LocalAniSurfacePalette.current.solidPanels) {
+        aniGlassPanelColor()
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = if (LocalTvPlayPauseHandler.current != null) CENTERED_PANEL_ALPHA_OVER_PLAYER else CENTERED_PANEL_ALPHA,
+        )
+    }
 
 /**
  * 弹窗 (`AlertDialog` 一族) 的容器底色: **TV 上半透明**, 其余平台保持 M3 默认.

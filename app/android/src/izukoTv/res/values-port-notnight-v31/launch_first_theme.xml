@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      手机装好后第一次打开、系统又是浅色时的系统开屏: 应用的主题默认跟随系统, 底色与图标同 values-v31 里的 Theme.Izuko.Launch.Light.
+      之后的开屏由 LaunchSplash 指定, 用不到这里. 只给竖屏 (port): 电视横屏, 照旧用 values 里的纯黑.
+    -->
+    <style name="Theme.Izuko" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_splash_icon</item>
+        <item name="android:windowSplashScreenBackground">@android:color/white</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>
