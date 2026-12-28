@@ -82,6 +82,8 @@ class TvRemotePlayer(
     parentCoroutineContext: CoroutineContext,
     /** 读数、往前推进度、发操作都在这一个线程上 (界面也在主线程上调播放器), 状态不用另外加锁 */
     dispatcher: CoroutineContext = Dispatchers.Main,
+    /** 叫电视播某部番时带上的来源 ([TvCastSource.sourceOf]) */
+    private val sourceOf: suspend (subjectId: Int) -> String? = { null },
 ) : MediampPlayer {
     private val logger = logger<TvRemotePlayer>()
     private val scope = CoroutineScope(parentCoroutineContext + SupervisorJob(parentCoroutineContext[Job]) + dispatcher)
@@ -351,7 +353,7 @@ class TvRemotePlayer(
         scope.coroutineContext.job.ensureActive()
         val request = PlayRequest(subjectId, episodeId, _snapshot.value?.shown(), TimeSource.Monotonic.markNow())
         _playRequest.value = request
-        val result = console.play(subjectId, episodeId)
+        val result = console.play(subjectId, episodeId, sourceOf(subjectId))
         if (result is TvRemoteResult.Rejected) _playRequest.compareAndSet(request, null)
         return result
     }

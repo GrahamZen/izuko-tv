@@ -11,6 +11,7 @@ package me.him188.ani.app.domain.media.continuation
 
 import me.him188.ani.app.domain.media.selector.KindOrder
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -567,6 +568,148 @@ class PlaybackLineageSelectionTest {
         assertNull(selector.selected.value)
         assertNull(repository.lineageOf(SUBJECT_ID))
         assertEquals(lineage.mediaSourceId, remembered[SUBJECT_ID], "借来的失效了不忘记住的源")
+    }
+
+    /** 借来 [lineageOnDrive] (本机什么都没记) 时选源: 线索所在的 drive 与别的站 other 都还在查 */
+    private fun borrowedSelection(continuation: EpisodeContinuation = FakeContinuation()) =
+        PlaybackLineageSelection(createTestLineageRepository(), continuation, borrowed = { lineageOnDrive })
+
+    @Test
+    fun `a borrowed source slower than the usual wait is still taken`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+                val other by web { tier = 0 }
+            }
+        }
+        sources.other.complete(media(kind = WEB, subjectName = "Example Series", alliance = "别的版本"))
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        // 直接去取这回取不成 (应用刚启动时网络慢), 会话里那个源 20 秒才查完
+        val selection = borrowedSelection(FakeContinuation(quick = true, hang = true))
+        testScope().backgroundScope.launch {
+            delay(20_000)
+            sources.drive.complete(media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE))
+        }
+
+        assertTrue(selection.select(SUBJECT_ID, episode, session, selector))
+        assertEquals(ON_LINEAGE, selector.selected.value?.properties?.alliance)
+    }
+
+    @Test
+    fun `a borrowed source that finishes without the episode is given up at once`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+                val other by web()
+            }
+        }
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        val start = testScope().currentTime
+        testScope().backgroundScope.launch {
+            delay(15_000)
+            sources.drive.complete(media(kind = WEB, subjectName = "Example Series", alliance = "别的版本"))
+        }
+
+        assertFalse(borrowedSelection().select(SUBJECT_ID, episode, session, selector))
+        assertNull(selector.selected.value)
+        assertTrue(testScope().currentTime - start < 16_000)
+    }
+
+    @Test
+    fun `a borrowed source that never finishes is given up after the longer wait and still followed`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+                val other by web()
+            }
+        }
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        val selection = borrowedSelection()
+        val start = testScope().currentTime
+
+        assertFalse(selection.select(SUBJECT_ID, episode, session, selector))
+        assertEquals(30_000, testScope().currentTime - start)
+
+        // 交给自动选源以后接着看: 它选定以前那个源查完了, 有就用
+        val follow = testScope().backgroundScope.launch { selection.followUntilSelected(SUBJECT_ID, episode, session, selector) }
+        testScope().runCurrent()
+        assertNull(selector.selected.value)
+        sources.drive.complete(media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE))
+        testScope().runCurrent()
+        assertEquals(ON_LINEAGE, selector.selected.value?.properties?.alliance)
+        assertTrue(follow.isCompleted)
+    }
+
+    @Test
+    fun `while waiting for a borrowed source the episode from another site counts`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+                val other by web()
+            }
+        }
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        val start = testScope().currentTime
+        testScope().backgroundScope.launch {
+            delay(15_000)
+            sources.other.complete(media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE))
+        }
+
+        assertTrue(borrowedSelection().select(SUBJECT_ID, episode, session, selector))
+        assertTrue(testScope().currentTime - start < 16_000)
+    }
+
+    @Test
+    fun `while waiting for a borrowed source its early results count`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+            }
+        }
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        val start = testScope().currentTime
+        testScope().backgroundScope.launch {
+            delay(15_000)
+            sources.drive.emitEarly(media(kind = WEB, subjectName = "Example Series", alliance = ON_LINEAGE))
+        }
+
+        assertTrue(borrowedSelection().select(SUBJECT_ID, episode, session, selector))
+        assertTrue(testScope().currentTime - start < 16_000)
+    }
+
+    @Test
+    fun `choosing by hand ends the wait for a borrowed source`() = runFetchMediaSelectorTestSuite {
+        initWeb()
+        val (_, session, sources) = configureFetchSession {
+            object {
+                val drive by web()
+                val other by web()
+            }
+        }
+        val byHand = media(kind = WEB, subjectName = "Example Series", alliance = "别的版本")
+        sources.other.complete(byHand)
+        testScope().runCurrent()
+        val episode = preferenceApi.mediaSelectorContext.value.episodeInfo!!
+        val chosen = selector.filteredCandidatesMedia.first().single()
+        val start = testScope().currentTime
+        testScope().backgroundScope.launch {
+            delay(12_000)
+            selector.select(chosen)
+        }
+
+        assertFalse(borrowedSelection().select(SUBJECT_ID, episode, session, selector))
+        assertEquals(chosen, selector.selected.value)
+        assertTrue(testScope().currentTime - start < 13_000)
     }
 
     @Test

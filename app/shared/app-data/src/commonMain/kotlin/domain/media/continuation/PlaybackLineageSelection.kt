@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.episode.EpisodeInfo
@@ -52,7 +53,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * 找到就自动选上 (不改选源偏好) 并返回 true; 找不到返回 false, 由调用方照常选 —— 选源设置只在这时才起作用.
  * 也能顺着别处给的线索找 ([selectAlong], 一起看时房间里别人正在播的那条), 步骤相同, 只是线索失效时不动本机记的;
- * 这部番自己没有线索时 [select] 借 [borrowed] 给的那条 (订阅着时它在用的那个版本) 照这样找; 这一集这一次指明了从哪一路播的先顺着那一路.
+ * 这部番自己没有线索时 [select] 借 [borrowed] 给的那条 (订阅着时它在用的那个版本, 手机叫电视播时带来的那条) 照这样找,
+ * 只是它的数据源还在查时接着等一阵 ([awaitLineageSource]): 自动选源会先等本机记住的源查完, 借来的那条没有这一层, 交出去就先选了别的;
+ * 这一集这一次指明了从哪一路播的先顺着那一路.
  * 播缓存不换线索 (见 PlaybackLineageExtension), 下一集没有缓存时照样顺着线索找.
  * 播放出错换源时也先在线索上换 ([switchOnError]).
  */
@@ -73,27 +76,44 @@ class PlaybackLineageSelection(
         // 自己没有线索: 借来的那条只读 (找不到照常选, 失效时什么都不忘)
         val lineage = borrowed.lineageOf(subjectId) ?: return false
         logger.info { "Subject $subjectId has no playback lineage, following a borrowed one: $lineage" }
-        return selectWith(lineage, subjectId, episode, session, selector, own = false)
+        return selectWith(lineage, subjectId, episode, session, selector, own = false, patient = true)
     }
 
     /**
      * 线索那一步没选上以后 (线索的数据源还在查就交给了自动选源, 或它这一集还没有), 与自动选源同时接着看: 每有一个数据源查完,
      * 在候选里找线索上的这一集, 哪个站交回的都算 (BT 同一个字幕组同规格、同一个种子常被几个站收录, 线索记的那个站慢时别的站先交回),
-     * 有就选上, 不再等自动选源. 有别的路 (自动选源、手动) 先选定了、各数据源都查完了就停. 不换线索, 同 [select].
+     * 有就选上, 不再等自动选源. 有别的路 (自动选源、手动) 先选定了、各数据源都查完了就停. 看哪条线索同 [select] (自己的, 没有时借来的); 不换线索.
      */
     suspend fun followUntilSelected(subjectId: Int, episode: EpisodeInfo, session: MediaFetchSession, selector: MediaSelector) {
-        val lineage = repository.lineageOf(subjectId) ?: return
+        val lineage = repository.lineageOf(subjectId) ?: borrowed.lineageOf(subjectId) ?: return
+        val media = awaitOnAnySource(lineage, session, selector) { states -> states.all { it.isFinal } } ?: return
+        if (selector.selectAutomatically(media, expectedSelection = null) == null) return
+        logger.info { "Continued playback lineage of subject $subjectId after another source answered: ${media.mediaId} (episode ${episode.sort})" }
+    }
+
+    /**
+     * 每有一个数据源查完, 在候选里找线索上的这一集, 哪个站交回的都算; 还在查的 [working] 边查边交出的也看.
+     * 别的路先选定了、[done] (各数据源此刻的状态, 照会话里的顺序) 时停, 没有为 null.
+     */
+    private suspend fun awaitOnAnySource(
+        lineage: PlaybackLineage,
+        session: MediaFetchSession,
+        selector: MediaSelector,
+        working: MediaSourceFetchResult? = null,
+        done: (List<MediaSourceFetchState>) -> Boolean,
+    ): Media? {
         val states = session.mediaSourceResults.map { it.state }
-        if (states.isEmpty()) return
-        combine(combine(states) { it.toList() }, selector.selected) { list, selected -> list to selected }.first { (list, selected) ->
-            if (selected != null) return@first true
-            val media = candidatesOf(session, selector, SOURCE_TIMEOUT)?.let { pick(lineage, it, withCaches = false) }
-            if (media != null && selector.selectAutomatically(media, expectedSelection = null) != null) {
-                logger.info { "Continued playback lineage of subject $subjectId after another source answered: ${media.mediaId} (episode ${episode.sort})" }
-                return@first true
+        if (states.isEmpty()) return null
+        var found: Media? = null
+        combine(combine(states) { it.toList() }, selector.selected, working?.results ?: flowOf(emptyList())) { list, selected, partial -> Triple(list, selected, partial) }
+            .first { (list, selected, partial) ->
+                if (selected != null) return@first true
+                found = candidatesOf(session, selector, SOURCE_TIMEOUT)?.let { pick(lineage, it, withCaches = false) }
+                    ?: working?.takeIf { partial.isNotEmpty() && !it.state.value.isFinal && DevSwitches.lineageWorkingResults.value }
+                        ?.let { pickFromWorking(lineage, it, session, selector) }
+                found != null || done(list)
             }
-            list.all { it.isFinal }
-        }
+        return found
     }
 
     /**
@@ -105,7 +125,10 @@ class PlaybackLineageSelection(
         return selectWith(lineage, subjectId, episode, session, selector, own = false)
     }
 
-    /** @param own [lineage] 是这部番自己记的线索 (失效时忘掉它) */
+    /**
+     * @param own [lineage] 是这部番自己记的线索 (失效时忘掉它)
+     * @param patient 线索的数据源还在查时接着等一阵 (见 [awaitLineageSource])
+     */
     private suspend fun selectWith(
         lineage: PlaybackLineage,
         subjectId: Int,
@@ -113,8 +136,9 @@ class PlaybackLineageSelection(
         session: MediaFetchSession,
         selector: MediaSelector,
         own: Boolean,
+        patient: Boolean = false,
     ): Boolean {
-        val media = findOnLineage(subjectId, lineage, episode, session, selector, own) ?: run {
+        val media = findOnLineage(subjectId, lineage, episode, session, selector, own, patient) ?: run {
             logger.info { "Episode ${episode.sort} of subject $subjectId is not on ${if (own) "its playback lineage" else "the handed-over lineage"}, selecting as usual" }
             return false
         }
@@ -131,17 +155,18 @@ class PlaybackLineageSelection(
         session: MediaFetchSession,
         selector: MediaSelector,
         own: Boolean,
+        patient: Boolean,
     ): Media? {
         pick(lineage, candidatesOf(session, selector, SOURCE_TIMEOUT) ?: return null, withCaches = false)?.let { return it }
         // 查询会话按条目复用, 记的是进播放页那一集的请求: 换成这一集
         val request = session.latestRequest.first().forEpisode(episode)
         val source = session.mediaSourceResults.firstOrNull { it.mediaSourceId == lineage.mediaSourceId }
-        if (continuation.isQuickToResolve(lineage)) return quickOrFromSession(subjectId, lineage, request, source, session, selector, own)
-        if (source != null && !source.state.value.isFinal) awaitOnSource(lineage, source, session, selector)?.let { return it }
+        if (continuation.isQuickToResolve(lineage)) return quickOrFromSession(subjectId, lineage, request, source, session, selector, own, patient)
+        if (source != null && !source.state.value.isFinal) awaitLineageSource(lineage, source, session, selector, patient)?.let { return it }
         if (source?.state?.value is MediaSourceFetchState.Succeed) return null
         // 还在会话里查: 直接去取是把同一套请求再发一遍 (开播时两边一起抢 CPU), 交给自动选源接着等它
         if (source != null && !source.state.value.isFinal && !source.state.value.isPaused) {
-            logger.info { "Lineage source ${lineage.mediaSourceId} of subject $subjectId is still searching after $SOURCE_TIMEOUT, leaving it to auto select" }
+            logger.info { "Lineage source ${lineage.mediaSourceId} of subject $subjectId is still searching, leaving it to auto select" }
             return null
         }
         return accepted(subjectId, lineage, withTimeoutOrNull(RESOLVE_TIMEOUT) { continuation.resolve(lineage, request) }, session, selector, own)
@@ -160,10 +185,11 @@ class PlaybackLineageSelection(
         session: MediaFetchSession,
         selector: MediaSelector,
         own: Boolean,
+        patient: Boolean,
     ): Media? = coroutineScope {
         val quick = async { withTimeoutOrNull(RESOLVE_TIMEOUT) { continuation.resolve(lineage, request) } }
         val fromSession = async {
-            if (source != null && !source.state.value.isFinal) awaitOnSource(lineage, source, session, selector) else null
+            if (source != null && !source.state.value.isFinal) awaitLineageSource(lineage, source, session, selector, patient) else null
         }
         var quickPending = true
         var sessionPending = true
@@ -197,6 +223,23 @@ class PlaybackLineageSelection(
     private sealed interface QuickOutcome {
         data class Settled(val media: Media?) : QuickOutcome
         data object Pending : QuickOutcome
+    }
+
+    /**
+     * 等查询会话里线索的数据源 [source] ([awaitOnSource]); [patient] 时它没查完就再等一阵 (最多 [PATIENT_TIMEOUT]), 查完了还没有才算没有,
+     * 等的时候别的站先交回线索上的这一集也算, 别的路 (手动) 选定了就不等了.
+     */
+    private suspend fun awaitLineageSource(
+        lineage: PlaybackLineage,
+        source: MediaSourceFetchResult,
+        session: MediaFetchSession,
+        selector: MediaSelector,
+        patient: Boolean,
+    ): Media? {
+        awaitOnSource(lineage, source, session, selector)?.let { return it }
+        if (!patient) return null
+        val index = session.mediaSourceResults.indexOf(source)
+        return withTimeoutOrNull(PATIENT_TIMEOUT) { awaitOnAnySource(lineage, session, selector, working = source) { it[index].isFinal } }
     }
 
     /**
@@ -317,6 +360,9 @@ class PlaybackLineageSelection(
 
         /** 等线索的数据源查完、选源器准备好: 网盘列一个文件夹几秒内; 等不到就用手上的 */
         val SOURCE_TIMEOUT = 10.seconds
+
+        /** 借来的线索在 [SOURCE_TIMEOUT] 之后再等它的数据源这么久: 应用刚启动、网络慢时网盘的第一个响应就可能要二十来秒 */
+        val PATIENT_TIMEOUT = 20.seconds
 
         /** 直接去取那一集 (列一个文件夹) */
         val RESOLVE_TIMEOUT = 10.seconds

@@ -18,6 +18,7 @@
 | `app-data/.../domain/tvremote/TvRemoteSession.kt` | 播放页在遥控模式下换掉的三样 (播放器、扩展、查询会话) 与扩展 `TvRemoteExtension` |
 | `app-data/.../domain/tvremote/TvRemoteNowPlaying.kt` | 此刻接着电视的播放器, 系统媒体控件跟着它 |
 | `app-data/.../domain/tvremote/TvRemoteHandoff.kt` | 开着播放页切换「播放到电视」时旧页把进度交给新页, 见「中途切换」 |
+| `app-data/.../domain/tvremote/TvCastSource.kt` | 叫电视播时带上手机上这部番记住的来源, 电视自己没记过时照它找, 见「带上手机记住的来源」 |
 | `app-data/.../domain/tvremote/TvRemoteStop.kt` | 切走时让原来那台电视停下手机刚才那一集, 见「中途切换」 |
 | `app-data/.../domain/tvremote/TvRemoteWatch.kt` | 手机上没有接电视的播放器时读电视、电视在播就报出那一集让手机跟上; 手机上「关闭」时关掉电视上的播放器, 见「常驻条与动作面板跟着电视」 |
 | `app-data/.../domain/tvremote/TvRemoteRediscovery.kt` | 电视换了 IP 时在局域网里找回它 (广播、扫网段, 按设备编号认、用 token 验), 见「电视换了 IP」; 与电视那边共用的约定 (`TvRemoteDiscoveryProtocol.kt`) 与电视那一头 (`ui-tv/.../ui/remote/TvRemoteDiscovery.kt`) 见 [tv-rediscovery.md](tv-rediscovery.md) |
@@ -85,7 +86,7 @@
   叫电视播这一集却没换成、电视还停在原来那一样上时不跟回去 (不然刚点开的一集马上被拽回去), 电视换到别的 (含先退出播放页再播回它) 才跟。
   播放页上调的倍速、切的弹幕开关发给电视; 这一集的番名与集交给播放器 (`TvRemotePlayer.setPageLabel`, 电视上什么也没在播时系统媒体控件写它)。
   弹幕开关只把开页之后在手机上切的那一下发过去, 不拿手机的设置去改电视原来的, 也不拿电视的去改手机的。
-  选源、记进度、标看过、自动连播、失败换源都是电视的事, 手机上不做。
+  选源、记进度、标看过、自动连播、失败换源都是电视的事, 手机上不做; 叫电视播时只带上手机上记住的来源, 见「带上手机记住的来源」。
 - **查询会话** 是空的 (不查任何数据源): 选源在电视上。
 
 手机上叫电视播一集之后, 电视换过来之前还报着原来那一集, 或者一时报没有播放页: 这两种都当作还在换 (`TvRemotePlayer.awaitingSwitch`, 比的是叫的那一刻电视在播的那一集),
@@ -196,6 +197,24 @@
   电视记成「从下载页点的」(`CachePlayRequests`), 这一集就播那份下载, 同在电视的下载页上点。没有「缓存详情」(那是本机文件的信息)。
 - 连不上电视时照「加载失败」画, 手上有的照样列着; 电视太旧时 (见「电视上的 Izuko 太旧」) 整页写一句。
 
+### 带上手机记住的来源
+
+手机、平板叫电视播某一集 (`TvRemotePlayer.askToPlay`) 时, 请求里带上这部番在手机上记住的来源 (播放线索, 见
+[media-selector.md](media/media-selector.md)), 不看「设备之间的同步」开没开。电视上怎么用 (`TvCastSource`):
+
+| 电视上这部番 | 从哪里播 |
+|---|---|
+| 有下载好的这一集 | 播下载好的 |
+| 记着自己的来源: 播放线索、手动找到的那一页、记住的源, 或电视上订阅着、版本已经定了 | 照电视自己的, 不换; 手机上刚手动换过也一样 (很多格式只有电视能放) |
+| 什么都没记, 有手机上那个数据源 | 顺着手机带来的找这一集; 播起来以后就是电视自己的来源 (选源偏好是 BT、带来的是在线源也一样), 下一集接着用。那个数据源查得慢时最多等 30 秒 (期间不先选别的); 查完了没有这一集、打不开或等满了, 就照电视自己的选源设置选 |
+| 什么都没记, 没有那个数据源或把它停用了 (网盘的分享除外, 见下) | 照常选 |
+
+- 数据源的编号各设备不同, 带的时候换成两边都认得出的写法 (`TvSyncSourceKeys`, 同设备之间的同步);
+- 手机上只有本机才有的不带: 本地文件夹、已经删掉的数据源;
+- 网盘的只带分享链接与文件夹的位置, 不带登录信息, 两边的登录各管各的。分享链接不挑是哪个源找到的: 电视上有同一个网盘的分享搜索源就能打开
+  (手机上「我添加的分享」也是), 用的是电视登录的账号。电视没登录那个网盘 (登录的是别的网盘) 时照常选; 自己网盘里的文件夹只有两边是同一个账号才打得开;
+- 电视只在内存里留最近一次带来的那一份; 旧版本的电视不认 `source`, 照常选。
+
 ### 中途切换
 
 切换「播放到电视」或换了一台电视 (改的都是 `TvRemoteLink`: 动作面板那一行、「电视」面板里的开关 / 换电视 / 断开、播放页右上角的投屏、
@@ -299,7 +318,8 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 
 ## 电视那边
 
-- `api/player/play` (`subject`, `episode`): 同播放记录的 ▶ (`TvRemoteControl.playEpisode`), 要电视界面在 (同 `api/history/play`)。
+- `api/player/play` (`subject`, `episode`, 可以带 `source`): 同播放记录的 ▶ (`TvRemoteControl.playEpisode`), 要电视界面在 (同 `api/history/play`);
+  `source` 见「带上手机记住的来源」。
 - `api/player/wait`: 同 `api/player`, 多一步 `awaitChange` (见「读状态」)。
 - `api/player/sources` (GET, 带 `v`)、`api/player/sources/restart` 与 `api/player/sources/captcha` (POST `id` = 实例 id):
   遥控模式的选源面板 (见「选择数据源」)。选源面板的其余操作用的是网页版控制台原有的接口。

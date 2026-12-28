@@ -311,7 +311,7 @@
       以及手动查找打开线路时的默认预选。
 - 播放线索（`app/shared/app-data/src/commonMain/kotlin/`）：
     - `domain/media/continuation/PlaybackLineage.kt`：线索类型；`EpisodeContinuation.kt`：每类资源的接口与汇总；
-      `PlaybackLineageSelection.kt`：切集时的第一步；线索那一步没选上时与自动选源一起接着看别的站（`followUntilSelected`）；`BorrowedLineages.kt`：本机没记线索时借来的那条（订阅在用的版本，`domain/subscription/SubscriptionBorrowedLineages.kt`）。
+      `PlaybackLineageSelection.kt`：切集时的第一步；线索那一步没选上时与自动选源一起接着看别的站（`followUntilSelected`）；`BorrowedLineages.kt`：本机没记线索时借来的那条（订阅在用的版本，`domain/subscription/SubscriptionBorrowedLineages.kt`；手机叫电视播时带来的，`domain/tvremote/TvCastSource.kt`）。
     - `domain/media/selection/TorrentHash.kt`：BT 资源是哪个种子（infohash）；`TorrentInfoEase.kt`：同一个种子几个站都有时取最好拿种子信息的那条（带 .torrent > 磁力带 tracker > 裸磁力）。
     - `domain/player/extension/BareMagnetSwapExtension.kt`：选上的裸磁力还在取种子信息时，别的站交回同一个种子带 .torrent / tracker 的就当场换。
     - `data/repository/media/PlaybackLineageRepository.kt`：按条目读写线索，存在 `domain/media/continuation/SubjectSourceTable.kt`（每部番一行，整机一份，带上限；

@@ -94,7 +94,7 @@ class TvRemoteSession private constructor(val player: TvRemotePlayer) {
             }
             handedOver?.let { logger.info { "To the TV at episode ${it.episodeId} ${it.positionMillis} ms" } }
             return TvRemoteSession(
-                TvRemotePlayer(console, parentCoroutineContext).also {
+                TvRemotePlayer(console, parentCoroutineContext, sourceOf = { koin.getOrNull<TvCastSource>()?.sourceOf(it) }).also {
                     it.startAt = handedOver
                     if (followOnly) it.markFollowOnly()
                 },

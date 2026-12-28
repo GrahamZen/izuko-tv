@@ -22,6 +22,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import me.him188.ani.app.domain.tvremote.TvCastSource
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.subject.episode.tv.remote.KEY_DOWNLOAD
@@ -30,6 +31,7 @@ import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteSourcesCodec
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
+import org.koin.mp.KoinPlatform
 import org.openani.mediamp.MediaStatus
 import java.net.URLDecoder
 import kotlin.math.abs
@@ -59,12 +61,13 @@ internal object RemotePhonePlayback {
 
     private val logger = logger<RemotePhonePlayback>()
 
-    /** `subject` + `episode`; 回 `how` = 打开了播放页 / 就地换了集 / 本来就在播 (见 [TvRemoteControl.RemotePlayResult]). */
+    /** `subject` + `episode`, 可以带 `source` (手机上这部番记住的来源, 见 [TvCastSource]); 回 `how` = 打开了播放页 / 就地换了集 / 本来就在播 (见 [TvRemoteControl.RemotePlayResult]). */
     fun play(request: LanHttpRequest, navigator: AniNavigator?, scope: CoroutineScope): JsonObject {
         val fields = request.formFields()
         val subjectId = fields["subject"]?.toIntOrNull() ?: return result(false, tr("无效的条目"))
         val episodeId = fields["episode"]?.toIntOrNull() ?: return result(false, tr("无效的剧集"))
         val nav = navigator ?: return result(false, tr("电视还没准备好"))
+        KoinPlatform.getKoin().getOrNull<TvCastSource>()?.offer(subjectId, fields["source"])
         val how = TvRemoteControl.playEpisode(nav, scope, subjectId, episodeId) {
             logger.warn(it) { "Failed to start playback for the phone remote, subject $subjectId episode $episodeId" }
         }

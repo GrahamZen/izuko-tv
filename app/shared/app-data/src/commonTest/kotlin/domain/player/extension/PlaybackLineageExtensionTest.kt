@@ -33,6 +33,7 @@ import me.him188.ani.app.domain.episode.EpisodePlayerTestSuite
 import me.him188.ani.app.domain.episode.UnsafeEpisodeSessionApi
 import me.him188.ani.app.domain.episode.mediaFetchSessionFlow
 import me.him188.ani.app.domain.episode.mediaSelectorFlow
+import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.createTestLineageRepository
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
 import me.him188.ani.app.domain.media.continuation.LineageResolution
@@ -55,6 +56,7 @@ import kotlin.test.assertNull
 class PlaybackLineageExtensionTest : AbstractPlayerExtensionTest() {
     private val repository = createTestLineageRepository()
     private val mediaSelectorSettings = MutableStateFlow(MediaSelectorSettings.Default)
+    private var chosenOnPhone: PlaybackLineage? = null
 
     /** 每个资源的线索就是它所在的数据源 */
     private object SourceContinuation : EpisodeContinuation {
@@ -73,6 +75,12 @@ class PlaybackLineageExtensionTest : AbstractPlayerExtensionTest() {
         suite.registerComponent<MediaResolver> { TestUniversalMediaResolver }
         suite.registerComponent<PlaybackLineageRepository> { repository }
         suite.registerComponent<EpisodeContinuation> { SourceContinuation }
+        suite.registerComponent<BorrowedLineages> {
+            object : BorrowedLineages {
+                override suspend fun lineageOf(subjectId: Int) = chosenOnPhone
+                override suspend fun chosenByUser(subjectId: Int) = chosenOnPhone
+            }
+        }
         suite.registerComponent<GetMediaSelectorSettingsFlowUseCase> { GetMediaSelectorSettingsFlowUseCase { mediaSelectorSettings } }
         val source = suite.mediaSelectorTestBuilder.delayedMediaSource(sourceId, kind = kind)
         val state = suite.createState(listOf(PlaybackLineageExtension))
@@ -96,6 +104,26 @@ class PlaybackLineageExtensionTest : AbstractPlayerExtensionTest() {
     @Test
     fun `with BT preferred - an automatically selected web media is not recorded as the lineage`() = runTest {
         mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
+        val (case, source) = createCase("web1", MediaSourceKind.WEB)
+        play(case, source, "web1", MediaSourceKind.WEB, manual = false)
+        assertNull(repository.lineageOf(subjectId))
+        case.scope.cancel()
+    }
+
+    @Test
+    fun `with BT preferred - the web release chosen on the phone still becomes the lineage`() = runTest {
+        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
+        chosenOnPhone = WebSourceLineage("web1", "条目", "")
+        val (case, source) = createCase("web1", MediaSourceKind.WEB)
+        play(case, source, "web1", MediaSourceKind.WEB, manual = false)
+        assertEquals(chosenOnPhone, repository.lineageOf(subjectId))
+        case.scope.cancel()
+    }
+
+    @Test
+    fun `with BT preferred - a web fallback off the release chosen on the phone is not recorded`() = runTest {
+        mediaSelectorSettings.value = MediaSelectorSettings.Default.copy(kindOrder = KindOrder.fromLegacy(MediaSourceKind.BitTorrent))
+        chosenOnPhone = WebSourceLineage("web2", "条目", "")
         val (case, source) = createCase("web1", MediaSourceKind.WEB)
         play(case, source, "web1", MediaSourceKind.WEB, manual = false)
         assertNull(repository.lineageOf(subjectId))

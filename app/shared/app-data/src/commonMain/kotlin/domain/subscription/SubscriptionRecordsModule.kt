@@ -44,6 +44,7 @@ import me.him188.ani.app.domain.subscription.coordinator.CoordinatorRecords
 import me.him188.ani.app.domain.subscription.coordinator.SubscriptionCoordinator
 import me.him188.ani.app.domain.subscription.facts.SubscriptionFacts
 import me.him188.ani.app.domain.subscription.schedule.VersionListing
+import me.him188.ani.app.domain.tvremote.TvCastSource
 import me.him188.ani.app.platform.Context
 import me.him188.ani.app.platform.files
 import me.him188.ani.utils.io.resolve
@@ -94,7 +95,8 @@ internal fun subscriptionRecordsModule(getContext: () -> Context): Module = modu
     single<SubscriptionWatchedHere> { SubscriptionWatchedHere(get()) }
     single<EpisodeWatchedSink> { get<SubscriptionWatchedHere>() }
     single<SubscriptionBorrowedLineages> { SubscriptionBorrowedLineages(get()) }
-    single<BorrowedLineages> { get<SubscriptionBorrowedLineages>() }
+    single<TvCastSource> { TvCastSource.create(getKoin(), subscribed = get<SubscriptionBorrowedLineages>()) }
+    single<BorrowedLineages> { get<TvCastSource>() }
     single<SubscriptionCommands> {
         val koin = getKoin()
         SubscriptionCommands(
