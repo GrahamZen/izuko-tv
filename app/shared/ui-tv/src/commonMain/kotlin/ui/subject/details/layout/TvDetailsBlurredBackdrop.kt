@@ -57,12 +57,12 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
- * 详情页翻离首屏后的整屏底: 这部背景图的模糊版. 一张小图拉伸铺满 (多大、糊多少按 [spec], 默认设置里详情页那一档, 见 tvDetailsBackdropBlurSpec),
+ * 详情页翻离首屏后的整屏底: 这部背景图的模糊版, 盖在清晰图上面. 一张小图拉伸铺满 (多大、糊多少按 [spec], 默认设置里详情页那一档, 见 tvDetailsBackdropBlurSpec),
  * 不做实时模糊; 透明度不变时不重画. 换了程度先留着旧图, 新图解好再换.
  * 平板模式 (平板 / iPad) 刚解过同一张同一档就第一帧画出来, 不再解一遍; 换页时底怎么接上见 [TvTouchBlurredBackdrop].
  * 按页面底色压暗, 深浅照次要文字 (`onSurfaceVariant`) 最难看清那一处的对比度定 (见 tvBackdropMaskAlpha, 同新番时间表的模糊底).
  *
- * @param alpha 不透明度, 绘制里读 (首屏 0, 翻页时与清晰图交叉)
+ * @param alpha 不透明度, 绘制里读 (首屏 0, 翻页时淡入盖住清晰图, 见 [tvDetailsClearBackdropAlpha])
  * @param load 开始解图 (放大转场进行中先不解, 不与转场抢)
  * 平板模式下窗口尺寸变了 (转屏、分屏) 按新尺寸再解一张, 解好前接着铺手上那张 (糊得很重, 拉伸看不出来), 解好直接换上.
  *
@@ -110,6 +110,19 @@ internal fun TvDetailsBlurredBackdrop(
     Box(modifier.fillMaxSize().onSizeChanged { size = it }) {
         blurred?.let { TvDetailsBlurredImage(it, maskColor, textColor, alpha = alpha) }
     }
+}
+
+/**
+ * 翻离首屏途中清晰图的不透明度. [fade] = 背景的淡出进度 (0 = 首屏, 1 = 后面几页), [cover] = 盖在它上面的模糊底露出来的程度.
+ *
+ * 模糊底铺好了 ([cover] = 1) 时清晰图不淡, 由模糊底按 [fade] 淡入盖住它: 每一刻都正好是两张图按 [fade] 混合. 两张一起半透明的话
+ * 会透出底下的页面底色, 途中比两头都暗. 盖满以后 (看不见了) 才不画.
+ * 还没铺好时清晰图自己淡到 [minAlpha] 那一档留着, 模糊底在它上面淡进来, 盖满为止.
+ */
+internal fun tvDetailsClearBackdropAlpha(fade: Float, minAlpha: Float, cover: Float): Float = when {
+    cover < 1f -> 1f - fade * (1f - minAlpha)
+    fade < 1f -> 1f
+    else -> 0f
 }
 
 /**

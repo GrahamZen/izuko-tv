@@ -723,7 +723,8 @@ class TvNativeWallBackdropView(
         }
         val left = (windowXY[0] - rootXY[0]).toFloat()
         val top = (windowXY[1] - rootXY[1]).toFloat()
-        TvHeroZoomHandoff.publish(owner, subjectId, t.url, Rect(left, top, left + width, top + height))
+        // 进详情页都在对焦到位之后 (见 TvNativeWallFocus): 卡片与 hero 文字已淡没, 图整屏铺着
+        TvHeroZoomHandoff.publish(owner, subjectId, t.url, Rect(left, top, left + width, top + height), inPlace = true)
         published = true
     }
 

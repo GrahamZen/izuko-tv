@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import me.him188.ani.app.ui.foundation.tv.TouchSidebarReselect
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.tvHeroZoomRailSource
 import me.him188.ani.app.ui.notice.TvNoticeBubbleHost
 import me.him188.ani.app.ui.foundation.NSFW_OBSCURED_COVER_LONG_EDGE_PX
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
@@ -351,7 +352,7 @@ fun TvMainScreenLayout(
                 onSettings = { onNavigateToSettings(null) },
                 currentPage = page,
             ),
-            modifier = Modifier.fillMaxHeight(),
+            modifier = Modifier.fillMaxHeight().tvHeroZoomRailSource(),
             scrimPainter = railScrim,
             // 触屏: 页面里有一层要退的 (订阅详情) 时左上角给「返回」, 见 TvShellBack
             onBack = shellBack.onBack,

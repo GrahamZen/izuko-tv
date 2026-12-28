@@ -351,6 +351,20 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
   接着进的详情页、播放页从这一档接。
 - Compose 侧 `TvNativeWallOpenEffects(view, opened, opening, left, markLeft, clear)`: 点开途中按返回取消; 进了详情页、回到前台且缩回结束后倒放 (`endWallOpen`);
   页面重建时先 `restoreWallOpen`。点开的记录由页面跨重建保存。
+- 进详情页的先后: 图已经整屏铺着时 (点开的对焦走完, `TvHeroZoomHandoff.Session.inPlace`) 图不动, 停在这张图上搭首屏 (要占住主线程一百多毫秒),
+  搭好后底部渐变、标题归位与首屏信息带的淡入上移 (`TvDetailsBodyRise`) 一起走 `TV_HERO_IN_PLACE_MILLIS`; 图要从 hero 框长大时先放大,
+  到尾段才搭首屏, 再升上来。两种都等信息带停稳才接手 (撤放大层) 并分段放首屏以下的区块, 已经按了下键的不等。
+- 返回缩回时整屏图盖着两页, 侧边栏由 `TvHeroShrinkRail` 在图上再画一次 (同一份图层; 列表页要重建时先画详情页的): 有侧边栏的列表页给它挂 `Modifier.tvHeroZoomRailSource()`,
+  不挂的话侧边栏从按返回到落地之间整条不见。
+- 详情页上下换页 (`TvDetailsPager`): 滚动量在第一帧就跳到目标, 画面由各页的图层补出来, 换页走 `TV_DETAILS_SWAP_MILLIS`。怎么摆由两个只做计算的类定:
+  - `TvDetailsPageSwap`: 下面那一页全程不透明地滑上来 (往上翻时滑出屏底), 上面那一页原地淡。滑的页不能带透明度: 页没有底色, 整页半透明要先画进一张整屏的离屏图层,
+    某一页第一次这么画时渲染线程要停几十毫秒, 而那时上一页正好淡没了。
+  - `TvDetailsEpisodesPeek`: 首屏底部露着选集卡的上缘 (`TV_DETAILS_EPISODES_PEEK_HEIGHT`), 首屏 ⇄ 选集页时只有卡片那一行滑动, 选集页其余内容 (标题、简介、封面、集简介)
+    在自己的位置上淡入淡出, 等卡片走过大半才显出来。露着时压暗 (还不是当前页的内容), 升上来的同时变亮。首屏信息带为它让出 `TV_DETAILS_EPISODES_PEEK_RESERVE`。触屏与播放器内嵌的详情页不露。
+    进页时首屏信息带一停稳就放出选集页、让卡片上缘升上来, 升到位之后才接着放人物页等其余区块 (`sectionsStage`)。
+  - 背景与换页同时变暗、变亮, 曲线缓起缓停 (`TvDetailsBackdropEasing`): 起步太猛时亮的背景图看着像闪了一下。选集页的文字显出来之前已经变了一半以上
+    (浅色主题下是黑字, 背后还是原图时看不清)。模糊底盖在清晰图上面淡入淡出, 清晰图自己不淡 (`tvDetailsClearBackdropAlpha`): 两张一起半透明会透出页面底色, 途中比两头都暗。
+    首屏的侧边栏从翻回首屏的第一帧起就在组合里, 透明度跟着首屏内容走 (`TvDetailsPager.applyRail`)。
 - 放大转场: 铺着模糊背景时从整屏清晰图起 (背景图 `zoomSource = false`), 否则从背景图起。标题交接: 页面按 `heroText.onShownSubjectChanged` 报的条目观察 `TvHeroZoomHandoff`,
   调 `heroText.setTitleHandoff(hidden, dx, dy, settling)` (探索页与 `TvNativeGridPageHost` 里各有一份)。
 

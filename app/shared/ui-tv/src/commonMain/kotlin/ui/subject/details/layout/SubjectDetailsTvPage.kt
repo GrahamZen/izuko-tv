@@ -15,8 +15,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -232,19 +230,21 @@ import me.him188.ani.app.ui.foundation.tv.TV_BACKDROP_LEFT_FADE_END
 import me.him188.ani.app.ui.foundation.tv.TV_BACKDROP_LEFT_FADE_START
 import me.him188.ani.app.ui.foundation.tv.TV_CAPSULE_SIZE
 import me.him188.ani.app.ui.foundation.tv.TV_FOCUSED_CONTAINER_ALPHA
+import me.him188.ani.app.ui.foundation.tv.TV_HERO_IN_PLACE_LOAD_BUDGET_MILLIS
+import me.him188.ani.app.ui.foundation.tv.TV_HERO_IN_PLACE_WAIT_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_SHRINK_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_SHRINK_READY_TIMEOUT_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_SWAP_AT
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_LOAD_BUDGET_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_MILLIS
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_NAV_HOLD_MILLIS
-import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_REVEAL_T
 import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_TAIL_T
 import me.him188.ani.app.ui.foundation.tv.TV_ICON_GLYPH_SIZE
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_HEADER_GAP
 import me.him188.ani.app.ui.foundation.tv.TvBackdropFade
 import me.him188.ani.app.ui.foundation.tv.TvBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.TvCapsuleButton
+import me.him188.ani.app.ui.foundation.tv.TvHeroShrinkRail
 import me.him188.ani.app.ui.foundation.tv.TvHeroTitleLogoLook
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomEasing
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
@@ -263,6 +263,7 @@ import me.him188.ani.app.ui.foundation.tv.rememberTvTitleLogo
 import me.him188.ani.app.ui.foundation.tv.rememberTvTitleLogoBox
 import me.him188.ani.app.ui.foundation.tv.rememberTvTmdbTitles
 import me.him188.ani.app.ui.foundation.tv.shownTvTitleLogo
+import me.him188.ani.app.ui.foundation.tv.tvHeroZoomRailSource
 import me.him188.ani.app.ui.foundation.tv.tvLogoTransformation
 import me.him188.ani.app.ui.foundation.tv.tvBackdropFadeFromBlackStops
 import me.him188.ani.app.ui.foundation.tv.tvBackdropFadeToBlackStops
@@ -326,6 +327,7 @@ import me.him188.ani.app.ui.subject.details.components.renderSubjectRelation
 import me.him188.ani.app.ui.subject.details.sections.DETAILS_TEXT_CONTENT_PADDING
 import me.him188.ani.app.ui.subject.details.sections.DETAILS_TEXT_END_RESERVE
 import me.him188.ani.app.ui.subject.details.sections.FocusEpisodeCarousel
+import me.him188.ani.app.ui.subject.details.sections.FocusEpisodeRowSpec
 import me.him188.ani.app.ui.subject.details.sections.ReviewsSummarySection
 import me.him188.ani.app.ui.subject.details.sections.SectionHeader
 import me.him188.ani.app.ui.subject.details.sections.SubjectRatingSummary
@@ -671,6 +673,8 @@ fun SubjectDetailsTvPage(
         zoomSession = zoomSession,
     )
     var revealed by remember { mutableStateOf(!enteredWithZoom) }
+    // 首屏信息带的出现 (淡入 + 上移): 放大进来时搭好才起步, 见 TvDetailsBodyRise
+    val bodyRise = remember { TvDetailsBodyRise(shown = !enteredWithZoom) }
     var ownBackdropLoaded by remember { mutableStateOf(false) }
     // 换图接手 (放大的是列表页的单集剧照, 本页是整部背景): 自己的背景图在放大层上淡进来, 进度只在绘制里读
     var crossFading by remember { mutableStateOf(false) }
@@ -692,40 +696,45 @@ fun SubjectDetailsTvPage(
             return@LaunchedEffect
         }
         snapshotFlow { s.t >= 1f && ownBackdropLoaded }.first { it }
+        // 从这里起由本页结束会话: 放大层的收场兜底 (TV_HERO_ZOOM_HANDOFF_GRACE_MILLIS) 不要插进来
+        s.handingOver = true
         if (s.url != s.detailsUrl && !s.swapped) {
-            // 放大的是另一张图、途中没压暗换过来 (起跑时详情页那张还没加载好): 先把自己的图淡进来再撤层, 不硬换. 其余内容照旧等会话结束一次出现, 首屏以下区块那几个
+            // 放大的是另一张图、途中没压暗换过来 (起跑时详情页那张还没加载好): 先把自己的图淡进来再撤层, 不硬换. 首屏以下区块那几个
             // 重组帧因此落在淡入之后, 不卡这一段
-            s.handingOver = true
             crossFading = true
             crossImageAlpha.animateTo(1f, tween(TV_HERO_ZOOM_CROSS_IMAGE_FADE_MILLIS))
         }
+        // 接手那一帧要重组 (底色、背景图、渐变底一起换), 等首屏信息带升到位再做, 不卡在上移途中
+        snapshotFlow { bodyRise.done }.first { it }
         // 缩回已经开始 (放大到位那一刻按了返回): **不结束会话** —— 会话一结束 covering 就为假, 而缩回层还在等图
         // 与帧头 (最多 150ms), 这段窗口里本页会整页露出来 (首屏按钮都在), 随即被缩回层盖掉 = 闪一下
         // (用户 2026-09-16). 会话改由缩回层上屏那一刻结束 (见 TvHeroZoomHandoff.armShrink).
         if (TvHeroZoomHandoff.shrink?.fromSession === s) return@LaunchedEffect
         TvHeroZoomHandoff.endSession(s)
     }
-    // 首屏信息带 (副标题 / 圆钮 / 播放按钮 / 标签 / 评分) 在放大尾段就先组合好, 显示前不画 (TvHeroBlock.bodyHidden):
-    // 显示那一帧只翻透明度, 不再现组合. 2026-09-10 追踪: 接手后现组合的那一帧 90ms, 首屏晚这么久才出来. 尾段已在减速,
-    // 这一帧停在那里几乎看不出来 (见 TV_HERO_ZOOM_TAIL_T); 与本页首次组合错开一帧, 两份重活不叠在一帧
+    // 首屏信息带 (副标题 / 圆钮 / 播放按钮 / 标签 / 评分) 先组合好、画过一帧 (不透明度 0), 再淡入上移 (见 TvDetailsBodyRise). 什么时候组合:
+    // 图原地不动的进法 (Session.inPlace) 本页一搭好就接着来, 画面停在那张整屏图上; 图在放大的, 等放大到尾段 —— 尾段已在减速,
+    // 这一帧停在那里几乎看不出来 (见 TV_HERO_ZOOM_TAIL_T). 与本页首次组合错开一帧, 两份重活不叠在一帧
     var bodyEarly by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val s = zoomSession ?: return@LaunchedEffect
-        snapshotFlow { s.t >= TV_HERO_ZOOM_TAIL_T }.first { it }
+        // revealed: 会话半路没了 (放弃 / 看门狗), 信息带跟着整页一起组合
+        if (!s.inPlace) snapshotFlow { s.t >= TV_HERO_ZOOM_TAIL_T || revealed }.first { it }
         withFrameNanos { }
         bodyEarly = true
-    }
-    // 放大落地途中 (位移到 TV_HERO_ZOOM_REVEAL_T) 就显示首屏信息带: 停稳时按钮已在、可以直接按; 放大层照常画完最后一段.
-    // 派生状态: 进度每帧在变, 本页只在这个布尔翻转时重组一次
-    val uiEarly by remember(zoomSession) {
-        derivedStateOf { zoomSession?.let { it.t >= TV_HERO_ZOOM_REVEAL_T } == true }
+        // 第一帧组合、排版、首次录制; 第二帧开头它已经画完
+        withFrameNanos { }
+        withFrameNanos { }
+        s.bodyReady = true
+        bodyRise.run()
     }
     // 接手后先只组合首屏 (hero 信息带), 首屏以下的区块推迟, 按往下翻的先后**分段**放出 (见 TvDetailsSection.stage): 1 选集页 /
     // 2 角色 / 3 制作人员 / 4 评价 / 5 关联条目. 一次组合整页是进详情页最长的那一帧 (首屏看不见的区块占大半), 正撞在"停稳后第一下
     // 按键"上. 每段是一帧: 人物行、关联行是原生横滑行, 建卡、绑定、排版都落在这一帧里, 所以各占一段. 放完一段让出
     // TV_DETAILS_SECTION_STAGE_GAP_MILLIS 再放下一段 —— 一帧接一帧地放, 主线程就是连着几百毫秒不空, 期间的按键与动画全排在后面.
     // 导航已经要到后面的区块 (sectionsDemand, 方向键跨区块送焦时登记) 时不等, 一帧一段直接放到那里; 没有内容的段不让出.
-    // 这些区块都在首屏之下, 晚出现看不见; 人物页没轮到的那一排先放等高骨架, 布局不跳.
+    // 选集卡的上缘露在首屏底部 (episodesPeek), 所以第 1 段不让出, 信息带一停稳就放; 它升到位之前也不放第 2 段 (peekRising), 免得升到一半顿一下.
+    // 其余区块都在首屏之下, 晚出现看不见; 人物页没轮到的那一排先放等高骨架, 布局不跳.
     // 区块组合出来之前按的下键由首屏信息带扣住, 选集页出来再把焦点送过去 (focusEpisodesWhenReady).
     // 不分档, 也不分进入方式 (常规进页同样分段).
     // 最后一个真正持有过焦点的区块 (各区块 onFocused 上报). 两个用途: 返回键三级分层 (见下方
@@ -753,8 +762,16 @@ fun SubjectDetailsTvPage(
     // 方向键已经要去的区块所在的段 (见 TvDetailsSectionNav.send): 大于 sectionsStage 时分段不再让出
     var sectionsDemand by remember { mutableIntStateOf(0) }
     var focusEpisodesWhenReady by remember { mutableStateOf(false) }
+    // 选集卡那一行的原生实现; null = 用轮播自带的 Compose 行
+    val episodeRow = tvEpisodeRowContent
+    // 首屏底部露着选集卡的上缘 (见 TvDetailsEpisodesPeek). 触屏上页面跟着手指滚, 各页都在自己的位置上, 不这么画
+    val episodesPeek = !videoBackground && episodeRow != null && !LocalTvTouchInputEnabled.current
+    // 露出来的那一截正在往上升 (见 TvDetailsPager.showPeek)
+    var peekRising by remember { mutableStateOf(false) }
     LaunchedEffect(revealed) {
         if (!revealed) return@LaunchedEffect
+        // 首屏信息带还在往上走: 等它停稳再放, 否则每段那一帧都会让它顿一下. 已经按了下键的不等
+        snapshotFlow { bodyRise.done || sectionsDemand > sectionsStage }.first { it }
         // 缩回已经开始: 本页正在离场 (快速路径下只是藏着, 组合还在), 这几帧的区块组合全是白干, 而且恰好落在缩回起步的
         // 那几帧上 —— "刚放大完成就立刻返回"正是这条路 (2026-09-16 审查). 预画早就有同一道闸, 这里补齐
         // **每一阶段都重查**: 只在开头查一次的话, 查过之后用户才按返回, 后面两帧的区块组合照样跑进缩回动画里.
@@ -768,10 +785,12 @@ fun SubjectDetailsTvPage(
             // 上一帧 (接手那一帧 / 上一段放出的那一帧, 组合与排版都在里面) 画完才开始让出: 从改状态那一刻就计时的话, 那一帧本身
             // 就吃掉了大半让出时间, 两段照样首尾相接
             withFrameNanos { }
-            if (sectionsDemand <= sectionsStage && sectionNav.stageHasContent(sectionsStage)) {
+            val peekNext = episodesPeek && sectionsStage + 1 == TvDetailsSection.EPISODES.stage
+            if (!peekNext && sectionsDemand <= sectionsStage && sectionNav.stageHasContent(sectionsStage)) {
                 withTimeoutOrNull(TV_DETAILS_SECTION_STAGE_GAP_MILLIS) {
                     snapshotFlow { sectionsDemand > sectionsStage }.first { it }
                 }
+                snapshotFlow { !peekRising || sectionsDemand > sectionsStage }.first { it }
                 withFrameNanos { }
             }
             // 让位后又开始缩回: 回到上面继续等, 这一帧不推进
@@ -802,10 +821,23 @@ fun SubjectDetailsTvPage(
     val displaySummary = rememberTvDetailsDisplaySummary(state, info)
     val scrollState = rememberScrollState()
     // 分页驱动器: 滚动量是"当前页起点 + 页内露出"的派生值, 整页只有它一个写者 (见 TvDetailsPager).
-    // 换页照 Prime Video 淡入淡出 + 短距离滑动.
+    // 换页的过渡见 TvDetailsPageSwap.
     val backdropFadePx = with(LocalDensity.current) { HERO_BACKDROP_FADE_DISTANCE.toPx() }
-    val pager = remember(scrollState, backdropFadePx, videoBackground) {
-        TvDetailsPager(scrollState, backdropFadePx, transitions = !videoBackground)
+    val risePx = with(LocalDensity.current) { TV_HERO_SWAP_RISE.toPx() }
+    val episodesPeekPx = with(LocalDensity.current) { TV_DETAILS_EPISODES_PEEK_HEIGHT.toPx() }
+    val episodesTravelPx = with(LocalDensity.current) { TV_DETAILS_EPISODES_CARDS_TRAVEL.toPx() }
+    val pager = remember(scrollState, backdropFadePx, risePx, videoBackground, episodesPeek, episodesPeekPx, episodesTravelPx) {
+        TvDetailsPager(
+            scrollState,
+            backdropFadePx,
+            risePx,
+            transitions = !videoBackground,
+            peek = if (episodesPeek) TvDetailsEpisodesPeek(TvDetailsSection.HERO.page, TvDetailsSection.EPISODES.page) else null,
+            peekPx = episodesPeekPx,
+            peekTravelPx = episodesTravelPx,
+            // 恢复到离开时的区块: 那时露出来的那一截已经在了
+            peekShown = restoreSection != null,
+        )
     }
     LaunchedEffect(pager) { pager.run() }
     // 触屏设备上手指滑动松手吸附到页起点, 停下的那一页照遥控器翻页的口径记进翻页器并送焦 (电视上为 null, 见 TvDetailsTouchSnap)
@@ -1104,7 +1136,7 @@ fun SubjectDetailsTvPage(
     var fadingOut by remember { mutableStateOf(false) }
     // 首屏再按返回 = 退出本页 (缩回 / 淡出 / 硬出栈). 抽成 lambda: [backStep] 在闸推迟后重跑时也要能走到这一支
     val exitPage: () -> Unit = exitPage@{
-        // 翻页过渡里按返回 (从第二页回首屏、焦点已落 hero, 但背景还在 450ms 变亮途中): 把此刻的实际亮度交过去,
+        // 翻页过渡里按返回 (从第二页回首屏、焦点已落 hero, 但背景还在变亮途中): 把此刻的实际亮度交过去,
         // 缩回从它续着走, 不然缩回层会先跳到全亮再缩 (见 Shrink.startFade)
         if (TvHeroZoomHandoff.beginShrink(state.subjectId, entryKey, pager.backdropFadeNow()) { navigator.popBackStack() }) {
             zoomLogger.info { "Details back: shrink begin" }
@@ -1268,7 +1300,7 @@ fun SubjectDetailsTvPage(
                 // 回到标签墙) 拿不到重试事件.
                 // (这只是补齐这个 API 的语义; "返回后侧边栏自己弹开"那个 bug 的真因见上方两处补救.)
                 onFallbackFocused = anchors::notifyFocusFallbackSettled,
-                modifier = Modifier.align(Alignment.CenterStart).zIndex(1f),
+                modifier = Modifier.align(Alignment.CenterStart).zIndex(1f).graphicsLayer { pager.applyRail(this) },
                 scrimColor = railScrimColor,
             )
             // 通知横幅 (见 TvNoticeBubbleHost): 同侧边栏一起在, 首屏才弹
@@ -1303,7 +1335,7 @@ fun SubjectDetailsTvPage(
                 // 翻离首屏后由模糊底盖满, 同样停; 只有翻页途中 (两层交叉) 与模糊底还没解好时光斑露着、动画照走
                 var backdropLoaded by remember(heroBackdropUrl) { mutableStateOf(false) }
                 // 模糊底 (见 TvDetailsBlurredBackdrop) 露出来的程度: 解好时还停在首屏就当场到 1 (首屏本来看不见它),
-                // 已经翻到后面就淡进来, 清晰图同时从原来停的那一档淡没, 不跳
+                // 已经翻到后面就淡进来盖住停在那一档的清晰图, 不跳
                 // 设置里能选不模糊 (见 ThemeSettings.tvDetailsBackdropBlur): 清晰图照旧淡到一档留着, 跟着设置从头算
                 val detailsBlur = LocalThemeSettings.current.tvDetailsBackdropBlur != TvBackdropBlurLevel.None
                 val blurShown = remember(heroBackdropUrl, detailsBlur) { Animatable(0f) }
@@ -1326,15 +1358,6 @@ fun SubjectDetailsTvPage(
                 // 全屏背景: TMDB 横版图, 没有则竖版封面居中裁切 (见 heroBackdropUrl).
                 // 连封面也没有时才什么都不铺, 由 TvHeroBlock 走"无图版式"
                 heroBackdropUrl?.let { url ->
-                    // 翻离首屏后的底: 同一张图的模糊版, 首屏不露 (透明度跟着清晰图淡出的进度走)
-                    if (detailsBlur) {
-                        TvDetailsBlurredBackdrop(
-                            url,
-                            alpha = { blurShown.value * pager.backdropFadeNow() },
-                            load = !underZoom,
-                            onLoaded = { blurLoaded = true },
-                        )
-                    }
                     TvHeroBackdrop(
                         imageUrl = url,
                         subjectId = state.subjectId,
@@ -1349,7 +1372,7 @@ fun SubjectDetailsTvPage(
                         scrollState = scrollState,
                         // 换页的滚动是跳的: 背景淡出进度改由 TvDetailsPager 按时长走, 不随滚动量一下子到底
                         scrollFade = { pager.backdropProgress() },
-                        fadedAlphaScale = { 1f - blurShown.value },
+                        blurCover = { blurShown.value },
                         // 页面主题色从**这张背景图**取: 它就是屏幕上最大的一块颜色, 主色与它同源
                         // 才不脱节 (改用竖版封面试过, 有些条目两张图色调差很远, 观感割裂).
                         // 没有 backdrop 的条目由下面那条 hero 分支用竖版封面兜底, 见 heroBackdropUrl
@@ -1359,6 +1382,15 @@ fun SubjectDetailsTvPage(
                             onCoverImageSuccess(it)
                         },
                     )
+                    // 翻离首屏后的底: 同一张图的模糊版, 盖在清晰图上面随换页淡入, 首屏不露 (见 tvDetailsClearBackdropAlpha)
+                    if (detailsBlur) {
+                        TvDetailsBlurredBackdrop(
+                            url,
+                            alpha = { blurShown.value * pager.backdropFadeNow() },
+                            load = !underZoom,
+                            onLoaded = { blurLoaded = true },
+                        )
+                    }
                 }
             }
         },
@@ -1388,8 +1420,7 @@ fun SubjectDetailsTvPage(
                 titleLogo = titleLogo,
                 titleLogoBackdropUrl = heroBackdropUrl,
                 bodyComposed = revealed || bodyEarly,
-                // lambda: 在三处 graphicsLayer 里读, uiEarly 翻转那一帧只改层属性, 不重组整个 hero 块
-                bodyHidden = { underZoom && !uiEarly },
+                bodyRise = bodyRise,
                 // lambda: 只在播放按钮失焦后读, 换页不重组 hero 块
                 leavingHero = { (pager.displayedPage ?: TvDetailsSection.HERO.page) != TvDetailsSection.HERO.page },
                 // 播放按钮 = HERO_PLAY 锚点 (挂请求器 + 到位确认)
@@ -1485,6 +1516,7 @@ fun SubjectDetailsTvPage(
                 },
                 // 占满首屏, 信息带贴底
                 modifier = Modifier.height(heroHeight)
+                    .padding(bottom = if (episodesPeek) TV_DETAILS_EPISODES_PEEK_RESERVE else 0.dp)
                     // 换页时 hero (第 0 页) 原地淡出 / 淡入 (滚动是跳的, 见 TvDetailsPager)
                     .graphicsLayer { pager.apply(TvDetailsSection.HERO.page, this) }
                     // 首屏以下区块还没组合 (见 sectionsReady) 时按下键: 扣住这一下, 选集页组合出来再送焦点过去 ——
@@ -1575,8 +1607,26 @@ fun SubjectDetailsTvPage(
                 EPISODES_PAGE_VERTICAL_MARGIN,
                 nav = sectionNav,
                 onFocused = { backLevelOrdinal = TvDetailsSection.EPISODES.ordinal },
-                modifier = Modifier.tvDetailsPrewarm({ prewarmPage == TvDetailsSection.EPISODES.page }, episodesTopInRoot),
+                // 首屏底部露着选集卡时卡片一直画着, 只预画其余内容 (见下面的 aroundCards)
+                modifier = if (episodesPeek) Modifier
+                else Modifier.tvDetailsPrewarm({ prewarmPage == TvDetailsSection.EPISODES.page }, episodesTopInRoot),
             ) {
+            // 首屏 ⇄ 选集页时: 卡片以外的内容原地淡入淡出, 卡片那一行从首屏底部滑上来 (见 TvDetailsEpisodesPeek)
+            val aroundCards = Modifier.graphicsLayer {
+                pager.applyAroundCards(this, prewarming = prewarmPage == TvDetailsSection.EPISODES.page)
+            }
+            val cardsRow: (@Composable (FocusEpisodeRowSpec) -> Unit)? = remember(pager, episodeRow) {
+                if (episodeRow == null) null
+                else { spec -> Box(Modifier.graphicsLayer { pager.applyCards(this) }) { episodeRow(spec) } }
+            }
+            if (episodesPeek && episodes.isNotEmpty()) LaunchedEffect(pager) {
+                peekRising = true
+                try {
+                    pager.showPeek()
+                } finally {
+                    peekRising = false
+                }
+            }
             // 选集整页: 上半 = 完整标题 + 简介 (截断, 占满剩余高度) + 右侧竖版封面,
             // 下半 = 选集轮播; 合起来正好一屏 (上下留 EPISODES_PAGE_VERTICAL_MARGIN).
             // 封面尺寸从整页高度推出 (而非上半区高度): 高 = 整页 x TV_EPISODES_COVER_HEIGHT_FRACTION,
@@ -1597,7 +1647,7 @@ fun SubjectDetailsTvPage(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
             Box(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad)
+                Modifier.weight(1f).then(aroundCards).fillMaxWidth().padding(horizontal = pad)
                     // 从上方 (Hero) 向下进入本区域时不要停在简介的展开按钮上, 直接送到选集卡片:
                     // 按钮贴右缘、又在卡片行上方, 空间搜索向下必然先命中它. 从下方 (卡片按上键,
                     // 走显式 upFocus) 进入时方向不是 Down, 不受影响.
@@ -1744,7 +1794,8 @@ fun SubjectDetailsTvPage(
                 // 不再有"选集"标题行: 该位置改放聚焦集的小标题 (见 FocusEpisodeCarousel),
                 // "看过/全X话"连载进度与 Hero 重复已去掉
                 // 卡片行换原生 View (轮播的其余部分照旧是 Compose)
-                rowContent = tvEpisodeRowContent,
+                rowContent = cardsRow,
+                infoModifier = aroundCards,
             )
             }
             }
@@ -1759,7 +1810,8 @@ fun SubjectDetailsTvPage(
             //
             // 与末页那段 (TV_LAST_PAGE_LEAD_GAP) 方向相反: 那边**要**露出标题作为"下面还有"的提示,
             // 这边一点都不要露. 同样加在页与页之间, 在第三页上看不见 (页起点是从角色区块量的).
-            if (!videoBackground && sectionsStage >= TvDetailsSection.CHARACTERS.stage) {
+            // 与选集页同一段放出: 人物页还是占位的那几帧, 占位的标题也得推到屏幕外.
+            if (!videoBackground) {
                 Spacer(Modifier.height(TV_EPISODES_PAGE_TRAIL_GAP))
             }
             // 持焦状态经 derivedStateOf 读: 一排有内容时它恒为 true, 焦点进出人物页 (翻页) 不让这一大段内容重组
@@ -1996,7 +2048,7 @@ internal fun TvDetailsSideRail(
         // 触屏的返回钉在栏的左上角 (见 TvNavigationSideRail)
         onBack = onBack,
         // hasFocus 而不是 isFocused: 兜底落到的是栏里的某个**条目**, 栏容器本身不持焦
-        modifier = modifier.onFocusChanged { if (it.hasFocus) onFallbackFocused() },
+        modifier = modifier.tvHeroZoomRailSource(ofDetails = true).onFocusChanged { if (it.hasFocus) onFallbackFocused() },
     )
 }
 
@@ -2021,12 +2073,14 @@ private fun tvHeroBackdropTreatment(
     bottomStrength: Float = 1f,
     /** 浅色主题 (左侧不压暗). */
     light: Boolean = false,
+    /** 下缘渐隐整条抬高多少 (占整层高度): 跟着首屏信息带让出的高度走, 见 [TV_DETAILS_EPISODES_PEEK_RESERVE]. */
+    bottomLift: Float = 0f,
 ) = TvBackdropTreatment(
     // 左侧暗色 scrim: 保证浮在图上的白色标题可读
     left = if (light) null else TvBackdropFade(start = 0f, end = 0.55f, maxAlpha = 0.6f, color = Color.Black),
     // 有纯色垫底时画同色渐变 (擦掉 a 露出纯色 C 与在图上叠一层 alpha a 的 C 逐像素相同), 不必开离屏缓冲
     bottom = TvBackdropFade(
-        start = 0.72f, end = 1f, maxAlpha = 0.88f * bottomStrength.coerceIn(0f, 1f),
+        start = 0.72f - bottomLift, end = 1f - bottomLift, maxAlpha = 0.88f * bottomStrength.coerceIn(0f, 1f),
         color = solidUnderlay ?: Color.Black, toEdge = true,
     ),
     bottomDstOut = solidUnderlay == null,
@@ -3488,14 +3542,15 @@ private fun TvHeroBackdrop(
     /** 向下滚动的淡出进度 (0..1) 由调用方给, 绘制里读; 返回 null 时照常按滚动量算. 见真页的 TvDetailsPager (换页的滚动是跳的). */
     scrollFade: () -> Float? = { null },
     /**
-     * 翻离首屏后淡到的不透明度再乘上它, 绘制里读: 底下铺好了模糊背景时真页给 0 (翻离首屏就整张淡没, 露出模糊底), 见 [TvDetailsBlurredBackdrop].
-     * 为 0 时下缘渐隐也不再随翻页收掉 (整张都淡没了, 不会在后面几页压一道黑): 本层的内容在翻页途中不变, 离屏缓冲不用每帧重画, 只改整层透明度.
+     * 盖在本层上面的模糊底露出来的程度 (0..1), 绘制里读: 1 = 翻离首屏时由它盖住本层, 本层自己不淡 (见 [tvDetailsClearBackdropAlpha]).
+     * 为 1 时下缘渐隐也不随翻页收掉 (后面几页看不见本层, 不会压一道黑): 本层的内容在翻页途中不变, 离屏缓冲不用每帧重画.
      */
-    fadedAlphaScale: () -> Float = { 1f },
+    blurCover: () -> Float = { 0f },
     /** 这张图是哪部的: NSFW 设为模糊时打码 (见 NsfwPolicy), 不加清; null = 不认. */
     subjectId: Int? = null,
 ) {
     val light = MaterialTheme.colorScheme.surface.luminance() >= 0.5f
+    val touch = LocalTvTouchInputEnabled.current
     // 翻离首屏后背景图淡到的不透明度, 深浅主题各一档
     val minAlpha = if (light) HERO_BACKDROP_MIN_ALPHA_LIGHT else HERO_BACKDROP_MIN_ALPHA
     val nsfw = rememberNsfwPolicy()
@@ -3529,7 +3584,7 @@ private fun TvHeroBackdrop(
                     }
                     // 向下滚动逐渐淡出, 但保留半透明而非完全消失
                     val progress = scrollFade() ?: (scrollState.value / HERO_BACKDROP_FADE_DISTANCE.toPx()).coerceIn(0f, 1f)
-                    alpha = (1f - progress * (1f - minAlpha * fadedAlphaScale())) * fadeInAlpha()
+                    alpha = tvDetailsClearBackdropAlpha(progress, minAlpha, blurCover()) * fadeInAlpha()
                     // 底部渐隐用 DstOut 擦除本层 alpha, 需要离屏合成; 垫纯色时改画同色渐变, 不必离屏 (见 solidUnderlay)
                     // 软边要擦本层已画好的 alpha, 必须离屏; 其余情形照旧 (见 solidUnderlay).
                     //
@@ -3579,13 +3634,18 @@ private fun TvHeroBackdrop(
                     val t = zoomT()
                     // 下缘渐隐只属于首屏 (托住首屏下半的信息带与选集): 翻离首屏时与背景淡出同一个进度收掉, 第二页起背景图整屏均匀地
                     // 淡在 HERO_BACKDROP_MIN_ALPHA, 底下不再单独压一道黑. 缩回层按按返回那一刻的进度起步 (见 scrollFade)
-                    // 底下铺着模糊底时不读翻页进度 (读了就每帧重录这一层, 离屏缓冲跟着每帧重画), 见 fadedAlphaScale
-                    val scrolled = if (fadedAlphaScale() <= 0f) {
+                    // 上面盖着模糊底时不读翻页进度 (读了就每帧重录这一层, 离屏缓冲跟着每帧重画), 见 blurCover
+                    val scrolled = if (blurCover() >= 1f) {
                         0f
                     } else {
                         scrollFade() ?: (scrollState.value / HERO_BACKDROP_FADE_DISTANCE.toPx()).coerceIn(0f, 1f)
                     }
-                    val ownTreatment = tvHeroBackdropTreatment(solidUnderlay, bottomStrength = 1f - scrolled, light = light)
+                    val ownTreatment = tvHeroBackdropTreatment(
+                        solidUnderlay,
+                        bottomStrength = 1f - scrolled,
+                        light = light,
+                        bottomLift = if (touch || size.height <= 0f) 0f else TV_DETAILS_EPISODES_PEEK_RESERVE.toPx() / size.height,
+                    )
                     val treatment = if (zoomFrom != null && t < 1f) {
                         lerpTvBackdropTreatment(sourceTreatment ?: TvBackdropTreatment(), ownTreatment, t)
                     } else {
@@ -3747,15 +3807,21 @@ fun TvHeroZoomLayer() {
     LaunchedEffect(session) {
         if (!session.started) {
             withFrameNanos { }
-            val ready = withTimeoutOrNull(TV_HERO_ZOOM_LOAD_BUDGET_MILLIS) { snapshotFlow { loaded }.first { it } }
+            val budget = if (session.inPlace) TV_HERO_IN_PLACE_LOAD_BUDGET_MILLIS else TV_HERO_ZOOM_LOAD_BUDGET_MILLIS
+            val ready = withTimeoutOrNull(budget) { snapshotFlow { loaded }.first { it } }
             if (ready == null) {
                 // 页面自己补淡入 (见 rememberTvZoomAbortFade), 否则硬切出来像闪一下
-                zoomLogger.info { "Details entry: zoom abandoned (image not ready in ${TV_HERO_ZOOM_LOAD_BUDGET_MILLIS}ms), fade in" }
+                zoomLogger.info { "Details entry: zoom abandoned (image not ready in ${budget}ms), fade in" }
                 TvHeroZoomHandoff.endSession(session)
                 return@LaunchedEffect
             }
             // onSuccess 之后下一帧图才真正上屏: 在那一帧起跑 —— 底色转不透明、列表页硬切、放大开始都落在这一帧
             session.start(withFrameNanos { it })
+        }
+        if (session.inPlace) {
+            // 图原地不动: 画面停在这张图上搭首屏, 搭好了遮罩、标题与首屏信息带一起走 (见 Session.inPlace)
+            withTimeoutOrNull(TV_HERO_IN_PLACE_WAIT_MILLIS) { snapshotFlow { session.bodyReady }.first { it } }
+            session.startMotion(withFrameNanos { it })
         }
         swapPlanned = crossImage && detailsLoaded
         while (session.t < 1f) {
@@ -3876,11 +3942,13 @@ fun TvHeroShrinkLayer() {
             // 快速路径 (TvPolishFlags.shrinkKeep): 放大早已接手 (详情页已稳定, 藏着不干活)、来源列表页常驻时, 详情页**只藏不销毁**, 缩回不等它 ——
             // 起步前那一帧不再有整页移出组合 (索尼起步前 ~110ms 静止的大头), 销毁挪到落地之后. 放大途中返回 (详情页还在分帧组合) 照旧先移出
             val keepMode = TvPolishFlags.shrinkKeep
-            val keep = keepMode != 0 && !popFirst && listAlive && TvHeroZoomHandoff.session == null &&
+            val hideOnly = keepMode != 0 && !popFirst && TvHeroZoomHandoff.session == null &&
                     TvHeroZoomHandoff.isZoomEntry(shrink.fromSession?.entryKey)
+            val keep = hideOnly && listAlive
             val popAtArm = !keep && (popFirst || listAlive)
-            // 不在上屏这一帧出栈、也不走快速路径 = 列表页不在组合里, 落地后在层下重建: 底色一直盖到它就绪 (见 Shrink.holdScrim)
-            TvHeroZoomHandoff.armShrink(shrink, keepDetails = keep, rebuildList = !keep && !popAtArm)
+            // 不在上屏这一帧出栈、也不走快速路径 = 列表页不在组合里, 落地后在层下重建: 底色一直盖到它就绪 (见 Shrink.holdScrim).
+            // 这时详情页也只藏着、落地才移出: 它的侧边栏先替列表页的画着 (见 TvHeroShrinkRail)
+            TvHeroZoomHandoff.armShrink(shrink, keepDetails = hideOnly, rebuildList = !keep && !popAtArm)
             zoomLogger.info {
                 "Details back: shrink moving from t=${shrink.fromT} (popFirst=$popFirst, popAtArm=$popAtArm, keep=${if (keep) keepMode else 0}), " +
                         "to=${shrink.bounds.left},${shrink.bounds.top},${shrink.bounds.right},${shrink.bounds.bottom}"
@@ -3890,7 +3958,7 @@ fun TvHeroShrinkLayer() {
             // 在它开头取起点的话, 它的耗时算进第一步, 一出来就跳一截 (2026-09-15 tailfix19 追踪).
             // 快速路径这一帧没有重活: 计时直接从上屏那一帧算起. 再等一帧取起点的话, 那一帧进度仍是 0、画面不变, 没东西可画 ——
             // 上屏与第一次动之间空一帧 (两台都是 33ms 一跳, 2026-09-15 用户: "缩小的开始似乎有掉帧"; tailfix26 追踪)
-            val start = if (keep) {
+            val start = if (hideOnly) {
                 armNanos
             } else {
                 withFrameNanos { }
@@ -4069,12 +4137,13 @@ fun TvHeroShrinkLayer() {
                 overflow = if (spec.clipOverflow) TextOverflow.Clip else TextOverflow.Ellipsis,
             )
         }
+        TvHeroShrinkRail(shrink)
     }
 }
 
 /**
  * 放大转场的快段里先不换真页 (见 SubjectDetailsPageVariant.holdPlaceholder): 本条目的会话进行中且进度未到
- * [TV_HERO_ZOOM_TAIL_T] 时为 true. **不看是否已起跑**: 起跑前真页若先到, 起跑那一刻又扣回占位页 = 真页被销毁再重建
+ * [TV_HERO_ZOOM_TAIL_T] 时为 true; 图原地不动的进法 (Session.inPlace) 没有快段, 不扣. **不看是否已起跑**: 起跑前真页若先到, 起跑那一刻又扣回占位页 = 真页被销毁再重建
  * (实测一次进页组合了两遍真页). 也不会把真页扣死: 本函数与放大层在同一个条件 (沉浸式) 下才组合, 放大层要么在加载
  * 预算内起跑, 要么结束会话. 派生状态: 调用方只在它翻转时重组一次.
  */
@@ -4082,7 +4151,7 @@ fun TvHeroShrinkLayer() {
 fun tvHeroZoomHoldsPlaceholder(subjectId: Int): Boolean {
     val hold by remember(subjectId) {
         derivedStateOf {
-            TvHeroZoomHandoff.session?.let { it.subjectId == subjectId && it.t < TV_HERO_ZOOM_TAIL_T } == true
+            TvHeroZoomHandoff.session?.let { it.subjectId == subjectId && !it.inPlace && it.t < TV_HERO_ZOOM_TAIL_T } == true
         }
     }
     return hold
@@ -4200,7 +4269,7 @@ private fun HeroBackdropSharpeningOverlay(imageUrl: String) {
 private const val SECTIONS_STAGE_LAST = 5
 
 /**
- * 放完一段之后隔多久放下一段 (从放出的那一帧画完算; 接手那一帧之后同样先隔一次再放选集页): 让按键与动画插进来, 下一段不紧挨着排.
+ * 放完一段之后隔多久放下一段 (从放出的那一帧画完算; 接手那一帧之后同样先隔一次再放选集页, 选集卡露在首屏时除外): 让按键与动画插进来, 下一段不紧挨着排.
  * 导航已经要到后面的区块时不等 (见 `sectionsDemand`). 五段放完约在落地后一秒, 一般比用户翻到那里早.
  */
 private const val TV_DETAILS_SECTION_STAGE_GAP_MILLIS = 120L
@@ -4229,7 +4298,7 @@ private const val TV_HERO_ZOOM_HANDOFF_GRACE_MILLIS = 500L
 
 /**
  * 放大换图接手的淡入时长 (放大的是列表页的单集剧照, 详情页是整部背景, 见 TvHeroZoomHandoff.Session.detailsUrl).
- * 淡入期间会话还没结束: 首屏信息带 (放大到 TV_HERO_ZOOM_REVEAL_T 就显示) 已经在屏上, 页面底色仍是透明的. 所以文字颜色
+ * 淡入期间会话还没结束: 首屏信息带 (见 TvDetailsBodyRise) 已经在屏上, 页面底色仍是透明的. 所以文字颜色
  * 要显式按页面底色配 (见 MultiColumnScaffold 的 contentColor), 真页背景的底缘渐隐这段也要画同色渐变 (见 solidUnderlay),
  * 否则这 250ms 里文字是黑的、底缘透出旧图, 接手那一帧一起跳 (2026-09-14). 首屏以下的区块比同图放大晚这么久.
  */
@@ -4292,21 +4361,15 @@ private suspend fun ScrollState.tvDetailsScrollTo(target: Int) {
     animateScrollTo(target, tween(millis, easing = TvDetailsScrollEasing))
 }
 
-/** Prime Video 详情页往下翻的拟合曲线 (见 [tvDetailsScrollTo]; 均方根误差 0.8%). */
-private val TvDetailsScrollEasing = CubicBezierEasing(0.30f, 0.20f, 0.00f, 0.80f)
 private const val TV_DETAILS_SCROLL_MIN_MILLIS = 160
 private const val TV_DETAILS_SCROLL_MAX_MILLIS = 300
 
 /**
- * hero ⇄ 选集页的切换, 照 Prime Video 详情页 (2026-09-15 用户: "不是整个页面滚上去, 按钮往上一段就淡出了, 包括返回的时候").
- * 录屏逐帧 (scratchpad rec/pv_updown.mp4, 《日本三国》): 离开 hero = hero 内容原地淡出 (~120ms), 下面那一行只上移一小段 (~屏高 20%,
- * ~250ms 到位), 新内容随后淡入, 背景的压暗慢慢加深 (~450ms); 回 hero = 行往下滑一小段并淡出, hero 标题 / 按钮淡入 (~220ms 到位),
- * 压暗 ~450ms 退掉. 我们原来是整页滚一屏 (hero 整块滑出顶部, 选集页整页从底部滑上来).
+ * 详情页的翻页: 焦点进哪一页, 滚动量就停在那一页的起点.
  *
- * 做法: 滚动位置**直接跳** (scrollTo), 画面由图层属性画出过渡 —— 各页先补回"跳之前 / 之后在屏幕上的位置", 再做短位移 +
- * 淡入淡出; 背景的淡出进度改由 [backdropProgress] 单独按时长走 (不跟滚动量, 否则跳的那一下就全变暗). 进度与滚动量都在绘制阶段读, 不重组.
- * 进到第 k 页时以 k 为界分两组 —— 往下翻: 序号 < k 的是离开方 (补回跳前位置, 上移一点, 早早淡出), ≥ k 的是进入方 (落在跳后位置,
- * 从下方一小段滑上来, 稍晚淡入); 往上翻反过来. 同组的页一起动, 所以同屏露着的下一页跟着新页走.
+ * 换页时滚动位置**直接跳** (scrollTo), 画面由各页的图层属性画出过渡: 下面那一页不透明地滑上来 / 滑下去, 上面那一页原地淡出 / 淡入
+ * (怎么摆见 [TvDetailsPageSwap]). 背景的淡出进度由 [backdropProgress] 单独按时长走, 不跟滚动量 (否则跳的那一下就全变暗).
+ * 进度与滚动量都在绘制阶段读, 不重组.
  *
  * **滚动量是派生值, 不是被写的状态**: 被写的只有 [current] (焦点进入某页时写) 和 [within] (页内露出, 换页归零), 各自单一写者;
  * 滚动量恒等于 `起点[current] + within`, 由 [run] 一个协程独占写入. 于是没有滚动锚定、没有不变量守卫、没有进入吸附的位置计算 ——
@@ -4317,8 +4380,18 @@ private class TvDetailsPager(
     private val scrollState: ScrollState,
     /** 背景按滚动量淡出的距离 (px), 同 TvHeroBackdrop 的 HERO_BACKDROP_FADE_DISTANCE: 过渡里按跳前 / 跳后两个滚动量插值. */
     private val backdropFadePx: Float,
+    /** 见 [TV_HERO_SWAP_RISE]. */
+    private val risePx: Float,
     /** 换页是否走淡入淡出过渡. 播放器内嵌变体传 false = 照常整页滚 (那边 hero 是播放画面, 淡出没有意义). */
     private val transitions: Boolean = true,
+    /** 首屏底部露着选集卡的上缘; null = 不露 (播放器内嵌变体、触屏). */
+    private val peek: TvDetailsEpisodesPeek? = null,
+    /** 见 [TV_DETAILS_EPISODES_PEEK_HEIGHT]. */
+    private val peekPx: Float = 0f,
+    /** 见 [TV_DETAILS_EPISODES_CARDS_TRAVEL]. */
+    private val peekTravelPx: Float = 0f,
+    /** 露出来的那一截一开始就在; false = 等 [showPeek] 升上来. */
+    peekShown: Boolean = true,
 ) {
     /**
      * 各页起点在**内容坐标系**里的 y (已扣掉该页要留的顶部空隙); NaN = 该页还没测过 / 不在场.
@@ -4454,12 +4527,11 @@ private class TvDetailsPager(
     /**
      * 驱动器: 整页**只有这里写 scrollState**. 挂在页面作用域上跑 (见调用处的 LaunchedEffect).
      *
-     * 分成两条收集是必须的, 不能合成一条: 换页的图层过渡要跑满 320ms, 而这期间起点重测、页内露出都会发射 ——
+     * 分成两条收集是必须的, 不能合成一条: 换页的图层过渡要跑满整段时长, 而这期间起点重测、页内露出都会发射 ——
      * 合成一条 `collectLatest` 的话过渡会被这些无关发射取消, [active] 卡在 true, 图层冻在进度 0 上,
      * 表现是"滚动量跳了、画面却纹丝不动"(离开方正好补回跳前位置, 进入方透明度还是 0).
      *
-     * 于是: 换页那条自己管一个 [Job] (**同向连按只改目标、不重开**, 见下), 反向或过渡已结束才起新一轮;
-     * 位置校正那条不碰过渡, 只负责把滚动量
+     * 于是: 换页那条自己管一个 [Job]; 位置校正那条不碰过渡, 只负责把滚动量
      * 对到目标上 —— 起点自己移动了 (骨架换成真区块 / 关联条目晚到, 上方内容长高) 就瞬时对齐, 画面上本页
      * 纹丝不动, 这一条取代了旧版的滚动锚定; 页内露出则平滑滚过去.
      */
@@ -4467,31 +4539,17 @@ private class TvDetailsPager(
         launch {
             val scope = this
             var lastPage = current
-            var swap: Job? = null
+            var swapJob: Job? = null
             snapshotFlow { current }.collect { page ->
                 if (page == lastPage) return@collect
+                val fromPage = lastPage
                 lastPage = page
                 // 该页可能刚组合、起点还没测到: 等它, 别退化成没有过渡的瞬跳
                 val target = snapshotFlow { targetScroll() }.first { it >= 0 }
                 if (target == scrollState.value) return@collect
-                // **同向连按不重开一轮过渡, 只把边界与落点改到新的一页** (进度照旧跑完那一轮).
-                // 重开的代价不只是时长被一次次延长: 每重开一轮就多一页停在中间透明度上 (见 alphaFrom),
-                // 于是同时存在三四个整屏离屏层 —— 索尼上实测连按 26ms GPU / 正常 13ms (2026-09-15 逐帧).
-                // 中间被跳过的那几页在本轮里算离开方, 位置钉回跳前的滚动量 (见 apply), 正好落在屏外, 看不见.
-                // 只在**本轮还剩足够时间**时合并: 合并不重开进度, 剩余时长就是新页淡入的全部时间 ——
-                // 连按三下上键时第三下常常落在进度 0.8 之后, 第二页只剩几十毫秒淡入, 观感是"闪现"
-                // (用户 2026-09-16). 剩得太少就走下面的重开分支 (它带透明度续接, 不会闪回).
-                if (transitions && active && swap?.isActive == true &&
-                    progress.value <= TV_HERO_SWAP_MERGE_MAX_PROGRESS &&
-                    (target > scrollState.value) == forward
-                ) {
-                    boundary = page
-                    toScroll = target
-                    scrollState.scrollTo(target)
-                    return@collect
-                }
-                swap?.cancelAndJoin()
-                swap = scope.launch { swapTo(page, scrollState.value, target) }
+                // 上一次还没走完就接着从此刻的画面起步 (见 TvDetailsPageSwap.begin)
+                swapJob?.cancelAndJoin()
+                swapJob = scope.launch { swapTo(fromPage, page, scrollState.value, target) }
             }
         }
         launch {
@@ -4517,59 +4575,43 @@ private class TvDetailsPager(
         }
     }
     /**
-     * 过渡进行中改滚动量: 把落点 [toScroll] 一起改掉, 画面上什么都不会动.
+     * 过渡进行中改滚动量: 把换页的目标一起改掉, 画面上什么都不会动.
      *
-     * 进入方的图层画在 `layoutY - toScroll` 上 (见 [apply]), 两者同步变就等于纹丝不动; 离开方本来就钉在
-     * `layoutY - fromScroll`, 与滚动量无关. 用处: 焦点落进新页后 `bringIntoView` 报回来的页内露出量总比换页
+     * 进入的那一页按目标滚动量摆 (见 [TvDetailsPageSwap.scrollOf]), 两者同步变就等于纹丝不动; 离开的那一页按起步时的滚动量摆,
+     * 与此无关. 用处: 焦点落进新页后 `bringIntoView` 报回来的页内露出量总比换页
      * 晚一拍 —— 不这么做的话它会变成换页之后的第二次滚动, 观感是"翻过去以后又自己多滚了一段"(用户 2026-09-15).
      * 于是露出量只决定最终停在哪, 过程中看不见.
      */
     private suspend fun alignDuringTransition(target: Int) {
-        toScroll = target
+        swap.retarget(target)
         scrollState.scrollTo(target)
     }
 
-    /** 过渡的时间进度 0..1 (线性; 各组按自己的曲线换算). */
+    /** 换页的时间进度 0..1 (线性; 位移与透明度各按自己的曲线换算). */
     private val progress = Animatable(0f)
     private val backdrop = Animatable(0f)
     private var active by mutableStateOf(false)
     private var backdropActive by mutableStateOf(false)
-    private var forward = true
-    private var boundary = 0
-    private var fromScroll = 0
-    private var toScroll = 0
-
-    /**
-     * 被打断那一刻各页的实际透明度 (下标 = 页序号, NaN = 无续接值).
-     *
-     * 长按连续翻页时上一轮还没走完就重来, 而新一轮会把进度归零并**重新分配角色**: 一个正在淡入到 0.1 的页
-     * 会变成新一轮的"离开方", 而离开方在进度 0 处的透明度是 1 —— 于是它先闪回全不透明再淡出. 背景层早就
-     * 从当前值续上 (见 backdropFrom), 页图层这里补同一件事: 离开方只准变淡、进入方只准变浓 (见 [apply]).
-     */
-    private val alphaFrom = FloatArray(TV_DETAILS_PAGE_COUNT) { Float.NaN }
+    private val swap = TvDetailsPageSwap(TV_DETAILS_PAGE_COUNT)
 
     /** 过渡进行中 (快照状态). */
     val isActive: Boolean get() = active
 
-    /** 本轮换页的"步进闸"起点与时长: 闸没过之前不接受下一次换页, 见 [isStepping]. */
+    /** 本轮换页从何时起步, 见 [isStepping]. */
     private var stepMark: TimeSource.Monotonic.ValueTimeMark? = null
-    private var stepWindow: Duration = Duration.ZERO
 
     /** 距本轮闸开还有多久 (已开 = 0). 闸期间按的那一下据此**推迟**, 而不是丢掉, 见页面的 deferStep. */
     val stepRemaining: Duration
-        get() = stepMark?.let { (stepWindow - it.elapsedNow()).coerceAtLeast(Duration.ZERO) } ?: Duration.ZERO
+        get() = stepMark?.let { (TV_DETAILS_SWAP_STEP_MILLIS.milliseconds - it.elapsedNow()).coerceAtLeast(Duration.ZERO) }
+            ?: Duration.ZERO
 
     /**
-     * 本轮换页还没走够, 不该接受下一次 —— 长按时"一页一页地走".
-     *
-     * 长按的连发约 20 次/秒 (50ms 一次), 而一次换页过渡 [TV_HERO_SWAP_LEAVE_MILLIS] 要 360ms: 不设闸的话后面的
-     * 换页不断盖掉前面的, **中间几页一帧都没露出来**, 观感是从第一页"直接跳到"评价页 (用户 2026-09-16).
-     * 闸按时长的 [TV_HERO_SWAP_STEP_GATE] 算, 于是长按 ≈ 每 (360 × 本值) ms 走一页, 每一页都真的停一下.
+     * 本轮换页还没走够 ([TV_DETAILS_SWAP_STEP_MILLIS]), 不该接受下一次 —— 长按时"一页一页地走".
      *
      * **按时间而不是按 [active] 判**: active 在取消路径上不清 (见 [swapTo] 的注释), 拿它当闸一旦漏清就永久卡死导航.
      * 时间只会前进, 自愈.
      */
-    val isStepping: Boolean get() = stepMark?.let { it.elapsedNow() < stepWindow } == true
+    val isStepping: Boolean get() = stepMark?.let { it.elapsedNow() < TV_DETAILS_SWAP_STEP_MILLIS.milliseconds } == true
 
     /**
      * 换页: 滚动量**直接跳**到 [target], 画面由图层补出过渡. 只由 [run] 调用 (单一写者).
@@ -4578,47 +4620,38 @@ private class TvDetailsPager(
      * 正因如此 [active] / [backdropActive] **只在正常走完时才清**: 取消路径上不清, 新一轮紧接着又置 true,
      * 中间不会漏出"一帧没有图层"的原位画面.
      */
-    private suspend fun swapTo(page: Int, from: Int, target: Int) = coroutineScope {
+    private suspend fun swapTo(fromPage: Int, page: Int, from: Int, target: Int) = coroutineScope {
         if (!transitions) {
             scrollState.tvDetailsScrollTo(target)
             return@coroutineScope
         }
         // 背景从此刻屏幕上的样子起 (上一次过渡还没走完就接着它的当前值)
         val backdropFrom = if (backdropActive) backdrop.value else backdropFor(from)
-        // 页透明度同理: 进度停在中途 = 上一轮被打断, 记下此刻每页的实际值让新一轮续 (见 alphaFrom)
-        val u0 = progress.value
-        if (u0 > 0f && u0 < 1f) {
-            for (i in alphaFrom.indices) alphaFrom[i] = alphaAt(i, u0)
-        } else {
-            alphaFrom.fill(Float.NaN)
-        }
+        val interruptedAt = if (active) progress.value else null
+        peek?.begin(fromPage, page, interruptedAt)
+        swap.begin(
+            fromPage = fromPage,
+            toPage = page,
+            scroll = from,
+            target = target,
+            viewport = scrollState.viewportSize,
+            rise = risePx,
+            interruptedAt = interruptedAt,
+            stillPage = if (peek?.crossing == true) TvDetailsSection.EPISODES.page else null,
+        )
         // 先同步把进度归零, 再跳: 跳与"按进度画"在同一帧生效
         progress.snapTo(0f)
         backdrop.snapTo(backdropFrom)
-        forward = target > from
-        boundary = page
-        fromScroll = from
-        toScroll = target
         active = true
         backdropActive = true
         stepMark = TimeSource.Monotonic.markNow()
-        stepWindow = ((if (forward) TV_HERO_SWAP_LEAVE_MILLIS else TV_HERO_SWAP_RETURN_MILLIS) *
-                TV_HERO_SWAP_STEP_GATE).toInt().milliseconds
         scrollState.scrollTo(target)
         launch {
-            val to = backdropFor(target)
-            // **变亮比变暗快**: 变暗 (往下翻) 慢一点是刻意的 —— 滚动量是跳的, 骤暗会很突兀; 但变亮 (往上翻回首屏)
-            // 用同样的 450ms 就比页面本身还长, 页面早停了背景还在慢慢亮, 观感是"黑遮罩赖着不走"
-            // (用户 2026-09-16: 长按一路翻回第一页, 全屏黑遮罩要等一会才消失). 变亮跟换页同步收尾.
-            val millis = if (to < backdrop.value) {
-                if (forward) TV_HERO_SWAP_LEAVE_MILLIS else TV_HERO_SWAP_RETURN_MILLIS
-            } else {
-                TV_HERO_SWAP_BACKDROP_MILLIS
-            }
-            backdrop.animateTo(to, tween(millis, easing = LinearOutSlowInEasing))
+            // 与换页同时走完: 比换页晚的话, 页面停了背景还在变
+            backdrop.animateTo(backdropFor(target), tween(TV_DETAILS_SWAP_MILLIS, easing = TvDetailsBackdropEasing))
             backdropActive = false
         }
-        progress.animateTo(1f, tween(if (forward) TV_HERO_SWAP_LEAVE_MILLIS else TV_HERO_SWAP_RETURN_MILLIS, easing = LinearEasing))
+        progress.animateTo(1f, tween(TV_DETAILS_SWAP_MILLIS, easing = LinearEasing))
         active = false
     }
 
@@ -4626,67 +4659,89 @@ private class TvDetailsPager(
     fun apply(index: Int, layer: GraphicsLayerScope) = with(layer) {
         if (!active || index < 0) return@with
         val u = progress.value
-        val e = TvDetailsScrollEasing.transform(u)
-        val value = scrollState.value
-        val outgoing = isOutgoing(index)
-        val slide = scrollState.viewportSize * TV_HERO_SWAP_SLIDE_FRACTION
-        val rise = TV_HERO_SWAP_RISE.toPx()
-        translationY = if (outgoing) {
-            // 补回跳前的位置, 往下翻时上移一点 / 往上翻时下滑一小段
-            (value - fromScroll) + if (forward) -rise * e else slide * e
-        } else {
-            // 落在跳后的位置, 往下翻时从下方一小段滑上来 / 往上翻时从上方一点落下
-            (value - toScroll) + if (forward) slide * (1f - e) else -rise * (1f - e)
+        translationY = scrollState.value - swap.scrollOf(index, u)
+        if (!swap.slides(index)) {
+            // 整轮都在屏外的页不淡: alpha < 1 的页会被提升成离屏层, 连屏外的部分整页画进层里. 保持不透明时它照常被滚动容器裁掉, 不画
+            val shown = if (TvPolishFlags.pagerSkipOffscreen) shownFraction(index, size.height) else 1f
+            if (shown <= 0f) return@with
+            // 只露出一截的页: 逐条绘制乘透明度, 不为这一截建整页的离屏层
+            if (shown < TV_HERO_SWAP_LAYER_MIN_SHOWN) compositingStrategy = TvModulateAlphaCompositing
         }
-        // 整轮都在屏外的页不淡: alpha < 1 的页会被提升成离屏层, 连屏外的部分整页画进层里 —— 第一次往下翻时边界以下
-        // 每一页都是进入方, 下面几页的文字与图全在那一帧里第一次画 (索尼上那一帧 100ms 以上). 保持不透明时它照常被
-        // 滚动容器裁掉, 不画.
-        val shown = if (TvPolishFlags.pagerSkipOffscreen) shownFraction(index, outgoing, slide, rise, size.height) else 1f
-        if (shown <= 0f) return@with
-        // 只露出一截的页 (目标页底下露着标题的下一页): 逐条绘制乘透明度, 不为这一截建整页的离屏层
-        if (shown < TV_HERO_SWAP_LAYER_MIN_SHOWN) compositingStrategy = TvModulateAlphaCompositing
-        // 本轮曲线给出的透明度 (离开方早早淡出 / 进入方稍晚淡入); 有续接值时按单调方向取,
-        // 离开方只准更淡、进入方只准更浓, 连按时不会闪回 (见 alphaFrom)
-        //
-        // **两边都要淡, 不能只淡画在上面的那一层**: 2026-09-16 试过"只给上层 alpha, 下层恒 1"以省掉一个
-        // 整屏离屏缓冲 (索尼上每层约 13ms GPU), 前提是"上层盖住下层" —— 而每一页的**背景是透明的**
-        // (内容浮在共享的 backdrop 上), 上层盖不住下层. 结果: 离场页在进入页淡入的整段里一直全不透明地
-        // 留着, 两页内容同时可见 (用户 2026-09-16: "上一页的还没消失下一页的就出现了"; release / debug 都有).
-        // 已撤回 —— 省 GPU 的路子得另找, 不能靠"底下那层反正看不见"这个不成立的前提.
-        val curve = alphaAt(index, u)
-        val prev = alphaFrom.getOrElse(index) { Float.NaN }
-        alpha = when {
-            prev.isNaN() -> curve
-            outgoing -> minOf(prev, curve)
-            else -> maxOf(prev, curve)
+        alpha = swap.alphaOf(index, u)
+    }
+
+    /** 首屏侧边栏的图层: 它从翻回首屏的第一帧起就在, 跟着首屏的内容一起淡入, 否则会压在还没淡掉的那一页上. */
+    fun applyRail(layer: GraphicsLayerScope) = with(layer) {
+        if (!active) return@with
+        compositingStrategy = TvModulateAlphaCompositing
+        alpha = swap.alphaOf(TvDetailsSection.HERO.page, progress.value)
+    }
+
+    /** 露出来的那一截升到位了多少 (0 = 还在屏幕底边以下). */
+    private val peekAppear = Animatable(if (peekShown) 1f else 0f)
+
+    /** 选集页组合出来以后, 让卡片的上缘从屏幕底部升上来. */
+    suspend fun showPeek() {
+        // 刚组合出来的那两帧要排版、建卡、录绘制命令, 过了再起步
+        repeat(2) { withFrameNanos { } }
+        peekAppear.animateTo(1f, tween(TV_DETAILS_EPISODES_PEEK_APPEAR_MILLIS, easing = LinearOutSlowInEasing))
+    }
+
+    /** 选集卡那一行的图层: 停在首屏时挪到屏幕底部露出上缘并压暗, 首屏 ⇄ 选集页时在那里与自己的位置之间滑动. */
+    fun applyCards(layer: GraphicsLayerScope) = with(layer) {
+        val peek = peek ?: return@with
+        val start = starts[TvDetailsSection.EPISODES.page].floatValue
+        if (start.isNaN()) return@with
+        // 露着上缘时卡片在选集页里的位置以下这么远
+        val below = peekTravelPx + peekPx * (1f - peekAppear.value)
+        val raised = when {
+            active -> peek.raised(progress.value)
+            scrollState.value == 0 -> 0f
+            else -> 1f
+        }
+        if (raised >= 1f) return@with
+        translationY = below * (1f - raised)
+        // 选集页按首屏的滚动量摆着: 它的起点在屏幕顶下方 start 处, 补回去
+        if (if (active) peek.atHero else scrollState.value == 0) translationY -= start
+        // 逐条绘制乘透明度: 离屏图层只有这一行那么高, 聚焦框与放大的卡片会被裁掉
+        compositingStrategy = TvModulateAlphaCompositing
+        alpha = peek.cardsAlpha(raised)
+    }
+
+    /**
+     * 选集页里卡片以外的内容的图层: 停在首屏时不显示, 首屏 ⇄ 选集页时原地淡入淡出.
+     * [prewarming] = 趁画面静止在它自己的位置上以 1% 不透明度画两帧 (见真页 prewarmPage).
+     */
+    fun applyAroundCards(layer: GraphicsLayerScope, prewarming: Boolean) = with(layer) {
+        val peek = peek ?: return@with
+        val shown = when {
+            active -> peek.aroundAlpha(progress.value)
+            scrollState.value == 0 -> 0f
+            else -> 1f
+        }
+        if (shown >= 1f) return@with
+        // 逐条绘制乘透明度: 整块画进离屏图层的话, 第一次画的那一帧要停几十毫秒
+        compositingStrategy = TvModulateAlphaCompositing
+        val start = starts[TvDetailsSection.EPISODES.page].floatValue
+        if (prewarming && !active && !start.isNaN()) {
+            translationY = -start
+            alpha = 0.01f
+        } else {
+            alpha = shown
         }
     }
 
     /**
-     * 第 [index] 页 (图层高 [height]) 本轮露在屏上的比例, 见 [tvDetailsSwapShownFraction]. 离开方按跳前、进入方按跳后的滚动量摆;
+     * 原地淡的第 [index] 页 (图层高 [height]) 露在屏上的比例, 见 [tvDetailsSwapShownFraction].
      * 页底取「起点 + 所需高度」, 首屏不是 PageSection、没有所需高度, 按起点 + 图层高. 起点没测到时按整页在屏上算.
      */
-    private fun shownFraction(index: Int, outgoing: Boolean, slide: Float, rise: Float, height: Float): Float {
+    private fun shownFraction(index: Int, height: Float): Float {
         val start = starts.getOrNull(index)?.floatValue ?: return 1f
         if (start.isNaN() || height <= 0f) return 1f
         val extent = extents[index].floatValue
-        val bottom = (if (extent.isNaN()) start + height else start + extent) - if (outgoing) fromScroll else toScroll
-        // 短位移: 往下翻的离开方、往上翻的进入方上移至多 rise; 另外两种下移至多 slide
-        val lo = if (outgoing == forward) -rise else 0f
-        val hi = if (outgoing == forward) 0f else slide
-        return tvDetailsSwapShownFraction(bottom - height, height, scrollState.viewportSize.toFloat(), lo, hi)
+        val bottom = (if (extent.isNaN()) start + height else start + extent) - swap.restScrollOf(index)
+        return tvDetailsSwapShownFraction(bottom - height, height, scrollState.viewportSize.toFloat(), risePx)
     }
-
-    /** 第 [index] 页在本轮里是不是"离开方" (往下翻时边界以上的走, 往上翻时边界以下的走). */
-    private fun isOutgoing(index: Int): Boolean =
-        (if (forward) index < boundary else index <= boundary) == forward
-
-    /** 本轮曲线在进度 [u] 处给第 [index] 页的透明度 (不含续接修正). */
-    private fun alphaAt(index: Int, u: Float): Float =
-        // 进入方的淡入铺满整段 (原来 0.2~0.7 在 70% 处就到顶, 后面近百毫秒画面不变, 观感是"过渡提前结束了",
-        // 用户 2026-09-16: "几乎看不出过渡"). 离开方仍早早淡出, 两者重叠的那段保证中途不露底
-        if (isOutgoing(index)) 1f - fadeSegment(u, 0f, if (forward) 0.45f else 0.5f)
-        else if (forward) fadeSegment(u, 0.15f, 0.9f) else fadeSegment(u, 0.2f, 0.9f)
 
     /** 背景图的淡出进度 (覆盖按滚动量算的那份); 过渡没在跑时 null. */
     fun backdropProgress(): Float? = if (backdropActive) backdrop.value else null
@@ -4698,66 +4753,25 @@ private class TvDetailsPager(
     fun backdropFadeNow(): Float = if (backdropActive) backdrop.value else backdropFor(scrollState.value)
 
     private fun backdropFor(scroll: Int): Float = (scroll / backdropFadePx).coerceIn(0f, 1f)
-
-    private fun fadeSegment(u: Float, from: Float, to: Float): Float =
-        FastOutSlowInEasing.transform(((u - from) / (to - from)).coerceIn(0f, 1f))
 }
 
 /** 页数: hero 0 / 选集 1 / 角色制作 2 / 作品信息 + 关联 3 / 评价 4. */
 private val TV_DETAILS_PAGE_COUNT = TvDetailsSection.entries.maxOf { it.page } + 1
 
-/**
- * 换页过渡时长. 2026-09-16 重新对了一次 Prime Video 详情页往下导航 (60fps 逐帧相位相关):
- * 它整段 **~283ms**, 50%@66ms / 90%@175ms, 总位移 **188dp**.
- *
- * 我们原来是 320ms —— **比它还长**, 但观感上"几乎看不出过渡" (用户 2026-09-16), 原因是另外两件事:
- * 滑动距离只有视口的 18% (97dp, 不到它一半), 且进入方的淡入在进度 70% 处就到顶, 后面近百毫秒画面不再变化.
- * 所以这里只小幅加长, 主要改的是 [TV_HERO_SWAP_SLIDE_FRACTION] 与 [alphaAt] 的淡入区间.
- */
-private const val TV_HERO_SWAP_LEAVE_MILLIS = 360
-private const val TV_HERO_SWAP_RETURN_MILLIS = 340
-private const val TV_HERO_SWAP_BACKDROP_MILLIS = 450
-
-/**
- * 同向连按时"只改目标、不重开过渡"的进度上限.
- *
- * 合并省的是开销 (每重开一轮就多一页停在中间透明度, 同时存在的整屏离屏层更多), 但它**不延长时长** ——
- * 本轮剩多少, 就是新页淡入的全部时间. 超过这个进度还来新的一页就重开一轮, 保证新页有至少 (1 - 本值) 的
- * 时长淡入, 不会"啪"地出现.
- */
-private const val TV_HERO_SWAP_MERGE_MAX_PROGRESS = 0.45f
-
-/**
- * 长按连翻时每一页至少要走完本轮时长的多少 (见 TvDetailsPager.isStepping).
- *
- * 0.75 => 每页约 270ms, 长按约 3.7 页/秒: 每一页都真的露出来, 又不至于按住半天不动.
- * 调大更"一页一页", 调小更接近原来的连续跳. 取 1 就是"必须完整走完才接受下一次".
- */
-private const val TV_HERO_SWAP_STEP_GATE = 0.75f
-
-/** hero 内容离开时上移的距离 (Prime 几乎原地淡出, 只带一点方向感). */
+/** 原地淡出 / 淡入的那一页带的位移: 只给一点方向感 (Prime Video 几乎不动). */
 private val TV_HERO_SWAP_RISE = 24.dp
 
-/**
- * 换页时内容滑入 / 滑出的距离 (占视口高度).
- *
- * 0.18 = 97dp, 实测 Prime Video 同一个动作真滚了 **188dp** (2026-09-16) —— 不到它一半, 是"看不出过渡"的主因.
- * 取 0.30 = 162dp: 往它靠但不追平 (我们是跳+淡入淡出, 位移只起方向暗示作用, 给满反而像整页在滚).
- */
-private const val TV_HERO_SWAP_SLIDE_FRACTION = 0.30f
-
-/** 换页时露出不到这个比例的页 (目标页底下露着标题的下一页) 不建离屏层, 改逐条绘制乘透明度, 见 TvDetailsPager.apply. */
+/** 原地淡的页露出不到这个比例时不建离屏层, 改逐条绘制乘透明度, 见 TvDetailsPager.apply. */
 private const val TV_HERO_SWAP_LAYER_MIN_SHOWN = 0.5f
 
 /**
- * 换页过渡里一页露在屏上的比例: 页顶在视口里的纵坐标 [top]、页高 [height], 过渡中另有 [lo]..[hi] 的短位移.
- * 位移范围内任何时刻都碰不到视口 [0, [viewport]) = 0; 否则是静止位置 (位移 0) 露出的比例 ——
- * 只在位移途中露出一点的页取 0.01 (要淡, 但不值得建离屏层).
+ * 换页时原地淡的一页露在屏上的比例: 页顶在视口里的纵坐标 [top]、页高 [height], 途中至多上移 [rise].
+ * 整个过程都碰不到视口 [0, [viewport]) = 0; 否则是静止位置露出的比例 —— 只在上移途中露出一点的页取 0.01 (要淡, 但不值得建离屏层).
  */
-internal fun tvDetailsSwapShownFraction(top: Float, height: Float, viewport: Float, lo: Float, hi: Float): Float {
+internal fun tvDetailsSwapShownFraction(top: Float, height: Float, viewport: Float, rise: Float): Float {
     if (height <= 0f || viewport <= 0f) return 0f
     val bottom = top + height
-    if (bottom + hi <= 0f || top + lo >= viewport) return 0f
+    if (bottom <= 0f || top - rise >= viewport) return 0f
     val shown = (minOf(bottom, viewport) - maxOf(top, 0f)).coerceAtLeast(0f) / height
     return shown.coerceIn(0.01f, 1f)
 }
@@ -4894,6 +4908,16 @@ private val EPISODES_PAGE_VERTICAL_MARGIN = 24.dp
  * 标定 (TV_EMBEDDED_SUMMARY_HEIGHT), 别跟着一起改.
  */
 private val EPISODES_PAGE_CONTENT_LIFT = 28.dp
+
+/** 选集页里卡片行的高度 (轮播默认的卡片高). */
+private val TV_DETAILS_EPISODE_CARD_HEIGHT = 144.dp
+
+/**
+ * 选集卡从首屏底部露出上缘的位置到选集页里的位置要走多远. 卡片行贴在选集页内容的最下缘:
+ * 离屏幕底 = 页下边距 + [EPISODES_PAGE_CONTENT_LIFT] + 卡片高; 露着上缘时离屏幕底 = [TV_DETAILS_EPISODES_PEEK_HEIGHT].
+ */
+private val TV_DETAILS_EPISODES_CARDS_TRAVEL =
+    EPISODES_PAGE_VERTICAL_MARGIN + EPISODES_PAGE_CONTENT_LIFT + TV_DETAILS_EPISODE_CARD_HEIGHT - TV_DETAILS_EPISODES_PEEK_HEIGHT
 
 /**
  * 选集整页右侧竖版封面高度占整页高度的比例. 封面锚定右上, 超出"标题+简介"区的部分
@@ -5169,8 +5193,8 @@ private fun TvHeroBlock(
      * 顶对齐, 信息带在不在都不挪它. 播放按钮晚组合没关系: 落点请求悬挂着, 锚点一出现就落 (TvFocusScope).
      */
     bodyComposed: Boolean = true,
-    /** 组合着但不画: 放大尾段提前组合、落地途中才显示 (见真页 bodyEarly / uiEarly). 只作用于 [bodyComposed] 管的那些. */
-    bodyHidden: () -> Boolean = { false },
+    /** [bodyComposed] 管的那些怎么出现, 见 [TvDetailsBodyRise]. */
+    bodyRise: TvDetailsBodyRise,
     /** 首屏此刻已不是显示页 (焦点翻进了下一页): 播放按钮的失焦变色当场到位, 见 [TvPlayButton]. */
     leavingHero: () -> Boolean = { false },
 ) {
@@ -5214,7 +5238,7 @@ private fun TvHeroBlock(
                 if (bodyComposed && !showsLogo && secondaryName != null) {
                     Text(
                         secondaryName,
-                        Modifier.graphicsLayer { alpha = if (bodyHidden()) 0f else 1f },
+                        Modifier.tvDetailsBodyRise(bodyRise, shift = false),
                         style = MaterialTheme.typography.bodyMedium.copy(shadow = titleShadow),
                         color = if (hasBackdrop) heroText.subtitle else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -5227,7 +5251,7 @@ private fun TvHeroBlock(
                     Text(
                         displaySummary,
                         Modifier.weight(1f, fill = false).padding(top = 8.dp, bottom = 16.dp)
-                            .graphicsLayer { alpha = if (bodyHidden()) 0f else 1f },
+                            .tvDetailsBodyRise(bodyRise, shift = false),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         overflow = TextOverflow.Ellipsis,
@@ -5253,7 +5277,7 @@ private fun TvHeroBlock(
         // 列间距显式控制 (不用 spacedBy): 左↔中 24; 中↔右 12 —— 标签墙右缘外扩一档,
         // FlowRow 换行的锯齿空白不至于叠上整份间距显得中右之间空一条
         if (bodyComposed) Row(
-            Modifier.fillMaxWidth().padding(end = horizontalPadding).graphicsLayer { alpha = if (bodyHidden()) 0f else 1f },
+            Modifier.fillMaxWidth().padding(end = horizontalPadding).tvDetailsBodyRise(bodyRise),
             verticalAlignment = Alignment.Bottom,
         ) {
             // 左列整体提层: 圆钮聚焦时上方浮现的文字标签要盖在上方内容之上.

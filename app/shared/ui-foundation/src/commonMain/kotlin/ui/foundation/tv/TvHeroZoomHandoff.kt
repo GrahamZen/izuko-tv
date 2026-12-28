@@ -53,6 +53,8 @@ object TvHeroZoomHandoff {
         val owner: Any?,
         /** 这张图上压着的那三条渐变 (见 [TvBackdropTreatment]); null = 没有 (时间表页那种只有一层均匀压暗). */
         val treatment: TvBackdropTreatment? = null,
+        /** 图已经整屏铺着、别的内容都淡没了, 见 [Session.inPlace]. */
+        val inPlace: Boolean = false,
     )
 
     /**
@@ -153,8 +155,20 @@ object TvHeroZoomHandoff {
         val titleLogo: TmdbTitleLogo? = null,
         /** 列表页的 logo 画成什么样 (见 [publishTitle] 的 logoLook), 与 [titleBounds] 一起快照; null = 与详情页一个样子. 交叉淡化见 [logoDetailsLook]. */
         val titleLogoLook: TvHeroTitleLogoLook? = null,
+        /**
+         * 列表页点开时已经对焦成整屏清晰图 (TvNativeWallFocus): 图原地不动, 要走的只有详情页的遮罩与标题的归位. 这时**先搭页面、后走动画**:
+         * 占位页不扣着真页, 画面停在这张图上搭首屏, 搭好 ([bodyReady]) 才起步 ([startMotion]), 与首屏信息带的上移同时走
+         * (见 TvDetailsBodyRise). 为 false 时图要从 hero 框长到全屏, 照旧先放大、快到位才搭页面.
+         */
+        val inPlace: Boolean = false,
     ) {
         private var startNanos by mutableLongStateOf(0L)
+
+        /** 进度从这一帧起算. 不是 [inPlace] 时就是图上屏那一帧. */
+        private var motionNanos by mutableLongStateOf(0L)
+
+        /** 真页首屏信息带搭好、画过一帧: [inPlace] 的放大等它才起步. */
+        var bodyReady: Boolean by mutableStateOf(false)
 
         /** 图已上屏、放大已开始 (底色转不透明、列表页硬切都以它为准). */
         val started: Boolean get() = startNanos != 0L
@@ -183,7 +197,8 @@ object TvHeroZoomHandoff {
 
         /**
          * 详情页整屏底色此刻的不透明度: 前 [TvPolishFlags.zoomScrimT] 段**时间**里从 0 涨到 1, 之后恒 1.
-         * 没起跑时为 0 —— 按确认到图上屏之间占位页什么都不该露 (侧边栏也跟着它, 见占位页).
+         * 没起跑时为 0 —— 按确认到图上屏之间占位页什么都不该露 (侧边栏也跟着它, 见占位页). [inPlace] 时起跑就是 1: 图本来就盖满整屏,
+         * 渐入看不见, 而侧边栏跟着它从 0 起会先消失再出现.
          *
          * **按 [linear] 算而不是按 [t]**: t 已经过了放大缓动, 前段很快 (首帧 5.9%、次帧 14.9%), 挂在它上面的话
          * 0.35 折算下来约 57ms (四帧) 就满了, 看着仍旧是"一瞬间整个出现"(用户 2026-09-16 第一次改完后的反馈).
@@ -191,6 +206,7 @@ object TvHeroZoomHandoff {
         val scrimAlpha: Float
             get() {
                 if (!started) return 0f
+                if (inPlace) return 1f
                 val seg = TvPolishFlags.zoomScrimT
                 return if (seg <= 0f) 1f else (linear / seg).coerceAtMost(1f)
             }
@@ -218,6 +234,7 @@ object TvHeroZoomHandoff {
         fun start(frameNanos: Long) {
             if (startNanos == 0L) {
                 startNanos = frameNanos
+                if (!inPlace) motionNanos = frameNanos
                 entryKey?.let {
                     coverEntryKey = it
                     startedEntryKeys = startedEntryKeys + it
@@ -230,10 +247,16 @@ object TvHeroZoomHandoff {
             }
         }
 
-        /** 某一帧的进度: 未开始为 0; 按 [TV_HERO_ZOOM_MILLIS] 线性推进再过 [TvHeroZoomEasing]. */
+        /** [inPlace] 的放大起步 (传 withFrameNanos 的帧时间). 只认第一次. */
+        fun startMotion(frameNanos: Long) {
+            if (motionNanos == 0L) motionNanos = frameNanos
+        }
+
+        /** 某一帧的进度: 未开始为 0; 按 [TV_HERO_ZOOM_MILLIS] ([inPlace] 时 [TV_HERO_IN_PLACE_MILLIS]) 线性推进再过 [TvHeroZoomEasing]. */
         fun progress(frameNanos: Long): Float {
-            if (startNanos == 0L) return 0f
-            val u = ((frameNanos - startNanos) / 1_000_000f / TV_HERO_ZOOM_MILLIS).coerceIn(0f, 1f)
+            if (motionNanos == 0L) return 0f
+            val millis = if (inPlace) TV_HERO_IN_PLACE_MILLIS else TV_HERO_ZOOM_MILLIS
+            val u = ((frameNanos - motionNanos) / 1_000_000f / millis).coerceIn(0f, 1f)
             linear = u // 底色渐入按时间走, 见 [scrimAlpha]
             return TvHeroZoomEasing.transform(u)
         }
@@ -353,6 +376,7 @@ object TvHeroZoomHandoff {
                 titleLook = ts?.look ?: 0f,
                 titleLogo = ts?.logo,
                 titleLogoLook = ts?.logoLook,
+                inPlace = s.inPlace,
             )
         } else {
             null
@@ -683,8 +707,8 @@ object TvHeroZoomHandoff {
     var shrinkHiddenKey: Any? by mutableStateOf(null)
 
     /**
-     * 快速路径 ([TvPolishFlags.shrinkKeep]) 缩回的详情页条目: **只藏不销毁** (装饰器: 不画、不算前台, 组合留着), 出栈时才移出组合 ——
-     * 起步前那一帧不再有整页销毁. 与 [shrinkHiddenKey] (立刻移出组合) 分开. 条目销毁时由装饰器清掉.
+     * 详情页已稳定时缩回的条目 ([TvPolishFlags.shrinkKeep]): **只藏不销毁** (装饰器: 不画、不算前台, 组合留着), 出栈时才移出组合 ——
+     * 起步前那一帧没有整页销毁. 与 [shrinkHiddenKey] (立刻移出组合) 分开. 条目销毁时由装饰器清掉.
      */
     var shrinkHideKey: Any? by mutableStateOf(null)
 
@@ -701,7 +725,7 @@ object TvHeroZoomHandoff {
         (if (entryKey != null) zoomRecords[entryKey] else lastZoom)?.takeIf { it.subjectId == subjectId }
 
     /**
-     * 缩回的图上屏那一帧调 (两页随即不画). [keepDetails] = 快速路径: 详情页只藏不销毁 (见 [shrinkHideKey]);
+     * 缩回的图上屏那一帧调 (两页随即不画). [keepDetails] = 详情页只藏不销毁 (见 [shrinkHideKey]);
      * [rebuildList] = 列表页不在组合里, 落地后才出栈、在层下重建 (见 [Shrink.holdScrim]).
      */
     fun armShrink(s: Shrink, keepDetails: Boolean = false, rebuildList: Boolean = false) {
@@ -819,6 +843,7 @@ object TvHeroZoomHandoff {
      * backdrop 层每次定位时登记 (在组合里读不到, 只在布局回调里写). [dim] 见 [Session.dim].
      *
      * [owner] = 登记方的身份 (backdrop 那个组件自己 remember 出来的一枚标记), 撤销时按它对认 —— 见 [retract].
+     * [inPlace] = 进详情页时图已经整屏铺着、别的内容都淡没了 (见 [Session.inPlace]).
      */
     fun publish(
         owner: Any,
@@ -827,8 +852,9 @@ object TvHeroZoomHandoff {
         bounds: Rect,
         dim: Color = Color.Transparent,
         treatment: TvBackdropTreatment? = null,
+        inPlace: Boolean = false,
     ) {
-        source = Source(subjectId, url, bounds, dim, owner, treatment)
+        source = Source(subjectId, url, bounds, dim, owner, treatment, inPlace)
     }
 
     /**
@@ -1084,10 +1110,20 @@ internal fun tvHeroShrinkTitleMove(landingLook: Float, linear: Float, geometric:
 
 /**
  * 放大时长. 250 = 用户在 2×2 录屏对比里选的 (iOS 曲线 250 / 300、M3 emphasized 250 / 300). 这条曲线 ~200ms 走完 90%, 余下是
- * 减速落地, UI 在落地途中就出现 (见 [TV_HERO_ZOOM_REVEAL_T]). Shield AOT 实测: 按键后 ~294ms 出 UI, ~350ms 完全停住.
+ * 减速落地, 首屏在尾段搭 (见 [TV_HERO_ZOOM_TAIL_T]), 搭好就淡入上移.
  * (时长本身的下限另测过: 首屏最早按键后 ~200ms 才组合得完, 再短 UI 也不会更早.)
  */
 const val TV_HERO_ZOOM_MILLIS = 250
+
+/**
+ * 图已经整屏铺着时 (见 [TvHeroZoomHandoff.Session.inPlace]) 遮罩与标题归位的时长: 与首屏信息带的上移同时起步、同时走完 (TvDetailsBodyRise).
+ */
+const val TV_HERO_IN_PLACE_MILLIS = 300
+
+/**
+ * [TvHeroZoomHandoff.Session.inPlace] 等首屏搭好的上限, 从图上屏那一帧起算: 条目信息迟迟不到时遮罩与标题先走, 首屏搭好了再自己上来.
+ */
+const val TV_HERO_IN_PLACE_WAIT_MILLIS = 600L
 
 /**
  * 放大那一跳导航转场撑多久 (旧页在组合里留多久): 要盖住"导航 → 放大那一层的图上屏"这一段 (一两帧, 冷的更晚),
@@ -1111,6 +1147,12 @@ const val TV_HERO_SHRINK_READY_TIMEOUT_MILLIS = 250L
 const val TV_HERO_ZOOM_LOAD_BUDGET_MILLIS = 150L
 
 /**
+ * [TvHeroZoomHandoff.Session.inPlace] 等图上屏的预算. 比 [TV_HERO_ZOOM_LOAD_BUDGET_MILLIS] 宽: 等的时候底下那张整屏图就是要画的这一张, 看不出在等;
+ * 真页也在这时候搭 (主线程一帧能占到两百毫秒), 按放大那份预算算会错当成图没到而放弃.
+ */
+const val TV_HERO_IN_PLACE_LOAD_BUDGET_MILLIS = 600L
+
+/**
  * 放大进度 (位移) 过了这个值才换真页并组合首屏信息带 (占位页换真页 ~30ms、信息带 ~35ms; Sony 翻倍), 此前放大那一段一帧都
  * 不卡. 2026-09-10 追踪: 真页组合原本落在放大开始后 40~170ms, 一帧 30~65ms, 正是位移最快的一段.
  * 取 0.99: 原来的 0.93 让换真页那帧落在位移 ~95%, 停 ~40ms 后一步跳 ~4% (2026-09-14 用户: "放大尾段有点卡"; 追踪还发现
@@ -1120,13 +1162,6 @@ const val TV_HERO_ZOOM_LOAD_BUDGET_MILLIS = 150L
  * 第二遍测量都会跟着进快段 —— 起跑前组合真页 + 信息带逐帧分四份, Shield 停顿挪到 2~15% / 46~79%, Sony 全程停 5~6 次.
  */
 const val TV_HERO_ZOOM_TAIL_T = 0.99f
-
-/**
- * 放大进度 (位移) 到这就显示详情页首屏信息带 (按钮 / 标签 / 评分), 放大层照常画完最后一段: 用户要"停稳就能直接按,
- * 不要等一下按钮" (2026-09-13). 会话仍在到位且真页背景就绪后才结束 (撤放大层、放行首屏以下区块都跟着会话走).
- * 比 [TV_HERO_ZOOM_TAIL_T] 小: 真页 / 信息带在它之后才组合时, 组合完那一帧直接可见.
- */
-const val TV_HERO_ZOOM_REVEAL_T = 0.97f
 
 /**
  * hero backdrop 是否按源图解码 (`AsyncImage(decodeAtOriginalSize = true)`): 列表页 hero 框与详情页全屏框尺寸不同,

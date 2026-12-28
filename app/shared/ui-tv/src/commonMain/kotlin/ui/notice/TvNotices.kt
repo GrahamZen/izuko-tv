@@ -132,7 +132,12 @@ object TvNotices {
     val shown: StateFlow<List<TvShownNotice>?> = _shown.asStateFlow()
 
     /** 没看过的通知有几条 (新来的、打开通知弹窗后还没列出来过的): 侧边栏「通知」上红底的数字 (0 = 不画). 打开通知弹窗就清掉. */
-    val freshCount: Flow<Int> = shown.map { list -> list.orEmpty().count { !it.entry.seen } }.distinctUntilChanged()
+    val freshCount: Flow<Int> = shown.map(::freshCountOf).distinctUntilChanged()
+
+    /** 此刻的 [freshCount]: 新建的侧边栏第一帧就画对, 不先按 0 画一帧. */
+    val freshCountNow: Int get() = freshCountOf(shown.value)
+
+    private fun freshCountOf(list: List<TvShownNotice>?): Int = list.orEmpty().count { !it.entry.seen }
 
     private val _dialog = MutableStateFlow<TvNoticeDialogState?>(null)
 
@@ -369,4 +374,4 @@ internal fun tvNoticeBannerStillListed(current: List<TvShownNotice>, listed: Lis
 
 /** 侧边栏「通知」上的数字: 没看过的通知有几条 (见 buildTvRailItems). */
 @Composable
-fun rememberTvNoticesFreshCount(): Int = remember { TvNotices.freshCount }.collectAsState(0).value
+fun rememberTvNoticesFreshCount(): Int = TvNotices.freshCount.collectAsState(remember { TvNotices.freshCountNow }).value

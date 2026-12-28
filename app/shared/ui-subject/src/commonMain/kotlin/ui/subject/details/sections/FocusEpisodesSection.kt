@@ -265,6 +265,8 @@ fun FocusEpisodeCarousel(
     rowFocusRequester: FocusRequester? = null,
     /** 直接挂到卡片行焦点组的额外修饰符 (页面级事件焦点锚点用). */
     rowFocusModifier: Modifier = Modifier,
+    /** 挂到卡片行上方的聚焦集信息行 (简介、时长、日期) 上. */
+    infoModifier: Modifier = Modifier,
     /**
      * 卡片行 (连同固定锚位聚焦框) 换一种实现: 给了就把 [FocusEpisodeRowSpec] 交给它画, 不组合 LazyRow. 电视端传原生 View 的行
      * (ui-tv 的 TvNativeEpisodeRow); null = LazyRow. 数据、落点、送焦通道、信息行与长按弹窗两种实现共用本函数里这一份.
@@ -503,6 +505,7 @@ fun FocusEpisodeCarousel(
                 horizontalPadding = horizontalPadding,
                 endPadding = endPadding,
                 onOpenDetails = if (onSetEpisodeCollectionType != null) { item -> actionTarget = item } else null,
+                modifier = infoModifier,
             )
         }
         // 长按卡片打开的「本集详情」弹窗: 剧照 + 完整简介 (上下键滚动) + 单个可执行的操作按钮.
@@ -1694,6 +1697,7 @@ private fun FocusEpisodeInfoRow(
      * 电视上不挂 (行不可聚焦, 全文在长按卡片里); null = 没有详情弹窗.
      */
     onOpenDetails: ((EpisodeListItem) -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     // 派生状态: 展示的集真变了才重组本行. 焦点刚进轮播时 (详情页翻进选集页) 聚焦集多半就是当前集, 本行不必动
     val displayedState = remember(episodes, currentEpisodeId, focusedEpisodeId) {
@@ -1707,7 +1711,7 @@ private fun FocusEpisodeInfoRow(
     AnimatedContent(
         // null = 藏起来. 两态结构相同、等高 (简介传空串由 minLines 撑高, 元数据列不画), 不会触发尺寸动画
         targetState = if (hidden()) null else displayed,
-        modifier = Modifier.fillMaxWidth().padding(start = horizontalPadding, end = endPadding),
+        modifier = modifier.fillMaxWidth().padding(start = horizontalPadding, end = endPadding),
         transitionSpec = {
             if (fade) {
                 tvScrollHiddenTextFadeTransform(sequential = initialState != null, hiding = targetState == null)
