@@ -1558,6 +1558,9 @@
     <string name="tv_settings_debug_refresh_ok">Renewed</string>
     <string name="tv_settings_debug_refresh_failed">Renewal failed: %1$s</string>
     <string name="tv_settings_debug_crash">Crash the app (test)</string>
+    <string name="settings_debug_erase_all">Erase all data</string>
+    <string name="settings_debug_erase_all_description">Returns the app to a fresh install</string>
+    <string name="settings_debug_erase_all_confirm">Collections, watch progress, settings, sign-in and downloaded videos on this device will be deleted. This can’t be undone. Your Bangumi account isn’t affected.</string>
     <string name="tv_settings_debug_console">Debug console</string>
     <string name="tv_settings_debug_console_description">A development machine on the same Wi-Fi drives this device through this address (debug builds only). Tap to copy it.\n%1$s</string>
     <string name="tv_settings_debug_console_off">Not listening yet (no Wi-Fi address).</string>

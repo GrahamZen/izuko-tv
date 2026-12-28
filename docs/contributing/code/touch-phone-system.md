@@ -24,6 +24,7 @@
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
 | `ui-foundation/src/skikoMain/.../layout/BoundedLayers.skiko.kt` | iOS 上弹窗、菜单、底部面板每一层的大小上限, 见「弹出层的大小上限」 |
+| `application/src/iosMain/.../ios/IosLocalNowPlaying.kt` | iPhone / iPad 本机播放的锁屏与控制中心 |
 | `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素, 不拿页面的 dp: iPad 上页面按界面缩放过的 density 排, 弹窗那一层是窗口本身的 (`LocalWindowDensity`), 页面里算好的 dp 拿到弹窗里只铺到两者之比那么大 —— 每一层的大小上限 (`ProvideBoundedLayers`) 按像素取, 底部弹层按比例的最大宽 (`AniBottomSheetDefaults.sheetMaxWidth`) 按 `LocalWindowDensity` 折, `pageWindow()` 在弹窗里调时按那一层的 density 折; 两边不一样时 `PageWindow` 记一行 |
 
 ## 锁屏与控制中心 (本机播放)

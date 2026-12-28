@@ -1557,6 +1557,9 @@
     <string name="tv_settings_debug_refresh_ok">续期成功</string>
     <string name="tv_settings_debug_refresh_failed">续期失败：%1$s</string>
     <string name="tv_settings_debug_crash">让应用崩溃（测试）</string>
+    <string name="settings_debug_erase_all">清除所有数据</string>
+    <string name="settings_debug_erase_all_description">恢复到刚安装时的状态</string>
+    <string name="settings_debug_erase_all_confirm">这台设备上的收藏、观看进度、设置、登录信息和下载的视频都会删除，无法恢复。Bangumi 账号里的内容不受影响。</string>
     <string name="tv_settings_debug_console">调试控制台</string>
     <string name="tv_settings_debug_console_description">同一 Wi-Fi 下的开发设备可通过此地址调试本机（仅限 debug 包）。点按复制。\n%1$s</string>
     <string name="tv_settings_debug_console_off">调试控制台暂不可用（未获取到 Wi-Fi 地址）。</string>
