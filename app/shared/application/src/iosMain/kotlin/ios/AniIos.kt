@@ -64,6 +64,7 @@ import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.IosBrowserNavigator
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.platform.AniHostingUIViewController
+import me.him188.ani.app.platform.AppDataEraser
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.AppStartupTasks
 import me.him188.ani.app.platform.DevSwitches
@@ -159,6 +160,7 @@ class AniIosApplication(
 // Called from Swift
 @Suppress("unused")
 fun startIosApp(): AniIosApplication {
+    IosDataEraser.eraseIfRequested() // 要在打开任何文件之前
     val startupTimeMonitor = StartupTimeMonitor()
     val scope = createAppRootCoroutineScope()
 
@@ -371,6 +373,7 @@ fun getIosModules(
         GrantedPermissionManager
     }
     single<BrowserNavigator> { IosBrowserNavigator() }
+    single<AppDataEraser> { IosDataEraser } // 「调试」里的清除所有数据
     single<AppRestarter> { ManualRelaunchRestarter } // 改成本地用户等: 改完请用户手动重开 (见 ManualRelaunchPrompt)
     single<SystemNotifier> { IosSystemNotifier } // 系统通知 (见 TvSystemNotices)
     single<SystemNotificationSchedule> { IosSystemNotificationSchedule } // 订阅的播出提醒 (见 TouchSubscriptionReminders)

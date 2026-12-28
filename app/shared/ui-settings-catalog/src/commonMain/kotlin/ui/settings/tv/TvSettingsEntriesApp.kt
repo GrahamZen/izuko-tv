@@ -724,6 +724,7 @@ internal fun TvSettingsItemsBuilder.debugItems() {
             ),
         )
     }
+    eraseAllDataItem()
     // 抛在主线程的下一轮, 不被写设置的出错处理接住
     run(Lang.tv_settings_debug_crash) { crashOnMainThread(TvManualCrashException()) }
 }

@@ -33,7 +33,7 @@ fun startIosDebugConsole(dataDir: SystemPath, logsDir: SystemPath) {
     if (!Platform.isDebugBinary) return
     DebugConsole.start(
         DebugConsoleConfig(
-            stateFile = dataDir.resolve("debug-console.txt"),
+            stateFile = debugConsoleStateFile(dataDir),
             logsDir = logsDir,
             flushLogs = { IosLoggingConfigurator.flush() },
             screenshotPng = { keyWindowPng() },
@@ -44,6 +44,9 @@ fun startIosDebugConsole(dataDir: SystemPath, logsDir: SystemPath) {
     )
     startIosViewTreeOnResize()
 }
+
+/** 调试控制台的端口与口令存在这里, 「清除所有数据」时留着 */
+fun debugConsoleStateFile(dataDir: SystemPath): SystemPath = dataDir.resolve("debug-console.txt")
 
 /** 主窗口此刻的样子 (系统合成后的画面, 含 Compose 与原生视图). 主线程上调. */
 @OptIn(ExperimentalForeignApi::class)
