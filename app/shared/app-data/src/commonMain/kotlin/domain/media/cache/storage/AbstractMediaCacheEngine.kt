@@ -151,8 +151,6 @@ abstract class AbstractDataStoreMediaCacheStorage(
 
         reportRecovered(cache)
         resumeRestored(cache)
-
-        logger.info { "Cache resumed: $cache" }
         return cache
     }
 

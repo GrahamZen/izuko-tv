@@ -204,15 +204,15 @@ internal object TvSubscribeNoticeSources {
         // 新剧集通知照此刻算; 新发的记进这个档的订阅 (留着的那一批看完才清, 留着时这部作品不发新的), 记下后快照再来一份, 算出来的还是它.
         // 设置「新集通知时间」选「开始下载时」时, 自动下载的作品下到数据就算能看
         val downloadStart = model.config.map { it?.newEpisodeNoticeTiming == NewEpisodeNoticeTiming.DOWNLOAD_STARTED }.distinctUntilChanged()
-        // 每部为什么出 / 不出新剧集通知, 变了记一行 (排查「该出没出」用; 出了、清掉的那一刻记录那边也记)
+        // 每部为什么出 / 不出新剧集通知, 变了记一行, 这一次里原因一样的几部合成一行 (排查「该出没出」用; 出了、清掉的那一刻记录那边也记)
         val whys = HashMap<Int, String>()
         val whysLock = SynchronizedObject()
         val newEpisodes = combine(model.snapshot.filterNotNull(), minutes, downloadStart) { snapshot, now, early ->
             val decisions = tvSubscribeNewEpisodeDecisions(snapshot, Instant.fromEpochMilliseconds(now), TimeZone.currentSystemDefault(), downloadStart = early)
             synchronized(whysLock) {
-                for ((subjectId, decision) in decisions) {
-                    if (whys.put(subjectId, decision.why) != decision.why) logger.info { "Subscription notices: subject $subjectId new episodes ${decision.why}" }
-                }
+                decisions.filter { (subjectId, decision) -> whys.put(subjectId, decision.why) != decision.why }.keys
+                    .groupBy { decisions.getValue(it).why }
+                    .forEach { (why, subjectIds) -> logger.info { "Subscription notices: subject ${subjectIds.joinToString()} new episodes $why" } }
                 whys.keys.retainAll(decisions.keys)
             }
             val notices = decisions.values.mapNotNull { it.notice }

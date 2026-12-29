@@ -731,13 +731,15 @@ private suspend fun resolveTvHeroMediaChain(
     // 第三跳: 整部 backdrop. **有剧照也照拉** —— 详情页 Hero 一律用整部 backdrop, 它同时是
     // 进详情页的门控条件 (见各页 navigateToSubject), 跳过等于让那条路冷启
     val beforeBackdrop = currentTimeMillis()
+    val backdropKnown = tmdb.peekBackdropResolved(subjectId)
     tmdb.prefetchTvBackdrop(
         subjectId,
         info.subjectInfo.name,
         activeAsOfDate = info.episodes.newestAiredDateStringOrNull(),
         hints = info.subjectInfo.toTmdbMatchHints(),
     )
-    logger.info {
+    // 聚焦每张卡都走到这里, 条目与背景图早就有的不记
+    if (cachedInfo == null || !backdropKnown) logger.info {
         "tvhero: subject $subjectId 解析完 ${currentTimeMillis() - chainStart}ms " +
                 "(条目 ${if (cachedInfo != null) "热缓存" else "取了 ${hop1Millis}ms"}, " +
                 "backdrop ${currentTimeMillis() - beforeBackdrop}ms)"
