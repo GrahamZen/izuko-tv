@@ -23,21 +23,24 @@ import kotlinx.atomicfu.atomic
  *   解出来不小于显示尺寸 (不欠采样, 见 [ANI_IMAGE_REQUEST_OVERSAMPLE]). 宽过原图时图床按原尺寸出.
  * - 只改 `lain.` 开头的图床上 `/pic/cover/l/` 的地址: 原站与 Mirrox 镜像 (`lain.bangumi.lat`, 自建的同理) 都原样透传这个路径
  *   (实测字节一致). 数据里存的是镜像域名时照样改, 请求时再由 BangumiRoutingFeature 按线路换域名.
- * - 显示宽度超过最大一档时用原图. 缩略图请求失败时下载层当场改取原图 (见 ScopedHttpClientHttpStack); 连续几次都是缩略图失败、
- *   原图却能取到, 就当这条线路不支持缩略图, 本进程不再换 (见 [noteBangumiCoverThumbnailFallback]).
+ * - 显示宽度超过最大一档时用原图. 缩略图取不到 (图床报错, 或连上了却不回应) 时下载层当场改取原图 (见 ScopedHttpClientHttpStack);
+ *   连续几次都是缩略图取不到、原图却能取到, 本进程就一律用原图 (见 [noteBangumiThumbnailFallback]).
+ *   不回应是图床生成缩略图的服务停了的样子: 缓存过的档照常秒回, 没缓存过的一直不回应, 原图正常.
+ *
+ * 角色与制作人员的头像 (`/pic/crt/l/`) 由接口直接给缩略图地址, 走同一个生成服务, 取不到时同样改取原图.
  */
 internal val BANGUMI_COVER_THUMBNAIL_WIDTHS = intArrayOf(100, 200, 400, 600, 800, 1200)
 
 private const val BANGUMI_COVER_PATH = "/pic/cover/l/"
 
-/** 缩略图地址里 `/r/<宽>` 那一段, 换回原图时用. */
-private val BANGUMI_COVER_THUMBNAIL_SEGMENT = Regex("""^(https?://lain\.[^/]+)/r/\d+(/pic/cover/l/.*)$""")
+/** 封面与头像的缩略图地址里 `/r/<宽>` 那一段, 换回原图时用. */
+private val BANGUMI_THUMBNAIL_SEGMENT = Regex("""^(https?://lain\.[^/]+)/r/\d+(/pic/(?:cover|crt)/l/.*)$""")
 
 /**
  * [url] 若是 Bangumi 的大封面, 返回按 [displayWidthPx] 选档的缩略图地址; 不是或用不着 (显示宽度超过最大一档、本进程已停用) 时返回 null.
  */
 fun bangumiCoverThumbnailUrl(url: String, displayWidthPx: Int): String? {
-    if (displayWidthPx <= 0 || !bangumiCoverThumbnailsEnabled()) return null
+    if (displayWidthPx <= 0 || !bangumiThumbnailsEnabled()) return null
     val schemeEnd = url.indexOf("://")
     if (schemeEnd < 0) return null
     val scheme = url.substring(0, schemeEnd)
@@ -51,35 +54,39 @@ fun bangumiCoverThumbnailUrl(url: String, displayWidthPx: Int): String? {
     return url.substring(0, pathStart) + "/r/" + width + url.substring(pathStart)
 }
 
-/** [url] 是 [bangumiCoverThumbnailUrl] 换出来的缩略图地址时, 返回对应的原图地址; 否则 null. */
-internal fun bangumiCoverOriginalUrl(url: String): String? =
-    BANGUMI_COVER_THUMBNAIL_SEGMENT.matchEntire(url)?.let { it.groupValues[1] + it.groupValues[2] }
+/** [url] 是 Bangumi 封面或头像的缩略图地址时, 返回对应的原图地址; 否则 null. */
+internal fun bangumiThumbnailOriginalUrl(url: String): String? =
+    BANGUMI_THUMBNAIL_SEGMENT.matchEntire(url)?.let { it.groupValues[1] + it.groupValues[2] }
+
+/** 下载层实际去取的地址: 本进程已停用缩略图时, 接口给的头像缩略图与先前换好的封面缩略图都直接取原图. */
+internal fun bangumiImageRequestUrl(url: String): String =
+    if (bangumiThumbnailsEnabled()) url else bangumiThumbnailOriginalUrl(url) ?: url
 
 private val thumbnailsDisabled = atomic(false)
 
 private val consecutiveFallbacks = atomic(0)
 
-/** 连续这么多次「缩略图失败、原图取到了」就停用. 偶发的一两次 (图床抖动) 不算. */
-private const val BANGUMI_COVER_THUMBNAIL_DISABLE_AFTER = 3
+/** 连续这么多次「缩略图取不到、原图取到了」就停用. 偶发的一两次 (图床抖动) 不算. */
+private const val BANGUMI_THUMBNAIL_DISABLE_AFTER = 3
 
-internal fun bangumiCoverThumbnailsEnabled(): Boolean = !thumbnailsDisabled.value
+internal fun bangumiThumbnailsEnabled(): Boolean = !thumbnailsDisabled.value
 
 /**
- * 下载层回报一次缩略图的结果: [thumbnailFailedButOriginalWorked] = 缩略图请求失败、改取原图成功.
+ * 下载层回报一次缩略图的结果: [thumbnailFailedButOriginalWorked] = 缩略图取不到、改取原图成功.
  * 缩略图成功一次就清零计数.
  */
-internal fun noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked: Boolean) {
+internal fun noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked: Boolean) {
     if (!thumbnailFailedButOriginalWorked) {
         consecutiveFallbacks.value = 0
         return
     }
-    if (consecutiveFallbacks.incrementAndGet() >= BANGUMI_COVER_THUMBNAIL_DISABLE_AFTER) {
+    if (consecutiveFallbacks.incrementAndGet() >= BANGUMI_THUMBNAIL_DISABLE_AFTER) {
         thumbnailsDisabled.value = true
     }
 }
 
 /** 只给测试用: 恢复初始状态. */
-internal fun resetBangumiCoverThumbnailsForTest() {
+internal fun resetBangumiThumbnailsForTest() {
     thumbnailsDisabled.value = false
     consecutiveFallbacks.value = 0
 }

@@ -22,11 +22,14 @@ class BangumiCoverThumbnailTest {
 
     private fun thumbnail(width: Int) = "https://lain.bgm.tv/r/$width/pic/cover/l/fe/45/6049_zy52O.jpg"
 
+    private val avatar = "https://lain.bgm.tv/pic/crt/l/af/91/9962_prsn_uzB8A.jpg?r=1703572243"
+    private val avatarThumbnail = "https://lain.bgm.tv/r/200/pic/crt/l/af/91/9962_prsn_uzB8A.jpg?r=1703572243"
+
     @BeforeTest
-    fun resetBefore() = resetBangumiCoverThumbnailsForTest()
+    fun resetBefore() = resetBangumiThumbnailsForTest()
 
     @AfterTest
-    fun resetAfter() = resetBangumiCoverThumbnailsForTest()
+    fun resetAfter() = resetBangumiThumbnailsForTest()
 
     /** 图床只认这几档宽度, 别的宽度回 400 "invalid size format". */
     @Test
@@ -78,28 +81,43 @@ class BangumiCoverThumbnailTest {
 
     @Test
     fun `maps a thumbnail back to its original`() {
-        assertEquals(cover, bangumiCoverOriginalUrl(thumbnail(400)))
+        assertEquals(cover, bangumiThumbnailOriginalUrl(thumbnail(400)))
         assertEquals(
             "https://lain.bangumi.vip/pic/cover/l/fe/45/6049_zy52O.jpg",
-            bangumiCoverOriginalUrl("https://lain.bangumi.vip/r/600/pic/cover/l/fe/45/6049_zy52O.jpg"),
+            bangumiThumbnailOriginalUrl("https://lain.bangumi.vip/r/600/pic/cover/l/fe/45/6049_zy52O.jpg"),
         )
-        assertNull(bangumiCoverOriginalUrl(cover))
-        assertNull(bangumiCoverOriginalUrl("https://lain.bgm.tv/r/200/pic/crt/l/af/91/9962_prsn_uzB8A.jpg"))
+        assertEquals(avatar, bangumiThumbnailOriginalUrl(avatarThumbnail))
+        assertNull(bangumiThumbnailOriginalUrl(cover))
+        assertNull(bangumiThumbnailOriginalUrl(avatar))
+        assertNull(bangumiThumbnailOriginalUrl("https://lain.bgm.tv/r/200/pic/user/l/000/00/00/1.jpg"))
+    }
+
+    @Test
+    fun `requests originals once thumbnails are disabled`() {
+        listOf(thumbnail(400), avatarThumbnail, cover, "https://image.tmdb.org/t/p/w500/abc.jpg").forEach { url ->
+            assertEquals(url, bangumiImageRequestUrl(url))
+        }
+
+        repeat(3) { noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = true) }
+
+        assertEquals(cover, bangumiImageRequestUrl(thumbnail(400)))
+        assertEquals(avatar, bangumiImageRequestUrl(avatarThumbnail))
+        assertEquals("https://image.tmdb.org/t/p/w500/abc.jpg", bangumiImageRequestUrl("https://image.tmdb.org/t/p/w500/abc.jpg"))
     }
 
     /** 偶发一两次缩略图失败 (图床抖动) 不停用; 连续几次失败而原图能取到, 才当这条线路不支持. */
     @Test
     fun `stops rewriting after consecutive fallbacks only`() {
-        noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = true)
-        noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = true)
-        noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = false)
-        noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = true)
-        noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = true)
-        assertTrue(bangumiCoverThumbnailsEnabled())
+        noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = true)
+        noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = true)
+        noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = false)
+        noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = true)
+        noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = true)
+        assertTrue(bangumiThumbnailsEnabled())
         assertEquals(thumbnail(400), bangumiCoverThumbnailUrl(cover, 275))
 
-        noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = true)
-        assertFalse(bangumiCoverThumbnailsEnabled())
+        noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = true)
+        assertFalse(bangumiThumbnailsEnabled())
         assertNull(bangumiCoverThumbnailUrl(cover, 275))
     }
 }
