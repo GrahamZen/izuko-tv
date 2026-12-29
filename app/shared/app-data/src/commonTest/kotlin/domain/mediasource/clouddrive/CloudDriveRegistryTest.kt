@@ -51,6 +51,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import me.him188.ani.app.domain.media.DisguisedContainers
+import me.him188.ani.app.domain.media.TranscodedPlaybacks
 
 /**
  * 网盘列表: 从保存的「网盘」数据源读出协议、按网盘认资源地址, 以及认领这个网盘以前留下的数据.
@@ -203,14 +204,44 @@ class CloudDriveRegistryTest {
         val resolver = CloudDriveMediaResolver(test.registry)
         val media = CloudDriveMediaSource.mediaFor(drive, DriveFile("disguised-file", fileName = "Show - 01.mp4", isVideo = true), EpisodeSort(1), null)
         assertEquals("https://dl.drive.test/disguised-file", assertIs<HttpStreamingMediaDataProvider>(resolver.resolve(media, episode)).uri)
+        assertTrue(media.mediaId !in TranscodedPlaybacks)
 
         DisguisedContainers.mark(media.mediaId)
         assertEquals("https://v.drive.test/low", assertIs<HttpStreamingMediaDataProvider>(resolver.resolve(media, episode)).uri)
+        // 界面在数据源名后面写「转码」
+        assertTrue(media.mediaId in TranscodedPlaybacks)
 
         // 只有杜比视界的转码后颜色是错的: 不放转码流, 当作不支持的格式
         val dolbyVision = CloudDriveMediaSource.mediaFor(drive, DriveFile("disguised-dv", fileName = "Show - 01 DV.mp4", isVideo = true), EpisodeSort(1), null)
         DisguisedContainers.mark(dolbyVision.mediaId)
         assertFailsWith<UnsupportedMediaException> { resolver.resolve(dolbyVision, episode) }
+    }
+
+    @Test
+    fun `resolver records whether the last playback was transcoded`() = runTest {
+        val accounts = accountsOf(TestDrive.loggedIn.copy(playbackMode = CloudDrivePlaybackMode.TRANSCODED))
+        val test = testRegistry(
+            accounts = accounts,
+            client = {
+                mockClient { request ->
+                    when (request.url.encodedPath) {
+                        "/api/files/play" -> reply("""{"code":0,"data":{"streams":[{"quality":"low","available":true,"url":"https://v.drive.test/low/index.m3u8","height":270}]}}""")
+                        "/api/files/download" -> reply(downloadJson(request.jsonBody().strings("ids")))
+                        else -> error("unexpected request ${request.url}")
+                    }
+                }
+            },
+        )
+        val drive = assertNotNull(test.registry.awaitService(TestDrive.ID))
+        val resolver = CloudDriveMediaResolver(test.registry)
+        val media = CloudDriveMediaSource.mediaFor(drive, DriveFile("transcoded-file", fileName = "Show - 01.mkv", isVideo = true), EpisodeSort(1), null)
+        resolver.resolve(media, episode)
+        assertTrue(media.mediaId in TranscodedPlaybacks)
+
+        // 关掉「转码播放」再播同一条: 放的是原文件
+        accounts.state.value = CloudDriveAccounts.Default.with(TestDrive.ID, TestDrive.loggedIn)
+        resolver.resolve(media, episode)
+        assertTrue(media.mediaId !in TranscodedPlaybacks)
     }
 
     @Test

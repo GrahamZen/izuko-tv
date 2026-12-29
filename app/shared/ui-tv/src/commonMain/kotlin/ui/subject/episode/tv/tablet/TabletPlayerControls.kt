@@ -132,6 +132,7 @@ import me.him188.ani.app.ui.lang.episode_send_danmaku
 import me.him188.ani.app.ui.lang.episode_send_danmaku_failed
 import me.him188.ani.app.ui.lang.episode_send_danmaku_quota_exceeded
 import me.him188.ani.app.ui.lang.playback_history_episode_label
+import me.him188.ani.app.ui.lang.player_transcoded
 import me.him188.ani.app.ui.lang.subject_episode_external_links
 import me.him188.ani.app.ui.lang.subject_episode_fast_forward_seconds
 import me.him188.ani.app.ui.lang.subject_episode_more_options
@@ -166,6 +167,7 @@ import me.him188.ani.app.ui.subject.episode.tv.TvPlayerLayer
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerProgressRow
 import me.him188.ani.app.ui.subject.episode.tv.TvPlayerTitle
+import me.him188.ani.app.ui.subject.episode.tv.isTranscodedPlayback
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteCastButton
 import me.him188.ani.app.ui.subject.episode.tv.remote.openTogether
 import me.him188.ani.app.ui.subject.episode.tv.remote.playbackShareData
@@ -458,7 +460,13 @@ private fun TabletTopBar(
                     TvRemoteCastButton(overlay, sizes)
                     // 非全屏时数据源在画面外面 (分栏右栏顶上 / 竖屏视频下面的数据源卡片)
                     if (tablet.fullScreen) {
-                        TabletSourceButton(page, sizes, onClick = { tablet.toggle(TabletSidePanel.SOURCES) }, remoteSource = tvRemoteSelectedSource(vm))
+                        // 遥控模式下写电视选中的源
+                        TabletSourceButton(
+                            tvRemoteSelectedSource(vm) ?: (page.mediaSelectorSummary as? MediaSelectorSummary.Selected)?.source,
+                            isTranscodedPlayback(vm, page.mediaSelectorSummary),
+                            sizes,
+                            onClick = { tablet.toggle(TabletSidePanel.SOURCES) },
+                        )
                         Spacer(Modifier.width(4.dp))
                     }
                     TabletTrackSwitchers(vm, overlay)
@@ -537,17 +545,16 @@ internal fun TabletTogetherStatus(vm: EpisodeViewModel, sizes: TabletControlSize
 }
 
 /**
- * 数据源按钮: 正在用的源的图标与名字 (没选出来时是通用图标与「数据源」), 点开侧边的数据源页.
- * 遥控模式下写电视选中的源 ([remoteSource]).
+ * 数据源按钮: 正在用的源 [source] 的图标与名字 (没选出来时是通用图标与「数据源」), 点开侧边的数据源页.
+ * 放的是网盘转码后的视频时 ([transcoded]) 名字后面写「转码」, 名字太长被截断时它照样在.
  */
 @Composable
-private fun TabletSourceButton(
-    page: EpisodePageState,
+internal fun TabletSourceButton(
+    source: MediaSelectorSourceSummary?,
+    transcoded: Boolean,
     sizes: TabletControlSizes,
     onClick: () -> Unit,
-    remoteSource: MediaSelectorSourceSummary? = null,
 ) {
-    val source = remoteSource ?: (page.mediaSelectorSummary as? MediaSelectorSummary.Selected)?.source
     val label = source?.sourceName ?: stringResource(Lang.subject_episode_select_media_source)
     Row(
         Modifier
@@ -572,6 +579,14 @@ private fun TabletSourceButton(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 180.dp),
         )
+        if (source != null && transcoded) {
+            Text(
+                stringResource(Lang.player_transcoded),
+                style = MaterialTheme.typography.labelLarge,
+                color = LocalContentColor.current.copy(alpha = 0.7f),
+                maxLines = 1,
+            )
+        }
     }
 }
 

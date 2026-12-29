@@ -2995,6 +2995,7 @@ private val SCRIPT = """
       '<div class="now-pick"><span class="now-label' + (s.background ? '' : ' live') + '">' + (s.background ? T('当前数据源') : T('正在播放')) + '</span>' +
       (s.selectedSource
         ? '<span class="now-srcname">' + esc(s.selectedSource) + '</span>' +
+          (s.selectedTranscoded ? '<span class="now-meta">' + T('转码') + '</span>' : '') +
           (s.selectedMeta ? '<span class="now-meta">' + esc(s.selectedMeta) + '</span>' : '')
         : '<span class="now-meta">' + T('尚未选择数据源') + '</span>') + '</div>' +
       (s.selectedTitle ? '<div class="now-src" title="' + esc(s.selectedTitle) + '">' + esc(s.selectedTitle) + '</div>' : '') +

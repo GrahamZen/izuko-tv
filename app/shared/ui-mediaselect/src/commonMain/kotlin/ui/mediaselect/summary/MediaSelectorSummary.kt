@@ -116,6 +116,8 @@ sealed class MediaSelectorSummary {
          * 都能过集号校验). 界面上不摆出来的话, 用户只会觉得"这番怎么不对".
          */
         val exclusionReason: MediaExclusionReason? = null,
+        /** 这条资源的 `Media.mediaId` */
+        val mediaId: String? = null,
     ) : MediaSelectorSummary() {
         override val typeId get() = 3
     }

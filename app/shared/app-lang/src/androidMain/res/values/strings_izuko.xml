@@ -3322,4 +3322,7 @@
     <string name="settings_recognize_copied_links">Recognize copied Bangumi links</string>
     <string name="settings_recognize_copied_links_description">When you return to Izuko, you’ll be prompted to open the Bangumi link you copied in another app.</string>
     <string name="settings_recognize_copied_links_description_ios">When you return to Izuko, you’ll be prompted to open the Bangumi link you copied in another app. The system may ask for permission to paste even if you copied a different link.</string>
+    <string name="player_transcoded">Transcoded</string>
+    <string name="player_stats_file">File</string>
+    <string name="player_stats_file_transcoded">Transcoded by the drive</string>
 </resources>

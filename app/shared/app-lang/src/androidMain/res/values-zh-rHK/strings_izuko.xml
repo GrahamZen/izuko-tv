@@ -3255,4 +3255,7 @@
     <string name="settings_recognize_copied_links">識別複製的 Bangumi 連結</string>
     <string name="settings_recognize_copied_links_description">返回 Izuko 時，提示開啟從其他應用程式複製的 Bangumi 連結。</string>
     <string name="settings_recognize_copied_links_description_ios">返回 Izuko 時，提示開啟從其他應用程式複製的 Bangumi 連結。即使複製的是其他連結，系統也可能詢問是否允許貼上。</string>
+    <string name="player_transcoded">轉碼</string>
+    <string name="player_stats_file">檔案</string>
+    <string name="player_stats_file_transcoded">網盤轉碼後的影片</string>
 </resources>

@@ -385,6 +385,8 @@ data class TvSourcePanelInput(
     val sourceTypes: Map<String, TvSourceType> = emptyMap(),
     val playback: TvSourcePlayback = TvSourcePlayback.Normal,
     val drillBack: Boolean = false,
+    /** 在播的那一条放的是网盘转码后的视频 (见 TranscodedPlaybacks) */
+    val transcoded: Boolean = false,
 )
 
 /**
@@ -638,6 +640,8 @@ data class TvSourceStrings(
     val pausedHint: String,
     /** 并列几项之间的分隔 (「、」「, 」). */
     val listSeparator: String,
+    /** 「正在播放」的源名后面: 放的是网盘转码后的视频. */
+    val transcoded: String,
     val details: MediaDetailsStrings,
     val timeZone: TimeZone,
     /** 发布日期是这一年的只写月日 ([formatPublishedDate]). */
@@ -937,7 +941,7 @@ fun buildTvSourcePanel(input: TvSourcePanelInput, nav: TvSourceNav, strings: TvS
             row = TvSourceRow(
                 id = TvSourceRailKeys.NOW_PLAYING,
                 style = TvSourceRowStyle.Rail,
-                title = listOf(sourceLabel, playingRow?.title ?: media.originalTitle).filter { it.isNotBlank() }.joinToString(" · "),
+                title = listOf(sourceLabel, if (input.transcoded) strings.transcoded else "", playingRow?.title ?: media.originalTitle).filter { it.isNotBlank() }.joinToString(" · "),
                 trailing = when (input.playback) {
                     TvSourcePlayback.Failed -> strings.playbackFailed
                     TvSourcePlayback.Buffering -> strings.playbackBuffering

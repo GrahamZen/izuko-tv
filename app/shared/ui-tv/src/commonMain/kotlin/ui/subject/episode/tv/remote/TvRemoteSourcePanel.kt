@@ -83,6 +83,8 @@ import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.seconds
+import me.him188.ani.app.ui.subject.episode.tv.isTranscodedOnTv
+import me.him188.ani.app.ui.subject.episode.tv.sourceNameWithTranscoded
 
 /**
  * 遥控模式下播放页的「选择数据源」面板: 同本机那个面板 ([TabletSourcePanelContent]), 数据照电视的 —— 电视那边的候选 (含被排除的)、
@@ -208,6 +210,7 @@ private fun TvRemoteSourcePanel(player: TvRemotePlayer, closeOnPick: Boolean, ta
                     onCache = { send(TvRemoteConsole.PATH_CACHE, "id" to media.mediaId, showOk = true) },
                 )
             },
+            transcodedOnTv = isTranscodedOnTv(snapshot?.content),
         ),
         tablet,
         onClose,
@@ -300,7 +303,7 @@ internal fun tvRemoteSourceSummary(vm: EpisodeViewModel, onClick: () -> Unit, mo
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                source ?: tvLine?.takeIf { it.isNotEmpty() } ?: stringResource(Lang.touch_phone_remote_starting),
+                source?.let { sourceNameWithTranscoded(it, isTranscodedOnTv(content)) } ?: tvLine?.takeIf { it.isNotEmpty() } ?: stringResource(Lang.touch_phone_remote_starting),
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
