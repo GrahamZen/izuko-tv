@@ -71,7 +71,7 @@ class ReachabilityProbeTest {
         list = RepoHostedList(
             RepoHostedList.Spec("tmdb-image-hosts", "hosts", entries, EndpointUrls::normalizeBaseUrl),
             MemorySettings(RepoHostedListCache(entries, updatedAt = currentTimeMillis())),
-            RepoHostedListFile.endpoints(client = { error("the list is fresh; nothing should be fetched") }, scope = scope),
+            RepoHostedListFile.endpoints(RepoFileUpdates(emptyList(), { error("offline") }), scope = scope),
         ),
         scope = scope,
     )

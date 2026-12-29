@@ -43,6 +43,7 @@ import me.him188.ani.app.data.repository.user.Settings
 import me.him188.ani.app.domain.foundation.CloudflareServiceTransport
 import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteFetch
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 import me.him188.ani.app.domain.foundation.RepoHostedList
 import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.app.domain.foundation.probeConnectTimeout
@@ -69,6 +70,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class SubjectFeedbackService(
     listCache: Settings<RepoHostedListCache>,
+    updates: RepoFileUpdates,
     private val client: () -> ScopedHttpClient,
     scope: CoroutineScope,
     private val transport: CloudflareServiceTransport = CloudflareServiceTransport.DirectOnly,
@@ -79,7 +81,7 @@ class SubjectFeedbackService(
     private val endpoints = RepoHostedList(
         SPEC,
         listCache,
-        RepoHostedListFile(SPEC_FILE_NAME, sectioned = false, client = client, scope = scope, repository = { TMDB_SUBJECT_MAP_REPOSITORY }, branch = "main"),
+        RepoHostedListFile(SPEC_FILE_NAME, sectioned = false, updates = updates, scope = scope, repository = { TMDB_SUBJECT_MAP_REPOSITORY }, branch = "main"),
     )
 
     /** 一次报告的结果. */

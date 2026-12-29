@@ -58,6 +58,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import me.him188.ani.app.domain.foundation.RepoFileStamp
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 
 class SeriesGraphTableTest {
     /**
@@ -266,9 +268,9 @@ class SeriesGraphTableTest {
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         try {
             val repository = SeriesGraphTableRepository(
-                cache = MemoryDataStore(SeriesGraphTableCache(etag = "\"old\"", source = "x", checkedAt = Long.MAX_VALUE)),
+                cache = MemoryDataStore(RepoFileStamp(etag = "\"old\"", source = "x", checkedAt = Long.MAX_VALUE)),
                 tableFile = file,
-                client = { client.asScopedHttpClient() },
+                updates = RepoFileUpdates(emptyList(), { client.asScopedHttpClient() }),
                 scope = scope,
             )
             val table = withContext(Dispatchers.Default) { withTimeout(10.seconds) { repository.current() } }
@@ -284,9 +286,9 @@ class SeriesGraphTableTest {
 
     /** 不下载 (检查时间是新的); 下载一旦发生就是测试写错了. */
     private fun TestScope.repository(file: SystemPath, obsoleteFiles: List<SystemPath> = emptyList()) = SeriesGraphTableRepository(
-        cache = MemoryDataStore(SeriesGraphTableCache(checkedAt = Long.MAX_VALUE)),
+        cache = MemoryDataStore(RepoFileStamp(checkedAt = Long.MAX_VALUE)),
         tableFile = file,
-        client = { error("不应下载") },
+        updates = RepoFileUpdates(emptyList(), { error("不应下载") }),
         scope = backgroundScope,
         obsoleteFiles = obsoleteFiles,
     )

@@ -65,11 +65,11 @@ class AlternativeEndpointsTest {
             canonicalBaseUrl = "https://image.tmdb.org",
             probePath = "/t/p/w92/probe.jpg",
             selection = this.selection,
-            // 缓存是新的, 不会去拉清单
+            // 问不到新的清单, 一直用存下的
             list = RepoHostedList(
                 RepoHostedList.Spec("tmdb-image-hosts", "hosts", entries, EndpointUrls::normalizeBaseUrl),
                 listCache,
-                RepoHostedListFile.endpoints(client = { error("the list is fresh; nothing should be fetched") }, scope = scope),
+                RepoHostedListFile.endpoints(RepoFileUpdates(emptyList(), { error("offline") }), scope = scope),
             ),
             scope = scope,
         )

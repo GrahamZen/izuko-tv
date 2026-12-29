@@ -20,14 +20,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.data.persistent.JsonFileCache
-import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteFetch
-import me.him188.ani.app.domain.foundation.RemoteRefresh
+import me.him188.ani.app.domain.foundation.RepoFile
+import me.him188.ani.app.domain.foundation.RepoFileStamp
+import me.him188.ani.app.domain.foundation.RepoFileSync
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 import me.him188.ani.utils.io.SystemPath
-import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
-import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.time.Duration.Companion.hours
 
 /**
@@ -38,8 +38,7 @@ import kotlin.time.Duration.Companion.hours
  */
 class DoublePremiereTableRepository(
     file: SystemPath,
-    /** 惰性取, 构造期不碰 HttpClientProvider (同 [SeriesGraphTableRepository]) */
-    private val client: () -> ScopedHttpClient,
+    updates: RepoFileUpdates,
     scope: CoroutineScope,
 ) {
     private val logger = logger<DoublePremiereTableRepository>()
@@ -63,51 +62,29 @@ class DoublePremiereTableRepository(
                 localLoaded.complete(Unit)
             }
         }
-        RemoteRefresh(
+        RepoFileSync(
             name = "double premiere table",
+            // 表放在单独的分支上: 它的来源要求停用时整条分支删掉
+            file = { RepoFile(SEQUEL_SEASONS_REPOSITORY, "premiere.tsv", branch = "wiki") },
+            updates = updates,
             scope = scope,
-            staleAfter = REFRESH_INTERVAL,
-            checkEvery = CHECK_INTERVAL,
-            lastFetchedAt = {
+            directEvery = 20.hours,
+            held = {
                 localLoaded.await()
-                table.value?.checkedAt?.takeIf { it > 0 }
+                table.value?.stamp
             },
-            fetch = ::fetch,
+            // 远程内容, 认不出格式就不用 (例如 CDN 回了一张错误页)
+            accept = { parse(it.bytes.decodeToString()) ?: RemoteFetch.reject("not a table file") },
+            store = { subjects, stamp ->
+                if (subjects != null) logger.info { "double premiere table updated: ${subjects.size} subjects" }
+                val updated = DoublePremiereTableCache(subjects ?: table.value?.subjectIds.orEmpty(), stamp)
+                table.value = updated
+                cache.write(updated)
+            },
         )
     }
 
-    /** 问一次; 没变或换上了新的返回 true */
-    private suspend fun fetch(): Boolean {
-        val current = table.value ?: DoublePremiereTableCache()
-        val fetched = RemoteFetch.firstChanged(
-            "double premiere table",
-            TABLE_URLS,
-            client,
-            previous = RemoteFetch.Revision(current.source, current.etag),
-        ) { _, bytes ->
-            // 远程内容, 认不出格式就不用 (例如 CDN 回了一张错误页)
-            parse(bytes.decodeToString()) ?: RemoteFetch.reject("not a table file")
-        } ?: return false
-        val updated = when (fetched) {
-            is RemoteFetch.Conditional.NotModified -> current.copy(checkedAt = currentTimeMillis())
-            is RemoteFetch.Conditional.Changed -> {
-                logger.info { "double premiere table updated from ${fetched.source}: ${fetched.value.size} subjects" }
-                DoublePremiereTableCache(fetched.value, fetched.etag, fetched.source, currentTimeMillis())
-            }
-        }
-        table.value = updated
-        cache.write(updated)
-        return true
-    }
-
     companion object {
-        /** 表放在单独的分支上: 它的来源要求停用时整条分支删掉 */
-        private val TABLE_URLS = GitHubFileSources.urls("GrahamZen/bangumi-sequel-seasons", "premiere.tsv", branch = "wiki")
-
-        /** 表每天更新一次, 每天看一眼 (多数时候是 304) */
-        private val REFRESH_INTERVAL = 20.hours
-        private val CHECK_INTERVAL = 6.hours
-
         /** 表头 `bgm_id	first_air`, 其后一行一部, `#` 开头的是说明; 没有表头 (不是这张表) 为 null, 认不出的行跳过 */
         internal fun parse(text: String): Set<Int>? {
             val lines = text.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() && !it.startsWith("#") }.toList()
@@ -117,13 +94,9 @@ class DoublePremiereTableRepository(
     }
 }
 
-/** [DoublePremiereTableRepository] 存在本机的: 认出来的作品与下载元数据 */
+/** [DoublePremiereTableRepository] 存在本机的: 认出来的作品, 与它来自表的哪一版 (从没取到过为 null) */
 @Serializable
 internal data class DoublePremiereTableCache(
     val subjectIds: Set<Int> = emptySet(),
-    val etag: String? = null,
-    /** 从哪个地址下的 (ETag 只对同一个入口有效) */
-    val source: String? = null,
-    /** 上次问的时刻 (取到新的或确认没变); 没问成过为 0 */
-    val checkedAt: Long = 0,
+    val stamp: RepoFileStamp? = null,
 )

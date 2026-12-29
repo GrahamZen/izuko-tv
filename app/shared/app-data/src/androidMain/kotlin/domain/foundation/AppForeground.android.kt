@@ -15,6 +15,6 @@ import androidx.lifecycle.LifecycleEventObserver
 /** 照进程生命周期 (`ProcessLifecycleOwner`) 设 [AppForeground.started]: STARTED (有界面在显示) 起算前台. Application 里调一次. */
 fun AppForeground.follow(processLifecycle: Lifecycle) {
     processLifecycle.addObserver(
-        LifecycleEventObserver { _, _ -> started.value = processLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+        LifecycleEventObserver { _, _ -> update(processLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) },
     )
 }

@@ -113,7 +113,7 @@ class SealedNoticesRepository(
                         checkEvery = CHECK_INTERVAL,
                         foregroundAfter = REFRESH_INTERVAL,
                         lastFetchedAt = { fetchedAt },
-                        fetch = ::fetch,
+                        fetch = { fetch() },
                     ),
                 )
             }

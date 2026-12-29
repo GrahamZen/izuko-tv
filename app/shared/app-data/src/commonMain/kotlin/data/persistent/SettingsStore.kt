@@ -22,8 +22,6 @@ import me.him188.ani.app.data.models.danmaku.DanmakuRegexFilter
 import me.him188.ani.app.data.network.schedule.AnimeScheduleCache
 import me.him188.ani.app.data.models.user.SelfInfo
 import me.him188.ani.app.data.network.TmdbImageCache
-import me.him188.ani.app.data.network.SeriesGraphTableCache
-import me.him188.ani.app.data.network.TmdbSubjectMapCache
 import me.him188.ani.app.data.repository.SavedWindowState
 import me.him188.ani.app.data.repository.media.ManualBrowseMemories
 import me.him188.ani.app.data.repository.media.MediaSourceSaves
@@ -33,6 +31,7 @@ import me.him188.ani.app.data.repository.player.EpisodeHistories
 import me.him188.ani.app.data.repository.torrent.TrackerSubscriptionSaveData
 import me.him188.ani.app.data.repository.torrent.peer.PeerFilterSubscriptionsSaveData
 import me.him188.ani.app.data.repository.user.TokenSave
+import me.him188.ani.app.domain.foundation.RepoFileStamp
 import me.him188.ani.app.domain.media.cache.storage.MediaCacheSave
 import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.profile.UserProfiles
@@ -106,26 +105,26 @@ abstract class PlatformDataStoreManager {
         )
     }
 
-    /** 对应表 (bangumi-tmdb-map) 的下载元数据; 表的原文在单独的文件里, 见 TmdbSubjectMapRepository. */
+    /** 对应表 (bangumi-tmdb-map) 是哪一版的记录; 表的原文在单独的文件里, 见 TmdbSubjectMapRepository. */
     val tmdbSubjectMapStore by lazy {
         DataStoreFactory.create(
-            serializer = TmdbSubjectMapCache.serializer()
-                .asDataStoreSerializer({ TmdbSubjectMapCache.Empty }),
+            serializer = RepoFileStamp.serializer()
+                .asDataStoreSerializer({ RepoFileStamp.Empty }),
             produceFile = { resolveDataStoreFile("tmdbSubjectMap") },
             corruptionHandler = ReplaceFileCorruptionHandler {
-                TmdbSubjectMapCache.Empty
+                RepoFileStamp.Empty
             },
         )
     }
 
-    /** 系列关系图 (bangumi-sequel-seasons 的 bgm-series-graph.tsv) 的下载元数据; 表的原文在单独的文件里, 见 SeriesGraphTableRepository. */
+    /** 系列关系图 (bangumi-sequel-seasons 的 bgm-anime.tsv) 是哪一版的记录; 表的原文在单独的文件里, 见 SeriesGraphTableRepository. */
     val seriesGraphTableStore by lazy {
         DataStoreFactory.create(
-            serializer = SeriesGraphTableCache.serializer()
-                .asDataStoreSerializer({ SeriesGraphTableCache.Empty }),
+            serializer = RepoFileStamp.serializer()
+                .asDataStoreSerializer({ RepoFileStamp.Empty }),
             produceFile = { resolveDataStoreFile("seriesGraphTable") },
             corruptionHandler = ReplaceFileCorruptionHandler {
-                SeriesGraphTableCache.Empty
+                RepoFileStamp.Empty
             },
         )
     }

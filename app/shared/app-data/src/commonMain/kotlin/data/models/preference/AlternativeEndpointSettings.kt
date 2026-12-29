@@ -11,6 +11,7 @@ package me.him188.ani.app.data.models.preference
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import me.him188.ani.app.domain.foundation.RepoFileStamp
 
 /**
  * 一项有好几个可互换入口的服务 (如 TMDB 图片) 用哪个入口.
@@ -73,6 +74,8 @@ data class RepoHostedListCache(
     /** 已归一化的条目, 按优先级排. 空 = 还没拉到过, 用内置那份. */
     val entries: List<String> = emptyList(),
     val updatedAt: Long = 0,
+    /** [entries] 来自文件的哪一版; 旧缓存没有, 当作不知道. */
+    val stamp: RepoFileStamp? = null,
     @Suppress("PropertyName") @Transient val _placeHolder: Int = 0,
 ) {
     companion object {

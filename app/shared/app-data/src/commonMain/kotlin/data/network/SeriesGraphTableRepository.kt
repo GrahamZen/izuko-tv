@@ -19,10 +19,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
-import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteFetch
-import me.him188.ani.app.domain.foundation.RemoteRefresh
+import me.him188.ani.app.domain.foundation.RepoFile
+import me.him188.ani.app.domain.foundation.RepoFileStamp
+import me.him188.ani.app.domain.foundation.RepoFileSync
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 import me.him188.ani.app.domain.mediasource.search.AnimeNames
 import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.utils.coroutines.IO_
@@ -34,13 +35,11 @@ import me.him188.ani.utils.io.name
 import me.him188.ani.utils.io.readBytes
 import me.him188.ani.utils.io.resolveSibling
 import me.him188.ani.utils.io.writeBytes
-import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
-import me.him188.ani.utils.platform.currentTimeMillis
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Bangumi 动画的前传 / 续集关系图, 来自 [GrahamZen/bangumi-sequel-seasons](https://github.com/GrahamZen/bangumi-sequel-seasons)
@@ -50,13 +49,12 @@ import kotlin.time.Duration.Companion.seconds
  * 把有前传或续集的动画 (三万部里九千出头) 的这一页关系连同节点字段原样存下, 表覆盖到的条目在本地照同一套走法算:
  * 系列索引、续作换季、TMDB 找系列主条目、数据源搜索的系列名都不再发请求. 比表新的条目照旧现场取.
  *
- * 表的原文存在 [tableFile], [cache] 里只有下载元数据, 同 [TmdbSubjectMapRepository]: 本地没有表文件就重新下整份.
+ * 表的原文存在 [tableFile], [cache] 里只有它是哪一版的记录, 同 [TmdbSubjectMapRepository]: 本地没有表文件就重新下整份.
  */
 class SeriesGraphTableRepository(
-    private val cache: DataStore<SeriesGraphTableCache>,
+    private val cache: DataStore<RepoFileStamp>,
     private val tableFile: SystemPath,
-    /** 惰性取, 构造期不碰 HttpClientProvider (同 [TmdbSubjectMapRepository]). */
-    private val client: () -> ScopedHttpClient,
+    updates: RepoFileUpdates,
     scope: CoroutineScope,
     /** 已经不用的旧表文件, 启动时删掉. */
     private val obsoleteFiles: List<SystemPath> = emptyList(),
@@ -67,18 +65,21 @@ class SeriesGraphTableRepository(
     private val table = MutableStateFlow<SeriesGraphTable?>(null)
     private val localLoaded = CompletableDeferred<Unit>()
 
-    /** 什么时候问一次 (多数时候是 304); 本地没有表就不管上次什么时候问过, 下整份. */
-    private val refresh = RemoteRefresh(
+    /** 问全部动画的表 (带别名) 变了没有, 变了才下; 取不到时退到只有系列关系的那张. */
+    private val sync = RepoFileSync(
         name = "series graph table",
+        file = { RepoFile(SEQUEL_SEASONS_REPOSITORY, "bgm-anime.tsv") },
+        fallbackPath = "bgm-series-graph.tsv",
+        updates = updates,
         scope = scope,
-        staleAfter = REFRESH_INTERVAL,
-        checkEvery = CHECK_INTERVAL,
         refreshOnNetworkCheck = false,
-        lastFetchedAt = {
+        directEvery = 20.hours,
+        held = {
             localLoaded.await()
-            cache.data.first().checkedAt.takeIf { table.value != null }
+            cache.data.first().takeIf { table.value != null }
         },
-        fetch = ::fetch,
+        accept = { FetchedTable(it.bytes, acceptTable(it.bytes)) },
+        store = ::store,
     )
 
     init {
@@ -109,7 +110,7 @@ class SeriesGraphTableRepository(
     suspend fun current(): SeriesGraphTable? {
         localLoaded.await()
         if (table.value == null) {
-            withTimeoutOrNull(FIRST_DOWNLOAD_WAIT) { refresh.awaitFirstCheck() }
+            withTimeoutOrNull(FIRST_DOWNLOAD_WAIT) { sync.awaitFirstCheck() }
         }
         return table.value
     }
@@ -128,71 +129,39 @@ class SeriesGraphTableRepository(
         temp.moveTo(tableFile)
     }
 
-    /** 问一次; 没变或换上了新的返回 true. */
-    private suspend fun fetch(): Boolean {
-        val cached = cache.data.first()
-        val current = table.value
-        val fetched = RemoteFetch.firstChanged(
-            "series graph table",
-            TABLE_URLS,
-            client,
-            // 本地没有表时要整份, 不带 ETag
-            previous = RemoteFetch.Revision(cached.source, cached.etag).takeIf { current != null },
-        ) { _, bytes ->
-            // 远程内容, 认不出格式就不用 (例如 CDN 回了一张错误页)
-            val parsed = SeriesGraphTable.parse(bytes)?.takeIf { it.size > 0 } ?: RemoteFetch.reject("not a table file")
-            // CDN 的边缘缓存可能还是更早的一版 (见 GitHubFileSources): 覆盖到的条目比本机这份还少就换下一个入口
-            if (current != null && parsed.maxId < current.maxId) RemoteFetch.reject("stale (max_id ${parsed.maxId} < ${current.maxId})")
-            // 全部动画的表取不到、退到只有系列关系的那张时, 不拿它换掉本机已有的全部动画的表
-            if (current != null && current.allAnime && !parsed.allAnime) RemoteFetch.reject("series graph only")
-            bytes to parsed
-        } ?: return false
-        when (fetched) {
-            is RemoteFetch.Conditional.NotModified -> cache.updateData { it.copy(checkedAt = currentTimeMillis()) }
-            is RemoteFetch.Conditional.Changed -> {
-                val (bytes, parsed) = fetched.value
-                writeTableFile(bytes)
-                cache.updateData { SeriesGraphTableCache(etag = fetched.etag, source = fetched.source, checkedAt = currentTimeMillis()) }
-                table.value = parsed
-                logger.info { "series graph table updated from ${fetched.source}: ${parsed.size} entries (${parsed.dump})" }
-                AnimeNames.prewarm(parsed)
-            }
+    /** 下到的表的原文与读出来的样子. */
+    private class FetchedTable(val bytes: ByteArray, val parsed: SeriesGraphTable)
+
+    private fun acceptTable(bytes: ByteArray): SeriesGraphTable {
+        // 远程内容, 认不出格式就不用 (例如 CDN 回了一张错误页)
+        val parsed = SeriesGraphTable.parse(bytes)?.takeIf { it.size > 0 } ?: RemoteFetch.reject("not a table file")
+        val current = table.value ?: return parsed
+        // 直接从分支地址下时, CDN 的边缘缓存可能还是更早的一版 (见 GitHubFileSources): 覆盖到的条目比本机这份还少就换下一个入口
+        if (parsed.maxId < current.maxId) RemoteFetch.reject("stale (max_id ${parsed.maxId} < ${current.maxId})")
+        // 全部动画的表取不到、退到只有系列关系的那张时, 不拿它换掉本机已有的全部动画的表
+        if (current.allAnime && !parsed.allAnime) RemoteFetch.reject("series graph only")
+        return parsed
+    }
+
+    /** 换上新表; [fetched] 为 null = 没变, 只更新记录. */
+    private suspend fun store(fetched: FetchedTable?, stamp: RepoFileStamp) {
+        if (fetched != null) writeTableFile(fetched.bytes)
+        cache.updateData { stamp }
+        if (fetched != null) {
+            table.value = fetched.parsed
+            logger.info { "series graph table updated: ${fetched.parsed.size} entries (${fetched.parsed.dump})" }
+            AnimeNames.prewarm(fetched.parsed)
         }
-        return true
     }
 
     private companion object {
-        const val REPOSITORY = "GrahamZen/bangumi-sequel-seasons"
-
-        /** 全部动画的表 (带别名); 取不到时退到只有系列关系的那张 ([SERIES_GRAPH_PATH]) */
-        const val ANIME_PATH = "bgm-anime.tsv"
-        const val SERIES_GRAPH_PATH = "bgm-series-graph.tsv"
-
-        /** 下载入口, 按顺序试; 同一张表的各入口的顺序见 [GitHubFileSources]. */
-        val TABLE_URLS = GitHubFileSources.urls(REPOSITORY, ANIME_PATH) + GitHubFileSources.urls(REPOSITORY, SERIES_GRAPH_PATH)
-
-        /** 多久重新检查一次. 表随 Bangumi 的导出每周变一次, 每天看一眼就够 (多数时候是 304). */
-        val REFRESH_INTERVAL = 20.hours
-        val CHECK_INTERVAL = 6.hours
-
         /** 刚安装、本地还没有表时, [current] 最多等第一轮下载多久. */
         val FIRST_DOWNLOAD_WAIT = 3.seconds
     }
 }
 
-/** 系列关系图的下载元数据; 表的原文在 [SeriesGraphTableRepository] 的单独文件里. */
-@Serializable
-data class SeriesGraphTableCache(
-    val etag: String? = null,
-    /** 这份表是从哪个地址下的 (ETag 只对同一个入口有效) */
-    val source: String? = null,
-    /** 上次检查 (下载成功或确认没变) 的时间 */
-    val checkedAt: Long = 0,
-) {
-    companion object {
-        val Empty = SeriesGraphTableCache()
-    }
-}
+/** 系列关系图、首周连播表与推荐目录所在的仓库. */
+internal const val SEQUEL_SEASONS_REPOSITORY = "GrahamZen/bangumi-sequel-seasons"
 
 /**
  * `bgm-anime.tsv` (全部动画) 或 `bgm-series-graph.tsv` (只有有前传或续集的) 读进来的样子. 首行表头
