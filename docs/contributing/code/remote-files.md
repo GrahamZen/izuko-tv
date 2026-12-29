@@ -33,7 +33,7 @@
 
 **怎么问**（`RepoFileUpdates`，应用里一份）：
 
-1. 一个请求问 3 个仓库最后推送的时间（仓库搜索接口）。和记录里的一样，就是没变，到此为止。结果在进程里留 15 分钟，差不多同时检查的几份文件共用；
+1. 一个请求问 4 个仓库最后推送的时间（仓库搜索接口）。和记录里的一样，就是没变，到此为止。结果在进程里留 15 分钟，差不多同时检查的几份文件共用；
 2. 哪个仓库有推送，才问那个仓库里用到的文件各自最后一次改动的提交号（带分支，所以推 `main` 不会算成 `lists` 变了）。提交号没变，只更新记录；变了就按提交号下。
 3. 没有推送时，每份文件每 24 小时也单独问一次提交号，不全靠搜索接口的索引。
 
@@ -48,6 +48,8 @@
 **直连的限额**按 IP 算：搜索接口每分钟 10 次；提交号接口每小时 60 次，和加密通知、检查更新共用。
 
 **记录**（`RepoFileStamp`）和内容存在一起、一次写下：提交号、推送时间，或直接取的那份来自哪个入口与它的 ETag。推送时间要在问提交号之前拿到，两步之间又有推送时下次还会再问。
+
+**放送时刻**（bangumi-data）不是一份文件，是 `data/items` 下每月一份：`BroadcastTimesSync` 用同一个 `RepoFileUpdates`、照同样的时机与间隔问，版本号问的是整个文件夹（里面哪个月改了都算新的一版）。有新的一版时，把读过的近半年开播的月份全部按那个提交号重读，有一个月没下到就什么都不写、过 20 分钟再来；一个月都没读过时什么都不问。
 
 **校验不过的提交**在这个进程里不再下，有新的提交再下。系列关系图取不到 `bgm-anime.tsv` 时退到 `bgm-series-graph.tsv`（`fallbackPath`），退到的那份不记提交号。推荐目录的清单引用的文件和清单按同一个提交号下。
 
@@ -68,7 +70,7 @@
 | 加密的应用配置 `app-config.txt` | `RemoteAppConfigRepository` | 版本号；接口问不了时每小时直接取一次 |
 | 加密通知 `notices.txt` | `SealedNoticesRepository`（先问接口 `releases/tags/notices` 附件的编号与上传时刻，和存下的一样就不下；换了、或接口问不了才下附件，下附件带上次那个入口给的 ETag，回 304 不下，问不了接口的设备也只在通知真改了时才下整份；问接口时 release 的说明文字跟着回来，交给工单的门铃（`FeedbackBells`：维护者回复或关单后，有开着的单的设备看到自己那行就去取回复，见 `tools/ticket-worker/README.md`）；附件刚换两分钟内下到的不记编号、下次照样下；冷启动一定取：上次取到的时刻只记在进程里；开着的电视一小时左右收到；自动检查更新也是应用在前台时每 10 分钟看一眼、离上次超过 1 小时才查、回到前台也看，冷启动一定查，见 `UpdateNotifier`） | 1 小时 / 10 分钟 / 1 小时；从别的页退回首页时离上次超过 10 分钟也取（`TvWhatsNew.refreshNoticesOnReturnHome`） |
 | BT 屏蔽规则 `peer-filter-rules.json` | `PeerFilterSubscriptionRepository`（随订阅一起更新） | 启动时 24 小时内取过就不取 |
-| 放送时刻（bangumi-data 每月一份） | `BangumiScheduleSource` | 用到时，7 天 |
+| 放送时刻（bangumi-data 每月一份） | `BangumiScheduleSource`（按月读、存）、`BroadcastTimesSync`（跟着更新，见[一集的播出与首发时刻](subjects.md#一集的播出与首发时刻)） | 没读过的月份用到时下；读过的近半年开播的月份照版本号，更早的用到时 7 天 |
 | 反馈候选（对应表核对页数据） | `SubjectFeedbackService.entryCandidates` | 用到时 |
 | 系列关系图 `bgm-anime.tsv`（取不到退到 `bgm-series-graph.tsv`） | `SeriesGraphTableRepository`（覆盖范围比本机小、全部动画的表换成只有系列的都不用） | 版本号 |
 | TMDB 对应表 `map/bgm-tmdb.tsv` | `TmdbSubjectMapRepository`（设置里关了 TMDB 图片就不问；条目不到本机一半当过时） | 版本号 |

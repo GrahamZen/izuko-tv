@@ -91,6 +91,7 @@ import me.him188.ani.app.domain.mediasource.profile.SourceProfiles
 import me.him188.ani.app.domain.mediasource.search.AnimeNames
 import me.him188.ani.app.domain.mediasource.subscription.BundledSubscriptions
 import me.him188.ani.app.data.repository.repositoryModules
+import me.him188.ani.app.data.repository.subject.BroadcastTimesSync
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.data.repository.subject.SubjectNsfw
 import me.him188.ani.app.data.repository.torrent.TrackerSubscriptionRepository
@@ -595,6 +596,10 @@ private fun KoinApplication.otherModules(
             client = get<HttpClientProvider>().get(),
             store = getContext().dataStores.animeScheduleCacheStore,
         )
+    }
+    // 放送时刻改了以后跟上: 重读月文件、改条目表里存着的; 启动就建, 先对一遍条目表
+    single<BroadcastTimesSync>(createdAtStart = true) {
+        BroadcastTimesSync(source = get(), updates = get(), subjects = get<AniDatabase>().subjectCollection(), scope = coroutineScope)
     }
     single<BangumiCommentService> { BangumiBangumiCommentServiceImpl(bangumiApiProvider.subjectApi) }
     single<AniEpisodeCommentService> { AniEpisodeCommentService(bangumiApiProvider.episodeApi, bangumiApiProvider.miscApi) }

@@ -146,6 +146,11 @@ UI 位于 `ui/subject/relations`：窄屏为纵向时间线，宽屏为横向的
 
 各站点与电视差多少（`SiteTimes`，照 bangumi-data 每个站点的开播时刻）与首周连播这两样放在 `EpisodeTimeHints`（进程里一份，启动时接上），各处默认从那里取；订阅引擎自己等表读好了再传进去。
 
+**时刻改了怎么跟上**：开播前后 bangumi-data 常改（播出时刻、站点的开播时刻，新加的作品）。`BroadcastTimesSync`（app-data `data/repository/subject/`）
+每小时问一次有没有新的一版（怎么问见[远程文件](remote-files.md)），有就重读，再把条目表里存着的播出周期改过来，条目表里还没有的近期开播的也补上；进程启动时也对一遍。
+页面读条目表与 `EpisodeTimeHints`，自己会更新。订阅引擎查到过的时刻记在进程里，照 `BroadcastTimesSync.revision` 重查，并当场重算一轮；
+手机与 iPad 排好的播出提醒也照它重排（应用在前台时）。
+
 ## 条目和剧集类型
 
 上文只考虑了正片，现在我们考虑 OVA 和剧场版等类型。

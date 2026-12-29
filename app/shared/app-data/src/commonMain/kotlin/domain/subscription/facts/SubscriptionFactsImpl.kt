@@ -14,6 +14,8 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -87,6 +89,8 @@ internal class SubscriptionFactsImpl(
     private val doublePremiere: suspend (subjectId: Int) -> Boolean = { false },
     /** 网盘登录着没有 (见 [QuerySource.signedOut]) */
     private val signIns: DriveSignIns = DriveSignIns({ flowOf(null) }, flowOf(emptySet())),
+    /** 放送时刻换过几次 (见 BroadcastTimesSync) */
+    private val timesRevision: StateFlow<Int> = MutableStateFlow(0),
     private val clock: () -> Long = { currentTimeMillis() },
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) : SubscriptionFacts {
@@ -102,8 +106,10 @@ internal class SubscriptionFactsImpl(
 
     private val lock = Mutex()
     private val backfilled = HashSet<Int>()
-    private val recurrences = HashMap<Int, SubjectRecurrence?>()
-    private val siteTimes = HashMap<Int, SiteTimes>()
+    private val recurrences = RevisionMemo<Int, SubjectRecurrence?> { timesRevision.value }
+    private val siteTimes = RevisionMemo<Int, SiteTimes> { timesRevision.value }
+
+    override val timesChanged: Flow<Unit> get() = timesRevision.drop(1).map { }
 
     override suspend fun collection(subjectId: Int): SubjectCollectionInfo? {
         var info = collections.subjectCollectionOffline(subjectId)
@@ -150,13 +156,12 @@ internal class SubscriptionFactsImpl(
         return refreshed
     }
 
-    /** 条目表里还没补上每周几点播出的, 从时间表查一次 (每个进程每部一次): 知道时刻就从播出那一刻起算, 不用按日期多等 */
+    /** 条目表里还没补上每周几点播出的, 从时间表查一次 (放送时刻换一版以前每部一次): 知道时刻就从播出那一刻起算, 不用按日期多等 */
     private suspend fun withRecurrence(info: SubjectCollectionInfo): SubjectCollectionInfo {
         if (info.recurrence != null) return info
         val subjectId = info.subjectInfo.subjectId
-        val known = lock.withLock { if (subjectId in recurrences) Result.success(recurrences[subjectId]) else null }
-        val recurrence = known?.getOrNull() ?: if (known != null) null else {
-            val fetched = try {
+        val recurrence = recurrences.get(subjectId) {
+            try {
                 withTimeoutOrNull(LOOKUP_TIMEOUT) { schedule.getSubjectRecurrence(subjectId, info.firstAirDateText()) }
             } catch (e: CancellationException) {
                 throw e
@@ -164,8 +169,6 @@ internal class SubscriptionFactsImpl(
                 logger.info { "Subscription facts: no broadcast time for subject $subjectId: ${reasonOf(e)}" }
                 null
             }
-            lock.withLock { recurrences[subjectId] = fetched }
-            fetched
         }
         return recurrence?.let { info.copy(recurrence = it) } ?: info
     }
@@ -173,9 +176,8 @@ internal class SubscriptionFactsImpl(
     override suspend fun timeHints(subjectId: Int, info: SubjectCollectionInfo): SubjectTimeHints =
         EpisodeTimeHints.hintsOf(siteTimesOf(subjectId, info), doublePremiere(subjectId))
 
-    private suspend fun siteTimesOf(subjectId: Int, info: SubjectCollectionInfo): SiteTimes {
-        lock.withLock { siteTimes[subjectId] }?.let { return it }
-        val times = try {
+    private suspend fun siteTimesOf(subjectId: Int, info: SubjectCollectionInfo): SiteTimes = siteTimes.get(subjectId) {
+        try {
             withTimeoutOrNull(LOOKUP_TIMEOUT) { scheduleSource.siteTimesOf(subjectId, info.firstAirDateText()) } ?: SiteTimes()
         } catch (e: CancellationException) {
             throw e
@@ -183,8 +185,6 @@ internal class SubscriptionFactsImpl(
             logger.info { "Subscription facts: no streaming site times for subject $subjectId: ${reasonOf(e)}" }
             SiteTimes()
         }
-        lock.withLock { siteTimes[subjectId] = times }
-        return times
     }
 
     private fun SubjectCollectionInfo.firstAirDateText(): String? = subjectInfo.airDate.takeIf { it.isValid }

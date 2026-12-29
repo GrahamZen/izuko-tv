@@ -368,6 +368,16 @@ interface SubjectCollectionDao {
     )
     suspend fun updateRecurrence(subjectId: Int, startTime: Instant, interval: Duration)
 
+    /** 这几部存着的播出周期; 本地没有的作品不在里面. */
+    @Query("""SELECT subjectId, recurrence_startTime, recurrence_interval FROM subject_collection WHERE subjectId IN (:subjectIds)""")
+    suspend fun recurrencesOf(subjectIds: List<Int>): List<StoredRecurrence>
+
+    /** 一次改几部的播出周期, 见 [updateRecurrence]. */
+    @Transaction
+    suspend fun updateRecurrences(recurrences: Map<Int, AnimeRecurrence>) {
+        for ((subjectId, recurrence) in recurrences) updateRecurrence(subjectId, recurrence.startTime, recurrence.interval)
+    }
+
     /** 本地还是 [expected] 才改成 [replacement] (连同更新时间); 已经被改成别的 (之后又改过) 就不动. */
     @Query(
         """UPDATE subject_collection SET collectionType = :replacement, lastUpdated = :lastUpdated
@@ -672,6 +682,13 @@ data class RelationsFreshness(
     val subjectId: Int,
     val cachedStaffUpdated: Long,
     val cachedCharactersUpdated: Long,
+)
+
+/** [SubjectCollectionDao.recurrencesOf] 的投影: 一部存着的播出周期, 没补上时为 null. */
+data class StoredRecurrence(
+    val subjectId: Int,
+    @Embedded(prefix = "recurrence_")
+    val recurrence: AnimeRecurrence?,
 )
 
 /** [SubjectCollectionDao.episodeSelfStatesOf] 的投影: 一集的看过状态, 本地档落库时保留用. */

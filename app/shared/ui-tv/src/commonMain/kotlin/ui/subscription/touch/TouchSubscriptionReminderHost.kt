@@ -38,8 +38,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import me.him188.ani.app.data.repository.subject.BroadcastTimesSync
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.platform.DevSwitches
@@ -104,10 +106,11 @@ private fun TouchSubscriptionReminders(navigator: AniNavigator) {
         // 订着的作品所在的系列有没有新作 (只读本机的关系表)
         TouchSubscriptions.checkSeries()
     }
-    // 只在订着的、看过的集变了, 或动态刷新完 (分集可能多了、播出日期可能改了) 时对 (每分钟重算出来的一样就不动)
+    // 只在订着的、看过的集变了, 动态刷新完 (分集可能多了、播出日期可能改了), 或放送时刻换了一版时对 (每分钟重算出来的一样就不动)
     val testSeconds = DevSwitches.touchReminderTestSeconds.value
     val refreshed by TouchSubscriptions.refreshed.collectAsState()
-    val trigger = state?.let { s -> listOf(s.subscribed, s.lines.map { it.subjectId to it.watched }, testSeconds, refreshed) }
+    val times by remember { GlobalKoin.getOrNull<BroadcastTimesSync>()?.revision ?: MutableStateFlow(0) }.collectAsState()
+    val trigger = state?.let { s -> listOf(s.subscribed, s.lines.map { it.subjectId to it.watched }, testSeconds, refreshed, times) }
     LaunchedEffect(trigger, appActive) {
         val current = state ?: return@LaunchedEffect
         if (!appActive) return@LaunchedEffect

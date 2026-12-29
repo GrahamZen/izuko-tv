@@ -20,6 +20,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import me.him188.ani.app.data.network.SEQUEL_SEASONS_REPOSITORY
 import me.him188.ani.app.data.network.TMDB_SUBJECT_MAP_REPOSITORY
+import me.him188.ani.app.data.network.schedule.BANGUMI_DATA_REPOSITORY
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
@@ -37,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * - [RepoFileSync]: 管一份文件 —— 什么时候问、按哪个版本下、问不了时怎么办. 使用方只给出是哪份文件、怎么校验、存到哪.
  */
 
-/** GitHub 仓库里的一份文件. */
+/** GitHub 仓库里的一份文件 (只问版本号时也可以是一个文件夹: 里面哪一份改了都算). */
 class RepoFile(
     val repository: String,
     val path: String,
@@ -220,7 +221,10 @@ class RepoFileUpdates(
     companion object {
         /** 应用用到的几个仓库. 应用里只建一份. */
         fun forApp(client: () -> ScopedHttpClient, mirrorsOf: suspend (url: String) -> List<String>) =
-            RepoFileUpdates(listOf(currentAniBuildConfig.projectRepository, TMDB_SUBJECT_MAP_REPOSITORY, SEQUEL_SEASONS_REPOSITORY), client, mirrorsOf)
+            RepoFileUpdates(
+                listOf(currentAniBuildConfig.projectRepository, TMDB_SUBJECT_MAP_REPOSITORY, SEQUEL_SEASONS_REPOSITORY, BANGUMI_DATA_REPOSITORY),
+                client, mirrorsOf,
+            )
 
         /** 推送时间没变时, 隔多久也单独问一次文件的版本 (推送时间来自搜索接口的索引, 不全靠它). */
         internal val CONFIRM_EVERY = 24.hours
@@ -392,7 +396,7 @@ class RepoFileSync<T : Any>(
         internal val ASK_EVERY = 1.hours
 
         /** 多久看一眼到没到时候 (只看进程里记的时刻, 不发请求). */
-        private val CHECK_EVERY = 10.minutes
+        internal val CHECK_EVERY = 10.minutes
 
         /** 没成的隔多久再试. */
         internal val RETRY_AFTER = 20.minutes
