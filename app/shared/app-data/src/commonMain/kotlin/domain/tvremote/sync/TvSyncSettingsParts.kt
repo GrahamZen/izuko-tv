@@ -24,17 +24,7 @@ internal class TvSyncPlaybackPart(settings: SettingsRepository) : TvSyncPart {
         settings.videoScaffoldConfig,
         VideoScaffoldConfig.serializer(),
         VideoScaffoldConfig.Default,
-        mapOf(
-            "autoPlayNext" to listOf("autoPlayNext"),
-            "skipOpEd" to listOf("autoSkipOpEd", "skipOpEdMode"),
-            "opEdSkipDuration" to listOf("opEdSkipDuration"),
-            "upNextTip" to listOf("upNextTipLeadSeconds"),
-            "autoMarkDone" to listOf("autoMarkDone"),
-            "switchOnError" to listOf("autoSwitchMediaOnPlayerError"),
-            "hlsAdFilter" to listOf("enableHlsAdFiltering", "hlsAdFilteringMode"),
-            "playbackSpeed" to listOf("rememberPlaybackSpeed", "playbackSpeed"),
-            "fastForwardSpeed" to listOf("fastForwardSpeed"),
-        ),
+        TV_SYNC_PLAYBACK_FIELDS,
     )
 
     override val changes: Flow<Unit> get() = fields.changes
@@ -64,15 +54,7 @@ internal class TvSyncMediaPreferencePart(settings: SettingsRepository) : TvSyncP
         settings.mediaSelectorSettings,
         MediaSelectorSettings.serializer(),
         MediaSelectorSettings.Default,
-        mapOf(
-            "kindOrder" to listOf("kindOrder", "preferKind"),
-            "preferSeasons" to listOf("preferSeasons"),
-            "lastSelected" to listOf("autoEnableLastSelected"),
-            "rememberSelection" to listOf("rememberManualSelection"),
-            "fastSelect" to listOf("fastSelectWebKind", "fastSelectWebLowTierToleranceDuration"),
-            "singleEpisode" to listOf("hideSingleEpisodeForCompleted"),
-            "showDisabled" to listOf("showDisabled"),
-        ),
+        TV_SYNC_SELECTOR_FIELDS,
     )
 
     override val changes: Flow<Unit> get() = merge(preference.changes, selector.changes)
@@ -82,3 +64,27 @@ internal class TvSyncMediaPreferencePart(settings: SettingsRepository) : TvSyncP
         selector.write(entries)
     }
 }
+
+/** 播放器设置里归「播放习惯」的字段, 照条目分组; 设置备份也照它分 */
+internal val TV_SYNC_PLAYBACK_FIELDS: Map<String, List<String>> = mapOf(
+    "autoPlayNext" to listOf("autoPlayNext"),
+    "skipOpEd" to listOf("autoSkipOpEd", "skipOpEdMode"),
+    "opEdSkipDuration" to listOf("opEdSkipDuration"),
+    "upNextTip" to listOf("upNextTipLeadSeconds"),
+    "autoMarkDone" to listOf("autoMarkDone"),
+    "switchOnError" to listOf("autoSwitchMediaOnPlayerError"),
+    "hlsAdFilter" to listOf("enableHlsAdFiltering", "hlsAdFilteringMode"),
+    "playbackSpeed" to listOf("rememberPlaybackSpeed", "playbackSpeed"),
+    "fastForwardSpeed" to listOf("fastForwardSpeed"),
+)
+
+/** 选源设置里归「选源偏好」的字段, 同 [TV_SYNC_PLAYBACK_FIELDS] */
+internal val TV_SYNC_SELECTOR_FIELDS: Map<String, List<String>> = mapOf(
+    "kindOrder" to listOf("kindOrder", "preferKind"),
+    "preferSeasons" to listOf("preferSeasons"),
+    "lastSelected" to listOf("autoEnableLastSelected"),
+    "rememberSelection" to listOf("rememberManualSelection"),
+    "fastSelect" to listOf("fastSelectWebKind", "fastSelectWebLowTierToleranceDuration"),
+    "singleEpisode" to listOf("hideSingleEpisodeForCompleted"),
+    "showDisabled" to listOf("showDisabled"),
+)

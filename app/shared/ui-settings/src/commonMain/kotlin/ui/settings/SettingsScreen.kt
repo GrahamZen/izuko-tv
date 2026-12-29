@@ -431,7 +431,7 @@ fun SettingsScreen(
                             }
 //                            SettingsTab.CACHE -> AutoCacheGroup(vm.mediaCacheSettingsState)
                             SettingsTab.STORAGE -> CacheDirectoryGroup(vm.cacheDirectoryGroupState)
-                            SettingsTab.SETTINGS_BACKUP -> BackupSettings(vm.cacheDirectoryGroupState)
+                            SettingsTab.SETTINGS_BACKUP -> BackupSettings()
                             SettingsTab.ABOUT -> {} // see above
                             SettingsTab.DEBUG -> {}
                             SettingsTab.LOG -> {}

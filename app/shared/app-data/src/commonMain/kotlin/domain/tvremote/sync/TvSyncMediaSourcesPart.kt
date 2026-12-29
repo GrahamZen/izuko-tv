@@ -32,7 +32,7 @@ import me.him188.ani.utils.platform.Uuid
 
 /**
  * 数据源: 订阅 (按地址认)、自己加的数据源连同配置、各个数据源开没开、先后。订阅带来的数据源由各设备自己照订阅更新, 只同步开关与先后。
- * 数据源怎么两边认出是同一个见 [TvSyncSourceKeys]。同样整机一份的弹幕服务器 ([danmakuServers]) 与自己添加的分享 ([shares]) 也在这一项里。
+ * 数据源怎么两边认出是同一个见 [TvSyncSourceKeys]。本地文件夹不同步, 只有设置备份 ([readWhole]) 带它。同样整机一份的弹幕服务器 ([danmakuServers]) 与自己添加的分享 ([shares]) 也在这一项里。
  */
 internal class TvSyncMediaSourcesPart(
     private val instances: MediaSourceInstanceRepository,
@@ -51,7 +51,7 @@ internal class TvSyncMediaSourcesPart(
         settings.mediaSelectorSettings,
         MediaSelectorSettings.serializer(),
         MediaSelectorSettings.Default,
-        mapOf("restoreOrder" to listOf("restoreSubscriptionOrder")),
+        mapOf(RESTORE_ORDER to listOf("restoreSubscriptionOrder")),
     )
 
     override val changes: Flow<Unit> get() = merge(instances.flow.map { }, subscriptions.flow.map { }, fields.changes, danmakuServers.changes, shares.changes)
@@ -66,7 +66,7 @@ internal class TvSyncMediaSourcesPart(
     override suspend fun names(): Map<String, String> {
         val names = sourceNames()
         return buildMap {
-            for ((key, save) in TvSyncSourceKeys.read(instances, subscriptions).saves) names[save.instanceId]?.let { put(key, it) }
+            for ((key, save) in TvSyncSourceKeys.read(instances, subscriptions, localFolders = true).saves) names[save.instanceId]?.let { put(key, it) }
         }
     }
 
@@ -89,12 +89,13 @@ internal class TvSyncMediaSourcesPart(
             super.changedSince(key, print, value)
         }
 
-    override suspend fun read(): Map<String, TvSyncLocal> = buildMap {
+    override suspend fun read(): Map<String, TvSyncLocal> = read(TvSyncSourceKeys.read(instances, subscriptions).saves)
+
+    private suspend fun read(sources: Map<String, MediaSourceSave>): Map<String, TvSyncLocal> = buildMap {
         putAll(fields.read())
         for (subscription in subscriptions.flow.first()) {
             put(SUBSCRIPTION + subscription.url, TvSyncLocal(encode(SubscriptionState.serializer(), SubscriptionState(subscription.enabled))))
         }
-        val sources = TvSyncSourceKeys.read(instances, subscriptions).saves
         for ((key, save) in sources) {
             val config = save.config
             val fromSubscription = config.subscriptionId != null
@@ -118,19 +119,30 @@ internal class TvSyncMediaSourcesPart(
         putAll(shares.read())
     }
 
+    override suspend fun readWhole(): Map<String, TvSyncLocal> {
+        val saves = TvSyncSourceKeys.read(instances, subscriptions, localFolders = true).saves
+        return read(saves).mapValues { (key, local) ->
+            val save = saves[key]?.takeIf { it.config.subscriptionId != null } ?: return@mapValues local
+            TvSyncLocal(local.value, local.isDefault, local.at, extra = encode(MediaSourceSave.serializer(), save))
+        }
+    }
+
     override suspend fun write(entries: Map<String, TvSyncEntry>) {
         fields.write(entries)
-        writeSubscriptions(entries.under(SUBSCRIPTION))
+        val subscriptionAdded = writeSubscriptions(entries.under(SUBSCRIPTION))
         writeSources(entries)
         entries[ORDER]?.value?.let { order ->
-            val sources = TvSyncSourceKeys.read(instances, subscriptions).saves
+            val sources = TvSyncSourceKeys.read(instances, subscriptions, localFolders = true).saves
             instances.partiallyReorder(order.keyList().mapNotNull { sources[it]?.instanceId })
         }
         danmakuServers.write(entries)
         shares.write(entries)
+        // 数据源写好了再更新: 更新要拿订阅里的与这台上已有的对
+        if (subscriptionAdded) onSubscriptionAdded()
     }
 
-    private suspend fun writeSubscriptions(entries: Map<String, TvSyncEntry>) {
+    /** 返回有没有加了新的订阅 */
+    private suspend fun writeSubscriptions(entries: Map<String, TvSyncEntry>): Boolean {
         var added = false
         for ((url, entry) in entries) {
             val existing = subscriptions.flow.first().firstOrNull { it.url == url }
@@ -149,11 +161,11 @@ internal class TvSyncMediaSourcesPart(
                 added = true
             }
         }
-        if (added) onSubscriptionAdded()
+        return added
     }
 
     private suspend fun writeSources(entries: Map<String, TvSyncEntry>) {
-        val sources = TvSyncSourceKeys.read(instances, subscriptions).saves
+        val sources = TvSyncSourceKeys.read(instances, subscriptions, localFolders = true).saves
         for ((key, entry) in entries) {
             val own = key.startsWith(TvSyncSourceKeys.OWN)
             if (!own && !key.startsWith(TvSyncSourceKeys.FROM_SUBSCRIPTION)) continue
@@ -172,10 +184,28 @@ internal class TvSyncMediaSourcesPart(
                 }
 
                 own -> add(key, state, mediaSourceId = entry.extra?.jsonPrimitive?.content)
-                // 订阅带来的、这台上还没有: 等订阅更新出来, 下次同步再写
+                // 订阅带来的、这台上还没有: 带着配置 (见 readWhole) 就先加上, 没带的等订阅更新出来, 下次同步再写
+                else -> entry.extra?.let { addFromSubscription(key, state, TvSyncJson.decodeFromJsonElement(MediaSourceSave.serializer(), it)) }
             }
         }
     }
+
+    /** 编号同 [add]; 之后订阅更新时照它在订阅里的编号 (或名字) 认出来, 接着更新它 */
+    private suspend fun addFromSubscription(key: String, state: SourceState, save: MediaSourceSave) {
+        val subscription = subscriptions.flow.first().firstOrNull { key.startsWith(TvSyncSourceKeys.FROM_SUBSCRIPTION + it.url + "|") } ?: return
+        val instanceId = Uuid.randomString()
+        instances.add(
+            save.copy(
+                instanceId = instanceId,
+                mediaSourceId = freeMediaSourceId(save.mediaSourceId) ?: instanceId,
+                isEnabled = state.enabled,
+                config = save.config.copy(subscriptionId = subscription.subscriptionId),
+            ),
+        )
+    }
+
+    /** 自带的那几种数据源编号就是类型的名字; 别的照那边的 (随机生成的, 不会撞), 这台上已经有了就要另起一个 (null) */
+    private suspend fun freeMediaSourceId(id: String?): String? = id?.takeIf { instances.flow.first().none { save -> save.mediaSourceId == id } }
 
     private suspend fun add(key: String, state: SourceState, mediaSourceId: String?) {
         val factoryId = key.removePrefix(TvSyncSourceKeys.OWN).substringBefore('|')
@@ -183,8 +213,7 @@ internal class TvSyncMediaSourcesPart(
         instances.add(
             MediaSourceSave(
                 instanceId = instanceId,
-                // 自带的那几种数据源编号就是类型的名字; 别的照那边的 (随机生成的, 不会撞), 这台上已经有了就另起一个
-                mediaSourceId = mediaSourceId?.takeIf { id -> instances.flow.first().none { it.mediaSourceId == id } } ?: instanceId,
+                mediaSourceId = freeMediaSourceId(mediaSourceId) ?: instanceId,
                 factoryId = FactoryId(factoryId),
                 isEnabled = state.enabled,
                 config = MediaSourceConfig(arguments = state.arguments, serializedArguments = state.serializedArguments, tags = state.tags),
@@ -211,6 +240,9 @@ internal class TvSyncMediaSourcesPart(
     companion object {
         const val SUBSCRIPTION = "sub:"
         const val ORDER = "order"
+
+        /** 「订阅更新时恢复订阅里的顺序」 */
+        const val RESTORE_ORDER = "restoreOrder"
 
         private val BY_TV = listOf(
             SUBSCRIPTION, TvSyncSourceKeys.FROM_SUBSCRIPTION, TvSyncDanmakuServers.SERVER, TvSyncDanmakuServers.SERVER_OFF, TvSyncAddedShares.SHARE,

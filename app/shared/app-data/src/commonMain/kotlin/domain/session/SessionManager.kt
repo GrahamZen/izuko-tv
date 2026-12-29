@@ -32,6 +32,7 @@ import me.him188.ani.app.data.repository.user.AccessTokenSession
 import me.him188.ani.app.data.repository.user.GuestSession
 import me.him188.ani.app.data.repository.user.Session
 import me.him188.ani.app.data.repository.user.TokenRepository
+import me.him188.ani.app.data.repository.user.TokenSave
 import me.him188.ani.app.domain.session.auth.BangumiOAuthClient
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelay
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelayClient
@@ -301,6 +302,12 @@ class SessionManager(
     suspend fun clearSession() {
         tokenRepository.clear()
         // 注意, 我们这里不修改公开的 state. background task 会帮我们修改.
+    }
+
+    /** 用设置备份里存的会话登录 */
+    suspend fun restoreSession(save: TokenSave) {
+        beforeNewLogin()
+        tokenRepository.restoreFromTokenSave(save)
     }
 
     private val refreshSessionLock = Mutex()

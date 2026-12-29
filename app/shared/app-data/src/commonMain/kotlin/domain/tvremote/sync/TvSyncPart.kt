@@ -26,6 +26,9 @@ interface TvSyncPart {
 
     suspend fun read(): Map<String, TvSyncLocal>
 
+    /** 同 [read], 连别的设备会自己取来的也带上 (在 [TvSyncLocal.extra] 里): 设置备份里只有文件, 导入时当场就要齐 */
+    suspend fun readWhole(): Map<String, TvSyncLocal> = read()
+
     /** 写 [entries] (删掉的 [TvSyncEntry.gone]); 这台设备上此刻写不了的 (如那个数据源还没有) 跳过, 下次同步再来 */
     suspend fun write(entries: Map<String, TvSyncEntry>)
 

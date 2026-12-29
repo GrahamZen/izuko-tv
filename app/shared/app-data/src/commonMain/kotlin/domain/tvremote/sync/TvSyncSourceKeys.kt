@@ -27,9 +27,13 @@ import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
  * - 订阅带来的: [FROM_SUBSCRIPTION] + 订阅地址、类型、它在订阅里的编号 (没有编号的用名字);
  * - 自己加的与自带的: [OWN] + 类型、网盘的编号 / 服务器地址 / 名字。
  *
- * 本地文件夹 (这台设备上的目录) 不算在内。
+ * @param localFolders 本地文件夹也算在内。它指着这台设备上的目录, 设备之间同步时不带; 设置备份带 (导入时看目录在不在)
  */
-internal class TvSyncSourceKeys(saves: List<MediaSourceSave>, subscriptions: List<MediaSourceSubscription>) {
+internal class TvSyncSourceKeys(
+    saves: List<MediaSourceSave>,
+    subscriptions: List<MediaSourceSubscription>,
+    private val localFolders: Boolean = false,
+) {
     private val urls = subscriptions.associate { it.subscriptionId to it.url }
 
     /** 键 → 数据源, 照这台设备上的先后 */
@@ -54,7 +58,7 @@ internal class TvSyncSourceKeys(saves: List<MediaSourceSave>, subscriptions: Lis
             return FROM_SUBSCRIPTION + url + "|" + save.factoryId.value + "|" + (save.config.idInSubscription ?: arguments?.text("name").orEmpty())
         }
         val protocol = arguments?.get("protocol") as? JsonObject
-        if (protocol?.text("type") == LocalFolderDrive.TYPE) return null
+        if (!localFolders && localFolderOf(arguments) != null) return null
         val identity = protocol?.text("id")
             ?: arguments?.text("drive")?.let { drive -> drive + "/" + arguments.text("name").orEmpty() }
             ?: save.config.arguments["baseUrl"]?.trimEnd('/')
@@ -104,8 +108,15 @@ internal class TvSyncSourceKeys(saves: List<MediaSourceSave>, subscriptions: Lis
         private const val MARK = '\u0001'
         private const val RANDOM_ID_LENGTH = 36
 
-        suspend fun read(instances: MediaSourceInstanceRepository, subscriptions: MediaSourceSubscriptionRepository): TvSyncSourceKeys =
-            TvSyncSourceKeys(instances.flow.first(), subscriptions.flow.first())
+        suspend fun read(
+            instances: MediaSourceInstanceRepository,
+            subscriptions: MediaSourceSubscriptionRepository,
+            localFolders: Boolean = false,
+        ): TvSyncSourceKeys = TvSyncSourceKeys(instances.flow.first(), subscriptions.flow.first(), localFolders)
+
+        /** 配置 [arguments] 是本地文件夹的时, 它的协议 (`CloudDriveProtocol`) */
+        fun localFolderOf(arguments: JsonObject?): JsonObject? =
+            (arguments?.get("protocol") as? JsonObject)?.takeIf { it.text("type") == LocalFolderDrive.TYPE }
     }
 }
 

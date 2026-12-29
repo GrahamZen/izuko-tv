@@ -9,20 +9,14 @@
 
 package me.him188.ani.app.ui.settings.tabs.media
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -30,30 +24,13 @@ import me.him188.ani.app.data.models.preference.DanmakuCacheStrategy
 import me.him188.ani.app.data.models.preference.MediaCacheSettings
 import me.him188.ani.app.platform.PermissionManager
 import me.him188.ani.app.ui.foundation.LocalSketch
-import me.him188.ani.app.ui.foundation.getClipEntryText
-import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.rememberAsyncHandler
-import me.him188.ani.app.ui.foundation.setClipEntryText
-import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
-import me.him188.ani.app.ui.foundation.widgets.AniTextButton
-import me.him188.ani.app.ui.foundation.widgets.dismissDialogButton
 import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.settings_danmaku_cancel
-import me.him188.ani.app.ui.lang.settings_danmaku_confirm
-import me.him188.ani.app.ui.lang.settings_mediasource_rss_copied_to_clipboard
 import me.him188.ani.app.ui.lang.settings_storage_image_cache
 import me.him188.ani.app.ui.lang.settings_storage_image_cache_cleared
 import me.him188.ani.app.ui.lang.settings_storage_image_cache_usage
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_description
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_error
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_backup_title
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_description
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_error
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_succees
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_warning
 import me.him188.ani.app.ui.lang.settings_storage_backup_title
 import me.him188.ani.app.ui.lang.settings_storage_danmaku_cache_strategy_description_cache_on_collection_doing_media_play
 import me.him188.ani.app.ui.lang.settings_storage_danmaku_cache_strategy_description_cache_on_media_cache
@@ -69,70 +46,11 @@ import org.jetbrains.compose.resources.stringResource
 class CacheDirectoryGroupState(
     val mediaCacheSettingsState: SettingsState<MediaCacheSettings>,
     val permissionManager: PermissionManager,
-    val onGetBackupData: suspend () -> String,
-    val onRestoreSettings: suspend (String) -> Boolean,
 )
 
 @Composable
-fun SettingsScope.BackupSettings(state: CacheDirectoryGroupState) {
-    var showRestoreDialog by remember { mutableStateOf(false) }
-
-    val scope = rememberAsyncHandler()
-    val clipboard = LocalClipboard.current
-    val toaster = LocalToaster.current
-
-    Group({ Text(stringResource(Lang.settings_storage_backup_title)) }) {
-        val backupErrorText = stringResource(Lang.settings_storage_backup_op_backup_error)
-
-        TextItem(
-            onClick = {
-                scope.launch {
-                    val data = state.onGetBackupData()
-                    clipboard.setClipEntryText(data)
-                    toaster.toast(getStringOffMain(Lang.settings_mediasource_rss_copied_to_clipboard))
-                }
-            },
-            title = { Text(stringResource(Lang.settings_storage_backup_op_backup_title)) },
-            description = { Text(stringResource(Lang.settings_storage_backup_op_backup_description)) },
-        )
-        TextItem(
-            onClick = { showRestoreDialog = true },
-            title = { Text(stringResource(Lang.settings_storage_backup_op_restore)) },
-            description = { Text(stringResource(Lang.settings_storage_backup_op_restore_description)) },
-        )
-        SettingsBackupFileItems(state)
-    }
-
-    if (showRestoreDialog) {
-        val restoreSuccess = stringResource(Lang.settings_storage_backup_op_restore_succees)
-        val restoreFailed = stringResource(Lang.settings_storage_backup_op_restore_error)
-
-        AniAlertDialog(
-            { showRestoreDialog = false },
-            icon = { Icon(Icons.Rounded.ContentPaste, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(Lang.settings_storage_backup_op_restore)) },
-            text = { Text(stringResource(Lang.settings_storage_backup_op_restore_warning)) },
-            confirmButton = {
-                AniTextButton(
-                    {
-                        scope.launch {
-                            val clipboardText = clipboard.getClipEntryText()
-                                ?.takeIf { it.isNotBlank() && it.isNotEmpty() }
-                            val result = clipboardText?.let { state.onRestoreSettings(it) } == true
-
-                            toaster.toast(if (result) restoreSuccess else restoreFailed)
-                            showRestoreDialog = false
-                        }
-                    },
-                ) {
-                    Text(stringResource(Lang.settings_danmaku_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = dismissDialogButton(stringResource(Lang.settings_danmaku_cancel), {
-                showRestoreDialog = false
-            }),
-        )
-    }
+fun SettingsScope.BackupSettings() {
+    Group({ Text(stringResource(Lang.settings_storage_backup_title)) }) { SettingsBackupItems() }
 }
 
 @Composable

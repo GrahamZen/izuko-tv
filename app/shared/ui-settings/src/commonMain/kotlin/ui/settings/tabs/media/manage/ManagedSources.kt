@@ -15,6 +15,8 @@ import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveAddedShareMedia
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveMediaSource
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveShareSearchMediaSource
 import me.him188.ani.app.domain.mediasource.subscription.MediaSourceSubscription
+import me.him188.ani.app.domain.mediasource.subscription.givenName
+import me.him188.ani.app.domain.mediasource.subscription.shortSubscriptionName
 import me.him188.ani.app.ui.settings.tabs.media.source.MediaSourcePresentation
 import me.him188.ani.datasources.api.source.FactoryId
 import me.him188.ani.datasources.api.source.MediaSourceInfo
@@ -49,18 +51,10 @@ internal fun MediaSourcePresentation.toManagedSource(subscriptionNames: Map<Stri
 )
 
 /**
- * 订阅在这几页里的名字: 作者写了名称就用它, 没写时用链接. 放在 GitHub 上的链接只留「作者/仓库/文件」, 去掉每条都一样的域名与分支.
+ * 订阅在这几页里的名字: 作者写了名称就用它, 没写时用链接.
  */
 internal val MediaSourceSubscription.shortName: String
-    get() {
-        metadata?.name?.ifBlank { null }?.let { return it }
-        val path = url.substringAfter("://")
-        val parts = path.removePrefix(GITHUB_RAW).split('/')
-        // 作者/仓库/分支/…/文件
-        return if (path.startsWith(GITHUB_RAW) && parts.size >= 4) "${parts[0]}/${parts[1]}/${parts.last()}" else path
-    }
-
-private const val GITHUB_RAW = "raw.githubusercontent.com/"
+    get() = givenName ?: shortSubscriptionName(url)
 
 private val DriveFactories = setOf(
     CloudDriveMediaSource.FactoryId,

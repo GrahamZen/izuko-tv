@@ -100,10 +100,10 @@ class RemoteControlPageSettingsTest {
     @Test
     fun `backup card uses its endpoints`() {
         assertContains(page, SETTINGS_EXTRAS_SCRIPT)
-        assertContains(SETTINGS_EXTRAS_SCRIPT, "getJson('${RemoteSettingsBackup.EXPORT_PATH}', 20000)")
-        assertContains(SETTINGS_EXTRAS_SCRIPT, "fetchT('${RemoteSettingsBackup.IMPORT_PATH}', ")
-        // 导入前先确认
-        assertContains(SETTINGS_EXTRAS_SCRIPT, "if (!confirm(T('这会覆盖当前应用的所有设置，且无法撤销，确认导入吗？'))) return;")
+        assertContains(SETTINGS_EXTRAS_SCRIPT, "getJson('${RemoteSettingsBackup.LIST_PATH}', 20000)")
+        assertContains(SETTINGS_EXTRAS_SCRIPT, "post('${RemoteSettingsBackup.EXPORT_PATH}', { pick: ")
+        assertContains(SETTINGS_EXTRAS_SCRIPT, "send('${RemoteSettingsBackup.OPEN_PATH}', 'text/plain', text)")
+        assertContains(SETTINGS_EXTRAS_SCRIPT, "send('${RemoteSettingsBackup.IMPORT_PATH}', 'application/json', ")
     }
 
     /** 网页上新加的文案都在译文表里 (英文页面不会漏出简体) */

@@ -79,6 +79,9 @@ class TvSyncStore(
         mergeHistory = { mergeHistory(it) },
     )
 
+    /** 播放记录与订阅归哪个 Bangumi 账号 (最后同步过的那个, 退出登录后照旧); 没同步过、本地用户为 null */
+    suspend fun ownerId(): Int? = ledger.owner()
+
     /** 见 [TvSyncWatchingOwner.claim] */
     suspend fun claim(identity: TvSyncIdentity, begin: Boolean = true): Boolean = owner.claim(identity, begin)
 
