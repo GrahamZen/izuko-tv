@@ -67,6 +67,19 @@ object AndroidSystemNotificationSchedule : SystemNotificationSchedule {
             .onFailure { logger.warn(it) { "Failed to schedule system notification ${notification.id}" } }
     }
 
+    override fun post(notification: SystemNotification, slot: String) {
+        post(app ?: return, notification, slot)
+    }
+
+    private fun post(context: Context, notification: SystemNotification, slot: String) {
+        AndroidSystemNotifier.ensureChannel(context)
+        val extras = Bundle().apply {
+            putString(EXTRA_ID, notification.id)
+            putString(EXTRA_SLOT, slot)
+        }
+        AndroidSystemNotifier.post(context, notification, tag = slot, extras = extras)
+    }
+
     override fun cancel(ids: Collection<String>) {
         val context = app ?: return
         if (ids.isEmpty()) return
@@ -114,12 +127,7 @@ object AndroidSystemNotificationSchedule : SystemNotificationSchedule {
             group = record.optString("group").takeIf { record.has("group") && !record.isNull("group") },
             payload = record.optString("payload"),
         )
-        AndroidSystemNotifier.ensureChannel(context)
-        val extras = Bundle().apply {
-            putString(EXTRA_ID, id)
-            putString(EXTRA_SLOT, slot)
-        }
-        AndroidSystemNotifier.post(context, notification, tag = slot, extras = extras)
+        post(context, notification, slot)
         logger.info { "Delivered scheduled system notification $id" }
     }
 

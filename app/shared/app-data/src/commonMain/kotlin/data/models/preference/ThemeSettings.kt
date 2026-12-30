@@ -399,8 +399,8 @@ data class ThemeSettings(
      */
     val tvRemoteShowOnLaunch: Boolean = true,
     /**
-     * TV: 设置「有新通知时弹出提示」: 有没看过的通知时在首页右下角弹通知气泡 (进应用时、用着时来了新的; 见 docs/contributing/code/notices.md);
-     * 关着时只在头像上画红点. 字段名沿用 (设置里早就存着).
+     * TV: 设置「有新通知时弹出提示」: 有没看过的通知时在页面顶上弹通知横幅 (进应用时、用着时来了新的; 见 docs/contributing/code/notices.md);
+     * 关着时只在「通知」图标上写条数. 字段名沿用 (设置里早就存着).
      */
     val tvNoticesOnLaunch: Boolean = true,
     /**

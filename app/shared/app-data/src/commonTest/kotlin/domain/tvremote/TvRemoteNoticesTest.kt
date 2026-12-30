@@ -22,10 +22,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class TvRemoteNoticesTest {
     private class FakeApi : TvRemoteNoticesApi {
         var list: List<TvRemoteNotice>? = emptyList()
+        var user: String? = "u1"
         var reads = 0
         val marks = mutableListOf<Pair<List<String>, Boolean>>()
         val markedOn = mutableListOf<String>()
@@ -33,9 +36,9 @@ class TvRemoteNoticesTest {
         /** 不为空时读列表要等它 */
         var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun list(root: String): List<TvRemoteNotice>? {
+        override suspend fun list(root: String): TvRemoteNoticeList? {
             reads++
-            val answer = list
+            val answer = list?.let { TvRemoteNoticeList(user, it) }
             gate?.await()
             return answer
         }
@@ -55,7 +58,9 @@ class TvRemoteNoticesTest {
     private val polled = MutableSharedFlow<TvAppState>(extraBufferCapacity = 1)
     private val otherUser = MutableStateFlow<Boolean?>(false)
 
-    private fun TestScope.notices() = TvRemoteNotices(root, polled, otherUser, api, backgroundScope).also { runCurrent() }
+    private var askUser: () -> Unit = {}
+
+    private fun TestScope.notices() = TvRemoteNotices(root, polled, otherUser, api, backgroundScope, askUser = { askUser() }).also { runCurrent() }
 
     /** 电视的列表换成 [list], 手机轮询到标记 [marker] */
     private fun TestScope.poll(marker: String, vararg list: TvRemoteNotice, user: String = "u1") {
@@ -113,6 +118,91 @@ class TvRemoteNoticesTest {
         assertTrue(notices.arrivals.value.isEmpty())
         poll("3", notice("a", at = 5), notice("b"))
         assertEquals(listOf("a"), notices.arrivals.value.map { it.key })
+    }
+
+    private fun readyNotice(key: String, seen: Boolean = false) =
+        notice(key, kind = "subscription.newEpisode", seen = seen).copy(ready = TvReadyEpisodes(1, listOf(8), listOf("8")))
+
+    @Test
+    fun `an episode downloaded on the tv pops up but is not counted`() = runTest {
+        val notices = notices()
+        poll("1", notice("a", kind = "subscription.newEpisode"))
+        assertEquals(emptyList(), notices.ready.value)
+        // 之前还没下好的那条, 下好了才弹
+        poll("2", readyNotice("a"))
+        assertEquals(listOf("a"), notices.arrivals.value.map { it.key })
+        assertEquals(listOf("a"), notices.ready.value?.map { it.key })
+        assertEquals(0, notices.unseenCount.value)
+    }
+
+    @Test
+    fun `reading in the background needs no polling and brings back the downloaded episodes`() = runTest {
+        val notices = notices()
+        api.list = listOf(notice("a"), readyNotice("b"))
+        assertEquals(listOf("b"), notices.refresh()?.map { it.key })
+        runCurrent()
+        assertEquals(setOf("a", "b"), notices.keys()?.toSet())
+        assertTrue(notices.arrivals.value.isEmpty())
+        api.list = null
+        assertNull(notices.refresh())
+        root.value = null
+        runCurrent()
+        assertNull(notices.refresh())
+    }
+
+    @Test
+    fun `reading in the background asks at once who is on the TV when that is not known yet`() = runTest {
+        // 电视关着时连上的: 同步那边在等下一次重试, 还不知道电视上是谁
+        otherUser.value = null
+        var asked = 0
+        askUser = {
+            asked++
+            otherUser.value = false
+        }
+        val notices = notices()
+        api.list = listOf(readyNotice("a"))
+        assertEquals(listOf("a"), notices.refresh()?.map { it.key })
+        assertEquals(1, asked)
+        // 知道了就不再问
+        assertEquals(listOf("a"), notices.refresh()?.map { it.key })
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `a sync that stopped because the TV was unreachable is tried early but not over and over`() {
+        val time = TestTimeSource()
+        val retry = TvSyncEarlyRetry(time)
+        val unreachable = TvSyncStatus.Failed(TvSyncFailure.UNREACHABLE)
+        assertFalse(retry.take(TvSyncStatus.Idle))
+        assertFalse(retry.take(TvSyncStatus.Running))
+        assertFalse(retry.take(TvSyncStatus.Done(1)))
+        assertFalse(retry.take(TvSyncStatus.Failed(TvSyncFailure.MISMATCH)))
+        assertTrue(retry.take(unreachable))
+        time += 59.seconds
+        assertFalse(retry.take(unreachable))
+        time += 1.seconds
+        assertTrue(retry.take(unreachable))
+    }
+
+    @Test
+    fun `reading in the background leaves the notices of another user alone`() = runTest {
+        val notices = notices()
+        poll("1", notice("a"))
+        // 电视上换了用户, 没有界面在轮询时只有回包里看得出来
+        api.user = "u2"
+        api.list = listOf(readyNotice("b"))
+        assertNull(notices.refresh())
+        assertEquals(listOf("a"), notices.keys())
+        api.user = "u1"
+        otherUser.value = true
+        runCurrent()
+        assertNull(notices.refresh())
+        otherUser.value = null
+        runCurrent()
+        assertNull(notices.refresh())
+        otherUser.value = false
+        runCurrent()
+        assertEquals(listOf("b"), notices.refresh()?.map { it.key })
     }
 
     @Test
@@ -359,6 +449,16 @@ class TvRemoteNoticesTest {
             ),
             mixed.actions,
         )
+    }
+
+    @Test
+    fun `the downloaded episodes of a new episode notice are read`() {
+        fun ready(part: String) = TvRemoteNotice.parseList(
+            Json.parseToJsonElement("""{"items":[{"key":"a","kind":"subscription.newEpisode","text":"A"$part}]}""").jsonObject,
+        ) { it }.single().ready
+        assertEquals(TvReadyEpisodes(1, listOf(8, 9), listOf("8", "9")), ready(""","ready":{"sid":1,"eps":[8,9],"sorts":["8","9"]}"""))
+        assertNull(ready(""))
+        assertNull(ready(""","ready":{"sid":1,"eps":[]}"""))
     }
 
     @Test

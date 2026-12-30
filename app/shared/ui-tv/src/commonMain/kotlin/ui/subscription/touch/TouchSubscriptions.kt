@@ -63,6 +63,7 @@ import me.him188.ani.app.ui.lang.touch_subscribe_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_feed_refresh_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_reminder_title
 import me.him188.ani.app.ui.lang.touch_subscribe_reminder_title_finale
+import me.him188.ani.app.ui.notice.TvReadyNotices
 import me.him188.ani.app.ui.lang.touch_subscribe_subscribed
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribed
@@ -364,7 +365,7 @@ internal object TouchSubscriptions {
         val schedule = GlobalKoin.getOrNull<SystemNotificationSchedule>() ?: return@withLock
         val reminders = GlobalKoin.getOrNull<BasicReminders>() ?: return@withLock
         val plan = try {
-            reminders.plan()
+            TvReadyNotices.withoutTold(reminders.plan()) // 已经告诉过在电视上能播的不再说「已播出」
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -80,7 +80,7 @@ internal fun attachTabletSystemNotices(context: Context) {
         AndroidBackgroundRefresh.install(app, scope, isActive = { AndroidSystemNotifier.appActive.value })
         logger.info { "Tablet system notices attached" }
     }
-    scope.launch { TvSystemNotices.enabled.collect { BackgroundRefreshJobService.setScheduled(app, it) } }
+    scope.launch { BackgroundRefreshJobService.follow(app, TvSystemNotices.enabled) }
 }
 
 /** 接好了才回 (没有界面的进程里, 后台刷新的活要等登记完才能跑). */

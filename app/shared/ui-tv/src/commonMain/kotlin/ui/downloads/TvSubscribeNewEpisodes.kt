@@ -123,7 +123,10 @@ internal fun tvSubscribeNewEpisodesDecision(
     }
     val result = if (notice.finished) {
         val downloadedCount = progress.mains.count { subscribed.downloaded(it.episodeInfo.episodeId) }
-        TvSubscribeNewEpisodes(notice.subjectId, title, notice.episodes, notice.atMillis, finished = true, total = progress.mains.size, downloadedCount = downloadedCount)
+        val downloaded = notice.episodes.all { subscribed.downloaded(it.first) }
+        TvSubscribeNewEpisodes(
+            notice.subjectId, title, notice.episodes, notice.atMillis, downloaded, finished = true, total = progress.mains.size, downloadedCount = downloadedCount,
+        )
     } else {
         val downloading = !notice.downloaded && notice.episodes.any { subscribed.downloadStarted(it.first) }
         val aired = !notice.downloaded && !downloading && notice.episodes.all { subscribed.byAiring(it.first) }

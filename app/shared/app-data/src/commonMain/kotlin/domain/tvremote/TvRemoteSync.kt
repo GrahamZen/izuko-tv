@@ -158,6 +158,8 @@ class TvRemoteSync(
     /** 「同步」按了几下 (或有了新记录时同步失败了): 变了就从头来一轮 (马上同步, 不成再按间隔重试) */
     private val manual = MutableStateFlow(0)
 
+    private val earlyRetry = TvSyncEarlyRetry()
+
     /** 上次同步时各台电视给的 [TvSyncResponse.marker] (控制台地址 → 电视的钟): 读电视状态时比它看电视有没有新的记录 */
     private val markers = MutableStateFlow<Map<String, Long>>(emptyMap())
 
@@ -257,6 +259,8 @@ class TvRemoteSync(
                     manual.value++
                     return@collect
                 }
+                // 读到了它的状态: 连得上了
+                retryIfUnreachable()
                 if (hasNewer(root, state) && current is TvSyncStatus.Done) events.request()
             }
         }
@@ -292,6 +296,16 @@ class TvRemoteSync(
     /** 「电视」面板里点「同步」: 正在同步时不另起 */
     fun syncNow() {
         if (current == TvSyncStatus.Running) return
+        manual.value++
+    }
+
+    /**
+     * 上次同步停在连不上时马上再试一次, 不等重试的间隔 ([RETRY_DELAYS], 电视关得久时有 10 分钟): 读到了电视的状态,
+     * 或后台要知道电视上是不是同一个人 ([TvRemoteNotices.refresh]). 隔多久见 [TvSyncEarlyRetry]
+     */
+    fun retryIfUnreachable() {
+        if (!earlyRetry.take(current)) return
+        logger.info { "TV sync: trying again without waiting for the next retry" }
         manual.value++
     }
 
@@ -631,6 +645,23 @@ class TvRemoteSync(
 
         /** 第一次 (全部) 时几千条记录在电视上合库也就几秒, 放宽些 */
         val SYNC_TIMEOUT = 60.seconds
+    }
+}
+
+/** 上次停在连不上的同步要不要提前重试 (见 [TvRemoteSync.retryIfUnreachable]): 两次至少隔 [GAP], 状态读得到、同步却总是半路断开的不会一遍遍重来 */
+internal class TvSyncEarlyRetry(private val timeSource: TimeSource = TimeSource.Monotonic) {
+    private var last: TimeMark? = null
+
+    /** 上次同步是 [status] 时此刻要不要重试; 要的话从现在起重新计时 */
+    fun take(status: TvSyncStatus): Boolean {
+        if ((status as? TvSyncStatus.Failed)?.reason != TvSyncFailure.UNREACHABLE) return false
+        if (last?.let { it.elapsedNow() < GAP } == true) return false
+        last = timeSource.markNow()
+        return true
+    }
+
+    companion object {
+        val GAP = 1.minutes
     }
 }
 

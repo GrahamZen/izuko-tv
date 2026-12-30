@@ -10,7 +10,8 @@
 package me.him188.ani.app.platform
 
 /**
- * 到点由系统发的通知: 应用不在跑也照发 (iOS 的本地通知、安卓的闹钟). 订阅的播出提醒用 (见 ui-tv 的 TouchSubscriptionReminders).
+ * 到点由系统发的通知: 应用不在跑也照发 (iOS 的本地通知、安卓的闹钟). 订阅的播出提醒用 (见 ui-tv 的 TouchSubscriptionReminders);
+ * 与它占同一格的也可以当场发 ([post]).
  * 权限与点开同 [SystemNotifier]: 点开一条照样从 [SystemNotifier.opened] 交回它的 [SystemNotification.payload].
  *
  * 发出来的通知占 [slot] 那一格: 同一格里后发的顶掉先发的 (安卓同一个 tag 直接替换; iOS 收在同一组里, 旧的由调用方打开应用时清掉,
@@ -19,6 +20,9 @@ package me.him188.ani.app.platform
 interface SystemNotificationSchedule {
     /** 到 [atMillis] 发 [notification], 占 [slot] 那一格; 同一个 [SystemNotification.id] 已经排着的照新的改. */
     fun schedule(notification: SystemNotification, atMillis: Long, slot: String)
+
+    /** 当场发 [notification], 占 [slot] 那一格. */
+    fun post(notification: SystemNotification, slot: String)
 
     /** 撤掉排着还没发的这几条. */
     fun cancel(ids: Collection<String>)

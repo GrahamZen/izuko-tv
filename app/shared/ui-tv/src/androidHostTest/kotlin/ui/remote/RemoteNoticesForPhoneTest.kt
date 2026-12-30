@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import me.him188.ani.app.data.models.notice.Notice
 import me.him188.ani.app.domain.notice.NoticeEntry
 import me.him188.ani.app.domain.tvremote.TvRemoteNotice
+import me.him188.ani.app.ui.downloads.TvSubscribeNewEpisodes
 import me.him188.ani.app.ui.notice.TvBangumiOutageNotice
 import me.him188.ani.app.ui.notice.TvBangumiRecoveredNotice
 import me.him188.ani.app.ui.notice.TvFeedbackNotice
@@ -114,6 +115,21 @@ class RemoteNoticesForPhoneTest {
             ),
             acts,
         )
+    }
+
+    @Test
+    fun `a new episode notice tells the phone when every episode is downloaded`() {
+        fun ready(downloaded: Boolean) = json(
+            TvShownNotice(
+                NoticeEntry(
+                    TvSubscribeNewEpisodeNotice.noticesOf(listOf(TvSubscribeNewEpisodes(1, "work", listOf(8 to "8", 9 to "9"), 5L, downloaded = downloaded))).single(),
+                    pending = true, seen = false, read = false,
+                ),
+                "title", TvSubscribeNewEpisodeNotice, null, emptyList(),
+            ),
+        )["ready"]
+        assertEquals("""{"sid":1,"eps":[8,9],"sorts":["8","9"]}""", ready(downloaded = true).toString())
+        assertNull(ready(downloaded = false))
     }
 
     @Test

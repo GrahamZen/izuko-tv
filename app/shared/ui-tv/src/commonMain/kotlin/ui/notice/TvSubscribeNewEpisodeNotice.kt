@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import me.him188.ani.app.data.models.notice.Notice
+import me.him188.ani.app.domain.tvremote.TvReadyEpisodes
 import me.him188.ani.app.ui.downloads.TvSubscribeNewEpisodes
 import me.him188.ani.app.ui.downloads.TvSubscribeNoticeSources
 import me.him188.ani.app.ui.downloads.tvSubscribeSortsText
@@ -65,7 +66,8 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
                 ARG_EPISODES to work.episodes.joinToString(SEPARATOR) { it.first.toString() },
                 ARG_SORTS to work.episodes.joinToString(SEPARATOR) { it.second },
             ) + when {
-                work.finished -> mapOf(ARG_FINISHED to work.total.toString(), ARG_DOWNLOADED_COUNT to work.downloadedCount.toString())
+                work.finished -> mapOf(ARG_FINISHED to work.total.toString(), ARG_DOWNLOADED_COUNT to work.downloadedCount.toString()) +
+                    if (work.downloaded) mapOf(ARG_DOWNLOADED to "1") else emptyMap()
                 work.downloaded -> mapOf(ARG_DOWNLOADED to "1")
                 work.downloading -> mapOf(ARG_DOWNLOADING to work.downloadingSorts.joinToString(SEPARATOR))
                 work.aired -> mapOf(ARG_AIRED to "1")
@@ -95,6 +97,19 @@ internal object TvSubscribeNewEpisodeNotice : TvNoticeKind {
 
     /** 按确定播的那一集: 这一批里最早没看的 */
     internal fun firstEpisodeOf(notice: Notice): Int? = notice.args[ARG_EPISODES]?.split(SEPARATOR)?.firstOrNull()?.toIntOrNull()
+
+    /** 作品与这一批没看的集 (分集 id, 照集的先后) */
+    internal fun episodesOf(notice: Notice): Pair<Int, List<Int>>? {
+        val subjectId = notice.args[ARG_SUBJECT]?.toIntOrNull() ?: return null
+        val episodes = notice.args[ARG_EPISODES]?.split(SEPARATOR)?.mapNotNull { it.toIntOrNull() }.orEmpty().ifEmpty { return null }
+        return subjectId to episodes
+    }
+
+    /** 这一条说的几集本机都下好了的 (已完结通知也算): 配对的手机与平板发「可以在电视上播放」照它 (见 [TvReadyNotices]); 没都下好为 null */
+    internal fun readyOf(notice: Notice): TvReadyEpisodes? {
+        val (subjectId, episodes) = episodesOf(notice) ?: return null
+        return if (downloadedOf(notice)) TvReadyEpisodes(subjectId, episodes, sortsOf(notice)) else null
+    }
 
     override suspend fun title(notice: Notice): String? {
         val sorts = sortsOf(notice).ifEmpty { return null }

@@ -25,6 +25,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import me.him188.ani.app.data.models.preference.NsfwMode
 import me.him188.ani.app.data.repository.subject.SubjectNsfw
+import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.foundation.widgets.Toaster
@@ -72,6 +73,8 @@ internal object RemoteNotices {
     }
 
     private fun list(all: Boolean): JsonObject = buildJsonObject {
+        // 是哪个用户的 (同 `api/notice` 的 user): 手机在后台只读这一个接口, 照它认换没换人
+        put("user", UserProfiles.currentId)
         putJsonArray("items") {
             // 在别的签里看的那几类 (反馈回复) 网页的铃铛里不列: 控制台有它们自己的页面与红点; 手机的「电视」面板没有, 要连它们一起 (all)
             for (n in TvNotices.shown.value.orEmpty().filter { all || it.kind.listed }) {
