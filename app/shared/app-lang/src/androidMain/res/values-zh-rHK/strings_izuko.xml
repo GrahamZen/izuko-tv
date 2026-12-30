@@ -78,6 +78,7 @@
     <string name="tv_settings_interface_mode_tablet_description">用手指點按、滑動和長按操作；播放時隱藏系統列，設定頁使用觸控樣式。</string>
     <string name="tv_settings_interface_mode_tv_description">與電視上完全一樣，只用遙控器操作；適合使用遙控器的盒子、投影儀。</string>
     <string name="tv_settings_interface_mode_confirm">應用程式會重新啟動，並切換到新的介面模式。</string>
+    <string name="tv_settings_interface_mode_confirm_downloads">應用程式會重新啟動，並切換到新的介面模式。手機在平板模式下只支援「播出提醒」：將關閉 %1$d 部作品的自動下載，並刪除未完成的訂閱下載。已下載的劇集會保留。</string>
     <string name="settings_theme_tv_visual_effects">視覺效果</string>
     <string name="settings_theme_tv_visual_effects_description">「流暢」：焦點滾動瞬間到位，長標題不滾動，只保留進入詳情頁的放大和打開簡介時的淡入淡出；「均衡」：全部轉場動畫；「完整」：全部效果，4K 介面載入原圖</string>
     <string name="settings_theme_tv_visual_effects_smooth">流暢</string>

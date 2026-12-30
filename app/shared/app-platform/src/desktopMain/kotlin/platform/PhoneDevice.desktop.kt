@@ -10,3 +10,5 @@
 package me.him188.ani.app.platform
 
 actual fun isPhoneDevice(): Boolean = false
+
+actual fun isFoldableDevice(): Boolean = false

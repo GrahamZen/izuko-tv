@@ -10,6 +10,7 @@
 package me.him188.ani.app.platform
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.hardware.display.DisplayManager
@@ -31,13 +32,20 @@ actual fun isPhoneDevice(): Boolean {
         config.smallestScreenWidthDp in 1 until 600 && (PhoneDeviceScreen.shortestDp() ?: 0f) < 600
 }
 
+actual fun isFoldableDevice(): Boolean = PhoneDeviceScreen.foldable
+
 /** 这块屏幕 (折叠屏是此刻用着的那块) 整个有多大, 不看应用的窗口. */
 object PhoneDeviceScreen {
     private var displays: DisplayManager? = null
 
+    /** 有铰链 (系统从 Android 11 起报) */
+    internal var foldable = false
+        private set
+
     /** 进程起来时调一次. */
     fun install(base: Context) {
         displays = base.getSystemService(DisplayManager::class.java)
+        foldable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && base.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
     }
 
     /** 最短边 (dp); 没接上或问不到时为 null. */

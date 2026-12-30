@@ -663,6 +663,7 @@
     <string name="tv_settings_interface_mode_tablet_description">用手指点按、滑动和长按操作；播放时隐藏系统栏，设置页使用触屏样式。</string>
     <string name="tv_settings_interface_mode_tv_description">与电视上完全一样，只用遥控器操作；适合使用遥控器的盒子、投影仪。</string>
     <string name="tv_settings_interface_mode_confirm">应用会重启，并切换到新的界面模式。</string>
+    <string name="tv_settings_interface_mode_confirm_downloads">应用会重启，并切换到新的界面模式。手机在平板模式下只支持「播出提醒」：将关闭 %1$d 部作品的自动下载，并删除未完成的订阅下载。已下载的剧集会保留。</string>
     <string name="settings_theme_tv_visual_effects">视觉效果</string>
     <string name="settings_theme_tv_visual_effects_description">「流畅」：焦点滚动瞬间到位，长标题不滚动，只保留进入详情页的放大和打开简介时的淡入淡出；「均衡」：全部转场动画；「完整」：全部效果，4K 界面加载原图</string>
     <string name="settings_theme_tv_visual_effects_smooth">流畅</string>
