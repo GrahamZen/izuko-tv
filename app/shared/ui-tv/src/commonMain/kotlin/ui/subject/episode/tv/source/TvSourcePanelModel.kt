@@ -32,6 +32,7 @@ import me.him188.ani.app.domain.mediasource.jsonapi.JsonApiMediaSource
 import me.him188.ani.app.domain.mediasource.rss.RssMediaSource
 import me.him188.ani.app.domain.mediasource.rule.RuleMediaSource
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSource
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.app.ui.foundation.tv.tvFormat
 import me.him188.ani.app.ui.media.MediaDetailsRenderer
 import me.him188.ani.app.ui.media.MediaDetailsStrings
@@ -157,6 +158,9 @@ enum class TvSourceRowIcon {
 
     /** 「本地」那一组. */
     Local,
+
+    /** 配对的手机、平板 (见 TvDownloadsMediaSource). */
+    Device,
 
     /** 「网盘」那一组. */
     Drive,
@@ -1002,9 +1006,14 @@ private fun drillBackPill(strings: TvSourceStrings) = TvSourceRow(
     action = TvSourceAction.CloseDrill,
 )
 
-/** 查询失败的源 (本地缓存除外): 收进左栏「查询失败」那一项. 没登录网盘的不算 (胶囊照常列, 见 [driveLoginOf]). */
+/**
+ * 查询失败的源 (本地缓存除外): 收进左栏「查询失败」那一项. 没登录网盘的不算 (胶囊照常列, 见 [driveLoginOf]);
+ * 配对的手机、平板不在 (没开 Izuko、不在家) 是平常事, 也不算.
+ */
 private fun failedSourcesOf(input: TvSourcePanelInput): List<MediaSourceResultPresentation> =
-    input.sources.list.filter { it.isFailedOrAbandoned && it.kind != MediaSourceKind.LocalCache && it.state.cloudDriveLoginRequired == null }
+    input.sources.list.filter {
+        it.isFailedOrAbandoned && it.kind != MediaSourceKind.LocalCache && it.state.cloudDriveLoginRequired == null && !TvDownloadedMedia.isSource(it.mediaSourceId)
+    }
 
 /** [instanceId] 这个数据源因为没登录网盘查不了: 那个异常 (带着是哪个网盘); 不是为 null. */
 private fun TvSourcePanelInput.driveLoginOf(instanceId: String): CloudDriveAuthException? =
@@ -1165,7 +1174,7 @@ private fun webRailRow(source: WebSource, playing: Boolean, input: TvSourcePanel
         id = TvSourceRailKeys.web(source.instanceId),
         style = TvSourceRowStyle.Rail,
         title = source.name,
-        icon = TvSourceRowIcon.Source,
+        icon = if (TvDownloadedMedia.isSource(source.mediaSourceId)) TvSourceRowIcon.Device else TvSourceRowIcon.Source,
         iconUrl = source.iconUrl.takeIf { it.isNotBlank() },
         selected = playing,
         playing = playing,
@@ -1481,7 +1490,7 @@ internal fun webOthersOf(source: WebSource, input: TvSourcePanelInput, strings: 
 /**
  * 要列的在线源: 选择器给的 (至少有一条对得上的线路, 或还在查 / 要验证 / 限流) + 选择器藏起来的查完了的 (0 条, 或结果全都对不上 ——
  * 以「其余 N」列出, 右边直接列那些结果; 源那一栏按设置里的顺序把查过的源都列上) + 开播后被暂停、还没结果的 (源那一栏画暂停图标,
- * 右边可以只放开它, 见 [webRailRow] / [webPane]).
+ * 右边可以只放开它, 见 [webRailRow] / [webPane]). 配对的手机、平板不是用户加的数据源, 有下好的这一集时才列.
  */
 private fun allWebSources(input: TvSourcePanelInput): List<WebSource> {
     val shown = input.selector.webSources
@@ -1501,7 +1510,7 @@ private fun allWebSources(input: TvSourcePanelInput): List<WebSource> {
             )
         }
         .toList()
-    return shown + hidden
+    return (shown + hidden).filterNot { it.channels.isEmpty() && TvDownloadedMedia.isSource(it.mediaSourceId) }
 }
 
 private fun webOtherRow(source: WebSource, other: TvWebOther, input: TvSourcePanelInput, strings: TvSourceStrings): TvSourceRow {

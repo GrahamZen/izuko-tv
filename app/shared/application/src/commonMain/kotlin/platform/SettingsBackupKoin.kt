@@ -24,6 +24,7 @@ import me.him188.ani.app.domain.session.BangumiSessionRefresher
 import me.him188.ani.app.domain.session.SessionManager
 import me.him188.ani.app.domain.session.auth.BangumiOAuthClient
 import me.him188.ani.app.domain.session.auth.BangumiOAuthRelayClient
+import me.him188.ani.app.domain.tvremote.TvSyncStore
 import org.koin.core.module.Module
 import kotlin.time.Duration.Companion.seconds
 
@@ -36,9 +37,9 @@ internal fun Module.settingsBackup(getContext: () -> Context) {
             danmakuRules = get(),
             tokens = get(),
             items = get(),
-            watching = TvSyncStoreWatching(get()),
+            watching = TvSyncStoreWatching(get(), get()),
             subscriptions = get(),
-            currentUser = { currentBackupUser(koin.get(), koin.get()) },
+            currentUser = { currentBackupUser(koin.get(), koin.get(), koin.get()) },
             deviceName = { getContext().deviceDisplayName() },
             localFolders = localFolderRoots(),
             signIn = SettingsBackupLogin(
@@ -50,10 +51,10 @@ internal fun Module.settingsBackup(getContext: () -> Context) {
     }
 }
 
-private suspend fun currentBackupUser(tokens: TokenRepository, users: UserRepository): SettingsBackupUser? {
+private suspend fun currentBackupUser(tokens: TokenRepository, users: UserRepository, store: TvSyncStore): SettingsBackupUser? {
     val profile = UserProfiles.current
     if (profile.isLocal) return SettingsBackupUser(local = true, name = profile.name)
-    if (tokens.session.first() !is AccessTokenSession) return null
+    if (tokens.session.first() !is AccessTokenSession) return store.ownerId()?.let { SettingsBackupUser(local = false, bangumiId = it) }
     val self = withTimeoutOrNull(USER_TIMEOUT) { users.selfInfoFlow.filterNotNull().first() } ?: return null
     return SettingsBackupUser(local = false, bangumiId = self.id, name = self.nickname)
 }

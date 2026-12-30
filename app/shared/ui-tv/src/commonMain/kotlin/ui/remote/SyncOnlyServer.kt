@@ -238,7 +238,7 @@ class SyncOnlyServer(
         val inside = request.under(state.token) ?: return null
         val post = inside.method == "POST"
         return when {
-            inside.path == TvRemoteConsole.PATH_NOTICE -> LanSocketResponse.json(notice(inside.params[TvSyncResponder.PEER_FIELD]))
+            inside.path == TvRemoteConsole.PATH_NOTICE -> LanSocketResponse.json(notice { inside.params[it] })
             inside.path == TV_SYNC_PATH && post -> LanSocketResponse.json(sync.answer(inside.params[TV_SYNC_FIELD]))
             inside.path == TV_SYNC_ITEMS_PATH && post -> LanSocketResponse.json(sync.answerItems(inside.params[TV_SYNC_FIELD]))
             inside.path == TvSyncLogin.PATH && post -> LanSocketResponse.json(sync.login.answer(inside.params[TV_SYNC_FIELD]))
@@ -250,14 +250,14 @@ class SyncOnlyServer(
     private fun pairingAnswer(answer: JsonObject?): LanSocketResponse =
         if (answer == null) LanSocketResponse.text("bad request", 400) else LanSocketResponse.json(answer)
 
-    /** 同 Web 控制台的 `api/notice`, 只有同步要的: 换没换用户, 两样内容各变到哪 (见 TvAppState), 认不认得来的那台 [peer] (见 TvPeers) */
-    private fun notice(peer: String?): JsonObject = buildJsonObject {
+    /** 同 Web 控制台的 `api/notice`, 只有同步要的: 换没换用户, 两样内容各变到哪 (见 TvAppState), 认不认得来的那台 ([param] 取它带的参数, 见 TvPeers) */
+    private fun notice(param: (String) -> String?): JsonObject = buildJsonObject {
         put("seq", 0)
         put(TvRemoteDiscoveryProtocol.KEY_KIND, TvRemoteDiscoveryProtocol.KIND_SYNC)
         put("user", UserProfiles.currentId)
         put("historyAt", sync.historyMarker())
         put("itemsAt", sync.itemsMarker())
-        sync.peers.stateOf(peer)?.let { put(TvSyncResponder.PEER_FIELD, it) }
+        sync.peers.stateOf(param)?.let { put(TvSyncResponder.PEER_FIELD, it) }
     }
 
     private fun load(): SyncOnlyServerState? = config.stateFile.takeIf { it.exists() }?.let { file ->

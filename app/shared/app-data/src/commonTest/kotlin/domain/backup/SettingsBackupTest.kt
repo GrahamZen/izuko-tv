@@ -406,6 +406,50 @@ class SettingsBackupTest {
         assertEquals(mine, new.tokens.getTokenSaveSnapshot())
     }
 
+    // 导入时换账号: 上一个账号的播放记录与订阅收起来, 导入的归新登录的账号
+    @Test
+    fun `records are imported into the account that the backup signs in to`() = runBackupTest {
+        old.watching.history = listOf(EpisodeHistory(202, 1000, updatedAtMillis = 5))
+        old.watching.subscriptions = SyncedSubscriptions(subjects = listOf(SyncedSubscription(20, 1)))
+        old.tokens.restoreFromTokenSave(token)
+        new.watching.history = listOf(EpisodeHistory(101, 1000, updatedAtMillis = 5))
+        new.watching.owner = 9
+        transfer(SettingsBackupItem.HISTORY, SettingsBackupItem.SUBSCRIPTIONS, SettingsBackupItem.BANGUMI_LOGIN)
+        assertEquals(1, new.watching.owner)
+        assertEquals(listOf(202), new.watching.history.map { it.episodeId })
+        assertEquals(listOf(20), new.watching.subscriptions.subjects.map { it.subjectId })
+        assertEquals(listOf(101), new.watching.setAside.map { it.episodeId })
+    }
+
+    @Test
+    fun `records of another account are left out when its login is rejected`() = runBackupTest {
+        old.watching.history = listOf(EpisodeHistory(202, 1000, updatedAtMillis = 5))
+        old.watching.subscriptions = SyncedSubscriptions(subjects = listOf(SyncedSubscription(20, 1)))
+        old.tokens.restoreFromTokenSave(token)
+        val watched = setOf(SettingsBackupItem.HISTORY, SettingsBackupItem.SUBSCRIPTIONS, SettingsBackupItem.BANGUMI_LOGIN)
+        val text = old.exported()
+        new.loginRejected = true
+        new.user = SettingsBackupUser(local = false, bangumiId = 9)
+        assertEquals(watched, new.backup.import(new.backup.open(text), SettingsBackupPick(watched)).failed)
+        assertEquals(emptyList(), new.watching.history)
+        // 本来就是这个账号的照写
+        new.user = SettingsBackupUser(local = false, bangumiId = 1)
+        assertEquals(setOf(SettingsBackupItem.BANGUMI_LOGIN), new.backup.import(new.backup.open(text), SettingsBackupPick(watched)).failed)
+        assertEquals(listOf(202), new.watching.history.map { it.episodeId })
+    }
+
+    // 上一个账号的没收起来: 不混在一起
+    @Test
+    fun `records are left out when the account could not be switched`() = runBackupTest {
+        old.watching.history = listOf(EpisodeHistory(202, 1000, updatedAtMillis = 5))
+        old.tokens.restoreFromTokenSave(token)
+        new.watching.switchable = false
+        val opened = new.backup.open(old.exported())
+        val result = new.backup.import(opened, SettingsBackupPick(setOf(SettingsBackupItem.HISTORY, SettingsBackupItem.BANGUMI_LOGIN)))
+        assertEquals(setOf(SettingsBackupItem.HISTORY), result.failed)
+        assertEquals(emptyList(), new.watching.history)
+    }
+
     // endregion
 
     // region 文件
@@ -582,6 +626,21 @@ class SettingsBackupTest {
         var history = emptyList<EpisodeHistory>()
         var subscriptions = SyncedSubscriptions()
         var subscribable = true
+
+        /** 播放记录是谁的, 与换账号时收起来的 */
+        var owner: Int? = null
+        var setAside = emptyList<EpisodeHistory>()
+        var switchable = true
+
+        override suspend fun switchAccount(bangumiId: Int): Boolean {
+            if (switchable && owner != null && owner != bangumiId) {
+                setAside = history
+                history = emptyList()
+                subscriptions = SyncedSubscriptions()
+            }
+            if (switchable) owner = bangumiId
+            return switchable
+        }
 
         override suspend fun readHistory() = history
         override suspend fun mergeHistory(incoming: List<EpisodeHistory>) {

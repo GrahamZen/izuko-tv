@@ -1335,7 +1335,7 @@ fun SubjectDetailsTvPage(
                 // 翻离首屏后由模糊底盖满, 同样停; 只有翻页途中 (两层交叉) 与模糊底还没解好时光斑露着、动画照走
                 var backdropLoaded by remember(heroBackdropUrl) { mutableStateOf(false) }
                 // 模糊底 (见 TvDetailsBlurredBackdrop) 露出来的程度: 解好时还停在首屏就当场到 1 (首屏本来看不见它),
-                // 已经翻到后面就淡进来, 清晰图同时从原来停的那一档淡没, 不跳
+                // 已经翻到后面就淡进来盖住停在那一档的清晰图, 不跳
                 // 设置里能选不模糊 (见 ThemeSettings.tvDetailsBackdropBlur): 清晰图照旧淡到一档留着, 跟着设置从头算
                 val detailsBlur = LocalThemeSettings.current.tvDetailsBackdropBlur != TvBackdropBlurLevel.None
                 val blurShown = remember(heroBackdropUrl, detailsBlur) { Animatable(0f) }
@@ -1358,15 +1358,6 @@ fun SubjectDetailsTvPage(
                 // 全屏背景: TMDB 横版图, 没有则竖版封面居中裁切 (见 heroBackdropUrl).
                 // 连封面也没有时才什么都不铺, 由 TvHeroBlock 走"无图版式"
                 heroBackdropUrl?.let { url ->
-                    // 翻离首屏后的底: 同一张图的模糊版, 首屏不露 (透明度跟着清晰图淡出的进度走)
-                    if (detailsBlur) {
-                        TvDetailsBlurredBackdrop(
-                            url,
-                            alpha = { blurShown.value * pager.backdropFadeNow() },
-                            load = !underZoom,
-                            onLoaded = { blurLoaded = true },
-                        )
-                    }
                     TvHeroBackdrop(
                         imageUrl = url,
                         subjectId = state.subjectId,
@@ -1381,7 +1372,7 @@ fun SubjectDetailsTvPage(
                         scrollState = scrollState,
                         // 换页的滚动是跳的: 背景淡出进度改由 TvDetailsPager 按时长走, 不随滚动量一下子到底
                         scrollFade = { pager.backdropProgress() },
-                        fadedAlphaScale = { 1f - blurShown.value },
+                        blurCover = { blurShown.value },
                         // 页面主题色从**这张背景图**取: 它就是屏幕上最大的一块颜色, 主色与它同源
                         // 才不脱节 (改用竖版封面试过, 有些条目两张图色调差很远, 观感割裂).
                         // 没有 backdrop 的条目由下面那条 hero 分支用竖版封面兜底, 见 heroBackdropUrl
@@ -1391,6 +1382,15 @@ fun SubjectDetailsTvPage(
                             onCoverImageSuccess(it)
                         },
                     )
+                    // 翻离首屏后的底: 同一张图的模糊版, 盖在清晰图上面随换页淡入, 首屏不露 (见 tvDetailsClearBackdropAlpha)
+                    if (detailsBlur) {
+                        TvDetailsBlurredBackdrop(
+                            url,
+                            alpha = { blurShown.value * pager.backdropFadeNow() },
+                            load = !underZoom,
+                            onLoaded = { blurLoaded = true },
+                        )
+                    }
                 }
             }
         },
@@ -3542,10 +3542,10 @@ private fun TvHeroBackdrop(
     /** 向下滚动的淡出进度 (0..1) 由调用方给, 绘制里读; 返回 null 时照常按滚动量算. 见真页的 TvDetailsPager (换页的滚动是跳的). */
     scrollFade: () -> Float? = { null },
     /**
-     * 翻离首屏后淡到的不透明度再乘上它, 绘制里读: 底下铺好了模糊背景时真页给 0 (翻离首屏就整张淡没, 露出模糊底), 见 [TvDetailsBlurredBackdrop].
-     * 为 0 时下缘渐隐也不再随翻页收掉 (整张都淡没了, 不会在后面几页压一道黑): 本层的内容在翻页途中不变, 离屏缓冲不用每帧重画, 只改整层透明度.
+     * 盖在本层上面的模糊底露出来的程度 (0..1), 绘制里读: 1 = 翻离首屏时由它盖住本层, 本层自己不淡 (见 [tvDetailsClearBackdropAlpha]).
+     * 为 1 时下缘渐隐也不随翻页收掉 (后面几页看不见本层, 不会压一道黑): 本层的内容在翻页途中不变, 离屏缓冲不用每帧重画.
      */
-    fadedAlphaScale: () -> Float = { 1f },
+    blurCover: () -> Float = { 0f },
     /** 这张图是哪部的: NSFW 设为模糊时打码 (见 NsfwPolicy), 不加清; null = 不认. */
     subjectId: Int? = null,
 ) {
@@ -3584,7 +3584,7 @@ private fun TvHeroBackdrop(
                     }
                     // 向下滚动逐渐淡出, 但保留半透明而非完全消失
                     val progress = scrollFade() ?: (scrollState.value / HERO_BACKDROP_FADE_DISTANCE.toPx()).coerceIn(0f, 1f)
-                    alpha = (1f - progress * (1f - minAlpha * fadedAlphaScale())) * fadeInAlpha()
+                    alpha = tvDetailsClearBackdropAlpha(progress, minAlpha, blurCover()) * fadeInAlpha()
                     // 底部渐隐用 DstOut 擦除本层 alpha, 需要离屏合成; 垫纯色时改画同色渐变, 不必离屏 (见 solidUnderlay)
                     // 软边要擦本层已画好的 alpha, 必须离屏; 其余情形照旧 (见 solidUnderlay).
                     //
@@ -3634,8 +3634,8 @@ private fun TvHeroBackdrop(
                     val t = zoomT()
                     // 下缘渐隐只属于首屏 (托住首屏下半的信息带与选集): 翻离首屏时与背景淡出同一个进度收掉, 第二页起背景图整屏均匀地
                     // 淡在 HERO_BACKDROP_MIN_ALPHA, 底下不再单独压一道黑. 缩回层按按返回那一刻的进度起步 (见 scrollFade)
-                    // 底下铺着模糊底时不读翻页进度 (读了就每帧重录这一层, 离屏缓冲跟着每帧重画), 见 fadedAlphaScale
-                    val scrolled = if (fadedAlphaScale() <= 0f) {
+                    // 上面盖着模糊底时不读翻页进度 (读了就每帧重录这一层, 离屏缓冲跟着每帧重画), 见 blurCover
+                    val scrolled = if (blurCover() >= 1f) {
                         0f
                     } else {
                         scrollFade() ?: (scrollState.value / HERO_BACKDROP_FADE_DISTANCE.toPx()).coerceIn(0f, 1f)
@@ -4647,15 +4647,8 @@ private class TvDetailsPager(
         stepMark = TimeSource.Monotonic.markNow()
         scrollState.scrollTo(target)
         launch {
-            val to = backdropFor(target)
-            if (to < backdropFrom) {
-                // 翻回首屏: 变亮与换页同时走完. 比换页晚的话, 页面停了还压着一层暗的
-                backdrop.animateTo(to, tween(TV_DETAILS_SWAP_MILLIS, easing = LinearOutSlowInEasing))
-            } else {
-                // 离开首屏: 等卡片走过大半再变暗. 已经开始变暗的 (连着往下翻) 接着走, 不重新等
-                if (backdropFrom <= 0f) delay(TV_DETAILS_BACKDROP_DIM_DELAY_MILLIS)
-                backdrop.animateTo(to, tween(TV_DETAILS_BACKDROP_DIM_MILLIS, easing = LinearOutSlowInEasing))
-            }
+            // 与换页同时走完: 比换页晚的话, 页面停了背景还在变
+            backdrop.animateTo(backdropFor(target), tween(TV_DETAILS_SWAP_MILLIS, easing = TvDetailsBackdropEasing))
             backdropActive = false
         }
         progress.animateTo(1f, tween(TV_DETAILS_SWAP_MILLIS, easing = LinearEasing))

@@ -59,10 +59,16 @@ import me.him188.ani.app.domain.media.selector.ReplayResult
 import me.him188.ani.app.domain.mediasource.GetMediaSelectorSourceTiersUseCase
 import me.him188.ani.app.domain.mediasource.GetPreferredWebMediaSourceUseCase
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsFlowUseCase
+import me.him188.ani.app.domain.tvremote.TvDownloadedFile
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.datasources.api.CachedMedia
+import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
+import me.him188.ani.datasources.api.MediaProperties
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaSourceKind
+import me.him188.ani.datasources.api.source.MediaSourceLocation
+import me.him188.ani.datasources.api.topic.FileSize
 import me.him188.ani.utils.coroutines.childScope
 import org.openani.mediamp.source.UriMediaData
 import kotlin.contracts.InvocationKind
@@ -606,6 +612,36 @@ class SourceSelectionExtensionTest : AbstractPlayerExtensionTest() {
 
         state.assertSelected(cachedMedia, suite)
 
+        testScope.cancel()
+    }
+
+    @Test
+    fun `an episode downloaded on the paired TV is played before the version being watched`() = runTest {
+        val tvId = TvDownloadedMedia.sourceIdOf("tv1")
+        // 夹具里选源器固定在作品 1 的第 1 集 (见 MediaSelectorTestBuilder.createMediaFetchSession)
+        val request = MediaFetchRequest("1", "1", subjectNames = listOf("test"), episodeSort = EpisodeSort(1), episodeName = "")
+        val downloaded = TvDownloadedMedia.create(
+            "tv1",
+            TvDownloadedFile(
+                "f1", request.episodeId, EpisodeSort(1), title = "raw", path = "v/f1/raw.mp4", extension = "mp4",
+                properties = MediaProperties(null, null, emptyList(), "", "", FileSize.Unspecified, null),
+            ),
+            request,
+        )
+        // 切集时两边的答复都已经在手上
+        val context = createCase { _, suite ->
+            suite.mediaSelectorTestBuilder.savedUserPreference.value = MediaPreference.Any
+            suite.mediaSelectorTestBuilder.delayedMediaSource("web1", kind = MediaSourceKind.WEB).complete(listOf(suite.mediaSelectorTestBuilder.createMedia("web1", kind = MediaSourceKind.WEB)))
+            suite.mediaSelectorTestBuilder.delayedMediaSource(tvId, kind = MediaSourceKind.WEB, sourceLocation = MediaSourceLocation.Lan).complete(listOf(downloaded))
+            lineage = WebSourceLineage("web1", "subject", "channel")
+        }
+        val (testScope, suite, state) = context
+
+        startMediaFetcher(state, testScope)
+        advanceUntilIdle()
+
+        state.assertSelected(downloaded, suite)
+        assertEquals(0, autoSelectCalls)
         testScope.cancel()
     }
 

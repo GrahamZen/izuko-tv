@@ -58,7 +58,7 @@ import me.him188.ani.app.ui.subscription.touch.TouchSubscriptions
  * 发过的记在 [start] 给的文件里, 进程被收掉、在后台重新起来也不重发.
  *
  * 只有有系统通知的平台在启动时 [start]: iOS, 与平板模式的安卓 (见 [attachTabletSystemNotices]; 电视模式不发).
- * 后台刷新 ([BackgroundRefresh]) 里登记了取通知与发通知两件活. 应用自己的新版本另外查、另外发 (见 [TvUpdateSystemNotice]).
+ * 后台刷新 ([BackgroundRefresh]) 里登记了取通知与发通知两件活. 应用自己的新版本 (见 [TvUpdateSystemNotice])、连着的电视下好了的新剧集 (见 [TvReadyNotices]) 另外查、另外发.
  * 装好后头一次到前台时向系统要权限 ([askOnFirstLaunch]).
  */
 object TvSystemNotices {
@@ -130,18 +130,19 @@ object TvSystemNotices {
         )
 
         scope.launch {
-            combine(TvNotices.shown.filterNotNull(), enabled, notifier.appActive) { shown, on, active -> Triple(shown, on, active) }
+            combine(TvNotices.shown.filterNotNull(), enabled, notifier.appActive, TvReadyNotices.told) { shown, on, active, _ -> Triple(shown, on, active) }
                 .collect { (shown, on, active) -> sync(shown, active, on) }
         }
         scope.launch {
             notifier.opened.collect { payload ->
-                // 基础订阅的播出提醒 (到点排的那几条) 由它自己的宿主接 (见 TouchSubscriptionReminderHost)
-                if (TouchReminderKeys.subjectOf(payload) != null) return@collect
+                // 基础订阅的播出提醒 (到点排的那几条) 由它自己的宿主接 (见 TouchSubscriptionReminderHost), 电视下好了的由 TouchTvNotices 接
+                if (TouchReminderKeys.subjectOf(payload) != null || TvReadyKeys.isPayload(payload)) return@collect
                 logger.info { "System notification opened: $payload" }
                 openNotice(payload)
             }
         }
         TvUpdateSystemNotice.start(notifier, recordFile.resolveSibling("update-notice.txt"), scope)
+        TvReadyNotices.start(notifier, recordFile.resolveSibling("tv-ready.txt"), enabled, scope)
         scope.launch { askOnFirstLaunch(notifier, beforeFirstAsk) }
     }
 
@@ -191,8 +192,9 @@ object TvSystemNotices {
         val notifier = notifier ?: return 0
         val before = records.value
         val wasPrimed = primed
+        val told = TvReadyNotices.told.first()
         val plan = planSystemNotices(
-            shown.map { SystemNoticeCandidate(systemNoticeId(it), it.key, it.kind.id, it.entry.seen) },
+            shown.filterNot { it.kind === TvSubscribeNewEpisodeNotice && TvReadyNotices.covers(it.notice, told) }.map { SystemNoticeCandidate(systemNoticeId(it), it.key, it.kind.id, it.entry.seen) },
             before,
             // 手机与 iPad 上新剧集已经按播出时刻排成到点的系统通知 (见 TouchSubscriptions), 这里不再转
             kinds = if (TouchSubscriptions.active.value) TvSystemNoticePolicy.kinds - TvSubscribeNewEpisodeNotice.id else TvSystemNoticePolicy.kinds,

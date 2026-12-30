@@ -10,17 +10,21 @@
 package me.him188.ani.app.ui.remote
 
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import me.him188.ani.app.ui.notice.TvNoticePairedAction
 import me.him188.ani.app.ui.notice.TvNoticeTone
 import me.him188.ani.app.ui.notice.TvShownNotice
+import me.him188.ani.app.ui.notice.TvSubscribeNewEpisodeNotice
 
 /**
  * `api/notices` 的一项里只有配对的手机与平板用的那几样 (app-data 的 TvRemoteNotice 读它; 网页版控制台不看):
  * 种类与类别 (手机按种类分只有电视知道的与手机自己也会通知的, 按类别画图标)、看没看过、弹不弹横幅、说的是哪一部作品 (手机照自己的 NSFW 设置打码),
- * 操作 (`acts`: 字与在手机上怎么做, 见 [TvNoticePairedAction]; 没有 `do` 的只能在电视上做), 与说明 (是哪一个、一段段正文).
+ * 操作 (`acts`: 字与在手机上怎么做, 见 [TvNoticePairedAction]; 没有 `do` 的只能在电视上做), 这几集都下好了的新剧集 (`ready`: 作品、分集与集号),
+ * 与说明 (是哪一个、一段段正文).
  */
 internal fun JsonObjectBuilder.putForPhone(notice: TvShownNotice) {
     put("kind", notice.kind.id)
@@ -52,6 +56,13 @@ internal fun JsonObjectBuilder.putForPhone(notice: TvShownNotice) {
                 TvNoticePairedAction.RunOnTv -> put("do", "run")
                 null -> Unit
             }
+        }
+    }
+    if (notice.kind === TvSubscribeNewEpisodeNotice) TvSubscribeNewEpisodeNotice.readyOf(notice.notice)?.let { ready ->
+        putJsonObject("ready") {
+            put("sid", ready.subjectId)
+            putJsonArray("eps") { ready.episodeIds.forEach { add(it) } }
+            putJsonArray("sorts") { ready.sorts.forEach { add(it) } }
         }
     }
     val detail = notice.detail ?: return

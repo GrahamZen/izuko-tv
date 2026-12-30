@@ -24,6 +24,7 @@ import me.him188.ani.app.domain.mediasource.rule.RuleMediaSource
 import me.him188.ani.app.domain.mediasource.rule.RuleMediaSourceArguments
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSource
 import me.him188.ani.app.domain.mediasource.web.SelectorMediaSourceArguments
+import me.him188.ani.app.domain.tvremote.TvDownloadsMediaSource
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.deserializeArgumentsOrNull
 import me.him188.ani.datasources.ikaros.IkarosMediaSource
@@ -36,14 +37,14 @@ import me.him188.ani.datasources.jellyfin.BaseJellyfinMediaSource
  * ([MediaSourceInstance.mediaSourceId]).
  *
  * 没有站的为 null: 不冷却、不记每站的额度, 查询中心里一个源排一队.
- * - 用用户账号查的源 (自己的网盘、加进网盘的分享、自己的媒体服务器 Jellyfin / Emby / Ikaros): 拒绝访问是账号的事, 不是站点在拦人;
+ * - 用用户账号查的源 (自己的网盘、加进网盘的分享、自己的媒体服务器 Jellyfin / Emby / Ikaros、配对的电视): 拒绝访问是账号的事, 不是站点在拦人;
  * - 只查固定分享、不搜站点的网盘分享搜索源 (搜索地址空): 查的是网盘;
  * - 本地缓存 ([MediaSourceKind.LocalCache]): 不联网.
  */
 fun siteOf(instance: MediaSourceInstance): String? {
     val source = instance.source
     if (source is CloudDriveMediaSource || source is CloudDriveAddedShareMediaSource) return null
-    if (source is BaseJellyfinMediaSource || source is IkarosMediaSource) return null
+    if (source is BaseJellyfinMediaSource || source is IkarosMediaSource || source is TvDownloadsMediaSource) return null
     if (source.kind == MediaSourceKind.LocalCache) return null
     val config = instance.config
     val urls = when (instance.factoryId) {

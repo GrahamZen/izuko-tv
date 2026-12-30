@@ -362,7 +362,8 @@ data class, 在 `TvNativeRowWallView.kt`, 单位 px。视图从屏幕左缘铺�
   - `TvDetailsEpisodesPeek`: 首屏底部露着选集卡的上缘 (`TV_DETAILS_EPISODES_PEEK_HEIGHT`), 首屏 ⇄ 选集页时只有卡片那一行滑动, 选集页其余内容 (标题、简介、封面、集简介)
     在自己的位置上淡入淡出, 等卡片走过大半才显出来。露着时压暗 (还不是当前页的内容), 升上来的同时变亮。首屏信息带为它让出 `TV_DETAILS_EPISODES_PEEK_RESERVE`。触屏与播放器内嵌的详情页不露。
     进页时首屏信息带一停稳就放出选集页、让卡片上缘升上来, 升到位之后才接着放人物页等其余区块 (`sectionsStage`)。
-  - 背景离开首屏时等卡片走过大半才开始变, 赶在选集页的文字显出来之前 (浅色主题下是黑字, 背后还是原图时看不清); 回首屏时与换页同时变亮。
+  - 背景与换页同时变暗、变亮, 曲线缓起缓停 (`TvDetailsBackdropEasing`): 起步太猛时亮的背景图看着像闪了一下。选集页的文字显出来之前已经变了一半以上
+    (浅色主题下是黑字, 背后还是原图时看不清)。模糊底盖在清晰图上面淡入淡出, 清晰图自己不淡 (`tvDetailsClearBackdropAlpha`): 两张一起半透明会透出页面底色, 途中比两头都暗。
     首屏的侧边栏从翻回首屏的第一帧起就在组合里, 透明度跟着首屏内容走 (`TvDetailsPager.applyRail`)。
 - 放大转场: 铺着模糊背景时从整屏清晰图起 (背景图 `zoomSource = false`), 否则从背景图起。标题交接: 页面按 `heroText.onShownSubjectChanged` 报的条目观察 `TvHeroZoomHandoff`,
   调 `heroText.setTitleHandoff(hidden, dx, dy, settling)` (探索页与 `TvNativeGridPageHost` 里各有一份)。

@@ -9,11 +9,20 @@
 package me.him188.ani.app.domain.backup
 
 import me.him188.ani.app.data.models.player.EpisodeHistory
+import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.subscription.SyncedSubscriptions
+import me.him188.ani.app.domain.tvremote.TvSyncIdentity
 import me.him188.ani.app.domain.tvremote.TvSyncStore
+import me.him188.ani.app.domain.tvremote.sync.TvSyncItems
 
 /** 设置备份读写观看数据 (播放记录与订阅), 规则同手机与电视之间的同步, 只是只添加 */
 interface SettingsBackupWatching {
+    /**
+     * 登录了 [bangumiId] 这个账号: 上一个账号的播放记录、订阅与同步的别的内容收起来, 之后写进来的才算这个账号的
+     * (同 TvSyncAccountFollower, 它晚一点才收到登录的变化). 没收成为 false
+     */
+    suspend fun switchAccount(bangumiId: Int): Boolean
+
     /** 全部播放记录, 含删掉的 */
     suspend fun readHistory(): List<EpisodeHistory>
 
@@ -27,7 +36,12 @@ interface SettingsBackupWatching {
     suspend fun addSubscriptions(incoming: SyncedSubscriptions): Boolean
 }
 
-class TvSyncStoreWatching(private val store: TvSyncStore) : SettingsBackupWatching {
+class TvSyncStoreWatching(private val store: TvSyncStore, private val items: TvSyncItems) : SettingsBackupWatching {
+    override suspend fun switchAccount(bangumiId: Int): Boolean {
+        val identity = TvSyncIdentity(local = false, bangumiId = bangumiId, profileId = UserProfiles.currentId)
+        return store.claim(identity, begin = false) && items.claim(identity, begin = false) != null
+    }
+
     override suspend fun readHistory(): List<EpisodeHistory> = store.readHistory()
     override suspend fun mergeHistory(incoming: List<EpisodeHistory>) {
         store.mergeHistory(incoming)

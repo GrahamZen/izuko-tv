@@ -43,7 +43,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * 形态:
  * - 绑 `0.0.0.0` 的**随机空闲端口**: 地址反正是二维码带过去的, 固定端口只会撞车 (要加书签的由调用方给固定端口).
- * - 路径带一段随机 token, 只有 `/<token>/...` 会交给 [handler], 其余除了 `publicHandlers` 登记的几个一律 404: 只有扫到二维码的人
+ * - 路径带一段随机 token, 只有 `/<token>/...` 会交给 [handler], 其余除了 `publicHandlers` 与 `files` 登记的几个一律 404: 只有扫到二维码的人
  *   知道完整地址, 同一局域网里别的设备猜不到. 日志里有用户名/看过的条目, 搜索输入能驱动电视界面,
  *   都不该对全网段裸奔.
  * - [close] 之后链接立刻失效, 正在处理的连接也一并掐断.
@@ -72,6 +72,7 @@ import java.util.concurrent.atomic.AtomicLong
  * @param isStreaming 按路径 (同 [maxBodyBytes]) 认出发视频文件的请求: 一路播放能持续很久, 不当成卡住打栈、不记慢请求;
  *   但写不出去超过 [STREAM_STALL_MILLIS] (手机锁屏、走开了, 播放器停着不读) 就关掉连接, 免得一直占着处理线程 ——
  *   播放器要接着看时会自己重新请求。
+ * @param files 只发文件的另一条路, 有自己的口令 (见 [LanFileAccess]); 都按 [isStreaming] 的规矩办。
  */
 class LanHttpServer(
     private val handler: (LanHttpRequest) -> LanHttpResponse,
@@ -80,6 +81,7 @@ class LanHttpServer(
     private val maxBodyBytes: (path: String) -> Long = { MAX_BODY_BYTES },
     private val publicHandlers: Map<String, (LanHttpRequest) -> LanHttpResponse> = emptyMap(),
     private val isStreaming: (path: String) -> Boolean = { false },
+    private val files: LanFileAccess? = null,
 ) : AutoCloseable {
     val token: String = token ?: generateToken()
 
@@ -293,6 +295,22 @@ class LanHttpServer(
                     LanHttpResponse.status(500, "Internal Server Error")
                 }
                 response.writeTo(output, headOnly = method == "HEAD")
+                return
+            }
+            if (files != null && rawPath.startsWith("/${files.key}/") && (method == "GET" || method == "HEAD")) {
+                record.target = "$method (file)"
+                record.streaming = true
+                record.lastWriteNanos = System.nanoTime()
+                val response = try {
+                    val path = URLDecoder.decode(rawPath.removePrefix("/${files.key}/"), "UTF-8")
+                    files.serve(LanHttpRequest(method, path, rawTarget.substringAfter('?', ""), ByteArray(0), range))
+                } catch (e: IllegalArgumentException) {
+                    LanHttpResponse.status(400, "Bad Request")
+                } catch (e: Exception) {
+                    logger.warn(e) { "LAN http file handler failed" }
+                    LanHttpResponse.status(500, "Internal Server Error")
+                }
+                response.writeTo(WriteProgressOutputStream(output) { record.lastWriteNanos = System.nanoTime() }, headOnly = method == "HEAD")
                 return
             }
             // 其余 token 之外的只有探端口的 (与自测), 路径不进日志
@@ -547,6 +565,15 @@ class LanHttpServer(
         }
     }
 }
+
+/**
+ * 只能取文件的一条路 (`/<key>/...`, 只接 GET / HEAD): 地址要交给播放器的用它。播放地址会进日志、能被用户复制出去,
+ * 里面带着 token 就等于把整个服务交了出去; [key] 只能取 [serve] 肯给的那些文件。
+ *
+ * @param key 随机口令 ([LanHttpServer.generateToken]), 与服务的 token 不同
+ * @param serve 请求的 `path` 是 [key] 之后的那段
+ */
+class LanFileAccess(val key: String, val serve: (LanHttpRequest) -> LanHttpResponse)
 
 /**
  * @param path token 之后的路径, 已 URL 解码, 不带开头的 `/` (根就是空串).

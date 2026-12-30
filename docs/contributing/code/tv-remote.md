@@ -19,6 +19,8 @@
 | `app-data/.../domain/tvremote/TvRemoteNowPlaying.kt` | 此刻接着电视的播放器, 系统媒体控件跟着它 |
 | `app-data/.../domain/tvremote/TvRemoteHandoff.kt` | 开着播放页切换「播放到电视」时旧页把进度交给新页, 见「中途切换」 |
 | `app-data/.../domain/tvremote/TvCastSource.kt` | 叫电视播时带上手机上这部番记住的来源, 电视自己没记过时照它找, 见「带上手机记住的来源」 |
+| `app-data/.../domain/tvremote/TvDownloads.kt`、`TvDownloadsMediaSource.kt`、`TvDownloadedMedia.kt`、`TvDownloadSelection.kt`、`TvDownloadsMediaResolver.kt` | 配对的电视、手机、平板当数据源: 两边共用的写法与请求、数据源、资源长什么样与选源时怎么看它、选源时先选它的那一步、起播时取地址, 见「从电视播下好的文件」 |
+| `ui-tv/src/androidMain/.../ui/remote/RemotePhoneLibrary.kt` | 给文件的那一边 (电视、安卓手机与平板): 列出下好的文件、把文件发过去, 见「从电视播下好的文件」 |
 | `app-data/.../domain/tvremote/TvRemoteStop.kt` | 切走时让原来那台电视停下手机刚才那一集, 见「中途切换」 |
 | `app-data/.../domain/tvremote/TvRemoteWatch.kt` | 手机上没有接电视的播放器时读电视、电视在播就报出那一集让手机跟上; 手机上「关闭」时关掉电视上的播放器, 见「常驻条与动作面板跟着电视」 |
 | `app-data/.../domain/tvremote/TvRemoteRediscovery.kt` | 电视换了 IP 时在局域网里找回它 (广播、扫网段, 按设备编号认、用 token 验), 见「电视换了 IP」; 与电视那边共用的约定 (`TvRemoteDiscoveryProtocol.kt`) 与电视那一头 (`ui-tv/.../ui/remote/TvRemoteDiscovery.kt`) 见 [tv-rediscovery.md](tv-rediscovery.md) |
@@ -366,6 +368,7 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 |---|---|
 | 有了一台连着的电视 (应用启动时读出记着的那台、扫码连上、在「电视」面板里换一台、电视换了 IP 被找回来) | 同步一次 |
 | 上一次连不上电视 (电视关着、Izuko 不在)、出了错, 或电视上的 Izuko 太旧 | 还连着这台时隔 1、2、5、10 分钟再试, 之后每 10 分钟试一次, 成了就停 |
+| 停在连不上时又读到了电视状态 (电视开了), 或后台要知道电视上是不是同一个人 ([notices.md](notices.md) 6A.4) | 不等上一行的间隔, 马上再试; 这样提前的两次至少隔 1 分钟 (`TvSyncEarlyRetry`) |
 | 上一次账号对不上 | 不自己重试 (手机换了用户会重启应用) |
 | 手机上登录了、换了 Bangumi 账号 (`TvSyncStore.accountIds`), 或帮对方登录好了 | 马上同步一次 |
 | 手机读电视状态时看到电视上换了用户 (`api/notice` 的 `user` 变了) | 马上重新来一次: 是同一个人就同步, 不是就写明对不上 (电视的通知也照它算不算自己的, 见 [notices.md](notices.md)「配对的手机与平板」) |
@@ -404,6 +407,55 @@ iPhone 常驻条上没有会话时那颗播放键 (与海报卡拖到常驻条�
 选的只在内存里, 应用重启后第一次同步会再问。
 
 日志: 每次同步一行 (全部还是只传变过的、发了几条、电视收了几条、回了几条、合进来几条、结果或原因), 不写记录内容。
+
+## 从电视播下好的文件
+
+配对过的每台电视 (只能同步的 iPhone、iPad 不算) 同时是手机的一个数据源, 名字就是那台电视的名字: 手机自己播某一集 (没开「播放到电视」) 时,
+顺便问一声各台电视有没有下好这一集, 有就直接从电视取原文件播, 不用再找网上的资源。电视只发文件, 不解码、不转码、不换封装, 电视上照样能同时播别的。
+
+反过来也一样: 连过电视的安卓手机、平板也是那台电视的数据源; 手机与平板之间配对过的安卓设备互相都是。两个方向用同一套接口与代码,
+下面以手机从电视播为例, 差别见「电视怎么用手机、平板下好的」。iPhone、iPad 只能从别的设备播, 不能给别的设备播: 它们没有 Web 控制台, 退到后台就连不上。
+
+**电视给什么** (`RemotePhoneLibrary`)
+
+- `POST api/phone/library` (`subject`): 这一部下好的每一集 (`TvDownloads`: 标题、集、大小、画质与字幕语言、外挂字幕、取文件的相对地址)。
+  只列下完、文件还在、盘接着的; 没合并成一个文件的 m3u8 不列。
+- 取文件: `http://IP:端口/<取文件的口令>/v/<编号>/<文件名>` (视频, 支持 Range 与 HEAD) 与 `…/s/<编号>/<序号>/<文件名>` (外挂字幕)。
+  这个口令 (`TvDownloads.key`, `LanFileAccess`) 与控制台 token 各是各的, 只读得到上面列得出来的文件, 别的什么都做不了:
+  地址要交给播放器, 会进日志与播放信息, 不能带着能操作电视的 token。重置控制台地址时一起换。
+- 同时最多 4 路在传 (`RemoteFileStream`), 传的时候持有 CPU 唤醒锁; 手机暂停着不读, 2 分钟后连接关掉, 接着看时播放器从断的地方重新要。
+  电视休眠、Izuko 被系统收走以后就取不到了; 要一直能用, 在 Web 控制台的设置里打开「后台保持连接」。
+
+**手机怎么用** (`TvDownloadsMediaSource`、`TvDownloadedMedia`、`TvDownloadsMediaResolver`)
+
+- 只进播放用的查询 (`MediaSourceManager.playbackInstances` / `playbackMediaFetcher`), 不在 `allInstances` 里: 数据源设置、下载、订阅、导出、设备之间的同步都没有它。
+- 电视上有这一集就先播它: 只排在手机自己下完的缓存后面, 先于这部番正在看的版本 (播放线索) 与在线源 (`selectTvDownload`,
+  顺序见 `SourceSelectionExtension` 与 [media-selector.md](media/media-selector.md))。切集时电视的答复已经在手上; 刚打开播放页时等它答完, 通常零点几秒。
+  不在的 (人在外面、电视关着) 不拖住开播: 平时每一次来往都记着它在不在 (应用在前台时每 3 秒问一次连着的那台, 见「电视在不在前台」),
+  知道不在的选源时一直不等 (`LanSourceWait.setAway`), 一有来往就恢复; 查询照样发, 它回了话就算在。超过 10 秒没来往的先问一句在不在,
+  最多等 1 秒。
+- 是不是这一集只看集的编号, 不看标题; 没有字幕、画质不合偏好也不排除, 都是用户自己下的。扩展名是这台设备放不了的 (iPhone、iPad 上的 mkv 等) 照常标「播放器不支持」、不自动选。
+- 资源里的下载地址是占位的 (`https://izuko-tv.invalid/…`), 起播时才向电视再问一次、换成真的地址, 所以电视换了 IP (见「电视换了 IP」)、重置过地址也照样能播。
+  电视上已经删掉时算找不到资源, 连不上 (刚问过连不上的不再等) 算网络错误, 按播放失败的规矩换源。
+- 播到一半那台没了 (电视休眠、平板切到别的应用被系统冻住): `PairedDeviceGoneExtension` 几秒内看出来, 趁缓冲还在播就换别的源, 从同一位置接着播
+  (见 [playback-recovery.md](media/playback-recovery.md)「确认接不上时换源」); 正好跳到没缓冲的地方时转几秒圈再换过去。
+- 从电视播不留痕迹: 手动选它也不改选源偏好, 不记成这部番的来源 (播放线索), 投电视、一起看时不带给对方。
+- 开着「播放到电视」时播放页用的是电视的数据源, 与这里无关。
+
+**电视怎么用手机、平板下好的** (`TvRemoteLink.sharers`)
+
+- 安卓手机、平板读电视的 `api/notice` 时报上自己的编号与 `downloads=1` (`TvRemoteSelf.sharesDownloads`), 电视没记着它就回 `unknown`, 它把自己的地址交过来,
+  同手机、平板之间的「互相记住」([tv-sync.md](tv-sync.md))。连上电视后几秒内就办完, 不用在电视上操作。
+- 电视记进 `sharers` (存在 `tv-remote-prefs.json`), 不是绑定过的 `known`: 只当数据源, 不列出来, 电视也不去跟它们同步。
+  手机与平板上两份都记, `known` 里那一份照旧管同步。
+- 开着 Izuko 的手机、平板隔几秒就来问一次, 电视靠这个知道它在 (`TvRemoteLink.visitedBy`); 电视上的 Izuko 启动时也先问一遍。
+- 选源面板里归在「本地」, 有下好的这一集时才列; 不在时不算「查询失败」。
+- 手机、平板要开着 Izuko (锁屏可以), 或打开「后台运行」。没打开时切到别的应用十来秒就会被系统冻住 (安卓 16 上实测), 电视换别的源从同一位置接着播。
+- 去掉一台: 在那台上删掉这台电视, 电视当场忘掉它 (那时连不上电视的除外); 在电视上重置控制台地址时全部忘掉, 之后重新扫码连上的再记。
+  那台重置过自己的地址时, 电视查询时发现手上的地址不认了就忘掉它, 它下次来时交来新的 (`forgetSharer`)。
+
+测试: `TvDownloadsTest`、`TvDownloadSelectionTest`、`TvPeersTest` (电视记住、忘掉、换地址、不在时不等)、`TvSourcePanelModelTest`、`RemotePhoneLibraryTest`、
+`PairedDeviceGoneExtensionTest` (播到一半那台没了)。
 
 ## 连接
 

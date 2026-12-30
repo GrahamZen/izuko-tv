@@ -28,7 +28,9 @@ interface MediaSource {
 - 特别支持的数据源：
     - `JellyfinMediaSource`、`EmbyMediaSource`：Jellyfin、Emby 媒体库；
     - `DmhyMediaSource`、`MikanMediaSource`：[动漫花园][dmhy]、[蜜柑计划][Mikan] 站点；
-    - `IkarosMediaSource`：[Ikaros][Ikaros] 媒体库。
+    - `IkarosMediaSource`：[Ikaros][Ikaros] 媒体库；
+- `TvDownloadsMediaSource`：配对的设备（电视、安卓手机与平板）上下好的视频。它不由用户添加，配对过就有，只进播放用的查询
+  （`MediaSourceManager.playbackInstances`），见[手机遥控电视](../tv-remote.md)的「从电视播下好的文件」。
 
 特别支持的数据源只是实现 `MediaSource` 接口以接入对应平台，本文不赘述。
 下面我们将着重了解 `SelectorMediaSource`、`JsonApiMediaSource` 和 `RssMediaSource`，以及网盘数据源。

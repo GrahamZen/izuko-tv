@@ -796,8 +796,7 @@ class TvNativeGridPageView(
         val grid = grids.firstOrNull { gridKeys[it] == key } ?: return
         val focused = grid.focusedCardIndex()
         val before = focused?.let { grid.cards.subjectIdAt(it) }
-        grid.cards.submit(cards) { it.toLong() }
-        grid.onCardsSubmitted()
+        grid.submitCards(cards)
         if (grid === current && posterMode && timeline.active && cards.isNotEmpty()) {
             showPoster(heroPosterIndex.coerceIn(0, cards.lastIndex))
             // 跨标签翻过来的 (见 flipHeroTo): 这一份的卡到了, 报一次聚焦, 页面的 hero 跟上翻到的那部

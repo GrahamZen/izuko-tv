@@ -59,6 +59,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TabletAndroid
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -106,6 +108,7 @@ import me.him188.ani.app.domain.media.selector.isPerfectMatch
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveRegistry
 import me.him188.ani.app.domain.mediasource.clouddrive.DriveVideoBitrates
 import me.him188.ani.app.domain.mediasource.clouddrive.cloudDriveLoginRequired
+import me.him188.ani.app.domain.tvremote.TvDownloadsMediaSource
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.ui.foundation.AniSelectionContainer
@@ -974,6 +977,10 @@ internal fun TabletSourceIcon(source: MediaSourceResultPresentation?, modifier: 
     val url = source?.info?.iconUrl
     if (url != null) {
         AsyncImage(url, contentDescription = null, modifier.clip(RoundedCornerShape(3.dp)))
+    } else if (source?.info?.iconResourceId == TvDownloadsMediaSource.ICON_RESOURCE_ID) {
+        Icon(Icons.Rounded.Tv, contentDescription = null, modifier)
+    } else if (source?.info?.iconResourceId == TvDownloadsMediaSource.TOUCH_ICON_RESOURCE_ID) {
+        Icon(Icons.Rounded.TabletAndroid, contentDescription = null, modifier)
     } else {
         Box(modifier)
     }

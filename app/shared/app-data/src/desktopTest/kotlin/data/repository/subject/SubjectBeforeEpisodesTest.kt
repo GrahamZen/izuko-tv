@@ -255,6 +255,45 @@ class SubjectBeforeEpisodesTest {
     }
 
     @Test
+    fun `a refresh while the page is still loading waits for the same request`() = realTimeTest {
+        serverType = BangumiNextCollectionType.Doing
+        subjectDao.upsert(testSubjectCollectionEntity(SUBJECT, DOING))
+        database.episodeCollection().upsert(listOf(episode(11, lastFetched = 1), episode(12, lastFetched = 1)))
+        watch()
+        withTimeout(TIMEOUT) { while (episodeRequests.get() == 0) delay(10) }
+        val progress = scope.async { repository.refreshEpisodeProgress(SUBJECT) }
+        val all = scope.async { repository.refreshSubjectCollection(SUBJECT) }
+        delay(300)
+        assertFalse(progress.isCompleted || all.isCompleted)
+        assertEquals(1, episodeRequests.get())
+        gate.complete(Unit)
+        assertTrue(withTimeout(TIMEOUT) { progress.await() })
+        withTimeout(TIMEOUT) { all.await() }
+        assertEquals(1, episodeRequests.get())
+        // 取完了再刷新照常重取
+        assertTrue(repository.refreshEpisodeProgress(SUBJECT))
+        assertEquals(2, episodeRequests.get())
+    }
+
+    @Test
+    fun `an episode marked before a refresh that waits for a running request stays marked`() = realTimeTest {
+        serverType = BangumiNextCollectionType.Doing
+        subjectDao.upsert(testSubjectCollectionEntity(SUBJECT, DOING))
+        database.episodeCollection().upsert(listOf(episode(11, lastFetched = 1), episode(12, lastFetched = 1)))
+        watch()
+        withTimeout(TIMEOUT) { while (episodeRequests.get() == 0) delay(10) }
+        episodes.setEpisodeCollectionType(SUBJECT, 11, DONE)
+        val pending = database.episodeCollectionPendingOpDao()
+        pending.deletePendingOpsByIds(pending.getPendingOps().map { it.id })
+        val refresh = scope.async { repository.refreshEpisodeProgress(SUBJECT) }
+        delay(300)
+        gate.complete(Unit)
+        assertTrue(withTimeout(TIMEOUT) { refresh.await() })
+        assertEquals(1, episodeRequests.get())
+        assertEquals(listOf(DONE, NOT_COLLECTED), subjectDao.episodeSelfStatesOf(SUBJECT).sortedBy { it.episodeId }.map { it.selfCollectionType })
+    }
+
+    @Test
     fun `callers that need episodes wait for them`() = realTimeTest {
         watch().waitFor { true }
         val complete = scope.async { repository.subjectCollectionWithEpisodes(SUBJECT) }

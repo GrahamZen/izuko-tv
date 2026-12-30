@@ -562,18 +562,28 @@ class SubscriptionCommands internal constructor(
         return written.written && written.after.device.settings != written.before.device.settings
     }
 
-    /** 打开了自动下载的订阅有几部 (从高级订阅切到基础订阅前的确认里写, 产品设计 4a) */
-    suspend fun autoDownloadingCount(): Int = store.state().subjects.values.count { it.autoDownload }
+    /** 打开了自动下载的订阅有几部, 排着队、订上就会自动下载的也算 (从高级订阅切到基础订阅前的确认里写, 产品设计 4a) */
+    suspend fun autoDownloadingCount(): Int {
+        val state = store.state()
+        val queued = state.device.imports.filter { it.subjectId !in state.subjects }
+        val finished = airing.finishedAmong(queued.map { it.subjectId })
+        return state.subjects.values.count { it.autoDownload } + queued.count { it.defaults.of(it.subjectId in finished) == DownloadMode.AUTO }
+    }
 
     /**
      * 切换基础 / 高级订阅 (产品设计 4a): 切到基础 ([on] = false) 时打开了自动下载的订阅照 O4 关掉下载 (还没交付的「要」清掉、没下完的停下, 本机已有的不动),
-     * 与开关写在同一次里; 界面先照 [autoDownloadingCount] 确认. 切到高级只改开关, 订阅都不动. 返回改了没有
+     * 排着队还没订上的 ([PendingImport]) 改成订上也不下载, 与开关写在同一次里; 界面先照 [autoDownloadingCount] 确认. 切到高级只改开关, 订阅都不动. 返回改了没有
      */
     suspend fun setAdvanced(on: Boolean): Boolean {
         val written = store.write(SubscriptionOrigin.User) { state, now ->
             val downloading = if (on) emptyList() else state.subjects.filterValues { it.autoDownload }.keys.toList()
             val off = downloading.fold(state) { next, id -> next.downloadSet(id, DownloadChoice.Off, null, SubscriptionOrigin.User, now, profileId()) }
-            off.withDevice { it.copy(settings = it.settings.copy(advanced = on)) }
+            off.withDevice { device ->
+                device.copy(
+                    settings = device.settings.copy(advanced = on),
+                    imports = if (on) device.imports else device.imports.map { it.copy(defaults = SubscribeDefaults()) },
+                )
+            }
         }
         if (!written.written) return false
         for (subjectId in written.before.subjects.keys) afterDownloadChange(subjectId, written)

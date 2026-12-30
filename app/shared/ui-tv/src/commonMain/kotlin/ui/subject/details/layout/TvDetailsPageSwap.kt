@@ -137,10 +137,7 @@ internal const val TV_DETAILS_SWAP_MILLIS = 300
 internal const val TV_DETAILS_SWAP_STEP_MILLIS = 270
 
 /**
- * 从首屏往下翻时背景过多久才开始变: 选集卡这时已走过大半 (头几帧要重画的只有卡片), 又赶在选集页的文字显出来之前 ——
- * 文字的颜色按变过之后的背景配, 浅色主题下是黑字, 背后还是原图时看不清.
+ * 换页途中背景变暗 / 变亮的曲线, 与换页一起走 [TV_DETAILS_SWAP_MILLIS]. 缓起缓停, 每一帧变得差不多多: 起步就走一大截的话,
+ * 亮的背景图会在一帧里暗掉一块, 看着像闪了一下. 往下翻时选集页的文字显出来之前已经变了一半以上 (文字的颜色按变过之后的背景配).
  */
-internal const val TV_DETAILS_BACKDROP_DIM_DELAY_MILLIS = 90L
-
-/** 背景变暗 (离开首屏) 的时长; 翻回首屏时变亮与换页同时走完. */
-internal const val TV_DETAILS_BACKDROP_DIM_MILLIS = 250
+internal val TvDetailsBackdropEasing = CubicBezierEasing(0.30f, 0.00f, 0.40f, 1.00f)

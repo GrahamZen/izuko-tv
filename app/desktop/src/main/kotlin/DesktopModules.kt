@@ -47,6 +47,8 @@ import me.him188.ani.app.domain.torrent.DefaultTorrentManager
 import me.him188.ani.app.domain.torrent.TorrentEngine
 import me.him188.ani.app.domain.torrent.TorrentManager
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
+import me.him188.ani.app.domain.tvremote.TvDownloadsMediaResolver
+import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.DesktopBrowserNavigator
 import me.him188.ani.app.platform.AppTerminator
@@ -161,7 +163,7 @@ fun getDesktopModules(getContext: () -> DesktopContext, scope: CoroutineScope) =
     single<HlsPlaybackPreparer> { PlatformHlsPlaybackPreparer(get(), alignTimestamps = true) }
     factory<MediaResolver> {
         MediaResolver.from(
-            listOf<MediaResolver>(CloudDriveMediaResolver(get()))
+            listOf<MediaResolver>(CloudDriveMediaResolver(get()), TvDownloadsMediaResolver(get<TvRemoteLink>()))
                 .plus(torrentMediaResolvers(get<TorrentManager>().engines, get()))
                 .plus(LocalFileMediaResolver())
                 .plus(HttpStreamingMediaResolver())

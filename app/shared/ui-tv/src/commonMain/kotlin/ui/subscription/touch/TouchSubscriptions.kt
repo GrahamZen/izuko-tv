@@ -10,13 +10,11 @@
 package me.him188.ani.app.ui.subscription.touch
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,9 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.data.repository.subject.SubjectCollectionRepository
 import me.him188.ani.app.domain.episode.EpisodeTimeHints
@@ -55,6 +51,7 @@ import me.him188.ani.app.platform.SystemNotification
 import me.him188.ani.app.platform.SystemNotificationAuthorization
 import me.him188.ani.app.platform.SystemNotificationSchedule
 import me.him188.ani.app.platform.SystemNotifier
+import me.him188.ani.app.platform.isFoldableDevice
 import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.widgets.Toaster
 import me.him188.ani.app.ui.foundation.widgets.showLoadError
@@ -63,6 +60,7 @@ import me.him188.ani.app.ui.lang.touch_subscribe_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_feed_refresh_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_reminder_title
 import me.him188.ani.app.ui.lang.touch_subscribe_reminder_title_finale
+import me.him188.ani.app.ui.notice.TvReadyNotices
 import me.him188.ani.app.ui.lang.touch_subscribe_subscribed
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribe_failed
 import me.him188.ani.app.ui.lang.touch_subscribe_unsubscribed
@@ -117,7 +115,7 @@ internal object TouchSubscriptions {
     /** 系统里这个应用的通知关着 (问过被拒, 或在系统设置里关了); 宿主回到前台时重读 ([refreshAuthorization]) */
     val notificationsOff = MutableStateFlow(false)
 
-    /** 动态正在刷新 ([refresh]): 订阅页顶上转圈 */
+    /** 动态刷新的转圈 ([refresh]): 至多转一秒, 停了以后没取完的还在后台取 */
     val refreshing = MutableStateFlow(false)
 
     /** 动态刷新完了几轮 ([refresh]): 宿主借它照新的分集再对一遍提醒, 订阅页借它把上次没取到剧照的那几部再取一次 */
@@ -246,32 +244,46 @@ internal object TouchSubscriptions {
 
     /**
      * 刷新动态 (下拉, 或动态已在顶上时再点一下底栏的「订阅」): 订着的每一部重取一次分集与自己的看过状态
-     * ([SubjectCollectionRepository.refreshEpisodeProgress], 每部一次请求, 同时至多 [REFRESH_PARALLELISM] 部), 新播出的集、在别处看过的集都对上;
-     * 页面跟着本地库的变化更新, 刷完 [refreshed] 加一. 已经在刷新时不另起一轮; 一部都没取成 (多半没网) 时提示一句.
+     * ([SubjectCollectionRepository.refreshEpisodeProgress], 每部至多一次请求, 见 [TouchFeedRefresh]), 改了的播出日期、新加的集、在别处看过的集都对上;
+     * 页面跟着本地库的变化更新. 转圈 ([refreshing]) 等到没播完的都取过了就停, 至多一秒 (见 [awaitFeedRefreshSpin]), 其余的在后台取完.
+     * 全部取完 [refreshed] 加一; 一部都没取成 (多半没网) 时提示一句. 还在转圈时不另起一轮; 上一轮在后台没取完时又刷新的, 在取的接着等, 不重发.
      */
     fun refresh(toaster: Toaster) {
         if (!refreshing.compareAndSet(expect = false, update = true)) return
+        val airingDone = CompletableDeferred<Unit>()
         scope.launch {
             try {
-                val reads = GlobalKoin.getOrNull<SubscriptionReads>() ?: return@launch
-                val repository = GlobalKoin.getOrNull<SubjectCollectionRepository>() ?: return@launch
-                refreshAuthorization()
-                val ids = reads.subscriptionsFlow.first().values.map { it.subjectId }
-                if (ids.isEmpty()) return@launch
-                val permits = Semaphore(REFRESH_PARALLELISM)
-                val done = coroutineScope {
-                    ids.map { id ->
-                        async { permits.withPermit { refreshOne(repository, id) } }
-                    }.awaitAll().count { it }
-                }
-                logger.info { "Basic subscription feed: refreshed $done/${ids.size}" }
-                checkSeries()
-                if (done == 0) toast(toaster, getStringOffMain(Lang.touch_subscribe_feed_refresh_failed))
+                refreshAll(airingDone, toaster)
             } finally {
+                airingDone.complete(Unit)
                 refreshed.update { it + 1 }
+            }
+        }
+        scope.launch {
+            try {
+                awaitFeedRefreshSpin(airingDone)
+            } finally {
                 refreshing.value = false
             }
         }
+    }
+
+    private suspend fun refreshAll(airingDone: CompletableDeferred<Unit>, toaster: Toaster) {
+        val reads = GlobalKoin.getOrNull<SubscriptionReads>() ?: return
+        val repository = GlobalKoin.getOrNull<SubjectCollectionRepository>() ?: return
+        refreshAuthorization()
+        val ids = reads.subscriptionsFlow.first().values.map { it.subjectId }
+        if (ids.isEmpty()) return
+        val finished = state.value?.lines.orEmpty().filter { it.finished }.mapTo(HashSet()) { it.subjectId }
+        val refresh = TouchFeedRefresh(
+            fetchedAt = { repository.collectionFetchedAtOffline(it)?.episodesMillis },
+            fetch = { refreshOne(repository, it) },
+            now = { Clock.System.now().toEpochMilliseconds() },
+        )
+        val done = refresh.run(ids, finished, airingDone)
+        logger.info { "Basic subscription feed: refreshed $done/${ids.size}" }
+        checkSeries()
+        if (done == 0) toast(toaster, getStringOffMain(Lang.touch_subscribe_feed_refresh_failed))
     }
 
     /**
@@ -303,7 +315,7 @@ internal object TouchSubscriptions {
         }
     }
 
-    /** 这一轮刷新 ([refresh]) 做完时在主线程调 [done] (原生画的页面收起它自己的转圈); 没在刷新时当场调 */
+    /** 刷新 ([refresh]) 的转圈该停时在主线程调 [done] (原生画的页面收起它自己的转圈); 没在转时当场调 */
     fun refreshDone(done: () -> Unit) {
         scope.launch {
             refreshing.first { !it }
@@ -344,9 +356,10 @@ internal object TouchSubscriptions {
 
     /**
      * 手机与 iPad 只有基础订阅: 这台设备的数据照高级订阅时 (从电视迁来的) 切回基础. 切的时候开着自动下载的那几部照 O4 关掉下载
-     * (这里本来也不下载). 宿主起来时调一次.
+     * (这里本来也不下载). 宿主起来时调一次. 折叠屏不切: 展开时是平板, 高级订阅是在那边选的, 合上时不能替用户关掉下载.
      */
     suspend fun ensureBasic() {
+        if (isFoldableDevice()) return
         val reads = GlobalKoin.getOrNull<SubscriptionReads>() ?: return
         val commands = GlobalKoin.getOrNull<SubscriptionCommands>() ?: return
         if (!reads.settings().advanced) return
@@ -364,7 +377,7 @@ internal object TouchSubscriptions {
         val schedule = GlobalKoin.getOrNull<SystemNotificationSchedule>() ?: return@withLock
         val reminders = GlobalKoin.getOrNull<BasicReminders>() ?: return@withLock
         val plan = try {
-            reminders.plan()
+            TvReadyNotices.withoutTold(reminders.plan()) // 已经告诉过在电视上能播的不再说「已播出」
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -396,9 +409,6 @@ internal object TouchSubscriptions {
         if (times.isNotEmpty()) logger.info { "Basic subscription reminder times: ${times.joinToString()}" }
     }
 }
-
-/** 刷新动态时同时重取几部 (见 [TouchSubscriptions.refresh]): 订得多时不一下子把请求全发出去 */
-private const val REFRESH_PARALLELISM = 4
 
 /** 订阅时从本机库读作品名最多等这么久 */
 private val LOCAL_NAME_TIMEOUT = 3.seconds

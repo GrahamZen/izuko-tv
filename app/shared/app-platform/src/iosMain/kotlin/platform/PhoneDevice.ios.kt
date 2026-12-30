@@ -13,3 +13,5 @@ import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPhone
 
 actual fun isPhoneDevice(): Boolean = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
+
+actual fun isFoldableDevice(): Boolean = false

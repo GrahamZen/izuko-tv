@@ -160,7 +160,7 @@ abstract class SubjectCollectionRepository(
     open fun subjectCollectionsOfflineFlow(subjectIds: Collection<Int>): Flow<List<SubjectCollectionInfo>> = flowOf(emptyList())
 
     /**
-     * **无视新鲜度**重取一个条目 (条目本身 + 分集 + 收藏状态/评分).
+     * **无视新鲜度**重取一个条目 (条目本身 + 分集 + 收藏状态/评分). 这个条目已经在取的接着等它, 不另发 (见 [joinOrFetch]).
      *
      * 缓存按一小时算, 这期间进详情页都直接用本地那份 —— 在 bgm 网页或另一台设备上改了评分/收藏
      * 状态时本地要等到过期才对齐。这个方法是"就现在拿最新的"的出口: 电视上接在动作面板的
@@ -169,7 +169,8 @@ abstract class SubjectCollectionRepository(
     abstract suspend fun refreshSubjectCollection(subjectId: Int)
 
     /**
-     * 只重取这一部的分集与自己的看过状态 (一次请求, 条目本身不取): 在别处看了的集对过来. 本地还没有这个条目时同 [refreshSubjectCollection].
+     * 只重取这一部的分集与自己的看过状态 (一次请求, 条目本身不取): 在别处看了的集对过来. 本地还没有这个条目时同 [refreshSubjectCollection];
+     * 已经在取的同样接着等它.
      *
      * @return 取成了
      */
@@ -421,7 +422,10 @@ class SubjectCollectionRepositoryImpl(
      */
     override suspend fun refreshSubjectCollection(subjectId: Int) {
         withContext(defaultDispatcher) {
-            fetchAndSaveSubjectCollection(subjectId, forceEpisodes = true)
+            val before = collectionFetchedAtOffline(subjectId)
+            subjectFetcher.joinOrFetch(subjectId, arrived = { collectionFetchedAtOffline(subjectId).renewedSince(before, withSubject = true) }) {
+                fetchAndSaveSubjectCollection(subjectId, forceEpisodes = true)
+            }
             episodesFetchAttemptedLock.withLock { episodesFetchAttempted.add(subjectId) }
         }
     }
@@ -436,10 +440,14 @@ class SubjectCollectionRepositoryImpl(
     }
 
     override suspend fun refreshEpisodeProgress(subjectId: Int): Boolean = withContext(defaultDispatcher) {
-        val row = subjectCollectionDao.findById(subjectId).first()
-        if (row != null) return@withContext fetchAndSaveEpisodesOnly(subjectId)
-        refreshSubjectCollection(subjectId)
-        true
+        val before = collectionFetchedAtOffline(subjectId)
+        if (before == null) {
+            refreshSubjectCollection(subjectId)
+            return@withContext true
+        }
+        subjectFetcher.joinOrFetch(subjectId, arrived = { collectionFetchedAtOffline(subjectId).renewedSince(before, withSubject = false) }) {
+            fetchAndSaveEpisodesOnly(subjectId)
+        }
     }
 
     private suspend fun fetchSubjectCollectionIfStale(subjectId: Int) {

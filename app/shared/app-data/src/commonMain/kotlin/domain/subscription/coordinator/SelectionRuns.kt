@@ -16,17 +16,17 @@ import me.him188.ani.app.domain.subscription.rules.SubjectMemory
 
 /**
  * 存着的正在选版本的那一次 ([SubjectMemory.selection], 一次一部) 怎么算: 只算这一轮拿得到输入 (条目、分集读得出) 的那几部;
- * 拿不到输入的 (条目读不出、换了用户档) 不堵别的, 超过 [SelectionQueue.TIMEOUT] 照样收回、过 [SelectionQueue.RETRY] 再来.
+ * 拿不到输入的 (条目读不出、换了用户档) 不堵别的, 到头了 (见 [SelectionClock]) 照样收回、过 [SelectionQueue.RETRY] 再来.
  */
 internal object SelectionRuns {
     /** 这一轮拿得到输入 ([inputs]) 的作品里有没有正在选的 */
     fun running(stored: CoordinatorMemoryState, inputs: Set<Int>): Boolean =
         stored.subjects.any { (id, subject) -> subject.selection != null && id in inputs }
 
-    /** 正在选、这一轮拿不到输入、已经超时的那几部 */
-    fun stale(stored: CoordinatorMemoryState, inputs: Set<Int>, now: Long): Set<Int> =
+    /** 正在选、这一轮拿不到输入、已经到头 ([clock]) 的那几部 */
+    fun stale(stored: CoordinatorMemoryState, inputs: Set<Int>, clock: SelectionClock, now: Long): Set<Int> =
         stored.subjects.filter { (id, subject) ->
-            id !in inputs && subject.selection?.let { now >= it.startedAtMillis + SelectionQueue.TIMEOUT.inWholeMilliseconds } == true
+            id !in inputs && subject.selection?.let { clock.timedOut(it.startedAtMillis, now) } == true
         }.keys
 
     /**

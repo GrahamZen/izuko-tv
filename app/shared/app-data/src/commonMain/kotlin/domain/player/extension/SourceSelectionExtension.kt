@@ -21,6 +21,7 @@ import me.him188.ani.app.domain.media.continuation.PlaybackLineageSelection
 import me.him188.ani.app.domain.media.selector.AutoSelectTrace
 import me.him188.ani.app.domain.media.selector.MediaSelectorAutoSelectUseCase
 import me.him188.ani.app.domain.media.selector.ReplayBrowseMemoryUseCase
+import me.him188.ani.app.domain.tvremote.selectTvDownload
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
@@ -33,10 +34,11 @@ import kotlin.coroutines.cancellation.CancellationException
  * 1. 缓存 ([EpisodeCacheSelection]): 下完的缓存先播; 只有没下完的 (BT 边下边播) 时看设置
  *    [me.him188.ani.app.data.models.preference.MediaCacheSettings.playUnfinishedCacheFirst];
  *    从缓存页点进来的这一集 ([CachePlayRequests]) 没下完的也播;
- * 2. 播放线索 ([PlaybackLineageSelection]): 顺着这部番在看的版本找这一集网上的资源; 缓存拿不准 (有记录但没查出来) 而缓存该先播时
+ * 2. 配对的电视上下好的 ([selectTvDownload]): 有这一集就播它; 缓存拿不准 (见下) 时跳过, 自动选源里它也紧跟缓存;
+ * 3. 播放线索 ([PlaybackLineageSelection]): 顺着这部番在看的版本找这一集网上的资源; 缓存拿不准 (有记录但没查出来) 而缓存该先播时
  *    ([EpisodeCacheSelection.Choice.Unknown.cachesAllowed]) 跳过: 自动选源会等缓存并先选它;
- * 3. 浏览记忆回放 ([ReplayBrowseMemoryUseCase]); 同上, 缓存拿不准而缓存该先播时不回放 (回放不能反转); 缓存本来就不能先选时照常回放;
- * 4. 自动选源 ([MediaSelectorAutoSelectUseCase]): 第 1 步先不播的缓存这里不先选, 别的都没有才选; 还没选上时播第 1 步留下的.
+ * 4. 浏览记忆回放 ([ReplayBrowseMemoryUseCase]); 同上, 缓存拿不准而缓存该先播时不回放 (回放不能反转); 缓存本来就不能先选时照常回放;
+ * 5. 自动选源 ([MediaSelectorAutoSelectUseCase]): 第 1 步先不播的缓存这里不先选, 别的都没有才选; 还没选上时播第 1 步留下的.
  *    同时 (缓存拿不准而缓存该先播时除外) 接着看线索 ([PlaybackLineageSelection.followUntilSelected]): 自动选源选定以前别的站先交回线索上的这一集就选它.
  *
  * 选了哪条缓存都不改线索 (见 PlaybackLineageExtension).
@@ -82,6 +84,7 @@ class SourceSelectionExtension(
         if (caches == EpisodeCacheSelection.Choice.Selected) return
 
         val cacheFirst = caches is EpisodeCacheSelection.Choice.Unknown && caches.cachesAllowed
+        if (!cacheFirst && step("TV downloads") { selectTvDownload(session, selector) } == true) return
         if (!cacheFirst && step("lineage") { lineageSelection.select(context.subjectId, episode, session, selector) } == true) return
         AutoSelectTrace.step("lineage not continued")
 

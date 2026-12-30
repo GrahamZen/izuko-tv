@@ -132,7 +132,7 @@
 4. `MediaSourceMediaFetcher` 并发调用每个启用实例的 `instance.source.fetch(...)`，
    合并进 `cumulativeResults`。
 5. `DefaultMediaSelector` 对查询到的 `Media` 过滤（先按当前剧集）、排序、选择。
-6. `SourceSelectionExtension` 在同一协程里先看缓存（`EpisodeCacheSelection`：下完的先播，没下完的看设置），
+6. `SourceSelectionExtension` 在同一协程里先看缓存（`EpisodeCacheSelection`：下完的先播，没下完的看设置）与配对的电视上下好的（`selectTvDownload`），
    再顺着播放线索找（`PlaybackLineageSelection`，见[选源](media-selector.md#播放线索)），找到就不往下走；
    再做浏览记忆回放（缓存拿不准而缓存该先播时跳过）：调用 `ReplayBrowseMemoryUseCase`，按 `ManualBrowseMemoryRepository`
    里该条目的记忆 `browseSubject` 记住的条目、在记住的线路里按位置找目标集，`createMedia` 后 `select`，

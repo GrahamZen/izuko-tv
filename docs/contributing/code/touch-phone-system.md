@@ -274,6 +274,8 @@ iPhone 上小窗另外放进一个不拿焦点的弹层 (`MiniPlayerFrame` 的 `
 - iPad (Compose 版): 存第一张露出的卡与它滑出去的像素 (`TvWallGridPage`)。
 - 安卓平板 (原生网格): 存选中的那张与它的顶在网格里的位置 (`TvNativeGridPageView.savedOffsets`)。触屏上网格是「按需挪」的滚动方式, leanback 按这种方式排版时不看选中哪张, 重建后从头排;
   所以换上来时先按「对齐」从那张排起, 排好的同一次布局里挪到存着的位置再换回「按需挪」 (`TvNativeGridView.placeAt`)。电视恒为「对齐」, 不走这一段。
+  墙不动的时候卡片会换内容 (返回后那一部的资料刷新、翻到下一页): 按格只报有变化的那几张 (`TvNativeGridView.submitCards`), 屏上的行留在原位;
+  整份通知会让 leanback 从屏外那一行起重排, 墙就往上跳。换了一批内容 (换标签、换筛选) 时键不同, 整个网格新建, 从头排。
   设备测试 `TvNativeGridPageTouchRestoreTest`。
 
 ## 右滑返回
@@ -353,7 +355,7 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 | 取消订阅 | 动态的 ⋯、「全部订阅」左滑与 ⋯ 经 `rememberTouchUnsubscribe`, 多选经 `TvSubscribeFlow.unsubscribeAll`: 照「操作前确认 · 取消订阅」出电视那套确认 (`TvUnsubscribeConfirmDialog`), 几部只确认一次; 确认里不问新作通知 (系列一部不剩时自己关) |
 | 提醒 | 通知中心发 (`TvSystemNotices`); 手机那种定时通知不排 |
 
-分屏拉到很窄时界面照手机排, 「订阅方式」与提醒照旧是平板的: `TouchSubscriptionReminderHost` 里切回基础订阅、排定时通知那几样只在只有基础订阅的设备上做 (`basicSubscriptionsOnly`), 这些设备的设置里也不列「订阅方式」。
+分屏拉到很窄时界面照手机排, 「订阅方式」与提醒照旧是平板的: `TouchSubscriptionReminderHost` 里切回基础订阅、排定时通知那几样只在只有基础订阅的设备上做 (`basicSubscriptionsOnly`), 这些设备的设置里也不列「订阅方式」。折叠屏 (`isFoldableDevice`) 合上时照手机排, 但不切回基础订阅: 展开时是平板, 「跟踪版本」是在那边选的。安卓手机在设置里从电视界面切回平板界面时, 有打开了自动下载的订阅就在确认框里写明会关掉几部 (`switchInterfaceMode`)。
 
 追番页长按标签开盖在页面上的「自定义标签顺序」(见 `TvAdjustWindows`), 「完成」或左边缘右滑回到打开它的那一页;
 这类窗口在触屏上铺到系统栏底下 (`decorFitsSystemWindows = false`、`usePlatformInsets = false`), 与底下的页面一样满屏。

@@ -40,7 +40,6 @@ import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.navigation.MainScreenPage
 import me.him188.ani.app.navigation.SettingsTab
-import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.ui.foundation.lan.TvRemoteSettingsBridge
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.lang.touch_danmaku_servers_description
@@ -250,7 +249,6 @@ import me.him188.ani.app.ui.lang.settings_tv_use_original_title_description
 import me.him188.ani.app.ui.lang.tv_settings_dark_mode
 import me.him188.ani.app.ui.lang.tv_settings_dark_mode_description
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode
-import me.him188.ani.app.ui.lang.tv_settings_interface_mode_confirm
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_description
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tablet
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tablet_description
@@ -258,7 +256,6 @@ import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tv
 import me.him188.ani.app.ui.lang.tv_settings_interface_mode_tv_description
 import me.him188.ani.app.ui.lang.tv_settings_palette_color
 import me.him188.ani.app.ui.lang.tv_settings_palette_default
-import me.him188.ani.app.ui.lang.tv_settings_rerun_onboarding_restart
 import me.him188.ani.app.ui.lang.video_player_off
 import me.him188.ani.app.ui.lang.video_player_performance
 import me.him188.ani.app.ui.lang.video_player_quality
@@ -400,22 +397,8 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
             tvText(if (tvMode) Lang.tv_settings_interface_mode_tv_description else Lang.tv_settings_interface_mode_tablet_description)
         },
         read = { it[TvSettingKeys.interfaceMode] },
-        write = { tvMode ->
-            listOf(
-                TvSettingsEdit.Run { env ->
-                    env.deps.platform.interfaceMode?.setTvMode(env.context, tvMode)
-                    GlobalKoin.get<AppRestarter>().restart()
-                },
-            )
-        },
+        write = { tvMode -> listOf(TvSettingsEdit.Run { env -> switchInterfaceMode(env, tvMode) }) },
         visible = { it[TvSettingKeys.touchscreen] == true },
-        confirm = {
-            TvSettingsConfirm(
-                title = null,
-                text = tvText(Lang.tv_settings_interface_mode_confirm),
-                confirmLabel = tvText(Lang.tv_settings_rerun_onboarding_restart),
-            )
-        },
     )
     toggleOf(
         listOf(theme, TvSettingKeys.touchscreen, TvSettingKeys.interfaceMode), Lang.settings_theme_tv_hide_navigation_bar,

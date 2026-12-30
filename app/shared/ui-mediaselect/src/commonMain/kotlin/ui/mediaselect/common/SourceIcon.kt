@@ -10,6 +10,9 @@
 package me.him188.ani.app.ui.mediaselect.common
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +26,8 @@ fun SourceIcon(
     sourceName: String,
     modifier: Modifier = Modifier,
 ) {
+    // 没有图标的源 (如配对的电视) 画通用图标, 不留一块空白
+    if (iconUrl.isEmpty()) return Icon(Icons.Rounded.Layers, contentDescription = sourceName, modifier)
     AsyncImage(
         iconUrl,
         contentDescription = sourceName,

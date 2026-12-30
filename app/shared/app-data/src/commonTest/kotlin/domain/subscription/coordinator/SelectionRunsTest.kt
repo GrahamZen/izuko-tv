@@ -34,9 +34,10 @@ class SelectionRunsTest {
         val stored = CoordinatorMemoryState(subjects = mapOf(1 to running(now - 1_000), 2 to SubjectMemory()))
         assertFalse(SelectionRuns.running(stored, inputs = setOf(2)), "读不到输入的不算正在选")
         assertTrue(SelectionRuns.running(stored, inputs = setOf(1, 2)))
-        assertEquals(emptySet(), SelectionRuns.stale(stored, setOf(2), now), "没超时先留着")
+        val clock = SelectionClock()
+        assertEquals(emptySet(), SelectionRuns.stale(stored, setOf(2), clock, now), "没超时先留着")
         val late = now + SelectionQueue.TIMEOUT.inWholeMilliseconds
-        assertEquals(setOf(1), SelectionRuns.stale(stored, setOf(2), late))
+        assertEquals(setOf(1), SelectionRuns.stale(stored, setOf(2), clock, late))
         val reclaimed = SelectionRuns.reclaimed(stored.subjects.getValue(1), late)
         assertNull(reclaimed.selection)
         // 单独往后推, 读得到以后再来
@@ -45,6 +46,26 @@ class SelectionRunsTest {
         // 你按的那一次收回: 记下是为哪一次请求定的, 只挡那一次
         val asked = SelectionRuns.reclaimed(running(now - 1_000, requestedAt = now - 5_000), late)
         assertEquals(now - 5_000, asked.selectionRetryFor)
+    }
+
+    @Test
+    fun `J3_3 time without network does not count towards the selection timeout`() {
+        val minute = 60_000L
+        val timeout = SelectionQueue.TIMEOUT.inWholeMilliseconds
+        val clock = SelectionClock()
+        clock.update(offline = false, now)
+        assertEquals(now + timeout, clock.deadlineOf(now), "一直有网: 从开始选那一刻算")
+        assertTrue(clock.timedOut(now, now + timeout))
+        // 选到第 5 分钟断网, 断了 25 分钟: 断着时不到头, 回来后重新算满
+        clock.update(offline = true, now + 5 * minute)
+        assertNull(clock.deadlineOf(now))
+        assertFalse(clock.timedOut(now, now + 29 * minute))
+        clock.update(offline = false, now + 30 * minute)
+        assertEquals(now + 30 * minute + timeout, clock.deadlineOf(now))
+        assertFalse(clock.timedOut(now, now + 30 * minute))
+        assertTrue(clock.timedOut(now, now + 30 * minute + timeout))
+        // 网络回来以后才开始选的照常从开始那一刻算
+        assertEquals(now + 50 * minute + timeout, clock.deadlineOf(now + 50 * minute))
     }
 
     private fun want(subjectId: Int, userAsked: Boolean, retryAt: Long = 0, requestedAt: Long = 0) =

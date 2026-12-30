@@ -114,6 +114,17 @@ class LocalProfileConversionTest {
         assertEquals(SelfCollectionRecords.Counts(collections = 2, watchedEpisodes = 2), records.counts())
     }
 
+    // 本地用户的收藏在设备之间同步时照修改时间比新旧, 清掉的不能盖掉别的设备上的
+    @Test
+    fun `清除记录 不算在这台设备上改过`() = realTimeTest {
+        database.subjectCollection().upsert(testSubjectCollectionEntity(A, DOING).copy(lastUpdated = 2000))
+        assertEquals(listOf(A), database.subjectCollection().selfUpdatedSubjectIds())
+
+        records.clear()
+
+        assertEquals(emptyList(), database.subjectCollection().selfUpdatedSubjectIds())
+    }
+
     @Test
     fun `清除记录 收藏类型评分看过都清掉 条目与播放进度留着`() = realTimeTest {
         leaveRecords()

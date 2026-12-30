@@ -607,7 +607,7 @@ internal fun selectionSourcesOf(input: RuleInput, want: SelectionWant): Set<Stri
 // ---------------------------------------------------------------- 下次醒
 
 /**
- * 这一部下一个要重算的时刻 (协调器睡到这里): 在等的集 (还没播出的下一集也算) 时刻表上的下一个点、断更的时刻、查所有来源的下一个点、查完没有的补查、选版本再来与超时、
+ * 这一部下一个要重算的时刻 (协调器睡到这里): 在等的集 (还没播出的下一集也算) 时刻表上的下一个点、断更的时刻、查所有来源的下一个点、查完没有的补查、选版本再来 (到头见 SelectionClock)、
  * 刚建的过了落盘的时限. 没有为 null. 在下的下载不排 (P1: 它们由下载那边的事件叫醒协调器).
  */
 internal fun nextWakeAt(input: RuleInput, now: Long): Long? {
@@ -646,7 +646,6 @@ internal fun nextWakeAt(input: RuleInput, now: Long): Long? {
         at(unlistedToldAtOf(input.listingDueMillis, input.subject.subscribedAtMillis, toasted = input.subject.request?.userAsked == true))
     }
     at(input.memory.selectionRetryAt)
-    input.memory.selection?.let { at(it.startedAtMillis + SelectionQueue.TIMEOUT.inWholeMilliseconds) }
     for (copy in input.own) {
         if (copy.presence == Presence.PENDING) copy.createdAtMillis?.let { at(it + RuleTimes.DOWNLOAD_SETTLE.inWholeMilliseconds + 1) }
     }

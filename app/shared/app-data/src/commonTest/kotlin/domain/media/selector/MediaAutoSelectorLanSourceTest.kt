@@ -146,6 +146,12 @@ class MediaAutoSelectorLanSourceTest {
         LanSourceWait.observe(failed, now = 0)
         LanSourceWait.observe(listOf(snapshot(MediaSourceFetchState.Succeed(1))), now = 1.minutes.inWholeMilliseconds)
         assertEquals(searching, LanSourceWait.pending(searching, now = 2.minutes.inWholeMilliseconds))
+        // 配对的设备不在时一直不等, 有来往就恢复, 之前查失败过的也不算了
+        LanSourceWait.observe(failed, now = 0)
+        LanSourceWait.setAway(searching.single().mediaSourceId, away = true)
+        assertEquals(emptyList(), LanSourceWait.pending(searching, now = 60.minutes.inWholeMilliseconds))
+        LanSourceWait.setAway(searching.single().mediaSourceId, away = false)
+        assertEquals(searching, LanSourceWait.pending(searching, now = 1.minutes.inWholeMilliseconds))
     }
 
     @Test

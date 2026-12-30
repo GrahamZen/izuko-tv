@@ -304,10 +304,11 @@ class TvNativeGridView(
      * (分页的新数据插进来就是一次) 都把焦点那张滚回停位, 手指翻下去的网格会跳回原处. 摆位置 ([placeAt]) 时先对齐.
      */
     private fun applyScrollStrategy() {
-        setFocusScrollStrategy(
-            if (placing == null && (draggedByTouch || touchFree && !heroActive)) BaseGridView.FOCUS_SCROLL_ITEM else BaseGridView.FOCUS_SCROLL_ALIGNED,
-        )
+        setFocusScrollStrategy(if (scrollsOnDemand) BaseGridView.FOCUS_SCROLL_ITEM else BaseGridView.FOCUS_SCROLL_ALIGNED)
     }
+
+    /** 此刻是不是按需挪 (见 [applyScrollStrategy]). */
+    private val scrollsOnDemand: Boolean get() = placing == null && (draggedByTouch || touchFree && !heroActive)
 
     /** 要摆到的那张与它的顶 (见 [placeAt]); null = 摆好了. */
     private var placing: Placement? = null
@@ -328,10 +329,16 @@ class TvNativeGridView(
         applyScrollStrategy()
     }
 
-    /** 条目换过之后调: 还没有条目时排的那一下把选中的那张清掉了 (leanback 空着排就清), 位置还没摆上的重新选. */
-    fun onCardsSubmitted() {
+    /**
+     * 换条目. 按需挪时只重绑换了的那几张 (见 [TvNativeCardAdapter.submitByPosition]), 网格停在手指滚到的地方: 整体刷新后 leanback 从已经排出来的
+     * 第一张 (屏外还多排着一屏) 重新排起, 墙往上跳最多一屏 —— 从详情页返回后那一部的资料刷新、分页取到后面几页都会换条目. 对齐时按选中的那张停,
+     * 整体刷新也停在原处.
+     */
+    fun submitCards(cards: List<TvNativeCard?>) {
+        if (scrollsOnDemand) this.cards.submitByPosition(cards) else this.cards.submit(cards) { it.toLong() }
+        // 还没有条目时排的那一下把选中的那张清掉了 (leanback 空着排就清), 位置还没摆上的重新选
         val target = placing ?: return
-        if (cards.itemCount > 0 && selectedPosition != target.index) selectedPosition = target.index
+        if (cards.isNotEmpty() && selectedPosition != target.index) selectedPosition = target.index
     }
 
     private fun finishPlacing() {

@@ -33,4 +33,9 @@ class GetMediaSourceInstancesUseCaseImpl(
     private val mediaSourceManager: MediaSourceManager,
 ) : GetMediaSourceInstancesUseCase {
     override fun invoke(): Flow<List<MediaSourceInstance>> = mediaSourceManager.allInstances
+
+    /** 播放页的摘要照它写在播的源叫什么: 连配对的电视也要认得 */
+    override fun getAsMediaSourceInfoWithId(): Flow<List<MediaSourceInfoWithId>> = mediaSourceManager.playbackInstances.map { instances ->
+        instances.map { MediaSourceInfoWithId(it.instanceId, it.mediaSourceId, it.source.info) }
+    }
 }

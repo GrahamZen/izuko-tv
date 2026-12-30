@@ -869,6 +869,31 @@ class SubscriptionCoordinatorTest {
     }
 
     @Test
+    fun `A300 J3_3 a selection started without network picks as soon as the sources answer after it is back`() = runTest {
+        // 断网时开始选, 25 分钟后网络回来: 动漫花园先答 (还没人发), 蜜柑慢 10 秒、有满足偏好的. 第一个答了时不当成过了 10 分钟, 等蜜柑答了选上
+        val mikan = QuerySource("mikan", "蜜柑", SourceCategory.BT, webView = false)
+        val bench = coordinatorBench(subject(), sources = listOf(QuerySource("dmhy", "动漫花园", SourceCategory.BT, webView = false), mikan))
+        val slow = TestHttpMediaSource(
+            mediaSourceId = "mikan",
+            fetch = {
+                delay(10.seconds)
+                val matches = listOf(MediaMatch(media("m2"), MatchKind.EXACT))
+                batchedSizedSource(flowOf(matches), flowOf(true), flowOf(matches.size))
+            },
+        )
+        bench.fixture.others = listOf(createTestMediaSourceInstance(slow, instanceId = "mikan"))
+        bench.fixture.results = emptyList()
+        bench.fixture.online.value = false
+        bench.coordinator.start()
+        advanceTimeBy(25.minutes)
+        runCurrent()
+        assertTrue(bench.coordinator.selection.value.current.isNotEmpty(), "still choosing while there is no network")
+        bench.fixture.online.value = true
+        until(limit = 1.minutes) { bench.records.subject.version.auto != null }
+        assertEquals(0, bench.coordinator.decisions.value.count { it.action == "pick-unreachable" })
+    }
+
+    @Test
     fun `J3_3 a selection whose episode cannot be read ends and frees the slot for the next show`() = runTest {
         // 要查的那一集读不出来 (分集资料一直读不到): 这一轮当场到头, 放开名额, 隔 30 分钟再来 (那时重新定查哪一集)
         val bench = coordinatorBench(subject(), episodeReadable = { false })

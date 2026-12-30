@@ -127,7 +127,7 @@ class SettingsBackup(
     private val items: TvSyncItems,
     private val watching: SettingsBackupWatching,
     private val subscriptions: MediaSourceSubscriptionRepository,
-    /** 此刻的用户; 登录着但还不知道是谁时为 null */
+    /** 此刻的用户; 没登录时是播放记录与订阅归的那个账号 (最后同步过的). 登录着但还不知道是谁、没登录也没同步过时为 null */
     private val currentUser: suspend () -> SettingsBackupUser?,
     private val deviceName: () -> String,
     private val localFolders: LocalFolderRoots,
@@ -190,18 +190,32 @@ class SettingsBackup(
             }
         }
 
+        // 先登录, 后面写的才算这个账号的: 换账号时上一个账号的播放记录与订阅整个收起来 (见 TvSyncWatchingOwner)
+        var loginRejected = false
+        // 播放记录与订阅是另一个账号的, 而那个账号没登录成: 不写进此刻这个账号
+        var wrongAccount = false
+        write(BANGUMI_LOGIN) {
+            wrongAccount = opened.fromOtherUser
+            loginRejected = file.bangumiLogin?.let { !signIn(it) } ?: false
+            if (loginRejected) {
+                failed += BANGUMI_LOGIN
+            } else {
+                wrongAccount = file.user?.bangumiId?.let { !watching.switchAccount(it) } ?: false
+            }
+        }
         write(MEDIA_SOURCES) { writeSources(file, if (pick.deleteOtherSources) opened.othersHere else emptyList()) }
         // 里面记的数据源要先有
         write(SUBJECT_CHOICES) { items.writeDirectly(TvSyncItem.SUBJECT_CHOICES, file.subjectChoices) }
         write(DANMAKU) { mergeDanmakuRules(file.danmakuRules) }
         for (item in listOf(SETTINGS, MEDIA_PREFERENCE, PLAYBACK, DANMAKU)) write(item) { table.write(file.settings, setOf(item)) }
         write(DRIVE_ACCOUNTS) { items.writeDirectly(TvSyncItem.DRIVE_ACCOUNTS, file.driveAccounts) }
-        write(HISTORY) { watching.mergeHistory(file.history) }
-        write(SUBSCRIPTIONS) { check(watching.addSubscriptions(file.subscriptions)) { "subscriptions could not be stored" } }
-        var loginRejected = false
-        write(BANGUMI_LOGIN) {
-            loginRejected = file.bangumiLogin?.let { !signIn(it) } ?: false
-            if (loginRejected) failed += BANGUMI_LOGIN
+        write(HISTORY) {
+            check(!wrongAccount) { "history belongs to another account" }
+            watching.mergeHistory(file.history)
+        }
+        write(SUBSCRIPTIONS) {
+            check(!wrongAccount) { "subscriptions belong to another account" }
+            check(watching.addSubscriptions(file.subscriptions)) { "subscriptions could not be stored" }
         }
         logger.info { "Settings backup: imported ${file.items}${if (failed.isEmpty()) "" else ", failed ${failed.map { it.code }}"}" }
         SettingsBackupImportResult(imported = file.content - failed, failed, loginRejected)

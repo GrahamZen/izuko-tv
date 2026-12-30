@@ -310,6 +310,9 @@ class SubscriptionCoordinator internal constructor(
     /** 这一轮各段花的时间 (段名 → 毫秒, 几遍累加; 只在循环里读写): 一轮太慢 ([SLOW_ROUND]) 时写进日志 */
     private val roundPhases = LinkedHashMap<String, Long>()
 
+    /** 正在选版本的那一次什么时候到头 (没网的那段不算) */
+    private val selectionClock = SelectionClock()
+
     private var foregroundAt = 0L
 
     /** 这个进程里协调器起来的时刻 (本地分集在这之后取过的算这个进程里对过进度) */
@@ -475,6 +478,7 @@ class SubscriptionCoordinator internal constructor(
 
     private suspend fun pass(): Pass {
         val now = clock()
+        selectionClock.update(offline = queries.holds.holdOf(Urgency.Bulk, null) == QueryHold.Offline, now)
         val snapshot = records.snapshot()
         if (snapshot.readFailed) {
             // 订阅记录这会儿没读出来 (空的不是真没有): 什么都不做 —— 照它撤回就是把在下的都停了删了; 过一会儿再读
@@ -651,6 +655,7 @@ class SubscriptionCoordinator internal constructor(
         val wakeAt = listOfNotNull(
             finalInputs.values.mapNotNull { nextWakeAt(it, now) }.minOrNull(),
             nextSelectionAt(finalInputs, stored, now),
+            finalInputs.values.mapNotNull { input -> input.memory.selection?.let { selectionClock.deadlineOf(it.startedAtMillis) } }.filter { it > now }.minOrNull(),
             nextFeedAt(now),
             unreadToldAt,
             synchronized(lock) { nextEpisodeRefreshAt(liveSubjects, episodesRefreshedAt, now) }?.takeIf { it > now },
@@ -975,12 +980,12 @@ class SubscriptionCoordinator internal constructor(
     }
 
     /**
-     * 正在选的那一次: 各源都答过了或被它自己的挡拦着 (见 answeredForNow), 或超时了, 认成版本; 排在前面的类别先答完、其中挑得出的先定下
+     * 正在选的那一次: 各源都答过了或被它自己的挡拦着 (见 answeredForNow), 或超时了 (见 [SelectionClock]), 认成版本; 排在前面的类别先答完、其中挑得出的先定下
      * (见 [leadingAnswerOf]); 还没到头为 null
      */
     private suspend fun selectionAnswerOf(input: RuleInput, run: SelectionRun, answers: Map<NeedKey, Settled>, prefs: SelectionPreferences, now: Long): VersionsAnswer? {
         val mine = run.sources.mapNotNull { answers[NeedKey.Select(input.subjectId, it)]?.takeIf { a -> a.need.fetchedAfter == run.fetchedAfter } }
-        val timedOut = now >= run.startedAtMillis + SelectionQueue.TIMEOUT.inWholeMilliseconds
+        val timedOut = selectionClock.timedOut(run.startedAtMillis, now)
         if (mine.size < run.sources.size && !timedOut) return leadingAnswerOf(input, run, mine, prefs)
         // J3a 外站都答了 (本机的不算; 查不成、冷却、额度用完的是没答上来): 挑不出来才算查完没有, 不然照没答上来办 (见 VersionsAnswer.complete)
         // 长期不通的站、没登录的网盘 (J3a) 不等: 其余外站都答了就算; 这一次选到一半有网盘登录上了 (没问到它) 不算都答了, 隔一会儿连它一起再选. J3.3 只等「数据源类型的先后」里那几类的源 (不限时等全部): 别的类别答不答都挑不出满足偏好的
@@ -1144,7 +1149,7 @@ class SubscriptionCoordinator internal constructor(
             )
         }
         // 正在选的只算这一轮拿得到输入的; 拿不到输入 (条目读不出、换了用户档) 的那一部超时照样收回、单独往后推, 不堵别的
-        val stale = SelectionRuns.stale(stored, inputs.keys, now)
+        val stale = SelectionRuns.stale(stored, inputs.keys, selectionClock, now)
         if (stale.isNotEmpty()) {
             memory.update { state ->
                 state.copy(subjects = state.subjects.mapValues { (id, subject) -> if (id in stale) SelectionRuns.reclaimed(subject, now) else subject })

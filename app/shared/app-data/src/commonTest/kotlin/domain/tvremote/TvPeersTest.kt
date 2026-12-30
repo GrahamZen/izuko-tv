@@ -22,11 +22,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.IOException
+import me.him188.ani.app.domain.media.selector.LanSourceWait
+import me.him188.ani.datasources.api.EpisodeSort
+import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.utils.io.SystemPaths
 import me.him188.ani.utils.io.createTempDirectory
 import me.him188.ani.utils.io.deleteRecursively
@@ -34,6 +38,7 @@ import me.him188.ani.utils.io.resolve
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 /** 配对一次互相记住 ([TvPeers]): 几台设备各有自己的 [TvRemoteLink] 与答的那一头, 之间的请求走假的局域网 */
@@ -47,12 +52,17 @@ class TvPeersTest {
         // 等后台写文件的停下再删目录: 还开着的文件在 Windows 上删不掉
         runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         dir.deleteRecursively()
+        LanSourceWait.reset()
     }
 
-    /** @param remembers 手机与平板为 true, 电视为 false */
-    private inner class Device(val name: String, private val remembers: Boolean = true) {
+    /**
+     * @param remembers 手机与平板为 true, 电视为 false
+     * @param shares 给不给下好的视频: 安卓手机与平板为 true
+     */
+    private inner class Device(val name: String, private val remembers: Boolean = true, var shares: Boolean = false) {
         val host = "10.0.0.${devices.size + 2}"
-        val root = "http://$host:8792/token-$name/"
+        var token = "token-$name"
+        val root get() = "http://$host:8792/$token/"
         var online = true
 
         /** 回不回答身份查询 (连上后靠它问来编号) */
@@ -64,26 +74,38 @@ class TvPeersTest {
             override val id = "id-${this@Device.name}"
             override val name = this@Device.name
             override suspend fun root() = this@Device.root.takeIf { serving }
+            override val sharesDownloads get() = shares
         }
-        val link = TvRemoteLink(
+        val link = newLink()
+        val responder = TvPeerResponder({ link }, { remembers })
+
+        /** 同一台设备上重新打开应用 (存着的文件照旧) */
+        fun newLink() = TvRemoteLink(
             dir.resolve("$name.json"), dir.resolve("$name-known.json"), dir.resolve("$name-prefs.json"), scope,
             self = { me.takeIf { remembers } },
             newClient = { HttpClient(MockEngine { request -> answer(request) }) { install(HttpTimeout) } },
         )
-        private val responder = TvPeerResponder({ link }, { remembers })
 
         init {
             devices += this
         }
 
-        suspend fun respond(request: HttpRequestData): String? = when (request.url.encodedPath.substringAfterLast("token-$name/")) {
+        suspend fun respond(request: HttpRequestData): String? = when (request.url.encodedPath.substringAfterLast("/$token/")) {
             "/${TvRemoteDiscoveryProtocol.PATH_WHOAMI}" -> if (tellsId) """{"app":"izuko","id":"$id"}""" else null
-            TvRemoteConsole.PATH_NOTICE -> responder.stateOf(request.url.parameters[TvPeers.PARAM_PEER])
+            TvRemoteConsole.PATH_NOTICE -> responder.stateOf { request.url.parameters[it] }
                 .let { if (it == null) """{"seq":0}""" else """{"seq":0,"peer":"$it"}""" }
 
             TvPeers.PATH -> responder.answer((request.body as FormDataContent).formData[TV_SYNC_FIELD]).toString()
+            TvDownloads.PATH -> if (shares) TvDownloads.json.encodeToString(TvDownloads.serializer(), TvDownloads("files", emptyList())) else null
             else -> null
         }
+
+        /** 能从哪些设备播它们下好的视频: 设备名 → 图标 */
+        suspend fun sources() = link.downloadSources().first().associate { it.source.info.displayName to it.source.info.iconResourceId }
+
+        suspend fun fetchFrom(device: Device) = link.downloadSources().first()
+            .single { it.source.info.displayName == device.name }.source
+            .fetch(MediaFetchRequest("1", "1", subjectNames = listOf("Example"), episodeSort = EpisodeSort(1), episodeName = "")).results.toList()
 
         fun knows() = link.known.value.associate { it.name to it.syncOnly }
         val id get() = "id-$name"
@@ -147,12 +169,98 @@ class TvPeersTest {
     }
 
     @Test
+    fun `a TV plays the downloads of a tablet that connects to it without listing it`() = test {
+        val tablet = Device("tablet", shares = true)
+        val tv = Device("tv", remembers = false)
+        tablet.link.connect(tv.root, tv.name)
+        assertEquals(true, tablet.link.meet(tv.root))
+        assertEquals(mapOf<String, String?>("tablet" to TvDownloadsMediaSource.TOUCH_ICON_RESOURCE_ID), tv.sources())
+        assertEquals(tablet.root, tv.link.downloadsConsole(tablet.id)?.root)
+        assertEquals(mapOf<String, String?>("tv" to TvDownloadsMediaSource.ICON_RESOURCE_ID), tablet.sources())
+        // 同步与界面看的是绑定过的: 那里没有它
+        assertEquals(emptyMap(), tv.knows())
+        // 重新打开应用以后还在
+        val reopened = tv.newLink()
+        assertEquals(listOf("tablet"), reopened.downloadSources().first().map { it.source.info.displayName })
+        // 平板上删掉电视, 电视也不再从它那里播
+        tablet.link.forget(tv.root)
+        tv.link.sharers.first { it.isEmpty() }
+        assertEquals(emptyMap(), tv.sources())
+    }
+
+    @Test
+    fun `devices that already remember each other learn about the downloads later`() = test {
+        val phone = Device("phone")
+        val tablet = Device("tablet")
+        phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
+        phone.link.meet(tablet.root)
+        assertEquals(emptyMap(), tablet.sources())
+        phone.shares = true
+        assertEquals(true, phone.link.meet(tablet.root))
+        assertEquals(setOf("phone"), tablet.sources().keys)
+        assertEquals(mapOf("phone" to true), tablet.knows())
+        // 平板上删掉手机, 数据源跟着没
+        tablet.link.forget(phone.root)
+        assertEquals(emptyMap(), tablet.sources())
+    }
+
+    @Test
+    fun `a TV forgets an address that no longer works and gets the new one next time`() = test {
+        val tablet = Device("tablet", shares = true)
+        val tv = Device("tv", remembers = false)
+        tablet.link.connect(tv.root, tv.name)
+        tablet.link.meet(tv.root)
+        assertEquals(emptyList(), tv.fetchFrom(tablet))
+        assertEquals(setOf("tablet"), tv.sources().keys)
+        tablet.token = "token-new"
+        assertEquals(emptyList(), tv.fetchFrom(tablet))
+        assertEquals(emptyMap(), tv.sources())
+        assertEquals(true, tablet.link.meet(tv.root))
+        assertEquals(tablet.root, tv.link.downloadsConsole(tablet.id)?.root)
+    }
+
+    @Test
+    fun `resetting the address of a TV forgets the devices that came to it`() = test {
+        val tablet = Device("tablet", shares = true)
+        val tv = Device("tv", remembers = false)
+        tablet.link.connect(tv.root, tv.name)
+        tablet.link.meet(tv.root)
+        tv.responder.onAddressReset()
+        assertEquals(emptyMap(), tv.sources())
+        // 平板上列着的设备不受自己换地址影响
+        val phone = Device("phone", shares = true)
+        phone.link.addSyncOnly(tablet.root, "tablet", tablet.id)
+        phone.link.meet(tablet.root)
+        tablet.responder.onAddressReset()
+        assertEquals(true, "phone" in tablet.sources())
+    }
+
+    @Test
+    fun `a tablet that went away is not waited for until it comes back`() = test {
+        val tablet = Device("tablet", shares = true)
+        val tv = Device("tv", remembers = false)
+        val source = TvDownloadedMedia.sourceIdOf(tablet.id)
+        tablet.link.connect(tv.root, tv.name)
+        tablet.link.meet(tv.root)
+        assertEquals(false, LanSourceWait.isAway(source))
+        tablet.online = false
+        // 刚来过: 当它在, 直接问, 问不到就知道不在了
+        assertFailsWith<IOException> { tv.fetchFrom(tablet) }
+        assertEquals(true, LanSourceWait.isAway(source))
+        tablet.online = true
+        tablet.link.meet(tv.root)
+        assertEquals(false, LanSourceWait.isAway(source))
+        assertEquals(emptyList(), tv.fetchFrom(tablet))
+    }
+
+    @Test
     fun `TVs neither list phones nor get their address`() = test {
         val phone = Device("phone")
         val tv = Device("tv", remembers = false)
         phone.link.connect(tv.root, tv.name)
         assertEquals(true, phone.link.meet(tv.root))
         assertEquals(emptyMap(), tv.knows())
+        assertEquals(emptyMap(), tv.sources())
         phone.link.forget(tv.root)
         assertEquals(emptyMap(), phone.knows())
     }
@@ -213,7 +321,7 @@ class TvPeersTest {
         val bad = listOf(null, "{", """{"id":""}""", """{"id":"x","root":"http://10.0.0.9/"}""", """{"id":"x","root":"https://example.com:1/a/b/"}""")
         for (data in bad) assertEquals("""{"ok":false}""", responder.answer(data).toString(), data)
         assertEquals(emptyMap(), tablet.knows())
-        assertNull(responder.stateOf(null))
-        assertNull(TvPeerResponder({ tablet.link }, { false }).stateOf("id-phone"))
+        assertNull(responder.stateOf { null })
+        assertNull(TvPeerResponder({ tablet.link }, { false }).stateOf { if (it == TvPeers.PARAM_PEER) "id-phone" else null })
     }
 }

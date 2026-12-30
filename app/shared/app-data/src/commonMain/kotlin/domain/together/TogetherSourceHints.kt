@@ -44,6 +44,7 @@ import me.him188.ani.app.domain.media.continuation.continuationTarget
 import me.him188.ani.app.domain.media.resolver.WebViewDeferral
 import me.him188.ani.app.domain.media.selector.SelectOrigin
 import me.him188.ani.app.domain.player.VideoLoadingState
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.utils.logging.info
@@ -105,8 +106,8 @@ internal class TogetherSourceHints(
 
     private suspend fun hintOf(media: Media, data: MediaData): TogetherSourceHint? {
         val link = ExternalLinkMedia.shareableOf(media, data)
-        // 别处交来的地址不是本机的数据源, 记不出线索
-        val lineage = if (ExternalLinkMedia.isExternalLink(media)) null else lineageOf(media)?.shareableForTogether()
+        // 别处交来的地址、配对的电视上的文件不是本机的数据源, 记不出线索
+        val lineage = if (ExternalLinkMedia.isExternalLink(media) || TvDownloadedMedia.isFrom(media)) null else lineageOf(media)?.shareableForTogether()
         return if (link == null && lineage == null) null else TogetherSourceHint(link, lineage)
     }
 

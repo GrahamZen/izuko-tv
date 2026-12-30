@@ -33,6 +33,8 @@ import kotlin.time.Duration.Companion.seconds
  * 最近 [FAILURE_MEMORY] 里查失败过的 (服务器关着、连不上) 不等, 免得每次开播都白等; 查成功一次就恢复.
  * 记的是数据源 id, 同一种媒体库的几个服务器共用一个 id, 也就一起记.
  *
+ * 配对的设备 (见 TvDownloadsMediaSource) 平时就有来往, 在不在由那边告诉 ([setAway]): 不在的一直不等, 一有来往就恢复.
+ *
  * 没有启用这样的数据源时什么都不影响.
  */
 internal object LanSourceWait {
@@ -44,6 +46,19 @@ internal object LanSourceWait {
 
     private val lock = SynchronizedObject()
     private val failedAt = HashMap<String, Long>()
+    private val away = HashSet<String>()
+
+    /** 配对的设备 [mediaSourceId] 此刻不在 ([away], 选源时不等它) / 在 (之前查失败过的也恢复) */
+    fun setAway(mediaSourceId: String, away: Boolean): Unit = synchronized(lock) {
+        if (away) {
+            if (this.away.add(mediaSourceId)) logger.info { "LAN source $mediaSourceId is away, not waiting for it" }
+        } else {
+            if (this.away.remove(mediaSourceId)) logger.info { "LAN source $mediaSourceId is back" }
+            failedAt.remove(mediaSourceId)
+        }
+    }
+
+    fun isAway(mediaSourceId: String): Boolean = synchronized(lock) { mediaSourceId in away }
 
     /** 这一部的查询里有本机或局域网上的媒体库 */
     fun hasLanSources(sources: List<MediaSourceFetchResult>): Boolean = sources.any { it.isLanLibrary }
@@ -72,7 +87,7 @@ internal object LanSourceWait {
         }
     }
 
-    /** 还在查、要等的媒体库: 没查完 (暂停的不算, 它不会自己接着查), 最近没查失败过 */
+    /** 还在查、要等的媒体库: 没查完 (暂停的不算, 它不会自己接着查), 最近没查失败过, 是配对的设备时此刻在 */
     fun pending(sources: List<MediaSourceSelectionSnapshot>, now: Long = currentTimeMillis()): List<MediaSourceSelectionSnapshot> =
         sources.filter { it.isLanLibrary && !it.state.isFinal && !recentlyFailed(it.mediaSourceId, now) }
 
@@ -81,6 +96,7 @@ internal object LanSourceWait {
         media.location == MediaSourceLocation.Online && pending(sources, now).isNotEmpty()
 
     private fun recentlyFailed(mediaSourceId: String, now: Long): Boolean = synchronized(lock) {
+        if (mediaSourceId in away) return true
         val at = failedAt[mediaSourceId] ?: return false
         if (now - at < FAILURE_MEMORY.inWholeMilliseconds) return true
         failedAt.remove(mediaSourceId)
@@ -88,7 +104,10 @@ internal object LanSourceWait {
     }
 
     /** 测试用: 忘掉查失败过的 */
-    internal fun reset() = synchronized(lock) { failedAt.clear() }
+    internal fun reset() = synchronized(lock) {
+        failedAt.clear()
+        away.clear()
+    }
 
     internal val logger = logger<LanSourceWait>()
 }

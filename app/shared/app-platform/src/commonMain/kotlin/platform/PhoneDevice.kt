@@ -14,3 +14,6 @@ package me.him188.ani.app.platform
  * 界面怎么排照 isTouchPhone.
  */
 expect fun isPhoneDevice(): Boolean
+
+/** 能折叠的设备 (看有没有铰链): 合上时可能是手机、展开是平板, [isPhoneDevice] 会变. 只有安卓有 */
+expect fun isFoldableDevice(): Boolean

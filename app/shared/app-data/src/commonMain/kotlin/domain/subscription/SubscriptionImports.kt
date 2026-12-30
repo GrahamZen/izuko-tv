@@ -24,7 +24,8 @@ import kotlin.concurrent.Volatile
 
 /**
  * O1 订阅 (导入收藏、批量订阅都是) 排着队的一部: 作品 [subjectId], 谁要的 [origin], 排进来的时刻 [atMillis] (订上的时刻照它), 当时的用户档 [profileId],
- * 当时两类作品的下载默认设置 [defaults] 与「下载已看剧集」[downloadWatched] (办的时候照这些, 不照办那一刻的设置);
+ * 当时两类作品的下载默认设置 [defaults] 与「下载已看剧集」[downloadWatched] (办的时候照这些, 不照办那一刻的设置; 切到基础订阅时排着的都改成不下载,
+ * 见 [SubscriptionCommands.setAdvanced]);
  * [actedAtMillis] 按下订阅的那一刻 (见 [Subscription.actedAt]), 与 [atMillis] 一样时为 null.
  */
 @Serializable
@@ -39,12 +40,16 @@ data class PendingImport(
 ) {
     /** 同 [Subscription.actedAt] */
     val actedAt: Long get() = actedAtMillis ?: atMillis
+
+    /** 与 [other] 是同一次排进来的 (设置可以不同) */
+    internal fun sameRequestAs(other: PendingImport): Boolean = copy(defaults = other.defaults, downloadWatched = other.downloadWatched) == other
 }
 
 /**
  * O1 订阅的排队 (规则 14、T2): 要订的那一批先一次写进记录 ([SubscriptionStoreState.imports]), 再在后台一部一部办 —— 先取到这一部的分集
  * (本地没有的当场补取), 照取到的判完结还是连载, 照排队时的默认设置定下载与已播出那一批, 写这一部的订阅, 同一次写把它从队里去掉. 办完一部存一部;
  * 调用的那一头被取消、离开, 照样在后台办完; 进程没了, 下次起来 ([start]) 接着办剩下的. 读不出分集的照 R5a 先订上 (已播出那一批待补), 不在队里卡着.
+ * 读分集的时候队里的那一条可能改了 (切到基础订阅) 或去掉了 (换账号, 见 [SubscriptionSync.leave]): 写进订阅的那一次照队里此刻的办, 不在队里了就不订.
  * 已播出那一批照排队的那个用户档的进度定: 办的时候这个进程是别的档 ([profileId] 不是排队时的), 照样定下完结还是连载, 已播出那一批照 R5a 留给排队的那个档补 (E14).
  */
 internal class SubscriptionImports(
@@ -118,9 +123,10 @@ internal class SubscriptionImports(
             SubscribeRead(finished = finished, aired = if (auto && ownProgress) aired?.toWant(entry.downloadWatched) else null)
         }
         val written = store.write(entry.origin) { state, _ ->
-            val rest = state.withDevice { it.copy(imports = it.imports.filterNot { queued -> queued.subjectId == id }) }
+            val queued = state.device.imports.firstOrNull { it.sameRequestAs(entry) } ?: return@write state
+            val rest = state.withDevice { it.copy(imports = it.imports - queued) }
             if (read == null) rest
-            else rest.subscribed(listOf(id), mapOf(id to read), entry.origin, entry.atMillis, entry.profileId, entry.defaults, entry.downloadWatched, entry.actedAtMillis)
+            else rest.subscribed(listOf(id), mapOf(id to read), queued.origin, queued.atMillis, queued.profileId, queued.defaults, queued.downloadWatched, queued.actedAtMillis)
         }
         if (written.written && read != null && id in written.after.subjects) {
             logger.info { "Subscriptions: subscribed $id (${entry.origin}, ${if (read.finished) "finished" else "airing"})" }

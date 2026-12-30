@@ -34,6 +34,7 @@ import me.him188.ani.app.domain.subscription.schedule.EpisodeDownload
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStage
 import me.him188.ani.app.domain.subscription.schedule.EpisodeStatus
 import me.him188.ani.app.domain.subscription.schedule.SubjectStatus
+import me.him188.ani.app.domain.tvremote.TvReadyEpisodes
 import me.him188.ani.app.ui.notice.TvSubscribeNewEpisodeNotice
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
@@ -570,6 +571,10 @@ class TvSubscribeNewEpisodesTest {
         assertEquals(110, TvSubscribeNewEpisodeNotice.firstEpisodeOf(notice))
         assertNull(TvSubscribeNewEpisodeNotice.finishedTotalOf(TvSubscribeNewEpisodeNotice.noticesOf(listOf(work.copy(finished = false))).single()))
         assertEquals(NewEpisodeMark(listOf(110, 111), 5L, finished = true), work.mark)
+        // 没看的几集都下好了才算在电视上能播 (下好的总数里有看过的)
+        assertNull(TvSubscribeNewEpisodeNotice.readyOf(notice))
+        val ready = TvSubscribeNewEpisodeNotice.noticesOf(listOf(work.copy(downloaded = true))).single()
+        assertEquals(TvReadyEpisodes(1, listOf(110, 111), listOf("10", "11")), TvSubscribeNewEpisodeNotice.readyOf(ready))
     }
 
     @Test

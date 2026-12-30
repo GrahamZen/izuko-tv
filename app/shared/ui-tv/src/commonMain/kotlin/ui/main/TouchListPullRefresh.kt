@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -113,9 +114,12 @@ internal class TouchListPullRefresh(
     }
 }
 
-/** 刷新开始后等到可以收回: 至少转 [TOUCH_PULL_REFRESH_MIN_SPIN]; 页面开始忙了 ([busy]) 等它忙完, 到点没开始就收; 最多 [TOUCH_PULL_REFRESH_MAX_SPIN]。 */
-internal suspend fun touchPullRefreshWait(busy: () -> Boolean) {
-    delay(TOUCH_PULL_REFRESH_MIN_SPIN)
+/**
+ * 刷新开始后等到可以收回: 至少转 [TOUCH_PULL_REFRESH_MIN_SPIN] (这段时间里忙完了的到点就收); 页面开始忙了 ([busy]) 等它忙完, 到点没开始就收;
+ * 最多 [TOUCH_PULL_REFRESH_MAX_SPIN]。
+ */
+internal suspend fun touchPullRefreshWait(busy: () -> Boolean) = coroutineScope<Unit> {
+    launch { delay(TOUCH_PULL_REFRESH_MIN_SPIN) }
     withTimeoutOrNull(TOUCH_PULL_REFRESH_MAX_SPIN) {
         val started = busy() || withTimeoutOrNull(TOUCH_PULL_REFRESH_START_WAIT) { snapshotFlow { busy() }.first { it } } != null
         if (started) snapshotFlow { busy() }.first { !it }

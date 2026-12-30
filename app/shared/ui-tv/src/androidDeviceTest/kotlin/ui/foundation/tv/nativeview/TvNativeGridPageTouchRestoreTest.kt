@@ -46,6 +46,9 @@ class TvNativeGridPageTouchRestoreTest {
     private var shown by mutableStateOf(true)
     private var key by mutableIntStateOf(0)
     private var count by mutableIntStateOf(60)
+
+    /** 这几张换了内容 (那一部的资料刷新了) */
+    private var refreshed by mutableStateOf(emptySet<Int>())
     private val clicks = mutableListOf<Int>()
     private lateinit var state: TvNativeGridPageState
 
@@ -65,7 +68,7 @@ class TvNativeGridPageTouchRestoreTest {
                         pages.SaveableStateProvider("page") {
                             val page = rememberTvNativeGridPageState()
                             state = page
-                            val cards = testCards(count)
+                            val cards = testCards(count).mapIndexed { i, card -> if (i in refreshed) card?.copy(title = "刷新 $i") else card }
                             TvNativeGridPageHost(
                                 state = page,
                                 metrics = testGridPageMetrics(),
@@ -118,7 +121,11 @@ class TvNativeGridPageTouchRestoreTest {
             ?.let { grid.getChildAdapterPosition(it) to it.top }
     }
 
-    private fun place(): Pair<Int, Int> = assertNotNull(host.onMain { firstShown() })
+    /** 停稳以后的 [firstShown] */
+    private fun place(): Pair<Int, Int> {
+        host.waitUntil("停稳") { state.view?.grid?.scrollState == RecyclerView.SCROLL_STATE_IDLE }
+        return assertNotNull(host.onMain { firstShown() })
+    }
 
     private fun scroll(dy: Int) {
         host.onMain { state.view!!.grid!!.scrollBy(0, dy) }
@@ -241,6 +248,68 @@ class TvNativeGridPageTouchRestoreTest {
         host.onMain { count = 60 }
         waitForCards()
         assertSamePlace(before)
+    }
+
+    @Test
+    fun `refreshed cards do not move the wall`() {
+        launch()
+        // 连着滚三段, 每段停下后换几张屏上的
+        repeat(3) { round ->
+            scroll(1234)
+            val before = place()
+            host.onMain { refreshed = setOf(before.first + 1, before.first + 7 + round) }
+            assertSamePlace(before)
+        }
+    }
+
+    @Test
+    fun `cards refreshed right after coming back do not move the wall`() {
+        launch()
+        scroll(1234)
+        host.onMain { state.view!!.grid!!.let { it.focusItem(it.indexNearestViewportCenter(2)!!) } }
+        host.instrumentation.waitForIdleSync()
+        val before = place()
+        leaveAndComeBack()
+        waitForCards()
+        // 点开的那一部, 焦点也在它身上
+        host.onMain { refreshed = setOf(state.view!!.grid!!.indexNearestViewportCenter(2)!!) }
+        assertSamePlace(before)
+    }
+
+    @Test
+    fun `more pages arriving while the finger drags do not pull the wall back`() {
+        launch()
+        scroll(1234)
+        val drags = 10
+        val step = 40f
+        val down = SystemClock.uptimeMillis()
+        val tops = mutableListOf<Pair<Int, Int>>()
+        host.onMain {
+            val view = state.view!!
+            touch(MotionEvent.ACTION_DOWN, down, down, view.width / 2f, view.height * 0.8f)
+        }
+        for (i in 1..drags) {
+            // 拖到一半: 后面一页到了, 屏上又有一张换了内容
+            if (i == drags / 2) {
+                host.onMain {
+                    count = 90
+                    refreshed = setOf(firstShown()!!.first + 1)
+                }
+                host.instrumentation.waitForIdleSync()
+            }
+            host.onMain {
+                val view = state.view!!
+                touch(MotionEvent.ACTION_MOVE, down, SystemClock.uptimeMillis(), view.width / 2f, view.height * 0.8f - step * i)
+            }
+            host.instrumentation.waitForIdleSync()
+            tops += assertNotNull(host.onMain { firstShown() })
+        }
+        host.onMain {
+            val view = state.view!!
+            touch(MotionEvent.ACTION_UP, down, SystemClock.uptimeMillis(), view.width / 2f, view.height * 0.8f - step * drags)
+        }
+        assertEquals(tops.sortedWith(compareBy({ it.first }, { -it.second })), tops, "一路往下, 没有往回跳")
+        assertTrue(tops.last() != tops.first(), "拖动了: $tops")
     }
 
     @Test

@@ -15,6 +15,7 @@ import me.him188.ani.utils.logging.logger
 import platform.Foundation.timeIntervalSince1970
 import platform.UserNotifications.UNNotification
 import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNNotificationTrigger
 import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
 import kotlin.coroutines.resume
@@ -34,11 +35,16 @@ object IosSystemNotificationSchedule : SystemNotificationSchedule {
 
     override fun schedule(notification: SystemNotification, atMillis: Long, slot: String) {
         val seconds = ((atMillis - Clock.System.now().toEpochMilliseconds()) / 1000.0).coerceAtLeast(1.0)
+        add(notification, slot, UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds, repeats = false))
+    }
+
+    override fun post(notification: SystemNotification, slot: String) = add(notification, slot, trigger = null)
+
+    private fun add(notification: SystemNotification, slot: String, trigger: UNNotificationTrigger?) {
         val content = IosSystemNotifier.content(notification.copy(group = slot), mapOf(SLOT_KEY to slot))
-        val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds, repeats = false)
         val request = UNNotificationRequest.requestWithIdentifier(notification.id, content, trigger)
         center.addNotificationRequest(request) { error ->
-            if (error != null) logger.info { "Failed to schedule system notification ${notification.id}: ${error.localizedDescription}" }
+            if (error != null) logger.info { "Failed to add system notification ${notification.id}: ${error.localizedDescription}" }
         }
     }
 

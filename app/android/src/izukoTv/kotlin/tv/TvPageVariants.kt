@@ -618,7 +618,7 @@ fun InstallTvPageVariants(aniNavigator: AniNavigator, content: @Composable () ->
         // 应用为换人 / 改成本地用户自己重启进来的也不弹 —— 那不是用户打开应用
         // 进应用时的几层一个关了下一个出 (docs/contributing/code/notices.md 规则 5): 本版新功能页 (更新后第一次打开) →
         // 订阅的引导 (本版新功能关掉时接上的; 首次引导里改成本地用户、重启过来的这时接上) →
-        // 控制台二维码弹窗 → 有没看过的通知就在右下角弹通知气泡 (TvNotices.startBubbles, 由 TvNoticeHost 弹)
+        // 控制台二维码弹窗 → 有没看过的通知就在页面顶上弹通知横幅 (TvNotices.startBubbles, 由 TvNoticeHost 弹)
         // 手机上不弹二维码: 控制台随时能从动作面板打开
         val launchConsoleDialog = !phone
         LaunchedEffect(Unit) {

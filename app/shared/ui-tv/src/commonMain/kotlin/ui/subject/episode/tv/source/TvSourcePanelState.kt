@@ -400,7 +400,7 @@ class TvSourcePanelState(
 
 /** 数据源设置里各实例的类型与顺序 (见 [TvSourceType]): 选源面板按它把在线源分组、排序. */
 fun tvSourceTypesFlow(manager: MediaSourceManager = KoinPlatform.getKoin().get()): Flow<Map<String, TvSourceType>> =
-    manager.allInstances.map { instances ->
+    manager.playbackInstances.map { instances ->
         instances.withIndex().associate { (index, instance) ->
             val factory = manager.allFactories.firstOrNull { it.factoryId == instance.factoryId }
             instance.instanceId to TvSourceType(

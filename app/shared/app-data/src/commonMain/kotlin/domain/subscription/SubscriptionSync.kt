@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import me.him188.ani.app.domain.profile.UserProfiles
+import me.him188.ani.app.domain.subscription.rules.withDevice
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.platform.currentTimeMillis
@@ -190,19 +191,17 @@ class SubscriptionSync internal constructor(
 
     /**
      * 这个用户档换了 Bangumi 账号: 上一个账号的订阅与本机记的看过拿掉 (调用方已经照 [read] 的另存了, 登录回去时 [merge] 回来), 之后算没同步过。
-     * 开着自动下载的留着: 取消会把没下完的删掉。
+     * 开着自动下载的留着: 取消会把没下完的删掉。排着队的先去掉, 正在办的那一部就不会再订上 (见 [SubscriptionImports])。
      */
     internal suspend fun leave() = lock.withLock {
         val mine = mine()
+        store.write(SubscriptionOrigin.UserElsewhere) { state, _ -> state.withDevice { it.copy(imports = it.imports.filterNot { queued -> mine(queued.profileId) }) } }
         val leaving = store.state().device.subjects.filterValues { mine(it.subscribedBy) && !it.download.on }.keys
         for (subjectId in leaving) commands.unsubscribe(subjectId, SubscriptionOrigin.UserElsewhere)
         followSeries.changedElsewhere(emptyMap(), leaving)
         store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
             state.copy(
-                device = state.device.copy(
-                    ended = state.device.ended.filterValues { !mine(it.subscribedBy) },
-                    imports = state.device.imports.filterNot { mine(it.profileId) },
-                ),
+                device = state.device.copy(ended = state.device.ended.filterValues { !mine(it.subscribedBy) }),
                 profile = state.profile.copy(watchedHere = emptyMap(), watchedHereAt = emptyMap(), synced = false),
             )
         }
