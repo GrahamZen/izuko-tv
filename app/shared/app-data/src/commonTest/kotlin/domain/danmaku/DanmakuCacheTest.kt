@@ -163,14 +163,47 @@ class DanmakuCacheTest {
         assertEquals(0, dao.upsertCalls.size)
     }
 
+    @Test
+    fun `a subject no longer being watched keeps only the danmaku of downloaded episodes`() = runTest {
+        for (strategy in listOf(DanmakuCacheStrategy.CACHE_ON_MEDIA_CACHE, DanmakuCacheStrategy.CACHE_ON_COLLECTION_DOING_MEDIA_PLAY)) {
+            val dao = TestDanmakuDao(stored = listOf(1, 2, 3))
+            val downloads = TestGetMediaCacheUseCase { it == 2 }
+            createRepository(strategy, UnifiedCollectionType.DONE, dao, downloads).deleteDanmakuNotDoing(SUBJECT_ID).join()
+            assertEquals(listOf(1, 3), dao.deleted)
+        }
+    }
+
+    @Test
+    fun `DON_NOT_CACHE keeps nothing of a subject no longer being watched`() = runTest {
+        val dao = TestDanmakuDao(stored = listOf(1, 2))
+        createRepository(DanmakuCacheStrategy.DON_NOT_CACHE, UnifiedCollectionType.DONE, dao, TestGetMediaCacheUseCase { true })
+            .deleteDanmakuNotDoing(SUBJECT_ID).join()
+        assertEquals(listOf(1, 2), dao.deleted)
+    }
+
+    @Test
+    fun `a subject without stored danmaku asks for no downloads`() = runTest {
+        val dao = TestDanmakuDao()
+        val downloads = TestGetMediaCacheUseCase { error("must not be asked") }
+        createRepository(DanmakuCacheStrategy.CACHE_ON_MEDIA_CACHE, UnifiedCollectionType.WISH, dao, downloads)
+            .deleteDanmakuNotDoing(SUBJECT_ID).join()
+        assertEquals(emptyList(), dao.deleted)
+    }
+
     private fun TestScope.createRepository(
         strategy: DanmakuCacheStrategy,
         hasMediaCache: Boolean,
         collectionType: UnifiedCollectionType,
         danmakuDao: DanmakuDao,
+    ): DanmakuRepository = createRepository(strategy, collectionType, danmakuDao, TestGetMediaCacheUseCase { hasMediaCache })
+
+    private fun TestScope.createRepository(
+        strategy: DanmakuCacheStrategy,
+        collectionType: UnifiedCollectionType,
+        danmakuDao: DanmakuDao,
+        mediaCacheUseCase: GetMediaCacheUseCase,
     ): DanmakuRepository {
         val settingsRepository = TestSettingsRepository(strategy)
-        val mediaCacheUseCase = TestGetMediaCacheUseCase(hasMediaCache)
         val subjectInfoBundleUseCase = TestGetSubjectEpisodeInfoBundleFlowUseCase(collectionType)
 
         return DanmakuRepository(
@@ -222,10 +255,10 @@ class DanmakuCacheTest {
     )
 
     private class TestGetMediaCacheUseCase(
-        private val hasCache: Boolean,
+        private val hasCache: (episodeId: Int) -> Boolean,
     ) : GetMediaCacheUseCase {
         override suspend fun invoke(subjectId: Int, episodeId: Int): List<MediaCache> {
-            return if (hasCache) listOf(TestMediaCache) else emptyList()
+            return if (hasCache(episodeId)) listOf(TestMediaCache) else emptyList()
         }
     }
 
@@ -289,7 +322,8 @@ class DanmakuCacheTest {
         override val debugSettings: Settings<DebugSettings> by lazy { error("no implemented") }
     }
 
-    private class TestDanmakuDao : DanmakuDao {
+    private class TestDanmakuDao(private val stored: List<Int> = emptyList()) : DanmakuDao {
+        val deleted = mutableListOf<Int>()
         val upsertCalls = mutableListOf<List<DanmakuEntity>>()
 
         override fun countBySubjectAndEpisode(subjectId: Int, episodeId: Int): Flow<Int> = MutableStateFlow(0)
@@ -303,7 +337,10 @@ class DanmakuCacheTest {
         }
 
         override suspend fun deleteBySubject(subjectId: Int) = Unit
-        override suspend fun deleteBySubjectAndEpisode(subjectId: Int, episodeId: Int) = Unit
+        override suspend fun getEpisodeIds(subjectId: Int): List<Int> = stored
+        override suspend fun deleteBySubjectAndEpisode(subjectId: Int, episodeId: Int) {
+            deleted += episodeId
+        }
     }
 
     private object TestMediaCache : MediaCache {

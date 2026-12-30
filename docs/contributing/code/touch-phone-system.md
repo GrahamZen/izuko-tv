@@ -430,7 +430,7 @@ iPad 首次安装时界面缩放定成 120%（`applyInitialPadUiScale`，设置�
 
 ## 手机不出平板的排法
 
-`isTouchPhone` 看设备（`isPhoneDevice`：iPhone 的机型、安卓触屏且最短边窄于 600dp），不看窗口多宽：播放页全屏横过来宽过 600dp、界面缩放调小后竖着也宽过 600dp，外壳、配色、页面栈都照手机的，进出全屏不换。平板、iPad 分屏成窄窗口（不到 600dp）时也照手机排。规则是纯函数 `TouchPhoneLayout.of`。
+`isTouchPhone` 看设备（`isPhoneDevice`：iPhone 的机型；安卓触屏、最短边窄于 600dp 且屏幕天生是竖的，把谎报触摸屏的电视盒子排除在外，见 `PhoneFormFactor`），不看窗口多宽：播放页全屏横过来宽过 600dp、界面缩放调小后竖着也宽过 600dp，外壳、配色、页面栈都照手机的，进出全屏不换。平板、iPad 分屏成窄窗口（不到 600dp）时也照手机排。规则是纯函数 `TouchPhoneLayout.of`。
 
 靠竖着的窗口才放得下的写法照 `isTouchPhoneUpright`：面板从底下升起（`AniCenteredPanelDialog`、`AniBottomSheetDefaults`、`forTouchPhone`）、「一起看」的两栏改上下排。手机横着时高只有三四百 dp，这些照平板的从中间出来。
 

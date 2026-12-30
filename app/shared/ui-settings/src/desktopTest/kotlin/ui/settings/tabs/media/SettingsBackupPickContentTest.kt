@@ -199,6 +199,7 @@ class SettingsBackupPickContentTest {
     }
 
     private object NoWatching : SettingsBackupWatching {
+        override suspend fun switchAccount(bangumiId: Int) = true
         override suspend fun readHistory() = emptyList<EpisodeHistory>()
         override suspend fun mergeHistory(incoming: List<EpisodeHistory>) = Unit
         override suspend fun readSubscriptions() = SyncedSubscriptions()
