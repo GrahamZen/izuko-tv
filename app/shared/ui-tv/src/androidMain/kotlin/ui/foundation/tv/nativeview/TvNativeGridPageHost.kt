@@ -60,6 +60,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvScrollActivity
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_FULLSCREEN_BACKDROP_DIM_ALPHA
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TvBackdropTreatment
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.tvHeroContentColor
@@ -168,13 +169,15 @@ internal actual fun <T : Any> TvNativeGridPageHostContent(
     }
 
     var pagePosition by remember { mutableStateOf(Offset.Zero) }
+    // 只认侧边栏里当前这一页那一项: 屏幕最上面那一条在海报墙上是滚到那里的海报, 点了照常打开
+    if (touchInput) TouchPhoneStatusBarScrollToTop(onReselect = { state.view?.scrollToTop() }, onScrollToTop = {})
     Box(modifier.fillMaxSize().onGloballyPositioned { pagePosition = it.positionInWindow() }) {
         TvNativeHost(
             factory = { context ->
                 TvNativeGridPageView(context, sketch, scope, style, metrics, textStyle).also { view ->
                     if (wallBackdrop != null) view.enableWallBackdrop()
                     view.composeRoot = composeRoot
-                    view.restorePositions(state.savedPositions)
+                    view.restorePositions(state.savedPositions, state.savedOffsets)
                     // 返回本页 (重建) 时焦点要回的那张: 排出来就按住聚焦态 (见 TvNativeGridPageView.holdLandingLook)
                     if (landingIndex >= 0) view.holdLandingLook(landingIndex)
                     view.heroText.onShownSubjectChanged = { state.titleSubjectId = it }

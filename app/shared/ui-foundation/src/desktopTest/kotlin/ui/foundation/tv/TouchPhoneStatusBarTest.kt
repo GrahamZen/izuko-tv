@@ -52,6 +52,26 @@ class TouchPhoneStatusBarTest {
     }
 
     @Test
+    fun `tapping the current sidebar item scrolls unless the page handles it`() = runAniComposeUiTest {
+        var plain = 0
+        var handled = 0
+        var scrolled = 0
+        setContent {
+            TouchPhoneStatusBarScrollToTop { plain++ }
+            TouchPhoneStatusBarScrollToTop(onReselect = { handled++ }) { scrolled++ }
+        }
+        waitForIdle()
+
+        TouchSidebarReselect.reselect()
+        waitForIdle()
+        assertEquals(listOf(1, 1, 0), listOf(plain, handled, scrolled))
+
+        TouchPhoneStatusBar.tap()
+        waitForIdle()
+        assertEquals(listOf(2, 1, 1), listOf(plain, handled, scrolled))
+    }
+
+    @Test
     fun `status bar tap scrolls the list back to the first item`() = runAniComposeUiTest {
         lateinit var state: LazyListState
         setContent {

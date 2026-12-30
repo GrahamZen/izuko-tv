@@ -206,6 +206,8 @@ class TvNativeGridView(
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING && !draggedByTouch) {
                     draggedByTouch = true
+                    // 还没排出来的送焦目标作废: 手指翻到它时焦点落上去会带着网格挪
+                    pendingFocus = -1
                     applyScrollStrategy()
                     onTouchDragStart?.invoke()
                 }
@@ -216,6 +218,7 @@ class TvNativeGridView(
             }
         })
         addOnLayoutCompletedListener {
+            finishPlacing()
             cards.refreshDim(this)
             val pending = pendingFocus
             if (pending >= 0 && focusItemNow(pending)) pendingFocus = -1
@@ -298,13 +301,51 @@ class TvNativeGridView(
 
     /**
      * leanback 的焦点滚动方式: 平时对齐 (焦点那张停到停位); 手指拖动途中与按触屏的规矩走的卡片墙上按需挪 —— 对齐的话 leanback 每次排版
-     * (分页的新数据插进来就是一次) 都把焦点那张滚回停位, 手指翻下去的网格会跳回原处.
+     * (分页的新数据插进来就是一次) 都把焦点那张滚回停位, 手指翻下去的网格会跳回原处. 摆位置 ([placeAt]) 时先对齐.
      */
     private fun applyScrollStrategy() {
         setFocusScrollStrategy(
-            if (draggedByTouch || touchFree && !heroActive) BaseGridView.FOCUS_SCROLL_ITEM else BaseGridView.FOCUS_SCROLL_ALIGNED,
+            if (placing == null && (draggedByTouch || touchFree && !heroActive)) BaseGridView.FOCUS_SCROLL_ITEM else BaseGridView.FOCUS_SCROLL_ALIGNED,
         )
     }
+
+    /** 要摆到的那张与它的顶 (见 [placeAt]); null = 摆好了. */
+    private var placing: Placement? = null
+
+    private class Placement(val index: Int, val top: Int?)
+
+    /** 位置还没摆上 (见 [placeAt]): 这时读到的位置不是人看着的那个. */
+    val isPlacing: Boolean get() = placing != null
+
+    /**
+     * 按触屏的规矩走的卡片墙换上来时 (页面重建 / 换标签) 摆到第 [index] 张, 它的顶在视图里 [top] 处 (见 [selectedCardTop]; null = 它的停位).
+     * 按需挪的滚动方式下 leanback 排版不看选中哪张: 新建的从头排, 复用的从上一份停的地方排. 所以先按对齐的方式从这张排起, 条目到了、排好的
+     * 那一次布局里再挪到 [top] (同一帧, 看不到跳) 并换回按需挪.
+     */
+    fun placeAt(index: Int, top: Int?) {
+        placing = Placement(index.coerceAtLeast(0), top)
+        selectedPosition = index.coerceAtLeast(0)
+        applyScrollStrategy()
+    }
+
+    /** 条目换过之后调: 还没有条目时排的那一下把选中的那张清掉了 (leanback 空着排就清), 位置还没摆上的重新选. */
+    fun onCardsSubmitted() {
+        val target = placing ?: return
+        if (cards.itemCount > 0 && selectedPosition != target.index) selectedPosition = target.index
+    }
+
+    private fun finishPlacing() {
+        val target = placing ?: return
+        val count = cards.itemCount
+        if (count == 0 || viewportPx == 0) return
+        val card = findViewHolderForAdapterPosition(target.index.coerceAtMost(count - 1))?.itemView ?: return
+        placing = null
+        applyScrollStrategy()
+        if (target.top != null && !heroActive) scrollBy(0, card.top - target.top)
+    }
+
+    /** 选中的那张 (没有就按第一张算) 的顶此刻在视图里的位置, 没排出来的按行距推; 一张都没排出来时 null. */
+    fun selectedCardTop(): Int? = topOf(selectedPosition.coerceAtLeast(0))?.let { it + translationY.roundToInt() }
 
     /**
      * 这一轮滚动是手指拖出来的 (进过 SCROLL_STATE_DRAGGING, 只有触摸会进; 电视上恒 false). 拖动途中换成按需挪: 对齐策略下 leanback
@@ -551,14 +592,29 @@ class TvNativeGridView(
         scroll.pace = TvScrollSpring.Step
     }
 
-    /** 第 [target] 张所在行离它的停位还差多少 (各行定高, 由第一张排出来的卡的顶按行数推出来); 一张都没排出来时 null. */
-    private fun scrollToStopOf(target: Int): Int? {
+    /** 滚回第一行的停位 (触屏, 见 TvNativeGridPageView.scrollToTop). 焦点由调用方先停放. */
+    fun scrollToTop() {
+        val dy = scrollToStopOf(0) ?: return
+        if (dy == 0) return
+        if (!scroll.animated) {
+            scrollBy(0, dy)
+            return
+        }
+        scroll.pace = TvScrollSpring.Far
+        smoothScrollBy(0, dy)
+        scroll.pace = TvScrollSpring.Step
+    }
+
+    /** 第 [target] 张所在行离它的停位还差多少; 一张都没排出来时 null. */
+    private fun scrollToStopOf(target: Int): Int? = topOf(target)?.let { it - stopTopFor(target, heroActive) }
+
+    /** 第 [index] 张的顶在视图里的位置 (各行定高, 由第一张排出来的卡的顶按行数推出来); 一张都没排出来时 null. */
+    private fun topOf(index: Int): Int? {
         val first = (0 until childCount).map { getChildAt(it) }
             .filter { getChildAdapterPosition(it) >= 0 }
             .minByOrNull { getChildAdapterPosition(it) } ?: return null
         val cols = metrics.columns.coerceAtLeast(1)
-        val targetTop = first.top + (target / cols - getChildAdapterPosition(first) / cols) * pitchPx
-        return targetTop - stopTopFor(target, heroActive)
+        return first.top + (index / cols - getChildAdapterPosition(first) / cols) * pitchPx
     }
 
     private fun finishFarJump() {

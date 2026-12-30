@@ -19,13 +19,14 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.him188.ani.app.domain.backup.SettingsBackup
 import me.him188.ani.app.domain.media.isPublicHttpUrl
 import me.him188.ani.utils.ktor.createDefaultHttpClient
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * 从别的设备取设置备份: 扫那台设备 (电视、平板) 上 Web 控制台的二维码, 照控制台「导出设置」取一份 ([EXPORT_PATH]),
- * 内容同导出的文件, 交给设置页的恢复 (整份覆盖, 见 [SettingsBackupCodec]). 控制台地址里的 token 就是授权, 只用这一次、不存.
+ * 内容同导出的文件, 交给设置页列出来勾选 (见 [SettingsBackup.open]). 控制台地址里的 token 就是授权, 只用这一次、不存.
  * 连的是局域网地址, 用不带应用代理设置的客户端.
  */
 object SettingsBackupFromDevice {

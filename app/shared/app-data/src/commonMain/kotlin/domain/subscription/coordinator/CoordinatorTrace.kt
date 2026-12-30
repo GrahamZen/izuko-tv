@@ -32,7 +32,7 @@ import kotlin.time.Instant
  *   挡着、冷却、查不成的原因; 撤了哪个、哪个因为变了重交;
  * - 每部每集的阶段、该看的时刻、挡着的原因、要不要下、在不在盯新剧集、能看的时刻、下载进度 (按四分之一记) 变了的那一刻; 下次看这一部的时刻;
  * - 循环下次醒的时刻.
- * 只记变化. 时刻按设备时区写到秒.
+ * 只记变化; 第一次看到时没事的集 (还没播出的、看过的) 不记, 所以一集没有 `(first seen)` 那一行就是没事 ([quietAtFirst]). 时刻按设备时区写到秒.
  */
 internal class CoordinatorTrace {
     /** 上一次发布时各集的样子 (作品, 集) → 写出来的那一段 */
@@ -63,9 +63,7 @@ internal class CoordinatorTrace {
                 val text = episodeText(episode)
                 next[key] = text
                 val before = episodes[key]
-                // 刚看到的作品不记看过的、没事的集, 免得每次启动刷一大片
-                val quiet = before == null && (episode.stage == EpisodeStage.AVAILABLE || episode.stage == EpisodeStage.WAITING) && !episode.wanted && !episode.tracked
-                if (before != text && !quiet) logger.info { "Subscription trace: subject $subjectId ep ${episode.sort}: ${before ?: "(first seen)"} -> $text" }
+                if (before != text && !(before == null && quietAtFirst(episode))) logger.info { "Subscription trace: subject $subjectId ep ${episode.sort}: ${before ?: "(first seen)"} -> $text" }
             }
             val look = subject.nextLookMillis
             if (subjectId !in nextLooks || nextLooks[subjectId] != look) {
@@ -83,6 +81,13 @@ internal class CoordinatorTrace {
         woke = true
         lastWake = wakeAt
         logger.info { "Subscription trace: next wake ${wakeAt?.let(::timeText) ?: "none (the fallback wake)"}" }
+    }
+
+    /** 第一次看到就是这样时不记: 没在盯的集里还没播出的 (要不要下都一样, 变了再记) 与看过、不下的 */
+    private fun quietAtFirst(e: EpisodeStatus): Boolean = !e.tracked && when (e.stage) {
+        EpisodeStage.NOT_AIRED -> true
+        EpisodeStage.AVAILABLE, EpisodeStage.WAITING -> !e.wanted
+        else -> false
     }
 
     private fun episodeText(e: EpisodeStatus): String = buildList {

@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,28 +27,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
-import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.lan.ConsoleQrScanDialog
 import me.him188.ani.app.ui.foundation.lan.NotConsoleHint
 import me.him188.ani.app.ui.foundation.lan.NotConsoleHintText
 import me.him188.ani.app.ui.foundation.lan.isQrCodeScannerSupported
 import me.him188.ani.app.ui.foundation.lan.rememberNotConsoleHint
-import me.him188.ani.app.ui.foundation.widgets.AniAlertDialog
-import me.him188.ani.app.ui.foundation.widgets.AniTextButton
-import me.him188.ani.app.ui.foundation.widgets.LocalToaster
 import me.him188.ani.app.ui.lang.Lang
-import me.him188.ani.app.ui.lang.settings_danmaku_cancel
-import me.him188.ani.app.ui.lang.settings_danmaku_confirm
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_import_file_invalid
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_succees
-import me.him188.ani.app.ui.lang.settings_storage_backup_op_restore_warning
 import me.him188.ani.app.ui.lang.settings_storage_backup_op_scan_device
 import me.him188.ani.app.ui.lang.settings_storage_backup_op_scan_device_description
-import me.him188.ani.app.ui.lang.settings_storage_backup_scan_confirm_title
 import me.him188.ani.app.ui.lang.settings_storage_backup_scan_hint
 import me.him188.ani.app.ui.lang.settings_storage_backup_scan_reading
 import me.him188.ani.app.ui.lang.settings_storage_backup_scan_rejected
@@ -62,18 +48,14 @@ import me.him188.ani.app.ui.settings.framework.components.TextItem
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 设置备份的「扫码从其他设备导入」(接在「从文件导入」后面, 见 [SettingsBackupFileItems]): 扫电视等设备上 Web 控制台的二维码,
- * 从那台设备取一份设置备份 ([SettingsBackupFromDevice]), 说明从哪台设备来、确认后整份覆盖 (同从文件导入).
+ * 设置备份的「扫码从其他设备导入」(接在「从文件导入」后面, 见 [SettingsBackupItems]): 扫电视等设备上 Web 控制台的二维码,
+ * 从那台设备取一份设置备份 ([SettingsBackupFromDevice]) 交给 [onFetched], 之后同从文件导入.
  * 只在能用相机扫码的设备上有 ([isQrCodeScannerSupported]: iPad、带相机的安卓平板).
  */
 @Composable
-internal fun SettingsScope.SettingsBackupScanItem(state: CacheDirectoryGroupState) {
+internal fun SettingsScope.SettingsBackupScanItem(onFetched: (SettingsBackupToImport) -> Unit) {
     if (!isQrCodeScannerSupported) return
-    val scope = rememberCoroutineScope()
-    val toaster = LocalToaster.current
     var scanning by remember { mutableStateOf(false) }
-    // 取到了, 等确认: 从哪台设备 (IP:端口) 与备份内容
-    var fetched by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     TextItem(
         onClick = { scanning = true },
@@ -86,41 +68,7 @@ internal fun SettingsScope.SettingsBackupScanItem(state: CacheDirectoryGroupStat
             onDismiss = { scanning = false },
             onFetched = { host, content ->
                 scanning = false
-                fetched = host to content
-            },
-        )
-    }
-
-    fetched?.let { (host, content) ->
-        AniAlertDialog(
-            { fetched = null },
-            icon = { Icon(Icons.Rounded.QrCodeScanner, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(Lang.settings_storage_backup_scan_confirm_title, host)) },
-            text = { Text(stringResource(Lang.settings_storage_backup_op_restore_warning)) },
-            confirmButton = {
-                AniTextButton({
-                    fetched = null
-                    scope.launch {
-                        // 备份坏了 (解析不了、缺字段) 同从文件导入: 报「文件无效」, 当前设置不动
-                        val restored = try {
-                            state.onRestoreSettings(content)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            false
-                        }
-                        toaster.toast(
-                            getStringOffMain(
-                                if (restored) Lang.settings_storage_backup_op_restore_succees else Lang.settings_storage_backup_op_import_file_invalid,
-                            ),
-                        )
-                    }
-                }) {
-                    Text(stringResource(Lang.settings_danmaku_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                AniTextButton({ fetched = null }) { Text(stringResource(Lang.settings_danmaku_cancel)) }
+                onFetched(SettingsBackupToImport(content, host, fromOtherDevice = true))
             },
         )
     }

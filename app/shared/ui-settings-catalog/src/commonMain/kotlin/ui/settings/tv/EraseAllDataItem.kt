@@ -9,7 +9,6 @@
 
 package me.him188.ani.app.ui.settings.tv
 
-import me.him188.ani.app.domain.session.auth.BangumiWebLogin
 import me.him188.ani.app.domain.usecase.GlobalKoin
 import me.him188.ani.app.platform.AppDataEraser
 import me.him188.ani.app.ui.lang.Lang
@@ -30,8 +29,7 @@ internal fun TvSettingsItemsBuilder.eraseAllDataItem() {
             destructive = true,
         ),
     ) {
+        // 同删掉应用: 不撤 Bangumi 那边的令牌, 之前导出的设置备份还能登录回来。同一台再用账号密码登录时会撤掉这份旧的
         eraser.eraseOnNextLaunch()
-        // 登录用的令牌是应用在用户的 Bangumi 账号里生成的, 不撤会一直留在那边的令牌列表里
-        GlobalKoin.get<BangumiWebLogin>().revokeOnLogout()?.join()
     }
 }

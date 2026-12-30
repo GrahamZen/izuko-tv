@@ -19,10 +19,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
-import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteFetch
-import me.him188.ani.app.domain.foundation.RemoteRefresh
+import me.him188.ani.app.domain.foundation.RepoFile
+import me.him188.ani.app.domain.foundation.RepoFileStamp
+import me.him188.ani.app.domain.foundation.RepoFileSync
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 import me.him188.ani.utils.coroutines.IO_
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.io.exists
@@ -31,13 +32,11 @@ import me.him188.ani.utils.io.name
 import me.him188.ani.utils.io.readBytes
 import me.him188.ani.utils.io.resolveSibling
 import me.him188.ani.utils.io.writeBytes
-import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
-import me.him188.ani.utils.platform.currentTimeMillis
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.hours
 
 /**
  * 预先算好的「Bangumi 条目 → TMDB 条目」对应表, 来自 [GrahamZen/bangumi-tmdb-map](https://github.com/GrahamZen/bangumi-tmdb-map).
@@ -49,14 +48,13 @@ import kotlin.time.TimeSource
  * 查不到的条目 (新条目还没算到、TMDB 上没有、表没下载成功) 照旧由 [TmdbImageService] 自己搜.
  *
  * 表的原文 (两万多行, 一两 MB) 存在 [mapFile], 内存里只放原文字节与按条目 id 排序的行索引, 查到哪条再解析哪一行
- * (见 [TmdbSubjectMapIndex]); [cache] 里只有下载元数据. 这就是远端数据的缓存: 本地没有表文件 (刚安装、存法换过)
- * 就不管元数据, 重新下整份.
+ * (见 [TmdbSubjectMapIndex]); [cache] 里只有它是哪一版的记录 (1.0.1 把原文也存在这份数据里, 那个字段读的时候直接忽略).
+ * 这就是远端数据的缓存: 本地没有表文件 (刚安装、存法换过) 就不管记录, 重新下整份.
  */
 class TmdbSubjectMapRepository(
-    private val cache: DataStore<TmdbSubjectMapCache>,
+    private val cache: DataStore<RepoFileStamp>,
     private val mapFile: SystemPath,
-    /** 惰性取, 与 [me.him188.ani.app.domain.foundation.BangumiMirrorListRepository] 同理: 构造期不碰 HttpClientProvider. */
-    private val client: () -> ScopedHttpClient,
+    updates: RepoFileUpdates,
     /** 设置里关了 TMDB 图片就不下载 */
     private val enabled: Flow<Boolean>,
     scope: CoroutineScope,
@@ -67,20 +65,22 @@ class TmdbSubjectMapRepository(
     private val entries = MutableStateFlow<TmdbSubjectMapIndex?>(null)
 
     /**
-     * 什么时候问一次 (多数时候是 304); 本地没有表就不管上次什么时候问过, 下整份. 第一轮检查做完前 [lookup] 在本地没有表 (刚安装) 时
-     * 等它一小会儿, 免得刚装好的头几个条目全都自己去搜.
+     * 问表变了没有, 变了才下. 第一轮检查做完前 [lookup] 在本地没有表 (刚安装) 时等它一小会儿, 免得刚装好的头几个条目全都自己去搜.
      */
-    private val refresh = RemoteRefresh(
+    private val sync = RepoFileSync(
         name = "tmdb subject map",
+        file = { RepoFile(TMDB_SUBJECT_MAP_REPOSITORY, "map/bgm-tmdb.tsv") },
+        updates = updates,
         scope = scope,
-        staleAfter = REFRESH_INTERVAL,
-        checkEvery = CHECK_INTERVAL,
         refreshOnNetworkCheck = false,
-        lastFetchedAt = {
+        directEvery = 20.hours,
+        enabled = { enabled.first() },
+        held = {
             val loaded = entries.filterNotNull().first()
-            cache.data.first().checkedAt.takeIf { loaded.size > 0 }
+            cache.data.first().takeIf { loaded.size > 0 }
         },
-        fetch = { enabled.first() && fetch() },
+        accept = { FetchedMap(it.bytes, acceptMap(it.bytes)) },
+        store = ::store,
     )
 
     init {
@@ -99,7 +99,7 @@ class TmdbSubjectMapRepository(
     suspend fun lookup(subjectId: Int): TmdbSubjectMapEntry? {
         val map = entries.value ?: entries.filterNotNull().first()
         if (map.size == 0) {
-            withTimeoutOrNull(FIRST_DOWNLOAD_WAIT) { refresh.awaitFirstCheck() }
+            withTimeoutOrNull(FIRST_DOWNLOAD_WAIT) { sync.awaitFirstCheck() }
             return entries.value?.get(subjectId)
         }
         return map[subjectId]
@@ -119,47 +119,31 @@ class TmdbSubjectMapRepository(
         temp.moveTo(mapFile)
     }
 
-    /** 问一次; 没变或换上了新的返回 true. */
-    private suspend fun fetch(): Boolean {
-        val cached = cache.data.first()
+    /** 下到的表的原文与读出来的样子. */
+    private class FetchedMap(val bytes: ByteArray, val parsed: TmdbSubjectMapIndex)
+
+    private fun acceptMap(bytes: ByteArray): TmdbSubjectMapIndex {
+        // 远程内容, 认不出格式就不用 (例如 CDN 回了一张错误页)
+        val parsed = TmdbSubjectMapIndex.parse(bytes)
+        if (!bytes.startsWith(HEADER_PREFIX) || parsed.size == 0) RemoteFetch.reject("not a map file")
+        // 直接从分支地址下时, CDN 的边缘缓存可能还是很早的一版: 条目数不到本机这份的一半就当它过时, 换下一个入口
         val current = entries.value
-        val fetched = RemoteFetch.firstChanged(
-            "tmdb subject map",
-            MAP_URLS,
-            client,
-            // 本地没有表时要整份, 不带 ETag
-            previous = RemoteFetch.Revision(cached.source, cached.etag).takeIf { current != null && current.size > 0 },
-        ) { _, bytes ->
-            // 远程内容, 认不出格式就不用 (例如 CDN 回了一张错误页)
-            val parsed = TmdbSubjectMapIndex.parse(bytes)
-            if (!bytes.startsWith(HEADER_PREFIX) || parsed.size == 0) RemoteFetch.reject("not a map file")
-            // CDN 的边缘缓存可能还是很早的一版 (gcore 不认主动刷新, 最长 12 小时): 条目数不到本机这份的一半就当它过时, 换下一个入口
-            if (current != null && parsed.size < current.size / 2) RemoteFetch.reject("stale (${parsed.size} entries < half of ${current.size})")
-            bytes to parsed
-        } ?: return false
-        when (fetched) {
-            is RemoteFetch.Conditional.NotModified -> cache.updateData { it.copy(checkedAt = currentTimeMillis()) }
-            is RemoteFetch.Conditional.Changed -> {
-                val (bytes, parsed) = fetched.value
-                writeMapFile(bytes)
-                cache.updateData { TmdbSubjectMapCache(etag = fetched.etag, source = fetched.source, checkedAt = currentTimeMillis()) }
-                entries.value = parsed
-                logger.info { "tmdb subject map updated from ${fetched.source}: ${parsed.size} entries" }
-            }
+        if (current != null && parsed.size < current.size / 2) RemoteFetch.reject("stale (${parsed.size} entries < half of ${current.size})")
+        return parsed
+    }
+
+    /** 换上新表; [fetched] 为 null = 没变, 只更新记录. */
+    private suspend fun store(fetched: FetchedMap?, stamp: RepoFileStamp) {
+        if (fetched != null) writeMapFile(fetched.bytes)
+        cache.updateData { stamp }
+        if (fetched != null) {
+            entries.value = fetched.parsed
+            logger.info { "tmdb subject map updated: ${fetched.parsed.size} entries" }
         }
-        return true
     }
 
     private companion object {
-        const val PATH = "map/bgm-tmdb.tsv"
         val HEADER_PREFIX = "# bangumi-tmdb-map v1".encodeToByteArray()
-
-        /** 下载入口, 按顺序试. 表每天更新一次, 推送后会主动刷新 jsDelivr 的缓存, 顺序的理由见 [GitHubFileSources]. */
-        val MAP_URLS = GitHubFileSources.urls(TMDB_SUBJECT_MAP_REPOSITORY, PATH)
-
-        /** 多久重新检查一次. 表每天更新, 电视上 app 常常一开几天, 所以运行中也按这个间隔再看. */
-        val REFRESH_INTERVAL = 20.hours
-        val CHECK_INTERVAL = 6.hours
 
         /** 刚安装、本地还没有表时, 查询最多等第一轮下载多久. */
         val FIRST_DOWNLOAD_WAIT = 3.seconds
@@ -168,23 +152,6 @@ class TmdbSubjectMapRepository(
 
 private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
     size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
-
-/**
- * 对应表的下载元数据. 表的原文在 [TmdbSubjectMapRepository] 的单独文件里; 1.0.1 把原文也存在这份数据里,
- * 那个字段读的时候直接忽略 (DataStore 的 JSON 忽略未知字段), 下次下载成功时整份重写就没了.
- */
-@Serializable
-data class TmdbSubjectMapCache(
-    val etag: String? = null,
-    /** 这份表是从哪个地址下的 (ETag 只对同一个入口有效) */
-    val source: String? = null,
-    /** 上次检查 (下载成功或确认没变) 的时间 */
-    val checkedAt: Long = 0,
-) {
-    companion object {
-        val Empty = TmdbSubjectMapCache()
-    }
-}
 
 /** TMDB 上的一个条目或剧集的一季, 即 TMDB API 路径 `tv/1`、`movie/2`、`collection/3`、`tv/1/season/0`. */
 data class TmdbSubjectMapRef(val type: String, val id: Int, val season: Int? = null) {

@@ -12,13 +12,19 @@ package me.him188.ani.app.ios
 import kotlinx.cinterop.ExperimentalForeignApi
 import me.him188.ani.app.platform.AppDataEraser
 import me.him188.ani.app.platform.ManualRelaunchRestarter
+import me.him188.ani.app.platform.keepingFile
+import me.him188.ani.app.ui.debugconsole.debugConsoleStateFile
+import me.him188.ani.utils.io.SystemSupportDir
 import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSUserDefaults
 import platform.UserNotifications.UNUserNotificationCenter
 
-/** iOS 没有「清除数据」, 应用自己清 (见 [AppDataEraser]): 沙盒里放东西的几个目录、本机偏好、排好的系统通知. */
+/**
+ * iOS 没有「清除数据」, 应用自己清 (见 [AppDataEraser]): 沙盒里放东西的几个目录、本机偏好、排好的系统通知.
+ * 只留调试控制台的地址 (只有 debug 包有这个文件), 清完之后电脑上原来的地址照样能用.
+ */
 internal object IosDataEraser : AppDataEraser {
     override fun eraseOnNextLaunch() {
         NSUserDefaults.standardUserDefaults.run {
@@ -37,10 +43,12 @@ internal object IosDataEraser : AppDataEraser {
             removeAllPendingNotificationRequests()
             removeAllDeliveredNotifications()
         }
-        val files = NSFileManager.defaultManager
-        for (directory in DIRECTORIES) {
-            val path = "${NSHomeDirectory()}/$directory"
-            files.contentsOfDirectoryAtPath(path, error = null)?.forEach { files.removeItemAtPath("$path/$it", error = null) }
+        keepingFile(debugConsoleStateFile(SystemSupportDir)) {
+            val files = NSFileManager.defaultManager
+            for (directory in DIRECTORIES) {
+                val path = "${NSHomeDirectory()}/$directory"
+                files.contentsOfDirectoryAtPath(path, error = null)?.forEach { files.removeItemAtPath("$path/$it", error = null) }
+            }
         }
         // 「要清空」的记号也在本机偏好里, 放最后: 中途退出的话下次启动接着清
         NSBundle.mainBundle.bundleIdentifier?.let { defaults.removePersistentDomainForName(it) }

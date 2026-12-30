@@ -20,11 +20,11 @@ import me.him188.ani.app.ui.settings.tabs.log.PlatformLoggingItems
 import me.him188.ani.app.ui.settings.tabs.media.BackupSettings
 
 /**
- * 原来设置页里的几块内容, 给触屏设置页整块嵌进去用: 设置备份 (经剪贴板) 与这一端的日志项在清单里没有,
+ * 原来设置页里的几块内容, 给触屏设置页整块嵌进去用: 设置备份与这一端的日志项在清单里没有,
  * 没有 Web 控制台的端 (iOS) 只能在这里做. 每一块放在不自己滚动的容器里.
  */
 enum class LegacySettingsSection {
-    /** 「设置备份」: 经剪贴板导出、导入. */
+    /** 「设置备份」: 导出、导入. */
     BACKUP,
 
     /** 「日志」里这一端的日志项 (分享或复制日志等); 不含原来那一行反馈链接. */
@@ -39,7 +39,7 @@ fun LegacySettingsSectionContent(
     modifier: Modifier = Modifier,
 ) {
     when (section) {
-        LegacySettingsSection.BACKUP -> SettingsTab(modifier) { BackupSettings(vm.cacheDirectoryGroupState) }
+        LegacySettingsSection.BACKUP -> SettingsTab(modifier) { BackupSettings() }
         LegacySettingsSection.LOG -> Column(modifier.fillMaxWidth()) {
             PlatformLoggingItems(ListItemDefaults.colors(containerColor = Color.Transparent))
         }

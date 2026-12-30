@@ -21,7 +21,7 @@ import me.him188.ani.app.domain.media.MediaDynamicRange
 import me.him188.ani.app.domain.media.MediaSurroundAudio
 
 /**
- * 各网盘 (按网盘 id, 见 `CloudDriveProtocol.id`) 的账号. 存在整机设置里, 设置备份不包含.
+ * 各网盘 (按网盘 id, 见 `CloudDriveProtocol.id`) 的账号. 存在整机设置里, 设置备份里是单独的一项, 默认不勾.
  */
 @Serializable
 data class CloudDriveAccounts(

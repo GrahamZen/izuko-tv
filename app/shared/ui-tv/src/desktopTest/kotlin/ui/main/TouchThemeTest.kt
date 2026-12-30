@@ -19,19 +19,23 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import me.him188.ani.app.data.models.preference.ThemeSettings
 import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
+import me.him188.ani.app.ui.foundation.theme.LocalThemeSettings
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TvGlassColors
 import me.him188.ani.app.ui.foundation.tv.TvPageBackgroundTheme
 import me.him188.ani.app.ui.foundation.tv.tvGlassColors
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
+import me.him188.ani.app.ui.foundation.widgets.centeredPanelColor
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
 import me.him188.ani.app.ui.subject.details.layout.TvDetailsTheme
 import me.him188.ani.app.ui.subscription.touch.PadTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -56,6 +60,9 @@ class TouchThemeTest {
         val panelRow: Color,
         /** 顶栏的标签胶囊 */
         val tabs: TvGlassColors,
+        /** 筛选这类居中弹窗的底, 与里面没选中的选项 */
+        val dialog: Color,
+        val dialogOption: Color,
     )
 
     @Composable
@@ -65,6 +72,7 @@ class TouchThemeTest {
         val scheme = MaterialTheme.colorScheme
         val wall = tvPosterWallBackground()
         val tabs = tvGlassColors()
+        val dialog = centeredPanelColor
         TvDetailsTheme {
             val details = MaterialTheme.colorScheme.surface
             PadTheme {
@@ -72,7 +80,12 @@ class TouchThemeTest {
                 val card = MaterialTheme.colorScheme.surfaceContainerLow
                 val (panel, row) = touchGroupedPanelTones()
                 SideEffect {
-                    onSeen(Seen(palette, shell, scheme.background, scheme.surfaceContainerLow, wall, details, feed, card, panel, row, tabs))
+                    onSeen(
+                        Seen(
+                            palette, shell, scheme.background, scheme.surfaceContainerLow, wall, details, feed, card, panel, row, tabs,
+                            dialog, scheme.surfaceContainerHighest,
+                        ),
+                    )
                 }
             }
         }
@@ -85,13 +98,16 @@ class TouchThemeTest {
     }
 
     /** 同安卓包的装配: 外面先套电视的页面底, 里面按是不是触屏换 */
-    private fun seen(base: ColorScheme, touch: Boolean): Seen {
+    private fun seen(base: ColorScheme, touch: Boolean, blackBackground: Boolean = true): Seen {
         var result: Seen? = null
         runAniComposeUiTest {
             setContent {
                 MaterialTheme(colorScheme = base) {
                     TvPageBackgroundTheme {
-                        CompositionLocalProvider(LocalTvTouchInputEnabled provides touch) {
+                        CompositionLocalProvider(
+                            LocalTvTouchInputEnabled provides touch,
+                            LocalThemeSettings provides ThemeSettings.Default.copy(useBlackBackground = blackBackground),
+                        ) {
                             TouchTheme { Probe { result = it } }
                         }
                     }
@@ -123,6 +139,31 @@ class TouchThemeTest {
     }
 
     @Test
+    fun `touch dark without the black background shares the material surface on every page`() {
+        val base = darkColorScheme()
+        val seen = seen(base, touch = true, blackBackground = false)
+        for (page in listOf(seen.shell, seen.page, seen.wall, seen.details, seen.feed)) assertEquals(base.surface, page)
+        assertEquals(base.surfaceContainer, seen.block)
+        assertEquals(base.surfaceContainer, seen.feedCard)
+        // 电视不看这个
+        val tv = seen(base, touch = false, blackBackground = false)
+        assertEquals(AniSurfacePalette.Tv, tv.palette)
+        assertEquals(base.surfaceContainerLowest, tv.shell)
+    }
+
+    /** 播放器在浅色的应用里也强制深色, 面板取这一套里的深色那几档 */
+    @Test
+    fun `touch light theme still carries dark tones that follow the black background choice`() {
+        val black = seen(lightColorScheme(), touch = true, blackBackground = true).palette
+        assertEquals(AniSurfacePalette.Touch, black)
+        val gray = seen(lightColorScheme(), touch = true, blackBackground = false).palette
+        assertEquals(AniSurfacePalette.Touch.light, gray.light)
+        val page = checkNotNull(gray.dark.page)
+        assertTrue(page != Color.Black && page.luminance() < 0.05f, "$page")
+        assertTrue(checkNotNull(gray.dark.panel).luminance() > page.luminance())
+    }
+
+    @Test
     fun `touch light tabs are light gray pills with a black selected one`() {
         val touch = seen(lightColorScheme(), touch = true).tabs
         val tv = seen(lightColorScheme(), touch = false).tabs
@@ -133,6 +174,22 @@ class TouchThemeTest {
         assertEquals(Color(0xFF828282).copy(alpha = 0.5f), tv.fill)
         val dark = darkColorScheme(surfaceContainerLowest = Color.Black)
         assertSame(seen(dark, touch = false).tabs, seen(dark, touch = true).tabs)
+    }
+
+    @Test
+    fun `touch centered dialogs use the solid panel color so their options stand out`() {
+        val light = seen(lightColorScheme(), touch = true)
+        assertEquals(Color.White, light.dialog)
+        assertNotEquals(light.dialog, light.dialogOption)
+        val black = seen(darkColorScheme(surfaceContainerLowest = Color.Black), touch = true)
+        assertEquals(Color(0xFF1C1C1E), black.dialog)
+        assertNotEquals(black.dialog, black.dialogOption)
+        val base = darkColorScheme()
+        val gray = seen(base, touch = true, blackBackground = false)
+        assertEquals(base.surfaceContainerHigh, gray.dialog)
+        assertNotEquals(gray.dialog, gray.dialogOption)
+        // 电视照应用主题, 略透
+        assertEquals(base.surfaceContainerHigh.copy(alpha = 0.95f), seen(base, touch = false).dialog)
     }
 
     @Test

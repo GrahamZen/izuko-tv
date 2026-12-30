@@ -2045,6 +2045,7 @@ fun TvEpisodeScreenContent(
                         playerStats,
                         modifier = if (tablet != null) Modifier.padding(12.dp) else Modifier,
                         showHideHint = tablet == null,
+                        extraRows = transcodedStatsRows(vm),
                     )
                 }
 

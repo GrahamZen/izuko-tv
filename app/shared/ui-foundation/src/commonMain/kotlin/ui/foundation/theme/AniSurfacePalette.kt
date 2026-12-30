@@ -10,6 +10,7 @@
 package me.him188.ani.app.ui.foundation.theme
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +19,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 
 /**
@@ -28,7 +30,7 @@ import androidx.compose.ui.graphics.luminance
  */
 @Immutable
 class AniSurfaceTones(
-    /** 卡片墙页与外壳的底; null = 跟外壳 (应用主题的页面底 [AniThemeDefaults.pageContentBackgroundColor], 深色默认开着高对比度时是纯黑) */
+    /** 卡片墙页与外壳的底; null = 跟外壳 (应用主题的页面底 [AniThemeDefaults.pageContentBackgroundColor], 主题选「纯黑」时是纯黑) */
     val page: Color?,
     /** 页面上的小块: 封面占位、筛选胶囊、按钮底板 (Material 的 surfaceContainerLow / surfaceVariant) */
     val platter: Color,
@@ -60,10 +62,11 @@ class AniSurfaceTones(
  * 页面与底板的那几档底色, 深浅两组 ([light] / [dark]), 按设备各一套:
  * - 电视 ([Tv]): 照 Apple TV App 的电视版 —— 浅色是关掉透明效果时的实色 (页面 #BFC4C7, 底板是白 / 黑按比例叠在页面上的几档;
  *   不用白底: 电视上大片亮底刺眼), 深色页面 #2C2C2E、底板是白 10% / 20% 叠上去的几档。深色只有海报墙页换, 别的页照应用主题。
- * - 手机与平板 ([Touch]): 照 iOS 的系统色。浅色: 卡片墙页白底, 小块 systemGray6 (#F2F2F7), 按下 systemGray5 (#E5E5EA);
- *   分组列表页 systemGroupedBackground (#F2F2F7) 底加白色行; 面板白底, 分组列表那一类面板 #F2F2F7 底加白行。深色: 卡片墙页与分组列表页
- *   的底跟外壳 (默认纯黑), 小块与分组的行 #1C1C1E, 按下 #2C2C2E; 面板照 iOS 浮起的一层, #1C1C1E 底、里面的行 #2C2C2E、按下 #3A3A3C。
- * 根上按设备提供 ([LocalAniSurfacePalette]: 默认 [Tv], 触屏的外壳换成 [Touch]), 用到这几档的地方都从这里取, 不各自写死。
+ * - 手机与平板: 照 iOS 的系统色。浅色: 卡片墙页白底, 小块 systemGray6 (#F2F2F7), 按下 systemGray5 (#E5E5EA);
+ *   分组列表页 systemGroupedBackground (#F2F2F7) 底加白色行; 面板白底, 分组列表那一类面板 #F2F2F7 底加白行。深色按主题选的是「纯黑」还是「深色」
+ *   ([rememberTouchSurfacePalette]) 两份: 纯黑 ([Touch]) 是 iOS 深色的样子 —— 卡片墙页与分组列表页的底跟外壳 (纯黑), 小块与分组的行 #1C1C1E, 按下 #2C2C2E;
+ *   面板是浮起的一层, #1C1C1E 底、里面的行 #2C2C2E、按下 #3A3A3C (iOS 的深色只有这一种). 深色 ([touchMaterial]) 照安卓的 Material 3, 由主题色生成。
+ * 根上按设备提供 ([LocalAniSurfacePalette]: 默认 [Tv], 触屏的外壳换成 [rememberTouchSurfacePalette] 那一套), 用到这几档的地方都从这里取, 不各自写死。
  */
 @Immutable
 class AniSurfacePalette(
@@ -128,7 +131,7 @@ class AniSurfacePalette(
             solidPanels = false,
         )
 
-        /** 手机与平板 (见类说明): iOS 的系统色 */
+        /** 手机与平板 (见类说明): iOS 的系统色, 深色是主题选「纯黑」时的那一份 */
         val Touch: AniSurfacePalette = AniSurfacePalette(
             light = AniSurfaceTones(
                 page = Color.White,
@@ -169,10 +172,51 @@ class AniSurfacePalette(
             darkEverywhere = true,
             solidPanels = true,
         )
+
+        /**
+         * 手机与平板上主题选「深色」时的那一份 (见类说明): 浅色同 [Touch], 深色照 Material 3, 各处用 [dark] (应用主题的深色配色, 不带纯黑背景) 里规定给它的那一档 ——
+         * 页面 surface, 卡片与小块 surfaceContainer, 弹窗与面板 surfaceContainerHigh. 灰的深浅固定, 色调随主题色.
+         */
+        fun touchMaterial(dark: ColorScheme): AniSurfacePalette = AniSurfacePalette(
+            light = Touch.light,
+            dark = AniSurfaceTones(
+                page = dark.surface,
+                platter = dark.surfaceContainer,
+                raised = dark.surfaceContainer,
+                bright = dark.surfaceBright,
+                pressed = dark.surfaceContainerHigh,
+                sunken = dark.surfaceContainerHighest,
+                groupedPage = dark.surface,
+                groupedRow = dark.surfaceContainer,
+                panel = dark.surfaceContainerHigh,
+                panelBlock = dark.surfaceContainerHighest,
+                // 面板里的行已经是最高一档, 按下照 Material 的按下态叠一层字色
+                panelPressed = dark.onSurface.copy(alpha = PRESSED_STATE_LAYER_ALPHA).compositeOver(dark.surfaceContainerHighest),
+                groupedPanel = dark.surfaceContainerHigh,
+                groupedPanelRow = dark.surfaceContainerHighest,
+            ),
+            darkEverywhere = true,
+            solidPanels = true,
+        )
+
+        /** Material 3 按下态那一层的不透明度. */
+        private const val PRESSED_STATE_LAYER_ALPHA = 0.1f
     }
 }
 
-/** 这一处用的页面与底板的那几档 (见 [AniSurfacePalette]); 触屏的外壳 (TouchTheme) 提供 [AniSurfacePalette.Touch], 别处是 [AniSurfacePalette.Tv]。 */
+/**
+ * 手机与平板的那一套: 「深色背景」选「纯黑」 ([blackBackground], ThemeSettings.useBlackBackground) 是 [AniSurfacePalette.Touch], 选「深色」是
+ * [AniSurfacePalette.touchMaterial]. [dark] 是应用主题的深色配色 (不带纯黑背景), 手上有就给, 不然现生成一份:
+ * 应用是浅色时也要, 里面有强制深色的地方 (播放器).
+ */
+@Composable
+fun rememberTouchSurfacePalette(blackBackground: Boolean, dark: ColorScheme? = null): AniSurfacePalette {
+    if (blackBackground) return AniSurfacePalette.Touch
+    val scheme = dark ?: appColorScheme(useBlackBackground = false, isDark = true)
+    return remember(scheme) { AniSurfacePalette.touchMaterial(scheme) }
+}
+
+/** 这一处用的页面与底板的那几档 (见 [AniSurfacePalette]); 触屏的外壳 (TouchTheme) 提供 [rememberTouchSurfacePalette] 那一套, 别处是 [AniSurfacePalette.Tv]。 */
 val LocalAniSurfacePalette: ProvidableCompositionLocal<AniSurfacePalette> = staticCompositionLocalOf { AniSurfacePalette.Tv }
 
 /**

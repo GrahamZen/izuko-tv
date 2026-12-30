@@ -22,6 +22,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -33,15 +35,16 @@ import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
 import me.him188.ani.utils.platform.currentTimeMillis
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /*
- * 从网上取的小文件 (清单、加密配置、加密通知、规则…) 的两件公共件, 见 docs/contributing/code/remote-files.md:
+ * 从网上取的小文件 (清单、加密配置、加密通知、规则…) 的公共件, 见 docs/contributing/code/remote-files.md:
  * - [RemoteFetch]: 从几个入口取一份 —— 按顺序试, 每个限时, 内容由调用方校验;
  * - [RemoteRefresh]: 什么时候取 —— 定期看过期没有、回到前台、网络体检时.
- * 取到的存在哪、怎么解析由各自的仓库管.
+ * 取到的存在哪、怎么解析由各自的仓库管. 仓库里的文件先问版本号再下, 见 [RepoFileSync].
  */
 
 /**
@@ -49,7 +52,18 @@ import kotlin.time.Duration.Companion.seconds
  * 「回到前台时取」不会触发.
  */
 object AppForeground {
-    val started = MutableStateFlow(false)
+    private val _started = MutableStateFlow(false)
+    val started: StateFlow<Boolean> = _started.asStateFlow()
+
+    /** 这个进程里第几次到前台 (0 = 还没到过); [started] 变成 true 之前就已经加上. */
+    @Volatile
+    var visits: Int = 0
+        private set
+
+    internal fun update(foreground: Boolean) {
+        if (foreground && !_started.value) visits++
+        _started.value = foreground
+    }
 }
 
 /**
@@ -78,7 +92,8 @@ object RemoteFetch {
     /** 在校验里调: 这个入口给的不能用, 试下一个; [reason] 写进日志. */
     fun reject(reason: String): Nothing = throw Rejected(reason)
 
-    private class Rejected(val reason: String) : Exception(reason)
+    /** [reject] 抛的: 下到了, 内容不能用. */
+    internal class Rejected(val reason: String) : Exception(reason)
 
     /**
      * 按 [sources] 的顺序试; 回应 (不管状态码) 连同它来自哪个入口交给 [accept]: 返回非 null 就是结果, null (或 [reject]) = 这个入口不算数,
@@ -213,7 +228,7 @@ object RemoteFetch {
  * - 给了 [foregroundAfter] 时, 应用回到前台 (冷启动也算) 离上次取到超过它也取 —— 给要尽快送到正在用的电视的 (通知、配置);
  * - [refreshNow]: 不管多久前取过, 现在就取 (网络体检把 [created] 里 [refreshOnNetworkCheck] 的取一遍).
  *
- * @param fetch 取一次并存下, 取到了返回 true
+ * @param fetch 取一次并存下, 取到了返回 true; `forced` = 由 [refreshNow] 触发
  */
 class RemoteRefresh(
     /** 日志与网络体检里用的名字. */
@@ -225,7 +240,8 @@ class RemoteRefresh(
     /** 网络体检时取不取 (体检限时, 大文件取到一半被掐掉就白下了; 它们按 ETag 定期问). */
     val refreshOnNetworkCheck: Boolean = true,
     private val lastFetchedAt: suspend () -> Long?,
-    private val fetch: suspend () -> Boolean,
+    private val clock: () -> Long = { currentTimeMillis() },
+    private val fetch: suspend (forced: Boolean) -> Boolean,
 ) {
     private val fetching = Mutex()
     private val firstCheck = CompletableDeferred<Unit>()
@@ -258,18 +274,18 @@ class RemoteRefresh(
     suspend fun refreshIfStale(): Boolean = refreshIfOlderThan(staleAfter)
 
     /** 不管多久前取过, 现在就取一次. 取到了返回 true. */
-    suspend fun refreshNow(): Boolean = fetching.withLock { fetchCatching() }
+    suspend fun refreshNow(): Boolean = fetching.withLock { fetchCatching(forced = true) }
 
     /** 离上次取超过 [age] 就现在取; 没到什么都不做 (一个使用方的某个时机另有自己的间隔时用, 如回到首页). 取了且取到返回 true. */
     suspend fun refreshIfOlderThan(age: Duration): Boolean = fetching.withLock {
         val last = lastFetchedAt()
-        if (last != null && currentTimeMillis() - last < age.inWholeMilliseconds) return@withLock false
-        fetchCatching()
+        if (last != null && clock() - last < age.inWholeMilliseconds) return@withLock false
+        fetchCatching(forced = false)
     }
 
     /** 取的时候出错 (写盘失败、解析抛异常…) 只记一笔, 不弄死定期检查的循环. */
-    private suspend fun fetchCatching(): Boolean = try {
-        fetch()
+    private suspend fun fetchCatching(forced: Boolean): Boolean = try {
+        fetch(forced)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

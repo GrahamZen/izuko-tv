@@ -2,4 +2,5 @@
 <resources>
     <!-- 应用主题跟随系统时系统开屏的深色一份, 见 values-v31 里的同名文件 -->
     <style name="Theme.Izuko.Launch.System" parent="Theme.Izuko.Launch.Dark" />
+    <style name="Theme.Izuko.Launch.SystemGray" parent="Theme.Izuko.Launch.Gray" />
 </resources>

@@ -39,6 +39,16 @@ sealed interface EpisodesFetchState {
     data object Failed : EpisodesFetchState
 }
 
+/**
+ * 手上还没有分集 ([hasEpisodes] = false) 时, 它们是不是还会来: 还在取, 或已经落库、只是还没读到.
+ * 取完了确实没有、或没取到的不会来了. 「分集还没到」一律照这个判.
+ */
+fun EpisodesFetchState.episodesPending(hasEpisodes: Boolean): Boolean = !hasEpisodes && when (this) {
+    EpisodesFetchState.Pending -> true
+    is EpisodesFetchState.Fetched -> visibleCount > 0
+    EpisodesFetchState.Failed -> false
+}
+
 /** 记下每个条目最近一次取分集的结果, 见 [EpisodesFetchState]. 只存在内存里, 一个条目一项. */
 internal class EpisodesFetchTracker {
     private val states = MutableStateFlow<Map<Int, EpisodesFetchState>>(emptyMap())

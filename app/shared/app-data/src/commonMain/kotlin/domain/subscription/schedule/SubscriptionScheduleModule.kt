@@ -24,6 +24,7 @@ import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.data.network.DoublePremiereTableRepository
 import me.him188.ani.app.data.network.TmdbSubjectMapRepository
 import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
+import me.him188.ani.app.data.repository.subject.BroadcastTimesSync
 import me.him188.ani.app.domain.foundation.get
 import me.him188.ani.app.domain.devicemigration.DeviceMigrationFileRules
 import me.him188.ani.app.domain.media.cache.engine.TorrentEngineAccess
@@ -131,6 +132,7 @@ fun KoinApplication.subscriptionModule(getContext: () -> Context, scope: Corouti
                 accounts = { driveId -> koin.get<CloudDriveRegistry>().accountFlow(driveId) },
                 expired = flow { emitAll(koin.get<QueryCenter>().holds.drivesNeedingLogin) },
             ),
+            timesRevision = get<BroadcastTimesSync>().revision,
         )
     }
 

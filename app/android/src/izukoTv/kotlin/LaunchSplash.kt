@@ -30,7 +30,8 @@ import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
  * `Theme.Izuko.Launch.*` 告诉系统 ([SyncEffect]), 系统记着, 下次启动按它画; 图标的大小、位置在那几套主题里同启动页.
  * 应用画出第一帧时直接撤掉系统开屏 ([handOff]).
  *
- * 首次安装后第一次打开、安卓 11 及以下按清单主题的纯黑画. 电视与平板的电视模式不用它.
+ * 首次安装后第一次打开按清单主题画: 纯黑; 手机竖屏、系统是浅色时是浅色的页面底 (`values-port-notnight-v31`). 安卓 11 及以下一直是纯黑.
+ * 电视与平板的电视模式不用它.
  */
 internal object LaunchSplash {
     /**
@@ -42,27 +43,31 @@ internal object LaunchSplash {
         activity.splashScreen.setOnExitAnimationListener { it.remove() }
     }
 
-    /** 下次启动的系统开屏用与 [background] (启动页的底色, 见 tvStartupLogoColors) 相同的一套; 应用主题跟随系统 ([followsSystem]) 时用深浅各一份的那套, 由系统照当时的深浅挑. */
-    private suspend fun follow(activity: Activity, background: Color, followsSystem: Boolean) {
+    /** 告诉系统下次启动的开屏用哪一套 ([theme], 见 [themeFor]). */
+    private suspend fun follow(activity: Activity, @StyleRes theme: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !TvInterfaceModeGate.isTabletMode(activity)) return
         val splash = activity.splashScreen
         // 要跨进程告诉系统
-        withContext(Dispatchers.IO) { splash.setSplashScreenTheme(themeFor(background, followsSystem)) }
+        withContext(Dispatchers.IO) { splash.setSplashScreenTheme(theme) }
     }
 
-    /** 当前主题变了就告诉系统 (见 [follow]). 在启动页取色的那一层调. */
+    /** 当前主题变了就告诉系统 (见 [follow]). [background] 是启动页的底色 (见 tvStartupLogoColors), 在取它的那一层调. */
     @Composable
     fun SyncEffect(background: Color) {
         val activity = LocalActivity.current ?: return
-        val followsSystem = LocalThemeSettings.current.darkMode == DarkMode.AUTO
-        LaunchedEffect(activity, background, followsSystem) { follow(activity, background, followsSystem) }
+        val settings = LocalThemeSettings.current
+        val theme = themeFor(background, black = settings.useBlackBackground, followsSystem = settings.darkMode == DarkMode.AUTO)
+        LaunchedEffect(activity, theme) { follow(activity, theme) }
     }
 
-    /** 深色主题都用纯黑那一套 (默认的高对比度深色就是纯黑). */
+    /**
+     * 与启动页的底色 [background] 相同的一套; 深色按是不是纯黑 ([black]) 分两套. 应用主题跟随系统 ([followsSystem]) 时用深浅各一份的那套,
+     * 由系统照当时的深浅挑.
+     */
     @StyleRes
-    private fun themeFor(background: Color, followsSystem: Boolean): Int = when {
-        followsSystem -> R.style.Theme_Izuko_Launch_System
-        background.luminance() < 0.5f -> R.style.Theme_Izuko_Launch_Dark
+    private fun themeFor(background: Color, black: Boolean, followsSystem: Boolean): Int = when {
+        followsSystem -> if (black) R.style.Theme_Izuko_Launch_System else R.style.Theme_Izuko_Launch_SystemGray
+        background.luminance() < 0.5f -> if (black) R.style.Theme_Izuko_Launch_Dark else R.style.Theme_Izuko_Launch_Gray
         else -> R.style.Theme_Izuko_Launch_Light
     }
 }

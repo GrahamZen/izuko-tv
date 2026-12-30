@@ -897,7 +897,7 @@ private fun TvPlayerTopInfo(
                         )
                     }
                     Text(
-                        summary.source.sourceName,
+                        sourceNameWithTranscoded(summary.source.sourceName, isTranscodedPlayback(summary.mediaId)),
                         color = Color.White.copy(alpha = 0.6f),
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,

@@ -70,7 +70,7 @@ class TvWallCardSystemMenuLayerTest {
         density = 1f,
         labels = { error("not asked here") },
         scope = CoroutineScope(EmptyCoroutineContext),
-        subject = { null },
+        subject = { emptyFlow() },
         collectionType = { emptyFlow() },
         canRemove = { false },
         setCollectionType = { _, _ -> },

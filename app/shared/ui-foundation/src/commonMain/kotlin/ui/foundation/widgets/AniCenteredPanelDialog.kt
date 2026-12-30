@@ -46,6 +46,8 @@ import me.him188.ani.app.ui.foundation.LocalTvPlayPauseHandler
 import me.him188.ani.app.ui.foundation.dialogs.AniDialog
 import me.him188.ani.app.ui.foundation.dialogs.DialogWindowDimAmount
 import me.him188.ani.app.ui.foundation.dialogs.phonePanelDialogProperties
+import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
+import me.him188.ani.app.ui.foundation.theme.LocalAniSurfacePalette
 import me.him188.ani.app.ui.foundation.theme.ProvidePanelSurfaces
 import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.isTouchPhoneUpright
@@ -298,6 +300,8 @@ private const val CENTERED_PANEL_ALPHA_OVER_PLAYER = 0.85f
  * 面板底色 = `surfaceContainerHigh` + 半透明: 盖在播放器上 (播放页提供了 [LocalTvPlayPauseHandler], 从播放器里开的弹窗同样拿得到)
  * 按 [CENTERED_PANEL_ALPHA_OVER_PLAYER], 其余按 [CENTERED_PANEL_ALPHA].
  *
+ * 手机与平板 ([AniSurfacePalette.solidPanels]) 同玻璃弹窗 ([aniGlassPanelColor]): 那里 `surfaceContainerHigh` 是按下那一档, 与面板里没选中的选项同色.
+ *
  * 角色刻意与 M3 `AlertDialog` 的默认容器色一致: 所有弹窗 (这里的大面板、复用的手机端对话框、
  * 弹幕延迟这类小对话框) 底色于是同出一处, 不会一个偏亮一个偏暗.
  *
@@ -312,9 +316,13 @@ private const val CENTERED_PANEL_ALPHA_OVER_PLAYER = 0.85f
  */
 val centeredPanelColor: Color
     @Composable
-    get() = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-        alpha = if (LocalTvPlayPauseHandler.current != null) CENTERED_PANEL_ALPHA_OVER_PLAYER else CENTERED_PANEL_ALPHA,
-    )
+    get() = if (LocalAniSurfacePalette.current.solidPanels) {
+        aniGlassPanelColor()
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+            alpha = if (LocalTvPlayPauseHandler.current != null) CENTERED_PANEL_ALPHA_OVER_PLAYER else CENTERED_PANEL_ALPHA,
+        )
+    }
 
 /**
  * 弹窗 (`AlertDialog` 一族) 的容器底色: **TV 上半透明**, 其余平台保持 M3 默认.

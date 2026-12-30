@@ -138,7 +138,7 @@ private suspend fun episodeArtUrls(subjectId: Int, episodeId: Int): List<String>
     val still = tmdb.peekCachedEpisodeStills(subjectId, language)?.let { stills ->
         // 读这部番的资料出错 (本机没缓存又连不上、条目访问不到) 只当没有剧照: 别让异常带停同一个作用域里的锁屏控件更新
         val collection = try {
-            GlobalKoin.get<SubjectCollectionRepository>().subjectCollectionFlow(subjectId).first()
+            GlobalKoin.get<SubjectCollectionRepository>().subjectCollectionWithEpisodes(subjectId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

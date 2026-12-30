@@ -351,6 +351,27 @@ class SubscriptionSyncTest {
         assertEquals(2, told)
     }
 
+    // 导入设置备份: 只订还没订的, 当成此刻在这台上订的; 备份里的取消不管, 也不算同步过
+    @Test
+    fun `subscriptions of a settings backup are added and nothing is cancelled`() = runTest {
+        val device = Device(this)
+        device.autoDownloadUnfinished()
+        device.commands.subscribe(5, User)
+        val at = now
+        now += 60_000
+        val cancelled = SyncedSubscription(6, at, subscribed = false)
+        assertTrue(device.sync.addAll(SyncedSubscriptions(subjects = listOf(SyncedSubscription(5, 1), cancelled, SyncedSubscription(7, 1)))))
+        assertEquals(mapOf(5 to at, 7 to now), device.subscribed())
+        assertTrue(device.store.state().subjects.getValue(7).autoDownload, "照这台的默认下载设置")
+        // 之后第一次与别的设备同步仍然只合并, 不会照那边没有的取消
+        val other = Device(this)
+        syncOnce(other, device)
+        assertEquals(setOf(5, 7), device.subscribed().keys)
+        // 记录一时读不出来: 说没写成
+        val failing = Device(this, files = TestRecordFiles().apply { deviceFile.readFailing = true })
+        assertFalse(failing.sync.addAll(SyncedSubscriptions(subjects = listOf(SyncedSubscription(5, 1)))))
+    }
+
     // 同一个用户档换了账号: 上一个账号的收起来, 登录回去时放回来, 不混进新账号
     @Test
     fun `watching data of the previous account is set aside and comes back with it`() = runTest {

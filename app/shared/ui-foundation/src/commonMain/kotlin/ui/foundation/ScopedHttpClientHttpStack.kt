@@ -16,6 +16,7 @@ import com.github.panpf.sketch.http.HttpHeaders
 import com.github.panpf.sketch.http.HttpStack
 import com.github.panpf.sketch.request.Extras
 import com.github.panpf.sketch.request.RequestContext
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.contentnegotiation.exclude
 import io.ktor.client.plugins.retry
@@ -91,7 +92,7 @@ internal class ScopedHttpClientHttpStack(
         httpHeaders: HttpHeaders?,
         extras: Extras?,
         block: suspend (HttpStack.Response) -> T,
-    ): T = request(url, httpHeaders, extras, refetched = false, block)
+    ): T = request(bangumiImageRequestUrl(url), httpHeaders, extras, refetched = false, block)
 
     private suspend fun <T> request(
         url: String,
@@ -100,16 +101,20 @@ internal class ScopedHttpClientHttpStack(
         refetched: Boolean,
         block: suspend (HttpStack.Response) -> T,
     ): T {
+        // Bangumi 封面与头像的缩略图取不到 (报错, 或连上了却不回应) 时当场改取这张原图, 别让卡片空着
+        val bangumiOriginal = bangumiThumbnailOriginalUrl(url)
         val outcome = scopedClient.use {
             val request = HttpRequestBuilder().apply {
                 url(url)
                 httpHeaders?.addList?.forEach { (name, value) -> headers.append(name, value) }
                 httpHeaders?.setList?.forEach { (name, value) -> headers[name] = value }
-                configureAniImageRequest()
+                configureAniImageRequest(retryWhenSilent = bangumiOriginal == null)
             }
             val startedAt = TimeSource.Monotonic.markNow()
+            var responded = false
             try {
                 prepareRequest(request).execute { response ->
+                    responded = true
                     val elapsed = startedAt.elapsedNow()
                     // 只记异常: 失败, 以及慢于阈值的. 正常加载 (磁盘命中几十毫秒, 网络几百毫秒) 一律不记,
                     // 否则滚动一次列表就是几百行日志. 图加载不出来时这两行是唯一的线索来源.
@@ -119,11 +124,9 @@ internal class ScopedHttpClientHttpStack(
                         imageLoadLogger.warn { "Slow image request: $elapsed: $url" }
                     }
 
-                    // Bangumi 封面的缩略图 (见 bangumiCoverThumbnailUrl) 取不到: 当场改取原图, 别让卡片空着
-                    val originalCover = bangumiCoverOriginalUrl(url)
-                    if (originalCover != null) {
-                        if (!response.status.isSuccess()) return@execute Outcome.FallbackToOriginal(originalCover)
-                        noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = false)
+                    if (bangumiOriginal != null) {
+                        if (!response.status.isSuccess()) return@execute Outcome.FallbackToOriginal(bangumiOriginal)
+                        noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = false)
                     }
 
                     // 交给外层重新请求: 这里还在 execute {} 里, 借来的 client 不能带着响应逃出去. 只重来一次
@@ -138,6 +141,10 @@ internal class ScopedHttpClientHttpStack(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                // 响应已经交给 block 的不换: block 写到一半, 不能再来一遍
+                if (bangumiOriginal != null && !responded && e is SocketTimeoutException) {
+                    return@use Outcome.FallbackToOriginal(bangumiOriginal)
+                }
                 imageLoadLogger.warn(e) { "Image request threw after ${startedAt.elapsedNow()}: $url" }
                 throw e
             }
@@ -151,10 +158,10 @@ internal class ScopedHttpClientHttpStack(
             }
 
             is Outcome.FallbackToOriginal -> {
-                imageLoadLogger.warn { "Bangumi cover thumbnail failed, falling back to original: $url -> ${outcome.url}" }
+                imageLoadLogger.warn { "Bangumi thumbnail failed, falling back to original: $url -> ${outcome.url}" }
                 // 原图也取不到时 block 会抛, 走不到计数那一行 —— 那是图本身的问题, 不算这条线路不支持缩略图
                 request(outcome.url, httpHeaders, extras, refetched, block).also {
-                    noteBangumiCoverThumbnailFallback(thumbnailFailedButOriginalWorked = true)
+                    noteBangumiThumbnailFallback(thumbnailFailedButOriginalWorked = true)
                 }
             }
         }
@@ -166,7 +173,7 @@ internal class ScopedHttpClientHttpStack(
         /** 换成 [url] 再请求一次; [reason] 进日志. */
         class Refetch(val url: String, val reason: String) : Outcome<Nothing>
 
-        /** Bangumi 封面缩略图没取到, 改取 [url] (原图). */
+        /** Bangumi 封面或头像的缩略图没取到, 改取 [url] (原图). */
         class FallbackToOriginal(val url: String) : Outcome<Nothing>
     }
 
@@ -260,8 +267,11 @@ internal class ScopedHttpClientHttpStack(
  *    连接"恢复: HTTP/2 复用把请求发到同 IP 的错误主机 (421 Misdirected Request, 实测
  *    lain.bangumi.one 封面偶发)、墙内 image.tmdb.org 挨 RST、以及 DNS 给出的部分 IP 直接连不通.
  *    所以延迟要短 —— 干等不会让死 IP 变通; 通的网络本来就走不到重试, 不受影响.
+ *
+ * @param retryWhenSilent 连上了却不回应 (读超时) 时要不要重试同一个地址. 有别的地址可换的 (Bangumi 缩略图) 传 false:
+ *    生成缩略图的服务停了时重试多少次都不回应, 每次白等 3 秒.
  */
-private fun HttpRequestBuilder.configureAniImageRequest() {
+private fun HttpRequestBuilder.configureAniImageRequest(retryWhenSilent: Boolean) {
     if (headers[KtorHttpHeaders.Accept] == null) {
         exclude(ContentType.Application.Json, ContentType.Text.Html, ContentType.Text.Xml)
         headers[KtorHttpHeaders.Accept] = "${ContentType.Image.Any},*/*;q=0.8"
@@ -288,6 +298,7 @@ private fun HttpRequestBuilder.configureAniImageRequest() {
         maxRetries = 3
         retryIf { _, response -> response.status.value == 421 }
         retryOnExceptionIf { _, cause ->
+            if (cause is SocketTimeoutException && !retryWhenSilent) return@retryOnExceptionIf false
             cause is IOException || (cause as? ClientRequestException)?.response?.status?.value == 421
         }
         // 短固定延迟, 不用指数退避: 这里的重试是为了**换一条连接/换一个 IP**, 等待本身不解决

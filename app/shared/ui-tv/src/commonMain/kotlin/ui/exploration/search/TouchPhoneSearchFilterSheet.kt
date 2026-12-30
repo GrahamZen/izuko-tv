@@ -382,7 +382,7 @@ private fun FilterOptionRow(option: PhoneFilterOption, onClick: () -> Unit) {
     }
 }
 
-/** 系统画的面板的底与里面的行 (ARGB): 分组列表那一类面板 (浅色 #F2F2F7 底加白行, 深色 #1C1C1E 底加 #2C2C2E 的行, 见 TouchGroupedTheme) */
+/** 系统画的面板的底与里面的行 (ARGB): 分组列表那一类面板 (浅色 #F2F2F7 底加白行, 深色的行比底亮一档, 见 TouchGroupedTheme) */
 @Composable
 internal fun touchGroupedPanelColors(): Pair<Int, Int> {
     val tones = LocalAniSurfacePalette.current.tones(dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)

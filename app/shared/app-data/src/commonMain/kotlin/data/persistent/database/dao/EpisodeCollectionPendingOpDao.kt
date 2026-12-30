@@ -39,6 +39,16 @@ data class EpisodeCollectionPendingOpEntity(
     val updatedAtMillis: Long,
 )
 
+/** 还没同步上去的看过状态盖回 `episode_collection`: 服务端给的还是标之前的. 写分集的 DAO 都在同一个事务里最后做这一步. */
+internal const val REAPPLY_PENDING_EPISODE_COLLECTION_TYPES = """
+        UPDATE episode_collection SET selfCollectionType = (
+            SELECT p.collectionType FROM episode_collection_pending_op p
+            WHERE p.episodeId = episode_collection.episodeId
+            ORDER BY p.id DESC LIMIT 1
+        )
+        WHERE episodeId IN (SELECT episodeId FROM episode_collection_pending_op)
+        """
+
 @Dao
 interface EpisodeCollectionPendingOpDao {
     @Query("SELECT * FROM episode_collection_pending_op ORDER BY id ASC")

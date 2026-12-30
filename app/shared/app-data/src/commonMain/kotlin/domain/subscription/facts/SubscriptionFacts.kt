@@ -73,6 +73,9 @@ interface SubscriptionFacts {
     /** 数据源列表变了 (启用、停用、新增、删掉、网盘登录或退出): 协调器当场重算一轮 (J4.4 当场判、启用回来那句当场去掉), 不为它多发请求 */
     val sourcesChanged: Flow<Unit> get() = emptyFlow()
 
+    /** 放送时刻换了一版 (每周几点播、各站点几点上线, 见 BroadcastTimesSync), [collection] 与 [timeHints] 已经照新的给: 协调器当场重算一轮 */
+    val timesChanged: Flow<Unit> get() = emptyFlow()
+
     /** 有启用着的网盘登录上了 (没登录的登上了、登录过期的重新登录了): 协调器为还没有版本的作品、正在所有来源里找的集补查一次 (J3a) */
     val signedInToDrive: Flow<Unit> get() = emptyFlow()
 

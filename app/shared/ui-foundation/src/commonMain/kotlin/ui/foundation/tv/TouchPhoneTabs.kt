@@ -276,7 +276,7 @@ val LocalTouchPhoneTab = compositionLocalOf<TouchPhoneTab?> { null }
  */
 @Composable
 fun TouchPhoneScrollToTopEffect(onScrollToTop: () -> Unit) {
-    TouchPhoneStatusBarScrollToTop(onScrollToTop)
+    TouchPhoneStatusBarScrollToTop(onScrollToTop = onScrollToTop)
     val tab = LocalTouchPhoneTab.current ?: return
     val current by rememberUpdatedState(onScrollToTop)
     LaunchedEffect(tab) {

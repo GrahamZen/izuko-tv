@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
 import me.him188.ani.app.data.models.preference.CloudDriveAccount
 import me.him188.ani.app.data.models.preference.PikPakConfig
 import me.him188.ani.app.data.repository.user.SettingsRepository
+import me.him188.ani.app.domain.mediasource.clouddrive.LocalFolderDrive
 import me.him188.ani.app.domain.tvremote.TvSyncJson
 
 /**
@@ -33,7 +34,8 @@ internal class TvSyncDriveAccountsPart(private val settings: SettingsRepository)
 
     override suspend fun read(): Map<String, TvSyncLocal> = buildMap {
         for ((driveId, account) in settings.cloudDriveAccounts.flow.first().accounts) {
-            if (!account.isLoggedIn) continue
+            // 本地文件夹不用登录, 存着的账号里只有一个占位的名字 (见 LocalFolderDrive.ACCOUNT_NAME)
+            if (!account.isLoggedIn || LocalFolderDrive.isLocalFolder(driveId)) continue
             put(
                 DRIVE + driveId,
                 TvSyncLocal(

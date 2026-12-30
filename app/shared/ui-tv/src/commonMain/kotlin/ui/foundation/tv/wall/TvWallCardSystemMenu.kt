@@ -24,8 +24,11 @@ import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.subject.SubjectCollectionInfo
 import me.him188.ani.app.platform.PhoneAccessoryMenuItem
 import me.him188.ani.app.platform.PhoneCardDetails
@@ -214,7 +217,7 @@ internal object TvWallCardSystemMenu {
     }
 
     /**
-     * 给系统的那一头: [density] 像素换点 (窗口本身的, 不乘界面缩放, 见 LocalWindowDensity); 文案 [labels] (现取, 换语言后跟着换); 查条目 [subject] (查不到 null), 查本地记着的收藏 [collectionType],
+     * 给系统的那一头: [density] 像素换点 (窗口本身的, 不乘界面缩放, 见 LocalWindowDensity); 文案 [labels] (现取, 换语言后跟着换); 查条目 [subject] (有什么先给什么, 分集到了再给一份, 每份都填进预览; 查不到时抛), 查本地记着的收藏 [collectionType],
      * 现在能不能取消收藏 [canRemove], 改收藏 [setCollectionType] (取消 = [UnifiedCollectionType.NOT_COLLECTED]), 播这一部 [play]
      * ([background] = 在后台播, 人留在这一页; 播哪一集由它定; 没有能播的集时提示一句并返回 false), 进这一部的缓存页 [download],
      * 查角色 / 人物的简介 [peopleSummary] (查不到 null); 都在 [scope] 里 (主线程)。分享由平台那边自己弹分享面板。
@@ -224,7 +227,7 @@ internal object TvWallCardSystemMenu {
         density: Float,
         labels: () -> Labels,
         scope: CoroutineScope,
-        subject: suspend (subjectId: Int) -> SubjectCollectionInfo?,
+        subject: (subjectId: Int) -> Flow<SubjectCollectionInfo>,
         collectionType: (subjectId: Int) -> Flow<UnifiedCollectionType?>,
         canRemove: () -> Boolean,
         setCollectionType: suspend (subjectId: Int, type: UnifiedCollectionType) -> Unit,
@@ -334,12 +337,22 @@ internal object TvWallCardSystemMenu {
             }
             val subjectId = entry.subjectId ?: return
             scope.launch {
-                val info = runCatching { subject(subjectId) }
-                    .onFailure { logger.warn("Card menu: failed to load subject $subjectId", it) }
-                    .getOrNull() ?: return@launch
-                val details = cardDetails(info, entry.preview.title, labels())
-                // 打码的卡不换成条目的大图 (预览留着那一块糊的快照)
-                callback.onDetails(if (entry.preview.obscured) details.copy(coverUrl = "") else details)
+                var arrived = false
+                withTimeoutOrNull(DETAILS_TIMEOUT) {
+                    subject(subjectId)
+                        .transformWhile { info ->
+                            emit(info)
+                            info.episodes.isEmpty() // 分集到了就齐了
+                        }
+                        .catch { logger.warn("Card menu: failed to load subject $subjectId", it) }
+                        .collect { info ->
+                            arrived = true
+                            val details = cardDetails(info, entry.preview.title, labels())
+                            // 打码的卡不换成条目的大图 (预览留着那一块糊的快照)
+                            callback.onDetails(if (entry.preview.obscured) details.copy(coverUrl = "") else details)
+                        }
+                }
+                if (!arrived) logger.warn("Card menu: no details to show for subject $subjectId")
             }
         }
 
@@ -500,6 +513,9 @@ internal object TvWallCardSystemMenu {
 
     /** 系统的菜单没出来就结束了 (Swift 那边在 willEnd 时菜单没显示过时报) */
     private const val ENDED_EARLY = "menu-ended-early"
+
+    /** 预览上的条目信息至多等这么久 (晚到的照样填进去) */
+    private val DETAILS_TIMEOUT = 30.seconds
 
     /** 点按至多等系统的结果这么久 */
     private val CLICK_HOLD = 700.milliseconds

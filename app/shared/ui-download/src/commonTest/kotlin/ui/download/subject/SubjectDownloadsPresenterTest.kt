@@ -283,6 +283,7 @@ class SubjectDownloadsPresenterTest {
         awaitDialogs { it?.selection?.episodeId == 2 }
         addDownload.gate = CompletableDeferred()
         presenter.selectMedia(2, media)
+        runCurrent()
         awaitState { it.request.busy }
         assertFalse(presenter.requestDownload(3))
         runCurrent()

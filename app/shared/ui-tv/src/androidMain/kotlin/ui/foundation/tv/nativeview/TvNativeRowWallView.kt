@@ -337,6 +337,14 @@ open class TvNativeRowWallView(
         shiftToStop(-1, TvScrollSpring.Far)
     }
 
+    /** 触屏上点了侧边栏里当前这一页那一项 (见 TouchSidebarReselect): 列表滚回顶上, 在 hero 态里先原地退回卡片墙. */
+    fun scrollToTop() {
+        // 这一下点在本视图外面, 收不到: 照手指点的算
+        lastInputTouch = true
+        if (timeline.active || hasFocus()) touchPark()
+        list.scrollToStop(0, TvScrollSpring.Far, animatedScroll)
+    }
+
     /**
      * 按触屏的规矩退出 hero 态时, 聚焦的是紧挨着顶部区域的第一排: 子类 (探索页) 照电视在首行按上那样回到顶部区域 (轮播) 并返回 true,
      * 换过去有过渡; [scrollToTop] = 列表滚回顶 (手指拖动引起的退出不滚, 列表跟着手指). 默认 false: 原地退回卡片墙 (见 [exitHeroInPlace]).

@@ -62,6 +62,8 @@ fun PlayerStatsOverlay(
     stats: PlayerStatsSnapshot?,
     modifier: Modifier = Modifier,
     showHideHint: Boolean = true,
+    /** 写在标题下面的另外几行 (名字 to 值), 由调用方给 */
+    extraRows: List<Pair<String, String>> = emptyList(),
 ) {
     if (stats == null) return
 
@@ -86,6 +88,7 @@ fun PlayerStatsOverlay(
             PlayerStatsRow(stringResource(Lang.video_player_stats_state), stats.playbackState)
             stats.title?.takeIf { it.isNotBlank() }
                 ?.let { PlayerStatsRow(stringResource(Lang.video_player_stats_media_title), it) }
+            for ((label, value) in extraRows) PlayerStatsRow(label, value)
             PlayerStatsRow(
                 stringResource(Lang.video_player_stats_progress),
                 "${formatDuration(stats.positionMillis)} / ${formatDuration(stats.durationMillis)}",

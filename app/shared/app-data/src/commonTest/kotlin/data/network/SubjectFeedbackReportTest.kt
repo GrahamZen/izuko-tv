@@ -36,6 +36,7 @@ import me.him188.ani.utils.platform.currentTimeMillis
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 
 /** 「反馈」的提交: 中转按顺序试, 挂着不回的到点换下一个; 都连不上与被拒收分开报. */
 class SubjectFeedbackReportTest {
@@ -75,6 +76,7 @@ class SubjectFeedbackReportTest {
                 dispatcher = StandardTestDispatcher(scheduler)
                 addHandler { request ->
                     val url = request.url.toString()
+                    if (request.url.host == "api.github.com") throw IOException("blocked") // 问清单文件版本号的, 不是用例要看的
                     requested += url
                     connectTimeouts += request.getCapabilityOrNull(HttpTimeoutCapability)?.connectTimeoutMillis
                     if (hanging(url)) awaitCancellation()
@@ -87,6 +89,7 @@ class SubjectFeedbackReportTest {
         // 构造时的自动刷新落在已取消的作用域里不会跑
         val service = SubjectFeedbackService(
             MemorySettings(RepoHostedListCache(relays, updatedAt = if (relays.isEmpty()) 0 else currentTimeMillis())),
+            updates = RepoFileUpdates(emptyList(), { client.asScopedHttpClient() }),
             client = { client.asScopedHttpClient() },
             scope = CoroutineScope(Job().apply { cancel() }),
             transport = CloudflareServiceTransport(

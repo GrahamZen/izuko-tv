@@ -15,6 +15,12 @@
         <item name="android:windowLightNavigationBar">false</item>
     </style>
 
+    <!-- 主题选「深色」时的页面底 (AniSurfacePalette.touchMaterial): 默认主题色生成的那一档, 换了主题色只差一点色调 -->
+    <style name="Theme.Izuko.Launch.Gray" parent="Theme.Izuko.Launch.Dark">
+        <item name="android:windowSplashScreenBackground">#141218</item>
+        <item name="android:windowBackground">#141218</item>
+    </style>
+
     <!-- 浅色主题的页面底 (AniSurfacePalette.Touch) -->
     <style name="Theme.Izuko.Launch.Light">
         <item name="android:windowSplashScreenBackground">@android:color/white</item>
@@ -25,4 +31,7 @@
 
     <!-- 应用主题跟随系统时: 系统照当时的深浅挑, 深色的一份在 values-night-v31 -->
     <style name="Theme.Izuko.Launch.System" parent="Theme.Izuko.Launch.Light" />
+
+    <!-- 同上, 深色用「深色」那一份 -->
+    <style name="Theme.Izuko.Launch.SystemGray" parent="Theme.Izuko.Launch.Light" />
 </resources>

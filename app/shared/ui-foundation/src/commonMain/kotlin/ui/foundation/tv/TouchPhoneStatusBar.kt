@@ -25,7 +25,8 @@ import me.him188.ani.app.ui.foundation.navigation.LocalPageIsForeground
 
 /**
  * 点了状态栏 (iOS 的惯例: 在看的那一页滚回顶上)。iPhone 的原生外壳接到点按后调 [tap] (见 PlatformPhoneTabBarListener.onStatusBarTap),
- * 没有系统底栏的 (iPad、iOS 26 之前的 iPhone) 由 Swift 直接报 (见 iosMain 的 onIosStatusBarTap);
+ * 没有系统底栏的 (iPad、iOS 26 之前的 iPhone) 由 Swift 直接报 (见 iosMain 的 onIosStatusBarTap); 安卓平板的状态栏恒藏, 点屏幕最上面那一条由应用认
+ * (见 [rememberTouchTopEdgeTap]);
  * 页面的主列表用 [TouchPhoneStatusBarScrollToTop] 接, 只有在前台 ([LocalPageIsForeground]) 的那一页接。
  */
 object TouchPhoneStatusBar {
@@ -41,14 +42,17 @@ object TouchPhoneStatusBar {
 
 /**
  * 点了状态栏时, 本页在前台 (栈顶那一页、外壳里当前那个标签) 就调 [onScrollToTop] 把主列表滚回顶上。
+ * 平板上点侧边栏里当前这一页那一项 (见 [TouchSidebarReselect]) 调 [onReselect], 默认同样滚回顶上。
  * 一页挂一处, 挂在页面竖着滚的那个主列表上 (横着的行、弹窗里的列表不挂)。
  */
 @Composable
-fun TouchPhoneStatusBarScrollToTop(onScrollToTop: () -> Unit) {
+fun TouchPhoneStatusBarScrollToTop(onReselect: (() -> Unit)? = null, onScrollToTop: () -> Unit) {
     val foreground = LocalPageIsForeground.current
-    val current by rememberUpdatedState(onScrollToTop)
+    val currentScrollToTop by rememberUpdatedState(onScrollToTop)
+    val currentReselect by rememberUpdatedState(onReselect ?: onScrollToTop)
     LaunchedEffect(foreground) {
-        TouchPhoneStatusBar.tapped.collect { if (foreground.value) current() }
+        launch { TouchPhoneStatusBar.tapped.collect { if (foreground.value) currentScrollToTop() } }
+        launch { TouchSidebarReselect.reselected.collect { if (foreground.value) currentReselect() } }
     }
 }
 

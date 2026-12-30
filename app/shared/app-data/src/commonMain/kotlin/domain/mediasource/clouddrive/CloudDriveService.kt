@@ -1096,7 +1096,7 @@ class CloudDriveService internal constructor(
         val headers = playbackHeaders(account) + listOfNotNull(
             connections.takeIf { it > 1 && !segmented }?.let { PlaybackRequestHints.PARALLEL_DOWNLOAD_HEADER to it.toString() },
         )
-        return CloudDrivePlayback(url, headers, subtitles)
+        return CloudDrivePlayback(url, headers, subtitles, transcoded = true)
     }
 
     /**
@@ -1281,6 +1281,8 @@ class CloudDrivePlayback(
     val headers: Map<String, String>,
     /** 视频旁边的外挂字幕, 请求时带同样的 [headers]. */
     val subtitles: List<CloudDriveSubtitle> = emptyList(),
+    /** [url] 是网盘转码后的视频, 不是原文件 */
+    val transcoded: Boolean = false,
 )
 
 /**

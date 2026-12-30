@@ -47,6 +47,7 @@ object LocalFolderDrive {
     const val ACCOUNT_NAME = "local"
 
     private const val FILE_URL_PREFIX = "file://"
+    private const val ID_PREFIX = "local-"
 
     fun idOf(path: String): String = path.encodeURLParameter()
 
@@ -68,9 +69,12 @@ object LocalFolderDrive {
 
     /** 一个新的本地文件夹数据源的协议 (id 随机, 之后改名字不变). 加数据源、改媒体文件夹、删除同 [WebDavSources]. */
     fun newProtocol(name: String): CloudDriveProtocol {
-        val id = "local-" + (1..8).map { ID_CHARS[Random.nextInt(ID_CHARS.length)] }.joinToString("")
+        val id = ID_PREFIX + (1..8).map { ID_CHARS[Random.nextInt(ID_CHARS.length)] }.joinToString("")
         return CloudDriveProtocol(id = id, name = name.trim(), type = TYPE)
     }
+
+    /** 网盘编号 [driveId] 是一个本地文件夹的 */
+    fun isLocalFolder(driveId: String): Boolean = driveId.startsWith(ID_PREFIX)
 
     private const val ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
 }
@@ -89,6 +93,20 @@ interface LocalFolderRoots {
     object None : LocalFolderRoots {
         override fun roots(): List<LocalFolderRoot> = emptyList()
         override fun isAccessible(): Boolean = false
+    }
+}
+
+/**
+ * 这台设备上有没有 [library] 说的媒体文件夹: 有一个在就算有; 没指定过的是各块盘的根, 有盘就算有.
+ * 没有读文件夹的权限时看不到盘里面, 盘接着就算有.
+ */
+suspend fun LocalFolderRoots.contains(library: DriveLibraryConfig): Boolean = withContext(Dispatchers.IO_) {
+    val volumes = roots().map { it.path }
+    val accessible = isAccessible()
+    library.folders.ifEmpty { listOf(LocalFolderDrive.ROOT_ID) }.any { id ->
+        if (id == LocalFolderDrive.ROOT_ID) return@any volumes.isNotEmpty()
+        val path = LocalFolderDrive.pathOf(id).trimEnd('/')
+        volumes.any { path == it || path.startsWith("$it/") } && (!accessible || Path(path).inSystem.isDirectory())
     }
 }
 

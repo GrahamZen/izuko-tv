@@ -346,6 +346,8 @@ class SubscriptionCoordinator internal constructor(
                 // 数据源启用、停用、增删 (J4.4 当场判、启用回来那句当场去掉) 与版本列表列完一份 (J5.2): 只重算, 查照各自的时刻
                 facts.sourcesChanged,
                 listingChanges,
+                // 放送时刻改了 (改早了的不等照旧时刻定的那一次醒)
+                facts.timesChanged,
             ).collect { wake() }
         }
         scope.launch {

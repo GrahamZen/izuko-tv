@@ -250,10 +250,7 @@ private fun RecordingNowRow(recording: FeedbackRecording, tickets: FeedbackTicke
     ) {
         Box(Modifier.size(10.dp).background(FEEDBACK_RECORD_TINT, CircleShape))
         Text(
-            stringResource(
-                Lang.touch_feedback_recording,
-                feedbackDuration(now - recording.since), feedbackDuration(FeedbackTickets.MAX_RECORDING.inWholeMilliseconds),
-            ),
+            "${stringResource(Lang.touch_feedback_recording)} ${feedbackDuration(now - recording.since)} / ${feedbackDuration(FeedbackTickets.MAX_RECORDING.inWholeMilliseconds)}",
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.error,

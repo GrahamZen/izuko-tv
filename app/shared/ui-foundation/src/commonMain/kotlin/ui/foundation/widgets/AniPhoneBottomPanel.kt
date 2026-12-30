@@ -204,7 +204,7 @@ internal fun AniPhoneBottomPanel(
                 ),
             shape = PHONE_PANEL_SHAPE,
             // 不透明: 贴底的面板压在页面的内容上, 透出来的海报与字会跟面板里的混在一起 (居中面板四周有压暗, 这里只有上面一截)。
-            // 颜色是这一处配色里的面板底 (手机照 iOS: 浅色白、分组列表那一类 #F2F2F7, 深色 #1C1C1E; 见 AniSurfacePalette)
+            // 颜色是这一处配色里的面板底 (手机照 iOS: 浅色白、分组列表那一类 #F2F2F7, 深色比页面亮一档; 见 AniSurfacePalette)
             color = if (background != null) Color.Transparent else panelColor,
             // 同 CenteredPanel: 带 alpha 的底色查不到 "on" 色, 显式给
             contentColor = if (background != null) Color.White else MaterialTheme.colorScheme.onSurface,

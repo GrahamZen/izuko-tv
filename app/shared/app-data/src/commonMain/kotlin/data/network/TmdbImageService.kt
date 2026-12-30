@@ -1175,7 +1175,7 @@ class TmdbImageService(
                 // 或表后来改过 (人工修正) 的都作废重建
                 ?.takeIf { mapEntry == null || it.mapRef == mapEntry.stillsBuildKey }
             if (cached != null) {
-                val refresh = stillsRefreshGate.shouldRefresh(subjectId) {
+                val refresh = stillsRefreshGate.shouldRefresh(StillsRefreshKey(subjectId, tmdbToday(), mapEntry?.stillsEpisodes)) {
                     (newestWantedAirDate != null && cached.stillsNeedRefresh(newestWantedAirDate, tmdbToday())) ||
                         // 表里的逐集对位随新播的集往后续 (`1-7:S1E1` → `1-8:S1E1`), 照旧的建的缓存对不上新播的集
                         (mapEntry != null && cached.episodeMap != mapEntry.stillsEpisodes) ||
@@ -1411,8 +1411,13 @@ class TmdbImageService(
         return null
     }
 
-    /** 分集缓存的陈旧重取闸门: 进程内每条目最多放行一次, 见 [getEpisodeStills]. */
-    private val stillsRefreshGate = StaleRefreshGate<Int>()
+    /**
+     * 分集缓存的陈旧重取闸门, 见 [getEpisodeStills]: 每个条目每天最多放行一次 (电视上的应用常常几天不重启, 新播的集第二天就要能补上);
+     * 对应表里这个条目的逐集对位变了另算一次, 新表取到后马上用上.
+     */
+    private val stillsRefreshGate = StaleRefreshGate<StillsRefreshKey>()
+
+    private data class StillsRefreshKey(val subjectId: Int, val day: LocalDate, val mapEpisodes: String?)
 
     private suspend fun fetchEpisodeStills(
         subjectId: Int,

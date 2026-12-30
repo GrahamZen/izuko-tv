@@ -1033,7 +1033,7 @@ internal object RemoteCache {
     }
 
     private fun loadSubject(subjectId: Int): SubjectCollectionInfo? = runBlocking {
-        withTimeoutOrNull(SUBJECT_TIMEOUT) { collectionRepository.subjectCollectionFlow(subjectId).first() }
+        withTimeoutOrNull(SUBJECT_TIMEOUT) { collectionRepository.subjectCollectionWithEpisodes(subjectId) }
     }
 
     private fun episodeLabel(ep: EpisodeCollectionInfo): String = buildString {

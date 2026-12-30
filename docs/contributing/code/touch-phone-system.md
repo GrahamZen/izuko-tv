@@ -24,7 +24,7 @@
 | `app-platform/.../platform/PlatformPhoneSheets.kt` | iPhone 上系统画的半屏面板 (搜索筛选、追番标签排序): 接口与数据; Swift 实现 `PhoneSheetsHost`, 两个面板的弹出、收起、点外面算取消共用 `PhoneSheetPresenter` |
 | `app-platform/.../platform/PlatformToast.kt`、`ui-foundation/.../widgets/PlatformToaster.kt` | iPhone 与 iPad 上系统样子的提示 (顶部胶囊): 接口与把它当 Toaster 用的那一层; Swift 实现在 `app/ios/Animeko/PhoneToast.swift` (`PhoneToastHost` 与胶囊 `PhoneToastPill`), 见「提示」 |
 | `ui-foundation/src/skikoMain/.../layout/BoundedLayers.skiko.kt` | iOS 上弹窗、菜单、底部面板每一层的大小上限与缩放, 见「弹出层照页面的窗口」 |
-| `application/src/iosMain/.../ios/IosDataEraser.kt`、`ui-settings-catalog/.../tv/EraseAllDataItem.kt` | 「调试」里的「清除所有数据」(只有 iOS, 系统没有「清除数据」): 记下来并请用户重开, 下次启动在打开任何文件之前清空沙盒与本机偏好 |
+| `application/src/iosMain/.../ios/IosDataEraser.kt`、`ui-settings-catalog/.../tv/EraseAllDataItem.kt` | 「调试」里的「清除所有数据」(只有 iOS, 系统没有「清除数据」): 记下来并请用户重开, 下次启动在打开任何文件之前清空沙盒与本机偏好；只留 debug 包的调试控制台地址 (`debug-console.txt`)。Bangumi 的令牌不撤 (见 [设置备份](settings-backup.md)「登录信息」) |
 | `ui-foundation/.../ui/foundation/tv/TouchPhone.kt`、`.../layout/PageWindow.kt` | 是不是手机的排法 (`isTouchPhone`; 手机一直是, 横过来也是, 见下文「手机不出平板的排法」)、窗口竖没竖着 (`isTouchPhoneUpright`) 与页面那一层的窗口 (`pageWindow`) 在装配根上算一次 (`pageLayoutValues`, 放进根上的 CompositionLocalProvider), 弹窗、弹层里照它, 不重算: iOS 上弹窗那一层自己的窗口尺寸跟页面的对不上 (iPad 分屏时), 重算的话页面是手机的排法、弹窗却按平板排; 弹窗照页面的像素: 弹窗那一层的 density 可能跟页面的不一样 (`layerDensity()`: iOS 上就是页面的; 安卓上是窗口本身的, 在设置里调着界面缩放时差一截), 页面里算好的 dp 要按它折 (如底部弹层的最大宽 `AniBottomSheetDefaults.sheetMaxWidth`), `pageWindow()` 在弹窗里调时按那一层的 density 折; 窗口尺寸或 density 对不上时 `PageWindow` 记一行 |
 
 ## 锁屏与控制中心 (本机播放)
@@ -201,6 +201,8 @@ iOS 26 以前的 iPhone 与 iPad 窄窗口里的手机布局, 常驻条是 Compo
 | iPad 与 iPhone 详情页的角色 (`TvPadPeopleSection`, 见 `TvPadPeoplePreview.kt`) | 名字、「主角 · CV 某某」、大图 (按比例铺满时贴着上边裁, `PhoneCardMenu.coverTopAligned`: 多是全身立绘, 头在上面; 番的封面、制作人员的照片居中裁) | 原名 (那一格上就有)、简介 (只问 `/p1/characters/{id}` 一次; `[mask]` 盖着的几段写成 ████, 见 `BBCodeSummary`) | 菜单只有分享; 拖出去是它在 Bangumi 上的链接 (`bgm.tv/character/…`), 不带落点标记 (`PhoneCardMenu.isSubject` 为 false), 常驻条与侧边栏不接 |
 | iPad 与 iPhone 详情页的制作人员 | 名字、职位、大图 | 原名、简介 (只问 `/p1/persons/{id}` 一次) | 同上 (链接 `bgm.tv/person/…`) |
 
+一部番的条目信息先到、分集后到（见 [条目与分集分开到](subjects.md#条目与分集分开到)）时，预览先填条目信息，分集到了再补全「看到第几话」；至多等 30 秒，晚到的照样填进开着的预览。
+
 点预览都同点那一块 (角色、制作人员进各自的页); 电视的详情页不接。登记了的那一块自己不认长按, 点按等系统的结果 (`TvWallCardSystemMenu.deferClick`)。
 菜单只有分享那一项时照普通的一行排 (不排成图标在上的那一排)。
 「分享」弹系统的分享面板, 分享的是那一页在 Bangumi 上的链接 (`PhoneCardShareItem`, 不是一段字): 面板顶上出链接预览 (标题是名字, 图是预览取过的封面 / 头像,
@@ -246,6 +248,33 @@ iPhone 上小窗另外放进一个不拿焦点的弹层 (`MiniPlayerFrame` 的 `
 - 打字的那一块是 `TouchPhoneSearchEditor` (Compose 的 `BasicTextField`): 选中的字两头带拖柄, 全选出来的也带 (同系统的搜索框); 没在打字时长的词末尾省略。
   触屏界面的根上每次按下都把输入模式请求成 Keyboard (`tvTouchKeyboardMode`, iOS 上也一样), 输入框拿到焦点时照它就不画拖柄, 所以这里自己给一个恒为触摸的。
 - 安卓的底栏自己认下每次点按: 不认的话根上的「点空白处收起键盘」(`clearFocusOnUnhandledTap`) 会先清掉焦点, 选中的字与键盘闪一下。
+
+## 平板上滚回顶上
+
+| 点哪里 | 做什么 |
+|---|---|
+| 侧边栏里当前这一页那一项 (iPad 与安卓平板) | 滚回顶上; 海报墙停在简介 (hero 态) 时先退出简介。页面在侧边栏左上角给了「返回」(`TvShellBack`) 时改为退回那一层。「订阅」滚的是右栏正看着的那一份, 已经在顶上时刷新一次, 同手机的底栏 (`TouchSubscriptionsScrollToTopEffect`) |
+| iPad 的状态栏 | 滚回顶上 |
+| 安卓平板屏幕最上面 24 dp (海报墙除外) | 同 iPad 的状态栏: 平板的状态栏恒藏, 那一条归应用, 由应用自己认 (`TouchTopEdgeTap.kt`) |
+
+页面只接一处: `TouchPhoneStatusBarScrollToTop` 同时收状态栏的信号 (`TouchPhoneStatusBar`) 与侧边栏的信号 (`TouchSidebarReselect`), 两样要分开做的给 `onReselect`。
+安卓平板的海报墙是原生视图, 由宿主 (`TvExplorationNativeWall`、`TvNativeGridPageHost`) 把侧边栏的信号转给视图的 `scrollToTop`: hero 态先退回卡片墙, 焦点停放, 再滚。海报墙不认屏幕最上面那一条: 往下滚之后那里都是海报, 点了照常打开。
+
+安卓平板最上面那一条挂两处:
+
+- 整个应用的内容上 (`rememberTouchTopEdgeTap`): 只认没有别人要的点按, 点到那里的按钮照常是点按钮。
+- 滚动时会铺到那一条底下的列表上 (`rememberTouchTopEdgeTapOverList`: 作品详情): 抢在卡片前面认, 点在滚到那里的卡片上也是回顶, 不打开卡片; 盖在列表上面的按钮不归列表。
+
+安卓手机没有这一条: 状态栏一直显示, 点它的事件系统不给应用, 也没有接口可用 (到 SDK 37)。
+
+## 平板海报墙停在原处
+
+追番、搜索、新番时间表的海报墙, 点开作品再返回、换标签再换回来, 都停在手指滚到的地方 (可以在两行之间, 点过的那张也可以已经滚出屏外); 没看过的标签从头排。
+
+- iPad (Compose 版): 存第一张露出的卡与它滑出去的像素 (`TvWallGridPage`)。
+- 安卓平板 (原生网格): 存选中的那张与它的顶在网格里的位置 (`TvNativeGridPageView.savedOffsets`)。触屏上网格是「按需挪」的滚动方式, leanback 按这种方式排版时不看选中哪张, 重建后从头排;
+  所以换上来时先按「对齐」从那张排起, 排好的同一次布局里挪到存着的位置再换回「按需挪」 (`TvNativeGridView.placeAt`)。电视恒为「对齐」, 不走这一段。
+  设备测试 `TvNativeGridPageTouchRestoreTest`。
 
 ## 右滑返回
 
@@ -331,19 +360,34 @@ iPad 上海报卡拖到侧边栏上松手同样是在后台播这一部 (落点�
 
 ## 触屏的底色
 
-手机与平板用同一套底色，照 iOS 的系统色；电视另有一套（照 Apple TV）。两套都在 `AniSurfacePalette`（`Touch` / `Tv`），用到的地方从 `LocalAniSurfacePalette` 取，不各自写死颜色。
+手机与平板用同一套底色；电视另有一套（照 Apple TV）。都在 `AniSurfacePalette`，用到的地方从 `LocalAniSurfacePalette` 取，不各自写死颜色。
 
-| 地方 | 浅色 | 深色 |
-|---|---|---|
-| 页面（首页、追番、搜索、下载、设置、详情页的底） | 白 | 跟外壳（默认纯黑） |
-| 页面上的小块（封面占位、设置右栏） | #F2F2F7 | #1C1C1E |
-| 顶栏的标签与日期胶囊 | #E5E5EA 底，选中黑底白字 | 半透明深灰，选中半透明浅灰（与电视同一档，见 `tvGlassColors`） |
-| 分组列表那一类页（订阅、通知、账号、「电视」、网页控制台） | #F2F2F7 底加白色的行 | 外壳的底加 #1C1C1E 的行 |
-| 弹窗与面板 | 白底，里面的块 #F2F2F7 | #1C1C1E 底，里面的块 #2C2C2E |
+浅色与「纯黑」照 iOS 的系统色（`AniSurfacePalette.Touch`；iOS 的深色模式只有纯黑底这一种）。「深色背景」选「深色」时照安卓的 Material 3（`AniSurfacePalette.touchMaterial`）：取应用主题配色里规定的那几档，深浅固定，色调随主题色；iPhone 与 iPad 上也是这样。两份由 `rememberTouchSurfacePalette` 选。
+
+| 地方 | 浅色 | 纯黑 | 深色（括号里是默认主题色的值） |
+|---|---|---|---|
+| 页面（首页、追番、搜索、下载、设置、详情页的底） | 白 | 跟外壳（纯黑） | surface（#141218） |
+| 页面上的小块（封面占位、设置右栏） | #F2F2F7 | #1C1C1E | surfaceContainer（#211F26） |
+| 按下 | #E5E5EA | #2C2C2E | surfaceContainerHigh（#2B2930） |
+| 顶栏的标签与日期胶囊 | #E5E5EA 底，选中黑底白字 | 半透明深灰，选中半透明浅灰（与电视同一档，见 `tvGlassColors`） | 同左 |
+| 分组列表那一类页（订阅、通知、账号、「电视」、网页控制台） | #F2F2F7 底加白色的行 | 外壳的底加 #1C1C1E 的行 | surface 底加 surfaceContainer 的行 |
+| 弹窗与面板 | 白底，里面的块 #F2F2F7 | #1C1C1E 底，里面的块 #2C2C2E | surfaceContainerHigh 底，里面的块 surfaceContainerHighest（#36343B） |
 
 - `TouchTheme` 在装配根上把整个应用换成这一套；分组列表那一类页再套 `TouchGroupedTheme`。
 - 平板的侧边栏没有自己的底，浮在页面上：首页的大图与海报一直铺到它底下。
-- 开屏的底色同浅深两种页面底：iOS 在 `LaunchBackground.colorset`，安卓 12 起在 `launch_splash_themes.xml`（见 `LaunchSplash`）。改页面底时两处一起改，不然打开时会闪一下。
+- 开屏的底色同页面底：安卓 12 起在 `launch_splash_themes.xml`（白、纯黑、#141218 三份，由 `LaunchSplash` 照当前主题告诉系统；系统画它时应用还没起来，跟不了主题色）；iOS 在 `LaunchBackground.colorset`，只能跟着系统的深浅，没有「深色」那一档。改页面底时两处一起改，不然打开时会闪一下。安卓第一次打开时还没告诉过系统，按清单主题画：手机竖屏、系统是浅色时是浅色的页面底（`values-port-notnight-v31`，改底色时一起改），其余是纯黑。
+
+## 设置里的主题选择
+
+没选过深色模式时，手机、平板与电脑跟随系统（「自动」），电视是深色：Android TV 的系统配置恒为浅色，用户也改不了，跟随系统永远是浅色（`hasSystemDarkMode`）。首次引导的「颜色」也看它：能跟随系统的给自动、浅色、深色，电视只给深色、浅色。默认值不写进设置文件，所以改默认值时没选过的人会跟着变。
+
+触屏的设置页与电视画的是同一份清单（`TvSettingsEntries`）。清单里的单选默认点进去一层再选；给了 `panel`（`TvChoicePanel`）的，触屏页在那一行就地画出全部选项（`TouchChoicePanels.kt`），点了的写法与进一层后点它相同。电视页不看 `panel`。
+
+| 设置 | 触屏上的样子 |
+|---|---|
+| 深色模式 | 浅色、深色、自动三张配色预览图；窄屏上一起缩窄，每张都看得到。预览图的底色取触屏实际用的那几档。电视是单独一项，四档（多一档纯黑） |
+| 深色背景（选了「深色」或「自动」才列，电视没有） | 深色、纯黑两个分段按钮，写的是 `useBlackBackground`，两种模式共用；换模式不改它 |
+| 调色板 | 一片色块；正在用动态取色时变淡，点一个就换成它 |
 
 ## 顶栏按钮、点按与开关照 iOS
 

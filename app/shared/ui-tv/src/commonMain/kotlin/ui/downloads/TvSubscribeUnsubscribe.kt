@@ -62,6 +62,7 @@ import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_stops
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_title_many
 import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_work
+import me.him188.ani.app.ui.lang.tv_subscribe_unsubscribe_works_more
 import me.him188.ani.app.ui.subscription.touch.rememberSubscriptionsDownloadingOnTv
 import me.him188.ani.datasources.api.topic.FileSize.Companion.bytes
 import org.jetbrains.compose.resources.StringResource
@@ -71,7 +72,8 @@ import org.jetbrains.compose.resources.pluralStringResource
 import me.him188.ani.app.ui.foundation.getPluralStringOffMain
 
 /*
- * 取消订阅的确认 (产品设计「取消订阅」): 「取消订阅「名字」？」(订阅弹窗里一次去掉几部的勾时「取消订阅这 N 部作品？」, 下面先一行写是哪几部),
+ * 取消订阅的确认 (产品设计「取消订阅」): 「取消订阅「名字」？」(订阅弹窗里一次去掉几部的勾、平板「全部订阅」里多选时「取消订阅这 N 部作品？」, 下面先写是哪几部,
+ * 见 [tvUnsubscribeNamed]),
  * 下面写没下完的几集停下并删除, 这台设备上有几个用户档时多一句, 平板连过的电视上开着自动下载时写明电视会怎样; 再是两个勾选, 一打开都不勾:
  * - 同系列: 同系列里别的订阅着的作品一起取消、这个系列的新作通知一起关 (两样都没有时不出, [TvUnsubscribeSeries]; 平板选着「播出提醒」时
  *   只管同系列的作品, 新作通知在这个系列一部不剩时自己关);
@@ -203,6 +205,13 @@ internal fun tvUnsubscribeMessages(
         if (onTv > 0) add(if (works == 1) TvUnsubscribeLine(Lang.touch_subscribe_unsubscribe_tv) else TvUnsubscribeLine(Lang.touch_subscribe_unsubscribe_tv_some, listOf(onTv)))
     }
 
+/** 一次取消 [titles] 这几部时确认上列名字的 (先后照给的) 与没列的有几部: 平板「全部订阅」能一次选上几百部, 全列出来会把下面的按钮挤出屏幕 */
+internal fun tvUnsubscribeNamed(titles: List<String>): Pair<List<String>, Int> =
+    titles.take(TV_UNSUBSCRIBE_NAMES).let { it to titles.size - it.size }
+
+/** 一次取消几部时确认上至多列几部的名字 */
+internal const val TV_UNSUBSCRIBE_NAMES = 10
+
 @Composable
 private fun tvUnsubscribeLineText(line: TvUnsubscribeLine): String =
     if (line.args.isEmpty()) stringResource(line.resource) else stringResource(line.resource, *line.args.toTypedArray())
@@ -324,10 +333,14 @@ private fun TvUnsubscribeConfirmWindow(
     // 订阅整台一份: 有几个用户档时说一句会影响所有用户
     val severalProfiles = remember { model.severalProfiles() }
     val stopping = plan.subjects.sumOf { id -> tvUnsubscribeStoppingOf(status?.subjects?.get(id)) }
-    // 订阅弹窗里一次去掉了几部的勾: 先一行写是哪几部
+    // 一次取消几部: 先写是哪几部
     val work = stringResource(Lang.tv_subscribe_unsubscribe_work, "%1\$s")
     val separator = stringResource(Lang.list_separator)
-    val works = request.titles.takeIf { request.batch.size > 1 }?.joinToString(separator) { tvFill(work, it) }
+    val works = request.titles.takeIf { request.batch.size > 1 }?.let { titles ->
+        val (named, more) = tvUnsubscribeNamed(titles)
+        val names = named.joinToString(separator) { tvFill(work, it) }
+        if (more > 0) stringResource(Lang.tv_subscribe_unsubscribe_works_more, names, more) else names
+    }
     val messages = listOfNotNull(works) + tvUnsubscribeMessages(
         stopping, severalProfiles,
         onTv = plan.subjects.count { it in downloadingOnTv },

@@ -156,6 +156,21 @@ class TvUnsubscribeMessagesTest {
     }
 }
 
+/** 一次取消几部时确认上列哪几部的名字 ([tvUnsubscribeNamed]). */
+class TvUnsubscribeNamedTest {
+    @Test
+    fun `a few works are all named`() {
+        val titles = List(TV_UNSUBSCRIBE_NAMES) { "work $it" }
+        assertEquals(titles to 0, tvUnsubscribeNamed(titles))
+    }
+
+    @Test
+    fun `hundreds of works name the first few and count the rest`() {
+        val titles = List(292) { "work $it" }
+        assertEquals(titles.take(TV_UNSUBSCRIBE_NAMES) to 292 - TV_UNSUBSCRIBE_NAMES, tvUnsubscribeNamed(titles))
+    }
+}
+
 /** 取消订阅时停下的集数 ([tvUnsubscribeStoppingOf]). */
 class TvUnsubscribeStoppingTest {
     private val state = testSubject(

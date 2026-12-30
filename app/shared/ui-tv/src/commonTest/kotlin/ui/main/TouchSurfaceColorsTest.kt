@@ -12,6 +12,7 @@ package me.him188.ani.app.ui.main
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import me.him188.ani.app.ui.foundation.theme.AniSurfacePalette
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BACKGROUND_DARK
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_BACKGROUND_LIGHT
@@ -100,7 +101,34 @@ class TouchSurfaceColorsTest {
     }
 
     @Test
-    fun `touch never uses the tv dark grays outside the pressed tone in panels`() {
+    fun `touch dark without the black background takes the material roles of the app theme`() {
+        for (base in listOf(darkColorScheme(), darkColorScheme(surface = Color(0xFF101418), surfaceContainer = Color(0xFF1C2024)))) {
+            val palette = AniSurfacePalette.touchMaterial(base)
+            val wall = tvPosterWallColorScheme(base, palette)
+            assertEquals(base.surface, wall.background)
+            assertEquals(base.surface, wall.surfaceContainerLowest)
+            assertEquals(base.surfaceContainer, wall.surfaceContainerLow)
+            assertEquals(base.surfaceContainer, wall.surfaceContainer)
+            assertEquals(base.surfaceContainerHigh, wall.surfaceContainerHigh)
+            val grouped = touchGroupedColorScheme(base, palette)
+            assertEquals(base.surface, grouped.background)
+            assertEquals(base.surfaceContainer, grouped.surfaceContainerLow)
+            assertEquals(base.surfaceContainerHigh, palette.dark.panel)
+            assertEquals(base.surfaceContainerHighest, palette.dark.panelBlock)
+        }
+        assertEquals(AniSurfacePalette.Touch.light, AniSurfacePalette.touchMaterial(darkColorScheme()).light)
+    }
+
+    @Test
+    fun `touch material dark gets brighter with every layer`() {
+        val dark = AniSurfacePalette.touchMaterial(darkColorScheme()).dark
+        val layers = listOfNotNull(dark.page, dark.groupedRow, dark.panel, dark.panelBlock, dark.panelPressed).map { it.luminance() }
+        assertEquals(5, layers.size)
+        assertTrue(layers.zipWithNext().all { (below, above) -> above > below }, "$layers")
+    }
+
+    @Test
+    fun `touch black never uses the tv dark grays outside the pressed tone in panels`() {
         val tvGrays = setOf(TV_POSTER_WALL_GRAY4, TV_POSTER_WALL_PLATTER, TV_POSTER_WALL_GRAY3, TV_POSTER_WALL_PLATTER_HIGH)
         for (palette in listOf(AniSurfacePalette.Touch, AniSurfacePalette.Touch.grouped())) {
             val d = palette.dark

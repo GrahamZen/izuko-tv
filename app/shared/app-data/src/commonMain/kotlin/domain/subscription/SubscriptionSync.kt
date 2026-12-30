@@ -19,6 +19,7 @@ import kotlinx.serialization.Serializable
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import me.him188.ani.utils.platform.currentTimeMillis
 
 /*
  * 手机 (平板) 与电视之间同步订阅 (产品设计 4b; 跟哪台、哪个用户、什么时候见 docs/contributing/code/tv-sync.md). 只同步「订了哪几部」与本机记的看过 (R11):
@@ -169,6 +170,22 @@ class SubscriptionSync internal constructor(
             logger.info { "Subscriptions: synced from another device: subscribing ${change.subscribe.keys}, unsubscribed $cancelled${if (first || theirs.first) " (first sync)" else ""}" }
         }
         first.takeIf { subscribed && written.written }
+    }
+
+    /**
+     * 导入设置备份里的 [theirs]: 这台还没订的都当成此刻在这台上订的, 照这台的默认设置排队; 备份里没有的不动, 不算跟别的设备同步过.
+     * 写不进为 false.
+     */
+    suspend fun addAll(theirs: SyncedSubscriptions): Boolean = lock.withLock {
+        val now = currentTimeMillis()
+        val change = store.state().device.mergeOf(theirs.subjects, first = true, mine())
+        if (store.readFailed || !commands.subscribeSynced(change.subscribe.mapValues { now })) return@withLock false
+        val names = theirs.subjects.associate { it.subjectId to it.name }
+        followSeries.changedElsewhere(change.subscribe.mapValues { (id, _) -> names[id].orEmpty() }, emptySet())
+        logger.info { "Subscriptions: added ${change.subscribe.keys} from a settings backup" }
+        store.write(SubscriptionOrigin.UserElsewhere) { state, _ ->
+            state.copy(profile = state.profile.withSyncedWatchedHere(theirs.watchedHere))
+        }.written
     }
 
     /**

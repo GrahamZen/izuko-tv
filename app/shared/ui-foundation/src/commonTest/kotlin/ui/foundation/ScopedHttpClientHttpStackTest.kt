@@ -13,6 +13,8 @@ import com.github.panpf.sketch.http.HttpStack
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.http.HttpStatusCode
@@ -354,18 +356,38 @@ class ImageHostPageResolutionTest {
 }
 
 /**
- * Bangumi 封面换成了图床的缩略图 (`/r/<宽>/`, 见 bangumiCoverThumbnailUrl). 线路不支持这个路径时 (自建反代之类),
- * 下载层当场改取原图, 卡片照样有图; 连续几次都这样就停用改写.
+ * Bangumi 封面换成了图床的缩略图 (`/r/<宽>/`, 见 bangumiCoverThumbnailUrl), 头像由接口直接给缩略图. 缩略图取不到时
+ * (线路不支持这个路径; 或图床的生成服务停了, 连上却不回应) 下载层当场改取原图, 照样有图; 连续几次都这样就一律用原图.
  */
 class BangumiCoverThumbnailFallbackTest {
     private val original = "https://lain.bgm.tv/pic/cover/l/fe/45/6049_zy52O.jpg"
     private val thumbnail = "https://lain.bgm.tv/r/400/pic/cover/l/fe/45/6049_zy52O.jpg"
 
     @BeforeTest
-    fun resetBefore() = resetBangumiCoverThumbnailsForTest()
+    fun resetBefore() = resetBangumiThumbnailsForTest()
 
     @AfterTest
-    fun resetAfter() = resetBangumiCoverThumbnailsForTest()
+    fun resetAfter() = resetBangumiThumbnailsForTest()
+
+    private val avatarOriginal = "https://lain.bgm.tv/pic/crt/l/af/91/9962_prsn_uzB8A.jpg?r=1703572243"
+    private val avatarThumbnail = "https://lain.bgm.tv/r/200/pic/crt/l/af/91/9962_prsn_uzB8A.jpg?r=1703572243"
+
+    /** 装了重试插件 (应用里的 client 都装着), 照 [beforeResponse] 抛错, 没抛就回一张图. */
+    private fun stackWithRetries(requested: MutableList<String>, beforeResponse: (String) -> Unit) =
+        ScopedHttpClientHttpStack(
+            TrackingScopedHttpClient(
+                HttpClient(
+                    MockEngine { request ->
+                        val url = request.url.toString()
+                        requested += url
+                        beforeResponse(url)
+                        respond("jpeg", HttpStatusCode.OK, headersOf(KtorHttpHeaders.ContentType, "image/jpeg"))
+                    },
+                ) {
+                    install(HttpRequestRetry)
+                },
+            ),
+        )
 
     private fun stackRespondingWith(requested: MutableList<String>, status: (String) -> HttpStatusCode) =
         ScopedHttpClientHttpStack(
@@ -400,7 +422,7 @@ class BangumiCoverThumbnailFallbackTest {
 
         assertEquals("jpeg", stack.fetch(thumbnail))
         assertEquals(listOf(thumbnail, original), requested)
-        assertTrue(bangumiCoverThumbnailsEnabled(), "一次失败不停用")
+        assertTrue(bangumiThumbnailsEnabled(), "一次失败不停用")
     }
 
     @Test
@@ -411,7 +433,7 @@ class BangumiCoverThumbnailFallbackTest {
 
         repeat(3) { assertEquals("jpeg", stack.fetch(thumbnail)) }
 
-        assertFalse(bangumiCoverThumbnailsEnabled())
+        assertFalse(bangumiThumbnailsEnabled())
         assertNull(bangumiCoverThumbnailUrl(original, 275))
     }
 
@@ -424,7 +446,68 @@ class BangumiCoverThumbnailFallbackTest {
         repeat(3) { assertFailsWith<IOException> { stack.fetch(thumbnail) } }
 
         assertEquals(6, requested.size)
-        assertTrue(bangumiCoverThumbnailsEnabled())
+        assertTrue(bangumiThumbnailsEnabled())
+    }
+
+    /** 连上了却不回应: 只等一次就换原图, 不对着不回应的地址重试. */
+    @Test
+    fun `falls back to the original when the thumbnail never responds`() = runTest {
+        for ((thumbnail, original) in listOf(thumbnail to original, avatarThumbnail to avatarOriginal)) {
+            val requested = mutableListOf<String>()
+            val stack = stackWithRetries(requested) { url ->
+                if ("/r/" in url) throw SocketTimeoutException("Socket timeout has expired")
+            }
+
+            assertEquals("jpeg", stack.fetch(thumbnail))
+            assertEquals(listOf(thumbnail, original), requested)
+        }
+    }
+
+    @Test
+    fun `goes straight to originals after thumbnails keep not responding`() = runTest {
+        val requested = mutableListOf<String>()
+        val stack = stackWithRetries(requested) { url ->
+            if ("/r/" in url) throw SocketTimeoutException("Socket timeout has expired")
+        }
+        repeat(3) { stack.fetch(thumbnail) }
+        requested.clear()
+
+        assertEquals("jpeg", stack.fetch(avatarThumbnail))
+        assertEquals(listOf(avatarOriginal), requested)
+    }
+
+    /** 连都连不上的, 换原图也是同一台主机: 照常重试同一个地址, 不多要一张. */
+    @Test
+    fun `connection failure keeps retrying the thumbnail`() = runTest {
+        val requested = mutableListOf<String>()
+        val stack = stackWithRetries(requested) { throw IOException("connection refused") }
+
+        assertFailsWith<IOException> { stack.fetch(thumbnail) }
+        assertEquals(List(4) { thumbnail }, requested)
+    }
+
+    /** 没有别的地址可换的图, 不回应时照常换条连接重试. */
+    @Test
+    fun `other images are retried when they do not respond`() = runTest {
+        val requested = mutableListOf<String>()
+        val stack = stackWithRetries(requested) {
+            if (requested.size == 1) throw SocketTimeoutException("Socket timeout has expired")
+        }
+
+        assertEquals("jpeg", stack.fetch(original))
+        assertEquals(listOf(original, original), requested)
+    }
+
+    /** 响应已经交出去、读到一半断了的不换: 接收方写到一半, 不能再来一遍. */
+    @Test
+    fun `does not fall back after the response was handed over`() = runTest {
+        val requested = mutableListOf<String>()
+        val stack = stackWithRetries(requested) { }
+
+        assertFailsWith<SocketTimeoutException> {
+            stack.request<Unit>(thumbnail, null, null) { throw SocketTimeoutException("body stalled") }
+        }
+        assertEquals(listOf(thumbnail), requested)
     }
 
     @Test

@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import me.him188.ani.app.data.models.preference.MyCollectionsSettings
@@ -36,7 +35,6 @@ import me.him188.ani.app.ui.foundation.launchInBackground
 import me.him188.ani.app.ui.subject.collection.components.EditableSubjectCollectionTypeState
 import me.him188.ani.app.ui.subject.collection.progress.SubjectProgressStateFactory
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
-import me.him188.ani.datasources.api.topic.isDoneOrDropped
 import me.him188.ani.datasources.api.topic.toggleCollected
 import me.him188.ani.utils.coroutines.flows.FailedReadRetry
 import me.him188.ani.utils.coroutines.flows.FlowRestarter
@@ -110,12 +108,7 @@ open class UserCollectionsViewModel : AbstractViewModel(), KoinComponent {
         // 必须不能有后台持续任务
         EditableSubjectCollectionTypeState(
             selfCollectionTypeFlow = flowOf(collection.collectionType),
-            hasAnyUnwatched = hasAnyUnwatched@{
-                val collections =
-                    episodeCollectionRepository.subjectEpisodeCollectionInfosFlow(collection.subjectId)
-                        .firstOrNull() ?: return@hasAnyUnwatched true
-                collections.any { !it.collectionType.isDoneOrDropped() }
-            },
+            hasAnyUnwatched = { episodeCollectionRepository.hasUnwatchedEpisodes(collection.subjectId) },
             onSetSelfCollectionType = { setSubjectCollectionTypeOrDeleteUseCase(collection.subjectId, it) },
             onSetAllEpisodesWatched = {
                 episodeCollectionRepository.setAllEpisodesWatched(collection.subjectId)

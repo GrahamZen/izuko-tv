@@ -75,7 +75,6 @@ import me.him188.ani.app.ui.foundation.LocalWindowDensity
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
 import me.him188.ani.app.ui.foundation.rememberPlacedInWindow
 import me.him188.ani.app.ui.foundation.trackPlacement
-import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TvPosterWallTheme
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
@@ -385,7 +384,7 @@ private fun PadSubjectRow(
     }
 }
 
-/** 右栏: 全部动态 ([selected] 为 null) 或选着的那一部的集; 下拉刷新, 点状态栏滚回顶上 */
+/** 右栏: 全部动态 ([selected] 为 null) 或选着的那一部的集; 下拉刷新, 点状态栏或侧边栏的「订阅」滚回顶上 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PadFeed(
@@ -404,8 +403,8 @@ private fun PadFeed(
     val everything = rememberLazyListState()
     key(selected) {
         val listState = if (selected == null) everything else rememberLazyListState()
-        TouchPhoneStatusBarScrollToTop(listState)
         val pullRefresh = rememberTouchListPullRefresh(onRefresh = { TouchSubscriptions.refresh(toaster) }, busy = { refreshing })
+        TouchSubscriptionsScrollToTopEffect(listState) { pullRefresh?.refreshWithIndicator() ?: TouchSubscriptions.refresh(toaster) }
         val subject = selected?.let { id -> state.subjects.firstOrNull { it.subjectId == id } }
         val feed = if (selected == null) state.feed else state.feed.filter { it.subjectId == selected }
         Box(modifier.fillMaxHeight().clip(RoundedCornerShape(topEnd = PAD_CORNER))) {

@@ -864,7 +864,7 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 
 本章接口用来在手机上改电视上要打字的设置（代理、Bangumi 自建镜像与 TMDB 图片地址、字幕组、弹幕屏蔽词、BT 的 tracker 与 Peer 规则、PikPak 账号）和设置备份，给电视登录或退出 Bangumi，以及管理电视上的多个用户（添加、切换、导入、导出）。开关与选项类的设置（PikPak 开关、TMDB 图片用哪个地址等）只能在电视上改；例外是代理方式（`proxy` 表单的 `choice`）、Bangumi 的各条线路（`api/settings/bangumi/routes`）和弹幕屏蔽规则的启停与删除（`api/settings/danmaku/rules`）。
 要打字的设置由电视的设置清单统一给出，都是「表单」：先 `GET api/settings` 读 `forms[]`，再 `POST api/settings/form/save` 整张表单一起存。改完立即生效，不用重启。
-密码只写不读：`forms[]` 里密码框没有 `value`，存过密码时 `placeholder` 是「已设置，留空则不改」，提交时密码留空表示保留原密码。唯一的例外是设置备份导出，导出内容里带 Bangumi 登录凭据。
+密码只写不读：`forms[]` 里密码框没有 `value`，存过密码时 `placeholder` 是「已设置，留空则不改」，提交时密码留空表示保留原密码。唯一的例外是设置备份导出：勾了网盘登录、Bangumi 登录，或者数据源、代理里填过账号密码时，导出内容里有这些。
 账号和各标签的数据都属于当前用户。当前用户是本地用户时（`GET api/account` 返回 `local: true`）不能登录，`api/account` 下的所有 POST 都回 ok=false。
 登录 Bangumi：先调 `GET api/account?host=<IP:端口>`，按返回的 `loginPath` 和 `phoneRelay` 选下面一条路，然后轮询 `GET api/account`，直到 `loggedIn` 为 true。
 - 手机授权（`loginPath` 为 `browser` 且 `phoneRelay` 为 true）：调 `POST api/account/login` 并带上 `host`。把返回的 `url` 交给用户，用户在能连到电视的手机或电脑浏览器里打开并授权，授权完浏览器会自动跳回电视。
@@ -959,17 +959,36 @@ BT 资源只在电视上 Izuko 在前台时才开始下载，返回里的 `btSta
 - 返回: `ok`、`message`、`enabled`。
 - 注意: Android 12 及以上，在 Izuko 处于后台时开启，要等下次打开 Izuko 才生效，message 里会说明。
 
-### GET api/settings/backup/export
-导出当前应用设置的备份。
+### GET api/settings/backup/list
+这台电视上能导出哪些内容，用来列勾选页。文案都跟着应用的语言。
 - 参数: 无。
-- 返回: `ok` 和 `content`。`content` 是一段 JSON 文本（字符串），把它原样存成文件即可。内容与电视设置页复制到剪贴板的备份相同。
-- 注意: 备份里含 Bangumi 登录凭据，不要外传。PikPak 账号不在备份里。
+- 返回: `ok`、`device`、`at` (毫秒) 和:
+  - `sections[]`: 每组有 `title` (第一组没有) 和 `items[]`。每项有 `id`、`title`、`note`、`on` (默认勾不勾)，另一个用户的播放记录与订阅还有 `warning`。`id` 有 `history`、`subscriptions`、`danmaku`、`sources`、`subjects`、`settings`、`preference`、`playback`、`drives`、`bangumi`。电视上没有内容的项不列。
+  - `sources`: 数据源展开后的内容。`sections[]` 每组有 `title` 和 `rows[]`，每条有 `id`、`name`，可能有 `note`、`login` (里面填着账号密码)。`chosen` 是「已选几项」的模板 (`{0}`、`{1}`)。
+  - `login[]`: 勾了哪几个 `id` 文件里就有登录信息；`warning`: 这时要写的那一句。
+- 注意: 默认不勾网盘登录与 Bangumi 登录。
+
+### POST api/settings/backup/export
+照勾选导出。
+- 参数: `pick`：JSON，`{"items": ["sources", …], "sources": ["own:…", …]}`。`sources` 是勾了的数据源的 `id`，不给或为 null 表示全部。
+- 返回: `ok` 和 `content`。`content` 是一段 JSON 文本（字符串），把它原样存成文件即可。
+- 注意: 可能含登录信息，不要外传。
+
+### GET api/settings/backup/export
+导出除 Bangumi 登录以外的全部内容，给扫了控制台二维码的其他设备用（含网盘登录与数据源里的账号密码，不要外传）。
+- 参数: 无。
+- 返回: 同上。
+
+### POST api/settings/backup/open
+看一个备份文件里有什么，不写任何东西。1.0 各版本导出的也认。
+- 参数: 请求体直接放文件原文，UTF-8 纯文本，不是表单。上限 16 MiB，超过返回 HTTP 413。开头的 BOM 会被去掉。
+- 返回: 同 `backup/list`，另有 `missing` (文件中没有哪几项的那一句)、`sources.others` (只在电视上有的数据源：`title`、`name`、`note`、`deletes`；没有这样的数据源时没有这个字段)。`warning` 是导入前要写的那一句。不是设置备份时 `ok` 为 false，`message` 说明原因。
 
 ### POST api/settings/backup/import
-用备份覆盖当前的全部设置。
-- 参数: 请求体直接放备份原文，即 export 返回的 `content`。格式为 UTF-8 纯文本，不是表单。上限 4 MiB，超过返回 HTTP 413。开头的 BOM 会被去掉。
-- 返回: 返回 ok/message。失败时为 "这个文件不是设置备份，或者已经损坏" 或 "文件是空的"。
-- 注意: 会覆盖全部设置，无法撤销。备份里的 Bangumi 登录凭据也会写进来。PikPak 账号不会导入。
+照勾选把文件里的内容写进来。
+- 参数: 请求体是 JSON（不是表单）：`{"pick": {"items": […], "sources": […], "deleteOthers": false}, "content": "文件原文"}`。`pick` 同 export；`deleteOthers` 为 true 时删掉只在电视上有的数据源。上限 16 MiB。
+- 返回: 返回 ok/message。有几项没写成时 `ok` 为 false，`message` 列出是哪几项，其余的已经写了。
+- 注意: 无法撤销。播放记录、订阅、屏蔽词、数据源、各作品的选择与现有内容合并，应用设置、选源偏好、播放习惯会替换现有的，没勾的不变。
 
 ### GET api/account
 读取电视的 Bangumi 登录状态，以及现在能用哪些登录方式。

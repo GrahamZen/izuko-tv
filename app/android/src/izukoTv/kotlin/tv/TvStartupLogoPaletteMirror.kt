@@ -18,7 +18,7 @@ import me.him188.ani.app.ui.main.TvStartupLogoColors
 /**
  * 启动页颜色 (见 `tvStartupLogoColors`) 的同步镜像: 真值要等主题设置读出来, 而启动页一打开应用就要画 (见 FormFactorStartupPlaceholder),
  * 所以每次颜色变了往 SharedPreferences 抄一份, 下次冷启动先用它. 底色就是窗口底色 ([WindowBackgroundMirror]), 这里只存进度条的两个颜色.
- * 从没抄过 (首次安装) 时是清单主题的纯黑底配白色进度条 —— 首次安装走引导, 本来就不画进度条.
+ * 从没抄过 (首次安装) 时进度条是白色 —— 首次安装走引导, 本来就不画进度条.
  */
 internal object TvStartupLogoPaletteMirror {
     private const val PREFERENCES_NAME = "tv_startup_logo"

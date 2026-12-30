@@ -174,7 +174,7 @@ internal data class WebConsolePalette(val dark: Boolean, val entries: List<Pair<
 /**
  * 照这一页此刻的配色 (MaterialTheme, 同「电视」面板) 给网页那组颜色变量: 页面底、卡片与输入框、字与次要字、胶囊 (没选中的同应用里的胶囊, 选中的同 secondaryContainer)、
  * 主题色与它上面的字、分隔线。成功 / 警告 / 出错的颜色与阴影照网页自己的。
- * 底与卡片照 iOS 的分组列表 (同设置): 底 systemGroupedBackground (深色跟外壳)、卡片白 (深色 #1C1C1E), 卡片里的输入框与浅色块、胶囊、分段选中那格
+ * 底与卡片照 iOS 的分组列表 (同设置): 底 systemGroupedBackground (深色跟外壳)、卡片白 (深色比底亮一档), 卡片里的输入框与浅色块、胶囊、分段选中那格
  * 比卡片深 / 亮一档 (见 [AniSurfaceTones])。
  */
 @Composable
@@ -184,7 +184,7 @@ internal fun rememberWebConsolePalette(): WebConsolePalette {
     return remember(c, palette) {
         val dark = c.background.luminance() < 0.5f
         val tones = palette.tones(dark)
-        // 卡片里的块: 浅色 systemGray6 (白卡片上), 深色 #2C2C2E (#1C1C1E 卡片上)
+        // 卡片里的块: 浅色 systemGray6 (白卡片上), 深色比卡片亮一档
         val inner = if (dark) tones.pressed else tones.platter
         WebConsolePalette(
             dark = dark,

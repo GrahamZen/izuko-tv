@@ -51,6 +51,7 @@ import me.him188.ani.app.ui.foundation.tv.LocalTvTouchInputEnabled
 import me.him188.ani.app.ui.foundation.tv.TV_FULLSCREEN_BACKDROP_DIM_ALPHA
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_COLUMN_SPACING
 import me.him188.ani.app.ui.foundation.tv.TV_POSTER_WALL_HERO_SPLIT_BAND
+import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
 import me.him188.ani.app.ui.foundation.tv.TvFocusRing
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
 import me.him188.ani.app.ui.foundation.tv.TvPageBackdropGeometry
@@ -185,6 +186,8 @@ internal actual fun TvExplorationNativeWall(
     val selected = carouselIndex()
 
     var pagePosition by remember { mutableStateOf(Offset.Zero) }
+    // 只认侧边栏里当前这一页那一项: 屏幕最上面那一条在海报墙上是滚到那里的海报, 点了照常打开
+    if (touchInput) TouchPhoneStatusBarScrollToTop(onReselect = { state.view?.scrollToTop() }, onScrollToTop = {})
     Box(modifier.onGloballyPositioned { pagePosition = it.positionInWindow() }) {
         TvNativeHost(
             factory = { context ->

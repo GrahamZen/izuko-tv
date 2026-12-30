@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
@@ -174,7 +173,7 @@ object TvUpNextStore {
         // (见 warmImages —— 卡片上的缩略图只认原名与剧集列表). 本地有缓存就是同步发射, 没有才
         // 走网络, 所以封超时; 拿不到就退化成"只有文字的卡", 而不是没有卡
         val collection = withTimeoutOrNull(LOOKUP_TIMEOUT) {
-            runCatching { subjects.subjectCollectionFlow(subjectId).first() }
+            runCatching { subjects.subjectCollectionWithEpisodes(subjectId) }
                 .onFailure { logger.error(it) { "Failed to load subject $subjectId for up-next" } }
                 .getOrNull()
         }

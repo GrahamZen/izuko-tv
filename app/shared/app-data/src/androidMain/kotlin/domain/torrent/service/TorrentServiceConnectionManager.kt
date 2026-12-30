@@ -152,7 +152,9 @@ class TorrentServiceConnectionManager(
 
     @UnsafeTorrentEngineAccessApi
     override fun requestService(token: Any, use: Boolean): Boolean {
+        var first = false
         requestQueue.update {
+            first = use && isEmpty()
             if (use) {
                 add(token)
             } else {
@@ -160,8 +162,8 @@ class TorrentServiceConnectionManager(
             }
         }
         // 这是"要用 BT 引擎"的最早时刻. 它到下面那行 "Use torrent engine: true" 之间如果差了很久,
-        // 说明是本 scope (Dispatchers.Default) 排不上队, 而不是服务本身慢
-        if (use) logger.info { "Torrent engine requested by $token" }
+        // 说明是本 scope (Dispatchers.Default) 排不上队, 而不是服务本身慢. 只量这一段, 所以服务连着时、已经有人在要时不记
+        if (first && !isServiceConnected.value) logger.info { "Torrent engine requested by $token" }
         return true
     }
 

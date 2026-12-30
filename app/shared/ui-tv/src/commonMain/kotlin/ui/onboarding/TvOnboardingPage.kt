@@ -111,6 +111,7 @@ import me.him188.ani.app.domain.profile.UserProfile
 import me.him188.ani.app.domain.session.auth.BangumiOAuthManager
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.navigation.SettingsTab
+import me.him188.ani.app.platform.hasSystemDarkMode
 import me.him188.ani.app.ui.foundation.Res
 import me.him188.ani.app.ui.foundation.app_icon
 import me.him188.ani.app.ui.foundation.focus.TvFocusKey
@@ -142,6 +143,7 @@ import me.him188.ani.app.ui.lang.settings_network_bangumi_auto
 import me.him188.ani.app.ui.lang.settings_network_bangumi_direct
 import me.him188.ani.app.ui.lang.settings_network_endpoint_auto
 import me.him188.ani.app.ui.lang.settings_network_tmdb_images_disable
+import me.him188.ani.app.ui.lang.settings_theme_mode_auto
 import me.him188.ani.app.ui.lang.settings_theme_mode_dark
 import me.him188.ani.app.ui.lang.settings_theme_mode_light
 import me.him188.ani.app.ui.lang.settings_theme_tv_poster_confirm_details
@@ -1323,7 +1325,7 @@ private fun SkipButton(focus: TvFocusScope, onNext: () -> Unit) {
 /**
  * 外观与操作 (最后一步): 海报上按确定做什么 (三档各一张示意图), 下面一排颜色 / 模糊背景 (详情页、海报墙各一个开关) / 视觉效果. 按确定当场写设置,
  * 这一层与下面的主页跟着变. 海报墙的模糊背景只对「先看简介」有用, 另两档时那一格隐去 (位置留着, 旁边的组不挪).
- * 手机上 ([isTouchPhone]) 三档上下排 (示意图在左、字在右), 几组开关折行, 中间这段可以滚动, 「开始使用」在底下靠右.
+ * 手机上 ([isTouchPhone]) 三档上下排 (示意图在左、字在右), 几组开关折行, 中间这段可以滚动, 「开始使用」在底下靠右. 平板竖屏上几组开关也折行.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1336,13 +1338,20 @@ internal fun ThemeStep(
     val confirm = theme.tvPosterConfirm
     val phone = isTouchPhone()
     val choices: @Composable () -> Unit = {
-        // 电视上「跟随系统」永远是浅色, 这里只给两档
+        // 电视上「自动」(跟随系统) 永远是浅色, 只给两档; 手机、平板与电脑给三档, 默认的在前
+        val followsSystem = hasSystemDarkMode()
         ChoiceGroup(
             stringResource(Lang.tv_onboarding_theme_colors),
-            options = listOf(DarkMode.DARK, DarkMode.LIGHT),
-            selected = if (theme.darkMode == DarkMode.DARK) DarkMode.DARK else DarkMode.LIGHT,
+            options = if (followsSystem) listOf(DarkMode.AUTO, DarkMode.LIGHT, DarkMode.DARK) else listOf(DarkMode.DARK, DarkMode.LIGHT),
+            selected = if (theme.darkMode == DarkMode.AUTO && !followsSystem) DarkMode.LIGHT else theme.darkMode,
             text = {
-                stringResource(if (it == DarkMode.DARK) Lang.settings_theme_mode_dark else Lang.settings_theme_mode_light)
+                stringResource(
+                    when (it) {
+                        DarkMode.AUTO -> Lang.settings_theme_mode_auto
+                        DarkMode.LIGHT -> Lang.settings_theme_mode_light
+                        DarkMode.DARK -> Lang.settings_theme_mode_dark
+                    },
+                )
             },
             onSelect = { mode -> onUpdate { copy(darkMode = mode) } },
         )
@@ -1441,8 +1450,17 @@ internal fun ThemeStep(
                     horizontalArrangement = Arrangement.spacedBy(CHOICE_GROUP_GAP),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    choices()
-                    Spacer(Modifier.weight(1f))
+                    if (LocalTvTouchInputEnabled.current) {
+                        // 平板竖屏一行放不下这几组: 折行, 「开始使用」总在右边看得到
+                        FlowRow(
+                            Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(CHOICE_GROUP_GAP),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) { choices() }
+                    } else {
+                        choices()
+                        Spacer(Modifier.weight(1f))
+                    }
                     done()
                 }
             }

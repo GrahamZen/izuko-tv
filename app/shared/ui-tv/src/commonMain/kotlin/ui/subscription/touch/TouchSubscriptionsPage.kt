@@ -72,9 +72,6 @@ import me.him188.ani.app.platform.LocalContext
 import me.him188.ani.app.tools.rememberWeekTexts
 import me.him188.ani.app.ui.exploration.TvEpisodeIntroDialog
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
-import me.him188.ani.app.ui.foundation.tv.LocalTouchPhoneTab
-import me.him188.ani.app.ui.foundation.tv.TouchPhoneStatusBarScrollToTop
-import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.getTvEpisodeMedia
 import me.him188.ani.app.ui.foundation.tv.tvPosterWallBackground
 import me.him188.ani.app.ui.foundation.tv.tvTouchFlingBehavior
@@ -112,7 +109,7 @@ import kotlin.time.Clock
  */
 @Composable
 internal fun TouchSubscriptionsPage(contentPadding: PaddingValues, modifier: Modifier = Modifier, header: (@Composable () -> Unit)? = null) {
-    // 同 B 站动态与 iOS 的分组列表: 浅色是 #F2F2F7 底上一条条白色的卡片, 深色是外壳的底上 #1C1C1E 的卡片 (见 TouchGroupedTheme);
+    // 同 B 站动态与 iOS 的分组列表: 浅色是 #F2F2F7 底上一条条白色的卡片, 深色是外壳的底上亮一档的卡片 (见 TouchGroupedTheme);
     // 页面自己铺底 (外壳那一层是卡片墙页的底)
     TouchGroupedTheme {
         // 这一页直接画在页面底色上 (外面没有 Surface 给字色): 没写颜色的字、图标照 onSurface, 不然深色底上是深色字
@@ -165,24 +162,10 @@ private fun SubscriptionsFeed(contentPadding: PaddingValues, modifier: Modifier,
     // 往下拉刷新: 列表跟着往下走, 顶栏下面让出来的那一截出圈 (见 TouchListPullRefresh)
     val refreshing by TouchSubscriptions.refreshing.collectAsState()
     val pullRefresh = rememberTouchListPullRefresh(onRefresh = { TouchSubscriptions.refresh(toaster) }, busy = { refreshing })
-    // 点状态栏: 滚回顶上
-    TouchPhoneStatusBarScrollToTop(listState)
+    TouchSubscriptionsScrollToTopEffect(listState) { pullRefresh?.refreshWithIndicator() ?: TouchSubscriptions.refresh(toaster) }
     // 往上滚了多少报给外壳: 顶上那一行后面的模糊照它淡入 (同追番页)
     TouchPhoneCollectionScrollReport {
         if (listState.firstVisibleItemIndex > 0) Int.MAX_VALUE else listState.firstVisibleItemScrollOffset
-    }
-    // 已在这一页时再点一下底栏的「订阅」: 不在顶上先滚回顶上, 已在顶上就刷新 —— 照拉下来刷新的样子出圈 (同 B 站动态)
-    val tab = LocalTouchPhoneTab.current
-    LaunchedEffect(tab, listState, pullRefresh) {
-        if (tab == null) return@LaunchedEffect
-        TouchPhoneTabStacks.scrollToTop.collect { tapped ->
-            if (tapped != tab) return@collect
-            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-                pullRefresh?.refreshWithIndicator() ?: TouchSubscriptions.refresh(toaster)
-            } else {
-                listState.animateScrollToItem(0)
-            }
-        }
     }
     Box(modifier.fillMaxSize()) {
         LazyColumn(

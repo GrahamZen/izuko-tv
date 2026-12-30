@@ -63,7 +63,7 @@ import org.jetbrains.compose.resources.stringResource
  * 左栏分类, 右栏设置项 (开关、单选进一层、动作), 说明写在每一项下面. 窄屏一次只显示一栏.
  *
  * 要打字的项 ([TvSettingItem.Form]) 电视上扫码到手机控制台去填, 这里点了弹表单 (见 [TouchSettingsFormDialog]).
- * 设置备份与日志两类的右栏接原来设置页的那一块 ([LegacySettingsSection]: 经剪贴板导出导入、分享或复制日志), 没有 Web 控制台的端 (iOS) 只能在这里做.
+ * 设置备份与日志两类的右栏接原来设置页的那一块 ([LegacySettingsSection]: 导出与导入、分享或复制日志), 没有 Web 控制台的端 (iOS) 只能在这里做.
  * [platform] 是这一端独有的东西 (见 [TvSettingsPlatform]): 电视包装在平板上时给电视版那一份, 用到的项照常显示.
  */
 @Composable

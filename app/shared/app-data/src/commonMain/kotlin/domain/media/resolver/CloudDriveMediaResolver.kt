@@ -14,6 +14,7 @@ import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import me.him188.ani.app.domain.media.DisguisedContainers
 import me.him188.ani.app.domain.media.MediaAvFeatures
+import me.him188.ani.app.domain.media.TranscodedPlaybacks
 import me.him188.ani.app.domain.media.isContainerUnplayableOnThisPlatform
 import me.him188.ani.app.domain.media.player.data.MediaDataProvider
 import me.him188.ani.app.domain.media.player.data.SystemFileMediaDataProvider
@@ -78,6 +79,7 @@ class CloudDriveMediaResolver(
             logger.warn(e) { "Failed to resolve ${drive.driveId} file $target" }
             throw MediaResolutionException(ResolutionFailures.ENGINE_ERROR, e)
         }
+        TranscodedPlaybacks.record(media.mediaId, playback.transcoded)
         val extraFiles = MediaExtraFiles(
             subtitles = media.extraFiles.subtitles + playback.subtitles.map {
                 Subtitle(uri = it.url, mimeType = it.mimeType, language = it.language, label = it.label)

@@ -66,6 +66,7 @@ import org.openani.mediamp.metadata.SubtitleTrack
 import org.openani.mediamp.togglePlayWhenReady
 import kotlin.math.roundToInt
 import android.media.AudioManager as SystemAudioManager
+import me.him188.ani.app.domain.media.TranscodedPlaybacks
 
 /**
  * 播放页登记给 [TvRemoteControl] 的把手: 手机网页「播放器」标签的读写都经它.
@@ -203,6 +204,8 @@ internal class RemotePlayerHandle(
                 // 胶囊行里标出正在播的那个源 (与「按源筛选」选中的样式区分开)
                 put("selectedSourceId", selected.mediaSourceId)
                 put("selectedSource", sourceName(selected.mediaSourceId, selected, sources))
+                // 放的是网盘转码后的视频: 网页与遥控着电视的手机都在源名后面写「转码」
+                if (selected.mediaId in TranscodedPlaybacks) put("selectedTranscoded", true)
                 put(
                     "selectedMeta",
                     listOf(
@@ -374,6 +377,7 @@ internal class RemotePlayerHandle(
         add(tr("播放器") to s.backend)
         add(tr("状态") to s.playbackState)
         s.title?.takeIf { it.isNotBlank() }?.let { add(tr("媒体") to it) }
+        if (vm.loadedMedia.value?.let { it.mediaId in TranscodedPlaybacks } == true) add(tr("文件") to tr("网盘转码后的视频"))
         add(tr("进度") to "${statsDuration(s.positionMillis)} / ${statsDuration(s.durationMillis)}")
         s.resolution?.let { add(tr("分辨率") to it) }
         s.frameRate?.let { add(tr("帧率") to "${statsDecimal(it)} fps") }

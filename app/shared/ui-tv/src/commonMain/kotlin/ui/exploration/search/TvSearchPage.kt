@@ -140,6 +140,7 @@ import me.him188.ani.app.ui.foundation.session.TvNavigationRailDefaults
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import me.him188.ani.app.ui.foundation.tv.prefetchTvTmdbSummary
 import me.him188.ani.app.ui.foundation.tv.tvGridPageWallGrid
+import me.him188.ani.app.ui.foundation.tv.tvHeroZoomRailSource
 import me.him188.ani.app.ui.foundation.tv.tvImeVisible
 import me.him188.ani.app.ui.foundation.widgets.platformBackIcon
 import me.him188.ani.app.ui.main.TouchPhoneDeepLinks
@@ -753,7 +754,7 @@ fun TvSearchPage(
                 onNavigateToPage = { navigator.popBackOrNavigateToMain(it) },
                 onSettings = { navigator.navigateSettings() },
             ),
-            modifier = Modifier.fillMaxHeight(),
+            modifier = Modifier.fillMaxHeight().tvHeroZoomRailSource(),
             enterRequester = searchRailEnter,
             scrimColorProvider = railScrimColor,
             // 触屏没有返回键: 左上角给一颗返回 (同详情页)

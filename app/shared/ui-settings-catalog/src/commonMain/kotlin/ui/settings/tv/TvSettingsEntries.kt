@@ -556,31 +556,34 @@ private fun TvSettingsItemsBuilder.appearanceItems() {
 private fun TvSettingsItemsBuilder.themeItems() {
     val theme = TvSettingKeys.theme
     header(Lang.settings_theme_title)
-    // 深色与纯黑合成一项: 纯黑只在深色下起作用, 单拎一个开关时三种组合里有一种是空的
-    choice(
-        theme, Lang.tv_settings_dark_mode, Lang.tv_settings_dark_mode_description,
-        options = { DARK_MODES },
-        label = {
-            tvText(
+    // 电视上深色与纯黑合成一项: 纯黑只在深色下起作用, 单拎一个开关时三种组合里有一种是空的. 触屏上是预览图加一行「深色背景」
+    remoteOnly {
+        choice(
+            theme, Lang.tv_settings_dark_mode, Lang.tv_settings_dark_mode_description,
+            options = { DARK_MODES },
+            label = {
+                tvText(
+                    when (it) {
+                        TvDarkModeOption.Light -> Lang.settings_theme_mode_light
+                        TvDarkModeOption.Dark -> Lang.settings_theme_mode_dark
+                        TvDarkModeOption.Black -> Lang.settings_theme_mode_black
+                        TvDarkModeOption.Auto -> Lang.settings_theme_mode_auto
+                    },
+                )
+            },
+            read = { it.darkModeOption() },
+            // 浅色与自动不改 useBlackBackground (自动在系统深色时照它画)
+            write = {
                 when (it) {
-                    TvDarkModeOption.Light -> Lang.settings_theme_mode_light
-                    TvDarkModeOption.Dark -> Lang.settings_theme_mode_dark
-                    TvDarkModeOption.Black -> Lang.settings_theme_mode_black
-                    TvDarkModeOption.Auto -> Lang.settings_theme_mode_auto
-                },
-            )
-        },
-        read = { it.darkModeOption() },
-        // 浅色与自动不改 useBlackBackground (自动在系统深色时照它画)
-        write = {
-            when (it) {
-                TvDarkModeOption.Light -> copy(darkMode = DarkMode.LIGHT)
-                TvDarkModeOption.Dark -> copy(darkMode = DarkMode.DARK, useBlackBackground = false)
-                TvDarkModeOption.Black -> copy(darkMode = DarkMode.DARK, useBlackBackground = true)
-                TvDarkModeOption.Auto -> copy(darkMode = DarkMode.AUTO)
-            }
-        },
-    )
+                    TvDarkModeOption.Light -> copy(darkMode = DarkMode.LIGHT)
+                    TvDarkModeOption.Dark -> copy(darkMode = DarkMode.DARK, useBlackBackground = false)
+                    TvDarkModeOption.Black -> copy(darkMode = DarkMode.DARK, useBlackBackground = true)
+                    TvDarkModeOption.Auto -> copy(darkMode = DarkMode.AUTO)
+                }
+            },
+        )
+    }
+    touchDarkModeItems()
     if (dynamicColorSupported) {
         toggle(
             theme, Lang.settings_theme_dynamic_colors, Lang.settings_theme_dynamic_colors_description,
@@ -721,6 +724,7 @@ private fun TvSettingsItemsBuilder.themeItems() {
         read = { it.seedColorValue.takeUnless { _ -> it.useDynamicTheme } },
         write = { copy(seedColorValue = it, useDynamicTheme = false) },
         swatch = { Color(it).toArgb() },
+        panel = TvChoicePanel.Swatches,
     )
 }
 

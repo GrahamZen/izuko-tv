@@ -141,6 +141,14 @@ class TvSyncItems(
 
     fun partOf(item: TvSyncItem): TvSyncPart? = parts[item.code]
 
+    /** [item] 此刻的全部内容 ([TvSyncPart.readWhole]), 不看账本: 设置备份用 */
+    suspend fun readDirectly(item: TvSyncItem): Map<String, TvSyncLocal> = lock.withLock { parts[item.code]?.readWhole().orEmpty() }
+
+    /** 写 [item] 里的 [entries], 不经合并: 导入设置备份用. 账本之后比出来, 当成在这台上改的, 会同步到别的设备 */
+    suspend fun writeDirectly(item: TvSyncItem, entries: Map<String, TvSyncEntry>) = lock.withLock {
+        withContext(NonCancellable) { parts[item.code]?.write(entries) }
+    }
+
     /**
      * 这台设备此刻的用户是 [identity]。返回哪几项归这台设备上的另一个用户, 不能同步 (只会是几个用户共用的, 见 [TvSyncItem.shared]);
      * null = 这次没弄成 (上一个账号的内容没存下来), 都先不同步。

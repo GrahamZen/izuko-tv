@@ -39,7 +39,7 @@ import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * 手动添加的弹幕服务器存在单独的小文件里: 地址里带访问令牌, 不进设置备份.
+ * 手动添加的弹幕服务器存在单独的小文件里: 地址里带访问令牌.
  */
 class DanmakuServerStore(private val file: SystemPath) {
     private val lock = Mutex()

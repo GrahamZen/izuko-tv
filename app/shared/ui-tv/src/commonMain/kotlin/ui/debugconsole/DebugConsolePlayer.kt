@@ -31,6 +31,7 @@ import me.him188.ani.datasources.api.source.MediaSourceKind
 import org.openani.mediamp.features.PlaybackSpeed
 import org.openani.mediamp.togglePlayWhenReady
 import kotlin.time.Duration.Companion.seconds
+import me.him188.ani.app.domain.media.TranscodedPlaybacks
 
 /**
  * 调试接口的「播放器」那几个: 读的字段与 Web 控制台的 `api/player` 同名 (控制台脚本的 state / candidates / select 两边通用).
@@ -77,6 +78,7 @@ internal object DebugConsolePlayer {
             if (selected != null) {
                 put("selectedSourceId", selected.mediaSourceId)
                 put("selectedSource", sourceName(selected, sources))
+                put("selectedTranscoded", selected.mediaId in TranscodedPlaybacks)
             }
             put("playback", playback(vm))
             val currentEpisodeId = page?.episodePresentation?.episodeId

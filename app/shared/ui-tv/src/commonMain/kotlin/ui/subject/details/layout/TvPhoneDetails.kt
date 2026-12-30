@@ -82,6 +82,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -221,7 +222,7 @@ internal fun TvPhoneDetailsHeader(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TvPhoneDetailsTitle(info)
-                TvPhoneDetailsMetaLine(state, info, uiState)
+                TouchDetailsMetaLine(state, info, uiState, MaterialTheme.typography.bodyMedium)
                 TvPhoneDetailsRatingLine(info, onClick = { state.requestEditRating(ratingSource) })
             }
             // 播放键的文字 (继续观看第几话) 与收藏状态要等条目数据: 之前占着位置不画 (不先显示「未知」或别的收藏状态)
@@ -404,17 +405,17 @@ private fun TvPhoneDetailsTitle(info: SubjectInfo) {
     }
 }
 
-/** 季度与连载 (连载信息等条目数据到了再出)。 */
+/** 触屏详情页的一行「季度 · 连载」, 手机与平板共用。连载要看分集, 分集可能比条目晚到: 到之前只有季度, 连分隔点一起不画。 */
 @Composable
-private fun TvPhoneDetailsMetaLine(state: SubjectDetailsState, info: SubjectInfo, uiState: SubjectDetailsUiState) {
+internal fun TouchDetailsMetaLine(state: SubjectDetailsState, info: SubjectInfo, uiState: SubjectDetailsUiState, style: TextStyle) {
+    val airing = state.rememberTmdbAiringLabelState(uiState)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val style = MaterialTheme.typography.bodyMedium
             Text(renderSubjectSeason(info.airDate), style = style, maxLines = 1)
-            if (!uiState.isPlaceholder) {
+            if (!airing.isLoading) {
                 Text(" · ", style = style)
                 AiringLabel(
-                    state.rememberTmdbAiringLabelState(uiState),
+                    airing,
                     style = style,
                     progressColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

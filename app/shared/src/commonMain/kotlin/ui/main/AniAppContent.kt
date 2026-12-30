@@ -102,6 +102,7 @@ import me.him188.ani.app.ui.foundation.tv.TV_HERO_ZOOM_NAV_HOLD_MILLIS
 import me.him188.ani.app.navigation.NavigationHooks
 import me.him188.ani.app.ui.foundation.tv.TouchPhoneTabStacks
 import me.him188.ani.app.ui.foundation.tv.TvHeroZoomHandoff
+import me.him188.ani.app.ui.foundation.tv.rememberTouchTopEdgeTap
 import me.him188.ani.app.ui.foundation.tv.touchPhoneMainPage
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
 import androidx.compose.ui.graphics.Color
@@ -424,7 +425,7 @@ private fun AniAppContentImpl(
     ) {
         NavDisplay(
             backStack = backStack,
-            modifier = navDisplayModifier.then(rememberAniContentSwipeBack(backStack)),
+            modifier = navDisplayModifier.then(rememberAniContentSwipeBack(backStack)).then(rememberTouchTopEdgeTap()),
             onBack = { aniNavigator.popBackStack() },
             sceneStrategies = sceneStrategies,
             entryDecorators = listOf(

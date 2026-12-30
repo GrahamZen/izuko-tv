@@ -55,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -85,7 +84,6 @@ import me.him188.ani.app.ui.exploration.ExplorationScreen
 import me.him188.ani.app.ui.foundation.LocalAniUiBehavior
 import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.foundation.animation.LocalAniMotionScheme
-import me.him188.ani.app.ui.foundation.getStringOffMain
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.layout.AniWindowInsets
 import me.him188.ani.app.ui.foundation.layout.LocalPlatformWindow
@@ -98,7 +96,6 @@ import me.him188.ani.app.ui.foundation.layout.isHeightAtLeastMedium
 import me.him188.ani.app.ui.foundation.layout.isTopRight
 import me.him188.ani.app.ui.foundation.layout.setRequestFullScreen
 import me.him188.ani.app.ui.foundation.rememberAsyncHandler
-import me.him188.ani.app.ui.foundation.setClipEntryText
 import me.him188.ani.app.ui.foundation.theme.AniThemeDefaults
 import me.him188.ani.app.ui.foundation.theme.LocalAppChromeHazeState
 import me.him188.ani.app.ui.foundation.theme.LocalAppChromeOverlayInsets
@@ -107,17 +104,16 @@ import me.him188.ani.app.ui.foundation.widgets.showLoadError
 import me.him188.ani.app.ui.lang.Lang
 import me.him188.ani.app.ui.lang.exploration_search
 import me.him188.ani.app.ui.lang.settings
-import me.him188.ani.app.ui.lang.settings_update_version_expired_copied_to_clipboard
 import me.him188.ani.app.ui.lang.settings_update_version_expired_export_settings
 import me.him188.ani.app.ui.lang.settings_update_version_expired_import_settings_hint
 import me.him188.ani.app.ui.lang.settings_update_version_expired_message
 import me.him188.ani.app.ui.lang.settings_update_version_expired_message_with_latest
 import me.him188.ani.app.ui.lang.settings_update_version_expired_title
-import me.him188.ani.app.ui.settings.SettingsViewModel
 import me.him188.ani.app.ui.settings.account.AccountLogoutDialog
 import me.him188.ani.app.ui.settings.account.ProfilePopup
 import me.him188.ani.app.ui.settings.account.ProfileViewModel
 import me.him188.ani.app.ui.settings.tabs.AniHelperDestination
+import me.him188.ani.app.ui.settings.tabs.media.SettingsBackupExportDialog
 import me.him188.ani.app.ui.subject.collection.CollectionPage
 import me.him188.ani.app.ui.subject.collection.UserCollectionsViewModel
 import me.him188.ani.app.ui.update.AppUpdateViewModel
@@ -571,10 +567,8 @@ private fun BoxScope.UpdateNotifierWithVersionExpiryCheck() {
                     style = MaterialTheme.typography.titleMedium,
                 )
 
-                val settingsVm = viewModel<SettingsViewModel> { SettingsViewModel() }
-                val asyncHandler = rememberAsyncHandler()
-                val toaster = LocalToaster.current
-                val clipboard = LocalClipboard.current
+                var exporting by remember { mutableStateOf(false) }
+                if (exporting) SettingsBackupExportDialog { exporting = false }
 
                 Row(
                     Modifier.padding(horizontal = 24.dp).padding(top = 24.dp),
@@ -587,13 +581,7 @@ private fun BoxScope.UpdateNotifierWithVersionExpiryCheck() {
                     )
 
                     OutlinedButton(
-                        {
-                            asyncHandler.launch {
-                                val data = settingsVm.cacheDirectoryGroupState.onGetBackupData()
-                                clipboard.setClipEntryText(data)
-                                toaster.toast(getStringOffMain(Lang.settings_update_version_expired_copied_to_clipboard))
-                            }
-                        },
+                        { exporting = true },
                     ) {
                         Text(stringResource(Lang.settings_update_version_expired_export_settings))
                     }

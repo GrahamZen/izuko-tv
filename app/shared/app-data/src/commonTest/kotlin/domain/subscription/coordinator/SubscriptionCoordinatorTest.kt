@@ -680,6 +680,33 @@ class SubscriptionCoordinatorTest {
         assertEquals(1, loads)
     }
 
+    // 验收 A299
+    @Test
+    fun `A299 T2a an episode whose broadcast time moved earlier is looked for as soon as the new times arrive`() = runTest {
+        fun airing(day: Int) = CoordinatorBench.info.copy(
+            episodes = CoordinatorBench.info.episodes.map {
+                if (it.episodeInfo.episodeId == 1003) it.copy(episodeInfo = it.episodeInfo.copy(airDate = PackedDate(1970, 1, day))) else it
+            },
+        )
+        var info = airing(day = 31)
+        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val bench = coordinatorBench(
+            subject(version = onMeow, episodes = mapOf(1003 to episodeRecord(state = EpisodeState.WANT))),
+            info = info, collectionOf = { info }, timesChanges = changes,
+        )
+        bench.fixture.results = listOf(media("m3", episode = 3))
+        bench.coordinator.start()
+        advanceTimeBy(1.minutes)
+        suspend fun downloading() = bench.supervisor.downloads.filterNotNull().first().any { it.episodeId == 1003 }
+        // 改早到昨天: 没有别的事叫醒时照旧等着
+        info = airing(day = 27)
+        advanceTimeBy(2.minutes)
+        runCurrent()
+        assertFalse(downloading())
+        changes.emit(Unit)
+        until(limit = 1.minutes) { downloading() }
+    }
+
     /** dmhy 以外再有一个源 mikan, 它所在的站这一小时后台的次数用完了: 后台的查询被它自己的挡拦着 */
     private suspend fun TestScope.benchWithHeldSource(subject: RecordedSubject): CoordinatorBench {
         val mikan = QuerySource("mikan", "蜜柑", SourceCategory.BT, webView = false)

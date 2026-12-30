@@ -324,6 +324,35 @@ class TvNativeGridPageTouchRulesTest {
     }
 
     @Test
+    fun `scrolling to the top brings the first row back and parks the focus`() {
+        val top = topOf(0) ?: error("第 0 张没排出来")
+        focusWithKeysThenTouch(24)
+        assertTrue(topOf(0).let { it == null || it < top }, "先滚下去了")
+        host.onMain { page.scrollToTop() }
+        host.waitUntil("第一行回到原处") { page.grid!!.findViewHolderForAdapterPosition(0) != null }
+        assertEquals(top, topOf(0))
+        assertTrue(host.onMain { page.isFocused }, "焦点停在网格页自己身上, 不把网格带回去")
+    }
+
+    @Test
+    fun `scrolling to the top from hero exits hero first`() {
+        val top = topOf(0) ?: error("第 0 张没排出来")
+        focusWithKeysThenTouch(12)
+        host.onMain { page.setHeroActive(true, animated = false) }
+        host.instrumentation.waitForIdleSync()
+        host.onMain { page.scrollToTop() }
+        host.waitUntil("第一行回到原处") { page.grid!!.findViewHolderForAdapterPosition(0) != null }
+        host.instrumentation.waitForIdleSync()
+        assertEquals(listOf(true, false), heroChanges)
+        host.waitUntil("停在顶上") {
+            val location = IntArray(2)
+            page.grid!!.findViewHolderForAdapterPosition(0)?.itemView?.getLocationOnScreen(location)
+            location[1] == top
+        }
+        assertEquals(emptyList(), clicks)
+    }
+
+    @Test
     fun `a drag in hero exits hero and keeps the focused row where it was`() {
         tapCard(8)
         assertEquals(listOf(true), heroChanges)

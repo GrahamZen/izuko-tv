@@ -560,6 +560,9 @@ class TvSourcePanelModelTest {
         assertEquals(TvSourceRowIcon.Playing, web.row.icon)
         assertEquals("1080P", web.row.trailing)
         assertFalse(web.failed)
+        // 放的是网盘转码后的视频: 写在源名后面
+        val transcoded = assertNotNull(buildTvSourcePanel(input(selected = webA2).copy(transcoded = true), TvSourceNav(), strings).nowPlaying)
+        assertEquals("name-web-a · transcoded · 线路2", transcoded.row.title)
         // 播不了了: 右端红字写着, 打开面板落胶囊行
         val failed = assertNotNull(buildTvSourcePanel(input(selected = webA2).copy(playback = TvSourcePlayback.Failed), TvSourceNav(), strings).nowPlaying)
         assertEquals("playbackFailed", failed.row.trailing)
@@ -1223,6 +1226,7 @@ class TvSourcePanelModelTest {
         resumeSource = "resumeSource",
         pausedHint = "pausedHint",
         listSeparator = "、",
+        transcoded = "transcoded",
         manualSource = "manualSource %1\$s",
         manualKeyword = "manualKeyword %1\$s",
         manualSearching = "manualSearching",

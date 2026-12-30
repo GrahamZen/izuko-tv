@@ -55,7 +55,7 @@ import kotlin.coroutines.CoroutineContext
 /**
  * 执行网络请求查询.
  */
-sealed interface EpisodeService {
+interface EpisodeService {
     /**
      * 获取用户在这个条目下的所有剧集的收藏状态. 当用户没有收藏此条目时返回 [collectionType] 均为 [UnifiedCollectionType.NOT_COLLECTED].
      *

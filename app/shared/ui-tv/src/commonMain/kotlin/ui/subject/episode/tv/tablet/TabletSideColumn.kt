@@ -99,6 +99,7 @@ import me.him188.ani.app.ui.subject.episode.tv.TvPlayerOverlayState
 import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSourceSummary
 import me.him188.ani.app.ui.subject.episode.tv.remote.tvRemoteSourcePanel
 import me.him188.ani.app.ui.subject.episode.list.gridSpecialEpisodes
+import me.him188.ani.app.ui.subject.episode.tv.withTranscodedMark
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -178,7 +179,7 @@ internal fun TabletSourceSummaryCard(vm: EpisodeViewModel, page: EpisodePageStat
             ),
         ) {
             MediaSelectorSummaryCard(
-                page.mediaSelectorSummary,
+                page.mediaSelectorSummary.withTranscodedMark(),
                 onClickManualSelect = { tablet.toggle(TabletSidePanel.SOURCES) },
                 Modifier.fillMaxWidth(),
                 // 「更换」不描边, 浅底胶囊 (同收藏按钮)

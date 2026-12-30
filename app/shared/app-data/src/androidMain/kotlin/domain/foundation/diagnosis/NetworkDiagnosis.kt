@@ -111,10 +111,10 @@ class NetworkDiagnosis(
         coroutineScope {
             RemoteRefresh.created.filter { it.refreshOnNetworkCheck }.map { file -> async { withTimeoutOrNull(LISTS_TIMEOUT) { file.refreshNow() } } }.awaitAll()
         }
-        // 清单合在一份文件里: 这次拿到没有看体检开始后有没有从文件里拿到它那一节
+        // 清单合在一份文件里: 这次拿到没有看体检开始后有没有确认它那一节是最新的
         val lists = RepoHostedList.created.map { list ->
             val state = list.state()
-            ListCheck(state.name, state.entries, state.bundled, state.updatedAgoMillis?.div(1000), refreshed = (state.acceptedAt ?: 0L) >= started)
+            ListCheck(state.name, state.entries, state.bundled, state.updatedAgoMillis?.div(1000), refreshed = (state.confirmedAt ?: 0L) >= started)
         }.sortedBy { it.file }
 
         onStep(Step.ENVIRONMENT)

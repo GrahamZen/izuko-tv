@@ -19,6 +19,7 @@ import me.him188.ani.app.data.repository.media.PlaybackLineageRepository
 import me.him188.ani.app.domain.episode.EpisodeSession
 import me.him188.ani.app.domain.media.DroppedFileMedia
 import me.him188.ani.app.domain.media.ExternalLinkMedia
+import me.him188.ani.app.domain.media.continuation.BorrowedLineages
 import me.him188.ani.app.domain.media.continuation.EpisodeContinuation
 import me.him188.ani.app.domain.media.continuation.PlaybackLineage
 import me.him188.ani.app.domain.media.continuation.continuationTarget
@@ -37,7 +38,8 @@ import org.koin.core.Koin
  * - 播的是缓存 (自动或手动选的): 不换也不记. 缓存是提前下好的那一份, 用户在看哪个版本另算, 下一集没有缓存时照样顺着原来的找;
  * - 用户手动选的: 换成它的线索 (记不了线索的资源就清掉, 不再顺着旧的找);
  * - 还没有线索: 记下它的. 自动选上的只在是偏好类型 (选源设置的 preferKind; 没设时都算) 时记: 偏好 BT 时自动选上的在线源
- *   多半是 BT 这集还没资源才兜底选的, 记下来之后每集都会越过 BT 选它 (同「记住的源」, 见 ObserveWebMediaSourcePreferenceExtension);
+ *   多半是 BT 这集还没资源才兜底选的, 记下来之后每集都会越过 BT 选它 (同「记住的源」, 见 ObserveWebMediaSourcePreferenceExtension).
+ *   用户在手机上选的那个版本 ([BorrowedLineages.chosenByUser]) 不受这条限制;
  * - 自动选上的、不在线索上 (线索这一集暂时找不到而兜底选的): 不换, 下一集照样先顺着原来的找.
  *
  * 线索彻底失效时由选源那一步忘掉 (见 [me.him188.ani.app.domain.media.continuation.LineageResolution.Gone]), 之后播起来的资源接着记下.
@@ -49,6 +51,7 @@ class PlaybackLineageExtension(
     private val repository: PlaybackLineageRepository by koin.inject()
     private val continuation: EpisodeContinuation by koin.inject()
     private val getMediaSelectorSettings: GetMediaSelectorSettingsFlowUseCase by koin.inject()
+    private val borrowed: BorrowedLineages? = koin.getOrNull()
 
     override fun onStart(episodeSession: EpisodeSession, backgroundTaskScope: ExtensionBackgroundTaskScope) {
         backgroundTaskScope.launch("PlaybackLineage") {
@@ -90,7 +93,7 @@ class PlaybackLineageExtension(
             }
             return
         }
-        if (!manual) {
+        if (!manual && borrowed?.chosenByUser(subjectId)?.let { continuation.continues(it, media) } != true) {
             val preferKind = getMediaSelectorSettings().first().preferKind
             if (preferKind != null && media.continuationTarget.kind != preferKind) {
                 logger.info { "Automatically selected ${media.mediaId} is not of the preferred kind $preferKind, not recording it as the playback lineage" }

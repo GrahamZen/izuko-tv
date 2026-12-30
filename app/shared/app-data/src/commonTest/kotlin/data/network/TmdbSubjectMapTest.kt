@@ -53,6 +53,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import me.him188.ani.app.domain.foundation.RepoFileStamp
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 
 class TmdbSubjectMapTest {
     private val tsv = listOf(
@@ -169,7 +171,7 @@ class TmdbSubjectMapTest {
     @Test
     fun `读盘 - 表存在单独的文件里`() = runTest {
         val file = tempDirectory.resolve("map.tsv").apply { writeText(tsv) }
-        val repository = repository(MemoryDataStore(TmdbSubjectMapCache(checkedAt = Long.MAX_VALUE)), file)
+        val repository = repository(MemoryDataStore(RepoFileStamp(checkedAt = Long.MAX_VALUE)), file)
         assertEquals("/jIpagj2Dud9g3ZVJFvaWikEWsYz.jpg", repository.lookup(237)?.backdropPath)
         assertNull(repository.lookup(100))
     }
@@ -189,11 +191,11 @@ class TmdbSubjectMapTest {
                 respond(tsv, HttpStatusCode.OK)
             },
         )
-        val cache = MemoryDataStore(TmdbSubjectMapCache(etag = "\"old\"", source = "x", checkedAt = currentTimeMillis()))
+        val cache = MemoryDataStore(RepoFileStamp(etag = "\"old\"", source = "x", checkedAt = currentTimeMillis()))
         val file = tempDirectory.resolve("map.tsv")
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         try {
-            val repository = TmdbSubjectMapRepository(cache, file, { client.asScopedHttpClient() }, flowOf(true), scope)
+            val repository = TmdbSubjectMapRepository(cache, file, RepoFileUpdates(emptyList(), { client.asScopedHttpClient() }), flowOf(true), scope)
             val entry = withContext(Dispatchers.Default) { withTimeout(10.seconds) { repository.lookup(237) } }
             assertEquals("/jIpagj2Dud9g3ZVJFvaWikEWsYz.jpg", entry?.backdropPath)
             assertTrue(file.exists())
@@ -235,18 +237,18 @@ class TmdbSubjectMapTest {
     }
 
     /** 不下载 (设置里关着, 检查时间也是新的); 下载一旦发生就是测试写错了. */
-    private fun TestScope.repository(cache: MemoryDataStore<TmdbSubjectMapCache>, file: SystemPath) =
+    private fun TestScope.repository(cache: MemoryDataStore<RepoFileStamp>, file: SystemPath) =
         TmdbSubjectMapRepository(
             cache = cache,
             mapFile = file,
-            client = { error("不应下载对应表") },
+            updates = RepoFileUpdates(emptyList(), { error("不应下载对应表") }),
             enabled = flowOf(false),
             scope = backgroundScope,
         )
 
     private fun TestScope.serviceWithMap(cache: TmdbImageCache = TmdbImageCache()): TmdbImageService {
         val file = tempDirectory.resolve("map.tsv").apply { writeText(tsv) }
-        val map = repository(MemoryDataStore(TmdbSubjectMapCache(checkedAt = Long.MAX_VALUE)), file)
+        val map = repository(MemoryDataStore(RepoFileStamp(checkedAt = Long.MAX_VALUE)), file)
         return TmdbImageService(
             httpClientProvider = DefaultHttpClientProvider(
                 NoProxyProvider, backgroundScope,

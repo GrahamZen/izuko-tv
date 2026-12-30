@@ -196,9 +196,12 @@ class TvRemoteConsole(
     suspend fun control(action: String, vararg extra: Pair<String, String>): TvRemoteResult =
         post(PATH_CONTROL, "action" to action, *extra)
 
-    /** 让电视播 [subjectId] 的 [episodeId] (前台就是这部时就地换集, 本来就在播时什么也不做). */
-    suspend fun play(subjectId: Int, episodeId: Int): TvRemoteResult =
-        post(PATH_PLAY, "subject" to subjectId.toString(), "episode" to episodeId.toString())
+    /**
+     * 让电视播 [subjectId] 的 [episodeId] (前台就是这部时就地换集, 本来就在播时什么也不做).
+     * @param source 手机上这部番记住的来源 ([TvCastSource.sourceOf]), 电视自己没记过时照它找
+     */
+    suspend fun play(subjectId: Int, episodeId: Int, source: String? = null): TvRemoteResult =
+        post(PATH_PLAY, "subject" to subjectId.toString(), "episode" to episodeId.toString(), *listOfNotNull(source?.let { "source" to it }).toTypedArray())
 
     /**
      * 关掉电视上的播放器 (`api/player/close`, 手机上「关闭」了跟着电视的会话): 电视退出播放页, 连同退出后留着的后台会话一起关。

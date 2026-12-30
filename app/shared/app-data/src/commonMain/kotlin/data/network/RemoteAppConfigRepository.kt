@@ -16,15 +16,17 @@ import kotlinx.serialization.Serializable
 import me.him188.ani.app.data.persistent.JsonFileCache
 import me.him188.ani.app.domain.foundation.GitHubFileSources
 import me.him188.ani.app.domain.foundation.RemoteFetch
-import me.him188.ani.app.domain.foundation.RemoteRefresh
+import me.him188.ani.app.domain.foundation.RepoFile
+import me.him188.ani.app.domain.foundation.RepoFileStamp
+import me.him188.ani.app.domain.foundation.RepoFileSync
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 import me.him188.ani.app.platform.RemoteAppConfig
 import me.him188.ani.app.platform.currentAniBuildConfig
 import me.him188.ani.utils.io.SystemPath
-import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
 import me.him188.ani.utils.logging.warn
-import me.him188.ani.utils.platform.currentTimeMillis
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.hours
 
 /**
@@ -32,81 +34,95 @@ import kotlin.time.Duration.Companion.hours
  * (密文, 格式见 [SealedText]), 用编进包里的钥匙 ([appConfigKey][me.him188.ani.app.platform.AniBuildConfig.appConfigKey]) 解开后
  * 交给 [RemoteAppConfig.remote]. 要换哪一项只改那份密文, 不用发版.
  *
- * - 启动时先把存下的那份交出去; 什么时候取见 [RemoteRefresh] (过期 [REFRESH_INTERVAL]、每 [CHECK_INTERVAL] 看一眼,
- *   回到前台离上次超过 [FOREGROUND_INTERVAL] 也取 —— 换掉的凭据尽快送到正在用的电视);
- * - 入口按 [GitHubFileSources] 的顺序试 ([RemoteFetch]); 都取不到、取到的解不开 (钥匙换过、文件坏了) 就接着用存下的或编包时内置的;
+ * - 启动时先把存下的那份交出去, 再问它变了没有, 变了才取 (什么时候问见 [RepoFileSync]). 接口问不了的设备每 [DIRECT_INTERVAL] 直接取一次
+ *   —— 换掉的凭据尽快送到正在用的电视;
+ * - 都取不到、取到的解不开 (钥匙换过、文件坏了) 就接着用存下的或编包时内置的;
  * - 包里没有钥匙 (没配的构建) 时什么都不做.
  */
 class RemoteAppConfigRepository(
     /** 存最近一次取到的密文 (丢了只是再取一次). */
     file: SystemPath,
-    /** 惰性取, 构造期不碰 HttpClientProvider (同 [SeriesGraphTableRepository]). */
-    private val client: () -> ScopedHttpClient,
+    updates: RepoFileUpdates,
     scope: CoroutineScope,
     private val key: String = currentAniBuildConfig.appConfigKey,
     private val repository: String = currentAniBuildConfig.projectRepository,
 ) {
     private val logger = logger<RemoteAppConfigRepository>()
     private val cache = JsonFileCache(file, SavedAppConfig.serializer())
-    private val refresh = CompletableDeferred<RemoteRefresh?>()
+    private val sync = CompletableDeferred<RepoFileSync<String>?>()
+
+    /** 现在用着的那份来自文件的哪一版; 没有存下的、或存下的解不开为 null (马上取). */
+    @Volatile
+    private var stamp: RepoFileStamp? = null
+
+    /** 存下的那份密文. */
+    @Volatile
+    private var token: String = ""
 
     init {
         if (key.isNotEmpty()) {
             scope.launch {
                 // 先交出存下的那份, 再开始取: 反过来的话新取到的可能被后交的旧的盖掉
-                cache.read()?.let { publish(it.token) }
-                refresh.complete(
-                    RemoteRefresh(
+                cache.read()?.let { saved ->
+                    token = saved.token
+                    if (publish(saved.token)) stamp = saved.stamp
+                }
+                sync.complete(
+                    RepoFileSync(
                         name = PATH,
+                        file = { RepoFile(repository, PATH, GitHubFileSources.LISTS_BRANCH) },
+                        updates = updates,
                         scope = scope,
-                        staleAfter = REFRESH_INTERVAL,
-                        checkEvery = CHECK_INTERVAL,
-                        foregroundAfter = FOREGROUND_INTERVAL,
-                        lastFetchedAt = { cache.read()?.fetchedAt },
-                        fetch = ::fetch,
+                        directEvery = DIRECT_INTERVAL,
+                        held = { stamp },
+                        // 能用包里的钥匙解开才算
+                        accept = { candidate ->
+                            candidate.bytes.decodeToString().trim().takeIf { SealedAppConfig.open(it, key) != null } ?: RemoteFetch.reject("cannot open")
+                        },
+                        store = ::store,
                     ),
                 )
             }
         } else {
-            refresh.complete(null)
+            sync.complete(null)
         }
     }
 
-    /** 现在就取一份 (通知中心的「刷新」); 取到了 (或这个构建没有钥匙、不用取) 为 true. */
-    suspend fun refreshNow(): Boolean = refresh.await()?.refreshNow() ?: true
+    /** 现在就问一次 (通知中心的「刷新」); 确认是最新的 (或这个构建没有钥匙、不用取) 为 true. */
+    suspend fun refreshNow(): Boolean = sync.await()?.refreshNow() ?: true
 
-    private fun publish(token: String) {
+    private fun publish(token: String): Boolean {
         val config = SealedAppConfig.open(token, key)
         if (config == null) {
             logger.warn { "app config: saved copy can't be opened with the bundled key, keeping the bundled values" }
-            return
+            return false
         }
         RemoteAppConfig.remote.value = config
+        return true
     }
 
-    /** 取一份 (能用包里的钥匙解开才算), 存下并交出去. */
-    private suspend fun fetch(): Boolean {
-        val fetched = RemoteFetch.firstSuccessful(PATH, GitHubFileSources.urls(repository, PATH, GitHubFileSources.LISTS_BRANCH), client) { body ->
-            body.trim().takeIf { SealedAppConfig.open(it, key) != null }
-        } ?: return false
-        cache.write(SavedAppConfig(fetched.value, currentTimeMillis()))
-        publish(fetched.value)
-        logger.info { "app config updated from ${fetched.source}" }
-        return true
+    /** 存下并交出去; [fetched] 为 null = 没变, 只更新记录. */
+    private suspend fun store(fetched: String?, stamp: RepoFileStamp) {
+        val current = fetched ?: token
+        cache.write(SavedAppConfig(current, stamp))
+        token = current
+        this.stamp = stamp
+        if (fetched != null) {
+            publish(fetched)
+            logger.info { "app config updated" }
+        }
     }
 
     private companion object {
         const val PATH = "app-config.txt"
-        val REFRESH_INTERVAL = 24.hours
-        val CHECK_INTERVAL = 1.hours
-        val FOREGROUND_INTERVAL = 1.hours
+        val DIRECT_INTERVAL = 1.hours
     }
 }
 
 @Serializable
 private class SavedAppConfig(
     val token: String,
-    val fetchedAt: Long,
+    val stamp: RepoFileStamp? = null,
 )
 
 /** 应用配置的明文是逐行的 `名字=值`; 密文格式见 [SealedText]. */

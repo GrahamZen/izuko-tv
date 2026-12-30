@@ -68,6 +68,7 @@ class TvRemotePlayerTest {
         state: String,
         posts: MutableStateFlow<List<String>> = MutableStateFlow(emptyList()),
         images: Map<String, ByteArray> = emptyMap(),
+        sourceOf: suspend (Int) -> String? = { null },
         block: suspend (TvRemotePlayer) -> Unit,
     ) {
         val engine = MockEngine { request ->
@@ -86,7 +87,7 @@ class TvRemotePlayerTest {
         val console = TvRemoteConsole(root, HttpClient(engine) { install(HttpTimeout) })
         val job = Job()
         withContext(Dispatchers.Default) {
-            val player = TvRemotePlayer(console, job, Dispatchers.Default)
+            val player = TvRemotePlayer(console, job, Dispatchers.Default, sourceOf)
             try {
                 player.endSwitch(12, 34)
                 withTimeout(5.seconds) { player.snapshot.first { it != null } }
@@ -247,6 +248,16 @@ class TvRemotePlayerTest {
                 player.close()
                 job.cancel()
             }
+        }
+    }
+
+    @Test
+    fun `asking the TV to play brings the source remembered for that show`() = runTest {
+        val posts = MutableStateFlow<List<String>>(emptyList())
+        withPlayer(otherShow, posts, sourceOf = { if (it == 12) "remembered" else null }) { player ->
+            player.askToPlay(12, 34)
+            player.askToPlay(13, 1)
+            assertEquals(listOf("api/player/play?subject=12&episode=34&source=remembered", "api/player/play?subject=13&episode=1"), posts.value)
         }
     }
 

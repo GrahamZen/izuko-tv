@@ -41,7 +41,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retry
-import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +48,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.data.models.episode.EpisodeCollectionInfo
 import me.him188.ani.app.data.models.episode.EpisodeInfo
 import me.him188.ani.app.data.models.preference.NsfwMode
@@ -70,6 +70,7 @@ import me.him188.ani.app.data.network.SubjectService
 import me.him188.ani.app.data.persistent.database.ProtoConverters
 import me.him188.ani.app.data.persistent.database.dao.EpisodeCollectionDao
 import me.him188.ani.app.data.persistent.database.dao.EpisodeCollectionEntity
+import me.him188.ani.app.data.persistent.database.dao.EpisodeSelfState
 import me.him188.ani.app.data.persistent.database.dao.SubjectCollectionAndEpisodes
 import me.him188.ani.app.data.persistent.database.dao.SubjectCollectionDao
 import me.him188.ani.app.data.persistent.database.dao.SubjectCollectionEntity
@@ -127,7 +128,23 @@ abstract class SubjectCollectionRepository(
     /** 这一次登录里从服务端取过收藏没有 (见 [CollectionFetchMark]); 订阅的收藏联动照它分「还没同步」与「真没有收藏」 */
     open val collectionsFetched: Flow<Boolean> get() = flowOf(false)
 
+    /**
+     * 这个条目, **库里有什么先给什么**, 之后变了再给. 条目与分集是两个接口, 分集那个慢的时候要十几二十秒: 前几份里可能还没有分集
+     * ([SubjectCollectionInfo.episodes] 为空), 到了会再发一份; 是还没到还是确实没有, 看 [episodesFetchStateFlow].
+     * 取一次就要用到分集的, 用 [subjectCollectionWithEpisodes].
+     *
+     * 库里没有又取不到时抛异常.
+     */
     abstract fun subjectCollectionFlow(subjectId: Int): Flow<SubjectCollectionInfo>
+
+    /**
+     * 取一次这个条目, **等它的分集也到了**再返回: 拿分集做事的 (播哪一集、下载、对剧照) 用它; 只用条目信息的取 [subjectCollectionFlow] 的第一份, 不必等.
+     * 取完了确实没有分集、或分集没取到时照样返回, 那时 [SubjectCollectionInfo.episodes] 为空. 取不到条目时抛的异常同 [subjectCollectionFlow].
+     */
+    suspend fun subjectCollectionWithEpisodes(subjectId: Int): SubjectCollectionInfo =
+        combine(subjectCollectionFlow(subjectId), episodesFetchStateFlow(subjectId)) { collection, fetch ->
+            collection.takeUnless { fetch.episodesPending(collection.episodes.isNotEmpty()) }
+        }.filterNotNull().first()
 
     /**
      * 只读本地库里的这个条目 (连同分集), **不发请求**, 过期的也照给; 本地没有时为 `null`.
@@ -398,11 +415,9 @@ class SubjectCollectionRepositoryImpl(
      *
      * 去重靠 [StaleKeyedFetcher] (串行 + 进临界区后重查 + 取数脱离调用方协程), 取舍见那里.
      *
-     * 写完不必自己 emit: 上游是 Room flow, 写库会让它重新发射, `transform` 再跑一遍时
-     * `existing` 已经是新的了.
+     * 写完不必自己 emit: 上游是 Room flow, 写库会让它重新发射.
      *
-     * 落库整段已包进单个 Room 事务 ([SubjectCollectionDao.upsertSubjectWithEpisodes]),
-     * 中间态与并发交错都堵死了.
+     * 条目与它的分集各自在一个 Room 事务里写 (见 [fetchAndSaveSubjectCollection]), 并发交错堵死了.
      */
     override suspend fun refreshSubjectCollection(subjectId: Int) {
         withContext(defaultDispatcher) {
@@ -422,7 +437,7 @@ class SubjectCollectionRepositoryImpl(
 
     override suspend fun refreshEpisodeProgress(subjectId: Int): Boolean = withContext(defaultDispatcher) {
         val row = subjectCollectionDao.findById(subjectId).first()
-        if (row != null) return@withContext fetchAndSaveEpisodesOnly(row)
+        if (row != null) return@withContext fetchAndSaveEpisodesOnly(subjectId)
         refreshSubjectCollection(subjectId)
         true
     }
@@ -440,7 +455,7 @@ class SubjectCollectionRepositoryImpl(
         ) {
             // 条目行还新鲜 (走到这里只能是缺分集): 只取分集, 不为它再取一遍条目
             val row = subjectCollectionDao.findById(subjectId).first()
-            if (row != null && !row.isExpired()) fetchAndSaveEpisodesOnly(row) else fetchAndSaveSubjectCollection(subjectId)
+            if (row != null && !row.isExpired()) fetchAndSaveEpisodesOnly(subjectId) else fetchAndSaveSubjectCollection(subjectId)
             // 只记取过了还是没有分集的: 取到过分集、之后库里又没了的 (比如条目行被删时级联删掉) 照常补取
             if (episodeCollectionDao.listIdBySubjectId(subjectId).first().isEmpty()) {
                 episodesFetchAttemptedLock.withLock { episodesFetchAttempted.add(subjectId) }
@@ -485,6 +500,12 @@ class SubjectCollectionRepositoryImpl(
      * 这里的每一次等待都直接顶在用户眼前 (见 `resolveTvHeroMedia`). 所以:
      * - 分集要不要取只跟本地缓存有关 ([episodesExpired]), 不必等条目回来才知道, 先发出去;
      * - 播出周期不在这条链上: 库里没有的落库之后在后台补 (见 [SubjectRecurrenceFiller]).
+     *
+     * 落库: 分集跟着就到的 (大多数时候) 与条目一起存. [EPISODES_FOLLOW_WAIT] 还没到就**先存条目**, 分集到了再存分集 ([saveEpisodesOnly]):
+     * 界面先有条目可显示, 等分集的这段时间里改的收藏与评分也有地方记, 不会被后到的盖掉. 先存的那份取数时刻照旧 (库里没有的记 0),
+     * 分集有了结论才记成这一次的: 中途被打断时下次照样重取.
+     *
+     * **取数开始以后本机改过的收藏、评分与看过一律以本机为准**: 那时发出去的请求读到的可能还是改之前的.
      */
     private suspend fun fetchAndSaveSubjectCollection(
         subjectId: Int,
@@ -497,7 +518,10 @@ class SubjectCollectionRepositoryImpl(
         // —— 分集变化远比收藏状态慢
         // 重温中连分集一起取: Bangumi 上在别处改了收藏类型时重温作废, 分集当场换成 Bangumi 的 (见 SubjectRewatch.keepsSelfState)
         // [skipEpisodes]: 只要条目 (分集刚取过, 见 refreshSubjectOnly)
-        val fetchEpisodes = !skipEpisodes && (forceEpisodes || episodesExpired(subjectId)) || rewatch?.isActive(subjectId) == true
+        val rewatching = rewatch?.isActive(subjectId) == true
+        val fetchEpisodes = !skipEpisodes && (forceEpisodes || episodesExpired(subjectId)) || rewatching
+        val before = subjectCollectionDao.getById(subjectId)
+        var watchedBefore = if (fetchEpisodes) subjectCollectionDao.episodeSelfStatesOf(subjectId) else emptyList()
         // 分集与条目是并发取的, 分集的失败**不能**直接抛出来: 它会顺着 coroutineScope 立刻取消条目那一路,
         // 于是"这个条目取不到"的结论变成了分集接口的那条异常 —— 同一个不存在/没权限的条目, 谁先回来就报谁,
         // 详情页一会儿说"账号看不到这个条目"、一会儿甩出 collections/{id}/episodes 的 404 原文 (2026-09-27 真机实测).
@@ -514,15 +538,25 @@ class SubjectCollectionRepositoryImpl(
             episodesFetchTracker.recordFailed(subjectId)
             return@coroutineScope false
         }
+        val savedAhead = episodesDeferred != null && withTimeoutOrNull(EPISODES_FOLLOW_WAIT) { episodesDeferred.join() } == null
         // p1 的条目里没有 recurrence 与 relations (那两个是 Ani 服务端自己算的). 在它们各自的替代
         // 方案接上之前, 沿用库里已有的值 —— 否则每刷新一次条目就把之前取到的抹成空.
         val existing = subjectCollectionDao.findById(subjectId).first()
         val recurrence = existing?.recurrence
-        val subjectEntity = subject.toEntity(
+        val fetchedEntity = subject.toEntity(
             lastFetched = lastFetched,
             recurrence = recurrence,
             relations = existing?.relations ?: SubjectRelations.Empty,
         )
+        // 本地档取到的是匿名结果, 重温中的看过只在本机: 收藏、评分与看过保留库里的
+        val keepsSelfState = localProfile || rewatch?.keepsSelfState(subjectId, fetchedEntity.collectionType) == true
+        // 重温刚作废: 各集还原成了开始时的, 那不算本机改过
+        if (rewatching && !keepsSelfState) watchedBefore = subjectCollectionDao.episodeSelfStatesOf(subjectId)
+        val subjectEntity = fetchedEntity.keepingLocalChanges(before, existing)
+        if (savedAhead) {
+            saveSubjectOnly(subjectEntity.copy(lastFetched = existing?.lastFetched ?: 0), keepsSelfState)
+            logger.info { "bgm-direct: saved subject $subjectId ahead of its episodes" }
+        }
         // 条目取到了而分集没取到: 条目照存, 分集这次留空 (本进程内不会因此反复重取, 见 episodesFetchAttempted).
         // 整次取数不因此失败 —— 页面至少能显示条目信息, 比整页报错强.
         val episodeEntities = episodesDeferred?.await()?.getOrElse { e ->
@@ -534,8 +568,11 @@ class SubjectCollectionRepositoryImpl(
         val staleByLogin = loginGeneration.value != generation
         if (staleByLogin) logger.info { "bgm-direct: subject $subjectId was fetched across a new login, saved as stale" }
         val savedSubject = if (staleByLogin) subjectEntity.copy(lastFetched = 0) else subjectEntity
-        if (localProfile || rewatch?.keepsSelfState(subjectId, savedSubject.collectionType) == true) {
-            // 本地档取到的是匿名结果, 重温中的看过只在本机: 收藏、评分与看过保留库里的, 同样单个事务 (见该方法 KDoc)
+        if (savedAhead) {
+            saveEpisodesOnly(subjectId, episodeEntities, staleByLogin, subjectFetchedAt = savedSubject.lastFetched, watchedBefore)
+            logger.info { "bgm-direct: fetched subject $subjectId, its ${episodeEntities?.size ?: "no"} episodes came later" }
+        } else if (keepsSelfState) {
+            // 同样单个事务 (见该方法 KDoc)
             subjectCollectionDao.upsertSubjectKeepingSelfState(savedSubject, episodeEntities)
             logger.info { "bgm-direct: fetched subject $subjectId keeping local self state (${episodeEntities?.size ?: "no"} episodes)" }
         } else if (episodeEntities != null) {
@@ -543,11 +580,11 @@ class SubjectCollectionRepositoryImpl(
             subjectCollectionDao.upsertSubjectWithEpisodes(
                 savedSubject,
                 if (staleByLogin) episodeEntities.map { it.copy(lastFetched = 0) } else episodeEntities,
+                watchedBefore,
             )
             logger.info { "bgm-direct: fetched subject $subjectId with ${episodeEntities.size} episodes" }
         } else {
-            // 走带盖章保留的那条: 裸 upsert 会把角色 / 制作人员的取数时间抹成 0, 进详情页又重取一遍
-            subjectCollectionDao.upsertSubjectsWithEpisodes(listOf(savedSubject), episodes = emptyList())
+            saveSubjectOnly(savedSubject, keepsSelfState = false)
             logger.info { "bgm-direct: fetched subject $subjectId (分集还新鲜, 没重取)" }
         }
         if (episodesDeferred != null) episodesFetchTracker.recordFetched(subjectId, episodeEntities, getEpisodeTypeFiltersUseCase().first())
@@ -562,12 +599,12 @@ class SubjectCollectionRepositoryImpl(
     }
 
     /**
-     * 只取分集 (条目行还新鲜、只缺分集时: 收藏列表只给条目不给分集; 只对看过进度时, 见 [refreshEpisodeProgress]), 条目行原样写回,
-     * 落库同 [fetchAndSaveSubjectCollection]. 分集取失败时不写库, 结论交给 [episodesFetchTracker]; 返回分集取成了没有.
+     * 只取分集 (条目行还新鲜、只缺分集时: 收藏列表只给条目不给分集; 只对看过进度时, 见 [refreshEpisodeProgress]), 条目行不动.
+     * 分集取失败时不写库, 结论交给 [episodesFetchTracker]; 返回分集取成了没有.
      */
-    private suspend fun fetchAndSaveEpisodesOnly(subject: SubjectCollectionEntity): Boolean {
-        val subjectId = subject.subjectId
+    private suspend fun fetchAndSaveEpisodesOnly(subjectId: Int): Boolean {
         val generation = loginGeneration.value
+        val watchedBefore = subjectCollectionDao.episodeSelfStatesOf(subjectId)
         val episodes = try {
             episodeService.getEpisodeCollectionEntities(subjectId, lastFetched = currentTimeMillis())
         } catch (e: CancellationException) {
@@ -577,18 +614,36 @@ class SubjectCollectionRepositoryImpl(
             null
         }
         if (episodes != null) {
-            // 取数期间有新登录: 结果照写, 取数时刻记 0, 见 [loginGeneration]
-            val saved = if (loginGeneration.value != generation) episodes.map { it.copy(lastFetched = 0) } else episodes
-            if (localProfile || rewatch?.isActive(subjectId) == true) {
-                subjectCollectionDao.upsertSubjectKeepingSelfState(subject, saved)
-            } else {
-                subjectCollectionDao.upsertSubjectWithEpisodes(subject, saved)
-            }
+            saveEpisodesOnly(subjectId, episodes, staleByLogin = loginGeneration.value != generation, subjectFetchedAt = null, watchedBefore)
             logger.info { "bgm-direct: fetched ${episodes.size} episodes of subject $subjectId (条目还新鲜, 只取分集)" }
         }
         episodesFetchTracker.recordFetched(subjectId, episodes, getEpisodeTypeFiltersUseCase().first())
         return episodes != null
     }
+
+    /** 只写条目那一行. 经带盖章保留的那几个方法: 裸 upsert 会把角色 / 制作人员的取数时间抹成 0, 进详情页又重取一遍 */
+    private suspend fun saveSubjectOnly(subject: SubjectCollectionEntity, keepsSelfState: Boolean) =
+        if (keepsSelfState) subjectCollectionDao.upsertSubjectKeepingSelfState(subject, episodes = null)
+        else subjectCollectionDao.upsertSubjectsWithEpisodes(listOf(subject), episodes = emptyList())
+
+    /**
+     * 只写分集, 见 [SubjectCollectionDao.upsertEpisodesOf]. 本地档与重温中的条目看过状态保留库里的 (等分集的这段时间里可能刚开始重温, 所以写的时候才看).
+     *
+     * @param staleByLogin 取数期间有新登录: 结果照写, 取数时刻记 0, 见 [loginGeneration]
+     */
+    private suspend fun saveEpisodesOnly(
+        subjectId: Int,
+        episodes: List<EpisodeCollectionEntity>?,
+        staleByLogin: Boolean,
+        subjectFetchedAt: Long?,
+        watchedBefore: List<EpisodeSelfState>,
+    ) = subjectCollectionDao.upsertEpisodesOf(
+        subjectId,
+        if (staleByLogin) episodes?.map { it.copy(lastFetched = 0) } else episodes,
+        subjectFetchedAt,
+        keepWatched = localProfile || rewatch?.isActive(subjectId) == true,
+        watchedBefore,
+    )
 
     override suspend fun subjectCollectionOffline(subjectId: Int): SubjectCollectionInfo? = withContext(defaultDispatcher) {
         val entity = subjectCollectionDao.findById(subjectId).first() ?: return@withContext null
@@ -625,12 +680,8 @@ class SubjectCollectionRepositoryImpl(
     ): Flow<SubjectCollectionInfo> = getEpisodeTypeFiltersUseCase().flatMapLatest { epTypes ->
         subjectCollectionDao.findById(subjectId)
             .restartOnNewLogin(sessionManager)
-            .transform { existing ->
-                if (existing != null) {
-                    // 不管是不是过期都先 emit, 确保离线时能播放
-                    emit(existing)
-                }
-
+            // 不管是不是过期都先给, 确保离线时能播放; 取的这段时间里库里的变化 (先存进来的条目、用户改的收藏) 照样往外给
+            .emittingWhileRefreshing { existing ->
                 // 没有缓存, 过期, 或者条目行在但分集没有 (见 needsEpisodes) 都要取一次
                 if (existing == null) {
                     fetchSubjectCollectionIfStale(subjectId)
@@ -649,7 +700,6 @@ class SubjectCollectionRepositoryImpl(
                     episodeCollectionDao.filterBySubjectId(subjectId, epTypes).first().size
                 }
             }
-            .filterNotNull()
             // 有 subject 缓存后才能从 episodeCollectionRepository fetch episodes
             .combine(
                 episodeCollectionDao
@@ -1117,6 +1167,9 @@ class SubjectCollectionRepositoryImpl(
         /** 不经收藏页 ([refreshCollectionList]) 刷新时第一页的条数, 同收藏页 pager 的 pageSize. */
         private const val COLLECTION_PAGE_SIZE = 30
 
+        /** 条目到了之后等分集这么久, 没到就先存条目, 见 [fetchAndSaveSubjectCollection]. 平常分集跟着就到, 一起存界面只变一次 */
+        private val EPISODES_FOLLOW_WAIT = 300.milliseconds
+
         /** 收藏页某一类离上次刷新列表多久之后, 进页 / 切到这一类时再刷新一次, 见 [claimCollectionListRefresh]. */
         private val COLLECTION_LIST_REFRESH_INTERVAL = 5.minutes
     }
@@ -1159,6 +1212,20 @@ data class CollectionsFilterQuery(
     companion object {
         val Empty = CollectionsFilterQuery(null)
     }
+}
+
+/** 取数开始时库里的是 [before], 现在是 [now]: 这段时间里在本机改过的收藏与评分以本机为准 */
+private fun SubjectCollectionEntity.keepingLocalChanges(
+    before: SubjectCollectionEntity?,
+    now: SubjectCollectionEntity?,
+): SubjectCollectionEntity {
+    if (before == null || now == null) return this
+    val typeChanged = now.collectionType != before.collectionType
+    return copy(
+        collectionType = if (typeChanged) now.collectionType else collectionType,
+        lastUpdated = if (typeChanged) now.lastUpdated else lastUpdated,
+        selfRatingInfo = if (now.selfRatingInfo != before.selfRatingInfo) now.selfRatingInfo else selfRatingInfo,
+    )
 }
 
 private fun SubjectCollectionEntity.toSubjectInfo(): SubjectInfo {

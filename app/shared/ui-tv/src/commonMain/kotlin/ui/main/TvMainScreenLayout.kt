@@ -13,7 +13,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import me.him188.ani.app.ui.foundation.tv.TouchSidebarReselect
 import me.him188.ani.app.ui.foundation.tv.isTouchPhone
+import me.him188.ani.app.ui.foundation.tv.tvHeroZoomRailSource
 import me.him188.ani.app.ui.notice.TvNoticeBubbleHost
 import me.him188.ani.app.ui.foundation.NSFW_OBSCURED_COVER_LONG_EDGE_PX
 import me.him188.ani.app.ui.foundation.rememberNsfwPolicy
@@ -289,6 +291,7 @@ fun TvMainScreenLayout(
     )
     val railScrim: DrawScope.() -> Unit = remember(wallTone) { { wallTone.drawBackground(this) } }
     val shellRailInset = tvShellRailInset()
+    val touchInput = LocalTvTouchInputEnabled.current
     Box(
         // 全屏背景由本外层 Box 统一绘制 (第一个子项), 主壳内各页 (探索/收藏/缓存) 在 TV 上把自身 Scaffold
         // 设透明透出此色 (搜索/设置是独立页面, 不受影响); 颜色与侧边栏展开面板一致.
@@ -336,11 +339,20 @@ fun TvMainScreenLayout(
             items = buildTvRailItems(
                 onSearch = onNavigateToSearch,
                 // 触屏: 本页里开着一层 (订阅详情, 见 TvShellBack) 时点本页那一项 = 退回本页 (同左上角的返回)
-                onNavigateToPage = { target -> shellBack.onBack?.takeIf { target == page }?.invoke() ?: onNavigateToPage(target) },
+                // 没有开着的层: 页面滚回顶上 (见 TouchSidebarReselect)
+                onNavigateToPage = { target ->
+                    val back = shellBack.onBack
+                    when {
+                        target != page -> onNavigateToPage(target)
+                        back != null -> back()
+                        touchInput -> TouchSidebarReselect.reselect()
+                        else -> onNavigateToPage(target)
+                    }
+                },
                 onSettings = { onNavigateToSettings(null) },
                 currentPage = page,
             ),
-            modifier = Modifier.fillMaxHeight(),
+            modifier = Modifier.fillMaxHeight().tvHeroZoomRailSource(),
             scrimPainter = railScrim,
             // 触屏: 页面里有一层要退的 (订阅详情) 时左上角给「返回」, 见 TvShellBack
             onBack = shellBack.onBack,

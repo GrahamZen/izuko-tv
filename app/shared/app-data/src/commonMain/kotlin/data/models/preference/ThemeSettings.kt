@@ -14,6 +14,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import me.him188.ani.app.platform.hasSystemDarkMode
 import me.him188.ani.app.platform.isTouchDevice
 import me.him188.ani.app.ui.theme.DefaultSeedColor
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
@@ -253,7 +254,8 @@ enum class TvRemoteEntryPlacement {
 @Serializable
 @Immutable
 data class ThemeSettings(
-    val darkMode: DarkMode = DarkMode.DARK,
+    /** 没选过时跟随系统; 电视的系统没有深色 (见 [hasSystemDarkMode]), 默认深色. */
+    val darkMode: DarkMode = if (hasSystemDarkMode()) DarkMode.AUTO else DarkMode.DARK,
     val useDynamicTheme: Boolean = false, // only supported on Android with Build.VERSION.SDK_INT >= 31
     /** 高对比度 (纯黑背景), 只在深色主题下生效. */
     val useBlackBackground: Boolean = true,

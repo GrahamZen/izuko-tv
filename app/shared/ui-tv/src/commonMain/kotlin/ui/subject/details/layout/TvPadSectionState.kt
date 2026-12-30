@@ -11,6 +11,7 @@ package me.him188.ani.app.ui.subject.details.layout
 
 import androidx.paging.LoadState
 import me.him188.ani.app.data.repository.subject.EpisodesFetchState
+import me.him188.ani.app.data.repository.subject.episodesPending
 
 /**
  * 触屏详情页头部以下一个区块的数据状态. 各区块的位置固定 (选集、角色、制作人员、评价、关联作品), 在路上时摆同样几何的占位,
@@ -25,10 +26,8 @@ internal enum class TvPadSectionState { Loading, Content, Empty }
 internal fun tvPadEpisodesState(hasEpisodes: Boolean, subjectPlaceholder: Boolean, fetch: EpisodesFetchState): TvPadSectionState =
     when {
         hasEpisodes -> TvPadSectionState.Content
-        subjectPlaceholder -> TvPadSectionState.Loading
-        fetch is EpisodesFetchState.Fetched && fetch.visibleCount == 0 -> TvPadSectionState.Empty
-        fetch == EpisodesFetchState.Failed -> TvPadSectionState.Empty
-        else -> TvPadSectionState.Loading
+        subjectPlaceholder || fetch.episodesPending(hasEpisodes) -> TvPadSectionState.Loading
+        else -> TvPadSectionState.Empty
     }
 
 /**

@@ -58,7 +58,7 @@ class ConscryptEchTransportDesktopTest {
         assertFalse(config.state().bundled, "没从 DoH 拉到 ECH 配置")
         return ConscryptEchTransport(
             config,
-            lazy { BangumiEchAddressList(MemoryCache, RepoHostedListFile.endpoints({ error("not used in this test") }, scope)) },
+            lazy { BangumiEchAddressList(MemoryCache, RepoHostedListFile.endpoints(RepoFileUpdates(emptyList(), { error("not used in this test") }), scope)) },
         )
     }
 

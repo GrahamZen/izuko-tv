@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import me.him188.ani.app.data.models.preference.RepoHostedListCache
 import me.him188.ani.app.data.repository.user.Settings
+import me.him188.ani.app.domain.foundation.RepoFileUpdates
 import me.him188.ani.app.domain.foundation.RepoHostedListFile
 import me.him188.ani.utils.ktor.asScopedHttpClient
 import me.him188.ani.utils.platform.currentTimeMillis
@@ -60,7 +61,7 @@ class TogetherBrokerListTest {
         // 构造时的自动刷新落在已取消的作用域里不会跑, 由用例自己触发
         val list = TogetherBrokerList(
             MemorySettings(cached),
-            RepoHostedListFile.endpoints(client = { client.asScopedHttpClient() }, scope = CoroutineScope(Job().apply { cancel() }), repository = { "owner/repo" }),
+            RepoHostedListFile.endpoints(RepoFileUpdates(listOf("owner/repo"), { client.asScopedHttpClient() }), scope = CoroutineScope(Job().apply { cancel() }), repository = { "owner/repo" }),
         )
     }
 

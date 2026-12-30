@@ -108,6 +108,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.him188.ani.app.ui.foundation.ifThen
 import me.him188.ani.app.ui.foundation.tv.LocalTvPointerUi
+import me.him188.ani.app.ui.foundation.tv.rememberTouchTopEdgeTapOverList
 import me.him188.ani.app.ui.main.LocalTouchPhoneGlassHaze
 import me.him188.ani.app.ui.main.TouchCoverTapArea
 import me.him188.ani.app.ui.main.touchPhoneNativeTopBar
@@ -140,7 +141,6 @@ import me.him188.ani.app.ui.lang.subject_details_stat_wish
 import me.him188.ani.app.ui.lang.subject_details_tv_feedback
 import me.him188.ani.app.ui.rating.FiveRatingStars
 import me.him188.ani.app.ui.rating.renderScore
-import me.him188.ani.app.ui.subject.AiringLabel
 import me.him188.ani.app.ui.subject.collection.components.EditCollectionTypeDropDown
 import me.him188.ani.app.ui.subject.collection.components.EditableSubjectCollectionTypeDialogsHost
 import me.him188.ani.app.ui.subject.collection.components.EditableSubjectCollectionTypeState
@@ -154,13 +154,11 @@ import me.him188.ani.app.ui.subject.details.components.RatingHistogram
 import me.him188.ani.app.ui.subject.details.sections.groupThousands
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsState
 import me.him188.ani.app.ui.subject.details.state.SubjectDetailsUiState
-import me.him188.ani.app.ui.subject.details.state.rememberTmdbAiringLabelState
 import me.him188.ani.app.ui.subject.episode.list.EpisodeListItem
 import me.him188.ani.app.ui.subject.episode.list.arrangeSpecials
 import me.him188.ani.app.ui.subject.episode.list.gridSpecialEpisodes
 import me.him188.ani.app.ui.subject.episode.tv.remote.TvRemoteDetailsCastButton
 import me.him188.ani.app.ui.subject.episode.tv.tablet.TabletEpisodeStills
-import me.him188.ani.app.ui.subject.renderSubjectSeason
 import me.him188.ani.app.ui.user.SelfInfoUiState
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import androidx.compose.foundation.layout.safeDrawing
@@ -283,7 +281,7 @@ fun SubjectDetailsPadPage(
             )
         }
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().then(rememberTouchTopEdgeTapOverList()),
             state = listState,
             contentPadding = PaddingValues(
                 start = startInset,
@@ -612,25 +610,7 @@ private fun TvPadDetailsHeader(
                     title = {
                         Column(verticalArrangement = Arrangement.spacedBy(TV_PAD_HEADER_TITLE_GAP)) {
                             TvPadTitle(info)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    renderSubjectSeason(info.airDate),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                                // 连载信息等条目数据到了再出 (之前是空的)
-                                if (!uiState.isPlaceholder) {
-                                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-                                        Text(" · ", style = MaterialTheme.typography.titleSmall)
-                                        AiringLabel(
-                                            state.rememberTmdbAiringLabelState(uiState),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            progressColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
+                            TouchDetailsMetaLine(state, info, uiState, MaterialTheme.typography.titleSmall)
                         }
                     },
                     score = { TvPadRatingScore(info) },

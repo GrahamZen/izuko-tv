@@ -19,6 +19,8 @@ import me.him188.ani.datasources.api.PackedDate
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
 class EpisodesFetchTrackerTest {
@@ -80,5 +82,17 @@ class EpisodesFetchTrackerTest {
 
     private companion object {
         const val SUBJECT = 339326
+    }
+
+    @Test
+    fun `episodes are pending until there is a result`() {
+        assertTrue(EpisodesFetchState.Pending.episodesPending(hasEpisodes = false))
+        // 已经落库, 只是还没读到
+        assertTrue(EpisodesFetchState.Fetched(12).episodesPending(hasEpisodes = false))
+        assertFalse(EpisodesFetchState.Fetched(0).episodesPending(hasEpisodes = false))
+        assertFalse(EpisodesFetchState.Failed.episodesPending(hasEpisodes = false))
+        for (state in listOf(EpisodesFetchState.Pending, EpisodesFetchState.Fetched(12), EpisodesFetchState.Failed)) {
+            assertFalse(state.episodesPending(hasEpisodes = true))
+        }
     }
 }

@@ -340,16 +340,9 @@ class TorrentMediaCacheStorage(
             var recovered: MediaCache? = null
             val cache = super.restoreFile(origin, metadata) { recovered = it }
 
-            when (cache) {
-                is TorrentMediaCacheEngine.TorrentMediaCache -> {
-                    logger.info { "Cache resumed: $cache, subscribe to media cache stats." }
-                    cache.onMetadataUpdated = { persistMetadata(cache, it) }
-                    launchStatsSubscription(cache)
-                }
-
-                else -> {
-                    logger.info { "Cache resumed: $cache" }
-                }
+            if (cache is TorrentMediaCacheEngine.TorrentMediaCache) {
+                cache.onMetadataUpdated = { persistMetadata(cache, it) }
+                launchStatsSubscription(cache)
             }
 
             recovered?.let { reportRecovered(it) }

@@ -178,12 +178,14 @@ import me.him188.ani.app.ui.mediafetch.MediaSourceResultListPresentation
 import me.him188.ani.app.ui.mediafetch.MediaSourceResultPresentation
 import me.him188.ani.app.ui.subject.episode.EpisodePageState
 import me.him188.ani.app.ui.subject.episode.EpisodeViewModel
+import me.him188.ani.app.ui.subject.episode.tv.isTranscodedPlayback
 import me.him188.ani.app.ui.subject.episode.tv.source.TvDriveLoginDialog
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceBadgeChips
 import me.him188.ani.app.ui.subject.episode.tv.source.excludeAllianceInSettings
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceBadgesOf
 import me.him188.ani.app.ui.subject.episode.tv.source.TvSourceType
 import me.him188.ani.app.ui.subject.episode.tv.source.tvSourceTypesFlow
+import me.him188.ani.app.ui.subject.episode.tv.sourceNameWithTranscoded
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.datasources.api.source.isLowEffort
@@ -316,6 +318,8 @@ internal class TabletSourcePanelModel(
     val onOpenSettings: (() -> Unit)?,
     val extraActions: @Composable () -> Unit,
     val itemMenu: TabletSourceItemMenu,
+    /** 遥控电视时: 电视放的是不是网盘转码后的视频; null = 本机播 */
+    val transcodedOnTv: Boolean? = null,
 )
 
 /** [TabletSourcePanel] 的界面, 数据与操作见 [TabletSourcePanelModel]. */
@@ -425,8 +429,9 @@ internal fun TabletSourcePanelContent(
             if (selected != null) {
                 item("now") {
                     TabletSourceNowPlaying(
-                        sourceName = selectedSource?.info?.displayName
-                            ?: if (selected.kind == MediaSourceKind.LocalCache) stringResource(Lang.tv_source_kind_cache) else null,
+                        sourceName = (selectedSource?.info?.displayName
+                            ?: if (selected.kind == MediaSourceKind.LocalCache) stringResource(Lang.tv_source_kind_cache) else null)
+                            ?.let { sourceNameWithTranscoded(it, model.transcodedOnTv ?: isTranscodedPlayback(selected.mediaId)) },
                         title = selected.originalTitle,
                         resolution = selected.properties.resolution,
                         onClick = {

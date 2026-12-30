@@ -21,7 +21,7 @@
 | `app-data/.../domain/tvremote/sync/TvSyncItem.kt` | 有哪几项可以勾选 (`TvSyncItem`); 观看数据以外的内容一条的写法 (`TvSyncEntry`)、`api/sync/items` 的请求与回包 |
 | `app-data/.../domain/tvremote/sync/TvSyncAccount.kt` | 一个账号的那份说明 (`TvSyncAccount`: 什么时候开启的、最近在哪台设备上选了哪几项) 与两台设备怎么取齐; 这台设备上的内容归谁 (`TvSyncOwner`) |
 | `app-data/.../domain/tvremote/sync/TvSyncRound.kt` | 手机这一头对一轮 (`syncWith`: 读、合并、各写各的)、电视那一头怎么答 (`answer`) |
-| `app-data/.../domain/tvremote/sync/TvSyncPart.kt` | 一项怎么读出一条一条的、怎么写回去 (`TvSyncPart`); 每项一个实现: `TvSyncDanmakuPart`、`TvSyncMediaSourcesPart`、`TvSyncMediaPreferencePart` / `TvSyncPlaybackPart` (`TvSyncSettingsParts.kt`)、`TvSyncSubjectChoicesPart`、`TvSyncDriveAccountsPart`, 列在 `TvSyncParts.kt` |
+| `app-data/.../domain/tvremote/sync/TvSyncPart.kt` | 一项怎么读出一条一条的、怎么写回去 (`TvSyncPart`); 每项一个实现: `TvSyncDanmakuPart`、`TvSyncMediaSourcesPart`、`TvSyncMediaPreferencePart` / `TvSyncPlaybackPart` (`TvSyncSettingsParts.kt`)、`TvSyncSubjectChoicesPart`、`TvSyncDriveAccountsPart`, 列在 `TvSyncParts.kt`。[设置备份](settings-backup.md)也用它们读写 (`readWhole`、`TvSyncItems.readDirectly` / `writeDirectly`: 不经账本与合并) |
 | `app-data/.../domain/tvremote/sync/TvSyncMerge.kt` | 合并规则 (`mergeTvSync`, 纯函数, 只在手机上跑) |
 | `app-data/.../domain/tvremote/sync/TvSyncItems.kt` | 两边共用: 读出各项并比出哪几条在这台上改过 (`export`)、照合并结果写 (`apply`)、这台设备的勾选 (`chosen` / `choose` / `choice`)、两本账 (每人一份的 `tv-sync-items.json` 与几个用户共用的 `tv-sync-shared-items.json`)、归谁与换账号 (`claim`, 收起来的在 `…-shelf.json`) |
 | `app-data/.../domain/tvremote/sync/TvSyncSourceKeys.kt` | 两边怎么认出是同一个数据源 (各设备的编号是随机的) |

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.him188.ani.app.domain.media.ProbedMediaAvFeatures
+import me.him188.ani.app.domain.media.TranscodedPlaybacks
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
 import me.him188.ani.app.domain.mediasource.clouddrive.cloudDriveLoginRequired
 import me.him188.ani.app.ui.mediafetch.MediaSelectorState
@@ -151,6 +152,7 @@ class TvSourcePanelState(
             .combine(downloads.distinctUntilChanged()) { input, items -> input.copy(downloads = items) }
             .combine(sourceTypes.distinctUntilChanged()) { input, types -> input.copy(sourceTypes = types) }
             .combine(playback.distinctUntilChanged()) { input, status -> input.copy(playback = status) }
+            .combine(TranscodedPlaybacks.mediaIds) { input, ids -> input.copy(transcoded = input.selector.selected?.mediaId in ids) }
         // 有限流中的源时每秒重拼一次 (倒计时), 没有就不跑
         core.map { input -> input.selector.webSources.any { it.isRateLimited } }
             .distinctUntilChanged()

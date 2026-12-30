@@ -232,6 +232,28 @@ class TvNativeExploreTouchRulesTest {
     }
 
     @Test
+    fun `scrolling to the top from a far row returns to the carousel`() {
+        focusWithKeysThenTouch(longRow(5), 1)
+        assertTrue(scrolled() > 0, "先滚下去了")
+        host.onMain { view.scrollToTop() }
+        host.waitUntil("列表回到顶上") { view.scrolledPx == 0 }
+        host.instrumentation.waitForIdleSync()
+        assertEquals(0, scrolled(), "停在顶上")
+        assertNull(focusedCard().first, "焦点不在卡上")
+    }
+
+    @Test
+    fun `scrolling to the top from hero exits hero first`() {
+        focusWithKeysThenTouch(longRow(3), 1)
+        host.onMain { view.setHeroActive(true) }
+        host.instrumentation.waitForIdleSync()
+        host.onMain { view.scrollToTop() }
+        host.waitUntil("列表回到顶上") { view.scrolledPx == 0 }
+        assertEquals(listOf(true, false), listener.heroActive)
+        assertEquals(emptyList(), listener.cardClicks)
+    }
+
+    @Test
     fun `a long press on a card opens its menu without opening the card`() {
         val (x, y) = coverCenter(REC, 2)
         val down = SystemClock.uptimeMillis()
