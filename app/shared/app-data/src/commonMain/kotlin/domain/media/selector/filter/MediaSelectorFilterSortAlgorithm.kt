@@ -31,6 +31,7 @@ import me.him188.ani.app.domain.mediasource.StringMatcher
 import me.him188.ani.app.domain.mediasource.asCandidate
 import me.him188.ani.app.domain.mediasource.toSimplifiedChinese
 import me.him188.ani.app.domain.mediasource.codec.MediaSourceTier
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.EpisodeType
 import me.him188.ani.datasources.api.Media
@@ -286,6 +287,11 @@ class MediaSelectorFilterSortAlgorithm {
         }
 
         fun exclude(reason: MediaExclusionReason): MaybeExcludedMedia = MaybeExcludedMedia.Excluded(media, reason)
+
+        // 配对的电视上下好的: 哪一集电视记着, 其余规则不筛它 (见 TvDownloadedMedia)
+        if (TvDownloadedMedia.isFrom(media)) {
+            return TvDownloadedMedia.exclusionOf(media, context.episodeInfo.takeIf { context.hasEpisode })?.let(::exclude) ?: include()
+        }
 
         // 第 0 条: 先于本地缓存豁免, 否则看第 2 话时会自动选中第 1 话的缓存.
         if (episodeMatch != null) {

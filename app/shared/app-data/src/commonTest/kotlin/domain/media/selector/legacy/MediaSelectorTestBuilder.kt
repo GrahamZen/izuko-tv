@@ -38,6 +38,7 @@ import me.him188.ani.datasources.api.EpisodeSort
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.SubtitleKind
 import me.him188.ani.datasources.api.paging.SinglePagePagedSource
+import me.him188.ani.datasources.api.paging.SizedSource
 import me.him188.ani.datasources.api.source.MatchKind
 import me.him188.ani.datasources.api.source.MediaFetchRequest
 import me.him188.ani.datasources.api.source.MediaMatch
@@ -74,11 +75,13 @@ class MediaSelectorTestBuilder(
         kind: MediaSourceKind = MediaSourceKind.WEB,
         enabled: Boolean = true,
         info: MediaSourceInfo = MediaSourceInfo(displayName = "Test Http Media Source"),
+        sourceLocation: MediaSourceLocation = MediaSourceLocation.Online,
     ): CompletableDeferred<List<Media>> {
         val deferred = CompletableDeferred<List<Media>>()
         mediaSources.add(
             createTestMediaSourceInstance(
-                TestHttpMediaSource(
+                LocatedTestSource(
+                    sourceLocation,
                     mediaSourceId = mediaSourceId,
                     kind = kind,
                     fetch = {
@@ -197,3 +200,12 @@ class MediaSelectorTestBuilder(
         )
     }
 }
+
+/** 位置可以指定的 [TestHttpMediaSource] */
+private class LocatedTestSource(
+    override val location: MediaSourceLocation,
+    mediaSourceId: String,
+    kind: MediaSourceKind,
+    fetch: suspend (MediaFetchRequest) -> SizedSource<MediaMatch>,
+    info: MediaSourceInfo,
+) : TestHttpMediaSource(mediaSourceId = mediaSourceId, kind = kind, fetch = fetch, info = info)

@@ -45,8 +45,11 @@ import kotlinx.serialization.json.longOrNull
 import me.him188.ani.app.data.repository.user.SettingsBackupFromDevice
 import me.him188.ani.utils.logging.info
 import me.him188.ani.utils.logging.logger
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * 一台电视的 Web 控制台 ([root] = `http://IP:端口/token/`, 见 [SettingsBackupFromDevice.consoleRootOf]): 手机遥控模式读电视的播放状态、
@@ -77,6 +80,39 @@ class TvRemoteConsole(
     /** 电视换了 IP, 改用新地址 [newRoot] (同一个端口、token)。 */
     fun moveTo(newRoot: String) {
         root = newRoot
+        unreachableAt = null
+    }
+
+    /** 最近一次连不上的时刻; 之后电视回过话的为 null */
+    @Volatile
+    private var unreachableAt: TimeMark? = null
+
+    /** 最近一次来往 (它回了话, 或它自己找来) 的时刻 */
+    @Volatile
+    private var metAt: TimeMark? = null
+
+    /** [within] 以内刚试过连不上, 之后也没再回过话: 有得选时不必再等它一次 (见 [TvDownloadsMediaSource]) */
+    fun recentlyUnreachable(within: Duration): Boolean = unreachableAt?.let { it.elapsedNow() < within } == true
+
+    /** 此刻在不在: [within] 以内有过来往就算在, 没有时问一次身份 (不带 token), 最多等 [timeout] */
+    suspend fun isAround(within: Duration, timeout: Duration): Boolean =
+        metAt?.let { it.elapsedNow() < within } == true || request(timeout) {
+            client.get("http://$host/${TvRemoteDiscoveryProtocol.PATH_WHOAMI}") {
+                expectSuccess = false
+                header(HttpHeaders.Connection, "close")
+            }
+        } != null
+
+    /** 有过来往 (见 [metAt]) */
+    internal fun noteMet() {
+        unreachableAt = null
+        metAt = TimeSource.Monotonic.markNow()
+    }
+
+    private fun noteUnreachable() {
+        metAt = null
+        unreachableAt = TimeSource.Monotonic.markNow()
+        onUnreachable?.invoke()
     }
 
     private val _outdated = MutableStateFlow(false)
@@ -217,11 +253,14 @@ class TvRemoteConsole(
             try {
                 var answered = false
                 val result = withTimeoutOrNull(timeout) { block().also { answered = true } }
-                if (answered) onAnswered?.invoke()
+                if (answered) {
+                    noteMet()
+                    onAnswered?.invoke()
+                }
                 if (result == null) {
                     logger.info { "TV console request returned nothing (HTTP error or no answer within $timeout)" }
                     // 到点没回算连不上; 回了 (HTTP 出错) 不算
-                    if (!answered) onUnreachable?.invoke()
+                    if (!answered) noteUnreachable()
                 }
                 return result
             } catch (e: CancellationException) {
@@ -231,7 +270,7 @@ class TvRemoteConsole(
                 logger.info { "TV console request failed: ${e::class.simpleName}: ${e.message?.replace(root, "http://$host/…/")}" }
             }
         }
-        onUnreachable?.invoke()
+        noteUnreachable()
         return null
     }
 
@@ -291,16 +330,16 @@ class TvRemoteConsole(
      * 当连不上报给 [onUnreachable] (按设备编号找回, 见 TvRemoteLink), 返回 false。连不上与其他错误 (这会儿说不准) 返回 null。
      * 发个人数据之前 (见 TvRemoteLink.meet) 先看它, 只在 true 时发。
      */
-    suspend fun verifyToken(): Boolean? = checkToken(selfId = null)?.valid
+    suspend fun verifyToken(): Boolean? = checkToken(me = null)?.valid
 
     /** [checkToken] 的结果: [valid] 见 [verifyToken]; [peer] = 那台认不认得这台, 它是电视时为 null */
     internal class TokenCheck(val valid: Boolean, val peer: TvPeerState?)
 
-    /** 同 [verifyToken], 顺带报上这台的设备编号 [selfId] (见 [TvPeers]) */
-    internal suspend fun checkToken(selfId: String?): TokenCheck? {
+    /** 同 [verifyToken], 顺带报上这台是谁 [me] (见 [TvPeers]) */
+    internal suspend fun checkToken(me: TvRemoteSelf?): TokenCheck? {
         val (status, body) = request(POLL_TIMEOUT) {
             val response = client.get(root + PATH_NOTICE) {
-                selfId?.let { parameter(TvPeers.PARAM_PEER, it) }
+                for ((k, v) in me.introduction()) parameter(k, v)
                 expectSuccess = false
                 header(HttpHeaders.Connection, "close")
                 timeout { requestTimeoutMillis = POLL_TIMEOUT.inWholeMilliseconds }
@@ -321,9 +360,9 @@ class TvRemoteConsole(
         return null
     }
 
-    /** 电视上的 Izuko 此刻的样子 (`api/notice`, 网页控制台也轮询它): 在不在前台、二维码弹窗开着没有等; 连不上时 null. [selfId] 同 [checkToken] */
-    suspend fun appState(selfId: String? = null): TvAppState? =
-        getJson(PATH_NOTICE, *listOfNotNull(selfId?.let { TvPeers.PARAM_PEER to it }).toTypedArray())?.also(::noteProtocol)?.let(TvAppState::parse)
+    /** 电视上的 Izuko 此刻的样子 (`api/notice`, 网页控制台也轮询它): 在不在前台、二维码弹窗开着没有等; 连不上时 null. [me] 同 [checkToken] */
+    suspend fun appState(me: TvRemoteSelf? = null): TvAppState? =
+        getJson(PATH_NOTICE, *me.introduction())?.also(::noteProtocol)?.let(TvAppState::parse)
 
     /** 把电视上的 Izuko 切到前台 (`api/tv/front`, 同网页上「打开 Izuko」); 电视给的结果那句在回包的 `message` 里 */
     suspend fun bringToFront(): TvRemoteResult = post(PATH_TV_FRONT)

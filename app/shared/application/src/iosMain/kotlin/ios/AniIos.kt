@@ -59,6 +59,8 @@ import me.him188.ani.app.domain.subscription.SubscriptionFollowSeries
 import me.him188.ani.app.domain.torrent.DefaultTorrentManager
 import me.him188.ani.app.domain.torrent.TorrentManager
 import me.him188.ani.app.domain.torrent.engines.PikPakEngine
+import me.him188.ani.app.domain.tvremote.TvDownloadsMediaResolver
+import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.navigation.IosBrowserNavigator
@@ -419,7 +421,7 @@ fun getIosModules(
 
     factory<MediaResolver> {
         MediaResolver.from(
-            listOf<MediaResolver>(CloudDriveMediaResolver(get()))
+            listOf<MediaResolver>(CloudDriveMediaResolver(get()), TvDownloadsMediaResolver(get<TvRemoteLink>()))
                 .plus(torrentMediaResolvers(get<TorrentManager>().engines, get()))
                 .plus(LocalFileUriMediaResolver())
                 .plus(HttpStreamingMediaResolver())

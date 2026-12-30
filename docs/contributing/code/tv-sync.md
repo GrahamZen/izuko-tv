@@ -256,18 +256,18 @@ JSON 里认不出的字段跳过、默认值不写 (`TvSyncJson`)。两边的 Iz
 
 ### 互相记住
 
-只在手机与平板之间 (安卓与 iOS 都算); 电视不列连过它的手机。代码在 `TvPeers` (接口与答的一头)、`TvRemoteLink.settlePeer` (发起的一头)。
+只在手机与平板之间 (安卓与 iOS 都算); 电视不列连过它的手机, 只记下能给它播下好的视频的那几台 (见 [tv-remote.md](tv-remote.md)「从电视播下好的文件」)。代码在 `TvPeers` (接口与答的一头)、`TvRemoteLink.settlePeer` (发起的一头)。
 
-发起的那台每次同步之前、连着它时每次轮询, 读对面的 `api/notice`, 带上自己的设备编号 (`?peer=<编号>`)。对面回 `peer`:
+发起的那台每次同步之前、连着它时每次轮询, 读对面的 `api/notice`, 带上自己的设备编号 (`?peer=<编号>`; 给下好的视频的安卓设备再带 `downloads=1`)。对面回 `peer`:
 
 | `peer` | 意思 | 发起的那台怎么做 |
 |---|---|---|
 | `known` | 记着它 | 直接同步 |
-| `unknown` | 没记着 | 把自己的地址交给对面, 然后同步 |
+| `unknown` | 没记着, 或还不知道能从它播下好的视频 | 把自己的地址交给对面, 然后同步 |
 | `removed` | 用户在对面删掉了它 | 用户刚在这台上连了对面 (连上以后还没碰过): 同 `unknown`, 重新记上。否则在这台上也删掉对面, 不同步 |
-| 没有 | 对面是电视或电脑版 | 直接同步 |
+| 没有 | 对面是电脑版, 或对面是电视而自己不给下好的视频 | 直接同步 |
 
-交地址: `POST <token>/api/sync/device`, 表单字段 `data` = `TvPeerRequest`: `id`、`name`、`root` (连自己用的 `http://IP:端口/token/`)、`paired` (用户刚连的, 对面删过它也重新记上)。
+交地址: `POST <token>/api/sync/device`, 表单字段 `data` = `TvPeerRequest`: `id`、`name`、`root` (连自己用的 `http://IP:端口/token/`)、`paired` (用户刚连的, 对面删过它也重新记上)、`downloads` (给下好的视频)。
 对面记成只能同步的 (`KnownTv.syncOnly`): 只多一台一起同步的设备, 不会多出「播放到电视」与 Web 控制台, 也不会成为连着的那台; 本来就记着的 (含连得上控制台的) 不动。
 
 - 自己的地址与编号由 `platformTvRemoteSelf` 给: 安卓手机与平板是 Web 控制台 (`ConsoleRemoteSelf.kt`), iPhone 与 iPad 是下面的小服务 (交出地址以后它就一直开着)。没连局域网时这一次不交, 下次同步再交。

@@ -19,6 +19,7 @@ import me.him188.ani.app.domain.media.selector.MaybeExcludedMedia
 import me.him188.ani.app.domain.media.selector.MediaExclusionReason
 import me.him188.ani.app.domain.media.selector.TestMatchMetadata
 import me.him188.ani.app.domain.mediasource.clouddrive.CloudDriveAuthException
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.app.ui.media.MediaDetailsStrings
 import me.him188.ani.app.ui.mediafetch.MediaPreferenceItemState
 import me.him188.ani.app.ui.mediafetch.MediaSelectorState
@@ -189,6 +190,28 @@ class TvSourcePanelModelTest {
         assertEquals(listOf("web:web-a", "web:web-b"), online.sources.map { it.id })
         assertEquals("2", online.sources.first { it.id == "web:web-a" }.trailing)
         assertEquals("1", content.rail.first { it.id == TvSourceRailKeys.FAILED }.trailing)
+    }
+
+    @Test
+    fun `a paired device is listed only when it has this episode and never as a failed source`() {
+        val device = TvDownloadedMedia.sourceIdOf("tablet")
+        val types = mapOf(device to TvSourceType("izuko-tv", "izuko-tv", 9, local = true))
+        fun panel(web: WebSource, state: MediaSourceFetchState) = buildTvSourcePanel(
+            input(
+                sources = MediaSourceResultListPresentation(listOf(sourceResult(device, MediaSourceKind.WEB, state))),
+                webSources = listOf(web),
+            ).copy(sourceTypes = types),
+            TvSourceNav(railKey = TvSourceRailKeys.GROUP_LOCAL),
+            strings,
+        )
+
+        val away = panel(webSource(device, emptyList(), isError = true), MediaSourceFetchState.Failed(IllegalStateException(), 1))
+        assertFalse(away.rail.any { it.id == TvSourceRailKeys.FAILED || it.id == TvSourceRailKeys.GROUP_LOCAL })
+        val without = panel(webSource(device, emptyList()), MediaSourceFetchState.Succeed(1))
+        assertFalse(without.rail.any { it.id == TvSourceRailKeys.GROUP_LOCAL })
+        val media = media("d1", device, kind = MediaSourceKind.WEB)
+        val with = panel(webSource(device, listOf(WebSourceChannel("", media))), MediaSourceFetchState.Succeed(1))
+        assertTrue(with.rail.any { it.id == TvSourceRailKeys.GROUP_LOCAL })
     }
 
     @Test

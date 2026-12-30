@@ -66,8 +66,10 @@ class TestMediaFetchSessionBuilder {
         enabled: Boolean = true,
         /** 数据源的位置; 本机与局域网的媒体库给 [MediaSourceLocation.Lan] */
         location: MediaSourceLocation = MediaSourceLocation.Online,
+        /** 不给时是属性名 */
+        mediaSourceId: String? = null,
         configure: Handle.() -> Unit = {},
-    ) = source(MediaSourceKind.WEB, enabled, configure, location)
+    ) = source(MediaSourceKind.WEB, enabled, configure, location, mediaSourceId)
 
     fun bt(
         enabled: Boolean = true,
@@ -84,12 +86,13 @@ class TestMediaFetchSessionBuilder {
         enabled: Boolean = true,
         configure: Handle.() -> Unit = {},
         location: MediaSourceLocation = MediaSourceLocation.Online,
+        mediaSourceId: String? = null,
     ) = PropertyDelegateProvider<Any?, _> { thisRef, prop ->
         lateinit var handle: Handle
         val propertyName = prop.name
         val source = TestMediaSource(
             displayName = propertyName,
-            mediaSourceId = propertyName,
+            mediaSourceId = mediaSourceId ?: propertyName,
             kind = kind,
             location = location,
             fetch = {

@@ -49,6 +49,7 @@ import me.him188.ani.app.data.repository.subject.SubjectSearchHistoryRepository
 import me.him188.ani.app.data.repository.user.SettingsRepository
 import me.him188.ani.app.domain.profile.UserProfiles
 import me.him188.ani.app.domain.tvremote.TV_SYNC_PATH
+import me.him188.ani.app.domain.tvremote.TvDownloads
 import me.him188.ani.app.domain.tvremote.TvSyncLogin
 import me.him188.ani.app.domain.tvremote.TvSyncResponder
 import me.him188.ani.app.domain.tvremote.sync.TV_SYNC_ITEMS_PATH
@@ -62,6 +63,7 @@ import me.him188.ani.app.navigation.SubjectDetailPlaceholder
 import me.him188.ani.app.platform.AndroidSystemNotifier
 import me.him188.ani.app.ui.diagnostics.TvPerfDiagnostics
 import me.him188.ani.app.ui.diagnostics.TvPerfDiagnosticsSettingsItem
+import me.him188.ani.app.ui.foundation.lan.LanFileAccess
 import me.him188.ani.app.ui.foundation.lan.LanHttpRequest
 import me.him188.ani.app.ui.foundation.lan.LanHttpResponse
 import me.him188.ani.app.ui.foundation.lan.LanHttpServer
@@ -130,6 +132,9 @@ actual object TvRemoteControl {
     /** 切到电视前台 / 查授权 / 开授权页用, 见 [frontGranted]. */
     @Volatile
     private var appContext: Context? = null
+    /** 配对的手机从这台电视播下好的文件, 见 [RemotePhoneLibrary] */
+    private val phoneLibrary by lazy { appContext?.let { RemotePhoneLibrary(RemotePhoneLibrary.streamAwake(it)) } ?: RemotePhoneLibrary() }
+
     /** 当前界面的导航; 界面销毁时清掉 ([detachNavigator]), 之后要界面的操作先拉起 Ani (见 [awaitUi]). */
     @Volatile
     private var navigator: AniNavigator? = null
@@ -877,10 +882,11 @@ actual object TvRemoteControl {
     actual fun resetAddress() {
         scope.launch {
             synchronized(lock) {
-                prefs?.edit()?.remove(KEY_TOKEN)?.apply()
+                prefs?.edit()?.remove(KEY_TOKEN)?.remove(KEY_FILES)?.apply()
                 stopLocked()
                 startLocked()
             }
+            RemoteSync.responder.peers.onAddressReset()
             val host = refreshUrl()
             rememberHost(host)
             logger.info { "Remote control address reset" }
@@ -892,6 +898,8 @@ actual object TvRemoteControl {
         val token = p.getString(KEY_TOKEN, null) ?: LanHttpServer.generateToken().also {
             p.edit().putString(KEY_TOKEN, it).apply()
         }
+        // 只能取下好的视频的那条路 (见 LanFileAccess)
+        val filesKey = p.getString(KEY_FILES, null) ?: LanHttpServer.generateToken().also { p.edit().putString(KEY_FILES, it).apply() }
         // 设备编号: 手机找回换了 IP 的这台电视时认它 (见 TvRemoteDiscovery)
         val tvId = TvRemoteDiscovery.tvId(p)
         fun create(port: Int) = LanHttpServer(
@@ -914,6 +922,7 @@ actual object TvRemoteControl {
             ),
             // 发给手机的视频文件 (见 RemoteFileStream): 一路播放能持续很久, 不当成卡住的请求; 手机遥控的长轮询同样 (见 RemotePhonePlayback.awaitChange)
             isStreaming = { it.startsWith(RemoteMirror.FILE_PATH + "/") || it == RemotePhonePlayback.PATH_WAIT },
+            files = LanFileAccess(filesKey) { phoneLibrary.serve(it) },
         )
         val s = try {
             create(fixedPort)
@@ -1057,6 +1066,8 @@ actual object TvRemoteControl {
             RemotePhoneManualBrowse.handles(path) -> RemotePhoneManualBrowse.handle(player, request, scope)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
             // 手机投屏时的下载页, 见 RemotePhoneDownloads
             RemotePhoneDownloads.handles(path) -> RemotePhoneDownloads.handle(request)?.let(::json) ?: LanHttpResponse.status(405, "Method Not Allowed")
+            // 手机从这台电视播下好的文件, 见 RemotePhoneLibrary
+            path == TvDownloads.PATH && post -> json(phoneLibrary.list(prefs?.getString(KEY_FILES, null).orEmpty(), request))
             path == PATH_PLAYER_DETAILS && post -> json(openDetails(request))
             // 弹幕 (开关 / 偏移 / 手动匹配) 与音轨字幕轨, 见 RemotePlayerExtras
             (post && (path.startsWith("api/player/danmaku/") || path == "api/player/track" ||
@@ -1323,7 +1334,7 @@ actual object TvRemoteControl {
             put("historyAt", RemoteSync.responder.historyMarker())
             put("itemsAt", RemoteSync.responder.itemsMarker())
             // 来的是手机或平板时回它这台认不认得它 (见 TvPeers)
-            RemoteSync.responder.peers.stateOf(request.queryParam(TvSyncResponder.PEER_FIELD))?.let { put(TvSyncResponder.PEER_FIELD, it) }
+            RemoteSync.responder.peers.stateOf { request.queryParam(it) }?.let { put(TvSyncResponder.PEER_FIELD, it) }
             // Bangumi 走哪条线路: 变了 (电视上改了连接方式、自动改成用镜像) 网页重读账号卡片 —— 登录方式跟着线路换 (见 BangumiLoginPath)
             val endpoints = bangumiEndpoints
             put(
@@ -1890,6 +1901,7 @@ actual object TvRemoteControl {
     // 沿用「搜索输入」时代的存储名与键: 升级后 token 不变, 手机上已加的书签照样能用
     internal const val PREFS_NAME = "tv_remote_search_input"
     private const val KEY_TOKEN = "token"
+    private const val KEY_FILES = "files_key"
     private const val KEY_KNOWN_HOST = "known_host"
 }
 

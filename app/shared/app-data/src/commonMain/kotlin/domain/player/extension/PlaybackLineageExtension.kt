@@ -25,6 +25,7 @@ import me.him188.ani.app.domain.media.continuation.PlaybackLineage
 import me.him188.ani.app.domain.media.continuation.continuationTarget
 import me.him188.ani.app.domain.media.selector.SelectOrigin
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsFlowUseCase
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.utils.logging.info
@@ -67,7 +68,7 @@ class PlaybackLineageExtension(
                     }
                     context.player.playbackStarts().collect {
                         val media = bundle.mediaSelector.selected.value ?: return@collect
-                        if (DroppedFileMedia.isDroppedFile(media) || ExternalLinkMedia.isExternalLink(media)) return@collect
+                        if (DroppedFileMedia.isDroppedFile(media) || ExternalLinkMedia.isExternalLink(media) || TvDownloadedMedia.isFrom(media)) return@collect
                         val manual = lastSelection.value?.takeIf { it.first == media }?.second == SelectOrigin.MANUAL
                         record(media, manual)
                     }

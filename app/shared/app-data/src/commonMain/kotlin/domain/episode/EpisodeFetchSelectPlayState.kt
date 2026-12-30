@@ -45,7 +45,7 @@ import me.him188.ani.app.data.repository.player.EpisodePlayHistoryRepository
 import me.him188.ani.app.domain.foundation.LoadError
 import me.him188.ani.app.domain.media.fetch.MediaFetchSession
 import me.him188.ani.app.domain.media.fetch.MediaSourceManager
-import me.him188.ani.app.domain.media.fetch.createFetchFetchSession
+import me.him188.ani.app.domain.media.fetch.createPlaybackFetchSession
 import me.him188.ani.app.domain.media.resolver.toEpisodeMetadata
 import me.him188.ani.app.domain.media.selector.MediaSelector
 import me.him188.ani.app.domain.player.ExtensionException
@@ -113,7 +113,7 @@ class EpisodeFetchSelectPlayState(
      * 条目级查询会话, 各集共用: 切集只重建选择器, 不重新查询.
      */
     private val fetchSessions = SubjectMediaFetchSessions(backgroundScope) { request ->
-        createFetchSession?.invoke(request) ?: mediaSourceManager.createFetchFetchSession(flowOf(request))
+        createFetchSession?.invoke(request) ?: mediaSourceManager.createPlaybackFetchSession(flowOf(request))
     }
 
     private val _episodeSessionFlow = MutableStateFlow(

@@ -397,7 +397,7 @@ class TvRemoteSync(
 
     /** 看一次 [root] 那台, 要同步就同步; 连不上、出错为 false */
     private suspend fun syncOther(root: String): Boolean {
-        val state = link.console(root).appState(link.selfId) ?: run {
+        val state = link.console(root).appState(link.me) ?: run {
             // 眼下连不上, 上一次同步成了的照旧写着那次
             if (statusOf(root) !is TvSyncStatus.Done) _devices.update { it + (root to TvSyncStatus.Failed(TvSyncFailure.UNREACHABLE)) }
             return false

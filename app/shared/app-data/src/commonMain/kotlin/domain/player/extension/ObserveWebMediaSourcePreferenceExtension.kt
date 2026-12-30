@@ -27,6 +27,7 @@ import me.him188.ani.app.domain.media.selector.eventHandling
 import me.him188.ani.app.domain.mediasource.GetPreferredWebMediaSourceUseCase
 import me.him188.ani.app.domain.mediasource.SetPreferredWebMediaSourceUseCase
 import me.him188.ani.app.domain.settings.GetMediaSelectorSettingsFlowUseCase
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.app.platform.NetworkStatus
 import me.him188.ani.datasources.api.source.MediaSourceKind
 import me.him188.ani.utils.logging.info
@@ -80,7 +81,7 @@ class ObserveWebMediaSourcePreferenceExtension(
                             if (context.playbackHandover?.preparing?.value != null) return@collect
                             val media = bundle.mediaSelector.selected.value ?: return@collect
                             if (media.kind != MediaSourceKind.WEB || DroppedFileMedia.isDroppedFile(media)) return@collect
-                            if (ExternalLinkMedia.isExternalLink(media)) return@collect
+                            if (ExternalLinkMedia.isExternalLink(media) || TvDownloadedMedia.isFrom(media)) return@collect
                             if (getMediaSelectorSettings().first().preferKind == MediaSourceKind.BitTorrent) return@collect
                             if (getPreferredWebMediaSource(context.subjectId).first() == media.mediaSourceId) return@collect
                             logger.info { "Playing web source ${media.mediaSourceId}, remembering it for subject ${context.subjectId}" }

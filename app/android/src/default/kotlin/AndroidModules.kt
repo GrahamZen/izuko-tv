@@ -63,6 +63,8 @@ import me.him188.ani.app.domain.torrent.TorrentManager
 import me.him188.ani.app.domain.torrent.service.AniTorrentService
 import me.him188.ani.app.domain.torrent.service.TorrentServiceConnection
 import me.him188.ani.app.domain.torrent.service.TorrentServiceConnectionManager
+import me.him188.ani.app.domain.tvremote.TvDownloadsMediaResolver
+import me.him188.ani.app.domain.tvremote.TvRemoteLink
 import me.him188.ani.app.navigation.BrowserNavigator
 import me.him188.ani.app.platform.AndroidContextFiles
 import me.him188.ani.app.platform.AniComponentActivity
@@ -210,7 +212,7 @@ fun getAndroidModules(
 
     factory<MediaResolver> {
         MediaResolver.from(
-            listOf<MediaResolver>(CloudDriveMediaResolver(get()))
+            listOf<MediaResolver>(CloudDriveMediaResolver(get()), TvDownloadsMediaResolver(get<TvRemoteLink>()))
                 .plus(torrentMediaResolvers(get<TorrentManager>().engines, get(), torrentPlaybackSaveDirs { get<MediaDownloadManager>() }))
                 .plus(LocalFileMediaResolver())
                 .plus(HttpStreamingMediaResolver())

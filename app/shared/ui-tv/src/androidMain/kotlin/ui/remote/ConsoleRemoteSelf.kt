@@ -19,11 +19,12 @@ import me.him188.ani.app.ui.foundation.tv.TvInterfaceModeGate
 /** 安卓手机与平板给别的设备连的那一头是 Web 控制台: 配对过的设备之后也能来同步 (见 app-data 的 TvPeers). */
 private class ConsoleRemoteSelf(private val context: Context, override val id: String) : TvRemoteSelf {
     override val name: String get() = RemotePhonePlayback.deviceName(context)
+    override val sharesDownloads: Boolean get() = true
 
     override suspend fun root(): String? = withContext(Dispatchers.IO) { TvRemoteControl.currentUrl() }
 }
 
-/** [id] 是这台的设备编号 (见 [TvRemoteDiscovery.tvId]); 电视界面不列连过它的设备, 也不把自己交出去. */
+/** [id] 是这台的设备编号 (见 [TvRemoteDiscovery.tvId]); 电视界面不去连别的设备, 不把自己交出去. */
 internal fun attachConsoleRemoteSelf(context: Context, id: String) {
     val app = context.applicationContext
     val self = ConsoleRemoteSelf(app, id)

@@ -151,6 +151,7 @@ import me.him188.ani.app.domain.player.extension.RememberPlayProgressExtension
 import me.him188.ani.app.domain.player.extension.SaveMediaPreferenceExtension
 import me.him188.ani.app.domain.player.extension.PlaybackFailureReportExtension
 import me.him188.ani.app.domain.player.extension.PlaybackPerfTraceExtension
+import me.him188.ani.app.domain.player.extension.PairedDeviceGoneExtension
 import me.him188.ani.app.domain.player.extension.PlaybackStallReopenExtension
 import me.him188.ani.app.domain.player.extension.PlayTimelineExtension
 import me.him188.ani.app.domain.player.extension.SeekPreviewDecoderFaultExtension
@@ -523,6 +524,7 @@ open class EpisodeViewModel(
             SwitchMediaOnPlayerErrorExtension,
             BareMagnetSwapExtension,
             PlaybackStallReopenExtension, // 连接卡死时原地重开 (iOS 报)
+            PairedDeviceGoneExtension, // 从配对的设备播着时那台没了: 提前换源
             SearchAfterNetworkOutageExtension,
             SeekPreviewDecoderFaultExtension,
             PlaybackFailureReportExtension,

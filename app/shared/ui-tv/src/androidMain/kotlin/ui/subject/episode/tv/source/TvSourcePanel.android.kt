@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
@@ -122,6 +123,7 @@ fun rememberTvSourcePanelStyle(): TvSourcePanelStyle {
                 TvSourceRowIcon.Downloads -> Icons.Rounded.Download
                 TvSourceRowIcon.Filter -> Icons.Rounded.FilterList
                 TvSourceRowIcon.Local -> Icons.Rounded.Storage
+                TvSourceRowIcon.Device -> Icons.Rounded.Devices
                 TvSourceRowIcon.Drive -> Icons.Rounded.FolderOpen
                 TvSourceRowIcon.Link -> Icons.Rounded.Link
                 TvSourceRowIcon.Settings -> Icons.Rounded.Settings

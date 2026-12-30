@@ -112,6 +112,12 @@ interface MediaSourceManager { // available by inject
      */
     val mediaFetcher: Flow<MediaFetcher>
 
+    /** 播放时查的数据源: [allInstances] 加上配对的电视 (见 [me.him188.ani.app.domain.tvremote.TvDownloadsMediaSource]) */
+    val playbackInstances: Flow<List<MediaSourceInstance>> get() = allInstances
+
+    /** 查 [playbackInstances] 的 [mediaFetcher], 播放页用 */
+    val playbackMediaFetcher: Flow<MediaFetcher> get() = mediaFetcher
+
     val webVideoMatcherLoader: MediaSourceWebVideoMatcherLoader
 
     /**
@@ -144,7 +150,7 @@ interface MediaSourceManager { // available by inject
                 ),
             )
         }
-        return allInstances.map { list ->
+        return playbackInstances.map { list ->
             list.find { it.mediaSourceId == mediaSourceId }?.source?.info
         }
     }
@@ -230,6 +236,10 @@ suspend fun <T> MediaSourceManager.updateMediaSourceArguments(
 suspend fun MediaSourceManager.createFetchFetchSession(requestLazy: Flow<MediaFetchRequest>): MediaFetchSession =
     mediaFetcher.first().newSession(requestLazy)
 
+/** 同 [createFetchFetchSession], 播放页用: 连配对的电视一起查 ([MediaSourceManager.playbackMediaFetcher]) */
+suspend fun MediaSourceManager.createPlaybackFetchSession(requestLazy: Flow<MediaFetchRequest>): MediaFetchSession =
+    playbackMediaFetcher.first().newSession(requestLazy)
+
 class MediaSourceManagerImpl(
     /**
      * 必须是 Factory:MediaSource:Instance = 1:1:1 的关系.
@@ -238,6 +248,8 @@ class MediaSourceManagerImpl(
      */
     additionalSources: () -> List<MediaSource>, // local sources, calculated only once
     private val flowCoroutineContext: CoroutineContext = Dispatchers.Default,
+    /** 配对的电视 (见 [me.him188.ani.app.domain.tvremote.downloadSources]), 只进 [playbackInstances] */
+    pairedTvSources: () -> Flow<List<MediaSourceInstance>> = { flowOf(emptyList()) },
 ) : MediaSourceManager, KoinComponent {
     private val proxyProvider: ProxyProvider by inject()
     private val mikanIndexCacheRepository: MikanIndexCacheRepository by inject()
@@ -329,8 +341,14 @@ class MediaSourceManagerImpl(
             .plus(this.additionalSources.map { it.factoryId })
     }
 
-    override val mediaFetcher: Flow<MediaFetcher> = allInstances.map { instances ->
-        MediaSourceMediaFetcher(
+    override val playbackInstances: Flow<List<MediaSourceInstance>> by lazy {
+        combine(allInstances, pairedTvSources()) { all, tvs -> all + tvs }
+    }
+    override val mediaFetcher: Flow<MediaFetcher> = allInstances.map(::createFetcher)
+    override val playbackMediaFetcher: Flow<MediaFetcher> get() = playbackInstances.map(::createFetcher)
+
+    private fun createFetcher(instances: List<MediaSourceInstance>): MediaFetcher {
+        return MediaSourceMediaFetcher(
             configProvider = { MediaFetcherConfig(currentPlatform() != Platform.Ios) },
             mediaSources = instances,
             flowContext = SearchDispatchers.current,

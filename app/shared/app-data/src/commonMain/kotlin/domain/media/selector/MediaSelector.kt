@@ -34,6 +34,7 @@ import me.him188.ani.app.domain.media.DisguisedContainers
 import me.him188.ani.app.domain.media.DroppedFileMedia
 import me.him188.ani.app.domain.media.fetch.throttleSelectorMediaList
 import me.him188.ani.app.domain.media.selector.filter.MediaSelectorFilterSortAlgorithm
+import me.him188.ani.app.domain.tvremote.TvDownloadedMedia
 import me.him188.ani.datasources.api.Media
 import me.him188.ani.datasources.api.isLocalCache
 import me.him188.ani.datasources.api.source.MediaSourceKind
@@ -546,7 +547,8 @@ class DefaultMediaSelector(
     }
 
     override suspend fun select(candidate: Media, origin: SelectOrigin): Boolean {
-        return selectImpl(candidate, updatePreference = true, origin = origin)
+        // 从配对的电视播的这一次不改偏好 (见 TvDownloadedMedia)
+        return selectImpl(candidate, updatePreference = !TvDownloadedMedia.isFrom(candidate), origin = origin)
     }
 
     override suspend fun selectTemporarily(candidate: Media): Boolean {

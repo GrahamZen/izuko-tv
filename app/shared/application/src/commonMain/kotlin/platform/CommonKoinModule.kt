@@ -222,6 +222,8 @@ import me.him188.ani.app.domain.update.UpdateManager
 import me.him188.ani.app.domain.usecase.useCaseModules
 import me.him188.ani.app.domain.subscription.schedule.startSubscriptions
 import me.him188.ani.app.domain.subscription.schedule.subscriptionModule
+import me.him188.ani.app.domain.tvremote.TvRemoteLink
+import me.him188.ani.app.domain.tvremote.downloadSources
 import me.him188.ani.app.platform.AppRestarter
 import me.him188.ani.app.platform.recoveries
 import me.him188.ani.app.ui.subject.details.state.DefaultSubjectDetailsStateFactory
@@ -976,6 +978,7 @@ private fun KoinApplication.otherModules(
             additionalSources = {
                 get<MediaDownloadManager>().storages.map { it.cacheMediaSource }
             },
+            pairedTvSources = { get<TvRemoteLink>().downloadSources() },
         )
     }
     single<MediaSourceSubscriptionUpdater> {
