@@ -13,23 +13,27 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Display
+import android.view.Surface
 import kotlin.math.min
 
-/**
- * 有触摸屏、不是电视、屏幕最短边窄于 600dp (电视的最短边也有不到 600dp 的).
- * 分屏时进程级的配置跟着应用的窗口走 (平板的窄分屏里最短边也不到 600dp), 所以还要问屏幕本身有多大 (见 [PhoneDeviceScreen]).
- */
+/** 这台设备是不是手机, 规则见 [PhoneFormFactor]. */
 actual fun isPhoneDevice(): Boolean {
     // 本机单元测试里没有系统资源
     if (Build.VERSION.SDK_INT == 0) return false
     val config = Resources.getSystem().configuration
-    return config.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH &&
-        config.uiMode and Configuration.UI_MODE_TYPE_MASK != Configuration.UI_MODE_TYPE_TELEVISION &&
-        config.smallestScreenWidthDp in 1 until 600 && (PhoneDeviceScreen.shortestDp() ?: 0f) < 600
+    return PhoneFormFactor.isPhone(
+        touchscreen = config.touchscreen != Configuration.TOUCHSCREEN_NOTOUCH,
+        television = config.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION,
+        smallestWidthDp = config.smallestScreenWidthDp,
+        screenShortestDp = PhoneDeviceScreen.shortestDp(),
+        foldable = PhoneDeviceScreen.foldable,
+        naturallyPortrait = PhoneDeviceScreen.naturallyPortrait,
+    )
 }
 
 actual fun isFoldableDevice(): Boolean = PhoneDeviceScreen.foldable
@@ -42,9 +46,14 @@ object PhoneDeviceScreen {
     internal var foldable = false
         private set
 
+    /** 屏幕转回自然方向时高不小于宽. 折叠屏展开与合上不是同一块屏, 这里只有进程起来时的那块. */
+    internal var naturallyPortrait = true
+        private set
+
     /** 进程起来时调一次. */
     fun install(base: Context) {
         displays = base.getSystemService(DisplayManager::class.java)
+        naturallyPortrait = displays?.getDisplay(Display.DEFAULT_DISPLAY)?.isNaturallyPortrait() ?: true
         foldable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && base.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
     }
 
@@ -56,4 +65,12 @@ object PhoneDeviceScreen {
         display.getRealMetrics(metrics)
         return min(metrics.widthPixels, metrics.heightPixels) / metrics.density
     }
+}
+
+@Suppress("DEPRECATION")
+private fun Display.isNaturallyPortrait(): Boolean {
+    val size = Point()
+    getRealSize(size)
+    val rotated = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+    return if (rotated) size.x >= size.y else size.y >= size.x
 }
