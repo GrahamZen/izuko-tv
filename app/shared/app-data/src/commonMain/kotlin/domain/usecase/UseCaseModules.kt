@@ -118,7 +118,7 @@ fun KoinApplication.useCaseModules() = module {
     single<GetMediaSelectorSettingsFlowUseCase> { GetMediaSelectorSettingsFlowUseCaseImpl }
     single<GetVideoScaffoldConfigUseCase> { GetVideoScaffoldConfigUseCaseImpl }
     single<SetDanmakuEnabledUseCase> { SetDanmakuEnabledUseCaseImpl(koin) }
-    single<SetSubjectCollectionTypeOrDeleteUseCase> { DeleteCacheWhenMarkedDoneUseCase(SetSubjectCollectionTypeOrDeleteUseCaseImpl(get(), get(), get()), get<SettingsRepository>().mediaCacheSettings, get(), get()) }
+    single<SetSubjectCollectionTypeOrDeleteUseCase> { DeleteCacheWhenMarkedDoneUseCase(SetSubjectCollectionTypeOrDeleteUseCaseImpl(get(), get()), get<SettingsRepository>().mediaCacheSettings, get(), get()) }
     single<SetEpisodeCollectionTypeUseCase> { SetEpisodeCollectionTypeUseCaseImpl(koin) }
     single<GetEpisodeCollectionTypeUseCase> { GetEpisodeCollectionTypeUseCaseImpl(koin) }
     single<GetAnimeScheduleFlowUseCase> { GetAnimeScheduleFlowUseCaseImpl(get()) }

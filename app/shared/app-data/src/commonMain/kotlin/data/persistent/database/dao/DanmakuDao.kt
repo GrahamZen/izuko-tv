@@ -68,6 +68,10 @@ interface DanmakuDao {
     @Query("SELECT * FROM danmaku WHERE subjectId = :subjectId AND episodeId = :episodeId")
     suspend fun getDanmaku(subjectId: Int, episodeId: Int): List<DanmakuEntity>
 
+    /** 这部番里存着弹幕的那几集 */
+    @Query("SELECT DISTINCT episodeId FROM danmaku WHERE subjectId = :subjectId")
+    suspend fun getEpisodeIds(subjectId: Int): List<Int>
+
     @Upsert
     suspend fun upsertAll(danmaku: List<DanmakuEntity>)
 

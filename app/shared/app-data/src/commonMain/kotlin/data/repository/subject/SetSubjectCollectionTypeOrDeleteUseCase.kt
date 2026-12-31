@@ -9,8 +9,6 @@
 
 package me.him188.ani.app.data.repository.subject
 
-import kotlinx.coroutines.flow.first
-import me.him188.ani.app.data.repository.episode.EpisodeCollectionRepository
 import me.him188.ani.app.domain.danmaku.DanmakuRepository
 import me.him188.ani.datasources.api.topic.UnifiedCollectionType
 import me.him188.ani.app.domain.subscription.withInAppCollectionChange
@@ -21,15 +19,10 @@ interface SetSubjectCollectionTypeOrDeleteUseCase {
 
 class SetSubjectCollectionTypeOrDeleteUseCaseImpl(
     private val subjectRepository: SubjectCollectionRepository,
-    private val episodeRepository: EpisodeCollectionRepository,
     private val danmakuRepository: DanmakuRepository,
 ) : SetSubjectCollectionTypeOrDeleteUseCase {
     override suspend fun invoke(subjectId: Int, collectionType: UnifiedCollectionType?) {
         withInAppCollectionChange(subjectId, collectionType) { subjectRepository.setSubjectCollectionTypeOrDelete(subjectId, collectionType) }
-        if (collectionType != UnifiedCollectionType.DOING) {
-            episodeRepository.subjectEpisodeCollectionInfosFlow(subjectId).first().forEach {
-                danmakuRepository.deleteDanmakuIfDontNeeded(subjectId, it.episodeId)
-            }
-        }
+        if (collectionType != UnifiedCollectionType.DOING) danmakuRepository.deleteDanmakuNotDoing(subjectId)
     }
 }

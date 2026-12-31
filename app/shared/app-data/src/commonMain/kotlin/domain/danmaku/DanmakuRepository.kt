@@ -169,6 +169,19 @@ class DanmakuRepository(
         }
     }
 
+    /**
+     * 一部番的收藏不是「在看」了: 只留下有下载记录的那几集的弹幕 ([DanmakuCacheStrategy.DON_NOT_CACHE] 时都不留).
+     * 只查存着弹幕的那几集, 不读这部番的分集列表: 长篇有上千集.
+     */
+    fun deleteDanmakuNotDoing(subjectId: Int) = backgroundScope.launch {
+        val stored = danmakuDao.getEpisodeIds(subjectId)
+        if (stored.isEmpty()) return@launch
+        val keepDownloaded = settingsRepository.mediaCacheSettings.flow.first().danmakuCacheStrategy != DanmakuCacheStrategy.DON_NOT_CACHE
+        val unneeded = if (keepDownloaded) stored.filter { getMediaCacheUseCase(subjectId, it).isEmpty() } else stored
+        logger.info { "deleteDanmakuNotDoing, subjectId: $subjectId, stored episodes: ${stored.size}, deleting: ${unneeded.size}" }
+        for (episodeId in unneeded) danmakuDao.deleteBySubjectAndEpisode(subjectId, episodeId)
+    }
+
     private suspend fun saveToLocal(
         subjectId: Int,
         episodeId: Int,
